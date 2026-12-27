@@ -59,7 +59,8 @@ license, and the images will be downloaded instead of shipped.
   he can open. Check again just before, as other work is merged in the meantime.
   Do not rewrite the history without his agreement.
 - **Rights.** `LICENSE`, `NOTICE.md`, the README and the General settings say what
-  belongs to whom. Keep `NOTICE.md` up to date when a source is added. gcsim has been
+  belongs to whom. Keep `data/credits.toml` up to date when a source is
+  added: the application shows it, and `NOTICE.md` must say the same. gcsim has been
   under AGPL-3.0 since 2026-09-19: do not copy its code into Aaru, which is MIT.
 - **HoYoverse.** Its [fan rules](https://www.hoyolab.com/article/143098) tolerate
   personal, non-commercial use, without giving any right, and ask for the notice in

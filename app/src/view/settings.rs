@@ -12,6 +12,7 @@ pub(super) enum Tab {
     General,
     Discord,
     Tools,
+    Credits,
 }
 
 /// A piece being dragged, also what is drawn under the mouse.
@@ -35,6 +36,7 @@ impl Stats {
             Tab::General => self.general(cx).into_any_element(),
             Tab::Discord => self.discord(model, cx).into_any_element(),
             Tab::Tools => self.tools(model, cx).into_any_element(),
+            Tab::Credits => self.credits().into_any_element(),
         };
         h_flex()
             .size_full()
@@ -53,7 +55,8 @@ impl Stats {
                             .gap(px(2.))
                             .child(self.tab(Tab::General, IconName::Settings, text.general, cx))
                             .child(self.tab(Tab::Discord, IconName::MapPin, text.presence, cx))
-                            .child(self.tab(Tab::Tools, IconName::Link, text.tools, cx)),
+                            .child(self.tab(Tab::Tools, IconName::Link, text.tools, cx))
+                            .child(self.tab(Tab::Credits, IconName::Heart, text.credits, cx)),
                     ),
             )
             .child(
