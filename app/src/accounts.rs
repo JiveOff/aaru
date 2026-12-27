@@ -9,11 +9,14 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use aaru_core::account::{Account, Profile};
+use aaru_core::combat::Fight;
+use aaru_core::fight_store;
 use aaru_core::history;
 use aaru_core::protocol::{self, Command};
 use aaru_core::roster::Roster;
 use aaru_core::wish_files;
 use aaru_core::wishes::{self, History};
+use chrono::Local;
 use serde::de::DeserializeOwned;
 
 use crate::engine::{Engine, KEPT_HISTORY, Model, Status};
@@ -23,6 +26,8 @@ pub const ROSTER: &str = "characters.json";
 pub const ACCOUNT: &str = "account.json";
 pub const HISTORY: &str = "history.jsonl";
 pub const WISHES: &str = "wishes.json";
+/// A folder: the fights with all their details.
+pub const FIGHTS: &str = "fights";
 
 /// The game sends everything at once when a player logs in, in no known order.
 const LOGIN_MS: i64 = 15_000;
@@ -60,11 +65,37 @@ fn read<T: DeserializeOwned + Default>(path: Option<PathBuf>) -> T {
         .unwrap_or_default()
 }
 
-/// Losing this copy is harmless: the game sends everything again.
-pub fn write(files: Vec<(PathBuf, Vec<u8>)>) {
-    for (path, json) in files {
+/// What is left to save, to be written without holding the model.
+#[derive(Default)]
+pub struct Files {
+    pub files: Vec<(PathBuf, Vec<u8>)>,
+    /// The account's folder of fights, and those to add.
+    pub fights: Option<(PathBuf, Vec<Fight>)>,
+}
+
+/// Failing is not serious: the game sends the files again, and the totals of the
+/// fights are saved separately.
+pub fn write(files: Files) {
+    for (path, json) in files.files {
         let _ = path.parent().map(fs::create_dir_all);
         let _ = fs::write(path, json);
+    }
+    if let Some((folder, fights)) = files.fights {
+        for fight in fights {
+            let _ = fight_store::save(&folder, &fight);
+        }
+    }
+}
+
+/// Deletes the details of the fights older than this many days, for every account;
+/// 0 keeps them all. Their totals stay.
+pub fn delete_old_fights(days: u32) {
+    let Some(folder) = folder().filter(|_| days > 0) else {
+        return;
+    };
+    let before = Local::now().timestamp_millis() - i64::from(days) * 24 * 3_600_000;
+    for saved in list(&folder) {
+        fight_store::delete_before(&folder.join(within(saved.uid, FIGHTS)), before);
     }
 }
 
@@ -251,7 +282,7 @@ impl Model {
         // `log_in` did not recognize another player: nothing must be mixed.
         if self.uid.is_some() {
             let (roster, account) = (self.roster.clone(), self.account.clone());
-            self.unsaved = Default::default();
+            (self.unsaved.roster, self.unsaved.account) = (false, false);
             self.clear();
             (self.roster, self.account) = (roster, account);
         }
@@ -409,6 +440,32 @@ mod tests {
         assert_eq!(model.wishes.timezone, 1);
     }
 
+    /// Nothing is written here: the account is only given at the end.
+    #[test]
+    fn a_whole_fight_waits_for_its_account() {
+        let mut model = model();
+        model.persistent = true;
+        let mut fight: Fight = serde_json::from_value(serde_json::json!({
+            "hits": [{
+                "at": 5, "attacker": 1, "owner": 1, "source": "Unattributed", "indirect": false,
+                "target": 2, "damage": 1.0, "crit": false, "element": "Pyro", "origin": "other",
+            }],
+        }))
+        .unwrap();
+        model.combat.fights.push_back(fight.clone());
+        model.archive(0, true);
+        // It resumed.
+        fight.hits.push(fight.hits[0].clone());
+        model.combat.fights[0] = fight.clone();
+        model.archive(0, true);
+        assert!(model.take_unsaved().fights.is_none());
+        model.uid = Some(2);
+        let (folder, fights) = model.take_unsaved().fights.unwrap();
+        assert!(folder.ends_with("2/fights"));
+        assert_eq!(fights, [fight]);
+        assert_eq!(model.summary(5).unwrap().total, 2.0);
+    }
+
     #[test]
     fn clearing_leaves_nothing_of_the_previous_account() {
         let mut model = logged_in();
@@ -419,7 +476,8 @@ mod tests {
         model.clear();
         assert_eq!(model.uid, None);
         assert!(model.history.is_empty() && !model.account.done(80001));
-        assert!(model.take_unsaved().is_empty());
+        let left = model.take_unsaved();
+        assert!(left.files.is_empty() && left.fights.is_none());
     }
 
     #[test]

@@ -35,6 +35,7 @@ user's history and settings.
 | `src/session.rs`, `src/game.rs` | When the game opens and closes, from its packets and the system's process list. |
 | `src/tracker.rs`, `src/zones.rs`, `src/endgame.rs` | Location and game mode. |
 | `src/combat.rs`, `src/origins.rs`, `src/steps.rs` | Fights, where damage comes from, which hit of a string. |
+| `src/history.rs`, `src/fight_store.rs` | Past fights: totals of all of them, and the recent ones whole. |
 | `src/gcsim.rs` | Rotation notation and gcsim config. |
 | `src/training.rs` | Following a rotation of the catalogue, and what went wrong. |
 | `src/roster.rs`, `src/gear.rs`, `src/good.rs` | Characters, gear, GOOD export. |
@@ -79,7 +80,7 @@ Push, format and lint:
 COPYFILE_DISABLE=1 tar cf - Cargo.toml Cargo.lock CLAUDE.md .gitignore data keys src tests app tools | ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& tar xf - && cargo fmt --all & cargo clippy --release --workspace --all-targets'
 ```
 
-Test and build (148 tests):
+Test and build (151 tests):
 
 ```bash
 ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& cargo test --release --workspace && cargo build --release --workspace'
@@ -264,6 +265,23 @@ has its own section in the settings, and the Training page has the same switch.
 - `analyze --ends all` shows when each recorded fight is declared over. That the
   list follows the combat music is a guess: captures do not tell.
 
+## Past fights
+
+- `history.jsonl` has one line of totals per fight, never deleted: records and the
+  menu are made from it. `fights/<time of the first hit>.json.gz` is the whole fight,
+  read only when it is opened. `Settings::keep_fights` (30 days; 0: forever) deletes
+  these files when Aaru starts, not when the setting is changed: a wrong click can
+  be undone.
+- The file is `combat::Fight` as it is, not the open format: that one leaves out what
+  the page needs. A new field in `Fight` needs nothing. One in `Hit`, `Cast`, `Entity`
+  or `Distance` needs `#[serde(default)]`, and no variant may be renamed: the test
+  `a_saved_fight_stays_readable` fails otherwise. Never change its
+  sample.
+- A fight without a file (older, deleted) opens on its totals.
+- Cost on a made-up fight of 3 minutes and 3,600 hits: 160 KB, 5 ms to write and 4 ms
+  to read on Linux. Written every 5 s at most, without holding the model.
+- An old fight is exported to gcsim with the gear it was played with.
+
 ## Wishes
 
 - The in-game history is a web page. Its address, with a key valid for a day, is
@@ -289,7 +307,7 @@ has its own section in the settings, and the Training page has the same switch.
 ## Accounts
 
 - `%APPDATA%\Aaru\<UID>\` holds one account's `characters.json`,
-  `account.json`, `history.jsonl` and `wishes.json`. Settings and
+  `account.json`, `history.jsonl`, `wishes.json` and the `fights` folder. Settings and
   `protocol.toml` stay in `Aaru\` and are shared.
 - The UID is only known with the profile, which may come after the characters
   and the inventory. Until the character list arrives, messages about the player
@@ -340,6 +358,7 @@ Done and checked on recordings: everything listed under "What Aaru is".
 
 Never confirmed live:
 
+- fights written to disk during a real session, and opened again after a restart;
 - the overlay: its drawing was seen on Linux only, and its window on Windows was
   compiled but never run;
 - the Training page: neither the delay between a press and the next button being
@@ -362,8 +381,7 @@ Known limits:
 
 - a melee attack that hits nothing is not seen; projectiles are;
 - a held `E` is written like a tapped one, except Skirk's before her burst (`hE`);
-- only the last 20 fights since the application started can be exported: the
-  history keeps totals only;
+- fights from before 2026-12-28 or so have totals only: they cannot be exported;
 - plunges are only a comment in the gcsim config;
 - gcsim did not know Anastasya, Danica, Silverdawn or Torrents of Spring at
   v2.52.1: exports with them are refused with a message.

@@ -3,6 +3,8 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
+use serde::{Deserialize, Serialize};
+
 use crate::endgame::Endgame;
 use crate::gear;
 use crate::origins::{self, Origin};
@@ -39,7 +41,7 @@ fn sum(hits: &[Hit]) -> f64 {
 
 pub type EntityId = u64;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Kind {
     Avatar(u64),
     Monster(u64),
@@ -49,7 +51,7 @@ pub enum Kind {
     },
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Entity {
     pub kind: Kind,
     pub level: Option<u64>,
@@ -57,7 +59,7 @@ pub struct Entity {
     pub max_hp: Option<f32>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Hit {
     /// Unix milliseconds.
     pub at: i64,
@@ -78,7 +80,7 @@ pub struct Hit {
     pub gadget: Option<u64>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Source {
     Avatar {
         entity: EntityId,
@@ -103,7 +105,7 @@ impl Source {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Element {
     Physical,
     Pyro,
@@ -146,7 +148,7 @@ impl Element {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Move {
     /// Attack button pressed, whether or not a hit comes out.
     Press,
@@ -161,7 +163,7 @@ pub enum Move {
 }
 
 /// What the player does.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Cast {
     pub at: i64,
     pub avatar: u64,
@@ -173,7 +175,7 @@ pub struct Cast {
 }
 
 /// How far a character is from the nearest enemy.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Distance {
     pub at: i64,
     pub avatar: u64,
@@ -181,7 +183,12 @@ pub struct Distance {
 }
 
 /// A fight: hits dealt to enemies, then hits taken by the team.
-#[derive(Clone, Debug, Default)]
+///
+/// Written as it is by `fight_store`. A field added here is covered by
+/// `serde(default)`; one added to `Hit`, `Cast`, `Entity` or `Distance` needs its own,
+/// or the fights already saved can no longer be read.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Fight {
     pub hits: Vec<Hit>,
     pub taken: Vec<Hit>,
@@ -834,6 +841,7 @@ impl Combat {
             });
             // Anything that moves gets here: only keep what changed.
             if let Some(nearest) = distances.min_by(f32::total_cmp)
+                && nearest.is_finite()
                 && fight
                     .distances
                     .last()

@@ -10,6 +10,7 @@ pub mod discord;
 pub mod endgame;
 pub mod exploration;
 pub mod fight_file;
+pub mod fight_store;
 #[cfg(windows)]
 pub mod game;
 pub mod gcsim;

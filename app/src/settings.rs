@@ -17,6 +17,8 @@ pub struct Settings {
     pub discord: bool,
     /// Download the game's images.
     pub images: bool,
+    /// Days during which fights keep all their details; 0: forever.
+    pub keep_fights: u32,
     /// Rotation chosen on the Training page.
     pub rotation: Option<String>,
     /// Movements in the window.
@@ -37,6 +39,7 @@ impl Default for Settings {
             language: Lang::default(),
             discord: true,
             images: true,
+            keep_fights: 30,
             rotation: None,
             animations: true,
             overlay: false,
@@ -106,6 +109,7 @@ mod tests {
             language: Lang::French,
             discord: false,
             images: false,
+            keep_fights: 0,
             rotation: Some("abc".into()),
             animations: false,
             overlay: true,

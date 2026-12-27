@@ -82,7 +82,7 @@ impl Stats {
                                     .w(relative(0.38))
                                     .flex_shrink_0()
                                     .gap(px(30.))
-                                    .child(self.earlier(model, &earlier, cx))
+                                    .child(self.earlier(&earlier, cx))
                                     .child(self.almost_there(model, cx)),
                             ),
                     ))
@@ -502,22 +502,19 @@ impl Stats {
                 .child(div().text_color(theme::muted()).child(text.no_hits_detail))
                 .into_any_element();
         };
-        let known = model.has_details(fight.at);
         let page = if live {
             Page::Live
         } else {
             Page::Past(fight.at)
         };
-        let open = known.then(|| {
-            div()
-                .id("open-fight")
-                .cursor_pointer()
-                .text_color(theme::muted())
-                .hover(|style| style.text_color(theme::text()))
-                .on_click(cx.listener(move |this, _, window, cx| this.go(page, window, cx)))
-                .child(text.open)
-                .into_any_element()
-        });
+        let open = div()
+            .id("open-fight")
+            .cursor_pointer()
+            .text_color(theme::muted())
+            .hover(|style| style.text_color(theme::text()))
+            .on_click(cx.listener(move |this, _, window, cx| this.go(page, window, cx)))
+            .child(text.open)
+            .into_any_element();
         let total = fight.total.max(1.);
         let color = |id| model.roster.character(id).map_or(theme::accent(), tint);
         let mix = fight.characters.iter().enumerate().map(|(i, part)| {
@@ -528,7 +525,7 @@ impl Stats {
                 .bg(color(part.avatar).opacity(1. - 0.14 * (i % 4) as f32))
         });
         v_flex()
-            .child(title_row(title, open))
+            .child(title_row(title, Some(open)))
             .child(
                 h_flex()
                     .items_baseline()
@@ -600,27 +597,19 @@ impl Stats {
             .into_any_element()
     }
 
-    fn earlier(
-        &self,
-        model: &Model,
-        fights: &[Cow<Summary>],
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    fn earlier(&self, fights: &[Cow<Summary>], cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let mut rows = Vec::new();
         for fight in fights {
             let at = fight.at;
-            let open = model.has_details(at);
             rows.push(
                 line()
                     .id(("earlier", at as u64))
-                    .when(open, |this| {
-                        this.cursor_pointer()
-                            .hover(|style| style.text_color(theme::text()))
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.go(Page::Past(at), window, cx);
-                            }))
-                    })
+                    .cursor_pointer()
+                    .hover(|style| style.text_color(theme::text()))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.go(Page::Past(at), window, cx);
+                    }))
                     .child(
                         div()
                             .w(px(82.))
