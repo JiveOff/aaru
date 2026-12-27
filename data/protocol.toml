@@ -212,7 +212,8 @@ prop = 6
 id = 1
 value = 2
 
-# The player's profile, at login; also that of another player being viewed.
+# The player's profile, at login; also that of another player being viewed. Not sent
+# again when the player edits it: see the three commands below.
 [profile]
 command = 2548
 detail = 4
@@ -224,6 +225,23 @@ signature = 11
 # picture = { id }
 picture = 12
 picture_id = 3
+
+# Server reply when the player picks another profile picture: picture = { id }.
+[new_picture]
+command = 26005
+picture = 1
+id = 3
+
+# Server reply when the player picks another namecard.
+[new_card]
+command = 6216
+id = 1
+
+# Received when the player's signature changes. The reply to the request, 24765, still
+# holds the previous text.
+[new_signature]
+command = 2251
+text = 11
 
 # Result of one or ten wishes. `banner` is the same code as in the history.
 # entry = { item = { id } }, in the order drawn.

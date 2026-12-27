@@ -9,6 +9,7 @@ use gpui_kit::component::{Disableable as _, Selectable as _};
 
 use super::characters::{MARGIN, heading};
 use super::overview::title_row;
+use super::upcoming::first_goal;
 use super::wishes::star_color;
 use super::*;
 
@@ -29,7 +30,7 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let text = self.text();
-        let owned = !model.roster.characters.is_empty();
+        let owned = !model.roster.characters.is_empty() || self.upcoming(model).next().is_some();
         let (icon, label) = match self.adding {
             true => (IconName::X, text.close),
             false => (IconName::Plus, text.add_character),
@@ -73,10 +74,22 @@ impl Stats {
         characters.retain(|c| planner::can_raise(c.avatar) && !listed(c.avatar));
         let width = f32::from(window.viewport_size().width) - SIDEBAR_WIDTH - 48.;
         let columns = ((width / CHOICE_WIDTH) as u16).max(1);
+        let search = self.query(cx);
+        let mut offered = Vec::new();
+        for c in self.upcoming(model) {
+            let found = c.name.to_lowercase().contains(&search);
+            if found && model.goal(c.avatar).is_none() {
+                let goal = first_goal(&Character::newcomer(c.avatar));
+                offered.push((goal, text.upcoming.to_owned()));
+            }
+        }
+        for c in characters {
+            let level = format!("{} {}", text.level, c.level);
+            offered.push((Goal::new(&model.roster, c), level));
+        }
         let mut choices = Vec::new();
-        for c in &characters {
-            let avatar = c.avatar;
-            let goal = Goal::new(&model.roster, c);
+        for (goal, detail) in offered {
+            let avatar = goal.avatar;
             choices.push(
                 h_flex()
                     .id(("choice", avatar))
@@ -92,7 +105,7 @@ impl Stats {
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.add_goal(goal.clone(), window, cx);
                     }))
-                    .child(portrait(avatar, 36.))
+                    .child(self.face(avatar, 36.))
                     .child(
                         v_flex()
                             .flex_1()
@@ -101,9 +114,9 @@ impl Stats {
                                 div()
                                     .truncate()
                                     .font_weight(FontWeight::MEDIUM)
-                                    .child(self.names.avatar(avatar)),
+                                    .child(self.name_of(avatar)),
                             )
-                            .child(small_text(format!("{} {}", text.level, c.level))),
+                            .child(small_text(detail)),
                     ),
             );
         }
@@ -231,7 +244,10 @@ impl Stats {
                     })),
             );
         }
+        let newcomer = Character::newcomer(avatar);
+        let priced = model.prices.contains_key(&avatar);
         let character = model.roster.character(avatar);
+        let character = character.or(priced.then_some(&newcomer));
         // The talents set may be those of another element.
         let character = character.filter(|c| c.depot == goal.depot);
         let editing = self.editing == Some(avatar);
@@ -271,7 +287,7 @@ impl Stats {
                                 this.character = Some(avatar);
                                 this.go(Page::Characters, window, cx);
                             }))
-                            .child(portrait(avatar, 44.))
+                            .child(self.face(avatar, 44.))
                             .child(
                                 v_flex()
                                     .flex_1()
@@ -281,7 +297,7 @@ impl Stats {
                                             .truncate()
                                             .text_size(px(16.))
                                             .font_weight(FontWeight::SEMIBOLD)
-                                            .child(self.names.avatar(avatar)),
+                                            .child(self.name_of(avatar)),
                                     )
                                     .child(small_text(self.goal_summary(model, goal)).truncate()),
                             ),
@@ -295,7 +311,7 @@ impl Stats {
                     ),
             )
             .children(rows)
-            .child(self.need_tiles(plan))
+            .child(self.need_tiles(model, plan))
     }
 
     fn remove_goal(&self, avatar: u64, cx: &mut Context<Self>) -> impl IntoElement {
@@ -313,9 +329,8 @@ impl Stats {
     /// Only what changes: "Level 80 → 90 · Talents 6/6/6 → 9/9/9".
     fn goal_summary(&self, model: &Model, goal: &Goal) -> String {
         let text = self.text();
-        let Some(c) = model.roster.character(goal.avatar) else {
-            return String::new();
-        };
+        let newcomer = Character::newcomer(goal.avatar);
+        let c = model.roster.character(goal.avatar).unwrap_or(&newcomer);
         let mut parts = Vec::new();
         let level = goal.level.max(goal.least_level());
         if level > c.level {
@@ -356,16 +371,21 @@ impl Stats {
             .child(label)
     }
 
-    fn need_tiles(&self, plan: &Plan) -> impl IntoElement {
-        let tiles = plan.needs.iter().map(|need| self.need_tile(need));
+    fn need_tiles(&self, model: &Model, plan: &Plan) -> impl IntoElement {
+        let tiles = plan.needs.iter().map(|need| self.need_tile(model, need));
         h_flex().flex_wrap().gap(px(8.)).children(tiles)
     }
 
-    fn need_tile(&self, need: &Need) -> impl IntoElement {
+    fn need_tile(&self, model: &Model, need: &Need) -> impl IntoElement {
         let text = self.text();
         let name = self
             .names
             .material(need.item)
+            .or_else(|| {
+                // An item of the next version: its kind is all there is to say.
+                let mut prices = model.prices.values();
+                Some(text.kind(prices.find_map(|price| price.kind(need.item))?))
+            })
             .unwrap_or_default()
             .to_owned();
         let books = planner::experience(need.item).map(|for_weapon| match for_weapon {
@@ -476,7 +496,7 @@ impl Stats {
                     .items_start()
                     .border_b_1()
                     .border_color(theme::border())
-                    .child(portrait(goal.avatar, 32.))
+                    .child(self.face(goal.avatar, 32.))
                     .child(
                         v_flex()
                             .flex_1()
@@ -487,10 +507,7 @@ impl Stats {
                                     .justify_between()
                                     .gap_2()
                                     .child(
-                                        div()
-                                            .min_w_0()
-                                            .truncate()
-                                            .child(self.names.avatar(goal.avatar)),
+                                        div().min_w_0().truncate().child(self.name_of(goal.avatar)),
                                     )
                                     .child(self.goal_state(plan)),
                             )
@@ -515,13 +532,29 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let text = self.text();
-        if !planner::can_raise(c.avatar) {
+        let unknown = model.prices.contains_key(&c.avatar);
+        if !unknown && !planner::can_raise(c.avatar) {
             return div().into_any_element();
         }
         let body = v_flex().px(px(MARGIN)).gap(px(12.));
         // The talents of another element are no longer the ones on display.
         let Some(goal) = model.goal(c.avatar).filter(|g| g.depot == c.depot) else {
-            let new = Goal::new(&model.roster, c);
+            let new = if unknown {
+                first_goal(c)
+            } else {
+                Goal::new(&model.roster, c)
+            };
+            // After the goals already set, which take from the bag first.
+            let needs = unknown.then(|| {
+                let goals = [&model.goals[..], std::slice::from_ref(&new)].concat();
+                let plan = planner::plan(&goals, &model.roster, &model.prices).pop();
+                let plan = plan.unwrap_or_default();
+                let summary = small_text(self.goal_summary(model, &new));
+                v_flex()
+                    .gap(px(12.))
+                    .child(summary)
+                    .child(self.need_tiles(model, &plan))
+            });
             let button = Button::new("set-goal")
                 .small()
                 .icon(Icon::new(IconName::Target))
@@ -530,7 +563,7 @@ impl Stats {
             return v_flex()
                 .flex_shrink_0()
                 .child(heading(text.goal, String::new()))
-                .child(body.child(h_flex().child(button)))
+                .child(body.children(needs).child(h_flex().child(button)))
                 .into_any_element();
         };
         let plans = model.plans();
@@ -554,7 +587,7 @@ impl Stats {
                             .child(self.remove_goal(c.avatar, cx)),
                     ),
             )
-            .child(body.child(rows).child(self.need_tiles(&plan)))
+            .child(body.child(rows).child(self.need_tiles(model, &plan)))
             .into_any_element()
     }
 
@@ -566,7 +599,7 @@ impl Stats {
             text.full_level,
             self.level_chips("level", c.level, goal.level, 90, goal, set_level, cx),
         )];
-        if planner::has_talents(c.depot) {
+        if model.prices.contains_key(&c.avatar) || planner::has_talents(c.depot) {
             let mut steppers = Vec::new();
             for i in 0..c.base_talents.len() {
                 steppers.push(self.talent_stepper(c, goal, i, cx).into_any_element());
@@ -680,7 +713,7 @@ impl Stats {
         h_flex()
             .id(("talent", i))
             .gap(px(4.))
-            .child(picture("skills", format!("{}_{i}", c.depot)).size(px(26.)))
+            .child(self.talent_picture(c, i).size(px(26.)))
             .child(step("less", IconName::Minus, wanted - 1, wanted > now, cx))
             .child(
                 div()
@@ -719,5 +752,16 @@ fn material_picture(item: u64, size: f32) -> impl IntoElement {
         .size(px(size))
         .rounded(px(6.))
         .bg(star_color(stars as u8).opacity(0.16))
-        .child(picture("materials", item).size(px(size)))
+        .map(|this| {
+            if item == MORA || materials::material(item).is_some() {
+                return this.child(picture("materials", item).size(px(size)));
+            }
+            // An item of the next version has no picture yet.
+            let icon = Icon::new(IconName::Gem).size(px(size * 0.45));
+            this.flex()
+                .items_center()
+                .justify_center()
+                .text_color(theme::muted())
+                .child(icon)
+        })
 }

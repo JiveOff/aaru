@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 use serde::{Deserialize, Serialize};
 
 use crate::gear;
-use crate::materials::{self, MORA};
+use crate::materials::{self, Kind, MORA};
 use crate::roster::{Character, Roster, Weapon};
 
 /// Highest level at each ascension.
@@ -79,13 +79,13 @@ impl Plan {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 struct Step {
     mora: u64,
     items: Vec<(u64, u64)>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 struct TalentStep {
     /// The character must have reached it.
     ascension: u32,
@@ -113,6 +113,82 @@ struct Table {
     talents: HashMap<u32, Vec<TalentStep>>,
     /// How many of another item make one, and the Mora it takes.
     crafting: HashMap<u64, (u64, u64, u64)>,
+}
+
+/// What raising a character that `data/raising.json` does not know takes.
+#[derive(Clone, Debug)]
+pub struct Price {
+    ascensions: Vec<Step>,
+    /// The same for the three talents.
+    talents: Vec<TalentStep>,
+    kinds: BTreeMap<u64, Kind>,
+}
+
+/// By avatar.
+pub type Prices = HashMap<u64, Price>;
+
+/// Every character takes as many items of each kind, at the same steps: Ayaka shows how
+/// many. Her items by kind, from the lowest rank.
+const MODEL: u64 = 10000002;
+const MODEL_GROUP: u32 = 231;
+const MODEL_ITEMS: [(Kind, &[u64]); 7] = [
+    (Kind::Gems, &[104161, 104162, 104163, 104164]),
+    (Kind::Specialties, &[101202]),
+    (Kind::Bosses, &[113023]),
+    (Kind::Enemies, &[112044, 112045, 112046]),
+    (Kind::Talents, &[104323, 104324, 104325]),
+    (Kind::WeeklyBosses, &[113018]),
+    // The crown.
+    (Kind::Precious, &[104319]),
+];
+
+impl Price {
+    /// From the totals to reach the last ascension, and the highest level of the three
+    /// talents. `None` if they are not those of the other characters.
+    pub fn new(
+        ascensions: &[(Kind, BTreeMap<u64, u64>)],
+        talents: &[(Kind, BTreeMap<u64, u64>)],
+    ) -> Option<Self> {
+        let mut kinds = BTreeMap::new();
+        let mut same = |steps: &mut dyn Iterator<Item = &mut Step>,
+                        totals: &[(Kind, BTreeMap<u64, u64>)],
+                        times: u64| {
+            let mut found: BTreeMap<u64, u64> = BTreeMap::new();
+            for (item, count) in steps.flat_map(|step| &mut step.items) {
+                let (kind, rank) = MODEL_ITEMS.iter().find_map(|(kind, items)| {
+                    let rank = items.iter().position(|i| i == item)?;
+                    Some((*kind, rank))
+                })?;
+                let (_, items) = totals.iter().find(|(k, _)| *k == kind)?;
+                *item = *items.keys().nth(rank)?;
+                kinds.insert(*item, kind);
+                *found.entry(*item).or_default() += *count * times;
+            }
+            let totals = totals.iter().flat_map(|(_, items)| items);
+            found
+                .iter()
+                .eq(totals.collect::<BTreeMap<_, _>>())
+                .then_some(())
+        };
+        let mut price = Self {
+            ascensions: TABLE.avatars.get(&MODEL)?.clone(),
+            talents: TABLE.talents.get(&MODEL_GROUP)?.clone(),
+            kinds: BTreeMap::new(),
+        };
+        same(&mut price.ascensions.iter_mut(), ascensions, 1)?;
+        same(
+            &mut price.talents.iter_mut().map(|t| &mut t.step),
+            talents,
+            3,
+        )?;
+        price.kinds = kinds;
+        Some(price)
+    }
+
+    /// Tells the kind of an item that `data/materials.json` does not know.
+    pub fn kind(&self, item: u64) -> Option<Kind> {
+        self.kinds.get(&item).copied()
+    }
 }
 
 static TABLE: LazyLock<Table> = LazyLock::new(|| {
@@ -191,7 +267,8 @@ impl Goal {
 
     /// From these levels to those wanted.
     fn talent_steps(&self, from: [u32; 3]) -> impl Iterator<Item = &'static TalentStep> {
-        let groups = gear::depot(self.depot).map_or([0; 3], |depot| depot.groups);
+        // The steps of a character still unknown call for the usual ascensions.
+        let groups = gear::depot(self.depot).map_or([MODEL_GROUP; 3], |depot| depot.groups);
         (0..3).flat_map(move |i| {
             let steps = TABLE.talents.get(&groups[i]).map_or(&[][..], Vec::as_slice);
             between(steps, from[i], self.talents[i])
@@ -199,9 +276,11 @@ impl Goal {
     }
 
     /// Everything still to spend, before looking in the bag.
-    fn cost(&self, roster: &Roster) -> Cost {
+    fn cost(&self, roster: &Roster, prices: &Prices) -> Cost {
         let mut cost = Cost::default();
-        let Some(character) = roster.character(self.avatar) else {
+        let price = prices.get(&self.avatar);
+        let newcomer = price.map(|_| Character::newcomer(self.avatar));
+        let Some(character) = roster.character(self.avatar).or(newcomer.as_ref()) else {
             return cost;
         };
         let talents = character.depot == self.depot;
@@ -209,8 +288,19 @@ impl Goal {
         if talents {
             level = level.max(self.least_level());
             wanted = wanted.max(self.talent_ascension());
-            for talent in self.talent_steps(character.base_talents) {
-                cost.add(&talent.step);
+            match price {
+                Some(price) => {
+                    for (from, to) in character.base_talents.into_iter().zip(self.talents) {
+                        for talent in between(&price.talents, from, to) {
+                            cost.add(&talent.step);
+                        }
+                    }
+                }
+                None => {
+                    for talent in self.talent_steps(character.base_talents) {
+                        cost.add(&talent.step);
+                    }
+                }
             }
         }
         cost.experience = remaining(
@@ -219,7 +309,8 @@ impl Goal {
             character.experience,
             level,
         );
-        if let Some(steps) = TABLE.avatars.get(&self.avatar) {
+        let steps = price.map(|price| &price.ascensions);
+        if let Some(steps) = steps.or(TABLE.avatars.get(&self.avatar)) {
             // The first ascension is step 0.
             for step in between(steps, character.ascension + 1, wanted + 1) {
                 cost.add(step);
@@ -327,7 +418,7 @@ impl Bag {
         given
     }
 
-    fn plan(&mut self, cost: Cost) -> Plan {
+    fn plan(&mut self, cost: Cost, price: Option<&Price>) -> Plan {
         let mut mora = cost.mora
             + cost.experience.div_ceil(CHARACTER_EXP_PER_MORA)
             + cost.weapon_experience.div_ceil(WEAPON_EXP_PER_MORA);
@@ -363,7 +454,10 @@ impl Bag {
             need.crafted = self.craftable(need.item).min(need.missing());
             mora += self.craft(need.item, need.crafted);
         }
-        needs.sort_by_key(|need| (materials::material(need.item).map(|m| m.kind), need.item));
+        needs.sort_by_key(|need| {
+            let kind = materials::material(need.item).map(|m| m.kind);
+            (kind.or_else(|| price?.kind(need.item)), need.item)
+        });
         if mora > 0 {
             let owned = self.mora.min(mora);
             self.mora -= owned;
@@ -381,14 +475,18 @@ impl Bag {
     }
 }
 
-/// What each goal still needs, in the same order.
-pub fn plan(goals: &[Goal], roster: &Roster) -> Vec<Plan> {
+/// What each goal still needs, in the same order. `prices`: of the characters that Aaru
+/// does not know.
+pub fn plan(goals: &[Goal], roster: &Roster, prices: &Prices) -> Vec<Plan> {
     let mut bag = Bag {
         mora: roster.currency(MORA).unwrap_or(0),
         items: roster.materials(),
     };
-    let costs = goals.iter().map(|goal| goal.cost(roster));
-    costs.map(|cost| bag.plan(cost)).collect()
+    let costs = goals.iter().map(|goal| {
+        let price = prices.get(&goal.avatar);
+        bag.plan(goal.cost(roster, prices), price)
+    });
+    costs.collect()
 }
 
 #[cfg(test)]
@@ -452,7 +550,7 @@ mod tests {
     #[test]
     fn everything_from_the_start() {
         let roster = roster(1, 0, [1; 3], 0, &[]);
-        let plans = plan(&[goal(90, [10; 3])], &roster);
+        let plans = plan(&[goal(90, [10; 3])], &roster, &Prices::new());
         let plan = &plans[0];
         // Levels, ascensions, talents.
         let mora = 8_362_650 / 5 + 420_000 + 3 * 1_652_500;
@@ -471,19 +569,78 @@ mod tests {
             }),
             ..goal(1, [1; 3])
         };
-        let plans = super::plan(&[wanted], &roster);
+        let plans = super::plan(&[wanted], &roster, &Prices::new());
         // Levels, then ascensions.
         assert_eq!(need(&plans[0], 104013), (907, 0, 0));
         assert_eq!(need(&plans[0], MORA).0, 906_445 + 225_000);
     }
 
     #[test]
+    fn a_character_still_unknown_costs_as_much_as_the_others() {
+        let own = |items: &[(u64, u64)]| items.iter().copied().collect::<BTreeMap<_, _>>();
+        let ascensions = [
+            (
+                Kind::Gems,
+                own(&[(104121, 1), (104122, 9), (104123, 9), (104124, 6)]),
+            ),
+            (Kind::Specialties, own(&[(900001, 168)])),
+            (Kind::Bosses, own(&[(900002, 46)])),
+            (
+                Kind::Enemies,
+                own(&[(112011, 18), (112012, 30), (112013, 36)]),
+            ),
+        ];
+        let mut talents = [
+            (
+                Kind::Talents,
+                own(&[(104313, 9), (104314, 63), (104315, 114)]),
+            ),
+            (
+                Kind::Enemies,
+                own(&[(112011, 18), (112012, 66), (112013, 93)]),
+            ),
+            (Kind::WeeklyBosses, own(&[(900003, 18)])),
+            (Kind::Precious, own(&[(CROWN, 3)])),
+        ];
+        let price = Price::new(&ascensions, &talents).unwrap();
+        assert_eq!(price.kind(900003), Some(Kind::WeeklyBosses));
+        let prices = Prices::from([(19999999, price)]);
+        let empty = roster(1, 0, [1; 3], 0, &[(104313, 4)]);
+        let wanted = |level, talents| Goal {
+            avatar: 19999999,
+            depot: Character::newcomer(19999999).depot,
+            ..goal(level, talents)
+        };
+        let plans = plan(&[wanted(90, [10; 3])], &empty, &prices);
+        let all = &plans[0];
+        assert_eq!(need(all, MORA).0, 8_362_650 / 5 + 420_000 + 3 * 1_652_500);
+        assert_eq!(need(all, HERO).0, 419);
+        assert_eq!(need(all, 900002), (46, 0, 0));
+        assert_eq!(need(all, 112013).0, 36 + 93);
+        assert_eq!(need(all, 104313), (9, 4, 0));
+        // In the order of the inventory, new items included.
+        let place = |item| all.needs.iter().position(|n| n.item == item).unwrap();
+        assert!(place(104124) < place(900002) && place(900002) < place(900003));
+        assert!(place(900003) < place(900001) && place(900001) < place(112011));
+
+        // Part of the way, and talents that call for ascensions.
+        let some = &plan(&[wanted(20, [2, 1, 1])], &empty, &prices)[0];
+        assert_eq!((need(some, 104313).0, need(some, 900002).0), (3, 2));
+        assert_eq!(wanted(20, [2, 1, 1]).least_level(), 40);
+        // Without its price, nothing can be said.
+        assert!(plan(&[wanted(90, [10; 3])], &empty, &Prices::new())[0].reached());
+
+        talents[2].1 = own(&[(900003, 12)]);
+        assert!(Price::new(&ascensions, &talents).is_none());
+    }
+
+    #[test]
     fn only_what_is_left() {
         let roster = roster(80, 6, [10, 8, 1], 0, &[]);
-        assert!(plan(&[goal(80, [10, 8, 1])], &roster)[0].reached());
+        assert!(plan(&[goal(80, [10, 8, 1])], &roster, &Prices::new())[0].reached());
         // Lower than now.
-        assert!(plan(&[goal(20, [1; 3])], &roster)[0].reached());
-        let plans = plan(&[goal(80, [10, 9, 1])], &roster);
+        assert!(plan(&[goal(20, [1; 3])], &roster, &Prices::new())[0].reached());
+        let plans = plan(&[goal(80, [10, 9, 1])], &roster, &Prices::new());
         assert_eq!(need(&plans[0], BOOKS[2]), (12, 0, 0));
         assert_eq!(need(&plans[0], MORA).0, 450_000);
         assert_eq!(need(&plans[0], HERO).0, 0);
@@ -492,7 +649,7 @@ mod tests {
             avatar: 1,
             ..goal(90, [10; 3])
         };
-        assert!(plan(&[other], &roster)[0].reached());
+        assert!(plan(&[other], &roster, &Prices::new())[0].reached());
     }
 
     #[test]
@@ -500,7 +657,7 @@ mod tests {
         let roster = roster(1, 0, [1; 3], 0, &[]);
         let wanted = goal(20, [1, 2, 1]);
         assert_eq!(wanted.least_level(), 40);
-        let plans = plan(&[wanted], &roster);
+        let plans = plan(&[wanted], &roster, &Prices::new());
         // Two ascensions.
         assert_eq!(need(&plans[0], PERPETUAL_HEART).0, 2);
         assert_eq!(goal(90, [1; 3]).least_level(), 1);
@@ -514,7 +671,7 @@ mod tests {
         // 2 of them take 6 of the rank below, 2 of those made from 6 of the lowest.
         let mora = 450_000 + 2 * 550 + 2 * 175;
         let roster = roster(90, 6, [8, 1, 1], mora, &bag);
-        let plans = plan(&[goal(90, [9, 1, 1])], &roster);
+        let plans = plan(&[goal(90, [9, 1, 1])], &roster, &Prices::new());
         assert_eq!(need(&plans[0], BOOKS[2]), (12, 10, 2));
         assert_eq!(need(&plans[0], MORA), (mora, mora, 0));
         assert!(
@@ -528,7 +685,7 @@ mod tests {
     fn goals_share_the_bag_in_order() {
         let roster = roster(90, 6, [8, 8, 1], 500_000, &[(BOOKS[2], 13), (HERO, 3)]);
         let goals = [goal(90, [9, 1, 1]), goal(90, [1, 9, 1])];
-        let plans = plan(&goals, &roster);
+        let plans = plan(&goals, &roster, &Prices::new());
         assert_eq!(need(&plans[0], BOOKS[2]), (12, 12, 0));
         assert_eq!(need(&plans[1], BOOKS[2]), (12, 1, 0));
         assert_eq!(need(&plans[1], MORA), (450_000, 50_000, 0));

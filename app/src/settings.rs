@@ -18,6 +18,8 @@ pub struct Settings {
     pub discord: bool,
     /// Download the game's images.
     pub images: bool,
+    /// Show the characters of the next version, asked to another site.
+    pub upcoming: bool,
     /// Look for a new version on GitHub.
     pub updates: bool,
     /// Days during which fights keep all their details; 0: forever.
@@ -44,6 +46,7 @@ impl Default for Settings {
             language: Lang::default(),
             discord: true,
             images: true,
+            upcoming: false,
             updates: true,
             keep_fights: 30,
             rotation: None,
@@ -116,6 +119,7 @@ mod tests {
             language: Lang::French,
             discord: false,
             images: false,
+            upcoming: true,
             updates: false,
             keep_fights: 0,
             rotation: Some("abc".into()),
