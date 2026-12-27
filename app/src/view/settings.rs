@@ -1,0 +1,381 @@
+//! Page Réglages : rubriques à gauche, contenu à droite.
+
+use crate::presence::{Card, Picture, Piece, Presence, Visual};
+
+use super::*;
+
+const MENU_WIDTH: f32 = 200.;
+const CONTENT_WIDTH: f32 = 640.;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Tab {
+    General,
+    Discord,
+}
+
+impl Stats {
+    pub(super) fn settings(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
+        let text = self.text();
+        let content = match self.tab {
+            Tab::General => self.general(cx).into_any_element(),
+            Tab::Discord => self.discord(model, cx).into_any_element(),
+        };
+        h_flex()
+            .size_full()
+            .items_start()
+            .child(
+                v_flex()
+                    .w(px(MENU_WIDTH))
+                    .h_full()
+                    .flex_shrink_0()
+                    .border_r_1()
+                    .border_color(theme::border())
+                    .child(page_header(text.settings.into()).pl_4())
+                    .child(
+                        v_flex()
+                            .p_2()
+                            .gap(px(2.))
+                            .child(self.tab(Tab::General, IconName::Settings, text.general, cx))
+                            .child(self.tab(Tab::Discord, IconName::MapPin, text.presence, cx)),
+                    ),
+            )
+            .child(
+                div().flex_1().min_w_0().h_full().child(
+                    v_flex()
+                        .size_full()
+                        .px_8()
+                        .py_6()
+                        .child(
+                            v_flex()
+                                .w_full()
+                                .max_w(px(CONTENT_WIDTH))
+                                .gap_6()
+                                .child(content)
+                                .children(self.error.as_ref().map(|error| {
+                                    div()
+                                        .text_color(theme::red())
+                                        .child(format!("{} ({error})", text.not_saved))
+                                })),
+                        )
+                        .overflow_y_scrollbar(),
+                ),
+            )
+            .into_any_element()
+    }
+
+    fn tab(
+        &self,
+        tab: Tab,
+        icon: IconName,
+        label: &'static str,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let active = self.tab == tab;
+        h_flex()
+            .id(label)
+            .h(px(28.))
+            .px_2()
+            .gap_2()
+            .rounded(px(6.))
+            .cursor_pointer()
+            .text_color(if active {
+                theme::text()
+            } else {
+                theme::secondary()
+            })
+            .when(active, |this| this.bg(theme::selected()))
+            .hover(|style| style.bg(theme::hover()))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.tab = tab;
+                cx.notify();
+            }))
+            .child(Icon::new(icon).size(px(14.)).text_color(theme::muted()))
+            .child(label)
+    }
+
+    fn general(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let text = self.text();
+        let mut languages = Vec::new();
+        for lang in Lang::ALL {
+            let active = self.settings.language == lang;
+            languages.push(chip(lang.name(), active).on_click(
+                cx.listener(move |this, _, window, cx| this.set_language(lang, window, cx)),
+            ));
+        }
+        setting(
+            text.language,
+            Some(text.language_detail),
+            choices("languages", languages),
+        )
+    }
+
+    fn discord(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
+        let text = self.text();
+        let replay = model.status == Status::Replay;
+        let detail = if replay {
+            text.show_zone_replay
+        } else {
+            text.show_zone_detail
+        };
+        let shown = &self.settings.presence;
+        let switch = Switch::new("discord")
+            .checked(self.settings.discord)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.discord = *on;
+                {
+                    let mut model = this.engine.model();
+                    model.discord = *on && model.status != Status::Replay;
+                    model.touch();
+                }
+                this.save();
+                cx.notify();
+            }));
+        let time = Switch::new("time")
+            .checked(shown.time)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                let on = *on;
+                this.edit_presence(|p| p.time = on, cx);
+            }));
+        let favorite = [shown.large, shown.small].contains(&Picture::Favorite);
+        v_flex()
+            .gap_6()
+            .child(setting(text.show_on_discord, Some(detail), switch))
+            .child(self.discord_card(model))
+            .child(block(
+                text.first_line,
+                self.pieces("first", &shown.first, |p| &mut p.first, cx),
+            ))
+            .child(block(
+                text.second_line,
+                self.pieces("second", &shown.second, |p| &mut p.second, cx),
+            ))
+            .child(block(
+                text.large_image,
+                self.pictures("large", shown.large, |p| &mut p.large, cx),
+            ))
+            .child(block(
+                text.small_image,
+                self.pictures("small", shown.small, |p| &mut p.small, cx),
+            ))
+            .when(favorite, |this| {
+                this.child(block(text.favorite, self.favorites(model, cx)))
+            })
+            .child(setting(text.play_time, None, time))
+    }
+
+    fn edit_presence(&mut self, edit: impl FnOnce(&mut Presence), cx: &mut Context<Self>) {
+        edit(&mut self.settings.presence);
+        {
+            let mut model = self.engine.model();
+            model.presence = self.settings.presence.clone();
+            model.touch();
+        }
+        self.save();
+        cx.notify();
+    }
+
+    /// Cliquer ajoute à la fin de la ligne, ou retire.
+    fn pieces(
+        &self,
+        id: &'static str,
+        used: &[Piece],
+        line: fn(&mut Presence) -> &mut Vec<Piece>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let mut chips = Vec::new();
+        for piece in Piece::ALL {
+            let active = used.contains(&piece);
+            let click = cx.listener(move |this, _, _, cx| {
+                this.edit_presence(
+                    |presence| {
+                        let line = line(presence);
+                        if active {
+                            line.retain(|p| *p != piece);
+                        } else {
+                            line.push(piece);
+                        }
+                    },
+                    cx,
+                );
+            });
+            chips.push(chip(self.text().piece(piece), active).on_click(click));
+        }
+        choices(id, chips)
+    }
+
+    fn pictures(
+        &self,
+        id: &'static str,
+        used: Picture,
+        slot: fn(&mut Presence) -> &mut Picture,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let mut chips = Vec::new();
+        for picture in Picture::ALL {
+            let click = cx.listener(move |this, _, _, cx| {
+                this.edit_presence(|presence| *slot(presence) = picture, cx);
+            });
+            chips.push(chip(self.text().picture(picture), used == picture).on_click(click));
+        }
+        choices(id, chips)
+    }
+
+    fn favorites(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
+        let chosen = self.settings.presence.favorite;
+        let mut faces = Vec::new();
+        for character in &model.roster.characters {
+            let avatar = character.avatar;
+            faces.push(
+                div()
+                    .id(("favorite", avatar))
+                    .p(px(2.))
+                    .rounded_full()
+                    .border_2()
+                    .border_color(if chosen == Some(avatar) {
+                        theme::accent()
+                    } else {
+                        theme::border().opacity(0.)
+                    })
+                    .cursor_pointer()
+                    .hover(|style| style.bg(theme::hover()))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.edit_presence(|p| p.favorite = Some(avatar), cx);
+                    }))
+                    .child(portrait(avatar, 36.)),
+            );
+        }
+        h_flex().flex_wrap().gap(px(2.)).children(faces)
+    }
+
+    /// Ce que verront les autres, avec les données du moment.
+    fn discord_card(&self, model: &Model) -> impl IntoElement {
+        let text = self.text();
+        let card = Card::new(model, text);
+        // Jeu fermé : le nom des morceaux choisis à la place de leur valeur.
+        let empty = card.first.is_none();
+        let names = |pieces: &[Piece]| {
+            let names: Vec<_> = pieces.iter().map(|p| text.piece(*p)).collect();
+            (empty && !names.is_empty()).then(|| names.join(" · "))
+        };
+        let shown = &self.settings.presence;
+        let line = |value: Option<String>| {
+            value.map(|value| {
+                div()
+                    .truncate()
+                    .text_size(px(13.))
+                    .line_height(px(18.))
+                    .when(empty, |this| this.text_color(theme::muted()))
+                    .child(value)
+            })
+        };
+        let image = |visual: &Visual, size: f32| {
+            picture(visual.folder, &visual.file)
+                .size(px(size))
+                .object_fit(ObjectFit::Cover)
+        };
+        let elapsed = model
+            .since
+            .map_or(0, |since| (Local::now().timestamp() - since).max(0));
+        v_flex()
+            .w(px(360.))
+            .p_4()
+            .gap_3()
+            .rounded(px(10.))
+            .border_1()
+            .border_color(theme::border())
+            .bg(theme::raised())
+            .when(!self.settings.discord, |this| this.opacity(0.5))
+            .child(small(text.preview))
+            .child(
+                h_flex()
+                    .gap_3()
+                    .items_center()
+                    .children(card.large.as_ref().map(|large| {
+                        div()
+                            .relative()
+                            .size(px(72.))
+                            .flex_shrink_0()
+                            .child(
+                                div()
+                                    .size(px(68.))
+                                    .rounded(px(8.))
+                                    .overflow_hidden()
+                                    .bg(theme::selected())
+                                    .child(image(large, 68.)),
+                            )
+                            .children(card.small.as_ref().map(|small| {
+                                div()
+                                    .absolute()
+                                    .right_0()
+                                    .bottom_0()
+                                    .size(px(28.))
+                                    .rounded_full()
+                                    .overflow_hidden()
+                                    .border_2()
+                                    .border_color(theme::raised())
+                                    .bg(theme::selected())
+                                    .child(image(small, 24.).rounded_full())
+                            }))
+                    }))
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child("Genshin Impact"),
+                            )
+                            .children(line(card.first.or_else(|| names(&shown.first))))
+                            .children(line(card.second.or_else(|| names(&shown.second))))
+                            .when(shown.time, |this| {
+                                this.child(
+                                    div()
+                                        .text_size(px(12.))
+                                        .text_color(theme::green())
+                                        .child(format!("{}:{:02}", elapsed / 60, elapsed % 60)),
+                                )
+                            }),
+                    ),
+            )
+    }
+}
+
+/// Un réglage et sa commande, sur une ligne.
+fn setting(
+    title: &'static str,
+    detail: Option<&'static str>,
+    control: impl IntoElement,
+) -> impl IntoElement {
+    h_flex()
+        .justify_between()
+        .gap_4()
+        .child(
+            v_flex()
+                .min_w_0()
+                .child(div().font_weight(FontWeight::MEDIUM).child(title))
+                .children(detail.map(small)),
+        )
+        .child(control)
+}
+
+/// Un réglage dont les choix prennent toute la largeur.
+fn block(title: &'static str, content: impl IntoElement) -> impl IntoElement {
+    v_flex()
+        .gap_2()
+        .child(div().font_weight(FontWeight::MEDIUM).child(title))
+        .child(content)
+}
+
+/// `id` évite de confondre deux choix de même nom.
+fn choices(id: &'static str, chips: Vec<Stateful<Div>>) -> impl IntoElement {
+    h_flex()
+        .id(id)
+        .flex_wrap()
+        .p(px(2.))
+        .gap(px(2.))
+        .rounded(px(7.))
+        .border_1()
+        .border_color(theme::border())
+        .children(chips)
+}

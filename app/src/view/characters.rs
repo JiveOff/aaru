@@ -1,0 +1,784 @@
+//! Page Personnages : liste à gauche, fiche à droite.
+
+use aaru_core::gear::{self, Stat};
+use aaru_core::history::Summary;
+use aaru_core::origins::Origin;
+use aaru_core::roster::{self, Artifact, Character, Roster};
+
+use super::*;
+
+const HERO_HEIGHT: f32 = 430.;
+const ART: (f32, f32) = (1400., 700.);
+const MARGIN: f32 = 32.;
+/// En dessous, l'équipement passe sur deux lignes.
+const WIDE_WINDOW: f32 = 1380.;
+const SHOWN_FIGHTS: usize = 12;
+const LEVEL_CAPS: [u32; 7] = [20, 40, 50, 60, 70, 80, 90];
+pub(super) const AFFINITIES: [Affinity; 7] = [
+    Affinity::Pyro,
+    Affinity::Hydro,
+    Affinity::Anemo,
+    Affinity::Electro,
+    Affinity::Dendro,
+    Affinity::Cryo,
+    Affinity::Geo,
+];
+
+impl Stats {
+    pub(super) fn characters(
+        &self,
+        model: &Model,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        if model.roster.characters.is_empty() {
+            return self.nothing_yet(IconName::Users, self.text().characters_empty);
+        }
+        let list = self.sorted(model, cx);
+        let selected = self
+            .character
+            .and_then(|id| model.roster.character(id))
+            .or(list.first().copied());
+        let wide = window.viewport_size().width >= px(WIDE_WINDOW);
+        h_flex()
+            .size_full()
+            .items_start()
+            .child(self.list(model, &list, selected, cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .children(selected.map(|c| self.sheet(model, c, wide, cx))),
+            )
+            .into_any_element()
+    }
+
+    /// L'équipe du moment, puis les plus hauts niveaux.
+    fn sorted<'a>(&self, model: &'a Model, cx: &App) -> Vec<&'a Character> {
+        let team = model.combat.team_avatars();
+        let search = self.search.read(cx).value().trim().to_lowercase();
+        let mut list: Vec<&Character> = model
+            .roster
+            .characters
+            .iter()
+            .filter(|c| self.affinity.is_none() || affinity(c) == self.affinity)
+            .filter(|c| self.names.avatar(c.avatar).to_lowercase().contains(&search))
+            .collect();
+        list.sort_by_key(|c| {
+            let place = team.iter().position(|id| *id == c.avatar);
+            (
+                place.unwrap_or(usize::MAX),
+                std::cmp::Reverse((c.level, gear::avatar_stars(c.avatar), c.friendship)),
+                c.avatar,
+            )
+        });
+        list
+    }
+
+    fn list(
+        &self,
+        model: &Model,
+        list: &[&Character],
+        selected: Option<&Character>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let mut filters = Vec::new();
+        for affinity in AFFINITIES {
+            let active = self.affinity == Some(affinity);
+            filters.push(
+                h_flex()
+                    .id(self.text().element(affinity))
+                    .size(px(26.))
+                    .justify_center()
+                    .rounded(px(5.))
+                    .cursor_pointer()
+                    .when(active, |this| this.bg(theme::selected()))
+                    .when(self.affinity.is_some() && !active, |this| {
+                        this.opacity(0.45)
+                    })
+                    .hover(|style| style.bg(theme::hover()).opacity(1.))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.affinity = (!active).then_some(affinity);
+                        this.character = None;
+                        cx.notify();
+                    }))
+                    .child(element_icon(affinity, 18.)),
+            );
+        }
+        let team = model.combat.team_avatars();
+        let (mut mates, mut rows) = (Vec::new(), Vec::new());
+        for c in list {
+            let avatar = c.avatar;
+            if team.contains(&avatar) {
+                let on_field = model.combat.on_field == Some(avatar);
+                mates.push(self.mate(
+                    c,
+                    selected.is_some_and(|s| s.avatar == avatar),
+                    on_field,
+                    cx,
+                ));
+                continue;
+            }
+            let active = selected.is_some_and(|s| s.avatar == avatar);
+            rows.push(
+                h_flex()
+                    .id(("character", avatar))
+                    .h(px(40.))
+                    .flex_shrink_0()
+                    .px_2()
+                    .gap(px(10.))
+                    .rounded(px(6.))
+                    .cursor_pointer()
+                    .hover(|style| style.bg(theme::hover()))
+                    .when(active, |this| this.bg(theme::selected()))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.character = Some(avatar);
+                        cx.notify();
+                    }))
+                    .child(portrait(avatar, 30.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(self.names.avatar(avatar)),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme::muted())
+                            .child(c.level.to_string()),
+                    ),
+            );
+        }
+        let text = self.text();
+        let title = |label: &'static str| {
+            div()
+                .px_2()
+                .pt(px(8.))
+                .pb(px(6.))
+                .text_size(px(11.))
+                .text_color(theme::muted())
+                .child(label)
+                .into_any_element()
+        };
+        let mut content = Vec::new();
+        if !mates.is_empty() {
+            content.push(title(text.current_team));
+            let grid = div().grid().grid_cols(2).gap(px(6.)).children(mates);
+            content.push(grid.flex_shrink_0().into_any_element());
+            if !rows.is_empty() {
+                content.push(title(text.everyone_else));
+            }
+        }
+        content.extend(rows.into_iter().map(IntoElement::into_any_element));
+        let filters = h_flex()
+            .flex_shrink_0()
+            .justify_between()
+            .px_3()
+            .py(px(7.))
+            .border_b_1()
+            .border_color(theme::border())
+            .children(filters);
+        self.side_list(content, Some(filters.into_any_element()))
+    }
+
+    /// Un membre de l'équipe, en plus grand que les autres.
+    fn mate(
+        &self,
+        c: &Character,
+        active: bool,
+        on_field: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let avatar = c.avatar;
+        let color = tint(c);
+        let text = self.text();
+        v_flex()
+            .id(("mate", avatar))
+            .min_w_0()
+            .p(px(10.))
+            .rounded(px(8.))
+            .border_1()
+            .border_color(if active { color } else { theme::border() })
+            .bg(if active {
+                theme::selected()
+            } else {
+                theme::raised()
+            })
+            .cursor_pointer()
+            .hover(|style| style.border_color(color))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.character = Some(avatar);
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .size(px(50.))
+                    .rounded_full()
+                    .border_2()
+                    .border_color(color)
+                    .child(portrait(avatar, 46.)),
+            )
+            .child(
+                div()
+                    .mt(px(7.))
+                    .truncate()
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(self.names.avatar(avatar)),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(if on_field { color } else { theme::muted() })
+                    .child(if on_field {
+                        text.on_field.to_owned()
+                    } else {
+                        format!("{} {}", text.level, c.level)
+                    }),
+            )
+            .into_any_element()
+    }
+
+    fn sheet(
+        &self,
+        model: &Model,
+        c: &Character,
+        wide: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        // Un défilement par personnage : une nouvelle fiche s'ouvre en haut.
+        div().id(("sheet", c.avatar)).size_full().child(
+            v_flex()
+                .size_full()
+                .child(self.hero(c))
+                .child(self.path(c))
+                .child(self.stats(c))
+                .child(self.equipment(&model.roster, c, wide))
+                .child(self.recent_fights(model, c, cx))
+                .overflow_y_scrollbar(),
+        )
+    }
+
+    fn hero(&self, c: &Character) -> impl IntoElement {
+        let text = self.text();
+        let stars = gear::avatar_stars(c.avatar).unwrap_or_default();
+        let cap = LEVEL_CAPS.get(c.ascension as usize).copied();
+        let cap = cap.unwrap_or(c.level).max(c.level);
+        let level = if cap > c.level {
+            format!("{} {} / {cap}", text.full_level, c.level)
+        } else {
+            format!("{} {}", text.full_level, c.level)
+        };
+        let shade = theme::background();
+        div()
+            .relative()
+            .w_full()
+            .h(px(HERO_HEIGHT))
+            .flex_shrink_0()
+            .overflow_hidden()
+            .child(
+                picture("splash", c.avatar)
+                    .absolute()
+                    .top(px(-42.))
+                    .left(relative(0.66))
+                    .ml(px(-ART.0 / 2.))
+                    .w(px(ART.0))
+                    .h(px(ART.1)),
+            )
+            // L'illustration se fond dans la page, et le nom reste lisible.
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .h_full()
+                    .w(relative(0.52))
+                    .bg(linear_gradient(
+                        90.,
+                        linear_color_stop(shade, 0.12),
+                        linear_color_stop(shade.opacity(0.), 1.),
+                    )),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .bottom_0()
+                    .left_0()
+                    .w_full()
+                    .h(px(210.))
+                    .bg(linear_gradient(
+                        0.,
+                        linear_color_stop(shade, 0.),
+                        linear_color_stop(shade.opacity(0.), 1.),
+                    )),
+            )
+            .child(
+                v_flex()
+                    .absolute()
+                    .left(px(MARGIN))
+                    .bottom(px(34.))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme::yellow())
+                            .child("★".repeat(stars as usize)),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(44.))
+                            .line_height(px(50.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(self.names.avatar(c.avatar)),
+                    )
+                    .child(
+                        h_flex()
+                            .mt(px(10.))
+                            .gap(px(14.))
+                            .text_color(theme::secondary())
+                            .children(affinity(c).map(|a| {
+                                h_flex()
+                                    .gap(px(6.))
+                                    .child(element_icon(a, 18.))
+                                    .child(text.element(a))
+                            }))
+                            .child(level)
+                            .child(format!("{} {}", text.friendship, c.friendship)),
+                    ),
+            )
+    }
+
+    /// Constellations reliées par un trait, puis aptitudes.
+    fn path(&self, c: &Character) -> impl IntoElement {
+        let text = self.text();
+        let color = tint(c);
+        let constellations = (0..6).flat_map(|i| {
+            let unlocked = i < c.constellations;
+            let line = if unlocked { color } else { theme::border() };
+            let link = (i > 0).then(|| {
+                div()
+                    .h(px(1.))
+                    .flex_1()
+                    .max_w(px(44.))
+                    .bg(line)
+                    .into_any_element()
+            });
+            let node = h_flex()
+                .size(px(44.))
+                .flex_shrink_0()
+                .justify_center()
+                .rounded_full()
+                .border_1()
+                .border_color(line)
+                .bg(theme::raised())
+                .child(
+                    picture("constellations", format!("{}_{i}", c.depot))
+                        .size(px(26.))
+                        .when(!unlocked, |this| this.opacity(0.28)),
+                )
+                .into_any_element();
+            link.into_iter().chain([node])
+        });
+        let kinds = [Origin::Attack, Origin::Skill, Origin::Burst];
+        let talents = c
+            .talents
+            .iter()
+            .zip(kinds)
+            .enumerate()
+            .map(|(i, (level, kind))| {
+                h_flex()
+                    .gap(px(9.))
+                    .child(picture("skills", format!("{}_{i}", c.depot)).size(px(34.)))
+                    .child(
+                        v_flex()
+                            .child(
+                                div()
+                                    .text_size(px(17.))
+                                    .line_height(px(20.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    // Au-delà de 10, une constellation aide.
+                                    .when(*level > 10, |this| this.text_color(color))
+                                    .child(level.to_string()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .line_height(px(15.))
+                                    .text_color(theme::muted())
+                                    .child(text.origin(kind)),
+                            ),
+                    )
+            });
+        h_flex()
+            .h(px(64.))
+            .flex_shrink_0()
+            .px(px(MARGIN))
+            .gap_6()
+            .child(h_flex().flex_1().min_w_0().children(constellations))
+            .child(h_flex().flex_shrink_0().gap(px(22.)).children(talents))
+    }
+
+    fn stats(&self, c: &Character) -> impl IntoElement {
+        let text = self.text();
+        let whole = |label: &'static str, total, base| {
+            let (total, base) = (c.stat(total), c.stat(base));
+            (
+                label.to_owned(),
+                text.number(total.into()),
+                Some(format!("+{}", text.number((total - base).into()))),
+            )
+        };
+        let ratio = |label: &'static str, id| (label.to_owned(), text.precise(c.stat(id)), None);
+        // Le plus fort bonus ; à égalité, celui de son élément.
+        let (element, id) = roster::DAMAGE_BONUSES
+            .into_iter()
+            .max_by(|a, b| {
+                let own = |x: &(Affinity, u32)| Some(x.0) == affinity(c);
+                c.stat(a.1)
+                    .total_cmp(&c.stat(b.1))
+                    .then(own(a).cmp(&own(b)))
+            })
+            .expect("la liste n'est pas vide");
+        let last = if c.stat(roster::HEALING) > c.stat(id) {
+            ratio(text.healing, roster::HEALING)
+        } else {
+            (text.element_bonus(element), text.precise(c.stat(id)), None)
+        };
+        let cells = [
+            whole(text.hp, roster::MAX_HP, roster::BASE_HP),
+            whole(text.atk, roster::ATTACK, roster::BASE_ATTACK),
+            whole(text.def, roster::DEFENSE, roster::BASE_DEFENSE),
+            (
+                text.mastery.to_owned(),
+                text.number(c.stat(roster::ELEMENTAL_MASTERY).into()),
+                None,
+            ),
+            ratio(text.crit_rate, roster::CRIT_RATE),
+            ratio(text.crit_damage, roster::CRIT_DAMAGE),
+            ratio(text.recharge, roster::ENERGY_RECHARGE),
+            last,
+        ];
+        div()
+            .grid()
+            .grid_cols(4)
+            .flex_shrink_0()
+            .mt(px(22.))
+            .mx(px(MARGIN))
+            .border_t_1()
+            .border_color(theme::border())
+            .children(cells.map(|(label, value, bonus)| {
+                v_flex()
+                    .py(px(13.))
+                    .border_b_1()
+                    .border_color(theme::border())
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme::muted())
+                            .child(label),
+                    )
+                    .child(
+                        h_flex()
+                            .items_baseline()
+                            .gap(px(7.))
+                            .child(
+                                div()
+                                    .text_size(px(20.))
+                                    .line_height(px(28.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(value),
+                            )
+                            .children(bonus.map(|bonus| {
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(theme::green())
+                                    .child(bonus)
+                            })),
+                    )
+            }))
+    }
+
+    fn equipment(&self, roster: &Roster, c: &Character, wide: bool) -> impl IntoElement {
+        let text = self.text();
+        let sets: Vec<String> = roster
+            .sets(c)
+            .into_iter()
+            .map(|(set, count)| {
+                format!(
+                    "{} ×{}",
+                    self.names.set(set),
+                    if count >= 4 { 4 } else { 2 }
+                )
+            })
+            .collect();
+        let artifacts = roster.artifacts(c).into_iter().enumerate();
+        v_flex()
+            .flex_shrink_0()
+            .child(heading(text.equipment, sets.join(" · ")))
+            .child(
+                div()
+                    .grid()
+                    .grid_cols(if wide { 6 } else { 3 })
+                    .gap(px(10.))
+                    .px(px(MARGIN))
+                    .child(self.weapon(roster, c))
+                    .children(artifacts.map(|(slot, artifact)| self.artifact(slot, artifact))),
+            )
+    }
+
+    fn weapon(&self, roster: &Roster, c: &Character) -> AnyElement {
+        let text = self.text();
+        let Some(weapon) = roster.weapon(c) else {
+            return empty_card(text.no_weapon);
+        };
+        let stats = gear::weapon(weapon.id)
+            .map(|kind| kind.stats(weapon.level, weapon.ascension))
+            .unwrap_or_default();
+        let attack = stats.first().map(|(stat, value)| text.stat(*stat, *value));
+        self.gear_card(
+            picture("weapons", weapon.id),
+            format!("R{} · {}", weapon.refinement, weapon.level),
+            attack.unwrap_or_default(),
+            self.names.weapon(weapon.id),
+            stats.get(1..).unwrap_or_default(),
+        )
+    }
+
+    fn artifact(&self, slot: usize, artifact: Option<&Artifact>) -> AnyElement {
+        let text = self.text();
+        let found = artifact.and_then(|a| Some((a, gear::artifact(a.id)?)));
+        let Some((artifact, kind)) = found else {
+            return empty_card(text.empty_slots[slot]);
+        };
+        let main = gear::main_stat(artifact.main, kind.stars, artifact.level);
+        let subs = gear::sub_stats(&artifact.subs);
+        let subs: Vec<(Stat, f32)> = subs.iter().map(|s| (s.stat, s.value)).collect();
+        self.gear_card(
+            picture("artifacts", format!("{}_{}", kind.set, kind.slot)),
+            format!("+{}", artifact.level.saturating_sub(1)),
+            main.map(|(stat, value)| text.stat(stat, value))
+                .unwrap_or_default(),
+            main.map(|(stat, _)| text.stat_name(stat))
+                .unwrap_or_default(),
+            &subs,
+        )
+    }
+
+    fn gear_card(
+        &self,
+        image: Img,
+        level: String,
+        value: String,
+        label: String,
+        stats: &[(Stat, f32)],
+    ) -> AnyElement {
+        let text = self.text();
+        let lines = stats.iter().map(|(stat, value)| {
+            let crit = matches!(stat, Stat::Critical | Stat::CriticalHurt);
+            h_flex()
+                .justify_between()
+                .gap_1()
+                .line_height(px(21.))
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(theme::muted())
+                        .child(text.stat_name(*stat)),
+                )
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(if crit {
+                            theme::yellow()
+                        } else {
+                            theme::secondary()
+                        })
+                        .child(text.stat(*stat, *value)),
+                )
+        });
+        card()
+            .bg(theme::raised())
+            .child(
+                h_flex()
+                    .h(px(66.))
+                    .items_start()
+                    .justify_between()
+                    .child(image.size(px(64.)).mt(px(-4.)).ml(px(-4.)))
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(theme::muted())
+                            .child(level),
+                    ),
+            )
+            .child(
+                div()
+                    .mt(px(6.))
+                    .text_size(px(19.))
+                    .line_height(px(26.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(value),
+            )
+            .child(
+                div()
+                    .truncate()
+                    .text_size(px(12.))
+                    .text_color(theme::muted())
+                    .child(label),
+            )
+            .child(
+                v_flex()
+                    .mt(px(9.))
+                    .pt(px(9.))
+                    .border_t_1()
+                    .border_color(theme::border())
+                    .text_size(px(12.))
+                    .children(lines),
+            )
+            .into_any_element()
+    }
+
+    fn recent_fights(
+        &self,
+        model: &Model,
+        c: &Character,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let text = self.text();
+        let color = tint(c);
+        // Le combat en cours n'est pas encore rangé dans l'historique.
+        let current = model.combat.fights.back().and_then(Summary::new);
+        let current = current.filter(|f| model.history.last().is_none_or(|last| last.at < f.at));
+        let fights: Vec<&Summary> = current
+            .iter()
+            .chain(model.history.iter().rev())
+            .filter(|f| f.part(c.avatar).is_some())
+            .take(SHOWN_FIGHTS)
+            .collect();
+        let rows = fights.iter().filter_map(|fight| {
+            let part = fight.part(c.avatar)?;
+            let at = fight.at;
+            // Le détail n'existe que pour les combats de cette session.
+            let open = model.combat.fights.iter().any(|f| f.started() == Some(at));
+            let enemies = self.enemy_names(fight);
+            let others = fight.characters.iter().map(|p| portrait(p.avatar, 20.));
+            Some(
+                fight_row()
+                    .id(("recent", at as u64))
+                    .hover(|style| style.bg(theme::hover()))
+                    .when(open, |this| {
+                        this.cursor_pointer()
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.go(Page::Past(at), window, cx);
+                            }))
+                    })
+                    .child(
+                        div()
+                            .w(px(96.))
+                            .text_color(theme::muted())
+                            .child(clock(at, "%d/%m  %H:%M")),
+                    )
+                    .child(
+                        h_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .gap_2()
+                            .child(div().min_w_0().truncate().child(enemies))
+                            .children(self.mode_tag(fight)),
+                    )
+                    .child(h_flex().w(px(100.)).gap(px(2.)).children(others))
+                    .child(bar((part.damage / fight.total.max(1.0)) as f32, color))
+                    .child(cell(80.).child(text.number(part.damage)))
+                    .child(cell(64.).child(text.number(part.damage / fight.seconds.max(1.0))))
+                    .child(cell(56.).child(text.percent(part.damage / fight.total.max(1.0))))
+                    .child(
+                        cell(72.).child(text.percent(part.crits as f64 / part.hits.max(1) as f64)),
+                    )
+                    .child(cell(80.).child(text.number(part.best.into()))),
+            )
+        });
+        v_flex()
+            .pb_8()
+            .child(heading(text.recent_fights, String::new()))
+            .map(|this| {
+                if fights.is_empty() {
+                    return this.child(
+                        div()
+                            .px(px(MARGIN))
+                            .text_color(theme::muted())
+                            .child(text.no_recent_fights),
+                    );
+                }
+                this.child(
+                    fight_row()
+                        .text_size(px(11.))
+                        .text_color(theme::muted())
+                        .child(div().w(px(96.)).child(text.when))
+                        .child(div().flex_1().child(text.enemies))
+                        .child(div().w(px(100.)).child(text.team))
+                        .child(div().flex_1().child(text.share))
+                        .child(cell(80.).child(text.damage))
+                        .child(cell(64.).child(text.dps))
+                        .child(cell(56.))
+                        .child(cell(72.).child(text.crits))
+                        .child(cell(80.).child(text.best)),
+                )
+                .children(rows)
+            })
+    }
+}
+
+fn affinity(c: &Character) -> Option<Affinity> {
+    gear::depot(c.depot)?.element()
+}
+
+/// Couleur de son élément.
+pub(super) fn tint(c: &Character) -> Hsla {
+    affinity(c).map_or_else(theme::muted, theme::element)
+}
+
+fn heading(title: &'static str, detail: String) -> impl IntoElement {
+    h_flex()
+        .flex_shrink_0()
+        .gap(px(10.))
+        .px(px(MARGIN))
+        .pt(px(30.))
+        .pb(px(12.))
+        .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
+        .child(div().text_color(theme::muted()).child(detail))
+}
+
+fn card() -> Div {
+    v_flex()
+        .min_w_0()
+        .p_3()
+        .rounded(px(8.))
+        .border_1()
+        .border_color(theme::border())
+}
+
+fn empty_card(label: &'static str) -> AnyElement {
+    card()
+        .min_h(px(120.))
+        .border_dashed()
+        .items_center()
+        .justify_center()
+        .text_size(px(12.))
+        .text_color(theme::muted())
+        .child(label)
+        .into_any_element()
+}
+
+fn fight_row() -> Div {
+    h_flex()
+        .h(px(38.))
+        .flex_shrink_0()
+        .mx(px(MARGIN - 12.))
+        .px_3()
+        .gap_3()
+        .rounded(px(6.))
+}

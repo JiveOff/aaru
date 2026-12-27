@@ -1,0 +1,90 @@
+//! Aaru : statistiques de combat et présence Discord.
+//!
+//! `aaru`                          à lancer en administrateur, AVANT le jeu ;
+//! `aaru --replay <capture.jsonl>` montre une capture enregistrée.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod assets;
+mod engine;
+mod presence;
+mod settings;
+mod text;
+mod theme;
+mod view;
+
+use std::sync::Arc;
+
+use aaru_core::achievements::Texts;
+use aaru_core::names::Names;
+use aaru_core::zones::Zones;
+use anyhow::{Result, bail};
+use gpui_kit::component::TitleBar;
+use gpui_kit::*;
+
+use crate::engine::Engine;
+use crate::settings::Settings;
+use crate::view::Stats;
+
+fn main() -> Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    settings::adopt_old_folder()?;
+    let settings = Settings::load();
+    let engine = Arc::new(match args.as_slice() {
+        [] => Engine::live(&settings)?,
+        ["--replay", path] => Engine::replay(path, &settings)?,
+        _ => bail!("usage : aaru [--replay <capture.jsonl>]"),
+    });
+    let names = Names::load(settings.language)?;
+    let zones = Zones::project(settings.language)?;
+    let texts = Texts::load(settings.language)?;
+
+    gpui_kit::application()
+        .with_assets(assets::Files)
+        .run(move |cx| {
+            gpui_kit::init(cx);
+            theme::apply(cx);
+
+            let quitting = engine.clone();
+            cx.on_app_quit(move |_| {
+                quitting.shutdown();
+                async {}
+            })
+            .detach();
+            cx.on_window_closed(|cx, _| {
+                if cx.windows().is_empty() {
+                    cx.quit();
+                }
+            })
+            .detach();
+
+            let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                window_min_size: Some(size(px(1200.), px(620.))),
+                ..TitleBar::window_options()
+            };
+            // Version de vérification : hors de l'écran, sans prendre la main.
+            #[cfg(feature = "driver")]
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    point(px(-6000.), px(-6000.)),
+                    size(px(1440.), px(900.)),
+                ))),
+                focus: false,
+                ..options
+            };
+            let window = gpui_kit::open_window(options, cx, move |window, cx| {
+                window.set_window_title("Aaru");
+                cx.new(|cx| Stats::new(engine, names, zones, texts, settings, window, cx))
+            });
+            cx.spawn(async move |cx| {
+                if let Err(e) = window.await {
+                    eprintln!("cannot open the window : {e:#}");
+                    cx.update(|cx| cx.quit());
+                }
+            })
+            .detach();
+        });
+    Ok(())
+}

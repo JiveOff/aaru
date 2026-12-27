@@ -1,10 +1,28 @@
+pub mod account;
+pub mod achievements;
 #[cfg(windows)]
 pub mod capture;
+pub mod combat;
 pub mod decoder;
 pub mod discord;
+pub mod endgame;
+pub mod exploration;
+pub mod gcsim;
+pub mod gear;
+pub mod good;
 pub mod health;
+pub mod history;
+pub mod lang;
+#[cfg(windows)]
+pub mod live;
+pub mod names;
+pub mod origins;
 pub mod proto;
 pub mod protocol;
 pub mod recorder;
+pub mod replay;
+pub mod roster;
+pub mod steps;
 pub mod tracker;
+pub mod tree;
 pub mod zones;

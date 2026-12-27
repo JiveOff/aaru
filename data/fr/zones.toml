@@ -2,6 +2,9 @@
 # Source : gitlab.com/Dimbreath/animegamedata2, commit 660786898272e87b5c80560aa4b1e0f6b7cd908c
 # (CNRELWin7.3.0_R50170760_S50181778_D50196918)
 
+# Affiché en donjon.
+donjon = "Donjon"
+
 # Scènes à nom fixe, prioritaires sur la zone.
 [scenes]
 2001 = "Sérénithéière"
@@ -21,6 +24,18 @@
 2206 = "Sérénithéière"
 2207 = "Sérénithéière"
 2208 = "Sérénithéière"
+
+# Région -> lien https de l'image, ou nom d'une image envoyée dans l'application
+# Discord (Art Assets).
+[images]
+Mondstadt = "https://gi.yatta.moe/assets/UI/chapter/UI_ChapterIcon_Mengde.png"
+Liyue = "https://gi.yatta.moe/assets/UI/chapter/UI_ChapterIcon_Liyue.png"
+Inazuma = "https://gi.yatta.moe/assets/UI/chapter/UI_ChapterIcon_Inazuma.png"
+Sumeru = "https://gi.yatta.moe/assets/UI/chapter/UI_ChapterIcon_Sumeru.png"
+Fontaine = "https://gi.yatta.moe/assets/UI/chapter/UI_ChapterIcon_Fontaine.png"
+Natlan = "https://gi.yatta.moe/assets/UI/chapter/UI_ChapterIcon_Natlan.png"
+Nod-Krai = "https://gi.yatta.moe/assets/UI/chapter/UI_ChapterIcon_NodKrai.png"
+Snezhnaya = "https://gi.yatta.moe/assets/UI/chapter/UI_ChapterIcon_Snezhnaya.png"
 
 # area_type = 1
 [zones]

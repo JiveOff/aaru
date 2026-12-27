@@ -1,11 +1,11 @@
 //! Trames synthétiques au format du jeu : aucune donnée de vraie session.
 
+use aaru_core::decoder::load_keys;
+use aaru_core::health::Health;
+use aaru_core::recorder::Recorder;
 use base64::prelude::*;
 use chrono::Local;
 use etherparse::PacketBuilder;
-use rust_rp::decoder::load_keys;
-use rust_rp::health::Health;
-use rust_rp::recorder::Recorder;
 use serde_json::Value;
 use tracing_subscriber::Layer;
 use tracing_subscriber::filter::LevelFilter;

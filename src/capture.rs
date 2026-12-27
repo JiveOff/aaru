@@ -19,7 +19,7 @@ pub enum Captured {
 /// Bloque jusqu'à ce que `stop` passe à vrai.
 pub fn run(stop: &AtomicBool, mut on_event: impl FnMut(Captured)) -> Result<()> {
     let mut capture =
-        Capture::new().context("PktMon inaccessible : le terminal est-il administrateur ?")?;
+        Capture::new().context("PktMon is unavailable: is this running as administrator?")?;
     for port in PORTS {
         capture
             .add_filter(PktMonFilter {
@@ -28,9 +28,9 @@ pub fn run(stop: &AtomicBool, mut on_event: impl FnMut(Captured)) -> Result<()> 
                 port: port.into(),
                 ..PktMonFilter::default()
             })
-            .context("ajout du filtre PktMon")?;
+            .context("adding the PktMon filter")?;
     }
-    capture.start().context("démarrage de la capture PktMon")?;
+    capture.start().context("starting the PktMon capture")?;
     on_event(Captured::Started);
 
     while !stop.load(Ordering::Relaxed) {
@@ -41,12 +41,12 @@ pub fn run(stop: &AtomicBool, mut on_event: impl FnMut(Captured)) -> Result<()> 
             }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => {
-                return Err(anyhow!("PktMon a coupé la capture"));
+                return Err(anyhow!("PktMon stopped the capture"));
             }
         }
     }
-    capture.stop().context("arrêt de la capture PktMon")?;
-    capture.unload().context("déchargement de PktMon")
+    capture.stop().context("stopping the PktMon capture")?;
+    capture.unload().context("unloading PktMon")
 }
 
 fn split(payload: PacketPayload) -> (&'static str, Vec<u8>) {

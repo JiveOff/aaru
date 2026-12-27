@@ -1,36 +1,37 @@
 #!/usr/bin/env python3
-"""Génère data/zones.toml depuis les données publiques du jeu.
+"""Génère data/<langue>/zones.toml depuis les données publiques du jeu.
 
     python3 tools/build_zones.py [commit]
 
-Source : https://gitlab.com/Dimbreath/animegamedata2 (dernier commit par défaut).
-Écrase data/zones.toml : relire le diff après coup si le fichier a été modifié
-à la main. Télécharge environ 90 Mo.
+Source : voir source.py (dernier commit par défaut).
+Écrase ces fichiers : relire le diff après coup s'ils ont été modifiés à la main.
+Télécharge environ 180 Mo.
 """
 
 import json
 import sys
-from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
-from urllib.request import Request, urlopen
 
-API = "https://gitlab.com/api/v4/projects/83871005/repository/commits"
-RAW = "https://gitlab.com/Dimbreath/animegamedata2/-/raw"
-OUT = Path(__file__).resolve().parent.parent / "data" / "zones.toml"
+from source import LANGUAGES, source, text_files, write
+
+TEAPOT = {"en": "Serenitea Pot", "fr": "Sérénithéière"}
+DUNGEON = {"en": "Domain", "fr": "Donjon"}
 FILES = [
     "ExcelBinOutput/WorldAreaConfigData.json",
     "ExcelBinOutput/CityConfigData.json",
     "ExcelBinOutput/SceneExcelConfigData.json",
-    "TextMap/TextMap_MediumFR.json",
-    "TextMap/TextMapFR.json",
 ]
 TEST_CITIES = {9, 99}
-
-
-def fetch(url):
-    request = Request(url, headers={"User-Agent": "zone-table-builder"})
-    with urlopen(request, timeout=120) as response:
-        return json.load(response)
+ICON = "https://gi.yatta.moe/assets/UI/chapter/UI_ChapterIcon_{}.png"
+IMAGES = {
+    "Mondstadt": "Mengde",
+    "Liyue": "Liyue",
+    "Inazuma": "Inazuma",
+    "Sumeru": "Sumeru",
+    "Fontaine": "Fontaine",
+    "Natlan": "Natlan",
+    "Nod-Krai": "NodKrai",
+    "Snezhnaya": "Snezhnaya",
+}
 
 
 def city_name_key(cities, text):
@@ -44,15 +45,15 @@ def city_name_key(cities, text):
 
 
 def main():
-    if len(sys.argv) > 1:
-        commit = fetch(f"{API}/{sys.argv[1]}")
-    else:
-        commit = fetch(f"{API}?per_page=1")[0]
-    with ThreadPoolExecutor() as pool:
-        areas, cities, scenes, medium, text = pool.map(
-            fetch, [f"{RAW}/{commit['id']}/{f}" for f in FILES]
-        )
-    text = {**medium, **text}
+    commit = sys.argv[1] if len(sys.argv) > 1 else None
+    with source(commit, FILES + text_files()) as game:
+        tables = [game.read(f) for f in FILES]
+        for language in LANGUAGES:
+            build(game, language, *tables)
+
+
+def build(game, language, areas, cities, scenes):
+    text = game.text(language)
 
     def name(hash_):
         value = text.get(str(hash_), "").replace("{NON_BREAK_SPACE}", "\u00a0")
@@ -81,23 +82,33 @@ def main():
     q = lambda s: json.dumps(s, ensure_ascii=False)
     lines = [
         "# Noms des zones. Modifiable à la main ; régénéré par tools/build_zones.py.",
-        f"# Source : gitlab.com/Dimbreath/animegamedata2, commit {commit['id']}",
-        f"# ({commit['title']})",
+        f"# Source : gitlab.com/Dimbreath/animegamedata2, commit {game.commit}",
+        f"# ({game.title})",
+        "",
+        "# Affiché en donjon.",
+        f"donjon = {q(DUNGEON[language])}",
         "",
         "# Scènes à nom fixe, prioritaires sur la zone.",
         "[scenes]",
     ]
     for s in sorted(scenes, key=lambda s: s["id"]):
         if s["type"] in ("SCENE_HOME_WORLD", "SCENE_HOME_ROOM"):
-            lines.append(f"{s['id']} = {q('Sérénithéière')}")
+            lines.append(f"{s['id']} = {q(TEAPOT[language])}")
+    lines += [
+        "",
+        "# Région -> lien https de l'image, ou nom d'une image envoyée dans l'application",
+        "# Discord (Art Assets).",
+        "[images]",
+    ]
+    lines += [f"{region} = {q(ICON.format(icon))}" for region, icon in IMAGES.items()]
     lines += ["", "# area_type = 1", "[zones]"]
     for id_, (_, label) in sorted(zones.items()):
         lines.append(f"{id_} = {{ region = {q(regions[id_])}, nom = {q(label)} }}")
     lines += ["", "# area_type = 2", "[sous_zones]"]
     for id_, (_, label) in sorted(subzones.items()):
         lines.append(f"{id_} = {q(label)}")
-    OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"{commit['title']} : {len(zones)} zones, {len(subzones)} sous-zones")
+    write("zones.toml", lines, language)
+    print(f"{language}, {game.title} : {len(zones)} zones, {len(subzones)} sous-zones")
     print(f"ignorées (sans nom ou sans région) : {skipped}")
 
 

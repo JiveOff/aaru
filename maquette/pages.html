@@ -1,0 +1,83 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Aaru · maquette</title>
+<style>
+:root{--bg:#0f1011;--side:#08090a;--raised:#161718;--line:#23252a;--text:#f7f8f8;--sec:#d0d6e0;--mut:#8a8f98;--sel:#ffffff12;--hov:#ffffff0a;--gold:#f2c94c;--green:#4cb782;--el:#4cc2f1}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--text);font:13px/1.45 "Segoe UI",Inter,system-ui,sans-serif;height:100vh;display:grid;grid-template-columns:200px 232px minmax(0,1fr);overflow:hidden;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+button:focus-visible{outline:1px solid var(--el);outline-offset:-1px}
+svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+nav{background:var(--side);border-right:1px solid var(--line);padding:10px 6px}
+nav div{display:flex;gap:8px;padding:5px 8px;border-radius:6px;color:var(--sec)}
+nav .on{background:var(--sel);color:var(--text)} nav span{margin-left:auto;color:var(--mut);font-size:12px}
+aside{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.search{height:44px;flex:none;display:flex;align-items:center;gap:8px;padding:0 14px;color:var(--mut);border-bottom:1px solid var(--line)}
+.search input{all:unset;flex:1;min-width:0;color:var(--text)}
+.els{display:flex;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--line)}
+.els button{width:22px;height:22px;border-radius:5px;display:grid;place-items:center}.els button:hover,.els .on{background:var(--sel)}
+.els img{width:18px;height:18px}
+#list{overflow:auto;padding:6px;flex:1}
+#list button{display:flex;align-items:center;gap:10px;width:100%;padding:5px 8px;border-radius:6px}
+#list button:hover{background:var(--hov)}#list .on{background:var(--sel)}
+#list img{width:30px;height:30px;border-radius:50%;background:var(--sel)}
+#list b{font-weight:500;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#list span{color:var(--mut);font-size:12px}
+main{overflow:auto;min-width:0}
+
+:root{--el:#7170ff}
+nav div{cursor:pointer}nav div:hover{background:var(--hov)}
+#list .cat{height:auto;padding:7px 8px;display:grid;grid-template-columns:30px 1fr auto;gap:2px 10px;align-items:center}
+#list .cat img{border-radius:0;background:none;grid-row:1/3}#list .cat .bar{grid-column:2/4}
+.bar{height:3px;border-radius:2px;background:var(--sel);overflow:hidden}.bar i{display:block;height:100%;border-radius:2px;background:var(--el)}
+header{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;align-items:center;gap:6px;height:44px;padding:0 24px;border-bottom:1px solid var(--line)}
+header h1{font-size:13px;font-weight:600;margin-right:10px}header .sp{flex:1}
+.seg{display:flex;gap:2px}.seg button,.btn{height:26px;padding:0 9px;border-radius:5px;color:var(--mut);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.seg button:hover,.btn:hover{background:var(--hov);color:var(--text)}.seg .on{background:var(--sel);color:var(--text)}
+.seg img{width:20px;height:20px}.btn{border:1px solid var(--line);color:var(--sec)}
+select{font:inherit;color:var(--sec);background:var(--bg);border:1px solid var(--line);border-radius:5px;height:26px;padding:0 6px}
+.sum{display:flex;gap:44px;padding:22px 24px 20px;align-items:flex-end}.sum span{display:block;color:var(--mut);font-size:12px}.sum b{font-size:24px;font-weight:600;letter-spacing:-.015em}.sum em{font-style:normal;color:var(--mut);font-size:13px;font-weight:400;letter-spacing:0;margin-left:5px}.sum img{width:18px;height:18px;vertical-align:-2px;margin-right:5px}
+.sum .grow{flex:1}.sum .bar{height:5px;margin-bottom:9px}
+.row{display:grid;grid-template-columns:20px minmax(0,1fr) 150px 92px 48px;gap:14px;align-items:center;min-height:54px;margin:0 12px;padding:8px 12px;border-radius:6px}
+.row:hover{background:var(--hov)}.row b{font-weight:500;display:block}.row p{color:var(--mut);font-size:12px;text-wrap:pretty}.row.d b{color:var(--sec)}
+.ck{width:16px;height:16px;border-radius:50%;border:1.5px solid #3a3d44;display:grid;place-items:center}.d .ck{background:var(--green);border-color:var(--green);color:var(--bg)}.ck svg{width:10px;height:10px;stroke-width:2.6}
+.row .pr{font-size:12px;color:var(--mut)}.row .pr .bar{margin-top:5px}.row .dt{color:var(--mut);font-size:12px;text-align:right}.row .pg{display:flex;gap:4px;justify-content:flex-end;color:var(--sec)}.row .pg img{width:16px;height:16px}
+.d .pg{opacity:.45}h3{font-size:12px;font-weight:600;color:var(--mut);margin:20px 24px 6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:10px;padding:0 24px 40px}
+.g{border:1px solid var(--line);border-radius:8px;background:var(--raised);padding:12px;min-width:0}.g:hover{border-color:#3a3d44}
+.g .t{display:flex;justify-content:space-between;align-items:flex-start;height:62px}.g .t>img{width:60px;height:60px;margin:-4px 0 0 -4px}.g .t span{font-size:11px;color:var(--mut);display:flex;align-items:center;gap:7px}.g .t span img{width:24px;height:24px;border-radius:50%;background:var(--sel)}
+.g strong{font-size:19px;font-weight:600;letter-spacing:-.01em}.g .m{display:flex;align-items:baseline;justify-content:space-between;margin-top:4px}.g small{display:block;font-size:12px;color:var(--mut)}
+.cv{font-size:12px;font-weight:600;color:var(--mut)}.cv.a{color:var(--gold)}.cv.s{color:#ff9d5c}
+.g ul{list-style:none;padding:9px 0 0;margin-top:9px;border-top:1px solid var(--line)}.g li{display:grid;grid-template-columns:1fr auto 44px;gap:7px;color:var(--mut);font-size:12px;line-height:1.75;align-items:center}.g li b{font-weight:500;color:var(--sec);text-align:right}.g li.c b{color:var(--gold)}.g li i{color:#565a63;font-style:normal;letter-spacing:1.5px;font-size:8px}
+</style>
+<nav id="nav"></nav><aside><label class="search"><svg><circle cx="6" cy="6" r="4.5"/><path d="m9.5 9.5 3 3"/></svg><input id="q" aria-label="Search"></label><div id="list"></div></aside><main id="main"></main>
+<script src="nav.js"></script>
+<script>
+const I='../images/',$=i=>document.getElementById(i);
+let page=location.hash=='#achievements'?3:2,cat=null,show='all',slot=null,sort='cv',seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647,fmt=n=>n.toLocaleString('en');
+const nav=()=>menu(page==3?'achievements':'artifacts');
+$('list').onclick=e=>{const b=e.target.closest('button');if(b){cat=cat==b.dataset.k?null:b.dataset.k;draw()}};$('q').oninput=()=>draw();
+const J=p=>fetch('../data/'+p).then(r=>r.json());
+Promise.all([J('achievements.json'),J('en/achievements.json'),J('gear.json'),fetch('../data/en/names.toml').then(r=>r.text())]).then(([A,T,G,toml])=>{
+const names={};toml.split(/^\[ensembles\]$/m)[1].split(/^\[/m)[0].replace(/^"?(\d+)"? = "(.*)"$/gm,(_,k,v)=>names[k]=v);
+// États inventés : 1 700 finis sur 1 924
+A.achievements.forEach(a=>{a.done=rnd()<.884;a.now=a.done?a.progress:Math.floor(rnd()*a.progress);const d=new Date(2020+Math.floor(rnd()*6),Math.floor(rnd()*12),1+Math.floor(rnd()*28));a.date=d.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})});
+// Artefacts inventés
+const SUB=[['HP',239,298.75,0],['ATK',15.6,19.45,0],['DEF',18.5,23.15,0],['HP',.0466,.0583,1],['ATK',.0466,.0583,1],['DEF',.0583,.0729,1],['Mastery',18.6,23.31,0],['Recharge',.0518,.0648,1],['CRIT Rate',.0311,.0389,1],['CRIT DMG',.0622,.0777,1]],MAIN=[[['HP',4780]],[['ATK',311]],[['ATK',.466],['HP',.466],['Recharge',.518],['Mastery',187]],[['Hydro DMG',.466],['Cryo DMG',.466],['Pyro DMG',.466],['ATK',.466],['Electro DMG',.466]],[['CRIT Rate',.311],['CRIT DMG',.622],['HP',.466],['Healing',.359]]];
+const val=v=>v<10?(v*100).toFixed(1)+'%':fmt(Math.round(v)),sets=[15031,15046,15005,15002,15020,15006,15014,15025,15032,15035,15037,15038,15040,15041].filter(s=>names[s]),who=[10000087,10000114,10000149,10000150,10000058,10000106,10000089,10000073];
+const R=Array.from({length:180},(_,i)=>{const s=Math.floor(rnd()*5),m=MAIN[s][Math.floor(rnd()*MAIN[s].length)],pool=[...SUB],su=[];while(su.length<4){const x=pool.splice(Math.floor(rnd()*pool.length),1)[0];if(x[0]!=m[0]||x[3]!=(m[1]<10))su.push({n:x[0],x,r:1})}for(let k=0;k<4+(rnd()<.3);k++)su[Math.floor(rnd()*4)].r++;su.forEach(u=>u.v=u.r*(u.x[1]+rnd()*(u.x[2]-u.x[1])));
+const cv=su.reduce((t,u)=>t+(u.n=='CRIT Rate'?u.v*200:u.n=='CRIT DMG'?u.v*100:0),0);return{set:sets[Math.floor(rnd()*rnd()*sets.length)],s,m,su,cv,who:i%5==0?who[Math.floor(rnd()*who.length)]:0}});
+window.draw=()=>{nav();const q=$('q').value.toLowerCase();$('main').scrollTop=0;if(page==3){$('q').placeholder='Search achievements';
+$('list').innerHTML=A.goals.map(g=>{const l=A.achievements.filter(a=>a.goal==g.id),d=l.filter(a=>a.done).length;return`<button class="cat ${cat==g.id?'on':''}" data-k="${g.id}"><img src="${I}achievements/${g.id}.webp" alt=""><b title="${T.goals[g.id]}">${T.goals[g.id]}</b><span>${d}/${l.length}</span><div class="bar"><i style="width:${d/l.length*100}%;${d==l.length?'background:var(--green)':''}"></i></div></button>`}).join('');
+const all=A.achievements.filter(a=>cat==null||a.goal==cat),done=all.filter(a=>a.done),sum=l=>l.reduce((t,a)=>t+a.primogems,0);
+const l=all.filter(a=>(show=='all'||(show=='done')==a.done)&&(T.achievements[a.id].join(' ').toLowerCase().includes(q))).sort((a,b)=>a.done-b.done);
+const row=a=>`<div class="row ${a.done?'d':''}"><div class="ck">${a.done?'<svg viewBox="0 0 14 14"><path d="m2.500 7.500 3 3 6-7"/></svg>':''}</div><div><b>${T.achievements[a.id][0]}</b><p>${T.achievements[a.id][1]}</p></div><div class="pr">${!a.done&&a.progress>1?`${fmt(a.now)} / ${fmt(a.progress)}<div class="bar"><i style="width:${a.now/a.progress*100}%"></i></div>`:''}</div><div class="dt">${a.done?a.date:''}</div><div class="pg">${a.primogems}<img src="${I}items/primogem.webp" alt="primogems"></div></div>`;
+$('main').innerHTML=`<header><h1>${cat==null?'All achievements':T.goals[cat]}</h1><div class="seg">${[['all','All'],['todo','To do'],['done','Done']].map(s=>`<button class="${show==s[0]?'on':''}" data-s="${s[0]}">${s[1]}</button>`).join('')}</div><div class="sp"></div><button class="btn" id="ex">Copy for StarDB</button></header>
+<div class="sum"><div class="grow"><div class="bar"><i style="width:${done.length/all.length*100}%"></i></div><b>${fmt(done.length)}</b><em>of ${fmt(all.length)} · ${Math.floor(done.length/all.length*100)}%</em></div><div><span>Primogems left</span><img src="${I}items/primogem.webp" alt=""><b>${fmt(sum(all)-sum(done))}</b></div><div><span>Primogems earned</span><img src="${I}items/primogem.webp" alt=""><b>${fmt(sum(done))}</b></div></div>
+${l.slice(0,150).map(row).join('')||'<h3>Nothing here.</h3>'}<div style="height:30px"></div>`;
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{show=b.dataset.s;draw()});$('ex').onclick=()=>{$('ex').textContent='Copied, paste on stardb.gg/import';setTimeout(()=>$('ex')&&($('ex').textContent='Copy for StarDB'),2500)}}
+else{$('q').placeholder='Search sets';$('list').innerHTML=sets.filter(s=>names[s].toLowerCase().includes(q)).map(s=>`<button class="cat ${cat==s?'on':''}" data-k="${s}"><img src="${I}artifacts/${s}_0.webp" alt="" style="grid-row:auto"><b>${names[s]}</b><span>${R.filter(r=>r.set==s).length}</span></button>`).join('');
+let l=R.filter(r=>(cat==null||r.set==cat)&&(slot==null||r.s==slot));l.sort(sort=='cv'?(a,b)=>b.cv-a.cv:sort=='free'?(a,b)=>!!a.who-!!b.who||b.cv-a.cv:(a,b)=>{const f=r=>(r.su.find(u=>u.n==sort)||{v:0}).v;return f(b)-f(a)});
+$('main').innerHTML=`<header><h1>${cat==null?'All artifacts':names[cat]}</h1><div class="seg">${['Flower','Plume','Sands','Goblet','Circlet'].map((n,i)=>`<button class="${slot==i?'on':''}" data-s="${i}" title="${n}"><img src="${I}artifacts/${cat||15031}_${i}.webp" alt="${n}"></button>`).join('')}</div><div class="sp"></div><select id="so" aria-label="Sort"><option value="cv">Crit value</option><option value="free">Unequipped first</option><option>CRIT Rate</option><option>CRIT DMG</option><option>Recharge</option><option>Mastery</option></select><button class="btn">Export GOOD</button></header>
+<div class="sum"><div><span>Artifacts</span><b>${l.length}</b></div><div><span>Equipped</span><b>${l.filter(r=>r.who).length}</b></div><div><span>Best crit value</span><b>${l.length?Math.max(...l.map(r=>r.cv)).toFixed(1):'–'}</b></div><div><span>Crit value over 30</span><b>${l.filter(r=>r.cv>=30).length}</b></div></div>
+<div class="grid">${l.map(r=>`<div class="g"><div class="t"><img src="${I}artifacts/${r.set}_${r.s}.webp" alt=""><span>+20${r.who?`<img src="${I}avatars/${r.who}.webp" alt="equipped">`:''}</span></div><div class="m"><strong>${val(r.m[1])}</strong><span class="cv ${r.cv>=40?'s':r.cv>=30?'a':''}">${r.cv.toFixed(1)} CV</span></div><small>${r.m[0]}</small><ul>${r.su.map(u=>`<li class="${u.n.startsWith('CRIT')?'c':''}">${u.n}<b>${val(u.v)}</b><i>${'●'.repeat(u.r)}</i></li>`).join('')}</ul></div>`).join('')}</div>`;
+$('so').value=sort;$('so').onchange=e=>{sort=e.target.value;draw()};document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{slot=slot==b.dataset.s?null:+b.dataset.s;draw()})}};draw()});
+const fit=()=>{const z=Math.min(1,innerWidth/1400);document.body.style.zoom=z;document.body.style.height=100/z+'vh'};onresize=fit;fit();
+</script></html>

@@ -1,0 +1,45 @@
+//! Images et icônes incluses dans l'exe.
+
+use std::borrow::Cow;
+
+use anyhow::Result;
+use gpui_kit::assets::AllAssets;
+use gpui_kit::{AssetSource, SharedString};
+use rust_embed::RustEmbed;
+
+/// Remplies par tools/fetch_images.py. Les images à la racine du dossier sont
+/// pour le portail Discord.
+#[derive(RustEmbed)]
+#[folder = "../images"]
+#[include = "*/*.webp"]
+#[allow_missing = true]
+struct Images;
+
+pub struct Files;
+
+impl AssetSource for Files {
+    fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        match path.strip_prefix("images/") {
+            Some(name) => Ok(Images::get(name).map(|file| file.data)),
+            None => AllAssets.load(path),
+        }
+    }
+
+    fn list(&self, path: &str) -> Result<Vec<SharedString>> {
+        AllAssets.list(path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn images_are_inside_the_program() {
+        for name in ["splash/10000087", "avatars/10000087", "elements/hydro"] {
+            let file = Files.load(&format!("images/{name}.webp")).unwrap();
+            assert!(file.is_some_and(|data| data.starts_with(b"RIFF")), "{name}");
+        }
+        assert!(Files.load("images/avatars/1.webp").unwrap().is_none());
+    }
+}

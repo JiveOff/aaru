@@ -5,17 +5,31 @@
 //! `analyze <capture.jsonl> --id <command_id>` liste une commande dans le temps.
 //! `analyze <capture.jsonl> --rare <HH:MM:SS-HH:MM:SS>` liste les commandes peu
 //! fréquentes d'un intervalle.
+//! `analyze <capture.jsonl> --find <n,n,...>` cherche où apparaissent des nombres
+//! lus à l'écran, par exemple des dégâts.
+//! `analyze <capture.jsonl> --floats <HH:MM:SS-HH:MM:SS>` liste les champs décimaux
+//! peu fréquents d'un intervalle, avec leurs valeurs.
+//! `analyze <capture.jsonl> --full <id>` affiche tous les nombres d'une commande.
+//! `analyze <capture.jsonl> --fights x` rejoue les combats et les compare aux PV.
+//! `analyze <capture.jsonl> --tree <id>:<valeur>` montre, en arbre, les groupes de
+//! premier niveau d'une commande qui contiennent cette valeur.
+//! `analyze <capture.jsonl> --has <min-max>` liste les champs entiers contenant
+//! des valeurs de cet intervalle.
 //!
-//! N'affiche que des ID de commandes et de petits entiers, jamais les données.
+//! N'affiche que des nombres, jamais les textes ni les données brutes. Hors
+//! `--full` et `--has`, les grands nombres (identifiants) sont masqués.
 
-use std::collections::BTreeMap;
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 
+use aaru_core::combat::Combat;
+use aaru_core::proto::{Float, Varint, numbers, varints};
+use aaru_core::tree::{Message, Value};
 use anyhow::{Context, Result, bail};
 use base64::prelude::*;
 use chrono::{DateTime, FixedOffset, TimeDelta};
-use rust_rp::proto::{Varint, varints};
 use serde::Deserialize;
 
 type Time = DateTime<FixedOffset>;
@@ -55,6 +69,7 @@ struct Command {
     id: u16,
     size: usize,
     fields: Vec<Varint>,
+    floats: Vec<Float>,
 }
 
 struct Marker {
@@ -65,14 +80,41 @@ struct Marker {
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [path, a, b] = args.as_slice() else {
-        bail!("usage : analyze <capture.jsonl> <côté A> <côté B> | --id <id> | --rare <de-à>");
+        bail!(
+            "usage : analyze <capture.jsonl> <côté A> <côté B> | --id <id> | --rare <de-à> | --find <n,n> | --floats <de-à> | --full <id> | --has <min-max> | --tree <id>:<valeur>"
+        );
     };
+    if a == "--tree" {
+        let (id, value) = b.split_once(':').context("attendu : id:valeur")?;
+        return tree(path, id.parse()?, value.parse()?);
+    }
+    if a == "--roster" {
+        return roster(path);
+    }
+    if a == "--fights" {
+        return fights(path);
+    }
     let (commands, markers) = load(path)?;
     if a == "--id" {
         let id: u16 = b.parse()?;
         timeline(&markers, commands.iter().filter(|c| c.id == id));
+    } else if a == "--find" {
+        let targets: Vec<u64> = b
+            .split(',')
+            .map(|n| n.trim().parse().context("nombres attendus : 1234,567"))
+            .collect::<Result<_>>()?;
+        find(&commands, &targets);
+    } else if a == "--full" {
+        let id: u16 = b.parse()?;
+        commands.iter().filter(|c| c.id == id).for_each(full);
+    } else if a == "--has" {
+        let (min, max) = interval(b)?;
+        has(&commands, min.parse()?, max.parse()?);
+    } else if a == "--floats" {
+        let (from, to) = interval(b)?;
+        floats(&commands, from, to);
     } else if a == "--rare" {
-        let (from, to) = b.split_once('-').context("intervalle attendu : de-à")?;
+        let (from, to) = interval(b)?;
         let mut totals: BTreeMap<u16, usize> = BTreeMap::new();
         for c in &commands {
             *totals.entry(c.id).or_default() += 1;
@@ -104,13 +146,17 @@ fn load(path: &str) -> Result<(Vec<Command>, Vec<Marker>)> {
                 command_id,
                 size,
                 data,
-            } => commands.push(Command {
-                time,
-                dir,
-                id: command_id,
-                size,
-                fields: varints(&BASE64_STANDARD.decode(data)?).unwrap_or_default(),
-            }),
+            } => {
+                let found = numbers(&BASE64_STANDARD.decode(data)?).unwrap_or_default();
+                commands.push(Command {
+                    time,
+                    dir,
+                    id: command_id,
+                    size,
+                    fields: found.varints,
+                    floats: found.floats,
+                });
+            }
             Line::Marker { time, label } => markers.push(Marker { time, label }),
             Line::Other => {}
         }
@@ -215,6 +261,211 @@ fn echoes(commands: &[Command], markers: &[Marker]) {
     }
 }
 
+fn interval(text: &str) -> Result<(&str, &str)> {
+    text.split_once('-').context("intervalle attendu : de-à")
+}
+
+fn fights(path: &str) -> Result<()> {
+    let mut combat = Combat::default();
+    for line in BufReader::new(File::open(path)?).lines() {
+        if let Ok(Line::Command {
+            time,
+            command_id,
+            data,
+            ..
+        }) = serde_json::from_str(&line?)
+        {
+            combat.command(
+                time.timestamp_millis(),
+                command_id,
+                &BASE64_STANDARD.decode(data)?,
+            );
+        }
+    }
+    for id in &combat.team {
+        println!("équipe : {id} {:?}", combat.kind(*id));
+    }
+    for fight in &combat.fights {
+        println!(
+            "\n== {} coups, {:.0} dégâts en {:.1} s = {:.0}/s, {:.0} subis",
+            fight.hits.len(),
+            fight.total(),
+            fight.seconds(),
+            fight.dps(),
+            fight.total_taken()
+        );
+        for share in fight.shares() {
+            println!("   {share:?}");
+        }
+        println!("   auto-infligés : {:.0}", fight.total_self_inflicted());
+        for h in &fight.hits {
+            println!(
+                "   {:?} {}{} -> {} : {:.0}{} {} {:?}",
+                h.source,
+                h.attacker,
+                if h.indirect { " (indirect)" } else { "" },
+                h.target,
+                h.damage,
+                if h.crit { " crit" } else { "" },
+                h.element.name(),
+                h.origin
+            );
+        }
+        for id in fight.targets() {
+            println!("   cible {id} : {:?}", fight.enemies.get(&id));
+        }
+    }
+    Ok(())
+}
+
+fn tree(path: &str, id: u16, wanted: u64) -> Result<()> {
+    for line in BufReader::new(File::open(path)?).lines() {
+        let Ok(Line::Command {
+            time,
+            command_id,
+            data,
+            ..
+        }) = serde_json::from_str(&line?)
+        else {
+            continue;
+        };
+        if command_id != id {
+            continue;
+        }
+        let data = BASE64_STANDARD.decode(data)?;
+        let Some(message) = Message::new(&data) else {
+            continue;
+        };
+        for (field, value) in message.fields() {
+            let Value::Bytes(bytes) = value else { continue };
+            if varints(bytes).is_some_and(|v| v.iter().any(|v| v.value == wanted)) {
+                println!("{} {}", clock(time), render(field, value));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn render(field: u32, value: Value) -> String {
+    match value {
+        Value::Varint(v) => format!("{field}={v}"),
+        Value::Fixed32(v) => format!("{field}={}f", f32::from_le_bytes(v)),
+        Value::Fixed64(v) => format!("{field}={}d", f64::from_le_bytes(v)),
+        Value::Bytes([]) => format!("{field}={{}}"),
+        Value::Bytes(b) => match Message::new(b) {
+            Some(m) => {
+                let inner: Vec<String> = m.fields().map(|(f, v)| render(f, v)).collect();
+                format!("{field}={{{}}}", inner.join(" "))
+            }
+            None => format!("{field}=({} octets)", b.len()),
+        },
+    }
+}
+
+fn full(c: &Command) {
+    let varints = c.fields.iter().map(|f| (&f.path, f.value.to_string()));
+    let floats = c.floats.iter().map(|f| (&f.path, format!("{}f", f.value)));
+    let mut all: Vec<_> = varints.chain(floats).collect();
+    all.sort_by_key(|(path, _)| *path);
+    let shown: Vec<String> = all
+        .iter()
+        .map(|(p, v)| format!("{}={v}", dotted(p)))
+        .collect();
+    println!(
+        "{} {} {} o  {}",
+        clock(c.time),
+        c.dir,
+        c.size,
+        shown.join(" ")
+    );
+}
+
+fn has(commands: &[Command], min: u64, max: u64) {
+    type Key<'a> = (u16, &'a str, &'a [u32]);
+    let mut fields: BTreeMap<Key, (usize, BTreeSet<u64>)> = BTreeMap::new();
+    for c in commands {
+        for f in c.fields.iter().filter(|f| (min..=max).contains(&f.value)) {
+            let entry = fields.entry((c.id, &c.dir, &f.path)).or_default();
+            entry.0 += 1;
+            entry.1.insert(f.value);
+        }
+    }
+    for ((id, dir, path), (count, values)) in fields {
+        let shown: Vec<_> = values.iter().take(12).collect();
+        println!(
+            "id {id} {dir} champ {} : {count} fois {shown:?}",
+            dotted(path)
+        );
+    }
+}
+
+fn dotted(path: &[u32]) -> String {
+    let parts: Vec<String> = path.iter().map(u32::to_string).collect();
+    parts.join(".")
+}
+
+/// Champs décimaux qui changent quelques fois : ni positions, ni constantes.
+fn floats(commands: &[Command], from: &str, to: &str) {
+    const MAX_VALUES: usize = 60;
+    type Key<'a> = (u16, &'a str, &'a [u32]);
+    let mut fields: BTreeMap<Key, Vec<(String, f32)>> = BTreeMap::new();
+    for c in commands {
+        let time = clock(c.time);
+        if time.as_str() < from || time.as_str() > to {
+            continue;
+        }
+        for f in &c.floats {
+            let key = (c.id, c.dir.as_str(), f.path.as_slice());
+            fields.entry(key).or_default().push((time.clone(), f.value));
+        }
+    }
+    for ((id, dir, path), values) in fields {
+        let distinct: BTreeSet<u32> = values.iter().map(|(_, v)| v.to_bits()).collect();
+        let plausible = values
+            .iter()
+            .filter(|(_, v)| (10.0..1e8).contains(v))
+            .count();
+        if values.len() > MAX_VALUES || distinct.len() < 3 || plausible * 2 < values.len() {
+            continue;
+        }
+        let shown: Vec<String> = values
+            .iter()
+            .map(|(t, v)| format!("{}={v}", &t[6..]))
+            .collect();
+        println!("id {id} {dir} champ {path:?} : {}", shown.join(" "));
+    }
+}
+
+/// Champs où apparaissent les nombres cherchés, du plus au moins prometteur.
+fn find(commands: &[Command], targets: &[u64]) {
+    type Key<'a> = (u16, &'a str, &'static str, &'a [u32]);
+    let mut fields: BTreeMap<Key, (BTreeSet<u64>, usize)> = BTreeMap::new();
+    for c in commands {
+        let varints = c.fields.iter().map(|f| ("entier", &f.path, f.value as f64));
+        let floats = c.floats.iter();
+        let floats = floats.map(|f| ("flottant", &f.path, f64::from(f.value)));
+        for (kind, path, value) in varints.chain(floats) {
+            let entry = fields.entry((c.id, &c.dir, kind, path)).or_default();
+            entry.1 += 1;
+            // Le jeu affiche un entier : arrondi ou troncature, on accepte les deux.
+            let hit = |t: &&u64| value.round() == **t as f64 || value.floor() == **t as f64;
+            entry.0.extend(targets.iter().filter(hit));
+        }
+    }
+    let mut found: Vec<_> = fields
+        .iter()
+        .filter(|(_, (hits, _))| !hits.is_empty())
+        .collect();
+    found.sort_by_key(|(_, (hits, total))| (Reverse(hits.len()), *total));
+    for ((id, dir, kind, path), (hits, total)) in found.into_iter().take(20) {
+        println!(
+            "id {id} {dir} champ {path:?} ({kind}) : {}/{} trouvés {hits:?} ({total} valeurs en tout)",
+            hits.len(),
+            targets.len()
+        );
+    }
+}
+
 fn timeline<'a>(markers: &[Marker], commands: impl Iterator<Item = &'a Command>) {
     for c in commands {
         let fields: Vec<String> = c
@@ -251,4 +502,72 @@ fn context(markers: &[Marker], time: Time) -> String {
         }
         None => "après le dernier marqueur".to_owned(),
     }
+}
+
+/// Vérifie la lecture des personnages : des nombres, et l'équipe du moment.
+fn roster(path: &str) -> Result<()> {
+    use aaru_core::{gear, roster::Roster};
+    let mut roster = Roster::default();
+    let mut combat = Combat::default();
+    for line in BufReader::new(File::open(path)?).lines() {
+        if let Ok(Line::Command {
+            time,
+            command_id,
+            data,
+            ..
+        }) = serde_json::from_str(&line?)
+        {
+            let data = BASE64_STANDARD.decode(data)?;
+            combat.command(time.timestamp_millis(), command_id, &data);
+            if roster.command(time.timestamp_millis(), command_id, &data) {
+                println!(
+                    "{} {command_id} : {} personnages",
+                    clock(time),
+                    roster.characters.len()
+                );
+            }
+        }
+    }
+    let complete = |c| roster.artifacts(c).iter().flatten().count();
+    let armed = roster
+        .characters
+        .iter()
+        .filter(|c| roster.weapon(c).is_some());
+    println!("avec arme : {}", armed.count());
+    let full = roster.characters.iter().filter(|c| complete(c) == 5);
+    println!("avec 5 artefacts : {}", full.count());
+    for id in &combat.team {
+        let Some(aaru_core::combat::Kind::Avatar(avatar)) = combat.kind(*id) else {
+            continue;
+        };
+        let Some(c) = roster.character(avatar) else {
+            println!("{avatar} absent");
+            continue;
+        };
+        println!(
+            "{avatar} niv {} C{} aptitudes {:?} PV {:.0} ATQ {:.0} crit {:.3}/{:.3} {:?}",
+            c.level,
+            c.constellations,
+            c.talents,
+            c.stat(2000),
+            c.stat(2001),
+            c.stat(20),
+            c.stat(22),
+            roster.sets(c)
+        );
+        if let Some(w) = roster.weapon(c) {
+            let stats = gear::weapon(w.id).map(|k| k.stats(w.level, w.ascension));
+            println!("   {w:?} {stats:?}");
+        }
+        for a in roster.artifacts(c).into_iter().flatten() {
+            let kind = gear::artifact(a.id);
+            let main = kind.and_then(|k| gear::main_stat(a.main, k.stars, a.level));
+            println!(
+                "   {kind:?} +{} {main:?} {:?}",
+                a.level - 1,
+                gear::sub_stats(&a.subs)
+            );
+        }
+    }
+    Ok(())
 }

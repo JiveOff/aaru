@@ -6,11 +6,11 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
-use discord_rich_presence::activity::{Activity, Timestamps};
+use discord_rich_presence::activity::{Activity, Assets, Timestamps};
 use discord_rich_presence::{DiscordIpc, DiscordIpcClient};
 use serde_json::Value;
 
-use crate::tracker::Shown;
+use crate::tracker::Image;
 
 /// Application « Client ID » : public, ce n'est pas un secret.
 pub const CLIENT_ID: &str = "1586598570860216403";
@@ -23,9 +23,14 @@ const RETRY_EVERY: Duration = Duration::from_secs(15);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Status {
-    pub shown: Shown,
+    /// Première ligne.
+    pub details: Option<String>,
+    pub state: Option<String>,
+    pub large: Option<Image>,
+    /// Dans un coin de la grande.
+    pub small: Option<Image>,
     /// Début de la session de jeu, en secondes Unix.
-    pub since: i64,
+    pub since: Option<i64>,
 }
 
 /// `None` efface l'activité.
@@ -65,11 +70,26 @@ fn accept((opcode, reply): (u32, Value)) -> Result<()> {
 fn send(client: &mut DiscordIpcClient, update: &Update) -> Result<()> {
     match update {
         Some(status) => {
-            let mut activity = Activity::new()
-                .details(status.shown.details.as_str())
-                .timestamps(Timestamps::new().start(status.since));
-            if let Some(state) = &status.shown.state {
+            let mut activity = Activity::new();
+            if let Some(since) = status.since {
+                activity = activity.timestamps(Timestamps::new().start(since));
+            }
+            if let Some(details) = &status.details {
+                activity = activity.details(details.as_str());
+            }
+            if let Some(state) = &status.state {
                 activity = activity.state(state.as_str());
+            }
+            if let Some(large) = &status.large {
+                let mut assets = Assets::new()
+                    .large_image(large.key.as_str())
+                    .large_text(large.text.as_str());
+                if let Some(small) = &status.small {
+                    assets = assets
+                        .small_image(small.key.as_str())
+                        .small_text(small.text.as_str());
+                }
+                activity = activity.assets(assets);
             }
             client.set_activity(activity)?;
         }

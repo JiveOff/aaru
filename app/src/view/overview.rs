@@ -1,0 +1,742 @@
+//! Accueil : joueur, équipe, dernier combat, succès presque finis.
+
+use aaru_core::achievements::{Achievement, TABLE};
+use aaru_core::endgame::{self, Endgame};
+use aaru_core::gear;
+use aaru_core::history::Summary;
+use aaru_core::roster;
+
+use super::characters::tint;
+use super::*;
+
+const MARGIN: f32 = 32.;
+const TEAM_HEIGHT: f32 = 340.;
+const TEAM_SIZE: usize = 4;
+const EARLIER: usize = 4;
+const ALMOST: usize = 3;
+/// Fenêtre du DPS « en ce moment ».
+const RECENT_MS: i64 = 5000;
+
+impl Stats {
+    pub(super) fn overview(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
+        if model.roster.characters.is_empty() && model.history.is_empty() {
+            return self.nothing_yet(IconName::House, self.text().characters_empty);
+        }
+        let now = Local::now().timestamp_millis();
+        let live = model.live_fight(now);
+        // Le combat en cours n'est pas encore rangé dans l'historique.
+        let current = model.combat.fights.back().and_then(Summary::new);
+        let current = current.filter(|f| model.history.last().is_none_or(|last| last.at < f.at));
+        let mut fights = current.iter().chain(model.history.iter().rev());
+        let last = fights.next();
+        let earlier: Vec<&Summary> = fights.take(EARLIER).collect();
+        let recent = live.map(|f| f.recent_dps(now, RECENT_MS));
+        div()
+            .size_full()
+            .child(
+                v_flex()
+                    .size_full()
+                    .px(px(MARGIN))
+                    .pt(px(26.))
+                    .pb_8()
+                    .child(rise(self.enter(0.05), self.greeting(model)))
+                    .map(|this| match model.combat.endgame {
+                        // Le personnage seul de la salle d'attente n'apprend rien.
+                        Some(Endgame::Stygian(None)) => this.child(self.stygian_lobby(model)),
+                        Some(at) => this
+                            .child(rise(self.enter(0.1), self.challenge(model, at)))
+                            .child(self.team(model, cx)),
+                        None => this.child(self.team(model, cx)),
+                    })
+                    .child(rise(
+                        self.enter(0.45),
+                        h_flex()
+                            .mt(px(32.))
+                            .items_start()
+                            .gap(px(44.))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(self.last_fight(model, last, recent, cx)),
+                            )
+                            .child(
+                                v_flex()
+                                    .w(relative(0.38))
+                                    .flex_shrink_0()
+                                    .gap(px(30.))
+                                    .child(self.earlier(model, &earlier, cx))
+                                    .child(self.almost_there(model, cx)),
+                            ),
+                    ))
+                    .overflow_y_scrollbar(),
+            )
+            .into_any_element()
+    }
+
+    fn greeting(&self, model: &Model) -> Div {
+        let text = self.text();
+        let place = model.place.as_ref();
+        let title = match &model.account.profile {
+            Some(profile) => format!("{}, {}", text.welcome, profile.nickname),
+            None => text.welcome.to_owned(),
+        };
+        let place_name = place.map(|p| match &p.state {
+            Some(state) => format!("{} · {state}", p.details),
+            None => p.details.clone(),
+        });
+        // Le lien de l'image finit par le nom du fichier inclus dans l'exe.
+        let region = place
+            .and_then(|p| p.image.as_ref())
+            .and_then(|i| i.key.rsplit('/').next()?.strip_suffix(".png"))
+            // Le bandeau montre déjà le boss.
+            .filter(|_| model.combat.endgame.is_none());
+        let played = model.since.map(|since| Local::now().timestamp() - since);
+        let fights = model.combat.fights.iter().filter(|f| !f.hits.is_empty());
+        let best = model.combat.fights.iter().filter_map(|f| f.best());
+        let best = best.map(|h| h.damage).fold(0., f32::max);
+        let count = fights.count();
+        let facts = [
+            played.map(|s| (text.session, text.long_duration(s))),
+            (count > 0).then(|| (text.fights, count.to_string())),
+            (best > 0.).then(|| (text.best_hit, text.number(best.into()))),
+        ];
+        h_flex()
+            .flex_shrink_0()
+            .mb(px(22.))
+            .gap_4()
+            .children(region.map(|name| {
+                h_flex()
+                    .size(px(52.))
+                    .flex_shrink_0()
+                    .justify_center()
+                    .rounded(px(10.))
+                    .bg(theme::raised())
+                    .child(picture("regions", name).size(px(40.)))
+            }))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(26.))
+                            .line_height(px(32.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(title),
+                    )
+                    // Le bandeau dit déjà où on est.
+                    .when(model.combat.endgame.is_none(), |this| {
+                        this.child(
+                            div()
+                                .truncate()
+                                .text_color(theme::muted())
+                                .child(place_name.unwrap_or(text.unknown_place.into())),
+                        )
+                    }),
+            )
+            .children(facts.into_iter().flatten().map(|(label, value)| {
+                v_flex()
+                    .ml(px(18.))
+                    .flex_shrink_0()
+                    .child(small(label))
+                    .child(
+                        div()
+                            .text_size(px(17.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(value),
+                    )
+            }))
+    }
+
+    /// Abysses, Théâtre ou Stygian : où on en est, le boss et ses PV.
+    fn challenge(&self, model: &Model, at: Endgame) -> impl IntoElement {
+        let text = self.text();
+        let names = endgame::texts(self.settings.language);
+        let boss = match at {
+            Endgame::Stygian(Some(stygian)) => Some(stygian.boss),
+            _ => None,
+        };
+        let entity = boss.and_then(|b| model.combat.latest(endgame::TABLE.monsters(b)));
+        let level = entity.and_then(|e| e.level);
+        let health = entity.and_then(|e| e.hp.zip(e.max_hp).filter(|(_, max)| *max > 0.));
+        let icon = match boss {
+            Some(boss) => picture("bosses", boss).size(px(72.)).into_any_element(),
+            None => Icon::new(IconName::Swords)
+                .size(px(26.))
+                .text_color(theme::secondary())
+                .into_any_element(),
+        };
+        let title = names.detail(&at);
+        h_flex()
+            .mb(px(14.))
+            .px(px(16.))
+            .py(px(12.))
+            .gap_4()
+            .rounded(px(10.))
+            .border_1()
+            .border_color(theme::border())
+            .bg(theme::raised())
+            .child(
+                h_flex()
+                    .size(px(72.))
+                    .flex_shrink_0()
+                    .justify_center()
+                    .child(icon),
+            )
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .children(title.is_some().then(|| small_text(names.title(&at))))
+                    .child(
+                        h_flex()
+                            .items_baseline()
+                            .gap(px(10.))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(20.))
+                                    .line_height(px(28.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(title.unwrap_or_else(|| names.title(&at))),
+                            )
+                            .children(level.map(|l| small_text(format!("{} {l}", text.level)))),
+                    )
+                    .children(health.map(|(hp, max)| {
+                        let ratio = (hp / max).clamp(0., 1.);
+                        h_flex()
+                            .mt(px(8.))
+                            .gap_3()
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .h(px(6.))
+                                    .rounded_full()
+                                    .bg(theme::selected())
+                                    .child(
+                                        div()
+                                            .h_full()
+                                            .w(relative(ratio))
+                                            .rounded_full()
+                                            .bg(theme::red()),
+                                    ),
+                            )
+                            .child(small_text(format!(
+                                "{} / {}",
+                                text.number(hp.into()),
+                                text.number(max.into())
+                            )))
+                    })),
+            )
+            .children(model.record(at).map(|(tries, dps)| {
+                v_flex()
+                    .pl_4()
+                    .flex_shrink_0()
+                    .items_end()
+                    .child(small(text.best_here))
+                    .child(
+                        div()
+                            .text_size(px(17.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(format!("{} {}", text.number(dps), text.dps)),
+                    )
+                    .child(small_text(format!("{tries} {}", text.tries)))
+            }))
+    }
+
+    /// Salle d'attente du Stygian : les trois boss de la saison.
+    fn stygian_lobby(&self, model: &Model) -> impl IntoElement {
+        let text = self.text();
+        let names = endgame::texts(self.settings.language);
+        let today = endgame::today();
+        let battles = endgame::TABLE.battles(&today);
+        let cards = battles.into_iter().enumerate().map(|(i, (number, boss))| {
+            let best = model.best_against(boss);
+            let card = h_flex()
+                .h(px(148.))
+                .p(px(16.))
+                .gap_4()
+                .rounded(px(10.))
+                .border_1()
+                .border_color(theme::border())
+                .bg(theme::raised())
+                .child(picture("bosses", boss).size(px(92.)).flex_shrink_0())
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .child(small_text(names.battle(number)))
+                        .child(
+                            div()
+                                .line_clamp(2)
+                                .text_size(px(16.))
+                                .line_height(px(21.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(names.boss(boss).to_owned()),
+                        )
+                        .child(div().h(px(8.)))
+                        .map(|this| match best {
+                            Some((at, dps, tries)) => this
+                                .child(div().font_weight(FontWeight::MEDIUM).child(format!(
+                                    "{} {}",
+                                    text.number(dps),
+                                    text.dps
+                                )))
+                                .child(small_text(match names.difficulty(&at) {
+                                    Some(difficulty) => {
+                                        format!("{difficulty} · {tries} {}", text.tries)
+                                    }
+                                    None => format!("{tries} {}", text.tries),
+                                })),
+                            None => this.child(small(text.no_try)),
+                        }),
+                );
+            rise(self.enter(0.12 + 0.08 * i as f32), card)
+                .flex_1()
+                .min_w_0()
+        });
+        v_flex()
+            .flex_shrink_0()
+            .gap(px(12.))
+            .child(
+                h_flex()
+                    .items_baseline()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .text_size(px(16.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(names.title(&Endgame::Stygian(None))),
+                    )
+                    .children(
+                        names
+                            .season(&today)
+                            .map(|season| small_text(season.to_owned())),
+                    ),
+            )
+            .child(h_flex().gap(px(10.)).children(cards))
+    }
+
+    /// Mode de jeu d'un combat, à côté de ses ennemis.
+    pub(super) fn mode_tag(&self, fight: &Summary) -> Option<Div> {
+        let at = fight.endgame?;
+        let names = endgame::texts(self.settings.language);
+        Some(small_text(names.short(&at)).flex_shrink_0())
+    }
+
+    fn team(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut team = model.combat.team_avatars();
+        if team.is_empty() {
+            // Jeu fermé : l'équipe du dernier combat.
+            let last = model.history.last();
+            team = last.map_or(Vec::new(), |f| {
+                f.characters.iter().map(|p| p.avatar).collect()
+            });
+        }
+        let cards: Vec<AnyElement> = team
+            .into_iter()
+            .enumerate()
+            .filter_map(|(i, id)| {
+                let entered = self.enter(0.12 + 0.08 * i as f32);
+                let card = self.member(model, id, cx)?;
+                Some(rise(entered, card).flex_1().min_w_0().into_any_element())
+            })
+            .collect();
+        // Une équipe incomplète garde des cartes de la même largeur.
+        let missing = TEAM_SIZE.saturating_sub(cards.len());
+        h_flex()
+            .flex_shrink_0()
+            .gap(px(10.))
+            .children(cards)
+            .children((0..missing).map(|_| div().flex_1()))
+    }
+
+    fn member(&self, model: &Model, id: u64, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        let text = self.text();
+        let c = model.roster.character(id)?;
+        let color = tint(c);
+        let on_field = model.combat.on_field == Some(id);
+        let element = gear::depot(c.depot).and_then(|d| d.element());
+        let fact = |label: &'static str, value: String| {
+            v_flex()
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(theme::muted())
+                        .child(label),
+                )
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(value))
+        };
+        let crit = format!(
+            "{} / {}",
+            text.precise(c.stat(roster::CRIT_RATE)),
+            text.precise(c.stat(roster::CRIT_DAMAGE))
+        );
+        Some(
+            div()
+                .id(("member", id))
+                .relative()
+                .h(px(TEAM_HEIGHT))
+                .rounded(px(10.))
+                .border_1()
+                .border_color(if on_field { color } else { theme::border() })
+                .bg(theme::raised())
+                .overflow_hidden()
+                .cursor_pointer()
+                .hover(|style| style.border_color(color))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.character = Some(id);
+                    this.go(Page::Characters, window, cx);
+                }))
+                .child(
+                    picture("splash", id)
+                        .absolute()
+                        .size_full()
+                        .rounded(px(9.))
+                        .object_fit(ObjectFit::Cover),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .bottom_0()
+                        .left_0()
+                        .w_full()
+                        .h(relative(0.62))
+                        .rounded_b(px(9.))
+                        .bg(linear_gradient(
+                            0.,
+                            linear_color_stop(theme::raised(), 0.2),
+                            linear_color_stop(theme::raised().opacity(0.), 1.),
+                        )),
+                )
+                .when(on_field, |this| {
+                    this.child(
+                        div()
+                            .absolute()
+                            .top(px(12.))
+                            .left(px(12.))
+                            .px_2()
+                            .py(px(1.))
+                            .rounded_full()
+                            .bg(color)
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(theme::background())
+                            .child(text.on_field),
+                    )
+                })
+                .child(
+                    v_flex()
+                        .absolute()
+                        .bottom(px(14.))
+                        .left(px(16.))
+                        .right(px(16.))
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(19.))
+                                .line_height(px(26.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(self.names.avatar(id)),
+                        )
+                        .child(
+                            h_flex()
+                                .gap(px(6.))
+                                .text_size(px(12.))
+                                .text_color(theme::secondary())
+                                .children(element.map(|e| element_icon(e, 16.)))
+                                .child(format!(
+                                    "{} {} · C{}",
+                                    text.full_level, c.level, c.constellations
+                                )),
+                        )
+                        .child(
+                            h_flex()
+                                .mt(px(10.))
+                                .pt(px(9.))
+                                .justify_between()
+                                .border_t_1()
+                                .border_color(theme::selected())
+                                .child(fact(text.hp, text.number(c.stat(roster::MAX_HP).into())))
+                                .child(fact("CRIT", crit)),
+                        ),
+                ),
+        )
+    }
+
+    fn last_fight(
+        &self,
+        model: &Model,
+        fight: Option<&Summary>,
+        recent: Option<f64>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let text = self.text();
+        let live = recent.is_some();
+        let title = if live { text.live } else { text.last_fight };
+        let Some(fight) = fight else {
+            return v_flex()
+                .child(title_row(title, None))
+                .child(div().text_color(theme::muted()).child(text.no_hits_detail))
+                .into_any_element();
+        };
+        // Un combat d'une session passée n'a plus de détail.
+        let known = model
+            .combat
+            .fights
+            .iter()
+            .any(|f| f.started() == Some(fight.at));
+        let page = if live {
+            Page::Live
+        } else {
+            Page::Past(fight.at)
+        };
+        let open = known.then(|| {
+            div()
+                .id("open-fight")
+                .cursor_pointer()
+                .text_color(theme::muted())
+                .hover(|style| style.text_color(theme::text()))
+                .on_click(cx.listener(move |this, _, window, cx| this.go(page, window, cx)))
+                .child(text.open)
+                .into_any_element()
+        });
+        let total = fight.total.max(1.);
+        let color = |id| model.roster.character(id).map_or(theme::accent(), tint);
+        let mix = fight.characters.iter().enumerate().map(|(i, part)| {
+            div()
+                .h_full()
+                .w(relative((part.damage / total) as f32))
+                // Deux personnages du même élément restent distincts.
+                .bg(color(part.avatar).opacity(1. - 0.14 * (i % 4) as f32))
+        });
+        v_flex()
+            .child(title_row(title, open))
+            .child(
+                h_flex()
+                    .items_baseline()
+                    .gap(px(9.))
+                    .mb(px(12.))
+                    .when(live, |this| this.child(dot(theme::green())))
+                    .child(
+                        div()
+                            .text_size(px(28.))
+                            .line_height(px(36.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(text.number(fight.dps())),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_color(theme::muted())
+                            .child(format!(
+                                "{} · {} · {}",
+                                text.dps,
+                                self.enemy_names(fight),
+                                text.seconds(fight.seconds)
+                            )),
+                    )
+                    .children(recent.map(|dps| {
+                        h_flex()
+                            .flex_shrink_0()
+                            .items_baseline()
+                            .gap(px(6.))
+                            .child(
+                                div()
+                                    .text_size(px(17.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(theme::green())
+                                    .child(text.number(dps)),
+                            )
+                            .child(small(text.last_seconds))
+                    })),
+            )
+            .child(
+                h_flex()
+                    .h(px(8.))
+                    .mb(px(8.))
+                    .gap(px(2.))
+                    .rounded(px(4.))
+                    .overflow_hidden()
+                    .bg(theme::selected())
+                    .children(mix),
+            )
+            .children(fight.characters.iter().map(|part| {
+                line()
+                    .child(portrait(part.avatar, 24.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .child(self.names.avatar(part.avatar)),
+                    )
+                    .child(cell(100.).child(text.number(part.damage)))
+                    .child(
+                        cell(48.)
+                            .text_color(theme::muted())
+                            .child(text.percent(part.damage / total)),
+                    )
+            }))
+            .into_any_element()
+    }
+
+    fn earlier(
+        &self,
+        model: &Model,
+        fights: &[&Summary],
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let text = self.text();
+        let mut rows = Vec::new();
+        for fight in fights {
+            let at = fight.at;
+            let open = model.combat.fights.iter().any(|f| f.started() == Some(at));
+            rows.push(
+                line()
+                    .id(("earlier", at as u64))
+                    .when(open, |this| {
+                        this.cursor_pointer()
+                            .hover(|style| style.text_color(theme::text()))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.go(Page::Past(at), window, cx);
+                            }))
+                    })
+                    .child(
+                        div()
+                            .w(px(82.))
+                            .flex_shrink_0()
+                            .text_size(px(12.))
+                            .text_color(theme::muted())
+                            .child(clock(at, "%d/%m  %H:%M")),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .child(self.enemy_names(fight)),
+                    )
+                    .children(self.mode_tag(fight))
+                    .child(cell(70.).child(text.number(fight.dps()))),
+            );
+        }
+        v_flex()
+            .child(title_row(text.earlier_fights, None))
+            .when(rows.is_empty(), |this| {
+                this.child(div().text_color(theme::muted()).child(text.no_fight))
+            })
+            .children(rows)
+    }
+
+    /// Succès commencés, les plus avancés d'abord.
+    fn almost_there(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
+        let text = self.text();
+        let account = &model.account;
+        let mut started: Vec<(&Achievement, u64, f32)> = TABLE
+            .achievements
+            .iter()
+            .filter(|a| a.progress > 1)
+            .filter_map(|a| {
+                let progress = account.achievements.get(&a.id)?;
+                let ratio = progress.current as f32 / a.progress as f32;
+                (!progress.done && progress.current > 0).then_some((a, progress.current, ratio))
+            })
+            .collect();
+        started.sort_by(|a, b| b.2.total_cmp(&a.2));
+        started.truncate(ALMOST);
+        let done = account.achievements.values().filter(|p| p.done).count();
+        let all = div()
+            .id("open-achievements")
+            .cursor_pointer()
+            .text_color(theme::muted())
+            .hover(|style| style.text_color(theme::text()))
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.go(Page::Achievements, window, cx);
+            }))
+            .child(format!(
+                "{} {} {}",
+                text.number(done as f64),
+                text.of,
+                text.number(TABLE.achievements.len() as f64)
+            ))
+            .into_any_element();
+        v_flex().when(!started.is_empty(), |this| {
+            this.child(title_row(text.almost_there, Some(all)))
+                .children(started.into_iter().map(|(a, current, _)| {
+                    h_flex()
+                        .py(px(7.))
+                        .gap_3()
+                        .items_start()
+                        .border_b_1()
+                        .border_color(theme::border())
+                        .child(
+                            v_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .child(self.achievement_texts.title(a.id).to_owned())
+                                .child(small_text(
+                                    self.achievement_texts.description(a.id).to_owned(),
+                                )),
+                        )
+                        .child(
+                            v_flex()
+                                .flex_shrink_0()
+                                .items_end()
+                                .child(primogems(text, a.primogems))
+                                .child(small_text(format!(
+                                    "{} / {}",
+                                    text.number(current as f64),
+                                    text.number(a.progress as f64)
+                                ))),
+                        )
+                }))
+        })
+    }
+
+    pub(super) fn enemy_names(&self, fight: &Summary) -> String {
+        let names: Vec<String> = fight
+            .enemies
+            .iter()
+            .map(|(id, count)| match count {
+                1 => self.names.monster(*id),
+                _ => format!("{} ×{count}", self.names.monster(*id)),
+            })
+            .collect();
+        if names.is_empty() {
+            return self.text().unknown_target.into();
+        }
+        names.join(", ")
+    }
+}
+
+/// Monte en place en apparaissant.
+fn rise(entered: f32, child: impl IntoElement) -> Div {
+    div()
+        .flex_shrink_0()
+        .relative()
+        .top(px((1. - entered) * 18.))
+        .opacity(entered)
+        .child(child)
+}
+
+fn title_row(title: &'static str, detail: Option<AnyElement>) -> impl IntoElement {
+    h_flex()
+        .mb(px(10.))
+        .justify_between()
+        .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
+        .children(detail)
+}
+
+fn line() -> Div {
+    h_flex()
+        .h(px(36.))
+        .flex_shrink_0()
+        .gap_3()
+        .border_b_1()
+        .border_color(theme::border())
+}

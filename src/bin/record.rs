@@ -23,12 +23,12 @@ mod windows {
     use std::thread;
     use std::time::{Duration, Instant};
 
+    use aaru_core::capture::{self, Captured};
+    use aaru_core::decoder::Stats;
+    use aaru_core::health::Health;
+    use aaru_core::recorder::Recorder;
     use anyhow::{Context, Result, anyhow};
     use chrono::{DateTime, Local};
-    use rust_rp::capture::{self, Captured};
-    use rust_rp::decoder::Stats;
-    use rust_rp::health::Health;
-    use rust_rp::recorder::Recorder;
 
     const STATUS_EVERY: Duration = Duration::from_secs(10);
 

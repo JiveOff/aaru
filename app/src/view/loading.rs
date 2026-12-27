@@ -1,0 +1,297 @@
+//! Écran d'attente du jeu, puis accueil du joueur avant d'ouvrir l'application.
+
+use std::time::Instant;
+
+use super::characters::AFFINITIES;
+use super::*;
+
+/// Sans profil après ce délai, l'application s'ouvre quand même.
+const PROFILE_TIMEOUT: Duration = Duration::from_secs(20);
+/// En relecture tout est déjà là : juste le temps de voir l'animation.
+const REPLAY_WAIT: Duration = Duration::from_millis(2600);
+const GLYPH: f32 = 46.;
+const GAP: f32 = 30.;
+/// Moments de l'accueil, en secondes.
+const SPREAD: (f32, f32) = (0.45, 0.8);
+const CARD_IN: (f32, f32) = (0.85, 0.8);
+const CARD_OUT: (f32, f32) = (2.9, 0.4);
+const CARD: (f32, f32) = (500., 238.);
+
+pub(super) enum Stage {
+    /// Attente du jeu, puis du profil.
+    Loading,
+    /// Le profil vient d'arriver.
+    Welcome(Instant),
+    /// L'application, et depuis quand elle est montrée.
+    Open(Instant),
+}
+
+pub(super) struct Loader {
+    started: Instant,
+    frame: Instant,
+    playing: Option<Instant>,
+    /// Nombre d'éléments allumés, de 0 à 7.
+    lit: f32,
+}
+
+impl Loader {
+    pub(super) fn new() -> Self {
+        Self {
+            started: Instant::now(),
+            frame: Instant::now(),
+            playing: None,
+            lit: 0.,
+        }
+    }
+}
+
+impl Stats {
+    /// Avancement, de 0 à 1, d'une entrée en scène commencée `delay` après l'ouverture.
+    pub(super) fn enter(&self, delay: f32) -> f32 {
+        match self.stage {
+            Stage::Open(at) => smooth(at.elapsed().as_secs_f32(), (delay, 0.55)),
+            _ => 0.,
+        }
+    }
+
+    pub(super) fn entering(&self) -> bool {
+        self.enter(0.6) < 1.
+    }
+
+    /// Passe à l'étape suivante si c'est le moment.
+    pub(super) fn advance(&mut self, model: &Model) {
+        let now = Instant::now();
+        match self.stage {
+            Stage::Loading => {
+                if model.status == Status::Playing {
+                    self.loader.playing.get_or_insert(now);
+                } else {
+                    self.loader.playing = None;
+                }
+                let late = |since: Option<Instant>, limit| {
+                    since.is_some_and(|since| now.duration_since(since) > limit)
+                };
+                let ready = match model.status {
+                    Status::Playing => {
+                        model.account.connected() || late(self.loader.playing, PROFILE_TIMEOUT)
+                    }
+                    Status::Replay => late(Some(self.loader.started), REPLAY_WAIT),
+                    _ => false,
+                };
+                if ready {
+                    self.stage = Stage::Welcome(now);
+                }
+            }
+            Stage::Welcome(at) if at.elapsed().as_secs_f32() > CARD_OUT.0 + CARD_OUT.1 => {
+                self.stage = Stage::Open(now);
+            }
+            _ => {}
+        }
+    }
+
+    pub(super) fn loading(
+        &mut self,
+        model: &Model,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        window.request_animation_frame();
+        let welcome = match self.stage {
+            Stage::Welcome(at) => Some(at.elapsed().as_secs_f32()),
+            _ => None,
+        };
+        let step = self.loader.frame.elapsed().as_secs_f32().min(0.1);
+        self.loader.frame = Instant::now();
+        let target = match (&welcome, &model.status) {
+            (Some(_), _) => 7.,
+            (_, Status::Connecting) => 3.,
+            (_, Status::Playing | Status::Replay) => 6.,
+            _ => 0.,
+        };
+        let speed = if welcome.is_some() { 9. } else { 1.6 };
+        self.loader.lit += (target - self.loader.lit) * (1. - (-step * speed).exp());
+
+        let idle = matches!(model.status, Status::Starting | Status::Waiting) && welcome.is_none();
+        let time = self.loader.started.elapsed().as_secs_f32();
+        let spread = welcome.map_or(0., |t| smooth(t, SPREAD));
+        let glyphs = AFFINITIES.iter().enumerate().map(|(i, element)| {
+            let filled = (self.loader.lit - i as f32).clamp(0., 1.);
+            // Une vague de lumière parcourt les éléments pendant l'attente.
+            let crest = (time % 3.6) / 3.6 * 12. - 2.5;
+            let wave = if idle {
+                (-(crest - i as f32).powi(2) / 1.4).exp()
+            } else {
+                0.
+            };
+            glyph(*element, filled.max(wave))
+        });
+        let row = h_flex()
+            .absolute()
+            .gap(px(GAP + spread * 90.))
+            .opacity(1. - spread)
+            .children(glyphs);
+
+        let text = self.text();
+        let (title, detail) = match model.status {
+            Status::Playing | Status::Replay => (text.loading_profile, ""),
+            _ => {
+                let (_, title, detail) = self.explain(&model.status);
+                (title, detail)
+            }
+        };
+        let failed = matches!(model.status, Status::Failed(_) | Status::KeyLost);
+        let error = match &model.status {
+            Status::Failed(error) => Some(error.clone()),
+            _ => None,
+        };
+        let caption = v_flex()
+            .absolute()
+            .top(relative(0.5))
+            .mt(px(74.))
+            .items_center()
+            .gap_1()
+            .opacity(1. - spread)
+            .child(
+                div()
+                    .text_size(px(16.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .when(failed, |this| this.text_color(theme::red()))
+                    .child(title),
+            )
+            .child(
+                div()
+                    .max_w(px(460.))
+                    .text_center()
+                    .text_color(theme::muted())
+                    .child(detail),
+            )
+            .children(error.map(|error| {
+                div()
+                    .max_w(px(460.))
+                    .text_center()
+                    .text_size(px(12.))
+                    .text_color(theme::muted())
+                    .child(error)
+            }));
+        let browse = welcome.is_none()
+            && model.status != Status::Replay
+            && !model.roster.characters.is_empty();
+        div()
+            .id("loading")
+            .relative()
+            .size_full()
+            .bg(theme::sidebar())
+            .flex()
+            .items_center()
+            .justify_center()
+            .overflow_hidden()
+            .when(welcome.is_some(), |this| {
+                this.on_click(cx.listener(|this, _, _, cx| {
+                    this.stage = Stage::Open(Instant::now());
+                    cx.notify();
+                }))
+            })
+            .child(row)
+            .child(caption)
+            .children(welcome.map(|t| self.welcome_card(model, t)))
+            .when(browse, |this| {
+                this.child(
+                    div().absolute().bottom(px(28.)).child(
+                        Button::new("browse")
+                            .ghost()
+                            .small()
+                            .label(text.browse_saved)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.stage = Stage::Open(Instant::now());
+                                cx.notify();
+                            })),
+                    ),
+                )
+            })
+            .into_any_element()
+    }
+
+    fn welcome_card(&self, model: &Model, t: f32) -> AnyElement {
+        let text = self.text();
+        let (shown, gone) = (smooth(t, CARD_IN), smooth(t, CARD_OUT));
+        let profile = model.account.profile.as_ref();
+        let late = smooth(t, (CARD_IN.0 + 0.25, 0.7));
+        v_flex()
+            .absolute()
+            .items_center()
+            .opacity(shown * (1. - gone))
+            .mt(px((1. - shown) * 26. - gone * 14.))
+            .children(profile.map(|p| {
+                v_flex()
+                    .items_center()
+                    .child(
+                        picture("namecards", p.card)
+                            .w(px(CARD.0))
+                            .h(px(CARD.1))
+                            .rounded(px(14.))
+                            .object_fit(ObjectFit::Cover),
+                    )
+                    .child(
+                        div()
+                            .mt(px(-48.))
+                            .p(px(5.))
+                            .rounded_full()
+                            .bg(theme::sidebar())
+                            .child(avatar_picture(p.picture, 92.)),
+                    )
+            }))
+            .child(
+                v_flex()
+                    .items_center()
+                    .mt(px(14. + (1. - late) * 12.))
+                    .opacity(late)
+                    .child(
+                        div()
+                            .text_color(theme::muted())
+                            .text_size(px(14.))
+                            .child(text.welcome),
+                    )
+                    .children(profile.map(|p| {
+                        div()
+                            .text_size(px(34.))
+                            .line_height(px(44.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(p.nickname.clone())
+                    })),
+            )
+            .into_any_element()
+    }
+}
+
+/// Un élément : éteint en gris, allumé en couleur avec un halo.
+fn glyph(element: Affinity, light: f32) -> impl IntoElement {
+    let color = theme::element(element);
+    let name = element_name(element).unwrap_or_default();
+    let layer = || picture("glyphs", name).absolute().size(px(GLYPH));
+    div()
+        .relative()
+        .size(px(GLYPH))
+        .flex_shrink_0()
+        .mt(px(-5. * light))
+        .child(
+            div()
+                .absolute()
+                .top(px(GLYPH / 2. - 4.))
+                .left(px(GLYPH / 2. - 4.))
+                .size(px(8.))
+                .rounded_full()
+                .shadow(vec![
+                    BoxShadow::new(px(0.), px(0.), color.opacity(0.42 * light))
+                        .blur_radius(px(34.))
+                        .spread_radius(px(16.)),
+                ]),
+        )
+        .child(layer().grayscale(true).opacity(0.2 * (1. - light)))
+        .child(layer().opacity(light))
+}
+
+/// Avancement de 0 à 1 d'un mouvement (début, durée), rapide puis doux.
+fn smooth(time: f32, (start, length): (f32, f32)) -> f32 {
+    let t = ((time - start) / length).clamp(0., 1.);
+    1. - (1. - t).powi(3)
+}

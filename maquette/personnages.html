@@ -1,0 +1,97 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Aaru · maquette</title>
+<style>
+:root{--bg:#0f1011;--side:#08090a;--raised:#161718;--line:#23252a;--text:#f7f8f8;--sec:#d0d6e0;--mut:#8a8f98;--sel:#ffffff12;--hov:#ffffff0a;--gold:#f2c94c;--green:#4cb782;--el:#4cc2f1}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--text);font:13px/1.45 "Segoe UI",Inter,system-ui,sans-serif;height:100vh;display:grid;grid-template-columns:200px 232px minmax(0,1fr);overflow:hidden;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+button:focus-visible{outline:1px solid var(--el);outline-offset:-1px}
+svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+nav{background:var(--side);border-right:1px solid var(--line);padding:10px 6px}
+nav div{display:flex;gap:8px;padding:5px 8px;border-radius:6px;color:var(--sec)}
+nav .on{background:var(--sel);color:var(--text)} nav span{margin-left:auto;color:var(--mut);font-size:12px}
+aside{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.search{height:44px;flex:none;display:flex;align-items:center;gap:8px;padding:0 14px;color:var(--mut);border-bottom:1px solid var(--line)}
+.search input{all:unset;flex:1;min-width:0;color:var(--text)}
+.els{display:flex;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--line)}
+.els button{width:22px;height:22px;border-radius:5px;display:grid;place-items:center}.els button:hover,.els .on{background:var(--sel)}
+.els img{width:18px;height:18px}
+#list{overflow:auto;padding:6px;flex:1}
+#list button{display:flex;align-items:center;gap:10px;width:100%;padding:5px 8px;border-radius:6px}
+#list button:hover{background:var(--hov)}#list .on{background:var(--sel)}
+#list img{width:30px;height:30px;border-radius:50%;background:var(--sel)}
+#list b{font-weight:500;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#list span{color:var(--mut);font-size:12px}
+#list h4{font-size:11px;font-weight:500;color:var(--mut);padding:10px 8px 6px}
+#list .mates{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
+#list .mate{display:block;padding:10px;border:1px solid var(--line);background:var(--raised);border-radius:8px;min-width:0}
+#list .mate img{width:48px;height:48px;display:block;margin-bottom:8px;box-shadow:0 0 0 1.5px var(--c)}#list .mate b{display:block}#list .mate.on{border-color:var(--c);background:var(--sel)}
+main{overflow:auto;min-width:0}
+.hero{position:relative;height:430px;overflow:hidden}
+.hero .art{position:absolute;width:1400px;height:700px;top:-42px;left:calc(66% - 700px)}
+.hero .l{position:absolute;inset:0 auto 0 0;width:52%;background:linear-gradient(90deg,var(--bg) 12%,transparent)}
+.hero .b{position:absolute;inset:auto 0 0 0;height:210px;background:linear-gradient(0deg,var(--bg),transparent)}
+.id{position:absolute;left:32px;bottom:34px}
+.id h1{font-size:44px;line-height:1.08;font-weight:600;letter-spacing:-.025em}
+.id p{display:flex;align-items:center;gap:14px;margin-top:10px;color:var(--sec)}
+.id p img{width:18px;height:18px;margin-right:6px;vertical-align:-4px}
+.id .st{color:var(--gold);letter-spacing:1px;font-size:12px}
+.path{display:flex;align-items:center;padding:0 32px;height:64px}
+.path .n{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--raised);display:grid;place-items:center;flex:none}
+.path .n img{width:26px;height:26px;opacity:.28}.path .n.on{border-color:var(--el)}.path .n.on img{opacity:1}
+.path .s{height:1px;flex:1;max-width:44px;background:var(--line)}.path .s.on{background:var(--el)}
+.tal{margin-left:auto;display:flex;gap:22px}.tal div{display:flex;align-items:center;gap:9px}
+.tal img{width:34px;height:34px}.tal b{font-size:17px;font-weight:600;display:block;line-height:1.15}.tal span{font-size:11px;color:var(--mut)}
+.tal .up b{color:var(--el)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);margin:22px 32px 0;border-top:1px solid var(--line)}
+.stats div{padding:14px 0 13px;border-bottom:1px solid var(--line)}
+.stats span{display:block;color:var(--mut);font-size:12px}.stats b{font-size:20px;font-weight:600;letter-spacing:-.01em}.stats em{font-style:normal;color:var(--green);font-size:12px;margin-left:7px}
+h2{font-size:13px;font-weight:600;color:var(--text);margin:30px 32px 12px;display:flex;gap:10px}h2 span{color:var(--mut);font-weight:400}
+.gear{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;padding:0 32px}
+.g{border:1px solid var(--line);border-radius:8px;background:var(--raised);padding:12px;min-width:0}
+.g .t{display:flex;justify-content:space-between;align-items:flex-start;height:66px}.g .t img{width:64px;height:64px;margin:-4px 0 0 -4px}
+.g .t span{font-size:11px;color:var(--mut)}
+.g strong{display:block;font-size:19px;font-weight:600;letter-spacing:-.01em;margin-top:6px}
+.g small{display:block;font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.g ul{list-style:none;padding:9px 0 0;margin-top:9px;border-top:1px solid var(--line)}
+.g li{display:flex;justify-content:space-between;color:var(--mut);font-size:12px;line-height:1.75}.g li b{font-weight:500;color:var(--sec)}.g li.c b{color:var(--gold)}
+.g.empty{background:none;border-style:dashed;display:grid;place-items:center;color:var(--mut);font-size:12px}
+.f{display:grid;grid-template-columns:92px minmax(0,1fr) 104px 1.1fr 84px 70px 56px;gap:12px;align-items:center;height:38px;margin:0 20px;padding:0 12px;border-radius:6px}
+.f:hover{background:var(--hov)}.f.h{color:var(--mut);font-size:11px;height:26px}.f.h:hover{background:none}
+.f>:nth-child(n+5){text-align:right}.f .w{color:var(--mut)}.f img{width:22px;height:22px;border-radius:50%;background:var(--sel);margin-right:3px;display:inline-block;vertical-align:middle}
+.bar{height:4px;border-radius:2px;background:var(--sel)}.bar i{display:block;height:4px;border-radius:2px;background:var(--el)}
+.end{height:40px}
+@media(max-width:1180px){.gear{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+<nav id="nav"></nav>
+<aside><label class="search"><svg><circle cx="6" cy="6" r="4.5"/><path d="m9.5 9.5 3 3"/></svg><input id="q" placeholder="Search" aria-label="Search"></label><div class="els" id="els"></div><div id="list"></div></aside>
+<main id="main"></main>
+<script src="nav.js"></script>
+<script>
+const EL={pyro:'#ef7938',hydro:'#4cc2f1',anemo:'#74c2a8',electro:'#af8ec1',dendro:'#a5c83b',cryo:'#9fd6e3',geo:'#fab632'};
+// id, nom, jeu d'aptitudes, élément, niveau, constellations : valeurs d'exemple
+const C=[[10000087,'Neuvillette',8701,'hydro',100,6],[10000114,'Skirk',11401,'cryo',90,2],[10000149,'Anastasya',14901,'cryo',90,1],[10000150,'Odette',15001,'cryo',90,0],[10000058,'Yae Miko',5801,'electro',90,3],[10000147,'Danica',14701,'electro',90,6],[10000106,'Mavuika',10601,'pyro',100,2],[10000089,'Furina',8901,'hydro',90,4],[10000060,'Yelan',6001,'hydro',90,1],[10000073,'Nahida',7301,'dendro',90,2],[10000030,'Zhongli',3001,'geo',90,0],[10000103,'Xilonen',10301,'geo',90,1],[10000112,'Escoffier',11201,'cryo',90,0]];
+const STATS=[['HP','47,533','+31,793'],['ATK','884','+87'],['DEF','652','+35'],['Elemental Mastery','0'],['CRIT Rate','42.7%'],['CRIT DMG','258.2%'],['Energy Recharge','105.8%'],['Hydro DMG Bonus','0%']];
+const ART=[['Flower','4,780','HP',[['CRIT Rate','10.9%',1],['CRIT DMG','19.4%',1],['ATK','4.7%'],['HP','11.1%']]],null,['Sands','46.6%','HP',[['CRIT Rate','10.5%',1],['CRIT DMG','19.4%',1],['ATK','18'],['DEF','35']]],['Goblet','46.6%','HP',[['CRIT Rate','2.7%',1],['CRIT DMG','29.5%',1],['Recharge','5.8%'],['HP','478']]],['Circlet','46.6%','HP',[['CRIT Rate','13.6%',1],['CRIT DMG','13.2%',1],['ATK','4.1%'],['HP','269']]]];
+const FI=[['Today 06:23','Guardian Blade of Drifting Snow',34,'2,872,578','76,972'],['Today 06:10','Chimeric Shellspinner',61,'1,944,210','58,340'],['Today 06:03','Guardian Blade of Drifting Snow',47,'3,310,882','81,507'],['Today 06:01','Watcher: Fallen Vigil',22,'988,104','31,266']];
+let cur=C[0],el=null,I='../images/';const $=i=>document.getElementById(i);
+menu('characters');
+const TEAM=[10000087,10000149,10000150,10000147];let field=TEAM[0];
+function list(){const q=$('q').value.toLowerCase();
+$('els').innerHTML=Object.keys(EL).map(e=>`<button class="${e==el?'on':''}" title="${e}" aria-label="${e}" data-e="${e}"><img src="${I}elements/${e}.webp" alt=""></button>`).join('');
+const l=C.filter(c=>(!el||c[3]==el)&&c[1].toLowerCase().includes(q)),t=TEAM.map(i=>l.find(c=>c[0]==i)).filter(Boolean),r=l.filter(c=>!TEAM.includes(c[0]));
+const item=c=>`<button class="${c==cur?'on':''}" data-c="${c[0]}"><img src="${I}avatars/${c[0]}.webp" alt=""><b>${c[1]}</b><span>${c[4]}</span></button>`;
+const mate=c=>`<button class="mate ${c==cur?'on':''}" data-c="${c[0]}" style="--c:${EL[c[3]]}"><img src="${I}avatars/${c[0]}.webp" alt=""><b>${c[1]}</b><span>${c[0]==field?'On field':c[4]}</span></button>`;
+$('list').innerHTML=(t.length?`<h4>Current team</h4><div class="mates">${t.map(mate).join('')}</div>`:'')+(r.length?`<h4>Everyone else</h4>${r.map(item).join('')}`:'')}
+function show(){const [id,n,d,e,lv,co]=cur;document.documentElement.style.setProperty('--el',EL[e]);
+const node=i=>`${i?`<div class="s ${i<co?'on':''}"></div>`:''}<div class="n ${i<co?'on':''}"><img src="${I}constellations/${d}_${i}.webp" alt=""></div>`;
+$('main').innerHTML=`<div class="hero"><img class="art" src="${I}splash/${id}.webp" alt=""><div class="l"></div><div class="b"></div><div class="id"><div class="st">★★★★★</div><h1>${n}</h1><p><span><img src="${I}elements/${e}.webp" alt="">${e[0].toUpperCase()+e.slice(1)}</span><span>Level ${lv}</span><span>Friendship 10</span></p></div></div>
+<div class="path">${[0,1,2,3,4,5].map(node).join('')}<div class="tal">${[['Attack',13],['Skill',10],['Burst',13]].map((t,i)=>`<div class="${t[1]>10?'up':''}"><img src="${I}skills/${d}_${i}.webp" alt=""><p><b>${t[1]}</b><span>${t[0]}</span></p></div>`).join('')}</div></div>
+<div class="stats">${STATS.map(s=>`<div><span>${s[0]}</span><b>${s[1]}</b>${s[2]?`<em>${s[2]}</em>`:''}</div>`).join('')}</div>
+<h2>Equipment <span>Marechaussee Hunter ×4</span></h2>
+<div class="gear"><div class="g"><div class="t"><img src="${I}weapons/14514.webp" alt=""><span>R1 · 90</span></div><strong>542</strong><small>Tome of the Eternal Flow</small><ul><li class="c">CRIT DMG<b>88.2%</b></li></ul></div>${ART.map((a,i)=>a?`<div class="g"><div class="t"><img src="${I}artifacts/15031_${i}.webp" alt=""><span>+20</span></div><strong>${a[1]}</strong><small>${a[2]}</small><ul>${a[3].map(s=>`<li class="${s[2]?'c':''}">${s[0]}<b>${s[1]}</b></li>`).join('')}</ul></div>`:`<div class="g empty">No plume</div>`).join('')}</div>
+<h2>Recent fights</h2><div class="f h"><div>When</div><div>Enemies</div><div>Team</div><div>Share of damage</div><div>Damage</div><div>DPS</div><div>Share</div></div>
+${FI.map(f=>`<div class="f"><div class="w">${f[0]}</div><div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${f[1]}</div><div>${[id,10000149,10000150,10000147].map(x=>`<img src="${I}avatars/${x}.webp" alt="">`).join('')}</div><div class="bar"><i style="width:${f[2]}%"></i></div><div>${f[3]}</div><div>${f[4]}</div><div>${f[2]}%</div></div>`).join('')}<div class="end"></div>`;$('main').scrollTop=0}
+$('list').onclick=e=>{const b=e.target.closest('button');if(b){cur=C.find(c=>c[0]==b.dataset.c);list();show()}};
+$('els').onclick=e=>{const b=e.target.closest('button');if(b){el=el==b.dataset.e?null:b.dataset.e;list()}};$('q').oninput=list;list();show();
+// Panneau étroit : toute la fenêtre reste visible, en plus petit.
+const fit=()=>{const z=Math.min(1,innerWidth/1400);document.body.style.zoom=z;document.body.style.height=100/z+'vh'};onresize=fit;fit();
+</script></html>

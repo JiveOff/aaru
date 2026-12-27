@@ -1,11 +1,10 @@
 //! ID relevés sur une vraie session (7.3), aux endroits annoncés en jeu.
 
-use std::path::Path;
-
-use rust_rp::zones::Zones;
+use aaru_core::lang::Lang;
+use aaru_core::zones::Zones;
 
 fn table() -> Zones {
-    Zones::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("data/zones.toml")).unwrap()
+    Zones::project(Lang::French).unwrap()
 }
 
 #[test]
@@ -40,4 +39,23 @@ fn zones_and_subzones_do_not_mix() {
     assert_eq!(table.zone(501).unwrap().region, "Mirage de veluriyam");
     assert_eq!(table.zone(999_999), None);
     assert_eq!(table.scene(3), None);
+}
+
+#[test]
+fn every_main_region_has_an_image_in_every_language() {
+    for lang in Lang::ALL {
+        let table = Zones::project(lang).unwrap();
+        for id in [3, 5, 11, 24, 35, 45, 70, 56] {
+            let region = &table.zone(id).unwrap().region;
+            assert!(table.image(region).is_some(), "{region}");
+        }
+    }
+}
+
+#[test]
+fn english_names_are_available() {
+    let table = Zones::project(Lang::English).unwrap();
+    assert_eq!(table.subzone(701), Some("Liyue Harbor"));
+    assert_eq!(table.scene(2002), Some("Serenitea Pot"));
+    assert_eq!(table.dungeon(), "Domain");
 }

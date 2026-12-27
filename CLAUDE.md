@@ -1,4 +1,4 @@
-# Genshin → Discord Rich Presence (écoute réseau passive)
+# Aaru (écoute réseau passive)
 
 Afficher sur Discord la région/zone actuelle dans Genshin Impact, en lisant les
 paquets du jeu. Windows natif, Rust, petit binaire en ligne de commande.
