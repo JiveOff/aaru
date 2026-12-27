@@ -168,9 +168,13 @@ gcsim itself (2026-12-27, Skirk, Furina, Escoffier and Shenhe, invented gear,
   if it had been recorded, then simulated again, gives the same DPS within 0.2%;
 - bosses used to be exported as freezable, worth about 2 to 4% too much with that
   team. Fixed with `freeze_resist`;
-- suspect: `CAST` is sent on every press, and the export ignores energy. A burst
-  pressed without energy would then be simulated for free. One such burst per
-  character in the fight is worth about 15%. Not checked on a real fight;
+- `CAST` is sent on every press, and the export ignores energy, so a burst
+  pressed without energy was simulated for free. Antoine does mash it. Such
+  presses are now left out when the character's burst dealt damage elsewhere in
+  the fight but not after that press (`failed_bursts` in `src/gcsim.rs`). Bursts
+  that never deal damage are kept as before, and so are variants such as the one
+  Skirk uses in her stance (skill 11147, not 11145). Tested on simulated fights
+  only;
 - suspects that only a real fight can settle: hits that missed or landed on an
   untouchable boss, damage reduction specific to that boss, crit luck.
 

@@ -7,15 +7,18 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
-use crate::combat::{Element, Entity, Fight, Kind, Move};
+use crate::combat::{Cast, Element, Entity, Fight, Kind, Move, Source};
 use crate::gear::{self, Stat};
 use crate::names::Names;
+use crate::origins::Origin;
 use crate::roster::{Character, Roster};
 
 /// Repeated presses of the same button, or hits of the same attack: one action.
 const SAME_MS: i64 = 1000;
 /// Time given to each hit to come out, when no press is known.
 const WINDUP_MS: i64 = 500;
+/// A burst that worked hurts someone within this time.
+const BURST_LANDS_MS: i64 = 5000;
 /// Start of the bow ID range.
 const BOW: u64 = 15;
 const TRAVELERS: [(u64, &str); 2] = [(10000005, "aether"), (10000007, "lumine")];
@@ -43,10 +46,45 @@ pub struct Action {
     until: i64,
 }
 
+/// Bursts pressed without the energy for them: the game reports the press all
+/// the same. They are told by the damage that never came, so only for characters
+/// whose burst dealt some during the fight.
+fn failed_bursts(fight: &Fight) -> HashSet<(u64, i64)> {
+    let mut presses: BTreeMap<u64, Vec<i64>> = BTreeMap::new();
+    for cast in fight.casts.iter().filter(|c| c.paid) {
+        presses.entry(cast.avatar).or_default().push(cast.at);
+    }
+    let mut failed = HashSet::new();
+    for (avatar, mut presses) in presses {
+        presses.sort_unstable();
+        let hits: Vec<i64> = fight
+            .hits
+            .iter()
+            .filter(|h| h.origin == Origin::Burst)
+            .filter(|h| matches!(h.source, Source::Avatar { avatar: a, .. } if a == avatar))
+            .map(|h| h.at)
+            .collect();
+        if hits.is_empty() {
+            continue;
+        }
+        let tries: Vec<&[i64]> = presses.chunk_by(|a, b| b - a < SAME_MS).collect();
+        for (i, tried) in tries.iter().enumerate() {
+            let next = tries.get(i + 1).map_or(i64::MAX, |next| next[0]);
+            let end = next.min(tried[tried.len() - 1] + BURST_LANDS_MS);
+            if !hits.iter().any(|at| (tried[0]..end).contains(at)) {
+                failed.extend(tried.iter().map(|at| (avatar, *at)));
+            }
+        }
+    }
+    failed
+}
+
 /// What was played, duplicate presses removed, from the start to the last hit.
 pub fn rotation(fight: &Fight) -> Vec<Action> {
     let end = fight.hits.last().map_or(i64::MAX, |h| h.at);
-    let mut casts: Vec<_> = fight.casts.iter().filter(|c| c.at <= end).collect();
+    let failed = failed_bursts(fight);
+    let played = |c: &&Cast| c.at <= end && !(c.paid && failed.contains(&(c.avatar, c.at)));
+    let mut casts: Vec<_> = fight.casts.iter().filter(played).collect();
     casts.sort_by_key(|c| c.at);
     // Running to the enemy is not part of the rotation.
     let start = casts
@@ -413,15 +451,19 @@ fn stat_key(stat: Stat) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::combat::{Cast, Hit, Source};
+    use crate::combat::Hit;
     use crate::lang::Lang;
-    use crate::origins::Origin;
 
     const SKIRK: u64 = 10000114;
     const FURINA: u64 = 10000089;
 
     fn fight(casts: &[(i64, u64, Move)]) -> Fight {
-        let cast = |&(at, avatar, kind): &(i64, u64, Move)| Cast { at, avatar, kind };
+        let cast = |&(at, avatar, kind): &(i64, u64, Move)| Cast {
+            at,
+            avatar,
+            kind,
+            paid: kind == Move::Burst,
+        };
         Fight {
             casts: casts.iter().map(cast).collect(),
             ..Fight::default()
@@ -465,6 +507,55 @@ mod tests {
         );
     }
 
+    fn hit(at: i64, source: Source, origin: Origin) -> Hit {
+        Hit {
+            at,
+            attacker: 2,
+            source,
+            indirect: false,
+            target: 1,
+            damage: 1.0,
+            crit: false,
+            element: Element::Cryo,
+            origin,
+        }
+    }
+
+    #[test]
+    fn leaves_out_bursts_pressed_without_energy() {
+        use Move::{Burst, Skill};
+        let mut fight = fight(&[
+            (0, FURINA, Skill),
+            // Mashed until the energy comes, much later.
+            (1000, FURINA, Burst),
+            (1500, FURINA, Burst),
+            (9000, FURINA, Burst),
+            (12_000, SKIRK, Skill),
+            // In her stance: free, and no damage of its own.
+            (13_000, SKIRK, Burst),
+            // Out of it, without enough energy, then with.
+            (20_000, SKIRK, Burst),
+            (30_000, SKIRK, Burst),
+        ]);
+        fight.casts[5].paid = false;
+        let names = Names::load(Lang::English).unwrap();
+        let burst = |at, avatar| {
+            let source = Source::Avatar {
+                entity: 2,
+                avatar,
+                team: true,
+            };
+            hit(at, source, Origin::Burst)
+        };
+        // Skirk's burst never hurt anyone: nothing to tell her presses apart.
+        fight.hits = vec![burst(10_500, FURINA), burst(40_000, FURINA)];
+        assert_eq!(notation(&fight, &names), "Furina E Q > Skirk E 3Q");
+        fight.hits.insert(1, burst(32_000, SKIRK));
+        assert_eq!(notation(&fight, &names), "Furina E Q > Skirk E 2Q");
+        let at: Vec<i64> = rotation(&fight).iter().map(|a| a.at).collect();
+        assert_eq!(at, [0, 9000, 12_000, 13_000, 30_000]);
+    }
+
     #[test]
     fn only_bosses_resist_freezing() {
         let names = Names::load(Lang::English).unwrap();
@@ -477,17 +568,7 @@ mod tests {
                 max_hp: None,
             };
             fight.enemies.insert(1, enemy);
-            fight.hits.push(Hit {
-                at: 0,
-                attacker: 2,
-                source: Source::Unattributed,
-                indirect: false,
-                target: 1,
-                damage: 1.0,
-                crit: false,
-                element: Element::Cryo,
-                origin: Origin::Other,
-            });
+            fight.hits.push(hit(0, Source::Unattributed, Origin::Other));
             target(&fight, &names)
         };
         // All-Devouring Narwhal, then a slime.

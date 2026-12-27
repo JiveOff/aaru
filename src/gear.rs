@@ -153,6 +153,13 @@ pub fn avatar_image(avatar: u64) -> Option<String> {
     Some(format!("https://gi.yatta.moe/assets/UI/{icon}.png"))
 }
 
+/// The burst paid for with energy, as opposed to a variant such as the one
+/// Skirk uses in her combat stance.
+pub fn is_main_burst(skill: u64) -> bool {
+    let mut depots = TABLE.depots.values();
+    depots.any(|d| u64::from(d.skills[2]) == skill)
+}
+
 pub fn cast(skill: u64) -> Option<&'static Cast> {
     TABLE.casts.get(&skill)
 }
