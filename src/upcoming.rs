@@ -56,8 +56,18 @@ pub fn ask(lang: Lang) -> Result<Next> {
 
 /// What one of them does and costs. `lumine`: how the texts call the Traveler.
 pub fn ask_character(next: &Next, avatar: u64, lang: Lang, lumine: bool) -> Result<Page> {
-    let url = format!("{SITE}/{}/{}/char/{avatar}.json", next.data, lang.code());
-    read(&web::download(&url)?, lang, lumine)
+    in_either(lang, |lang| {
+        let url = format!("{SITE}/{}/{}/char/{avatar}.json", next.data, lang.code());
+        read(&web::download(&url)?, lang, lumine)
+    })
+}
+
+/// A page may come out in English first.
+fn in_either<T>(lang: Lang, ask: impl Fn(Lang) -> Result<T>) -> Result<T> {
+    match ask(lang) {
+        Err(_) if lang != Lang::English => ask(Lang::English),
+        answer => answer,
+    }
 }
 
 #[derive(Deserialize)]
@@ -336,5 +346,19 @@ mod tests {
         let other = PAGE.replace("\"900001\": 168", "\"900001\": 100");
         let page = read(other.as_bytes(), Lang::French, false).unwrap();
         assert!(page.price.is_none());
+    }
+
+    #[test]
+    fn falls_back_to_english() {
+        let only = |known| {
+            move |lang| {
+                anyhow::ensure!(lang == known);
+                Ok(lang)
+            }
+        };
+        let found = |lang, known| in_either(lang, only(known)).ok();
+        assert_eq!(found(Lang::French, Lang::French), Some(Lang::French));
+        assert_eq!(found(Lang::French, Lang::English), Some(Lang::English));
+        assert_eq!(found(Lang::English, Lang::French), None);
     }
 }
