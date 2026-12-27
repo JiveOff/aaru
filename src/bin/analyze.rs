@@ -302,14 +302,14 @@ fn fights(path: &str) -> Result<()> {
         println!("   self-inflicted: {:.0}", fight.total_self_inflicted());
         for h in &fight.hits {
             println!(
-                "   {:?} {}{} -> {}: {:.0}{} {} {:?}",
+                "   {:?} {}{} -> {}: {:.0}{} {:?} {:?}",
                 h.source,
                 h.attacker,
                 if h.indirect { " (indirect)" } else { "" },
                 h.target,
                 h.damage,
                 if h.crit { " crit" } else { "" },
-                h.element.name(),
+                h.element,
                 h.origin
             );
         }

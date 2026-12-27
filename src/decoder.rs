@@ -71,16 +71,14 @@ impl Decoder {
             Ok(Some(GamePacket::Commands(commands))) => {
                 self.stats.commands += commands.len() as u64;
                 out.extend(commands.into_iter().map(|c| {
+                    // PacketHead header followed by the message.
+                    let mut message = c.proto_data;
+                    message.drain(..message.len().min(c.header_len.into()));
                     Decoded::Command {
                         dir,
                         id: c.command_id,
                         header_len: c.header_len,
-                        // `proto_data` = PacketHead header followed by the message.
-                        message: c
-                            .proto_data
-                            .get(c.header_len as usize..)
-                            .unwrap_or_default()
-                            .to_vec(),
+                        message,
                     }
                 }));
             }

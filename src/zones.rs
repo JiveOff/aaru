@@ -6,6 +6,7 @@ use std::path::Path;
 use anyhow::Result;
 use serde::Deserialize;
 
+use crate::ids::by_id;
 use crate::lang::Lang;
 
 /// Shown when the zone is not in the table.
@@ -18,9 +19,12 @@ pub struct Zones {
     pub lang: Lang,
     /// Shown in a domain.
     dungeon: String,
-    scenes: HashMap<String, String>,
-    zones: HashMap<String, Zone>,
-    subzones: HashMap<String, String>,
+    #[serde(deserialize_with = "by_id")]
+    scenes: HashMap<u64, String>,
+    #[serde(deserialize_with = "by_id")]
+    zones: HashMap<u64, Zone>,
+    #[serde(deserialize_with = "by_id")]
+    subzones: HashMap<u64, String>,
     images: HashMap<String, String>,
 }
 
@@ -47,12 +51,12 @@ impl Zones {
 
     /// Fixed name of a scene (Serenitea Pot), which takes precedence over the zone.
     pub fn scene(&self, scene_id: u64) -> Option<&str> {
-        self.scenes.get(&scene_id.to_string()).map(String::as_str)
+        self.scenes.get(&scene_id).map(String::as_str)
     }
 
     /// `area_id` received with `area_type` = 1.
     pub fn zone(&self, area_id: u64) -> Option<&Zone> {
-        self.zones.get(&area_id.to_string())
+        self.zones.get(&area_id)
     }
 
     /// https link to a region's image, or its name in the Discord application.
@@ -62,7 +66,7 @@ impl Zones {
 
     /// `area_id` received with `area_type` = 2.
     pub fn subzone(&self, area_id: u64) -> Option<&str> {
-        self.subzones.get(&area_id.to_string()).map(String::as_str)
+        self.subzones.get(&area_id).map(String::as_str)
     }
 }
 

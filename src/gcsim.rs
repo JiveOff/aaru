@@ -372,16 +372,7 @@ fn key(name: &str) -> String {
 }
 
 fn element_key(element: Element) -> &'static str {
-    match element {
-        Element::Pyro => "pyro",
-        Element::Hydro => "hydro",
-        Element::Dendro => "dendro",
-        Element::Electro => "electro",
-        Element::Cryo => "cryo",
-        Element::Anemo => "anemo",
-        Element::Geo => "geo",
-        Element::Physical | Element::Other(_) => "physical",
-    }
+    element.key().unwrap_or("physical")
 }
 
 fn stat_key(stat: Stat) -> Option<&'static str> {

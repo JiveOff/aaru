@@ -12,6 +12,7 @@ pub mod gear;
 pub mod good;
 pub mod health;
 pub mod history;
+mod ids;
 pub mod lang;
 #[cfg(windows)]
 pub mod live;

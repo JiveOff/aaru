@@ -54,7 +54,7 @@ fn replay(path: &str) -> Result<()> {
             tracker.command(dir, command_id, &data);
             let shown = tracker.shown();
             if shown != last {
-                let text = shown.as_ref().map_or("(rien)".to_owned(), describe);
+                let text = shown.as_ref().map_or("(nothing)".to_owned(), describe);
                 println!("{} {text}", time.format("%H:%M:%S"));
                 last = shown;
             }

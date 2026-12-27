@@ -167,16 +167,8 @@ pub fn depot(id: u64) -> Option<&'static Depot> {
 
 impl Depot {
     pub fn element(&self) -> Option<Element> {
-        Some(match self.element.as_deref()? {
-            "pyro" => Element::Pyro,
-            "hydro" => Element::Hydro,
-            "dendro" => Element::Dendro,
-            "electro" => Element::Electro,
-            "cryo" => Element::Cryo,
-            "anemo" => Element::Anemo,
-            "geo" => Element::Geo,
-            _ => return None,
-        })
+        let key = self.element.as_deref()?;
+        RESISTS.into_iter().find(|e| e.key() == Some(key))
     }
 }
 

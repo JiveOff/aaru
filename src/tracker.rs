@@ -4,7 +4,6 @@ use std::collections::HashSet;
 
 use crate::decoder::Direction;
 use crate::endgame::{self, Endgame, TABLE};
-use crate::proto::{Varint, varints};
 use crate::protocol::{self, Command, PROP_LEVEL};
 use crate::tree::Message;
 use crate::zones::{UNKNOWN_REGION, Zones};
@@ -95,25 +94,25 @@ impl Tracker {
         {
             return;
         }
-        let Some(fields) = varints(message) else {
+        let Some(message) = Message::new(message) else {
             return;
         };
         match command {
             Command::Area => {
-                let (Some(kind), Some(area)) = (get(&fields, p.area.kind), get(&fields, p.area.id))
+                let (Some(kind), Some(area)) = (message.int(p.area.kind), message.int(p.area.id))
                 else {
                     return;
                 };
                 self.area(kind, area);
             }
             Command::Scene => {
-                if let Some(scene) = get(&fields, p.scene.id) {
+                if let Some(scene) = message.int(p.scene.id) {
                     self.scene(scene);
                 }
             }
             // On refusal, the server normally returns no ID.
             _ => {
-                self.position.entering_dungeon = get(&fields, p.dungeon.id).is_some();
+                self.position.entering_dungeon = message.int(p.dungeon.id).is_some();
             }
         }
     }
@@ -248,8 +247,4 @@ pub(crate) fn level(entity: Message) -> Option<u64> {
         .messages(p.entity.level)
         .find(|prop| prop.int(p.prop.id) == Some(PROP_LEVEL))
         .and_then(|prop| prop.message(p.prop.value)?.int(p.prop.value))
-}
-
-fn get(fields: &[Varint], field: u32) -> Option<u64> {
-    fields.iter().find(|f| f.path == [field]).map(|f| f.value)
 }

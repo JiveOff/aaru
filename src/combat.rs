@@ -11,7 +11,7 @@ use crate::tracker;
 use crate::tree::Message;
 
 /// After this long without a hit, the next one opens a new fight.
-const FIGHT_GAP_MS: i64 = 10_000;
+pub const FIGHT_GAP_MS: i64 = 10_000;
 const KEPT_FIGHTS: usize = 20;
 const REMEMBERED_HITS: usize = 512;
 /// An action this shortly before the first hit belongs to the fight.
@@ -112,18 +112,18 @@ impl Element {
         }
     }
 
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Physical => "Physique",
-            Self::Pyro => "Pyro",
-            Self::Hydro => "Hydro",
-            Self::Dendro => "Dendro",
-            Self::Electro => "Électro",
-            Self::Cryo => "Cryo",
-            Self::Anemo => "Anémo",
-            Self::Geo => "Géo",
-            Self::Other(_) => "Autre",
-        }
+    /// "pyro", as in the data files, the images and gcsim. `None` without an element.
+    pub fn key(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Pyro => "pyro",
+            Self::Hydro => "hydro",
+            Self::Dendro => "dendro",
+            Self::Electro => "electro",
+            Self::Cryo => "cryo",
+            Self::Anemo => "anemo",
+            Self::Geo => "geo",
+            Self::Physical | Self::Other(_) => return None,
+        })
     }
 }
 
@@ -164,7 +164,8 @@ pub struct Fight {
     pub team: Vec<u64>,
     /// Actions performed, including just before the first hit.
     pub casts: Vec<Cast>,
-    /// Distance from the active character to the nearest enemy, in metres.
+    /// Distance from the active character to the nearest enemy, in metres, each
+    /// time it changes.
     pub distances: Vec<(i64, f32)>,
 }
 
@@ -384,18 +385,10 @@ impl Combat {
     /// Call when the game is closed: entity IDs are no longer valid.
     pub fn reset(&mut self) {
         self.split();
-        self.entities.clear();
-        self.team.clear();
-        self.on_field = None;
-        self.endgame = None;
-        self.latest.clear();
-        self.own.clear();
-        self.abilities.clear();
-        self.made_by.clear();
-        self.early_casts.clear();
-        self.places.clear();
-        self.mover = None;
-        self.seen.clear();
+        *self = Self {
+            fights: std::mem::take(&mut self.fights),
+            ..Self::default()
+        };
     }
 
     /// The last of these monsters to appear.
@@ -464,34 +457,7 @@ impl Combat {
                     }
                 }
             }
-            Command::LocalGadget => {
-                if let Some(id) = message.int(p.local_gadget.id) {
-                    let owner = message.int(p.local_gadget.owner);
-                    let kind = message.int(p.local_gadget.kind);
-                    let ability = message
-                        .message(p.local_gadget.ability)
-                        .and_then(|name| name.int(p.ability.name_hash));
-                    // An object of unknown origin keeps its creator's.
-                    let origin = ability
-                        .and_then(origins::ability)
-                        .or_else(|| origins::gadget(kind?))
-                        .or_else(|| self.made_by.get(&owner?).copied());
-                    match origin {
-                        Some(origin) => self.made_by.insert(id, origin),
-                        None => self.made_by.remove(&id),
-                    };
-                    let entity = Entity {
-                        kind: Kind::Gadget { owner },
-                        level: None,
-                        hp: None,
-                        max_hp: None,
-                    };
-                    self.entities.insert(id, entity);
-                    if let Some(step) = steps::gadget(kind, ability) {
-                        self.step(at, owner, step);
-                    }
-                }
-            }
+            Command::LocalGadget => self.local_gadget(at, message),
             Command::Abilities => {
                 for entry in message.messages(p.abilities.entry) {
                     if let Some(entity) = entry.int(p.abilities.entity)
@@ -502,23 +468,7 @@ impl Combat {
                     }
                 }
             }
-            Command::Cast => {
-                if let Some(cast) = message.int(p.cast.skill).and_then(gear::cast) {
-                    let team = self.team_avatars();
-                    if let Some(avatar) = cast.avatars.iter().find(|a| team.contains(a)) {
-                        let kind = match cast.kind {
-                            Origin::Skill => Move::Skill,
-                            Origin::Burst => Move::Burst,
-                            _ => Move::Press,
-                        };
-                        self.cast(Cast {
-                            at,
-                            avatar: *avatar,
-                            kind,
-                        });
-                    }
-                }
-            }
+            Command::Cast => self.press(at, message),
             Command::Team => {
                 let team: Vec<EntityId> = message
                     .messages(p.team.member)
@@ -530,37 +480,79 @@ impl Combat {
                     self.claim_early_hits();
                 }
             }
-            Command::Props => {
-                let id = message.int(p.props.entity);
-                if let Some(entity) = id.and_then(|id| self.entities.get_mut(&id)) {
-                    entity.props(message, p.props.prop);
-                    // The game reuses the same ID for the next boss: a finished
-                    // fight, or a dead enemy, no longer changes.
-                    let ended = self.ended;
-                    let fight = self.fights.back_mut().filter(|fight| {
-                        !ended
-                            && fight
-                                .last_at()
-                                .is_some_and(|last| at - last <= FIGHT_GAP_MS)
-                    });
-                    if let Some(enemy) = fight.and_then(|f| f.enemies.get_mut(&id?))
-                        && enemy.kind == entity.kind
-                        && enemy.hp != Some(0.0)
-                    {
-                        *enemy = entity.clone();
-                    }
-                }
-            }
+            Command::Props => self.changed_props(at, message),
             _ => {}
         }
     }
 
-    fn running(&mut self, at: i64) -> Option<&mut Fight> {
-        let ended = self.ended;
-        self.fights.back_mut().filter(|f| {
-            let last = f.last_at();
-            !ended && last.is_some_and(|last| at - last <= FIGHT_GAP_MS)
-        })
+    /// A projectile or summon created by the game itself.
+    fn local_gadget(&mut self, at: i64, message: Message) {
+        let p = protocol::current();
+        let Some(id) = message.int(p.local_gadget.id) else {
+            return;
+        };
+        let owner = message.int(p.local_gadget.owner);
+        let kind = message.int(p.local_gadget.kind);
+        let ability = message
+            .message(p.local_gadget.ability)
+            .and_then(|name| name.int(p.ability.name_hash));
+        // An object of unknown origin keeps its creator's.
+        let origin = ability
+            .and_then(origins::ability)
+            .or_else(|| origins::gadget(kind?))
+            .or_else(|| self.made_by.get(&owner?).copied());
+        match origin {
+            Some(origin) => self.made_by.insert(id, origin),
+            None => self.made_by.remove(&id),
+        };
+        let entity = Entity {
+            kind: Kind::Gadget { owner },
+            level: None,
+            hp: None,
+            max_hp: None,
+        };
+        self.entities.insert(id, entity);
+        if let Some(step) = steps::gadget(kind, ability) {
+            self.step(at, owner, step);
+        }
+    }
+
+    /// A talent button pressed.
+    fn press(&mut self, at: i64, message: Message) {
+        let p = protocol::current();
+        if let Some(cast) = message.int(p.cast.skill).and_then(gear::cast) {
+            let team = self.team_avatars();
+            if let Some(avatar) = cast.avatars.iter().find(|a| team.contains(a)) {
+                let kind = match cast.kind {
+                    Origin::Skill => Move::Skill,
+                    Origin::Burst => Move::Burst,
+                    _ => Move::Press,
+                };
+                self.cast(Cast {
+                    at,
+                    avatar: *avatar,
+                    kind,
+                });
+            }
+        }
+    }
+
+    /// Mostly HP.
+    fn changed_props(&mut self, at: i64, message: Message) {
+        let p = protocol::current();
+        let id = message.int(p.props.entity);
+        if let Some(entity) = id.and_then(|id| self.entities.get_mut(&id)) {
+            entity.props(message, p.props.prop);
+            // The game reuses the same ID for the next boss: a finished
+            // fight, or a dead enemy, no longer changes.
+            let fight = running(&mut self.fights, self.ended, at);
+            if let Some(enemy) = fight.and_then(|f| f.enemies.get_mut(&id?))
+                && enemy.kind == entity.kind
+                && enemy.hp != Some(0.0)
+            {
+                *enemy = entity.clone();
+            }
+        }
     }
 
     /// A hit or a move by the character itself, if it is in the team.
@@ -608,23 +600,24 @@ impl Combat {
         let Some((here, _)) = self.mover.and_then(|id| self.places.get(&id)).copied() else {
             return;
         };
-        let places = std::mem::take(&mut self.places);
-        if let Some(fight) = self.running(at) {
+        if let Some(fight) = running(&mut self.fights, self.ended, at) {
             let alive = fight.enemies.iter().filter(|(_, e)| e.hp != Some(0.0));
             let distances = alive.filter_map(|(id, _)| {
-                let (there, _) = places.get(id)?;
+                let (there, _) = self.places.get(id)?;
                 // Height is ignored: some enemies fly.
                 Some((here[0] - there[0]).hypot(here[2] - there[2]))
             });
-            if let Some(nearest) = distances.min_by(f32::total_cmp) {
+            // Anything that moves gets here: only keep what changed.
+            if let Some(nearest) = distances.min_by(f32::total_cmp)
+                && fight.distances.last().is_none_or(|(_, d)| *d != nearest)
+            {
                 fight.distances.push((at, nearest));
             }
         }
-        self.places = places;
     }
 
     fn cast(&mut self, cast: Cast) {
-        if let Some(fight) = self.running(cast.at) {
+        if let Some(fight) = running(&mut self.fights, self.ended, cast.at) {
             fight.casts.push(cast);
             return;
         }
@@ -838,6 +831,14 @@ impl Combat {
         }
         (Source::Unattributed, false)
     }
+}
+
+/// The last fight, if it is still going on.
+fn running(fights: &mut VecDeque<Fight>, ended: bool, at: i64) -> Option<&mut Fight> {
+    fights.back_mut().filter(|fight| {
+        let last = fight.last_at();
+        !ended && last.is_some_and(|last| at - last <= FIGHT_GAP_MS)
+    })
 }
 
 impl Entity {
