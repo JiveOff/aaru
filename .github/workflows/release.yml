@@ -91,10 +91,20 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+      # For the attestation.
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@v8
         with:
           name: aaru
+
+      # GitHub signs which workflow and commit the archive comes from. Only offered to
+      # public repositories on Antoine's plan.
+      - uses: actions/attest@v4
+        if: ${{ !github.event.repository.private }}
+        with:
+          subject-path: "*.zip"
 
       - name: Create the draft
         env:
