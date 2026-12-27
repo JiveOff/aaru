@@ -10,6 +10,7 @@ anyhow = "1"
 chrono = "0.4"
 gpui-kit = "1.1"
 aaru-core = { path = ".." }
+rust-embed = { version = "8.14", features = ["debug-embed", "include-exclude"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.9"
@@ -19,6 +20,7 @@ toml = "0.9"
 raw-window-handle = "0.6"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 
+# The icon and the properties of the executable.
 [build-dependencies]
 embed-resource = "3"
 

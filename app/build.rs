@@ -1,9 +1,10 @@
-//! Fills in the properties of `aaru.exe`, shown by the Windows file explorer.
+//! Gives `aaru.exe` its icon, and the properties shown by the Windows file explorer.
 
 use std::env::var;
 
 fn main() {
     println!("cargo::rerun-if-changed=aaru.rc");
+    println!("cargo::rerun-if-changed=assets/logo/aaru.ico");
     if var("CARGO_CFG_WINDOWS").is_err() {
         return;
     }

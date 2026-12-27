@@ -1,4 +1,4 @@
-//! Icons embedded in the executable, and the game's images kept on this computer.
+//! Logo and icons embedded in the executable, and the game's images kept on this computer.
 
 use std::borrow::Cow;
 use std::sync::atomic::AtomicBool;
@@ -9,9 +9,23 @@ use aaru_core::images::{self, Store};
 use anyhow::Result;
 use gpui_kit::assets::AllAssets;
 use gpui_kit::{AssetSource, SharedString};
+use rust_embed::RustEmbed;
 
 use crate::engine::{Model, lock};
 use crate::settings;
+
+/// Aaru's logo. The .ico is made from aaru.svg.
+#[derive(RustEmbed)]
+#[folder = "assets"]
+#[include = "logo/*.svg"]
+struct Logo;
+
+/// In colour.
+pub const LOGO: &str = "logo/aaru.svg";
+/// Outlined, for large sizes. Takes the colour of the text.
+pub const LOGO_LINE: &str = "logo/aaru-line.svg";
+/// Outlined and simplified, drawn on the same grid as the other icons.
+pub const LOGO_ICON: &str = "logo/aaru-icon.svg";
 
 /// Never an image: an image that is not there yet must not be asked for by its
 /// name, since GPUI remembers failures.
@@ -55,11 +69,27 @@ impl AssetSource for Files {
                 let image = STORE.as_ref().and_then(|store| store.load(name));
                 Ok(image.map(Cow::Owned))
             }
-            None => AllAssets.load(path),
+            None => match Logo::get(path) {
+                Some(file) => Ok(Some(file.data)),
+                None => AllAssets.load(path),
+            },
         }
     }
 
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
         AllAssets.list(path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_logo_is_inside_the_program() {
+        for path in [LOGO, LOGO_LINE, LOGO_ICON] {
+            let file = Files.load(path).unwrap();
+            assert!(file.is_some_and(|data| data.starts_with(b"<svg")), "{path}");
+        }
     }
 }
