@@ -16,8 +16,8 @@
 //! `analyze <capture.jsonl> --has <min-max>` lists the integer fields holding
 //! values in this range.
 //! `analyze <capture.jsonl> --wishes x` lists the messages that look like the
-//! result of one or ten wishes. The right one says "with stardust" and comes at
-//! the time of the wish.
+//! result of one or ten wishes. The right one says "read by Aaru" or, after a
+//! game update, "with stardust" at the time of the wish.
 //! `analyze <capture.jsonl> --ends all` lists the fights, and the commands that
 //! name an enemy or come right after the last hit; `--ends <n>` shows what
 //! surrounds fight `n`.
@@ -31,11 +31,15 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 
 use aaru_core::combat::{Combat, Fight};
+use aaru_core::decoder::Direction;
 use aaru_core::gear;
+use aaru_core::lang::Lang;
 use aaru_core::proto::{Float, Varint, numbers, varints};
 use aaru_core::protocol;
+use aaru_core::tracker::Tracker;
 use aaru_core::tree::{Message, Value};
-use aaru_core::wishes::is_character;
+use aaru_core::wishes::{is_character, item_id, made};
+use aaru_core::zones::Zones;
 use anyhow::{Context, Result, bail};
 use base64::prelude::*;
 use chrono::{DateTime, FixedOffset, TimeDelta};
@@ -428,6 +432,7 @@ fn flatten(message: Message, prefix: &str, out: &mut Event) {
 fn ends(path: &str, wanted: Option<usize>) -> Result<()> {
     protocol::load_project()?;
     let mut combat = Combat::default();
+    let mut tracker = Tracker::new(Zones::project(Lang::English)?);
     let mut fights: Vec<Fight> = Vec::new();
     let mut events: Vec<Event> = Vec::new();
     // When each fight was declared over; `None`: only by the next hit.
@@ -444,6 +449,12 @@ fn ends(path: &str, wanted: Option<usize>) -> Result<()> {
         {
             let data = BASE64_STANDARD.decode(data)?;
             let at = time.timestamp_millis();
+            let direction = match dir.as_str() {
+                "sent" => Direction::Sent,
+                _ => Direction::Received,
+            };
+            tracker.command(direction, command_id, &data);
+            combat.endgame = tracker.endgame();
             combat.command(at, command_id, &data);
             // Only the last ones are kept.
             while combat.fights.len() > 1 {
@@ -452,6 +463,8 @@ fn ends(path: &str, wanted: Option<usize>) -> Result<()> {
             }
             if combat.over() && !combat.fights.is_empty() {
                 over = over.or(Some(at));
+            } else {
+                over = None;
             }
             if let Some(message) = Message::new(&data) {
                 unpack(at, &dir, command_id, message, &mut events);
@@ -818,7 +831,7 @@ fn wishes(path: &str) -> Result<()> {
         for (field, groups) in groups {
             let items: Vec<u64> = groups
                 .iter()
-                .filter_map(|values| values.iter().copied().find(|v| drawable(*v)))
+                .filter_map(|values| values.iter().map(|v| item_id(*v)).find(|v| drawable(*v)))
                 .collect();
             if items.len() != groups.len() || ![1, 10].contains(&items.len()) {
                 continue;
@@ -826,7 +839,12 @@ fn wishes(path: &str) -> Result<()> {
             let extra = groups
                 .iter()
                 .all(|values| values.iter().any(|v| EXTRA.contains(v)));
-            let note = if extra { ", with stardust" } else { "" };
+            let read = made(time.timestamp_millis(), command_id, &data, 0).len();
+            let note = match (read, extra) {
+                (1.., _) => ", read by Aaru",
+                (0, true) => ", with stardust",
+                (0, false) => "",
+            };
             println!(
                 "{} {dir} id {command_id} field {field}: {items:?}{note}",
                 clock(time)

@@ -38,6 +38,12 @@ impl Piece {
     ];
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Line {
+    First,
+    Second,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Picture {
@@ -73,6 +79,44 @@ impl Default for Presence {
             favorite: None,
             time: true,
         }
+    }
+}
+
+impl Presence {
+    pub fn line(&self, line: Line) -> &[Piece] {
+        match line {
+            Line::First => &self.first,
+            Line::Second => &self.second,
+        }
+    }
+
+    fn line_mut(&mut self, line: Line) -> &mut Vec<Piece> {
+        match line {
+            Line::First => &mut self.first,
+            Line::Second => &mut self.second,
+        }
+    }
+
+    /// Adds the piece at the end of the line, or removes it.
+    pub fn toggle(&mut self, line: Line, piece: Piece) {
+        let pieces = self.line_mut(line);
+        if pieces.contains(&piece) {
+            pieces.retain(|p| *p != piece);
+        } else {
+            pieces.push(piece);
+        }
+    }
+
+    /// Moves a piece to the place held by `target`, or to the end of the line
+    /// when `target` is not on it.
+    pub fn move_piece(&mut self, piece: Piece, from: Line, to: Line, target: Option<Piece>) {
+        // Found before the removal: moving right lands after the target.
+        let place = self.line(to).iter().position(|p| Some(*p) == target);
+        self.line_mut(from).retain(|p| *p != piece);
+        let pieces = self.line_mut(to);
+        pieces.retain(|p| *p != piece);
+        let place = place.unwrap_or(pieces.len()).min(pieces.len());
+        pieces.insert(place, piece);
     }
 }
 
@@ -192,5 +236,62 @@ fn visual(picture: Picture, model: &Model) -> Option<Visual> {
                 file,
             })
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use Piece::{Area, Character, Dps, Place, Team};
+
+    fn presence() -> Presence {
+        Presence {
+            first: vec![Place, Area, Team],
+            second: vec![Character, Area],
+            ..Presence::default()
+        }
+    }
+
+    fn moved(piece: Piece, from: Line, to: Line, target: Option<Piece>) -> [Vec<Piece>; 2] {
+        let mut presence = presence();
+        presence.move_piece(piece, from, to, target);
+        [presence.first, presence.second]
+    }
+
+    #[test]
+    fn reorders_a_line() {
+        use Line::First;
+        let second = presence().second;
+        for (piece, target, first) in [
+            (Place, Some(Team), [Area, Team, Place]),
+            (Place, Some(Area), [Area, Place, Team]),
+            (Team, Some(Place), [Team, Place, Area]),
+            (Area, Some(Area), [Place, Area, Team]),
+            (Place, None, [Area, Team, Place]),
+        ] {
+            assert_eq!(
+                moved(piece, First, First, target),
+                [first.to_vec(), second.clone()]
+            );
+        }
+    }
+
+    #[test]
+    fn moves_a_piece_to_the_other_line() {
+        use Line::{First, Second};
+        assert_eq!(
+            moved(Team, First, Second, Some(Character)),
+            [vec![Place, Area], vec![Team, Character, Area]]
+        );
+        // Already there: never twice on a line.
+        assert_eq!(
+            moved(Area, First, Second, Some(Character)),
+            [vec![Place, Team], vec![Area, Character]]
+        );
+        // Not used yet, dropped on another unused one.
+        assert_eq!(
+            moved(Dps, First, Second, Some(Piece::Rank)),
+            [vec![Place, Area, Team], vec![Character, Area, Dps]]
+        );
     }
 }

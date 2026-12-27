@@ -7,10 +7,12 @@
 mod accounts;
 mod assets;
 mod engine;
+mod overlay;
 mod presence;
 mod settings;
 mod text;
 mod theme;
+mod tools;
 mod view;
 mod wishes;
 
@@ -53,12 +55,8 @@ fn main() -> Result<()> {
                 async {}
             })
             .detach();
-            cx.on_window_closed(|cx, _| {
-                if cx.windows().is_empty() {
-                    cx.quit();
-                }
-            })
-            .detach();
+            // The overlay never closes by itself: this is the main window.
+            cx.on_window_closed(|cx, _| cx.quit()).detach();
 
             let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
             let options = WindowOptions {

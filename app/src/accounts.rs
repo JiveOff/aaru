@@ -13,7 +13,7 @@ use aaru_core::history;
 use aaru_core::protocol::{self, Command};
 use aaru_core::roster::Roster;
 use aaru_core::wish_files;
-use aaru_core::wishes::History;
+use aaru_core::wishes::{self, History};
 use serde::de::DeserializeOwned;
 
 use crate::engine::{Engine, KEPT_HISTORY, Model, Status};
@@ -68,7 +68,7 @@ pub fn write(files: Vec<(PathBuf, Vec<u8>)>) {
     }
 }
 
-pub fn wishes(uid: u64) -> History {
+pub fn saved_wishes(uid: u64) -> History {
     let mut history =
         file(Some(uid), WISHES).map_or_else(History::default, |path| History::load(&path));
     wish_files::identify(&mut history);
@@ -146,7 +146,7 @@ impl Model {
         if let Some(path) = file(uid, HISTORY) {
             self.history = history::load(&path, KEPT_HISTORY);
         }
-        self.wishes = uid.map(wishes).unwrap_or_default();
+        self.wishes = uid.map(saved_wishes).unwrap_or_default();
     }
 
     /// Saves what the account on display still has to, then forgets it.
@@ -188,7 +188,30 @@ impl Model {
         }
         if self.login.done {
             self.apply(at, id, message);
+            self.wish(at, id, message);
         }
+    }
+
+    /// Adds the wishes the player has just made.
+    fn wish(&mut self, at: i64, id: u16, message: &[u8]) {
+        let Some(uid) = self.uid else {
+            return;
+        };
+        let made = wishes::made(at, id, message, uid);
+        if made.is_empty() {
+            return;
+        }
+        if self.wishes.wishes.is_empty() {
+            self.wishes.timezone = wishes::timezone(uid);
+        }
+        self.wishes.add_live(made);
+        // If this fails, the next reading brings them back.
+        if self.persistent
+            && let Some(path) = file(Some(uid), WISHES)
+        {
+            let _ = self.wishes.save(&path);
+        }
+        self.touch();
     }
 
     fn log_in(&mut self, at: i64, id: u16, message: &[u8]) {
@@ -246,7 +269,7 @@ impl Model {
             }
         }
         self.uid = Some(uid);
-        self.wishes = wishes(uid);
+        self.wishes = saved_wishes(uid);
         self.unsaved.roster = true;
         self.unsaved.account = true;
         self.keep(early);
@@ -370,6 +393,20 @@ mod tests {
         let (id, message) = profile(3, "Lumine");
         model.account_command(0, id, &message);
         assert_eq!(model.uid, Some(2));
+    }
+
+    #[test]
+    fn wishes_appear_as_they_are_made() {
+        let p = protocol::current();
+        let item = bytes(p.wish.item, &int(p.wish.id, 1074));
+        let message = [int(p.wish.banner, 301), bytes(p.wish.entry, &item)].concat();
+        let mut model = logged_in();
+        let (id, profile) = profile(700_000_001, "Paimon");
+        model.account_command(0, id, &profile);
+        model.account_command(0, p.wish.command, &message);
+        assert_eq!(model.wishes.wishes.len(), 1);
+        assert_eq!(model.wishes.wishes[0].item, 10000074);
+        assert_eq!(model.wishes.timezone, 1);
     }
 
     #[test]
