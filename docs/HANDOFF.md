@@ -72,7 +72,7 @@ Push, format and lint:
 COPYFILE_DISABLE=1 tar cf - Cargo.toml Cargo.lock CLAUDE.md .gitignore data keys src tests app tools | ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& tar xf - && cargo fmt --all & cargo clippy --release --workspace --all-targets'
 ```
 
-Test and build (121 tests):
+Test and build (140 tests):
 
 ```bash
 ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& cargo test --release --workspace && cargo build --release --workspace'
@@ -140,14 +140,12 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   `src/bin/analyze.rs` describes the search modes; they all work on a capture.
 - The game reuses entity IDs between bosses, and announces the team slightly
   after its first hits. `tests/combat.rs` covers both.
-- Some logins cannot be decrypted: logging in again is the only cure. In one
-  recorded on 2026-12-27, the server's answer to the login (command 5855), which
-  carries the key, was not a plain protobuf message but 20351 bytes that look
-  compressed, instead of the usual 25908. The library then finds no key and
-  repeats "Couldn't bruteforce from deduced keys". 8 other recorded logins were
-  normal. The PC's clock was suspected first, and is not the cause.
-  Brotli, zstd, deflate and LZ4 do not open that answer, so it may also be
-  encrypted once more. Not to be solved by looking inside the game.
+- The server compresses some messages (Oodle Network 1, length once decompressed in
+  field 8 of `PacketHead`), at times the login answer (5855) that carries the session
+  key. konkers' library cannot read them, hence "Session unreadable" on some logins
+  (2026-12-27: 20351 bytes instead of 25908). This is why the library is tawan475's
+  fork, which decompresses them. It says key errors only once: `Decoder` repeats them.
+- `record` does not keep `PacketHead`, so a capture does not show field 8.
 - No keyboard hook: ruled out for anti-cheat and privacy reasons. Dashes and
   jumps come from the packets.
 - "Extrême" is "Fearless" in English, not "Dire" ("Sinistre").

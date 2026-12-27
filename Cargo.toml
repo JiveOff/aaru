@@ -6,7 +6,8 @@ publish = false
 
 [dependencies]
 anyhow = "1"
-auto-artifactarium = { git = "https://github.com/konkers/auto-artifactarium", rev = "971b063d65e1ab8a6a411f25422c7a01d4af783c" }
+# A fork of konkers/auto-artifactarium that also reads compressed messages.
+auto-artifactarium = { git = "https://github.com/tawan475/irminsul", rev = "2be9ee3ea270f6a0c261b5635033f0d870962dbd" }
 base64 = "0.22"
 chrono = { version = "0.4", features = ["serde"] }
 discord-rich-presence = "1.2"

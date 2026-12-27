@@ -27,8 +27,9 @@ documentation and commits. The only exceptions are the French game names in
 
 ## Technical basis
 
-Decoding library: https://github.com/konkers/auto-artifactarium (MIT).
-Verified starting point: rev `971b063d65e1ab8a6a411f25422c7a01d4af783c` (7.3).
+Decoding library: `auto-artifactarium` from https://github.com/tawan475/irminsul
+(MIT, folder `crates/auto-artifactarium`), a fork of
+https://github.com/konkers/auto-artifactarium that also reads compressed messages.
 Integration example: https://github.com/konkers/irminsul (MIT), mainly
 `src/monitor.rs`, `src/capture/pktmon_backend.rs` and `keys/gi.json`.
 
@@ -43,9 +44,10 @@ Integration example: https://github.com/konkers/irminsul (MIT), mainly
 
 ### Pitfalls found while reading the code
 
-- `GameCommand.proto_data` contains the header (`PacketHead`) **followed by**
-  the message. The real message is `proto_data[header_len as usize..]`. Without
-  this split, the fields of both get mixed up.
+- In the original library, not in the fork, `GameCommand.proto_data` contains the
+  header (`PacketHead`) **followed by** the message. The real message is
+  `proto_data[header_len as usize..]`. Without this split, the fields of both get
+  mixed up.
 - Irminsul's "Log raw packets" option writes `proto_data` without `header_len`.
   Our own log is a better choice.
 - `GamePacket::Commands` does not give the direction (client/server).
