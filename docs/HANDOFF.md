@@ -79,7 +79,7 @@ Push, format and lint:
 COPYFILE_DISABLE=1 tar cf - Cargo.toml Cargo.lock CLAUDE.md .gitignore data keys src tests app tools | ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& tar xf - && cargo fmt --all & cargo clippy --release --workspace --all-targets'
 ```
 
-Test and build (140 tests):
+Test and build (148 tests):
 
 ```bash
 ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& cargo test --release --workspace && cargo build --release --workspace'

@@ -137,6 +137,8 @@ impl Stats {
                 Some(text.animations_detail),
                 animations,
             ))
+            .child(setting(text.images, Some(text.images_detail), images))
+            .child(small(text.rights))
     }
 
     fn overlay(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -159,8 +161,6 @@ impl Stats {
                     training,
                 ))
             })
-            .child(setting(text.images, Some(text.images_detail), images))
-            .child(small(text.rights))
     }
 
     fn discord(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
