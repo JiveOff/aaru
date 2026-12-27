@@ -82,7 +82,7 @@ const SIDEBAR_WIDTH: f32 = 232.;
 const MENU_ROW: f32 = 28.;
 const MENU_GAP: f32 = 2.;
 /// Height over which the past fights fade out above the settings.
-const SETTINGS_FADE: f32 = 40.;
+const SETTINGS_FADE: f32 = 60.;
 /// The button beside the history's title, and its icon.
 const ALL_FIGHTS: f32 = 22.;
 const ALL_FIGHTS_ICON: f32 = 12.;
@@ -118,6 +118,8 @@ enum PastRow {
     Day(NaiveDate),
     /// By the time of its first hit.
     Fight(i64),
+    /// Nothing, at the end.
+    Space,
 }
 
 /// What a fight's file holds.
@@ -712,8 +714,8 @@ impl Stats {
             .child(self.build_info())
     }
 
-    /// Alone at the bottom: the fights fade out above it, and it is a little
-    /// lighter than the rest of the menu.
+    /// Alone at the bottom: the fights fade out above it. Same colour as the menu:
+    /// any other one draws a line where the list ends.
     fn settings_row(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let shade = theme::sidebar();
         let fade = div()
@@ -724,18 +726,14 @@ impl Stats {
             .h(px(SETTINGS_FADE))
             .bg(linear_gradient(
                 0.,
-                linear_color_stop(shade, 0.),
+                // The names are gone before the end: none looks cut.
+                linear_color_stop(shade, 0.2),
                 linear_color_stop(shade.opacity(0.), 1.),
             ));
         div()
             .relative()
             .flex_shrink_0()
             .p_2()
-            .bg(linear_gradient(
-                0.,
-                linear_color_stop(theme::raised(), 0.),
-                linear_color_stop(shade, 1.),
-            ))
             .child(fade)
             .child(self.nav(
                 "settings",
@@ -817,6 +815,7 @@ impl Stats {
                             .child(this.text().day(day, today))
                             .into_any_element(),
                         PastRow::Fight(at) => this.past_row(at, &model, cx),
+                        PastRow::Space => div().into_any_element(),
                     };
                     div().w_full().h(px(MENU_ROW + MENU_GAP)).px_2().child(line)
                 });
@@ -876,6 +875,11 @@ impl Stats {
                 before = day;
             }
             rows.push(PastRow::Fight(fight.at));
+        }
+        // At the end of the list, the last fights rise above the fade.
+        if !rows.is_empty() {
+            let height = SETTINGS_FADE / (MENU_ROW + MENU_GAP);
+            rows.extend((0..height.ceil() as usize).map(|_| PastRow::Space));
         }
         let rows: Rc<[PastRow]> = rows.into();
         *self.past_rows.borrow_mut() = Some((key, rows.clone()));
