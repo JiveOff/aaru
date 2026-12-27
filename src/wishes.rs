@@ -280,7 +280,7 @@ impl History {
     /// Removes the wishes seen live that these records are about, or that they
     /// should have included.
     fn replace_live(&mut self, banner: Banner, records: &[Wish]) {
-        let mut left: Vec<&Wish> = records.iter().filter(|w| w.is_real()).collect();
+        let mut left: Vec<&Wish> = records.iter().collect();
         let newest = left.iter().map(|w| w.time).max();
         self.wishes.retain(|wish| {
             if !wish.live || wish.banner() != Some(banner) {
@@ -587,6 +587,55 @@ mod tests {
         assert_eq!(live_ones(&history), 1);
         history.merge(vec![real(11, 3)]);
         assert_eq!((history.wishes.len(), live_ones(&history)), (6, 0));
+    }
+
+    #[test]
+    fn nothing_is_counted_twice_hours_later() {
+        let mut history = History::default();
+        let ten = [
+            14302, 15304, 14304, 11301, 15304, 13303, 11302, 14304, 1074, 11301,
+        ];
+        let start = 1_700_000_000 - 3600;
+        // A single wish, then a ten-pull: the character comes back in both.
+        for (second, items) in [(0, &[1074][..]), (42, &ten[..])] {
+            let at = (start + second) * 1000;
+            history.add_live(made(at, RESULT, &result(items), 700_000_001));
+        }
+        assert_eq!(history.wishes.len(), 11);
+        let items = |history: &History| {
+            let mut items: Vec<u64> = history.wishes.iter().map(|w| w.item).collect();
+            items.sort_unstable();
+            items
+        };
+        let seen = items(&history);
+        // The same from the game, a few seconds apart, in another order.
+        let record = |id: u64, second: i64, item: u64| Wish {
+            time: at(0) + TimeDelta::seconds(second),
+            item: item_id(item),
+            ..real(id as i64, wish_files::stars(item_id(item)).unwrap())
+        };
+        let mut records = vec![record(1, 3, 1074)];
+        records.extend(
+            (2..)
+                .zip(ten.iter().rev())
+                .map(|(id, item)| record(id, 45, *item)),
+        );
+
+        // From a file without the game's IDs, the live ones also give way.
+        let mut file = records.clone();
+        file.iter_mut().for_each(|w| w.id = 0);
+        number(&mut file);
+        let mut imported = history.clone();
+        imported.merge(file);
+        assert_eq!(items(&imported), seen);
+
+        for _ in 0..2 {
+            assert_eq!(history.merge(records.clone()), 0);
+            assert_eq!(items(&history), seen);
+            assert!(history.wishes.iter().all(|w| w.is_real() && !w.live));
+        }
+        imported.merge(records);
+        assert_eq!(items(&imported), seen);
     }
 
     #[test]

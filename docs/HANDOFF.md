@@ -192,7 +192,7 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   Capturing Radiance counts as won: the history does not tell it apart.
 - A wish appears as soon as it is made (`[wish]` in `protocol.toml`), marked
   `live` with a made-up ID. **Update** replaces it with the game's own record,
-  which can come up to an hour late. Exports leave live wishes out: another
+  which comes up to about two hours late. Exports leave live wishes out: another
   tool would count them twice. An item unknown to Aaru leaves the whole result
   out until the next update.
 - Seen in a capture: a single wish and a ten-pull on the character banner, with
