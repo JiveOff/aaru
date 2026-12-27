@@ -4,8 +4,7 @@ use std::collections::HashSet;
 
 use crate::decoder::Direction;
 use crate::endgame::{self, Endgame, TABLE};
-use crate::proto::{Varint, varints};
-use crate::protocol::*;
+use crate::protocol::{self, Command, PROP_LEVEL};
 use crate::tree::Message;
 use crate::zones::{UNKNOWN_REGION, Zones};
 
@@ -72,54 +71,60 @@ impl Tracker {
     }
 
     pub fn command(&mut self, dir: Direction, id: u16, message: &[u8]) {
-        if [APPEAR, TEAM].contains(&id)
+        let p = protocol::current();
+        let Some(command) = p.identify(id) else {
+            return;
+        };
+        if matches!(command, Command::Appear | Command::Team)
             && matches!(self.position.endgame, Some(Endgame::Stygian(_)))
         {
             match Message::new(message) {
-                Some(message) if id == APPEAR => self.boss(message),
+                Some(message) if command == Command::Appear => self.boss(message),
                 // After a fight, the player returns alone to the waiting room, with no
                 // scene change. The team, however, arrives before the boss.
-                Some(message) if message.messages(TEAM_MEMBER).count() == 1 => {
+                Some(message) if message.messages(p.team.member).count() == 1 => {
                     self.position.endgame = Some(Endgame::Stygian(None));
                 }
                 _ => {}
             }
             return;
         }
-        if dir != Direction::Received || ![AREA_RSP, SCENE, DUNGEON_ENTER_RSP].contains(&id) {
+        if dir != Direction::Received
+            || !matches!(command, Command::Area | Command::Scene | Command::Dungeon)
+        {
             return;
         }
-        let Some(fields) = varints(message) else {
+        let Some(message) = Message::new(message) else {
             return;
         };
-        match id {
-            AREA_RSP => {
-                let (Some(kind), Some(area)) =
-                    (get(&fields, AREA_RSP_TYPE), get(&fields, AREA_RSP_ID))
+        match command {
+            Command::Area => {
+                let (Some(kind), Some(area)) = (message.int(p.area.kind), message.int(p.area.id))
                 else {
                     return;
                 };
                 self.area(kind, area);
             }
-            SCENE => {
-                if let Some(scene) = get(&fields, SCENE_ID) {
+            Command::Scene => {
+                if let Some(scene) = message.int(p.scene.id) {
                     self.scene(scene);
                 }
             }
             // On refusal, the server normally returns no ID.
             _ => {
-                self.position.entering_dungeon = get(&fields, DUNGEON_ENTER_RSP_ID).is_some();
+                self.position.entering_dungeon = message.int(p.dungeon.id).is_some();
             }
         }
     }
 
     /// The boss gives the battle, and its level the difficulty.
     fn boss(&mut self, message: Message) {
+        let p = protocol::current();
         let today = endgame::today();
-        for entity in message.messages(APPEAR_ENTITY) {
+        for entity in message.messages(p.appear.entity) {
             let monster = entity
-                .message(ENTITY_MONSTER)
-                .and_then(|m| m.int(ENTITY_MONSTER_ID));
+                .message(p.entity.monster)
+                .and_then(|m| m.int(p.entity.monster_id));
             let found = monster.and_then(|m| TABLE.stygian(m, level(entity), &today));
             if found.is_some() {
                 self.position.endgame = Some(Endgame::Stygian(found));
@@ -159,7 +164,10 @@ impl Tracker {
         if self.position.endgame.is_some() {
             return;
         }
-        if !entering && !WORLD_SCENES.contains(&scene) && self.zones.scene(scene).is_none() {
+        if !entering
+            && !protocol::current().scene.world.contains(&scene)
+            && self.zones.scene(scene).is_none()
+        {
             self.report(format!("scene {scene}"));
         }
     }
@@ -234,12 +242,9 @@ impl Tracker {
 
 /// Level of an entity that appears.
 pub(crate) fn level(entity: Message) -> Option<u64> {
+    let p = protocol::current();
     entity
-        .messages(ENTITY_LEVEL)
-        .find(|p| p.int(PROP_ID) == Some(PROP_LEVEL))
-        .and_then(|p| p.message(PROP_VALUE)?.int(PROP_VALUE))
-}
-
-fn get(fields: &[Varint], field: u32) -> Option<u64> {
-    fields.iter().find(|f| f.path == [field]).map(|f| f.value)
+        .messages(p.entity.level)
+        .find(|prop| prop.int(p.prop.id) == Some(PROP_LEVEL))
+        .and_then(|prop| prop.message(p.prop.value)?.int(p.prop.value))
 }

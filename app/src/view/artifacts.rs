@@ -66,26 +66,23 @@ impl Stats {
     }
 
     fn sets(&self, all: &[(Owned, gear::Artifact)], cx: &mut Context<Self>) -> impl IntoElement {
-        let search = self.search.read(cx).value().trim().to_lowercase();
-        let mut counts: HashMap<u64, usize> = HashMap::new();
+        let search = self.query(cx);
+        // Number of pieces, and the first slot found: some sets only have a circlet.
+        let mut found: HashMap<u64, (usize, usize)> = HashMap::new();
         for (_, kind) in all {
-            *counts.entry(kind.set).or_default() += 1;
+            let (count, slot) = found.entry(kind.set).or_insert((0, kind.slot));
+            *count += 1;
+            *slot = kind.slot.min(*slot);
         }
-        let mut sets: Vec<(u64, usize, String)> = counts
+        let mut sets: Vec<(u64, usize, usize, String)> = found
             .into_iter()
-            .map(|(set, count)| (set, count, self.names.set(set)))
-            .filter(|(_, _, name)| name.to_lowercase().contains(&search))
+            .map(|(set, (count, slot))| (set, count, slot, self.names.set(set)))
+            .filter(|(.., name)| name.to_lowercase().contains(&search))
             .collect();
-        sets.sort_by(|a, b| b.1.cmp(&a.1).then(a.2.cmp(&b.2)));
+        sets.sort_by(|a, b| b.1.cmp(&a.1).then(a.3.cmp(&b.3)));
         let mut rows = Vec::new();
-        for (set, count, name) in sets {
+        for (set, count, slot, name) in sets {
             let active = self.set == Some(set);
-            // Some sets only have a circlet.
-            let slot = all
-                .iter()
-                .filter(|(_, k)| k.set == set)
-                .map(|(_, k)| k.slot);
-            let slot = slot.min().unwrap_or_default();
             rows.push(
                 h_flex()
                     .id(("set", set))
@@ -99,8 +96,7 @@ impl Stats {
                     .when(active, |this| this.bg(theme::selected()))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.set = (!active).then_some(set);
-                        this.rows.scroll_to_item(0, ScrollStrategy::Top);
-                        cx.notify();
+                        this.filtered(cx);
                     }))
                     .child(
                         picture("artifacts", format!("{set}_{slot}"))
@@ -143,8 +139,7 @@ impl Stats {
                     .hover(|style| style.bg(theme::hover()).opacity(1.))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.slot = (!active).then_some(slot);
-                        this.rows.scroll_to_item(0, ScrollStrategy::Top);
-                        cx.notify();
+                        this.filtered(cx);
                     }))
                     .child(picture("artifacts", format!("15031_{slot}")).size(px(22.))),
             );
@@ -152,8 +147,7 @@ impl Stats {
         let engine = self.engine.clone();
         let export = move |_: &mut App| {
             // This format requires the English names.
-            let names = Names::load(Lang::English).unwrap_or_default();
-            good::export(&engine.model().roster, &names)
+            good::export(&engine.model().roster, &ENGLISH_NAMES)
         };
         page_header(title)
             .children(slots)
@@ -163,8 +157,10 @@ impl Stats {
 
     fn artifacts_summary(&self, list: &[Owned]) -> impl IntoElement {
         let text = self.text();
-        let values = || list.iter().map(|o| gear::crit_value(&o.artifact.subs));
-        let best = values().fold(0., f32::max);
+        let values = list.iter().map(|o| gear::crit_value(&o.artifact.subs));
+        let (best, good) = values.fold((0f32, 0), |(best, good), value| {
+            (best.max(value), good + usize::from(value >= GOOD_CRIT))
+        });
         let facts = [
             (text.artifacts, text.number(list.len() as f64)),
             (
@@ -175,10 +171,7 @@ impl Stats {
                     .to_string(),
             ),
             (text.best_crit_value, text.decimal(best)),
-            (
-                text.over_30,
-                values().filter(|v| *v >= GOOD_CRIT).count().to_string(),
-            ),
+            (text.over_30, good.to_string()),
         ];
         h_flex()
             .flex_shrink_0()
@@ -208,8 +201,7 @@ impl Stats {
             chips.push(chip(label, self.sort == sort).on_click(cx.listener(
                 move |this, _, _, cx| {
                     this.sort = sort;
-                    this.rows.scroll_to_item(0, ScrollStrategy::Top);
-                    cx.notify();
+                    this.filtered(cx);
                 },
             )));
         }
@@ -223,8 +215,7 @@ impl Stats {
             .child(chip(text.unequipped, self.unequipped).on_click(cx.listener(
                 |this, _, _, cx| {
                     this.unequipped = !this.unequipped;
-                    this.rows.scroll_to_item(0, ScrollStrategy::Top);
-                    cx.notify();
+                    this.filtered(cx);
                 },
             )))
     }

@@ -2,12 +2,16 @@
 
 use aaru_core::combat::{Combat, Element, Move, Source};
 use aaru_core::origins::{Origin, hash};
-use aaru_core::protocol::*;
+use aaru_core::protocol::{self, PROP_HP, Protocol};
 
 const ODETTE: u64 = 134226701;
 const DANICA: u64 = 134226699;
 const SLIME: u64 = 268445847;
 const WORLD: u64 = 2551185409;
+
+fn p() -> &'static Protocol {
+    protocol::current()
+}
 
 fn varint(out: &mut Vec<u8>, mut v: u64) {
     while v >= 0x80 {
@@ -42,43 +46,43 @@ fn group(field: u32, parts: &[Vec<u8>]) -> Vec<u8> {
 
 fn avatar(entity: u64, id: u64) -> Vec<Vec<u8>> {
     vec![
-        int(ENTITY_ID, entity),
-        group(ENTITY_AVATAR, &[int(ENTITY_AVATAR_ID, id)]),
+        int(p().entity.id, entity),
+        group(p().entity.avatar, &[int(p().entity.avatar_id, id)]),
     ]
 }
 
 fn hit(attacker: u64, target: u64, damage: f32, stamp: u64, extra: &[Vec<u8>]) -> Vec<u8> {
     let mut result = vec![
-        int(HIT_ATTACKER, attacker),
-        int(HIT_TARGET, target),
-        float(HIT_DAMAGE, damage),
-        int(HIT_STAMP, stamp),
+        int(p().hit.attacker, attacker),
+        int(p().hit.target, target),
+        float(p().hit.damage, damage),
+        int(p().hit.stamp, stamp),
     ];
     result.extend_from_slice(extra);
-    let data = group(COMBAT_ENTRY_DATA, &[group(HIT_RESULT, &result)]);
+    let data = group(p().combat.data, &[group(p().hit.result, &result)]);
     group(
-        COMBAT_ENTRY,
-        &[data, int(COMBAT_ENTRY_KIND, COMBAT_KIND_HIT)],
+        p().combat.entry,
+        &[data, int(p().combat.kind, p().combat.hit)],
     )
 }
 
 fn combat() -> Combat {
     let mut combat = Combat::default();
-    let member = |e, id| group(TEAM_MEMBER, &[group(TEAM_MEMBER_ENTITY, &avatar(e, id))]);
+    let member = |e, id| group(p().team.member, &[group(p().team.entity, &avatar(e, id))]);
     let team = [member(DANICA, 10000147), member(ODETTE, 10000150)].concat();
-    combat.command(0, TEAM, &team);
+    combat.command(0, p().team.command, &team);
     let slime = group(
-        APPEAR_ENTITY,
+        p().appear.entity,
         &[
-            int(ENTITY_ID, SLIME),
-            group(ENTITY_MONSTER, &[int(ENTITY_MONSTER_ID, 20011001)]),
+            int(p().entity.id, SLIME),
+            group(p().entity.monster, &[int(p().entity.monster_id, 20011001)]),
             group(
-                ENTITY_PROP,
-                &[int(PROP_ID, PROP_HP), float(PROP_VALUE, 30106.85)],
+                p().entity.prop,
+                &[int(p().prop.id, PROP_HP), float(p().prop.value, 30106.85)],
             ),
         ],
     );
-    combat.command(0, APPEAR, &slime);
+    combat.command(0, p().appear.command, &slime);
     combat
 }
 
@@ -93,8 +97,12 @@ fn odette() -> Source {
 #[test]
 fn credits_the_character_and_reads_crit_and_element() {
     let mut combat = combat();
-    let crit = [int(HIT_CRIT, 1), int(HIT_ELEMENT, 5)];
-    combat.command(1000, COMBAT, &hit(ODETTE, SLIME, 6224.93, 1, &crit));
+    let crit = [int(p().hit.crit, 1), int(p().hit.element, 5)];
+    combat.command(
+        1000,
+        p().combat.command,
+        &hit(ODETTE, SLIME, 6224.93, 1, &crit),
+    );
     let hit = &combat.fights[0].hits[0];
     assert_eq!(hit.source, odette());
     assert!(hit.crit && !hit.indirect);
@@ -106,13 +114,13 @@ fn counts_once_a_hit_sent_in_a_batch_then_echoed() {
     let mut combat = combat();
     let body = hit(ODETTE, SLIME, 100.0, 1, &[]);
     let item = [
-        group(UNION_ITEM_BODY, std::slice::from_ref(&body)),
-        int(UNION_ITEM_ID, u64::from(COMBAT)),
+        group(p().union.body, std::slice::from_ref(&body)),
+        int(p().union.id, u64::from(p().combat.command)),
     ];
-    combat.command(1000, UNION, &group(UNION_ITEM, &item));
-    combat.command(1020, COMBAT, &body);
+    combat.command(1000, p().union.command, &group(p().union.item, &item));
+    combat.command(1020, p().combat.command, &body);
     // Same amount, but a different hit.
-    combat.command(1500, COMBAT, &hit(ODETTE, SLIME, 100.0, 2, &[]));
+    combat.command(1500, p().combat.command, &hit(ODETTE, SLIME, 100.0, 2, &[]));
     assert_eq!(combat.fights[0].hits.len(), 2);
     assert_eq!(combat.fights[0].total(), 200.0);
 }
@@ -120,9 +128,17 @@ fn counts_once_a_hit_sent_in_a_batch_then_echoed() {
 #[test]
 fn ignores_an_echo_rounded_differently_by_the_server() {
     let mut combat = combat();
-    let sent = [float(HIT_SENT_DAMAGE, 220998.69)];
-    combat.command(0, COMBAT, &hit(ODETTE, SLIME, 220998.69, 1, &sent));
-    combat.command(15, COMBAT, &hit(ODETTE, SLIME, 220998.66, 1, &sent));
+    let sent = [float(p().hit.sent_damage, 220998.69)];
+    combat.command(
+        0,
+        p().combat.command,
+        &hit(ODETTE, SLIME, 220998.69, 1, &sent),
+    );
+    combat.command(
+        15,
+        p().combat.command,
+        &hit(ODETTE, SLIME, 220998.66, 1, &sent),
+    );
     assert_eq!(combat.fights[0].hits.len(), 1);
 }
 
@@ -130,14 +146,18 @@ fn ignores_an_echo_rounded_differently_by_the_server() {
 fn credits_summons_to_their_owner() {
     let mut combat = combat();
     let summon = group(
-        APPEAR_ENTITY,
+        p().appear.entity,
         &[
-            int(ENTITY_ID, 536881449),
-            group(ENTITY_GADGET, &[int(ENTITY_GADGET_OWNER, ODETTE)]),
+            int(p().entity.id, 536881449),
+            group(p().entity.gadget, &[int(p().entity.gadget_owner, ODETTE)]),
         ],
     );
-    combat.command(500, APPEAR, &summon);
-    combat.command(1000, COMBAT, &hit(536881449, SLIME, 50.0, 1, &[]));
+    combat.command(500, p().appear.command, &summon);
+    combat.command(
+        1000,
+        p().combat.command,
+        &hit(536881449, SLIME, 50.0, 1, &[]),
+    );
     let hit = &combat.fights[0].hits[0];
     assert_eq!(hit.source, odette());
     assert!(hit.indirect);
@@ -147,25 +167,36 @@ fn credits_summons_to_their_owner() {
 fn credits_projectiles_created_by_the_game_itself() {
     let mut combat = combat();
     let create = |id, owner| {
-        let ids = [int(LOCAL_GADGET_OWNER, owner), int(LOCAL_GADGET_ID, id)];
+        let ids = [
+            int(p().local_gadget.owner, owner),
+            int(p().local_gadget.id, id),
+        ];
         ids.concat()
     };
-    combat.command(500, LOCAL_GADGET, &create(2687501584, ODETTE));
+    combat.command(500, p().local_gadget.command, &create(2687501584, ODETTE));
     // An object created by the first one.
-    combat.command(600, LOCAL_GADGET, &create(2687501585, 2687501584));
-    combat.command(1000, COMBAT, &hit(2687501585, SLIME, 802237.0, 1, &[]));
+    combat.command(
+        600,
+        p().local_gadget.command,
+        &create(2687501585, 2687501584),
+    );
+    combat.command(
+        1000,
+        p().combat.command,
+        &hit(2687501585, SLIME, 802237.0, 1, &[]),
+    );
     assert_eq!(combat.fights[0].hits[0].source, odette());
 }
 
 #[test]
 fn claims_hits_received_before_the_team() {
     let mut combat = Combat::default();
-    let appear = group(APPEAR_ENTITY, &avatar(ODETTE, 10000150));
-    combat.command(0, APPEAR, &appear);
-    combat.command(10, COMBAT, &hit(ODETTE, SLIME, 100.0, 1, &[]));
-    let member = group(TEAM_MEMBER_ENTITY, &avatar(ODETTE, 10000150));
-    combat.command(20, TEAM, &group(TEAM_MEMBER, &[member]));
-    combat.command(30, COMBAT, &hit(ODETTE, SLIME, 100.0, 2, &[]));
+    let appear = group(p().appear.entity, &avatar(ODETTE, 10000150));
+    combat.command(0, p().appear.command, &appear);
+    combat.command(10, p().combat.command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
+    let member = group(p().team.entity, &avatar(ODETTE, 10000150));
+    combat.command(20, p().team.command, &group(p().team.member, &[member]));
+    combat.command(30, p().combat.command, &hit(ODETTE, SLIME, 100.0, 2, &[]));
     let shares = combat.fights[0].shares();
     assert_eq!(shares.len(), 1);
     assert_eq!(shares[0].source, odette());
@@ -174,8 +205,8 @@ fn claims_hits_received_before_the_team() {
 #[test]
 fn does_not_guess_who_caused_a_reaction() {
     let mut combat = combat();
-    combat.command(1000, COMBAT, &hit(WORLD, SLIME, 5729.0, 1, &[]));
-    combat.command(1000, COMBAT, &hit(SLIME, SLIME, 3653.0, 1, &[]));
+    combat.command(1000, p().combat.command, &hit(WORLD, SLIME, 5729.0, 1, &[]));
+    combat.command(1000, p().combat.command, &hit(SLIME, SLIME, 3653.0, 1, &[]));
     let shares = combat.fights[0].shares();
     assert_eq!(shares.len(), 1);
     assert_eq!(shares[0].source, Source::Unattributed);
@@ -184,15 +215,28 @@ fn does_not_guess_who_caused_a_reaction() {
 #[test]
 fn keeps_self_inflicted_damage_out_of_the_team_total() {
     let mut combat = combat();
-    let cast_by = |entity| [group(HIT_ABILITY, &[int(HIT_ABILITY_CASTER, entity)])];
-    combat.command(0, COMBAT, &hit(ODETTE, SLIME, 100.0, 1, &cast_by(ODETTE)));
+    let cast_by = |entity| {
+        [group(
+            p().hit.ability,
+            &[int(p().hit.ability_caster, entity)],
+        )]
+    };
+    combat.command(
+        0,
+        p().combat.command,
+        &hit(ODETTE, SLIME, 100.0, 1, &cast_by(ODETTE)),
+    );
     combat.command(
         1000,
-        COMBAT,
+        p().combat.command,
         &hit(SLIME, SLIME, 912622.0, 2, &cast_by(SLIME)),
     );
     // A reaction: same attacker, but cast by the world.
-    combat.command(2000, COMBAT, &hit(SLIME, SLIME, 3653.0, 3, &cast_by(WORLD)));
+    combat.command(
+        2000,
+        p().combat.command,
+        &hit(SLIME, SLIME, 3653.0, 3, &cast_by(WORLD)),
+    );
     let fight = &combat.fights[0];
     assert_eq!(fight.total(), 3753.0);
     assert_eq!(fight.total_self_inflicted(), 912622.0);
@@ -202,7 +246,7 @@ fn keeps_self_inflicted_damage_out_of_the_team_total() {
 #[test]
 fn keeps_damage_taken_apart() {
     let mut combat = combat();
-    combat.command(1000, COMBAT, &hit(SLIME, ODETTE, 980.0, 1, &[]));
+    combat.command(1000, p().combat.command, &hit(SLIME, ODETTE, 980.0, 1, &[]));
     assert_eq!(combat.fights[0].total(), 0.0);
     assert_eq!(combat.fights[0].total_taken(), 980.0);
     assert_eq!(combat.fights[0].taken[0].source, Source::Monster(20011001));
@@ -211,19 +255,23 @@ fn keeps_damage_taken_apart() {
 #[test]
 fn updates_enemy_hp() {
     let mut combat = combat();
-    combat.command(1000, COMBAT, &hit(ODETTE, SLIME, 100.0, 1, &[]));
-    let prop = [int(PROP_ID, PROP_HP), float(PROP_VALUE, 30006.85)];
-    let update = [group(PROPS_PROP, &prop), int(PROPS_ENTITY, SLIME)].concat();
-    combat.command(1010, PROPS, &update);
+    combat.command(1000, p().combat.command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
+    let prop = [int(p().prop.id, PROP_HP), float(p().prop.value, 30006.85)];
+    let update = [group(p().props.prop, &prop), int(p().props.entity, SLIME)].concat();
+    combat.command(1010, p().props.command, &update);
     assert_eq!(combat.fights[0].enemies[&SLIME].hp, Some(30006.85));
 }
 
 #[test]
 fn splits_fights_after_a_pause() {
     let mut combat = combat();
-    combat.command(0, COMBAT, &hit(ODETTE, SLIME, 100.0, 1, &[]));
-    combat.command(4000, COMBAT, &hit(ODETTE, SLIME, 300.0, 2, &[]));
-    combat.command(60_000, COMBAT, &hit(ODETTE, SLIME, 100.0, 3, &[]));
+    combat.command(0, p().combat.command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
+    combat.command(4000, p().combat.command, &hit(ODETTE, SLIME, 300.0, 2, &[]));
+    combat.command(
+        60_000,
+        p().combat.command,
+        &hit(ODETTE, SLIME, 100.0, 3, &[]),
+    );
     assert_eq!(combat.fights.len(), 2);
     assert_eq!(combat.fights[0].dps(), 100.0);
     assert_eq!(
@@ -233,16 +281,16 @@ fn splits_fights_after_a_pause() {
 }
 
 fn ability(name: &str, number: u64) -> [Vec<u8>; 2] {
-    let name = group(ABILITY_NAME, &[int(ABILITY_NAME_HASH, hash(name))]);
-    [name, int(ABILITY_NUMBER, number)]
+    let name = group(p().ability.name, &[int(p().ability.name_hash, hash(name))]);
+    [name, int(p().ability.number, number)]
 }
 
 fn cast(caster: u64, number: u64) -> [Vec<u8>; 1] {
     let ids = [
-        int(HIT_ABILITY_CASTER, caster),
-        int(HIT_ABILITY_NUMBER, number),
+        int(p().hit.ability_caster, caster),
+        int(p().hit.ability_number, number),
     ];
-    [group(HIT_ABILITY, &ids)]
+    [group(p().hit.ability, &ids)]
 }
 
 #[test]
@@ -250,24 +298,28 @@ fn tells_skill_from_burst_on_direct_hits() {
     let mut combat = combat();
     // Declared when the character appears…
     let known = ability("Avatar_Odette_ElementalArt", 263);
-    let state = group(ENTITY_ABILITIES_STATE, &[group(ENTITY_ABILITY, &known)]);
+    let state = group(
+        p().entity.abilities_state,
+        &[group(p().entity.ability, &known)],
+    );
     let mut appearing = avatar(ODETTE, 10000150);
-    appearing.push(group(ENTITY_ABILITIES, &[state]));
-    combat.command(0, APPEAR, &group(APPEAR_ENTITY, &appearing));
+    appearing.push(group(p().entity.abilities, &[state]));
+    combat.command(0, p().appear.command, &group(p().appear.entity, &appearing));
     // … or during play.
     let added = ability("Avatar_Odette_ElementalBurst", 264);
     let entry = [
-        int(ABILITIES_ENTRY_ENTITY, ODETTE),
-        group(
-            ABILITIES_ENTRY_DATA,
-            &[group(ABILITIES_ENTRY_ADDED, &added)],
-        ),
+        int(p().abilities.entity, ODETTE),
+        group(p().abilities.data, &[group(p().abilities.added, &added)]),
     ];
-    combat.command(0, ABILITIES, &group(ABILITIES_ENTRY, &entry));
+    combat.command(
+        0,
+        p().abilities.command,
+        &group(p().abilities.entry, &entry),
+    );
 
     for (i, number) in [263, 264, 264, 999].into_iter().enumerate() {
         let body = hit(ODETTE, SLIME, 100.0, i as u64, &cast(ODETTE, number));
-        combat.command(1000, COMBAT, &body);
+        combat.command(1000, p().combat.command, &body);
     }
     assert_eq!(
         combat.fights[0].shares()[0].origins,
@@ -284,18 +336,21 @@ fn summons_keep_the_origin_of_what_created_them() {
     let mut combat = combat();
     let create = |id, owner, ability: &str| {
         let made_by = group(
-            LOCAL_GADGET_ABILITY,
-            &[int(ABILITY_NAME_HASH, hash(ability))],
+            p().local_gadget.ability,
+            &[int(p().ability.name_hash, hash(ability))],
         );
-        let ids = [int(LOCAL_GADGET_OWNER, owner), int(LOCAL_GADGET_ID, id)];
+        let ids = [
+            int(p().local_gadget.owner, owner),
+            int(p().local_gadget.id, id),
+        ];
         [ids.concat(), made_by].concat()
     };
     let summon = create(2687501584, ODETTE, "Avatar_Odette_ElementalArt");
-    combat.command(0, LOCAL_GADGET, &summon);
+    combat.command(0, p().local_gadget.command, &summon);
     let bullet = create(2687501585, 2687501584, "unknown effect");
-    combat.command(0, LOCAL_GADGET, &bullet);
+    combat.command(0, p().local_gadget.command, &bullet);
     let body = hit(2687501585, SLIME, 100.0, 1, &cast(2687501585, 1));
-    combat.command(1000, COMBAT, &body);
+    combat.command(1000, p().combat.command, &body);
     assert_eq!(combat.fights[0].hits[0].origin, Origin::Skill);
 }
 
@@ -304,50 +359,50 @@ fn a_past_enemy_is_not_replaced_by_the_next_one_with_the_same_id() {
     let mut combat = combat();
     let hp = |value| {
         let prop = group(
-            PROPS_PROP,
-            &[int(PROP_ID, PROP_HP), float(PROP_VALUE, value)],
+            p().props.prop,
+            &[int(p().prop.id, PROP_HP), float(p().prop.value, value)],
         );
-        [prop, int(PROPS_ENTITY, SLIME)].concat()
+        [prop, int(p().props.entity, SLIME)].concat()
     };
     let appear = |monster| {
-        let kind = group(ENTITY_MONSTER, &[int(ENTITY_MONSTER_ID, monster)]);
-        group(APPEAR_ENTITY, &[int(ENTITY_ID, SLIME), kind])
+        let kind = group(p().entity.monster, &[int(p().entity.monster_id, monster)]);
+        group(p().appear.entity, &[int(p().entity.id, SLIME), kind])
     };
-    combat.command(1000, COMBAT, &hit(ODETTE, SLIME, 100.0, 1, &[]));
-    combat.command(1100, PROPS, &hp(50.0));
+    combat.command(1000, p().combat.command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
+    combat.command(1100, p().props.command, &hp(50.0));
     assert_eq!(combat.fights[0].enemies[&SLIME].hp, Some(50.0));
 
     // Another enemy, right away.
-    combat.command(2000, APPEAR, &appear(25135207));
-    combat.command(2000, PROPS, &hp(9000.0));
+    combat.command(2000, p().appear.command, &appear(25135207));
+    combat.command(2000, p().props.command, &hp(9000.0));
     assert_eq!(combat.fights[0].enemies[&SLIME].hp, Some(50.0));
     // The same one, long after the fight.
-    combat.command(60_000, APPEAR, &appear(20011001));
-    combat.command(60_000, PROPS, &hp(9000.0));
+    combat.command(60_000, p().appear.command, &appear(20011001));
+    combat.command(60_000, p().props.command, &hp(9000.0));
     assert_eq!(combat.fights[0].enemies[&SLIME].hp, Some(50.0));
 }
 
 #[test]
 fn a_restarted_fight_is_a_new_one() {
     let mut combat = combat();
-    combat.command(1000, COMBAT, &hit(ODETTE, SLIME, 100.0, 1, &[]));
+    combat.command(1000, p().combat.command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
     let hp = |value| {
-        let prop = [int(PROP_ID, PROP_HP), float(PROP_VALUE, value)];
-        [group(PROPS_PROP, &prop), int(PROPS_ENTITY, SLIME)].concat()
+        let prop = [int(p().prop.id, PROP_HP), float(p().prop.value, value)];
+        [group(p().props.prop, &prop), int(p().props.entity, SLIME)].concat()
     };
-    combat.command(1100, PROPS, &hp(50.0));
+    combat.command(1100, p().props.command, &hp(50.0));
     // The room reloads, and the enemy returns with the same ID.
-    combat.command(2000, SCENE, &int(SCENE_ID, 3));
+    combat.command(2000, p().scene.command, &int(p().scene.id, 3));
     assert_eq!(
         combat.fights.len(),
         1,
         "the finished fight stays on display"
     );
-    combat.command(7000, PROPS, &hp(9000.0));
+    combat.command(7000, p().props.command, &hp(9000.0));
     assert_eq!(combat.fights[0].enemies[&SLIME].hp, Some(50.0));
 
-    combat.command(9000, COMBAT, &hit(ODETTE, SLIME, 300.0, 2, &[]));
-    combat.command(9500, COMBAT, &hit(ODETTE, SLIME, 300.0, 3, &[]));
+    combat.command(9000, p().combat.command, &hit(ODETTE, SLIME, 300.0, 2, &[]));
+    combat.command(9500, p().combat.command, &hit(ODETTE, SLIME, 300.0, 3, &[]));
     assert_eq!(combat.fights.len(), 2);
     assert_eq!(combat.fights[0].total(), 100.0);
     assert_eq!(combat.fights[1].total(), 600.0);
@@ -356,13 +411,13 @@ fn a_restarted_fight_is_a_new_one() {
 #[test]
 fn knows_who_is_on_the_field() {
     let mut combat = combat();
-    let appear = |entity, id| group(APPEAR_ENTITY, &avatar(entity, id));
-    combat.command(0, APPEAR, &appear(ODETTE, 10000150));
+    let appear = |entity, id| group(p().appear.entity, &avatar(entity, id));
+    combat.command(0, p().appear.command, &appear(ODETTE, 10000150));
     assert_eq!(combat.on_field, Some(10000150));
-    combat.command(0, APPEAR, &appear(DANICA, 10000147));
+    combat.command(0, p().appear.command, &appear(DANICA, 10000147));
     assert_eq!(combat.on_field, Some(10000147));
     // Another player's character, in co-op.
-    combat.command(0, APPEAR, &appear(7, 10000058));
+    combat.command(0, p().appear.command, &appear(7, 10000058));
     assert_eq!(combat.on_field, Some(10000147));
     assert_eq!(combat.team_avatars(), [10000147, 10000150]);
 }
@@ -370,8 +425,8 @@ fn knows_who_is_on_the_field() {
 #[test]
 fn recent_dps_only_counts_the_last_seconds() {
     let mut combat = combat();
-    combat.command(1000, COMBAT, &hit(ODETTE, SLIME, 900.0, 1, &[]));
-    combat.command(9000, COMBAT, &hit(ODETTE, SLIME, 500.0, 2, &[]));
+    combat.command(1000, p().combat.command, &hit(ODETTE, SLIME, 900.0, 1, &[]));
+    combat.command(9000, p().combat.command, &hit(ODETTE, SLIME, 500.0, 2, &[]));
     assert_eq!(combat.fights[0].recent_dps(10_000, 5000), 100.0);
     assert_eq!(combat.fights[0].recent_dps(20_000, 5000), 0.0);
 }
@@ -381,12 +436,16 @@ fn keeps_what_was_cast_around_a_fight() {
     let mut combat = combat();
     // Odette's skill: its number comes from the game data.
     let depot = aaru_core::gear::depot(15001).unwrap();
-    let skill = int(CAST_SKILL, u64::from(depot.skills[1]));
-    combat.command(1_000, CAST, &skill);
-    combat.command(20_000, CAST, &skill);
-    combat.command(21_000, COMBAT, &hit(ODETTE, SLIME, 100.0, 1, &[]));
-    combat.command(22_000, CAST, &skill);
-    combat.command(22_000, CAST, &int(CAST_SKILL, 1));
+    let skill = int(p().cast.skill, u64::from(depot.skills[1]));
+    combat.command(1_000, p().cast.command, &skill);
+    combat.command(20_000, p().cast.command, &skill);
+    combat.command(
+        21_000,
+        p().combat.command,
+        &hit(ODETTE, SLIME, 100.0, 1, &[]),
+    );
+    combat.command(22_000, p().cast.command, &skill);
+    combat.command(22_000, p().cast.command, &int(p().cast.skill, 1));
     // Skirk's burst costs energy, the one of her stance does not.
     assert!(aaru_core::gear::is_main_burst(11145));
     assert!(!aaru_core::gear::is_main_burst(11147));
@@ -405,29 +464,41 @@ fn keeps_what_was_cast_around_a_fight() {
 fn follows_attacks_and_moves() {
     let mut combat = combat();
     let motion = |entity, x, state| {
-        let position = group(MOTION_POSITION, &[float(1, x), float(3, 1.0)]);
-        let info = group(MOTION_INFO, &[position, int(MOTION_STATE, state)]);
-        let data = group(COMBAT_ENTRY_DATA, &[int(MOTION_ENTITY, entity), info]);
+        let position = group(p().motion.position, &[float(1, x), float(3, 1.0)]);
+        let info = group(p().motion.info, &[position, int(p().motion.state, state)]);
+        let data = group(p().combat.data, &[int(p().motion.entity, entity), info]);
         group(
-            COMBAT_ENTRY,
-            &[data, int(COMBAT_ENTRY_KIND, COMBAT_KIND_MOTION)],
+            p().combat.entry,
+            &[data, int(p().combat.kind, p().combat.motion)],
         )
     };
     let attack = |stamp, damage, event: &str| {
-        let event = [int(HIT_EVENT, hash(event))];
+        let event = [int(p().hit.event, hash(event))];
         hit(ODETTE, SLIME, damage, stamp, &event)
     };
-    combat.command(500, COMBAT, &motion(SLIME, 1.0, 2));
-    combat.command(600, COMBAT, &motion(ODETTE, 3.0, 5));
-    combat.command(1_000, COMBAT, &attack(1, 100.0, "ATK01"));
+    combat.command(500, p().combat.command, &motion(SLIME, 1.0, 2));
+    combat.command(600, p().combat.command, &motion(ODETTE, 3.0, 5));
+    combat.command(1_000, p().combat.command, &attack(1, 100.0, "ATK01"));
     // Untouchable enemy: no damage, but the attack was made.
-    combat.command(1_400, COMBAT, &attack(2, 0.0, "ATK02"));
-    combat.command(2_000, COMBAT, &motion(ODETTE, 21.0, MOTION_DASH));
-    combat.command(2_100, COMBAT, &motion(ODETTE, 21.0, MOTION_DASH));
+    combat.command(1_400, p().combat.command, &attack(2, 0.0, "ATK02"));
+    combat.command(
+        2_000,
+        p().combat.command,
+        &motion(ODETTE, 21.0, p().motion.dash),
+    );
+    combat.command(
+        2_100,
+        p().combat.command,
+        &motion(ODETTE, 21.0, p().motion.dash),
+    );
     // An enemy jumping is not an action.
-    combat.command(2_200, COMBAT, &motion(SLIME, 1.0, MOTION_JUMP));
-    combat.command(4_500, COMBAT, &motion(ODETTE, 2.0, 6));
-    combat.command(5_000, COMBAT, &attack(3, 100.0, "ExtraAttack"));
+    combat.command(
+        2_200,
+        p().combat.command,
+        &motion(SLIME, 1.0, p().motion.jump),
+    );
+    combat.command(4_500, p().combat.command, &motion(ODETTE, 2.0, 6));
+    combat.command(5_000, p().combat.command, &attack(3, 100.0, "ExtraAttack"));
     let fight = &combat.fights[0];
     let moves: Vec<_> = fight.casts.iter().map(|c| c.kind).collect();
     let expected = [Move::Normal(1), Move::Normal(2), Move::Dash, Move::Charged];

@@ -1,0 +1,212 @@
+# Command IDs and field numbers, found with `analyze`. They change with every
+# game version, and are known by observation, not by documentation.
+#
+# To fix the application after a patch without rebuilding it, put a complete copy
+# of this file in %APPDATA%\Aaru\protocol.toml and restart. It is ignored once the
+# application knows a newer game version than the copy.
+
+# Game version these numbers were found on: 7.3.
+game = [7, 3]
+
+# Server reply to a zone change (presumably `EnterWorldAreaRsp`).
+[area]
+command = 20808
+# 1 = zone, 2 = subzone.
+kind = 12
+id = 3
+
+# Received on every loading screen, with the destination scene.
+[scene]
+command = 9390
+id = 8
+# Open-world scenes, where the zone is reliable.
+world = [3, 4, 5, 6, 7, 9, 10, 11, 100, 101, 102, 103]
+
+# Server reply to entering a domain, just before `scene`.
+[dungeon]
+command = 24530
+id = 2
+
+# Batch of commands grouped by the game: item = { body, id }.
+[union]
+command = 4746
+item = 10
+body = 1
+id = 10
+
+# Combat actions (presumably `CombatInvocationsNotify`): entry = { data, kind }.
+[combat]
+command = 4369
+entry = 11
+data = 4
+kind = 5
+# Values of `kind`.
+hit = 1
+motion = 7
+
+# Movement data: { entity, info = { position, state } }.
+[motion]
+entity = 1
+info = 2
+position = 1
+state = 4
+# Values of `state`. A dash is only its start; the sprint that follows is 6.
+jump = 11
+dash = 41
+
+# Hit data: { result = { … } }.
+[hit]
+result = 10
+element = 2
+crit = 6
+target = 9
+attacker = 12
+damage = 14
+# Hash of the animation name, for a hit dealt by the weapon itself.
+event = 948
+# The server sends each hit back with `damage` recomputed, sometimes off by the
+# last digit. These three fields stay identical in both copies.
+sent_damage = 1687
+serial = 838
+stamp = 1799
+# Effect behind the hit: { caster, number on that caster, place }. The place tells
+# which step of the effect dealt the hit, see `steps::ability`.
+ability = 10
+ability_caster = 5
+ability_number = 9
+ability_place = 15
+
+# Entities appearing within range.
+[appear]
+command = 23648
+entity = 7
+
+# Description of an entity.
+[entity]
+id = 2
+prop = 6
+level = 5
+avatar = 10
+avatar_id = 2
+# Visible gear, in `avatar`: weapon = { guid }, artifact = { guid }.
+weapon = 8
+weapon_guid = 4
+artifact = 9
+artifact_guid = 2
+monster = 11
+monster_id = 1
+gadget = 13
+gadget_owner = 4
+# Effects already in place: abilities = { state = { ability, repeated } }.
+abilities = 21
+abilities_state = 1
+ability = 3
+
+# An effect: { name = { hash }, number on its caster }.
+[ability]
+name = 1
+name_hash = 2
+number = 4
+
+# Effects added during play: entry = { entity, data = { added = ability } }.
+[abilities]
+command = 27029
+entry = 1
+entity = 12
+data = 14
+added = 2
+
+# All characters, received at login. The content is decoded by auto-artifactarium.
+[avatars]
+command = 3249
+
+# The whole inventory, received at login. Decoded by auto-artifactarium too.
+[items]
+command = 28546
+
+# A piece of gear changes; without an item GUID, it is removed.
+[equip]
+command = 29234
+item_guid = 5
+avatar_guid = 14
+# 1 to 5: flower to circlet; 6: weapon.
+slot = 15
+
+# A character's recomputed stats, combat buffs included: entry = { id, value }.
+[stats]
+command = 2799
+avatar_guid = 10
+entry = 12
+id = 1
+value = 2
+
+# Object created by the game itself (projectile, summon): the server does not
+# announce it in `appear`.
+[local_gadget]
+command = 20129
+id = 11
+# Entity that created it, sometimes another object.
+owner = 2
+# Object type, see `[gadgets]` in `data/origins.toml`.
+kind = 12
+# Effect that created it: { hash }, as in `ability.name`.
+ability = 639
+
+# Attack, skill or burst used by the player, on every press.
+[cast]
+command = 20286
+skill = 5
+
+# Exploration, at login: two lists of the same length.
+[exploration]
+command = 4480
+areas = 15
+points = 13
+
+# Team: member = { entity = entity description }.
+[team]
+command = 6295
+member = 10
+entity = 5
+
+# Entity properties that change.
+[props]
+command = 6587
+entity = 10
+prop = 6
+
+# A property, wherever it appears.
+[prop]
+id = 1
+value = 2
+
+# The player's profile, at login; also that of another player being viewed.
+[profile]
+command = 2548
+detail = 4
+uid = 1
+nickname = 2
+rank = 3
+card = 9
+signature = 11
+# picture = { id }
+picture = 12
+picture_id = 3
+
+# All achievements, at login.
+[achievements]
+command = 23781
+entry = 10
+
+# Those that progress during play.
+[achievements_update]
+command = 24189
+entry = 4
+
+# An achievement, in both.
+[achievement]
+id = 11
+# 1 = to do, 2 = done, 3 = done and reward claimed.
+status = 6
+date = 8
+progress = 12

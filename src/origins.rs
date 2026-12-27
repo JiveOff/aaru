@@ -6,6 +6,8 @@ use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
 
+use crate::ids::by_id;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Origin {
@@ -22,7 +24,8 @@ pub enum Origin {
 #[derive(Deserialize)]
 struct File {
     abilities: HashMap<String, Origin>,
-    gadgets: HashMap<String, Origin>,
+    #[serde(deserialize_with = "by_id")]
+    gadgets: HashMap<u64, Origin>,
 }
 
 struct Origins {
@@ -39,11 +42,7 @@ static ORIGINS: LazyLock<Origins> = LazyLock::new(|| {
             .into_iter()
             .map(|(name, origin)| (hash(&name), origin))
             .collect(),
-        gadgets: file
-            .gadgets
-            .into_iter()
-            .map(|(id, origin)| (id.parse().expect("ID in data/origins.toml"), origin))
-            .collect(),
+        gadgets: file.gadgets,
     }
 });
 

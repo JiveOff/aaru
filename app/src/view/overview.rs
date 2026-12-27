@@ -1,5 +1,7 @@
 //! Overview: player, team, last fight, nearly finished achievements.
 
+use std::borrow::Cow;
+
 use aaru_core::achievements::{Achievement, TABLE};
 use aaru_core::endgame::{self, Endgame};
 use aaru_core::gear;
@@ -24,12 +26,10 @@ impl Stats {
         }
         let now = Local::now().timestamp_millis();
         let live = model.live_fight(now);
-        // The current fight is not in the history yet.
-        let current = model.combat.fights.back().and_then(Summary::new);
-        let current = current.filter(|f| model.history.last().is_none_or(|last| last.at < f.at));
-        let mut fights = current.iter().chain(model.history.iter().rev());
+        let mut fights = model.recent();
         let last = fights.next();
-        let earlier: Vec<&Summary> = fights.take(EARLIER).collect();
+        let last = last.as_deref();
+        let earlier: Vec<_> = fights.take(EARLIER).collect();
         let recent = live.map(|f| f.recent_dps(now, RECENT_MS));
         div()
             .size_full()
@@ -482,12 +482,7 @@ impl Stats {
                 .child(div().text_color(theme::muted()).child(text.no_hits_detail))
                 .into_any_element();
         };
-        // A fight from a past session has no details left.
-        let known = model
-            .combat
-            .fights
-            .iter()
-            .any(|f| f.started() == Some(fight.at));
+        let known = model.has_details(fight.at);
         let page = if live {
             Page::Live
         } else {
@@ -588,14 +583,14 @@ impl Stats {
     fn earlier(
         &self,
         model: &Model,
-        fights: &[&Summary],
+        fights: &[Cow<Summary>],
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let text = self.text();
         let mut rows = Vec::new();
         for fight in fights {
             let at = fight.at;
-            let open = model.combat.fights.iter().any(|f| f.started() == Some(at));
+            let open = model.has_details(at);
             rows.push(
                 line()
                     .id(("earlier", at as u64))

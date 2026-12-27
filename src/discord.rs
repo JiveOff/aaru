@@ -61,7 +61,7 @@ fn accept((opcode, reply): (u32, Value)) -> Result<()> {
         let message = reply["message"]
             .as_str()
             .or(reply["data"]["message"].as_str())
-            .unwrap_or("raison inconnue");
+            .unwrap_or("unknown reason");
         bail!("refused by Discord: {message}");
     }
     Ok(())

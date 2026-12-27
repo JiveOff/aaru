@@ -3,9 +3,13 @@
 use aaru_core::decoder::Direction::{Received, Sent};
 use aaru_core::endgame::Endgame;
 use aaru_core::lang::Lang;
-use aaru_core::protocol::*;
+use aaru_core::protocol::{self, PROP_LEVEL, Protocol};
 use aaru_core::tracker::Tracker;
 use aaru_core::zones::Zones;
+
+fn p() -> &'static Protocol {
+    protocol::current()
+}
 
 fn message(fields: &[(u32, u64)]) -> Vec<u8> {
     let mut out = Vec::new();
@@ -28,15 +32,16 @@ impl Game {
         Self(Tracker::new(Zones::project(Lang::English).unwrap()))
     }
     fn area(&mut self, kind: u64, id: u64) {
-        let m = message(&[(AREA_RSP_ID, id), (AREA_RSP_TYPE, kind)]);
-        self.0.command(Received, AREA_RSP, &m);
+        let m = message(&[(p().area.id, id), (p().area.kind, kind)]);
+        self.0.command(Received, p().area.command, &m);
     }
     fn scene(&mut self, id: u64) {
-        self.0.command(Received, SCENE, &message(&[(SCENE_ID, id)]));
+        self.0
+            .command(Received, p().scene.command, &message(&[(p().scene.id, id)]));
     }
     fn enter_dungeon(&mut self) {
-        let m = message(&[(DUNGEON_ENTER_RSP_ID, 4483), (4, 982)]);
-        self.0.command(Received, DUNGEON_ENTER_RSP, &m);
+        let m = message(&[(p().dungeon.id, 4483), (4, 982)]);
+        self.0.command(Received, p().dungeon.command, &m);
     }
     fn shown(&self) -> String {
         self.0.shown().map_or("-".to_owned(), |s| {
@@ -96,9 +101,9 @@ fn unknown_zone_is_teyvat_and_reported_once() {
 #[test]
 fn sent_or_invalid_messages_are_ignored() {
     let mut game = Game::new();
-    let area = message(&[(AREA_RSP_ID, 5), (AREA_RSP_TYPE, 1)]);
-    game.0.command(Sent, AREA_RSP, &area);
-    game.0.command(Received, AREA_RSP, &[0x18]);
+    let area = message(&[(p().area.id, 5), (p().area.kind, 1)]);
+    game.0.command(Sent, p().area.command, &area);
+    game.0.command(Received, p().area.command, &[0x18]);
     assert_eq!(game.shown(), "-");
 }
 
@@ -139,33 +144,37 @@ fn the_stygian_boss_gives_the_battle_and_the_difficulty() {
         out
     };
     let level = [
-        message(&[(PROP_ID, PROP_LEVEL)]),
-        block(PROP_VALUE, message(&[(PROP_VALUE, 105)])),
+        message(&[(p().prop.id, PROP_LEVEL)]),
+        block(p().prop.value, message(&[(p().prop.value, 105)])),
     ];
     let entity = [
-        message(&[(ENTITY_ID, 9)]),
-        block(ENTITY_LEVEL, level.concat()),
-        block(ENTITY_MONSTER, message(&[(ENTITY_MONSTER_ID, 26311005)])),
+        message(&[(p().entity.id, 9)]),
+        block(p().entity.level, level.concat()),
+        block(
+            p().entity.monster,
+            message(&[(p().entity.monster_id, 26311005)]),
+        ),
     ];
-    let boss = block(APPEAR_ENTITY, entity.concat());
+    let boss = block(p().appear.entity, entity.concat());
 
     let mut game = Game::new();
     game.scene(3);
-    game.0.command(Received, APPEAR, &boss);
+    game.0.command(Received, p().appear.command, &boss);
     assert_eq!(game.0.endgame(), None);
     game.scene(30002);
     assert!(game.shown().starts_with("Stygian Onslaught | "));
     assert_eq!(game.0.endgame(), Some(Endgame::Stygian(None)));
-    game.0.command(Received, APPEAR, &boss);
+    game.0.command(Received, p().appear.command, &boss);
     // The battle number depends on the current season.
     let shown = game.shown();
     assert!(shown.starts_with("Stygian Onslaught · Fearless"), "{shown}");
     assert!(shown.ends_with("| Chimeric Shellspinner"), "{shown}");
 
     // Only going back to solo returns to the waiting room.
-    let member = block(TEAM_MEMBER, message(&[(1, 9)]));
-    game.0.command(Received, TEAM, &member.repeat(4));
+    let member = block(p().team.member, message(&[(1, 9)]));
+    game.0
+        .command(Received, p().team.command, &member.repeat(4));
     assert_eq!(game.shown(), shown);
-    game.0.command(Received, TEAM, &member);
+    game.0.command(Received, p().team.command, &member);
     assert_eq!(game.0.endgame(), Some(Endgame::Stygian(None)));
 }
