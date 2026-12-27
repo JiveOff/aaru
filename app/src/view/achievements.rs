@@ -46,7 +46,18 @@ impl Stats {
     }
 
     fn goals(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut rows = Vec::new();
+        let text = self.text();
+        let all = &TABLE.achievements;
+        let done = all.iter().filter(|a| model.account.done(a.id)).count();
+        let count = format!("{done}/{}", all.len());
+        let mut rows = vec![
+            all_row(text.all_achievements, count, self.goal.is_none()).on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.goal = None;
+                    this.filtered(cx);
+                },
+            )),
+        ];
         for goal in &TABLE.goals {
             let id = goal.id;
             let all = TABLE.achievements.iter().filter(|a| a.goal == id);

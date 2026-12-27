@@ -14,7 +14,9 @@ documentation and commits. The only exceptions are the French game names in
 - Read-only. No injection, no memory reading, no proxy, no packet modified or
   sent to the game.
 - No data leaves the machine, apart from the activity sent to the local Discord
-  client.
+  client, and the wish history request: sent to the game's own web service, only
+  when the user clicks. Its key gives access to the account's wishes: never log
+  it, save it or send it elsewhere.
 - Captures contain session and account data: `captures/` goes into
   `.gitignore` from the very first commit. Never commit them.
 - Claude Code runs in a **normal** terminal. Capturing requires administrator

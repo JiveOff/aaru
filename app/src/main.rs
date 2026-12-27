@@ -4,6 +4,7 @@
 //! `aaru --replay <capture.jsonl>` shows a recorded capture.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod accounts;
 mod assets;
 mod engine;
 mod presence;
@@ -11,6 +12,7 @@ mod settings;
 mod text;
 mod theme;
 mod view;
+mod wishes;
 
 use std::sync::Arc;
 

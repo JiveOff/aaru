@@ -80,7 +80,16 @@ impl Stats {
             .filter(|(.., name)| name.to_lowercase().contains(&search))
             .collect();
         sets.sort_by(|a, b| b.1.cmp(&a.1).then(a.3.cmp(&b.3)));
-        let mut rows = Vec::new();
+        let text = self.text();
+        let count = text.number(all.len() as f64);
+        let mut rows = vec![
+            all_row(text.all_artifacts, count, self.set.is_none()).on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.set = None;
+                    this.filtered(cx);
+                },
+            )),
+        ];
         for (set, count, slot, name) in sets {
             let active = self.set == Some(set);
             rows.push(
