@@ -389,14 +389,6 @@ impl Stats {
                         exploration::explored(model).map(|ratio| self.explored_text(ratio)),
                         Page::Exploration,
                         cx,
-                    ))
-                    .child(self.nav(
-                        "settings",
-                        IconName::Settings,
-                        text.settings.into(),
-                        None,
-                        Page::Settings,
-                        cx,
                     )),
             )
             .child(section(text.history))
@@ -414,8 +406,24 @@ impl Stats {
                 ),
             )
             .child(
+                div()
+                    .flex_shrink_0()
+                    .p_2()
+                    .border_t_1()
+                    .border_color(theme::border())
+                    .child(self.nav(
+                        "settings",
+                        IconName::Settings,
+                        text.settings.into(),
+                        None,
+                        Page::Settings,
+                        cx,
+                    )),
+            )
+            .child(
                 h_flex()
                     .h(px(36.))
+                    .flex_shrink_0()
                     .px_4()
                     .gap_2()
                     .border_t_1()
