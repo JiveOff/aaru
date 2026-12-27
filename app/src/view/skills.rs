@@ -61,6 +61,7 @@ impl Stats {
         Some(
             v_flex()
                 .flex_shrink_0()
+                .pb_8()
                 .child(heading(text.talents_and_constellations, String::new()))
                 .child(div().px(px(MARGIN)).child(content))
                 .into_any_element(),
