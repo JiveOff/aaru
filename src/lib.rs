@@ -24,6 +24,7 @@ pub mod lang;
 #[cfg(windows)]
 pub mod live;
 pub mod marks;
+pub mod materials;
 pub mod names;
 pub mod origins;
 pub mod proto;

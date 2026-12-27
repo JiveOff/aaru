@@ -14,7 +14,7 @@ use aaru_core::fight_store;
 use aaru_core::history;
 use aaru_core::marks::Marks;
 use aaru_core::protocol::{self, Command};
-use aaru_core::roster::Roster;
+use aaru_core::roster::{self, Roster};
 use aaru_core::wish_files;
 use aaru_core::wishes::{self, History};
 use chrono::Local;
@@ -229,6 +229,7 @@ impl Model {
             ) => true,
             // Later on, it may be another player's.
             Some(Command::Profile) => !self.login.done,
+            None => roster::has_wallet(id, message),
             _ => false,
         };
         if early {

@@ -4,6 +4,7 @@
 use aaru_core::combat::Element;
 use aaru_core::gear::Stat;
 use aaru_core::lang::Lang;
+use aaru_core::materials::Kind;
 use aaru_core::origins::Origin;
 use aaru_core::reactions::Reaction;
 use aaru_core::wishes::Banner;
@@ -160,6 +161,13 @@ pub struct Text {
     pub nothing_here: &'static str,
     pub achievements_empty: &'static str,
     pub artifacts_empty: &'static str,
+    pub inventory: &'static str,
+    pub inventory_empty: &'static str,
+    pub all_items: &'static str,
+    pub search_items: &'static str,
+    pub weapons: &'static str,
+    pub ascension: &'static str,
+    pub bag: &'static str,
     pub filled_by_game: &'static str,
     pub of: &'static str,
     pub best_here: &'static str,
@@ -459,6 +467,13 @@ static ENGLISH: Text = Text {
     nothing_here: "Nothing here.",
     achievements_empty: "No achievements yet",
     artifacts_empty: "No artifacts yet",
+    inventory: "Inventory",
+    inventory_empty: "Nothing in the bag yet",
+    all_items: "Everything",
+    search_items: "Search items",
+    weapons: "Weapons",
+    ascension: "Ascension",
+    bag: "Bag",
     filled_by_game: "They appear when the game connects.",
     of: "of",
     best_here: "Your best here",
@@ -756,6 +771,13 @@ static FRENCH: Text = Text {
     nothing_here: "Rien ici.",
     achievements_empty: "Aucun succès pour l'instant",
     artifacts_empty: "Aucun artéfact pour l'instant",
+    inventory: "Inventaire",
+    inventory_empty: "Rien dans le sac pour l'instant",
+    all_items: "Tout l'inventaire",
+    search_items: "Chercher un objet",
+    weapons: "Armes",
+    ascension: "Élévation",
+    bag: "Sac",
     filled_by_game: "Ils apparaissent à la connexion du jeu.",
     of: "sur",
     best_here: "Ton record ici",
@@ -952,6 +974,30 @@ impl Text {
             Element::Anemo => self.anemo,
             Element::Geo => self.geo,
             Element::Other(_) => self.other,
+        }
+    }
+
+    /// A kind of item in the bag.
+    pub fn kind(&self, kind: Kind) -> &'static str {
+        let (english, french) = match kind {
+            Kind::Exp => ("EXP", "EXP"),
+            Kind::Gems => ("Gemstones", "Pierres précieuses"),
+            Kind::Bosses => ("World bosses", "Boss de monde"),
+            Kind::WeeklyBosses => ("Weekly bosses", "Boss hebdomadaires"),
+            Kind::Specialties => ("Local specialties", "Spécialités locales"),
+            Kind::Enemies => ("Enemies", "Ennemis"),
+            Kind::Talents => ("Talents", "Aptitudes"),
+            Kind::WeaponAscension => ("Weapon ascension", "Élévation d'arme"),
+            Kind::Ingredients => ("Ingredients", "Ingrédients"),
+            Kind::Food => ("Food", "Nourriture"),
+            Kind::Materials => ("Materials", "Matériaux"),
+            Kind::Gadgets => ("Gadgets", "Gadgets"),
+            Kind::Precious => ("Precious items", "Objets précieux"),
+            Kind::Quest => ("Quest items", "Objets de quête"),
+        };
+        match self.lang {
+            Lang::English => english,
+            Lang::French => french,
         }
     }
 

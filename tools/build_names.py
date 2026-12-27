@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds data/<language>/names.toml (characters, enemies and gear) from the game data.
+"""Builds data/<language>/names.toml (characters, enemies, gear and materials) from the game data.
 
     python3 tools/build_names.py [commit]
 
@@ -10,6 +10,7 @@ import json
 import re
 import sys
 
+from build_materials import kind
 from source import LANGUAGES, source, text_files, write
 
 FILES = [
@@ -20,6 +21,7 @@ FILES = [
     "ExcelBinOutput/WeaponExcelConfigData.json",
     "ExcelBinOutput/ReliquarySetExcelConfigData.json",
     "ExcelBinOutput/EquipAffixExcelConfigData.json",
+    "ExcelBinOutput/MaterialExcelConfigData.json",
 ]
 
 
@@ -27,6 +29,9 @@ def main():
     commit = sys.argv[1] if len(sys.argv) > 1 else None
     with source(commit, FILES + text_files()) as game:
         tables = [game.read(f) for f in FILES]
+        english = game.text("en")
+        # The currencies are not in the bag.
+        tables[-1] = [m for m in tables[-1] if 201 <= m["id"] <= 204 or kind(m, english)]
         for language in LANGUAGES:
             build(game, language, *tables)
 
@@ -42,7 +47,7 @@ def gendered(name, body):
     return name.strip()
 
 
-def build(game, language, avatars, monsters, descriptions, animals, weapons, sets, affixes):
+def build(game, language, avatars, monsters, descriptions, animals, weapons, sets, affixes, materials):
     text = game.text(language)
     # Animals have their own table, with other IDs.
     names_of = {d["id"]: d["nameTextMapHash"] for d in [*animals, *descriptions]}
@@ -75,6 +80,9 @@ def build(game, language, avatars, monsters, descriptions, animals, weapons, set
             [{"id": s["setId"], **s} for s in sets],
             lambda s: affix_names.get(s.get("equipAffixId")),
         ),
+        "",
+        "[materials]",
+        *table(materials, lambda m: m["nameTextMapHash"]),
     ]
     write("names.toml", lines, language)
     print(f"{language}: {len(names)} characters, {len(enemies)} enemies")

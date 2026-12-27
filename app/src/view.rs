@@ -7,6 +7,7 @@ mod credits;
 mod exploration;
 mod fight;
 mod fights;
+mod inventory;
 mod loading;
 pub(crate) mod motion;
 mod overview;
@@ -53,6 +54,7 @@ use crate::theme;
 use achievements::Show;
 use artifacts::Sort;
 use fights::{FightsKey, FightsPage, Filter};
+use inventory::Shelf;
 use loading::{Loader, Stage};
 use motion::{Motion, rise, slide};
 use overview::shown_team;
@@ -92,6 +94,7 @@ enum Page {
     Fights,
     Characters,
     Artifacts,
+    Inventory,
     Achievements,
     Training,
     Wishes,
@@ -138,6 +141,8 @@ pub struct Stats {
     slot: Option<usize>,
     unequipped: bool,
     sort: Sort,
+    /// Filter of the Inventory page.
+    shelf: Option<Shelf>,
     /// Filters of the Achievements page.
     goal: Option<u64>,
     show: Show,
@@ -271,6 +276,7 @@ impl Stats {
             slot: None,
             unequipped: false,
             sort: Sort::CritValue,
+            shelf: None,
             goal: None,
             show: Show::All,
             banner: None,
@@ -405,6 +411,7 @@ impl Stats {
         let text = self.text();
         let placeholder = match self.page {
             Page::Artifacts => text.search_sets,
+            Page::Inventory => text.search_items,
             Page::Achievements => text.search_achievements,
             Page::Wishes => text.search_wishes,
             Page::Training => text.search_rotations,
@@ -580,6 +587,14 @@ impl Stats {
                         text.artifacts.into(),
                         count(model.roster.artifact_count()),
                         Page::Artifacts,
+                        cx,
+                    ))
+                    .child(self.nav(
+                        "inventory",
+                        IconName::Backpack,
+                        text.inventory.into(),
+                        None,
+                        Page::Inventory,
                         cx,
                     ))
                     .child(
@@ -1155,6 +1170,7 @@ impl Render for Stats {
             Page::Overview => self.overview(&model, cx),
             Page::Characters => self.characters(&model, window, cx),
             Page::Artifacts => self.artifacts(&model, window, cx),
+            Page::Inventory => self.inventory(&model, window, cx),
             Page::Achievements => self.achievements(&model, cx),
             Page::Wishes => self.wishes(&model, cx),
             Page::Training => self.training(&model, cx),

@@ -263,12 +263,13 @@ impl Team {
 
 impl Page {
     /// The pages with a fixed place at the top of the menu.
-    const MENU: [Self; 8] = [
+    const MENU: [Self; 9] = [
         Self::Overview,
         Self::Live,
         Self::Training,
         Self::Characters,
         Self::Artifacts,
+        Self::Inventory,
         Self::Achievements,
         Self::Wishes,
         Self::Exploration,

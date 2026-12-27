@@ -1,8 +1,9 @@
 //! Export in the GOOD format, read by Genshin Optimizer and other tools.
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::gear::{self, Stat};
+use crate::materials::{self, Kind};
 use crate::names::Names;
 use crate::roster::{Artifact, Roster, Weapon};
 
@@ -40,14 +41,37 @@ pub fn object(roster: &Roster, names: &Names) -> Value {
         .all_weapons()
         .map(|(w, avatar)| weapon(w, &owner(avatar), names))
         .collect();
-    json!({
+    let mut good = json!({
         "format": "GOOD",
         "version": 2,
         "source": "Aaru",
         "characters": characters,
         "artifacts": artifacts,
         "weapons": weapons,
-    })
+    });
+    let materials = materials(roster, names);
+    if !materials.is_empty() {
+        good["materials"] = materials.into();
+    }
+    good
+}
+
+/// Several items can have the same name, and so the same key: they are added up. Quest
+/// items are left out: some are named like a real material, and no tool wants them.
+fn materials(roster: &Roster, names: &Names) -> Map<String, Value> {
+    let bag = roster.materials().into_iter();
+    let bag = bag.filter(|(id, _)| materials::material(*id).is_some_and(|m| m.kind != Kind::Quest));
+    let currencies = materials::CURRENCIES.into_iter();
+    let currencies = currencies.filter_map(|(_, id)| Some((id, roster.currency(id)?)));
+    let mut counts = Map::new();
+    for (id, count) in bag.chain(currencies) {
+        let key = names.material(id).map(key).unwrap_or_default();
+        if !key.is_empty() {
+            let known = counts.get(&key).and_then(Value::as_u64).unwrap_or(0);
+            counts.insert(key, (known + count).into());
+        }
+    }
+    counts
 }
 
 fn artifact(artifact: &Artifact, location: &str, names: &Names) -> Option<Value> {
@@ -99,7 +123,7 @@ pub fn character(avatar: u64, names: &Names) -> String {
 /// "Gladiator's Finale" -> "GladiatorsFinale"
 pub fn key(name: &str) -> String {
     let mut out = String::new();
-    for word in name.split([' ', '-']) {
+    for word in name.split(' ') {
         let mut letters = word.chars().filter(char::is_ascii_alphanumeric);
         out.extend(letters.next().map(|c| c.to_ascii_uppercase()));
         out.extend(letters);
@@ -141,5 +165,32 @@ mod tests {
         assert_eq!(key("Gladiator's Finale"), "GladiatorsFinale");
         assert_eq!(key("Tome of the Eternal Flow"), "TomeOfTheEternalFlow");
         assert_eq!(key("\"The Catch\""), "TheCatch");
+        assert_eq!(key("More-and-More"), "MoreandMore");
+    }
+
+    #[test]
+    fn adds_materials_when_there_are_some() {
+        let names = Names::load(crate::lang::Lang::English).unwrap();
+        assert!(
+            object(&Roster::default(), &names)
+                .get("materials")
+                .is_none()
+        );
+        // Hero's Wit twice, a quest item, and one from a newer version.
+        let roster: Roster = serde_json::from_value(json!({
+            "characters": [],
+            "items": {},
+            "stacks": {
+                "1": { "id": 104003, "count": 5 },
+                "2": { "id": 104003, "count": 2 },
+                "3": { "id": 120292, "count": 1 },
+                "4": { "id": 999999999, "count": 1 },
+            },
+            "wallet": { "202": 5_000_000_000u64 },
+        }))
+        .unwrap();
+        let good = object(&roster, &names);
+        let expected = json!({ "HerosWit": 7, "Mora": 5_000_000_000u64 });
+        assert_eq!(good["materials"], expected);
     }
 }

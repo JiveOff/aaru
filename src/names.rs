@@ -19,6 +19,8 @@ pub struct Names {
     weapons: HashMap<u64, String>,
     #[serde(deserialize_with = "by_id")]
     sets: HashMap<u64, String>,
+    #[serde(deserialize_with = "by_id")]
+    materials: HashMap<u64, String>,
     #[serde(skip)]
     lang: Lang,
 }
@@ -70,6 +72,11 @@ impl Names {
             .get(&id)
             .cloned()
             .unwrap_or_else(|| id.to_string())
+    }
+
+    /// Anything in the bag but weapons and artifacts.
+    pub fn material(&self, id: u64) -> Option<&str> {
+        self.materials.get(&id).map(String::as_str)
     }
 
     pub fn monster(&self, id: u64) -> String {
