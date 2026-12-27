@@ -7,6 +7,7 @@
 mod accounts;
 mod assets;
 mod engine;
+mod goals;
 mod overlay;
 mod presence;
 mod settings;

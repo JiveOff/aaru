@@ -1,11 +1,12 @@
 //! Practising a rotation: which button comes next, and what went wrong.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use serde::{Deserialize, Deserializer};
 
-use crate::combat::{Fight, Move};
+use crate::combat::{Combat, Fight, Move};
 use crate::gcsim::{self, Action};
 use crate::roster::Roster;
 
@@ -227,6 +228,58 @@ fn steps(actions: &[Action]) -> Vec<Step> {
     // Dashing around is not a step.
     steps.retain(|s| !s.word.chars().all(|c| matches!(c, 'D' | 'J')));
     steps
+}
+
+/// A training started by the player: nothing done outside it counts.
+#[derive(Clone, Copy, Debug)]
+pub struct Session {
+    pub rotation: &'static Rotation,
+    /// Unix milliseconds. No end while it lasts.
+    pub start: i64,
+    pub end: Option<i64>,
+}
+
+impl Session {
+    pub fn new(rotation: &'static Rotation, now: i64) -> Self {
+        Self {
+            rotation,
+            start: now,
+            end: None,
+        }
+    }
+
+    fn covers(&self, at: i64) -> bool {
+        at >= self.start && self.end.is_none_or(|end| at <= end)
+    }
+
+    /// The part of a fight that belongs to it.
+    fn part<'a>(&self, fight: Cow<'a, Fight>) -> Option<Cow<'a, Fight>> {
+        let casts = &fight.casts;
+        if casts.iter().all(|c| self.covers(c.at)) && fight.hits.iter().all(|h| self.covers(h.at)) {
+            return (!casts.is_empty()).then_some(fight);
+        }
+        if !casts.iter().any(|c| self.covers(c.at)) {
+            return None;
+        }
+        let mut fight = fight.into_owned();
+        fight.casts.retain(|c| self.covers(c.at));
+        fight.hits.retain(|h| self.covers(h.at));
+        Some(Cow::Owned(fight))
+    }
+
+    /// What the player is doing now. Nothing once it is stopped.
+    pub fn attempt<'a>(&self, combat: &'a Combat, now: i64) -> Option<Cow<'a, Fight>> {
+        let attempt = combat.attempt(now).filter(|_| self.end.is_none());
+        attempt.and_then(|fight| self.part(fight))
+    }
+
+    /// The last fight that is over, with the rotation's team.
+    pub fn last<'a>(&self, combat: &'a Combat) -> Option<Cow<'a, Fight>> {
+        let ours = combat.finished().filter(|f| self.rotation.is_for(&f.team));
+        ours.map(Cow::Borrowed)
+            .filter_map(|fight| self.part(fight))
+            .find(|f| !f.hits.is_empty())
+    }
 }
 
 /// A step of the rotation that is behind the player.
@@ -502,6 +555,33 @@ mod tests {
         let progress = Progress::new(&rotation(), Some(&fight), Some(100_300));
         let (from, until) = (100_000, 101_000);
         assert_eq!(progress.wait, Some(Wait { from, until }));
+    }
+
+    #[test]
+    fn only_counts_what_is_done_during_a_training() {
+        let press = |at| Cast {
+            at,
+            avatar: RAIDEN,
+            kind: Move::Skill,
+            paid: false,
+            skill: None,
+        };
+        let fight = |times: &[i64]| Fight {
+            casts: times.iter().copied().map(press).collect(),
+            ..Fight::default()
+        };
+        let mut session = Session::new(&all()[0], 10_000);
+        let part = |session: &Session, times: &[i64]| {
+            let part = session.part(Cow::Owned(fight(times)))?;
+            Some(part.casts.iter().map(|c| c.at).collect::<Vec<_>>())
+        };
+        assert_eq!(part(&session, &[2_000, 9_000]), None);
+        // Started in the middle of a fight.
+        assert_eq!(part(&session, &[9_000, 11_000]), Some(vec![11_000]));
+        session.end = Some(20_000);
+        assert_eq!(part(&session, &[12_000, 21_000]), Some(vec![12_000]));
+        assert_eq!(part(&session, &[21_000]), None);
+        assert!(session.attempt(&Combat::default(), 15_000).is_none());
     }
 
     #[test]

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use aaru_core::combat::{Fight, Kind, Source};
 use aaru_core::gear;
-use aaru_core::training::{self, LATE_MS, Progress, Rotation, Step, Verdict, Wait};
+use aaru_core::training::{self, LATE_MS, Progress, Session, Step, Verdict, Wait};
 use chrono::Local;
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -159,12 +159,10 @@ impl Moment {
 }
 
 impl Scene {
-    fn new(model: &Model, settings: &Settings, now: i64) -> Self {
-        let rotation = settings.rotation.as_deref().and_then(training::by_id);
-        let rotation = rotation.filter(|_| settings.overlay_training);
+    fn new(model: &Model, session: Option<&Session>, now: i64) -> Self {
         Self {
             damage: Damage::new(model, now),
-            training: rotation.and_then(|rotation| Training::new(model, rotation, now)),
+            training: session.and_then(|session| Training::new(model, session, now)),
         }
     }
 
@@ -361,12 +359,13 @@ fn progress(since: Option<Instant>, length: f32) -> f32 {
 
 impl Training {
     /// Nothing for another team than the rotation's, or once it is complete.
-    fn new(model: &Model, rotation: &Rotation, now: i64) -> Option<Self> {
+    fn new(model: &Model, session: &Session, now: i64) -> Option<Self> {
+        let rotation = session.rotation;
         let team = model.combat.team_avatars();
         if !rotation.is_for(&team) {
             return None;
         }
-        let attempt = model.combat.attempt(now);
+        let attempt = session.attempt(&model.combat, now);
         let progress = Progress::new(rotation, attempt.as_deref(), Some(now));
         let step = progress.next.first()?.clone();
         let slot = |avatar| {
@@ -485,7 +484,9 @@ impl Overlay {
         let Some(stats) = self.stats.upgrade() else {
             return (false, false);
         };
-        let settings = stats.read(cx).settings();
+        let stats = stats.read(cx);
+        let settings = stats.settings();
+        let session = stats.session().filter(|_| settings.overlay_training);
         let text = Text::of(settings.language);
         let wanted = settings.overlay;
         let layout = settings.overlay_layout;
@@ -494,7 +495,7 @@ impl Overlay {
             let model = self.engine.model();
             match model.status {
                 Status::Playing | Status::Replay => {
-                    Scene::new(&model, settings, Local::now().timestamp_millis())
+                    Scene::new(&model, session, Local::now().timestamp_millis())
                 }
                 _ => Scene::default(),
             }

@@ -7,6 +7,7 @@ mod credits;
 mod exploration;
 mod fight;
 mod fights;
+mod goals;
 mod inventory;
 mod loading;
 pub(crate) mod motion;
@@ -30,6 +31,7 @@ use aaru_core::discord::Link;
 use aaru_core::gear;
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
+use aaru_core::training::Session;
 use aaru_core::updates;
 use aaru_core::wishes::Banner;
 use aaru_core::zones::Zones;
@@ -100,6 +102,7 @@ enum Page {
     Characters,
     Artifacts,
     Inventory,
+    Goals,
     Achievements,
     Training,
     Wishes,
@@ -148,6 +151,12 @@ pub struct Stats {
     sort: Sort,
     /// Filter of the Inventory page.
     shelf: Option<Shelf>,
+    /// Choosing a character to add to the "to do" page.
+    adding: bool,
+    /// The one whose goal is being set there.
+    editing: Option<u64>,
+    /// Scroll position of its cards.
+    cards: ScrollHandle,
     /// Filters of the Achievements page.
     goal: Option<u64>,
     show: Show,
@@ -162,6 +171,8 @@ pub struct Stats {
     fights_page: RefCell<Option<(FightsKey, Rc<FightsPage>)>>,
     /// The fight just deleted, and when.
     deleted: Option<(i64, Instant)>,
+    /// The training under way, or the last one, on the rotation chosen.
+    session: Option<Session>,
     /// Actions of the current attempt when the Training page was last drawn.
     attempt: Option<(i64, usize)>,
     /// Search on the displayed page.
@@ -282,6 +293,9 @@ impl Stats {
             unequipped: false,
             sort: Sort::CritValue,
             shelf: None,
+            adding: false,
+            editing: None,
+            cards: ScrollHandle::new(),
             goal: None,
             show: Show::All,
             banner: None,
@@ -290,6 +304,7 @@ impl Stats {
             filter: Filter::default(),
             fights_page: RefCell::default(),
             deleted: None,
+            session: None,
             attempt: None,
             search,
             rows: UniformListScrollHandle::new(),
@@ -341,6 +356,11 @@ impl Stats {
                 }
             })
         });
+    }
+
+    /// The training under way.
+    pub fn session(&self) -> Option<&Session> {
+        self.session.as_ref().filter(|s| s.end.is_none())
     }
 
     /// Opens the overlay's window the first time it is wanted.
@@ -404,6 +424,7 @@ impl Stats {
                 (Page::Fights, Page::Past(_)) | (Page::Past(_), Page::Fights)
             );
             self.page = page;
+            (self.adding, self.editing) = (false, None);
             if !same_list {
                 self.reset_search(window, cx);
                 self.rows.scroll_to_item(0, ScrollStrategy::Top);
@@ -618,6 +639,14 @@ impl Stats {
                         text.inventory.into(),
                         None,
                         Page::Inventory,
+                        cx,
+                    ))
+                    .child(self.nav(
+                        "goals",
+                        IconName::ListTodo,
+                        text.to_do.into(),
+                        count(model.plans().len()),
+                        Page::Goals,
                         cx,
                     ))
                     .child(
@@ -1237,6 +1266,7 @@ impl Render for Stats {
             Page::Characters => self.characters(&model, window, cx),
             Page::Artifacts => self.artifacts(&model, window, cx),
             Page::Inventory => self.inventory(&model, window, cx),
+            Page::Goals => self.to_do(&model, window, cx),
             Page::Achievements => self.achievements(&model, cx),
             Page::Wishes => self.wishes(&model, cx),
             Page::Training => self.training(&model, cx),

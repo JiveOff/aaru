@@ -86,7 +86,7 @@ Push, format and lint:
 COPYFILE_DISABLE=1 tar cf - Cargo.toml Cargo.lock CLAUDE.md .gitignore build.rs docs data keys src tests app tools | ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& tar xf - && cargo fmt --all & cargo clippy --release --workspace --all-targets'
 ```
 
-Test and build (183 tests):
+Test and build (193 tests):
 
 ```bash
 ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& cargo test --release --workspace && set AARU_COMMIT='"$(git rev-parse --short=7 HEAD)"'&& cargo build --release --workspace'
@@ -219,9 +219,13 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
 
 ## Training
 
-The page follows a rotation of `data/rotations.json` while the player fights, then
-reviews the last fight.
+The page shows a rotation of `data/rotations.json`. Once the player starts the
+training, it follows the rotation while they fight, then reviews the last fight.
 
+- Picking a rotation is only looking at it. `Session` runs from "Start training" to
+  "Stop": what is done outside it never counts, and the overlay shows the next
+  action only during it. Picking another rotation ends it, and so does closing the
+  application. DPS and team in the overlay do not depend on it.
 - The catalogue is built by `tools/build_rotations.py` from the KQM Sim Database
   (https://db.kqm.gg, about 6,000 entries). The application itself asks nothing of
   that site. No terms of reuse were found there: ask KQM before publishing Aaru.
@@ -265,8 +269,8 @@ reviews the last fight.
 ## Overlay
 
 A second, transparent window placed over the game's: DPS and team, by default at
-the bottom left, and next action of the chosen rotation, by default under the
-character. Off by default. It has its own section in the settings, and the
+the bottom left, and next action of the rotation during a training, by default
+under the character. Off by default. It has its own section in the settings, and the
 Training page has the same switch.
 
 - Nothing is injected. `Follower` finds the game's window (Unity's window class,
@@ -368,8 +372,8 @@ Training page has the same switch.
   recognizes them by their shape. An item only counts if the upper half of its GUID is
   the player's. `analyze --bag x` counts them in a capture, by command. On 5 real
   captures of 7.3 (2026-12-27): items change with 21789 (57 materials, 9 pieces of
-  gear), are deleted with 24623, currencies come with 28404 at login then 6427. The
-  amounts were not compared with the game's.
+  gear), are deleted with 24623, currencies come with 28404 at login then 6427. Antoine
+  saw an amount go up live when picking something up.
 - The currencies are properties of the player, sent before the characters at login:
   `accounts.rs` sets them aside like the inventory. Resin is left out, since it grows
   with nothing sent.
@@ -378,6 +382,27 @@ Training page has the same switch.
 - GOOD keys are checked against Genshin Optimizer's own list of materials: all there
   on 2026-12-27. Its import ignores `materials`; other tools read them. Quest items are
   not exported, because some are named like a real material.
+
+## Raising characters
+
+- `src/planner.rs` turns goals into what is missing. The goals share the bag in the
+  order the player chose: what the first one takes, crafting included, is gone for the
+  next. Prices are in `data/raising.json`; checked on 2026-12-27 against paimon.moe's
+  own tables, for 122 characters and 256 weapons: the few differences are names, two
+  mistakes there, and unreleased weapons that share a name.
+- Experience is counted in the largest books or ores, all sizes put together. What a
+  level cap wastes is not counted.
+- A goal is set on the character's page or on the "To do" page, which can also add a
+  character: both show and change the same one.
+- Goals are in `goals.json`, one file per account, written on each change. One that is
+  reached is no longer shown, and is forgotten when another is added or moved.
+- `Roster::raise` follows levels, ascensions and talents raised while playing, again by
+  shape: a character's GUID with their properties, or with a talent, its former level
+  and the new one. **Not seen yet in a real capture**: `analyze --bag x` counts them
+  under "levels". Without them, a goal keeps asking for what was just spent, until the
+  next login.
+- Not done: levels 95 and 100, the domains of the day, an estimate of the resin. The
+  Manekins and the Exaiphanes Blade have no price in the game data.
 
 ## Accounts
 

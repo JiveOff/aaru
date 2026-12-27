@@ -82,6 +82,7 @@ impl Stats {
                                     .w(relative(0.38))
                                     .flex_shrink_0()
                                     .gap(px(30.))
+                                    .children(self.next_goals(model, cx))
                                     .child(self.earlier(&earlier, cx))
                                     .child(self.almost_there(model, cx)),
                             ),
@@ -736,7 +737,7 @@ pub(super) fn shown_team(model: &Model) -> Vec<u64> {
     }
 }
 
-fn title_row(title: &'static str, detail: Option<AnyElement>) -> impl IntoElement {
+pub(super) fn title_row(title: &'static str, detail: Option<AnyElement>) -> impl IntoElement {
     h_flex()
         .mb(px(10.))
         .justify_between()
