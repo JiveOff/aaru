@@ -9,6 +9,7 @@ use crate::endgame::Endgame;
 use crate::gear;
 use crate::origins::{self, Origin};
 use crate::protocol::{self, Command, PROP_HP, PROP_MAX_HP};
+use crate::reactions::Reaction;
 use crate::roster::Roster;
 use crate::steps;
 use crate::tracker;
@@ -174,6 +175,15 @@ pub struct Cast {
     pub skill: Option<u64>,
 }
 
+/// A reaction triggered on an enemy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Triggered {
+    pub at: i64,
+    pub source: Source,
+    pub target: EntityId,
+    pub reaction: Reaction,
+}
+
 /// How far a character is from the nearest enemy.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Distance {
@@ -205,6 +215,8 @@ pub struct Fight {
     /// Distance from the active character to the nearest enemy, each time it
     /// changes.
     pub distances: Vec<Distance>,
+    /// Reactions, as told by the player's client: without those of other players.
+    pub reactions: Vec<Triggered>,
     /// The player's characters, by entity.
     pub own: BTreeMap<EntityId, u64>,
     /// The team's gear when the fight started: it may change later.
@@ -322,6 +334,35 @@ impl Fight {
         }
         shares.sort_by(|a, b| b.damage.total_cmp(&a.damage));
         shares
+    }
+
+    /// How many times each character triggered each reaction: team order, then the
+    /// rest; most frequent reaction first.
+    pub fn reaction_counts(&self) -> Vec<(Source, Vec<(Reaction, usize)>)> {
+        let mut counts: Vec<(Source, Vec<(Reaction, usize)>)> = Vec::new();
+        for triggered in &self.reactions {
+            let index = counts.iter().position(|(s, _)| *s == triggered.source);
+            let index = index.unwrap_or_else(|| {
+                counts.push((triggered.source, Vec::new()));
+                counts.len() - 1
+            });
+            let own = &mut counts[index].1;
+            match own.iter_mut().find(|(r, _)| *r == triggered.reaction) {
+                Some((_, count)) => *count += 1,
+                None => own.push((triggered.reaction, 1)),
+            }
+        }
+        for (_, own) in &mut counts {
+            own.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+        }
+        counts.sort_by_key(|(source, _)| match source {
+            Source::Avatar { avatar, .. } => {
+                let place = self.team.iter().position(|a| a == avatar);
+                place.unwrap_or(self.team.len())
+            }
+            _ => usize::MAX,
+        });
+        counts
     }
 
     /// DPS over the last `window` milliseconds before `now`.
@@ -467,6 +508,7 @@ impl Combat {
             | Command::Appear
             | Command::LocalGadget
             | Command::Abilities
+            | Command::Reaction
             | Command::Team
             | Command::Props
             | Command::Cast => {}
@@ -691,6 +733,16 @@ impl Combat {
                     }
                 }
             }
+            Command::Reaction => {
+                for entry in message.messages(p.reaction.entry) {
+                    if entry.int(p.reaction.kind) == Some(p.reaction.triggered)
+                        && let Some(target) = entry.int(p.reaction.target)
+                        && let Some(data) = entry.message(p.reaction.data)
+                    {
+                        self.reaction(at, target, data);
+                    }
+                }
+            }
             Command::Cast => self.press(at, message),
             Command::Team => {
                 let team: Vec<EntityId> = message
@@ -874,6 +926,37 @@ impl Combat {
         self.early_casts.push_back(cast);
         if self.early_casts.len() > KEPT_CASTS {
             self.early_casts.pop_front();
+        }
+    }
+
+    fn reaction(&mut self, at: i64, target: EntityId, data: Message) {
+        let p = protocol::current();
+        let element = |field| data.int(field).unwrap_or_default();
+        let elements = (element(p.reaction.before), element(p.reaction.after));
+        let Some(reaction) = data
+            .int(p.reaction.id)
+            .and_then(|id| Reaction::new(id, elements))
+        else {
+            return;
+        };
+        // Characters get frozen too, and grass burns. As for hits, a target never
+        // announced counts: Aaru may have started after it appeared.
+        let counts = match self.kind(target) {
+            Some(Kind::Monster(_)) | None => true,
+            Some(Kind::Gadget { .. }) => reaction.on_core(),
+            Some(Kind::Avatar(_)) => false,
+        };
+        let Some(trigger) = data.int(p.reaction.trigger).filter(|_| counts) else {
+            return;
+        };
+        let (source, _) = self.origin(trigger, target);
+        if let Some(fight) = running(&mut self.fights, self.end) {
+            fight.reactions.push(Triggered {
+                at,
+                source,
+                target,
+                reaction,
+            });
         }
     }
 
@@ -1074,9 +1157,13 @@ impl Combat {
                 fight.team = team;
             }
         }
-        for hit in self.fights.back_mut().into_iter().flat_map(|f| &mut f.hits) {
-            if let Source::Avatar { entity, team, .. } = &mut hit.source {
-                *team |= self.own.contains(entity);
+        if let Some(fight) = self.fights.back_mut() {
+            let hits = fight.hits.iter_mut().map(|h| &mut h.source);
+            let reactions = fight.reactions.iter_mut().map(|r| &mut r.source);
+            for source in hits.chain(reactions) {
+                if let Source::Avatar { entity, team, .. } = source {
+                    *team |= self.own.contains(entity);
+                }
             }
         }
     }

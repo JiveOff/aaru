@@ -36,6 +36,7 @@ user's history and settings.
 | `src/tracker.rs`, `src/zones.rs`, `src/endgame.rs` | Location and game mode. |
 | `src/combat.rs`, `src/origins.rs`, `src/steps.rs` | Fights, where damage comes from, which hit of a string. |
 | `src/history.rs`, `src/fight_store.rs` | Past fights: totals of all of them, and the recent ones whole. |
+| `src/reactions.rs` | Which reaction a number stands for. |
 | `src/gcsim.rs` | Rotation notation and gcsim config. |
 | `src/training.rs` | Following a rotation of the catalogue, and what went wrong. |
 | `src/roster.rs`, `src/gear.rs`, `src/good.rs` | Characters, gear, GOOD export. |
@@ -180,6 +181,20 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
 - Kinich circles faster than the 1 s (`SAME_MS` in `src/gcsim.rs`) that separates
   two identical attacks: several loops count as one.
 - Time away from enemies counts beyond 8 m (`FAR` in `src/combat.rs`).
+
+## Reactions
+
+- The player's client reports each one (`[reaction]` in `protocol.toml`), with the
+  character who triggered it. Checked against the game's own counter in the
+  Miliastra Wonderland's DPS test, on 2026-12-27: 48 Stellar-Conducts, with the same
+  count for each of the four characters.
+- Only triggers are counted, not the damage ticks that follow.
+- Elements merely applied to an enemy use the same message, with other numbers.
+- Never seen: Lunar reactions and Stellar Swirl. Their numbers are unknown, so they are
+  told by their two elements. Any other new number shows as "Unknown reaction".
+- Never seen either: Burgeon and Hyperbloom, assumed to be reported on the Dendro
+  core. Other players' reactions in co-op are not counted.
+- The fight export has one `reaction` event for each trigger.
 
 ## Training
 

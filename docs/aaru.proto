@@ -138,6 +138,10 @@ message Event {
   optional uint32 ability_hash = 11;
   optional uint32 gadget = 12;
 
+  // reaction, with from and to
+  optional string reaction = 18;
+  optional uint32 reaction_id = 19;
+
   // press, move and distance
   optional string by = 13;
 

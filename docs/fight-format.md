@@ -77,6 +77,24 @@ a broken shield. It is not the team's damage.
 The hash starts at 0; for each byte of the name, it becomes `hash * 131 + byte`,
 modulo 2^32.
 
+### `reaction`: an elemental reaction was triggered
+
+| Field | Required | Content |
+|---|---|---|
+| `from` | yes | `ref` of the character who triggered it, `"ally"`, or `null` if the game does not say |
+| `to` | no | `ref` of the enemy. Missing for a reaction on something else, such as a Dendro core |
+| `reaction` | no | See below. Missing if the reaction has no known name |
+| `reaction_id` | no | The game's number for it, when the name is not known |
+
+`reaction` is one of `overloaded`, `vaporize`, `burning`, `bloom`, `melt`, `frozen`,
+`electro_charged`, `superconduct`, `swirl`, `crystallize`, `shatter`, `quicken`,
+`aggravate`, `spread`, `burgeon`, `hyperbloom`, `lunar_charged`, `lunar_bloom`,
+`lunar_crystallize`, `stellar_conduct`, `stellar_swirl`.
+
+One event for each time it is triggered, not for the damage that follows, which is
+in the hits. A file without any may come from a writer that does not record them.
+Reactions triggered by other players may be missing.
+
 ### `press`: the player used an action
 
 `by` (a `ref`), `action` (`attack`, `skill` or `burst`), and optionally `skill`,

@@ -1,0 +1,131 @@
+//! Elemental reactions, as the game reports them each time one is triggered.
+
+use serde::{Deserialize, Serialize};
+
+/// Numbers above this one are newer than the public lists.
+const LAST_LISTED: u64 = 37;
+
+/// Written in saved fights: no variant may be renamed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Reaction {
+    Overloaded,
+    Vaporize,
+    Burning,
+    Bloom,
+    Melt,
+    Frozen,
+    ElectroCharged,
+    Superconduct,
+    Swirl,
+    Crystallize,
+    Shatter,
+    Quicken,
+    Aggravate,
+    Spread,
+    Burgeon,
+    Hyperbloom,
+    LunarCharged,
+    LunarBloom,
+    LunarCrystallize,
+    StellarConduct,
+    StellarSwirl,
+    /// Added by a game update.
+    Unknown(u64),
+}
+
+impl Reaction {
+    /// `None` when an element is only applied, which the game reports the same way.
+    ///
+    /// Up to 37, the numbers are the game's own, from public lists. 43 was checked
+    /// against the game's counter. The other new ones have never been seen: they are
+    /// told by their two elements, numbered as in `Element`.
+    pub fn new(id: u64, elements: (u64, u64)) -> Option<Self> {
+        Some(match id {
+            1 => Self::Overloaded,
+            2 => Self::Vaporize,
+            3 => Self::Burning,
+            6 => Self::Bloom,
+            7 => Self::Melt,
+            8 => Self::Frozen,
+            12 => Self::ElectroCharged,
+            16 => Self::Superconduct,
+            17..=24 => Self::Swirl,
+            27..=30 => Self::Crystallize,
+            31 => Self::Shatter,
+            33 => Self::Quicken,
+            34 => Self::Aggravate,
+            35 => Self::Spread,
+            36 => Self::Burgeon,
+            37 => Self::Hyperbloom,
+            43 => Self::StellarConduct,
+            0..=LAST_LISTED => return None,
+            _ => match (elements.0.min(elements.1), elements.0.max(elements.1)) {
+                (0, _) => return None,
+                (2, 4) => Self::LunarCharged,
+                (2, 3) => Self::LunarBloom,
+                (2, 8) => Self::LunarCrystallize,
+                (_, 7) | (7, _) => Self::StellarSwirl,
+                _ => Self::Unknown(id),
+            },
+        })
+    }
+
+    /// "electro_charged", as in the fight format. `None` if it has no known name.
+    pub fn key(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Overloaded => "overloaded",
+            Self::Vaporize => "vaporize",
+            Self::Burning => "burning",
+            Self::Bloom => "bloom",
+            Self::Melt => "melt",
+            Self::Frozen => "frozen",
+            Self::ElectroCharged => "electro_charged",
+            Self::Superconduct => "superconduct",
+            Self::Swirl => "swirl",
+            Self::Crystallize => "crystallize",
+            Self::Shatter => "shatter",
+            Self::Quicken => "quicken",
+            Self::Aggravate => "aggravate",
+            Self::Spread => "spread",
+            Self::Burgeon => "burgeon",
+            Self::Hyperbloom => "hyperbloom",
+            Self::LunarCharged => "lunar_charged",
+            Self::LunarBloom => "lunar_bloom",
+            Self::LunarCrystallize => "lunar_crystallize",
+            Self::StellarConduct => "stellar_conduct",
+            Self::StellarSwirl => "stellar_swirl",
+            Self::Unknown(_) => return None,
+        })
+    }
+
+    /// Triggered on a Dendro core, not on an enemy.
+    pub fn on_core(self) -> bool {
+        matches!(self, Self::Burgeon | Self::Hyperbloom)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Numbers and elements seen in real sessions.
+    #[test]
+    fn tells_reactions_from_applied_elements() {
+        let conduct = Some(Reaction::StellarConduct);
+        assert_eq!(Reaction::new(43, (4, 5)), conduct);
+        assert_eq!(Reaction::new(43, (5, 4)), conduct);
+        assert_eq!(Reaction::new(8, (2, 5)), Some(Reaction::Frozen));
+        assert_eq!(Reaction::new(31, (0, 4)), Some(Reaction::Shatter));
+        for applied in [4, 5, 11, 13, 14, 15, 26] {
+            assert_eq!(Reaction::new(applied, (0, 4)), None);
+        }
+    }
+
+    #[test]
+    fn a_new_number_is_told_by_its_elements() {
+        assert_eq!(Reaction::new(90, (4, 2)), Some(Reaction::LunarCharged));
+        assert_eq!(Reaction::new(90, (1, 7)), Some(Reaction::StellarSwirl));
+        assert_eq!(Reaction::new(90, (1, 5)), Some(Reaction::Unknown(90)));
+        assert_eq!(Reaction::new(90, (0, 5)), None);
+    }
+}

@@ -2,6 +2,7 @@
 
 use aaru_core::combat::Element;
 use aaru_core::origins::Origin;
+use aaru_core::reactions::Reaction;
 use aaru_core::training::Verdict;
 use gpui_kit::component::{Theme, ThemeMode};
 use gpui_kit::{App, Hsla, px, rgb, rgba};
@@ -72,6 +73,22 @@ pub fn origin(origin: Origin) -> Hsla {
         Origin::Other => rgb(0x8a8f98),
     }
     .into()
+}
+
+pub fn reaction(reaction: Reaction) -> Hsla {
+    match reaction {
+        Reaction::Overloaded | Reaction::Burning => element(Element::Pyro),
+        Reaction::Vaporize | Reaction::Melt => orange(),
+        Reaction::Bloom | Reaction::Burgeon | Reaction::Hyperbloom => element(Element::Dendro),
+        Reaction::Quicken | Reaction::Aggravate | Reaction::Spread => green(),
+        Reaction::Frozen | Reaction::Shatter => element(Element::Cryo),
+        Reaction::ElectroCharged | Reaction::Superconduct => element(Element::Electro),
+        Reaction::Swirl | Reaction::StellarSwirl => element(Element::Anemo),
+        Reaction::Crystallize | Reaction::LunarCrystallize => element(Element::Geo),
+        Reaction::LunarCharged | Reaction::LunarBloom => element(Element::Hydro),
+        Reaction::StellarConduct => accent(),
+        Reaction::Unknown(_) => muted(),
+    }
 }
 
 /// How a step of a rotation was played.
