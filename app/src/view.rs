@@ -31,6 +31,7 @@ use aaru_core::discord::Link;
 use aaru_core::gear;
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
+use aaru_core::training::Session;
 use aaru_core::updates;
 use aaru_core::wishes::Banner;
 use aaru_core::zones::Zones;
@@ -168,6 +169,8 @@ pub struct Stats {
     fights_page: RefCell<Option<(FightsKey, Rc<FightsPage>)>>,
     /// The fight just deleted, and when.
     deleted: Option<(i64, Instant)>,
+    /// The training under way, or the last one, on the rotation chosen.
+    session: Option<Session>,
     /// Actions of the current attempt when the Training page was last drawn.
     attempt: Option<(i64, usize)>,
     /// Search on the displayed page.
@@ -299,6 +302,7 @@ impl Stats {
             filter: Filter::default(),
             fights_page: RefCell::default(),
             deleted: None,
+            session: None,
             attempt: None,
             search,
             rows: UniformListScrollHandle::new(),
@@ -350,6 +354,11 @@ impl Stats {
                 }
             })
         });
+    }
+
+    /// The training under way.
+    pub fn session(&self) -> Option<&Session> {
+        self.session.as_ref().filter(|s| s.end.is_none())
     }
 
     /// Opens the overlay's window the first time it is wanted.

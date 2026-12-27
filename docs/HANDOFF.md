@@ -86,7 +86,7 @@ Push, format and lint:
 COPYFILE_DISABLE=1 tar cf - Cargo.toml Cargo.lock CLAUDE.md .gitignore build.rs docs data keys src tests app tools | ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& tar xf - && cargo fmt --all & cargo clippy --release --workspace --all-targets'
 ```
 
-Test and build (192 tests):
+Test and build (193 tests):
 
 ```bash
 ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& cargo test --release --workspace && set AARU_COMMIT='"$(git rev-parse --short=7 HEAD)"'&& cargo build --release --workspace'
@@ -219,9 +219,13 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
 
 ## Training
 
-The page follows a rotation of `data/rotations.json` while the player fights, then
-reviews the last fight.
+The page shows a rotation of `data/rotations.json`. Once the player starts the
+training, it follows the rotation while they fight, then reviews the last fight.
 
+- Picking a rotation is only looking at it. `Session` runs from "Start training" to
+  "Stop": what is done outside it never counts, and the overlay shows the next
+  action only during it. Picking another rotation ends it, and so does closing the
+  application. DPS and team in the overlay do not depend on it.
 - The catalogue is built by `tools/build_rotations.py` from the KQM Sim Database
   (https://db.kqm.gg, about 6,000 entries). The application itself asks nothing of
   that site. No terms of reuse were found there: ask KQM before publishing Aaru.
@@ -262,8 +266,8 @@ reviews the last fight.
 ## Overlay
 
 A second, transparent window placed over the game's: DPS and team, by default at
-the bottom left, and next action of the chosen rotation, by default under the
-character. Off by default. It has its own section in the settings, and the
+the bottom left, and next action of the rotation during a training, by default
+under the character. Off by default. It has its own section in the settings, and the
 Training page has the same switch.
 
 - Nothing is injected. `Follower` finds the game's window (Unity's window class,
