@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  core:
+    name: Format, clippy, core tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The toolchain and its components come from rust-toolchain.toml.
+      - name: Install Rust
+        run: |
+          rustup toolchain install
+          rustup target add x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      # Linted for Windows: the capture code is cfg(windows), and a Linux build
+      # would skip it. The app is left out, as it embeds the git-ignored images/.
+      - name: Clippy
+        if: ${{ !cancelled() }}
+        run: cargo clippy -p aaru-core --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings
+
+      - name: Core tests
+        if: ${{ !cancelled() }}
+        run: cargo test -p aaru-core --locked

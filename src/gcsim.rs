@@ -7,17 +7,23 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
-use crate::combat::{Element, Entity, Fight, Kind, Move};
+use crate::combat::{Cast, Element, Entity, Fight, Kind, Move, Source};
 use crate::gear::{self, Stat};
 use crate::names::Names;
+use crate::origins::Origin;
 use crate::roster::{Character, Roster};
 
 /// Repeated presses of the same button, or hits of the same attack: one action.
 const SAME_MS: i64 = 1000;
 /// Time given to each hit to come out, when no press is known.
 const WINDUP_MS: i64 = 500;
+/// Too soon after a dash, skill or burst for a string to reach its second hit.
+const LATE_MS: i64 = 400;
+/// A burst that worked hurts someone within this time.
+const BURST_LANDS_MS: i64 = 5000;
 /// Start of the bow ID range.
 const BOW: u64 = 15;
+const SKIRK: u64 = 10000114;
 const TRAVELERS: [(u64, &str); 2] = [(10000005, "aether"), (10000007, "lumine")];
 
 /// Names gcsim accepts.
@@ -41,12 +47,49 @@ pub struct Action {
     pub at: i64,
     /// Last hit of the action.
     until: i64,
+    /// Skill held instead of tapped, when it can be told.
+    held: bool,
+}
+
+/// Bursts pressed without the energy for them: the game reports the press all
+/// the same. They are told by the damage that never came, so only for characters
+/// whose burst dealt some during the fight.
+fn failed_bursts(fight: &Fight) -> HashSet<(u64, i64)> {
+    let mut presses: BTreeMap<u64, Vec<i64>> = BTreeMap::new();
+    for cast in fight.casts.iter().filter(|c| c.paid) {
+        presses.entry(cast.avatar).or_default().push(cast.at);
+    }
+    let mut failed = HashSet::new();
+    for (avatar, mut presses) in presses {
+        presses.sort_unstable();
+        let hits: Vec<i64> = fight
+            .hits
+            .iter()
+            .filter(|h| h.origin == Origin::Burst)
+            .filter(|h| matches!(h.source, Source::Avatar { avatar: a, .. } if a == avatar))
+            .map(|h| h.at)
+            .collect();
+        if hits.is_empty() {
+            continue;
+        }
+        let tries: Vec<&[i64]> = presses.chunk_by(|a, b| b - a < SAME_MS).collect();
+        for (i, tried) in tries.iter().enumerate() {
+            let next = tries.get(i + 1).map_or(i64::MAX, |next| next[0]);
+            let end = next.min(tried[tried.len() - 1] + BURST_LANDS_MS);
+            if !hits.iter().any(|at| (tried[0]..end).contains(at)) {
+                failed.extend(tried.iter().map(|at| (avatar, *at)));
+            }
+        }
+    }
+    failed
 }
 
 /// What was played, duplicate presses removed, from the start to the last hit.
 pub fn rotation(fight: &Fight) -> Vec<Action> {
     let end = fight.hits.last().map_or(i64::MAX, |h| h.at);
-    let mut casts: Vec<_> = fight.casts.iter().filter(|c| c.at <= end).collect();
+    let failed = failed_bursts(fight);
+    let played = |c: &&Cast| c.at <= end && !(c.paid && failed.contains(&(c.avatar, c.at)));
+    let mut casts: Vec<_> = fight.casts.iter().filter(played).collect();
     casts.sort_by_key(|c| c.at);
     // Running to the enemy is not part of the rotation.
     let start = casts
@@ -61,7 +104,6 @@ pub fn rotation(fight: &Fight) -> Vec<Action> {
     let mut press: Option<(u64, i64)> = None;
     for cast in casts {
         let mut at = cast.at - start;
-        let last = actions.last_mut().filter(|a| a.avatar == cast.avatar);
         match cast.kind {
             Move::Press => {
                 if press.is_none_or(|(avatar, _)| avatar != cast.avatar) {
@@ -77,6 +119,11 @@ pub fn rotation(fight: &Fight) -> Vec<Action> {
                 }
             }
             Move::Normal(_) | Move::Charged | Move::Plunge => {
+                if lands_late(&actions, cast.avatar, cast.kind, at) {
+                    press = None;
+                    continue;
+                }
+                let last = actions.last_mut().filter(|a| a.avatar == cast.avatar);
                 if let Some(last) = last {
                     let same = last.kind == cast.kind && at - last.until < SAME_MS;
                     let follows = matches!((last.kind, cast.kind),
@@ -103,6 +150,7 @@ pub fn rotation(fight: &Fight) -> Vec<Action> {
                     kind: cast.kind,
                     at,
                     until: hit,
+                    held: false,
                 });
                 press = None;
                 continue;
@@ -115,9 +163,52 @@ pub fn rotation(fight: &Fight) -> Vec<Action> {
             kind: cast.kind,
             at,
             until: at,
+            held: false,
         });
     }
+    hold_skills(fight, start, &mut actions);
     actions
+}
+
+/// The same step landing twice, cut in half by a dash, a skill or a burst: not
+/// a new string.
+fn lands_late(actions: &[Action], avatar: u64, kind: Move, at: i64) -> bool {
+    let [.., attack, cut] = actions else {
+        return false;
+    };
+    kind != Move::Normal(1)
+        && attack.kind == kind
+        && (attack.avatar, cut.avatar) == (avatar, avatar)
+        && matches!(
+            cut.kind,
+            Move::Skill | Move::Burst | Move::Dash | Move::Jump
+        )
+        && at - cut.at < LATE_MS
+}
+
+/// Tapped, Skirk's skill opens her stance, whose burst deals no damage of its
+/// own. When the other one follows and hurts someone, the skill was held.
+fn hold_skills(fight: &Fight, start: i64, actions: &mut [Action]) {
+    for i in 1..actions.len() {
+        let (skill, burst) = (actions[i - 1], actions[i]);
+        if skill.avatar != SKIRK
+            || burst.avatar != SKIRK
+            || (skill.kind, burst.kind) != (Move::Skill, Move::Burst)
+        {
+            continue;
+        }
+        let next = actions[i + 1..]
+            .iter()
+            .find(|a| a.avatar == SKIRK && a.kind == Move::Burst);
+        let end = next
+            .map_or(i64::MAX, |a| a.at)
+            .min(burst.at + BURST_LANDS_MS);
+        actions[i - 1].held = fight.hits.iter().any(|h| {
+            h.origin == Origin::Burst
+                && matches!(h.source, Source::Avatar { avatar: SKIRK, .. })
+                && (burst.at..end).contains(&(h.at - start))
+        });
+    }
 }
 
 /// "Furina E > Skirk E 2N5 N3C N2D Q"
@@ -130,6 +221,7 @@ pub fn notation(fight: &Fight, names: &Names) -> String {
         for action in turn {
             let word = match action.kind {
                 Move::Normal(steps) => format!("N{steps}"),
+                Move::Skill if action.held => "hE".into(),
                 kind => letter(kind).to_string(),
             };
             let ends = !matches!(action.kind, Move::Normal(_) | Move::Skill | Move::Burst);
@@ -237,6 +329,8 @@ pub fn config(fight: &Fight, roster: &Roster, names: &Names) -> Result<String, P
             Move::Charged => "charge".into(),
             Move::Dash => "dash".into(),
             Move::Jump => "jump".into(),
+            // It worked, whatever gcsim thinks of the cooldown: let it wait.
+            Move::Skill if action.held => "skill[hold=1]".into(),
             Move::Skill | Move::Burst => {
                 let button = if action.kind == Move::Burst {
                     "burst"
@@ -323,9 +417,10 @@ fn target(fight: &Fight, names: &Names) -> String {
         .map(|(element, value)| format!("{}={value}", element_key(*element)))
         .collect();
     let mut out = format!(
-        "target lvl={} {} pos=0,0 radius=2; # {}\n",
+        "target lvl={} {} freeze_resist={} pos=0,0 radius=2; # {}\n",
         enemy.and_then(|e| e.level).unwrap_or(90),
         resists.join(" "),
+        u8::from(gear::is_boss(monster)),
         names.monster(monster),
     );
     if damage.len() > 1 {
@@ -372,16 +467,7 @@ fn key(name: &str) -> String {
 }
 
 fn element_key(element: Element) -> &'static str {
-    match element {
-        Element::Pyro => "pyro",
-        Element::Hydro => "hydro",
-        Element::Dendro => "dendro",
-        Element::Electro => "electro",
-        Element::Cryo => "cryo",
-        Element::Anemo => "anemo",
-        Element::Geo => "geo",
-        Element::Physical | Element::Other(_) => "physical",
-    }
+    element.key().unwrap_or("physical")
 }
 
 fn stat_key(stat: Stat) -> Option<&'static str> {
@@ -412,14 +498,18 @@ fn stat_key(stat: Stat) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::combat::Cast;
+    use crate::combat::Hit;
     use crate::lang::Lang;
 
-    const SKIRK: u64 = 10000114;
     const FURINA: u64 = 10000089;
 
     fn fight(casts: &[(i64, u64, Move)]) -> Fight {
-        let cast = |&(at, avatar, kind): &(i64, u64, Move)| Cast { at, avatar, kind };
+        let cast = |&(at, avatar, kind): &(i64, u64, Move)| Cast {
+            at,
+            avatar,
+            kind,
+            paid: kind == Move::Burst,
+        };
         Fight {
             casts: casts.iter().map(cast).collect(),
             ..Fight::default()
@@ -461,6 +551,119 @@ mod tests {
             config(&fight, &Roster::default(), &names),
             Err(Problem::Incomplete)
         );
+    }
+
+    #[test]
+    fn a_step_landing_after_a_burst_or_a_dash_is_not_a_new_string() {
+        use Move::{Burst, Dash, Normal};
+        let fight = fight(&[
+            (0, SKIRK, Normal(1)),
+            (700, SKIRK, Normal(3)),
+            (800, SKIRK, Burst),
+            (900, SKIRK, Normal(3)),
+            (1700, SKIRK, Normal(1)),
+            (2000, SKIRK, Dash),
+            (2200, SKIRK, Normal(1)),
+            (2800, SKIRK, Normal(3)),
+            (3000, SKIRK, Dash),
+            // Long enough after the dash for three new hits.
+            (4200, SKIRK, Normal(3)),
+        ]);
+        let names = Names::load(Lang::English).unwrap();
+        assert_eq!(notation(&fight, &names), "Skirk N3 Q N1D N3D N3");
+    }
+
+    #[test]
+    fn tells_when_skirk_held_her_skill() {
+        use Move::{Burst, Normal, Skill};
+        let mut fight = fight(&[
+            (5000, SKIRK, Skill),
+            (6000, SKIRK, Burst),
+            (6800, SKIRK, Normal(1)),
+            (20_000, SKIRK, Skill),
+            (21_000, SKIRK, Burst),
+        ]);
+        fight.casts[1].paid = false;
+        let source = Source::Avatar {
+            entity: 2,
+            avatar: SKIRK,
+            team: true,
+        };
+        fight.hits = vec![
+            hit(6800, source, Origin::Attack),
+            hit(23_000, source, Origin::Burst),
+        ];
+        let names = Names::load(Lang::English).unwrap();
+        assert_eq!(notation(&fight, &names), "Skirk E Q N1 hE Q");
+    }
+
+    fn hit(at: i64, source: Source, origin: Origin) -> Hit {
+        Hit {
+            at,
+            attacker: 2,
+            source,
+            indirect: false,
+            target: 1,
+            damage: 1.0,
+            crit: false,
+            element: Element::Cryo,
+            origin,
+        }
+    }
+
+    #[test]
+    fn leaves_out_bursts_pressed_without_energy() {
+        use Move::{Burst, Skill};
+        let mut fight = fight(&[
+            (0, FURINA, Skill),
+            // Mashed until the energy comes, much later.
+            (1000, FURINA, Burst),
+            (1500, FURINA, Burst),
+            (9000, FURINA, Burst),
+            (12_000, SKIRK, Skill),
+            // In her stance: free, and no damage of its own.
+            (13_000, SKIRK, Burst),
+            // Out of it, without enough energy, then with.
+            (20_000, SKIRK, Burst),
+            (30_000, SKIRK, Burst),
+        ]);
+        fight.casts[5].paid = false;
+        let names = Names::load(Lang::English).unwrap();
+        let burst = |at, avatar| {
+            let source = Source::Avatar {
+                entity: 2,
+                avatar,
+                team: true,
+            };
+            hit(at, source, Origin::Burst)
+        };
+        // Skirk's burst never hurt anyone: nothing to tell her presses apart.
+        fight.hits = vec![burst(10_500, FURINA), burst(40_000, FURINA)];
+        assert_eq!(notation(&fight, &names), "Furina E Q > Skirk E 3Q");
+        fight.hits.insert(1, burst(32_000, SKIRK));
+        assert_eq!(notation(&fight, &names), "Furina E Q > Skirk E 2Q");
+        let at: Vec<i64> = rotation(&fight).iter().map(|a| a.at).collect();
+        assert_eq!(at, [0, 9000, 12_000, 13_000, 30_000]);
+    }
+
+    #[test]
+    fn only_bosses_resist_freezing() {
+        let names = Names::load(Lang::English).unwrap();
+        let line = |monster| {
+            let mut fight = fight(&[]);
+            let enemy = Entity {
+                kind: Kind::Monster(monster),
+                level: Some(100),
+                hp: None,
+                max_hp: None,
+            };
+            fight.enemies.insert(1, enemy);
+            fight.hits.push(hit(0, Source::Unattributed, Origin::Other));
+            target(&fight, &names)
+        };
+        // All-Devouring Narwhal, then a slime.
+        assert!(line(29090101).contains(" freeze_resist=1 "));
+        assert!(line(20011001).contains(" freeze_resist=0 "));
     }
 
     #[test]

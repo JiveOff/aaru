@@ -5,22 +5,20 @@ use std::collections::HashMap;
 use anyhow::{Context, Result};
 use serde::Deserialize;
 
+use crate::ids::by_id;
 use crate::lang::Lang;
 
-#[derive(Deserialize)]
-struct File {
-    characters: HashMap<String, String>,
-    enemies: HashMap<String, String>,
-    weapons: HashMap<String, String>,
-    sets: HashMap<String, String>,
-}
-
-#[derive(Default)]
+#[derive(Default, Deserialize)]
 pub struct Names {
+    #[serde(rename = "characters", deserialize_with = "by_id")]
     avatars: HashMap<u64, String>,
+    #[serde(rename = "enemies", deserialize_with = "by_id")]
     monsters: HashMap<u64, String>,
+    #[serde(deserialize_with = "by_id")]
     weapons: HashMap<u64, String>,
+    #[serde(deserialize_with = "by_id")]
     sets: HashMap<u64, String>,
+    #[serde(skip)]
     lang: Lang,
 }
 
@@ -30,15 +28,9 @@ impl Names {
             Lang::English => include_str!("../data/en/names.toml"),
             Lang::French => include_str!("../data/fr/names.toml"),
         };
-        let file: File =
+        let names: Self =
             toml::from_str(text).with_context(|| format!("data/{}/names.toml", lang.code()))?;
-        Ok(Self {
-            avatars: by_id(file.characters)?,
-            monsters: by_id(file.enemies)?,
-            weapons: by_id(file.weapons)?,
-            sets: by_id(file.sets)?,
-            lang,
-        })
+        Ok(Self { lang, ..names })
     }
 
     pub fn avatar(&self, id: u64) -> String {
@@ -71,11 +63,4 @@ impl Names {
             Lang::French => format!("Ennemi {id}"),
         })
     }
-}
-
-fn by_id(table: HashMap<String, String>) -> Result<HashMap<u64, String>> {
-    table
-        .into_iter()
-        .map(|(id, name)| Ok((id.parse().with_context(|| format!("ID {id}"))?, name)))
-        .collect()
 }

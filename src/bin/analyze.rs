@@ -26,6 +26,7 @@ use std::io::{BufRead, BufReader};
 
 use aaru_core::combat::Combat;
 use aaru_core::proto::{Float, Varint, numbers, varints};
+use aaru_core::protocol;
 use aaru_core::tree::{Message, Value};
 use anyhow::{Context, Result, bail};
 use base64::prelude::*;
@@ -266,6 +267,7 @@ fn interval(text: &str) -> Result<(&str, &str)> {
 }
 
 fn fights(path: &str) -> Result<()> {
+    protocol::load_project()?;
     let mut combat = Combat::default();
     for line in BufReader::new(File::open(path)?).lines() {
         if let Ok(Line::Command {
@@ -300,14 +302,14 @@ fn fights(path: &str) -> Result<()> {
         println!("   self-inflicted: {:.0}", fight.total_self_inflicted());
         for h in &fight.hits {
             println!(
-                "   {:?} {}{} -> {}: {:.0}{} {} {:?}",
+                "   {:?} {}{} -> {}: {:.0}{} {:?} {:?}",
                 h.source,
                 h.attacker,
                 if h.indirect { " (indirect)" } else { "" },
                 h.target,
                 h.damage,
                 if h.crit { " crit" } else { "" },
-                h.element.name(),
+                h.element,
                 h.origin
             );
         }

@@ -4,7 +4,7 @@
     python3 tools/update.py [commit]
 
 Latest public data by default. Review `git diff data/` afterwards, then
-rebuild. Packet numbers (src/protocol.rs) also change with every game
+rebuild. Packet numbers (data/protocol.toml) also change with every game
 version, but are not part of this data.
 """
 

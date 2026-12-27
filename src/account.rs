@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::protocol::*;
+use crate::protocol::{self, Command};
 use crate::tree::{Message, Value};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -41,18 +41,18 @@ pub struct Progress {
 impl Account {
     /// True if anything changed.
     pub fn command(&mut self, id: u16, message: &[u8]) -> bool {
-        if ![
-            AVATARS,
-            PROFILE,
-            ACHIEVEMENTS,
-            ACHIEVEMENTS_UPDATE,
-            EXPLORATION,
-        ]
-        .contains(&id)
-        {
+        let p = protocol::current();
+        let Some(
+            command @ (Command::Avatars
+            | Command::Profile
+            | Command::Achievements
+            | Command::AchievementsUpdate
+            | Command::Exploration),
+        ) = p.identify(id)
+        else {
             return false;
-        }
-        if id == AVATARS {
+        };
+        if command == Command::Avatars {
             // New login: the next profile is the player's.
             self.uid = None;
             return false;
@@ -60,11 +60,11 @@ impl Account {
         let Some(message) = Message::new(message) else {
             return false;
         };
-        match id {
-            PROFILE => self.profile(message),
-            EXPLORATION => {
-                let areas = message.ints(EXPLORATION_AREAS);
-                let points = message.ints(EXPLORATION_POINTS);
+        match command {
+            Command::Profile => self.profile(message),
+            Command::Exploration => {
+                let areas = message.ints(p.exploration.areas);
+                let points = message.ints(p.exploration.points);
                 if areas.len() != points.len() {
                     return false;
                 }
@@ -74,8 +74,8 @@ impl Account {
                 }
                 changed
             }
-            ACHIEVEMENTS => {
-                let all: HashMap<_, _> = entries(message, ACHIEVEMENTS_ENTRY).collect();
+            Command::Achievements => {
+                let all: HashMap<_, _> = entries(message, p.achievements.entry).collect();
                 if all.is_empty() {
                     return false;
                 }
@@ -85,7 +85,7 @@ impl Account {
             _ => {
                 let before = self.achievements.len();
                 let mut changed = false;
-                for (id, progress) in entries(message, ACHIEVEMENTS_UPDATE_ENTRY) {
+                for (id, progress) in entries(message, p.achievements_update.entry) {
                     changed |= self.achievements.insert(id, progress) != Some(progress);
                 }
                 changed || self.achievements.len() != before
@@ -116,10 +116,12 @@ impl Account {
     }
 
     fn profile(&mut self, message: Message) -> bool {
-        let Some(detail) = message.message(PROFILE_DETAIL) else {
+        let p = protocol::current();
+        let Some(detail) = message.message(p.profile.detail) else {
             return false;
         };
-        let (Some(uid), Some(nickname)) = (detail.int(PROFILE_UID), text(detail, PROFILE_NICKNAME))
+        let (Some(uid), Some(nickname)) =
+            (detail.int(p.profile.uid), text(detail, p.profile.nickname))
         else {
             return false;
         };
@@ -127,14 +129,14 @@ impl Account {
             return false;
         }
         let first = self.uid.replace(uid).is_none();
-        let picture = detail.message(PROFILE_PICTURE);
+        let picture = detail.message(p.profile.picture);
         let profile = Profile {
             nickname,
-            rank: detail.int(PROFILE_RANK).unwrap_or_default(),
-            signature: text(detail, PROFILE_SIGNATURE).unwrap_or_default(),
-            card: detail.int(PROFILE_CARD).unwrap_or_default(),
+            rank: detail.int(p.profile.rank).unwrap_or_default(),
+            signature: text(detail, p.profile.signature).unwrap_or_default(),
+            card: detail.int(p.profile.card).unwrap_or_default(),
             picture: picture
-                .and_then(|p| p.int(PROFILE_PICTURE_ID))
+                .and_then(|picture| picture.int(p.profile.picture_id))
                 .unwrap_or_default(),
         };
         let changed = self.profile.as_ref() != Some(&profile);
@@ -144,15 +146,16 @@ impl Account {
 }
 
 fn entries(message: Message, field: u32) -> impl Iterator<Item = (u64, Progress)> {
-    message.messages(field).filter_map(|entry| {
+    let p = protocol::current();
+    message.messages(field).filter_map(move |entry| {
         let progress = Progress {
-            done: entry.int(ACHIEVEMENT_STATUS).is_some_and(|s| s >= 2),
+            done: entry.int(p.achievement.status).is_some_and(|s| s >= 2),
             at: entry
-                .int(ACHIEVEMENT_DATE)
+                .int(p.achievement.date)
                 .and_then(|at| i64::try_from(at).ok()),
-            current: entry.int(ACHIEVEMENT_PROGRESS).unwrap_or_default(),
+            current: entry.int(p.achievement.progress).unwrap_or_default(),
         };
-        Some((entry.int(ACHIEVEMENT_ID)?, progress))
+        Some((entry.int(p.achievement.id)?, progress))
     })
 }
 
@@ -182,48 +185,51 @@ mod tests {
     }
 
     fn profile(uid: u64, name: &str) -> Vec<u8> {
+        let p = protocol::current();
         let detail = [
-            int(PROFILE_UID, uid),
-            bytes(PROFILE_NICKNAME, name.as_bytes()),
-            int(PROFILE_CARD, 210294),
-            bytes(PROFILE_PICTURE, &int(PROFILE_PICTURE_ID, 7101)),
+            int(p.profile.uid, uid),
+            bytes(p.profile.nickname, name.as_bytes()),
+            int(p.profile.card, 210294),
+            bytes(p.profile.picture, &int(p.profile.picture_id, 7101)),
         ];
-        bytes(PROFILE_DETAIL, &detail.concat())
+        bytes(p.profile.detail, &detail.concat())
     }
 
     #[test]
     fn keeps_the_players_own_profile() {
+        let p = protocol::current();
         let mut account = Account::default();
-        assert!(account.command(PROFILE, &profile(1, "Lumine")));
-        assert!(!account.command(PROFILE, &profile(2, "Paimon")));
+        assert!(account.command(p.profile.command, &profile(1, "Lumine")));
+        assert!(!account.command(p.profile.command, &profile(2, "Paimon")));
         let shown = account.profile.clone().unwrap();
         assert_eq!((shown.nickname.as_str(), shown.card), ("Lumine", 210294));
         assert_eq!(shown.picture, 7101);
         // Another account logs in.
-        account.command(AVATARS, &[]);
+        account.command(p.avatars.command, &[]);
         assert!(!account.connected());
-        assert!(account.command(PROFILE, &profile(2, "Paimon")));
+        assert!(account.command(p.profile.command, &profile(2, "Paimon")));
         // The player's ID never leaves memory.
         assert!(!serde_json::to_string(&account).unwrap().contains("uid"));
     }
 
     #[test]
     fn follows_achievements_and_exports_the_finished_ones() {
+        let p = protocol::current();
         let entry = |id, status, current| {
             [
-                int(ACHIEVEMENT_ID, id),
-                int(ACHIEVEMENT_STATUS, status),
-                int(ACHIEVEMENT_PROGRESS, current),
+                int(p.achievement.id, id),
+                int(p.achievement.status, status),
+                int(p.achievement.progress, current),
             ]
             .concat()
         };
-        let all = [entry(80002, 3, 5), entry(80001, 1, 4)].map(|e| bytes(ACHIEVEMENTS_ENTRY, &e));
+        let all = [entry(80002, 3, 5), entry(80001, 1, 4)].map(|e| bytes(p.achievements.entry, &e));
         let mut account = Account::default();
-        assert!(account.command(ACHIEVEMENTS, &all.concat()));
+        assert!(account.command(p.achievements.command, &all.concat()));
         assert_eq!(account.stardb(), r#"{"gi_achievements":[80002]}"#);
-        let update = bytes(ACHIEVEMENTS_UPDATE_ENTRY, &entry(80001, 2, 5));
-        assert!(account.command(ACHIEVEMENTS_UPDATE, &update));
-        assert!(!account.command(ACHIEVEMENTS_UPDATE, &update));
+        let update = bytes(p.achievements_update.entry, &entry(80001, 2, 5));
+        assert!(account.command(p.achievements_update.command, &update));
+        assert!(!account.command(p.achievements_update.command, &update));
         assert_eq!(account.stardb(), r#"{"gi_achievements":[80001,80002]}"#);
     }
 }

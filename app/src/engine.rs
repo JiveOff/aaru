@@ -1,29 +1,33 @@
 //! Capture, fights and Discord presence, off the UI thread.
 
+use std::borrow::Cow;
 use std::fs;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
+#[cfg(windows)]
+use std::time::{Duration, Instant};
 
 use aaru_core::account::Account;
-use aaru_core::combat::{Combat, Fight};
+use aaru_core::combat::{Combat, FIGHT_GAP_MS, Fight};
 use aaru_core::endgame::{Endgame, Stygian};
 use aaru_core::history::{self, Summary};
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
+use aaru_core::protocol;
 use aaru_core::replay::{self, Entry};
 use aaru_core::roster::Roster;
 use aaru_core::tracker::{Shown, Tracker};
 use aaru_core::zones::Zones;
 use anyhow::Result;
-use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::presence::Presence;
 use crate::settings::{self, Settings};
 
-/// After this long without a hit, a fight is over.
-const FIGHT_OVER_MS: i64 = 10_000;
+/// The game sends changes in bursts, and each save rewrites a whole file.
+#[cfg(windows)]
+const SAVE_EVERY: Duration = Duration::from_secs(5);
 const KEPT_HISTORY: usize = 1000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,6 +43,12 @@ pub enum Status {
     Failed(String),
 }
 
+#[derive(Default)]
+struct Unsaved {
+    roster: bool,
+    account: bool,
+}
+
 pub struct Model {
     pub status: Status,
     pub combat: Combat,
@@ -50,6 +60,8 @@ pub struct Model {
     pub history: Vec<Summary>,
     /// False when replaying: nothing is written to disk.
     persistent: bool,
+    /// Changed since the last save.
+    unsaved: Unsaved,
     pub place: Option<Shown>,
     pub discord: bool,
     /// What Discord shows.
@@ -71,6 +83,7 @@ impl Model {
             since: None,
             history: Vec::new(),
             persistent: false,
+            unsaved: Unsaved::default(),
             place: None,
             discord: settings.discord,
             presence: settings.presence.clone(),
@@ -94,16 +107,14 @@ impl Model {
     fn account_command(&mut self, id: u16, message: &[u8]) {
         if self.account.command(id, message) {
             self.touch();
-            if self.persistent {
-                write("account.json", &self.account);
-            }
+            self.unsaved.account = true;
         }
     }
 
     /// The current fight, as long as hits keep coming.
     pub fn live_fight(&self, now: i64) -> Option<&Fight> {
         let fight = self.combat.fights.back()?;
-        let recent = now - fight.last_at()? <= FIGHT_OVER_MS;
+        let recent = now - fight.last_at()? <= FIGHT_GAP_MS;
         (self.status == Status::Playing && recent).then_some(fight)
     }
 
@@ -130,13 +141,42 @@ impl Model {
     }
 
     fn roster_command(&mut self, at: i64, id: u16, message: &[u8]) {
-        if !self.roster.command(at, id, message) {
-            return;
+        if self.roster.command(at, id, message) {
+            self.touch();
+            self.unsaved.roster = true;
         }
-        self.touch();
-        if self.persistent {
-            write("characters.json", &self.roster);
-        }
+    }
+
+    /// Files to rewrite, to be written once the model is unlocked.
+    #[cfg(windows)]
+    fn take_unsaved(&mut self) -> Vec<(&'static str, Vec<u8>)> {
+        let unsaved = std::mem::take(&mut self.unsaved);
+        let files = [
+            unsaved
+                .roster
+                .then(|| ("characters.json", json(&self.roster))),
+            unsaved
+                .account
+                .then(|| ("account.json", json(&self.account))),
+        ];
+        let files = files.into_iter().flatten();
+        files
+            .filter_map(|(name, json)| Some((name, json?)))
+            .collect()
+    }
+
+    /// Finished fights, newest to oldest, starting with the current one.
+    pub fn recent(&self) -> impl Iterator<Item = Cow<'_, Summary>> {
+        // The current fight is not in the history yet.
+        let current = self.combat.fights.back().and_then(Summary::new);
+        let current = current.filter(|f| self.history.last().is_none_or(|last| last.at < f.at));
+        let past = self.history.iter().rev().map(Cow::Borrowed);
+        current.map(Cow::Owned).into_iter().chain(past)
+    }
+
+    /// Whether a fight still has its details: only this session's do.
+    pub fn has_details(&self, at: i64) -> bool {
+        self.combat.fights.iter().any(|f| f.started() == Some(at))
     }
 
     /// Stores finished fights; `all`: including the current one.
@@ -152,7 +192,7 @@ impl Model {
                 fight.started().is_some_and(|at| at > archived)
                     && (all
                         || i + 1 < count
-                        || fight.last_at().is_some_and(|at| now - at > FIGHT_OVER_MS))
+                        || fight.last_at().is_some_and(|at| now - at > FIGHT_GAP_MS))
             })
             .filter_map(|(_, fight)| Summary::new(fight))
             .collect();
@@ -199,13 +239,24 @@ fn read<T: DeserializeOwned + Default>(name: &str) -> T {
 }
 
 /// Losing this copy is harmless: the game sends everything again.
-fn write(name: &str, value: &impl Serialize) {
-    if let Some(path) = settings::file(name)
-        && let Ok(json) = serde_json::to_vec(value)
-    {
-        let _ = path.parent().map(fs::create_dir_all);
-        let _ = fs::write(path, json);
+#[cfg(windows)]
+fn write(files: Vec<(&str, Vec<u8>)>) {
+    for (name, json) in files {
+        if let Some(path) = settings::file(name) {
+            let _ = path.parent().map(fs::create_dir_all);
+            let _ = fs::write(path, json);
+        }
     }
+}
+
+#[cfg(windows)]
+fn json(value: &impl serde::Serialize) -> Option<Vec<u8>> {
+    serde_json::to_vec(value).ok()
+}
+
+/// The user's own packet numbers, if there are any.
+fn load_protocol() -> Result<()> {
+    settings::file("protocol.toml").map_or(Ok(()), |path| protocol::load(&path))
 }
 
 pub struct Engine {
@@ -224,7 +275,7 @@ impl Engine {
         let thread = {
             let (model, stop) = (model.clone(), stop.clone());
             thread::spawn(move || {
-                if let Err(e) = run(&model, &stop) {
+                if let Err(e) = load_protocol().and_then(|()| run(&model, &stop)) {
                     lock(&model).set_status(Status::Failed(format!("{e:#}")));
                 }
             })
@@ -238,6 +289,7 @@ impl Engine {
 
     /// Shows a recorded capture, without Discord.
     pub fn replay(path: &str, settings: &Settings) -> Result<Self> {
+        load_protocol()?;
         let mut model = Model::new(settings)?;
         model.discord = false;
         model.status = Status::Replay;
@@ -308,7 +360,9 @@ fn run(model: &Mutex<Model>, stop: &AtomicBool) -> Result<()> {
     let (updates, discord_thread) = discord::spawn();
     let mut session = None;
     let mut sent: discord::Update = None;
+    let mut saved = Instant::now();
     let result = live::run(stop, |event| {
+        let closed = matches!(event, Event::Closed);
         let mut model = lock(model);
         match event {
             Event::Ready => model.set_status(Status::Waiting),
@@ -373,8 +427,20 @@ fn run(model: &Mutex<Model>, stop: &AtomicBool) -> Result<()> {
             let _ = updates.send(wanted.clone());
             sent = wanted;
         }
+
+        if closed || saved.elapsed() >= SAVE_EVERY {
+            saved = Instant::now();
+            let files = model.take_unsaved();
+            drop(model);
+            write(files);
+        }
     });
-    lock(model).archive(0, true);
+    let files = {
+        let mut model = lock(model);
+        model.archive(0, true);
+        model.take_unsaved()
+    };
+    write(files);
     drop(updates);
     let _ = discord_thread.join();
     result

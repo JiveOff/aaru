@@ -1,6 +1,6 @@
 //! Weapons, artifacts and talents, from `data/gear.json`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
@@ -64,6 +64,7 @@ struct Table {
     avatars: HashMap<u64, Avatar>,
     casts: HashMap<u64, Cast>,
     resists: HashMap<u64, [f32; 8]>,
+    bosses: HashSet<u64>,
     depots: HashMap<u64, Depot>,
     weapons: HashMap<u64, Weapon>,
     weapon_curves: HashMap<String, Vec<f32>>,
@@ -152,6 +153,13 @@ pub fn avatar_image(avatar: u64) -> Option<String> {
     Some(format!("https://gi.yatta.moe/assets/UI/{icon}.png"))
 }
 
+/// The burst paid for with energy, as opposed to a variant such as the one
+/// Skirk uses in her combat stance.
+pub fn is_main_burst(skill: u64) -> bool {
+    let mut depots = TABLE.depots.values();
+    depots.any(|d| u64::from(d.skills[2]) == skill)
+}
+
 pub fn cast(skill: u64) -> Option<&'static Cast> {
     TABLE.casts.get(&skill)
 }
@@ -161,22 +169,19 @@ pub fn resists(monster: u64) -> [f32; 8] {
     TABLE.resists.get(&monster).copied().unwrap_or([0.1; 8])
 }
 
+/// Bosses are never frozen.
+pub fn is_boss(monster: u64) -> bool {
+    TABLE.bosses.contains(&monster)
+}
+
 pub fn depot(id: u64) -> Option<&'static Depot> {
     TABLE.depots.get(&id)
 }
 
 impl Depot {
     pub fn element(&self) -> Option<Element> {
-        Some(match self.element.as_deref()? {
-            "pyro" => Element::Pyro,
-            "hydro" => Element::Hydro,
-            "dendro" => Element::Dendro,
-            "electro" => Element::Electro,
-            "cryo" => Element::Cryo,
-            "anemo" => Element::Anemo,
-            "geo" => Element::Geo,
-            _ => return None,
-        })
+        let key = self.element.as_deref()?;
+        RESISTS.into_iter().find(|e| e.key() == Some(key))
     }
 }
 

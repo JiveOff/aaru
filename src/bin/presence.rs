@@ -5,6 +5,7 @@
 //! `presence --check-discord`          checks the connection to Discord.
 
 use aaru_core::discord;
+use aaru_core::protocol;
 use aaru_core::replay::{self, Entry};
 use aaru_core::tracker::{Shown, Tracker};
 use aaru_core::zones::{self, Zones};
@@ -14,6 +15,7 @@ use std::path::Path;
 const LOG: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/unknown.log");
 
 fn main() -> Result<()> {
+    protocol::load_project()?;
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
@@ -52,7 +54,7 @@ fn replay(path: &str) -> Result<()> {
             tracker.command(dir, command_id, &data);
             let shown = tracker.shown();
             if shown != last {
-                let text = shown.as_ref().map_or("(rien)".to_owned(), describe);
+                let text = shown.as_ref().map_or("(nothing)".to_owned(), describe);
                 println!("{} {text}", time.format("%H:%M:%S"));
                 last = shown;
             }
