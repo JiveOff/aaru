@@ -175,10 +175,13 @@ impl Model {
 
     /// Finished fights, newest to oldest, starting with the current one.
     pub fn recent(&self) -> impl Iterator<Item = Cow<'_, Summary>> {
-        // The current fight is not in the history yet.
+        // The current fight is not in the history yet, or not up to date there if
+        // it resumed.
         let current = self.combat.fights.back().and_then(Summary::new);
-        let current = current.filter(|f| self.history.last().is_none_or(|last| last.at < f.at));
-        let past = self.history.iter().rev().map(Cow::Borrowed);
+        let current = current.filter(|f| self.history.last().is_none_or(|last| last.at <= f.at));
+        let at = current.as_ref().map(|f| f.at);
+        let past = self.history.iter().rev().filter(move |f| Some(f.at) != at);
+        let past = past.map(Cow::Borrowed);
         current.map(Cow::Owned).into_iter().chain(past)
     }
 
@@ -190,7 +193,8 @@ impl Model {
     /// Stores finished fights; `all`: including the current one.
     pub fn archive(&mut self, now: i64, all: bool) {
         self.combat.settle(now);
-        let archived = self.history.last().map_or(i64::MIN, |s| s.at);
+        let last = self.history.last();
+        let archived = last.map_or(i64::MIN, |s| s.at);
         let count = self.combat.fights.len();
         let done: Vec<Summary> = self
             .combat
@@ -198,10 +202,12 @@ impl Model {
             .iter()
             .enumerate()
             .filter(|(i, fight)| {
-                fight.started().is_some_and(|at| at > archived)
+                fight.started().is_some_and(|at| at >= archived)
                     && (all || i + 1 < count || self.combat.over())
             })
             .filter_map(|(_, fight)| Summary::new(fight))
+            // Unless it resumed, the last one is already there.
+            .filter(|fight| Some(fight) != last)
             .collect();
         if done.is_empty() {
             return;
@@ -220,7 +226,12 @@ impl Model {
                 let _ = history::append(&path, summary);
             }
         }
-        self.history.extend(fights);
+        for fight in fights {
+            if self.history.last().is_some_and(|last| last.at == fight.at) {
+                self.history.pop();
+            }
+            self.history.push(fight);
+        }
         self.touch();
     }
 
