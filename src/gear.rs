@@ -80,6 +80,9 @@ struct Table {
 struct Avatar {
     stars: u64,
     icon: String,
+    /// The Traveler's double, used by the game for its shooter mode only.
+    #[serde(default)]
+    shooter: bool,
 }
 
 /// A talent cast with a button.
@@ -146,6 +149,11 @@ static TABLE: LazyLock<Table> = LazyLock::new(|| {
 /// `None` for a trial or unknown character.
 pub fn avatar_stars(avatar: u64) -> Option<u64> {
     TABLE.avatars.get(&avatar).map(|a| a.stars)
+}
+
+/// Sent with the player's characters, but with a level and gear of its own.
+pub fn is_shooter(avatar: u64) -> bool {
+    TABLE.avatars.get(&avatar).is_some_and(|a| a.shooter)
 }
 
 /// https link to a character's icon.

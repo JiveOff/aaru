@@ -378,6 +378,9 @@ impl Character {
     fn new(info: &AvatarInfo) -> Option<Self> {
         let avatar = u64::from(info.avatar_id);
         gear::avatar_stars(avatar)?;
+        if gear::is_shooter(avatar) {
+            return None;
+        }
         // A trial character has no friendship level.
         let friendship = info.fetter_info.as_ref().map_or(0, |f| f.exp_level);
         if friendship == 0 {
@@ -499,6 +502,17 @@ mod tests {
     #[test]
     fn a_trial_character_is_not_owned() {
         assert!(Character::new(&info(0)).is_none());
+    }
+
+    #[test]
+    fn the_shooter_mode_traveler_is_left_out() {
+        let traveler = |avatar_id| AvatarInfo {
+            avatar_id,
+            ..info(10)
+        };
+        assert!(Character::new(&traveler(10000005)).is_some());
+        assert!(Character::new(&traveler(10000134)).is_none());
+        assert!(Character::new(&traveler(10000135)).is_none());
     }
 
     #[test]
