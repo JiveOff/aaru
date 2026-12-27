@@ -53,8 +53,9 @@ pub struct Action {
 
 /// Bursts pressed without the energy for them: the game reports the press all
 /// the same. They are told by the damage that never came, so only for characters
-/// whose burst dealt some during the fight.
-fn failed_bursts(fight: &Fight) -> HashSet<(u64, i64)> {
+/// whose burst dealt some during the fight. `now`: a burst pressed recently may
+/// still land.
+fn failed_bursts(fight: &Fight, now: i64) -> HashSet<(u64, i64)> {
     let mut presses: BTreeMap<u64, Vec<i64>> = BTreeMap::new();
     for cast in fight.casts.iter().filter(|c| c.paid) {
         presses.entry(cast.avatar).or_default().push(cast.at);
@@ -76,7 +77,7 @@ fn failed_bursts(fight: &Fight) -> HashSet<(u64, i64)> {
         for (i, tried) in tries.iter().enumerate() {
             let next = tries.get(i + 1).map_or(i64::MAX, |next| next[0]);
             let end = next.min(tried[tried.len() - 1] + BURST_LANDS_MS);
-            if !hits.iter().any(|at| (tried[0]..end).contains(at)) {
+            if end <= now && !hits.iter().any(|at| (tried[0]..end).contains(at)) {
                 failed.extend(tried.iter().map(|at| (avatar, *at)));
             }
         }
@@ -87,7 +88,16 @@ fn failed_bursts(fight: &Fight) -> HashSet<(u64, i64)> {
 /// What was played, duplicate presses removed, from the start to the last hit.
 pub fn rotation(fight: &Fight) -> Vec<Action> {
     let end = fight.hits.last().map_or(i64::MAX, |h| h.at);
-    let failed = failed_bursts(fight);
+    actions(fight, end, i64::MAX)
+}
+
+/// The same while the fight goes on: what has not landed yet counts too.
+pub fn rotation_so_far(fight: &Fight, now: i64) -> Vec<Action> {
+    actions(fight, i64::MAX, now)
+}
+
+fn actions(fight: &Fight, end: i64, now: i64) -> Vec<Action> {
+    let failed = failed_bursts(fight, now);
     let played = |c: &&Cast| c.at <= end && !(c.paid && failed.contains(&(c.avatar, c.at)));
     let mut casts: Vec<_> = fight.casts.iter().filter(played).collect();
     casts.sort_by_key(|c| c.at);
@@ -219,11 +229,7 @@ pub fn notation(fight: &Fight, names: &Names) -> String {
         let mut words: Vec<String> = Vec::new();
         let mut open = false;
         for action in turn {
-            let word = match action.kind {
-                Move::Normal(steps) => format!("N{steps}"),
-                Move::Skill if action.held => "hE".into(),
-                kind => letter(kind).to_string(),
-            };
+            let word = word(action);
             let ends = !matches!(action.kind, Move::Normal(_) | Move::Skill | Move::Burst);
             match words.last_mut().filter(|_| open && ends) {
                 Some(last) => last.push_str(&word),
@@ -239,6 +245,15 @@ pub fn notation(fight: &Fight, names: &Names) -> String {
         format!("{} {}", names.avatar(turn[0].avatar), words.join(" "))
     });
     turns.collect::<Vec<_>>().join(" > ")
+}
+
+/// "N3", "E", "hE"…
+pub fn word(action: &Action) -> String {
+    match action.kind {
+        Move::Normal(steps) => format!("N{steps}"),
+        Move::Skill if action.held => "hE".into(),
+        kind => letter(kind).into(),
+    }
 }
 
 fn letter(kind: Move) -> &'static str {
@@ -644,6 +659,12 @@ mod tests {
         // Skirk's burst never hurt anyone: nothing to tell her presses apart.
         fight.hits = vec![burst(10_500, FURINA), burst(40_000, FURINA)];
         assert_eq!(notation(&fight, &names), "Furina E Q > Skirk E 3Q");
+        // During the fight, a burst just pressed may still land.
+        let bursts = |now| {
+            let actions = rotation_so_far(&fight, now);
+            actions.iter().filter(|a| a.kind == Burst).count()
+        };
+        assert_eq!((bursts(1600), bursts(8000)), (5, 4));
         fight.hits.insert(1, burst(32_000, SKIRK));
         assert_eq!(notation(&fight, &names), "Furina E Q > Skirk E 2Q");
         let at: Vec<i64> = rotation(&fight).iter().map(|a| a.at).collect();

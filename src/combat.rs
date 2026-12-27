@@ -1,5 +1,6 @@
 //! Follows fights: who hits, who gets hit, how hard.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 use crate::endgame::Endgame;
@@ -510,6 +511,37 @@ impl Combat {
     /// The last fight is over, as of the last call to `settle`.
     pub fn over(&self) -> bool {
         self.ended
+    }
+
+    /// What the player is doing now: the fight going on, or the actions that will
+    /// open the next one.
+    pub fn attempt(&self, now: i64) -> Option<Cow<'_, Fight>> {
+        let last = self.fights.back();
+        if let Some(fight) = last.filter(|f| !self.ended && f.last_at().is_some()) {
+            return Some(Cow::Borrowed(fight));
+        }
+        let early = self.early_casts.iter();
+        let casts: Vec<Cast> = early
+            .filter(|c| now - c.at <= OPENING_MS)
+            .copied()
+            .collect();
+        (!casts.is_empty()).then(|| {
+            Cow::Owned(Fight {
+                casts,
+                ..Fight::default()
+            })
+        })
+    }
+
+    /// The last fight that is over and dealt damage.
+    pub fn last_finished(&self) -> Option<&Fight> {
+        let going_on = usize::from(!self.ended);
+        let newest = self.fights.iter().enumerate().rev();
+        let last = self.fights.len();
+        newest
+            .filter(|(i, _)| i + going_on < last)
+            .map(|(_, fight)| fight)
+            .find(|f| !f.hits.is_empty())
     }
 
     /// Ends the current fight: the next hit opens a new one.

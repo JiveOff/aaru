@@ -30,6 +30,7 @@ pub mod roster;
 pub mod session;
 pub mod steps;
 pub mod tracker;
+pub mod training;
 pub mod tree;
 pub mod wish_files;
 pub mod wish_log;
