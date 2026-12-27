@@ -9,6 +9,7 @@ mod fight;
 mod loading;
 pub(crate) mod motion;
 mod overview;
+mod placement;
 mod settings;
 mod tools;
 mod training;
@@ -49,6 +50,7 @@ use artifacts::Sort;
 use loading::{Loader, Stage};
 use motion::{Motion, rise, slide};
 use overview::shown_team;
+use placement::Moving;
 use settings::Tab;
 use wishes::{WishKey, WishPage};
 
@@ -61,6 +63,8 @@ const REFRESH: Duration = Duration::from_millis(200);
 const REFRESH_TRAINING: Duration = Duration::from_millis(30);
 /// Width of the lists next to the menu.
 const LIST_WIDTH: f32 = 256.;
+/// Width of the menu and history.
+const SIDEBAR_WIDTH: f32 = 232.;
 const MENU_ROW: f32 = 28.;
 const MENU_GAP: f32 = 2.;
 const COPIED_FOR: Duration = Duration::from_secs(2);
@@ -127,6 +131,8 @@ pub struct Stats {
     overlay_open: bool,
     /// Whether the menu shows a fight going on.
     fighting: bool,
+    /// Element of the overlay being moved in the settings.
+    moving: Option<Moving>,
     stage: Stage,
     loader: Loader,
     motion: Motion,
@@ -231,6 +237,7 @@ impl Stats {
             exported: None,
             overlay_open: false,
             fighting: false,
+            moving: None,
             stage: Stage::Loading,
             loader: Loader::new(),
             motion: Motion::new(),
@@ -432,7 +439,7 @@ impl Stats {
         let count = |n: usize| (n > 0).then(|| text.number(n as f64));
 
         v_flex()
-            .w(px(232.))
+            .w(px(SIDEBAR_WIDTH))
             .flex_shrink_0()
             .h_full()
             .bg(theme::sidebar())
@@ -920,7 +927,7 @@ impl Render for Stats {
                     div()
                         .h_full()
                         .flex_shrink_0()
-                        .ml(px((menu - 1.) * 232.))
+                        .ml(px((menu - 1.) * SIDEBAR_WIDTH))
                         .opacity(menu)
                         .child(self.sidebar(&model, cx)),
                 )
