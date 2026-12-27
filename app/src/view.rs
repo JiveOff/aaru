@@ -7,6 +7,7 @@ mod credits;
 mod exploration;
 mod fight;
 mod fights;
+mod inventory;
 mod loading;
 pub(crate) mod motion;
 mod overview;
@@ -25,9 +26,11 @@ use std::time::{Duration, Instant};
 use aaru_core::account::Profile;
 use aaru_core::achievements::Texts;
 use aaru_core::combat::{Element as Affinity, Entity as Fighter, Fight, Kind, Source};
+use aaru_core::discord::Link;
 use aaru_core::gear;
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
+use aaru_core::updates;
 use aaru_core::wishes::Banner;
 use aaru_core::zones::Zones;
 use chrono::{DateTime, Local, NaiveDate};
@@ -51,6 +54,7 @@ use crate::theme;
 use achievements::Show;
 use artifacts::Sort;
 use fights::{FightsKey, FightsPage, Filter};
+use inventory::Shelf;
 use loading::{Loader, Stage};
 use motion::{Motion, rise, slide};
 use overview::shown_team;
@@ -61,6 +65,10 @@ use wishes::{WishKey, WishPage};
 /// gcsim and KeqingMains need the English names.
 pub static ENGLISH_NAMES: LazyLock<Names> =
     LazyLock::new(|| Names::load(Lang::English).expect("data/en/names.toml"));
+
+/// Commit this build comes from, when known.
+const COMMIT: Option<&str> = option_env!("AARU_COMMIT");
+const LOOK_FOR_UPDATES: Duration = Duration::from_secs(24 * 3600);
 
 const REFRESH: Duration = Duration::from_millis(200);
 /// The button to press next cannot wait that long.
@@ -89,6 +97,7 @@ enum Page {
     Fights,
     Characters,
     Artifacts,
+    Inventory,
     Achievements,
     Training,
     Wishes,
@@ -135,6 +144,8 @@ pub struct Stats {
     slot: Option<usize>,
     unequipped: bool,
     sort: Sort,
+    /// Filter of the Inventory page.
+    shelf: Option<Shelf>,
     /// Filters of the Achievements page.
     goal: Option<u64>,
     show: Show,
@@ -168,6 +179,10 @@ pub struct Stats {
     /// Last fight exported: whether it worked, and when.
     exported: Option<(bool, Instant)>,
     overlay_open: bool,
+    /// Newer version published on GitHub.
+    update: Option<String>,
+    /// Looks for it; dropping it stops the search.
+    update_search: Option<Task<()>>,
     /// Whether the menu shows a fight going on.
     fighting: bool,
     /// Element of the overlay being moved in the settings.
@@ -264,6 +279,7 @@ impl Stats {
             slot: None,
             unequipped: false,
             sort: Sort::CritValue,
+            shelf: None,
             goal: None,
             show: Show::All,
             banner: None,
@@ -282,6 +298,8 @@ impl Stats {
             export_gear: true,
             exported: None,
             overlay_open: false,
+            update: None,
+            update_search: None,
             fighting: false,
             moving: None,
             stage: Stage::Loading,
@@ -291,11 +309,36 @@ impl Stats {
         };
         cx.set_reduce_motion(!stats.settings.animations);
         stats.open_overlay(cx);
+        stats.look_for_updates(cx);
         stats
     }
 
     pub fn settings(&self) -> &Settings {
         &self.settings
+    }
+
+    /// Follows the setting: looks now then once a day, or forgets about it.
+    fn look_for_updates(&mut self, cx: &mut Context<Self>) {
+        self.update = None;
+        self.update_search = self.settings.updates.then(|| {
+            cx.spawn(async move |this, cx| {
+                loop {
+                    let search = cx.background_executor().spawn(async { updates::newer() });
+                    let found = search.await;
+                    let shown = this.update(cx, |this, cx| {
+                        // No answer today does not undo yesterday's.
+                        if found.is_some() {
+                            this.update = found;
+                            cx.notify();
+                        }
+                    });
+                    if shown.is_err() {
+                        break;
+                    }
+                    cx.background_executor().timer(LOOK_FOR_UPDATES).await;
+                }
+            })
+        });
     }
 
     /// Opens the overlay's window the first time it is wanted.
@@ -371,6 +414,7 @@ impl Stats {
         let text = self.text();
         let placeholder = match self.page {
             Page::Artifacts => text.search_sets,
+            Page::Inventory => text.search_items,
             Page::Achievements => text.search_achievements,
             Page::Wishes => text.search_wishes,
             Page::Training => text.search_rotations,
@@ -472,6 +516,11 @@ impl Stats {
     fn sidebar(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let (color, label) = status(&model.status, text);
+        let (discord, hint) = match model.link {
+            Link::Off => (theme::muted(), text.discord_off),
+            Link::Searching => (theme::yellow(), text.discord_searching),
+            Link::Connected => (theme::green(), text.discord_connected),
+        };
         let count = |n: usize| (n > 0).then(|| text.number(n as f64));
 
         v_flex()
@@ -543,6 +592,14 @@ impl Stats {
                         Page::Artifacts,
                         cx,
                     ))
+                    .child(self.nav(
+                        "inventory",
+                        IconName::Backpack,
+                        text.inventory.into(),
+                        None,
+                        Page::Inventory,
+                        cx,
+                    ))
                     .child(
                         self.nav(
                             "achievements",
@@ -598,8 +655,19 @@ impl Stats {
                     .text_size(px(12.))
                     .text_color(theme::muted())
                     .child(dot(color))
-                    .child(label),
+                    .child(label)
+                    .child(div().flex_1())
+                    .child(
+                        h_flex()
+                            .id("discord-link")
+                            .flex_shrink_0()
+                            .gap_2()
+                            .child(dot(discord))
+                            .child("Discord")
+                            .tooltip(move |window, cx| Tooltip::new(hint).build(window, cx)),
+                    ),
             )
+            .child(self.build_info())
     }
 
     /// With the button that opens the page of all fights.
@@ -735,6 +803,36 @@ impl Stats {
         let rows: Rc<[PastRow]> = rows.into();
         *self.past_rows.borrow_mut() = Some((key, rows.clone()));
         rows
+    }
+
+    /// Name, version and commit. With a newer version, an orange dot, and a click
+    /// opens its page.
+    fn build_info(&self) -> impl IntoElement {
+        let build = COMMIT.map_or_else(
+            || updates::VERSION.to_owned(),
+            |commit| format!("{} · {commit}", updates::VERSION),
+        );
+        h_flex()
+            .id("about")
+            .h(px(36.))
+            .flex_shrink_0()
+            .px_4()
+            .gap_2()
+            .border_t_1()
+            .border_color(theme::border())
+            .text_size(px(12.))
+            .text_color(theme::muted())
+            .child(Icon::empty().path(LOGO_ICON).size(px(14.)))
+            .child(div().text_color(theme::secondary()).child("Aaru"))
+            .child(div().flex_1().child(build))
+            .when_some(self.update.as_ref(), |this, version| {
+                let tip = format!("{} {version}", self.text().update_ready);
+                this.child(dot(theme::orange()))
+                    .cursor_pointer()
+                    .hover(|style| style.bg(theme::hover()))
+                    .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                    .on_click(|_, _, cx| cx.open_url(updates::PAGE))
+            })
     }
 
     /// Background, picture and nickname chosen in game.
@@ -1090,6 +1188,7 @@ impl Render for Stats {
             Page::Overview => self.overview(&model, cx),
             Page::Characters => self.characters(&model, window, cx),
             Page::Artifacts => self.artifacts(&model, window, cx),
+            Page::Inventory => self.inventory(&model, window, cx),
             Page::Achievements => self.achievements(&model, cx),
             Page::Wishes => self.wishes(&model, cx),
             Page::Training => self.training(&model, cx),

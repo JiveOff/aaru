@@ -8,7 +8,7 @@ are. When this file and the code disagree, trust the code and fix this file.
 
 A personal desktop application (GPUI, dark Linear-like style) that reads Genshin
 Impact's network traffic passively. It shows fights (DPS, damage origins,
-rotation, gcsim export), the current team, characters, artifacts, achievements,
+rotation, gcsim export), the current team, characters, artifacts, inventory, achievements,
 exploration, endgame modes, wish history, and a customizable Discord presence.
 
 Formerly "Genshin Helper", in a folder called `rust-rp`. The only trace left is
@@ -41,6 +41,7 @@ user's history and settings.
 | `src/gcsim.rs` | Rotation notation and gcsim config. |
 | `src/training.rs` | Following a rotation of the catalogue, and what went wrong. |
 | `src/roster.rs`, `src/gear.rs`, `src/good.rs` | Characters, gear, GOOD export. |
+| `src/materials.rs` | Kinds of items in the bag, and the currencies. |
 | `src/wishes.rs` | Wish history: storage, merging, pity. |
 | `src/banners.rs` | What event banners featured: 50/50 won or lost. |
 | `src/wish_log.rs` | Reads it from the game's web service. |
@@ -49,7 +50,8 @@ user's history and settings.
 | `docs/aaru.proto`, `build.rs`, `src/protobuf.rs` | The same messages in protobuf, made from the JSON by following the `.proto`. A new field must be added there: a test of the app fails otherwise. |
 | `LICENSE`, `NOTICE.md` | MIT for the code, and what it does not cover. |
 | `data/credits.toml`, `src/credits.rs` | What Aaru uses and who to thank: the acknowledgements in the settings and the table of `NOTICE.md`. |
-| `docs/releases.md` | Plan for publishing Aaru and updating it automatically. |
+| `docs/releases.md` | Version numbers, how to publish, and the plan for installing updates. |
+| `src/updates.rs`, `.github/workflows/release.yml` | Looking for a newer version, and the draft release made from a tag. |
 | `src/bin/` | `record` (capture to file), `analyze` (explore a capture), `presence` (command-line presence), `listen` (what the WebSocket sends). |
 | `app/src/engine.rs` | Capture, fights and Discord, off the UI thread. |
 | `app/src/accounts.rs` | One folder per account, and the one on display. |
@@ -84,11 +86,14 @@ Push, format and lint:
 COPYFILE_DISABLE=1 tar cf - Cargo.toml Cargo.lock CLAUDE.md .gitignore build.rs docs data keys src tests app tools | ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& tar xf - && cargo fmt --all & cargo clippy --release --workspace --all-targets'
 ```
 
-Test and build (171 tests):
+Test and build (183 tests):
 
 ```bash
-ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& cargo test --release --workspace && cargo build --release --workspace'
+ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& cargo test --release --workspace && set AARU_COMMIT='"$(git rev-parse --short=7 HEAD)"'&& cargo build --release --workspace'
 ```
+
+`AARU_COMMIT` is the commit shown at the bottom left of the window: the PC has no Git
+folder to read it from.
 
 `cargo fmt` runs on the PC, so bring the sources back before editing or
 committing:
@@ -105,7 +110,8 @@ ssh "$PC" 'tar cf - -C Dev\Genshin\aaru Cargo.lock src tests app' | tar xf -
 `.github/workflows/ci.yml` runs on every pull request and on `main`: format of
 the whole workspace, then clippy (for the Windows target, warnings are errors)
 and tests of `aaru-core`, on Linux. The application itself is not covered:
-still lint and test it on the PC.
+still lint and test it on the PC. `release.yml` tests and builds it on Windows, for a
+`v*` tag or a change to the packaging.
 
 ### Looking at the interface
 
@@ -144,6 +150,10 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   again, `src/session.rs` ignores everything until its login handshake: these
   leftovers once showed "Session unreadable" on the title screen (likely cause,
   2026-12-27, not reproduced). Key errors must also last 15 s to be shown.
+- Discord says nothing when it closes, and an activity is only sent when it
+  changes: `src/discord.rs` looks at the pipe every 2 s, or a restarted Discord
+  would stay empty until the next zone. Do not read the pipe from another thread:
+  on Windows, a pending read blocks the writes.
 - `src/game.rs` only reads process names from a system snapshot. Do not open the
   game's process (some crates, such as `sysinfo`, do).
 - Captures hold account data. Read them on the PC, print numbers only, never
@@ -347,6 +357,25 @@ Training page has the same switch.
   3-star weapons and a 4-star character. Never seen: a 4-star weapon, a 5-star, a
   character the player did not have, other banners.
 
+## Inventory
+
+- Materials, weapons and artifacts come with the whole inventory at login (`[items]`).
+  `Roster::change` then follows what is won, spent, raised or destroyed, and the
+  currencies. These messages have no number in `protocol.toml`: the library
+  recognizes them by their shape. An item only counts if the upper half of its GUID is
+  the player's. `analyze --bag x` counts them in a capture, by command. On 5 real
+  captures of 7.3 (2026-12-27): items change with 21789 (57 materials, 9 pieces of
+  gear), are deleted with 24623, currencies come with 28404 at login then 6427. The
+  amounts were not compared with the game's.
+- The currencies are properties of the player, sent before the characters at login:
+  `accounts.rs` sets them aside like the inventory. Resin is left out, since it grows
+  with nothing sent.
+- `data/materials.json` gives each item its kind. What the bag never shows (cards,
+  outfits, furnishing blueprints) is not in it, and neither are furnishings.
+- GOOD keys are checked against Genshin Optimizer's own list of materials: all there
+  on 2026-12-27. Its import ignores `materials`; other tools read them. Quest items are
+  not exported, because some are named like a real material.
+
 ## Accounts
 
 - `%APPDATA%\Aaru\<UID>\` holds one account's `characters.json`,
@@ -401,6 +430,7 @@ Done and checked on recordings: everything listed under "What Aaru is".
 
 Never confirmed live:
 
+- the orange dot for a newer version: no release exists yet;
 - the page of all fights: tested on made-up fights only;
 - fights written to disk during a real session, and opened again after a restart;
 - the overlay when the game's window is moved or resized, its AZERTY keys, and its
@@ -410,6 +440,8 @@ Never confirmed live:
 - the screens for a game that is already open, and its closing seen from the
   process list;
 - the customizable presence as displayed by Discord;
+- the connection coming back after Discord restarts: tested with a simulated
+  Discord on Linux, the Windows pipe was only compiled;
 - dashes and jumps (`D`, `J`) against what was really played;
 - the carry-over of the old "Genshin Helper" data, tested on sample files only;
 - Spiral Abyss and Imaginarium Theater on real traffic;

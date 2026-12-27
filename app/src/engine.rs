@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use aaru_core::account::Account;
 use aaru_core::combat::{Combat, Fight};
+use aaru_core::discord::Link;
 use aaru_core::endgame::{Endgame, Stygian};
 use aaru_core::history::{self, Summary};
 use aaru_core::lang::Lang;
@@ -86,6 +87,8 @@ pub struct Model {
     pub unsaved: Unsaved,
     pub place: Option<Shown>,
     pub discord: bool,
+    /// The connection to Discord.
+    pub link: Link,
     /// What Discord shows.
     pub presence: Presence,
     pub names: Names,
@@ -116,6 +119,7 @@ impl Model {
             unsaved: Unsaved::default(),
             place: None,
             discord: settings.discord,
+            link: Link::default(),
             presence: settings.presence.clone(),
             tools: Running::default(),
             names: Names::load(settings.language)?,
@@ -426,14 +430,14 @@ pub fn lock(model: &Mutex<Model>) -> MutexGuard<'_, Model> {
 }
 
 #[cfg(not(windows))]
-fn run(_: &Mutex<Model>, _: &AtomicBool) -> Result<()> {
+fn run(_: &Arc<Mutex<Model>>, _: &AtomicBool) -> Result<()> {
     anyhow::bail!("capturing only works on Windows")
 }
 
 #[cfg(windows)]
-fn run(model: &Mutex<Model>, stop: &AtomicBool) -> Result<()> {
+fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
     use aaru_core::decoder::Decoded;
-    use aaru_core::discord;
+    use aaru_core::discord::{self, Update};
     use aaru_core::live::{self, Event};
     use aaru_core::zones;
     use chrono::Local;
@@ -441,9 +445,16 @@ fn run(model: &Mutex<Model>, stop: &AtomicBool) -> Result<()> {
     use crate::presence::Card;
     use crate::text::Text;
 
-    let (updates, discord_thread) = discord::spawn();
+    let (updates, discord_thread) = {
+        let model = model.clone();
+        discord::spawn(move |link| {
+            let mut model = lock(&model);
+            model.link = link;
+            model.touch();
+        })
+    };
     let mut session = None;
-    let mut sent: discord::Update = None;
+    let mut sent = Update::Off;
     let mut saved = Instant::now();
     let result = live::run(stop, |event| {
         let closed = matches!(event, Event::Closed);
@@ -501,13 +512,14 @@ fn run(model: &Mutex<Model>, stop: &AtomicBool) -> Result<()> {
         }
         model.archive(Local::now().timestamp_millis(), false);
 
-        let wanted = (model.discord && model.place.is_some())
-            .then_some(session)
-            .flatten()
-            .map(|since| {
+        let wanted = match session {
+            _ if !model.discord => Update::Off,
+            Some(since) if model.place.is_some() => {
                 let card = Card::new(&model, Text::of(model.lang));
-                card.status(model.presence.time.then_some(since))
-            });
+                Update::Show(card.status(model.presence.time.then_some(since)))
+            }
+            _ => Update::Idle,
+        };
         if wanted != sent {
             let _ = updates.send(wanted.clone());
             sent = wanted;

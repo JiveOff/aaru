@@ -133,6 +133,14 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
+        let updates = Switch::new("updates")
+            .checked(self.settings.updates)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.updates = *on;
+                this.look_for_updates(cx);
+                this.save();
+                cx.notify();
+            }));
         let keep = KEEP_FIGHTS.map(|days| {
             let active = self.settings.keep_fights == days;
             chip(text.days(days), active).on_click(cx.listener(move |this, _, _, cx| {
@@ -154,6 +162,7 @@ impl Stats {
                 animations,
             ))
             .child(setting(text.images, Some(text.images_detail), images))
+            .child(setting(text.updates, Some(text.updates_detail), updates))
             .child(
                 v_flex()
                     .gap_2()

@@ -4,6 +4,7 @@
 use aaru_core::combat::Element;
 use aaru_core::gear::Stat;
 use aaru_core::lang::Lang;
+use aaru_core::materials::Kind;
 use aaru_core::origins::Origin;
 use aaru_core::reactions::Reaction;
 use aaru_core::wishes::Banner;
@@ -94,6 +95,9 @@ pub struct Text {
     pub failed_detail: &'static str,
     pub playing: &'static str,
     pub replay: &'static str,
+    pub discord_connected: &'static str,
+    pub discord_searching: &'static str,
+    pub discord_off: &'static str,
     pub no_hits_detail: &'static str,
     pub characters_empty: &'static str,
     pub hp: &'static str,
@@ -157,6 +161,13 @@ pub struct Text {
     pub nothing_here: &'static str,
     pub achievements_empty: &'static str,
     pub artifacts_empty: &'static str,
+    pub inventory: &'static str,
+    pub inventory_empty: &'static str,
+    pub all_items: &'static str,
+    pub search_items: &'static str,
+    pub weapons: &'static str,
+    pub ascension: &'static str,
+    pub bag: &'static str,
     pub filled_by_game: &'static str,
     pub of: &'static str,
     pub best_here: &'static str,
@@ -166,6 +177,10 @@ pub struct Text {
     pub general: &'static str,
     pub images: &'static str,
     pub images_detail: &'static str,
+    pub updates: &'static str,
+    pub updates_detail: &'static str,
+    /// Followed by a version.
+    pub update_ready: &'static str,
     pub keep_fights: &'static str,
     pub keep_fights_detail: &'static str,
     pub rights: &'static str,
@@ -380,6 +395,9 @@ static ENGLISH: Text = Text {
     failed_detail: "Run the app as administrator, before the game.",
     playing: "Game connected",
     replay: "Recording",
+    discord_connected: "Discord connected",
+    discord_searching: "Discord not found. Aaru connects as soon as it opens.",
+    discord_off: "Not shown on Discord",
     no_hits_detail: "Statistics appear with your first hit.",
     characters_empty: "No characters yet",
     hp: "HP",
@@ -449,6 +467,13 @@ static ENGLISH: Text = Text {
     nothing_here: "Nothing here.",
     achievements_empty: "No achievements yet",
     artifacts_empty: "No artifacts yet",
+    inventory: "Inventory",
+    inventory_empty: "Nothing in the bag yet",
+    all_items: "Everything",
+    search_items: "Search items",
+    weapons: "Weapons",
+    ascension: "Ascension",
+    bag: "Bag",
     filled_by_game: "They appear when the game connects.",
     of: "of",
     best_here: "Your best here",
@@ -457,6 +482,9 @@ static ENGLISH: Text = Text {
     general: "General",
     images: "Game images",
     images_detail: "Downloaded from gi.yatta.moe, a fan site, the first time they are shown.",
+    updates: "Look for updates",
+    updates_detail: "Asks GitHub for the latest version, at launch then once a day. Nothing is installed.",
+    update_ready: "Click to get version",
     keep_fights: "Keep fight details",
     keep_fights_detail: "Older details are deleted when Aaru starts, except for pinned fights. The totals always stay.",
     rights: "Aaru is a free fan project, not affiliated with HoYoverse. Genshin Impact, its images and its texts belong to HoYoverse. © All rights reserved by miHoYo. Other properties belong to their respective owners.",
@@ -671,6 +699,9 @@ static FRENCH: Text = Text {
     failed_detail: "Lance l'application en administrateur, avant le jeu.",
     playing: "Jeu connecté",
     replay: "Relecture",
+    discord_connected: "Discord connecté",
+    discord_searching: "Discord introuvable. Aaru se connecte dès qu'il s'ouvre.",
+    discord_off: "Rien n'est affiché sur Discord",
     no_hits_detail: "Les statistiques arrivent au premier coup porté.",
     characters_empty: "Aucun personnage",
     hp: "PV",
@@ -740,6 +771,13 @@ static FRENCH: Text = Text {
     nothing_here: "Rien ici.",
     achievements_empty: "Aucun succès pour l'instant",
     artifacts_empty: "Aucun artéfact pour l'instant",
+    inventory: "Inventaire",
+    inventory_empty: "Rien dans le sac pour l'instant",
+    all_items: "Tout l'inventaire",
+    search_items: "Chercher un objet",
+    weapons: "Armes",
+    ascension: "Élévation",
+    bag: "Sac",
     filled_by_game: "Ils apparaissent à la connexion du jeu.",
     of: "sur",
     best_here: "Ton record ici",
@@ -748,6 +786,9 @@ static FRENCH: Text = Text {
     general: "Général",
     images: "Images du jeu",
     images_detail: "Téléchargées depuis gi.yatta.moe, un site de fans, la première fois qu'elles s'affichent.",
+    updates: "Chercher les mises à jour",
+    updates_detail: "Demande à GitHub la dernière version, au lancement puis une fois par jour. Rien n'est installé.",
+    update_ready: "Clique pour récupérer la version",
     keep_fights: "Garder le détail des combats",
     keep_fights_detail: "Au-delà, le détail est supprimé au démarrage d'Aaru, sauf celui des combats épinglés. Les totaux restent toujours.",
     rights: "Aaru est un projet de fan gratuit, sans lien avec HoYoverse. Genshin Impact, ses images et ses textes appartiennent à HoYoverse. © All rights reserved by miHoYo. Other properties belong to their respective owners.",
@@ -933,6 +974,30 @@ impl Text {
             Element::Anemo => self.anemo,
             Element::Geo => self.geo,
             Element::Other(_) => self.other,
+        }
+    }
+
+    /// A kind of item in the bag.
+    pub fn kind(&self, kind: Kind) -> &'static str {
+        let (english, french) = match kind {
+            Kind::Exp => ("EXP", "EXP"),
+            Kind::Gems => ("Gemstones", "Pierres précieuses"),
+            Kind::Bosses => ("World bosses", "Boss de monde"),
+            Kind::WeeklyBosses => ("Weekly bosses", "Boss hebdomadaires"),
+            Kind::Specialties => ("Local specialties", "Spécialités locales"),
+            Kind::Enemies => ("Enemies", "Ennemis"),
+            Kind::Talents => ("Talents", "Aptitudes"),
+            Kind::WeaponAscension => ("Weapon ascension", "Élévation d'arme"),
+            Kind::Ingredients => ("Ingredients", "Ingrédients"),
+            Kind::Food => ("Food", "Nourriture"),
+            Kind::Materials => ("Materials", "Matériaux"),
+            Kind::Gadgets => ("Gadgets", "Gadgets"),
+            Kind::Precious => ("Precious items", "Objets précieux"),
+            Kind::Quest => ("Quest items", "Objets de quête"),
+        };
+        match self.lang {
+            Lang::English => english,
+            Lang::French => french,
         }
     }
 

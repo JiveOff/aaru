@@ -18,6 +18,7 @@
 //! `analyze <capture.jsonl> --wishes x` lists the messages that look like the
 //! result of one or ten wishes. The right one says "read by Aaru" or, after a
 //! game update, "with stardust" at the time of the wish.
+//! `analyze <capture.jsonl> --bag x` counts what changes the inventory, by command.
 //! `analyze <capture.jsonl> --ends all` lists the fights, and the commands that
 //! name an enemy or come right after the last hit; `--ends <n>` shows what
 //! surrounds fight `n`.
@@ -94,7 +95,7 @@ fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [path, a, b] = args.as_slice() else {
         bail!(
-            "usage: analyze <capture.jsonl> <side A> <side B> | --id <id> | --wishes x | --rare <from-to> | --find <n,n> | --floats <from-to> | --full <id> | --has <min-max> | --tree <id>:<value> | --ends <all|n>"
+            "usage: analyze <capture.jsonl> <side A> <side B> | --id <id> | --wishes x | --bag x | --rare <from-to> | --find <n,n> | --floats <from-to> | --full <id> | --has <min-max> | --tree <id>:<value> | --ends <all|n>"
         );
     };
     if a == "--tree" {
@@ -106,6 +107,9 @@ fn main() -> Result<()> {
     }
     if a == "--roster" {
         return roster(path);
+    }
+    if a == "--bag" {
+        return bag(path);
     }
     if a == "--fights" {
         return fights(path);
@@ -852,6 +856,61 @@ fn wishes(path: &str) -> Result<()> {
             );
         }
     }
+    Ok(())
+}
+
+/// What the inventory page would follow. Prints no amount.
+fn bag(path: &str) -> Result<()> {
+    use aaru_core::materials;
+    use aaru_core::roster::Roster;
+    let mut roster = Roster::default();
+    // Changes of a material, of a currency, of a weapon or an artifact.
+    let mut changes: BTreeMap<u16, [usize; 3]> = BTreeMap::new();
+    let wallet = |r: &Roster| materials::CURRENCIES.map(|(_, id)| r.currency(id));
+    for line in BufReader::new(File::open(path)?).lines() {
+        let Ok(Line::Command {
+            time,
+            command_id,
+            data,
+            ..
+        }) = serde_json::from_str(&line?)
+        else {
+            continue;
+        };
+        let data = BASE64_STANDARD.decode(data)?;
+        let before = protocol::current()
+            .identify(command_id)
+            .is_none()
+            .then(|| (roster.materials(), wallet(&roster)));
+        if !roster.command(time.timestamp_millis(), command_id, &data) {
+            continue;
+        }
+        let Some((materials, currencies)) = before else {
+            println!("{} {command_id}: known command", clock(time));
+            continue;
+        };
+        let kind = match (
+            materials != roster.materials(),
+            currencies != wallet(&roster),
+        ) {
+            (true, _) => 0,
+            (_, true) => 1,
+            _ => 2,
+        };
+        changes.entry(command_id).or_default()[kind] += 1;
+    }
+    for (id, [materials, currencies, gear]) in changes {
+        println!("{id}: {materials} materials, {currencies} currencies, {gear} gear");
+    }
+    let bag = roster.materials();
+    let unknown = bag.keys().filter(|id| materials::material(**id).is_none());
+    println!("materials: {}, not shown: {}", bag.len(), unknown.count());
+    println!("weapons: {}", roster.all_weapons().count());
+    println!("artifacts: {}", roster.artifact_count());
+    println!(
+        "currencies known: {:?}",
+        wallet(&roster).map(|c| c.is_some())
+    );
     Ok(())
 }
 
