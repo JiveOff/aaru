@@ -20,6 +20,10 @@ toml = "0.9"
 raw-window-handle = "0.6"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 
+# The icon of the executable.
+[build-dependencies]
+embed-resource = "3"
+
 [features]
 # Debug mode of the WebSocket, for builds that stay on our own computers.
 debug = ["aaru-core/debug"]

@@ -3,6 +3,7 @@
 use std::time::Instant;
 
 use crate::accounts::Saved;
+use crate::assets::LOGO;
 
 use super::characters::AFFINITIES;
 use super::*;
@@ -13,6 +14,7 @@ const PROFILE_TIMEOUT: Duration = Duration::from_secs(20);
 const REPLAY_WAIT: Duration = Duration::from_millis(2600);
 const GLYPH: f32 = 46.;
 const GAP: f32 = 30.;
+const LOGO_SIZE: f32 = 170.;
 /// Moments of the welcome, in seconds.
 const SPREAD: (f32, f32) = (0.45, 0.8);
 const CARD_IN: (f32, f32) = (0.85, 0.8);
@@ -206,6 +208,7 @@ impl Stats {
                     cx.notify();
                 }))
             })
+            .child(logo().opacity(1. - spread))
             .child(row)
             .child(caption)
             .children(welcome.map(|t| self.welcome_card(model, t)))
@@ -426,6 +429,25 @@ impl Stats {
             )
             .into_any_element()
     }
+}
+
+/// Above the elements, with a blue halo around its pyramid.
+fn logo() -> Div {
+    let halo = theme::element(Affinity::Hydro).opacity(0.22);
+    div()
+        .absolute()
+        .top(relative(0.5))
+        .mt(px(-LOGO_SIZE - 40.))
+        .size(px(LOGO_SIZE))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(div().absolute().size(px(8.)).rounded_full().shadow(vec![
+                    BoxShadow::new(px(0.), px(0.), halo)
+                        .blur_radius(px(70.))
+                        .spread_radius(px(45.)),
+                ]))
+        .child(img(LOGO).size_full())
 }
 
 /// An element: grey when off, coloured with a halo when lit.

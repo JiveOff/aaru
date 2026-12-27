@@ -9,6 +9,7 @@ dependencies = [
  "aaru-core",
  "anyhow",
  "chrono",
+ "embed-resource",
  "gpui-kit",
  "raw-window-handle",
  "rust-embed",
