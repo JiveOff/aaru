@@ -25,7 +25,7 @@ impl Stats {
             return self.nothing_yet(IconName::House, self.text().characters_empty);
         }
         let now = Local::now().timestamp_millis();
-        let live = model.live_fight(now);
+        let live = model.live_fight();
         let mut fights = model.recent();
         let last = fights.next();
         let last = last.as_deref();

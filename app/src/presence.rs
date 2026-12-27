@@ -4,7 +4,6 @@ use aaru_core::discord::Status;
 use aaru_core::endgame::Endgame;
 use aaru_core::gear;
 use aaru_core::tracker::Image;
-use chrono::Local;
 use serde::{Deserialize, Serialize};
 
 use crate::engine::Model;
@@ -151,7 +150,7 @@ fn describe(piece: Piece, model: &Model, text: &Text) -> Option<String> {
             (!names.is_empty()).then(|| names.join(", "))
         }
         Piece::Dps => {
-            let fight = model.live_fight(Local::now().timestamp_millis())?;
+            let fight = model.live_fight()?;
             // Rounded: Discord limits the number of updates.
             let thousands = (fight.dps() / 1000.0).round();
             Some(format!("{}k {}", text.number(thousands), text.dps))

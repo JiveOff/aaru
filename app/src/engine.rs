@@ -9,7 +9,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use aaru_core::account::Account;
-use aaru_core::combat::{Combat, FIGHT_GAP_MS, Fight};
+use aaru_core::combat::{Combat, Fight};
 use aaru_core::endgame::{Endgame, Stygian};
 use aaru_core::history::{self, Summary};
 use aaru_core::lang::Lang;
@@ -111,11 +111,11 @@ impl Model {
         }
     }
 
-    /// The current fight, as long as hits keep coming.
-    pub fn live_fight(&self, now: i64) -> Option<&Fight> {
+    /// The current fight, until it is over.
+    pub fn live_fight(&self) -> Option<&Fight> {
         let fight = self.combat.fights.back()?;
-        let recent = now - fight.last_at()? <= FIGHT_GAP_MS;
-        (self.status == Status::Playing && recent).then_some(fight)
+        fight.last_at()?;
+        (self.status == Status::Playing && !self.combat.over()).then_some(fight)
     }
 
     /// Number of attempts at the same place and best DPS.
@@ -181,6 +181,7 @@ impl Model {
 
     /// Stores finished fights; `all`: including the current one.
     fn archive(&mut self, now: i64, all: bool) {
+        self.combat.settle(now);
         let archived = self.history.last().map_or(i64::MIN, |s| s.at);
         let count = self.combat.fights.len();
         let done: Vec<Summary> = self
@@ -190,9 +191,7 @@ impl Model {
             .enumerate()
             .filter(|(i, fight)| {
                 fight.started().is_some_and(|at| at > archived)
-                    && (all
-                        || i + 1 < count
-                        || fight.last_at().is_some_and(|at| now - at > FIGHT_GAP_MS))
+                    && (all || i + 1 < count || self.combat.over())
             })
             .filter_map(|(_, fight)| Summary::new(fight))
             .collect();

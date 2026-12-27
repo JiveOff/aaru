@@ -422,6 +422,9 @@ fn ends(path: &str, wanted: Option<usize>) -> Result<()> {
     let mut combat = Combat::default();
     let mut fights: Vec<Fight> = Vec::new();
     let mut events: Vec<Event> = Vec::new();
+    // When each fight was declared over; `None`: only by the next hit.
+    let mut overs: Vec<Option<i64>> = Vec::new();
+    let mut over = None;
     for line in BufReader::new(File::open(path)?).lines() {
         if let Ok(Line::Command {
             time,
@@ -437,6 +440,10 @@ fn ends(path: &str, wanted: Option<usize>) -> Result<()> {
             // Only the last ones are kept.
             while combat.fights.len() > 1 {
                 fights.extend(combat.fights.pop_front());
+                overs.push(over.take());
+            }
+            if combat.over() && !combat.fights.is_empty() {
+                over = over.or(Some(at));
             }
             if let Some(message) = Message::new(&data) {
                 unpack(at, &dir, command_id, message, &mut events);
@@ -444,7 +451,13 @@ fn ends(path: &str, wanted: Option<usize>) -> Result<()> {
         }
     }
     fights.extend(combat.fights);
-    fights.retain(|f| f.started().is_some());
+    overs.push(over);
+    // Hits taken only: `overs` has to follow.
+    let (fights, overs): (Vec<_>, Vec<_>) = fights
+        .into_iter()
+        .zip(overs)
+        .filter(|(fight, _)| fight.started().is_some())
+        .unzip();
 
     let mut totals: BTreeMap<&str, usize> = BTreeMap::new();
     for e in &events {
@@ -484,8 +497,11 @@ fn ends(path: &str, wanted: Option<usize>) -> Result<()> {
         let next = spans
             .get(n + 1)
             .map_or(f64::NAN, |next| seconds(next.0 - end));
+        let over = overs[n].map_or("by the next hit".to_owned(), |at| {
+            format!("{:+.1} s", seconds(at - end))
+        });
         println!(
-            "{n}: {:.1} s, {} hits, {} enemies, {alive} left alive, next fight after {next:.1} s, {:?}",
+            "{n}: {:.1} s, over {over}, {} hits, {} enemies, {alive} left alive, next fight after {next:.1} s, {:?}",
             seconds(end - start),
             fight.hits.len(),
             fight.enemies.len(),
