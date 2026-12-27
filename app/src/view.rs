@@ -71,6 +71,9 @@ const LIST_WIDTH: f32 = 256.;
 const SIDEBAR_WIDTH: f32 = 232.;
 const MENU_ROW: f32 = 28.;
 const MENU_GAP: f32 = 2.;
+/// The button beside the history's title, and its icon.
+const ALL_FIGHTS: f32 = 22.;
+const ALL_FIGHTS_ICON: f32 = 12.;
 const COPIED_FOR: Duration = Duration::from_secs(2);
 /// Pictures at most in front of a fight in the history.
 const ENEMY_ICONS: usize = 3;
@@ -603,26 +606,41 @@ impl Stats {
     fn history_title(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let text = self.text();
         let active = self.page == Page::Fights;
+        // In line with the fights below: their pictures on the left, their times on
+        // the right.
         h_flex()
             .flex_shrink_0()
-            .pr_2()
-            .items_end()
+            .px_4()
+            .pt_3()
+            .pb_1()
             .justify_between()
-            .child(section(text.history))
+            .child(
+                small(text.history)
+                    .line_height(px(ALL_FIGHTS))
+                    .font_weight(FontWeight::MEDIUM),
+            )
             .child(
                 h_flex()
                     .id("all-fights")
-                    .size(px(28.))
-                    .mb(px(3.))
+                    .size(px(ALL_FIGHTS))
+                    .mr(px((ALL_FIGHTS_ICON - ALL_FIGHTS) / 2.))
                     .justify_center()
-                    .rounded(px(6.))
+                    .rounded(px(5.))
                     .cursor_pointer()
-                    .when(active, |this| this.bg(theme::selected()))
                     .hover(|style| style.bg(theme::hover()))
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.go(Page::Fights, window, cx);
                     }))
-                    .child(menu_icon(IconName::Maximize2))
+                    .child(
+                        // A background would look like the mouse was still there.
+                        Icon::new(IconName::List)
+                            .size(px(ALL_FIGHTS_ICON))
+                            .text_color(if active {
+                                theme::text()
+                            } else {
+                                theme::muted()
+                            }),
+                    )
                     .tooltip(move |window, cx| Tooltip::new(text.all_fights).build(window, cx)),
             )
     }
