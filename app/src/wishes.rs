@@ -40,7 +40,7 @@ impl Engine {
             let links = wish_log::links()?;
             let mut service = wish_log::online();
             let link = service.working(links)?;
-            service.read(&link, accounts::wishes, |count| {
+            service.read(&link, accounts::saved_wishes, |count| {
                 self.report(Outcome::Reading(count));
             })
         };
@@ -116,7 +116,7 @@ impl Engine {
                 Err(_) => return Outcome::NotSaved,
             }
             if model.uid == Some(uid) {
-                model.wishes = accounts::wishes(uid);
+                model.wishes = accounts::saved_wishes(uid);
             }
         }
         model.refresh_saved();
@@ -137,7 +137,7 @@ impl Engine {
 fn save(account: wish_files::Account) -> Result<usize> {
     let path = accounts::file(Some(account.uid), accounts::WISHES);
     let path = path.context("user folder not found")?;
-    let mut history = accounts::wishes(account.uid);
+    let mut history = accounts::saved_wishes(account.uid);
     history.timezone = account.timezone;
     let added = history.merge(account.wishes);
     history.save(&path)?;

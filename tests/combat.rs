@@ -1,6 +1,7 @@
 //! Replays the cases seen on 7.3, with rebuilt messages.
 
 use aaru_core::combat::{Combat, Element, Move, Source};
+use aaru_core::endgame::Endgame;
 use aaru_core::fight_file;
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
@@ -11,6 +12,7 @@ use aaru_core::roster::Roster;
 const ODETTE: u64 = 134226701;
 const DANICA: u64 = 134226699;
 const SLIME: u64 = 268445847;
+const OTHER: u64 = 268445848;
 const WORLD: u64 = 2551185409;
 
 fn p() -> &'static Protocol {
@@ -272,7 +274,7 @@ fn splits_fights_after_a_pause() {
     combat.command(0, p().combat.command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
     combat.command(4000, p().combat.command, &hit(ODETTE, SLIME, 300.0, 2, &[]));
     combat.command(
-        60_000,
+        70_000,
         p().combat.command,
         &hit(ODETTE, SLIME, 100.0, 3, &[]),
     );
@@ -511,6 +513,53 @@ fn follows_attacks_and_moves() {
     assert_eq!(fight.away(), Some(2_500));
 }
 
+/// After some skills, normal attacks come from an effect of the character.
+#[test]
+fn follows_the_attacks_of_a_stance() {
+    let mut combat = combat();
+    let added = ability("Avatar_Xilonen_NyxState_Attack", 7);
+    let entry = [
+        int(p().abilities.entity, ODETTE),
+        group(p().abilities.data, &[group(p().abilities.added, &added)]),
+    ];
+    combat.command(
+        0,
+        p().abilities.command,
+        &group(p().abilities.entry, &entry),
+    );
+    let swing = |stamp, rank: u64| {
+        let from = [
+            int(p().hit.ability_caster, ODETTE),
+            int(p().hit.ability_number, 7),
+            int(p().hit.ability_place, 65_536 | rank << 3 | 3),
+        ];
+        let from = [group(p().hit.ability, &from)];
+        hit(ODETTE, SLIME, 100.0, stamp, &from)
+    };
+    combat.command(1_000, p().combat.command, &swing(1, 3));
+    combat.command(1_400, p().combat.command, &swing(2, 5));
+    // Clorinde's shots look the same: only their order numbers them.
+    let shot = [
+        int(p().local_gadget.owner, ODETTE),
+        group(
+            p().local_gadget.ability,
+            &[int(
+                p().ability.name_hash,
+                hash("Avatar_Clorinde_ElementalArt_GunShot"),
+            )],
+        ),
+    ]
+    .concat();
+    for (i, at) in [5_000, 5_400, 5_800, 6_200, 9_000].into_iter().enumerate() {
+        let id = int(p().local_gadget.id, 2_687_501_584 + i as u64);
+        combat.command(at, p().local_gadget.command, &[id, shot.clone()].concat());
+    }
+    let fight = &combat.fights[0];
+    let moves: Vec<_> = fight.casts.iter().map(|c| c.kind).collect();
+    assert_eq!(moves, [1, 2, 1, 2, 3, 1, 1].map(Move::Normal));
+    assert_eq!(fight.shares()[0].origins, [(Origin::Attack, 200.0)]);
+}
+
 /// A fight with a bit of everything, read back from its exported file.
 #[test]
 fn exports_a_fight_without_anything_personal() {
@@ -650,22 +699,103 @@ fn fights_with_a_hit_at(combat: &Combat, at: i64) -> usize {
     combat.fights.len()
 }
 
-#[test]
-fn a_fight_ends_soon_after_the_last_enemy_leaves() {
-    let combat = after_a_hit(&[(500, true), (1500, false)]);
-    assert!(!over(&combat, 6000));
-    assert!(over(&combat, 7000));
-    assert_eq!(fights_with_a_hit_at(&combat, 6000), 1);
-    assert_eq!(fights_with_a_hit_at(&combat, 7000), 2);
+/// The slime dies.
+fn kill(combat: &mut Combat, at: i64) {
+    let dead = [int(p().prop.id, PROP_HP), float(p().prop.value, 0.0)];
+    let props = [int(p().props.entity, SLIME), group(p().props.prop, &dead)];
+    combat.command(at, p().props.command, &props.concat());
+}
+
+/// Another slime, hit by this character.
+fn hit_another(combat: &mut Combat, at: i64, attacker: u64) {
+    let slime = group(
+        p().appear.entity,
+        &[
+            int(p().entity.id, OTHER),
+            group(p().entity.monster, &[int(p().entity.monster_id, 20011001)]),
+        ],
+    );
+    combat.command(at, p().appear.command, &slime);
+    let next = hit(attacker, OTHER, 100.0, 3, &[]);
+    combat.command(at, p().combat.command, &next);
 }
 
 #[test]
-fn an_enemy_back_at_once_continues_the_fight() {
-    let combat = after_a_hit(&[(500, true), (1500, false), (3500, true)]);
-    assert!(!over(&combat, 6500));
-    // Back too late: this is another fight, even before its first hit.
-    let combat = after_a_hit(&[(500, true), (1500, false), (7000, true)]);
+fn a_fight_ends_soon_after_the_last_enemy_dies() {
+    let mut combat = after_a_hit(&[(500, true)]);
+    kill(&mut combat, 600);
+    combat.command(1500, p().engaged.command, &engaged(&[]));
+    assert!(!over(&combat, 6000));
     assert!(over(&combat, 7000));
+    let mut soon = combat.clone();
+    hit_another(&mut soon, 6000, ODETTE);
+    assert_eq!(soon.fights.len(), 1);
+    hit_another(&mut combat, 7000, ODETTE);
+    assert_eq!(combat.fights.len(), 2);
+}
+
+#[test]
+fn the_same_enemy_back_continues_the_fight() {
+    let mut combat = after_a_hit(&[(500, true), (1500, false)]);
+    combat.settle(20_000);
+    assert!(combat.over());
+    // Moves made in between belong to the fight too.
+    let depot = aaru_core::gear::depot(15001).unwrap();
+    let skill = int(p().cast.skill, u64::from(depot.skills[1]));
+    combat.command(20_000, p().cast.command, &skill);
+    assert_eq!(fights_with_a_hit_at(&combat, 21_000), 1);
+    assert_eq!(fights_with_a_hit_at(&combat, 61_000), 2);
+
+    combat.command(21_000, p().engaged.command, &engaged(&[SLIME]));
+    assert!(!combat.over());
+    assert_eq!(combat.fights[0].casts.last().unwrap().at, 20_000);
+    // Another one is another fight.
+    let mut combat = after_a_hit(&[(500, true), (1500, false)]);
+    combat.command(21_000, p().engaged.command, &engaged(&[OTHER]));
+    assert!(combat.over());
+    hit_another(&mut combat, 21_000, ODETTE);
+    assert_eq!(combat.fights.len(), 2);
+}
+
+#[test]
+fn a_loading_screen_ends_a_fight_for_good() {
+    let mut combat = after_a_hit(&[(500, true)]);
+    combat.command(1000, p().scene.command, &int(p().scene.id, 3));
+    combat.command(2000, p().engaged.command, &engaged(&[SLIME]));
+    assert!(combat.over());
+    assert_eq!(fights_with_a_hit_at(&combat, 2000), 2);
+}
+
+#[test]
+fn waves_of_an_abyss_chamber_are_one_fight() {
+    let chamber = |chamber| Some(Endgame::Abyss { floor: 12, chamber });
+    let mut combat = combat();
+    combat.endgame = chamber(1);
+    let first = hit(ODETTE, SLIME, 100.0, 1, &[]);
+    combat.command(0, p().combat.command, &first);
+    kill(&mut combat, 100);
+    combat.command(500, p().engaged.command, &engaged(&[]));
+    combat.settle(90_000);
+    assert!(combat.over());
+
+    let mut wave = combat.clone();
+    hit_another(&mut wave, 90_000, ODETTE);
+    assert_eq!(wave.fights.len(), 1);
+    assert!(!over(&wave, 91_000), "the earlier pause no longer counts");
+
+    let mut next_chamber = combat.clone();
+    next_chamber.endgame = chamber(2);
+    hit_another(&mut next_chamber, 90_000, ODETTE);
+    assert_eq!(next_chamber.fights.len(), 2);
+
+    // The second half has another team.
+    let member = group(
+        p().team.member,
+        &[group(p().team.entity, &avatar(ODETTE, 10000150))],
+    );
+    combat.command(89_000, p().team.command, &member);
+    hit_another(&mut combat, 90_000, ODETTE);
+    assert_eq!(combat.fights.len(), 2);
 }
 
 #[test]
@@ -682,9 +812,7 @@ fn a_victory_screen_does_not_delay_the_end() {
     let mut combat = after_a_hit(&[(500, true)]);
     assert!(!over(&combat, 6000));
     assert!(over(&combat, 11_000));
-    let dead = [int(p().prop.id, PROP_HP), float(p().prop.value, 0.0)];
-    let props = [int(p().props.entity, SLIME), group(p().props.prop, &dead)];
-    combat.command(600, p().props.command, &props.concat());
+    kill(&mut combat, 600);
     assert!(over(&combat, 6000));
 }
 

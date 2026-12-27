@@ -2,6 +2,7 @@
 
 use aaru_core::combat::Element;
 use aaru_core::origins::Origin;
+use aaru_core::training::Verdict;
 use gpui_kit::component::{Theme, ThemeMode};
 use gpui_kit::{App, Hsla, px, rgb, rgba};
 
@@ -71,6 +72,16 @@ pub fn origin(origin: Origin) -> Hsla {
         Origin::Other => rgb(0x8a8f98),
     }
     .into()
+}
+
+/// How a step of a rotation was played.
+pub fn verdict(verdict: Verdict) -> Hsla {
+    match verdict {
+        Verdict::Good => green(),
+        Verdict::Late(_) | Verdict::Short => yellow(),
+        Verdict::Skipped => red(),
+        Verdict::Unseen => muted(),
+    }
 }
 
 /// Matches the ready-made components (buttons, switches, title bar).

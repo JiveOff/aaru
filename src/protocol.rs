@@ -72,6 +72,7 @@ pub enum Command {
     Profile,
     Achievements,
     AchievementsUpdate,
+    Wish,
 }
 
 #[derive(Debug, Deserialize)]
@@ -102,6 +103,7 @@ pub struct Protocol {
     pub props: Props,
     pub prop: Prop,
     pub profile: Profile,
+    pub wish: Wish,
     pub achievements: Achievements,
     pub achievements_update: AchievementsUpdate,
     pub achievement: Achievement,
@@ -124,7 +126,7 @@ impl Protocol {
         commands.find(|(known, _)| *known == id).map(|(_, c)| c)
     }
 
-    fn commands(&self) -> [(u16, Command); 20] {
+    fn commands(&self) -> [(u16, Command); 21] {
         [
             (self.area.command, Command::Area),
             (self.scene.command, Command::Scene),
@@ -149,6 +151,7 @@ impl Protocol {
                 self.achievements_update.command,
                 Command::AchievementsUpdate,
             ),
+            (self.wish.command, Command::Wish),
         ]
     }
 }
@@ -370,6 +373,16 @@ pub struct Profile {
     pub signature: u32,
     pub picture: u32,
     pub picture_id: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Wish {
+    pub command: u16,
+    pub banner: u32,
+    pub entry: u32,
+    pub item: u32,
+    pub id: u32,
 }
 
 #[derive(Debug, Deserialize)]

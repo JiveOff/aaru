@@ -13,7 +13,7 @@ use crate::health::Health;
 
 #[derive(Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
-enum Line<'a> {
+pub(crate) enum Line<'a> {
     Command {
         time: String,
         dir: Direction,
@@ -22,6 +22,9 @@ enum Line<'a> {
         /// Message size, without the header.
         size: usize,
         data: String,
+        /// The message is left out, see `server::Packets`.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        withheld: bool,
     },
     Marker {
         time: String,
@@ -36,12 +39,40 @@ enum Line<'a> {
         time: String,
         message: &'a str,
     },
+    LoginMissed {
+        time: String,
+    },
     Summary {
         time: String,
         stats: &'a decoder::Stats,
         markers: u32,
         warnings: BTreeMap<String, u64>,
     },
+}
+
+impl<'a> Line<'a> {
+    pub(crate) fn new(at: DateTime<Local>, decoded: &'a Decoded) -> Self {
+        let time = stamp(at);
+        match decoded {
+            Decoded::Command {
+                dir,
+                id,
+                header_len,
+                message,
+            } => Self::Command {
+                time,
+                dir: *dir,
+                command_id: *id,
+                header_len: *header_len,
+                size: message.len(),
+                data: BASE64_STANDARD.encode(message),
+                withheld: false,
+            },
+            Decoded::Connection(event) => Self::Connection { time, event },
+            Decoded::KeyError(message) => Self::KeyError { time, message },
+            Decoded::LoginMissed => Self::LoginMissed { time },
+        }
+    }
 }
 
 pub struct Recorder<W: Write> {
@@ -65,24 +96,9 @@ impl<W: Write> Recorder<W> {
 
     pub fn packet(&mut self, at: DateTime<Local>, kind: &str, bytes: Vec<u8>) -> Result<()> {
         for decoded in self.decoder.packet(kind, bytes) {
-            let time = stamp(at);
-            match &decoded {
-                Decoded::Command {
-                    dir,
-                    id,
-                    header_len,
-                    message,
-                } => self.write(&Line::Command {
-                    time,
-                    dir: *dir,
-                    command_id: *id,
-                    header_len: *header_len,
-                    size: message.len(),
-                    data: BASE64_STANDARD.encode(message),
-                })?,
-                Decoded::Connection(event) => self.write(&Line::Connection { time, event })?,
-                Decoded::KeyError(message) => self.write(&Line::KeyError { time, message })?,
-                Decoded::LoginMissed => {}
+            // Repeated for every packet, and a capture has a summary.
+            if !matches!(decoded, Decoded::LoginMissed) {
+                self.write(&Line::new(at, &decoded))?;
             }
         }
         Ok(())

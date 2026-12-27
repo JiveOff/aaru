@@ -1,5 +1,6 @@
 //! Follows fights: who hits, who gets hit, how hard.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 use crate::endgame::Endgame;
@@ -13,7 +14,8 @@ use crate::tree::Message;
 
 /// Without news from the game, a fight is over after this long without a hit.
 const FIGHT_GAP_MS: i64 = 10_000;
-/// The same while enemies are still fighting: a boss can be out of reach.
+/// The same while enemies are still fighting, as a boss can be out of reach, or
+/// when one of them comes back.
 const ENGAGED_GAP_MS: i64 = 60_000;
 /// Enemies may come back, or the next wave appear, this soon after the last one left.
 const RELEASE_MS: i64 = 5_000;
@@ -23,6 +25,10 @@ const KEPT_FIGHTS: usize = 20;
 const REMEMBERED_HITS: usize = 512;
 /// An action this shortly before the first hit belongs to the fight.
 const OPENING_MS: i64 = 8_000;
+/// Shots further apart than this do not belong to the same string.
+const STRING_MS: i64 = 1_000;
+/// Shots in a string, for those that have to be counted: Clorinde's.
+const STRING_STEPS: u8 = 3;
 const KEPT_CASTS: usize = 128;
 /// Beyond this, in metres, the character is far from the enemy.
 const FAR: f32 = 8.0;
@@ -374,8 +380,7 @@ pub struct Combat {
     places: HashMap<EntityId, ([f32; 3], u64)>,
     /// Last team character to have moved.
     mover: Option<EntityId>,
-    /// The current fight is over: the next hit opens a new one.
-    ended: bool,
+    end: End,
     engaged: Engaged,
     seen: VecDeque<HitKey>,
 }
@@ -388,6 +393,17 @@ struct Made {
     ability: Option<u64>,
     /// The game's type of object.
     kind: Option<u64>,
+}
+
+/// Whether the last fight is over.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum End {
+    #[default]
+    Running,
+    /// It goes on if the same enemy, or the next wave, turns up.
+    Quiet,
+    /// The next hit opens a new one.
+    Final,
 }
 
 /// Whether enemies are fighting, as last told by the game.
@@ -423,7 +439,7 @@ impl Combat {
         match command {
             Command::Scene => {
                 // Entering, leaving or restarting: the next hit opens a fight.
-                self.ended = true;
+                self.end = End::Final;
                 self.engaged = Engaged::Unknown;
                 self.early_casts.clear();
                 self.places.clear();
@@ -484,8 +500,7 @@ impl Combat {
         }
     }
 
-    /// Decides whether the current fight is over. Call regularly: once over, it
-    /// stays so.
+    /// Decides whether the current fight is over. Call regularly.
     pub fn settle(&mut self, at: i64) {
         let Some(fight) = self.fights.back() else {
             return;
@@ -493,8 +508,14 @@ impl Combat {
         let (Some(first), Some(last)) = (fight.first_at(), fight.last_at()) else {
             return;
         };
+        if self.end == End::Quiet && fight.endgame != self.endgame {
+            self.end = End::Final;
+        }
+        if self.end != End::Running {
+            return;
+        }
         let idle = at - last;
-        self.ended |= match self.engaged {
+        let over = match self.engaged {
             Engaged::Yes { at: listed } if at - listed <= LISTED_MS => idle > ENGAGED_GAP_MS,
             // Paused, as on a victory screen: the game only tells the end afterwards.
             Engaged::Yes { at: listed } if listed >= first && fight.all_dead() => {
@@ -505,11 +526,82 @@ impl Combat {
             }
             _ => idle > FIGHT_GAP_MS,
         };
+        if over {
+            self.end = End::Quiet;
+        }
     }
 
-    /// The last fight is over, as of the last call to `settle`.
+    /// The last fight is over, as of the last call to `settle`. It may still
+    /// resume.
     pub fn over(&self) -> bool {
-        self.ended
+        self.end != End::Running
+    }
+
+    /// Continues a fight thought to be over, if one of these monsters was not
+    /// done with, or if this is the next wave in the same place. `avatar`: who is
+    /// fighting, if known.
+    fn resume(&mut self, at: i64, monsters: &[EntityId], avatar: Option<u64>) {
+        let team = self.team_avatars();
+        let Some(fight) = self.fights.back() else {
+            return;
+        };
+        let Some(last) = fight.last_at().filter(|_| self.end == End::Quiet) else {
+            return;
+        };
+        let soon = at - last <= ENGAGED_GAP_MS;
+        let same_enemy = monsters.iter().any(|id| {
+            let known = fight.enemies.get(id);
+            known.is_some_and(|e| e.hp != Some(0.0) && Some(e.kind) == self.kind(*id))
+        });
+        // Each half of an Abyss chamber has its own team.
+        let same_team = fight.team == team && avatar.is_none_or(|a| team.contains(&a));
+        let next_wave = !monsters.is_empty()
+            && same_team
+            && match self.endgame {
+                Some(Endgame::Abyss { .. }) => true,
+                Some(Endgame::Theater) => soon,
+                _ => false,
+            };
+        if next_wave || (soon && same_enemy) {
+            self.end = End::Running;
+            // What the game said before is about the pause that just ended.
+            self.engaged = Engaged::Unknown;
+            let casts = std::mem::take(&mut self.early_casts);
+            if let Some(fight) = self.fights.back_mut() {
+                fight.casts.extend(casts);
+            }
+        }
+    }
+
+    /// What the player is doing now: the fight going on, or the actions that will
+    /// open the next one.
+    pub fn attempt(&self, now: i64) -> Option<Cow<'_, Fight>> {
+        let last = self.fights.back();
+        if let Some(fight) = last.filter(|f| !self.over() && f.last_at().is_some()) {
+            return Some(Cow::Borrowed(fight));
+        }
+        let early = self.early_casts.iter();
+        let casts: Vec<Cast> = early
+            .filter(|c| now - c.at <= OPENING_MS)
+            .copied()
+            .collect();
+        (!casts.is_empty()).then(|| {
+            Cow::Owned(Fight {
+                casts,
+                ..Fight::default()
+            })
+        })
+    }
+
+    /// The last fight that is over and dealt damage.
+    pub fn last_finished(&self) -> Option<&Fight> {
+        let going_on = usize::from(!self.over());
+        let newest = self.fights.iter().enumerate().rev();
+        let last = self.fights.len();
+        newest
+            .filter(|(i, _)| i + going_on < last)
+            .map(|(_, fight)| fight)
+            .find(|f| !f.hits.is_empty())
     }
 
     /// Ends the current fight: the next hit opens a new one.
@@ -550,7 +642,9 @@ impl Combat {
                 }
             }
             Command::Engaged => {
-                let any = !message.ints(p.engaged.monster).is_empty();
+                let monsters = message.ints(p.engaged.monster);
+                self.resume(at, &monsters, None);
+                let any = !monsters.is_empty();
                 self.engaged = match self.engaged {
                     _ if any => Engaged::Yes { at },
                     Engaged::No { since } => Engaged::No { since },
@@ -664,7 +758,7 @@ impl Combat {
             entity.props(message, p.props.prop);
             // The game reuses the same ID for the next boss: a finished
             // fight, or a dead enemy, no longer changes.
-            let fight = running(&mut self.fights, self.ended);
+            let fight = running(&mut self.fights, self.end);
             if let Some(enemy) = fight.and_then(|f| f.enemies.get_mut(&id?))
                 && enemy.kind == entity.kind
                 && enemy.hp != Some(0.0)
@@ -731,7 +825,7 @@ impl Combat {
         }) else {
             return;
         };
-        if let Some(fight) = running(&mut self.fights, self.ended) {
+        if let Some(fight) = running(&mut self.fights, self.end) {
             let alive = fight.enemies.iter().filter(|(_, e)| e.hp != Some(0.0));
             let distances = alive.filter_map(|(id, _)| {
                 let (there, _) = self.places.get(id)?;
@@ -754,11 +848,13 @@ impl Combat {
         }
     }
 
-    fn cast(&mut self, cast: Cast) {
-        if let Some(fight) = running(&mut self.fights, self.ended) {
+    fn cast(&mut self, mut cast: Cast) {
+        if let Some(fight) = running(&mut self.fights, self.end) {
+            cast.count(fight.casts.iter());
             fight.casts.push(cast);
             return;
         }
+        cast.count(self.early_casts.iter());
         self.early_casts.push_back(cast);
         if self.early_casts.len() > KEPT_CASTS {
             self.early_casts.pop_front();
@@ -888,11 +984,19 @@ impl Combat {
             return;
         }
 
+        let avatar = match hit.source {
+            Source::Avatar { avatar, .. } => Some(avatar),
+            _ => None,
+        };
+        let enemy = if taken { owner } else { target };
+        if matches!(self.kind(enemy), Some(Kind::Monster(_))) {
+            self.resume(at, &[enemy], avatar);
+        }
         let last = self.fights.back().map(Fight::last_at);
-        if last.is_none_or(|last| last.is_some() && self.ended) {
+        if last.is_none_or(|last| last.is_some() && self.over()) {
             self.push_fight();
         }
-        self.ended = false;
+        self.end = End::Running;
         let team = self.team_avatars();
         let own = self.own_avatars();
         if let Some(fight) = self.fights.back_mut() {
@@ -924,7 +1028,7 @@ impl Combat {
     fn claim_early_hits(&mut self) {
         let team = self.team_avatars();
         let own = self.own_avatars();
-        if let Some(fight) = running(&mut self.fights, self.ended) {
+        if let Some(fight) = running(&mut self.fights, self.end) {
             fight.own.extend(own);
             if fight.team.is_empty() {
                 fight.team = team;
@@ -998,10 +1102,30 @@ impl Combat {
     }
 }
 
+impl Cast {
+    /// Numbers a shot that looks like the others of its string, after `before`.
+    fn count<'a>(&mut self, before: impl DoubleEndedIterator<Item = &'a Self>) {
+        if self.kind != Move::Normal(steps::NEXT) {
+            return;
+        }
+        let last = before.rev().find(|c| c.kind != Move::Press);
+        let step = match last {
+            Some(last) if last.avatar == self.avatar && self.at - last.at < STRING_MS => {
+                match last.kind {
+                    Move::Normal(step) => step % STRING_STEPS,
+                    _ => 0,
+                }
+            }
+            _ => 0,
+        };
+        self.kind = Move::Normal(step + 1);
+    }
+}
+
 /// The last fight, if it is still going on.
-fn running(fights: &mut VecDeque<Fight>, ended: bool) -> Option<&mut Fight> {
+fn running(fights: &mut VecDeque<Fight>, end: End) -> Option<&mut Fight> {
     let last = fights.back_mut();
-    last.filter(|fight| !ended && fight.last_at().is_some())
+    last.filter(|fight| end == End::Running && fight.last_at().is_some())
 }
 
 impl Entity {

@@ -30,7 +30,7 @@ pub enum Decoded {
     },
     Connection(&'static str),
     KeyError(String),
-    /// Game traffic whose login was not seen: it cannot be decrypted. The
+    /// The game sent data, but its login was not seen: it cannot be decrypted. The
     /// library says nothing about it, as it waits for the first segments.
     LoginMissed,
 }
@@ -115,7 +115,9 @@ impl Decoder {
             self.stats.key_errors += 1;
             out.push(Decoded::KeyError(message.clone()));
         }
-        if segment && !self.followed {
+        // Only the game proves that it is running: the server keeps sending for a
+        // while after it closes.
+        if segment && dir == Direction::Sent && !self.followed {
             out.push(Decoded::LoginMissed);
         }
         out

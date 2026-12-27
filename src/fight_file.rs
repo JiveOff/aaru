@@ -273,7 +273,8 @@ pub fn file_name(fight: &Fight, names: &Names) -> String {
     format!("{}{enemy}.fight.json", date.unwrap_or_default())
 }
 
-fn mode(mode: Endgame) -> Value {
+/// The `mode` field of the format.
+pub fn mode(mode: Endgame) -> Value {
     match mode {
         Endgame::Abyss { floor, chamber } => {
             json!({ "type": "abyss", "floor": floor, "chamber": chamber })

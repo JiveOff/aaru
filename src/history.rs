@@ -80,13 +80,17 @@ impl Summary {
 }
 
 /// The last `limit` fights, oldest to newest. A damaged line, for example
-/// after a power cut, is skipped.
+/// after a power cut, is skipped. A fight that resumed after being saved is there
+/// several times: the last one counts.
 pub fn load(path: &Path, limit: usize) -> Vec<Summary> {
     let text = fs::read_to_string(path).unwrap_or_default();
     let mut all: Vec<Summary> = text
         .lines()
         .filter_map(|line| serde_json::from_str(line).ok())
         .collect();
+    all.reverse();
+    all.dedup_by_key(|fight| fight.at);
+    all.reverse();
     all.drain(..all.len().saturating_sub(limit));
     all
 }
@@ -134,8 +138,15 @@ mod tests {
             .unwrap()
             .write_all(b"{\"at\":4\n")
             .unwrap();
+        assert_eq!(load(&path, 2), [fight(2), fight(3)]);
+        // The last one resumed.
+        let longer = Summary {
+            seconds: 9.0,
+            ..fight(3)
+        };
+        append(&path, &longer).unwrap();
         let kept = load(&path, 2);
         fs::remove_file(&path).unwrap();
-        assert_eq!(kept, [fight(2), fight(3)]);
+        assert_eq!(kept, [fight(2), longer]);
     }
 }
