@@ -4,8 +4,9 @@ use crate::presence::{Card, Line, Picture, Piece, Presence, Visual};
 
 use super::*;
 
-const MENU_WIDTH: f32 = 200.;
+pub(super) const MENU_WIDTH: f32 = 200.;
 const CONTENT_WIDTH: f32 = 640.;
+pub(super) const PADDING: f32 = 32.;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Tab {
@@ -35,10 +36,15 @@ impl Stats {
         let text = self.text();
         let content = match self.tab {
             Tab::General => self.general(cx).into_any_element(),
-            Tab::Overlay => self.overlay(cx).into_any_element(),
+            Tab::Overlay => self.overlay(model, cx).into_any_element(),
             Tab::Discord => self.discord(model, cx).into_any_element(),
             Tab::Tools => self.tools(model, cx).into_any_element(),
             Tab::Credits => self.credits().into_any_element(),
+        };
+        // The small screen of this section deserves the room.
+        let width = match self.tab {
+            Tab::Overlay => placement::WIDTH,
+            _ => CONTENT_WIDTH,
         };
         h_flex()
             .size_full()
@@ -66,12 +72,12 @@ impl Stats {
                 div().flex_1().min_w_0().h_full().child(
                     v_flex()
                         .size_full()
-                        .px_8()
+                        .px(px(PADDING))
                         .py_6()
                         .child(
                             v_flex()
                                 .w_full()
-                                .max_w(px(CONTENT_WIDTH))
+                                .max_w(px(width))
                                 .gap_6()
                                 .child(slide(self.blocks().step(0), content))
                                 .children(self.error.as_ref().map(|error| {
@@ -141,7 +147,7 @@ impl Stats {
             .child(small(text.rights))
     }
 
-    fn overlay(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn overlay(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let shown = self.overlay_switch(cx);
         let training = Switch::new("overlay-training")
@@ -160,6 +166,7 @@ impl Stats {
                     Some(text.overlay_training_detail),
                     training,
                 ))
+                .children(self.placement(model, cx))
             })
     }
 

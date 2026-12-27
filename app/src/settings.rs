@@ -7,6 +7,7 @@ use aaru_core::lang::Lang;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
+use crate::overlay::layout::Layout;
 use crate::presence::Presence;
 use crate::tools::Tools;
 
@@ -25,7 +26,9 @@ pub struct Settings {
     pub overlay: bool,
     /// Whether the overlay also shows the next action of `rotation`.
     pub overlay_training: bool,
-    /// What Discord shows. Tables come last in TOML: this one and the next.
+    /// Where its elements go. Tables come last in TOML: from this one on.
+    pub overlay_layout: Layout,
+    /// What Discord shows.
     pub presence: Presence,
     /// The WebSocket for other tools.
     pub tools: Tools,
@@ -41,6 +44,7 @@ impl Default for Settings {
             animations: true,
             overlay: false,
             overlay_training: true,
+            overlay_layout: Layout::default(),
             presence: Presence::default(),
             tools: Tools::default(),
         }
@@ -110,6 +114,10 @@ mod tests {
             animations: false,
             overlay: true,
             overlay_training: false,
+            overlay_layout: Layout {
+                action: Layout::default().damage,
+                ..Layout::default()
+            },
             presence: Presence {
                 first: vec![Piece::Team, Piece::Dps],
                 second: Vec::new(),
