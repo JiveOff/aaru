@@ -6,6 +6,7 @@ mod characters;
 mod credits;
 mod exploration;
 mod fight;
+mod goals;
 mod inventory;
 mod loading;
 pub(crate) mod motion;
@@ -91,6 +92,7 @@ enum Page {
     Characters,
     Artifacts,
     Inventory,
+    Goals,
     Achievements,
     Training,
     Wishes,
@@ -573,6 +575,14 @@ impl Stats {
                         text.inventory.into(),
                         None,
                         Page::Inventory,
+                        cx,
+                    ))
+                    .child(self.nav(
+                        "goals",
+                        IconName::ListTodo,
+                        text.to_do.into(),
+                        count(model.plans().len()),
+                        Page::Goals,
                         cx,
                     ))
                     .child(
@@ -1115,6 +1125,7 @@ impl Render for Stats {
             Page::Characters => self.characters(&model, window, cx),
             Page::Artifacts => self.artifacts(&model, window, cx),
             Page::Inventory => self.inventory(&model, window, cx),
+            Page::Goals => self.to_do(&model, cx),
             Page::Achievements => self.achievements(&model, cx),
             Page::Wishes => self.wishes(&model, cx),
             Page::Training => self.training(&model, cx),

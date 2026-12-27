@@ -13,7 +13,7 @@ use crate::combat::Element;
 use crate::gear;
 use crate::materials;
 use crate::protocol::{self, Command};
-use crate::tree::Message;
+use crate::tree::{Message, Value};
 
 /// Time given to the game to send the stats after a change.
 const STATS_DELAY_MS: i64 = 3000;
@@ -21,8 +21,14 @@ const STATS_DELAY_MS: i64 = 3000;
 /// Largest message searched for a change of the bag, to not go through everything.
 const CHANGE_BYTES: usize = 16 * 1024;
 
-const LEVEL: u32 = 4001;
+const EXPERIENCE: u32 = 1001;
 const ASCENSION: u32 = 1002;
+const LEVEL: u32 = 4001;
+/// To not take any number for one of these.
+const HIGHEST_LEVEL: u64 = 100;
+const HIGHEST_ASCENSION: u64 = 8;
+/// Without constellations.
+const HIGHEST_TALENT: u64 = 10;
 
 /// The character's final stats, in `Character::stats`.
 pub const BASE_HP: u32 = 1;
@@ -70,6 +76,9 @@ pub struct Character {
     #[serde(default)]
     guid: u64,
     pub level: u32,
+    /// Since that level.
+    #[serde(default)]
+    pub experience: u32,
     pub ascension: u32,
     pub constellations: usize,
     pub friendship: u32,
@@ -101,6 +110,9 @@ struct Stack {
 pub struct Weapon {
     pub id: u64,
     pub level: u32,
+    /// Since that level.
+    #[serde(default)]
+    pub experience: u32,
     pub ascension: u32,
     /// 1 to 5.
     pub refinement: u32,
@@ -222,11 +234,34 @@ impl Roster {
             }
             return changed;
         }
+        if Message::new(message).is_some_and(|message| self.raise(message)) {
+            return true;
+        }
         let mut changed = false;
         for guid in matches_item_del_packet(&command).unwrap_or_default() {
             changed |= self.stacks.remove(&guid).is_some() | self.items.remove(&guid).is_some();
         }
         changed
+    }
+
+    /// A character or one of their talents raised: the only messages with both their
+    /// GUID and these numbers.
+    fn raise(&mut self, message: Message) -> bool {
+        let numbers: Vec<u64> = message
+            .fields()
+            .filter_map(|(_, value)| match value {
+                Value::Varint(value) => Some(value),
+                _ => None,
+            })
+            .collect();
+        let raised = |c: &&mut Character| c.guid != 0 && numbers.contains(&c.guid);
+        let Some(character) = self.characters.iter_mut().find(raised) else {
+            return false;
+        };
+        let before = character.clone();
+        character.set_properties(message);
+        character.raise_talent(&numbers);
+        *character != before
     }
 
     fn equip(&mut self, at: i64, message: Message) -> bool {
@@ -404,6 +439,19 @@ impl Roster {
             })
     }
 
+    /// The weapon in hand, by GUID.
+    pub fn weapon_guid(&self, character: &Character) -> Option<u64> {
+        let mut worn = character.equipped.iter().copied();
+        worn.find(|guid| self.weapon_by_guid(*guid).is_some())
+    }
+
+    pub fn weapon_by_guid(&self, guid: u64) -> Option<&Weapon> {
+        match self.items.get(&guid)? {
+            Item::Weapon(weapon) => Some(weapon),
+            Item::Artifact(_) => None,
+        }
+    }
+
     pub fn artifact_by_guid(&self, guid: u64) -> Option<&Artifact> {
         match self.items.get(&guid)? {
             Item::Artifact(artifact) => Some(artifact),
@@ -532,6 +580,7 @@ impl Character {
             avatar,
             guid: info.guid,
             level: prop(LEVEL).max(1),
+            experience: prop(EXPERIENCE),
             ascension: prop(ASCENSION),
             constellations: info.talent_id_list.len(),
             friendship,
@@ -541,6 +590,61 @@ impl Character {
             stats: info.fight_prop_map.iter().map(|(k, v)| (*k, *v)).collect(),
             equipped,
         })
+    }
+
+    /// Properties sent again, as a map.
+    fn set_properties(&mut self, message: Message) {
+        for (_, value) in message.fields() {
+            let Value::Bytes(entry) = value else {
+                continue;
+            };
+            let Some(entry) = Message::new(entry) else {
+                continue;
+            };
+            // The number itself, left out if zero, or, as at login, a message that
+            // repeats the key.
+            let value = match entry.fields().find(|(field, _)| *field == 2) {
+                Some((_, Value::Varint(value))) => Some(value),
+                Some((_, Value::Bytes(_))) => entry
+                    .message(2)
+                    .filter(|value| value.int(1) == entry.int(1))
+                    .map(|value| value.int(4).unwrap_or(0)),
+                Some(_) => None,
+                None => Some(0),
+            };
+            let (Some(key), Some(value)) = (entry.int(1), value) else {
+                continue;
+            };
+            let Ok(number) = u32::try_from(value) else {
+                continue;
+            };
+            match u32::try_from(key) {
+                Ok(LEVEL) if (1..=HIGHEST_LEVEL).contains(&value) => self.level = number,
+                Ok(ASCENSION) if value <= HIGHEST_ASCENSION => self.ascension = number,
+                Ok(EXPERIENCE) => self.experience = number,
+                _ => {}
+            }
+        }
+    }
+
+    /// The answer has the talent, its former level and the new one. The request only
+    /// has the former.
+    fn raise_talent(&mut self, numbers: &[u64]) {
+        let Some(depot) = gear::depot(self.depot) else {
+            return;
+        };
+        let talent = |skill: &u32| numbers.contains(&u64::from(*skill));
+        let Some(i) = depot.skills.iter().position(talent) else {
+            return;
+        };
+        let former = self.base_talents[i];
+        let higher = u64::from(former) + 1..=HIGHEST_TALENT;
+        let new = numbers.iter().filter(|n| higher.contains(n)).max();
+        if let Some(new) = new.filter(|_| numbers.contains(&u64::from(former))) {
+            let gained = *new as u32 - former;
+            self.base_talents[i] += gained;
+            self.talents[i] += gained;
+        }
     }
 
     pub fn stat(&self, id: u32) -> f32 {
@@ -567,6 +671,7 @@ impl Item {
             equip::Detail::Weapon(w) => Self::Weapon(Weapon {
                 id,
                 level: w.level,
+                experience: w.exp,
                 ascension: w.promote_level,
                 refinement: w.affix_map.values().max().map_or(1, |r| r + 1),
                 locked,
@@ -656,6 +761,7 @@ mod tests {
         let weapon = Weapon {
             id: 14514,
             level: 90,
+            experience: 0,
             ascension: 6,
             refinement: 1,
             locked: false,
@@ -856,6 +962,41 @@ mod tests {
                 .materials()
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn follows_levels_and_talents() {
+        const UNNAMED: u16 = 1;
+        let mut roster = Roster {
+            characters: vec![Character::new(&info(10)).unwrap()],
+            ..Roster::default()
+        };
+        let skills = gear::depot(8701).unwrap().skills;
+        let entry = |key: u32, value: &[u8]| {
+            let entry = [int(1, key.into()), value.to_vec()].concat();
+            [vec![3 << 3 | 2, entry.len() as u8], entry].concat()
+        };
+        let level = |guid, level| {
+            let map = [entry(LEVEL, &int(2, level)), entry(EXPERIENCE, &[])].concat();
+            [int(7, guid), map, entry(ASCENSION, &int(2, 6))].concat()
+        };
+        roster.characters[0].experience = 40;
+        assert!(roster.command(0, UNNAMED, &level(500, 81)));
+        let c = &roster.characters[0];
+        assert_eq!((c.level, c.ascension, c.experience), (81, 6, 0));
+        // Nothing new, someone else's, nonsense.
+        assert!(!roster.command(0, UNNAMED, &level(500, 81)));
+        assert!(!roster.command(0, UNNAMED, &level(501, 85)));
+        assert!(!roster.command(0, UNNAMED, &level(500, 4000)));
+
+        // The skill from 9 to 10: request, answer, then the answer again.
+        let request = [int(1, 500), int(2, skills[1].into()), int(3, 9)].concat();
+        let answer = [request.clone(), int(4, 10)].concat();
+        assert!(!roster.command(0, UNNAMED, &request));
+        assert!(roster.command(0, UNNAMED, &answer));
+        assert!(!roster.command(0, UNNAMED, &answer));
+        let c = &roster.characters[0];
+        assert_eq!((c.base_talents, c.talents), ([10, 10, 1], [13, 10, 1]));
     }
 
     #[test]

@@ -10,7 +10,7 @@ const HERO_HEIGHT: f32 = 430.;
 const ART: (f32, f32) = (1400., 700.);
 /// The artwork comes from the right.
 const ART_SLIDE: f32 = 48.;
-const MARGIN: f32 = 32.;
+pub(super) const MARGIN: f32 = 32.;
 /// Below this, the gear wraps onto two rows.
 const WIDE_WINDOW: f32 = 1380.;
 const SHOWN_FIGHTS: usize = 12;
@@ -283,6 +283,7 @@ impl Stats {
                 .child(self.hero(c))
                 .child(rise(blocks.step(2), self.path(c)))
                 .child(rise(blocks.step(3), self.stats(c)))
+                .child(rise(blocks.step(4), self.goal_editor(model, c, cx)))
                 .child(self.equipment(&model.roster, c, wide))
                 .child(rise(blocks.step(8), self.recent_fights(model, c, cx)))
                 .overflow_y_scrollbar(),
@@ -770,7 +771,7 @@ pub(super) fn tint(c: &Character) -> Hsla {
     affinity(c).map_or_else(theme::muted, theme::element)
 }
 
-fn heading(title: &'static str, detail: String) -> impl IntoElement {
+pub(super) fn heading(title: &'static str, detail: String) -> impl IntoElement {
     h_flex()
         .flex_shrink_0()
         .gap(px(10.))

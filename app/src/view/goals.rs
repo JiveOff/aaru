@@ -1,0 +1,574 @@
+//! What to raise: the "to do" page, its summary on the overview, and the goal on a
+//! character's page.
+
+use aaru_core::materials::{self, MORA};
+use aaru_core::planner::{self, Goal, LEVEL_CAPS, Need, Plan, TALENT_CAP};
+use aaru_core::roster::Character;
+
+use gpui_kit::component::Disableable as _;
+
+use super::characters::{MARGIN, heading};
+use super::overview::title_row;
+use super::wishes::star_color;
+use super::*;
+
+const TILE: (f32, f32) = (196., 56.);
+/// Numbers in the millions.
+const MORA_WIDTH: f32 = 228.;
+/// On the overview.
+const SHOWN_GOALS: usize = 3;
+const SHOWN_NEEDS: usize = 6;
+
+impl Stats {
+    pub(super) fn to_do(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
+        let text = self.text();
+        let plans = model.plans();
+        if plans.is_empty() {
+            return v_flex()
+                .size_full()
+                .items_center()
+                .justify_center()
+                .gap_2()
+                .child(
+                    Icon::new(IconName::ListTodo)
+                        .size(px(24.))
+                        .text_color(theme::muted()),
+                )
+                .child(
+                    div()
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(text.goals_empty),
+                )
+                .child(
+                    div()
+                        .text_color(theme::muted())
+                        .child(text.goals_empty_detail),
+                )
+                .into_any_element();
+        }
+        let blocks = self.blocks();
+        let last = plans.len() - 1;
+        let mut cards = Vec::new();
+        for (i, (goal, plan)) in plans.iter().enumerate() {
+            let card = self.goal_card(model, goal, plan, (i > 0, i < last), cx);
+            cards.push(rise(blocks.step(i), card));
+        }
+        v_flex()
+            .size_full()
+            .child(page_header(text.to_do.to_owned()))
+            .child(
+                div().flex_1().min_h_0().child(
+                    v_flex()
+                        .size_full()
+                        .p_6()
+                        .gap(px(14.))
+                        .children(cards)
+                        .overflow_y_scrollbar(),
+                ),
+            )
+            .into_any_element()
+    }
+
+    /// `movable`: up, then down.
+    fn goal_card(
+        &self,
+        model: &Model,
+        goal: &Goal,
+        plan: &Plan,
+        movable: (bool, bool),
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let text = self.text();
+        let avatar = goal.avatar;
+        let mut arrows = Vec::new();
+        for (id, icon, label, up, on) in [
+            ("up", IconName::ChevronUp, text.move_up, true, movable.0),
+            (
+                "down",
+                IconName::ChevronDown,
+                text.move_down,
+                false,
+                movable.1,
+            ),
+        ] {
+            arrows.push(
+                Button::new(id)
+                    .ghost()
+                    .small()
+                    .icon(Icon::new(icon))
+                    .tooltip(label)
+                    .disabled(!on)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.engine.model().move_goal(avatar, up);
+                        cx.notify();
+                    })),
+            );
+        }
+        v_flex()
+            .id(("goal", avatar))
+            .flex_shrink_0()
+            .p(px(16.))
+            .gap(px(14.))
+            .rounded(px(10.))
+            .border_1()
+            .border_color(theme::border())
+            .bg(theme::raised())
+            .child(
+                h_flex()
+                    .gap(px(12.))
+                    .child(
+                        h_flex()
+                            .id("open")
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(12.))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.character = Some(avatar);
+                                this.go(Page::Characters, window, cx);
+                            }))
+                            .child(portrait(avatar, 44.))
+                            .child(
+                                v_flex()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_size(px(16.))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .child(self.names.avatar(avatar)),
+                                    )
+                                    .child(small_text(self.goal_summary(model, goal)).truncate()),
+                            ),
+                    )
+                    .child(self.goal_state(plan))
+                    .child(
+                        h_flex()
+                            .children(arrows)
+                            .child(self.remove_goal(avatar, cx)),
+                    ),
+            )
+            .child(self.need_tiles(plan))
+    }
+
+    fn remove_goal(&self, avatar: u64, cx: &mut Context<Self>) -> impl IntoElement {
+        Button::new("remove")
+            .ghost()
+            .small()
+            .icon(Icon::new(IconName::X))
+            .tooltip(self.text().remove_goal)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.engine.model().remove_goal(avatar);
+                cx.notify();
+            }))
+    }
+
+    /// Only what changes: "Level 80 → 90 · Talents 6/6/6 → 9/9/9".
+    fn goal_summary(&self, model: &Model, goal: &Goal) -> String {
+        let text = self.text();
+        let Some(c) = model.roster.character(goal.avatar) else {
+            return String::new();
+        };
+        let mut parts = Vec::new();
+        let level = goal.level.max(goal.least_level());
+        if level > c.level {
+            parts.push(format!("{} {} → {level}", text.full_level, c.level));
+        }
+        let from = c.base_talents;
+        let to: [u32; 3] = std::array::from_fn(|i| goal.talents[i].max(from[i]));
+        if goal.depot == c.depot && from != to {
+            let list = |levels: [u32; 3]| levels.map(|l| l.to_string()).join("/");
+            parts.push(format!("{} {} → {}", text.talents, list(from), list(to)));
+        }
+        if let Some(wanted) = goal.weapon
+            && let Some(weapon) = model.roster.weapon_by_guid(wanted.guid)
+            && wanted.level > weapon.level
+        {
+            let name = self.names.weapon(weapon.id);
+            parts.push(format!("{name} {} → {}", weapon.level, wanted.level));
+        }
+        parts.join(" · ")
+    }
+
+    fn goal_state(&self, plan: &Plan) -> Div {
+        let text = self.text();
+        let missing = plan.missing().count();
+        let (color, label) = match missing {
+            _ if plan.reached() => (theme::muted(), text.goal_reached.to_owned()),
+            0 => (theme::green(), text.can_be_raised.to_owned()),
+            _ => (theme::secondary(), text.missing(missing)),
+        };
+        h_flex()
+            .flex_shrink_0()
+            .gap(px(7.))
+            .text_size(px(12.))
+            .text_color(color)
+            .when(missing == 0 && !plan.reached(), |this| {
+                this.child(Icon::new(IconName::Check).size(px(14.)))
+            })
+            .child(label)
+    }
+
+    fn need_tiles(&self, plan: &Plan) -> impl IntoElement {
+        let tiles = plan.needs.iter().map(|need| self.need_tile(need));
+        h_flex().flex_wrap().gap(px(8.)).children(tiles)
+    }
+
+    fn need_tile(&self, need: &Need) -> impl IntoElement {
+        let text = self.text();
+        let name = self
+            .names
+            .material(need.item)
+            .unwrap_or_default()
+            .to_owned();
+        let books = planner::experience(need.item).map(|for_weapon| match for_weapon {
+            true => text.weapon_exp,
+            false => text.character_exp,
+        });
+        let label = books.map_or_else(|| name.clone(), str::to_owned);
+        let hint = match books {
+            Some(_) => text.counted_in(&name),
+            None => name,
+        };
+        let done = need.missing() == 0;
+        let count = format!(
+            "{} / {}",
+            text.number((need.owned + need.crafted) as f64),
+            text.number(need.needed as f64)
+        );
+        h_flex()
+            .id(("need", need.item))
+            .w(px(if need.item == MORA {
+                MORA_WIDTH
+            } else {
+                TILE.0
+            }))
+            .h(px(TILE.1))
+            .px(px(8.))
+            .gap(px(10.))
+            .rounded(px(8.))
+            .border_1()
+            .border_color(theme::border())
+            .bg(theme::background())
+            .child(material_picture(need.item, 38.))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(11.))
+                            .text_color(theme::muted())
+                            .child(label),
+                    )
+                    .child(
+                        h_flex()
+                            .gap(px(6.))
+                            .items_baseline()
+                            .child(
+                                div()
+                                    .flex_shrink_0()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .when(done, |this| this.text_color(theme::green()))
+                                    .child(count),
+                            )
+                            .children((need.crafted > 0).then(|| {
+                                div()
+                                    .truncate()
+                                    .text_size(px(10.))
+                                    .text_color(theme::muted())
+                                    .child(text.to_craft(need.crafted))
+                            })),
+                    ),
+            )
+            .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
+    }
+
+    /// The first goals, on the overview. Nothing without any.
+    pub(super) fn next_goals(
+        &self,
+        model: &Model,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement> {
+        let text = self.text();
+        let plans = model.plans();
+        if plans.is_empty() {
+            return None;
+        }
+        let open = |id: ElementId, cx: &mut Context<Self>| {
+            h_flex()
+                .id(id)
+                .cursor_pointer()
+                .on_click(cx.listener(|this, _, window, cx| this.go(Page::Goals, window, cx)))
+        };
+        let mut rows = Vec::new();
+        for (goal, plan) in plans.iter().take(SHOWN_GOALS) {
+            let missing: Vec<&Need> = plan.missing().collect();
+            let more = missing.len().saturating_sub(SHOWN_NEEDS);
+            let needs = missing.iter().take(SHOWN_NEEDS).map(|need| {
+                v_flex()
+                    .items_center()
+                    .gap(px(1.))
+                    .child(material_picture(need.item, 30.))
+                    .child(
+                        div()
+                            .text_size(px(10.))
+                            .text_color(theme::muted())
+                            .child(text.short(need.missing())),
+                    )
+            });
+            let needs = h_flex()
+                .gap(px(8.))
+                .children(needs)
+                .children((more > 0).then(|| small_text(format!("+{more}"))));
+            rows.push(
+                open(("next-goal", goal.avatar).into(), cx)
+                    .py(px(8.))
+                    .gap_3()
+                    .items_start()
+                    .border_b_1()
+                    .border_color(theme::border())
+                    .child(portrait(goal.avatar, 32.))
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(6.))
+                            .child(
+                                h_flex()
+                                    .justify_between()
+                                    .gap_2()
+                                    .child(
+                                        div()
+                                            .min_w_0()
+                                            .truncate()
+                                            .child(self.names.avatar(goal.avatar)),
+                                    )
+                                    .child(self.goal_state(plan)),
+                            )
+                            .when(!missing.is_empty(), |this| this.child(needs)),
+                    ),
+            );
+        }
+        let all = open("open-goals".into(), cx)
+            .text_color(theme::muted())
+            .hover(|style| style.text_color(theme::text()))
+            .child(plans.len().to_string())
+            .into_any_element();
+        let title = title_row(text.to_do, Some(all));
+        Some(v_flex().child(title).children(rows))
+    }
+
+    /// On a character's page: the levels wanted, and what they take.
+    pub(super) fn goal_editor(
+        &self,
+        model: &Model,
+        c: &Character,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let text = self.text();
+        if !planner::can_raise(c.avatar) {
+            return div().into_any_element();
+        }
+        let body = v_flex().px(px(MARGIN)).gap(px(12.));
+        // The talents of another element are no longer the ones on display.
+        let Some(goal) = model.goal(c.avatar).filter(|g| g.depot == c.depot) else {
+            let new = Goal::new(&model.roster, c);
+            let button = Button::new("set-goal")
+                .small()
+                .icon(Icon::new(IconName::Target))
+                .label(text.set_goal)
+                .on_click(cx.listener(move |this, _, _, cx| this.set_goal(new.clone(), cx)));
+            return v_flex()
+                .flex_shrink_0()
+                .child(heading(text.goal, String::new()))
+                .child(body.child(h_flex().child(button)))
+                .into_any_element();
+        };
+        let plans = model.plans();
+        let plan = plans.into_iter().find(|(g, _)| g.avatar == c.avatar);
+        let plan = plan.map(|(_, plan)| plan).unwrap_or_default();
+
+        let mut rows = vec![self.goal_row(
+            Icon::new(IconName::User).size(px(18.)).into_any_element(),
+            text.full_level,
+            self.level_chips("level", c.level, goal.level, 90, goal, set_level, cx),
+        )];
+        if planner::has_talents(c.depot) {
+            let mut steppers = Vec::new();
+            for i in 0..c.base_talents.len() {
+                steppers.push(self.talent_stepper(c, goal, i, cx).into_any_element());
+            }
+            rows.push(
+                self.goal_row(
+                    Icon::new(IconName::Sparkles)
+                        .size(px(18.))
+                        .into_any_element(),
+                    text.talents,
+                    h_flex().gap(px(22.)).children(steppers).into_any_element(),
+                ),
+            );
+        }
+        if let Some(wanted) = goal.weapon
+            && let Some(weapon) = model.roster.weapon_by_guid(wanted.guid)
+            && let Some(cap) = planner::weapon_cap(weapon.id)
+        {
+            rows.push(
+                self.goal_row(
+                    picture("weapons", weapon.id)
+                        .size(px(28.))
+                        .into_any_element(),
+                    text.weapon,
+                    self.level_chips(
+                        "weapon",
+                        weapon.level,
+                        wanted.level,
+                        cap,
+                        goal,
+                        set_weapon,
+                        cx,
+                    ),
+                ),
+            );
+        }
+        let least = goal.least_level();
+        let warning =
+            (least > goal.level.max(c.level)).then(|| small_text(text.talents_need(least)));
+        v_flex()
+            .id("goal")
+            .flex_shrink_0()
+            .child(
+                h_flex()
+                    .justify_between()
+                    .pr(px(MARGIN))
+                    .child(heading(text.goal, String::new()))
+                    .child(
+                        h_flex()
+                            .pt(px(18.))
+                            .gap_2()
+                            .child(self.goal_state(&plan))
+                            .child(self.remove_goal(c.avatar, cx)),
+                    ),
+            )
+            .child(
+                body.children(rows)
+                    .children(warning)
+                    .child(self.need_tiles(&plan)),
+            )
+            .into_any_element()
+    }
+
+    fn set_goal(&mut self, goal: Goal, cx: &mut Context<Self>) {
+        self.engine.model().set_goal(goal);
+        cx.notify();
+    }
+
+    fn goal_row(&self, icon: AnyElement, label: &'static str, choice: AnyElement) -> Div {
+        h_flex()
+            .min_h(px(32.))
+            .gap(px(10.))
+            .child(
+                h_flex()
+                    .size(px(28.))
+                    .justify_center()
+                    .text_color(theme::muted())
+                    .child(icon),
+            )
+            .child(div().w(px(76.)).text_color(theme::secondary()).child(label))
+            .child(choice)
+    }
+
+    /// The level now, then where each ascension stops.
+    #[allow(clippy::too_many_arguments)]
+    fn level_chips(
+        &self,
+        id: &'static str,
+        now: u32,
+        wanted: u32,
+        cap: u32,
+        goal: &Goal,
+        set: fn(&mut Goal, u32),
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let above = LEVEL_CAPS.into_iter().filter(|l| *l > now && *l <= cap);
+        let mut chips = Vec::new();
+        for level in [now].into_iter().chain(above) {
+            let mut goal = goal.clone();
+            set(&mut goal, level);
+            chips.push(
+                chip(level.to_string(), level == wanted.max(now))
+                    .on_click(cx.listener(move |this, _, _, cx| this.set_goal(goal.clone(), cx))),
+            );
+        }
+        h_flex()
+            .id(id)
+            .gap(px(2.))
+            .children(chips)
+            .into_any_element()
+    }
+
+    fn talent_stepper(
+        &self,
+        c: &Character,
+        goal: &Goal,
+        i: usize,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let now = c.base_talents[i];
+        let wanted = goal.talents[i].max(now);
+        let step = |id: &'static str, icon, level: u32, on: bool, cx: &mut Context<Self>| {
+            let mut goal = goal.clone();
+            goal.talents[i] = level;
+            Button::new(id)
+                .ghost()
+                .xsmall()
+                .icon(Icon::new(icon))
+                .disabled(!on)
+                .on_click(cx.listener(move |this, _, _, cx| this.set_goal(goal.clone(), cx)))
+        };
+        h_flex()
+            .id(("talent", i))
+            .gap(px(4.))
+            .child(picture("skills", format!("{}_{i}", c.depot)).size(px(26.)))
+            .child(step("less", IconName::Minus, wanted - 1, wanted > now, cx))
+            .child(
+                div()
+                    .min_w(px(20.))
+                    .text_center()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .when(wanted == now, |this| this.text_color(theme::muted()))
+                    .child(wanted.to_string()),
+            )
+            .child(step(
+                "more",
+                IconName::Plus,
+                wanted + 1,
+                wanted < TALENT_CAP,
+                cx,
+            ))
+    }
+}
+
+fn set_level(goal: &mut Goal, level: u32) {
+    goal.level = level;
+}
+
+fn set_weapon(goal: &mut Goal, level: u32) {
+    if let Some(weapon) = &mut goal.weapon {
+        weapon.level = level;
+    }
+}
+
+fn material_picture(item: u64, size: f32) -> impl IntoElement {
+    let stars = materials::material(item).map_or(1, |m| m.stars);
+    // Mora has no place in the table of the bag.
+    let stars = if item == MORA { 3 } else { stars };
+    div()
+        .flex_shrink_0()
+        .size(px(size))
+        .rounded(px(6.))
+        .bg(star_color(stars as u8).opacity(0.16))
+        .child(picture("materials", item).size(px(size)))
+}

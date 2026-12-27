@@ -26,6 +26,7 @@ pub mod live;
 pub mod materials;
 pub mod names;
 pub mod origins;
+pub mod planner;
 pub mod proto;
 pub mod protobuf;
 pub mod protocol;

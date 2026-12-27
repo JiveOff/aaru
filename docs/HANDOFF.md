@@ -85,7 +85,7 @@ Push, format and lint:
 COPYFILE_DISABLE=1 tar cf - Cargo.toml Cargo.lock CLAUDE.md .gitignore build.rs docs data keys src tests app tools | ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& tar xf - && cargo fmt --all & cargo clippy --release --workspace --all-targets'
 ```
 
-Test and build (169 tests):
+Test and build (185 tests):
 
 ```bash
 ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& cargo test --release --workspace && set AARU_COMMIT='"$(git rev-parse --short=7 HEAD)"'&& cargo build --release --workspace'
@@ -356,8 +356,8 @@ Training page has the same switch.
   recognizes them by their shape. An item only counts if the upper half of its GUID is
   the player's. `analyze --bag x` counts them in a capture, by command. On 5 real
   captures of 7.3 (2026-12-27): items change with 21789 (57 materials, 9 pieces of
-  gear), are deleted with 24623, currencies come with 28404 at login then 6427. The
-  amounts were not compared with the game's.
+  gear), are deleted with 24623, currencies come with 28404 at login then 6427. Antoine
+  saw an amount go up live when picking something up.
 - The currencies are properties of the player, sent before the characters at login:
   `accounts.rs` sets them aside like the inventory. Resin is left out, since it grows
   with nothing sent.
@@ -366,6 +366,25 @@ Training page has the same switch.
 - GOOD keys are checked against Genshin Optimizer's own list of materials: all there
   on 2026-12-27. Its import ignores `materials`; other tools read them. Quest items are
   not exported, because some are named like a real material.
+
+## Raising characters
+
+- `src/planner.rs` turns goals into what is missing. The goals share the bag in the
+  order the player chose: what the first one takes, crafting included, is gone for the
+  next. Prices are in `data/raising.json`; checked on 2026-12-27 against paimon.moe's
+  own tables, for 122 characters and 256 weapons: the few differences are names, two
+  mistakes there, and unreleased weapons that share a name.
+- Experience is counted in the largest books or ores, all sizes put together. What a
+  level cap wastes is not counted.
+- Goals are in `goals.json`, one file per account, written on each change. One that is
+  reached is no longer shown, and is forgotten when another is added or moved.
+- `Roster::raise` follows levels, ascensions and talents raised while playing, again by
+  shape: a character's GUID with their properties, or with a talent, its former level
+  and the new one. **Not seen yet in a real capture**: `analyze --bag x` counts them
+  under "levels". Without them, a goal keeps asking for what was just spent, until the
+  next login.
+- Not done: levels 95 and 100, the domains of the day, an estimate of the resin. The
+  Manekins and the Exaiphanes Blade have no price in the game data.
 
 ## Accounts
 
