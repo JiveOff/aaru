@@ -1,5 +1,6 @@
 pub mod account;
 pub mod achievements;
+pub mod banners;
 #[cfg(windows)]
 pub mod capture;
 pub mod combat;

@@ -2,6 +2,7 @@
 
 use std::ops::Range;
 
+use aaru_core::banners::Luck;
 use aaru_core::wish_log::Problem;
 use aaru_core::wishes::{self, Banner, History, Pulls};
 use gpui_kit::component::Disableable as _;
@@ -16,14 +17,18 @@ const SOFT_PITY: f32 = 0.8;
 
 impl Stats {
     pub(super) fn wishes(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
-        let Some((uid, history)) = model.wishes.current() else {
+        let history = &model.wishes;
+        if history.wishes.is_empty() {
             return self.no_wishes(model, cx);
+        }
+        let pulls = match self.banner {
+            Some(banner) => history.pulls(banner),
+            None => history.all_pulls(),
         };
-        let pulls = history.pulls(self.banner);
         h_flex()
             .size_full()
             .items_start()
-            .child(self.banners(model, uid, history, cx))
+            .child(self.banners(history, cx))
             .child(
                 v_flex()
                     .flex_1()
@@ -31,7 +36,7 @@ impl Stats {
                     .h_full()
                     .child(self.wishes_header(model, cx))
                     .children(self.wish_outcome(model))
-                    .child(self.wishes_summary(&pulls))
+                    .child(self.wishes_summary(history, &pulls))
                     .child(self.wishes_list(&pulls, cx)),
             )
             .into_any_element()
@@ -73,18 +78,21 @@ impl Stats {
             .into_any_element()
     }
 
-    fn banners(
-        &self,
-        model: &Model,
-        shown: u64,
-        history: &History,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    fn banners(&self, history: &History, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
-        let mut rows = Vec::new();
+        let count = text.number(history.wishes.len() as f64);
+        let mut rows = vec![
+            all_row(text.all_wishes, count, self.banner.is_none()).on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.banner = None;
+                    this.filtered(cx);
+                },
+            )),
+        ];
         for banner in Banner::ALL {
             let pulls = history.pulls(banner);
-            if pulls.all.is_empty() && banner != self.banner {
+            let active = self.banner == Some(banner);
+            if pulls.all.is_empty() && !active {
                 continue;
             }
             let pity = banner.hard_pity();
@@ -98,9 +106,9 @@ impl Stats {
                     .rounded(px(6.))
                     .cursor_pointer()
                     .hover(|style| style.bg(theme::hover()))
-                    .when(self.banner == banner, |this| this.bg(theme::selected()))
+                    .when(active, |this| this.bg(theme::selected()))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.banner = banner;
+                        this.banner = (!active).then_some(banner);
                         this.filtered(cx);
                     }))
                     .child(
@@ -122,29 +130,7 @@ impl Stats {
                     })),
             );
         }
-        let mut accounts = Vec::new();
-        if model.wishes.accounts.len() > 1 {
-            for uid in model.wishes.accounts.keys().copied() {
-                accounts.push(chip(uid.to_string(), uid == shown).on_click(cx.listener(
-                    move |this, _, _, cx| {
-                        this.engine.show_account(uid);
-                        this.filtered(cx);
-                    },
-                )));
-            }
-        }
-        let accounts = (!accounts.is_empty()).then(|| {
-            h_flex()
-                .flex_shrink_0()
-                .flex_wrap()
-                .p_2()
-                .gap(px(2.))
-                .border_b_1()
-                .border_color(theme::border())
-                .children(accounts)
-                .into_any_element()
-        });
-        self.side_list(rows, accounts)
+        self.side_list(rows, None)
     }
 
     fn wishes_header(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
@@ -159,13 +145,17 @@ impl Stats {
                 })),
             );
         }
-        page_header(text.banner(self.banner).into())
-            .children(chips)
-            .child(div().flex_1())
-            .child(self.link_button(model, cx))
-            .child(self.import_button(model, cx))
-            .child(self.export_button(model, cx))
-            .child(self.read_button(model, cx))
+        page_header(
+            self.banner
+                .map_or(text.all_wishes, |b| text.banner(b))
+                .into(),
+        )
+        .children(chips)
+        .child(div().flex_1())
+        .child(self.link_button(model, cx))
+        .child(self.import_button(model, cx))
+        .child(self.export_button(model, cx))
+        .child(self.read_button(model, cx))
     }
 
     fn read_button(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
@@ -273,17 +263,24 @@ impl Stats {
     fn wish_outcome(&self, model: &Model) -> Option<impl IntoElement> {
         let text = self.text();
         let count = |n: usize| text.number(n as f64);
-        let (color, message) = match model.wish_outcome {
+        let (color, message) = match &model.wish_outcome {
             Outcome::Nothing => return None,
             Outcome::Reading(n) => (
                 theme::muted(),
-                format!("{} {}", text.reading_wishes, count(n)),
+                format!("{} {}", text.reading_wishes, count(*n)),
             ),
             Outcome::Added(0) => (theme::muted(), text.no_new_wish.into()),
             Outcome::Added(n) => (
                 theme::green(),
-                format!("{} {}", text.wishes_added, count(n)),
+                format!("{} {}", text.wishes_added, count(*n)),
             ),
+            Outcome::Shared(accounts) => {
+                let each = accounts
+                    .iter()
+                    .map(|(uid, n)| format!("UID {uid} : {}", count(*n)));
+                let each = each.collect::<Vec<_>>().join(", ");
+                (theme::green(), format!("{} {each}", text.wishes_added))
+            }
             Outcome::Exported(0) => (theme::green(), text.wishes_exported.into()),
             Outcome::Exported(n) => (
                 theme::yellow(),
@@ -291,7 +288,7 @@ impl Stats {
                     "{} {} {}",
                     text.wishes_exported,
                     text.wishes_left_out,
-                    count(n)
+                    count(*n)
                 ),
             ),
             Outcome::Failed(problem) => (
@@ -320,16 +317,22 @@ impl Stats {
         )
     }
 
-    fn wishes_summary(&self, pulls: &Pulls) -> impl IntoElement {
+    fn wishes_summary(&self, history: &History, pulls: &Pulls) -> impl IntoElement {
         let text = self.text();
         let of = |count: u32, most: Option<u32>| {
             most.map_or(count.to_string(), |most| format!("{count} / {most}"))
         };
-        let pity = self.banner.hard_pity();
-        let figure = |label, value: String| {
+        let pity = self.banner.and_then(Banner::hard_pity);
+        // The weapon banner has other odds: never mixed with the 50/50s.
+        let (odds, (won, played)) = match self.banner {
+            Some(Banner::Weapon) => ("75/25", pulls.odds()),
+            Some(_) => ("50/50", pulls.odds()),
+            None => ("50/50", history.pulls(Banner::Character).odds()),
+        };
+        let figure = |label: String, value: String| {
             v_flex()
                 .flex_shrink_0()
-                .child(small(label))
+                .child(small_text(label))
                 .child(big(value))
         };
         h_flex()
@@ -338,23 +341,35 @@ impl Stats {
             .pt(px(22.))
             .pb(px(16.))
             .gap(px(40.))
-            .child(figure(text.since_five, of(pulls.since_five, pity)))
+            .when(self.banner.is_some(), |this| {
+                this.child(figure(text.since_five.into(), of(pulls.since_five, pity)))
+                    .child(figure(
+                        text.since_four.into(),
+                        of(pulls.since_four, pity.map(|_| 10)),
+                    ))
+            })
             .child(figure(
-                text.since_four,
-                of(pulls.since_four, pity.map(|_| 10)),
-            ))
-            .child(figure(
-                text.average_pity,
+                text.average_pity.into(),
                 pulls
                     .average()
                     .map_or("–".into(), |average| text.decimal(average)),
             ))
-            .child(figure("5★", text.number(pulls.count(5) as f64)))
-            .child(figure("4★", text.number(pulls.count(4) as f64)))
-            .child(figure(text.total, text.number(pulls.all.len() as f64)))
+            .when(played > 0, |this| {
+                this.child(figure(
+                    format!("{odds} {}", text.odds_won),
+                    format!("{won} / {played}"),
+                ))
+            })
+            .child(figure("5★".into(), text.number(pulls.count(5) as f64)))
+            .child(figure("4★".into(), text.number(pulls.count(4) as f64)))
+            .child(figure(
+                text.total.into(),
+                text.number(pulls.all.len() as f64),
+            ))
     }
 
     fn wishes_list(&self, pulls: &Pulls, cx: &mut Context<Self>) -> AnyElement {
+        let text = self.text();
         let search = self.query(cx);
         let mut list = Vec::new();
         for pull in pulls.all.iter().rev() {
@@ -369,7 +384,30 @@ impl Stats {
             };
             if search.is_empty() || name.to_lowercase().contains(&search) {
                 let time = wish.time.format("%d/%m/%Y %H:%M").to_string();
-                list.push((wish.item, name, wish.stars, pull.pity, time));
+                let hard = match wish.stars {
+                    5 => wish.banner().and_then(Banner::hard_pity).unwrap_or(90),
+                    _ => 10,
+                };
+                let luck = pull.luck.map(|luck| match luck {
+                    Luck::Won => (text.luck_won, theme::green()),
+                    Luck::Lost => (text.luck_lost, theme::red()),
+                    Luck::Guaranteed => (text.luck_guaranteed, theme::muted()),
+                });
+                // Without a banner chosen, each wish says which one it is from.
+                let banner = match self.banner {
+                    None => wish.banner().map(|b| text.banner(b)),
+                    Some(_) => None,
+                };
+                list.push(Row {
+                    item: wish.item,
+                    name,
+                    stars: wish.stars,
+                    pity: pull.pity,
+                    ratio: pull.pity as f32 / hard as f32,
+                    luck,
+                    banner,
+                    time,
+                });
             }
         }
         if list.is_empty() {
@@ -380,57 +418,76 @@ impl Stats {
                 .into_any_element();
         }
         let count = list.len();
-        let pity = self.banner.hard_pity();
         let rows = move |range: Range<usize>, _: &mut Window, _: &mut App| {
             let shown = range.filter_map(|i| list.get(i));
-            shown
-                .map(|(item, name, stars, taken, time)| {
-                    let color = star_color(*stars);
-                    let hard = if *stars == 5 { pity } else { Some(10) };
-                    let ratio = *taken as f32 / hard.unwrap_or(90) as f32;
-                    h_flex()
-                        .h(px(ROW))
-                        .w_full()
-                        .px_6()
-                        .gap_4()
-                        .hover(|style| style.bg(theme::hover()))
-                        .child(item_picture(*item))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(color)
-                                .child(name.clone()),
-                        )
-                        .child(
-                            div()
-                                .w(px(40.))
-                                .flex_shrink_0()
-                                .text_color(color)
-                                .child(format!("{stars}★")),
-                        )
-                        .child(
-                            cell(60.)
-                                .when(*stars > 3, |this| this.child(taken.to_string()))
-                                .text_color(if *stars == 5 {
-                                    pity_color(ratio)
-                                } else {
-                                    theme::muted()
-                                }),
-                        )
-                        .child(
-                            cell(130.)
-                                .text_size(px(12.))
-                                .text_color(theme::muted())
-                                .child(time.clone()),
-                        )
-                })
-                .collect::<Vec<_>>()
+            shown.map(wish_row).collect::<Vec<_>>()
         };
         self.long_list("wishes", count, rows)
     }
+}
+
+/// A wish, ready to be shown.
+struct Row {
+    item: u64,
+    name: String,
+    stars: u8,
+    pity: u32,
+    /// Share of the hard pity.
+    ratio: f32,
+    luck: Option<(&'static str, Hsla)>,
+    banner: Option<&'static str>,
+    time: String,
+}
+
+fn wish_row(row: &Row) -> Div {
+    let color = star_color(row.stars);
+    let shade = if row.stars == 5 {
+        pity_color(row.ratio)
+    } else {
+        theme::muted()
+    };
+    h_flex()
+        .h(px(ROW))
+        .w_full()
+        .px_6()
+        .gap_4()
+        .hover(|style| style.bg(theme::hover()))
+        .child(item_picture(row.item))
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .child(
+                    div()
+                        .truncate()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(color)
+                        .child(row.name.clone()),
+                )
+                .children(row.banner.map(|banner| small_text(banner.into()))),
+        )
+        .children(
+            row.luck
+                .map(|(label, color)| cell(80.).text_color(color).child(label)),
+        )
+        .child(
+            div()
+                .w(px(40.))
+                .flex_shrink_0()
+                .text_color(color)
+                .child(format!("{}★", row.stars)),
+        )
+        .child(
+            cell(40.)
+                .when(row.stars > 3, |this| this.child(row.pity.to_string()))
+                .text_color(shade),
+        )
+        .child(
+            cell(130.)
+                .text_size(px(12.))
+                .text_color(theme::muted())
+                .child(row.time.clone()),
+        )
 }
 
 fn is_reading(model: &Model) -> bool {

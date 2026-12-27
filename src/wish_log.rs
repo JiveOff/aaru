@@ -13,7 +13,7 @@ use std::time::{Duration, SystemTime};
 use serde_json::Value;
 
 use crate::wish_files::{self, Account};
-use crate::wishes::{self, Archive, Banner};
+use crate::wishes::{self, Banner, History};
 
 /// The service refuses calls that come too fast.
 const PAUSE: Duration = Duration::from_millis(400);
@@ -177,15 +177,16 @@ where
         Err(Problem::Expired)
     }
 
-    /// Everything the archive does not have yet. All banners or none: a gap
-    /// left in the middle would never be filled later.
+    /// Everything that is not saved yet; `saved` gives an account's wishes. All
+    /// banners or none: a gap left in the middle would never be filled later.
     pub fn read(
         &mut self,
         link: &Link,
-        archive: &Archive,
+        saved: impl Fn(u64) -> History,
         mut progress: impl FnMut(usize),
     ) -> Result<Account, Problem> {
         let mut account: Option<Account> = None;
+        let mut history = History::default();
         let mut count = 0;
         for banner in Banner::ALL {
             let mut after = 0;
@@ -197,6 +198,9 @@ where
                 };
                 let uid = first["uid"].as_str().and_then(|uid| uid.parse().ok());
                 let uid = uid.ok_or(Problem::Refused(None))?;
+                if account.is_none() {
+                    history = saved(uid);
+                }
                 let account = account.get_or_insert_with(|| Account {
                     uid,
                     timezone: match data["region"].as_str() {
@@ -207,7 +211,7 @@ where
                     },
                     wishes: Vec::new(),
                 });
-                let known = archive.accounts.get(&uid).and_then(|h| h.newest(banner));
+                let known = history.newest(banner);
                 let mut reached = false;
                 for entry in list {
                     let wish = wish_files::record(entry).map_err(|_| Problem::Refused(None))?;
@@ -385,18 +389,16 @@ mod tests {
 
     #[test]
     fn reads_every_page_then_only_what_is_new() {
-        let mut archive = Archive::default();
+        let mut history = History::default();
         for (count, expected) in [(45, 45), (45, 0), (48, 3)] {
             let mut service = Service {
                 ask: fake(count),
                 pause: |_| {},
             };
-            let account = service.read(&link(), &archive, |_| {}).unwrap();
+            let account = service.read(&link(), |_| history.clone(), |_| {}).unwrap();
             assert_eq!((account.uid, account.timezone), (700_000_001, 1));
-            let added = archive.merge(account.uid, account.timezone, account.wishes);
-            assert_eq!(added, expected);
+            assert_eq!(history.merge(account.wishes), expected);
         }
-        let history = &archive.accounts[&700_000_001];
         assert_eq!(history.wishes.len(), 48);
         assert_eq!(history.wishes[0].item, 11301);
     }
@@ -413,7 +415,7 @@ mod tests {
         let old = Link::new(&url("old")).unwrap();
         assert_eq!(service.working(vec![old.clone(), link()]), Ok(link()));
         assert_eq!(service.working(vec![old]), Err(Problem::Expired));
-        let none = service.read(&link(), &Archive::default(), |_| {});
+        let none = service.read(&link(), |_| History::default(), |_| {});
         assert_eq!(none, Err(Problem::Empty));
     }
 }

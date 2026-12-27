@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use crate::gear;
 use crate::lang::Lang;
 use crate::names::Names;
-use crate::wishes::{self, Archive, Banner, Wish};
+use crate::wishes::{self, Banner, History, Wish};
 
 const TIME: &str = "%Y-%m-%d %H:%M:%S";
 
@@ -53,9 +53,8 @@ fn stars(item: u64) -> Option<u8> {
 }
 
 /// Finds again, by name, the items that were unknown when they were saved.
-pub fn identify(archive: &mut Archive) {
-    let wishes = archive.accounts.values_mut().flat_map(|h| &mut h.wishes);
-    for wish in wishes.filter(|w| w.item == 0) {
+pub fn identify(history: &mut History) {
+    for wish in history.wishes.iter_mut().filter(|w| w.item == 0) {
         if let Some(id) = item(&wish.name) {
             wish.item = id;
             wish.name.clear();
@@ -221,38 +220,29 @@ fn paimon_pulls(pulls: &Value, banner: Banner) -> Result<Vec<Wish>> {
 
 /// UIGF 4.1, read by StarDB and most trackers, and how many wishes had to be
 /// left out because the format wants an item ID.
-pub fn write(archive: &Archive, now: i64) -> (String, usize) {
+pub fn write(uid: u64, history: &History, now: i64) -> (String, usize) {
     let mut left_out = 0;
-    let mut accounts = Vec::new();
-    for (uid, history) in &archive.accounts {
-        let mut list = Vec::new();
-        for wish in &history.wishes {
-            let (Some(banner), true) = (wish.banner(), wish.item != 0) else {
-                left_out += 1;
-                continue;
-            };
-            let kind = if wishes::is_character(wish.item) {
-                "Character"
-            } else {
-                "Weapon"
-            };
-            list.push(json!({
-                "uigf_gacha_type": banner.code().to_string(),
-                "gacha_type": wish.gacha.to_string(),
-                "item_id": wish.item.to_string(),
-                "count": "1",
-                "time": wish.time.format(TIME).to_string(),
-                "name": ENGLISH.item(wish.item),
-                "item_type": kind,
-                "rank_type": wish.stars.to_string(),
-                "id": wish.id.to_string(),
-            }));
-        }
-        accounts.push(json!({
-            "uid": uid.to_string(),
-            "timezone": history.timezone,
-            "lang": "en-us",
-            "list": list,
+    let mut list = Vec::new();
+    for wish in &history.wishes {
+        let (Some(banner), true) = (wish.banner(), wish.item != 0) else {
+            left_out += 1;
+            continue;
+        };
+        let kind = if wishes::is_character(wish.item) {
+            "Character"
+        } else {
+            "Weapon"
+        };
+        list.push(json!({
+            "uigf_gacha_type": banner.code().to_string(),
+            "gacha_type": wish.gacha.to_string(),
+            "item_id": wish.item.to_string(),
+            "count": "1",
+            "time": wish.time.format(TIME).to_string(),
+            "name": ENGLISH.item(wish.item),
+            "item_type": kind,
+            "rank_type": wish.stars.to_string(),
+            "id": wish.id.to_string(),
         }));
     }
     let file = json!({
@@ -262,7 +252,12 @@ pub fn write(archive: &Archive, now: i64) -> (String, usize) {
             "export_app_version": env!("CARGO_PKG_VERSION"),
             "version": "v4.1",
         },
-        "hk4e": accounts,
+        "hk4e": [{
+            "uid": uid.to_string(),
+            "timezone": history.timezone,
+            "lang": "en-us",
+            "list": list,
+        }],
     });
     (file.to_string(), left_out)
 }
@@ -298,17 +293,19 @@ mod tests {
             { "uigf_gacha_type": "302", "gacha_type": "302", "item_id": "11301",
               "time": "2024-01-02 03:04:06", "id": "1704164640000000003" },
         ]);
-        let accounts = read(&uigf(list)).unwrap();
-        let mut archive = Archive::default();
+        let mut history = History {
+            timezone: 1,
+            ..History::default()
+        };
         assert!(read(&uigf(json!([]))).is_err());
-        for a in accounts {
-            archive.merge(a.uid, a.timezone, a.wishes);
+        for account in read(&uigf(list)).unwrap() {
+            history.merge(account.wishes);
         }
-        let (text, left_out) = write(&archive, 0);
+        let (text, left_out) = write(700_000_001, &history, 0);
         assert_eq!(left_out, 0);
         let again = read(&text).unwrap();
         assert_eq!(again.len(), 1);
-        assert_eq!(again[0].wishes, archive.accounts[&700_000_001].wishes);
+        assert_eq!(again[0].wishes, history.wishes);
         assert_eq!((again[0].uid, again[0].timezone), (700_000_001, 1));
         let file: Value = serde_json::from_str(&text).unwrap();
         let first = &file["hk4e"][0]["list"][0];
@@ -369,16 +366,16 @@ mod tests {
 
     #[test]
     fn an_item_unknown_at_first_is_found_later() {
-        let mut archive = Archive::default();
+        let mut history = History::default();
         let entry = json!({ "gacha_type": "301", "name": "Someone New", "rank_type": "5",
                             "time": "2024-01-02 03:04:05", "id": "1704164640000000002" });
         let mut wish = record(&entry).unwrap();
         assert_eq!((wish.item, wish.name.as_str()), (0, "Someone New"));
         wish.name = "Diluc".into();
-        archive.merge(700_000_001, 1, vec![wish]);
-        assert_eq!(write(&archive, 0).1, 1);
-        identify(&mut archive);
-        assert_eq!(archive.accounts[&700_000_001].wishes[0].item, 10000016);
-        assert_eq!(write(&archive, 0).1, 0);
+        history.merge(vec![wish]);
+        assert_eq!(write(700_000_001, &history, 0).1, 1);
+        identify(&mut history);
+        assert_eq!(history.wishes[0].item, 10000016);
+        assert_eq!(write(700_000_001, &history, 0).1, 0);
     }
 }

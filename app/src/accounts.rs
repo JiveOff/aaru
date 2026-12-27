@@ -1,0 +1,422 @@
+//! One folder per account, named after its UID, and which one is on display.
+//!
+//! `Aaru\` itself holds what all accounts share: settings and packet numbers.
+//! It also holds the data saved before accounts were told apart, until the
+//! account it belongs to logs in.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+use aaru_core::account::{Account, Profile};
+use aaru_core::history;
+use aaru_core::protocol::{self, Command};
+use aaru_core::roster::Roster;
+use aaru_core::wish_files;
+use aaru_core::wishes::History;
+use serde::de::DeserializeOwned;
+
+use crate::engine::{Engine, KEPT_HISTORY, Model, Status};
+use crate::settings;
+
+pub const ROSTER: &str = "characters.json";
+pub const ACCOUNT: &str = "account.json";
+pub const HISTORY: &str = "history.jsonl";
+pub const WISHES: &str = "wishes.json";
+
+/// The game sends everything at once when a player logs in, in no known order.
+const LOGIN_MS: i64 = 15_000;
+
+/// An account with saved data.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Saved {
+    /// `None` for the data saved before accounts were told apart.
+    pub uid: Option<u64>,
+    pub profile: Option<Profile>,
+    used: SystemTime,
+}
+
+/// What the game sent just before the character list, which tells that a player
+/// has logged in.
+#[derive(Default)]
+pub struct Login {
+    /// A player has logged in since the game started.
+    pub done: bool,
+    early: Vec<(i64, u16, Vec<u8>)>,
+}
+
+/// A file of this account; see `Saved::uid`.
+pub fn file(uid: Option<u64>, name: &str) -> Option<PathBuf> {
+    settings::file(&within(uid, name))
+}
+
+fn within(uid: Option<u64>, name: &str) -> String {
+    uid.map_or_else(|| name.to_owned(), |uid| format!("{uid}/{name}"))
+}
+
+fn read<T: DeserializeOwned + Default>(path: Option<PathBuf>) -> T {
+    path.and_then(|path| fs::read(path).ok())
+        .and_then(|json| serde_json::from_slice(&json).ok())
+        .unwrap_or_default()
+}
+
+/// Losing this copy is harmless: the game sends everything again.
+pub fn write(files: Vec<(PathBuf, Vec<u8>)>) {
+    for (path, json) in files {
+        let _ = path.parent().map(fs::create_dir_all);
+        let _ = fs::write(path, json);
+    }
+}
+
+pub fn wishes(uid: u64) -> History {
+    let mut history =
+        file(Some(uid), WISHES).map_or_else(History::default, |path| History::load(&path));
+    wish_files::identify(&mut history);
+    history
+}
+
+/// Accounts with saved data in this folder, latest first.
+fn list(folder: &Path) -> Vec<Saved> {
+    let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+    let uids = entries.filter_map(|e| e.file_name().to_str()?.parse::<u64>().ok());
+    let mut found: Vec<Saved> = uids
+        .map(Some)
+        .chain([None])
+        .filter_map(|uid| {
+            let path = |name: &str| folder.join(within(uid, name));
+            let dates = [ROSTER, ACCOUNT, HISTORY, WISHES]
+                .iter()
+                .filter_map(|name| path(name).metadata().ok()?.modified().ok());
+            Some(Saved {
+                uid,
+                used: dates.max()?,
+                profile: read::<Account>(Some(path(ACCOUNT))).profile,
+            })
+        })
+        .collect();
+    found.sort_by_key(|saved| std::cmp::Reverse(saved.used));
+    found
+}
+
+/// Gives the data saved before accounts were told apart to the account it comes
+/// from: same nickname, and a character in common. Otherwise it stays where it
+/// is.
+fn adopt(folder: &Path, uid: u64, nickname: Option<&str>, roster: &Roster) {
+    let account: Account = read(Some(folder.join(ACCOUNT)));
+    let characters: Roster = read(Some(folder.join(ROSTER)));
+    let same = account
+        .profile
+        .is_some_and(|p| Some(&*p.nickname) == nickname)
+        && characters.overlaps(roster);
+    let files = [ROSTER, ACCOUNT, HISTORY];
+    let target = folder.join(uid.to_string());
+    if !same || files.iter().any(|name| target.join(name).exists()) {
+        return;
+    }
+    let _ = fs::create_dir_all(&target);
+    for name in files {
+        let _ = fs::rename(folder.join(name), target.join(name));
+    }
+}
+
+fn folder() -> Option<PathBuf> {
+    Some(settings::file(ACCOUNT)?.parent()?.to_owned())
+}
+
+impl Model {
+    /// Shows the last account used, until the game connects.
+    pub fn start(&mut self) {
+        self.refresh_saved();
+        if let Some(uid) = self.saved.first().map(|saved| saved.uid) {
+            self.restore(uid);
+        }
+    }
+
+    pub fn refresh_saved(&mut self) {
+        self.saved = folder().map(|f| list(&f)).unwrap_or_default();
+        self.touch();
+    }
+
+    /// Replaces everything on display with an account's saved data.
+    pub fn restore(&mut self, uid: Option<u64>) {
+        self.clear();
+        self.uid = uid;
+        self.roster = read(file(uid, ROSTER));
+        self.account = read(file(uid, ACCOUNT));
+        if let Some(path) = file(uid, HISTORY) {
+            self.history = history::load(&path, KEPT_HISTORY);
+        }
+        self.wishes = uid.map(wishes).unwrap_or_default();
+    }
+
+    /// Saves what the account on display still has to, then forgets it.
+    fn clear(&mut self) {
+        self.archive(0, true);
+        write(self.take_unsaved());
+        self.combat.fights.clear();
+        self.history.clear();
+        self.unsaved = Default::default();
+        self.roster = Roster::default();
+        self.account = Account::default();
+        self.wishes = History::default();
+        self.uid = None;
+        self.touch();
+    }
+
+    /// Everything about the player. Until one logs in, the account on display is
+    /// left alone: it may be another one's.
+    pub fn account_command(&mut self, at: i64, id: u16, message: &[u8]) {
+        let command = protocol::current().identify(id);
+        if command == Some(Command::Avatars) {
+            self.log_in(at, id, message);
+            return;
+        }
+        let early = match command {
+            Some(
+                Command::Items
+                | Command::Achievements
+                | Command::AchievementsUpdate
+                | Command::Exploration,
+            ) => true,
+            // Later on, it may be another player's.
+            Some(Command::Profile) => !self.login.done,
+            _ => false,
+        };
+        if early {
+            self.login.early.retain(|(then, ..)| at - then <= LOGIN_MS);
+            self.login.early.push((at, id, message.to_vec()));
+        }
+        if self.login.done {
+            self.apply(at, id, message);
+        }
+    }
+
+    fn log_in(&mut self, at: i64, id: u16, message: &[u8]) {
+        let mut roster = Roster::default();
+        if !roster.command(at, id, message) {
+            return;
+        }
+        // The same player again, after a disconnection: everything stays.
+        if !self.uid.is_some_and(|uid| roster.is_of(uid)) {
+            self.clear();
+        }
+        self.login.done = true;
+        self.apply(at, id, message);
+        for (then, id, message) in std::mem::take(&mut self.login.early) {
+            if at - then <= LOGIN_MS {
+                self.apply(at, id, &message);
+            }
+        }
+    }
+
+    fn apply(&mut self, at: i64, id: u16, message: &[u8]) {
+        if self.roster.command(at, id, message) {
+            self.unsaved.roster = true;
+            self.touch();
+        }
+        if self.account.command(id, message) {
+            self.unsaved.account = true;
+            self.touch();
+        }
+        if let Some(uid) = self.account.uid().filter(|uid| self.uid != Some(*uid)) {
+            self.attach(uid);
+        }
+    }
+
+    /// The player is now known: adds what was saved about them.
+    fn attach(&mut self, uid: u64) {
+        // `log_in` did not recognize another player: nothing must be mixed.
+        if self.uid.is_some() {
+            let (roster, account) = (self.roster.clone(), self.account.clone());
+            self.unsaved = Default::default();
+            self.clear();
+            (self.roster, self.account) = (roster, account);
+        }
+        // Finished before the profile arrived.
+        let early = std::mem::take(&mut self.history);
+        if self.persistent {
+            let nickname = self.account.profile.as_ref().map(|p| p.nickname.as_str());
+            if let Some(folder) = folder() {
+                adopt(&folder, uid, nickname, &self.roster);
+            }
+            self.roster.complete(read(file(Some(uid), ROSTER)));
+            self.account.complete(read(file(Some(uid), ACCOUNT)));
+            if let Some(path) = file(Some(uid), HISTORY) {
+                self.history = history::load(&path, KEPT_HISTORY);
+            }
+        }
+        self.uid = Some(uid);
+        self.wishes = wishes(uid);
+        self.unsaved.roster = true;
+        self.unsaved.account = true;
+        self.keep(early);
+    }
+
+    /// The game was closed. Its last account stays on display.
+    pub fn logout(&mut self) {
+        self.account.disconnect();
+        self.login = Login::default();
+        write(self.take_unsaved());
+        self.refresh_saved();
+    }
+
+    /// Whether another account can be shown: not while the game is providing
+    /// one.
+    pub fn can_choose(&self) -> bool {
+        !self.login.done && self.status != Status::Replay
+    }
+}
+
+impl Engine {
+    pub fn open_account(&self, uid: Option<u64>) {
+        let mut model = self.model();
+        if model.can_choose() && model.uid != uid {
+            model.restore(uid);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use aaru_core::history::Summary;
+
+    use crate::settings::Settings;
+
+    /// A protobuf writer, just enough for these tests.
+    fn int(field: u32, mut value: u64) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut key = u64::from(field) << 3;
+        for v in [&mut key, &mut value] {
+            while *v > 0x7f {
+                out.push(*v as u8 | 0x80);
+                *v >>= 7;
+            }
+            out.push(*v as u8);
+        }
+        out
+    }
+
+    fn bytes(field: u32, content: &[u8]) -> Vec<u8> {
+        let mut out = int(field, content.len() as u64);
+        let key = (u64::from(field) << 3 | 2) as u8;
+        // Only the wire type differs; it is in the low bits of the first byte.
+        out[0] = key & 0x7f | out[0] & 0x80;
+        out.extend(content);
+        out
+    }
+
+    fn profile(uid: u64, name: &str) -> (u16, Vec<u8>) {
+        let p = protocol::current();
+        let detail = [
+            int(p.profile.uid, uid),
+            bytes(p.profile.nickname, name.as_bytes()),
+        ];
+        (p.profile.command, bytes(p.profile.detail, &detail.concat()))
+    }
+
+    fn achievement(id: u64) -> (u16, Vec<u8>) {
+        let p = protocol::current();
+        let entry = [int(p.achievement.id, id), int(p.achievement.status, 3)];
+        let entry = bytes(p.achievements.entry, &entry.concat());
+        (p.achievements.command, entry)
+    }
+
+    fn fight(at: i64) -> Summary {
+        serde_json::from_value(serde_json::json!({
+            "at": at, "seconds": 1.0, "total": 1.0, "enemies": [], "characters": [],
+        }))
+        .unwrap()
+    }
+
+    fn model() -> Model {
+        Model::new(&Settings::default()).unwrap()
+    }
+
+    /// As `log_in` leaves things for a player it does not know.
+    fn logged_in() -> Model {
+        let mut model = model();
+        model.login.done = true;
+        model
+    }
+
+    #[test]
+    fn nothing_changes_the_account_on_display_before_a_login() {
+        let mut model = model();
+        model.uid = Some(1);
+        for (id, message) in [achievement(80001), profile(2, "Paimon")] {
+            model.account_command(0, id, &message);
+        }
+        assert_eq!(model.uid, Some(1));
+        assert!(model.account.profile.is_none() && model.account.achievements.is_empty());
+        assert_eq!(model.login.early.len(), 2);
+        // Too old to belong to the next login.
+        let (id, message) = achievement(80002);
+        model.account_command(LOGIN_MS + 1, id, &message);
+        assert_eq!(model.login.early.len(), 1);
+    }
+
+    #[test]
+    fn the_profile_tells_whose_data_it_is() {
+        let mut model = logged_in();
+        model.keep(vec![fight(5)]);
+        for (id, message) in [achievement(80001), profile(2, "Paimon")] {
+            model.account_command(0, id, &message);
+        }
+        assert_eq!(model.uid, Some(2));
+        assert!(model.account.done(80001));
+        assert_eq!(model.history, [fight(5)]);
+        // Someone else's profile, in co-op.
+        let (id, message) = profile(3, "Lumine");
+        model.account_command(0, id, &message);
+        assert_eq!(model.uid, Some(2));
+    }
+
+    #[test]
+    fn clearing_leaves_nothing_of_the_previous_account() {
+        let mut model = logged_in();
+        for (id, message) in [achievement(80001), profile(2, "Paimon")] {
+            model.account_command(0, id, &message);
+        }
+        model.keep(vec![fight(5)]);
+        model.clear();
+        assert_eq!(model.uid, None);
+        assert!(model.history.is_empty() && !model.account.done(80001));
+        assert!(model.take_unsaved().is_empty());
+    }
+
+    #[test]
+    fn older_data_goes_to_its_own_account_only() {
+        let folder = std::env::temp_dir().join(format!("accounts-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let account = r#"{"profile":{"nickname":"Lumine","rank":60,"signature":"","card":1,
+            "picture":2},"achievements":{}}"#;
+        let roster = |guid: u64| {
+            format!(
+                r#"{{"characters":[{{"avatar":10000002,"guid":{guid},"level":90,"ascension":6,
+                "constellations":0,"friendship":10,"depot":201,"talents":[1,1,1],"stats":{{}},
+                "equipped":[]}}],"items":{{}}}}"#
+            )
+        };
+        fs::write(folder.join(ACCOUNT), account).unwrap();
+        fs::write(folder.join(ROSTER), roster(7)).unwrap();
+        fs::write(folder.join(HISTORY), "").unwrap();
+        fs::create_dir_all(folder.join("logs")).unwrap();
+        let mine: Roster = serde_json::from_str(&roster(7)).unwrap();
+        let other: Roster = serde_json::from_str(&roster(8)).unwrap();
+
+        adopt(&folder, 1, Some("Lumine"), &other);
+        adopt(&folder, 1, Some("Paimon"), &mine);
+        let found = list(&folder);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].uid, None);
+
+        adopt(&folder, 1, Some("Lumine"), &mine);
+        let found = list(&folder);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].uid, Some(1));
+        assert_eq!(found[0].profile.as_ref().unwrap().nickname, "Lumine");
+        assert!(folder.join("1").join(HISTORY).exists());
+        fs::remove_dir_all(&folder).unwrap();
+    }
+}

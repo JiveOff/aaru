@@ -8,6 +8,8 @@ use anyhow::{Context, Result};
 use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 
+use crate::banners::{self, Luck};
+
 /// The game's own record IDs have 19 digits. Records typed in by hand or
 /// exported by some trackers have none: they get a smaller one.
 const FIRST_REAL_ID: u64 = 1_000_000_000_000_000_000;
@@ -115,13 +117,15 @@ pub struct History {
 pub struct Pull<'a> {
     pub wish: &'a Wish,
     pub pity: u32,
+    /// Only for a 5-star, when it can be told.
+    pub luck: Option<Luck>,
 }
 
-/// A banner's wishes, oldest to newest.
+/// Wishes of a banner, or of all of them, oldest to newest.
 #[derive(Debug, Default)]
 pub struct Pulls<'a> {
     pub all: Vec<Pull<'a>>,
-    /// Wishes since the last 5-star and the last 4-star.
+    /// Wishes since the last 5-star and the last 4-star; 0 for all banners.
     pub since_five: u32,
     pub since_four: u32,
 }
@@ -138,11 +142,20 @@ impl Pulls<'_> {
         let total: u32 = fives.map(|p| p.pity).sum();
         (count > 0).then_some(total as f32 / count as f32)
     }
+
+    /// 5-stars won against the odds of the banner, and those that were at stake.
+    pub fn odds(&self) -> (usize, usize) {
+        let count = |luck| self.all.iter().filter(|p| p.luck == Some(luck)).count();
+        let won = count(Luck::Won);
+        (won, won + count(Luck::Lost))
+    }
 }
 
 impl History {
     pub fn pulls(&self, banner: Banner) -> Pulls<'_> {
         let mut pulls = Pulls::default();
+        // Unknown at first: older wishes may be missing.
+        let mut guaranteed = None;
         for wish in self.of(banner) {
             pulls.since_five += 1;
             pulls.since_four += 1;
@@ -154,9 +167,34 @@ impl History {
             let pity = counter.map_or(1, |counter| {
                 std::mem::take(counter).max(wish.pity.unwrap_or_default())
             });
-            pulls.all.push(Pull { wish, pity });
+            let mut luck = None;
+            if wish.stars == 5 {
+                let featured = match wish.item {
+                    0 => None,
+                    item => banners::featured(banner, item, wish.time, self.timezone),
+                };
+                luck = match (featured, guaranteed) {
+                    (Some(false), _) => Some(Luck::Lost),
+                    (Some(true), Some(true)) => Some(Luck::Guaranteed),
+                    (Some(true), Some(false)) => Some(Luck::Won),
+                    _ => None,
+                };
+                guaranteed = featured.map(|featured| !featured);
+            }
+            pulls.all.push(Pull { wish, pity, luck });
         }
         pulls
+    }
+
+    /// All banners together, each with its own pity.
+    pub fn all_pulls(&self) -> Pulls<'_> {
+        let banners = Banner::ALL.into_iter();
+        let mut all: Vec<Pull> = banners.flat_map(|b| self.pulls(b).all).collect();
+        all.sort_by_key(|p| (p.wish.time, p.wish.id));
+        Pulls {
+            all,
+            ..Pulls::default()
+        }
     }
 
     fn of(&self, banner: Banner) -> impl Iterator<Item = &Wish> + Clone {
@@ -219,28 +257,7 @@ pub fn number(wishes: &mut [Wish]) {
     }
 }
 
-/// Every account's wishes, by UID.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Archive {
-    /// The account on display.
-    pub shown: Option<u64>,
-    pub accounts: BTreeMap<u64, History>,
-}
-
-impl Archive {
-    pub fn current(&self) -> Option<(u64, &History)> {
-        let uid = self.shown?;
-        Some((uid, self.accounts.get(&uid)?))
-    }
-
-    /// Adds an account's wishes and shows it. See `History::merge`.
-    pub fn merge(&mut self, uid: u64, timezone: i32, wishes: Vec<Wish>) -> usize {
-        self.shown = Some(uid);
-        let history = self.accounts.entry(uid).or_default();
-        history.timezone = timezone;
-        history.merge(wishes)
-    }
-
+impl History {
     /// Empty if there is no file yet. The game forgets old wishes, so a damaged
     /// file is set aside rather than overwritten.
     pub fn load(path: &Path) -> Self {
@@ -325,6 +342,57 @@ mod tests {
     }
 
     #[test]
+    fn follows_the_fifty_fifties() {
+        const VENTI: u64 = 10000022;
+        const DILUC: u64 = 10000016;
+        let first: NaiveDateTime = "2020-10-01T12:00:00".parse().unwrap();
+        let five = |(minute, item)| Wish {
+            item,
+            time: first + chrono::TimeDelta::minutes(minute),
+            ..real(minute, 5)
+        };
+        let items = [VENTI, VENTI, DILUC, VENTI, VENTI, 0, VENTI, DILUC];
+        let mut history = History::default();
+        history.merge((0..).zip(items).map(five).collect());
+        let pulls = history.pulls(Banner::Character);
+        let luck: Vec<_> = pulls.all.iter().map(|p| p.luck).collect();
+        let expected = [
+            // Nothing tells whether the first one was guaranteed.
+            None,
+            Some(Luck::Won),
+            Some(Luck::Lost),
+            Some(Luck::Guaranteed),
+            Some(Luck::Won),
+            // Unknown item: the next one cannot be told either.
+            None,
+            None,
+            Some(Luck::Lost),
+        ];
+        assert_eq!(luck, expected);
+        assert_eq!(pulls.odds(), (2, 4));
+    }
+
+    #[test]
+    fn shows_all_banners_by_date_with_their_own_pity() {
+        let mut history = History::default();
+        let weapon = |minute| Wish {
+            gacha: 302,
+            ..real(minute, 3)
+        };
+        history.merge(vec![
+            real(1, 3),
+            weapon(2),
+            real(3, 5),
+            weapon(4),
+            real(5, 4),
+        ]);
+        let pulls = history.all_pulls();
+        let times: Vec<_> = pulls.all.iter().map(|p| p.wish.time).collect();
+        assert_eq!(times, [1, 2, 3, 4, 5].map(at));
+        assert_eq!(pulls.all[2].pity, 2);
+    }
+
+    #[test]
     fn merging_twice_adds_nothing() {
         let mut history = History::default();
         let wishes = vec![real(1, 3), real(2, 4), real(3, 3)];
@@ -359,13 +427,13 @@ mod tests {
     fn survives_the_disk_and_sets_a_damaged_file_aside() {
         let folder = std::env::temp_dir().join(format!("wishes-{}", std::process::id()));
         let path = folder.join("wishes.json");
-        assert_eq!(Archive::load(&path), Archive::default());
-        let mut archive = Archive::default();
-        archive.merge(700_000_001, 1, vec![real(1, 5)]);
-        archive.save(&path).unwrap();
-        assert_eq!(Archive::load(&path), archive);
+        assert_eq!(History::load(&path), History::default());
+        let mut history = History::default();
+        history.merge(vec![real(1, 5)]);
+        history.save(&path).unwrap();
+        assert_eq!(History::load(&path), history);
         fs::write(&path, "{").unwrap();
-        assert_eq!(Archive::load(&path), Archive::default());
+        assert_eq!(History::load(&path), History::default());
         assert!(folder.join("wishes.damaged.json").exists());
         fs::remove_dir_all(&folder).unwrap();
     }

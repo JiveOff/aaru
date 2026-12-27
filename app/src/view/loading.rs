@@ -2,6 +2,8 @@
 
 use std::time::Instant;
 
+use crate::accounts::Saved;
+
 use super::characters::AFFINITIES;
 use super::*;
 
@@ -16,6 +18,8 @@ const SPREAD: (f32, f32) = (0.45, 0.8);
 const CARD_IN: (f32, f32) = (0.85, 0.8);
 const CARD_OUT: (f32, f32) = (2.9, 0.4);
 const CARD: (f32, f32) = (500., 238.);
+/// The same card, when choosing an account.
+const CHOICE: (f32, f32) = (300., 143.);
 
 pub(super) enum Stage {
     /// Waiting for the game, then for the profile.
@@ -32,6 +36,8 @@ pub(super) struct Loader {
     playing: Option<Instant>,
     /// Number of elements lit, from 0 to 7.
     lit: f32,
+    /// The list of saved accounts is on display.
+    choosing: bool,
 }
 
 impl Loader {
@@ -41,6 +47,7 @@ impl Loader {
             frame: Instant::now(),
             playing: None,
             lit: 0.,
+            choosing: false,
         }
     }
 }
@@ -173,9 +180,10 @@ impl Stats {
                     .text_color(theme::muted())
                     .child(error)
             }));
-        let browse = welcome.is_none()
-            && model.status != Status::Replay
-            && !model.roster.characters.is_empty();
+        let browse = welcome.is_none() && model.status != Status::Replay && !model.saved.is_empty();
+        if browse && self.loader.choosing {
+            return self.choice(model, title, cx);
+        }
         div()
             .id("loading")
             .relative()
@@ -201,14 +209,164 @@ impl Stats {
                             .ghost()
                             .small()
                             .label(text.browse_saved)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.stage = Stage::Open(Instant::now());
-                                cx.notify();
-                            })),
+                            .on_click(cx.listener(|this, _, _, cx| this.browse(cx))),
                     ),
                 )
             })
             .into_any_element()
+    }
+
+    fn browse(&mut self, cx: &mut Context<Self>) {
+        let several = self.engine.model().saved.len() > 1;
+        if several {
+            self.loader.choosing = true;
+        } else {
+            self.stage = Stage::Open(Instant::now());
+        }
+        cx.notify();
+    }
+
+    /// Back to the loading screen, which goes on as usual if the game connects.
+    pub(super) fn choose_account(&mut self, cx: &mut Context<Self>) {
+        self.stage = Stage::Loading;
+        self.loader = Loader::new();
+        self.loader.choosing = true;
+        cx.notify();
+    }
+
+    fn open_account(&mut self, uid: Option<u64>, cx: &mut Context<Self>) {
+        self.engine.open_account(uid);
+        self.character = None;
+        self.page = Page::Overview;
+        self.loader.choosing = false;
+        self.stage = Stage::Open(Instant::now());
+        cx.notify();
+    }
+
+    /// The accounts with saved data. `status` tells what the game is doing.
+    fn choice(&self, model: &Model, status: &'static str, cx: &mut Context<Self>) -> AnyElement {
+        let text = self.text();
+        let mut cards = Vec::new();
+        for saved in &model.saved {
+            let uid = saved.uid;
+            let open = cx.listener(move |this, _, _, cx| this.open_account(uid, cx));
+            cards.push(self.account_card(saved).on_click(open));
+        }
+        v_flex()
+            .size_full()
+            .bg(theme::sidebar())
+            .items_center()
+            .child(
+                div()
+                    .pt(px(56.))
+                    .pb(px(28.))
+                    .text_size(px(22.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(text.which_account),
+            )
+            .child(
+                div().flex_1().min_h_0().w_full().child(
+                    h_flex()
+                        .size_full()
+                        .px_6()
+                        .flex_wrap()
+                        .items_start()
+                        .content_start()
+                        .justify_center()
+                        .gap(px(20.))
+                        .children(cards)
+                        .overflow_y_scrollbar(),
+                ),
+            )
+            .child(
+                v_flex()
+                    .flex_shrink_0()
+                    .items_center()
+                    .py(px(20.))
+                    .gap_2()
+                    .child(small_text(status.into()))
+                    .child(
+                        Button::new("back")
+                            .ghost()
+                            .small()
+                            .label(text.back)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.loader.choosing = false;
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    fn account_card(&self, saved: &Saved) -> Stateful<Div> {
+        let text = self.text();
+        let shade = theme::sidebar();
+        let profile = saved.profile.as_ref();
+        let uid = saved.uid.map(|uid| format!("UID {uid}"));
+        let level = profile.map(|p| format!("{} {}", text.adventure_rank, p.rank));
+        // No profile when only wishes were imported from a file.
+        let name = profile.map(|p| p.nickname.clone()).or_else(|| uid.clone());
+        let mut details: Vec<String> = level.into_iter().collect();
+        if profile.is_some() {
+            details.extend(uid);
+        }
+        if saved.uid.is_none() {
+            details.push(text.older_data.into());
+        }
+        div()
+            .id(("account", saved.uid.unwrap_or_default()))
+            .relative()
+            .w(px(CHOICE.0))
+            .h(px(CHOICE.1))
+            .flex_shrink_0()
+            .overflow_hidden()
+            .rounded(px(12.))
+            .border_1()
+            .border_color(theme::border())
+            .bg(theme::raised())
+            .cursor_pointer()
+            .hover(|style| style.border_color(theme::accent()))
+            .children(profile.map(|p| {
+                picture("namecards", p.card)
+                    .absolute()
+                    .size_full()
+                    .object_fit(ObjectFit::Cover)
+            }))
+            .child(div().absolute().size_full().bg(linear_gradient(
+                0.,
+                linear_color_stop(shade, 0.05),
+                linear_color_stop(shade.opacity(0.), 1.),
+            )))
+            .child(
+                h_flex()
+                    .absolute()
+                    .left(px(14.))
+                    .right(px(14.))
+                    .bottom(px(12.))
+                    .gap(px(12.))
+                    .children(profile.map(|p| avatar_picture(p.picture, 52.)))
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(16.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .children(name),
+                            )
+                            .children(details.into_iter().map(|line| {
+                                div()
+                                    .truncate()
+                                    .text_size(px(12.))
+                                    .line_height(px(17.))
+                                    .text_color(theme::secondary())
+                                    .child(line)
+                            })),
+                    ),
+            )
     }
 
     fn welcome_card(&self, model: &Model, t: f32) -> AnyElement {

@@ -89,7 +89,7 @@ pub struct Stats {
     goal: Option<u64>,
     show: Show,
     /// Filters of the Wishes page.
-    banner: Banner,
+    banner: Option<Banner>,
     least_stars: u8,
     /// Search on the displayed page.
     search: Entity<InputState>,
@@ -160,7 +160,7 @@ impl Stats {
             sort: Sort::CritValue,
             goal: None,
             show: Show::All,
-            banner: Banner::Character,
+            banner: None,
             least_stars: 4,
             search,
             rows: UniformListScrollHandle::new(),
@@ -310,7 +310,14 @@ impl Stats {
             .bg(theme::sidebar())
             .border_r_1()
             .border_color(theme::border())
-            .children(model.account.profile.as_ref().map(|p| self.profile(p)))
+            .children(model.account.profile.as_ref().map(|p| {
+                let several = model.saved.len() > 1 && model.can_choose();
+                self.profile(p).id("profile").when(several, |this| {
+                    this.cursor_pointer()
+                        .hover(|style| style.opacity(0.8))
+                        .on_click(cx.listener(|this, _, _, cx| this.choose_account(cx)))
+                })
+            }))
             .child(
                 v_flex()
                     .p_2()
@@ -367,19 +374,14 @@ impl Stats {
                             cx,
                         ),
                     )
-                    .child(
-                        self.nav(
-                            "wishes",
-                            IconName::Sparkles,
-                            text.wishes.into(),
-                            model
-                                .wishes
-                                .current()
-                                .and_then(|(_, h)| count(h.wishes.len())),
-                            Page::Wishes,
-                            cx,
-                        ),
-                    )
+                    .child(self.nav(
+                        "wishes",
+                        IconName::Sparkles,
+                        text.wishes.into(),
+                        count(model.wishes.wishes.len()),
+                        Page::Wishes,
+                        cx,
+                    ))
                     .child(self.nav(
                         "exploration",
                         IconName::Compass,
@@ -426,7 +428,7 @@ impl Stats {
     }
 
     /// Background, picture and nickname chosen in game.
-    fn profile(&self, profile: &Profile) -> impl IntoElement {
+    fn profile(&self, profile: &Profile) -> Div {
         let shade = theme::sidebar();
         div()
             .relative()
@@ -823,6 +825,22 @@ fn primogems(text: &Text, count: u64) -> impl IntoElement {
 
 fn small(label: &'static str) -> Div {
     small_text(label.to_owned())
+}
+
+/// First row of a side list, which removes its filter.
+fn all_row(label: &'static str, count: String, active: bool) -> Stateful<Div> {
+    h_flex()
+        .id("all-rows")
+        .min_h(px(36.))
+        .flex_shrink_0()
+        .px_2()
+        .gap(px(10.))
+        .rounded(px(6.))
+        .cursor_pointer()
+        .hover(|style| style.bg(theme::hover()))
+        .when(active, |this| this.bg(theme::selected()))
+        .child(div().flex_1().font_weight(FontWeight::MEDIUM).child(label))
+        .child(small_text(count))
 }
 
 fn small_text(label: String) -> Div {
