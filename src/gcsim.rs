@@ -509,6 +509,7 @@ mod tests {
             avatar,
             kind,
             paid: kind == Move::Burst,
+            skill: None,
         };
         Fight {
             casts: casts.iter().map(cast).collect(),
@@ -601,6 +602,7 @@ mod tests {
         Hit {
             at,
             attacker: 2,
+            owner: 2,
             source,
             indirect: false,
             target: 1,
@@ -608,6 +610,8 @@ mod tests {
             crit: false,
             element: Element::Cryo,
             origin,
+            ability: None,
+            gadget: None,
         }
     }
 

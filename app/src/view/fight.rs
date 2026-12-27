@@ -2,6 +2,7 @@
 
 use aaru_core::combat::{Hit, Move};
 use aaru_core::endgame;
+use aaru_core::fight_file;
 use aaru_core::gcsim::{self, Problem};
 use gpui_kit::component::chart::AreaChart;
 
@@ -44,6 +45,7 @@ impl Stats {
                         })),
                 )
             });
+        let header = header.children(self.export_buttons(fight, cx));
         v_flex()
             .size_full()
             .child(header)
@@ -61,6 +63,74 @@ impl Stats {
                 ),
             )
             .into_any_element()
+    }
+
+    /// Saves the fight in the open format, with or without the gear.
+    fn export_buttons(
+        &self,
+        fight: &Fight,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        let text = self.text();
+        let at = fight.started()?;
+        let (icon, label) = match self.exported {
+            Some((true, _)) => (IconName::Check, text.exported),
+            Some((false, _)) => (IconName::TriangleAlert, text.export_failed),
+            None => (IconName::Download, text.export_fight),
+        };
+        Some(
+            h_flex()
+                .gap_2()
+                .child(small_text(text.with_gear.into()))
+                .child(
+                    Switch::new("export-gear")
+                        .checked(self.export_gear)
+                        .on_change(cx.listener(|this, on: &bool, _, cx| {
+                            this.export_gear = *on;
+                            cx.notify();
+                        })),
+                )
+                .child(
+                    Button::new("export")
+                        .ghost()
+                        .small()
+                        .icon(Icon::new(icon))
+                        .label(label)
+                        .on_click(cx.listener(move |this, _, _, cx| this.export(at, cx))),
+                ),
+        )
+    }
+
+    /// Asks where to save the fight that started at `at`, then writes it.
+    fn export(&mut self, at: i64, cx: &mut Context<Self>) {
+        let (content, name) = {
+            let model = self.engine.model();
+            let mut fights = model.combat.fights.iter();
+            let Some(fight) = fights.find(|f| f.started() == Some(at)) else {
+                return;
+            };
+            (
+                fight_file::export(fight, &ENGLISH_NAMES, self.export_gear),
+                fight_file::file_name(fight, &ENGLISH_NAMES),
+            )
+        };
+        let folder = std::env::home_dir().unwrap_or_default();
+        let path = cx.prompt_for_new_path(&folder, Some(&name));
+        cx.spawn(async move |this, cx| {
+            let saved = match path.await {
+                Ok(Ok(Some(path))) => content.is_ok_and(|content| {
+                    content.is_some_and(|content| std::fs::write(path, content).is_ok())
+                }),
+                // Cancelled.
+                Ok(Ok(None)) => return,
+                _ => false,
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.exported = Some((saved, Instant::now()));
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// What was played, to copy for gcsim or KeqingMains.

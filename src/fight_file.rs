@@ -1,0 +1,293 @@
+//! Export of a fight in the open `genshin-fight` format, see `docs/fight-format.md`.
+//! Made to be shared: nothing in it may identify the player or their session.
+
+use std::collections::BTreeMap;
+
+use anyhow::Result;
+use chrono::{Local, TimeZone};
+use serde::Serialize;
+use serde_json::{Value, json};
+
+use crate::combat::{Element, EntityId, Fight, Hit, Kind, Move, Source};
+use crate::endgame::Endgame;
+use crate::good;
+use crate::names::Names;
+use crate::origins::{self, Origin};
+use crate::protocol;
+
+const VERSION: u32 = 1;
+/// Another player's character.
+const ALLY: &str = "ally";
+
+#[derive(Serialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+enum Event {
+    Hit {
+        from: Option<String>,
+        to: String,
+        damage: f32,
+        crit: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        element: Option<&'static str>,
+        origin: Origin,
+        summon: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ability: Option<&'static str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ability_hash: Option<u64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        gadget: Option<u64>,
+    },
+    Press {
+        by: String,
+        action: &'static str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        skill: Option<u64>,
+    },
+    Move {
+        by: String,
+        action: &'static str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        step: Option<u8>,
+    },
+    Distance {
+        by: String,
+        meters: f64,
+    },
+}
+
+#[derive(Serialize)]
+struct Timed {
+    t: i64,
+    #[serde(flatten)]
+    event: Event,
+}
+
+/// Short names of the characters and enemies, valid inside one file.
+struct Refs<'a> {
+    fight: &'a Fight,
+    team: Vec<u64>,
+    /// Enemies and their kind, in order of appearance.
+    enemies: Vec<(EntityId, u64)>,
+}
+
+impl<'a> Refs<'a> {
+    fn new(fight: &'a Fight) -> Self {
+        Self {
+            fight,
+            team: fight.team.clone(),
+            enemies: Vec::new(),
+        }
+    }
+
+    fn avatar(&mut self, avatar: u64) -> String {
+        let index = self.team.iter().position(|a| *a == avatar);
+        let index = index.unwrap_or_else(|| {
+            self.team.push(avatar);
+            self.team.len() - 1
+        });
+        format!("c{}", index + 1)
+    }
+
+    fn enemy(&mut self, entity: EntityId, monster: u64) -> String {
+        let enemy = (entity, monster);
+        let index = self.enemies.iter().position(|e| *e == enemy);
+        let index = index.unwrap_or_else(|| {
+            self.enemies.push(enemy);
+            self.enemies.len() - 1
+        });
+        format!("e{}", index + 1)
+    }
+
+    /// `None` for a target that is neither an enemy nor one of the player's
+    /// characters.
+    fn target(&mut self, entity: EntityId) -> Option<String> {
+        if let Some(avatar) = self.fight.own.get(&entity) {
+            return Some(self.avatar(*avatar));
+        }
+        match self.fight.enemies.get(&entity)?.kind {
+            Kind::Monster(monster) => Some(self.enemy(entity, monster)),
+            _ => None,
+        }
+    }
+
+    fn hit(&mut self, hit: &Hit) -> Option<Event> {
+        let to = self.target(hit.target)?;
+        let from = match hit.source {
+            Source::Avatar { team: false, .. } => Some(ALLY.into()),
+            Source::Avatar { avatar, .. } => Some(self.avatar(avatar)),
+            Source::Monster(monster) => Some(self.enemy(hit.owner, monster)),
+            Source::SelfInflicted => Some(to.clone()),
+            Source::Unattributed => None,
+        };
+        let ability = hit.ability.and_then(origins::name);
+        Some(Event::Hit {
+            from,
+            to,
+            damage: hit.damage,
+            crit: hit.crit,
+            element: match hit.element {
+                Element::Physical => Some("physical"),
+                element => element.key(),
+            },
+            origin: hit.origin,
+            summon: hit.indirect,
+            ability,
+            ability_hash: hit.ability.filter(|_| ability.is_none()),
+            gadget: hit.gadget,
+        })
+    }
+}
+
+/// `None` if the fight has no hit on an enemy. `names` must be in English.
+pub fn export(fight: &Fight, names: &Names, with_build: bool) -> Result<Option<String>> {
+    let (Some(start), Some(end)) = (fight.started(), fight.last_at()) else {
+        return Ok(None);
+    };
+    let mut refs = Refs::new(fight);
+    let mut events = Vec::new();
+    let mut add = |at: i64, event| {
+        events.push(Timed {
+            t: at - start,
+            event,
+        });
+    };
+    for cast in &fight.casts {
+        let by = refs.avatar(cast.avatar);
+        let press = |action| Event::Press {
+            by: by.clone(),
+            action,
+            skill: cast.skill,
+        };
+        let step = |action, step| Event::Move {
+            by: by.clone(),
+            action,
+            step,
+        };
+        let event = match cast.kind {
+            Move::Press => press("attack"),
+            Move::Skill => press("skill"),
+            Move::Burst => press("burst"),
+            Move::Normal(n) => step("normal", Some(n)),
+            Move::Charged => step("charged", None),
+            Move::Plunge => step("plunge", None),
+            Move::Dash => step("dash", None),
+            Move::Jump => step("jump", None),
+        };
+        add(cast.at, event);
+    }
+    let mut last = None;
+    for distance in fight.distances.iter().filter(|d| d.at <= end) {
+        // To 10 cm: every small step would be a line otherwise.
+        let decimetres = (f64::from(distance.meters) * 10.0).round();
+        if last.replace((distance.avatar, decimetres)) != Some((distance.avatar, decimetres)) {
+            let by = refs.avatar(distance.avatar);
+            let meters = decimetres / 10.0;
+            add(distance.at, Event::Distance { by, meters });
+        }
+    }
+    let hits = fight.hits.iter().chain(&fight.self_inflicted);
+    for hit in hits.chain(&fight.taken) {
+        if let Some(event) = refs.hit(hit) {
+            add(hit.at, event);
+        }
+    }
+    events.sort_by_key(|e| e.t);
+
+    let team = refs.team.iter().enumerate().map(|(i, avatar)| {
+        json!({
+            "ref": format!("c{}", i + 1),
+            "id": avatar,
+            "key": good::character(*avatar, names),
+        })
+    });
+    let enemies = refs.enemies.iter().enumerate().map(|(i, (entity, id))| {
+        let mut enemy = json!({ "ref": format!("e{}", i + 1), "id": id });
+        if let Some(known) = fight.enemies.get(entity)
+            && known.kind == Kind::Monster(*id)
+        {
+            if let Some(level) = known.level {
+                enemy["level"] = json!(level);
+            }
+            if let Some(max) = known.max_hp {
+                enemy["max_hp"] = json!(max);
+            }
+        }
+        enemy
+    });
+
+    // The version the packet numbers were made for: they change with the game's.
+    let (major, minor) = protocol::current().game;
+    let mut head = vec![
+        ("format", json!("genshin-fight")),
+        ("version", json!(VERSION)),
+        (
+            "source",
+            json!({ "app": "Aaru", "app_version": env!("CARGO_PKG_VERSION") }),
+        ),
+        ("game_version", json!(format!("{major}.{minor}"))),
+    ];
+    // The day only: the time would say when the player is online.
+    if let Some(date) = Local.timestamp_millis_opt(start).single() {
+        head.push(("date", json!(date.format("%Y-%m-%d").to_string())));
+    }
+    if let Some(mode) = fight.endgame.map(mode) {
+        head.push(("mode", mode));
+    }
+    head.push(("team", team.collect()));
+    head.push(("enemies", enemies.collect()));
+    if let Some(gear) = fight.gear.as_ref().filter(|_| with_build)
+        && !gear.characters.is_empty()
+    {
+        head.push(("build", good::object(gear, names)));
+    }
+
+    // One event per line: easy to read, to search and to compare.
+    let mut out = String::from("{\n");
+    for (name, value) in head {
+        out += &format!("  \"{name}\": {value},\n");
+    }
+    let lines: Vec<String> = events
+        .iter()
+        .map(|e| Ok(format!("    {}", serde_json::to_string(e)?)))
+        .collect::<Result<_>>()?;
+    out += &format!("  \"events\": [\n{}\n  ]\n}}\n", lines.join(",\n"));
+    Ok(Some(out))
+}
+
+/// A file name that says what the fight was, such as
+/// `2026-12-27-HydroSlime.fight.json`.
+pub fn file_name(fight: &Fight, names: &Names) -> String {
+    let mut counts: BTreeMap<u64, usize> = BTreeMap::new();
+    for enemy in fight.enemies.values() {
+        if let Kind::Monster(id) = enemy.kind {
+            *counts.entry(id).or_default() += 1;
+        }
+    }
+    let date = fight
+        .started()
+        .and_then(|at| Local.timestamp_millis_opt(at).single())
+        .map(|date| date.format("%Y-%m-%d-").to_string());
+    let most = counts.into_iter().max_by_key(|(_, count)| *count);
+    let enemy = most.map_or("fight".into(), |(id, _)| good::key(&names.monster(id)));
+    format!("{}{enemy}.fight.json", date.unwrap_or_default())
+}
+
+fn mode(mode: Endgame) -> Value {
+    match mode {
+        Endgame::Abyss { floor, chamber } => {
+            json!({ "type": "abyss", "floor": floor, "chamber": chamber })
+        }
+        Endgame::Theater => json!({ "type": "theater" }),
+        Endgame::Stygian(at) => {
+            let mut mode = json!({ "type": "stygian" });
+            if let Some(difficulty) = at.and_then(|at| at.difficulty) {
+                mode["difficulty"] = json!(difficulty);
+            }
+            if let Some(battle) = at.and_then(|at| at.battle) {
+                mode["battle"] = json!(battle);
+            }
+            mode
+        }
+    }
+}

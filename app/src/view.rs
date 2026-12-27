@@ -91,6 +91,10 @@ pub struct Stats {
     rows: UniformListScrollHandle,
     /// "Copy" button used, and when.
     copied: Option<(&'static str, Instant)>,
+    /// Whether exported fights include the team's gear.
+    export_gear: bool,
+    /// Last fight exported: whether it worked, and when.
+    exported: Option<(bool, Instant)>,
     stage: Stage,
     loader: Loader,
     version: u64,
@@ -123,9 +127,15 @@ impl Stats {
                     if copied {
                         this.copied = None;
                     }
+                    let exported = this
+                        .exported
+                        .is_some_and(|(_, at)| at.elapsed() > COPIED_FOR);
+                    if exported {
+                        this.exported = None;
+                    }
                     // The current DPS drops even without a new hit.
                     let ticking = live && this.page == Page::Overview;
-                    if version != this.version || ticking || copied {
+                    if version != this.version || ticking || copied || exported {
                         this.version = version;
                         cx.notify();
                     }
@@ -157,6 +167,8 @@ impl Stats {
             search,
             rows: UniformListScrollHandle::new(),
             copied: None,
+            export_gear: true,
+            exported: None,
             stage: Stage::Loading,
             loader: Loader::new(),
             version: 0,

@@ -6,6 +6,7 @@ use crate::endgame::Endgame;
 use crate::gear;
 use crate::origins::{self, Origin};
 use crate::protocol::{self, Command, PROP_HP, PROP_MAX_HP};
+use crate::roster::Roster;
 use crate::steps;
 use crate::tracker;
 use crate::tree::Message;
@@ -49,6 +50,8 @@ pub struct Hit {
     /// Unix milliseconds.
     pub at: i64,
     pub attacker: EntityId,
+    /// The attacker, or whoever placed it.
+    pub owner: EntityId,
     pub source: Source,
     /// Dealt by one of the character's summons.
     pub indirect: bool,
@@ -57,6 +60,10 @@ pub struct Hit {
     pub crit: bool,
     pub element: Element,
     pub origin: Origin,
+    /// Hash of the effect's internal name, see `origins::hash`.
+    pub ability: Option<u64>,
+    /// Type of the summon or projectile that hit.
+    pub gadget: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -149,6 +156,16 @@ pub struct Cast {
     pub kind: Move,
     /// A burst that costs energy: the press may have done nothing.
     pub paid: bool,
+    /// The game's skill ID, for a button pressed.
+    pub skill: Option<u64>,
+}
+
+/// How far a character is from the nearest enemy.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Distance {
+    pub at: i64,
+    pub avatar: u64,
+    pub meters: f32,
 }
 
 /// A fight: hits dealt to enemies, then hits taken by the team.
@@ -166,9 +183,13 @@ pub struct Fight {
     pub team: Vec<u64>,
     /// Actions performed, including just before the first hit.
     pub casts: Vec<Cast>,
-    /// Distance from the active character to the nearest enemy, in metres, each
-    /// time it changes.
-    pub distances: Vec<(i64, f32)>,
+    /// Distance from the active character to the nearest enemy, each time it
+    /// changes.
+    pub distances: Vec<Distance>,
+    /// The player's characters, by entity.
+    pub own: BTreeMap<EntityId, u64>,
+    /// The team's gear when the fight started: it may change later.
+    pub gear: Option<Roster>,
 }
 
 /// Totals for one source of damage.
@@ -201,11 +222,11 @@ impl Fight {
     pub fn away(&self) -> Option<i64> {
         let (start, end) = (self.hits.first()?.at, self.hits.last()?.at);
         self.distances.first()?;
-        let next = self.distances.iter().skip(1).map(|(at, _)| *at);
+        let next = self.distances.iter().skip(1).map(|d| d.at);
         let spans = self.distances.iter().zip(next.chain([end]));
-        let far = spans.filter(|((_, distance), _)| *distance > FAR);
+        let far = spans.filter(|(d, _)| d.meters > FAR);
         Some(
-            far.map(|((from, _), to)| (to.min(end) - (*from).max(start)).max(0))
+            far.map(|(d, to)| (to.min(end) - d.at.max(start)).max(0))
                 .sum(),
         )
     }
@@ -328,7 +349,7 @@ pub struct Combat {
     /// Hash of each effect, by caster and number.
     abilities: HashMap<(EntityId, u64), u64>,
     /// Origin of projectiles and summons.
-    made_by: HashMap<EntityId, Origin>,
+    made_by: HashMap<EntityId, Made>,
     /// The current or last fight is over.
     pub fights: VecDeque<Fight>,
     /// Actions performed outside a fight, for the next one.
@@ -340,6 +361,16 @@ pub struct Combat {
     /// A loading screen has happened since the last hit.
     ended: bool,
     seen: VecDeque<HitKey>,
+}
+
+/// What created a projectile or a summon.
+#[derive(Clone, Copy, Debug)]
+struct Made {
+    origin: Option<Origin>,
+    /// Hash of the effect that created it.
+    ability: Option<u64>,
+    /// The game's type of object.
+    kind: Option<u64>,
 }
 
 /// Identical in the hit sent and in the copy the server sends back.
@@ -406,6 +437,18 @@ impl Combat {
             _ => None,
         };
         self.team.iter().filter_map(avatar).collect()
+    }
+
+    /// Keeps the team's gear with the fight that just started. Call after each
+    /// command.
+    pub fn keep_gear(&mut self, roster: &Roster) {
+        if let Some(fight) = self.fights.back_mut()
+            && fight.gear.is_none()
+            && fight.last_at().is_some()
+            && !fight.team.is_empty()
+        {
+            fight.gear = Some(roster.only(&fight.team));
+        }
     }
 
     /// Ends the current fight: the next hit opens a new one.
@@ -479,7 +522,7 @@ impl Combat {
                 if !team.is_empty() {
                     self.own.extend(&team);
                     self.team = team;
-                    self.claim_early_hits();
+                    self.claim_early_hits(at);
                 }
             }
             Command::Props => self.changed_props(at, message),
@@ -502,11 +545,13 @@ impl Combat {
         let origin = ability
             .and_then(origins::ability)
             .or_else(|| origins::gadget(kind?))
-            .or_else(|| self.made_by.get(&owner?).copied());
-        match origin {
-            Some(origin) => self.made_by.insert(id, origin),
-            None => self.made_by.remove(&id),
+            .or_else(|| self.made_by.get(&owner?)?.origin);
+        let made = Made {
+            origin,
+            ability,
+            kind,
         };
+        self.made_by.insert(id, made);
         let entity = Entity {
             kind: Kind::Gadget { owner },
             level: None,
@@ -536,6 +581,7 @@ impl Combat {
                     avatar: *avatar,
                     kind,
                     paid: kind == Move::Burst && skill.is_some_and(gear::is_main_burst),
+                    skill,
                 });
             }
         }
@@ -570,6 +616,7 @@ impl Combat {
                 avatar,
                 kind,
                 paid: false,
+                skill: None,
             });
         }
     }
@@ -609,6 +656,12 @@ impl Combat {
         let Some((here, _)) = self.mover.and_then(|id| self.places.get(&id)).copied() else {
             return;
         };
+        let Some(avatar) = self.mover.and_then(|id| match self.kind(id)? {
+            Kind::Avatar(avatar) => Some(avatar),
+            _ => None,
+        }) else {
+            return;
+        };
         if let Some(fight) = running(&mut self.fights, self.ended, at) {
             let alive = fight.enemies.iter().filter(|(_, e)| e.hp != Some(0.0));
             let distances = alive.filter_map(|(id, _)| {
@@ -618,9 +671,16 @@ impl Combat {
             });
             // Anything that moves gets here: only keep what changed.
             if let Some(nearest) = distances.min_by(f32::total_cmp)
-                && fight.distances.last().is_none_or(|(_, d)| *d != nearest)
+                && fight
+                    .distances
+                    .last()
+                    .is_none_or(|d| (d.avatar, d.meters) != (avatar, nearest))
             {
-                fight.distances.push((at, nearest));
+                fight.distances.push(Distance {
+                    at,
+                    avatar,
+                    meters: nearest,
+                });
             }
         }
     }
@@ -727,21 +787,31 @@ impl Combat {
         let self_inflicted = attacker == target
             && caster == Some(target)
             && matches!(self.kind(target), Some(Kind::Monster(_)));
-        let (source, indirect) = if self_inflicted {
-            (Source::SelfInflicted, false)
+        let (source, owner) = if self_inflicted {
+            (Source::SelfInflicted, attacker)
         } else {
             self.origin(attacker, target)
         };
+        let named = caster
+            .zip(number)
+            .and_then(|key| self.abilities.get(&key).copied());
+        let made = self
+            .made_by
+            .get(&attacker)
+            .or_else(|| self.made_by.get(&caster?));
         let hit = Hit {
             at,
             attacker,
+            owner,
             source,
-            indirect,
+            indirect: owner != attacker,
             target,
             damage,
             crit: result.int(p.hit.crit) == Some(1),
             element: Element::new(result.int(p.hit.element).unwrap_or_default()),
             origin: self.hit_origin(attacker, caster, number),
+            ability: named.or_else(|| made?.ability),
+            gadget: made.and_then(|made| made.kind),
         };
         let taken = matches!(self.kind(target), Some(Kind::Avatar(_)));
         // Crates, barrels and other props do not count.
@@ -756,8 +826,10 @@ impl Combat {
         }
         self.ended = false;
         let team = self.team_avatars();
+        let own = self.own_avatars();
         if let Some(fight) = self.fights.back_mut() {
             if fight.last_at().is_none() {
+                fight.own = own;
                 fight.endgame = self.endgame;
                 fight.team = team;
                 let mut early = std::mem::take(&mut self.early_casts);
@@ -781,12 +853,28 @@ impl Combat {
     }
 
     /// The team is sometimes announced just after its first hits.
-    fn claim_early_hits(&mut self) {
+    fn claim_early_hits(&mut self, at: i64) {
+        let team = self.team_avatars();
+        let own = self.own_avatars();
+        if let Some(fight) = running(&mut self.fights, self.ended, at) {
+            fight.own.extend(own);
+            if fight.team.is_empty() {
+                fight.team = team;
+            }
+        }
         for hit in self.fights.back_mut().into_iter().flat_map(|f| &mut f.hits) {
             if let Source::Avatar { entity, team, .. } = &mut hit.source {
                 *team |= self.own.contains(entity);
             }
         }
+    }
+
+    fn own_avatars(&self) -> BTreeMap<EntityId, u64> {
+        let avatar = |id: &EntityId| match self.kind(*id)? {
+            Kind::Avatar(avatar) => Some((*id, avatar)),
+            _ => None,
+        };
+        self.own.iter().filter_map(avatar).collect()
     }
 
     fn push_fight(&mut self) {
@@ -809,7 +897,7 @@ impl Combat {
         let named = caster
             .zip(number)
             .and_then(|key| origins::ability(*self.abilities.get(&key)?));
-        let made_by = |id: EntityId| self.made_by.get(&id).copied();
+        let made_by = |id: EntityId| self.made_by.get(&id)?.origin;
         named
             .or_else(|| made_by(caster?))
             .or_else(|| made_by(attacker))
@@ -817,12 +905,12 @@ impl Combat {
     }
 
     /// Goes from a summon back to its owner.
-    fn origin(&self, attacker: EntityId, target: EntityId) -> (Source, bool) {
+    fn origin(&self, attacker: EntityId, target: EntityId) -> (Source, EntityId) {
         if attacker == target {
-            return (Source::Unattributed, false);
+            return (Source::Unattributed, attacker);
         }
         let mut id = attacker;
-        for depth in 0..5 {
+        for _ in 0..5 {
             let source = match self.kind(id) {
                 Some(Kind::Avatar(avatar)) => Source::Avatar {
                     entity: id,
@@ -836,9 +924,9 @@ impl Combat {
                 }
                 _ => break,
             };
-            return (source, depth > 0);
+            return (source, id);
         }
-        (Source::Unattributed, false)
+        (Source::Unattributed, attacker)
     }
 }
 
