@@ -5,6 +5,7 @@ use aaru_core::combat::Element;
 use aaru_core::gear::Stat;
 use aaru_core::lang::Lang;
 use aaru_core::origins::Origin;
+use aaru_core::reactions::Reaction;
 use aaru_core::wishes::Banner;
 
 use crate::presence::{Picture, Piece};
@@ -19,6 +20,8 @@ pub struct Text {
     pub fight: &'static str,
     pub new_fight: &'static str,
     pub coop: &'static str,
+    pub reactions: &'static str,
+    pub unknown_reaction: &'static str,
     pub self_inflicted: &'static str,
     pub not_in_dps: &'static str,
     pub reactions: &'static str,
@@ -277,6 +280,8 @@ static ENGLISH: Text = Text {
     fight: "Fight",
     new_fight: "New fight",
     coop: "co-op",
+    reactions: "Reactions",
+    unknown_reaction: "Unknown reaction",
     self_inflicted: "Self-inflicted",
     not_in_dps: "not in DPS",
     reactions: "Reactions and environment",
@@ -545,6 +550,8 @@ static FRENCH: Text = Text {
     fight: "Combat",
     new_fight: "Nouveau combat",
     coop: "coop",
+    reactions: "Réactions",
+    unknown_reaction: "Réaction inconnue",
     self_inflicted: "Auto-infligés",
     not_in_dps: "hors DPS",
     reactions: "Réactions et environnement",
@@ -863,6 +870,39 @@ impl Text {
             Element::Geo => self.geo,
             Element::Other(_) => self.other,
         }
+    }
+
+    /// The game's own names.
+    pub fn reaction(&self, reaction: Reaction) -> String {
+        let (english, french) = match reaction {
+            Reaction::Overloaded => ("Overloaded", "Surcharge"),
+            Reaction::Vaporize => ("Vaporize", "Évaporation"),
+            Reaction::Burning => ("Burning", "Brûlure"),
+            Reaction::Bloom => ("Bloom", "Fleurissement"),
+            Reaction::Melt => ("Melt", "Fonte"),
+            Reaction::Frozen => ("Frozen", "Gel"),
+            Reaction::ElectroCharged => ("Electro-Charged", "Électrocution"),
+            Reaction::Superconduct => ("Superconduct", "Supraconduction"),
+            Reaction::Swirl => ("Swirl", "Dispersion"),
+            Reaction::Crystallize => ("Crystallize", "Cristallisation"),
+            Reaction::Shatter => ("Shatter", "Brise-glace"),
+            Reaction::Quicken => ("Quicken", "Stimulation"),
+            Reaction::Aggravate => ("Aggravate", "Suractivation"),
+            Reaction::Spread => ("Spread", "Propagation"),
+            Reaction::Burgeon => ("Burgeon", "Bourgeonnement"),
+            Reaction::Hyperbloom => ("Hyperbloom", "Exubérance"),
+            Reaction::LunarCharged => ("Lunar-Charged", "Sélénocution"),
+            Reaction::LunarBloom => ("Lunar-Bloom", "Sélénofleurissement"),
+            Reaction::LunarCrystallize => ("Lunar-Crystallize", "Sélénocristallisation"),
+            Reaction::StellarConduct => ("Stellar-Conduct", "Astroconduction"),
+            Reaction::StellarSwirl => ("Stellar Swirl", "Astrodispersion"),
+            Reaction::Unknown(id) => return format!("{} {id}", self.unknown_reaction),
+        };
+        match self.lang {
+            Lang::English => english,
+            Lang::French => french,
+        }
+        .into()
     }
 
     /// 21942.1 -> "21,942" or "21 942"

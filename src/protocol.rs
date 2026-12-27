@@ -60,6 +60,7 @@ pub enum Command {
     Engaged,
     Appear,
     Abilities,
+    Reaction,
     Avatars,
     Items,
     Equip,
@@ -92,6 +93,7 @@ pub struct Protocol {
     pub entity: Entity,
     pub ability: Ability,
     pub abilities: Abilities,
+    pub reaction: Reaction,
     pub avatars: Avatars,
     pub items: Items,
     pub equip: Equip,
@@ -126,7 +128,7 @@ impl Protocol {
         commands.find(|(known, _)| *known == id).map(|(_, c)| c)
     }
 
-    fn commands(&self) -> [(u16, Command); 21] {
+    fn commands(&self) -> [(u16, Command); 22] {
         [
             (self.area.command, Command::Area),
             (self.scene.command, Command::Scene),
@@ -136,6 +138,7 @@ impl Protocol {
             (self.engaged.command, Command::Engaged),
             (self.appear.command, Command::Appear),
             (self.abilities.command, Command::Abilities),
+            (self.reaction.command, Command::Reaction),
             (self.avatars.command, Command::Avatars),
             (self.items.command, Command::Items),
             (self.equip.command, Command::Equip),
@@ -280,6 +283,21 @@ pub struct Abilities {
     pub entity: u32,
     pub data: u32,
     pub added: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Reaction {
+    pub command: u16,
+    pub entry: u32,
+    pub target: u32,
+    pub data: u32,
+    pub kind: u32,
+    pub triggered: u64,
+    pub trigger: u32,
+    pub id: u32,
+    pub before: u32,
+    pub after: u32,
 }
 
 #[derive(Debug, Deserialize)]

@@ -317,6 +317,7 @@ fn fights(path: &str) -> Result<()> {
         for share in fight.shares() {
             println!("   {share:?}");
         }
+        println!("   reactions: {:?}", fight.reaction_counts());
         println!("   self-inflicted: {:.0}", fight.total_self_inflicted());
         for h in &fight.hits {
             println!(

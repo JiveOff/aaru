@@ -56,6 +56,7 @@ impl Stats {
                         .child(tiles(fight, self.text()))
                         .child(chart(fight, self.text()))
                         .child(self.shares(fight, cx))
+                        .children(self.reactions(fight))
                         .child(self.enemies(fight))
                         .children(self.rotation(fight, model, cx))
                         .child(self.hits(fight, cx))
@@ -321,6 +322,59 @@ impl Stats {
                         .child(cell(72.).child("–")),
                 )
             })
+    }
+
+    /// Who triggered which reaction, and how many times.
+    fn reactions(&self, fight: &Fight) -> Option<impl IntoElement + use<>> {
+        let text = self.text();
+        let counts = fight.reaction_counts();
+        if counts.is_empty() {
+            return None;
+        }
+        Some(
+            v_flex()
+                .flex_shrink_0()
+                .child(section(text.reactions))
+                .children(counts.into_iter().map(|(source, reactions)| {
+                    let reactions = reactions.into_iter().map(|(reaction, count)| {
+                        h_flex()
+                            .gap_2()
+                            .child(dot(theme::reaction(reaction)))
+                            .child(text.reaction(reaction))
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(theme::text())
+                                    .child(format!("×{count}")),
+                            )
+                    });
+                    h_flex()
+                        .min_h(px(32.))
+                        .px_5()
+                        .gap_3()
+                        .hover(|style| style.bg(theme::hover()))
+                        .child(match source {
+                            Source::Avatar { avatar, .. } => {
+                                portrait(avatar, 24.).into_any_element()
+                            }
+                            _ => Icon::new(IconName::Sparkles)
+                                .size(px(14.))
+                                .mx(px(5.))
+                                .text_color(theme::muted())
+                                .into_any_element(),
+                        })
+                        .child(div().w(px(190.)).truncate().child(self.source(source)))
+                        .child(
+                            h_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .gap_x_4()
+                                .flex_wrap()
+                                .text_color(theme::secondary())
+                                .children(reactions),
+                        )
+                })),
+        )
     }
 
     fn enemies(&self, fight: &Fight) -> impl IntoElement {

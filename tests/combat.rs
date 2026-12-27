@@ -7,6 +7,7 @@ use aaru_core::lang::Lang;
 use aaru_core::names::Names;
 use aaru_core::origins::{Origin, hash};
 use aaru_core::protocol::{self, PROP_HP, Protocol};
+use aaru_core::reactions::Reaction;
 use aaru_core::roster::Roster;
 
 const ODETTE: u64 = 134226701;
@@ -216,6 +217,59 @@ fn does_not_guess_who_caused_a_reaction() {
     let shares = combat.fights[0].shares();
     assert_eq!(shares.len(), 1);
     assert_eq!(shares[0].source, Source::Unattributed);
+}
+
+fn reaction(trigger: u64, target: u64, id: u64, before: u64, after: u64) -> Vec<u8> {
+    let data = [
+        int(p().reaction.trigger, trigger),
+        int(p().reaction.id, id),
+        int(p().reaction.before, before),
+        int(p().reaction.after, after),
+    ];
+    let entry = [
+        int(p().reaction.kind, p().reaction.triggered),
+        int(p().reaction.target, target),
+        group(p().reaction.data, &data),
+    ];
+    group(p().reaction.entry, &entry)
+}
+
+#[test]
+fn counts_the_reactions_of_each_character() {
+    let mut combat = combat();
+    let command = p().reaction.command;
+    // Before the fight.
+    combat.command(0, command, &reaction(ODETTE, SLIME, 43, 4, 5));
+    combat.command(1000, p().combat.command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
+    let batch = [
+        reaction(ODETTE, SLIME, 8, 2, 5),
+        reaction(ODETTE, SLIME, 43, 4, 5),
+        reaction(DANICA, SLIME, 43, 5, 4),
+        // Electro applied, without a reaction.
+        reaction(DANICA, SLIME, 14, 0, 4),
+        // A character frozen by an enemy.
+        reaction(SLIME, ODETTE, 8, 2, 5),
+        reaction(ODETTE, SLIME, 43, 4, 5),
+        // The enemy's own electro, on ice.
+        reaction(SLIME, SLIME, 16, 4, 6),
+    ];
+    combat.command(1100, command, &batch.concat());
+    let danica = Source::Avatar {
+        entity: DANICA,
+        avatar: 10000147,
+        team: true,
+    };
+    assert_eq!(
+        combat.fights[0].reaction_counts(),
+        [
+            (danica, vec![(Reaction::StellarConduct, 1)]),
+            (
+                odette(),
+                vec![(Reaction::StellarConduct, 2), (Reaction::Frozen, 1)]
+            ),
+            (Source::Unattributed, vec![(Reaction::Superconduct, 1)]),
+        ]
+    );
 }
 
 #[test]
