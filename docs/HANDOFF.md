@@ -204,10 +204,18 @@ reviews the last fight.
   pixels. A slow movement therefore goes in visible steps, at any frame rate: this
   is what made the loading screen look slow. Move fast and briefly
   (`app/src/view/motion.rs`), and use light or opacity for anything slow.
-- Ask for a frame only while something moves (`Stats::animate`, `Motion::settle`
-  in the overlay): the game is running at the same time.
-- The overlay draws at most every 12 ms, and the action to play is never faded or
-  moved sideways.
+- Ask for a frame only while something moves (`Stats::animate`): the game is
+  running at the same time.
+- GPUI limits a window without the focus to 30 frames per second, so the overlay
+  always was, and the window while the game loads. `inactive_frame_interval` is
+  now `overlay::SHORTEST_FRAME`, 12 ms. The action to play is never faded or moved
+  sideways. Under Xvfb no window has the focus: measures made there show this limit.
+- `.hover()` only works at once on an element with an `.id()`: without one, GPUI
+  does not draw again when the mouse comes in or leaves.
+- A change of hover draws the whole page again: whatever goes through a long list
+  has to be kept between frames (`Stats::wish_page`).
+- To measure on a real screen, start the application with `AARU_FRAMES=<file>`:
+  each animation of the window adds a line with the time between its frames.
 - `Settings::animations` turns all of them off, the ready-made components' too
   (`set_reduce_motion`). The welcome screen is then skipped.
 

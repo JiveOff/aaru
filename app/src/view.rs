@@ -13,6 +13,8 @@ mod tools;
 mod training;
 mod wishes;
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
@@ -44,9 +46,10 @@ use crate::theme;
 use achievements::Show;
 use artifacts::Sort;
 use loading::{Loader, Stage};
-use motion::{Motion, rise};
+use motion::{Motion, rise, slide};
 use overview::shown_team;
 use settings::Tab;
+use wishes::{WishKey, WishPage};
 
 /// gcsim and KeqingMains need the English names.
 pub static ENGLISH_NAMES: LazyLock<Names> =
@@ -106,6 +109,8 @@ pub struct Stats {
     /// Filters of the Wishes page.
     banner: Option<Banner>,
     least_stars: u8,
+    /// The Wishes page as last worked out, and from what.
+    wish_page: RefCell<Option<(WishKey, Rc<WishPage>)>>,
     /// Actions of the current attempt when the Training page was last drawn.
     attempt: Option<(i64, usize)>,
     /// Search on the displayed page.
@@ -206,6 +211,7 @@ impl Stats {
             show: Show::All,
             banner: None,
             least_stars: 4,
+            wish_page: RefCell::default(),
             attempt: None,
             search,
             rows: UniformListScrollHandle::new(),
@@ -268,7 +274,7 @@ impl Stats {
     fn go(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         if self.page != page {
             if self.settings.animations {
-                self.motion.change_page(self.page, page);
+                self.motion.change_page(self.page);
             }
             self.page = page;
             self.reset_search(window, cx);
@@ -601,6 +607,9 @@ impl Stats {
         rows: Vec<impl IntoElement>,
         filters: Option<AnyElement>,
     ) -> impl IntoElement {
+        let blocks = self.blocks();
+        let rows = rows.into_iter().enumerate();
+        let rows = rows.map(|(i, row)| rise(blocks.step(i), row));
         v_flex()
             .w(px(LIST_WIDTH))
             .h_full()
@@ -836,7 +845,7 @@ impl Render for Stats {
             let loading = self.loading(&model, window, cx);
             return root.child(div().flex_1().min_h_0().w_full().child(loading));
         }
-        self.animate(window);
+        self.animate(&model, window, cx);
         let fights = &model.combat.fights;
         let last = fights.back().filter(|f| f.last_at().is_some());
         let content = match self.page {
