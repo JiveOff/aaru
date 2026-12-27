@@ -23,6 +23,7 @@ pub mod images;
 pub mod lang;
 #[cfg(windows)]
 pub mod live;
+pub mod marks;
 pub mod names;
 pub mod origins;
 pub mod proto;
