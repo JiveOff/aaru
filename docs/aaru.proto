@@ -83,6 +83,8 @@ message Enemy {
   optional uint32 level = 3;
   optional double hp = 4;
   optional double max_hp = 5;
+  // By element, and `physical`: 0.1 is 10%.
+  map<string, double> resistances = 6;
 }
 
 message FightEnd {
@@ -119,6 +121,7 @@ message LogEnemy {
   uint32 id = 2;
   optional uint32 level = 3;
   optional double max_hp = 4;
+  map<string, double> resistances = 5;
 }
 
 // `type` says which of the other fields are used.

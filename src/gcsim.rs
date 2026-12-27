@@ -704,6 +704,30 @@ mod tests {
     }
 
     #[test]
+    fn copies_the_resistances_read_in_the_game() {
+        let names = Names::load(Lang::English).unwrap();
+        let line = |resists| {
+            let mut fight = fight(&[]);
+            // The table says 30% Physical, the game says otherwise.
+            let enemy = Entity {
+                kind: Kind::Monster(84102022),
+                level: Some(100),
+                hp: None,
+                max_hp: None,
+                resists,
+            };
+            fight.enemies.insert(1, enemy);
+            fight.hits.push(hit(0, Source::Unattributed, Origin::Other));
+            target(&fight, &names)
+        };
+        let read = line(Some([-0.2, 0.1, 0.5, 0.15, 0.25, 0.7, 0.3, 0.0]));
+        let expected = "target lvl=100 physical=-0.2 pyro=0.1 hydro=0.5 dendro=0.15 \
+                        electro=0.25 cryo=0.7 anemo=0.3 geo=0 ";
+        assert!(read.starts_with(expected), "{read}");
+        assert!(line(None).starts_with("target lvl=100 physical=0.3 pyro=0.1 "));
+    }
+
+    #[test]
     fn writes_names_the_way_gcsim_expects() {
         let names = Names::load(Lang::English).unwrap();
         assert!(KNOWN.characters.contains(&key(&names.avatar(SKIRK))));

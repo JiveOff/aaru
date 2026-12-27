@@ -264,6 +264,7 @@ mod tests {
             level: Some(100),
             hp: Some(12.5),
             max_hp: Some(4_000_000.),
+            resists: Some([0.1; 8]),
         };
         let cast = |kind| Cast {
             at: 999_000,
