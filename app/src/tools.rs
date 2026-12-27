@@ -221,11 +221,12 @@ fn fight_end(fight: &Fight) -> Option<Value> {
 
 #[cfg(test)]
 mod tests {
-    use aaru_core::combat::{Cast, Distance, Element, Entity, Hit, Move};
+    use aaru_core::combat::{Cast, Distance, Element, Entity, Hit, Move, Triggered};
     use aaru_core::endgame::{Endgame, Stygian};
     use aaru_core::lang::Lang;
     use aaru_core::origins::Origin;
     use aaru_core::protobuf;
+    use aaru_core::reactions::Reaction;
     use aaru_core::tracker::Shown;
 
     use super::*;
@@ -271,6 +272,12 @@ mod tests {
             paid: false,
             skill: Some(10_892),
         };
+        let triggered = |reaction| Triggered {
+            at: 1_003_000,
+            source: own,
+            target: 2,
+            reaction,
+        };
         Fight {
             hits: vec![
                 hit(1_000_000, own, 2),
@@ -289,6 +296,10 @@ mod tests {
                 avatar: AVATAR,
                 meters: 2.5,
             }],
+            reactions: vec![
+                triggered(Reaction::StellarConduct),
+                triggered(Reaction::Unknown(90)),
+            ],
             own: [(1, AVATAR)].into(),
             ..Fight::default()
         }

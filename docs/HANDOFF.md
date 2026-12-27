@@ -192,6 +192,7 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   told by their two elements. Any other new number shows as "Unknown reaction".
 - Never seen either: Burgeon and Hyperbloom, assumed to be reported on the Dendro
   core. Other players' reactions in co-op are not counted.
+- The fight export has one `reaction` event for each trigger.
 
 ## Training
 

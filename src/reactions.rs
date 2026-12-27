@@ -1,9 +1,12 @@
 //! Elemental reactions, as the game reports them each time one is triggered.
 
+use serde::{Deserialize, Serialize};
+
 /// Numbers above this one are newer than the public lists.
 const LAST_LISTED: u64 = 37;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// Written in saved fights: no variant may be renamed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Reaction {
     Overloaded,
     Vaporize,
@@ -64,6 +67,34 @@ impl Reaction {
                 (_, 7) | (7, _) => Self::StellarSwirl,
                 _ => Self::Unknown(id),
             },
+        })
+    }
+
+    /// "electro_charged", as in the fight format. `None` if it has no known name.
+    pub fn key(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Overloaded => "overloaded",
+            Self::Vaporize => "vaporize",
+            Self::Burning => "burning",
+            Self::Bloom => "bloom",
+            Self::Melt => "melt",
+            Self::Frozen => "frozen",
+            Self::ElectroCharged => "electro_charged",
+            Self::Superconduct => "superconduct",
+            Self::Swirl => "swirl",
+            Self::Crystallize => "crystallize",
+            Self::Shatter => "shatter",
+            Self::Quicken => "quicken",
+            Self::Aggravate => "aggravate",
+            Self::Spread => "spread",
+            Self::Burgeon => "burgeon",
+            Self::Hyperbloom => "hyperbloom",
+            Self::LunarCharged => "lunar_charged",
+            Self::LunarBloom => "lunar_bloom",
+            Self::LunarCrystallize => "lunar_crystallize",
+            Self::StellarConduct => "stellar_conduct",
+            Self::StellarSwirl => "stellar_swirl",
+            Self::Unknown(_) => return None,
         })
     }
 

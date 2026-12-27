@@ -685,6 +685,12 @@ fn exports_a_fight_without_anything_personal() {
         combat.command(10_000 + i as i64, p().combat.command, &body);
         combat.keep_gear(&roster);
     }
+    let reactions = [
+        reaction(ODETTE, SLIME, 43, 4, 5),
+        reaction(SLIME, SLIME, 16, 4, 6),
+        reaction(ODETTE, SLIME, 90, 1, 5),
+    ];
+    combat.command(10_100, p().reaction.command, &reactions.concat());
     // Changed gear does not rewrite the past.
     combat.keep_gear(&Roster::default());
 
@@ -708,6 +714,19 @@ fn exports_a_fight_without_anything_personal() {
         (&events[0]["t"], &events[0]["skill"]),
         (&(-1000).into(), &skill.into())
     );
+    let reactions = events.iter().filter(|e| e["type"] == "reaction");
+    let expected = [
+        serde_json::json!({
+            "t": 100, "type": "reaction", "from": "c2", "to": "e1", "reaction": "stellar_conduct"
+        }),
+        serde_json::json!({
+            "t": 100, "type": "reaction", "from": null, "to": "e1", "reaction": "superconduct"
+        }),
+        serde_json::json!({
+            "t": 100, "type": "reaction", "from": "c2", "to": "e1", "reaction_id": 90
+        }),
+    ];
+    assert!(reactions.eq(&expected));
     let hits: Vec<_> = events
         .iter()
         .filter(|e| e["type"] == "hit")

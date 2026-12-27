@@ -15,6 +15,7 @@
     {"t": 0, "type": "move", "by": "c1", "action": "normal", "step": 1},
     {"t": 410, "type": "distance", "by": "c1", "meters": 2.4},
     {"t": 640, "type": "hit", "from": "c3", "to": "e1", "damage": 9120, "crit": false, "element": "hydro", "origin": "skill", "summon": true},
+    {"t": 640, "type": "reaction", "from": "c3", "to": "e1", "reaction": "frozen"},
     {"t": 900, "type": "hit", "from": null, "to": "e1", "damage": 3300, "crit": false, "element": "cryo", "origin": "other"},
     {"t": 1150, "type": "hit", "from": "c1", "to": "e1", "damage": 41000, "crit": true, "element": "cryo", "origin": "other", "ability_hash": 3141592653},
     {"t": 1500, "type": "press", "by": "c1", "action": "burst", "skill": 11147},

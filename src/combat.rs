@@ -3,6 +3,8 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
+use serde::{Deserialize, Serialize};
+
 use crate::endgame::Endgame;
 use crate::gear;
 use crate::origins::{self, Origin};
@@ -79,7 +81,7 @@ pub struct Hit {
     pub gadget: Option<u64>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Source {
     Avatar {
         entity: EntityId,
@@ -174,10 +176,11 @@ pub struct Cast {
 }
 
 /// A reaction triggered on an enemy.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Triggered {
     pub at: i64,
     pub source: Source,
+    pub target: EntityId,
     pub reaction: Reaction,
 }
 
@@ -945,6 +948,7 @@ impl Combat {
             fight.reactions.push(Triggered {
                 at,
                 source,
+                target,
                 reaction,
             });
         }
