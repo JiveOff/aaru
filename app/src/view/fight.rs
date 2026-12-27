@@ -532,11 +532,7 @@ impl Stats {
                     .child(line)
                     .children(resists.map(|values| {
                         // Under the enemy's name.
-                        self.resists(id, values)
-                            .pl(px(46.))
-                            .pr_5()
-                            .pb(px(8.))
-                            .when(dead, |this| this.opacity(0.5))
+                        self.resists(id, values).pl(px(46.)).pr_5().pb(px(8.))
                     }))
             }))
     }
