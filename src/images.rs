@@ -47,9 +47,24 @@ static CATALOG: LazyLock<Catalog> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../data/images.json")).expect("data/images.json")
 });
 
+/// Folder of the talents' images, named as on the site: `data/images.json` does not
+/// list them, `wiki` gives their names.
+pub const TALENTS: &str = "talents";
+const TALENT_WIDTH: u32 = 72;
+
+/// Whether this is the name of a talent's image, and nothing that leads elsewhere.
+pub fn is_talent(name: &str) -> bool {
+    let known = name.starts_with("Skill_") || name.starts_with("UI_Talent_");
+    known && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
 /// Address and width of an image, such as "avatars/10000087".
 fn find(name: &str) -> Option<(String, u32)> {
     let (folder, file) = name.split_once('/')?;
+    if folder == TALENTS {
+        let url = format!("{}/{file}.png", CATALOG.site);
+        return is_talent(file).then_some((url, TALENT_WIDTH));
+    }
     let folder = CATALOG.folders.get(folder)?;
     let path = folder.files.get(file)?;
     Some((format!("{}/{path}.png", CATALOG.site), folder.width))
@@ -89,7 +104,7 @@ impl Store {
     pub fn open(folder: &Path) -> Self {
         let mut ready = HashSet::new();
         let mut wanted = Wanted::default();
-        for name in CATALOG.folders.keys() {
+        for name in CATALOG.folders.keys().map(String::as_str).chain([TALENTS]) {
             let files = fs::read_dir(folder.join(name)).into_iter().flatten();
             for file in files.flatten() {
                 let name = format!("{name}/{}", file.file_name().to_string_lossy());
@@ -311,6 +326,26 @@ mod tests {
                 }
                 assert!(!path.contains("..") && !path.contains(':'), "{path}");
             }
+        }
+    }
+
+    #[test]
+    fn talents_are_named_by_the_site_and_lead_nowhere_else() {
+        let url = |name| find(name).map(|(url, _)| url);
+        assert_eq!(
+            url("talents/UI_Talent_S_Xilonen_05").unwrap(),
+            "https://gi.yatta.moe/assets/UI/UI_Talent_S_Xilonen_05.png"
+        );
+        assert!(url("talents/Skill_A_01").is_some());
+        for name in [
+            "",
+            "UI_Icon",
+            "UI_Talent_../a",
+            "Skill_a/b",
+            "Skill_a.b",
+            "Skill_é",
+        ] {
+            assert!(find(&format!("talents/{name}")).is_none(), "{name}");
         }
     }
 

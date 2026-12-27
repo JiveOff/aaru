@@ -13,6 +13,7 @@ pub(crate) mod motion;
 mod overview;
 mod placement;
 mod settings;
+mod skills;
 mod tools;
 mod training;
 mod wishes;
@@ -59,6 +60,7 @@ use motion::{Motion, rise, slide};
 use overview::shown_team;
 use placement::Moving;
 use settings::Tab;
+use skills::Sheets;
 use wishes::{WishKey, WishPage};
 
 /// gcsim and KeqingMains need the English names.
@@ -132,6 +134,10 @@ pub struct Stats {
     biggest_first: bool,
     /// Displayed character; otherwise the first in the list.
     character: Option<u64>,
+    /// What the site says of the characters shown so far.
+    sheets: RefCell<Sheets>,
+    /// Talent or constellation described on the Characters page.
+    talent: usize,
     /// Filter of the Characters page.
     affinity: Option<Affinity>,
     /// Filters of the Artifacts page.
@@ -262,6 +268,8 @@ impl Stats {
             page: Page::Overview,
             biggest_first: false,
             character: None,
+            sheets: RefCell::default(),
+            talent: 0,
             affinity: None,
             set: None,
             slot: None,

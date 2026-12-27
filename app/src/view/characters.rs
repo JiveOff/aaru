@@ -59,6 +59,7 @@ impl Stats {
     fn select(&mut self, character: Option<u64>, cx: &mut Context<Self>) {
         if self.character != character {
             self.character = character;
+            self.talent = 0;
             self.change_sheet();
         }
         cx.notify();
@@ -285,6 +286,10 @@ impl Stats {
                 .child(rise(blocks.step(3), self.stats(c)))
                 .child(rise(blocks.step(4), self.goal_editor(model, c, cx)))
                 .child(self.equipment(&model.roster, c, wide))
+                .children(
+                    self.skills(model, c, cx)
+                        .map(|skills| rise(blocks.step(7), skills)),
+                )
                 .child(rise(blocks.step(8), self.recent_fights(model, c, cx)))
                 .overflow_y_scrollbar(),
         )

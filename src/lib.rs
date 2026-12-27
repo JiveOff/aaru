@@ -43,6 +43,7 @@ pub mod tree;
 pub mod updates;
 #[cfg(windows)]
 mod web;
+pub mod wiki;
 pub mod wish_files;
 pub mod wish_log;
 pub mod wishes;
