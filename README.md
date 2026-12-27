@@ -30,7 +30,7 @@ Aaru is a free Windows application, in English and French.
 - **Live DPS**, for the team and each character: damage, share, crit rate, best hit.
 - **Where the damage comes from**: each attack, skill, burst, passive and reaction.
 - **Your rotation**, written as it was played, for example
-  `Furina E > Skirk E 2N5 N3C N2D Q`.
+  `Furina E > Skirk E N2Q N5D N5C N5D N5`.
 - **Reactions** triggered by each character, and the **resistances** of enemies.
 - **Endgame modes** are recognized: Spiral Abyss, Imaginarium Theater, Stygian Onslaught
   and Miliastra Wonderland.
