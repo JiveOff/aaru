@@ -6,6 +6,7 @@ use crate::accounts::Saved;
 use crate::assets::LOGO;
 
 use super::characters::AFFINITIES;
+use super::motion::smooth;
 use super::*;
 
 /// Without a profile after this delay, the application opens anyway.
@@ -17,9 +18,11 @@ const GAP: f32 = 30.;
 const LOGO_SIZE: f32 = 170.;
 /// Moments of the welcome, in seconds.
 const SPREAD: (f32, f32) = (0.45, 0.8);
-const CARD_IN: (f32, f32) = (0.85, 0.8);
+const CARD_IN: (f32, f32) = (0.85, 0.4);
 const CARD_OUT: (f32, f32) = (2.9, 0.4);
 const CARD: (f32, f32) = (500., 238.);
+/// Close enough to the target for the elements lit to stop moving.
+const SETTLED: f32 = 0.005;
 /// The same card, when choosing an account.
 const CHOICE: (f32, f32) = (300., 143.);
 
@@ -58,17 +61,30 @@ impl Stats {
     /// Progress, from 0 to 1, of an entrance that starts `delay` after opening.
     pub(super) fn enter(&self, delay: f32) -> f32 {
         match self.stage {
+            Stage::Open(_) if !self.settings.animations => 1.,
             Stage::Open(at) => smooth(at.elapsed().as_secs_f32(), (delay, 0.55)),
             _ => 0.,
         }
     }
 
     pub(super) fn entering(&self) -> bool {
-        self.enter(0.6) < 1.
+        matches!(self.stage, Stage::Open(_)) && self.enter(0.05) < 1.
+    }
+
+    /// The loading screen gives way after a delay, even if nothing changes.
+    pub(super) fn leaving_soon(&self) -> bool {
+        matches!(self.stage, Stage::Loading | Stage::Welcome(_))
+            && matches!(self.engine.model().status, Status::Playing | Status::Replay)
+    }
+
+    /// Leaves the loading screen.
+    fn open_app(&mut self) {
+        self.stage = Stage::Open(Instant::now());
+        self.change_blocks();
     }
 
     /// Moves on to the next step when it is time.
-    pub(super) fn advance(&mut self, model: &Model) {
+    pub(super) fn advance(&mut self, model: &Model, cx: &mut Context<Self>) {
         let now = Instant::now();
         match self.stage {
             Stage::Loading => {
@@ -88,13 +104,32 @@ impl Stats {
                     _ => false,
                 };
                 if ready {
-                    self.stage = Stage::Welcome(now);
+                    self.preload(model, cx);
+                    if self.settings.animations {
+                        self.stage = Stage::Welcome(now);
+                    } else {
+                        self.open_app();
+                    }
                 }
             }
             Stage::Welcome(at) if at.elapsed().as_secs_f32() > CARD_OUT.0 + CARD_OUT.1 => {
-                self.stage = Stage::Open(now);
+                self.open_app();
             }
             _ => {}
+        }
+    }
+
+    /// Decodes the large pictures of the first page during the welcome, so that
+    /// they do not appear in the middle of its entrance.
+    fn preload(&self, model: &Model, cx: &mut Context<Self>) {
+        let team = shown_team(model).into_iter();
+        let mut paths: Vec<String> = team.map(|id| path("splash", id)).collect();
+        if let Some(profile) = &model.account.profile {
+            paths.push(path("namecards", profile.card));
+            paths.push(path("pictures", profile.picture));
+        }
+        for path in paths {
+            let _ = cx.fetch_asset::<ImgResourceLoader>(&Resource::Embedded(path.into()));
         }
     }
 
@@ -104,7 +139,6 @@ impl Stats {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        window.request_animation_frame();
         let welcome = match self.stage {
             Stage::Welcome(at) => Some(at.elapsed().as_secs_f32()),
             _ => None,
@@ -118,19 +152,29 @@ impl Stats {
             _ => 0.,
         };
         let speed = if welcome.is_some() { 9. } else { 1.6 };
+        let animated = self.settings.animations;
         self.loader.lit += (target - self.loader.lit) * (1. - (-step * speed).exp());
+        if !animated || (target - self.loader.lit).abs() < SETTLED {
+            self.loader.lit = target;
+        }
 
         let idle = matches!(
             model.status,
             Status::Starting | Status::Waiting | Status::Opened
         ) && welcome.is_none();
+        // Still otherwise, on an error for example: nothing to draw again.
+        let choosing = self.loader.choosing && welcome.is_none();
+        let moving = idle || welcome.is_some() || self.loader.lit != target;
+        if animated && moving && !choosing {
+            window.request_animation_frame();
+        }
         let time = self.loader.started.elapsed().as_secs_f32();
         let spread = welcome.map_or(0., |t| smooth(t, SPREAD));
         let glyphs = AFFINITIES.iter().enumerate().map(|(i, element)| {
             let filled = (self.loader.lit - i as f32).clamp(0., 1.);
             // A wave of light runs through the elements while waiting.
             let crest = (time % 3.6) / 3.6 * 12. - 2.5;
-            let wave = if idle {
+            let wave = if idle && animated {
                 (-(crest - i as f32).powi(2) / 1.4).exp()
             } else {
                 0.
@@ -204,7 +248,7 @@ impl Stats {
             .overflow_hidden()
             .when(welcome.is_some(), |this| {
                 this.on_click(cx.listener(|this, _, _, cx| {
-                    this.stage = Stage::Open(Instant::now());
+                    this.open_app();
                     cx.notify();
                 }))
             })
@@ -231,7 +275,7 @@ impl Stats {
         if several {
             self.loader.choosing = true;
         } else {
-            self.stage = Stage::Open(Instant::now());
+            self.open_app();
         }
         cx.notify();
     }
@@ -249,7 +293,7 @@ impl Stats {
         self.character = None;
         self.page = Page::Overview;
         self.loader.choosing = false;
-        self.stage = Stage::Open(Instant::now());
+        self.open_app();
         cx.notify();
     }
 
@@ -383,7 +427,7 @@ impl Stats {
         let text = self.text();
         let (shown, gone) = (smooth(t, CARD_IN), smooth(t, CARD_OUT));
         let profile = model.account.profile.as_ref();
-        let late = smooth(t, (CARD_IN.0 + 0.25, 0.7));
+        let late = smooth(t, (CARD_IN.0 + 0.2, 0.3));
         v_flex()
             .absolute()
             .items_center()
@@ -459,7 +503,7 @@ fn glyph(element: Affinity, light: f32) -> impl IntoElement {
         .relative()
         .size(px(GLYPH))
         .flex_shrink_0()
-        .mt(px(-5. * light))
+        // It does not move: this slowly, it would go in steps of whole pixels.
         .child(
             div()
                 .absolute()
@@ -475,10 +519,4 @@ fn glyph(element: Affinity, light: f32) -> impl IntoElement {
         )
         .child(layer().grayscale(true).opacity(0.2 * (1. - light)))
         .child(layer().opacity(light))
-}
-
-/// Progress from 0 to 1 of a motion (start, duration), fast then gentle.
-fn smooth(time: f32, (start, length): (f32, f32)) -> f32 {
-    let t = ((time - start) / length).clamp(0., 1.);
-    1. - (1. - t).powi(3)
 }

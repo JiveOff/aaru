@@ -67,7 +67,7 @@ impl Stats {
                                 .w_full()
                                 .max_w(px(CONTENT_WIDTH))
                                 .gap_6()
-                                .child(content)
+                                .child(rise(self.blocks().step(0), content))
                                 .children(self.error.as_ref().map(|error| {
                                     div()
                                         .text_color(theme::red())
@@ -90,7 +90,10 @@ impl Stats {
         let active = self.tab == tab;
         menu_row(label, menu_icon(icon), active)
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.tab = tab;
+                if this.tab != tab {
+                    this.tab = tab;
+                    this.change_blocks();
+                }
                 cx.notify();
             }))
             .child(label)
@@ -105,6 +108,9 @@ impl Stats {
                 cx.listener(move |this, _, window, cx| this.set_language(lang, window, cx)),
             ));
         }
+        let animations = Switch::new("animations")
+            .checked(self.settings.animations)
+            .on_change(cx.listener(|this, on: &bool, _, cx| this.set_animations(*on, cx)));
         let shown = Switch::new("overlay")
             .checked(self.settings.overlay)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
@@ -126,6 +132,11 @@ impl Stats {
                 text.language,
                 Some(text.language_detail),
                 choices("languages", languages),
+            ))
+            .child(setting(
+                text.animations,
+                Some(text.animations_detail),
+                animations,
             ))
             .child(setting(text.overlay, Some(text.overlay_detail), shown))
             .when(self.settings.overlay, |this| {
