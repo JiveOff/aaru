@@ -33,6 +33,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::switch::Switch;
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, Sizable as _, TitleBar, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -743,6 +744,30 @@ impl Stats {
                     .child(self.text().filled_by_game),
             )
             .into_any_element()
+    }
+
+    /// An enemy's resistances, all eight. The usual 10% stays in the background.
+    fn resists(&self, enemy: u64, values: [f32; 8]) -> Div {
+        let text = self.text();
+        let values = gear::RESISTS.into_iter().zip(values).enumerate();
+        h_flex()
+            .flex_wrap()
+            .gap_x(px(14.))
+            .gap_y(px(4.))
+            .child(small(text.resistances))
+            .children(values.map(|(i, (element, value))| {
+                let usual = (value - 0.1).abs() < 0.001;
+                h_flex()
+                    .id(("resist", enemy * 8 + i as u64))
+                    .gap(px(5.))
+                    .text_size(px(12.))
+                    .text_color(if usual { theme::muted() } else { theme::text() })
+                    .child(element_icon(element, 14.))
+                    .child(text.percent(f64::from(value)))
+                    .tooltip(move |window, cx| {
+                        Tooltip::new(text.element(element)).build(window, cx)
+                    })
+            }))
     }
 
     /// The fight's enemies, most numerous first.

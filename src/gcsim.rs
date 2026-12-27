@@ -436,9 +436,10 @@ fn target(fight: &Fight, names: &Names) -> String {
         Some(Kind::Monster(id)) => id,
         _ => 0,
     };
+    let values = enemy.and_then(|e| e.resists);
     let resists: Vec<String> = gear::RESISTS
         .iter()
-        .zip(gear::resists(monster))
+        .zip(values.unwrap_or_else(|| gear::resists(monster)))
         .map(|(element, value)| format!("{}={value}", element_key(*element)))
         .collect();
     let mut out = format!(
@@ -691,6 +692,7 @@ mod tests {
                 level: Some(100),
                 hp: None,
                 max_hp: None,
+                resists: None,
             };
             fight.enemies.insert(1, enemy);
             fight.hits.push(hit(0, Source::Unattributed, Origin::Other));

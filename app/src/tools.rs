@@ -193,6 +193,7 @@ fn fight(fight: &Fight, over: bool, names: &Names) -> Option<Value> {
             "level": enemy.level,
             "hp": enemy.hp,
             "max_hp": enemy.max_hp,
+            "resistances": enemy.resists.map(fight_file::resistances),
         }))
     });
     let enemies: Vec<Value> = enemies.collect();

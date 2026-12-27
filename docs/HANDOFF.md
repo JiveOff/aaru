@@ -178,6 +178,16 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   two identical attacks: several loops count as one.
 - Time away from enemies counts beyond 8 m (`FAR` in `src/combat.rs`).
 
+## Enemy resistances
+
+- The server describes each enemy with its resistances (`PROP_RESISTS` in
+  `src/protocol.rs`), so a boss of a new version needs no table. The table in
+  `data/gear.json` is only for the gcsim export of fights that lack them.
+- They are the enemy's own values. In every capture up to 7.3, no packet ever
+  changed them during a fight: what Viridescent Venerer, Xilonen or Superconduct
+  take away is worked out by the game itself. If the server ever sends a change
+  through `[props]`, it is read.
+
 ## Training
 
 The page follows a rotation of `data/rotations.json` while the player fights, then

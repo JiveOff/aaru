@@ -13,6 +13,8 @@ use serde::Deserialize;
 pub const PROP_HP: u64 = 1010;
 pub const PROP_MAX_HP: u64 = 2000;
 pub const PROP_LEVEL: u64 = 4001;
+/// Resistances of an entity, in `gear::RESISTS` order. 0.1 is 10%.
+pub const PROP_RESISTS: [u64; 8] = [29, 50, 52, 53, 51, 56, 54, 55];
 
 static CURRENT: OnceLock<Protocol> = OnceLock::new();
 

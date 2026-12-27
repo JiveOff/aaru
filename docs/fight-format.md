@@ -39,7 +39,9 @@ made-up values.
 
 `team` entries have a `ref`, the character's `id`, and optionally `key`, its name
 in the GOOD format. `enemies` entries have a `ref`, the monster's `id`, and
-optionally `level` and `max_hp`. Two enemies of the same kind are two entries.
+optionally `level`, `max_hp` and `resistances`. Two enemies of the same kind are two
+entries. `resistances` gives, for `physical` and each element, the enemy's own
+resistance: 0.1 is 10%. It leaves out what the team's effects take away.
 
 `ref` is a short name used by the events. It is only valid inside the file.
 

@@ -6,7 +6,7 @@ use aaru_core::fight_file;
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
 use aaru_core::origins::{Origin, hash};
-use aaru_core::protocol::{self, PROP_HP, Protocol};
+use aaru_core::protocol::{self, PROP_HP, PROP_RESISTS, Protocol};
 use aaru_core::roster::Roster;
 
 const ODETTE: u64 = 134226701;
@@ -266,6 +266,41 @@ fn updates_enemy_hp() {
     let update = [group(p().props.prop, &prop), int(p().props.entity, SLIME)].concat();
     combat.command(1010, p().props.command, &update);
     assert_eq!(combat.fights[0].enemies[&SLIME].hp, Some(30006.85));
+}
+
+#[test]
+fn reads_enemy_resistances() {
+    let mut combat = combat();
+    let prop = |id, value| {
+        let prop = [int(p().prop.id, id), float(p().prop.value, value)];
+        group(p().entity.prop, &prop)
+    };
+    // A Hydro Cicin, as seen on 7.3.
+    let values = [-0.5, 0.1, 0.5, 0.1, 0.1, 0.1, 0.1, 0.1];
+    let mut cicin = vec![
+        int(p().entity.id, OTHER),
+        group(p().entity.monster, &[int(p().entity.monster_id, 26060201)]),
+    ];
+    cicin.extend(PROP_RESISTS.iter().zip(values).map(|(id, v)| prop(*id, v)));
+    let cicin = group(p().appear.entity, &cicin);
+    combat.command(0, p().appear.command, &cicin);
+    combat.command(1000, p().combat.command, &hit(ODETTE, OTHER, 10.0, 1, &[]));
+    assert_eq!(combat.fights[0].enemies[&OTHER].resists, Some(values));
+
+    let names = Names::load(Lang::English).unwrap();
+    let text = fight_file::export(&combat.fights[0], &names, false);
+    let file: serde_json::Value = serde_json::from_str(&text.unwrap().unwrap()).unwrap();
+    let resists = &file["enemies"][0]["resistances"];
+    assert_eq!(
+        (&resists["physical"], &resists["hydro"]),
+        (&(-0.5).into(), &0.5.into())
+    );
+
+    // HP updates leave them alone.
+    let hp = [int(p().prop.id, PROP_HP), float(p().prop.value, 5.0)];
+    let update = [int(p().props.entity, OTHER), group(p().props.prop, &hp)];
+    combat.command(1100, p().props.command, &update.concat());
+    assert_eq!(combat.fights[0].enemies[&OTHER].resists, Some(values));
 }
 
 #[test]

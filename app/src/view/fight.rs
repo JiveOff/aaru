@@ -336,7 +336,7 @@ impl Stats {
                     _ => 0.0,
                 };
                 let dead = hp == Some(0.0);
-                row()
+                let line = row()
                     .id(("enemy", id))
                     .hover(|style| style.bg(theme::hover()))
                     .when(dead, |this| this.text_color(theme::muted()))
@@ -373,6 +373,18 @@ impl Stats {
                             )
                         }
                         _ => "–".into(),
+                    }));
+                let resists = enemy.and_then(|e| e.resists);
+                v_flex()
+                    .flex_shrink_0()
+                    .child(line)
+                    .children(resists.map(|values| {
+                        // Under the enemy's name.
+                        self.resists(id, values)
+                            .pl(px(46.))
+                            .pr_5()
+                            .pb(px(8.))
+                            .when(dead, |this| this.opacity(0.5))
                     }))
             }))
     }

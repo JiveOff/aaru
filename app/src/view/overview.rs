@@ -245,7 +245,12 @@ impl Stats {
                                 text.number(hp.into()),
                                 text.number(max.into())
                             )))
-                    })),
+                    }))
+                    .children(
+                        entity
+                            .and_then(|e| e.resists)
+                            .map(|values| self.resists(0, values).mt(px(8.))),
+                    ),
             )
             .children(model.record(at).map(|(tries, dps)| {
                 v_flex()
