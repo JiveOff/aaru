@@ -194,6 +194,11 @@ impl Stats {
                 content.push(title(text.everyone_else));
             }
         }
+        // The filters above already leave room for a title.
+        if !content.is_empty() {
+            let title = content.remove(0);
+            content.insert(0, div().mt(px(-8.)).child(title).into_any_element());
+        }
         content.extend(rows.into_iter().map(IntoElement::into_any_element));
         let filters = h_flex()
             .flex_shrink_0()

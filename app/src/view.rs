@@ -79,6 +79,8 @@ const LIST_WIDTH: f32 = 256.;
 const SIDEBAR_WIDTH: f32 = 232.;
 const MENU_ROW: f32 = 28.;
 const MENU_GAP: f32 = 2.;
+/// Height over which the past fights fade out above the settings.
+const SETTINGS_FADE: f32 = 40.;
 /// The button beside the history's title, and its icon.
 const ALL_FIGHTS: f32 = 22.;
 const ALL_FIGHTS_ICON: f32 = 12.;
@@ -394,7 +396,7 @@ impl Stats {
     fn go(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         if self.page != page {
             if self.settings.animations {
-                self.motion.change_page(self.page);
+                self.motion.change_page();
             }
             // Back from a fight, the list is where it was left.
             let same_list = matches!(
@@ -496,12 +498,23 @@ impl Stats {
         page: Page,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        menu_row(id, lead, self.page == page)
-            // The highlight is drawn apart, to slide.
-            .when(page.place().is_some(), |this| {
-                this.bg(theme::selected().opacity(0.))
-            })
-            .on_click(cx.listener(move |this, _, window, cx| this.go(page, window, cx)))
+        let active = self.page == page;
+        let row = match page.place() {
+            // One background for the whole menu, drawn apart: it slides to the row
+            // under the mouse.
+            Some(place) => menu_line(id, lead, active)
+                .hover(|style| style.text_color(theme::text()))
+                .on_hover(cx.listener(move |this, over: &bool, _, cx| {
+                    // The menu itself tells when the mouse leaves: going from one
+                    // row to the next must not send the background back.
+                    if *over {
+                        this.motion.pointed = Some(place);
+                        cx.notify();
+                    }
+                })),
+            None => menu_row(id, lead, active),
+        };
+        row.on_click(cx.listener(move |this, _, window, cx| this.go(page, window, cx)))
             .child(div().flex_1().min_w_0().truncate().child(label))
             .when_some(detail, |this, detail| {
                 this.child(
@@ -540,10 +553,17 @@ impl Stats {
             }))
             .child(
                 v_flex()
+                    .id("menu")
                     .relative()
                     .p_2()
                     .gap(px(MENU_GAP))
-                    .children(self.menu_highlight(MENU_ROW + MENU_GAP))
+                    .on_hover(cx.listener(|this, over: &bool, _, cx| {
+                        if !over {
+                            this.motion.pointed = None;
+                            cx.notify();
+                        }
+                    }))
+                    .children(self.menu_marks(MENU_ROW + MENU_GAP))
                     .child(self.nav(
                         "overview",
                         IconName::House,
@@ -636,14 +656,7 @@ impl Stats {
             )
             .child(self.history_title(cx))
             .child(self.past_fights(model, cx))
-            .child(div().flex_shrink_0().p_2().child(self.nav(
-                "settings",
-                IconName::Settings,
-                text.settings.into(),
-                None,
-                Page::Settings,
-                cx,
-            )))
+            .child(self.settings_row(cx))
             .child(
                 h_flex()
                     .h(px(36.))
@@ -668,6 +681,41 @@ impl Stats {
                     ),
             )
             .child(self.build_info())
+    }
+
+    /// Alone at the bottom: the fights fade out above it, and it is a little
+    /// lighter than the rest of the menu.
+    fn settings_row(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let shade = theme::sidebar();
+        let fade = div()
+            .absolute()
+            .left_0()
+            .right_0()
+            .top(px(-SETTINGS_FADE))
+            .h(px(SETTINGS_FADE))
+            .bg(linear_gradient(
+                0.,
+                linear_color_stop(shade, 0.),
+                linear_color_stop(shade.opacity(0.), 1.),
+            ));
+        div()
+            .relative()
+            .flex_shrink_0()
+            .p_2()
+            .bg(linear_gradient(
+                0.,
+                linear_color_stop(theme::raised(), 0.),
+                linear_color_stop(shade, 1.),
+            ))
+            .child(fade)
+            .child(self.nav(
+                "settings",
+                IconName::Settings,
+                self.text().settings.into(),
+                None,
+                Page::Settings,
+                cx,
+            ))
     }
 
     /// With the button that opens the page of all fights.
@@ -1412,6 +1460,13 @@ fn menu_icon(icon: IconName) -> Icon {
 
 /// A row of the menu or of the settings, to complete with `on_click`.
 fn menu_row(id: impl Into<ElementId>, lead: impl IntoElement, active: bool) -> Stateful<Div> {
+    menu_line(id, lead, active)
+        .when(active, |this| this.bg(theme::selected()))
+        .hover(|style| style.bg(theme::hover()))
+}
+
+/// The same without a background.
+fn menu_line(id: impl Into<ElementId>, lead: impl IntoElement, active: bool) -> Stateful<Div> {
     h_flex()
         .id(id)
         .h(px(MENU_ROW))
@@ -1424,8 +1479,6 @@ fn menu_row(id: impl Into<ElementId>, lead: impl IntoElement, active: bool) -> S
         } else {
             theme::secondary()
         })
-        .when(active, |this| this.bg(theme::selected()))
-        .hover(|style| style.bg(theme::hover()))
         .child(lead)
 }
 
