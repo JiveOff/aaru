@@ -168,6 +168,23 @@ pub struct Text {
     pub weapons: &'static str,
     pub ascension: &'static str,
     pub bag: &'static str,
+    pub to_do: &'static str,
+    pub goals_empty: &'static str,
+    pub goals_empty_detail: &'static str,
+    pub goal: &'static str,
+    pub set_goal: &'static str,
+    pub remove_goal: &'static str,
+    pub goal_reached: &'static str,
+    pub can_be_raised: &'static str,
+    pub move_up: &'static str,
+    pub move_down: &'static str,
+    pub talents: &'static str,
+    pub weapon: &'static str,
+    pub character_exp: &'static str,
+    pub weapon_exp: &'static str,
+    pub add_character: &'static str,
+    pub close: &'static str,
+    pub edit_goal: &'static str,
     pub filled_by_game: &'static str,
     pub of: &'static str,
     pub best_here: &'static str,
@@ -477,6 +494,23 @@ static ENGLISH: Text = Text {
     weapons: "Weapons",
     ascension: "Ascension",
     bag: "Bag",
+    to_do: "To do",
+    goals_empty: "Nothing to do yet",
+    goals_empty_detail: "Add a character here, or set a goal on their page.",
+    goal: "Goal",
+    set_goal: "Set a goal",
+    remove_goal: "Remove the goal",
+    goal_reached: "Reached",
+    can_be_raised: "Ready to raise",
+    move_up: "Higher priority",
+    move_down: "Lower priority",
+    talents: "Talents",
+    weapon: "Weapon",
+    character_exp: "Character EXP",
+    weapon_exp: "Weapon EXP",
+    add_character: "Add a character",
+    close: "Close",
+    edit_goal: "Change the goal",
     filled_by_game: "They appear when the game connects.",
     of: "of",
     best_here: "Your best here",
@@ -784,6 +818,23 @@ static FRENCH: Text = Text {
     weapons: "Armes",
     ascension: "Élévation",
     bag: "Sac",
+    to_do: "À faire",
+    goals_empty: "Rien à faire pour l'instant",
+    goals_empty_detail: "Ajoute un perso ici, ou fixe un objectif sur sa fiche.",
+    goal: "Objectif",
+    set_goal: "Fixer un objectif",
+    remove_goal: "Retirer l'objectif",
+    goal_reached: "Atteint",
+    can_be_raised: "Prêt à monter",
+    move_up: "Plus prioritaire",
+    move_down: "Moins prioritaire",
+    talents: "Aptitudes",
+    weapon: "Arme",
+    character_exp: "EXP de personnage",
+    weapon_exp: "EXP d'arme",
+    add_character: "Ajouter un perso",
+    close: "Fermer",
+    edit_goal: "Modifier l'objectif",
     filled_by_game: "Ils apparaissent à la connexion du jeu.",
     of: "sur",
     best_here: "Ton record ici",
@@ -986,6 +1037,56 @@ impl Text {
         }
     }
 
+    /// Materials a goal still needs.
+    pub fn missing(&self, count: usize) -> String {
+        match (self.lang, count) {
+            (Lang::English, 1) => "1 material missing".into(),
+            (Lang::French, 1) => "Il manque 1 matériau".into(),
+            (Lang::English, _) => format!("{count} materials missing"),
+            (Lang::French, _) => format!("Il manque {count} matériaux"),
+        }
+    }
+
+    /// Short enough for under an icon: "7.1M", "350k".
+    pub fn short(&self, value: u64) -> String {
+        let (value, unit) = match value {
+            1_000_000.. => (value as f64 / 1e6, "M"),
+            10_000.. => (value as f64 / 1e3, "k"),
+            _ => return self.number(value as f64),
+        };
+        let digits = usize::from(value < 10.);
+        let short = format!("{value:.digits$}{unit}");
+        match self.lang {
+            Lang::English => short,
+            Lang::French => short.replace('.', ","),
+        }
+    }
+
+    pub fn to_craft(&self, count: u64) -> String {
+        let count = self.number(count as f64);
+        match self.lang {
+            Lang::English => format!("{count} to craft"),
+            Lang::French => format!("{count} à synthétiser"),
+        }
+    }
+
+    /// Experience is counted in the largest books or ores.
+    pub fn counted_in(&self, item: &str) -> String {
+        match self.lang {
+            Lang::English => format!("Counted in {item}, smaller ones included"),
+            Lang::French => format!("Compté en « {item} », les plus petits compris"),
+        }
+    }
+
+    pub fn talents_need(&self, level: u32) -> String {
+        match self.lang {
+            Lang::English => format!("These talents need level {level}: it is counted in."),
+            Lang::French => {
+                format!("Ces aptitudes demandent le niveau {level} : il est compté.")
+            }
+        }
+    }
+
     /// A kind of item in the bag.
     pub fn kind(&self, kind: Kind) -> &'static str {
         let (english, french) = match kind {
@@ -1168,6 +1269,11 @@ mod tests {
         assert_eq!(en.number(675.0), "675");
         assert_eq!(en.number(1234567.0), "1,234,567");
         assert_eq!(fr.number(21942.1), "21\u{202f}942");
+        assert_eq!(
+            (en.short(9_999), fr.short(7_050_030)),
+            ("9,999".into(), "7,1M".into())
+        );
+        assert_eq!(en.short(350_400), "350k");
         assert_eq!(en.seconds(75.4), "75.4 s");
         assert_eq!(fr.seconds(75.4), "75,4 s");
         assert_eq!(en.percent(0.72), "72%");
