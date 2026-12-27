@@ -69,7 +69,7 @@ Push, format and lint:
 COPYFILE_DISABLE=1 tar cf - Cargo.toml Cargo.lock CLAUDE.md .gitignore data keys src tests app tools | ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& tar xf - && cargo fmt --all & cargo clippy --release --workspace --all-targets'
 ```
 
-Test and build (112 tests):
+Test and build (113 tests):
 
 ```bash
 ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& cargo test --release --workspace && cargo build --release --workspace'
@@ -123,8 +123,8 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
 - The capture must start **before** the game logs in. After replacing the
   application, Genshin has to be restarted.
 - A session joined midway gives no key error: the library silently waits for the
-  first segments. `Decoded::LoginMissed` reports it, when game data arrives
-  without a login having been seen.
+  first segments. `Decoded::LoginMissed` reports it, when the game sends
+  data without a login having been seen. Received data proves nothing, see below.
 - The server keeps sending for a while after the game closes. When the game opens
   again, `src/session.rs` ignores everything until its login handshake: these
   leftovers once showed "Session unreadable" on the title screen (likely cause,

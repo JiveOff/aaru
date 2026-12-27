@@ -4,17 +4,21 @@ use aaru_core::decoder::{Decoded, Decoder, load_keys};
 use aaru_core::health::Health;
 use etherparse::PacketBuilder;
 
-fn frame(payload: &[u8]) -> Vec<u8> {
+const SERVER: u16 = 22101;
+const GAME: u16 = 50000;
+
+fn frame(from: u16, payload: &[u8]) -> Vec<u8> {
+    let to = if from == SERVER { GAME } else { SERVER };
     let builder = PacketBuilder::ethernet2([1; 6], [2; 6])
         .ipv4([10, 0, 0, 1], [10, 0, 0, 2], 64)
-        .udp(22101, 50000);
+        .udp(from, to);
     let mut bytes = Vec::new();
     builder.write(&mut bytes, payload).unwrap();
     bytes
 }
 
 /// KCP "push" segment carrying a command, as in `tests/recorder.rs`.
-fn segment(sn: u32) -> Vec<u8> {
+fn segment(from: u16, sn: u32) -> Vec<u8> {
     let key = load_keys().unwrap().into_values().max().unwrap();
     let mut command = vec![0x45, 0x67, 0, 111, 0, 0, 0, 0, 0, 2, 0x08, 0x01, 0x89, 0xab];
     for (i, b) in command.iter_mut().enumerate() {
@@ -31,13 +35,13 @@ fn segment(sn: u32) -> Vec<u8> {
     bytes.extend((command.len() as u32).to_le_bytes());
     bytes.extend([0; 4]);
     bytes.extend(command);
-    frame(&bytes)
+    frame(from, &bytes)
 }
 
 fn handshake() -> Vec<u8> {
     let mut payload = vec![0; 20];
     payload[3] = 0xff;
-    frame(&payload)
+    frame(GAME, &payload)
 }
 
 fn kinds(decoder: &mut Decoder, bytes: Vec<u8>) -> Vec<&'static str> {
@@ -55,18 +59,29 @@ fn kinds(decoder: &mut Decoder, bytes: Vec<u8>) -> Vec<&'static str> {
 fn a_session_joined_midway_is_reported_until_the_next_login() {
     let mut decoder = Decoder::new(Health::default()).unwrap();
     // Far into the session, then close to its start: nothing can be read.
-    assert_eq!(kinds(&mut decoder, segment(5000)), ["login_missed"]);
-    assert_eq!(kinds(&mut decoder, segment(7)), ["login_missed"]);
+    assert_eq!(kinds(&mut decoder, segment(GAME, 5000)), ["login_missed"]);
+    assert_eq!(kinds(&mut decoder, segment(GAME, 7)), ["login_missed"]);
 
     assert_eq!(kinds(&mut decoder, handshake()), ["handshake_requested"]);
     // Out of order, but the login was seen: just wait.
-    assert!(kinds(&mut decoder, segment(1)).is_empty());
-    assert_eq!(kinds(&mut decoder, segment(0)), ["command", "command"]);
+    assert!(kinds(&mut decoder, segment(GAME, 1)).is_empty());
+    assert_eq!(
+        kinds(&mut decoder, segment(GAME, 0)),
+        ["command", "command"]
+    );
 }
 
 #[test]
 fn a_login_seen_without_its_handshake_is_fine() {
     let mut decoder = Decoder::new(Health::default()).unwrap();
-    assert_eq!(kinds(&mut decoder, segment(0)), ["command"]);
-    assert!(kinds(&mut decoder, segment(2)).is_empty());
+    assert_eq!(kinds(&mut decoder, segment(GAME, 0)), ["command"]);
+    assert!(kinds(&mut decoder, segment(GAME, 2)).is_empty());
+}
+
+#[test]
+fn a_server_still_sending_to_a_closed_game_is_not_a_missed_login() {
+    let mut decoder = Decoder::new(Health::default()).unwrap();
+    assert!(kinds(&mut decoder, segment(SERVER, 5000)).is_empty());
+    assert!(kinds(&mut decoder, segment(SERVER, 5001)).is_empty());
+    assert_eq!(kinds(&mut decoder, segment(GAME, 3000)), ["login_missed"]);
 }
