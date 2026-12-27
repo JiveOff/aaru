@@ -16,6 +16,7 @@ mod settings;
 mod skills;
 mod tools;
 mod training;
+mod upcoming;
 mod wishes;
 
 use std::cell::RefCell;
@@ -61,6 +62,7 @@ use overview::shown_team;
 use placement::Moving;
 use settings::Tab;
 use skills::Sheets;
+use upcoming::Soon;
 use wishes::{WishKey, WishPage};
 
 /// gcsim and KeqingMains need the English names.
@@ -136,6 +138,7 @@ pub struct Stats {
     character: Option<u64>,
     /// What the site says of the characters shown so far.
     sheets: RefCell<Sheets>,
+    soon: Soon,
     /// Talent or constellation described on the Characters page.
     talent: usize,
     /// Filter of the Characters page.
@@ -269,6 +272,7 @@ impl Stats {
             biggest_first: false,
             character: None,
             sheets: RefCell::default(),
+            soon: Soon::default(),
             talent: 0,
             affinity: None,
             set: None,
@@ -303,6 +307,7 @@ impl Stats {
         cx.set_reduce_motion(!stats.settings.animations);
         stats.open_overlay(cx);
         stats.look_for_updates(cx);
+        stats.look_for_upcoming(cx);
         stats
     }
 
@@ -376,6 +381,7 @@ impl Stats {
                 self.achievement_texts = texts;
                 self.settings.language = lang;
                 self.reset_search(window, cx);
+                self.look_for_upcoming(cx);
                 self.save();
             }
             Err(e) => self.error = Some(format!("{e:#}")),
@@ -1123,6 +1129,7 @@ impl Render for Stats {
             return root.child(div().flex_1().min_h_0().w_full().child(loading));
         }
         self.animate(&model, window, cx);
+        self.ask_prices(&model, cx);
         if let Page::Past(at) = self.page {
             self.open_details(at, &model, cx);
         }
@@ -1251,13 +1258,17 @@ fn enemy_icons(enemies: &[(u64, usize)]) -> AnyElement {
 }
 
 fn portrait(avatar: u64, size: f32) -> impl IntoElement {
+    round(picture("avatars", avatar), size)
+}
+
+fn round(face: Img, size: f32) -> impl IntoElement {
     div()
         .size(px(size))
         .flex_shrink_0()
         .rounded_full()
         .overflow_hidden()
         .bg(theme::selected())
-        .child(picture("avatars", avatar).size(px(size)).rounded_full())
+        .child(face.size(px(size)).rounded_full())
 }
 
 /// Profile picture chosen in game.

@@ -8,7 +8,7 @@ use crate::engine::Model;
 impl Model {
     /// The goals not reached yet, and what each of them still needs.
     pub fn plans(&self) -> Vec<(&Goal, Plan)> {
-        let plans = planner::plan(&self.goals, &self.roster);
+        let plans = planner::plan(&self.goals, &self.roster, &self.prices);
         let plans = self.goals.iter().zip(plans);
         plans.filter(|(_, plan)| !plan.reached()).collect()
     }
@@ -38,7 +38,11 @@ impl Model {
     pub fn move_goal(&mut self, avatar: u64, up: bool) {
         // Those reached are not shown: the neighbour would be one of them.
         self.drop_reached();
-        let Some(place) = self.goals.iter().position(|goal| goal.avatar == avatar) else {
+        let mut shown = Vec::new();
+        for (goal, _) in self.plans() {
+            shown.push(goal.avatar);
+        }
+        let Some(place) = shown.iter().position(|shown| *shown == avatar) else {
             return;
         };
         let other = if up {
@@ -46,15 +50,25 @@ impl Model {
         } else {
             Some(place + 1)
         };
-        if let Some(other) = other.filter(|other| *other < self.goals.len()) {
-            self.goals.swap(place, other);
+        let Some(other) = other.and_then(|other| shown.get(other)) else {
+            return;
+        };
+        let index = |avatar| self.goals.iter().position(|goal| goal.avatar == avatar);
+        if let Some((a, b)) = index(avatar).zip(index(*other)) {
+            self.goals.swap(a, b);
             self.goals_changed();
         }
     }
 
     fn drop_reached(&mut self) {
-        let kept = self.plans().into_iter().map(|(goal, _)| goal.clone());
-        self.goals = kept.collect();
+        let plans = planner::plan(&self.goals, &self.roster, &self.prices);
+        let mut plans = plans.into_iter();
+        let roster = &self.roster;
+        self.goals.retain(|goal| {
+            let reached = plans.next().is_none_or(|plan| plan.reached());
+            // Nothing is known of an upcoming character without a connection.
+            !reached || roster.character(goal.avatar).is_none()
+        });
     }
 
     /// Saved right away: with no capture going on, nothing else would.
@@ -123,5 +137,14 @@ mod tests {
         assert!(model.goal(jean).is_some());
         model.remove_goal(jean);
         assert!(model.goal(jean).is_none());
+
+        // An upcoming character, whose price is not known at the moment.
+        model.set_goal(goal(ayaka));
+        model.set_goal(goal(19999999));
+        model.set_goal(goal(jean));
+        assert_eq!(order(&model), [ayaka, jean]);
+        model.move_goal(jean, true);
+        assert_eq!(order(&model), [jean, ayaka]);
+        assert!(model.goal(19999999).is_some());
     }
 }

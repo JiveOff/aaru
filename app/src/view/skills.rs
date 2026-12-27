@@ -40,7 +40,9 @@ impl Stats {
         let address = wiki::address(c.avatar, element, lang)?;
         let lumine = model.roster.character(wiki::LUMINE).is_some();
         let content = match self.sheet_at(&address, lumine, cx) {
-            State::Found(sheet) => self.talents(&sheet, c, cx).into_any_element(),
+            State::Found(sheet) => self
+                .talents(&sheet, c, (images::TALENTS, tint(c)), cx)
+                .into_any_element(),
             State::Asked => small(text.asking_talents).into_any_element(),
             State::Failed => h_flex()
                 .gap_3()
@@ -89,10 +91,16 @@ impl Stats {
         State::Asked
     }
 
-    /// The list on the left, the one chosen on the right.
-    fn talents(&self, sheet: &Sheet, c: &Character, cx: &mut Context<Self>) -> impl IntoElement {
+    /// The list on the left, the one chosen on the right. `look`: folder of the images,
+    /// and colour.
+    pub(super) fn talents(
+        &self,
+        sheet: &Sheet,
+        c: &Character,
+        (folder, color): (&str, Hsla),
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let text = self.text();
-        let color = tint(c);
         let passives = sheet.passives.iter().map(|t| (t, text.passive.to_owned()));
         let constellations = sheet.constellations.iter().enumerate();
         let all: Vec<(&Talent, String)> = sheet
@@ -130,7 +138,7 @@ impl Stats {
                         cx.notify();
                     }))
                     .child(
-                        picture(images::TALENTS, &talent.icon)
+                        picture(folder, &talent.icon)
                             .size(px(26.))
                             .flex_shrink_0()
                             .when(locked, |this| this.opacity(0.35)),

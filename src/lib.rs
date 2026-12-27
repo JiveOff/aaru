@@ -40,8 +40,8 @@ pub mod steps;
 pub mod tracker;
 pub mod training;
 pub mod tree;
+pub mod upcoming;
 pub mod updates;
-#[cfg(windows)]
 mod web;
 pub mod wiki;
 pub mod wish_files;

@@ -18,7 +18,10 @@ documentation and commits. The only exceptions are the French game names in
   when the user clicks. Its key gives access to the account's wishes: never log
   it, save it or send it elsewhere. The game's images and the
   descriptions of talents are asked to gi.yatta.moe when they are shown, and GitHub
-  is asked for Aaru's latest version: no identifier in these requests, and a switch to turn off each of the two.
+  is asked for Aaru's latest version: no identifier in these requests, and a switch
+  to turn off each of the two.
+  A setting off by default also asks api.lunaris.moe, with no identifier either;
+  nothing it answers is written to disk or put in the repository.
 - Captures contain session and account data: `captures/` goes into
   `.gitignore` from the very first commit. Never commit them.
 - Claude Code runs in a **normal** terminal. Capturing requires administrator

@@ -14,7 +14,7 @@ use aaru_core::endgame::{Endgame, Stygian};
 use aaru_core::history::{self, Summary};
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
-use aaru_core::planner::Goal;
+use aaru_core::planner::{Goal, Prices};
 use aaru_core::protocol;
 use aaru_core::replay::{self, Entry};
 use aaru_core::roster::Roster;
@@ -67,6 +67,8 @@ pub struct Model {
     pub account: Account,
     /// What to raise, by priority.
     pub goals: Vec<Goal>,
+    /// Of the upcoming characters, once their page is known.
+    pub prices: Prices,
     /// Start of the play session, in Unix seconds.
     pub since: Option<i64>,
     /// The account all of this belongs to. `None` before anything is known, or
@@ -108,6 +110,7 @@ impl Model {
             roster: Roster::default(),
             account: Account::default(),
             goals: Vec::new(),
+            prices: Prices::new(),
             since: None,
             history: Vec::new(),
             wishes: History::default(),

@@ -1,11 +1,36 @@
-//! Requests to the Internet. Only four parts of Aaru make any: the wish history, the
-//! images, the descriptions of talents, and the search for a new version.
+//! Requests to the Internet. Only these parts of Aaru make any: the wish history, the
+//! images, the descriptions of talents, the upcoming characters, and the search for a
+//! new version.
 
+use anyhow::Result;
+
+#[cfg(windows)]
 use std::time::Duration;
 
+#[cfg(windows)]
 use ureq::Agent;
+#[cfg(windows)]
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
+/// The heaviest answers are about 100 KB.
+#[cfg(windows)]
+const MAX_BYTES: u64 = 4 * 1024 * 1024;
+
+/// A page of data. The request holds the address, and nothing else about the player.
+#[cfg(windows)]
+pub fn download(address: &str) -> Result<Vec<u8>> {
+    let mut answer = agent(Duration::from_secs(20)).get(address).call()?;
+    let body = answer.body_mut().with_config().limit(MAX_BYTES);
+    Ok(body.read_to_vec()?)
+}
+
+/// Aaru only runs on Windows: elsewhere, it is only checked.
+#[cfg(not(windows))]
+pub fn download(_: &str) -> Result<Vec<u8>> {
+    anyhow::bail!("only on Windows")
+}
+
+#[cfg(windows)]
 pub fn agent(timeout: Duration) -> Agent {
     // The certificates and encryption that come with Windows.
     let tls = TlsConfig::builder()

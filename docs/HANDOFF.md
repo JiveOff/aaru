@@ -64,6 +64,7 @@ user's history and settings.
 | `docs/fight-format.md`, `src/fight_file.rs` | Open format for shared fights, and its export. |
 | `src/images.rs`, `app/src/assets.rs` | The game's images: downloaded when first shown, then kept in `%APPDATA%\Aaru\images`. |
 | `src/wiki.rs`, `app/src/view/skills.rs` | What talents and constellations do, asked to gi.yatta.moe when a character's page is opened. Never written to disk: Antoine does not want this data stored. |
+| `src/upcoming.rs`, `app/src/view/upcoming.rs` | The setting that asks api.lunaris.moe, off by default. Its answers and images stay in memory, and nothing is asked while it is off. Do not mention it in the README (Antoine). Its prices are checked against the usual ones (`planner::Price`): if they differ, no plan is shown. |
 | `app/build.rs`, `app/aaru.rc` | The properties of `aaru.exe`: name, version, rights. |
 | `captures/` | Git-ignored. |
 

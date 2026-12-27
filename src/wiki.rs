@@ -8,11 +8,9 @@ use serde::Deserialize;
 
 use crate::combat::Element;
 use crate::lang::Lang;
+use crate::web;
 
 const SITE: &str = "https://gi.yatta.moe/api/v2";
-/// The heaviest answers are about 100 KB.
-#[cfg(windows)]
-const MAX_BYTES: u64 = 4 * 1024 * 1024;
 pub const AETHER: u64 = 10000005;
 pub const LUMINE: u64 = 10000007;
 
@@ -33,7 +31,7 @@ pub struct Talent {
     /// Its place among attack, skill and burst: those that can be raised.
     pub slot: Option<usize>,
     /// Names and values, from level 1.
-    levels: Vec<Vec<(String, String)>>,
+    pub(crate) levels: Vec<Vec<(String, String)>>,
 }
 
 impl Talent {
@@ -65,22 +63,7 @@ pub fn address(avatar: u64, element: Option<Element>, lang: Lang) -> Option<Stri
 
 /// Asks the site. `lumine`: how the texts call the Traveler.
 pub fn ask(address: &str, lang: Lang, lumine: bool) -> Result<Sheet> {
-    read(&download(address)?, lang, lumine)
-}
-
-/// The request holds the address, and nothing else about the player.
-#[cfg(windows)]
-fn download(address: &str) -> Result<Vec<u8>> {
-    let agent = crate::web::agent(std::time::Duration::from_secs(20));
-    let mut answer = agent.get(address).call()?;
-    let body = answer.body_mut().with_config().limit(MAX_BYTES);
-    Ok(body.read_to_vec()?)
-}
-
-/// Aaru only runs on Windows: elsewhere, it is only checked.
-#[cfg(not(windows))]
-fn download(_: &str) -> Result<Vec<u8>> {
-    anyhow::bail!("only on Windows")
+    read(&web::download(address)?, lang, lumine)
 }
 
 #[derive(Deserialize)]
@@ -146,12 +129,8 @@ fn read(answer: &[u8], lang: Lang, lumine: bool) -> Result<Sheet> {
 impl Entry {
     fn talent(self, slot: Option<usize>, lang: Lang, lumine: bool) -> Talent {
         let levels = self.promote.unwrap_or_default().into_values();
-        let plain = |text: &str| -> String {
-            let spans = spans(text, lumine).into_iter();
-            spans.map(|span| span.text).collect()
-        };
         Talent {
-            name: plain(&self.name),
+            name: plain(&self.name, lumine),
             text: spans(&self.description.unwrap_or_default(), lumine),
             icon: self.icon.unwrap_or_default(),
             slot,
@@ -160,7 +139,9 @@ impl Entry {
                     let lines = level.description.iter();
                     let lines = lines.filter_map(|line| line.split_once('|'));
                     lines
-                        .map(|(name, value)| (plain(name), fill(value, &level.params, lang)))
+                        .map(|(name, value)| {
+                            (plain(name, lumine), fill(value, &level.params, lang))
+                        })
                         .collect()
                 })
                 .collect(),
@@ -208,9 +189,15 @@ fn figure(value: f64, format: &str, lang: Lang) -> String {
     }
 }
 
+/// Without its style.
+pub(crate) fn plain(text: &str, lumine: bool) -> String {
+    let spans = spans(text, lumine).into_iter();
+    spans.map(|span| span.text).collect()
+}
+
 /// Reads the game's markup: colours, italics, links, and words that depend on the
 /// Traveler. What is unknown is left out.
-fn spans(text: &str, lumine: bool) -> Vec<Span> {
+pub(crate) fn spans(text: &str, lumine: bool) -> Vec<Span> {
     // A leading "#" announces words to choose.
     let text = text.strip_prefix('#').unwrap_or(text).replace("\\n", "\n");
     let mut out: Vec<Span> = Vec::new();

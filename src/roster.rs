@@ -54,6 +54,8 @@ pub const DAMAGE_BONUSES: [(Element, u32); 8] = [
     (Element::Cryo, 46),
 ];
 
+const FIRST_AVATAR: u64 = 10000000;
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Roster {
     pub characters: Vec<Character>,
@@ -644,6 +646,25 @@ impl Character {
             let gained = *new as u32 - former;
             self.base_talents[i] += gained;
             self.talents[i] += gained;
+        }
+    }
+
+    /// A character as they are when obtained, for one that nobody has yet.
+    pub fn newcomer(avatar: u64) -> Self {
+        Self {
+            avatar,
+            guid: 0,
+            level: 1,
+            experience: 0,
+            ascension: 0,
+            constellations: 0,
+            friendship: 1,
+            // As for every character but the Traveler.
+            depot: avatar.saturating_sub(FIRST_AVATAR) * 100 + 1,
+            talents: [1; 3],
+            base_talents: [1; 3],
+            stats: BTreeMap::new(),
+            equipped: Vec::new(),
         }
     }
 
