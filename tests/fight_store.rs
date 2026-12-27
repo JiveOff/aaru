@@ -5,7 +5,7 @@ use std::fs;
 
 use aaru_core::combat::{Element, Fight, Kind, Move, Source};
 use aaru_core::endgame::Endgame;
-use aaru_core::fight_store::{delete_before, load, save};
+use aaru_core::fight_store::{delete_if, load, save};
 use aaru_core::origins::Origin;
 
 const SAVED: &str = r#"{
@@ -95,7 +95,7 @@ fn keeps_whole_fights_until_they_are_too_old() {
     assert_eq!(fs::read_dir(&folder).unwrap().count(), 2);
 
     fs::write(folder.join("notes.txt"), "").unwrap();
-    delete_before(&folder, at(&recent));
+    delete_if(&folder, |fight| fight < at(&recent));
     assert!(load(&folder, at(&old)).is_err());
     assert_eq!(load(&folder, at(&recent)).unwrap(), recent);
     assert!(folder.join("notes.txt").exists());

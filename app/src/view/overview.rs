@@ -731,7 +731,7 @@ pub(super) fn shown_team(model: &Model) -> Vec<u64> {
     if model.combat.endgame == Some(Endgame::Wonderland) {
         return team;
     }
-    match model.history.last() {
+    match model.kept().next_back() {
         Some(last) if team.is_empty() => last.characters.iter().map(|p| p.avatar).collect(),
         _ => team,
     }

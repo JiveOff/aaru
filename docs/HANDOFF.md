@@ -36,6 +36,7 @@ user's history and settings.
 | `src/tracker.rs`, `src/zones.rs`, `src/endgame.rs` | Location and game mode. |
 | `src/combat.rs`, `src/origins.rs`, `src/steps.rs` | Fights, where damage comes from, which hit of a string. |
 | `src/history.rs`, `src/fight_store.rs` | Past fights: totals of all of them, and the recent ones whole. |
+| `src/marks.rs` | Past fights pinned or deleted by the player. |
 | `src/reactions.rs` | Which reaction a number stands for. |
 | `src/gcsim.rs` | Rotation notation and gcsim config. |
 | `src/training.rs` | Following a rotation of the catalogue, and what went wrong. |
@@ -88,7 +89,7 @@ Push, format and lint:
 COPYFILE_DISABLE=1 tar cf - Cargo.toml Cargo.lock CLAUDE.md .gitignore build.rs docs data keys src tests app tools | ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& tar xf - && cargo fmt --all & cargo clippy --release --workspace --all-targets'
 ```
 
-Test and build (185 tests):
+Test and build (200 tests):
 
 ```bash
 ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& cargo test --release --workspace && set AARU_COMMIT='"$(git rev-parse --short=7 HEAD)"'&& cargo build --release --workspace'
@@ -327,6 +328,14 @@ Training page has the same switch.
 - A fight without a file (older, deleted) opens on its totals.
 - Cost on a made-up fight of 3 minutes and 3,600 hits: 160 KB, 5 ms to write and 4 ms
   to read on Linux. Written every 5 s at most, without holding the model.
+- `app/src/view/fights.rs` lists them all, with filters. A fight without a mode falls
+  under "Open world and others": also domains, and fights from before the mode was noted.
+- `marks.json` tells which fights are pinned or deleted. Pinned: never cleaned up. If
+  the file cannot be read, nothing is cleaned up at all.
+- Deleting only marks the fight: it leaves every list, record and best, and can be
+  restored for 30 days. After that its details are erased at launch, but its line stays
+  in `history.jsonl`, which is never rewritten. Use `Model::kept` or `Model::recent`,
+  not `history`, for anything shown. A deleted fight that goes on comes back.
 - An old fight is exported to gcsim with the gear it was played with.
 
 ## Wishes
@@ -392,8 +401,8 @@ Training page has the same switch.
 ## Accounts
 
 - `%APPDATA%\Aaru\<UID>\` holds one account's `characters.json`,
-  `account.json`, `history.jsonl`, `wishes.json` and the `fights` folder. Settings and
-  `protocol.toml` stay in `Aaru\` and are shared.
+  `account.json`, `history.jsonl`, `marks.json`, `wishes.json` and the `fights` folder.
+  Settings and `protocol.toml` stay in `Aaru\` and are shared.
 - The UID is only known with the profile, which may come after the characters
   and the inventory. Until the character list arrives, messages about the player
   are set aside and the account on display does not change; then the previous
@@ -444,6 +453,7 @@ Done and checked on recordings: everything listed under "What Aaru is".
 Never confirmed live:
 
 - the orange dot for a newer version: no release exists yet;
+- the page of all fights: tested on made-up fights only;
 - fights written to disk during a real session, and opened again after a restart;
 - the overlay when the game's window is moved or resized, its AZERTY keys, and its
   elements once moved from their default place (Antoine saw the rest in game);

@@ -39,7 +39,9 @@ impl Stats {
                         })),
                 )
             });
-        let header = header.children(self.export_buttons(fight, cx));
+        let header = header
+            .children(self.export_buttons(fight, cx))
+            .when(!live, |this| this.child(self.back_button(cx)));
         v_flex()
             .size_full()
             .child(header)
@@ -75,9 +77,10 @@ impl Stats {
         let text = self.text();
         let title = self.title(&summary.enemies);
         let when = self.when(summary.at, summary.endgame);
-        let page = v_flex()
-            .size_full()
-            .child(self.header(IconName::Swords, title, Some(when)));
+        let page = v_flex().size_full().child(
+            self.header(IconName::Swords, title, Some(when))
+                .child(self.back_button(cx)),
+        );
         if !matches!(details, Some((_, Details::Missing))) {
             return page.into_any_element();
         }
@@ -104,6 +107,17 @@ impl Stats {
             ),
         )
         .into_any_element()
+    }
+
+    fn back_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        Button::new("back-to-fights")
+            .ghost()
+            .small()
+            .icon(Icon::new(IconName::List))
+            .label(self.text().all_fights)
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.go(Page::Fights, window, cx);
+            }))
     }
 
     /// Time and game mode, with the date unless it is today.
