@@ -1,7 +1,6 @@
 //! Characters page: list on the left, details on the right.
 
 use aaru_core::gear::{self, Stat};
-use aaru_core::history::Summary;
 use aaru_core::origins::Origin;
 use aaru_core::roster::{self, Artifact, Character, Roster};
 
@@ -57,7 +56,7 @@ impl Stats {
     /// The current team, then the highest levels.
     fn sorted<'a>(&self, model: &'a Model, cx: &App) -> Vec<&'a Character> {
         let team = model.combat.team_avatars();
-        let search = self.search.read(cx).value().trim().to_lowercase();
+        let search = self.query(cx);
         let mut list: Vec<&Character> = model
             .roster
             .characters
@@ -650,20 +649,15 @@ impl Stats {
     ) -> impl IntoElement {
         let text = self.text();
         let color = tint(c);
-        // The current fight is not in the history yet.
-        let current = model.combat.fights.back().and_then(Summary::new);
-        let current = current.filter(|f| model.history.last().is_none_or(|last| last.at < f.at));
-        let fights: Vec<&Summary> = current
-            .iter()
-            .chain(model.history.iter().rev())
+        let fights: Vec<_> = model
+            .recent()
             .filter(|f| f.part(c.avatar).is_some())
             .take(SHOWN_FIGHTS)
             .collect();
         let rows = fights.iter().filter_map(|fight| {
             let part = fight.part(c.avatar)?;
             let at = fight.at;
-            // Details only exist for this session's fights.
-            let open = model.combat.fights.iter().any(|f| f.started() == Some(at));
+            let open = model.has_details(at);
             let enemies = self.enemy_names(fight);
             let others = fight.characters.iter().map(|p| portrait(p.avatar, 20.));
             Some(

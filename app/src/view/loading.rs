@@ -266,7 +266,7 @@ impl Stats {
 /// An element: grey when off, coloured with a halo when lit.
 fn glyph(element: Affinity, light: f32) -> impl IntoElement {
     let color = theme::element(element);
-    let name = element_name(element).unwrap_or_default();
+    let name = element.key().unwrap_or_default();
     let layer = || picture("glyphs", name).absolute().size(px(GLYPH));
     div()
         .relative()

@@ -1,9 +1,10 @@
-//! The window: sidebar, displayed fight, history, presence.
+//! The window: sidebar, history, and what the pages share.
 
 mod achievements;
 mod artifacts;
 mod characters;
 mod exploration;
+mod fight;
 mod loading;
 mod overview;
 mod settings;
@@ -13,16 +14,13 @@ use std::time::{Duration, Instant};
 
 use aaru_core::account::Profile;
 use aaru_core::achievements::Texts;
-use aaru_core::combat::{Element as Affinity, Entity as Fighter, Fight, Hit, Kind, Move, Source};
-use aaru_core::endgame;
-use aaru_core::gcsim::{self, Problem};
+use aaru_core::combat::{Element as Affinity, Entity as Fighter, Fight, Kind, Source};
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
 use aaru_core::zones::Zones;
 use chrono::{DateTime, Local};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::chart::AreaChart;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::switch::Switch;
@@ -45,12 +43,9 @@ static ENGLISH_NAMES: LazyLock<Names> =
     LazyLock::new(|| Names::load(Lang::English).expect("data/en/names.toml"));
 
 const REFRESH: Duration = Duration::from_millis(200);
-const SHOWN_HITS: usize = 200;
 /// Width of the lists next to the menu.
 const LIST_WIDTH: f32 = 256.;
 const COPIED_FOR: Duration = Duration::from_secs(2);
-/// Beyond this, the chart switches to longer slices.
-const MAX_SLICES: i64 = 60;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Page {
@@ -220,6 +215,17 @@ impl Stats {
         });
     }
 
+    /// The search, ready to compare with lowercase names.
+    fn query(&self, cx: &App) -> String {
+        self.search.read(cx).value().trim().to_lowercase()
+    }
+
+    /// After a change of filter, the long list starts again from the top.
+    fn filtered(&mut self, cx: &mut Context<Self>) {
+        self.rows.scroll_to_item(0, ScrollStrategy::Top);
+        cx.notify();
+    }
+
     fn source(&self, source: Source) -> String {
         match source {
             Source::Avatar {
@@ -252,22 +258,8 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let active = self.page == page;
-        h_flex()
-            .id(id)
-            .h(px(28.))
-            .px_2()
-            .gap_2()
-            .rounded(px(6.))
-            .cursor_pointer()
-            .text_color(if active {
-                theme::text()
-            } else {
-                theme::secondary()
-            })
-            .when(active, |this| this.bg(theme::selected()))
-            .hover(|style| style.bg(theme::hover()))
+        menu_row(id, icon, active)
             .on_click(cx.listener(move |this, _, window, cx| this.go(page, window, cx)))
-            .child(Icon::new(icon).size(px(14.)).text_color(theme::muted()))
             .child(div().flex_1().min_w_0().truncate().child(label))
             .when_some(detail, |this, detail| {
                 this.child(
@@ -618,426 +610,6 @@ impl Stats {
             .child(div().flex_1())
     }
 
-    fn fight(
-        &self,
-        fight: &Fight,
-        model: &Model,
-        live: bool,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let detail = fight.started().map(|at| {
-            let time = clock(at, "%H:%M:%S");
-            match &fight.endgame {
-                Some(at) => {
-                    let names = endgame::texts(self.settings.language);
-                    format!("{time} · {}", names.title(at))
-                }
-                None => time,
-            }
-        });
-        let header = self
-            .header(IconName::Swords, self.title(fight), detail)
-            .when(live, |this| {
-                this.child(
-                    Button::new("split")
-                        .ghost()
-                        .small()
-                        .icon(Icon::new(IconName::Scissors))
-                        .label(self.text().new_fight)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.engine.model().combat.split();
-                            cx.notify();
-                        })),
-                )
-            });
-        v_flex()
-            .size_full()
-            .child(header)
-            .child(
-                div().flex_1().min_h_0().child(
-                    v_flex()
-                        .size_full()
-                        .child(tiles(fight, self.text()))
-                        .child(chart(fight, self.text()))
-                        .child(self.shares(fight, cx))
-                        .child(self.enemies(fight))
-                        .children(self.rotation(fight, model, cx))
-                        .child(self.hits(fight, cx))
-                        .overflow_y_scrollbar(),
-                ),
-            )
-            .into_any_element()
-    }
-
-    /// What was played, to copy for gcsim or KeqingMains.
-    fn rotation(
-        &self,
-        fight: &Fight,
-        model: &Model,
-        cx: &mut Context<Self>,
-    ) -> Option<impl IntoElement + use<>> {
-        let text = self.text();
-        let shown = gcsim::notation(fight, &self.names);
-        if shown.is_empty() {
-            return None;
-        }
-        let english = &*ENGLISH_NAMES;
-        let line = gcsim::notation(fight, english);
-        let export = match gcsim::config(fight, &model.roster, english) {
-            Ok(config) => self
-                .copy_button("gcsim", text.copy_gcsim, move |_| config.clone(), cx)
-                .into_any_element(),
-            Err(Problem::Unknown(names)) => {
-                small_text(format!("{} {}", text.gcsim_unknown, names.join(", ")))
-                    .into_any_element()
-            }
-            Err(Problem::Incomplete) => div().into_any_element(),
-        };
-        Some(
-            v_flex()
-                .flex_shrink_0()
-                .child(
-                    h_flex()
-                        .pr_4()
-                        .gap_2()
-                        .items_end()
-                        .child(section(text.rotation))
-                        .child(div().flex_1())
-                        .child(export)
-                        .child(self.copy_button(
-                            "rotation",
-                            text.copy_rotation,
-                            move |_| line.clone(),
-                            cx,
-                        )),
-                )
-                .child(
-                    div()
-                        .px_5()
-                        .line_height(px(22.))
-                        .text_color(theme::secondary())
-                        .child(shown),
-                )
-                .children(fight.away().map(|away| {
-                    let dashes = fight.casts.iter().filter(|c| c.kind == Move::Dash);
-                    small_text(format!(
-                        "{} : {} · {} : {}",
-                        text.dodges,
-                        dashes.count(),
-                        text.away,
-                        text.seconds(away as f64 / 1000.0),
-                    ))
-                    .px_5()
-                    .pt_1()
-                })),
-        )
-    }
-
-    fn shares(&self, fight: &Fight, cx: &mut Context<Self>) -> impl IntoElement {
-        let text = self.text();
-        let total = fight.total().max(1.0);
-        let seconds = fight.seconds().max(1.0);
-        let shares = fight.shares();
-        let best = shares.first().map_or(1.0, |s| s.damage.max(1.0));
-        v_flex()
-            .child(section(text.characters))
-            .child(
-                row()
-                    .text_size(px(11.))
-                    .text_color(theme::muted())
-                    .child(div().flex_1().child(text.name))
-                    .child(cell(80.).child(text.damage))
-                    .child(cell(64.).child(text.dps))
-                    .child(cell(56.).child(text.share))
-                    .child(cell(56.).child(text.hits))
-                    .child(cell(64.).child(text.crits))
-                    .child(cell(72.).child(text.best)),
-            )
-            .children(shares.into_iter().map(|share| {
-                let known = share.source != Source::Unattributed;
-                let color = if known {
-                    theme::accent()
-                } else {
-                    theme::muted()
-                };
-                let origins = share.origins.iter().map(|(origin, damage)| {
-                    h_flex()
-                        .gap_2()
-                        .child(dot(theme::origin(*origin)))
-                        .child(text.origin(*origin))
-                        .child(
-                            div()
-                                .text_color(theme::secondary())
-                                .child(text.number(*damage)),
-                        )
-                        .child(text.percent(damage / share.damage.max(1.0)))
-                });
-                let origins = known.then(|| {
-                    h_flex()
-                        .pl(px(56.))
-                        .pr_5()
-                        .pb_2()
-                        .gap_4()
-                        .flex_wrap()
-                        .text_size(px(12.))
-                        .text_color(theme::muted())
-                        .children(origins)
-                });
-                let line = row()
-                    .child(
-                        h_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .gap_3()
-                            .child(match share.source {
-                                Source::Avatar { avatar, .. } => {
-                                    portrait(avatar, 24.).into_any_element()
-                                }
-                                _ => Icon::new(IconName::Sparkles)
-                                    .size(px(14.))
-                                    .mx(px(5.))
-                                    .text_color(theme::muted())
-                                    .into_any_element(),
-                            })
-                            .child(
-                                div()
-                                    .w(px(190.))
-                                    .truncate()
-                                    .child(self.source(share.source)),
-                            )
-                            .child(bar((share.damage / best) as f32, color)),
-                    )
-                    .child(cell(80.).child(text.number(share.damage)))
-                    .child(cell(64.).child(text.number(share.damage / seconds)))
-                    .child(cell(56.).child(text.percent(share.damage / total)))
-                    .child(cell(56.).child(share.hits.to_string()))
-                    .child(
-                        cell(64.)
-                            .child(text.percent(share.crits as f64 / share.hits.max(1) as f64)),
-                    )
-                    .child(cell(72.).child(text.number(f64::from(share.best))));
-                let owned = match share.source {
-                    Source::Avatar {
-                        avatar, team: true, ..
-                    } => Some(avatar),
-                    _ => None,
-                };
-                v_flex()
-                    .id(("share", share.source.entity().unwrap_or_default()))
-                    .when_some(owned, |this, avatar| {
-                        this.cursor_pointer()
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.character = Some(avatar);
-                                this.go(Page::Characters, window, cx);
-                            }))
-                    })
-                    .flex_shrink_0()
-                    .hover(|style| style.bg(theme::hover()))
-                    .child(line)
-                    .children(origins)
-            }))
-            .when(!fight.self_inflicted.is_empty(), |this| {
-                this.child(
-                    row()
-                        .text_color(theme::muted())
-                        .child(
-                            h_flex()
-                                .flex_1()
-                                .min_w_0()
-                                .gap_3()
-                                .child(Icon::new(IconName::ShieldOff).size(px(14.)))
-                                .child(text.self_inflicted)
-                                .child(div().text_size(px(12.)).child(text.not_in_dps)),
-                        )
-                        .child(cell(80.).child(text.number(fight.total_self_inflicted())))
-                        .child(cell(64.).child("–"))
-                        .child(cell(56.).child("–"))
-                        .child(cell(56.).child(fight.self_inflicted.len().to_string()))
-                        .child(cell(64.).child("–"))
-                        .child(cell(72.).child("–")),
-                )
-            })
-    }
-
-    fn enemies(&self, fight: &Fight) -> impl IntoElement {
-        let text = self.text();
-        v_flex()
-            .child(section(text.enemies))
-            .children(fight.targets().into_iter().map(|id| {
-                let enemy = fight.enemies.get(&id);
-                let hp = enemy.and_then(|e| e.hp);
-                let max = enemy.and_then(|e| e.max_hp);
-                let ratio = match (hp, max) {
-                    (Some(hp), Some(max)) if max > 0.0 => hp / max,
-                    _ => 0.0,
-                };
-                let dead = hp == Some(0.0);
-                row()
-                    .hover(|style| style.bg(theme::hover()))
-                    .when(dead, |this| this.text_color(theme::muted()))
-                    .child(
-                        h_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .gap_3()
-                            .child(
-                                Icon::new(if dead {
-                                    IconName::Skull
-                                } else {
-                                    IconName::Crosshair
-                                })
-                                .size(px(14.))
-                                .text_color(theme::muted()),
-                            )
-                            .child(div().w(px(190.)).truncate().child(self.fighter(enemy)))
-                            .child(bar(ratio, theme::red())),
-                    )
-                    .child(
-                        cell(72.).text_color(theme::muted()).children(
-                            enemy
-                                .and_then(|e| e.level)
-                                .map(|level| format!("{} {level}", text.level)),
-                        ),
-                    )
-                    .child(cell(150.).child(match (hp, max) {
-                        (Some(hp), Some(max)) => {
-                            format!(
-                                "{} / {}",
-                                text.number(f64::from(hp)),
-                                text.number(f64::from(max))
-                            )
-                        }
-                        _ => "–".into(),
-                    }))
-            }))
-    }
-
-    fn sort_button(
-        &self,
-        label: &'static str,
-        biggest_first: bool,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let active = self.biggest_first == biggest_first;
-        div()
-            .id(label)
-            .px_2()
-            .py(px(2.))
-            .rounded(px(5.))
-            .cursor_pointer()
-            .text_size(px(12.))
-            .text_color(if active {
-                theme::text()
-            } else {
-                theme::muted()
-            })
-            .when(active, |this| this.bg(theme::selected()))
-            .hover(|style| style.bg(theme::hover()))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.biggest_first = biggest_first;
-                cx.notify();
-            }))
-            .child(label)
-    }
-
-    fn hits(&self, fight: &Fight, cx: &mut Context<Self>) -> impl IntoElement {
-        let text = self.text();
-        // Newest to oldest, then a stable sort.
-        let dealt = fight.hits.iter().rev().map(|h| (h, false));
-        let own = fight.self_inflicted.iter().rev().map(|h| (h, false));
-        let taken = fight.taken.iter().rev().map(|h| (h, true));
-        let mut hits: Vec<(&Hit, bool)> = dealt.chain(own).chain(taken).collect();
-        if self.biggest_first {
-            hits.sort_by(|(a, _), (b, _)| b.damage.total_cmp(&a.damage));
-        } else {
-            hits.sort_by_key(|(hit, _)| std::cmp::Reverse(hit.at));
-        }
-        hits.truncate(SHOWN_HITS);
-        v_flex()
-            .pb_4()
-            .child(
-                h_flex()
-                    .pr_5()
-                    .gap_1()
-                    .items_end()
-                    .child(div().flex_1().child(section(text.hits)))
-                    .child(self.sort_button(text.recent, false, cx))
-                    .child(self.sort_button(text.biggest, true, cx)),
-            )
-            .children(hits.into_iter().map(|(hit, taken)| {
-                let target = if taken {
-                    text.team.into()
-                } else {
-                    self.fighter(fight.enemies.get(&hit.target))
-                };
-                row()
-                    .hover(|style| style.bg(theme::hover()))
-                    .child(
-                        div()
-                            .w(px(64.))
-                            .text_color(theme::muted())
-                            .child(clock(hit.at, "%H:%M:%S")),
-                    )
-                    .child(
-                        h_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .gap_2()
-                            .when_some(
-                                match hit.source {
-                                    Source::Avatar { avatar, .. } => Some(avatar),
-                                    _ => None,
-                                },
-                                |this, avatar| this.child(portrait(avatar, 20.)),
-                            )
-                            .child(div().truncate().child(self.source(hit.source)))
-                            .child(
-                                Icon::new(IconName::ArrowRight)
-                                    .size(px(12.))
-                                    .text_color(theme::muted()),
-                            )
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_color(theme::secondary())
-                                    .child(target),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .w(px(96.))
-                            .text_color(theme::muted())
-                            .when(matches!(hit.source, Source::Avatar { .. }), |this| {
-                                this.child(text.origin(hit.origin))
-                            }),
-                    )
-                    .child(
-                        h_flex()
-                            .w(px(90.))
-                            .gap_2()
-                            .text_color(theme::muted())
-                            .child(element_icon(hit.element, 16.))
-                            .child(text.element(hit.element)),
-                    )
-                    .child(
-                        div()
-                            .w(px(64.))
-                            .text_color(theme::yellow())
-                            .when(hit.crit, |this| this.child(text.crit)),
-                    )
-                    .child(
-                        cell(72.)
-                            .font_weight(FontWeight::MEDIUM)
-                            .when(taken, |this| this.text_color(theme::red()))
-                            .child(format!(
-                                "{}{}",
-                                if taken { "−" } else { "" },
-                                text.number(f64::from(hit.damage))
-                            )),
-                    )
-            }))
-    }
-
     fn explain(&self, status: &Status) -> (IconName, &'static str, &'static str) {
         let text = self.text();
         match status {
@@ -1164,86 +736,6 @@ impl Render for Stats {
     }
 }
 
-fn tiles(fight: &Fight, text: &'static Text) -> impl IntoElement {
-    let crits = fight.hits.iter().filter(|h| h.crit).count();
-    let rate = crits as f64 / fight.hits.len().max(1) as f64;
-    let best = fight.best().map_or(0.0, |h| f64::from(h.damage));
-    let tiles = [
-        (text.dps, text.number(fight.dps())),
-        (text.damage, text.number(fight.total())),
-        (text.duration, text.seconds(fight.seconds())),
-        (text.crits, text.percent(rate)),
-        (text.best_hit, text.number(best)),
-        (text.taken, text.number(fight.total_taken())),
-    ];
-    h_flex()
-        .flex_shrink_0()
-        .border_b_1()
-        .border_color(theme::border())
-        .children(tiles.into_iter().map(|(label, value)| {
-            v_flex()
-                .flex_1()
-                .px_5()
-                .py_4()
-                .gap_1()
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(theme::muted())
-                        .child(label),
-                )
-                .child(
-                    div()
-                        .text_size(px(20.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(value),
-                )
-        }))
-}
-
-#[derive(Clone)]
-struct Slice {
-    label: SharedString,
-    dps: f64,
-}
-
-fn chart(fight: &Fight, text: &'static Text) -> impl IntoElement {
-    let step = (fight.seconds() as i64 / MAX_SLICES + 1) * 1000;
-    let mut slices: Vec<Slice> = fight
-        .timeline(step)
-        .into_iter()
-        .enumerate()
-        .map(|(i, damage)| Slice {
-            label: format!("{} s", i as i64 * step / 1000).into(),
-            dps: damage * 1000.0 / step as f64,
-        })
-        .collect();
-    // A single point draws nothing.
-    if slices.len() == 1 {
-        slices.push(Slice {
-            label: format!("{} s", step / 1000).into(),
-            dps: 0.0,
-        });
-    }
-    let every = (slices.len() / 8).max(1);
-    v_flex()
-        .flex_shrink_0()
-        .child(section(text.damage_per_second))
-        .child(
-            div().h(px(150.)).px_5().child(
-                AreaChart::new(slices)
-                    .x(|s: &Slice| s.label.clone())
-                    .y(|s: &Slice| s.dps)
-                    .stroke(theme::accent())
-                    .fill(theme::accent().opacity(0.15))
-                    .linear()
-                    .tick_margin(every)
-                    .name("DPS")
-                    .id("dps"),
-            ),
-        )
-}
-
 fn status(status: &Status, text: &'static Text) -> (Hsla, &'static str) {
     match status {
         Status::Starting => (theme::muted(), text.starting),
@@ -1282,22 +774,9 @@ fn avatar_picture(id: u64, size: f32) -> impl IntoElement {
         .child(picture("pictures", id).size(px(size)).rounded_full())
 }
 
-fn element_name(element: Affinity) -> Option<&'static str> {
-    Some(match element {
-        Affinity::Pyro => "pyro",
-        Affinity::Hydro => "hydro",
-        Affinity::Dendro => "dendro",
-        Affinity::Electro => "electro",
-        Affinity::Cryo => "cryo",
-        Affinity::Anemo => "anemo",
-        Affinity::Geo => "geo",
-        Affinity::Physical | Affinity::Other(_) => return None,
-    })
-}
-
 /// An element's icon, or a grey dot for physical damage.
 fn element_icon(element: Affinity, size: f32) -> AnyElement {
-    match element_name(element) {
+    match element.key() {
         Some(name) => picture("elements", name)
             .size(px(size))
             .flex_shrink_0()
@@ -1356,6 +835,25 @@ fn chip(label: impl Into<SharedString>, active: bool) -> Stateful<Div> {
         .when(active, |this| this.bg(theme::selected()))
         .hover(|style| style.bg(theme::hover()))
         .child(label)
+}
+
+/// A row of the menu or of the settings, to complete with `on_click`.
+fn menu_row(id: impl Into<ElementId>, icon: IconName, active: bool) -> Stateful<Div> {
+    h_flex()
+        .id(id)
+        .h(px(28.))
+        .px_2()
+        .gap_2()
+        .rounded(px(6.))
+        .cursor_pointer()
+        .text_color(if active {
+            theme::text()
+        } else {
+            theme::secondary()
+        })
+        .when(active, |this| this.bg(theme::selected()))
+        .hover(|style| style.bg(theme::hover()))
+        .child(Icon::new(icon).size(px(14.)).text_color(theme::muted()))
 }
 
 fn page_header(title: String) -> Div {

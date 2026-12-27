@@ -71,25 +71,11 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let active = self.tab == tab;
-        h_flex()
-            .id(label)
-            .h(px(28.))
-            .px_2()
-            .gap_2()
-            .rounded(px(6.))
-            .cursor_pointer()
-            .text_color(if active {
-                theme::text()
-            } else {
-                theme::secondary()
-            })
-            .when(active, |this| this.bg(theme::selected()))
-            .hover(|style| style.bg(theme::hover()))
+        menu_row(label, icon, active)
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.tab = tab;
                 cx.notify();
             }))
-            .child(Icon::new(icon).size(px(14.)).text_color(theme::muted()))
             .child(label)
     }
 

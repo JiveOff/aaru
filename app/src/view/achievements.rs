@@ -30,7 +30,7 @@ impl Stats {
                     .flex_1()
                     .min_w_0()
                     .h_full()
-                    .child(self.achievements_header(model, cx))
+                    .child(self.achievements_header(cx))
                     .child(self.achievements_summary(model))
                     .child(self.achievements_list(model, cx)),
             )
@@ -72,8 +72,7 @@ impl Stats {
                     .when(active, |this| this.bg(theme::selected()))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.goal = (!active).then_some(id);
-                        this.rows.scroll_to_item(0, ScrollStrategy::Top);
-                        cx.notify();
+                        this.filtered(cx);
                     }))
                     .child(picture("achievements", id).size(px(30.)).flex_shrink_0())
                     .child(
@@ -102,7 +101,7 @@ impl Stats {
         self.side_list(rows, None)
     }
 
-    fn achievements_header(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
+    fn achievements_header(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let title = match self.goal {
             Some(goal) => self.achievement_texts.goal(goal).to_owned(),
@@ -118,16 +117,16 @@ impl Stats {
             chips.push(chip(label, self.show == show).on_click(cx.listener(
                 move |this, _, _, cx| {
                     this.show = show;
-                    this.rows.scroll_to_item(0, ScrollStrategy::Top);
-                    cx.notify();
+                    this.filtered(cx);
                 },
             )));
         }
-        let export = model.account.stardb();
+        let engine = self.engine.clone();
+        let export = move |_: &mut App| engine.model().account.stardb();
         page_header(title)
             .children(chips)
             .child(div().flex_1())
-            .child(self.copy_button("stardb", text.copy_stardb, move |_| export.clone(), cx))
+            .child(self.copy_button("stardb", text.copy_stardb, export, cx))
     }
 
     fn achievements_summary(&self, model: &Model) -> impl IntoElement {
@@ -183,7 +182,7 @@ impl Stats {
     }
 
     fn achievements_list(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
-        let search = self.search.read(cx).value().trim().to_lowercase();
+        let search = self.query(cx);
         let texts = &self.achievement_texts;
         let matches = |a: &&Achievement| {
             search.is_empty()
