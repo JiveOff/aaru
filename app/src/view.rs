@@ -24,6 +24,7 @@ use std::time::{Duration, Instant};
 use aaru_core::account::Profile;
 use aaru_core::achievements::Texts;
 use aaru_core::combat::{Element as Affinity, Entity as Fighter, Fight, Kind, Source};
+use aaru_core::discord::Link;
 use aaru_core::gear;
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
@@ -483,6 +484,11 @@ impl Stats {
     fn sidebar(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let (color, label) = status(&model.status, text);
+        let (discord, hint) = match model.link {
+            Link::Off => (theme::muted(), text.discord_off),
+            Link::Searching => (theme::yellow(), text.discord_searching),
+            Link::Connected => (theme::green(), text.discord_connected),
+        };
         let count = |n: usize| (n > 0).then(|| text.number(n as f64));
 
         v_flex()
@@ -609,7 +615,17 @@ impl Stats {
                     .text_size(px(12.))
                     .text_color(theme::muted())
                     .child(dot(color))
-                    .child(label),
+                    .child(label)
+                    .child(div().flex_1())
+                    .child(
+                        h_flex()
+                            .id("discord-link")
+                            .flex_shrink_0()
+                            .gap_2()
+                            .child(dot(discord))
+                            .child("Discord")
+                            .tooltip(move |window, cx| Tooltip::new(hint).build(window, cx)),
+                    ),
             )
             .child(self.build_info())
     }

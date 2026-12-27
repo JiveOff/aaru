@@ -35,7 +35,7 @@ tungstenite = { version = "0.30", default-features = false, features = ["handsha
 pktmon = "0.6.2"
 # Encryption and certificates come from Windows.
 ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Diagnostics_ToolHelp"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Pipes"] }
 
 [workspace]
 members = ["app"]

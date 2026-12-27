@@ -80,7 +80,7 @@ fn live() -> Result<()> {
     use std::thread;
 
     use aaru_core::decoder::Decoded;
-    use aaru_core::discord::Status;
+    use aaru_core::discord::{Link, Status, Update};
     use aaru_core::live::{self, Event};
     use chrono::Local;
 
@@ -97,7 +97,12 @@ fn live() -> Result<()> {
             }
         });
     }
-    let (discord, discord_thread) = discord::spawn();
+    let (discord, discord_thread) = discord::spawn(|link| {
+        if link == Link::Connected {
+            println!("Connected to Discord.");
+        }
+    });
+    let _ = discord.send(Update::Idle);
 
     let mut last = None;
     let mut key_warned = false;
@@ -128,12 +133,14 @@ fn live() -> Result<()> {
                 if let Some(shown) = &shown {
                     println!("{} {}", Local::now().format("%H:%M:%S"), describe(shown));
                 }
-                let _ = discord.send(shown.clone().map(|shown| Status {
-                    details: Some(shown.details),
-                    state: shown.state,
-                    large: shown.image,
-                    small: None,
-                    since: Some(since),
+                let _ = discord.send(shown.clone().map_or(Update::Idle, |shown| {
+                    Update::Show(Status {
+                        details: Some(shown.details),
+                        state: shown.state,
+                        large: shown.image,
+                        small: None,
+                        since: Some(since),
+                    })
                 }));
                 last = shown;
             }
@@ -149,7 +156,7 @@ fn live() -> Result<()> {
             last = None;
             key_warned = false;
             tracker.reset();
-            let _ = discord.send(None);
+            let _ = discord.send(Update::Idle);
         }
         Event::Tick => {}
     });
