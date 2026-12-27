@@ -14,8 +14,8 @@ use super::characters::tint;
 use super::*;
 
 const MARGIN: f32 = 32.;
-/// The logo in the background, at the bottom.
-const LOGO_SIZE: f32 = 350.;
+/// The logo in the background, partly outside the window on the right.
+const LOGO_SIZE: f32 = 720.;
 const TEAM_HEIGHT: f32 = 340.;
 const TEAM_SIZE: usize = 4;
 const EARLIER: usize = 4;
@@ -38,18 +38,15 @@ impl Stats {
         div()
             .relative()
             .size_full()
+            .overflow_hidden()
             .child(
-                h_flex()
+                svg()
+                    .path(LOGO_LINE)
                     .absolute()
-                    .bottom(px(-28.))
-                    .w_full()
-                    .justify_center()
-                    .child(
-                        svg()
-                            .path(LOGO_LINE)
-                            .size(px(LOGO_SIZE))
-                            .text_color(theme::text().opacity(0.12)),
-                    ),
+                    .right(px(-LOGO_SIZE * 0.3))
+                    .bottom(px(-LOGO_SIZE * 0.1))
+                    .size(px(LOGO_SIZE))
+                    .text_color(theme::text().opacity(0.06)),
             )
             .child(
                 v_flex()
