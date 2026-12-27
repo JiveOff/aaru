@@ -495,6 +495,8 @@ impl Overlay {
                 .left_0()
                 .right_0()
                 .h(ui.px(ROW))
+                // Overtaken: the one going up stays readable where they cross.
+                .when(row < i as f32 - 0.1, |this| this.opacity(0.25))
                 .gap(ui.px(9.))
                 .child(ui.face(member.avatar, 26.))
                 .child(

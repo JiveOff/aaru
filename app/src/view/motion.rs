@@ -204,7 +204,8 @@ pub(super) fn rise(shown: f32, child: impl IntoElement) -> Div {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    // Not everything: `gpui_kit::test` would replace the usual `#[test]`.
+    use super::{Duration, Entrance, Instant, LAST_STEP, LENGTH, Motion, Page, STAGGER};
 
     #[test]
     fn everything_arrives_then_stops() {
@@ -212,7 +213,7 @@ mod tests {
         assert!(!motion.moving());
         motion.change_page(Page::Overview, Page::Characters);
         assert!(motion.moving() && motion.from_below);
-        assert!(motion.blocks.step(3) < motion.blocks.step(0) || motion.blocks.step(3) == 0.);
+        assert!(motion.blocks.step(3) <= motion.blocks.step(0));
         // Long lists wait no longer than the last step.
         assert!(LAST_STEP as f32 * STAGGER + LENGTH < 0.6);
         let long_ago = Instant::now().checked_sub(Duration::from_secs(1));

@@ -537,7 +537,10 @@ impl Stats {
         let blocks = self.blocks();
         v_flex()
             .flex_shrink_0()
-            .child(heading(text.equipment, sets.join(" · ")))
+            .child(rise(
+                blocks.step(4),
+                heading(text.equipment, sets.join(" · ")),
+            ))
             .child(
                 div()
                     .grid()
