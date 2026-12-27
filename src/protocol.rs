@@ -130,7 +130,7 @@ impl Protocol {
         commands.find(|(known, _)| *known == id).map(|(_, c)| c)
     }
 
-    fn commands(&self) -> [(u16, Command); 22] {
+    fn commands(&self) -> [(u16, Command); 23] {
         [
             (self.area.command, Command::Area),
             (self.scene.command, Command::Scene),
