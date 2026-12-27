@@ -284,8 +284,10 @@ An entrance and two questions (Discord, overlay) come before the waiting screen
 
 - Nothing is saved, and Discord shows nothing, before the last answer. Left before
   the end, the questions come back at the next launch.
-- To see it again without touching anyone's data, start Aaru with `APPDATA` (`HOME`
-  outside Windows) set to an empty folder. It does not come with `--replay`.
+- A button in the general settings plays it again, with `--replay` too. Accounts
+  stay, and the answers replace the two settings.
+- To see it as a new player does, start Aaru with `APPDATA` (`HOME`
+  outside Windows) set to an empty folder. It does not come by itself with `--replay`.
 - What the questions show is made up. The overlay is the real one's drawing
   (`Preview::fighting`), larger than it is in the game to be readable.
 

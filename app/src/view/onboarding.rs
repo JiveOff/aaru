@@ -75,30 +75,36 @@ pub(super) struct Onboarding {
     before: Option<Step>,
     /// How many doors were behind when it began.
     from: f32,
+    /// Without animations, everything is in place at once.
+    still: bool,
 }
 
 impl Onboarding {
     /// Only for someone who has never used Aaru.
     pub(super) fn new(model: &Model) -> Option<Self> {
-        if model.status == Status::Replay || !accounts::first_launch() {
-            return None;
-        }
+        let first = model.status != Status::Replay && accounts::first_launch();
+        first.then(|| Self::start(false))
+    }
+
+    fn start(still: bool) -> Self {
         // The questions come with images: they have the time to arrive.
         for (avatar, ..) in DEMO {
             has_image(&format!("avatars/{avatar}"));
         }
         let now = Instant::now();
-        Some(Self {
+        Self {
             started: now,
             step: Step::Entrance,
             since: now,
             before: None,
             from: 0.,
-        })
+            still,
+        }
     }
 
     fn time(&self) -> f32 {
-        self.since.elapsed().as_secs_f32()
+        let time = self.since.elapsed().as_secs_f32();
+        if self.still { SETTLED + time } else { time }
     }
 
     fn go(&mut self, step: Step) {
@@ -124,7 +130,7 @@ impl Onboarding {
             // A slow pulse goes from the inside to the outside. Light only: this
             // slowly, a movement would go in steps.
             let pulse = match self.step {
-                Step::Entrance => 0.55 + 0.45 * beat(time / 4.2 - i as f32 * 0.11),
+                Step::Entrance if !self.still => 0.55 + 0.45 * beat(time / 4.2 - i as f32 * 0.11),
                 _ => 1.,
             };
             let size = LOGO_SIZE * DOOR.powf(i as f32 - 2. + behind);
@@ -178,7 +184,7 @@ impl Stats {
         let onboarding = self.onboarding.as_ref()?;
         let (step, time) = (onboarding.step, onboarding.time());
         // Discord's example only changes each second, see `ticking`.
-        if step != Step::Discord || time < SETTLED {
+        if !onboarding.still && (step != Step::Discord || time < SETTLED) {
             window.request_animation_frame();
         }
         let logo = match (step, onboarding.before) {
@@ -213,6 +219,15 @@ impl Stats {
                     .on_click(cx.listener(|this, _, _, cx| this.step_to(Step::Discord, cx)))
             });
         Some(screen.into_any_element())
+    }
+
+    /// Again, from the settings. Accounts and settings stay as they are until the
+    /// last answer, which saves the two answers.
+    pub(super) fn play_onboarding(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.go(Page::Overview, window, cx);
+        self.onboarding = Some(Onboarding::start(!self.settings.animations));
+        self.stage = Stage::Onboarding;
+        cx.notify();
     }
 
     /// The last question and the doors, which give way to the waiting screen.
@@ -310,7 +325,12 @@ impl Stats {
         let text = self.text();
         let block = |i: usize| smooth(time, (0.14 + i as f32 * STAGGER, BLOCK));
         let height = window.viewport_size().height / px(1.) - TITLE_BAR_HEIGHT / px(1.);
-        let breath = 0.75 + 0.25 * (time * std::f32::consts::TAU / 2.8).cos();
+        let still = !self.settings.animations;
+        let breath = if still {
+            1.
+        } else {
+            0.75 + 0.25 * (time * std::f32::consts::TAU / 2.8).cos()
+        };
         let languages = [(Lang::French, "Français"), (Lang::English, "English")];
         let languages = languages.map(|(lang, name)| {
             let chosen = self.settings.language == lang;
@@ -542,6 +562,7 @@ impl Stats {
 
     /// The real overlay, on a rough copy of the game.
     fn overlay_example(&self, time: f32, width: f32) -> Div {
+        let time = if self.settings.animations { time } else { 0. };
         let preview = Preview::fighting(self.text(), time);
         game_screen(px(width)).child(
             div()

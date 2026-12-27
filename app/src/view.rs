@@ -259,7 +259,7 @@ pub struct Stats {
     /// Element of the overlay being moved in the settings.
     moving: Option<Moving>,
     stage: Stage,
-    /// Kept until Aaru closes for someone who has just discovered it.
+    /// Kept until Aaru closes for someone who has just been through it.
     onboarding: Option<Onboarding>,
     loader: Loader,
     motion: Motion,

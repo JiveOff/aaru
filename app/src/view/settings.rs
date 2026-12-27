@@ -149,6 +149,10 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
+        let introduction = Button::new("introduction")
+            .small()
+            .label(text.introduction_again)
+            .on_click(cx.listener(|this, _, window, cx| this.play_onboarding(window, cx)));
         let keep = KEEP_FIGHTS.map(|days| {
             let active = self.settings.keep_fights == days;
             chip(text.days(days), active).on_click(cx.listener(move |this, _, _, cx| {
@@ -182,6 +186,11 @@ impl Stats {
                     .child(block(text.keep_fights, choices("keep-fights", keep.into())))
                     .child(small(text.keep_fights_detail)),
             )
+            .child(setting(
+                text.introduction,
+                Some(text.introduction_detail),
+                introduction,
+            ))
             .child(small(text.rights))
     }
 
