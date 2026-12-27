@@ -73,12 +73,13 @@ network traffic.
 No version is published yet. For now, [build it from source](#build-from-source).
 
 1. Start Aaru **as administrator**.
-2. Then start Genshin Impact and log in.
+2. Then start Genshin Impact, let it load, and enter through the door on the title screen.
 3. That's it: your characters appear when the game connects, and your first fight with
    your first hit.
 
-The order matters. The key that makes a session readable is only sent when you log in, so
-if the game was already running, close it and start it again.
+The order matters. The key that makes a session readable is only sent when you go through
+that door. If you were already in the world when you opened Aaru, close the game and start
+it again.
 
 A game update can break Aaru until it is adapted to it.
 
