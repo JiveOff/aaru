@@ -3,15 +3,19 @@
 mod achievements;
 mod artifacts;
 mod characters;
+mod credits;
 mod exploration;
 mod fight;
 mod loading;
+pub(crate) mod motion;
 mod overview;
 mod settings;
 mod tools;
 mod training;
 mod wishes;
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
@@ -33,7 +37,7 @@ use gpui_kit::component::{Icon, Sizable as _, TitleBar, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::assets::{LOGO_ICON, has_image};
+use crate::assets::{LOGO_ICON, has_image, image};
 use crate::engine::{Engine, Model, Status};
 use crate::overlay;
 use crate::settings::Settings;
@@ -43,7 +47,10 @@ use crate::theme;
 use achievements::Show;
 use artifacts::Sort;
 use loading::{Loader, Stage};
+use motion::{Motion, rise, slide};
+use overview::shown_team;
 use settings::Tab;
+use wishes::{WishKey, WishPage};
 
 /// gcsim and KeqingMains need the English names.
 pub static ENGLISH_NAMES: LazyLock<Names> =
@@ -54,6 +61,8 @@ const REFRESH: Duration = Duration::from_millis(200);
 const REFRESH_TRAINING: Duration = Duration::from_millis(30);
 /// Width of the lists next to the menu.
 const LIST_WIDTH: f32 = 256.;
+const MENU_ROW: f32 = 28.;
+const MENU_GAP: f32 = 2.;
 const COPIED_FOR: Duration = Duration::from_secs(2);
 /// Pictures at most in front of a fight in the history.
 const ENEMY_ICONS: usize = 3;
@@ -101,6 +110,8 @@ pub struct Stats {
     /// Filters of the Wishes page.
     banner: Option<Banner>,
     least_stars: u8,
+    /// The Wishes page as last worked out, and from what.
+    wish_page: RefCell<Option<(WishKey, Rc<WishPage>)>>,
     /// Actions of the current attempt when the Training page was last drawn.
     attempt: Option<(i64, usize)>,
     /// Search on the displayed page.
@@ -114,8 +125,11 @@ pub struct Stats {
     /// Last fight exported: whether it worked, and when.
     exported: Option<(bool, Instant)>,
     overlay_open: bool,
+    /// Whether the menu shows a fight going on.
+    fighting: bool,
     stage: Stage,
     loader: Loader,
+    motion: Motion,
     version: u64,
 }
 
@@ -153,6 +167,11 @@ impl Stats {
                         let live = model.live_fight();
                         (model.version, live.is_some())
                     };
+                    // A fight can end with nothing else new to display.
+                    if live != this.fighting {
+                        this.fighting = live;
+                        cx.notify();
+                    }
                     let copied = this.copied.is_some_and(|(_, at)| at.elapsed() > COPIED_FOR);
                     if copied {
                         this.copied = None;
@@ -165,6 +184,11 @@ impl Stats {
                     }
                     // The current DPS drops even without a new hit.
                     let ticking = live && this.page == Page::Overview;
+                    // The loading screen has delays, and may be still.
+                    let ticking = ticking || this.leaving_soon();
+                    if version != this.version {
+                        this.prepare_team(cx);
+                    }
                     if version != this.version || ticking || copied || exported {
                         this.version = version;
                         cx.notify();
@@ -198,6 +222,7 @@ impl Stats {
             show: Show::All,
             banner: None,
             least_stars: 4,
+            wish_page: RefCell::default(),
             attempt: None,
             search,
             rows: UniformListScrollHandle::new(),
@@ -205,10 +230,13 @@ impl Stats {
             export_gear: true,
             exported: None,
             overlay_open: false,
+            fighting: false,
             stage: Stage::Loading,
             loader: Loader::new(),
+            motion: Motion::new(),
             version: 0,
         };
+        cx.set_reduce_motion(!stats.settings.animations);
         stats.open_overlay(cx);
         stats
     }
@@ -223,6 +251,18 @@ impl Stats {
             self.overlay_open = true;
             overlay::open(self.engine.clone(), cx.weak_entity(), cx);
         }
+    }
+
+    /// The same setting on the Training page and in the settings.
+    fn overlay_switch(&self, cx: &mut Context<Self>) -> Switch {
+        Switch::new("overlay")
+            .checked(self.settings.overlay)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.overlay = *on;
+                this.open_overlay(cx);
+                this.save();
+                cx.notify();
+            }))
     }
 
     fn text(&self) -> &'static Text {
@@ -257,6 +297,9 @@ impl Stats {
     /// Opens a page, with an empty search.
     fn go(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         if self.page != page {
+            if self.settings.animations {
+                self.motion.change_page(self.page);
+            }
             self.page = page;
             self.reset_search(window, cx);
             self.rows.scroll_to_item(0, ScrollStrategy::Top);
@@ -277,6 +320,21 @@ impl Stats {
             search.set_placeholder(placeholder, window, cx);
             search.set_value("", window, cx);
         });
+    }
+
+    /// Downloads and decodes the team's pictures as soon as it is known, whatever
+    /// the page: they are there when the overview or the overlay shows them.
+    fn prepare_team(&self, cx: &mut App) {
+        let team = self.engine.model().combat.team_avatars();
+        // The last one asked for is downloaded first: the large ones.
+        for folder in ["avatars", "splash"] {
+            for id in &team {
+                if has_image(&format!("{folder}/{id}")) {
+                    let path = Resource::Embedded(image(folder, id).into());
+                    let _ = cx.fetch_asset::<ImgResourceLoader>(&path);
+                }
+            }
+        }
     }
 
     /// The search, ready to compare with lowercase names.
@@ -320,7 +378,7 @@ impl Stats {
         detail: Option<String>,
         page: Page,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> Stateful<Div> {
         self.nav_with(id, menu_icon(icon), label, detail, page, cx)
     }
 
@@ -332,8 +390,12 @@ impl Stats {
         detail: Option<String>,
         page: Page,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> Stateful<Div> {
         menu_row(id, lead, self.page == page)
+            // The highlight is drawn apart, to slide.
+            .when(page.place().is_some(), |this| {
+                this.bg(theme::selected().opacity(0.))
+            })
             .on_click(cx.listener(move |this, _, window, cx| this.go(page, window, cx)))
             .child(div().flex_1().min_w_0().truncate().child(label))
             .when_some(detail, |this, detail| {
@@ -386,8 +448,10 @@ impl Stats {
             }))
             .child(
                 v_flex()
+                    .relative()
                     .p_2()
-                    .gap(px(2.))
+                    .gap(px(MENU_GAP))
+                    .children(self.menu_highlight(MENU_ROW + MENU_GAP))
                     .child(self.nav(
                         "overview",
                         IconName::House,
@@ -396,14 +460,19 @@ impl Stats {
                         Page::Overview,
                         cx,
                     ))
-                    .child(self.nav(
-                        "live",
-                        IconName::Activity,
-                        text.live.into(),
-                        None,
-                        Page::Live,
-                        cx,
-                    ))
+                    .child(
+                        self.nav(
+                            "live",
+                            IconName::Activity,
+                            text.live.into(),
+                            None,
+                            Page::Live,
+                            cx,
+                        )
+                        .when(model.live_fight().is_some(), |this| {
+                            this.child(dot(theme::red()))
+                        }),
+                    )
                     .child(self.nav(
                         "training",
                         IconName::Target,
@@ -582,6 +651,9 @@ impl Stats {
         rows: Vec<impl IntoElement>,
         filters: Option<AnyElement>,
     ) -> impl IntoElement {
+        let blocks = self.blocks();
+        let rows = rows.into_iter().enumerate();
+        let rows = rows.map(|(i, row)| rise(blocks.step(i), row));
         v_flex()
             .w(px(LIST_WIDTH))
             .h_full()
@@ -608,6 +680,14 @@ impl Stats {
         count: usize,
         rows: impl 'static + Fn(std::ops::Range<usize>, &mut Window, &mut App) -> Vec<R>,
     ) -> AnyElement {
+        // The rows come in one after the other.
+        let blocks = self.blocks();
+        let rows = move |range: std::ops::Range<usize>, window: &mut Window, cx: &mut App| {
+            let first = range.start;
+            let rows = rows(range, window, cx).into_iter().enumerate();
+            rows.map(|(i, row)| rise(blocks.step(first + i), row).w_full())
+                .collect()
+        };
         div()
             .relative()
             .flex_1()
@@ -790,7 +870,7 @@ impl Render for Stats {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let engine = self.engine.clone();
         let model = engine.model();
-        self.advance(&model);
+        self.advance(&model, cx);
         let title_bar = TitleBar::new().child(
             h_flex()
                 .gap_2()
@@ -809,9 +889,7 @@ impl Render for Stats {
             let loading = self.loading(&model, window, cx);
             return root.child(div().flex_1().min_h_0().w_full().child(loading));
         }
-        if self.entering() {
-            window.request_animation_frame();
-        }
+        self.animate(&model, window, cx);
         let fights = &model.combat.fights;
         let last = fights.back().filter(|f| f.last_at().is_some());
         let content = match self.page {
@@ -852,7 +930,7 @@ impl Render for Stats {
                         .min_w_0()
                         .h_full()
                         .opacity(self.enter(0.05))
-                        .child(content),
+                        .child(self.turn(content)),
                 ),
         )
     }
@@ -871,9 +949,9 @@ fn status(status: &Status, text: &'static Text) -> (Hsla, &'static str) {
     }
 }
 
-/// Image embedded in the executable, fetched once by tools/fetch_images.py.
+/// One of the game's images, or nothing until it is downloaded.
 fn picture(folder: &str, name: impl std::fmt::Display) -> Img {
-    img(format!("images/{folder}/{name}.webp"))
+    img(image(folder, name))
 }
 
 /// Groups what is identical, largest groups first.
@@ -1043,7 +1121,7 @@ fn menu_icon(icon: IconName) -> Icon {
 fn menu_row(id: impl Into<ElementId>, lead: impl IntoElement, active: bool) -> Stateful<Div> {
     h_flex()
         .id(id)
-        .h(px(28.))
+        .h(px(MENU_ROW))
         .px_2()
         .gap_2()
         .rounded(px(6.))

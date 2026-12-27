@@ -15,8 +15,12 @@ use crate::tools::Tools;
 pub struct Settings {
     pub language: Lang,
     pub discord: bool,
+    /// Download the game's images.
+    pub images: bool,
     /// Rotation chosen on the Training page.
     pub rotation: Option<String>,
+    /// Movements in the window.
+    pub animations: bool,
     /// Drawn over the game.
     pub overlay: bool,
     /// Whether the overlay also shows the next action of `rotation`.
@@ -32,7 +36,9 @@ impl Default for Settings {
         Self {
             language: Lang::default(),
             discord: true,
+            images: true,
             rotation: None,
+            animations: true,
             overlay: false,
             overlay_training: true,
             presence: Presence::default(),
@@ -99,7 +105,9 @@ mod tests {
         let settings = Settings {
             language: Lang::French,
             discord: false,
+            images: false,
             rotation: Some("abc".into()),
+            animations: false,
             overlay: true,
             overlay_training: false,
             presence: Presence {

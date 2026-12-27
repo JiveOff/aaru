@@ -20,7 +20,7 @@ toml = "0.9"
 raw-window-handle = "0.6"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 
-# The icon of the executable.
+# The icon and the properties of the executable.
 [build-dependencies]
 embed-resource = "3"
 

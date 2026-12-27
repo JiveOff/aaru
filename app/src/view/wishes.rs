@@ -1,6 +1,7 @@
 //! Wishes page: banners and their pity on the left, wishes on the right.
 
 use std::ops::Range;
+use std::rc::Rc;
 
 use aaru_core::banners::Luck;
 use aaru_core::wish_log::Problem;
@@ -21,14 +22,11 @@ impl Stats {
         if history.wishes.is_empty() {
             return self.no_wishes(model, cx);
         }
-        let pulls = match self.banner {
-            Some(banner) => history.pulls(banner),
-            None => history.all_pulls(),
-        };
+        let page = self.wish_page(model, cx);
         h_flex()
             .size_full()
             .items_start()
-            .child(self.banners(history, cx))
+            .child(self.banners(&page, cx))
             .child(
                 v_flex()
                     .flex_1()
@@ -36,10 +34,57 @@ impl Stats {
                     .h_full()
                     .child(self.wishes_header(model, cx))
                     .children(self.wish_outcome(model))
-                    .child(self.wishes_summary(history, &pulls))
-                    .child(self.wishes_list(&pulls, cx)),
+                    .child(self.wishes_summary(&page))
+                    .child(self.wishes_list(&page)),
             )
             .into_any_element()
+    }
+
+    /// Going through thousands of wishes for each frame would slow down the
+    /// animations, and the row under the mouse.
+    fn wish_page(&self, model: &Model, cx: &App) -> Rc<WishPage> {
+        let key = WishKey {
+            version: model.version,
+            language: self.settings.language,
+            banner: self.banner,
+            least_stars: self.least_stars,
+            search: self.query(cx),
+        };
+        let mut kept = self.wish_page.borrow_mut();
+        match &*kept {
+            Some((known, page)) if *known == key => page.clone(),
+            _ => {
+                let page = Rc::new(self.read_wish_page(&model.wishes, &key.search));
+                *kept = Some((key, page.clone()));
+                page
+            }
+        }
+    }
+
+    fn read_wish_page(&self, history: &History, search: &str) -> WishPage {
+        let banners = Banner::ALL.map(|banner| {
+            let pulls = history.pulls(banner);
+            (banner, pulls.all.len(), pulls.since_five)
+        });
+        let pulls = match self.banner {
+            Some(banner) => history.pulls(banner),
+            None => history.all_pulls(),
+        };
+        WishPage {
+            count: history.wishes.len(),
+            banners: banners.into(),
+            shown: pulls.all.len(),
+            fives: pulls.count(5),
+            fours: pulls.count(4),
+            since_five: pulls.since_five,
+            since_four: pulls.since_four,
+            average: pulls.average(),
+            odds: match self.banner {
+                Some(_) => pulls.odds(),
+                None => history.pulls(Banner::Character).odds(),
+            },
+            rows: self.wish_rows(&pulls, search).into(),
+        }
     }
 
     fn no_wishes(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
@@ -78,9 +123,9 @@ impl Stats {
             .into_any_element()
     }
 
-    fn banners(&self, history: &History, cx: &mut Context<Self>) -> impl IntoElement {
+    fn banners(&self, page: &WishPage, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
-        let count = text.number(history.wishes.len() as f64);
+        let count = text.number(page.count as f64);
         let mut rows = vec![
             all_row(text.all_wishes, count, self.banner.is_none()).on_click(cx.listener(
                 |this, _, _, cx| {
@@ -89,10 +134,9 @@ impl Stats {
                 },
             )),
         ];
-        for banner in Banner::ALL {
-            let pulls = history.pulls(banner);
+        for &(banner, count, since_five) in &page.banners {
             let active = self.banner == Some(banner);
-            if pulls.all.is_empty() && !active {
+            if count == 0 && !active {
                 continue;
             }
             let pity = banner.hard_pity();
@@ -120,12 +164,12 @@ impl Stats {
                                     .child(text.banner(banner)),
                             )
                             .child(small_text(match pity {
-                                Some(pity) => format!("{} / {pity}", pulls.since_five),
-                                None => text.number(pulls.all.len() as f64),
+                                Some(pity) => format!("{since_five} / {pity}"),
+                                None => text.number(count as f64),
                             })),
                     )
                     .children(pity.map(|pity| {
-                        let ratio = pulls.since_five as f32 / pity as f32;
+                        let ratio = since_five as f32 / pity as f32;
                         h_flex().child(bar(ratio, pity_color(ratio)))
                     })),
             );
@@ -317,18 +361,18 @@ impl Stats {
         )
     }
 
-    fn wishes_summary(&self, history: &History, pulls: &Pulls) -> impl IntoElement {
+    fn wishes_summary(&self, page: &WishPage) -> impl IntoElement {
         let text = self.text();
         let of = |count: u32, most: Option<u32>| {
             most.map_or(count.to_string(), |most| format!("{count} / {most}"))
         };
         let pity = self.banner.and_then(Banner::hard_pity);
         // The weapon banner has other odds: never mixed with the 50/50s.
-        let (odds, (won, played)) = match self.banner {
-            Some(Banner::Weapon) => ("75/25", pulls.odds()),
-            Some(_) => ("50/50", pulls.odds()),
-            None => ("50/50", history.pulls(Banner::Character).odds()),
+        let odds = match self.banner {
+            Some(Banner::Weapon) => "75/25",
+            _ => "50/50",
         };
+        let (won, played) = page.odds;
         let figure = |label: String, value: String| {
             v_flex()
                 .flex_shrink_0()
@@ -342,16 +386,15 @@ impl Stats {
             .pb(px(16.))
             .gap(px(40.))
             .when(self.banner.is_some(), |this| {
-                this.child(figure(text.since_five.into(), of(pulls.since_five, pity)))
+                this.child(figure(text.since_five.into(), of(page.since_five, pity)))
                     .child(figure(
                         text.since_four.into(),
-                        of(pulls.since_four, pity.map(|_| 10)),
+                        of(page.since_four, pity.map(|_| 10)),
                     ))
             })
             .child(figure(
                 text.average_pity.into(),
-                pulls
-                    .average()
+                page.average
                     .map_or("–".into(), |average| text.decimal(average)),
             ))
             .when(played > 0, |this| {
@@ -360,17 +403,13 @@ impl Stats {
                     format!("{won} / {played}"),
                 ))
             })
-            .child(figure("5★".into(), text.number(pulls.count(5) as f64)))
-            .child(figure("4★".into(), text.number(pulls.count(4) as f64)))
-            .child(figure(
-                text.total.into(),
-                text.number(pulls.all.len() as f64),
-            ))
+            .child(figure("5★".into(), text.number(page.fives as f64)))
+            .child(figure("4★".into(), text.number(page.fours as f64)))
+            .child(figure(text.total.into(), text.number(page.shown as f64)))
     }
 
-    fn wishes_list(&self, pulls: &Pulls, cx: &mut Context<Self>) -> AnyElement {
+    fn wish_rows(&self, pulls: &Pulls, search: &str) -> Vec<Row> {
         let text = self.text();
-        let search = self.query(cx);
         let mut list = Vec::new();
         for pull in pulls.all.iter().rev() {
             let wish = pull.wish;
@@ -382,7 +421,7 @@ impl Stats {
                 (0, name) => name.to_owned(),
                 (item, _) => self.names.item(item),
             };
-            if search.is_empty() || name.to_lowercase().contains(&search) {
+            if search.is_empty() || name.to_lowercase().contains(search) {
                 let time = wish.time.format("%d/%m/%Y %H:%M").to_string();
                 let hard = match wish.stars {
                     5 => wish.banner().and_then(Banner::hard_pity).unwrap_or(90),
@@ -410,6 +449,11 @@ impl Stats {
                 });
             }
         }
+        list
+    }
+
+    fn wishes_list(&self, page: &WishPage) -> AnyElement {
+        let list = page.rows.clone();
         if list.is_empty() {
             return div()
                 .px_6()
@@ -419,11 +463,37 @@ impl Stats {
         }
         let count = list.len();
         let rows = move |range: Range<usize>, _: &mut Window, _: &mut App| {
-            let shown = range.filter_map(|i| list.get(i));
-            shown.map(wish_row).collect::<Vec<_>>()
+            let shown = range.filter_map(|i| Some((i, list.get(i)?)));
+            shown.map(|(i, row)| wish_row(i, row)).collect::<Vec<_>>()
         };
         self.long_list("wishes", count, rows)
     }
+}
+
+/// All that the page on display depends on.
+#[derive(PartialEq)]
+pub(super) struct WishKey {
+    version: u64,
+    language: Lang,
+    banner: Option<Banner>,
+    least_stars: u8,
+    search: String,
+}
+
+/// The wishes, ready to be shown.
+pub(super) struct WishPage {
+    count: usize,
+    /// Each banner's wishes, and those since its last 5-star.
+    banners: Vec<(Banner, usize, u32)>,
+    /// Figures of the banner on display.
+    shown: usize,
+    fives: usize,
+    fours: usize,
+    since_five: u32,
+    since_four: u32,
+    average: Option<f32>,
+    odds: (usize, usize),
+    rows: Rc<[Row]>,
 }
 
 /// A wish, ready to be shown.
@@ -439,7 +509,7 @@ struct Row {
     time: String,
 }
 
-fn wish_row(row: &Row) -> Div {
+fn wish_row(place: usize, row: &Row) -> Stateful<Div> {
     let color = star_color(row.stars);
     let shade = if row.stars == 5 {
         pity_color(row.ratio)
@@ -447,6 +517,7 @@ fn wish_row(row: &Row) -> Div {
         theme::muted()
     };
     h_flex()
+        .id(place)
         .h(px(ROW))
         .w_full()
         .px_6()

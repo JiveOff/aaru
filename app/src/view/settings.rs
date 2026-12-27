@@ -10,8 +10,10 @@ const CONTENT_WIDTH: f32 = 640.;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Tab {
     General,
+    Overlay,
     Discord,
     Tools,
+    Credits,
 }
 
 /// A piece being dragged, also what is drawn under the mouse.
@@ -33,8 +35,10 @@ impl Stats {
         let text = self.text();
         let content = match self.tab {
             Tab::General => self.general(cx).into_any_element(),
+            Tab::Overlay => self.overlay(cx).into_any_element(),
             Tab::Discord => self.discord(model, cx).into_any_element(),
             Tab::Tools => self.tools(model, cx).into_any_element(),
+            Tab::Credits => self.credits().into_any_element(),
         };
         h_flex()
             .size_full()
@@ -52,8 +56,10 @@ impl Stats {
                             .p_2()
                             .gap(px(2.))
                             .child(self.tab(Tab::General, IconName::Settings, text.general, cx))
+                            .child(self.tab(Tab::Overlay, IconName::Layers, text.overlay_tab, cx))
                             .child(self.tab(Tab::Discord, IconName::MapPin, text.presence, cx))
-                            .child(self.tab(Tab::Tools, IconName::Link, text.tools, cx)),
+                            .child(self.tab(Tab::Tools, IconName::Link, text.tools, cx))
+                            .child(self.tab(Tab::Credits, IconName::Heart, text.credits, cx)),
                     ),
             )
             .child(
@@ -67,7 +73,7 @@ impl Stats {
                                 .w_full()
                                 .max_w(px(CONTENT_WIDTH))
                                 .gap_6()
-                                .child(content)
+                                .child(slide(self.blocks().step(0), content))
                                 .children(self.error.as_ref().map(|error| {
                                     div()
                                         .text_color(theme::red())
@@ -90,7 +96,10 @@ impl Stats {
         let active = self.tab == tab;
         menu_row(label, menu_icon(icon), active)
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.tab = tab;
+                if this.tab != tab {
+                    this.tab = tab;
+                    this.change_blocks();
+                }
                 cx.notify();
             }))
             .child(label)
@@ -105,18 +114,14 @@ impl Stats {
                 cx.listener(move |this, _, window, cx| this.set_language(lang, window, cx)),
             ));
         }
-        let shown = Switch::new("overlay")
-            .checked(self.settings.overlay)
+        let animations = Switch::new("animations")
+            .checked(self.settings.animations)
+            .on_change(cx.listener(|this, on: &bool, _, cx| this.set_animations(*on, cx)));
+        let images = Switch::new("images")
+            .checked(self.settings.images)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
-                this.settings.overlay = *on;
-                this.open_overlay(cx);
-                this.save();
-                cx.notify();
-            }));
-        let training = Switch::new("overlay-training")
-            .checked(self.settings.overlay_training)
-            .on_change(cx.listener(|this, on: &bool, _, cx| {
-                this.settings.overlay_training = *on;
+                this.settings.images = *on;
+                this.engine.set_images(*on);
                 this.save();
                 cx.notify();
             }));
@@ -127,6 +132,27 @@ impl Stats {
                 Some(text.language_detail),
                 choices("languages", languages),
             ))
+            .child(setting(
+                text.animations,
+                Some(text.animations_detail),
+                animations,
+            ))
+            .child(setting(text.images, Some(text.images_detail), images))
+            .child(small(text.rights))
+    }
+
+    fn overlay(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let text = self.text();
+        let shown = self.overlay_switch(cx);
+        let training = Switch::new("overlay-training")
+            .checked(self.settings.overlay_training)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.overlay_training = *on;
+                this.save();
+                cx.notify();
+            }));
+        v_flex()
+            .gap_6()
             .child(setting(text.overlay, Some(text.overlay_detail), shown))
             .when(self.settings.overlay, |this| {
                 this.child(setting(
@@ -135,7 +161,6 @@ impl Stats {
                     training,
                 ))
             })
-            .child(small(text.rights))
     }
 
     fn discord(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {

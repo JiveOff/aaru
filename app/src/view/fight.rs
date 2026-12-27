@@ -337,6 +337,7 @@ impl Stats {
                 };
                 let dead = hp == Some(0.0);
                 row()
+                    .id(("enemy", id))
                     .hover(|style| style.bg(theme::hover()))
                     .when(dead, |this| this.text_color(theme::muted()))
                     .child(
@@ -428,13 +429,14 @@ impl Stats {
                     .child(self.sort_button(text.recent, false, cx))
                     .child(self.sort_button(text.biggest, true, cx)),
             )
-            .children(hits.into_iter().map(|(hit, taken)| {
+            .children(hits.into_iter().enumerate().map(|(place, (hit, taken))| {
                 let target = if taken {
                     text.team.into()
                 } else {
                     self.fighter(fight.enemies.get(&hit.target))
                 };
                 row()
+                    .id(("hit", place))
                     .hover(|style| style.bg(theme::hover()))
                     .child(
                         div()

@@ -12,6 +12,8 @@ use std::time::{Duration, SystemTime};
 
 use serde_json::Value;
 
+#[cfg(windows)]
+use crate::web;
 use crate::wish_files::{self, Account};
 use crate::wishes::{self, Banner, History};
 
@@ -256,20 +258,7 @@ where
 /// library's own messages may contain the address.
 #[cfg(windows)]
 pub fn online() -> Service<impl FnMut(&str) -> Result<Value, Problem>, impl FnMut(Duration)> {
-    use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
-
-    // The certificates and encryption that come with Windows.
-    let tls = TlsConfig::builder()
-        .provider(TlsProvider::NativeTls)
-        .root_certs(RootCerts::PlatformVerifier)
-        .build();
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .tls_config(tls)
-        .https_only(true)
-        .max_redirects(0)
-        .timeout_global(Some(Duration::from_secs(20)))
-        .build()
-        .into();
+    let agent = web::agent(Duration::from_secs(20));
     Service {
         ask: move |url: &str| {
             let mut answer = agent.get(url).call().map_err(|e| match e {

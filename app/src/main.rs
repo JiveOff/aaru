@@ -62,6 +62,7 @@ fn main() -> Result<()> {
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(1200.), px(620.))),
+                inactive_frame_interval: Some(overlay::SHORTEST_FRAME),
                 ..TitleBar::window_options()
             };
             // Checking build: off screen, without taking focus.
