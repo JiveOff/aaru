@@ -46,6 +46,9 @@ impl Account {
         let Some(
             command @ (Command::Avatars
             | Command::Profile
+            | Command::NewPicture
+            | Command::NewCard
+            | Command::NewSignature
             | Command::Achievements
             | Command::AchievementsUpdate
             | Command::Exploration),
@@ -63,6 +66,9 @@ impl Account {
         };
         match command {
             Command::Profile => self.profile(message),
+            Command::NewPicture | Command::NewCard | Command::NewSignature => {
+                self.edit(command, message)
+            }
             Command::Exploration => {
                 let areas = message.ints(p.exploration.areas);
                 let points = message.ints(p.exploration.points);
@@ -159,6 +165,35 @@ impl Account {
         self.profile = Some(profile);
         first || changed
     }
+
+    /// The player changed one part of their profile.
+    fn edit(&mut self, command: Command, message: Message) -> bool {
+        let p = protocol::current();
+        // Before this session's profile, the one on display may be another account's.
+        if self.uid.is_none() {
+            return false;
+        }
+        let Some(profile) = &mut self.profile else {
+            return false;
+        };
+        let before = profile.clone();
+        match command {
+            Command::NewPicture => {
+                let picture = message.message(p.new_picture.picture);
+                if let Some(id) = picture.and_then(|picture| picture.int(p.new_picture.id)) {
+                    profile.picture = id;
+                }
+            }
+            Command::NewCard => {
+                if let Some(id) = message.int(p.new_card.id) {
+                    profile.card = id;
+                }
+            }
+            // An empty text is left out of the message.
+            _ => profile.signature = text(message, p.new_signature.text).unwrap_or_default(),
+        }
+        *profile != before
+    }
 }
 
 fn entries(message: Message, field: u32) -> impl Iterator<Item = (u64, Progress)> {
@@ -225,6 +260,35 @@ mod tests {
         assert!(!account.connected());
         assert!(account.command(p.profile.command, &profile(2, "Paimon")));
         assert_eq!(account.uid(), Some(2));
+    }
+
+    #[test]
+    fn follows_changes_made_in_game() {
+        let p = protocol::current();
+        let picture = bytes(p.new_picture.picture, &int(p.new_picture.id, 7300));
+        let card = int(p.new_card.id, 210301);
+        let signature = bytes(p.new_signature.text, b"Ad astra");
+        let edits = [
+            (p.new_picture.command, picture),
+            (p.new_card.command, card),
+            (p.new_signature.command, signature),
+        ];
+        let mut account = Account::default();
+        for (id, message) in &edits {
+            assert!(!account.command(*id, message));
+        }
+        account.command(p.profile.command, &profile(1, "Lumine"));
+        for (id, message) in &edits {
+            assert!(account.command(*id, message));
+            assert!(!account.command(*id, message));
+        }
+        let shown = account.profile.clone().unwrap();
+        assert_eq!((shown.picture, shown.card), (7300, 210301));
+        assert_eq!(shown.signature, "Ad astra");
+        assert_eq!(shown.nickname, "Lumine");
+        // The signature is erased.
+        assert!(account.command(p.new_signature.command, &[]));
+        assert_eq!(account.profile.unwrap().signature, "");
     }
 
     #[test]

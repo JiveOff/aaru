@@ -419,6 +419,9 @@ Training page has the same switch.
   character in common. Fights of several accounts already mixed in one history
   stay together.
 - Fights are not saved if the profile never arrives.
+- The game does not send the profile again when the player edits it. The new picture,
+  namecard and signature each come in their own message, seen on a 7.3 capture. The
+  nickname was not tried: a change only shows at the next login.
 
 ## Listening to the running application
 
