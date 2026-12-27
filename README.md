@@ -179,3 +179,8 @@ not cover.
 
 Genshin Impact, its images, names and texts belong to HoYoverse.
 © All rights reserved by miHoYo. Other properties belong to their respective owners.
+
+---
+
+<sub>**AI disclosure**: part of the code published here was generated with Claude Opus 5.6,
+an AI model made by Anthropic.</sub>
