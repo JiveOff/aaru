@@ -114,6 +114,8 @@ pub struct Stats {
     /// Last fight exported: whether it worked, and when.
     exported: Option<(bool, Instant)>,
     overlay_open: bool,
+    /// Whether the menu shows a fight going on.
+    fighting: bool,
     stage: Stage,
     loader: Loader,
     version: u64,
@@ -153,6 +155,11 @@ impl Stats {
                         let live = model.live_fight();
                         (model.version, live.is_some())
                     };
+                    // A fight can end with nothing else new to display.
+                    if live != this.fighting {
+                        this.fighting = live;
+                        cx.notify();
+                    }
                     let copied = this.copied.is_some_and(|(_, at)| at.elapsed() > COPIED_FOR);
                     if copied {
                         this.copied = None;
@@ -205,6 +212,7 @@ impl Stats {
             export_gear: true,
             exported: None,
             overlay_open: false,
+            fighting: false,
             stage: Stage::Loading,
             loader: Loader::new(),
             version: 0,
@@ -320,7 +328,7 @@ impl Stats {
         detail: Option<String>,
         page: Page,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> Stateful<Div> {
         self.nav_with(id, menu_icon(icon), label, detail, page, cx)
     }
 
@@ -332,7 +340,7 @@ impl Stats {
         detail: Option<String>,
         page: Page,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> Stateful<Div> {
         menu_row(id, lead, self.page == page)
             .on_click(cx.listener(move |this, _, window, cx| this.go(page, window, cx)))
             .child(div().flex_1().min_w_0().truncate().child(label))
@@ -396,14 +404,19 @@ impl Stats {
                         Page::Overview,
                         cx,
                     ))
-                    .child(self.nav(
-                        "live",
-                        IconName::Activity,
-                        text.live.into(),
-                        None,
-                        Page::Live,
-                        cx,
-                    ))
+                    .child(
+                        self.nav(
+                            "live",
+                            IconName::Activity,
+                            text.live.into(),
+                            None,
+                            Page::Live,
+                            cx,
+                        )
+                        .when(model.live_fight().is_some(), |this| {
+                            this.child(dot(theme::red()))
+                        }),
+                    )
                     .child(self.nav(
                         "training",
                         IconName::Target,
