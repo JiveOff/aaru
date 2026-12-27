@@ -387,6 +387,9 @@ fn keeps_what_was_cast_around_a_fight() {
     combat.command(21_000, COMBAT, &hit(ODETTE, SLIME, 100.0, 1, &[]));
     combat.command(22_000, CAST, &skill);
     combat.command(22_000, CAST, &int(CAST_SKILL, 1));
+    // Skirk's burst costs energy, the one of her stance does not.
+    assert!(aaru_core::gear::is_main_burst(11145));
+    assert!(!aaru_core::gear::is_main_burst(11147));
     let fight = &combat.fights[0];
     let casts: Vec<_> = fight
         .casts
