@@ -31,7 +31,9 @@ impl Stats {
             ))
             .when(tools.on, |this| {
                 this.child(block(text.address, self.tools_address(cx)))
-                    .child(setting(text.packets, Some(text.packets_detail), packets))
+                    .when(server::DEBUG, |this| {
+                        this.child(setting(text.packets, Some(text.packets_detail), packets))
+                    })
             })
             .children(model.tools.error.as_ref().map(|error| {
                 div()

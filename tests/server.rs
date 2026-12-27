@@ -67,8 +67,10 @@ fn the_key_is_required() {
 #[test]
 fn packets_are_only_for_those_who_ask_when_allowed() {
     let characters = protocol::current().avatars.command;
-    for allowed in [true, false] {
-        let server = Server::start(0, "secret", allowed).unwrap();
+    for switched_on in [true, false] {
+        let server = Server::start(0, "secret", switched_on).unwrap();
+        // Never in a normal build, whatever the settings say.
+        let allowed = switched_on && server::DEBUG;
         let mut asked = connect(&server, "secret", "&packets=1").unwrap();
         let mut other = connect(&server, "secret", "").unwrap();
         assert_eq!(next(&mut asked)["packets"], allowed);
@@ -90,6 +92,7 @@ fn packets_are_only_for_those_who_ask_when_allowed() {
     }
 }
 
+#[cfg(feature = "debug")]
 #[test]
 fn what_opens_the_account_is_withheld() {
     let server = Server::start(0, "secret", true).unwrap();

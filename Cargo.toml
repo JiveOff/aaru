@@ -4,6 +4,11 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+[features]
+# Lets the WebSocket give the game's packets, which hold the account's data. Never in
+# a build made for others.
+debug = []
+
 [dependencies]
 anyhow = "1"
 auto-artifactarium = { git = "https://github.com/konkers/auto-artifactarium", rev = "971b063d65e1ab8a6a411f25422c7a01d4af783c" }

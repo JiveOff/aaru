@@ -26,6 +26,9 @@ use crate::recorder::Line;
 
 /// Goes up when an existing message is removed or changes meaning.
 const API: u32 = 1;
+/// Whether this build can give the game's packets at all. Otherwise only messages
+/// made field by field go out.
+pub const DEBUG: bool = cfg!(feature = "debug");
 const MAX_CONNECTIONS: usize = 32;
 /// Messages waiting for a client; beyond that, it is disconnected.
 const MAX_WAITING: usize = 4096;
@@ -80,7 +83,7 @@ impl Server {
             .with_context(|| format!("cannot open port {port}"))?;
         let shared = Arc::new(Shared {
             key: key.to_owned(),
-            packets,
+            packets: packets && DEBUG,
             stop: AtomicBool::new(false),
             connections: AtomicUsize::new(0),
             state: Mutex::default(),
@@ -268,6 +271,9 @@ pub struct Packets {
 impl Packets {
     /// Call for everything decoded, even without a server: this follows logins.
     pub fn send(&mut self, server: Option<&Server>, decoded: &Decoded) {
+        if !DEBUG {
+            return;
+        }
         let withheld = self.withheld(decoded);
         if let Some(server) = server {
             server.packet(|| line(decoded, withheld));

@@ -71,7 +71,11 @@ new `fight_end` with the same `started` replaces the previous one.
 
 ## Packets, for debugging
 
-With debug mode on in the settings, a tool that adds `&packets=1` to the address
+Only for working on Aaru: normal builds cannot do this, and have no such setting.
+Every other message is made field by field, without the UID or the nickname.
+
+In a build made with `--features aaru/debug`, and with debug mode on in the
+settings, a tool that adds `&packets=1` to the address
 also gets every decrypted packet, as the lines that `record` writes:
 
 - `command`: `time`, `dir` (`sent` or `received`), `command_id`, `header_len`,

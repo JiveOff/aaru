@@ -278,14 +278,19 @@ switches in the settings.
 
 ## Listening to the running application
 
+- Debug mode only exists in builds made with `--features aaru/debug`, added to the
+  build command above. Antoine's decision: a build made for others never has it,
+  since packets hold too much about the player. Only send what is chosen field by
+  field.
 - With Settings, Tools and its debug mode on, `listen --packets` on the PC prints
   live what the application sees, over SSH and without administrator rights. It
   reads the key by itself: never print `settings.toml`, which holds it.
 - The output is account data, like a capture: same rules. It can be given to
   `analyze`, except for login messages, whose content is withheld.
-- `Packets` in `src/server.rs` decides what is withheld. The wish history key is
-  recognized by words found around it, a guess from private server sources: check
-  it by opening the wish history while listening.
+- `Packets` in `src/server.rs` decides what is withheld. Checked live on
+  2026-12-27: opening the wish history sends three such messages, all withheld,
+  and the key was nowhere else. Login messages and the game's other web pages were
+  not checked.
 - A tool may rely on `docs/websocket.md`: add fields freely, but raise `API` when
   one is removed or changes meaning.
 
@@ -322,8 +327,7 @@ Never confirmed live:
 - wishes appearing in the application as they are made;
 - importing Aaru's file into StarDB;
 - logging in with several accounts, and sorting out files from before the split;
-- the WebSocket during a real session: tested on a made-up recording, and its
-  packets with rebuilt messages only;
+- `fight` and `fight_end` over the WebSocket: tested on a made-up recording only;
 - co-op fights, and importing the StarDB and GOOD exports;
 - the fight export: tested on rebuilt messages only, and its save dialog has not
   been opened on Windows.

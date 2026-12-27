@@ -45,3 +45,8 @@ jobs:
       - name: Core tests
         if: ${{ !cancelled() }}
         run: cargo test -p aaru-core --locked
+
+      # Without this feature, the packets must not go out; with it, some of them.
+      - name: WebSocket tests, debug build
+        if: ${{ !cancelled() }}
+        run: cargo test -p aaru-core --locked --features debug --test server
