@@ -43,6 +43,7 @@ user's history and settings.
 | `src/wish_log.rs` | Reads it from the game's web service. |
 | `src/wish_files.rs` | UIGF (StarDB) and paimon.moe files. |
 | `src/server.rs`, `app/src/tools.rs` | WebSocket for other tools: the server, and what it sends. Documented in `docs/websocket.md`. |
+| `docs/releases.md` | Plan for publishing Aaru and updating it automatically. |
 | `src/bin/` | `record` (capture to file), `analyze` (explore a capture), `presence` (command-line presence), `listen` (what the WebSocket sends). |
 | `app/src/engine.rs` | Capture, fights and Discord, off the UI thread. |
 | `app/src/accounts.rs` | One folder per account, and the one on display. |
@@ -382,7 +383,10 @@ If a gap comes back, compare hits, crits and best hit per character with
 
 ## Next
 
-Nothing is in progress. Ideas Antoine mentioned or set aside, in no order:
+Planned: publishing builds through GitHub releases, then automatic updates. The plan
+and what a published build must not contain are in [releases.md](releases.md).
+
+Other ideas Antoine mentioned or set aside, in no order:
 
 - a target DPS computed with the player's own gear on the Training page;
 - compare with KQM-standard artifacts in gcsim;
