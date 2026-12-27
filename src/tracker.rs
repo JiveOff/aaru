@@ -90,7 +90,10 @@ impl Tracker {
             return;
         }
         if dir != Direction::Received
-            || !matches!(command, Command::Area | Command::Scene | Command::Dungeon)
+            || !matches!(
+                command,
+                Command::Area | Command::Scene | Command::Dungeon | Command::Wonderland
+            )
         {
             return;
         }
@@ -108,6 +111,11 @@ impl Tracker {
             Command::Scene => {
                 if let Some(scene) = message.int(p.scene.id) {
                     self.scene(scene);
+                }
+            }
+            Command::Wonderland => {
+                if let Some(state) = message.int(p.wonderland.state) {
+                    self.wonderland(state != p.wonderland.left);
                 }
             }
             // On refusal, the server normally returns no ID.
@@ -169,6 +177,16 @@ impl Tracker {
             && self.zones.scene(scene).is_none()
         {
             self.report(format!("scene {scene}"));
+        }
+    }
+
+    fn wonderland(&mut self, inside: bool) {
+        if inside {
+            self.position.endgame = Some(Endgame::Wonderland);
+            // The next scene counts, even if it is the one left on entering.
+            self.position.scene = None;
+        } else if self.position.endgame == Some(Endgame::Wonderland) {
+            self.position.endgame = None;
         }
     }
 

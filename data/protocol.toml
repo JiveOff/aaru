@@ -27,6 +27,14 @@ world = [3, 4, 5, 6, 7, 9, 10, 11, 100, 101, 102, 103]
 command = 24530
 id = 2
 
+# Received on every loading screen of the Miliastra Wonderland, never elsewhere. No
+# `scene` nor `area` comes until the player is back in Teyvat.
+[wonderland]
+command = 3661
+# 1 = stage, 3 = lobby, 6 = back to Teyvat.
+state = 9
+left = 6
+
 # Batch of commands grouped by the game: item = { body, id }.
 [union]
 command = 4746

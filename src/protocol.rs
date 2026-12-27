@@ -55,6 +55,7 @@ pub enum Command {
     Area,
     Scene,
     Dungeon,
+    Wonderland,
     Union,
     Combat,
     Engaged,
@@ -83,6 +84,7 @@ pub struct Protocol {
     pub area: Area,
     pub scene: Scene,
     pub dungeon: Dungeon,
+    pub wonderland: Wonderland,
     pub union: Union,
     pub combat: Combat,
     pub engaged: Engaged,
@@ -126,11 +128,12 @@ impl Protocol {
         commands.find(|(known, _)| *known == id).map(|(_, c)| c)
     }
 
-    fn commands(&self) -> [(u16, Command); 21] {
+    fn commands(&self) -> [(u16, Command); 22] {
         [
             (self.area.command, Command::Area),
             (self.scene.command, Command::Scene),
             (self.dungeon.command, Command::Dungeon),
+            (self.wonderland.command, Command::Wonderland),
             (self.union.command, Command::Union),
             (self.combat.command, Command::Combat),
             (self.engaged.command, Command::Engaged),
@@ -177,6 +180,14 @@ pub struct Scene {
 pub struct Dungeon {
     pub command: u16,
     pub id: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Wonderland {
+    pub command: u16,
+    pub state: u32,
+    pub left: u64,
 }
 
 #[derive(Debug, Deserialize)]

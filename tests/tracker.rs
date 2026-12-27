@@ -134,6 +134,32 @@ fn abyss_and_theater_come_from_the_scene_alone() {
 }
 
 #[test]
+fn the_wonderland_hides_the_place_until_the_way_back() {
+    let mut game = Game::new();
+    let wonderland = |game: &mut Game, state| {
+        let m = message(&[(p().wonderland.state, state)]);
+        game.0.command(Received, p().wonderland.command, &m);
+    };
+    game.scene(3);
+    game.area(1, 5);
+    wonderland(&mut game, 3); // lobby
+    assert_eq!(game.shown(), "Miliastra Wonderland | ");
+    wonderland(&mut game, 1); // stage
+    assert_eq!(game.shown(), "Miliastra Wonderland | ");
+    assert_eq!(game.0.endgame(), Some(Endgame::Wonderland));
+    wonderland(&mut game, 3);
+    wonderland(&mut game, 6);
+    game.scene(3);
+    assert_eq!(game.0.endgame(), None);
+    assert_eq!(game.shown().split(" | ").next(), Some("Liyue"));
+    // Without the message for leaving, the scene is enough.
+    wonderland(&mut game, 1);
+    game.scene(3);
+    assert_eq!(game.0.endgame(), None);
+    assert!(game.0.take_unknown().is_empty());
+}
+
+#[test]
 fn the_stygian_boss_gives_the_battle_and_the_difficulty() {
     let block = |field: u32, body: Vec<u8>| {
         let mut out = message(&[(field, 0)]);
