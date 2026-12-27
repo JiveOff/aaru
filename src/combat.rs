@@ -385,10 +385,10 @@ struct HitKey {
 impl Combat {
     /// True if the command is about combat: the display needs a refresh.
     pub fn command(&mut self, at: i64, id: u16, message: &[u8]) -> bool {
+        self.settle(at);
         let Some(command) = protocol::current().identify(id) else {
             return false;
         };
-        self.settle(at);
         match command {
             Command::Scene => {
                 // Entering, leaving or restarting: the next hit opens a fight.
