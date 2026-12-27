@@ -5,7 +5,7 @@
 <h1 align="center">Aaru</h1>
 
 <p align="center">
-  Your Anime Game fights, characters and wishes, live on your PC.<br>
+  Your Genshin Impact fights, characters and wishes, live on your PC.<br>
   Aaru reads the game's network traffic, and changes nothing in the game.
 </p>
 
@@ -17,9 +17,11 @@
   <a href="#build-from-source">Build</a>
 </p>
 
-Aaru is a free Windows application, in English and French, for a certain Anime Game. It is a
-fan project, not affiliated with or endorsed by the game's publisher. Please read
-[Is it safe?](#is-it-safe) before using it.
+Aaru is a free Windows application, in English and French.
+
+> [!IMPORTANT]
+> **Aaru is an unofficial fan project, not affiliated with or endorsed by HoYoverse.**
+> Please read [Is it safe?](#is-it-safe) before using it.
 
 ## Features
 
@@ -47,8 +49,9 @@ fan project, not affiliated with or endorsed by the game's publisher. Please rea
 ### Your account
 
 - **Characters** with their stats, weapon and artifacts.
-- **Artifacts** sorted by crit value, and an export in the GOOD format, which artifact
-  optimizers read.
+- **Artifacts** sorted by crit value, and an export in the
+  [GOOD](https://frzyc.github.io/genshin-optimizer/) format, for Genshin Optimizer and
+  similar tools.
 - **Achievements**: what is left to do, what is almost done, and an export for StarDB.
 - **Wishes**: pity, 50/50s and averages. New wishes appear as you make them. Imports UIGF
   (StarDB) and paimon.moe files, exports UIGF.
@@ -70,7 +73,7 @@ network traffic.
 No version is published yet. For now, [build it from source](#build-from-source).
 
 1. Start Aaru **as administrator**.
-2. Then start the game and log in.
+2. Then start Genshin Impact and log in.
 3. That's it: your characters appear when the game connects, and your first fight with
    your first hit.
 
@@ -106,20 +109,20 @@ What it **does**, besides reading packets:
 - with the overlay on, draw a separate window above the game's, and read the position of
   the game's window to follow it;
 - when you update your wishes, read the game's log and the cache of its built-in browser
-  to find the link to your history, then ask the game's own web service for it.
+  to find the link to your history, then ask HoYoverse's own service for it.
 
-### What the publisher says
+### What HoYoverse says
 
 - Its [2020 announcement](https://www.hoyolab.com/article/18005) targets third-party
   software used to exploit the game or to make artificial progress. As we read it,
   Aaru does neither.
-- The game's Terms of Service, on its official site, are broader. Section 2 forbids
-  reverse engineering, which may cover decrypting the game's traffic, and any use that is
-  not expressly authorized. They also let the publisher suspend an account at any time,
-  for any reason.
+- Its [Terms of Service](https://genshin.hoyoverse.com/en/company/terms) are broader. They
+  forbid reverse engineering, which may cover decrypting the game's traffic, and any use
+  that is not expressly authorized. They also let HoYoverse suspend an account at any
+  time, for any reason.
 
 We know of no official statement that allows tools like Aaru, or that names them as
-forbidden. The publisher has not approved Aaru, and its position can change.
+forbidden. HoYoverse has not approved Aaru, and its position can change.
 
 ### Disclaimer
 
@@ -136,7 +139,7 @@ Aaru has no server, no account and no telemetry. What it knows about you is stor
 | What | To | When |
 |---|---|---|
 | The activity you chose to show | Discord, through the application on your PC | While you play. Can be turned off |
-| Your wish history request, with the key the game created for it | The game's own web service | Only when you click Update. Aaru never saves the key |
+| Your wish history request, with the key the game created for it | HoYoverse's own service | Only when you click Update. Aaru never saves the key |
 | Requests for the game's images | [gi.yatta.moe](https://gi.yatta.moe), a fan site | The first time each image is shown. Can be turned off |
 
 Like any site you visit, gi.yatta.moe sees your IP address and the images asked for, which
@@ -173,5 +176,5 @@ Aaru.
 Aaru's code is under the [MIT license](LICENSE). [NOTICE.md](NOTICE.md) lists what it does
 not cover.
 
-The game, its images, names and texts belong to HoYoverse.
+Genshin Impact, its images, names and texts belong to HoYoverse.
 © All rights reserved by miHoYo. Other properties belong to their respective owners.
