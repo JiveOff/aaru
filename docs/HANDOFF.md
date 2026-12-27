@@ -32,6 +32,7 @@ user's history and settings.
 | `src/` | `aaru-core`: capture, decoding, game state. No UI. |
 | `data/protocol.toml`, `src/protocol.rs` | Every command ID and field number, and how they are loaded. Change on each patch. |
 | `src/live.rs`, `src/capture.rs` | Live capture loop (Windows only). |
+| `src/session.rs`, `src/game.rs` | When the game opens and closes, from its packets and the system's process list. |
 | `src/tracker.rs`, `src/zones.rs`, `src/endgame.rs` | Location and game mode. |
 | `src/combat.rs`, `src/origins.rs`, `src/steps.rs` | Fights, where damage comes from, which hit of a string. |
 | `src/gcsim.rs` | Rotation notation and gcsim config. |
@@ -118,6 +119,11 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
 
 - The capture must start **before** the game logs in. After replacing the
   application, Genshin has to be restarted.
+- A session joined midway gives no key error: the library silently waits for the
+  first segments. `Decoded::LoginMissed` reports it, when game data arrives
+  without a login having been seen.
+- `src/game.rs` only reads process names from a system snapshot. Do not open the
+  game's process (some crates, such as `sysinfo`, do).
 - Captures hold account data. Read them on the PC, print numbers only, never
   copy or commit them.
 - A command in `protocol.toml` is known by observation, not by documentation.
@@ -194,6 +200,8 @@ Done and checked on recordings: everything listed under "What Aaru is".
 
 Never confirmed live:
 
+- the screens for a game that is already open, and its closing seen from the
+  process list;
 - the customizable presence as displayed by Discord;
 - dashes and jumps (`D`, `J`) against what was really played;
 - the carry-over of the old "Genshin Helper" data, tested on sample files only;

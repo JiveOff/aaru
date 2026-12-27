@@ -103,6 +103,7 @@ fn live() -> Result<()> {
     let mut key_warned = false;
     let result = live::run(&stop, |event| match event {
         Event::Ready => println!("Ready: start the game now. q + Enter = stop."),
+        Event::Opened => println!("The game is open: log in."),
         Event::Packet { since, decoded } => {
             for decoded in decoded {
                 match decoded {
@@ -114,7 +115,12 @@ fn live() -> Result<()> {
                         println!("!! Cannot decrypt ({e}).");
                         println!("   Close the game and start it again, keeping this open.");
                     }
-                    Decoded::KeyError(_) | Decoded::Connection(_) => {}
+                    Decoded::LoginMissed if !key_warned => {
+                        key_warned = true;
+                        println!("!! The game was already connected.");
+                        println!("   Close the game and start it again, keeping this open.");
+                    }
+                    Decoded::KeyError(_) | Decoded::LoginMissed | Decoded::Connection(_) => {}
                 }
             }
             let shown = tracker.shown();
