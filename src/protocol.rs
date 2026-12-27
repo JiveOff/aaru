@@ -187,6 +187,7 @@ pub struct Dungeon {
 pub struct Wonderland {
     pub command: u16,
     pub state: u32,
+    pub lobby: u64,
     pub left: u64,
 }
 

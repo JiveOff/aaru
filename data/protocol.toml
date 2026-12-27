@@ -33,6 +33,7 @@ id = 2
 command = 3661
 # 1 = stage, 3 = lobby, 6 = back to Teyvat.
 state = 9
+lobby = 3
 left = 6
 
 # Batch of commands grouped by the game: item = { body, id }.
