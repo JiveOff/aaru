@@ -105,6 +105,12 @@ This gives no right to the images: it remains tolerated use.
 - The game's own files also hold these images. Set aside by Antoine: reading that folder
   could look suspicious to the anti-cheat.
 
+## Contributors
+
+For later, wanted by Antoine: every contributor signs their commits with GPG. A ruleset
+on `main` can require it. Before turning it on, look at the commits made by Claude from
+the cloud, and at how pull requests are merged, so that they are not refused.
+
 ## Signing
 
 Two different things:
@@ -165,6 +171,17 @@ Still to build, installing it:
 2. Rename the running `aaru.exe` to `aaru.old.exe`, put the new one in its place,
    restart, then delete the old one at the next launch. Windows does not allow
    overwriting a running program, but allows renaming it.
+
+**Antoine's YubiKey as the signing key.** An idea of 2026-12-27, not tried: Antoine
+already has a GPG key on it, which never leaves the device and is unknown to GitHub.
+
+- What to sign is the archive, or its `.sha256`, as a separate file added to the draft.
+  Aaru has the public key built in and refuses an archive without that signature.
+  Before signing, `gh attestation verify` tells that the archive comes from the CI.
+- A signed tag is a useful addition but not enough: it covers the sources, not the
+  executable. Signed commits do not stop a stolen account from publishing a release.
+- Build in the public key of a second device too, or losing the YubiKey ends the updates.
+- To check: a maintained Rust library that verifies this kind of signature (GPG or SSH).
 
 Constraints:
 
