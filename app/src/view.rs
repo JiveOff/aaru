@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use aaru_core::account::Profile;
 use aaru_core::achievements::Texts;
 use aaru_core::combat::{Element as Affinity, Entity as Fighter, Fight, Kind, Source};
+use aaru_core::gear;
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
 use aaru_core::wishes::Banner;
@@ -30,6 +31,7 @@ use gpui_kit::component::{Icon, Sizable as _, TitleBar, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use crate::assets::has_image;
 use crate::engine::{Engine, Model, Status};
 use crate::settings::Settings;
 use crate::text::Text;
@@ -48,6 +50,8 @@ const REFRESH: Duration = Duration::from_millis(200);
 /// Width of the lists next to the menu.
 const LIST_WIDTH: f32 = 256.;
 const COPIED_FOR: Duration = Duration::from_secs(2);
+/// Pictures at most in front of a fight in the history.
+const ENEMY_ICONS: usize = 3;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Page {
@@ -278,8 +282,19 @@ impl Stats {
         page: Page,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let active = self.page == page;
-        menu_row(id, icon, active)
+        self.nav_with(id, menu_icon(icon), label, detail, page, cx)
+    }
+
+    fn nav_with(
+        &self,
+        id: impl Into<ElementId>,
+        lead: impl IntoElement,
+        label: String,
+        detail: Option<String>,
+        page: Page,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        menu_row(id, lead, self.page == page)
             .on_click(cx.listener(move |this, _, window, cx| this.go(page, window, cx)))
             .child(div().flex_1().min_w_0().truncate().child(label))
             .when_some(detail, |this, detail| {
@@ -300,9 +315,9 @@ impl Stats {
             .rev()
             .filter_map(|fight| Some((fight.started()?, fight)))
             .map(|(at, fight)| {
-                self.nav(
+                self.nav_with(
                     ("fight", at as u64),
-                    IconName::Swords,
+                    enemy_icons(fight),
                     self.title(fight),
                     Some(clock(at, "%H:%M")),
                     Page::Past(at),
@@ -603,16 +618,8 @@ impl Stats {
 
     /// The fight's enemies, most numerous first.
     fn title(&self, fight: &Fight) -> String {
-        let mut counts: Vec<(String, usize)> = Vec::new();
-        for enemy in fight.enemies.values() {
-            let name = self.fighter(Some(enemy));
-            match counts.iter_mut().find(|(n, _)| *n == name) {
-                Some((_, count)) => *count += 1,
-                None => counts.push((name, 1)),
-            }
-        }
-        counts.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
-        let names: Vec<String> = counts
+        let enemies = fight.enemies.values();
+        let names: Vec<String> = most_numerous(enemies.map(|e| self.fighter(Some(e))))
             .into_iter()
             .map(|(name, count)| match count {
                 1 => name,
@@ -819,6 +826,65 @@ fn picture(folder: &str, name: impl std::fmt::Display) -> Img {
     img(format!("images/{folder}/{name}.webp"))
 }
 
+/// Groups what is identical, largest groups first.
+fn most_numerous<T: PartialEq>(items: impl Iterator<Item = T>) -> Vec<(T, usize)> {
+    let mut counts: Vec<(T, usize)> = Vec::new();
+    for item in items {
+        match counts.iter_mut().find(|(known, _)| *known == item) {
+            Some((_, count)) => *count += 1,
+            None => counts.push((item, 1)),
+        }
+    }
+    counts.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+    counts
+}
+
+/// The enemies hit, in the order of the fight's title. Crossed swords when
+/// there is no picture of them, for example right after a game update.
+fn enemy_icons(fight: &Fight) -> AnyElement {
+    let icons = fight.enemies.values().filter_map(|enemy| match enemy.kind {
+        Kind::Monster(id) => gear::monster_icon(id),
+        _ => None,
+    });
+    let icons = icons.filter(|icon| has_image(&format!("monsters/{icon}")));
+    let icons = most_numerous(icons);
+    if icons.is_empty() {
+        return menu_icon(IconName::Swords).into_any_element();
+    }
+    // The last place tells how many are left out.
+    let shown = match icons.len() {
+        0..=ENEMY_ICONS => icons.len(),
+        _ => ENEMY_ICONS - 1,
+    };
+    let left_out = icons.len() - shown;
+    let badge = || {
+        h_flex()
+            .size(px(20.))
+            .flex_shrink_0()
+            .justify_center()
+            .rounded_full()
+            .overflow_hidden()
+            .bg(theme::raised())
+    };
+    h_flex()
+        .flex_shrink_0()
+        .gap(px(2.))
+        .children(
+            icons.iter().take(shown).map(|(icon, _)| {
+                badge().child(picture("monsters", icon).size(px(20.)).rounded_full())
+            }),
+        )
+        .when(left_out > 0, |this| {
+            this.child(
+                badge()
+                    .text_size(px(10.))
+                    .text_color(theme::muted())
+                    .child(format!("+{left_out}")),
+            )
+        })
+        .into_any_element()
+}
+
 fn portrait(avatar: u64, size: f32) -> impl IntoElement {
     div()
         .size(px(size))
@@ -919,8 +985,12 @@ fn chip(label: impl Into<SharedString>, active: bool) -> Stateful<Div> {
         .child(label)
 }
 
+fn menu_icon(icon: IconName) -> Icon {
+    Icon::new(icon).size(px(14.)).text_color(theme::muted())
+}
+
 /// A row of the menu or of the settings, to complete with `on_click`.
-fn menu_row(id: impl Into<ElementId>, icon: IconName, active: bool) -> Stateful<Div> {
+fn menu_row(id: impl Into<ElementId>, lead: impl IntoElement, active: bool) -> Stateful<Div> {
     h_flex()
         .id(id)
         .h(px(28.))
@@ -935,7 +1005,7 @@ fn menu_row(id: impl Into<ElementId>, icon: IconName, active: bool) -> Stateful<
         })
         .when(active, |this| this.bg(theme::selected()))
         .hover(|style| style.bg(theme::hover()))
-        .child(Icon::new(icon).size(px(14.)).text_color(theme::muted()))
+        .child(lead)
 }
 
 fn page_header(title: String) -> Div {

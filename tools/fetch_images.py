@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fetches character and gear images from gi.yatta.moe.
+"""Fetches character, gear and enemy images from gi.yatta.moe.
 
     python3 tools/fetch_images.py [commit]
 
@@ -39,6 +39,7 @@ WIDTHS = {
     "namecards": 560,
     "regions": 104,
     "bosses": 144,
+    "monsters": 48,
     "pictures": 128,
 }
 ELEMENTS = {
@@ -136,6 +137,8 @@ def main():
         jobs[f"regions/{url.rsplit('/', 1)[-1]}"] = url
     for id_, boss in json.loads((DATA / "endgame.json").read_text())["bosses"].items():
         jobs[f"bosses/{id_}.png"] = f"{SITE}/monster/{boss['icon']}.png"
+    for icon in set(json.loads((DATA / "gear.json").read_text())["monster_icons"].values()):
+        jobs[f"monsters/{icon}.png"] = f"{SITE}/monster/{icon}.png"
     for m in materials:
         if m.get("materialType") == "MATERIAL_NAMECARD" and m.get("picPath"):
             jobs[f"namecards/{m['id']}.png"] = f"{SITE}/namecard/{m['picPath'][-1]}.png"
