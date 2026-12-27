@@ -405,21 +405,14 @@ impl Stats {
                         .overflow_y_scrollbar(),
                 ),
             )
-            .child(
-                div()
-                    .flex_shrink_0()
-                    .p_2()
-                    .border_t_1()
-                    .border_color(theme::border())
-                    .child(self.nav(
-                        "settings",
-                        IconName::Settings,
-                        text.settings.into(),
-                        None,
-                        Page::Settings,
-                        cx,
-                    )),
-            )
+            .child(div().flex_shrink_0().p_2().child(self.nav(
+                "settings",
+                IconName::Settings,
+                text.settings.into(),
+                None,
+                Page::Settings,
+                cx,
+            )))
             .child(
                 h_flex()
                     .h(px(36.))
