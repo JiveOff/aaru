@@ -158,16 +158,16 @@ Known limits:
 - gcsim did not know Anastasya, Danica, Silverdawn or Torrents of Spring at
   v2.52.1: exports with them are refused with a message.
 
-Open question: gcsim gives far more DPS than the game on the same fights (217k
-against 174k, 239k against 140k). Only about 3 s were spent away from the boss,
-so distance does not explain it. The cause is still unknown, but tests against
-gcsim itself (2026-12-27, Skirk, Furina, Escoffier and Shenhe, invented gear,
-60 s) narrow it down:
+The gcsim gap: the export used to give far more DPS than the game (217k against
+174k, 239k against 140k). With the fixes below, a clean real fight is within 4%
+(246k against 236k), which crit luck alone can explain. The old fights cannot be
+replayed, so how much each error weighed there is unknown. What was found, on
+2026-12-27, against gcsim itself:
 
 - the export is faithful: a fight simulated by gcsim, fed to `gcsim::config` as
   if it had been recorded, then simulated again, gives the same DPS within 0.2%;
-- bosses used to be exported as freezable, worth about 2 to 4% too much with that
-  team. Fixed with `freeze_resist`;
+- bosses used to be exported as freezable, worth 2 to 8% too much with
+  cryo teams. Fixed with `freeze_resist`;
 - `CAST` is sent on every press, and the export ignores energy, so a burst
   pressed without energy was simulated for free. Antoine does mash it. Such
   presses are now left out when the character's burst dealt damage elsewhere in
@@ -187,17 +187,22 @@ are right. What is left:
 - a fight that ends on a burst is unreliable: a third of a second of drift decides
   whether gcsim counts hits worth 500k each (214k with the exact duration, about
   264k if all of them land). Compare on fights that end otherwise;
-- gcsim gives Skirk stronger normal attacks and more C1 blades. Suspect: it
-  always absorbs every void rift, while in game some may be missed. Not proven.
+- on that fight gcsim gave Skirk stronger normal attacks and more C1 blades. The
+  second fight does not show it.
 
-To settle it, compare hits, crits and best hit per character with
+The second one (same boss and team, 44 s, no burst at the end) is the reference:
+Skirk lands 66 hits in game and 65 in gcsim, and her C1 blades deal 1.21M against
+1.19M. It also showed that a step landing twice, cut in half by a burst or a dash,
+was exported as a second string. Fixed (`lands_late`).
+
+If a gap comes back, compare hits, crits and best hit per character with
 `source_damage_instances` in the gcsim result: fewer hits, or weaker ones?
 
 ## Next
 
 Nothing is in progress. Ideas Antoine mentioned or set aside, in no order:
 
-- find the cause of the gcsim gap, or compare with KQM-standard artifacts;
+- compare with KQM-standard artifacts in gcsim;
 - chest IDs and an interactive map;
 - a top-down replay of the path around the boss (suggested, not approved);
 - packet numbers in a config file (step 5 of the brief);

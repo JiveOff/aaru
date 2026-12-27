@@ -17,6 +17,8 @@ use crate::roster::{Character, Roster};
 const SAME_MS: i64 = 1000;
 /// Time given to each hit to come out, when no press is known.
 const WINDUP_MS: i64 = 500;
+/// Too soon after a dash, skill or burst for a string to reach its second hit.
+const LATE_MS: i64 = 400;
 /// A burst that worked hurts someone within this time.
 const BURST_LANDS_MS: i64 = 5000;
 /// Start of the bow ID range.
@@ -102,7 +104,6 @@ pub fn rotation(fight: &Fight) -> Vec<Action> {
     let mut press: Option<(u64, i64)> = None;
     for cast in casts {
         let mut at = cast.at - start;
-        let last = actions.last_mut().filter(|a| a.avatar == cast.avatar);
         match cast.kind {
             Move::Press => {
                 if press.is_none_or(|(avatar, _)| avatar != cast.avatar) {
@@ -118,6 +119,11 @@ pub fn rotation(fight: &Fight) -> Vec<Action> {
                 }
             }
             Move::Normal(_) | Move::Charged | Move::Plunge => {
+                if lands_late(&actions, cast.avatar, cast.kind, at) {
+                    press = None;
+                    continue;
+                }
+                let last = actions.last_mut().filter(|a| a.avatar == cast.avatar);
                 if let Some(last) = last {
                     let same = last.kind == cast.kind && at - last.until < SAME_MS;
                     let follows = matches!((last.kind, cast.kind),
@@ -162,6 +168,22 @@ pub fn rotation(fight: &Fight) -> Vec<Action> {
     }
     hold_skills(fight, start, &mut actions);
     actions
+}
+
+/// The same step landing twice, cut in half by a dash, a skill or a burst: not
+/// a new string.
+fn lands_late(actions: &[Action], avatar: u64, kind: Move, at: i64) -> bool {
+    let [.., attack, cut] = actions else {
+        return false;
+    };
+    kind != Move::Normal(1)
+        && attack.kind == kind
+        && (attack.avatar, cut.avatar) == (avatar, avatar)
+        && matches!(
+            cut.kind,
+            Move::Skill | Move::Burst | Move::Dash | Move::Jump
+        )
+        && at - cut.at < LATE_MS
 }
 
 /// Tapped, Skirk's skill opens her stance, whose burst deals no damage of its
@@ -538,6 +560,26 @@ mod tests {
             config(&fight, &Roster::default(), &names),
             Err(Problem::Incomplete)
         );
+    }
+
+    #[test]
+    fn a_step_landing_after_a_burst_or_a_dash_is_not_a_new_string() {
+        use Move::{Burst, Dash, Normal};
+        let fight = fight(&[
+            (0, SKIRK, Normal(1)),
+            (700, SKIRK, Normal(3)),
+            (800, SKIRK, Burst),
+            (900, SKIRK, Normal(3)),
+            (1700, SKIRK, Normal(1)),
+            (2000, SKIRK, Dash),
+            (2200, SKIRK, Normal(1)),
+            (2800, SKIRK, Normal(3)),
+            (3000, SKIRK, Dash),
+            // Long enough after the dash for three new hits.
+            (4200, SKIRK, Normal(3)),
+        ]);
+        let names = Names::load(Lang::English).unwrap();
+        assert_eq!(notation(&fight, &names), "Skirk N3 Q N1D N3D N3");
     }
 
     #[test]
