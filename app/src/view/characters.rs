@@ -8,6 +8,8 @@ use super::*;
 
 const HERO_HEIGHT: f32 = 430.;
 const ART: (f32, f32) = (1400., 700.);
+/// The artwork comes from the right.
+const ART_SLIDE: f32 = 48.;
 const MARGIN: f32 = 32.;
 /// Below this, the gear wraps onto two rows.
 const WIDE_WINDOW: f32 = 1380.;
@@ -53,6 +55,15 @@ impl Stats {
             .into_any_element()
     }
 
+    /// Changes the character on display, the first in the list by default.
+    fn select(&mut self, character: Option<u64>, cx: &mut Context<Self>) {
+        if self.character != character {
+            self.character = character;
+            self.change_blocks();
+        }
+        cx.notify();
+    }
+
     /// The current team, then the highest levels.
     fn sorted<'a>(&self, model: &'a Model, cx: &App) -> Vec<&'a Character> {
         let team = model.combat.team_avatars();
@@ -87,8 +98,7 @@ impl Stats {
                 .px(px(7.))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.affinity = None;
-                    this.character = None;
-                    cx.notify();
+                    this.select(None, cx);
                 }))
                 .into_any_element(),
         ];
@@ -108,8 +118,7 @@ impl Stats {
                     .hover(|style| style.bg(theme::hover()).opacity(1.))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.affinity = (!active).then_some(affinity);
-                        this.character = None;
-                        cx.notify();
+                        this.select(None, cx);
                     }))
                     .child(element_icon(affinity, 18.))
                     .into_any_element(),
@@ -142,8 +151,7 @@ impl Stats {
                     .hover(|style| style.bg(theme::hover()))
                     .when(active, |this| this.bg(theme::selected()))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.character = Some(avatar);
-                        cx.notify();
+                        this.select(Some(avatar), cx);
                     }))
                     .child(portrait(avatar, 30.))
                     .child(
@@ -220,8 +228,7 @@ impl Stats {
             .cursor_pointer()
             .hover(|style| style.border_color(color))
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.character = Some(avatar);
-                cx.notify();
+                this.select(Some(avatar), cx);
             }))
             .child(
                 div()
@@ -258,15 +265,16 @@ impl Stats {
         wide: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let blocks = self.blocks();
         // One scroll position per character: new details open at the top.
         div().id(("sheet", c.avatar)).size_full().child(
             v_flex()
                 .size_full()
                 .child(self.hero(c))
-                .child(self.path(c))
-                .child(self.stats(c))
+                .child(rise(blocks.step(2), self.path(c)))
+                .child(rise(blocks.step(3), self.stats(c)))
                 .child(self.equipment(&model.roster, c, wide))
-                .child(self.recent_fights(model, c, cx))
+                .child(rise(blocks.step(8), self.recent_fights(model, c, cx)))
                 .overflow_y_scrollbar(),
         )
     }
@@ -282,6 +290,7 @@ impl Stats {
             format!("{} {}", text.full_level, c.level)
         };
         let shade = theme::background();
+        let (art, name) = (self.blocks().step(0), self.blocks().step(1));
         div()
             .relative()
             .w_full()
@@ -293,7 +302,8 @@ impl Stats {
                     .absolute()
                     .top(px(-42.))
                     .left(relative(0.66))
-                    .ml(px(-ART.0 / 2.))
+                    .ml(px(-ART.0 / 2. + (1. - art) * ART_SLIDE))
+                    .opacity(art)
                     .w(px(ART.0))
                     .h(px(ART.1)),
             )
@@ -328,7 +338,8 @@ impl Stats {
                 v_flex()
                     .absolute()
                     .left(px(MARGIN))
-                    .bottom(px(34.))
+                    .bottom(px(34. - (1. - name) * 14.))
+                    .opacity(name)
                     .child(
                         div()
                             .text_size(px(12.))
@@ -523,6 +534,7 @@ impl Stats {
             })
             .collect();
         let artifacts = roster.artifacts(c).into_iter().enumerate();
+        let blocks = self.blocks();
         v_flex()
             .flex_shrink_0()
             .child(heading(text.equipment, sets.join(" · ")))
@@ -532,8 +544,10 @@ impl Stats {
                     .grid_cols(if wide { 6 } else { 3 })
                     .gap(px(10.))
                     .px(px(MARGIN))
-                    .child(self.weapon(roster, c))
-                    .children(artifacts.map(|(slot, artifact)| self.artifact(slot, artifact))),
+                    .child(rise(blocks.step(4), self.weapon(roster, c)).min_w_0())
+                    .children(artifacts.map(|(slot, artifact)| {
+                        rise(blocks.step(5 + slot), self.artifact(slot, artifact)).min_w_0()
+                    })),
             )
     }
 
@@ -758,6 +772,7 @@ fn heading(title: &'static str, detail: String) -> impl IntoElement {
 
 fn card() -> Div {
     v_flex()
+        .h_full()
         .min_w_0()
         .p_3()
         .rounded(px(8.))
