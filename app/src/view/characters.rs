@@ -59,7 +59,7 @@ impl Stats {
     fn select(&mut self, character: Option<u64>, cx: &mut Context<Self>) {
         if self.character != character {
             self.character = character;
-            self.change_blocks();
+            self.change_sheet();
         }
         cx.notify();
     }
@@ -265,7 +265,7 @@ impl Stats {
         wide: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let blocks = self.blocks();
+        let blocks = self.sheet_blocks();
         // One scroll position per character: new details open at the top.
         div().id(("sheet", c.avatar)).size_full().child(
             v_flex()
@@ -290,7 +290,7 @@ impl Stats {
             format!("{} {}", text.full_level, c.level)
         };
         let shade = theme::background();
-        let (art, name) = (self.blocks().step(0), self.blocks().step(1));
+        let (art, name) = (self.sheet_blocks().step(0), self.sheet_blocks().step(1));
         div()
             .relative()
             .w_full()
@@ -534,7 +534,7 @@ impl Stats {
             })
             .collect();
         let artifacts = roster.artifacts(c).into_iter().enumerate();
-        let blocks = self.blocks();
+        let blocks = self.sheet_blocks();
         v_flex()
             .flex_shrink_0()
             .child(rise(

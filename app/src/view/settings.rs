@@ -67,7 +67,7 @@ impl Stats {
                                 .w_full()
                                 .max_w(px(CONTENT_WIDTH))
                                 .gap_6()
-                                .child(rise(self.blocks().step(0), content))
+                                .child(slide(self.blocks().step(0), content))
                                 .children(self.error.as_ref().map(|error| {
                                     div()
                                         .text_color(theme::red())

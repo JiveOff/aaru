@@ -27,8 +27,10 @@ const REFRESH: Duration = Duration::from_millis(33);
 /// While there is nothing to draw.
 const REFRESH_IDLE: Duration = Duration::from_millis(200);
 /// The game needs the graphics card more than the overlay does: no more than
-/// about 60 to 80 frames per second, whatever the screen's rate.
-const SHORTEST_FRAME: Duration = Duration::from_millis(12);
+/// about 60 to 80 frames per second, whatever the screen's rate. This is for any
+/// window without the focus, as the overlay always is. GPUI's own limit there is
+/// 30 frames per second, which shows.
+pub const SHORTEST_FRAME: Duration = Duration::from_millis(12);
 /// Lengths in seconds. The action to play never waits for the end of one.
 const APPEAR: f32 = 0.22;
 const DISAPPEAR: f32 = 0.25;
@@ -390,6 +392,7 @@ pub fn open(engine: Arc<Engine>, stats: WeakEntity<Stats>, cx: &mut App) {
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,
+        inactive_frame_interval: Some(SHORTEST_FRAME),
         window_background: WindowBackgroundAppearance::Transparent,
         ..WindowOptions::default()
     };
@@ -725,7 +728,7 @@ impl Render for Overlay {
             self.motion.bars.moved = None;
         }
         if self.motion.settle() {
-            draw_again(window, cx.entity_id(), Instant::now());
+            window.request_animation_frame();
         }
         let shown = progress(self.motion.damage, APPEAR);
         let damage = self.scene.damage.as_ref().map(|d| {
@@ -746,17 +749,6 @@ impl Render for Overlay {
             .children(damage.or(gone))
             .children(self.scene.training.as_ref().map(|t| self.training(t, ui)))
     }
-}
-
-/// Draws this view again on the next frame, or a later one if too close.
-fn draw_again(window: &Window, view: EntityId, drawn: Instant) {
-    window.on_next_frame(move |window, cx| {
-        if drawn.elapsed() >= SHORTEST_FRAME {
-            cx.notify(view);
-        } else {
-            draw_again(window, view, drawn);
-        }
-    });
 }
 
 /// Sizes that follow the game's window, as its own interface does.

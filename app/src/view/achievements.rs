@@ -256,6 +256,7 @@ impl Stats {
             });
         let date = progress.and_then(|p| p.at).filter(|_| done);
         h_flex()
+            .id(("achievement", a.id))
             .h(px(ROW))
             .w_full()
             .px_6()
