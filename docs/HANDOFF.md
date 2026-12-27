@@ -43,6 +43,7 @@ user's history and settings.
 | `src/wish_log.rs` | Reads it from the game's web service. |
 | `src/wish_files.rs` | UIGF (StarDB) and paimon.moe files. |
 | `src/server.rs`, `app/src/tools.rs` | WebSocket for other tools: the server, and what it sends. Documented in `docs/websocket.md`. |
+| `LICENSE`, `NOTICE.md` | MIT for the code, and what it does not cover. |
 | `docs/releases.md` | Plan for publishing Aaru and updating it automatically. |
 | `src/bin/` | `record` (capture to file), `analyze` (explore a capture), `presence` (command-line presence), `listen` (what the WebSocket sends). |
 | `app/src/engine.rs` | Capture, fights and Discord, off the UI thread. |
@@ -393,7 +394,8 @@ Other ideas Antoine mentioned or set aside, in no order:
 - chest IDs and an interactive map;
 - a top-down replay of the path around the boss (suggested, not approved);
 - the act reached in Imaginarium Theater;
-- a single executable, with images from a CDN (explicitly not now).
+- a single executable, with images downloaded at first launch: now part of the
+  publishing plan.
 
 Custom Discord profile widgets were looked into and dropped: creating new ones
 has been closed since the end of July 2026.

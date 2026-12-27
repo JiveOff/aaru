@@ -135,6 +135,7 @@ impl Stats {
                     training,
                 ))
             })
+            .child(small(text.rights))
     }
 
     fn discord(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {

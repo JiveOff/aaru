@@ -32,9 +32,8 @@ field by field. The game's raw packets never leave it.
    has been 0.1.0 since the start: an updater needs it to go up each time. The
    version shown by the WebSocket and the exported fights comes from the core's
    `Cargo.toml`: give both the same.
-2. Fetch the images (`tools/fetch_images.py`, needs Python and `cwebp`), and cache
-   them. They are git-ignored and embedded in the executable: without them, the
-   build succeeds but shows no picture. The app's own tests notice it.
+2. No image in the build, see Images below. Two tests of the app require them today:
+   change them along with the download.
 3. Run the tests of the whole workspace with the default features, then build with
    the command above. `ci.yml` does not cover the app: this is the only place
    where its tests run outside the PC.
@@ -45,18 +44,68 @@ Only that last job gets `contents: write`, and the signing key. Pin third-party
 actions by commit, as `ci.yml` does. Publish as a draft first, and try it on the PC
 before making it public: CI cannot play the game.
 
-## To settle before the first release
+## Before the repository becomes public
 
-- **Where to publish.** The repository is private, so its releases cannot be
-  downloaded without a token, and a token must never be put in the application.
-  Either the repository becomes public, or a second, public one only holds the
-  releases.
-- **License.** The repository has none, so nobody else may legally reuse the code.
-  The archive must also carry the licenses of what it includes.
-- **Artwork.** The images belong to HoYoverse. Shipping them in a public executable
-  is not the same as having them on one PC.
-- **Windows warnings.** Without a code signing certificate, SmartScreen will warn
-  about the download, all the more as Aaru needs administrator rights.
+Antoine's decisions, on 2026-12-27: the repository will be public, under the MIT
+license, and the images will be downloaded instead of shipped.
+
+- **Rotations.** `data/rotations.json` holds about 6,000 rotations by KQM's
+  contributors, with no terms of reuse. Ask KQM first. Publishing the repository
+  publishes this file, and it stays in the history even once deleted.
+- **History.** Everything becomes readable: every commit, branch, pull request and CI
+  log. Checked on 2026-12-27: no capture, UID, nickname, WebSocket key, wish key or
+  address of the PC. The commits do carry Antoine's email addresses, and the
+  commits and pull requests links to private Claude sessions, which only
+  he can open. Check again just before, as other work is merged in the meantime.
+  Do not rewrite the history without his agreement.
+- **Rights.** `LICENSE`, `NOTICE.md`, the README and the General settings say what
+  belongs to whom. Keep `NOTICE.md` up to date when a source is added. gcsim has been
+  under AGPL-3.0 since 2026-09-19: do not copy its code into Aaru, which is MIT.
+- **HoYoverse.** Its [fan rules](https://www.hoyolab.com/article/143098) tolerate
+  personal, non-commercial use, without giving any right, and ask for the notice in
+  `NOTICE.md`. They say nothing of an application that only reads the network, and
+  forbid unofficial plugins. So: free, no donations in exchange for features, no
+  HoYoverse logo, and nothing that suggests an official product. This is a reading of
+  their rules, not legal advice.
+
+## Images
+
+To do before the first public build. Not shipping the images makes the executable
+lighter, and Aaru no longer distributes HoYoverse's artwork. It does not give a
+right to the images: that remains tolerated use.
+
+- Download them at first launch, then keep them in `%APPDATA%\Aaru\images`. Aaru must
+  work without them, as it does today with an empty `images/`.
+- Fetch the same full set for everyone, as `tools/fetch_images.py` does: asking only
+  for the player's characters would tell the site who they own.
+- They come from gi.yatta.moe, a fan site. Ask it first: thousands of images for every
+  user is not the same as for one. Otherwise, publish them as one archive apart from the
+  program, which means distributing them again.
+- Check each file's hash against a list built into Aaru, and only decode images: Aaru
+  runs as administrator.
+
+## Signing
+
+Two different things:
+
+1. **The signature of updates** protects users from a tampered file. Aaru checks it
+   itself, it is free, and it is not optional.
+2. **The Windows certificate** gives the publisher's name instead of "Unknown
+   publisher". It does not remove the SmartScreen warning at once, not even the
+   expensive EV ones since 2024: the reputation builds up with downloads.
+
+| Certificate | Price | For Aaru |
+|---|---|---|
+| [SignPath Foundation](https://signpath.org/terms) | free | Open source projects only, already released and known, built by CI, without proprietary parts: another reason not to ship the images. The publisher shown is SignPath Foundation |
+| [Certum Open Source](https://shop.certum.eu/open-source-code-signing-on-simplysign.html) | 49 € | For individuals. Shows the person's real name. Out of stock when checked |
+| Microsoft's [Artifact Signing](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options) | about $10 a month | In France, for organizations only, not individuals |
+| Usual certificate (OV) | $150 to $300 a year | For anyone |
+
+Prices read on 2026-12-27. Plan: publish the first versions unsigned for Windows, with
+their hash and the update signature, then apply to SignPath once Aaru has some users.
+
+The properties of `aaru.exe` must also give its name, version, license and the
+HoYoverse notice. They are empty today: add them with a build script, on Windows.
 
 ## Automatic update
 
@@ -86,10 +135,11 @@ Constraints:
   is closed.
 - **Never a downgrade**, and keep `%APPDATA%\Aaru` readable: a new version that
   changes the files must be able to read the old ones.
-- **The rule in `CLAUDE.md`** says that nothing leaves the machine except the
-  Discord activity and the wish request. Checking for updates tells GitHub the
-  user's IP address: add this exception to the rule, a switch in the settings, and
-  a line about it wherever Aaru is presented.
+- **Nothing about the player leaves the machine**, as `CLAUDE.md` says. Checking for
+  an update and downloading images only fetch public files: no identifier, no
+  version, no list of characters. The sites still see an IP address, as for any
+  download: say so in the README, and offer a switch for update checks. Add both
+  exceptions to the rule in `CLAUDE.md` when they are built.
 
 After a game update, `data/protocol.toml` is sometimes the only change. Aaru already
 reads a newer copy from `%APPDATA%\Aaru\protocol.toml`: the updater could fetch that
@@ -102,6 +152,10 @@ it by hand otherwise.
 
 ## Order of work
 
-1. Settle the points above, publishing place first.
-2. The release workflow, with a draft release tried on the PC.
-3. The updater, tested from one real release to the next.
+1. Ask KQM about the rotations and gi.yatta.moe about the images.
+2. Download the images instead of shipping them, and fill in the properties of the
+   executable.
+3. Check the history again, then make the repository public.
+4. The release workflow, with a draft release tried on the PC.
+5. The updater, tested from one real release to the next.
+6. Apply to SignPath.
