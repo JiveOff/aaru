@@ -311,7 +311,7 @@ impl Stats {
             .iter()
             .copied()
             .filter(|id| {
-                let art = Resource::Embedded(path("splash", id).into());
+                let art = Resource::Embedded(image("splash", id).into());
                 let art = window.use_asset::<ImgResourceLoader>(&art, cx);
                 art.is_some_and(|art| art.is_ok())
             })

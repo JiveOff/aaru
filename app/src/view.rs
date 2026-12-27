@@ -178,6 +178,9 @@ impl Stats {
                     let ticking = live && this.page == Page::Overview;
                     // The loading screen has delays, and may be still.
                     let ticking = ticking || this.leaving_soon();
+                    if version != this.version {
+                        this.prepare_team(cx);
+                    }
                     if version != this.version || ticking || copied || exported {
                         this.version = version;
                         cx.notify();
@@ -296,6 +299,21 @@ impl Stats {
             search.set_placeholder(placeholder, window, cx);
             search.set_value("", window, cx);
         });
+    }
+
+    /// Downloads and decodes the team's pictures as soon as it is known, whatever
+    /// the page: they are there when the overview or the overlay shows them.
+    fn prepare_team(&self, cx: &mut App) {
+        let team = self.engine.model().combat.team_avatars();
+        // The last one asked for is downloaded first: the large ones.
+        for folder in ["avatars", "splash"] {
+            for id in &team {
+                if has_image(&format!("{folder}/{id}")) {
+                    let path = Resource::Embedded(image(folder, id).into());
+                    let _ = cx.fetch_asset::<ImgResourceLoader>(&path);
+                }
+            }
+        }
     }
 
     /// The search, ready to compare with lowercase names.
