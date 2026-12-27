@@ -1,0 +1,120 @@
+# genshin-fight: an open format for recorded fights
+
+Version 1, draft: it may still change until Aaru's first export ships.
+
+One JSON file (UTF-8, `.fight.json`) describes one Genshin Impact fight, so that
+any tool can analyze it. Nothing in it is specific to Aaru.
+[fight-format.example.json](fight-format.example.json) is a complete file, with
+made-up values.
+
+## Rules for readers and writers
+
+- A missing optional field means "unknown", never zero or false. Writers leave out
+  what they did not observe instead of guessing.
+- Readers ignore the fields and event types they do not know.
+- `version` only goes up when an existing field is removed or changes meaning.
+  Adding a field, an event type or a value to a list does not change it. Readers
+  refuse a version higher than the ones they know.
+- IDs are the game's public ones (character, monster, skill), the same for
+  everyone. IDs specific to a session or an account are not allowed.
+
+## Top level
+
+| Field | Required | Content |
+|---|---|---|
+| `format` | yes | Always `"genshin-fight"` |
+| `version` | yes | `1` |
+| `source` | yes | `app`, and optionally `app_version`: what wrote the file |
+| `game_version` | no | For example `"7.3"` |
+| `date` | no | Player's local day, `YYYY-MM-DD`. No time of day |
+| `mode` | no | See below. Missing outside the endgame modes, or if unknown |
+| `team` | yes | The player's characters, in team order |
+| `enemies` | yes | Enemies hit or attacking during the fight |
+| `build` | no | The team's gear, see below |
+| `events` | yes | What happened, sorted by `t` |
+
+`mode` has a `type`:
+
+- `abyss`, with `floor` and `chamber`;
+- `theater`;
+- `stygian`, with optional `difficulty` (1 to 6) and `battle` (1 to 3).
+
+`team` entries have a `ref`, the character's `id`, and optionally `key`, its name
+in the GOOD format. `enemies` entries have a `ref`, the monster's `id`, and
+optionally `level` and `max_hp`. Two enemies of the same kind are two entries.
+
+`ref` is a short name used by the events. It is only valid inside the file.
+
+## Build
+
+`build` is a [GOOD](https://frzyc.github.io/genshin-optimizer/) object, version 2,
+limited to the team's characters and what they wear when the fight starts. It is
+linked to `team` by `key`. Both Travelers are `Traveler`. As in GOOD, talent
+levels do not include the constellation bonus.
+
+## Events
+
+Every event has a `type` and `t`, in milliseconds from the first hit dealt by the
+team. `t` is negative for what came just before.
+
+### `hit`: damage dealt or taken
+
+| Field | Required | Content |
+|---|---|---|
+| `from` | yes | `ref` of the attacker, `"ally"` for another player's character, or `null` if the game does not say, as for some reactions |
+| `to` | yes | `ref` of the target |
+| `damage` | yes | Damage shown by the game, greater than 0 |
+| `crit` | no | Boolean |
+| `element` | no | `physical`, `pyro`, `hydro`, `dendro`, `electro`, `cryo`, `anemo`, `geo` |
+| `origin` | no | `attack`, `skill`, `burst`, `passive` (constellations included), `other` (not identified) |
+| `summon` | no | `true` if dealt by something the attacker placed |
+| `ability` | no | The game's internal name for the effect |
+| `ability_hash` | no | The hash of that name, when the name is not known |
+
+A hit whose `from` and `to` are the same enemy is damage it does to itself, such as
+a broken shield. It is not the team's damage.
+
+The hash starts at 0; for each byte of the name, it becomes `hash * 131 + byte`,
+modulo 2^32.
+
+### `press`: the player used an action
+
+`by` (a `ref`), `action` (`attack`, `skill` or `burst`), and optionally `skill`,
+the game's skill ID. The ID matters: Skirk has two bursts, 11145 and 11147.
+
+**A press is not a success.** The game also reports presses made without energy or
+during a cooldown. Whether something came out is for the reader to work out from
+the hits.
+
+### `move`: something the character did
+
+`by`, and `action`: `normal`, `charged`, `plunge`, `dash` or `jump`. For `normal`,
+`step` is the hit's place in the string, from 1.
+
+Attacks may be deduced from their hits: one that touches nothing can be missing.
+
+### `distance`: distance to the nearest enemy
+
+`by`, and `meters`, height ignored. It holds until the next `distance` event.
+
+## Computing DPS
+
+Two tools should find the same number. Add up the `damage` of hits whose `to` is an
+enemy, except those where `from` equals `to`, and divide by the time between the
+first and the last of these hits, at least one second. `"ally"` and `null` hits
+count in the fight's total, not in any character's.
+
+## Privacy
+
+A file is made to be shared. Writers:
+
+- never include a UID, a nickname, an item GUID or a session's entity IDs;
+- write other players only as `"ally"`, and leave out the hits they take;
+- let the user leave out `build`. Exact artifact substats could be matched with a
+  public profile, which identifies the player even without a UID;
+- only export when the user asks.
+
+## Not covered yet
+
+Held or tapped skills, energy, character swaps, buffs, healing, and enemy HP over
+time. These can be added without changing `version`.
