@@ -8,6 +8,10 @@ use serde::Deserialize;
 use crate::combat::Move;
 use crate::origins::hash;
 
+/// Number of a hit that nothing tells apart from the others of its string: it
+/// is the one after the last.
+pub const NEXT: u8 = 0;
+
 #[derive(Deserialize)]
 struct File {
     events: HashMap<String, String>,
@@ -46,6 +50,7 @@ fn step(name: &str) -> Move {
     match name {
         "C" => Move::Charged,
         "P" => Move::Plunge,
+        "N" => Move::Normal(NEXT),
         _ => {
             let number = name.strip_prefix('N').and_then(|n| n.parse().ok());
             Move::Normal(number.expect("hit in data/steps.json"))
@@ -91,5 +96,27 @@ mod tests {
         let charged = hash("Avatar_SkirkNew_ExtraAttack");
         assert_eq!(gadget(None, Some(charged)), Some(Move::Charged));
         assert_eq!(gadget(None, Some(hash("Avatar_Yae_ElementalArt"))), None);
+    }
+
+    #[test]
+    fn recognizes_attacks_of_a_stance() {
+        let normal = |n| Some(Move::Normal(n));
+        // Xilonen on her skates: third to tenth step of the effect.
+        let xilonen = hash("Avatar_Xilonen_NyxState_Attack");
+        let string = [3, 5, 7, 10].map(|rank| ability(xilonen, 3 | rank << 3));
+        assert_eq!(string, [1, 2, 3, 4].map(normal));
+        let shot = |ability: &str| gadget(None, Some(hash(ability)));
+        assert_eq!(
+            shot("Avatar_Wanderer_ElementalArt_HoverAir_Shoot_2"),
+            normal(2)
+        );
+        assert_eq!(shot("Avatar_Clorinde_ElementalArt_GunShot"), normal(NEXT));
+        assert_eq!(shot("Avatar_Ganyu_ShootArrow_Aiming"), Some(Move::Charged));
+        // Same bullets for Chasca's skill and burst.
+        let chasca = Some(41104012);
+        let skill = hash("Avatar_Chasca_MultiAimAttack_Shoot");
+        assert_eq!(gadget(chasca, Some(skill)), Some(Move::Charged));
+        let burst = hash("Bullet_Chasca_ElementalBurst_ChildBullet_Fire");
+        assert_eq!(gadget(chasca, Some(burst)), None);
     }
 }

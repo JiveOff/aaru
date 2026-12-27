@@ -511,6 +511,53 @@ fn follows_attacks_and_moves() {
     assert_eq!(fight.away(), Some(2_500));
 }
 
+/// After some skills, normal attacks come from an effect of the character.
+#[test]
+fn follows_the_attacks_of_a_stance() {
+    let mut combat = combat();
+    let added = ability("Avatar_Xilonen_NyxState_Attack", 7);
+    let entry = [
+        int(p().abilities.entity, ODETTE),
+        group(p().abilities.data, &[group(p().abilities.added, &added)]),
+    ];
+    combat.command(
+        0,
+        p().abilities.command,
+        &group(p().abilities.entry, &entry),
+    );
+    let swing = |stamp, rank: u64| {
+        let from = [
+            int(p().hit.ability_caster, ODETTE),
+            int(p().hit.ability_number, 7),
+            int(p().hit.ability_place, 65_536 | rank << 3 | 3),
+        ];
+        let from = [group(p().hit.ability, &from)];
+        hit(ODETTE, SLIME, 100.0, stamp, &from)
+    };
+    combat.command(1_000, p().combat.command, &swing(1, 3));
+    combat.command(1_400, p().combat.command, &swing(2, 5));
+    // Clorinde's shots look the same: only their order numbers them.
+    let shot = [
+        int(p().local_gadget.owner, ODETTE),
+        group(
+            p().local_gadget.ability,
+            &[int(
+                p().ability.name_hash,
+                hash("Avatar_Clorinde_ElementalArt_GunShot"),
+            )],
+        ),
+    ]
+    .concat();
+    for (i, at) in [5_000, 5_400, 5_800, 6_200, 9_000].into_iter().enumerate() {
+        let id = int(p().local_gadget.id, 2_687_501_584 + i as u64);
+        combat.command(at, p().local_gadget.command, &[id, shot.clone()].concat());
+    }
+    let fight = &combat.fights[0];
+    let moves: Vec<_> = fight.casts.iter().map(|c| c.kind).collect();
+    assert_eq!(moves, [1, 2, 1, 2, 3, 1, 1].map(Move::Normal));
+    assert_eq!(fight.shares()[0].origins, [(Origin::Attack, 200.0)]);
+}
+
 /// A fight with a bit of everything, read back from its exported file.
 #[test]
 fn exports_a_fight_without_anything_personal() {
