@@ -1,4 +1,4 @@
-//! Page Artéfacts : ensembles à gauche, inventaire à droite.
+//! Artifacts page: sets on the left, inventory on the right.
 
 use std::cmp::Reverse;
 use std::collections::HashMap;
@@ -14,7 +14,7 @@ const CARD: (f32, f32) = (178., 222.);
 const GAP: f32 = 10.;
 const GOOD_CRIT: f32 = 30.;
 const GREAT_CRIT: f32 = 40.;
-/// Les deux colonnes de gauche et les marges.
+/// The two left columns and the margins.
 const AROUND: f32 = 232. + LIST_WIDTH + 48.;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -80,7 +80,7 @@ impl Stats {
         let mut rows = Vec::new();
         for (set, count, name) in sets {
             let active = self.set == Some(set);
-            // Certains ensembles n'ont qu'une couronne.
+            // Some sets only have a circlet.
             let slot = all
                 .iter()
                 .filter(|(_, k)| k.set == set)
@@ -130,7 +130,7 @@ impl Stats {
         let mut slots = Vec::new();
         for slot in 0..5 {
             let active = self.slot == Some(slot);
-            // Les pièces du Vagabond servent d'icônes.
+            // The Wanderer's Troupe pieces serve as icons.
             slots.push(
                 h_flex()
                     .id(("slot", slot))
@@ -151,7 +151,7 @@ impl Stats {
         }
         let engine = self.engine.clone();
         let export = move |_: &mut App| {
-            // Ce format exige les noms anglais.
+            // This format requires the English names.
             let names = Names::load(Lang::English).unwrap_or_default();
             good::export(&engine.model().roster, &names)
         };
@@ -250,7 +250,7 @@ impl Stats {
                 found.map_or(0., |s| s.value)
             }
         };
-        // Arrondi : l'ordre des artéfacts à égalité reste stable.
+        // Rounded: the order of tied artifacts stays stable.
         list.sort_by_cached_key(|o| {
             let rank = (rank(o.artifact) * 10_000.) as i64;
             (Reverse((rank, o.artifact.level)), o.guid)
@@ -277,7 +277,7 @@ impl Stats {
                         .items_start()
                         .gap(px(GAP))
                         .children(cards)
-                        // La dernière ligne garde la même largeur de carte.
+                        // The last row keeps the same card width.
                         .children((0..missing).map(|_| div().flex_1().into_any_element()))
                 })
                 .collect::<Vec<_>>()

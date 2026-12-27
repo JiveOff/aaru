@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Génère data/gcsim.json : personnages, armes et ensembles connus de gcsim.
+"""Builds data/gcsim.json: characters, weapons and sets known to gcsim.
 
     python3 tools/build_gcsim.py
 
-Source : https://github.com/genshinsim/gcsim (MIT), toujours la dernière version.
+Source: https://github.com/genshinsim/gcsim (MIT), always the latest version.
 """
 
 import json
@@ -30,7 +30,7 @@ def main():
         for name, file in FILES.items():
             code = (Path(root) / f"pkg/shortcut/{file}.dm.go").read_text("utf-8")
             table[name] = sorted(set(re.findall(r'^\s*"([^"]+)":\s+keys\.', code, re.M)))
-            assert len(table[name]) > 50, f"{file} : format changé"
+            assert len(table[name]) > 50, f"{file}: format changed"
     write("gcsim.json", [json.dumps(table, separators=(",", ":"))])
     print({k: len(v) for k, v in table.items()})
 

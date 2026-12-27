@@ -1,4 +1,4 @@
-//! Images et icônes incluses dans l'exe.
+//! Images and icons embedded in the executable.
 
 use std::borrow::Cow;
 
@@ -7,8 +7,8 @@ use gpui_kit::assets::AllAssets;
 use gpui_kit::{AssetSource, SharedString};
 use rust_embed::RustEmbed;
 
-/// Remplies par tools/fetch_images.py. Les images à la racine du dossier sont
-/// pour le portail Discord.
+/// Filled by tools/fetch_images.py. Images at the root of the folder are for
+/// the Discord portal.
 #[derive(RustEmbed)]
 #[folder = "../images"]
 #[include = "*/*.webp"]

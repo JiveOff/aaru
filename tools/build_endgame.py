@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Construit data/endgame.json et data/<langue>/endgame.json.
+"""Builds data/endgame.json and data/<language>/endgame.json.
 
     python3 tools/build_endgame.py [commit]
 
-Abysses, Théâtre et Stygian Onslaught : scènes, difficultés et boss.
-À relancer à chaque version : elle contient les saisons suivantes.
+Spiral Abyss, Imaginarium Theater and Stygian Onslaught: scenes, difficulties and bosses.
+Run again on every version: the data includes the upcoming seasons.
 """
 
 import json
@@ -19,7 +19,7 @@ NAMES = (
 FILES = {
     n: f"ExcelBinOutput/{n}ExcelConfigData.json" for n in NAMES
 }
-# Nom anglais du texte à reprendre dans chaque langue.
+# English name of the text to pick up in each language.
 LABELS = {
     "abyss": "Spiral Abyss",
     "theater": "Imaginarium Theater",
@@ -30,11 +30,11 @@ BATTLE = {"en": "Battle {0}", "fr": "Combat {0}"}
 
 
 def field(rows, test, what):
-    """Le nom de certains champs est brouillé et change selon les versions :
-    on les retrouve par leur contenu."""
+    """Some field names are obfuscated and change between versions:
+    find them by their content."""
     keys = [k for k in rows[0] if all(k in r and test(r[k]) for r in rows)]
     if len(keys) != 1:
-        sys.exit(f"champ introuvable : {what} {keys}")
+        sys.exit(f"field not found: {what} {keys}")
     return keys[0]
 
 
@@ -55,7 +55,7 @@ def main():
         {d["sceneId"] for d in t["Dungeon"] if d["type"].startswith(kind)}
     )
 
-    # Boss d'un combat : tous les monstres qui ont son icône.
+    # Boss of a battle: every monster that has its icon.
     icons = {d["id"]: d["icon"] for d in t["MonsterDescribe"] if d.get("icon")}
     names = {d["id"]: d["nameTextMapHash"] for d in t["MonsterDescribe"]}
     monsters = {}
@@ -64,19 +64,19 @@ def main():
             monsters.setdefault(icons[m["describeId"]], []).append((m["id"], m["describeId"]))
     configs = {c["id"]: c for c in t["LeyLineLevelConfig"]}
     is_icon = lambda v: isinstance(v, str) and v.startswith("UI_MonsterIcon_")
-    icon_key = field(t["LeyLineLevelConfig"], is_icon, "icône du boss")
+    icon_key = field(t["LeyLineLevelConfig"], is_icon, "boss icon")
     is_battles = lambda v: isinstance(v, list) and len(v) == 3 and all(x in configs for x in v)
-    battles_key = field(t["LeyLineLevel"], is_battles, "combats du niveau")
+    battles_key = field(t["LeyLineLevel"], is_battles, "battles of the level")
     levels = {l["id"]: l for l in t["LeyLineLevel"]}
     is_date = lambda v: isinstance(v, str) and v[4:5] == "-" and v[10:11] == " "
 
     difficulty, seasons, titles, bosses = None, [], {}, {}
     for season in t["LeyLineChallenge"]:
         rows = [levels[i] for i in season["levelIdList"]]
-        # Le jeu affiche les ennemis un niveau plus haut que dans la table.
+        # The game shows enemies one level higher than the table.
         shown = [r["reviseLevel"] + 1 for r in rows]
         if difficulty not in (None, shown):
-            sys.exit(f"niveaux différents selon les saisons : {difficulty} {shown}")
+            sys.exit(f"levels differ between seasons: {difficulty} {shown}")
         difficulty = shown
         ids = []
         for config in rows[-1][battles_key]:
@@ -90,7 +90,7 @@ def main():
                     "name": names[found[0][1]],
                 }
             else:
-                print("boss introuvable :", season["scheduleId"], icon)
+                print("boss not found:", season["scheduleId"], icon)
         start = min(v for v in season.values() if is_date(v))
         seasons.append({"start": start[:10], "bosses": ids})
         titles[start[:10]] = season["challengeNameTextMapHash"]
@@ -118,8 +118,8 @@ def main():
         labels["bosses"] = {k: text[str(b["name"])] for k, b in bosses.items()}
         path = DATA / language / "endgame.json"
         path.write_text(json.dumps(labels, ensure_ascii=False, separators=(",", ":")) + "\n", "utf-8")
-        print(language, {k: v for k, v in labels.items() if k not in ("bosses", "seasons")}, len(bosses), "boss")
-    print(len(abyss), "salles,", out["theater"], out["stygian"], difficulty, seasons[-1])
+        print(language, {k: v for k, v in labels.items() if k not in ("bosses", "seasons")}, len(bosses), "bosses")
+    print(len(abyss), "chambers,", out["theater"], out["stygian"], difficulty, seasons[-1])
 
 
 if __name__ == "__main__":

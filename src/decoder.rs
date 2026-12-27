@@ -1,4 +1,4 @@
-//! Trames réseau -> commandes du jeu déchiffrées.
+//! Network frames -> decrypted game commands.
 
 use std::collections::{BTreeMap, HashMap};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -25,7 +25,7 @@ pub enum Decoded {
         dir: Direction,
         id: u16,
         header_len: u16,
-        /// Sans l'en-tête `PacketHead`.
+        /// Without the `PacketHead` header.
         message: Vec<u8>,
     },
     Connection(&'static str),
@@ -38,7 +38,7 @@ pub struct Stats {
     pub commands: u64,
     pub key_errors: u64,
     pub decoder_panics: u64,
-    /// Trames reçues mais illisibles, par type annoncé par PktMon.
+    /// Frames received but unreadable, by the type PktMon reports.
     pub ignored: BTreeMap<String, u64>,
 }
 
@@ -65,8 +65,8 @@ impl Decoder {
         };
 
         let mut out = Vec::new();
-        // Le décodeur indexe sans vérifier les tailles : une trame tronquée ne
-        // doit pas interrompre la capture.
+        // The decoder indexes without checking sizes: a truncated frame must not
+        // interrupt the capture.
         match catch_unwind(AssertUnwindSafe(|| self.sniffer.receive_packet(bytes))) {
             Ok(Some(GamePacket::Commands(commands))) => {
                 self.stats.commands += commands.len() as u64;
@@ -75,7 +75,7 @@ impl Decoder {
                         dir,
                         id: c.command_id,
                         header_len: c.header_len,
-                        // `proto_data` = en-tête PacketHead suivi du message.
+                        // `proto_data` = PacketHead header followed by the message.
                         message: c
                             .proto_data
                             .get(c.header_len as usize..)
@@ -110,7 +110,7 @@ impl Decoder {
     }
 }
 
-/// `GamePacket::Commands` ne dit pas le sens : on le lit dans les ports UDP.
+/// `GamePacket::Commands` does not give the direction: read it from the UDP ports.
 fn direction(frame: &[u8]) -> Option<Direction> {
     let packet = SlicedPacket::from_ethernet(frame).ok()?;
     let Some(TransportSlice::Udp(udp)) = packet.transport else {

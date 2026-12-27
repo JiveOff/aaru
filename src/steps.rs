@@ -1,4 +1,4 @@
-//! Quel coup d'un enchaînement vient de partir : N1, N2… chargé ou plongeant.
+//! Which hit of a string just came out: N1, N2… charged or plunging.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -48,19 +48,19 @@ fn step(name: &str) -> Move {
         "P" => Move::Plunge,
         _ => {
             let number = name.strip_prefix('N').and_then(|n| n.parse().ok());
-            Move::Normal(number.expect("coup dans data/steps.json"))
+            Move::Normal(number.expect("hit in data/steps.json"))
         }
     }
 }
 
-/// Coup porté par l'arme elle-même, nommé d'après son animation.
+/// Hit dealt by the weapon itself, named after its animation.
 pub fn event(hash: u64) -> Option<Move> {
     STEPS.events.get(&hash).copied()
 }
 
-/// Coup porté par un effet du personnage ; `place` dit quelle étape de l'effet.
+/// Hit dealt by one of the character's effects; `place` tells which step of it.
 pub fn ability(hash: u64, place: u64) -> Option<Move> {
-    // 3 premiers bits : 3 = une étape, dont le numéro suit sur 6 bits.
+    // First 3 bits: 3 = a step, whose number follows on 6 bits.
     let modifier = (place & 7 == 3).then_some((place >> 3) & 63);
     modifier
         .and_then(|m| STEPS.modifiers.get(&(hash, m)))
@@ -68,7 +68,7 @@ pub fn ability(hash: u64, place: u64) -> Option<Move> {
         .copied()
 }
 
-/// Projectile tiré : par son type, sinon par l'effet qui l'a créé.
+/// Projectile fired: by its type, otherwise by the effect that created it.
 pub fn gadget(kind: Option<u64>, ability: Option<u64>) -> Option<Move> {
     let by_kind = kind.and_then(|kind| STEPS.gadgets.get(&kind));
     by_kind.or_else(|| STEPS.abilities.get(&ability?)).copied()
@@ -86,7 +86,7 @@ mod tests {
         let string = [65603, 65619, 65627, 32867, 65643, 32883, 65683];
         let steps = string.map(|place| ability(skirk, place));
         assert_eq!(steps, [1, 2, 3, 3, 4, 4, 5].map(|n| Some(Move::Normal(n))));
-        // Yae : projectile de son deuxième coup.
+        // Yae: projectile of her second hit.
         assert_eq!(gadget(Some(41058002), None), Some(Move::Normal(2)));
         let charged = hash("Avatar_SkirkNew_ExtraAttack");
         assert_eq!(gadget(None, Some(charged)), Some(Move::Charged));

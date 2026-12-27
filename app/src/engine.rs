@@ -1,4 +1,4 @@
-//! Capture, combats et présence Discord, hors du thread de l'interface.
+//! Capture, fights and Discord presence, off the UI thread.
 
 use std::fs;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -22,16 +22,16 @@ use serde::de::DeserializeOwned;
 use crate::presence::Presence;
 use crate::settings::{self, Settings};
 
-/// Sans coup pendant ce temps, un combat est fini.
+/// After this long without a hit, a fight is over.
 const FIGHT_OVER_MS: i64 = 10_000;
 const KEPT_HISTORY: usize = 1000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Status {
     Starting,
-    /// Capture prête, jeu fermé.
+    /// Capture ready, game closed.
     Waiting,
-    /// Des paquets arrivent, rien n'est encore déchiffré.
+    /// Packets are arriving, nothing decrypted yet.
     Connecting,
     Playing,
     KeyLost,
@@ -44,18 +44,18 @@ pub struct Model {
     pub combat: Combat,
     pub roster: Roster,
     pub account: Account,
-    /// Début de la session de jeu, en secondes Unix.
+    /// Start of the play session, in Unix seconds.
     pub since: Option<i64>,
-    /// Combats finis, du plus ancien au plus récent, sessions passées comprises.
+    /// Finished fights, oldest to newest, past sessions included.
     pub history: Vec<Summary>,
-    /// Faux en relecture : rien n'est écrit sur le disque.
+    /// False when replaying: nothing is written to disk.
     persistent: bool,
     pub place: Option<Shown>,
     pub discord: bool,
-    /// Ce que Discord affiche.
+    /// What Discord shows.
     pub presence: Presence,
     pub names: Names,
-    /// Change à chaque nouveauté à afficher.
+    /// Changes whenever there is something new to display.
     pub version: u64,
     tracker: Tracker,
     lang: Lang,
@@ -81,7 +81,7 @@ impl Model {
         })
     }
 
-    /// Reprend les personnages et les combats des sessions précédentes.
+    /// Restores characters and fights from previous sessions.
     fn restore(&mut self) {
         self.persistent = true;
         if let Some(path) = settings::file("history.jsonl") {
@@ -100,22 +100,22 @@ impl Model {
         }
     }
 
-    /// Combat en cours, tant que les coups continuent.
+    /// The current fight, as long as hits keep coming.
     pub fn live_fight(&self, now: i64) -> Option<&Fight> {
         let fight = self.combat.fights.back()?;
         let recent = now - fight.last_at()? <= FIGHT_OVER_MS;
         (self.status == Status::Playing && recent).then_some(fight)
     }
 
-    /// Nombre d'essais au même endroit et meilleur DPS.
+    /// Number of attempts at the same place and best DPS.
     pub fn record(&self, at: Endgame) -> Option<(usize, f64)> {
         let here = || self.history.iter().filter(|f| f.endgame == Some(at));
         let best = here().map(Summary::dps).max_by(f64::total_cmp)?;
         Some((here().count(), best))
     }
 
-    /// Contre un boss du Stygian : le meilleur combat, à la plus haute
-    /// difficulté affrontée, et le nombre d'essais.
+    /// Against a Stygian boss: the best fight, at the highest difficulty
+    /// faced, and the number of attempts.
     pub fn best_against(&self, boss: u64) -> Option<(Stygian, f64, usize)> {
         let fights = self.history.iter().filter_map(|f| match f.endgame {
             Some(Endgame::Stygian(Some(at))) if at.boss == boss => Some((at, f.dps())),
@@ -139,7 +139,7 @@ impl Model {
         }
     }
 
-    /// Range les combats finis ; `all` : y compris celui en cours.
+    /// Stores finished fights; `all`: including the current one.
     fn archive(&mut self, now: i64, all: bool) {
         let archived = self.history.last().map_or(i64::MIN, |s| s.at);
         let count = self.combat.fights.len();
@@ -198,7 +198,7 @@ fn read<T: DeserializeOwned + Default>(name: &str) -> T {
         .unwrap_or_default()
 }
 
-/// Perdre cette copie n'empêche rien : le jeu renvoie tout.
+/// Losing this copy is harmless: the game sends everything again.
 fn write(name: &str, value: &impl Serialize) {
     if let Some(path) = settings::file(name)
         && let Ok(json) = serde_json::to_vec(value)
@@ -215,7 +215,7 @@ pub struct Engine {
 }
 
 impl Engine {
-    /// Capture en direct.
+    /// Live capture.
     pub fn live(settings: &Settings) -> Result<Self> {
         let mut model = Model::new(settings)?;
         model.restore();
@@ -236,7 +236,7 @@ impl Engine {
         })
     }
 
-    /// Montre une capture enregistrée, sans Discord.
+    /// Shows a recorded capture, without Discord.
     pub fn replay(path: &str, settings: &Settings) -> Result<Self> {
         let mut model = Model::new(settings)?;
         model.discord = false;
@@ -271,7 +271,7 @@ impl Engine {
         lock(&self.model)
     }
 
-    /// Arrête la capture et efface l'activité Discord.
+    /// Stops the capture and clears the Discord activity.
     pub fn shutdown(&self) {
         self.stop.store(true, Ordering::Relaxed);
         let thread = self

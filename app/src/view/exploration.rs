@@ -1,4 +1,4 @@
-//! Page Exploration : une carte par région, avec ses zones.
+//! Exploration page: one card per region, with its areas.
 
 use aaru_core::exploration::{AREAS, Area};
 
@@ -8,7 +8,7 @@ const CARD_WIDTH: f32 = 330.;
 
 struct Region<'a> {
     name: &'a str,
-    /// Nom et avancement, de 0 à 1.
+    /// Name and progress, from 0 to 1.
     areas: Vec<(&'a str, f64)>,
 }
 
@@ -17,7 +17,7 @@ fn ratio(model: &Model, area: &Area) -> f64 {
     area.ratio(points.copied().unwrap_or_default())
 }
 
-/// Moyenne de toutes les zones, de 0 à 1.
+/// Average over all areas, from 0 to 1.
 pub(super) fn explored(model: &Model) -> Option<f64> {
     if model.account.exploration.is_empty() {
         return None;
@@ -37,7 +37,7 @@ impl Stats {
             let Some(zone) = self.zones.zone(area.id) else {
                 continue;
             };
-            let line = (zone.nom.as_str(), ratio(model, area));
+            let line = (zone.name.as_str(), ratio(model, area));
             match regions.iter_mut().find(|r| r.name == zone.region) {
                 Some(region) => region.areas.push(line),
                 None => regions.push(Region {
@@ -48,7 +48,7 @@ impl Stats {
         }
         let done = AREAS.iter().filter(|a| ratio(model, a) >= 1.0).count();
 
-        // Chaque carte va dans la colonne la plus courte.
+        // Each card goes into the shortest column.
         let width = f32::from(window.viewport_size().width) - 232. - 48.;
         let count = ((width / CARD_WIDTH) as usize).clamp(1, 4);
         let mut columns: Vec<(usize, Vec<AnyElement>)> = (0..count).map(|_| (0, vec![])).collect();
@@ -96,7 +96,7 @@ impl Stats {
             .into_any_element()
     }
 
-    /// 99,9 % ne doit pas se lire 100 %.
+    /// 99.9% must not read as 100%.
     pub(super) fn explored_text(&self, ratio: f64) -> String {
         self.text().percent((ratio * 100.).floor() / 100.)
     }
@@ -125,7 +125,7 @@ impl Stats {
                 )
                 .child(cell(44.).child(small_text(self.explored_text(*ratio))))
         });
-        // Une région d'une seule zone du même nom n'a pas besoin de détail.
+        // A region with a single area of the same name needs no details.
         let alone = region.areas.len() == 1 && region.areas[0].0 == region.name;
         v_flex()
             .p_4()

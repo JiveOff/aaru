@@ -1,4 +1,4 @@
-//! Résumé des combats passés, gardé sur le disque : une ligne JSON par combat.
+//! Summary of past fights, kept on disk: one JSON line per fight.
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -13,18 +13,18 @@ use crate::origins::Origin;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Summary {
-    /// Premier coup, en millisecondes Unix. Identifie le combat.
+    /// First hit, in Unix milliseconds. Identifies the fight.
     pub at: i64,
     pub seconds: f64,
     pub total: f64,
-    /// Ennemis touchés et leur nombre.
+    /// Enemies hit and how many.
     pub enemies: Vec<(u64, usize)>,
     pub characters: Vec<Part>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub endgame: Option<Endgame>,
 }
 
-/// La part d'un personnage de l'équipe.
+/// A team character's share.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Part {
     pub avatar: u64,
@@ -36,7 +36,7 @@ pub struct Part {
 }
 
 impl Summary {
-    /// `None` si l'équipe n'a porté aucun coup.
+    /// `None` if the team dealt no hit.
     pub fn new(fight: &Fight) -> Option<Self> {
         let mut enemies: Vec<(u64, usize)> = Vec::new();
         for enemy in fight.enemies.values() {
@@ -79,8 +79,8 @@ impl Summary {
     }
 }
 
-/// Les `limit` derniers combats, du plus ancien au plus récent. Une ligne
-/// abîmée, par exemple par une coupure, est ignorée.
+/// The last `limit` fights, oldest to newest. A damaged line, for example
+/// after a power cut, is skipped.
 pub fn load(path: &Path, limit: usize) -> Vec<Summary> {
     let text = fs::read_to_string(path).unwrap_or_default();
     let mut all: Vec<Summary> = text

@@ -1,8 +1,8 @@
-//! Affiche sur Discord la zone actuelle dans Genshin Impact.
+//! Shows the current Genshin Impact zone on Discord.
 //!
-//! `presence`                          à lancer en administrateur, AVANT le jeu ;
-//! `presence --replay <capture.jsonl>` montre ce qui aurait été affiché ;
-//! `presence --check-discord`          vérifie la connexion à Discord.
+//! `presence`                          run as administrator, BEFORE the game;
+//! `presence --replay <capture.jsonl>` shows what would have been displayed;
+//! `presence --check-discord`          checks the connection to Discord.
 
 use aaru_core::discord;
 use aaru_core::replay::{self, Entry};
@@ -11,7 +11,7 @@ use aaru_core::zones::{self, Zones};
 use anyhow::{Result, bail};
 use std::path::Path;
 
-const LOG: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/inconnus.log");
+const LOG: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/unknown.log");
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -21,10 +21,10 @@ fn main() -> Result<()> {
         ["--replay", path] => replay(path),
         ["--check-discord"] => {
             discord::check()?;
-            println!("Discord répond et accepte l'application.");
+            println!("Discord is responding and accepts the application.");
             Ok(())
         }
-        _ => bail!("usage : presence [--replay <capture.jsonl> | --check-discord]"),
+        _ => bail!("usage: presence [--replay <capture.jsonl> | --check-discord]"),
     }
 }
 
@@ -57,17 +57,17 @@ fn replay(path: &str) -> Result<()> {
                 last = shown;
             }
             for what in tracker.take_unknown() {
-                println!("   inconnu : {what}");
+                println!("   unknown: {what}");
             }
         }
-        Entry::Marker { label } => println!("            -- marqueur {label}"),
+        Entry::Marker { label } => println!("            -- marker {label}"),
         Entry::Other => {}
     })
 }
 
 #[cfg(not(windows))]
 fn live() -> Result<()> {
-    bail!("la capture ne fonctionne que sous Windows ; --replay fonctionne partout");
+    bail!("capturing only works on Windows; --replay works everywhere");
 }
 
 #[cfg(windows)]
@@ -100,7 +100,7 @@ fn live() -> Result<()> {
     let mut last = None;
     let mut key_warned = false;
     let result = live::run(&stop, |event| match event {
-        Event::Ready => println!("Prêt : lance le jeu maintenant. q + Entrée = arrêter."),
+        Event::Ready => println!("Ready: start the game now. q + Enter = stop."),
         Event::Packet { since, decoded } => {
             for decoded in decoded {
                 match decoded {
@@ -109,8 +109,8 @@ fn live() -> Result<()> {
                     } => tracker.command(dir, id, &message),
                     Decoded::KeyError(e) if !key_warned => {
                         key_warned = true;
-                        println!("!! Déchiffrement impossible ({e}).");
-                        println!("   Ferme le jeu et relance-le en laissant ceci ouvert.");
+                        println!("!! Cannot decrypt ({e}).");
+                        println!("   Close the game and start it again, keeping this open.");
                     }
                     Decoded::KeyError(_) | Decoded::Connection(_) => {}
                 }
@@ -130,14 +130,14 @@ fn live() -> Result<()> {
                 last = shown;
             }
             for what in tracker.take_unknown() {
-                println!("   inconnu : {what} (noté dans inconnus.log)");
+                println!("   unknown: {what} (logged to unknown.log)");
                 if let Err(e) = zones::log_unknown(Path::new(LOG), &what) {
-                    println!("   inconnus.log : {e}");
+                    println!("   unknown.log: {e}");
                 }
             }
         }
         Event::Closed => {
-            println!("{} Jeu fermé.", Local::now().format("%H:%M:%S"));
+            println!("{} Game closed.", Local::now().format("%H:%M:%S"));
             last = None;
             key_warned = false;
             tracker.reset();

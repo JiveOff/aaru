@@ -1,14 +1,14 @@
-//! Décodage protobuf sans schéma : on n'extrait que les nombres.
+//! Schemaless protobuf decoding: only the numbers are extracted.
 
-/// Entier trouvé dans un message, avec son chemin de champs (`[3, 1]` = champ 1
-/// du sous-message 3).
+/// Integer found in a message, with its field path (`[3, 1]` = field 1 of
+/// submessage 3).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Varint {
     pub path: Vec<u32>,
     pub value: u64,
 }
 
-/// Champ de 32 bits lu comme un flottant.
+/// 32-bit field read as a float.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Float {
     pub path: Vec<u32>,
@@ -23,7 +23,7 @@ pub struct Numbers {
 
 const MAX_DEPTH: usize = 8;
 
-/// `None` si les octets ne forment pas un message protobuf valide.
+/// `None` if the bytes are not a valid protobuf message.
 pub fn numbers(bytes: &[u8]) -> Option<Numbers> {
     let mut out = Numbers::default();
     walk(bytes, &mut Vec::new(), &mut out)?;
@@ -52,8 +52,8 @@ fn walk(mut bytes: &[u8], path: &mut Vec<u32>, out: &mut Numbers) -> Option<()> 
                 let len = usize::try_from(read_varint(&mut bytes)?).ok()?;
                 let content = bytes.get(..len)?;
                 bytes = &bytes[len..];
-                // Sous-message, texte ou octets : rien ne le dit, donc on essaie
-                // et on oublie le résultat si ça ne se décode pas.
+                // Submessage, text or bytes: nothing tells them apart, so try, and
+                // drop the result if it does not decode.
                 let kept = (out.varints.len(), out.floats.len());
                 let depth = path.len();
                 if depth < MAX_DEPTH && walk(content, path, out).is_none() {
@@ -108,7 +108,7 @@ mod tests {
 
     #[test]
     fn skips_text_and_keeps_following_fields() {
-        // 1: "\xff\xff" (indécodable), 2: 5
+        // 1: "\xff\xff" (not decodable), 2: 5
         assert_eq!(
             flat(&[0x0a, 0x02, 0xff, 0xff, 0x10, 0x05]),
             Some(vec![(vec![2], 5)])

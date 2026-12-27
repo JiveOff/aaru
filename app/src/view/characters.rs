@@ -1,4 +1,4 @@
-//! Page Personnages : liste à gauche, fiche à droite.
+//! Characters page: list on the left, details on the right.
 
 use aaru_core::gear::{self, Stat};
 use aaru_core::history::Summary;
@@ -10,7 +10,7 @@ use super::*;
 const HERO_HEIGHT: f32 = 430.;
 const ART: (f32, f32) = (1400., 700.);
 const MARGIN: f32 = 32.;
-/// En dessous, l'équipement passe sur deux lignes.
+/// Below this, the gear wraps onto two rows.
 const WIDE_WINDOW: f32 = 1380.;
 const SHOWN_FIGHTS: usize = 12;
 const LEVEL_CAPS: [u32; 7] = [20, 40, 50, 60, 70, 80, 90];
@@ -54,7 +54,7 @@ impl Stats {
             .into_any_element()
     }
 
-    /// L'équipe du moment, puis les plus hauts niveaux.
+    /// The current team, then the highest levels.
     fn sorted<'a>(&self, model: &'a Model, cx: &App) -> Vec<&'a Character> {
         let team = model.combat.team_avatars();
         let search = self.search.read(cx).value().trim().to_lowercase();
@@ -185,7 +185,7 @@ impl Stats {
         self.side_list(content, Some(filters.into_any_element()))
     }
 
-    /// Un membre de l'équipe, en plus grand que les autres.
+    /// A team member, larger than the others.
     fn mate(
         &self,
         c: &Character,
@@ -249,7 +249,7 @@ impl Stats {
         wide: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        // Un défilement par personnage : une nouvelle fiche s'ouvre en haut.
+        // One scroll position per character: new details open at the top.
         div().id(("sheet", c.avatar)).size_full().child(
             v_flex()
                 .size_full()
@@ -288,7 +288,7 @@ impl Stats {
                     .w(px(ART.0))
                     .h(px(ART.1)),
             )
-            // L'illustration se fond dans la page, et le nom reste lisible.
+            // The artwork fades into the page, and the name stays readable.
             .child(
                 div()
                     .absolute()
@@ -350,7 +350,7 @@ impl Stats {
             )
     }
 
-    /// Constellations reliées par un trait, puis aptitudes.
+    /// Constellations joined by a line, then talents.
     fn path(&self, c: &Character) -> impl IntoElement {
         let text = self.text();
         let color = tint(c);
@@ -398,7 +398,7 @@ impl Stats {
                                     .text_size(px(17.))
                                     .line_height(px(20.))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    // Au-delà de 10, une constellation aide.
+                                    // Above 10, a constellation is helping.
                                     .when(*level > 10, |this| this.text_color(color))
                                     .child(level.to_string()),
                             )
@@ -431,7 +431,7 @@ impl Stats {
             )
         };
         let ratio = |label: &'static str, id| (label.to_owned(), text.precise(c.stat(id)), None);
-        // Le plus fort bonus ; à égalité, celui de son élément.
+        // The highest bonus; when tied, the one of their own element.
         let (element, id) = roster::DAMAGE_BONUSES
             .into_iter()
             .max_by(|a, b| {
@@ -440,7 +440,7 @@ impl Stats {
                     .total_cmp(&c.stat(b.1))
                     .then(own(a).cmp(&own(b)))
             })
-            .expect("la liste n'est pas vide");
+            .expect("the list is not empty");
         let last = if c.stat(roster::HEALING) > c.stat(id) {
             ratio(text.healing, roster::HEALING)
         } else {
@@ -650,7 +650,7 @@ impl Stats {
     ) -> impl IntoElement {
         let text = self.text();
         let color = tint(c);
-        // Le combat en cours n'est pas encore rangé dans l'historique.
+        // The current fight is not in the history yet.
         let current = model.combat.fights.back().and_then(Summary::new);
         let current = current.filter(|f| model.history.last().is_none_or(|last| last.at < f.at));
         let fights: Vec<&Summary> = current
@@ -662,7 +662,7 @@ impl Stats {
         let rows = fights.iter().filter_map(|fight| {
             let part = fight.part(c.avatar)?;
             let at = fight.at;
-            // Le détail n'existe que pour les combats de cette session.
+            // Details only exist for this session's fights.
             let open = model.combat.fights.iter().any(|f| f.started() == Some(at));
             let enemies = self.enemy_names(fight);
             let others = fight.characters.iter().map(|p| portrait(p.avatar, 20.));
@@ -736,7 +736,7 @@ fn affinity(c: &Character) -> Option<Affinity> {
     gear::depot(c.depot)?.element()
 }
 
-/// Couleur de son élément.
+/// The colour of their element.
 pub(super) fn tint(c: &Character) -> Hsla {
     affinity(c).map_or_else(theme::muted, theme::element)
 }

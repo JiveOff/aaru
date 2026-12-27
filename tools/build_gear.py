@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Génère data/gear.json : armes, artefacts et aptitudes.
+"""Builds data/gear.json: weapons, artifacts and talents.
 
     python3 tools/build_gear.py [commit]
 
-Même source que build_zones.py. Écrase data/gear.json.
+Same source as build_zones.py. Overwrites data/gear.json.
 """
 
 import json
@@ -39,23 +39,23 @@ ELEMENTS = {
     "Wind": "anemo",
     "Rock": "geo",
 }
-# Fleur, plume, sablier, coupe, couronne.
+# Flower, plume, sands, goblet, circlet.
 SLOTS = ["EQUIP_BRACER", "EQUIP_NECKLACE", "EQUIP_SHOES", "EQUIP_RING", "EQUIP_DRESS"]
 
 
 def real(avatar):
-    """Écarte les personnages d'essai et de test."""
+    """Leaves out trial and test characters."""
     return avatar.get("useType") == "AVATAR_FORMAL" and avatar["id"] < 10000900
 
 
-# Comme `RESISTS` dans src/gear.rs.
+# Same as `RESISTS` in src/gear.rs.
 RESISTS = [f"{e}SubHurt" for e in ("physical", "fire", "water", "grass", "elec", "ice", "wind", "rock")]
-# Le nom de l'icône dit ce que lance un bouton.
+# The icon name tells what a button casts.
 CASTS = {"Skill_A_": "attack", "Skill_S_": "skill", "Skill_E_": "burst"}
 
 
 def casts(avatars, depots, skills):
-    """Chaque aptitude lancée par un bouton, variantes comprises, et ses personnages."""
+    """Every talent cast with a button, variants included, and its characters."""
     found = {}
     for a in filter(real, avatars):
         for depot in {a["skillDepotId"], *a.get("candSkillDepotIds", [])}:
@@ -65,7 +65,7 @@ def casts(avatars, depots, skills):
                 kind = CASTS.get((skill.get("skillIcon") or "")[:8])
                 if not skill.get("triggerID"):
                     name = skill.get("abilityName") or ""
-                    # Le bouton d'attaque change d'icône dans certaines formes.
+                    # The attack button changes icon in some forms.
                     if re.search(r"Attack(_|$)", name):
                         kind = "attack"
                     elif re.search(r"Exit|EndSpecialMove|Quit|Cancel", name):
@@ -87,7 +87,7 @@ def main():
         t = {name: game.read(path) for name, path in FILES.items()}
 
     skills = {s["id"]: ELEMENTS.get(s.get("costElemType")) for s in t["AvatarSkill"]}
-    # Les constellations ajoutent des niveaux à un groupe, pas à l'aptitude.
+    # Constellations add levels to a group, not to the talent.
     groups = {s["id"]: s.get("proudSkillGroupId", 0) for s in t["AvatarSkill"]}
     depots = {}
     for d in t["AvatarSkillDepot"]:
@@ -106,7 +106,7 @@ def main():
         promotions.setdefault(p["weaponPromoteId"], {})[p.get("promoteLevel", 0)] = bonus
     weapons, used = {}, set()
     for w in t["Weapon"]:
-        # Attaque de base, puis statistique secondaire s'il y en a une.
+        # Base attack, then the secondary stat if there is one.
         props = [
             {"stat": stat(p["propType"]), "value": p["initValue"], "curve": p["type"]}
             for p in w["weaponProp"]
@@ -138,7 +138,7 @@ def main():
         "casts": casts(
             t["Avatar"], {d["id"]: d for d in t["AvatarSkillDepot"]}, {s["id"]: s for s in t["AvatarSkill"]}
         ),
-        # Presque tous les ennemis résistent à 10 % de tout : seuls les autres sont là.
+        # Almost every enemy resists 10% of everything: only the others are listed.
         "resists": {
             m["id"]: r
             for m in t["Monster"]

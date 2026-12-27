@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Refait toutes les données et images après une mise à jour du jeu.
+"""Rebuilds all data and images after a game update.
 
     python3 tools/update.py [commit]
 
-Dernières données publiques par défaut. Relire `git diff data/` après coup,
-puis recompiler. Les numéros de paquets (src/protocol.rs) changent aussi à
-chaque version du jeu, mais ne sont pas dans ces données.
+Latest public data by default. Review `git diff data/` afterwards, then
+rebuild. Packet numbers (src/protocol.rs) also change with every game
+version, but are not part of this data.
 """
 
 import subprocess
@@ -18,7 +18,7 @@ TOOLS = Path(__file__).resolve().parent
 
 
 def main():
-    # Le même commit pour tous, même si le dépôt change entre-temps.
+    # The same commit for all, even if the repository changes meanwhile.
     with source(sys.argv[1] if len(sys.argv) > 1 else None, ["README.md"]) as game:
         commit = game.commit
         print(game.title, commit, flush=True)

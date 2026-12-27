@@ -1,7 +1,7 @@
-//! Lecture protobuf sans schéma, champ par champ, en gardant les groupes.
+//! Schemaless protobuf reading, field by field, keeping the groups.
 //!
-//! `proto` met tout à plat, ce qui suffit pour chercher un nombre. Ici on sait
-//! à quel sous-message appartient chaque valeur.
+//! `proto` flattens everything, which is enough to look for a number. Here we
+//! know which submessage each value belongs to.
 
 use crate::proto::read_varint;
 
@@ -13,12 +13,12 @@ pub enum Value<'a> {
     Bytes(&'a [u8]),
 }
 
-/// Message protobuf valide. Copier ne copie qu'une référence.
+/// Valid protobuf message. Copying only copies a reference.
 #[derive(Clone, Copy, Debug)]
 pub struct Message<'a>(&'a [u8]);
 
 impl<'a> Message<'a> {
-    /// `None` si les octets ne forment pas un message valide.
+    /// `None` if the bytes are not a valid message.
     pub fn new(bytes: &'a [u8]) -> Option<Self> {
         let mut rest = bytes;
         while !rest.is_empty() {
@@ -46,7 +46,7 @@ impl<'a> Message<'a> {
         })
     }
 
-    /// Liste de nombres, groupée ou non.
+    /// List of numbers, packed or not.
     pub fn ints(self, field: u32) -> Vec<u64> {
         let mut out = Vec::new();
         for (_, value) in self.fields().filter(|(f, _)| *f == field) {
@@ -63,7 +63,7 @@ impl<'a> Message<'a> {
         out
     }
 
-    /// Tous les sous-messages d'un champ répété.
+    /// All submessages of a repeated field.
     pub fn messages(self, field: u32) -> impl Iterator<Item = Message<'a>> {
         self.fields().filter_map(move |(f, v)| match v {
             Value::Bytes(b) if f == field => Message::new(b),

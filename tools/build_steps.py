@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Génère data/steps.json : quel coup d'un enchaînement, d'après son nom interne.
+"""Builds data/steps.json: which hit of a string, from its internal name.
 
     python3 tools/build_steps.py [commit]
 
-N1 à N9 = attaque normale, C = chargée ou visée, P = plongeante.
-Même source que build_zones.py. Écrase data/steps.json.
+N1 to N9 = normal attack, C = charged or aimed, P = plunging.
+Same source as build_zones.py. Overwrites data/steps.json.
 """
 
 import json
@@ -20,12 +20,12 @@ GADGETS = "ExcelBinOutput/GadgetExcelConfigData.json"
 
 CHARGED = r"ExtraAttack|ATKExtra|ExtarATK|ChargeAttack|ChargedAttack|PressShoot"
 NORMAL = r"(?:ATK|Attack|ShootArrow|Arrow|NormalAttack_Bullet)_?0?([1-9])(?!\d)"
-# Lancés tout seuls, sans que le joueur attaque.
+# Cast on their own, without the player attacking.
 AUTOMATIC = r"Constellation|PermanentSkill|Talent|ProudSkill|Crow|FlameWave|Blink|_Auto"
 SKILL = r"ElementalArt|ElementalBurst|Elemental_Burst|EArt|_Burst_|_Skill_[SE]"
 
-# Formes où l'attaque normale est décrite dans la compétence. Le nombre : étapes
-# absentes des données publiques, à ajouter au rang (vérifié en jeu, 7.3).
+# Forms whose normal attack is described in the skill. The number: steps
+# missing from the public data, to add to the rank (checked in game, 7.3).
 FORMS = {
     "Avatar_Anastasya_ElementalArt_Hold": 2,
     "Avatar_LittleIdol_ElementalArt": 0,
@@ -45,7 +45,7 @@ def step(name):
 
 
 def ability_step(name):
-    """Une compétence peut aussi avoir un « Attack01 » : ce n'est pas une attaque."""
+    """A skill can also have an "Attack01": that is not an attack."""
     if re.search(SKILL, name) and not re.search(r"NormalAttack|ExtraAttack", name):
         return None
     return step(name)
@@ -83,7 +83,7 @@ def main():
                 abilities[name] = found
             attack = re.search(r"NormalAttack|ExtraAttack|FallingAnthem", name)
             if name in FORMS or attack and not re.search(AUTOMATIC, name):
-                # Le jeu numérote ces étapes par ordre alphabétique.
+                # The game numbers these steps in alphabetical order.
                 places = sorted(ability.get("modifiers") or {})
                 steps = {i: step(m) for i, m in enumerate(places, FORMS.get(name, 0))}
                 if steps := {i: s for i, s in steps.items() if s}:

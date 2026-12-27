@@ -1,4 +1,4 @@
-//! Palette sombre et neutre, une seule couleur d'accent.
+//! Dark, neutral palette with a single accent colour.
 
 use aaru_core::combat::Element;
 use aaru_core::origins::Origin;
@@ -73,7 +73,7 @@ pub fn origin(origin: Origin) -> Hsla {
     .into()
 }
 
-/// Accorde les composants tout faits (boutons, interrupteurs, barre de titre).
+/// Matches the ready-made components (buttons, switches, title bar).
 pub fn apply(cx: &mut App) {
     Theme::change(ThemeMode::Dark, None, cx);
     Theme::update(cx, |theme| {

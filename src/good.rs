@@ -1,4 +1,4 @@
-//! Export au format GOOD, lu par Genshin Optimizer et d'autres outils.
+//! Export in the GOOD format, read by Genshin Optimizer and other tools.
 
 use serde_json::{Value, json};
 
@@ -7,10 +7,10 @@ use crate::names::Names;
 use crate::roster::{Artifact, Roster, Weapon};
 
 const SLOTS: [&str; 5] = ["flower", "plume", "sands", "goblet", "circlet"];
-/// Le Voyageur et la Voyageuse portent le même nom dans ce format.
+/// Both Travelers share the same name in this format.
 const TRAVELERS: [u64; 2] = [10000005, 10000007];
 
-/// `names` doit être en anglais : le format en dépend.
+/// `names` must be in English: the format depends on it.
 pub fn export(roster: &Roster, names: &Names) -> String {
     let owner = |avatar: Option<u64>| avatar.map_or(String::new(), |id| character(id, names));
     let characters: Vec<Value> = roster
@@ -57,7 +57,7 @@ fn artifact(artifact: &Artifact, location: &str, names: &Names) -> Option<Value>
             } else {
                 (sub.value * 1000.0).round() / 10.0
             };
-            // Un nombre simple : 3.9, pas 3.9000000953674316.
+            // A clean number: 3.9, not 3.9000000953674316.
             let value: f64 = value.to_string().parse().ok()?;
             Some(json!({ "key": stat(sub.stat)?, "value": value }))
         })
@@ -92,7 +92,7 @@ fn character(avatar: u64, names: &Names) -> String {
     key(&names.avatar(avatar))
 }
 
-/// « Gladiator's Finale » -> « GladiatorsFinale »
+/// "Gladiator's Finale" -> "GladiatorsFinale"
 fn key(name: &str) -> String {
     let mut out = String::new();
     for word in name.split([' ', '-']) {

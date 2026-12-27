@@ -1,7 +1,7 @@
-//! Aaru : statistiques de combat et présence Discord.
+//! Aaru: combat statistics and Discord presence.
 //!
-//! `aaru`                          à lancer en administrateur, AVANT le jeu ;
-//! `aaru --replay <capture.jsonl>` montre une capture enregistrée.
+//! `aaru`                          run as administrator, BEFORE the game;
+//! `aaru --replay <capture.jsonl>` shows a recorded capture.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod assets;
@@ -33,7 +33,7 @@ fn main() -> Result<()> {
     let engine = Arc::new(match args.as_slice() {
         [] => Engine::live(&settings)?,
         ["--replay", path] => Engine::replay(path, &settings)?,
-        _ => bail!("usage : aaru [--replay <capture.jsonl>]"),
+        _ => bail!("usage: aaru [--replay <capture.jsonl>]"),
     });
     let names = Names::load(settings.language)?;
     let zones = Zones::project(settings.language)?;
@@ -64,7 +64,7 @@ fn main() -> Result<()> {
                 window_min_size: Some(size(px(1200.), px(620.))),
                 ..TitleBar::window_options()
             };
-            // Version de vérification : hors de l'écran, sans prendre la main.
+            // Checking build: off screen, without taking focus.
             #[cfg(feature = "driver")]
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::new(
@@ -80,7 +80,7 @@ fn main() -> Result<()> {
             });
             cx.spawn(async move |cx| {
                 if let Err(e) = window.await {
-                    eprintln!("cannot open the window : {e:#}");
+                    eprintln!("cannot open the window: {e:#}");
                     cx.update(|cx| cx.quit());
                 }
             })

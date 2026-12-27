@@ -1,4 +1,4 @@
-//! Personnages possédés et leur équipement, reçus à la connexion.
+//! Owned characters and their gear, received at login.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -11,13 +11,13 @@ use crate::gear;
 use crate::protocol::*;
 use crate::tree::Message;
 
-/// Délai laissé au jeu pour envoyer les statistiques après un changement.
+/// Time given to the game to send the stats after a change.
 const STATS_DELAY_MS: i64 = 3000;
 
 const LEVEL: u32 = 4001;
 const ASCENSION: u32 = 1002;
 
-/// Statistiques finales du personnage, dans `Character::stats`.
+/// The character's final stats, in `Character::stats`.
 pub const BASE_HP: u32 = 1;
 pub const BASE_ATTACK: u32 = 4;
 pub const BASE_DEFENSE: u32 = 7;
@@ -29,7 +29,7 @@ pub const CRIT_DAMAGE: u32 = 22;
 pub const ENERGY_RECHARGE: u32 = 23;
 pub const HEALING: u32 = 26;
 pub const ELEMENTAL_MASTERY: u32 = 28;
-/// Bonus de dégâts par élément.
+/// Damage bonus per element.
 pub const DAMAGE_BONUSES: [(Element, u32); 8] = [
     (Element::Physical, 30),
     (Element::Pyro, 40),
@@ -44,9 +44,9 @@ pub const DAMAGE_BONUSES: [(Element, u32); 8] = [
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Roster {
     pub characters: Vec<Character>,
-    /// Armes et artefacts, équipés ou non, par GUID.
+    /// Weapons and artifacts, equipped or not, by GUID.
     items: HashMap<u64, Item>,
-    /// Personnages dont l'équipement a changé, et quand.
+    /// Characters whose gear changed, and when.
     #[serde(skip)]
     changed: HashMap<u64, i64>,
 }
@@ -60,11 +60,11 @@ pub struct Character {
     pub ascension: u32,
     pub constellations: usize,
     pub friendship: u32,
-    /// Jeu d'aptitudes, voir `gear::depot`.
+    /// Talent set, see `gear::depot`.
     pub depot: u64,
-    /// Attaque, compétence, déchaînement, bonus de constellation compris.
+    /// Attack, skill, burst, constellation bonus included.
     pub talents: [u32; 3],
-    /// Les mêmes, sans ce bonus.
+    /// The same, without that bonus.
     #[serde(default)]
     pub base_talents: [u32; 3],
     pub stats: BTreeMap<u32, f32>,
@@ -82,7 +82,7 @@ pub struct Weapon {
     pub id: u64,
     pub level: u32,
     pub ascension: u32,
-    /// 1 à 5.
+    /// 1 to 5.
     pub refinement: u32,
     #[serde(default)]
     pub locked: bool,
@@ -91,7 +91,7 @@ pub struct Weapon {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Artifact {
     pub id: u64,
-    /// 1 pour un artefact neuf, 21 pour un « +20 ».
+    /// 1 for a fresh artifact, 21 for a "+20".
     pub level: u32,
     pub main: u32,
     pub subs: Vec<u32>,
@@ -99,7 +99,7 @@ pub struct Artifact {
     pub locked: bool,
 }
 
-/// Un artefact de l'inventaire et le personnage qui le porte.
+/// An artifact from the inventory and the character wearing it.
 #[derive(Clone, Copy, Debug)]
 pub struct Owned<'a> {
     pub guid: u64,
@@ -108,7 +108,7 @@ pub struct Owned<'a> {
 }
 
 impl Roster {
-    /// Vrai si les personnages ou leur équipement ont changé.
+    /// True if the characters or their gear changed.
     pub fn command(&mut self, at: i64, id: u16, message: &[u8]) -> bool {
         match id {
             AVATARS => {
@@ -148,14 +148,14 @@ impl Roster {
         let Some(index) = self.characters.iter().position(|c| c.guid == guid) else {
             return false;
         };
-        // Le jeu répète l'arme de chacun à l'entrée d'un donjon.
+        // The game repeats everyone's weapon when entering a domain.
         if item.is_some_and(|i| {
             self.characters[index].equipped.contains(&i) || !self.items.contains_key(&i)
         }) {
             return false;
         }
         if let Some(item) = item {
-            // Prise à un autre personnage.
+            // Taken from another character.
             for character in &mut self.characters {
                 character.equipped.retain(|i| *i != item);
             }
@@ -168,7 +168,7 @@ impl Roster {
         true
     }
 
-    /// Seulement juste après un changement : en combat, les buffs s'y ajoutent.
+    /// Only just after a change: in combat, buffs are added to it.
     fn stats(&mut self, at: i64, message: Message) -> bool {
         let guid = message.int(STATS_AVATAR_GUID).unwrap_or_default();
         let recent = self
@@ -187,7 +187,7 @@ impl Roster {
                 .int(STATS_ENTRY_ID)
                 .and_then(|id| u32::try_from(id).ok())
             {
-                // Une valeur nulle peut être omise.
+                // A zero value may be omitted.
                 let value = entry.float(STATS_ENTRY_VALUE).unwrap_or_default();
                 character.stats.insert(id, value);
             }
@@ -195,7 +195,7 @@ impl Roster {
         true
     }
 
-    /// L'équipe est renvoyée avec son équipement du moment.
+    /// The team is sent again with its current gear.
     fn team(&mut self, message: Message) -> bool {
         let mut changed = false;
         for entity in message
@@ -217,8 +217,8 @@ impl Roster {
                 .filter_map(|a| a.int(ENTITY_AVATAR_ARTIFACT_GUID));
             let mut equipped: Vec<u64> = weapon.into_iter().chain(artifacts).collect();
             equipped.sort_unstable();
-            // Un objet obtenu depuis la connexion n'est pas dans l'inventaire
-            // connu : mieux vaut garder l'ancien équipement qu'un trou.
+            // An item obtained since login is not in the known inventory:
+            // better to keep the old gear than a gap.
             if weapon.is_none()
                 || (equipped == character.equipped && !self.changed.contains_key(&character.guid))
                 || !equipped.iter().all(|guid| self.items.contains_key(guid))
@@ -250,7 +250,7 @@ impl Roster {
         })
     }
 
-    /// De la fleur à la couronne.
+    /// From flower to circlet.
     pub fn artifacts<'a>(&'a self, character: &'a Character) -> [Option<&'a Artifact>; 5] {
         let mut slots = [None; 5];
         for item in self.equipped(character) {
@@ -263,7 +263,7 @@ impl Roster {
         slots
     }
 
-    /// Ensembles portés en deux exemplaires ou plus, avec leur nombre.
+    /// Sets worn with two pieces or more, and how many.
     pub fn sets(&self, character: &Character) -> Vec<(u64, usize)> {
         let mut sets: Vec<(u64, usize)> = Vec::new();
         for artifact in self.artifacts(character).into_iter().flatten() {
@@ -280,7 +280,7 @@ impl Roster {
         sets
     }
 
-    /// Tout l'inventaire, équipé ou non, dans un ordre quelconque.
+    /// The whole inventory, equipped or not, in any order.
     pub fn all_artifacts(&self) -> impl Iterator<Item = Owned<'_>> {
         let owners = self.owners();
         self.items
@@ -317,7 +317,7 @@ impl Roster {
             })
     }
 
-    /// Qui porte quoi.
+    /// Who wears what.
     fn owners(&self) -> HashMap<u64, u64> {
         self.characters
             .iter()
@@ -337,7 +337,7 @@ impl Character {
     fn new(info: &AvatarInfo) -> Option<Self> {
         let avatar = u64::from(info.avatar_id);
         gear::avatar_stars(avatar)?;
-        // Un personnage prêté pour un essai n'a pas de niveau d'amitié.
+        // A trial character has no friendship level.
         let friendship = info.fetter_info.as_ref().map_or(0, |f| f.exp_level);
         if friendship == 0 {
             return None;
@@ -381,7 +381,7 @@ impl Character {
 }
 
 impl Item {
-    /// Emplacement, numéroté comme dans `EQUIP_SLOT`.
+    /// Slot, numbered as in `EQUIP_SLOT`.
     fn slot(&self) -> Option<u64> {
         match self {
             Self::Weapon(_) => Some(6),
@@ -505,12 +505,12 @@ mod tests {
                 .all_artifacts()
                 .all(|a| a.owner == Some(NEUVILLETTE.into()))
         );
-        // Un message illisible ne vide pas la liste.
+        // An unreadable message does not empty the list.
         assert!(!roster.command(0, AVATARS, &[0xff]));
         assert_eq!(roster.characters.len(), 1);
     }
 
-    /// Champ entier d'un message, avec des valeurs d'un seul octet ou deux.
+    /// Integer field of a message, with one- or two-byte values.
     fn int(field: u32, value: u64) -> Vec<u8> {
         let varint = |mut v: u64| {
             let mut out = Vec::new();
@@ -563,14 +563,14 @@ mod tests {
         stats.push(entry.len() as u8);
         stats.extend(entry);
 
-        // Sans changement récent, ce sont les buffs du combat.
+        // Without a recent change, these are combat buffs.
         assert!(!roster.command(0, STATS, &stats));
         assert!(roster.command(1000, EQUIP, &equip(&int(EQUIP_ITEM_GUID, 2))));
         assert_eq!((shown(&roster, 0), shown(&roster, 1)), (Some(new), None));
         assert!(roster.command(1500, STATS, &stats));
         assert_eq!(roster.characters[0].stat(MAX_HP), 40_000.0);
         assert!(!roster.command(60_000, STATS, &stats));
-        // Déjà portée, puis retirée.
+        // Already worn, then removed.
         assert!(!roster.command(60_000, EQUIP, &equip(&int(EQUIP_ITEM_GUID, 2))));
         assert!(roster.command(60_000, EQUIP, &equip(&[])));
         assert_eq!(shown(&roster, 0), None);

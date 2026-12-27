@@ -1,4 +1,4 @@
-//! La fenêtre : barre latérale, combat affiché, historique, présence.
+//! The window: sidebar, displayed fight, history, presence.
 
 mod achievements;
 mod artifacts;
@@ -40,24 +40,24 @@ use artifacts::Sort;
 use loading::{Loader, Stage};
 use settings::Tab;
 
-/// gcsim et KeqingMains veulent les noms anglais.
+/// gcsim and KeqingMains need the English names.
 static ENGLISH_NAMES: LazyLock<Names> =
     LazyLock::new(|| Names::load(Lang::English).expect("data/en/names.toml"));
 
 const REFRESH: Duration = Duration::from_millis(200);
 const SHOWN_HITS: usize = 200;
-/// Largeur des listes à côté du menu.
+/// Width of the lists next to the menu.
 const LIST_WIDTH: f32 = 256.;
 const COPIED_FOR: Duration = Duration::from_secs(2);
-/// Au-delà, le graphique passe à des tranches plus longues.
+/// Beyond this, the chart switches to longer slices.
 const MAX_SLICES: i64 = 60;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Page {
     Overview,
-    /// Le combat en cours, ou le dernier.
+    /// The current fight, or the last one.
     Live,
-    /// Un combat passé, repéré par l'heure de son premier coup.
+    /// A past fight, identified by the time of its first hit.
     Past(i64),
     Characters,
     Artifacts,
@@ -72,29 +72,29 @@ pub struct Stats {
     zones: Zones,
     achievement_texts: Texts,
     settings: Settings,
-    /// Rubrique ouverte dans les réglages.
+    /// Section open in the settings.
     tab: Tab,
-    /// Dernier échec, montré dans les réglages.
+    /// Last failure, shown in the settings.
     error: Option<String>,
     page: Page,
     biggest_first: bool,
-    /// Personnage affiché ; sinon le premier de la liste.
+    /// Displayed character; otherwise the first in the list.
     character: Option<u64>,
-    /// Filtre de la page Personnages.
+    /// Filter of the Characters page.
     affinity: Option<Affinity>,
-    /// Filtres de la page Artéfacts.
+    /// Filters of the Artifacts page.
     set: Option<u64>,
     slot: Option<usize>,
     unequipped: bool,
     sort: Sort,
-    /// Filtres de la page Succès.
+    /// Filters of the Achievements page.
     goal: Option<u64>,
     show: Show,
-    /// Recherche de la page affichée.
+    /// Search on the displayed page.
     search: Entity<InputState>,
-    /// Défilement de la longue liste affichée.
+    /// Scroll position of the long list on display.
     rows: UniformListScrollHandle,
-    /// Bouton « copier » utilisé, et quand.
+    /// "Copy" button used, and when.
     copied: Option<(&'static str, Instant)>,
     stage: Stage,
     loader: Loader,
@@ -128,7 +128,7 @@ impl Stats {
                     if copied {
                         this.copied = None;
                     }
-                    // Le DPS du moment baisse même sans nouveau coup.
+                    // The current DPS drops even without a new hit.
                     let ticking = live && this.page == Page::Overview;
                     if version != this.version || ticking || copied {
                         this.version = version;
@@ -197,7 +197,7 @@ impl Stats {
         cx.notify();
     }
 
-    /// Ouvre une page, avec une recherche vide.
+    /// Opens a page, with an empty search.
     fn go(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         if self.page != page {
             self.page = page;
@@ -411,7 +411,7 @@ impl Stats {
             )
     }
 
-    /// Fond, photo et pseudo choisis en jeu.
+    /// Background, picture and nickname chosen in game.
     fn profile(&self, profile: &Profile) -> impl IntoElement {
         let shade = theme::sidebar();
         div()
@@ -466,7 +466,7 @@ impl Stats {
             )
     }
 
-    /// Colonne de gauche d'une page : recherche, filtres, puis liste.
+    /// Left column of a page: search, filters, then list.
     fn side_list(
         &self,
         rows: Vec<impl IntoElement>,
@@ -508,7 +508,7 @@ impl Stats {
             )
     }
 
-    /// Longue liste dont seules les lignes visibles sont dessinées.
+    /// Long list where only the visible rows are drawn.
     fn long_list<R: IntoElement>(
         &self,
         id: &'static str,
@@ -555,7 +555,7 @@ impl Stats {
             }))
     }
 
-    /// Page vide tant que le jeu n'a rien envoyé.
+    /// Empty page until the game has sent something.
     fn nothing_yet(&self, icon: IconName, title: &'static str) -> AnyElement {
         v_flex()
             .size_full()
@@ -572,7 +572,7 @@ impl Stats {
             .into_any_element()
     }
 
-    /// Les ennemis du combat, les plus nombreux d'abord.
+    /// The fight's enemies, most numerous first.
     fn title(&self, fight: &Fight) -> String {
         let mut counts: Vec<(String, usize)> = Vec::new();
         for enemy in fight.enemies.values() {
@@ -669,7 +669,7 @@ impl Stats {
             .into_any_element()
     }
 
-    /// Ce qui a été joué, à copier pour gcsim ou KeqingMains.
+    /// What was played, to copy for gcsim or KeqingMains.
     fn rotation(
         &self,
         fight: &Fight,
@@ -942,7 +942,7 @@ impl Stats {
 
     fn hits(&self, fight: &Fight, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
-        // Du plus récent au plus ancien, puis tri stable.
+        // Newest to oldest, then a stable sort.
         let dealt = fight.hits.iter().rev().map(|h| (h, false));
         let own = fight.self_inflicted.iter().rev().map(|h| (h, false));
         let taken = fight.taken.iter().rev().map(|h| (h, true));
@@ -1218,7 +1218,7 @@ fn chart(fight: &Fight, text: &'static Text) -> impl IntoElement {
             dps: damage * 1000.0 / step as f64,
         })
         .collect();
-    // Un seul point ne trace rien.
+    // A single point draws nothing.
     if slices.len() == 1 {
         slices.push(Slice {
             label: format!("{} s", step / 1000).into(),
@@ -1256,7 +1256,7 @@ fn status(status: &Status, text: &'static Text) -> (Hsla, &'static str) {
     }
 }
 
-/// Image incluse dans l'exe, prise une fois pour toutes par tools/fetch_images.py.
+/// Image embedded in the executable, fetched once by tools/fetch_images.py.
 fn picture(folder: &str, name: impl std::fmt::Display) -> Img {
     img(format!("images/{folder}/{name}.webp"))
 }
@@ -1271,7 +1271,7 @@ fn portrait(avatar: u64, size: f32) -> impl IntoElement {
         .child(picture("avatars", avatar).size(px(size)).rounded_full())
 }
 
-/// Photo de profil choisie en jeu.
+/// Profile picture chosen in game.
 fn avatar_picture(id: u64, size: f32) -> impl IntoElement {
     div()
         .size(px(size))
@@ -1295,7 +1295,7 @@ fn element_name(element: Affinity) -> Option<&'static str> {
     })
 }
 
-/// Icône d'un élément, ou un point gris pour les dégâts physiques.
+/// An element's icon, or a grey dot for physical damage.
 fn element_icon(element: Affinity, size: f32) -> AnyElement {
     match element_name(element) {
         Some(name) => picture("elements", name)
@@ -1338,7 +1338,7 @@ fn big(value: String) -> impl IntoElement {
         .child(value)
 }
 
-/// Choix dans une rangée, à compléter par `on_click`.
+/// One choice in a row, to complete with `on_click`.
 fn chip(label: impl Into<SharedString>, active: bool) -> Stateful<Div> {
     let label = label.into();
     div()
@@ -1393,7 +1393,7 @@ fn row() -> Div {
     h_flex().h(px(32.)).flex_shrink_0().px_5().gap_3()
 }
 
-/// Colonne de chiffres, alignée à droite.
+/// Column of figures, right-aligned.
 fn cell(width: f32) -> Div {
     h_flex().w(px(width)).flex_shrink_0().justify_end()
 }

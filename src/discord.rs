@@ -1,5 +1,5 @@
-//! Envoi de l'activité au client Discord local, dans son propre thread pour
-//! qu'un Discord fermé ou lent ne bloque jamais la capture.
+//! Sends the activity to the local Discord client, in its own thread so that a
+//! closed or slow Discord never blocks the capture.
 
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::{self, JoinHandle};
@@ -12,45 +12,45 @@ use serde_json::Value;
 
 use crate::tracker::Image;
 
-/// Application « Client ID » : public, ce n'est pas un secret.
+/// The application's Client ID: public, not a secret.
 pub const CLIENT_ID: &str = "1586598570860216403";
 
-/// Discord limite les mises à jour à 5 par 20 secondes.
+/// Discord allows at most 5 updates per 20 seconds.
 const MIN_INTERVAL: Duration = Duration::from_secs(4);
-/// La zone et la sous-zone arrivent coup sur coup : on attend la seconde.
+/// The zone and subzone arrive back to back: wait for the second one.
 const SETTLE: Duration = Duration::from_millis(500);
 const RETRY_EVERY: Duration = Duration::from_secs(15);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Status {
-    /// Première ligne.
+    /// First line.
     pub details: Option<String>,
     pub state: Option<String>,
     pub large: Option<Image>,
-    /// Dans un coin de la grande.
+    /// In a corner of the large one.
     pub small: Option<Image>,
-    /// Début de la session de jeu, en secondes Unix.
+    /// Start of the play session, in Unix seconds.
     pub since: Option<i64>,
 }
 
-/// `None` efface l'activité.
+/// `None` clears the activity.
 pub type Update = Option<Status>;
 
-/// Se termine, activité effacée, quand l'émetteur est lâché.
+/// Ends, with the activity cleared, when the sender is dropped.
 pub fn spawn() -> (Sender<Update>, JoinHandle<()>) {
     let (tx, rx) = mpsc::channel();
     (tx, thread::spawn(move || run(&rx)))
 }
 
-/// Vérifie que Discord répond, sans rien afficher sur le profil.
+/// Checks that Discord responds, without showing anything on the profile.
 pub fn check() -> Result<()> {
-    connect()?.close().context("fermeture")
+    connect()?.close().context("closing")
 }
 
 fn connect() -> Result<DiscordIpcClient> {
     let mut client = DiscordIpcClient::new(CLIENT_ID);
-    client.connect_ipc().context("Discord est-il ouvert ?")?;
-    // `connect()` ignore la réponse à la poignée de main : on la vérifie.
+    client.connect_ipc().context("is Discord open?")?;
+    // `connect()` ignores the handshake reply: check it here.
     client.send(serde_json::json!({ "v": 1, "client_id": CLIENT_ID }), 0)?;
     accept(client.recv()?)?;
     Ok(client)
@@ -62,7 +62,7 @@ fn accept((opcode, reply): (u32, Value)) -> Result<()> {
             .as_str()
             .or(reply["data"]["message"].as_str())
             .unwrap_or("raison inconnue");
-        bail!("refusé par Discord : {message}");
+        bail!("refused by Discord: {message}");
     }
     Ok(())
 }
@@ -114,7 +114,7 @@ fn run(rx: &Receiver<Update>) {
             Ok(update) => {
                 wanted = update;
                 not_before = not_before.max(Instant::now() + SETTLE);
-                continue; // ne garder que la dernière position
+                continue; // only keep the latest position
             }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
@@ -136,11 +136,11 @@ fn run(rx: &Receiver<Update>) {
                 warned = false;
             }
             Err(e) => {
-                // Connexion perdue : Discord a déjà effacé l'activité.
+                // Connection lost: Discord has already cleared the activity.
                 sent = None;
                 not_before = Instant::now() + RETRY_EVERY;
                 if !warned {
-                    println!("!! Discord injoignable ({e:#}). Nouvel essai régulier.");
+                    println!("!! Discord is unreachable ({e:#}). Will keep trying.");
                     warned = true;
                 }
             }

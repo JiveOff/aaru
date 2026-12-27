@@ -1,4 +1,4 @@
-//! Accueil : joueur, équipe, dernier combat, succès presque finis.
+//! Overview: player, team, last fight, nearly finished achievements.
 
 use aaru_core::achievements::{Achievement, TABLE};
 use aaru_core::endgame::{self, Endgame};
@@ -14,7 +14,7 @@ const TEAM_HEIGHT: f32 = 340.;
 const TEAM_SIZE: usize = 4;
 const EARLIER: usize = 4;
 const ALMOST: usize = 3;
-/// Fenêtre du DPS « en ce moment ».
+/// Window for the "right now" DPS.
 const RECENT_MS: i64 = 5000;
 
 impl Stats {
@@ -24,7 +24,7 @@ impl Stats {
         }
         let now = Local::now().timestamp_millis();
         let live = model.live_fight(now);
-        // Le combat en cours n'est pas encore rangé dans l'historique.
+        // The current fight is not in the history yet.
         let current = model.combat.fights.back().and_then(Summary::new);
         let current = current.filter(|f| model.history.last().is_none_or(|last| last.at < f.at));
         let mut fights = current.iter().chain(model.history.iter().rev());
@@ -41,7 +41,7 @@ impl Stats {
                     .pb_8()
                     .child(rise(self.enter(0.05), self.greeting(model)))
                     .map(|this| match model.combat.endgame {
-                        // Le personnage seul de la salle d'attente n'apprend rien.
+                        // The lone character of the waiting room tells nothing.
                         Some(Endgame::Stygian(None)) => this.child(self.stygian_lobby(model)),
                         Some(at) => this
                             .child(rise(self.enter(0.1), self.challenge(model, at)))
@@ -85,11 +85,11 @@ impl Stats {
             Some(state) => format!("{} · {state}", p.details),
             None => p.details.clone(),
         });
-        // Le lien de l'image finit par le nom du fichier inclus dans l'exe.
+        // The image link ends with the name of the embedded file.
         let region = place
             .and_then(|p| p.image.as_ref())
             .and_then(|i| i.key.rsplit('/').next()?.strip_suffix(".png"))
-            // Le bandeau montre déjà le boss.
+            // The banner already shows the boss.
             .filter(|_| model.combat.endgame.is_none());
         let played = model.since.map(|since| Local::now().timestamp() - since);
         let fights = model.combat.fights.iter().filter(|f| !f.hits.is_empty());
@@ -126,7 +126,7 @@ impl Stats {
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(title),
                     )
-                    // Le bandeau dit déjà où on est.
+                    // The banner already says where we are.
                     .when(model.combat.endgame.is_none(), |this| {
                         this.child(
                             div()
@@ -150,7 +150,7 @@ impl Stats {
             }))
     }
 
-    /// Abysses, Théâtre ou Stygian : où on en est, le boss et ses PV.
+    /// Abyss, Theater or Stygian: progress, the boss and its HP.
     fn challenge(&self, model: &Model, at: Endgame) -> impl IntoElement {
         let text = self.text();
         let names = endgame::texts(self.settings.language);
@@ -246,7 +246,7 @@ impl Stats {
             }))
     }
 
-    /// Salle d'attente du Stygian : les trois boss de la saison.
+    /// Stygian waiting room: the season's three bosses.
     fn stygian_lobby(&self, model: &Model) -> impl IntoElement {
         let text = self.text();
         let names = endgame::texts(self.settings.language);
@@ -319,7 +319,7 @@ impl Stats {
             .child(h_flex().gap(px(10.)).children(cards))
     }
 
-    /// Mode de jeu d'un combat, à côté de ses ennemis.
+    /// A fight's game mode, next to its enemies.
     pub(super) fn mode_tag(&self, fight: &Summary) -> Option<Div> {
         let at = fight.endgame?;
         let names = endgame::texts(self.settings.language);
@@ -329,7 +329,7 @@ impl Stats {
     fn team(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let mut team = model.combat.team_avatars();
         if team.is_empty() {
-            // Jeu fermé : l'équipe du dernier combat.
+            // Game closed: the team of the last fight.
             let last = model.history.last();
             team = last.map_or(Vec::new(), |f| {
                 f.characters.iter().map(|p| p.avatar).collect()
@@ -344,7 +344,7 @@ impl Stats {
                 Some(rise(entered, card).flex_1().min_w_0().into_any_element())
             })
             .collect();
-        // Une équipe incomplète garde des cartes de la même largeur.
+        // An incomplete team keeps cards of the same width.
         let missing = TEAM_SIZE.saturating_sub(cards.len());
         h_flex()
             .flex_shrink_0()
@@ -482,7 +482,7 @@ impl Stats {
                 .child(div().text_color(theme::muted()).child(text.no_hits_detail))
                 .into_any_element();
         };
-        // Un combat d'une session passée n'a plus de détail.
+        // A fight from a past session has no details left.
         let known = model
             .combat
             .fights
@@ -509,7 +509,7 @@ impl Stats {
             div()
                 .h_full()
                 .w(relative((part.damage / total) as f32))
-                // Deux personnages du même élément restent distincts.
+                // Two characters of the same element stay distinct.
                 .bg(color(part.avatar).opacity(1. - 0.14 * (i % 4) as f32))
         });
         v_flex()
@@ -633,7 +633,7 @@ impl Stats {
             .children(rows)
     }
 
-    /// Succès commencés, les plus avancés d'abord.
+    /// Achievements in progress, most advanced first.
     fn almost_there(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let account = &model.account;
@@ -714,7 +714,7 @@ impl Stats {
     }
 }
 
-/// Monte en place en apparaissant.
+/// Slides up into place while appearing.
 fn rise(entered: f32, child: impl IntoElement) -> Div {
     div()
         .flex_shrink_0()

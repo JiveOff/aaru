@@ -1,4 +1,4 @@
-//! Ce qu'on montre sur Discord, composé dans les réglages.
+//! What Discord shows, composed in the settings.
 
 use aaru_core::discord::Status;
 use aaru_core::endgame::Endgame;
@@ -10,20 +10,20 @@ use serde::{Deserialize, Serialize};
 use crate::engine::Model;
 use crate::text::Text;
 
-/// Longueur maximale d'une ligne, fixée par Discord.
+/// Maximum length of a line, set by Discord.
 const MAX_CHARS: usize = 128;
 
-/// Un morceau de ligne.
+/// A piece of a line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Piece {
-    /// Région ou mode de jeu.
+    /// Region or game mode.
     Place,
-    /// Zone précise, ou boss.
+    /// Exact zone, or boss.
     Area,
     Character,
     Team,
-    /// Seulement en combat.
+    /// Only during a fight.
     Dps,
     Rank,
 }
@@ -60,7 +60,7 @@ pub struct Presence {
     pub large: Picture,
     pub small: Picture,
     pub favorite: Option<u64>,
-    /// Temps de jeu.
+    /// Play time.
     pub time: bool,
 }
 
@@ -77,7 +77,7 @@ impl Default for Presence {
     }
 }
 
-/// Une image, et le même fichier dans l'application pour l'aperçu.
+/// An image, and the same file in the application for the preview.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Visual {
     pub image: Image,
@@ -85,7 +85,7 @@ pub struct Visual {
     pub file: String,
 }
 
-/// Le résultat, commun à Discord et à l'aperçu.
+/// The result, shared by Discord and the preview.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Card {
     pub first: Option<String>,
@@ -103,7 +103,7 @@ impl Card {
                 .filter_map(|piece| describe(*piece, model, text))
                 .collect();
             let line: String = parts.join(" · ").chars().take(MAX_CHARS).collect();
-            // Discord refuse une ligne d'un seul caractère.
+            // Discord refuses a single-character line.
             (line.chars().count() >= 2).then_some(line)
         };
         let (mut first, mut second) = (line(&wanted.first), line(&wanted.second));
@@ -112,7 +112,7 @@ impl Card {
         }
         let mut large = visual(wanted.large, model);
         let mut small = visual(wanted.small, model);
-        // Discord ne montre la petite image que sur la grande.
+        // Discord only shows the small image on top of the large one.
         if large.is_none() {
             large = small.take();
         }
@@ -127,7 +127,7 @@ impl Card {
         }
     }
 
-    /// `since` : début de la session de jeu, en secondes Unix.
+    /// `since`: start of the play session, in Unix seconds.
     pub fn status(self, since: Option<i64>) -> Status {
         Status {
             details: self.first,
@@ -152,7 +152,7 @@ fn describe(piece: Piece, model: &Model, text: &Text) -> Option<String> {
         }
         Piece::Dps => {
             let fight = model.live_fight(Local::now().timestamp_millis())?;
-            // Arrondi : Discord limite le nombre de mises à jour.
+            // Rounded: Discord limits the number of updates.
             let thousands = (fight.dps() / 1000.0).round();
             Some(format!("{}k {}", text.number(thousands), text.dps))
         }

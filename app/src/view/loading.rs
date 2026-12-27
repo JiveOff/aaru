@@ -1,28 +1,28 @@
-//! Écran d'attente du jeu, puis accueil du joueur avant d'ouvrir l'application.
+//! Screen shown while waiting for the game, then the player's welcome.
 
 use std::time::Instant;
 
 use super::characters::AFFINITIES;
 use super::*;
 
-/// Sans profil après ce délai, l'application s'ouvre quand même.
+/// Without a profile after this delay, the application opens anyway.
 const PROFILE_TIMEOUT: Duration = Duration::from_secs(20);
-/// En relecture tout est déjà là : juste le temps de voir l'animation.
+/// When replaying, everything is already there: just enough to see the animation.
 const REPLAY_WAIT: Duration = Duration::from_millis(2600);
 const GLYPH: f32 = 46.;
 const GAP: f32 = 30.;
-/// Moments de l'accueil, en secondes.
+/// Moments of the welcome, in seconds.
 const SPREAD: (f32, f32) = (0.45, 0.8);
 const CARD_IN: (f32, f32) = (0.85, 0.8);
 const CARD_OUT: (f32, f32) = (2.9, 0.4);
 const CARD: (f32, f32) = (500., 238.);
 
 pub(super) enum Stage {
-    /// Attente du jeu, puis du profil.
+    /// Waiting for the game, then for the profile.
     Loading,
-    /// Le profil vient d'arriver.
+    /// The profile has just arrived.
     Welcome(Instant),
-    /// L'application, et depuis quand elle est montrée.
+    /// The application, and since when it has been shown.
     Open(Instant),
 }
 
@@ -30,7 +30,7 @@ pub(super) struct Loader {
     started: Instant,
     frame: Instant,
     playing: Option<Instant>,
-    /// Nombre d'éléments allumés, de 0 à 7.
+    /// Number of elements lit, from 0 to 7.
     lit: f32,
 }
 
@@ -46,7 +46,7 @@ impl Loader {
 }
 
 impl Stats {
-    /// Avancement, de 0 à 1, d'une entrée en scène commencée `delay` après l'ouverture.
+    /// Progress, from 0 to 1, of an entrance that starts `delay` after opening.
     pub(super) fn enter(&self, delay: f32) -> f32 {
         match self.stage {
             Stage::Open(at) => smooth(at.elapsed().as_secs_f32(), (delay, 0.55)),
@@ -58,7 +58,7 @@ impl Stats {
         self.enter(0.6) < 1.
     }
 
-    /// Passe à l'étape suivante si c'est le moment.
+    /// Moves on to the next step when it is time.
     pub(super) fn advance(&mut self, model: &Model) {
         let now = Instant::now();
         match self.stage {
@@ -116,7 +116,7 @@ impl Stats {
         let spread = welcome.map_or(0., |t| smooth(t, SPREAD));
         let glyphs = AFFINITIES.iter().enumerate().map(|(i, element)| {
             let filled = (self.loader.lit - i as f32).clamp(0., 1.);
-            // Une vague de lumière parcourt les éléments pendant l'attente.
+            // A wave of light runs through the elements while waiting.
             let crest = (time % 3.6) / 3.6 * 12. - 2.5;
             let wave = if idle {
                 (-(crest - i as f32).powi(2) / 1.4).exp()
@@ -263,7 +263,7 @@ impl Stats {
     }
 }
 
-/// Un élément : éteint en gris, allumé en couleur avec un halo.
+/// An element: grey when off, coloured with a halo when lit.
 fn glyph(element: Affinity, light: f32) -> impl IntoElement {
     let color = theme::element(element);
     let name = element_name(element).unwrap_or_default();
@@ -290,7 +290,7 @@ fn glyph(element: Affinity, light: f32) -> impl IntoElement {
         .child(layer().opacity(light))
 }
 
-/// Avancement de 0 à 1 d'un mouvement (début, durée), rapide puis doux.
+/// Progress from 0 to 1 of a motion (start, duration), fast then gentle.
 fn smooth(time: f32, (start, length): (f32, f32)) -> f32 {
     let t = ((time - start) / length).clamp(0., 1.);
     1. - (1. - t).powi(3)

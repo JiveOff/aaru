@@ -15,6 +15,6 @@ serde_json = "1"
 toml = "0.9"
 
 [features]
-# Pilote la fenêtre depuis l'entrée standard, pour vérifier l'affichage.
-# Sans effet dans une version normale (voir gpui_kit::driver).
+# Drives the window from standard input, to check what it shows.
+# No effect in a normal build (see gpui_kit::driver).
 driver = ["gpui-kit/driver"]

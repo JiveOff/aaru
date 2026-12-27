@@ -1,4 +1,4 @@
-//! Réglages, gardés d'un lancement à l'autre dans le dossier de l'utilisateur.
+//! Settings, kept between launches in the user's folder.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -14,7 +14,7 @@ use crate::presence::Presence;
 pub struct Settings {
     pub language: Lang,
     pub discord: bool,
-    /// Ce que Discord affiche. En dernier : TOML met les tableaux à la fin.
+    /// What Discord shows. Last: TOML puts tables at the end.
     pub presence: Presence,
 }
 
@@ -29,7 +29,7 @@ impl Default for Settings {
 }
 
 impl Settings {
-    /// Fichier absent ou illisible : réglages par défaut.
+    /// Missing or unreadable file: default settings.
     pub fn load() -> Self {
         file("settings.toml")
             .and_then(|path| fs::read_to_string(path).ok())
@@ -47,7 +47,7 @@ impl Settings {
 }
 
 const FOLDER: &str = "Aaru";
-/// Nom de l'application jusqu'en décembre 2026.
+/// The application's name until December 2026.
 const OLD_FOLDER: &str = "Genshin Helper";
 
 fn user_folder() -> Option<PathBuf> {
@@ -57,13 +57,13 @@ fn user_folder() -> Option<PathBuf> {
     })
 }
 
-/// Un fichier du dossier de l'application, propre à l'utilisateur.
+/// A file in the application's folder, specific to the user.
 pub fn file(name: &str) -> Option<PathBuf> {
     Some(user_folder()?.join(FOLDER).join(name))
 }
 
-/// Reprend l'historique et les réglages de l'ancien nom. À appeler avant toute
-/// lecture : un échec arrête tout, plutôt que de repartir de zéro.
+/// Takes over the history and settings saved under the old name. Call before
+/// reading anything: a failure stops everything rather than starting afresh.
 pub fn adopt_old_folder() -> Result<()> {
     user_folder().map_or(Ok(()), |folder| adopt(&folder))
 }
@@ -110,7 +110,7 @@ mod tests {
         adopt(&user).unwrap();
         assert_eq!(read(), "old");
         assert!(!user.join(OLD_FOLDER).exists());
-        // Déjà repris : on n'écrase rien.
+        // Already taken over: nothing is overwritten.
         write(OLD_FOLDER, "other");
         adopt(&user).unwrap();
         assert_eq!(read(), "old");

@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><title>Aaru · maquette</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Aaru · mockup</title>
 <style>
 :root{--bg:#0f1011;--side:#08090a;--raised:#161718;--line:#23252a;--text:#f7f8f8;--sec:#d0d6e0;--mut:#8a8f98;--sel:#ffffff12;--hov:#ffffff0a;--gold:#f2c94c;--green:#4cb782;--el:#4cc2f1}
 *{box-sizing:border-box;margin:0}
@@ -67,7 +67,7 @@ h2{font-size:13px;font-weight:600;color:var(--text);margin:30px 32px 12px;displa
 <script src="nav.js"></script>
 <script>
 const EL={pyro:'#ef7938',hydro:'#4cc2f1',anemo:'#74c2a8',electro:'#af8ec1',dendro:'#a5c83b',cryo:'#9fd6e3',geo:'#fab632'};
-// id, nom, jeu d'aptitudes, élément, niveau, constellations : valeurs d'exemple
+// id, name, talent set, element, level, constellations: sample values
 const C=[[10000087,'Neuvillette',8701,'hydro',100,6],[10000114,'Skirk',11401,'cryo',90,2],[10000149,'Anastasya',14901,'cryo',90,1],[10000150,'Odette',15001,'cryo',90,0],[10000058,'Yae Miko',5801,'electro',90,3],[10000147,'Danica',14701,'electro',90,6],[10000106,'Mavuika',10601,'pyro',100,2],[10000089,'Furina',8901,'hydro',90,4],[10000060,'Yelan',6001,'hydro',90,1],[10000073,'Nahida',7301,'dendro',90,2],[10000030,'Zhongli',3001,'geo',90,0],[10000103,'Xilonen',10301,'geo',90,1],[10000112,'Escoffier',11201,'cryo',90,0]];
 const STATS=[['HP','47,533','+31,793'],['ATK','884','+87'],['DEF','652','+35'],['Elemental Mastery','0'],['CRIT Rate','42.7%'],['CRIT DMG','258.2%'],['Energy Recharge','105.8%'],['Hydro DMG Bonus','0%']];
 const ART=[['Flower','4,780','HP',[['CRIT Rate','10.9%',1],['CRIT DMG','19.4%',1],['ATK','4.7%'],['HP','11.1%']]],null,['Sands','46.6%','HP',[['CRIT Rate','10.5%',1],['CRIT DMG','19.4%',1],['ATK','18'],['DEF','35']]],['Goblet','46.6%','HP',[['CRIT Rate','2.7%',1],['CRIT DMG','29.5%',1],['Recharge','5.8%'],['HP','478']]],['Circlet','46.6%','HP',[['CRIT Rate','13.6%',1],['CRIT DMG','13.2%',1],['ATK','4.1%'],['HP','269']]]];
@@ -92,6 +92,6 @@ $('main').innerHTML=`<div class="hero"><img class="art" src="${I}splash/${id}.we
 ${FI.map(f=>`<div class="f"><div class="w">${f[0]}</div><div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${f[1]}</div><div>${[id,10000149,10000150,10000147].map(x=>`<img src="${I}avatars/${x}.webp" alt="">`).join('')}</div><div class="bar"><i style="width:${f[2]}%"></i></div><div>${f[3]}</div><div>${f[4]}</div><div>${f[2]}%</div></div>`).join('')}<div class="end"></div>`;$('main').scrollTop=0}
 $('list').onclick=e=>{const b=e.target.closest('button');if(b){cur=C.find(c=>c[0]==b.dataset.c);list();show()}};
 $('els').onclick=e=>{const b=e.target.closest('button');if(b){el=el==b.dataset.e?null:b.dataset.e;list()}};$('q').oninput=list;list();show();
-// Panneau étroit : toute la fenêtre reste visible, en plus petit.
+// Narrow pane: the whole window stays visible, only smaller.
 const fit=()=>{const z=Math.min(1,innerWidth/1400);document.body.style.zoom=z;document.body.style.height=100/z+'vh'};onresize=fit;fit();
 </script></html>

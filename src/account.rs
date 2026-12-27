@@ -1,4 +1,4 @@
-//! Profil du joueur et avancement de ses succès.
+//! The player's profile and achievement progress.
 
 use std::collections::HashMap;
 
@@ -11,10 +11,10 @@ use crate::tree::{Message, Value};
 pub struct Account {
     pub profile: Option<Profile>,
     pub achievements: HashMap<u64, Progress>,
-    /// Points par zone, voir `exploration`.
+    /// Points per area, see `exploration`.
     #[serde(default)]
     pub exploration: HashMap<u64, u64>,
-    /// Joueur connecté, pour ignorer le profil des autres. Jamais écrit sur le disque.
+    /// The logged-in player, to ignore other players' profiles. Never written to disk.
     #[serde(skip)]
     uid: Option<u64>,
 }
@@ -22,10 +22,10 @@ pub struct Account {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Profile {
     pub nickname: String,
-    /// Niveau d'aventure.
+    /// Adventure Rank.
     pub rank: u64,
     pub signature: String,
-    /// Fond choisi en jeu (« namecard »).
+    /// Background chosen in game (the namecard).
     pub card: u64,
     pub picture: u64,
 }
@@ -33,13 +33,13 @@ pub struct Profile {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Progress {
     pub done: bool,
-    /// Date de réussite, en secondes Unix.
+    /// Completion date, in Unix seconds.
     pub at: Option<i64>,
     pub current: u64,
 }
 
 impl Account {
-    /// Vrai si quelque chose a changé.
+    /// True if anything changed.
     pub fn command(&mut self, id: u16, message: &[u8]) -> bool {
         if ![
             AVATARS,
@@ -53,7 +53,7 @@ impl Account {
             return false;
         }
         if id == AVATARS {
-            // Nouvelle connexion : le prochain profil est celui du joueur.
+            // New login: the next profile is the player's.
             self.uid = None;
             return false;
         }
@@ -93,12 +93,12 @@ impl Account {
         }
     }
 
-    /// Vrai une fois le profil de la session en cours reçu.
+    /// True once this session's profile has arrived.
     pub fn connected(&self) -> bool {
         self.uid.is_some()
     }
 
-    /// À appeler quand le jeu est fermé.
+    /// Call when the game is closed.
     pub fn disconnect(&mut self) {
         self.uid = None;
     }
@@ -107,7 +107,7 @@ impl Account {
         self.achievements.get(&achievement).is_some_and(|p| p.done)
     }
 
-    /// Texte à coller sur stardb.gg/import.
+    /// Text to paste into stardb.gg/import.
     pub fn stardb(&self) -> String {
         let done = self.achievements.iter().filter(|(_, p)| p.done);
         let mut ids: Vec<u64> = done.map(|(id, _)| *id).collect();
@@ -199,11 +199,11 @@ mod tests {
         let shown = account.profile.clone().unwrap();
         assert_eq!((shown.nickname.as_str(), shown.card), ("Lumine", 210294));
         assert_eq!(shown.picture, 7101);
-        // Un autre compte se connecte.
+        // Another account logs in.
         account.command(AVATARS, &[]);
         assert!(!account.connected());
         assert!(account.command(PROFILE, &profile(2, "Paimon")));
-        // L'identifiant du joueur ne quitte pas la mémoire.
+        // The player's ID never leaves memory.
         assert!(!serde_json::to_string(&account).unwrap().contains("uid"));
     }
 

@@ -1,23 +1,23 @@
-//! Cherche le paquet de zone dans une capture :
-//! `analyze <capture.jsonl> <côté A> <côté B>`, les côtés étant les textes des
-//! marqueurs posés après chaque passage de frontière.
+//! Looks for the zone packet in a capture:
+//! `analyze <capture.jsonl> <side A> <side B>`, the sides being the labels of
+//! the markers set after each border crossing.
 //!
-//! `analyze <capture.jsonl> --id <command_id>` liste une commande dans le temps.
-//! `analyze <capture.jsonl> --rare <HH:MM:SS-HH:MM:SS>` liste les commandes peu
-//! fréquentes d'un intervalle.
-//! `analyze <capture.jsonl> --find <n,n,...>` cherche où apparaissent des nombres
-//! lus à l'écran, par exemple des dégâts.
-//! `analyze <capture.jsonl> --floats <HH:MM:SS-HH:MM:SS>` liste les champs décimaux
-//! peu fréquents d'un intervalle, avec leurs valeurs.
-//! `analyze <capture.jsonl> --full <id>` affiche tous les nombres d'une commande.
-//! `analyze <capture.jsonl> --fights x` rejoue les combats et les compare aux PV.
-//! `analyze <capture.jsonl> --tree <id>:<valeur>` montre, en arbre, les groupes de
-//! premier niveau d'une commande qui contiennent cette valeur.
-//! `analyze <capture.jsonl> --has <min-max>` liste les champs entiers contenant
-//! des valeurs de cet intervalle.
+//! `analyze <capture.jsonl> --id <command_id>` lists one command over time.
+//! `analyze <capture.jsonl> --rare <HH:MM:SS-HH:MM:SS>` lists the infrequent
+//! commands of a time range.
+//! `analyze <capture.jsonl> --find <n,n,...>` finds where numbers read on
+//! screen appear, such as damage.
+//! `analyze <capture.jsonl> --floats <HH:MM:SS-HH:MM:SS>` lists the infrequent
+//! decimal fields of a time range, with their values.
+//! `analyze <capture.jsonl> --full <id>` prints every number of a command.
+//! `analyze <capture.jsonl> --fights x` replays the fights and checks them against HP.
+//! `analyze <capture.jsonl> --tree <id>:<value>` shows, as a tree, the top-level
+//! groups of a command that contain this value.
+//! `analyze <capture.jsonl> --has <min-max>` lists the integer fields holding
+//! values in this range.
 //!
-//! N'affiche que des nombres, jamais les textes ni les données brutes. Hors
-//! `--full` et `--has`, les grands nombres (identifiants) sont masqués.
+//! Prints numbers only, never text or raw data. Except with `--full` and
+//! `--has`, large numbers (identifiers) are masked.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -34,13 +34,13 @@ use serde::Deserialize;
 
 type Time = DateTime<FixedOffset>;
 
-/// (ID envoyé, ID reçu) -> moments et entiers communs.
+/// (ID sent, ID received) -> times and shared integers.
 type Pairs<'a> = BTreeMap<(u16, u16), Vec<(Time, &'a Vec<u64>)>>;
 
-/// Au-delà, c'est un horodatage ou un identifiant de joueur/d'entité.
+/// Anything above is a timestamp or a player/entity identifier.
 const MAX_VALUE: u64 = 1_000_000;
 
-/// Nombre maximal d'occurrences d'une commande « rare » dans la capture.
+/// How many times a "rare" command may occur in the capture.
 const MAX_RARE: usize = 8;
 
 const MAX_FIELDS_SHOWN: usize = 14;
@@ -81,11 +81,11 @@ fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [path, a, b] = args.as_slice() else {
         bail!(
-            "usage : analyze <capture.jsonl> <côté A> <côté B> | --id <id> | --rare <de-à> | --find <n,n> | --floats <de-à> | --full <id> | --has <min-max> | --tree <id>:<valeur>"
+            "usage: analyze <capture.jsonl> <side A> <side B> | --id <id> | --rare <from-to> | --find <n,n> | --floats <from-to> | --full <id> | --has <min-max> | --tree <id>:<value>"
         );
     };
     if a == "--tree" {
-        let (id, value) = b.split_once(':').context("attendu : id:valeur")?;
+        let (id, value) = b.split_once(':').context("expected id:value")?;
         return tree(path, id.parse()?, value.parse()?);
     }
     if a == "--roster" {
@@ -101,7 +101,7 @@ fn main() -> Result<()> {
     } else if a == "--find" {
         let targets: Vec<u64> = b
             .split(',')
-            .map(|n| n.trim().parse().context("nombres attendus : 1234,567"))
+            .map(|n| n.trim().parse().context("expected numbers: 1234,567"))
             .collect::<Result<_>>()?;
         find(&commands, &targets);
     } else if a == "--full" {
@@ -135,7 +135,7 @@ fn load(path: &str) -> Result<(Vec<Command>, Vec<Marker>)> {
     let (mut commands, mut markers) = (Vec::new(), Vec::new());
     let file = File::open(path).with_context(|| path.to_owned())?;
     for line in BufReader::new(file).lines() {
-        // La dernière ligne peut être incomplète si `record` tourne encore.
+        // The last line may be incomplete if `record` is still running.
         let Ok(line) = serde_json::from_str(&line?) else {
             continue;
         };
@@ -164,13 +164,13 @@ fn load(path: &str) -> Result<(Vec<Command>, Vec<Marker>)> {
     Ok((commands, markers))
 }
 
-/// Champs dont la dernière valeur avant chaque marqueur dépend du côté.
+/// Fields whose last value before each marker depends on the side.
 fn by_side(commands: &[Command], markers: &[Marker], a: &str, b: &str) -> Result<()> {
     let crossings: Vec<usize> = (0..markers.len())
         .filter(|&i| markers[i].label == a || markers[i].label == b)
         .collect();
     if crossings.len() < 4 {
-        bail!("moins de 4 marqueurs « {a} » / « {b} »");
+        bail!("fewer than 4 \"{a}\" / \"{b}\" markers");
     }
 
     type Key = (u16, String, Vec<u32>);
@@ -186,10 +186,10 @@ fn by_side(commands: &[Command], markers: &[Marker], a: &str, b: &str) -> Result
         }
     }
 
-    println!("== Champs qui suivent le côté ({a} / {b}) ==");
+    println!("== Fields that follow the side ({a} / {b}) ==");
     let mut found = Vec::new();
     for ((id, dir, path), values) in &series {
-        // Dernière valeur vue entre le marqueur précédent et celui-ci.
+        // Last value seen between the previous marker and this one.
         let seen: Option<Vec<(bool, u64)>> = crossings
             .iter()
             .map(|&i| {
@@ -216,12 +216,12 @@ fn by_side(commands: &[Command], markers: &[Marker], a: &str, b: &str) -> Result
     }
     found.sort();
     for (total, id, dir, path, va, vb) in found {
-        println!("id {id} {dir} champ {path:?} : {a}={va} {b}={vb} ({total} messages en tout)");
+        println!("id {id} {dir} field {path:?}: {a}={va} {b}={vb} ({total} messages in all)");
     }
     Ok(())
 }
 
-/// Petits messages d'ID différents, en sens opposés, portant les mêmes entiers.
+/// Small messages with different IDs, in opposite directions, carrying the same integers.
 fn echoes(commands: &[Command], markers: &[Marker]) {
     let small: Vec<(&Command, Vec<u64>)> = commands
         .iter()
@@ -248,9 +248,9 @@ fn echoes(commands: &[Command], markers: &[Marker]) {
         }
     }
 
-    println!("\n== Paires Req/Rsp portant les mêmes entiers ==");
+    println!("\n== Req/Rsp pairs carrying the same integers ==");
     for ((req, rsp), seen) in pairs {
-        println!("id {req} -> {rsp} : {} fois", seen.len());
+        println!("id {req} -> {rsp}: {} times", seen.len());
         for (time, values) in seen.iter().take(25) {
             println!(
                 "    {} {values:?}  {}",
@@ -262,7 +262,7 @@ fn echoes(commands: &[Command], markers: &[Marker]) {
 }
 
 fn interval(text: &str) -> Result<(&str, &str)> {
-    text.split_once('-').context("intervalle attendu : de-à")
+    text.split_once('-').context("expected a range: from-to")
 }
 
 fn fights(path: &str) -> Result<()> {
@@ -283,11 +283,11 @@ fn fights(path: &str) -> Result<()> {
         }
     }
     for id in &combat.team {
-        println!("équipe : {id} {:?}", combat.kind(*id));
+        println!("team: {id} {:?}", combat.kind(*id));
     }
     for fight in &combat.fights {
         println!(
-            "\n== {} coups, {:.0} dégâts en {:.1} s = {:.0}/s, {:.0} subis",
+            "\n== {} hits, {:.0} damage in {:.1} s = {:.0}/s, {:.0} taken",
             fight.hits.len(),
             fight.total(),
             fight.seconds(),
@@ -297,10 +297,10 @@ fn fights(path: &str) -> Result<()> {
         for share in fight.shares() {
             println!("   {share:?}");
         }
-        println!("   auto-infligés : {:.0}", fight.total_self_inflicted());
+        println!("   self-inflicted: {:.0}", fight.total_self_inflicted());
         for h in &fight.hits {
             println!(
-                "   {:?} {}{} -> {} : {:.0}{} {} {:?}",
+                "   {:?} {}{} -> {}: {:.0}{} {} {:?}",
                 h.source,
                 h.attacker,
                 if h.indirect { " (indirect)" } else { "" },
@@ -312,7 +312,7 @@ fn fights(path: &str) -> Result<()> {
             );
         }
         for id in fight.targets() {
-            println!("   cible {id} : {:?}", fight.enemies.get(&id));
+            println!("   target {id}: {:?}", fight.enemies.get(&id));
         }
     }
     Ok(())
@@ -357,7 +357,7 @@ fn render(field: u32, value: Value) -> String {
                 let inner: Vec<String> = m.fields().map(|(f, v)| render(f, v)).collect();
                 format!("{field}={{{}}}", inner.join(" "))
             }
-            None => format!("{field}=({} octets)", b.len()),
+            None => format!("{field}=({} bytes)", b.len()),
         },
     }
 }
@@ -372,7 +372,7 @@ fn full(c: &Command) {
         .map(|(p, v)| format!("{}={v}", dotted(p)))
         .collect();
     println!(
-        "{} {} {} o  {}",
+        "{} {} {} B  {}",
         clock(c.time),
         c.dir,
         c.size,
@@ -393,7 +393,7 @@ fn has(commands: &[Command], min: u64, max: u64) {
     for ((id, dir, path), (count, values)) in fields {
         let shown: Vec<_> = values.iter().take(12).collect();
         println!(
-            "id {id} {dir} champ {} : {count} fois {shown:?}",
+            "id {id} {dir} field {}: {count} times {shown:?}",
             dotted(path)
         );
     }
@@ -404,7 +404,7 @@ fn dotted(path: &[u32]) -> String {
     parts.join(".")
 }
 
-/// Champs décimaux qui changent quelques fois : ni positions, ni constantes.
+/// Decimal fields that change a few times: neither positions nor constants.
 fn floats(commands: &[Command], from: &str, to: &str) {
     const MAX_VALUES: usize = 60;
     type Key<'a> = (u16, &'a str, &'a [u32]);
@@ -432,11 +432,11 @@ fn floats(commands: &[Command], from: &str, to: &str) {
             .iter()
             .map(|(t, v)| format!("{}={v}", &t[6..]))
             .collect();
-        println!("id {id} {dir} champ {path:?} : {}", shown.join(" "));
+        println!("id {id} {dir} field {path:?}: {}", shown.join(" "));
     }
 }
 
-/// Champs où apparaissent les nombres cherchés, du plus au moins prometteur.
+/// Fields where the wanted numbers appear, most promising first.
 fn find(commands: &[Command], targets: &[u64]) {
     type Key<'a> = (u16, &'a str, &'static str, &'a [u32]);
     let mut fields: BTreeMap<Key, (BTreeSet<u64>, usize)> = BTreeMap::new();
@@ -447,7 +447,7 @@ fn find(commands: &[Command], targets: &[u64]) {
         for (kind, path, value) in varints.chain(floats) {
             let entry = fields.entry((c.id, &c.dir, kind, path)).or_default();
             entry.1 += 1;
-            // Le jeu affiche un entier : arrondi ou troncature, on accepte les deux.
+            // The game shows an integer: accept both rounding and truncation.
             let hit = |t: &&u64| value.round() == **t as f64 || value.floor() == **t as f64;
             entry.0.extend(targets.iter().filter(hit));
         }
@@ -459,7 +459,7 @@ fn find(commands: &[Command], targets: &[u64]) {
     found.sort_by_key(|(_, (hits, total))| (Reverse(hits.len()), *total));
     for ((id, dir, kind, path), (hits, total)) in found.into_iter().take(20) {
         println!(
-            "id {id} {dir} champ {path:?} ({kind}) : {}/{} trouvés {hits:?} ({total} valeurs en tout)",
+            "id {id} {dir} field {path:?} ({kind}): {}/{} found {hits:?} ({total} values in all)",
             hits.len(),
             targets.len()
         );
@@ -474,11 +474,11 @@ fn timeline<'a>(markers: &[Marker], commands: impl Iterator<Item = &'a Command>)
             .take(MAX_FIELDS_SHOWN)
             .map(|f| match f.value {
                 v if v <= MAX_VALUE => format!("{:?}={v}", f.path),
-                _ => format!("{:?}=(grand)", f.path),
+                _ => format!("{:?}=(large)", f.path),
             })
             .collect();
         println!(
-            "{} {} id {} {} o  {}  {}",
+            "{} {} id {} {} B  {}  {}",
             clock(c.time),
             c.dir,
             c.id,
@@ -493,18 +493,18 @@ fn clock(time: Time) -> String {
     time.format("%H:%M:%S%.3f").to_string()
 }
 
-/// Les marqueurs sont posés après l'action : on montre le suivant.
+/// Markers are set after the action, so show the next one.
 fn context(markers: &[Marker], time: Time) -> String {
     match markers.iter().find(|m| m.time >= time) {
         Some(m) => {
             let delay = (m.time - time).num_seconds();
-            format!("{delay} s avant « {} »", m.label)
+            format!("{delay} s before \"{}\"", m.label)
         }
-        None => "après le dernier marqueur".to_owned(),
+        None => "after the last marker".to_owned(),
     }
 }
 
-/// Vérifie la lecture des personnages : des nombres, et l'équipe du moment.
+/// Checks how characters are read: numbers, and the current team.
 fn roster(path: &str) -> Result<()> {
     use aaru_core::{gear, roster::Roster};
     let mut roster = Roster::default();
@@ -521,7 +521,7 @@ fn roster(path: &str) -> Result<()> {
             combat.command(time.timestamp_millis(), command_id, &data);
             if roster.command(time.timestamp_millis(), command_id, &data) {
                 println!(
-                    "{} {command_id} : {} personnages",
+                    "{} {command_id}: {} characters",
                     clock(time),
                     roster.characters.len()
                 );
@@ -533,19 +533,19 @@ fn roster(path: &str) -> Result<()> {
         .characters
         .iter()
         .filter(|c| roster.weapon(c).is_some());
-    println!("avec arme : {}", armed.count());
+    println!("with a weapon: {}", armed.count());
     let full = roster.characters.iter().filter(|c| complete(c) == 5);
-    println!("avec 5 artefacts : {}", full.count());
+    println!("with 5 artifacts: {}", full.count());
     for id in &combat.team {
         let Some(aaru_core::combat::Kind::Avatar(avatar)) = combat.kind(*id) else {
             continue;
         };
         let Some(c) = roster.character(avatar) else {
-            println!("{avatar} absent");
+            println!("{avatar} missing");
             continue;
         };
         println!(
-            "{avatar} niv {} C{} aptitudes {:?} PV {:.0} ATQ {:.0} crit {:.3}/{:.3} {:?}",
+            "{avatar} level {} C{} talents {:?} HP {:.0} ATK {:.0} crit {:.3}/{:.3} {:?}",
             c.level,
             c.constellations,
             c.talents,

@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><title>Aaru · maquette</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Aaru · mockup</title>
 <style>
 :root{--bg:#0f1011;--side:#08090a;--raised:#161718;--line:#23252a;--text:#f7f8f8;--sec:#d0d6e0;--mut:#8a8f98;--sel:#ffffff12;--hov:#ffffff0a;--gold:#f2c94c;--green:#4cb782;--el:#4cc2f1}
 *{box-sizing:border-box;margin:0}
@@ -56,10 +56,10 @@ const nav=()=>menu(page==3?'achievements':'artifacts');
 $('list').onclick=e=>{const b=e.target.closest('button');if(b){cat=cat==b.dataset.k?null:b.dataset.k;draw()}};$('q').oninput=()=>draw();
 const J=p=>fetch('../data/'+p).then(r=>r.json());
 Promise.all([J('achievements.json'),J('en/achievements.json'),J('gear.json'),fetch('../data/en/names.toml').then(r=>r.text())]).then(([A,T,G,toml])=>{
-const names={};toml.split(/^\[ensembles\]$/m)[1].split(/^\[/m)[0].replace(/^"?(\d+)"? = "(.*)"$/gm,(_,k,v)=>names[k]=v);
-// États inventés : 1 700 finis sur 1 924
+const names={};toml.split(/^\[sets\]$/m)[1].split(/^\[/m)[0].replace(/^"?(\d+)"? = "(.*)"$/gm,(_,k,v)=>names[k]=v);
+// Made-up states: 1,700 done out of 1,924
 A.achievements.forEach(a=>{a.done=rnd()<.884;a.now=a.done?a.progress:Math.floor(rnd()*a.progress);const d=new Date(2020+Math.floor(rnd()*6),Math.floor(rnd()*12),1+Math.floor(rnd()*28));a.date=d.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})});
-// Artefacts inventés
+// Made-up artifacts
 const SUB=[['HP',239,298.75,0],['ATK',15.6,19.45,0],['DEF',18.5,23.15,0],['HP',.0466,.0583,1],['ATK',.0466,.0583,1],['DEF',.0583,.0729,1],['Mastery',18.6,23.31,0],['Recharge',.0518,.0648,1],['CRIT Rate',.0311,.0389,1],['CRIT DMG',.0622,.0777,1]],MAIN=[[['HP',4780]],[['ATK',311]],[['ATK',.466],['HP',.466],['Recharge',.518],['Mastery',187]],[['Hydro DMG',.466],['Cryo DMG',.466],['Pyro DMG',.466],['ATK',.466],['Electro DMG',.466]],[['CRIT Rate',.311],['CRIT DMG',.622],['HP',.466],['Healing',.359]]];
 const val=v=>v<10?(v*100).toFixed(1)+'%':fmt(Math.round(v)),sets=[15031,15046,15005,15002,15020,15006,15014,15025,15032,15035,15037,15038,15040,15041].filter(s=>names[s]),who=[10000087,10000114,10000149,10000150,10000058,10000106,10000089,10000073];
 const R=Array.from({length:180},(_,i)=>{const s=Math.floor(rnd()*5),m=MAIN[s][Math.floor(rnd()*MAIN[s].length)],pool=[...SUB],su=[];while(su.length<4){const x=pool.splice(Math.floor(rnd()*pool.length),1)[0];if(x[0]!=m[0]||x[3]!=(m[1]<10))su.push({n:x[0],x,r:1})}for(let k=0;k<4+(rnd()<.3);k++)su[Math.floor(rnd()*4)].r++;su.forEach(u=>u.v=u.r*(u.x[1]+rnd()*(u.x[2]-u.x[1])));

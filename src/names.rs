@@ -1,4 +1,4 @@
-//! Noms des personnages, des ennemis et de l'équipement, depuis `data/<langue>/names.toml`.
+//! Names of characters, enemies and gear, from `data/<language>/names.toml`.
 
 use std::collections::HashMap;
 
@@ -9,10 +9,10 @@ use crate::lang::Lang;
 
 #[derive(Deserialize)]
 struct File {
-    personnages: HashMap<String, String>,
-    ennemis: HashMap<String, String>,
-    armes: HashMap<String, String>,
-    ensembles: HashMap<String, String>,
+    characters: HashMap<String, String>,
+    enemies: HashMap<String, String>,
+    weapons: HashMap<String, String>,
+    sets: HashMap<String, String>,
 }
 
 #[derive(Default)]
@@ -33,10 +33,10 @@ impl Names {
         let file: File =
             toml::from_str(text).with_context(|| format!("data/{}/names.toml", lang.code()))?;
         Ok(Self {
-            avatars: by_id(file.personnages)?,
-            monsters: by_id(file.ennemis)?,
-            weapons: by_id(file.armes)?,
-            sets: by_id(file.ensembles)?,
+            avatars: by_id(file.characters)?,
+            monsters: by_id(file.enemies)?,
+            weapons: by_id(file.weapons)?,
+            sets: by_id(file.sets)?,
             lang,
         })
     }
@@ -56,7 +56,7 @@ impl Names {
             .unwrap_or_else(|| id.to_string())
     }
 
-    /// Ensemble d'artefacts.
+    /// Artifact set.
     pub fn set(&self, id: u64) -> String {
         self.sets
             .get(&id)

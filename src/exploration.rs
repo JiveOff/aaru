@@ -1,4 +1,4 @@
-//! Exploration du monde : points obtenus par zone, sur le total du jeu.
+//! World exploration: points earned per area, out of the game's total.
 
 use std::sync::LazyLock;
 
@@ -6,19 +6,19 @@ use serde::Deserialize;
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 pub struct Area {
-    /// Clé de `Zones::zone`.
+    /// Key for `Zones::zone`.
     pub id: u64,
     pub total: u64,
 }
 
-/// Dans l'ordre du jeu, région par région.
+/// In game order, region by region.
 pub static AREAS: LazyLock<Vec<Area>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../data/exploration.json")).expect("data/exploration.json")
 });
 
 impl Area {
-    /// De 0 à 1, au millième inférieur comme sur la carte. Le jeu laisse
-    /// dépasser le total.
+    /// From 0 to 1, rounded down to the thousandth like on the map. The game lets
+    /// it exceed the total.
     pub fn ratio(self, points: u64) -> f64 {
         let thousandths = points * 1000 / self.total.max(1);
         thousandths.min(1000) as f64 / 1000.0

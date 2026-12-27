@@ -1,5 +1,5 @@
-//! Enregistre les commandes du jeu dans `captures/<date>.jsonl`.
-//! À lancer dans un terminal administrateur, AVANT de démarrer le jeu.
+//! Records the game's commands to `captures/<date>.jsonl`.
+//! Run in an administrator terminal, BEFORE starting the game.
 
 #[cfg(windows)]
 fn main() -> anyhow::Result<()> {
@@ -8,7 +8,7 @@ fn main() -> anyhow::Result<()> {
 
 #[cfg(not(windows))]
 fn main() {
-    eprintln!("record ne fonctionne que sous Windows (capture PktMon).");
+    eprintln!("record only works on Windows (PktMon capture).");
     std::process::exit(1);
 }
 
@@ -44,7 +44,7 @@ mod windows {
         let health = Health::default();
         health.install();
 
-        // Dossier du projet, même si le terminal admin s'ouvre ailleurs.
+        // The project folder, even if the admin terminal opens elsewhere.
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("captures");
         let (tx, rx) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
@@ -61,22 +61,22 @@ mod windows {
             })
         };
 
-        // N'ouvre le fichier qu'une fois la capture réellement démarrée.
+        // Only open the file once the capture has really started.
         match rx.recv()? {
             Event::CaptureEnded(result) => {
-                return result.and(Err(anyhow!("la capture s'est arrêtée aussitôt")));
+                return result.and(Err(anyhow!("the capture stopped right away")));
             }
             Event::Started => {}
-            _ => unreachable!("la capture démarre avant tout autre événement"),
+            _ => unreachable!("the capture starts before any other event"),
         }
         let path = new_file(&dir)?;
         let out = BufWriter::new(File::create_new(&path)?);
         let mut recorder = Recorder::new(out, health)?;
         thread::spawn(move || read_stdin(&tx));
 
-        println!("Capture démarrée : {}", path.display());
-        println!("Lance le jeu maintenant.");
-        println!("Entrée = marqueur (texte facultatif avant), q + Entrée = arrêter.\n");
+        println!("Capture started: {}", path.display());
+        println!("Start the game now.");
+        println!("Enter = marker (optional text first), q + Enter = stop.\n");
 
         let mut last_status = Instant::now();
         let mut capture_result = Ok(());
@@ -86,7 +86,7 @@ mod windows {
                 Ok(Event::Packet(at, kind, bytes)) => recorder.packet(at, kind, bytes)?,
                 Ok(Event::Marker(at, label)) => {
                     let n = recorder.marker(at, &label)?;
-                    println!("-- marqueur {n} {label}");
+                    println!("-- marker {n} {label}");
                 }
                 Ok(Event::Quit) => stop.store(true, Ordering::Relaxed),
                 Ok(Event::CaptureEnded(result)) => {
@@ -98,7 +98,7 @@ mod windows {
             }
             if recorder.stats().key_errors > 0 && !warned {
                 warned = true;
-                println!("!! Erreur de clé. Si elle persiste : relancer le jeu, record ouvert.");
+                println!("!! Key error. If it persists: restart the game with record open.");
             }
             if last_status.elapsed() >= STATUS_EVERY {
                 last_status = Instant::now();
@@ -109,7 +109,7 @@ mod windows {
 
         recorder.finish(Local::now())?;
         let _ = capture.join();
-        println!("\nTerminé : {}", path.display());
+        println!("\nDone: {}", path.display());
         print_status(recorder.stats());
         capture_result
     }
@@ -132,7 +132,7 @@ mod windows {
     }
 
     fn new_file(dir: &Path) -> Result<PathBuf> {
-        fs::create_dir_all(dir).with_context(|| format!("création de {}", dir.display()))?;
+        fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
         Ok(dir.join(format!(
             "{}.jsonl",
             Local::now().format("%Y-%m-%d_%H-%M-%S")
@@ -141,7 +141,7 @@ mod windows {
 
     fn print_status(stats: &Stats) {
         println!(
-            "{} paquets, {} commandes, {} erreurs de clé, {} trames ignorées, {} plantages du décodeur",
+            "{} packets, {} commands, {} key errors, {} ignored frames, {} decoder crashes",
             stats.packets,
             stats.commands,
             stats.key_errors,

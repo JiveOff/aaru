@@ -1,5 +1,5 @@
-//! Tous les textes de l'application, dans chaque langue. Un texte oublié dans
-//! une langue empêche la compilation.
+//! All the application's text, in each language. A text missing from one
+//! language breaks the build.
 
 use aaru_core::combat::Element;
 use aaru_core::gear::Stat;
@@ -522,7 +522,7 @@ impl Text {
         }
     }
 
-    /// 21942.1 -> « 21,942 » ou « 21 942 »
+    /// 21942.1 -> "21,942" or "21 942"
     pub fn number(&self, value: f64) -> String {
         let separator = match self.lang {
             Lang::English => ',',
@@ -546,7 +546,7 @@ impl Text {
         }
     }
 
-    /// Nom court, pour les cartes d'équipement.
+    /// Short name, for gear cards.
     pub fn stat_name(&self, stat: Stat) -> String {
         if let Some(element) = stat.element() {
             return self.element_bonus(element);
@@ -565,7 +565,7 @@ impl Text {
         .into()
     }
 
-    /// « Hydro DMG », « DGT Hydro »
+    /// "Hydro DMG", "DGT Hydro"
     pub fn element_bonus(&self, element: Element) -> String {
         match self.lang {
             Lang::English => format!("{} {}", self.element(element), self.bonus),
@@ -573,7 +573,7 @@ impl Text {
         }
     }
 
-    /// 0.466 -> « 46.6% », 4780 -> « 4,780 »
+    /// 0.466 -> "46.6%", 4780 -> "4,780"
     pub fn stat(&self, stat: Stat, value: f32) -> String {
         if stat.is_flat() {
             self.number(f64::from(value))
@@ -596,7 +596,7 @@ impl Text {
         }
     }
 
-    /// « 12 min », « 1 h 24 »
+    /// "12 min", "1 h 24"
     pub fn long_duration(&self, seconds: i64) -> String {
         let minutes = seconds.max(0) / 60;
         match minutes / 60 {

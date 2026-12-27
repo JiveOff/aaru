@@ -1,4 +1,4 @@
-//! Trames synthétiques au format du jeu : aucune donnée de vraie session.
+//! Synthetic frames in the game's format: no data from a real session.
 
 use aaru_core::decoder::load_keys;
 use aaru_core::health::Health;
@@ -37,18 +37,18 @@ fn command(id: u16, key: &[u8]) -> Vec<u8> {
     bytes
 }
 
-/// Segment KCP « push », avec les deux champs de 4 octets propres au jeu.
+/// KCP "push" segment, with the two 4-byte fields specific to the game.
 fn segment(sn: u32, content: &[u8]) -> Vec<u8> {
     let mut bytes = Vec::new();
     bytes.extend(1234u32.to_le_bytes()); // conv
-    bytes.extend([0; 4]); // ajout du jeu
+    bytes.extend([0; 4]); // added by the game
     bytes.extend([81, 0]); // cmd = push, frg
     bytes.extend(1024u16.to_le_bytes()); // wnd
     bytes.extend(0u32.to_le_bytes()); // ts
     bytes.extend(sn.to_le_bytes());
     bytes.extend(0u32.to_le_bytes()); // una
     bytes.extend((content.len() as u32).to_le_bytes());
-    bytes.extend([0; 4]); // ajout du jeu
+    bytes.extend([0; 4]); // added by the game
     bytes.extend(content);
     bytes
 }
@@ -63,7 +63,7 @@ fn record(frames: Vec<Vec<u8>>) -> Vec<Value> {
         for bytes in frames {
             recorder.packet(Local::now(), "ethernet", bytes).unwrap();
         }
-        recorder.marker(Local::now(), "frontière").unwrap();
+        recorder.marker(Local::now(), "border").unwrap();
         recorder.finish(Local::now()).unwrap();
     });
     String::from_utf8(out)
@@ -83,7 +83,7 @@ fn decrypts_and_strips_header_in_both_directions() {
     let received = frame(22101, 50000, &segment(0, &command(111, &key)));
     let lines = record(vec![
         received.clone(),
-        received, // PktMon voit la même trame à plusieurs niveaux
+        received, // PktMon sees the same frame at several layers
         frame(50000, 22101, &segment(0, &command(222, &key))),
     ]);
 
@@ -113,9 +113,9 @@ fn unknown_key_is_reported() {
 #[test]
 fn bad_frames_do_not_stop_the_recording() {
     let lines = record(vec![
-        vec![0; 5],                // pas une trame
-        frame(1, 2, &[0; 40]),     // mauvais ports
-        frame(22101, 50000, &[1]), // trop court : fait paniquer le décodeur
+        vec![0; 5],                // not a frame
+        frame(1, 2, &[0; 40]),     // wrong ports
+        frame(22101, 50000, &[1]), // too short: makes the decoder panic
     ]);
     let summary = lines.last().unwrap();
     let stats = &summary["stats"];

@@ -1,7 +1,7 @@
-# Données de session et de compte : ne jamais committer
+# Session and account data: never commit
 /captures/
 
 /target/
-/inconnus.log
-# Emblèmes HoYoverse, à envoyer sur le portail Discord
+/unknown.log
+# HoYoverse artwork, to upload to the Discord portal
 /images/

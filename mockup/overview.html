@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><title>Aaru · maquette</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Aaru · mockup</title>
 <style>
 :root{--bg:#0f1011;--side:#08090a;--raised:#161718;--line:#23252a;--text:#f7f8f8;--sec:#d0d6e0;--mut:#8a8f98;--sel:#ffffff12;--hov:#ffffff0a;--gold:#f2c94c;--green:#4cb782;--el:#4cc2f1}
 *{box-sizing:border-box;margin:0}
@@ -38,12 +38,12 @@ section+section{margin-top:30px}
 <nav id="nav"></nav><main id="main"></main>
 <script src="nav.js"></script><script>
 const I='../images/',EL={hydro:'#4cc2f1',cryo:'#9fd6e3',electro:'#af8ec1'};menu('overview');
-// Valeurs d'exemple
+// Sample values
 const T=[[10000087,'Neuvillette','hydro',100,6,'47,533','42.7 / 258.2',61,'1,751,900'],[10000149,'Anastasya','cryo',90,1,'19,204','71.3 / 184.0',21,'603,100'],[10000150,'Odette','cryo',90,0,'22,871','58.9 / 141.6',11,'316,100'],[10000147,'Danica','electro',90,6,'17,466','64.2 / 156.8',7,'201,478']];
 const F=[['Today 06:10','Chimeric Shellspinner','58,340'],['Today 06:03','Guardian Blade of Drifting Snow','81,507'],['Today 06:01','Watcher: Fallen Vigil','31,266'],['Yesterday','Chimeric Shellspinner','54,912']];
 const A=[['Bounty of the Earth','Collect 400 rewards from blossoms of wealth or blossoms of revelation.',353,400,10],['Rock-Steady Treasure Hunter','Open 200 chests in Liyue.',136,200,5],['Naku Weed Whacker (I)','Follow 10 Electro Seelie.',6,10,5]];
 document.getElementById('main').innerHTML=`<div class="place"><img src="${I}liyue.png" alt=""><div><h1>Liyue Harbor</h1><p>Liyue · for 12 min</p></div><dl><div><dt>Session</dt><dd>1 h 24</dd></div><div><dt>Fights</dt><dd>9</dd></div><div><dt>Best hit</dt><dd>214,880</dd></div></dl></div>
-<div class="team">${T.map((c,i)=>`<button class="m ${i?'':'on'}" style="--c:${EL[c[2]]}" onclick="location='personnages.html'"><img src="${I}splash/${c[0]}.webp" alt="">${i?'':'<div class="now">On field</div>'}<div class="in"><h2>${c[1]}</h2><div class="sub"><img src="${I}elements/${c[2]}.webp" alt="">Level ${c[3]} · C${c[4]}</div><dl><div><dt>HP</dt><dd>${c[5]}</dd></div><div><dt>CRIT rate / DMG</dt><dd>${c[6]}</dd></div></dl></div></button>`).join('')}</div>
+<div class="team">${T.map((c,i)=>`<button class="m ${i?'':'on'}" style="--c:${EL[c[2]]}" onclick="location='characters.html'"><img src="${I}splash/${c[0]}.webp" alt="">${i?'':'<div class="now">On field</div>'}<div class="in"><h2>${c[1]}</h2><div class="sub"><img src="${I}elements/${c[2]}.webp" alt="">Level ${c[3]} · C${c[4]}</div><dl><div><dt>HP</dt><dd>${c[5]}</dd></div><div><dt>CRIT rate / DMG</dt><dd>${c[6]}</dd></div></dl></div></button>`).join('')}</div>
 <div class="two"><div><section><h3>Last fight <a href="#">Open</a></h3><div class="big"><b>76,972</b><span>DPS · Guardian Blade of Drifting Snow · 37 s · 2,872,578 damage</span></div><div class="mix">${T.map(c=>`<i style="flex:${c[7]};--c:${EL[c[2]]};opacity:${c[0]==10000150?.6:1}"></i>`).join('')}</div>${T.map(c=>`<div class="r p"><img src="${I}avatars/${c[0]}.webp" alt=""><div>${c[1]}</div><div>${c[8]}</div><div class="mu">${c[7]}%</div></div>`).join('')}</section></div>
 <div><section><h3>Earlier fights</h3>${F.map(f=>`<div class="r q"><div class="mu">${f[0]}</div><div>${f[1]}</div><div>${f[2]}</div></div>`).join('')}</section>
 <section><h3>Almost there <a href="pages.html#achievements">1,700 of 1,924 achievements</a></h3>${A.map(a=>`<div class="r a"><div>${a[0]}<p>${a[1]}</p></div><div><div class="pg" style="justify-content:flex-end">${a[4]}<img src="${I}items/primogem.webp" alt="primogems"></div><p>${a[2]} / ${a[3]}</p></div></div>`).join('')}</section></div></div>`;

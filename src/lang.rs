@@ -1,4 +1,4 @@
-//! Langues des noms et de l'application.
+//! Languages for names and for the application.
 
 use serde::{Deserialize, Serialize};
 
@@ -14,7 +14,7 @@ pub enum Lang {
 impl Lang {
     pub const ALL: [Self; 2] = [Self::English, Self::French];
 
-    /// Son nom dans la langue elle-même.
+    /// Its name in the language itself.
     pub fn name(self) -> &'static str {
         match self {
             Self::English => "English",
@@ -22,7 +22,7 @@ impl Lang {
         }
     }
 
-    /// Son dossier dans `data/`.
+    /// Its folder in `data/`.
     pub fn code(self) -> &'static str {
         match self {
             Self::English => "en",

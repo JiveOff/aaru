@@ -1,5 +1,5 @@
-//! Un combat réécrit pour gcsim : équipe, équipement et rotation jouée.
-//! Aussi en une ligne, comme on note les rotations sur KeqingMains.
+//! A fight rewritten for gcsim: team, gear and the rotation played.
+//! Also on one line, the way rotations are written on KeqingMains.
 
 use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write as _;
@@ -12,15 +12,15 @@ use crate::gear::{self, Stat};
 use crate::names::Names;
 use crate::roster::{Character, Roster};
 
-/// Appuis répétés sur le même bouton, ou coups d'une même attaque : une action.
+/// Repeated presses of the same button, or hits of the same attack: one action.
 const SAME_MS: i64 = 1000;
-/// Temps laissé à chaque coup pour partir, faute d'appui connu.
+/// Time given to each hit to come out, when no press is known.
 const WINDUP_MS: i64 = 500;
-/// Début des ID d'arcs.
+/// Start of the bow ID range.
 const BOW: u64 = 15;
 const TRAVELERS: [(u64, &str); 2] = [(10000005, "aether"), (10000007, "lumine")];
 
-/// Noms acceptés par gcsim.
+/// Names gcsim accepts.
 #[derive(Deserialize)]
 struct Known {
     characters: HashSet<String>,
@@ -35,20 +35,20 @@ static KNOWN: LazyLock<Known> = LazyLock::new(|| {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Action {
     pub avatar: u64,
-    /// `Normal(3)` pour un enchaînement de trois coups.
+    /// `Normal(3)` for a string of three hits.
     pub kind: Move,
-    /// Depuis la première action, en millisecondes.
+    /// Since the first action, in milliseconds.
     pub at: i64,
-    /// Dernier coup de l'action.
+    /// Last hit of the action.
     until: i64,
 }
 
-/// Ce qui a été joué, appuis en double retirés, du début au dernier coup.
+/// What was played, duplicate presses removed, from the start to the last hit.
 pub fn rotation(fight: &Fight) -> Vec<Action> {
     let end = fight.hits.last().map_or(i64::MAX, |h| h.at);
     let mut casts: Vec<_> = fight.casts.iter().filter(|c| c.at <= end).collect();
     casts.sort_by_key(|c| c.at);
-    // Courir vers l'ennemi ne fait pas partie de la rotation.
+    // Running to the enemy is not part of the rotation.
     let start = casts
         .iter()
         .position(|c| !matches!(c.kind, Move::Dash | Move::Jump));
@@ -57,7 +57,7 @@ pub fn rotation(fight: &Fight) -> Vec<Action> {
 
     let mut actions: Vec<Action> = Vec::new();
     let mut pressed: BTreeMap<(u64, bool), i64> = BTreeMap::new();
-    // Premier appui sur l'attaque depuis la dernière action.
+    // First attack press since the last action.
     let mut press: Option<(u64, i64)> = None;
     for cast in casts {
         let mut at = cast.at - start;
@@ -120,11 +120,11 @@ pub fn rotation(fight: &Fight) -> Vec<Action> {
     actions
 }
 
-/// « Furina E > Skirk E 2N5 N3C N2D Q »
+/// "Furina E > Skirk E 2N5 N3C N2D Q"
 pub fn notation(fight: &Fight, names: &Names) -> String {
     let actions = rotation(fight);
     let turns = actions.chunk_by(|a, b| a.avatar == b.avatar).map(|turn| {
-        // Une chargée, une esquive ou un saut se colle à l'enchaînement qu'il finit.
+        // A charged attack, dash or jump sticks to the string it ends.
         let mut words: Vec<String> = Vec::new();
         let mut open = false;
         for action in turn {
@@ -161,16 +161,16 @@ fn letter(kind: Move) -> &'static str {
     }
 }
 
-/// Ce qui empêche de simuler un combat.
+/// What prevents a fight from being simulated.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Problem {
-    /// Combat relevé sans les actions ou sans les personnages.
+    /// Fight recorded without its actions or characters.
     Incomplete,
-    /// Personnages et armes que gcsim ne connaît pas encore.
+    /// Characters and weapons gcsim does not know yet.
     Unknown(Vec<String>),
 }
 
-/// `names` doit être en anglais : gcsim en dépend.
+/// `names` must be in English: gcsim depends on it.
 pub fn config(fight: &Fight, roster: &Roster, names: &Names) -> Result<String, Problem> {
     let actions = rotation(fight);
     let first = actions.first().ok_or(Problem::Incomplete)?;
@@ -305,7 +305,7 @@ fn setup(out: &mut String, c: &Character, roster: &Roster, names: &Names) -> Opt
     Some(())
 }
 
-/// L'ennemi qui a pris le plus de dégâts : les autres ne sont pas simulés.
+/// The enemy that took the most damage: the others are not simulated.
 fn target(fight: &Fight, names: &Names) -> String {
     let mut damage: BTreeMap<u64, f64> = BTreeMap::new();
     for hit in &fight.hits {
@@ -334,7 +334,7 @@ fn target(fight: &Fight, names: &Names) -> String {
     out
 }
 
-/// Temps joué avant le premier coup, en millisecondes.
+/// Time played before the first hit, in milliseconds.
 fn opening(fight: &Fight) -> i64 {
     let first = fight
         .casts
@@ -350,7 +350,7 @@ fn frames(ms: i64) -> i64 {
 
 fn max_level(level: u32, ascension: u32) -> u32 {
     let cap = [20, 40, 50, 60, 70, 80, 90];
-    // Au-delà de 90, chaque niveau se débloque à part.
+    // Above 90, each level is unlocked separately.
     cap[(ascension as usize).min(cap.len() - 1)].max(level)
 }
 
@@ -365,7 +365,7 @@ fn character_key(character: &Character, names: &Names) -> String {
     }
 }
 
-/// « Yae Miko » -> « yaemiko »
+/// "Yae Miko" -> "yaemiko"
 fn key(name: &str) -> String {
     let letters = name.chars().filter(char::is_ascii_alphanumeric);
     letters.map(|c| c.to_ascii_lowercase()).collect()
@@ -432,16 +432,16 @@ mod tests {
         let fight = fight(&[
             (1000, FURINA, Dash),
             (5000, FURINA, Skill),
-            // Attaque sans coup parti.
+            // Attack with no hit coming out.
             (5700, FURINA, Press),
-            // Compétence martelée.
+            // Skill button mashed.
             (7800, SKIRK, Skill),
             (7950, SKIRK, Skill),
             (8000, SKIRK, Press),
             (8100, SKIRK, Skill),
             (8400, SKIRK, Normal(1)),
             (8700, SKIRK, Normal(2)),
-            // Le troisième coup touche deux fois.
+            // The third hit lands twice.
             (9000, SKIRK, Normal(3)),
             (9200, SKIRK, Normal(3)),
             (9500, SKIRK, Normal(1)),

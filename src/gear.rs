@@ -1,4 +1,4 @@
-//! Armes, artefacts et aptitudes, depuis `data/gear.json`.
+//! Weapons, artifacts and talents, from `data/gear.json`.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::combat::Element;
 use crate::origins::Origin;
 
-/// Nommées comme dans les données du jeu.
+/// Named as in the game data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum Stat {
@@ -37,7 +37,7 @@ pub enum Stat {
 }
 
 impl Stat {
-    /// Élément d'un bonus de dégâts.
+    /// Element of a damage bonus.
     pub fn element(self) -> Option<Element> {
         Some(match self {
             Self::PhysicalAddHurt => Element::Physical,
@@ -52,7 +52,7 @@ impl Stat {
         })
     }
 
-    /// Les autres sont des proportions : 0,466 = 46,6 %.
+    /// The others are ratios: 0.466 = 46.6%.
     pub fn is_flat(self) -> bool {
         use Stat::*;
         matches!(self, Hp | BaseAttack | Attack | Defense | ElementMastery)
@@ -69,7 +69,7 @@ struct Table {
     weapon_curves: HashMap<String, Vec<f32>>,
     artifacts: HashMap<u64, Artifact>,
     main_stats: HashMap<u64, Stat>,
-    /// Par nombre d'étoiles, puis par niveau.
+    /// By number of stars, then by level.
     main_values: HashMap<u64, HashMap<Stat, Vec<f32>>>,
     sub_stats: HashMap<u64, SubStat>,
 }
@@ -80,15 +80,15 @@ struct Avatar {
     icon: String,
 }
 
-/// Une aptitude lancée par un bouton.
+/// A talent cast with a button.
 #[derive(Deserialize)]
 pub struct Cast {
     pub kind: Origin,
-    /// Plusieurs pour les deux Voyageurs.
+    /// Several for the two Travelers.
     pub avatars: Vec<u64>,
 }
 
-/// Ordre des résistances d'un ennemi.
+/// Order of an enemy's resistances.
 pub const RESISTS: [Element; 8] = [
     Element::Physical,
     Element::Pyro,
@@ -100,11 +100,11 @@ pub const RESISTS: [Element; 8] = [
     Element::Geo,
 ];
 
-/// Jeu d'aptitudes d'un personnage : le Voyageur en a un par élément.
+/// A character's talent set: the Traveler has one per element.
 #[derive(Deserialize)]
 pub struct Depot {
     element: Option<String>,
-    /// Attaque, compétence, déchaînement.
+    /// Attack, skill, burst.
     pub skills: [u32; 3],
     pub groups: [u32; 3],
 }
@@ -126,7 +126,7 @@ struct WeaponProp {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub struct Artifact {
     pub set: u64,
-    /// 0 à 4 : fleur, plume, sablier, coupe, couronne.
+    /// 0 to 4: flower, plume, sands, goblet, circlet.
     pub slot: usize,
     pub stars: u64,
 }
@@ -141,12 +141,12 @@ static TABLE: LazyLock<Table> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../data/gear.json")).expect("data/gear.json")
 });
 
-/// `None` pour un personnage d'essai ou inconnu.
+/// `None` for a trial or unknown character.
 pub fn avatar_stars(avatar: u64) -> Option<u64> {
     TABLE.avatars.get(&avatar).map(|a| a.stars)
 }
 
-/// Lien https de l'icône d'un personnage.
+/// https link to a character's icon.
 pub fn avatar_image(avatar: u64) -> Option<String> {
     let icon = &TABLE.avatars.get(&avatar)?.icon;
     Some(format!("https://gi.yatta.moe/assets/UI/{icon}.png"))
@@ -156,7 +156,7 @@ pub fn cast(skill: u64) -> Option<&'static Cast> {
     TABLE.casts.get(&skill)
 }
 
-/// Résistances d'un ennemi, dans l'ordre de `RESISTS`.
+/// An enemy's resistances, in `RESISTS` order.
 pub fn resists(monster: u64) -> [f32; 8] {
     TABLE.resists.get(&monster).copied().unwrap_or([0.1; 8])
 }
@@ -185,7 +185,7 @@ pub fn weapon(id: u64) -> Option<&'static Weapon> {
 }
 
 impl Weapon {
-    /// Attaque de base, puis statistique secondaire s'il y en a une.
+    /// Base attack, then the secondary stat if there is one.
     pub fn stats(&self, level: u32, ascension: u32) -> Vec<(Stat, f32)> {
         let promotion = self.promotions.get(ascension as usize).copied();
         self.props
@@ -206,23 +206,23 @@ pub fn artifact(id: u64) -> Option<Artifact> {
     TABLE.artifacts.get(&id).copied()
 }
 
-/// `level` : 1 pour un artefact neuf, 21 pour un « +20 ».
+/// `level`: 1 for a fresh artifact, 21 for a "+20".
 pub fn main_stat(id: u32, stars: u64, level: u32) -> Option<(Stat, f32)> {
     let stat = *TABLE.main_stats.get(&u64::from(id))?;
     let values = TABLE.main_values.get(&stars)?.get(&stat)?;
     Some((stat, *values.get(level.checked_sub(1)? as usize)?))
 }
 
-/// Statistique secondaire d'un artefact.
+/// An artifact's substat.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sub {
     pub stat: Stat,
     pub value: f32,
-    /// Nombre de tirages additionnés, le premier compris.
+    /// Number of rolls added together, including the first.
     pub rolls: usize,
 }
 
-/// Additionne les améliorations d'une même statistique, dans l'ordre du jeu.
+/// Adds up the upgrades of the same stat, in game order.
 pub fn sub_stats(ids: &[u32]) -> Vec<Sub> {
     let mut stats: Vec<Sub> = Vec::new();
     for sub in ids
@@ -244,8 +244,8 @@ pub fn sub_stats(ids: &[u32]) -> Vec<Sub> {
     stats
 }
 
-/// Mesure habituelle d'un artefact : deux fois le taux critique plus les dégâts
-/// critiques des statistiques secondaires, en points de pourcentage.
+/// The usual measure of an artifact: twice the CRIT Rate plus the CRIT DMG
+/// from substats, in percentage points.
 pub fn crit_value(ids: &[u32]) -> f32 {
     sub_stats(ids)
         .iter()
@@ -265,16 +265,16 @@ mod tests {
         (a - b).abs() < 0.001 * b
     }
 
-    /// Valeurs affichées en jeu.
+    /// Values shown in game.
     #[test]
     fn computes_the_values_shown_in_game() {
-        // Lame de brouillard, niveau 90 : 674 d'attaque, 44,1 % de dégâts crit.
+        // Mistsplitter Reforged, level 90: 674 ATK, 44.1% CRIT DMG.
         let stats = weapon(11509).unwrap().stats(90, 6);
         assert_eq!(stats[0].0, Stat::BaseAttack);
         assert!(close(stats[0].1, 674.33), "{stats:?}");
         assert_eq!(stats[1].0, Stat::CriticalHurt);
         assert!(close(stats[1].1, 0.441), "{stats:?}");
-        // Fleur 5 étoiles +20 : 4780 PV.
+        // 5-star flower +20: 4780 HP.
         let flower = TABLE.main_stats.iter().find(|(_, s)| **s == Stat::Hp);
         let (stat, value) = main_stat(*flower.unwrap().0 as u32, 5, 21).unwrap();
         assert!(stat == Stat::Hp && close(value, 4780.0), "{value}");

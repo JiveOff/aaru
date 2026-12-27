@@ -1,4 +1,4 @@
-//! Noms des zones, lus dans `data/<langue>/zones.toml`.
+//! Zone names, read from `data/<language>/zones.toml`.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -8,7 +8,7 @@ use serde::Deserialize;
 
 use crate::lang::Lang;
 
-/// Affiché quand la zone n'est pas dans la table.
+/// Shown when the zone is not in the table.
 pub const UNKNOWN_REGION: &str = "Teyvat";
 
 #[derive(Debug, Deserialize)]
@@ -16,11 +16,11 @@ pub const UNKNOWN_REGION: &str = "Teyvat";
 pub struct Zones {
     #[serde(skip)]
     pub lang: Lang,
-    /// Affiché en donjon.
-    donjon: String,
+    /// Shown in a domain.
+    dungeon: String,
     scenes: HashMap<String, String>,
     zones: HashMap<String, Zone>,
-    sous_zones: HashMap<String, String>,
+    subzones: HashMap<String, String>,
     images: HashMap<String, String>,
 }
 
@@ -28,11 +28,11 @@ pub struct Zones {
 #[serde(deny_unknown_fields)]
 pub struct Zone {
     pub region: String,
-    pub nom: String,
+    pub name: String,
 }
 
 impl Zones {
-    /// La table du projet, incluse dans le programme.
+    /// The project's table, embedded in the program.
     pub fn project(lang: Lang) -> Result<Self> {
         let zones: Self = toml::from_str(match lang {
             Lang::English => include_str!("../data/en/zones.toml"),
@@ -42,33 +42,31 @@ impl Zones {
     }
 
     pub fn dungeon(&self) -> &str {
-        &self.donjon
+        &self.dungeon
     }
 
-    /// Nom fixe d'une scène (Sérénithéière), qui passe avant la zone.
+    /// Fixed name of a scene (Serenitea Pot), which takes precedence over the zone.
     pub fn scene(&self, scene_id: u64) -> Option<&str> {
         self.scenes.get(&scene_id.to_string()).map(String::as_str)
     }
 
-    /// `area_id` reçu avec `area_type` = 1.
+    /// `area_id` received with `area_type` = 1.
     pub fn zone(&self, area_id: u64) -> Option<&Zone> {
         self.zones.get(&area_id.to_string())
     }
 
-    /// Lien https de l'image d'une région, ou son nom dans l'application Discord.
+    /// https link to a region's image, or its name in the Discord application.
     pub fn image(&self, region: &str) -> Option<&str> {
         self.images.get(region).map(String::as_str)
     }
 
-    /// `area_id` reçu avec `area_type` = 2.
+    /// `area_id` received with `area_type` = 2.
     pub fn subzone(&self, area_id: u64) -> Option<&str> {
-        self.sous_zones
-            .get(&area_id.to_string())
-            .map(String::as_str)
+        self.subzones.get(&area_id.to_string()).map(String::as_str)
     }
 }
 
-/// Note un ID absent de la table, pour compléter `data/<langue>/zones.toml` plus tard.
+/// Logs an ID missing from the table, to complete `data/<language>/zones.toml` later.
 pub fn log_unknown(path: &Path, what: &str) -> std::io::Result<()> {
     use std::io::Write;
 

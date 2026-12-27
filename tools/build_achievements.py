@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Construit data/achievements.json et data/<langue>/achievements.json.
+"""Builds data/achievements.json and data/<language>/achievements.json.
 
     python3 tools/build_achievements.py [commit]
 """
@@ -18,7 +18,7 @@ PRIMOGEM = 201
 
 
 def clean(text, progress):
-    """Retire les balises du jeu, au masculin comme le reste de l'application."""
+    """Strips the game's markup, in the masculine form like the rest of the application."""
     text = text.removeprefix("#").replace("{param0}", str(progress)).replace("\\n", " ")
     text = re.sub(r"\{F#[^}]*\}|\{NON_BREAK_SPACE\}|<[^>]+>", "", text)
     text = re.sub(r"\{(?:M#)([^}]*)\}", r"\1", text)
@@ -36,7 +36,7 @@ def main():
     achievements = sorted(
         (a for a in t["Achievement"] if not a.get("isDisuse")), key=lambda a: a.get("orderId", 0)
     )
-    # Le premier groupe a l'ID 0, que le jeu omet.
+    # The first group has ID 0, which the game omits.
     used = {a.get("goalId", 0) for a in achievements}
     goals = sorted(t["AchievementGoal"], key=lambda g: g["orderId"])
     goals = [g for g in goals if g.get("id", 0) in used]
@@ -73,8 +73,8 @@ def main():
         path = DATA / language / "achievements.json"
         path.write_text(json.dumps(names, ensure_ascii=False, separators=(",", ":")) + "\n", "utf-8")
         left = [v for v in names["achievements"].values() if re.search(r"[{}<>#]", "".join(v))]
-        print(language, len(names["achievements"]), "succès, balises restantes :", left[:8])
-    print(len(out["goals"]), "groupes,", sum(a["primogems"] for a in out["achievements"]), "primo-gemmes")
+        print(language, len(names["achievements"]), "achievements, markup left:", left[:8])
+    print(len(out["goals"]), "groups,", sum(a["primogems"] for a in out["achievements"]), "primogems")
 
 
 if __name__ == "__main__":

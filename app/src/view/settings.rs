@@ -1,4 +1,4 @@
-//! Page Réglages : rubriques à gauche, contenu à droite.
+//! Settings page: sections on the left, content on the right.
 
 use crate::presence::{Card, Picture, Piece, Presence, Visual};
 
@@ -174,7 +174,7 @@ impl Stats {
         cx.notify();
     }
 
-    /// Cliquer ajoute à la fin de la ligne, ou retire.
+    /// Clicking appends to the line, or removes.
     fn pieces(
         &self,
         id: &'static str,
@@ -247,11 +247,11 @@ impl Stats {
         h_flex().flex_wrap().gap(px(2.)).children(faces)
     }
 
-    /// Ce que verront les autres, avec les données du moment.
+    /// What others will see, with current data.
     fn discord_card(&self, model: &Model) -> impl IntoElement {
         let text = self.text();
         let card = Card::new(model, text);
-        // Jeu fermé : le nom des morceaux choisis à la place de leur valeur.
+        // Game closed: the names of the chosen pieces instead of their values.
         let empty = card.first.is_none();
         let names = |pieces: &[Piece]| {
             let names: Vec<_> = pieces.iter().map(|p| text.piece(*p)).collect();
@@ -341,7 +341,7 @@ impl Stats {
     }
 }
 
-/// Un réglage et sa commande, sur une ligne.
+/// A setting and its control, on one row.
 fn setting(
     title: &'static str,
     detail: Option<&'static str>,
@@ -359,7 +359,7 @@ fn setting(
         .child(control)
 }
 
-/// Un réglage dont les choix prennent toute la largeur.
+/// A setting whose choices take the full width.
 fn block(title: &'static str, content: impl IntoElement) -> impl IntoElement {
     v_flex()
         .gap_2()
@@ -367,7 +367,7 @@ fn block(title: &'static str, content: impl IntoElement) -> impl IntoElement {
         .child(content)
 }
 
-/// `id` évite de confondre deux choix de même nom.
+/// `id` avoids mixing up two choices with the same name.
 fn choices(id: &'static str, chips: Vec<Stateful<Div>>) -> impl IntoElement {
     h_flex()
         .id(id)

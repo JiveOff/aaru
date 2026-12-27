@@ -1,4 +1,4 @@
-//! Écrit les commandes déchiffrées en lignes JSON.
+//! Writes decrypted commands as JSON lines.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -19,7 +19,7 @@ enum Line<'a> {
         dir: Direction,
         command_id: u16,
         header_len: u16,
-        /// Taille du message, sans l'en-tête.
+        /// Message size, without the header.
         size: usize,
         data: String,
     },
@@ -108,7 +108,7 @@ impl<W: Write> Recorder<W> {
     }
 
     pub fn flush(&mut self) -> Result<()> {
-        self.out.flush().context("écriture de la capture")
+        self.out.flush().context("writing the capture")
     }
 
     fn write(&mut self, line: &Line) -> Result<()> {
@@ -117,8 +117,8 @@ impl<W: Write> Recorder<W> {
 }
 
 fn write_line(out: &mut impl Write, line: &Line) -> Result<()> {
-    serde_json::to_writer(&mut *out, line).context("écriture de la capture")?;
-    out.write_all(b"\n").context("écriture de la capture")
+    serde_json::to_writer(&mut *out, line).context("writing the capture")?;
+    out.write_all(b"\n").context("writing the capture")
 }
 
 fn stamp(at: DateTime<Local>) -> String {

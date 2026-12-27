@@ -1,4 +1,4 @@
-//! Liste des succès du jeu, depuis `data/achievements.json`.
+//! The game's achievements, from `data/achievements.json`.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -10,7 +10,7 @@ use crate::lang::Lang;
 
 #[derive(Deserialize)]
 pub struct Table {
-    /// Catégories, dans l'ordre du jeu.
+    /// Categories, in game order.
     pub goals: Vec<Goal>,
     pub achievements: Vec<Achievement>,
 }
@@ -24,7 +24,7 @@ pub struct Goal {
 pub struct Achievement {
     pub id: u64,
     pub goal: u64,
-    /// Nombre à atteindre.
+    /// Number to reach.
     pub progress: u64,
     pub primogems: u64,
 }
@@ -36,7 +36,7 @@ pub static TABLE: LazyLock<Table> = LazyLock::new(|| {
 #[derive(Default, Deserialize)]
 pub struct Texts {
     goals: HashMap<u64, String>,
-    /// Titre et description.
+    /// Title and description.
     achievements: HashMap<u64, (String, String)>,
 }
 

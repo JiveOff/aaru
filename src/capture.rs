@@ -1,4 +1,4 @@
-//! Capture PktMon en lecture seule. Exige un terminal administrateur.
+//! Read-only PktMon capture. Requires an administrator terminal.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::RecvTimeoutError;
@@ -12,11 +12,11 @@ use crate::decoder::PORTS;
 
 pub enum Captured {
     Started,
-    /// Type annoncé par PktMon et octets de la trame.
+    /// Type reported by PktMon and the bytes of the frame.
     Packet(&'static str, Vec<u8>),
 }
 
-/// Bloque jusqu'à ce que `stop` passe à vrai.
+/// Blocks until `stop` becomes true.
 pub fn run(stop: &AtomicBool, mut on_event: impl FnMut(Captured)) -> Result<()> {
     let mut capture =
         Capture::new().context("PktMon is unavailable: is this running as administrator?")?;

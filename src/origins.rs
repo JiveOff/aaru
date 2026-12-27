@@ -1,5 +1,5 @@
-//! D'où vient un coup : attaque, compétence, déchaînement… Le jeu désigne ses
-//! effets par une empreinte de leur nom interne, voir `data/origins.toml`.
+//! Where a hit comes from: attack, skill, burst… The game refers to its effects
+//! by a hash of their internal name, see `data/origins.toml`.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -9,13 +9,13 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Origin {
-    /// Normale, chargée ou plongeante.
+    /// Normal, charged or plunging.
     Attack,
     Skill,
     Burst,
-    /// Talent passif ou constellation.
+    /// Passive talent or constellation.
     Passive,
-    /// Effet absent de la table.
+    /// Effect missing from the table.
     Other,
 }
 
@@ -42,12 +42,12 @@ static ORIGINS: LazyLock<Origins> = LazyLock::new(|| {
         gadgets: file
             .gadgets
             .into_iter()
-            .map(|(id, origin)| (id.parse().expect("ID dans data/origins.toml"), origin))
+            .map(|(id, origin)| (id.parse().expect("ID in data/origins.toml"), origin))
             .collect(),
     }
 });
 
-/// Empreinte d'un nom d'effet, telle qu'elle circule dans les paquets.
+/// Hash of an effect name, as found in the packets.
 pub fn hash(name: &str) -> u64 {
     let hash = name.bytes().fold(0u32, |hash, byte| {
         hash.wrapping_mul(131).wrapping_add(u32::from(byte))
@@ -67,7 +67,7 @@ pub fn gadget(id: u64) -> Option<Origin> {
 mod tests {
     use super::*;
 
-    /// Empreintes relevées sur une vraie session.
+    /// Hashes seen in a real session.
     #[test]
     fn matches_the_hashes_seen_in_packets() {
         assert_eq!(hash("Default"), 1178079449);

@@ -1,4 +1,4 @@
-//! Relit les captures JSONL de `record`.
+//! Reads back the JSONL captures made by `record`.
 
 use std::fs::File;
 use std::io::{BufRead, BufReader};
@@ -31,7 +31,7 @@ pub fn read(path: &str, mut on_entry: impl FnMut(Entry)) -> Result<()> {
     let file = File::open(path).with_context(|| path.to_owned())?;
     let mut reader = BufReader::new(file);
     let mut line = String::new();
-    // Une dernière ligne sans fin est encore en cours d'écriture.
+    // A last line without an ending is still being written.
     while reader.read_line(&mut line)? > 0 && line.ends_with('\n') {
         on_entry(serde_json::from_str(&line)?);
         line.clear();

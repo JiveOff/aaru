@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Prend les images des personnages et de l'équipement sur gi.yatta.moe.
+"""Fetches character and gear images from gi.yatta.moe.
 
     python3 tools/fetch_images.py [commit]
 
-Prend celles de TOUS les personnages : le site ne peut pas deviner lesquels on
-possède, et l'application n'a jamais besoin d'Internet. Demande cwebp. Relancer reprend là où
-ça s'était arrêté. Les images restent dans images/, hors de git.
+Fetches those of EVERY character: the site cannot guess which ones are owned,
+and the application never needs the Internet. Requires cwebp. Running it again
+resumes where it stopped. Images stay in images/, outside git.
 """
 
 import json
@@ -24,7 +24,7 @@ from source import DATA, source
 
 SITE = "https://gi.yatta.moe/assets/UI"
 OUT = Path(__file__).resolve().parent.parent / "images"
-# Environ deux fois la taille affichée : l'application réduit mal les grandes images.
+# About twice the displayed size: the application scales large images down poorly.
 WIDTHS = {
     "splash": 1400,
     "avatars": 92,
@@ -69,11 +69,11 @@ def fetch(job):
             if e.code == 404:
                 return f"{path} absente"
             if not wait:
-                return f"{path} : {e}"
+                return f"{path}: {e}"
             time.sleep(wait)
         except OSError as e:
             if not wait:
-                return f"{path} : {e}"
+                return f"{path}: {e}"
             time.sleep(wait)
     out.parent.mkdir(parents=True, exist_ok=True)
     part = out.with_suffix(".part.png")
@@ -83,9 +83,9 @@ def fetch(job):
 
 
 def convert(png):
-    """Réduit et compresse : environ cinq fois plus léger dans l'exe."""
+    """Shrinks and compresses: about five times lighter in the executable."""
     width = WIDTHS[png.parent.name]
-    # La largeur d'un PNG est écrite dans ses octets 16 à 19.
+    # A PNG's width is stored in its bytes 16 to 19.
     large = int.from_bytes(png.read_bytes()[16:20], "big") > width
     resize = ["-resize", str(width), "0"] if large else []
     out = png.with_suffix(".webp")
@@ -128,7 +128,7 @@ def main():
         jobs[f"achievements/{goal['id']}.png"] = f"{SITE}/achievement/{goal['icon']}.png"
     jobs["items/primogem.png"] = f"{SITE}/UI_ItemIcon_201.png"
 
-    # Les éléments en grand, pour l'écran de chargement.
+    # Large elements, for the loading screen.
     for e, n in ELEMENTS.items():
         jobs[f"glyphs/{e}.png"] = f"{SITE}/UI_Buff_Element_{n}.png"
     zones = tomllib.loads((DATA / "en" / "zones.toml").read_text("utf-8"))
@@ -140,7 +140,7 @@ def main():
         if m.get("materialType") == "MATERIAL_NAMECARD" and m.get("picPath"):
             jobs[f"namecards/{m['id']}.png"] = f"{SITE}/namecard/{m['picPath'][-1]}.png"
     for p in filter(lambda p: p.get("iconPath"), pictures):
-        # Sans « _Circle », l'icône est la même et existe toujours sur le site.
+        # Without "_Circle", the icon is the same and always exists on the site.
         jobs[f"pictures/{p['id']}.png"] = f"{SITE}/{p['iconPath'].removesuffix('_Circle')}.png"
 
     print(f"{len(jobs)} images", flush=True)
@@ -148,7 +148,7 @@ def main():
         for problem in filter(None, pool.map(fetch, jobs.items())):
             print(problem, flush=True)
         list(pool.map(convert, OUT.glob("*/*.png")))
-    print("fini")
+    print("done")
 
 
 if __name__ == "__main__":

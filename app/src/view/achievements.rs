@@ -1,4 +1,4 @@
-//! Page Succès : catégories à gauche, liste à droite.
+//! Achievements page: categories on the left, list on the right.
 
 use std::ops::Range;
 
@@ -173,7 +173,7 @@ impl Stats {
                                 "{} {} · {}",
                                 text.of,
                                 text.number(f64::from(count)),
-                                // 99,9 % ne doit pas se lire 100 %.
+                                // 99.9% must not read as 100%.
                                 text.percent((ratio * 100.).floor() / 100.)
                             ))),
                     ),
@@ -197,7 +197,7 @@ impl Stats {
         };
         let mut list: Vec<&'static Achievement> =
             self.in_goal().filter(shown).filter(matches).collect();
-        // Ce qui reste à faire d'abord, puis les derniers réussis.
+        // What is left to do first, then the latest completed.
         list.sort_by_key(|a| {
             let progress = model.account.achievements.get(&a.id);
             let done = progress.is_some_and(|p| p.done);

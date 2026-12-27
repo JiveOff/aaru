@@ -1,4 +1,4 @@
-//! Rejoue les cas observés en 7.3, avec des messages reconstruits.
+//! Replays the cases seen on 7.3, with rebuilt messages.
 
 use aaru_core::combat::{Combat, Element, Move, Source};
 use aaru_core::origins::{Origin, hash};
@@ -111,7 +111,7 @@ fn counts_once_a_hit_sent_in_a_batch_then_echoed() {
     ];
     combat.command(1000, UNION, &group(UNION_ITEM, &item));
     combat.command(1020, COMBAT, &body);
-    // Même montant, mais un autre coup.
+    // Same amount, but a different hit.
     combat.command(1500, COMBAT, &hit(ODETTE, SLIME, 100.0, 2, &[]));
     assert_eq!(combat.fights[0].hits.len(), 2);
     assert_eq!(combat.fights[0].total(), 200.0);
@@ -151,7 +151,7 @@ fn credits_projectiles_created_by_the_game_itself() {
         ids.concat()
     };
     combat.command(500, LOCAL_GADGET, &create(2687501584, ODETTE));
-    // Un objet créé par le premier.
+    // An object created by the first one.
     combat.command(600, LOCAL_GADGET, &create(2687501585, 2687501584));
     combat.command(1000, COMBAT, &hit(2687501585, SLIME, 802237.0, 1, &[]));
     assert_eq!(combat.fights[0].hits[0].source, odette());
@@ -191,7 +191,7 @@ fn keeps_self_inflicted_damage_out_of_the_team_total() {
         COMBAT,
         &hit(SLIME, SLIME, 912622.0, 2, &cast_by(SLIME)),
     );
-    // Une réaction : même attaquant, mais lancée par le monde.
+    // A reaction: same attacker, but cast by the world.
     combat.command(2000, COMBAT, &hit(SLIME, SLIME, 3653.0, 3, &cast_by(WORLD)));
     let fight = &combat.fights[0];
     assert_eq!(fight.total(), 3753.0);
@@ -248,13 +248,13 @@ fn cast(caster: u64, number: u64) -> [Vec<u8>; 1] {
 #[test]
 fn tells_skill_from_burst_on_direct_hits() {
     let mut combat = combat();
-    // Déclaré à l'apparition du personnage…
+    // Declared when the character appears…
     let known = ability("Avatar_Odette_ElementalArt", 263);
     let state = group(ENTITY_ABILITIES_STATE, &[group(ENTITY_ABILITY, &known)]);
     let mut appearing = avatar(ODETTE, 10000150);
     appearing.push(group(ENTITY_ABILITIES, &[state]));
     combat.command(0, APPEAR, &group(APPEAR_ENTITY, &appearing));
-    // … ou en cours de jeu.
+    // … or during play.
     let added = ability("Avatar_Odette_ElementalBurst", 264);
     let entry = [
         int(ABILITIES_ENTRY_ENTITY, ODETTE),
@@ -292,7 +292,7 @@ fn summons_keep_the_origin_of_what_created_them() {
     };
     let summon = create(2687501584, ODETTE, "Avatar_Odette_ElementalArt");
     combat.command(0, LOCAL_GADGET, &summon);
-    let bullet = create(2687501585, 2687501584, "effet inconnu");
+    let bullet = create(2687501585, 2687501584, "unknown effect");
     combat.command(0, LOCAL_GADGET, &bullet);
     let body = hit(2687501585, SLIME, 100.0, 1, &cast(2687501585, 1));
     combat.command(1000, COMBAT, &body);
@@ -317,11 +317,11 @@ fn a_past_enemy_is_not_replaced_by_the_next_one_with_the_same_id() {
     combat.command(1100, PROPS, &hp(50.0));
     assert_eq!(combat.fights[0].enemies[&SLIME].hp, Some(50.0));
 
-    // Un autre ennemi, tout de suite.
+    // Another enemy, right away.
     combat.command(2000, APPEAR, &appear(25135207));
     combat.command(2000, PROPS, &hp(9000.0));
     assert_eq!(combat.fights[0].enemies[&SLIME].hp, Some(50.0));
-    // Le même, bien après le combat.
+    // The same one, long after the fight.
     combat.command(60_000, APPEAR, &appear(20011001));
     combat.command(60_000, PROPS, &hp(9000.0));
     assert_eq!(combat.fights[0].enemies[&SLIME].hp, Some(50.0));
@@ -336,9 +336,13 @@ fn a_restarted_fight_is_a_new_one() {
         [group(PROPS_PROP, &prop), int(PROPS_ENTITY, SLIME)].concat()
     };
     combat.command(1100, PROPS, &hp(50.0));
-    // La salle se recharge, et l'ennemi revient avec le même ID.
+    // The room reloads, and the enemy returns with the same ID.
     combat.command(2000, SCENE, &int(SCENE_ID, 3));
-    assert_eq!(combat.fights.len(), 1, "le combat fini reste affiché");
+    assert_eq!(
+        combat.fights.len(),
+        1,
+        "the finished fight stays on display"
+    );
     combat.command(7000, PROPS, &hp(9000.0));
     assert_eq!(combat.fights[0].enemies[&SLIME].hp, Some(50.0));
 
@@ -357,7 +361,7 @@ fn knows_who_is_on_the_field() {
     assert_eq!(combat.on_field, Some(10000150));
     combat.command(0, APPEAR, &appear(DANICA, 10000147));
     assert_eq!(combat.on_field, Some(10000147));
-    // Le personnage d'un autre joueur, en coop.
+    // Another player's character, in co-op.
     combat.command(0, APPEAR, &appear(7, 10000058));
     assert_eq!(combat.on_field, Some(10000147));
     assert_eq!(combat.team_avatars(), [10000147, 10000150]);
@@ -375,7 +379,7 @@ fn recent_dps_only_counts_the_last_seconds() {
 #[test]
 fn keeps_what_was_cast_around_a_fight() {
     let mut combat = combat();
-    // Compétence d'Odette : son numéro vient des données du jeu.
+    // Odette's skill: its number comes from the game data.
     let depot = aaru_core::gear::depot(15001).unwrap();
     let skill = int(CAST_SKILL, u64::from(depot.skills[1]));
     combat.command(1_000, CAST, &skill);
@@ -413,11 +417,11 @@ fn follows_attacks_and_moves() {
     combat.command(500, COMBAT, &motion(SLIME, 1.0, 2));
     combat.command(600, COMBAT, &motion(ODETTE, 3.0, 5));
     combat.command(1_000, COMBAT, &attack(1, 100.0, "ATK01"));
-    // Ennemi intouchable : pas de dégâts, mais le coup est parti.
+    // Untouchable enemy: no damage, but the attack was made.
     combat.command(1_400, COMBAT, &attack(2, 0.0, "ATK02"));
     combat.command(2_000, COMBAT, &motion(ODETTE, 21.0, MOTION_DASH));
     combat.command(2_100, COMBAT, &motion(ODETTE, 21.0, MOTION_DASH));
-    // Un ennemi qui saute n'est pas une action.
+    // An enemy jumping is not an action.
     combat.command(2_200, COMBAT, &motion(SLIME, 1.0, MOTION_JUMP));
     combat.command(4_500, COMBAT, &motion(ODETTE, 2.0, 6));
     combat.command(5_000, COMBAT, &attack(3, 100.0, "ExtraAttack"));

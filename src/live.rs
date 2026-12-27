@@ -1,4 +1,4 @@
-//! Boucle de capture en direct, commune à `presence` et à l'application.
+//! Live capture loop, shared by `presence` and the application.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -12,24 +12,24 @@ use crate::capture::{self, Captured};
 use crate::decoder::{Decoded, Decoder};
 use crate::health::Health;
 
-/// Le jeu envoie des paquets en continu, même immobile. Un simple
-/// « disconnected » ne suffit pas : il y en a un en quittant la théière.
+/// The game sends packets constantly, even when idle. A single
+/// "disconnected" is not enough: leaving the teapot sends one.
 const GAME_CLOSED_AFTER: Duration = Duration::from_secs(30);
 
 pub enum Event {
-    /// La capture tourne : le jeu peut être lancé.
+    /// The capture is running: the game can be started.
     Ready,
     Packet {
-        /// Début de la session de jeu, en secondes Unix.
+        /// Start of the play session, in Unix seconds.
         since: i64,
         decoded: Vec<Decoded>,
     },
     Closed,
-    /// Environ une fois par seconde sans paquet.
+    /// About once a second without packets.
     Tick,
 }
 
-/// Bloque jusqu'à ce que `stop` passe à vrai. Exige les droits administrateur.
+/// Blocks until `stop` becomes true. Requires administrator rights.
 pub fn run(stop: &AtomicBool, mut on_event: impl FnMut(Event)) -> Result<()> {
     let health = Health::default();
     health.install();
@@ -43,7 +43,7 @@ pub fn run(stop: &AtomicBool, mut on_event: impl FnMut(Event)) -> Result<()> {
             })
         });
 
-        // Dernier paquet et début de session, tant que le jeu tourne.
+        // Last packet and session start, while the game is running.
         let mut session: Option<(Instant, i64)> = None;
         loop {
             match rx.recv_timeout(Duration::from_secs(1)) {
@@ -55,7 +55,7 @@ pub fn run(stop: &AtomicBool, mut on_event: impl FnMut(Event)) -> Result<()> {
                     on_event(Event::Packet { since, decoded });
                 }
                 Err(RecvTimeoutError::Timeout) => on_event(Event::Tick),
-                // La capture est finie : arrêt demandé, ou erreur.
+                // The capture is over: stop requested, or an error.
                 Err(RecvTimeoutError::Disconnected) => break,
             }
             if stop.load(Ordering::Relaxed) {

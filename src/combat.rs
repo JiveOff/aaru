@@ -1,4 +1,4 @@
-//! Suit les combats : qui frappe, qui encaisse, combien.
+//! Follows fights: who hits, who gets hit, how hard.
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
@@ -10,14 +10,14 @@ use crate::steps;
 use crate::tracker;
 use crate::tree::Message;
 
-/// Sans aucun coup pendant ce temps, le suivant ouvre un nouveau combat.
+/// After this long without a hit, the next one opens a new fight.
 const FIGHT_GAP_MS: i64 = 10_000;
 const KEPT_FIGHTS: usize = 20;
 const REMEMBERED_HITS: usize = 512;
-/// Une action lancée si peu avant le premier coup fait partie du combat.
+/// An action this shortly before the first hit belongs to the fight.
 const OPENING_MS: i64 = 8_000;
 const KEPT_CASTS: usize = 128;
-/// Au-delà, en mètres, le personnage est loin de l'ennemi.
+/// Beyond this, in metres, the character is far from the enemy.
 const FAR: f32 = 8.0;
 
 fn sum(hits: &[Hit]) -> f64 {
@@ -30,7 +30,7 @@ pub type EntityId = u64;
 pub enum Kind {
     Avatar(u64),
     Monster(u64),
-    /// Invocation, projectile, piège… et l'entité qui l'a posé.
+    /// Summon, projectile, trap… and the entity that placed it.
     Gadget {
         owner: Option<EntityId>,
     },
@@ -46,11 +46,11 @@ pub struct Entity {
 
 #[derive(Clone, Debug)]
 pub struct Hit {
-    /// Millisecondes Unix.
+    /// Unix milliseconds.
     pub at: i64,
     pub attacker: EntityId,
     pub source: Source,
-    /// Porté par une invocation du personnage.
+    /// Dealt by one of the character's summons.
     pub indirect: bool,
     pub target: EntityId,
     pub damage: f32,
@@ -64,14 +64,14 @@ pub enum Source {
     Avatar {
         entity: EntityId,
         avatar: u64,
-        /// Faux pour les personnages des autres joueurs.
+        /// False for other players' characters.
         team: bool,
     },
     Monster(u64),
-    /// Un ennemi blessé par son propre effet, comme un bouclier de boss brisé.
+    /// An enemy hurt by its own effect, such as a broken boss shield.
     SelfInflicted,
-    /// Certaines réactions et l'environnement : le jeu désigne alors le monde
-    /// ou la cible elle-même, sans dire quel personnage en est la cause.
+    /// Some reactions and the environment: the game then names the world or the
+    /// target itself, without saying which character caused it.
     Unattributed,
 }
 
@@ -129,9 +129,9 @@ impl Element {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Move {
-    /// Appui sur le bouton d'attaque, qu'un coup parte ou non.
+    /// Attack button pressed, whether or not a hit comes out.
     Press,
-    /// Coup d'un enchaînement, à partir de 1.
+    /// Hit of an attack string, starting at 1.
     Normal(u8),
     Charged,
     Plunge,
@@ -141,7 +141,7 @@ pub enum Move {
     Jump,
 }
 
-/// Ce que fait le joueur.
+/// What the player does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cast {
     pub at: i64,
@@ -149,26 +149,26 @@ pub struct Cast {
     pub kind: Move,
 }
 
-/// Un combat : les coups portés aux ennemis, puis ceux reçus par l'équipe.
+/// A fight: hits dealt to enemies, then hits taken by the team.
 #[derive(Clone, Debug, Default)]
 pub struct Fight {
     pub hits: Vec<Hit>,
     pub taken: Vec<Hit>,
-    /// Dégâts des ennemis à eux-mêmes, hors du bilan de l'équipe.
+    /// Damage enemies deal to themselves, left out of the team's totals.
     pub self_inflicted: Vec<Hit>,
-    /// Ennemis touchés, avec leurs PV à jour.
+    /// Enemies hit, with up-to-date HP.
     pub enemies: BTreeMap<EntityId, Entity>,
-    /// Mode de jeu au premier coup.
+    /// Game mode at the first hit.
     pub endgame: Option<Endgame>,
-    /// Personnages de l'équipe au premier coup, dans l'ordre.
+    /// Team characters at the first hit, in order.
     pub team: Vec<u64>,
-    /// Actions lancées, un peu avant le premier coup compris.
+    /// Actions performed, including just before the first hit.
     pub casts: Vec<Cast>,
-    /// Distance entre le personnage joué et l'ennemi le plus proche, en mètres.
+    /// Distance from the active character to the nearest enemy, in metres.
     pub distances: Vec<(i64, f32)>,
 }
 
-/// Bilan d'une source de dégâts.
+/// Totals for one source of damage.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Share {
     pub source: Source,
@@ -176,7 +176,7 @@ pub struct Share {
     pub hits: usize,
     pub crits: usize,
     pub best: f32,
-    /// Dégâts par provenance, du plus au moins.
+    /// Damage by origin, highest first.
     pub origins: Vec<(Origin, f64)>,
 }
 
@@ -193,8 +193,8 @@ impl Fight {
         sum(&self.self_inflicted)
     }
 
-    /// Millisecondes passées loin de tout ennemi, entre le premier et le dernier
-    /// coup. `None` si les positions n'ont pas été relevées.
+    /// Milliseconds spent far from every enemy, between the first and last hit.
+    /// `None` if positions were not recorded.
     pub fn away(&self) -> Option<i64> {
         let (start, end) = (self.hits.first()?.at, self.hits.last()?.at);
         self.distances.first()?;
@@ -211,7 +211,7 @@ impl Fight {
         self.hits.first().map(|h| h.at)
     }
 
-    /// Dégâts regroupés par tranches de `step` millisecondes.
+    /// Damage grouped into slices of `step` milliseconds.
     pub fn timeline(&self, step: i64) -> Vec<f64> {
         let Some(start) = self.started() else {
             return Vec::new();
@@ -233,7 +233,7 @@ impl Fight {
             .max_by(|a, b| a.damage.total_cmp(&b.damage))
     }
 
-    /// Du premier au dernier coup porté, au moins une seconde.
+    /// From the first to the last hit dealt, at least one second.
     pub fn seconds(&self) -> f64 {
         match (self.hits.first(), self.hits.last()) {
             (Some(first), Some(last)) => ((last.at - first.at) as f64 / 1000.0).max(1.0),
@@ -248,7 +248,7 @@ impl Fight {
         self.total() / self.seconds()
     }
 
-    /// Un bilan par personnage, du plus au moins de dégâts.
+    /// Totals per character, highest damage first.
     pub fn shares(&self) -> Vec<Share> {
         let mut shares: Vec<Share> = Vec::new();
         for hit in &self.hits {
@@ -281,16 +281,16 @@ impl Fight {
         shares
     }
 
-    /// DPS des `window` dernières millisecondes avant `now`.
+    /// DPS over the last `window` milliseconds before `now`.
     pub fn recent_dps(&self, now: i64, window: i64) -> f64 {
         let recent = self.hits.iter().rev().take_while(|h| now - h.at <= window);
         let damage: f64 = recent.map(|h| f64::from(h.damage)).sum();
-        // Au tout début, la fenêtre n'est pas encore remplie.
+        // At the very start, the window is not full yet.
         let elapsed = self.started().map_or(window, |at| now - at);
         damage * 1000.0 / elapsed.clamp(1000, window) as f64
     }
 
-    /// Ennemis touchés, le plus récent d'abord.
+    /// Enemies hit, most recent first.
     pub fn targets(&self) -> Vec<EntityId> {
         let mut targets = Vec::new();
         for hit in self.hits.iter().rev() {
@@ -312,34 +312,34 @@ impl Fight {
 #[derive(Clone, Debug, Default)]
 pub struct Combat {
     pub entities: HashMap<EntityId, Entity>,
-    /// Entités de l'équipe, dans l'ordre.
+    /// Team entities, in order.
     pub team: Vec<EntityId>,
-    /// Personnage joué en ce moment.
+    /// Character currently played.
     pub on_field: Option<u64>,
-    /// Mode de jeu en cours, à tenir à jour depuis `Tracker`.
+    /// Current game mode, to keep up to date from `Tracker`.
     pub endgame: Option<Endgame>,
-    /// Dernière entité apparue de chaque monstre.
+    /// Last entity to appear for each monster.
     latest: HashMap<u64, EntityId>,
-    /// Toutes celles passées par l'équipe depuis la connexion.
+    /// Every entity that has been in the team since login.
     own: HashSet<EntityId>,
-    /// Empreinte de chaque effet, par lanceur et numéro.
+    /// Hash of each effect, by caster and number.
     abilities: HashMap<(EntityId, u64), u64>,
-    /// Provenance des projectiles et des invocations.
+    /// Origin of projectiles and summons.
     made_by: HashMap<EntityId, Origin>,
-    /// Le combat en cours ou le dernier est à la fin.
+    /// The current or last fight is over.
     pub fights: VecDeque<Fight>,
-    /// Actions lancées hors combat, pour le prochain.
+    /// Actions performed outside a fight, for the next one.
     early_casts: VecDeque<Cast>,
-    /// Dernière position et dernier état connus de chaque entité.
+    /// Last known position and state of each entity.
     places: HashMap<EntityId, ([f32; 3], u64)>,
-    /// Dernier personnage de l'équipe à avoir bougé.
+    /// Last team character to have moved.
     mover: Option<EntityId>,
-    /// Un chargement a eu lieu depuis le dernier coup.
+    /// A loading screen has happened since the last hit.
     ended: bool,
     seen: VecDeque<HitKey>,
 }
 
-/// Identique dans le coup envoyé et dans sa copie renvoyée par le serveur.
+/// Identical in the hit sent and in the copy the server sends back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct HitKey {
     attacker: EntityId,
@@ -350,10 +350,10 @@ struct HitKey {
 }
 
 impl Combat {
-    /// Vrai si la commande concerne le combat : l'affichage est à rafraîchir.
+    /// True if the command is about combat: the display needs a refresh.
     pub fn command(&mut self, at: i64, id: u16, message: &[u8]) -> bool {
         if id == SCENE {
-            // Entrée, sortie ou combat relancé : le prochain coup ouvre un combat.
+            // Entering, leaving or restarting: the next hit opens a fight.
             self.ended = true;
             self.early_casts.clear();
             self.places.clear();
@@ -381,7 +381,7 @@ impl Combat {
         true
     }
 
-    /// À appeler quand le jeu est fermé : les ID d'entités ne valent plus rien.
+    /// Call when the game is closed: entity IDs are no longer valid.
     pub fn reset(&mut self) {
         self.split();
         self.entities.clear();
@@ -398,13 +398,13 @@ impl Combat {
         self.seen.clear();
     }
 
-    /// Le dernier apparu parmi ces monstres.
+    /// The last of these monsters to appear.
     pub fn latest(&self, monsters: &[u64]) -> Option<&Entity> {
         let ids = monsters.iter().filter_map(|m| self.latest.get(m));
         self.entities.get(ids.max()?)
     }
 
-    /// Personnages de l'équipe, dans l'ordre.
+    /// Team characters, in order.
     pub fn team_avatars(&self) -> Vec<u64> {
         let avatar = |id: &EntityId| match self.kind(*id) {
             Some(Kind::Avatar(avatar)) => Some(avatar),
@@ -413,7 +413,7 @@ impl Combat {
         self.team.iter().filter_map(avatar).collect()
     }
 
-    /// Termine le combat en cours : le prochain coup en ouvre un nouveau.
+    /// Ends the current fight: the next hit opens a new one.
     pub fn split(&mut self) {
         if self.fights.back().is_some_and(|f| f.last_at().is_some()) {
             self.push_fight();
@@ -455,8 +455,8 @@ impl Combat {
                     let Some(id) = self.entity(entity) else {
                         continue;
                     };
-                    // Seul le personnage joué apparaît ; en coop, ceux des
-                    // autres joueurs aussi.
+                    // Only the active character appears; in co-op, other
+                    // players' characters do too.
                     if let Some(Kind::Avatar(avatar)) = self.kind(id)
                         && (self.team.is_empty() || self.team_avatars().contains(&avatar))
                     {
@@ -471,7 +471,7 @@ impl Combat {
                     let ability = message
                         .message(LOCAL_GADGET_ABILITY)
                         .and_then(|name| name.int(ABILITY_NAME_HASH));
-                    // Un objet sans provenance connue garde celle de son créateur.
+                    // An object of unknown origin keeps its creator's.
                     let origin = ability
                         .and_then(origins::ability)
                         .or_else(|| origins::gadget(kind?))
@@ -534,8 +534,8 @@ impl Combat {
                 let id = message.int(PROPS_ENTITY);
                 if let Some(entity) = id.and_then(|id| self.entities.get_mut(&id)) {
                     entity.props(message, PROPS_PROP);
-                    // Le jeu redonne le même ID au boss suivant : un combat fini,
-                    // ou un ennemi mort, ne change plus.
+                    // The game reuses the same ID for the next boss: a finished
+                    // fight, or a dead enemy, no longer changes.
                     let ended = self.ended;
                     let fight = self.fights.back_mut().filter(|fight| {
                         !ended
@@ -563,7 +563,7 @@ impl Combat {
         })
     }
 
-    /// Un coup ou un déplacement du personnage lui-même, s'il est de l'équipe.
+    /// A hit or a move by the character itself, if it is in the team.
     fn step(&mut self, at: i64, entity: Option<EntityId>, kind: Move) {
         let Some(id) = entity.filter(|id| self.team.contains(id)) else {
             return;
@@ -579,7 +579,7 @@ impl Combat {
         };
         let state = info.int(MOTION_STATE).unwrap_or_default();
         let before = self.places.get(&id).copied();
-        // Une coordonnée nulle est omise ; sans position, l'ancienne vaut encore.
+        // A zero coordinate is omitted; without a position, the old one still holds.
         let place = match info.message(MOTION_POSITION) {
             Some(p) => [1, 2, 3].map(|axis| p.float(axis).unwrap_or_default()),
             None => match before {
@@ -601,7 +601,7 @@ impl Combat {
         self.measure(at);
     }
 
-    /// Relève la distance à l'ennemi le plus proche du combat en cours.
+    /// Records the distance to the nearest enemy of the current fight.
     fn measure(&mut self, at: i64) {
         let Some((here, _)) = self.mover.and_then(|id| self.places.get(&id)).copied() else {
             return;
@@ -611,7 +611,7 @@ impl Combat {
             let alive = fight.enemies.iter().filter(|(_, e)| e.hp != Some(0.0));
             let distances = alive.filter_map(|(id, _)| {
                 let (there, _) = places.get(id)?;
-                // Sans la hauteur : certains ennemis volent.
+                // Height is ignored: some enemies fly.
                 Some((here[0] - there[0]).hypot(here[2] - there[2]))
             });
             if let Some(nearest) = distances.min_by(f32::total_cmp) {
@@ -699,7 +699,7 @@ impl Combat {
         let ability = result.message(HIT_ABILITY);
         let caster = ability.and_then(|a| a.int(HIT_ABILITY_CASTER));
         let number = ability.and_then(|a| a.int(HIT_ABILITY_NUMBER));
-        // Même sans dégâts, comme sur un ennemi intouchable, le coup est parti.
+        // Even with no damage, as on an untouchable enemy, the attack was made.
         let event = result.int(HIT_EVENT).and_then(steps::event);
         let place = ability.and_then(|a| a.int(HIT_ABILITY_PLACE));
         let step = event.or_else(|| {
@@ -715,8 +715,8 @@ impl Combat {
             return;
         }
 
-        // Les réactions ont aussi la cible pour attaquant, mais le monde pour
-        // lanceur : seul un effet lancé par la cible elle-même est à part.
+        // Reactions also have the target as attacker, but the world as caster:
+        // only an effect cast by the target itself is set apart.
         let self_inflicted = attacker == target
             && caster == Some(target)
             && matches!(self.kind(target), Some(Kind::Monster(_)));
@@ -737,7 +737,7 @@ impl Combat {
             origin: self.hit_origin(attacker, caster, number),
         };
         let taken = matches!(self.kind(target), Some(Kind::Avatar(_)));
-        // Caisses, barils et autres décors ne comptent pas.
+        // Crates, barrels and other props do not count.
         if !taken && matches!(self.kind(target), Some(Kind::Gadget { .. })) {
             return;
         }
@@ -773,7 +773,7 @@ impl Combat {
         self.measure(at);
     }
 
-    /// L'équipe est parfois annoncée juste après ses premiers coups.
+    /// The team is sometimes announced just after its first hits.
     fn claim_early_hits(&mut self) {
         for hit in self.fights.back_mut().into_iter().flat_map(|f| &mut f.hits) {
             if let Source::Avatar { entity, team, .. } = &mut hit.source {
@@ -809,7 +809,7 @@ impl Combat {
             .unwrap_or(Origin::Other)
     }
 
-    /// Remonte d'une invocation à son propriétaire.
+    /// Goes from a summon back to its owner.
     fn origin(&self, attacker: EntityId, target: EntityId) -> (Source, bool) {
         if attacker == target {
             return (Source::Unattributed, false);
@@ -838,7 +838,7 @@ impl Combat {
 impl Entity {
     fn props(&mut self, message: Message, field: u32) {
         for prop in message.messages(field) {
-            // Une valeur nulle peut être omise.
+            // A zero value may be omitted.
             let value = prop.float(PROP_VALUE).unwrap_or_default();
             match prop.int(PROP_ID) {
                 Some(PROP_HP) => self.hp = Some(value),

@@ -1,7 +1,7 @@
-"""Données publiques du jeu : https://gitlab.com/Dimbreath/animegamedata2
+"""Public game data: https://gitlab.com/Dimbreath/animegamedata2
 
-Une seule requête `git`, limitée aux fichiers utiles : le site bloque vite les
-téléchargements fichier par fichier.
+A single `git` request, limited to the files needed: the site quickly blocks
+file-by-file downloads.
 """
 
 import json
@@ -23,7 +23,7 @@ class Source:
         return json.loads((self.root / path).read_text("utf-8"))
 
     def text(self, language):
-        """Tous les textes du jeu dans une langue."""
+        """All the game's text in one language."""
         return {k: v for path in text_files([language]) for k, v in self.read(path).items()}
 
 
@@ -33,7 +33,7 @@ def text_files(languages=LANGUAGES):
 
 @contextmanager
 def source(commit, paths):
-    """`commit` vide : le plus récent. `paths` : fichiers, ou dossiers finis par /."""
+    """Empty `commit`: the latest. `paths`: files, or folders ending in /."""
     with tempfile.TemporaryDirectory() as root:
 
         def git(*args):

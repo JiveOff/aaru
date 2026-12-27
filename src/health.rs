@@ -1,5 +1,5 @@
-//! `auto-artifactarium` ne remonte ses erreurs (clé introuvable, etc.) que par
-//! `tracing`. Cette couche les compte pour qu'on sache si une capture est bonne.
+//! `auto-artifactarium` only reports its errors (missing key, etc.) through
+//! `tracing`. This layer counts them, to tell whether a capture is good.
 
 use std::collections::BTreeMap;
 use std::fmt::Debug;
@@ -12,7 +12,7 @@ use tracing_subscriber::filter::LevelFilter;
 use tracing_subscriber::layer::{Context, SubscriberExt};
 use tracing_subscriber::util::SubscriberInitExt;
 
-/// Messages de la rev 971b063 qui signifient « déchiffrement impossible ».
+/// Messages from rev 971b063 that mean "cannot decrypt".
 const KEY_ERRORS: [&str; 3] = [
     "No dispatch key found",
     "Couldn't bruteforce from deduced keys",
@@ -29,7 +29,7 @@ struct Inner {
 }
 
 impl Health {
-    /// Branche cette couche comme destinataire global des traces.
+    /// Installs this layer as the global trace subscriber.
     pub fn install(&self) {
         tracing_subscriber::registry()
             .with(self.clone().with_filter(LevelFilter::WARN))
@@ -44,7 +44,7 @@ impl Health {
         *inner.counts.entry(message).or_default() += 1;
     }
 
-    /// Erreurs de clé survenues depuis le dernier appel.
+    /// Key errors since the last call.
     pub fn take_key_errors(&self) -> Vec<String> {
         std::mem::take(&mut self.0.lock().unwrap().new_key_errors)
     }
@@ -54,8 +54,8 @@ impl Health {
     }
 }
 
-/// Ne garde que le texte du message : les autres champs peuvent contenir des
-/// octets de la session.
+/// Only keeps the message text: the other fields may contain bytes from the
+/// session.
 #[derive(Default)]
 struct MessageOnly(String);
 

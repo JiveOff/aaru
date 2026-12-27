@@ -1,4 +1,4 @@
-//! Suit l'endroit où se trouve le joueur à partir des commandes du jeu.
+//! Follows where the player is from the game's commands.
 
 use std::collections::HashSet;
 
@@ -9,7 +9,7 @@ use crate::protocol::*;
 use crate::tree::Message;
 use crate::zones::{UNKNOWN_REGION, Zones};
 
-/// Ce qui est affiché sur Discord.
+/// What is shown on Discord.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shown {
     pub details: String,
@@ -19,9 +19,9 @@ pub struct Shown {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Image {
-    /// Lien https, ou nom dans l'application Discord.
+    /// https link, or name in the Discord application.
     pub key: String,
-    /// Texte au survol.
+    /// Hover text.
     pub text: String,
 }
 
@@ -52,17 +52,17 @@ impl Tracker {
         }
     }
 
-    /// Change de langue sans perdre la position.
+    /// Changes language without losing the position.
     pub fn set_zones(&mut self, zones: Zones) {
         self.zones = zones;
     }
 
-    /// À appeler quand le jeu est fermé.
+    /// Call when the game is closed.
     pub fn reset(&mut self) {
         self.position = Position::default();
     }
 
-    /// ID absents de la table, signalés une seule fois chacun.
+    /// IDs missing from the table, each reported only once.
     pub fn take_unknown(&mut self) -> Vec<String> {
         std::mem::take(&mut self.unknown)
     }
@@ -77,8 +77,8 @@ impl Tracker {
         {
             match Message::new(message) {
                 Some(message) if id == APPEAR => self.boss(message),
-                // Après un combat, on revient seul dans la salle d'attente, sans
-                // changer de scène. L'équipe, elle, arrive avant le boss.
+                // After a fight, the player returns alone to the waiting room, with no
+                // scene change. The team, however, arrives before the boss.
                 Some(message) if message.messages(TEAM_MEMBER).count() == 1 => {
                     self.position.endgame = Some(Endgame::Stygian(None));
                 }
@@ -106,14 +106,14 @@ impl Tracker {
                     self.scene(scene);
                 }
             }
-            // En cas de refus, le serveur ne renvoie normalement pas d'ID.
+            // On refusal, the server normally returns no ID.
             _ => {
                 self.position.entering_dungeon = get(&fields, DUNGEON_ENTER_RSP_ID).is_some();
             }
         }
     }
 
-    /// Le boss donne le combat, et son niveau la difficulté.
+    /// The boss gives the battle, and its level the difficulty.
     fn boss(&mut self, message: Message) {
         let today = endgame::today();
         for entity in message.messages(APPEAR_ENTITY) {
@@ -130,7 +130,7 @@ impl Tracker {
     fn area(&mut self, kind: u64, area: u64) {
         match kind {
             1 => {
-                // La sous-zone n'est renvoyée que s'il y en a une.
+                // The subzone is only sent when there is one.
                 self.position.zone = Some(area);
                 self.position.subzone = None;
                 if self.zones.zone(area).is_none() {
@@ -140,7 +140,7 @@ impl Tracker {
             2 => {
                 self.position.subzone = Some(area);
                 if self.zones.subzone(area).is_none() {
-                    self.report(format!("sous-zone {area}"));
+                    self.report(format!("subzone {area}"));
                 }
             }
             _ => self.report(format!("area_type {kind}, area_id {area}")),
@@ -149,7 +149,7 @@ impl Tracker {
 
     fn scene(&mut self, scene: u64) {
         let entering = std::mem::take(&mut self.position.entering_dungeon);
-        // Même scène : simple téléportation, ou donjon recommencé.
+        // Same scene: a simple teleport, or a restarted domain.
         if self.position.scene == Some(scene) {
             return;
         }
@@ -160,7 +160,7 @@ impl Tracker {
             return;
         }
         if !entering && !WORLD_SCENES.contains(&scene) && self.zones.scene(scene).is_none() {
-            self.report(format!("scène {scene}"));
+            self.report(format!("scene {scene}"));
         }
     }
 
@@ -178,7 +178,7 @@ impl Tracker {
         })
     }
 
-    /// `None` tant qu'on ne sait pas où est le joueur.
+    /// `None` while the player's location is unknown.
     pub fn shown(&self) -> Option<Shown> {
         let p = &self.position;
         if let Some(name) = p.scene.and_then(|s| self.zones.scene(s)) {
@@ -220,7 +220,7 @@ impl Tracker {
         Some(match zone? {
             Some(zone) => Shown {
                 details: zone.region.clone(),
-                state: Some(subzone.unwrap_or(&zone.nom).to_owned()),
+                state: Some(subzone.unwrap_or(&zone.name).to_owned()),
                 image: self.image(&zone.region),
             },
             None => Shown {
@@ -232,7 +232,7 @@ impl Tracker {
     }
 }
 
-/// Niveau d'une entité qui apparaît.
+/// Level of an entity that appears.
 pub(crate) fn level(entity: Message) -> Option<u64> {
     entity
         .messages(ENTITY_LEVEL)

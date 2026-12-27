@@ -1,4 +1,4 @@
-//! Abysses, Théâtre et Stygian Onslaught, depuis `data/endgame.json`.
+//! Spiral Abyss, Imaginarium Theater and Stygian Onslaught, from `data/endgame.json`.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::lang::Lang;
 
-/// Le mode en cours, et où on en est.
+/// The current mode, and how far along it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Endgame {
     Abyss {
@@ -15,49 +15,49 @@ pub enum Endgame {
         chamber: u8,
     },
     Theater,
-    /// `None` dans la salle d'attente, jusqu'à l'apparition du boss.
+    /// `None` in the waiting room, until the boss appears.
     Stygian(Option<Stygian>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Stygian {
-    /// De 1 à 6.
+    /// From 1 to 6.
     pub difficulty: Option<u8>,
-    /// De 1 à 3.
+    /// From 1 to 3.
     pub battle: Option<u8>,
-    /// Clé de `Table::bosses`.
+    /// Key in `Table::bosses`.
     pub boss: u64,
 }
 
 #[derive(Deserialize)]
 pub struct Table {
-    /// Scène -> étage et salle.
+    /// Scene -> floor and chamber.
     abyss: HashMap<u64, (u8, u8)>,
     theater: Vec<u64>,
     stygian: Vec<u64>,
-    /// Niveau affiché des ennemis, par difficulté.
+    /// Displayed enemy level, by difficulty.
     levels: Vec<u64>,
-    /// De la plus ancienne à la plus récente.
+    /// Oldest to newest.
     seasons: Vec<Season>,
     bosses: HashMap<u64, Boss>,
 }
 
 #[derive(Deserialize)]
 struct Season {
-    /// AAAA-MM-JJ
+    /// YYYY-MM-DD
     start: String,
-    /// Dans l'ordre des combats ; 0 : inconnu.
+    /// In battle order; 0: unknown.
     bosses: Vec<u64>,
 }
 
 #[derive(Deserialize)]
 struct Boss {
-    /// Le nom de son image sur gi.yatta.moe.
+    /// Its image name on gi.yatta.moe.
     icon: String,
     monsters: Vec<u64>,
 }
 
-/// La date du jour, comme dans `Season::start`.
+/// Today's date, as in `Season::start`.
 pub fn today() -> String {
     chrono::Local::now().format("%Y-%m-%d").to_string()
 }
@@ -79,14 +79,14 @@ impl Table {
         }
     }
 
-    /// `today` : AAAA-MM-JJ. `None` si ce monstre n'est pas un boss du Stygian.
+    /// `today`: YYYY-MM-DD. `None` if this monster is not a Stygian boss.
     pub fn stygian(&self, monster: u64, level: Option<u64>, today: &str) -> Option<Stygian> {
         let (&boss, _) = self
             .bosses
             .iter()
             .find(|(_, boss)| boss.monsters.contains(&monster))?;
         let rank = |i: usize| u8::try_from(i + 1).ok();
-        // Un boss revient d'une saison à l'autre, pas toujours au même rang.
+        // A boss returns from one season to another, not always in the same slot.
         let battle = self
             .seasons
             .iter()
@@ -106,7 +106,7 @@ impl Table {
         seasons.find(|season| season.start.as_str() <= today)
     }
 
-    /// Numéro et boss de chaque combat de la saison en cours.
+    /// Number and boss of each battle in the current season.
     pub fn battles(&self, today: &str) -> Vec<(u8, u64)> {
         let bosses = self.season(today).map_or(&[][..], |s| &s.bosses);
         (1..)
@@ -133,7 +133,7 @@ pub struct Texts {
     chamber: String,
     battle: String,
     difficulties: Vec<String>,
-    /// Par date de début.
+    /// By start date.
     seasons: HashMap<String, String>,
     bosses: HashMap<u64, String>,
 }
@@ -157,7 +157,7 @@ impl Texts {
         self.bosses.get(&boss).map_or("", String::as_str)
     }
 
-    /// Nom de la saison en cours du Stygian.
+    /// Name of the current Stygian season.
     pub fn season(&self, today: &str) -> Option<&str> {
         let start = &TABLE.season(today)?.start;
         self.seasons.get(start).map(String::as_str)
@@ -186,7 +186,7 @@ impl Texts {
             .replace("{1}", &chamber.to_string())
     }
 
-    /// « Carnage chtonien · Extrême · Combat 1 », « Profondeurs spiralées ».
+    /// "Stygian Onslaught · Fearless · Battle 1", "Spiral Abyss".
     pub fn title(&self, at: &Endgame) -> String {
         let mut parts = vec![self.mode(at).to_owned()];
         if let Endgame::Stygian(Some(stygian)) = at {
@@ -196,7 +196,7 @@ impl Texts {
         parts.join(" · ")
     }
 
-    /// Le boss, ou l'étage et la salle.
+    /// The boss, or the floor and chamber.
     pub fn detail(&self, at: &Endgame) -> Option<String> {
         match at {
             Endgame::Abyss { floor, chamber } => Some(self.chamber(*floor, *chamber)),
@@ -205,7 +205,7 @@ impl Texts {
         }
     }
 
-    /// Pour une ligne de liste : « Extrême », « Étage 12 - Salle 3 ».
+    /// For a list row: "Fearless", "Floor 12 Chamber 3".
     pub fn short(&self, at: &Endgame) -> String {
         match at {
             Endgame::Abyss { floor, chamber } => self.chamber(*floor, *chamber),
@@ -223,7 +223,7 @@ mod tests {
 
     #[test]
     fn the_battle_follows_the_season() {
-        // La Lame gardienne : combat 3 en octobre, 2 en décembre.
+        // The Guardian Blade: battle 3 in October, 2 in December.
         let battle = |today| TABLE.stygian(25135207, Some(105), today).unwrap().battle;
         assert_eq!(battle("2026-10-15"), Some(3));
         assert_eq!(battle("2026-12-27"), Some(2));
