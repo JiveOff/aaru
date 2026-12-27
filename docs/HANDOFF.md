@@ -48,7 +48,8 @@ user's history and settings.
 | `docs/aaru.proto`, `build.rs`, `src/protobuf.rs` | The same messages in protobuf, made from the JSON by following the `.proto`. A new field must be added there: a test of the app fails otherwise. |
 | `LICENSE`, `NOTICE.md` | MIT for the code, and what it does not cover. |
 | `data/credits.toml`, `src/credits.rs` | What Aaru uses and who to thank: the acknowledgements in the settings and the table of `NOTICE.md`. |
-| `docs/releases.md` | Plan for publishing Aaru and updating it automatically. |
+| `docs/releases.md` | Version numbers, how to publish, and the plan for installing updates. |
+| `src/updates.rs`, `.github/workflows/release.yml` | Looking for a newer version, and the draft release made from a tag. |
 | `src/bin/` | `record` (capture to file), `analyze` (explore a capture), `presence` (command-line presence), `listen` (what the WebSocket sends). |
 | `app/src/engine.rs` | Capture, fights and Discord, off the UI thread. |
 | `app/src/accounts.rs` | One folder per account, and the one on display. |
@@ -86,8 +87,11 @@ COPYFILE_DISABLE=1 tar cf - Cargo.toml Cargo.lock CLAUDE.md .gitignore build.rs 
 Test and build (166 tests):
 
 ```bash
-ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& cargo test --release --workspace && cargo build --release --workspace'
+ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& cargo test --release --workspace && set AARU_COMMIT='"$(git rev-parse --short=7 HEAD)"'&& cargo build --release --workspace'
 ```
+
+`AARU_COMMIT` is the commit shown at the bottom left of the window: the PC has no Git
+folder to read it from.
 
 `cargo fmt` runs on the PC, so bring the sources back before editing or
 committing:
@@ -104,7 +108,8 @@ ssh "$PC" 'tar cf - -C Dev\Genshin\aaru Cargo.lock src tests app' | tar xf -
 `.github/workflows/ci.yml` runs on every pull request and on `main`: format of
 the whole workspace, then clippy (for the Windows target, warnings are errors)
 and tests of `aaru-core`, on Linux. The application itself is not covered:
-still lint and test it on the PC.
+still lint and test it on the PC. `release.yml` tests and builds it on Windows, for a
+`v*` tag or a change to the packaging.
 
 ### Looking at the interface
 
@@ -392,6 +397,7 @@ Done and checked on recordings: everything listed under "What Aaru is".
 
 Never confirmed live:
 
+- the orange dot for a newer version: no release exists yet;
 - fights written to disk during a real session, and opened again after a restart;
 - the overlay when the game's window is moved or resized, its AZERTY keys, and its
   elements once moved from their default place (Antoine saw the rest in game);

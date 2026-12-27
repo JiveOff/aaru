@@ -17,8 +17,8 @@ documentation and commits. The only exceptions are the French game names in
   client, and the wish history request: sent to the game's own web service, only
   when the user clicks. Its key gives access to the account's wishes: never log
   it, save it or send it elsewhere. The game's images are downloaded from
-  gi.yatta.moe when they are shown: no identifier in these requests, and a switch
-  to turn them off.
+  gi.yatta.moe when they are shown, and GitHub is asked for Aaru's latest version:
+  no identifier in these requests, and a switch to turn off each of the two.
 - Captures contain session and account data: `captures/` goes into
   `.gitignore` from the very first commit. Never commit them.
 - Claude Code runs in a **normal** terminal. Capturing requires administrator
