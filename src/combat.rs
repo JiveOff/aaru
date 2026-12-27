@@ -382,7 +382,7 @@ pub struct Combat {
     mover: Option<EntityId>,
     end: End,
     engaged: Engaged,
-    seen: VecDeque<HitKey>,
+    seen: VecDeque<Seen>,
 }
 
 /// What created a projectile or a summon.
@@ -427,6 +427,14 @@ struct HitKey {
     stamp: Option<u64>,
     serial: Option<u64>,
     damage: u32,
+}
+
+/// A hit already counted, to recognize its copy and correct it.
+#[derive(Clone, Copy, Debug)]
+struct Seen {
+    key: HitKey,
+    at: i64,
+    damage: f32,
 }
 
 impl Combat {
@@ -920,10 +928,17 @@ impl Combat {
             serial: result.int(p.hit.serial),
             damage: result.float(p.hit.sent_damage).unwrap_or(damage).to_bits(),
         };
-        if self.seen.contains(&key) {
+        if let Some(seen) = self.seen.iter_mut().rev().find(|seen| seen.key == key) {
+            // The copy holds what the enemy really lost, which the player's game
+            // sometimes gets wrong.
+            if damage > 0.0 && damage.is_finite() && damage != seen.damage {
+                let before = std::mem::replace(&mut seen.damage, damage);
+                let at = seen.at;
+                self.correct(&key, at, before, damage);
+            }
             return;
         }
-        self.seen.push_back(key);
+        self.seen.push_back(Seen { key, at, damage });
         if self.seen.len() > REMEMBERED_HITS {
             self.seen.pop_front();
         }
@@ -1022,6 +1037,23 @@ impl Combat {
             }
         }
         self.measure(at);
+    }
+
+    /// Replaces the damage of a hit already counted.
+    fn correct(&mut self, key: &HitKey, at: i64, before: f32, damage: f32) {
+        for fight in self.fights.iter_mut().rev() {
+            let lists = [&mut fight.hits, &mut fight.taken, &mut fight.self_inflicted];
+            let hit = lists.into_iter().flatten().find(|hit| {
+                hit.at == at
+                    && hit.attacker == key.attacker
+                    && hit.target == key.target
+                    && hit.damage == before
+            });
+            if let Some(hit) = hit {
+                hit.damage = damage;
+                return;
+            }
+        }
     }
 
     /// The team is sometimes announced just after its first hits.
