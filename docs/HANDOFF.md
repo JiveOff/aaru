@@ -166,6 +166,13 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   fight is over 5 s after the last list. A restart can skip the empty list.
 - Without any list, the old rule applies: 10 s without a hit. A loading screen
   always ends the fight. All of it is in `Combat::settle`.
+- A fight that is over resumes, up to 60 s after its last hit, if the same enemy
+  comes back alive (listed or hit). In the Abyss, any enemy in the same chamber
+  with the same team is the next wave, without a time limit; in the Theater,
+  within 60 s, because its acts cannot be told apart. A loading screen or another
+  place ends it for good (`Combat::resume`). A resumed fight is written again in
+  `history.jsonl`, and the last line counts.
+- Waves of the Abyss and Theater were only tested on rebuilt messages.
 - `analyze --ends all` shows when each recorded fight is declared over. That the
   list follows the combat music is a guess: captures do not tell.
 

@@ -31,11 +31,15 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 
 use aaru_core::combat::{Combat, Fight};
+use aaru_core::decoder::Direction;
 use aaru_core::gear;
+use aaru_core::lang::Lang;
 use aaru_core::proto::{Float, Varint, numbers, varints};
 use aaru_core::protocol;
+use aaru_core::tracker::Tracker;
 use aaru_core::tree::{Message, Value};
 use aaru_core::wishes::is_character;
+use aaru_core::zones::Zones;
 use anyhow::{Context, Result, bail};
 use base64::prelude::*;
 use chrono::{DateTime, FixedOffset, TimeDelta};
@@ -428,6 +432,7 @@ fn flatten(message: Message, prefix: &str, out: &mut Event) {
 fn ends(path: &str, wanted: Option<usize>) -> Result<()> {
     protocol::load_project()?;
     let mut combat = Combat::default();
+    let mut tracker = Tracker::new(Zones::project(Lang::English)?);
     let mut fights: Vec<Fight> = Vec::new();
     let mut events: Vec<Event> = Vec::new();
     // When each fight was declared over; `None`: only by the next hit.
@@ -444,6 +449,12 @@ fn ends(path: &str, wanted: Option<usize>) -> Result<()> {
         {
             let data = BASE64_STANDARD.decode(data)?;
             let at = time.timestamp_millis();
+            let direction = match dir.as_str() {
+                "sent" => Direction::Sent,
+                _ => Direction::Received,
+            };
+            tracker.command(direction, command_id, &data);
+            combat.endgame = tracker.endgame();
             combat.command(at, command_id, &data);
             // Only the last ones are kept.
             while combat.fights.len() > 1 {
@@ -452,6 +463,8 @@ fn ends(path: &str, wanted: Option<usize>) -> Result<()> {
             }
             if combat.over() && !combat.fights.is_empty() {
                 over = over.or(Some(at));
+            } else {
+                over = None;
             }
             if let Some(message) = Message::new(&data) {
                 unpack(at, &dir, command_id, message, &mut events);
