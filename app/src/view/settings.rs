@@ -71,7 +71,7 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let active = self.tab == tab;
-        menu_row(label, icon, active)
+        menu_row(label, menu_icon(icon), active)
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.tab = tab;
                 cx.notify();

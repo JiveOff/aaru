@@ -1,4 +1,4 @@
-//! Weapons, artifacts and talents, from `data/gear.json`.
+//! Weapons, artifacts, talents and enemies, from `data/gear.json`.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
@@ -65,6 +65,7 @@ struct Table {
     casts: HashMap<u64, Cast>,
     resists: HashMap<u64, [f32; 8]>,
     bosses: HashSet<u64>,
+    monster_icons: HashMap<u64, String>,
     depots: HashMap<u64, Depot>,
     weapons: HashMap<u64, Weapon>,
     weapon_curves: HashMap<String, Vec<f32>>,
@@ -172,6 +173,11 @@ pub fn resists(monster: u64) -> [f32; 8] {
 /// Bosses are never frozen.
 pub fn is_boss(monster: u64) -> bool {
     TABLE.bosses.contains(&monster)
+}
+
+/// Name of an enemy's icon. Enemies that look alike share it.
+pub fn monster_icon(monster: u64) -> Option<&'static str> {
+    TABLE.monster_icons.get(&monster).map(String::as_str)
 }
 
 pub fn depot(id: u64) -> Option<&'static Depot> {
@@ -299,7 +305,16 @@ mod tests {
     }
 
     #[test]
+    fn enemies_have_an_icon() {
+        assert_eq!(
+            monster_icon(20011001),
+            Some("UI_MonsterIcon_Slime_Water_02")
+        );
+    }
+
+    #[test]
     fn unknown_ids_are_harmless() {
+        assert!(monster_icon(1).is_none());
         assert!(weapon(1).is_none() && artifact(1).is_none());
         assert!(main_stat(1, 5, 0).is_none());
         assert!(sub_stats(&[1, 2]).is_empty());

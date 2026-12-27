@@ -15,6 +15,11 @@ use rust_embed::RustEmbed;
 #[allow_missing = true]
 struct Images;
 
+/// Whether the executable holds this image, such as "avatars/10000087".
+pub fn has_image(name: &str) -> bool {
+    Images::get(&format!("{name}.webp")).is_some()
+}
+
 pub struct Files;
 
 impl AssetSource for Files {
@@ -33,6 +38,12 @@ impl AssetSource for Files {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_enemy_without_a_picture_is_noticed() {
+        assert!(has_image("monsters/UI_MonsterIcon_Slime_Water_02"));
+        assert!(!has_image("monsters/UI_MonsterIcon_None"));
+    }
 
     #[test]
     fn images_are_inside_the_program() {

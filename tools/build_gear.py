@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds data/gear.json: weapons, artifacts and talents.
+"""Builds data/gear.json: weapons, artifacts, talents and enemies.
 
     python3 tools/build_gear.py [commit]
 
@@ -17,6 +17,8 @@ FILES = {
     for name in (
         "Avatar",
         "Monster",
+        "MonsterDescribe",
+        "AnimalDescribe",
         "AvatarSkillDepot",
         "AvatarSkill",
         "AvatarTalent",
@@ -75,6 +77,13 @@ def casts(avatars, depots, skills):
                     if a["id"] not in entry["avatars"]:
                         entry["avatars"].append(a["id"])
     return found
+
+
+def monster_icons(monsters, descriptions):
+    """Icon of each enemy, leaving out fish and event extras."""
+    icons = {d["id"]: d.get("icon") or "" for d in descriptions}
+    found = {m["id"]: icons.get(m.get("describeId"), "") for m in monsters}
+    return {id_: icon for id_, icon in found.items() if icon.startswith(("UI_MonsterIcon_", "UI_AnimalIcon_"))}
 
 
 def stat(prop):
@@ -146,6 +155,7 @@ def main():
         },
         # Same rule as gcsim: bosses are never frozen.
         "bosses": [m["id"] for m in t["Monster"] if m.get("type") == "MONSTER_BOSS"],
+        "monster_icons": monster_icons(t["Monster"], [*t["AnimalDescribe"], *t["MonsterDescribe"]]),
         "weapons": weapons,
         "weapon_curves": curves,
         "artifacts": {

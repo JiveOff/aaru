@@ -51,7 +51,10 @@ not a Git checkout: sources are pushed as a tar archive. The address is not stor
 Below, `$PC` is `user@host`; the project is in `Dev\Genshin\aaru` under the
 user's home folder. Run everything from the repository root on the Mac.
 
-`images/` must exist before building, since the images are embedded.
+`images/` must exist before building, since the images are embedded. Run
+`tools/fetch_images.py` again when a change adds a kind of image: it only
+fetches what is missing. Without the pictures in `images/monsters/`, the
+history shows crossed swords.
 
 Push, format and lint:
 
