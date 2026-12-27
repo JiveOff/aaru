@@ -35,7 +35,8 @@ made-up values.
 
 - `abyss`, with `floor` and `chamber`;
 - `theater`;
-- `stygian`, with optional `difficulty` (1 to 6) and `battle` (1 to 3).
+- `stygian`, with optional `difficulty` (1 to 6) and `battle` (1 to 3);
+- `wonderland`, the Miliastra Wonderland.
 
 `team` entries have a `ref`, the character's `id`, and optionally `key`, its name
 in the GOOD format. `enemies` entries have a `ref`, the monster's `id`, and

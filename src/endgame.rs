@@ -1,4 +1,5 @@
-//! Spiral Abyss, Imaginarium Theater and Stygian Onslaught, from `data/endgame.json`.
+//! Spiral Abyss, Imaginarium Theater, Stygian Onslaught and Miliastra Wonderland,
+//! from `data/endgame.json`.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -17,6 +18,8 @@ pub enum Endgame {
     Theater,
     /// `None` in the waiting room, until the boss appears.
     Stygian(Option<Stygian>),
+    /// Lobby or stage: the players' own stages, such as the DPS tests.
+    Wonderland,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -130,6 +133,7 @@ pub struct Texts {
     abyss: String,
     theater: String,
     stygian: String,
+    wonderland: String,
     chamber: String,
     battle: String,
     difficulties: Vec<String>,
@@ -168,6 +172,7 @@ impl Texts {
             Endgame::Abyss { .. } => &self.abyss,
             Endgame::Theater => &self.theater,
             Endgame::Stygian(_) => &self.stygian,
+            Endgame::Wonderland => &self.wonderland,
         }
     }
 
@@ -200,7 +205,7 @@ impl Texts {
     pub fn detail(&self, at: &Endgame) -> Option<String> {
         match at {
             Endgame::Abyss { floor, chamber } => Some(self.chamber(*floor, *chamber)),
-            Endgame::Theater | Endgame::Stygian(None) => None,
+            Endgame::Theater | Endgame::Stygian(None) | Endgame::Wonderland => None,
             Endgame::Stygian(Some(stygian)) => Some(self.boss(stygian.boss).to_owned()),
         }
     }

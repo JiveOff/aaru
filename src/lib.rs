@@ -25,6 +25,7 @@ pub mod live;
 pub mod names;
 pub mod origins;
 pub mod proto;
+pub mod protobuf;
 pub mod protocol;
 pub mod reactions;
 pub mod recorder;

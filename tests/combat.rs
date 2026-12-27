@@ -150,6 +150,19 @@ fn ignores_an_echo_rounded_differently_by_the_server() {
 }
 
 #[test]
+fn keeps_the_damage_recomputed_by_the_server() {
+    let mut combat = combat();
+    let sent = [float(p().hit.sent_damage, 50834.5)];
+    for (at, damage) in [(0, 50834.5), (40, 44247.0), (60, 44247.0)] {
+        let hit = hit(DANICA, SLIME, damage, 1, &sent);
+        combat.command(at, p().combat.command, &hit);
+    }
+    let hits = &combat.fights[0].hits;
+    assert_eq!(hits.len(), 1);
+    assert_eq!((hits[0].at, hits[0].damage), (0, 44247.0));
+}
+
+#[test]
 fn credits_summons_to_their_owner() {
     let mut combat = combat();
     let summon = group(

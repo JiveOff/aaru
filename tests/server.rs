@@ -3,9 +3,11 @@
 use std::net::TcpStream;
 
 use aaru_core::decoder::{Decoded, Direction};
-use aaru_core::protocol;
 use aaru_core::server::{self, Packets, Server};
+use aaru_core::{protobuf, protocol};
 use serde_json::{Value, json};
+use tungstenite::client::IntoClientRequest;
+use tungstenite::http::HeaderValue;
 use tungstenite::stream::MaybeTlsStream;
 use tungstenite::{Error, WebSocket};
 
@@ -49,6 +51,85 @@ fn a_client_gets_the_last_messages_then_the_new_ones() {
     assert!(socket.read().unwrap().is_close());
     // The port is free again.
     Server::start(server.port(), "secret", false).unwrap();
+}
+
+#[test]
+fn a_client_may_ask_for_protobuf() {
+    let ask = |server: &Server, formats| {
+        let address = server::address(server.port(), "secret") + "&packets=1";
+        let mut request = address.into_client_request().unwrap();
+        let formats = HeaderValue::from_static(formats);
+        let name = "Sec-WebSocket-Protocol";
+        request.headers_mut().insert(name, formats);
+        let (socket, response) = tungstenite::connect(request).unwrap();
+        let chosen = response.headers().get(name).unwrap().clone();
+        (socket, chosen)
+    };
+    let server = Server::start(0, "secret", true).unwrap();
+    let playing = json!({ "type": "state", "status": "playing", "team": [] });
+    server.publish("state", playing.to_string());
+    let (mut binary, chosen) = ask(&server, "other, aaru.protobuf, aaru.json");
+    assert_eq!(chosen, "aaru.protobuf");
+    let mut next_binary = || {
+        let message = binary.read().unwrap();
+        assert!(message.is_binary());
+        protobuf::decode(&message.into_data()).unwrap()
+    };
+    let hello = next_binary();
+    assert_eq!(
+        (&hello["type"], &hello["api"]),
+        (&json!("hello"), &json!(1))
+    );
+    // Packets only exist in JSON.
+    assert_eq!(hello["packets"], false);
+    assert_eq!(next_binary(), playing);
+
+    let (mut text, chosen) = ask(&server, "aaru.json");
+    assert_eq!(chosen, "aaru.json");
+    assert_eq!(next(&mut text)["type"], "hello");
+    assert_eq!(next(&mut text), playing);
+    let waiting = json!({ "type": "state", "status": "waiting", "team": [] });
+    server.publish("state", waiting.to_string());
+    assert_eq!(next_binary(), waiting);
+    assert_eq!(next(&mut text), waiting);
+}
+
+/// The example of the format has every kind of event.
+#[test]
+fn a_whole_fight_goes_through_protobuf_unchanged() {
+    let example = include_str!("../docs/fight-format.example.json");
+    let mut log: Value = serde_json::from_str(example).unwrap();
+    let mut message = json!({ "type": "fight_end", "started": 1_798_390_861_000_i64, "log": log });
+    // The gear is never sent.
+    assert!(protobuf::encode(&message.to_string(), true).is_err());
+    log.as_object_mut().unwrap().remove("build");
+    for event in log["events"].as_array_mut().unwrap() {
+        // Unknown is `null` in one, absent in the other.
+        event
+            .as_object_mut()
+            .unwrap()
+            .retain(|_, value| !value.is_null());
+    }
+    message["log"] = log;
+    let bytes = protobuf::encode(&message.to_string(), true).unwrap();
+    same(&protobuf::decode(&bytes).unwrap(), &message);
+}
+
+/// Equal, whether a number is written 2 or 2.0.
+fn same(a: &Value, b: &Value) {
+    match (a, b) {
+        (Value::Object(x), Value::Object(y)) => {
+            // In any order: it depends on what else is being built.
+            assert_eq!(x.len(), y.len(), "{a} is not {b}");
+            x.iter().for_each(|(name, value)| same(value, &y[name]));
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            assert_eq!(x.len(), y.len());
+            x.iter().zip(y).for_each(|(x, y)| same(x, y));
+        }
+        (Value::Number(x), Value::Number(y)) => assert_eq!(x.as_f64(), y.as_f64()),
+        _ => assert_eq!(a, b),
+    }
 }
 
 #[test]
