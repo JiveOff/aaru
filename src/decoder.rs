@@ -30,6 +30,9 @@ pub enum Decoded {
     },
     Connection(&'static str),
     KeyError(String),
+    /// Game traffic whose login was not seen: it cannot be decrypted. The
+    /// library says nothing about it, as it waits for the first segments.
+    LoginMissed,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -45,6 +48,8 @@ pub struct Stats {
 pub struct Decoder {
     sniffer: GameSniffer,
     health: Health,
+    /// A login was seen, so silence only means that data is on its way.
+    followed: bool,
     pub stats: Stats,
 }
 
@@ -53,6 +58,7 @@ impl Decoder {
         Ok(Self {
             sniffer: GameSniffer::new().set_initial_keys(load_keys()?),
             health,
+            followed: false,
             stats: Stats::default(),
         })
     }
@@ -65,11 +71,14 @@ impl Decoder {
         };
 
         let mut out = Vec::new();
+        let mut segment = false;
         // The decoder indexes without checking sizes: a truncated frame must not
         // interrupt the capture.
         match catch_unwind(AssertUnwindSafe(|| self.sniffer.receive_packet(bytes))) {
             Ok(Some(GamePacket::Commands(commands))) => {
                 self.stats.commands += commands.len() as u64;
+                self.followed |= !commands.is_empty();
+                segment = true;
                 out.extend(commands.into_iter().map(|c| {
                     // PacketHead header followed by the message.
                     let mut message = c.proto_data;
@@ -84,13 +93,14 @@ impl Decoder {
             }
             Ok(Some(GamePacket::Connection(event))) => match event {
                 ConnectionPacket::HandshakeRequested => {
+                    self.followed = true;
                     out.push(Decoded::Connection("handshake_requested"));
                 }
                 ConnectionPacket::HandshakeEstablished => {
                     out.push(Decoded::Connection("handshake_established"));
                 }
                 ConnectionPacket::Disconnected => out.push(Decoded::Connection("disconnected")),
-                ConnectionPacket::SegmentData(..) => {}
+                ConnectionPacket::SegmentData(..) => segment = true,
             },
             Ok(None) => {}
             Err(_) => self.stats.decoder_panics += 1,
@@ -99,6 +109,9 @@ impl Decoder {
         for message in self.health.take_key_errors() {
             self.stats.key_errors += 1;
             out.push(Decoded::KeyError(message));
+        }
+        if segment && !self.followed {
+            out.push(Decoded::LoginMissed);
         }
         out
     }

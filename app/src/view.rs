@@ -652,13 +652,39 @@ impl Stats {
         match status {
             Status::Starting => (IconName::Radio, text.starting, text.starting_detail),
             Status::Waiting => (IconName::Radio, text.ready, text.ready_detail),
+            Status::Opened => (IconName::Radio, text.opened, text.opened_detail),
             Status::Connecting => (IconName::Radio, text.connecting, text.connecting_detail),
+            Status::LoginMissed => (IconName::Power, text.login_missed, text.login_missed_detail),
             Status::KeyLost => (IconName::KeyRound, text.key_lost, text.key_lost_detail),
             Status::Failed(_) => (IconName::TriangleAlert, text.failed, text.failed_detail),
             Status::Playing | Status::Replay => {
                 (IconName::Swords, text.no_fight, text.no_hits_detail)
             }
         }
+    }
+
+    /// What to do when the session cannot be read.
+    fn restart_steps(&self, status: &Status) -> Option<AnyElement> {
+        let steps = matches!(status, Status::LoginMissed | Status::KeyLost)
+            .then(|| self.text().restart_steps)?;
+        let steps = steps.iter().enumerate().map(|(i, step)| {
+            h_flex()
+                .gap_2()
+                .child(
+                    div()
+                        .size(px(20.))
+                        .flex_shrink_0()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_full()
+                        .bg(theme::selected())
+                        .text_size(px(11.))
+                        .child((i + 1).to_string()),
+                )
+                .child(*step)
+        });
+        Some(v_flex().mt_3().gap_2().children(steps).into_any_element())
     }
 
     fn empty(&self, status: &Status) -> AnyElement {
@@ -682,6 +708,7 @@ impl Stats {
                             .text_color(theme::muted())
                             .child(detail),
                     )
+                    .children(self.restart_steps(status))
                     .when_some(
                         match status {
                             Status::Failed(e) => Some(e.clone()),
@@ -778,9 +805,10 @@ fn status(status: &Status, text: &'static Text) -> (Hsla, &'static str) {
     match status {
         Status::Starting => (theme::muted(), text.starting),
         Status::Waiting => (theme::yellow(), text.waiting),
+        Status::Opened => (theme::yellow(), text.opened),
         Status::Connecting => (theme::yellow(), text.connecting),
         Status::Playing => (theme::green(), text.playing),
-        Status::KeyLost => (theme::red(), text.restart_game),
+        Status::LoginMissed | Status::KeyLost => (theme::red(), text.restart_game),
         Status::Replay => (theme::muted(), text.replay),
         Status::Failed(_) => (theme::red(), text.failed),
     }

@@ -37,9 +37,13 @@ pub enum Status {
     Starting,
     /// Capture ready, game closed.
     Waiting,
-    /// Packets are arriving, nothing decrypted yet.
+    /// The game is open, but not connected yet.
+    Opened,
+    /// The game is logging in, nothing decrypted yet.
     Connecting,
     Playing,
+    /// The game had logged in before the capture.
+    LoginMissed,
     KeyLost,
     Replay,
     Failed(String),
@@ -351,12 +355,10 @@ fn run(model: &Mutex<Model>, stop: &AtomicBool) -> Result<()> {
         let mut model = lock(model);
         match event {
             Event::Ready => model.set_status(Status::Waiting),
+            Event::Opened => model.set_status(Status::Opened),
             Event::Packet { since, decoded } => {
                 session = Some(since);
                 model.since = session;
-                if model.status == Status::Waiting {
-                    model.set_status(Status::Connecting);
-                }
                 let at = Local::now().timestamp_millis();
                 for decoded in decoded {
                     match decoded {
@@ -369,6 +371,12 @@ fn run(model: &Mutex<Model>, stop: &AtomicBool) -> Result<()> {
                             model.command(at, id, &message);
                         }
                         Decoded::KeyError(_) => model.set_status(Status::KeyLost),
+                        Decoded::LoginMissed => model.set_status(Status::LoginMissed),
+                        Decoded::Connection("handshake_requested")
+                            if model.status != Status::Playing =>
+                        {
+                            model.set_status(Status::Connecting);
+                        }
                         Decoded::Connection(_) => {}
                     }
                 }

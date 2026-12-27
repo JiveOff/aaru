@@ -82,6 +82,7 @@ impl<W: Write> Recorder<W> {
                 })?,
                 Decoded::Connection(event) => self.write(&Line::Connection { time, event })?,
                 Decoded::KeyError(message) => self.write(&Line::KeyError { time, message })?,
+                Decoded::LoginMissed => {}
             }
         }
         Ok(())
