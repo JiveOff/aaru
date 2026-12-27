@@ -56,8 +56,9 @@ pub fn run(stop: &AtomicBool, mut on_event: impl FnMut(Event)) -> Result<()> {
                     looked = Some(look(&mut session, &mut on_event));
                 }
                 Ok(Captured::Packet(kind, bytes)) => {
-                    let decoded = decoder.packet(kind, bytes);
-                    let since = session.packet(Instant::now(), Local::now().timestamp());
+                    let mut decoded = decoder.packet(kind, bytes);
+                    let unix = Local::now().timestamp();
+                    let since = session.packet(Instant::now(), unix, &mut decoded);
                     if let Some(since) = since {
                         on_event(Event::Packet { since, decoded });
                     }

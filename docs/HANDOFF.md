@@ -66,7 +66,7 @@ Push, format and lint:
 COPYFILE_DISABLE=1 tar cf - Cargo.toml Cargo.lock CLAUDE.md .gitignore data keys src tests app tools | ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& tar xf - && cargo fmt --all & cargo clippy --release --workspace --all-targets'
 ```
 
-Test and build (73 tests):
+Test and build (105 tests):
 
 ```bash
 ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& cargo test --release --workspace && cargo build --release --workspace'
@@ -122,6 +122,10 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
 - A session joined midway gives no key error: the library silently waits for the
   first segments. `Decoded::LoginMissed` reports it, when game data arrives
   without a login having been seen.
+- The server keeps sending for a while after the game closes. When the game opens
+  again, `src/session.rs` ignores everything until its login handshake: these
+  leftovers once showed "Session unreadable" on the title screen (likely cause,
+  2026-12-27, not reproduced). Key errors must also last 15 s to be shown.
 - `src/game.rs` only reads process names from a system snapshot. Do not open the
   game's process (some crates, such as `sysinfo`, do).
 - Captures hold account data. Read them on the PC, print numbers only, never
