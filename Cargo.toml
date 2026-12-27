@@ -1,8 +1,9 @@
 [package]
 name = "aaru-core"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 license = "MIT"
+repository.workspace = true
 publish = false
 
 [features]
@@ -34,10 +35,20 @@ tungstenite = { version = "0.30", default-features = false, features = ["handsha
 pktmon = "0.6.2"
 # Encryption and certificates come from Windows.
 ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Diagnostics_ToolHelp"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Pipes"] }
+
+# Writes the game's messages in the tests, in the version that auto-artifactarium uses.
+[dev-dependencies]
+protobuf = "3.7"
 
 [workspace]
 members = ["app"]
+
+[workspace.package]
+# Aaru's version, everywhere it is shown. A release's tag is this number after a "v".
+version = "0.1.0"
+# Where published versions are looked for.
+repository = "https://github.com/JiveOff/aaru"
 
 [build-dependencies]
 protox = "0.10"

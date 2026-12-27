@@ -34,8 +34,8 @@ Aaru is a free Windows application, in English and French.
 - **Reactions** triggered by each character, and the **resistances** of enemies.
 - **Endgame modes** are recognized: Spiral Abyss, Imaginarium Theater, Stygian Onslaught
   and Miliastra Wonderland.
-- **History**: the full details of a fight are kept for 30 days by default, or forever if
-  you prefer. Totals always stay.
+- **History**: find any past fight by enemy, character or mode, and pin the ones that
+  matter. Full details are kept for 30 days by default, or forever if you prefer.
 - **Export** to [gcsim](https://gcsim.app), to compare a fight with its simulation, or to
   an [open file format](docs/fight-format.md).
 
@@ -55,13 +55,17 @@ Aaru is a free Windows application, in English and French.
 - **Achievements**: what is left to do, what is almost done, and an export for StarDB.
 - **Wishes**: pity, 50/50s and averages. New wishes appear as you make them. Imports UIGF
   (StarDB) and paimon.moe files, exports UIGF.
+- **Inventory**: materials, weapons and currencies, with a search.
 - **Exploration** of each area.
 - Several accounts, each with its own data.
 
 ### Beyond Aaru
 
 - **Discord presence**: show where you are, who you play and even your DPS. You choose
-  what goes on each line, or turn it all off.
+  what goes on each line, or turn it all off. Aaru reconnects by itself when Discord
+  restarts.
+- **New versions**: a dot at the bottom left tells you when one is out. Nothing is
+  installed by itself.
 - **A local WebSocket**, off by default, for your own overlays, web pages and scripts. See
   [its documentation](docs/websocket.md).
 
@@ -142,9 +146,10 @@ Aaru has no server, no account and no telemetry. What it knows about you is stor
 | The activity you chose to show | Discord, through the application on your PC | While you play. Can be turned off |
 | Your wish history request, with the key the game created for it | HoYoverse's own service | Only when you click Update. Aaru never saves the key |
 | Requests for the game's images | [gi.yatta.moe](https://gi.yatta.moe), a fan site | The first time each image is shown. Can be turned off |
+| A request for Aaru's latest version | GitHub | At launch, then once a day. Can be turned off |
 
-Like any site you visit, gi.yatta.moe sees your IP address and the images asked for, which
-often means your characters.
+Like any site you visit, GitHub and gi.yatta.moe see your IP address. The images asked for
+often tell gi.yatta.moe which characters you have.
 
 With the WebSocket on, programs on your PC that have its key can follow your fights. Only
 give it to tools you trust.

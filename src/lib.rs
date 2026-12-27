@@ -23,6 +23,7 @@ pub mod images;
 pub mod lang;
 #[cfg(windows)]
 pub mod live;
+pub mod materials;
 pub mod names;
 pub mod origins;
 pub mod proto;
@@ -38,6 +39,7 @@ pub mod steps;
 pub mod tracker;
 pub mod training;
 pub mod tree;
+pub mod updates;
 #[cfg(windows)]
 mod web;
 pub mod wish_files;

@@ -1,8 +1,14 @@
-//! Gives `aaru.exe` its icon, and the properties shown by the Windows file explorer.
+//! Gives `aaru.exe` its icon, the properties shown by the Windows file explorer, and
+//! the commit it was built from.
 
 use std::env::var;
+use std::path::Path;
+use std::process::Command;
 
 fn main() {
+    if let Some(commit) = commit() {
+        println!("cargo::rustc-env=AARU_COMMIT={commit}");
+    }
     println!("cargo::rerun-if-changed=aaru.rc");
     println!("cargo::rerun-if-changed=assets/logo/aaru.ico");
     if var("CARGO_CFG_WINDOWS").is_err() {
@@ -20,4 +26,33 @@ fn main() {
     )
     .manifest_optional()
     .unwrap();
+}
+
+/// Short hash given by `AARU_COMMIT`, for sources copied without their Git folder;
+/// otherwise asked from Git. `None` if neither knows.
+fn commit() -> Option<String> {
+    println!("cargo::rerun-if-env-changed=AARU_COMMIT");
+    let given = var("AARU_COMMIT").unwrap_or_default();
+    if !given.trim().is_empty() {
+        return Some(given.trim().chars().take(7).collect());
+    }
+    // Without this, Git would look in the folders above.
+    if !Path::new("../.git").exists() {
+        return None;
+    }
+    // Changes with each commit and each checkout.
+    if let Some(log) = git(&["rev-parse", "--git-path", "logs/HEAD"]) {
+        let log = Path::new("..").join(log);
+        if log.exists() {
+            println!("cargo::rerun-if-changed={}", log.display());
+        }
+    }
+    git(&["rev-parse", "--short=7", "HEAD"])
+}
+
+fn git(args: &[&str]) -> Option<String> {
+    let output = Command::new("git").current_dir("..").args(args).output();
+    let output = output.ok().filter(|o| o.status.success())?;
+    let text = String::from_utf8(output.stdout).ok()?;
+    Some(text.trim().to_owned())
 }
