@@ -147,6 +147,8 @@ pub struct Cast {
     pub at: i64,
     pub avatar: u64,
     pub kind: Move,
+    /// A burst that costs energy: the press may have done nothing.
+    pub paid: bool,
 }
 
 /// A fight: hits dealt to enemies, then hits taken by the team.
@@ -520,7 +522,8 @@ impl Combat {
     /// A talent button pressed.
     fn press(&mut self, at: i64, message: Message) {
         let p = protocol::current();
-        if let Some(cast) = message.int(p.cast.skill).and_then(gear::cast) {
+        let skill = message.int(p.cast.skill);
+        if let Some(cast) = skill.and_then(gear::cast) {
             let team = self.team_avatars();
             if let Some(avatar) = cast.avatars.iter().find(|a| team.contains(a)) {
                 let kind = match cast.kind {
@@ -532,6 +535,7 @@ impl Combat {
                     at,
                     avatar: *avatar,
                     kind,
+                    paid: kind == Move::Burst && skill.is_some_and(gear::is_main_burst),
                 });
             }
         }
@@ -561,7 +565,12 @@ impl Combat {
             return;
         };
         if let Some(Kind::Avatar(avatar)) = self.kind(id) {
-            self.cast(Cast { at, avatar, kind });
+            self.cast(Cast {
+                at,
+                avatar,
+                kind,
+                paid: false,
+            });
         }
     }
 
