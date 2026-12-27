@@ -50,6 +50,8 @@ pub struct Decoder {
     health: Health,
     /// A login was seen, so silence only means that data is on its way.
     followed: bool,
+    /// Last key error, while nothing could be decrypted since.
+    stuck: Option<String>,
     pub stats: Stats,
 }
 
@@ -59,6 +61,7 @@ impl Decoder {
             sniffer: GameSniffer::new().set_initial_keys(load_keys()?),
             health,
             followed: false,
+            stuck: None,
             stats: Stats::default(),
         })
     }
@@ -77,23 +80,22 @@ impl Decoder {
         match catch_unwind(AssertUnwindSafe(|| self.sniffer.receive_packet(bytes))) {
             Ok(Some(GamePacket::Commands(commands))) => {
                 self.stats.commands += commands.len() as u64;
-                self.followed |= !commands.is_empty();
+                if !commands.is_empty() {
+                    self.followed = true;
+                    self.stuck = None;
+                }
                 segment = true;
-                out.extend(commands.into_iter().map(|c| {
-                    // PacketHead header followed by the message.
-                    let mut message = c.proto_data;
-                    message.drain(..message.len().min(c.header_len.into()));
-                    Decoded::Command {
-                        dir,
-                        id: c.command_id,
-                        header_len: c.header_len,
-                        message,
-                    }
+                out.extend(commands.into_iter().map(|c| Decoded::Command {
+                    dir,
+                    id: c.command_id,
+                    header_len: c.header_len,
+                    message: c.proto_data,
                 }));
             }
             Ok(Some(GamePacket::Connection(event))) => match event {
                 ConnectionPacket::HandshakeRequested => {
                     self.followed = true;
+                    self.stuck = None;
                     out.push(Decoded::Connection("handshake_requested"));
                 }
                 ConnectionPacket::HandshakeEstablished => {
@@ -106,9 +108,12 @@ impl Decoder {
             Err(_) => self.stats.decoder_panics += 1,
         }
 
-        for message in self.health.take_key_errors() {
+        if let Some(message) = self.health.take_key_errors().pop() {
+            self.stuck = Some(message);
+        }
+        if segment && let Some(message) = &self.stuck {
             self.stats.key_errors += 1;
-            out.push(Decoded::KeyError(message));
+            out.push(Decoded::KeyError(message.clone()));
         }
         // Only the game proves that it is running: the server keeps sending for a
         // while after it closes.

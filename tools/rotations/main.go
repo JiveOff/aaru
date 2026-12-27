@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
 // Plays simulator configs once each and prints the buttons pressed.
 //
 // Built by tools/build_rotations.py inside a clone of the KQM edition of gcsim.

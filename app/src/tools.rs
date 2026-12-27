@@ -22,7 +22,7 @@ const LOOK_EVERY: Duration = Duration::from_millis(200);
 #[serde(default)]
 pub struct Tools {
     pub on: bool,
-    /// Also gives the game's packets to those who ask, for debugging.
+    /// Also gives the game's packets to those who ask. Ignored outside debug builds.
     pub packets: bool,
     pub port: u16,
     /// Empty until the first use.

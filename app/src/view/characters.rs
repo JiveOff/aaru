@@ -162,8 +162,12 @@ impl Stats {
                             .font_weight(FontWeight::MEDIUM)
                             .child(self.names.avatar(avatar)),
                     )
+                    .children(affinity(c).map(|a| element_icon(a, 16.)))
                     .child(
                         div()
+                            // Levels of one or two digits: the icons stay aligned.
+                            .min_w(px(16.))
+                            .text_right()
                             .text_size(px(12.))
                             .text_color(theme::muted())
                             .child(c.level.to_string()),
@@ -231,12 +235,18 @@ impl Stats {
                 this.select(Some(avatar), cx);
             }))
             .child(
-                div()
-                    .size(px(50.))
-                    .rounded_full()
-                    .border_2()
-                    .border_color(color)
-                    .child(portrait(avatar, 46.)),
+                h_flex()
+                    .items_start()
+                    .justify_between()
+                    .child(
+                        div()
+                            .size(px(50.))
+                            .rounded_full()
+                            .border_2()
+                            .border_color(color)
+                            .child(portrait(avatar, 46.)),
+                    )
+                    .children(affinity(c).map(|a| element_icon(a, 18.))),
             )
             .child(
                 div()
@@ -342,7 +352,8 @@ impl Stats {
                     .opacity(name)
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(px(20.))
+                            .line_height(px(26.))
                             .text_color(theme::yellow())
                             .child("★".repeat(stars as usize)),
                     )

@@ -12,11 +12,15 @@ use tracing_subscriber::filter::LevelFilter;
 use tracing_subscriber::layer::{Context, SubscriberExt};
 use tracing_subscriber::util::SubscriberInitExt;
 
-/// Messages from rev 971b063 that mean "cannot decrypt".
+/// Messages from irminsul rev 2be9ee3 that mean "cannot decrypt". Each one is only
+/// said once or a few times: `Decoder` repeats it as long as nothing is read.
 const KEY_ERRORS: [&str; 3] = [
-    "No dispatch key found",
-    "Couldn't bruteforce from deduced keys",
-    "Session key dead, relaunch game",
+    "no dispatch key is baked in for this protocol version; this build is probably older than \
+     the running game",
+    "the login moved past the dispatch key, but no token response with readable session seeds \
+     was seen; this connection cannot be decrypted -- return to the title screen and enter the \
+     world again",
+    "could not recover the session key from the retained seeds",
 ];
 
 #[derive(Clone, Default)]

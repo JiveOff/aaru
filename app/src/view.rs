@@ -36,7 +36,7 @@ use gpui_kit::component::{Icon, Sizable as _, TitleBar, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::assets::has_image;
+use crate::assets::{LOGO_ICON, has_image};
 use crate::engine::{Engine, Model, Status};
 use crate::overlay;
 use crate::settings::Settings;
@@ -832,7 +832,7 @@ impl Render for Stats {
                 .gap_2()
                 .text_size(px(12.))
                 .text_color(theme::muted())
-                .child(Icon::new(IconName::Swords).size(px(13.)))
+                .child(Icon::empty().path(LOGO_ICON).size(px(15.)))
                 .child("Aaru"),
         );
         let root = v_flex()
