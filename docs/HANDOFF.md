@@ -137,9 +137,12 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   `src/bin/analyze.rs` describes the search modes; they all work on a capture.
 - The game reuses entity IDs between bosses, and announces the team slightly
   after its first hits. `tests/combat.rs` covers both.
-- Key errors from the first packets on: check the PC's clock. On 2026-12-27 it
-  was one second ahead and two minutes of packets stayed unreadable; the next
-  login after a synchronization worked. The key is searched from the time.
+- Some logins cannot be decrypted: logging in again is the only cure. In one
+  recorded on 2026-12-27, the server's answer to the login (command 5855), which
+  carries the key, was not a plain protobuf message but 20351 bytes that look
+  compressed, instead of the usual 25908. The library then finds no key and
+  repeats "Couldn't bruteforce from deduced keys". 8 other recorded logins were
+  normal. The PC's clock was suspected first, and is not the cause.
 - No keyboard hook: ruled out for anti-cheat and privacy reasons. Dashes and
   jumps come from the packets.
 - "Extrême" is "Fearless" in English, not "Dire" ("Sinistre").

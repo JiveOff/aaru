@@ -267,7 +267,7 @@ static ENGLISH: Text = Text {
     login_missed: "Genshin was already running",
     login_missed_detail: "Aaru has to be open before you log in to the game to read this session.",
     key_lost: "Session unreadable",
-    key_lost_detail: "Aaru cannot decrypt this game session. If it happens again, synchronize the Windows clock: one second off is enough.",
+    key_lost_detail: "Aaru cannot decrypt this game session. It happens now and then.",
     restart_game: "Restart the game",
     restart_steps: [
         "Close Genshin completely",
@@ -476,7 +476,7 @@ static FRENCH: Text = Text {
     login_missed: "Genshin tournait déjà",
     login_missed_detail: "Pour lire la partie, Aaru doit être ouvert avant ta connexion au jeu.",
     key_lost: "Session illisible",
-    key_lost_detail: "Aaru n'arrive pas à déchiffrer cette session de jeu. Si ça recommence, synchronise l'horloge de Windows : une seconde de décalage suffit.",
+    key_lost_detail: "Aaru n'arrive pas à déchiffrer cette session de jeu. Ça arrive de temps en temps.",
     restart_game: "Relance le jeu",
     restart_steps: [
         "Ferme complètement Genshin",
