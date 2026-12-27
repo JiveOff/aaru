@@ -240,6 +240,24 @@ impl Roster {
         changed
     }
 
+    /// These characters and what they wear, nothing else.
+    pub fn only(&self, avatars: &[u64]) -> Self {
+        let kept = self.characters.iter();
+        let characters: Vec<Character> = kept
+            .filter(|c| avatars.contains(&c.avatar))
+            .cloned()
+            .collect();
+        let worn = characters.iter().flat_map(|c| &c.equipped);
+        let items = worn
+            .filter_map(|guid| Some((*guid, self.items.get(guid)?.clone())))
+            .collect();
+        Self {
+            characters,
+            items,
+            changed: HashMap::new(),
+        }
+    }
+
     pub fn character(&self, avatar: u64) -> Option<&Character> {
         self.characters.iter().find(|c| c.avatar == avatar)
     }

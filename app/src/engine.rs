@@ -104,6 +104,10 @@ impl Model {
         self.account = read("account.json");
     }
 
+    fn keep_gear(&mut self) {
+        self.combat.keep_gear(&self.roster);
+    }
+
     fn account_command(&mut self, id: u16, message: &[u8]) {
         if self.account.command(id, message) {
             self.touch();
@@ -308,6 +312,7 @@ impl Engine {
                     .command(time.timestamp_millis(), command_id, &data);
                 model.roster_command(time.timestamp_millis(), command_id, &data);
                 model.account_command(command_id, &data);
+                model.keep_gear();
             }
         })?;
         model.archive(i64::MAX, true);
@@ -386,6 +391,7 @@ fn run(model: &Mutex<Model>, stop: &AtomicBool) -> Result<()> {
                             if model.combat.command(at, id, &message) {
                                 model.touch();
                             }
+                            model.keep_gear();
                         }
                         Decoded::KeyError(_) => model.set_status(Status::KeyLost),
                         Decoded::Connection(_) => {}

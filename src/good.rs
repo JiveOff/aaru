@@ -12,6 +12,11 @@ const TRAVELERS: [u64; 2] = [10000005, 10000007];
 
 /// `names` must be in English: the format depends on it.
 pub fn export(roster: &Roster, names: &Names) -> String {
+    object(roster, names).to_string()
+}
+
+/// The same, to embed in another file.
+pub fn object(roster: &Roster, names: &Names) -> Value {
     let owner = |avatar: Option<u64>| avatar.map_or(String::new(), |id| character(id, names));
     let characters: Vec<Value> = roster
         .characters
@@ -43,7 +48,6 @@ pub fn export(roster: &Roster, names: &Names) -> String {
         "artifacts": artifacts,
         "weapons": weapons,
     })
-    .to_string()
 }
 
 fn artifact(artifact: &Artifact, location: &str, names: &Names) -> Option<Value> {
@@ -85,7 +89,7 @@ fn weapon(weapon: &Weapon, location: &str, names: &Names) -> Value {
     })
 }
 
-fn character(avatar: u64, names: &Names) -> String {
+pub fn character(avatar: u64, names: &Names) -> String {
     if TRAVELERS.contains(&avatar) {
         return "Traveler".into();
     }
@@ -93,7 +97,7 @@ fn character(avatar: u64, names: &Names) -> String {
 }
 
 /// "Gladiator's Finale" -> "GladiatorsFinale"
-fn key(name: &str) -> String {
+pub fn key(name: &str) -> String {
     let mut out = String::new();
     for word in name.split([' ', '-']) {
         let mut letters = word.chars().filter(char::is_ascii_alphanumeric);

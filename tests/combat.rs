@@ -1,8 +1,12 @@
 //! Replays the cases seen on 7.3, with rebuilt messages.
 
 use aaru_core::combat::{Combat, Element, Move, Source};
+use aaru_core::fight_file;
+use aaru_core::lang::Lang;
+use aaru_core::names::Names;
 use aaru_core::origins::{Origin, hash};
 use aaru_core::protocol::{self, PROP_HP, Protocol};
+use aaru_core::roster::Roster;
 
 const ODETTE: u64 = 134226701;
 const DANICA: u64 = 134226699;
@@ -505,4 +509,113 @@ fn follows_attacks_and_moves() {
     assert_eq!(moves, expected);
     assert_eq!(fight.hits.len(), 2);
     assert_eq!(fight.away(), Some(2_500));
+}
+
+/// A fight with a bit of everything, read back from its exported file.
+#[test]
+fn exports_a_fight_without_anything_personal() {
+    const FRIEND: u64 = 134226999;
+    const FRIEND_GUID: u64 = 987654321012;
+    let mut combat = combat();
+    let roster: Roster = serde_json::from_value(serde_json::json!({
+        "characters": [{
+            "avatar": 10000150, "guid": FRIEND_GUID, "level": 90, "ascension": 6,
+            "constellations": 1, "friendship": 10, "depot": 15001,
+            "talents": [10, 9, 10], "base_talents": [10, 9, 10],
+            "stats": {}, "equipped": [FRIEND_GUID + 1],
+        }],
+        "items": {
+            (FRIEND_GUID + 1).to_string(): { "Weapon":
+                { "id": 14514, "level": 90, "ascension": 6, "refinement": 1 } },
+            (FRIEND_GUID + 2).to_string(): { "Weapon":
+                { "id": 11401, "level": 1, "ascension": 0, "refinement": 1 } },
+        },
+    }))
+    .unwrap();
+    let friend = avatar(FRIEND, 10000089);
+    combat.command(0, p().appear.command, &group(p().appear.entity, &friend));
+    let added = ability("Avatar_Odette_ElementalBurst", 264);
+    let unknown = ability("Something_New", 265);
+    let entries = [added, unknown].map(|added| {
+        let entry = [
+            int(p().abilities.entity, ODETTE),
+            group(p().abilities.data, &[group(p().abilities.added, &added)]),
+        ];
+        group(p().abilities.entry, &entry)
+    });
+    combat.command(0, p().abilities.command, &entries.concat());
+    let bullet = [
+        int(p().local_gadget.owner, ODETTE),
+        int(p().local_gadget.id, 2687501584),
+        int(p().local_gadget.kind, 42114003),
+    ];
+    combat.command(0, p().local_gadget.command, &bullet.concat());
+    let depot = aaru_core::gear::depot(15001).unwrap();
+    let skill = u64::from(depot.skills[1]);
+    combat.command(9_000, p().cast.command, &int(p().cast.skill, skill));
+    let hits = [
+        (ODETTE, SLIME, cast(ODETTE, 264)),
+        (ODETTE, SLIME, cast(ODETTE, 265)),
+        (2687501584, SLIME, cast(2687501584, 1)),
+        (FRIEND, SLIME, cast(FRIEND, 1)),
+        (SLIME, SLIME, cast(WORLD, 1)),
+        (SLIME, SLIME, cast(SLIME, 1)),
+        (SLIME, ODETTE, cast(SLIME, 1)),
+        (SLIME, FRIEND, cast(SLIME, 1)),
+    ];
+    for (i, (from, to, ability)) in hits.iter().enumerate() {
+        let i = i as u64;
+        let body = hit(*from, *to, 100.5, i, ability);
+        combat.command(10_000 + i as i64, p().combat.command, &body);
+        combat.keep_gear(&roster);
+    }
+    // Changed gear does not rewrite the past.
+    combat.keep_gear(&Roster::default());
+
+    let names = Names::load(Lang::English).unwrap();
+    let fight = &combat.fights[0];
+    let text = fight_file::export(fight, &names, true).unwrap().unwrap();
+    for personal in [ODETTE, DANICA, SLIME, FRIEND, WORLD, FRIEND_GUID] {
+        assert!(
+            !text.contains(&personal.to_string()),
+            "{personal} in {text}"
+        );
+    }
+    let file: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(file["team"][1]["key"], "Odette");
+    assert_eq!(file["enemies"].as_array().unwrap().len(), 1);
+    assert_eq!(file["enemies"][0]["id"], 20011001);
+    assert_eq!(file["build"]["characters"].as_array().unwrap().len(), 1);
+    assert_eq!(file["build"]["weapons"].as_array().unwrap().len(), 1);
+    let events = file["events"].as_array().unwrap();
+    assert_eq!(
+        (&events[0]["t"], &events[0]["skill"]),
+        (&(-1000).into(), &skill.into())
+    );
+    let hits: Vec<_> = events
+        .iter()
+        .filter(|e| e["type"] == "hit")
+        .map(|e| (e["from"].as_str(), e["to"].as_str().unwrap()))
+        .collect();
+    let expected = [
+        (Some("c2"), "e1"),
+        (Some("c2"), "e1"),
+        (Some("c2"), "e1"),
+        (Some("ally"), "e1"),
+        (None, "e1"),
+        (Some("e1"), "e1"),
+        (Some("e1"), "c2"),
+    ];
+    assert_eq!(hits, expected);
+    let hits: Vec<_> = events.iter().filter(|e| e["type"] == "hit").collect();
+    assert_eq!(hits[0]["ability"], "Avatar_Odette_ElementalBurst");
+    assert_eq!(hits[0]["damage"], 100.5);
+    assert_eq!(hits[1]["ability_hash"], hash("Something_New"));
+    assert_eq!(
+        (&hits[2]["gadget"], &hits[2]["summon"]),
+        (&42114003.into(), &true.into())
+    );
+
+    let without = fight_file::export(fight, &names, false).unwrap().unwrap();
+    assert!(!without.contains("build"));
 }

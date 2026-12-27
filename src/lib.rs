@@ -7,6 +7,7 @@ pub mod decoder;
 pub mod discord;
 pub mod endgame;
 pub mod exploration;
+pub mod fight_file;
 pub mod gcsim;
 pub mod gear;
 pub mod good;

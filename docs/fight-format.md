@@ -1,7 +1,5 @@
 # genshin-fight: an open format for recorded fights
 
-Version 1, draft: it may still change until Aaru's first export ships.
-
 One JSON file (UTF-8, `.fight.json`) describes one Genshin Impact fight, so that
 any tool can analyze it. Nothing in it is specific to Aaru.
 [fight-format.example.json](fight-format.example.json) is a complete file, with
@@ -54,8 +52,8 @@ levels do not include the constellation bonus.
 
 ## Events
 
-Every event has a `type` and `t`, in milliseconds from the first hit dealt by the
-team. `t` is negative for what came just before.
+Every event has a `type` and `t`, in milliseconds from the first hit dealt to
+an enemy. `t` is negative for what came just before.
 
 ### `hit`: damage dealt or taken
 
@@ -67,9 +65,10 @@ team. `t` is negative for what came just before.
 | `crit` | no | Boolean |
 | `element` | no | `physical`, `pyro`, `hydro`, `dendro`, `electro`, `cryo`, `anemo`, `geo` |
 | `origin` | no | `attack`, `skill`, `burst`, `passive` (constellations included), `other` (not identified) |
-| `summon` | no | `true` if dealt by something the attacker placed |
+| `summon` | no | `true` if dealt by something the attacker placed or shot |
 | `ability` | no | The game's internal name for the effect |
 | `ability_hash` | no | The hash of that name, when the name is not known |
+| `gadget` | no | The game's type ID of the summon or projectile that hit |
 
 A hit whose `from` and `to` are the same enemy is damage it does to itself, such as
 a broken shield. It is not the team's damage.

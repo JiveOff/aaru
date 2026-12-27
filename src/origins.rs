@@ -29,7 +29,7 @@ struct File {
 }
 
 struct Origins {
-    abilities: HashMap<u64, Origin>,
+    abilities: HashMap<u64, (String, Origin)>,
     gadgets: HashMap<u64, Origin>,
 }
 
@@ -40,7 +40,7 @@ static ORIGINS: LazyLock<Origins> = LazyLock::new(|| {
         abilities: file
             .abilities
             .into_iter()
-            .map(|(name, origin)| (hash(&name), origin))
+            .map(|(name, origin)| (hash(&name), (name, origin)))
             .collect(),
         gadgets: file.gadgets,
     }
@@ -55,7 +55,12 @@ pub fn hash(name: &str) -> u64 {
 }
 
 pub fn ability(hash: u64) -> Option<Origin> {
-    ORIGINS.abilities.get(&hash).copied()
+    ORIGINS.abilities.get(&hash).map(|(_, origin)| *origin)
+}
+
+/// The effect's internal name, if it is in the table.
+pub fn name(hash: u64) -> Option<&'static str> {
+    ORIGINS.abilities.get(&hash).map(|(name, _)| name.as_str())
 }
 
 pub fn gadget(id: u64) -> Option<Origin> {
