@@ -21,6 +21,7 @@ const WINDUP_MS: i64 = 500;
 const BURST_LANDS_MS: i64 = 5000;
 /// Start of the bow ID range.
 const BOW: u64 = 15;
+const SKIRK: u64 = 10000114;
 const TRAVELERS: [(u64, &str); 2] = [(10000005, "aether"), (10000007, "lumine")];
 
 /// Names gcsim accepts.
@@ -44,6 +45,8 @@ pub struct Action {
     pub at: i64,
     /// Last hit of the action.
     until: i64,
+    /// Skill held instead of tapped, when it can be told.
+    held: bool,
 }
 
 /// Bursts pressed without the energy for them: the game reports the press all
@@ -141,6 +144,7 @@ pub fn rotation(fight: &Fight) -> Vec<Action> {
                     kind: cast.kind,
                     at,
                     until: hit,
+                    held: false,
                 });
                 press = None;
                 continue;
@@ -153,9 +157,36 @@ pub fn rotation(fight: &Fight) -> Vec<Action> {
             kind: cast.kind,
             at,
             until: at,
+            held: false,
         });
     }
+    hold_skills(fight, start, &mut actions);
     actions
+}
+
+/// Tapped, Skirk's skill opens her stance, whose burst deals no damage of its
+/// own. When the other one follows and hurts someone, the skill was held.
+fn hold_skills(fight: &Fight, start: i64, actions: &mut [Action]) {
+    for i in 1..actions.len() {
+        let (skill, burst) = (actions[i - 1], actions[i]);
+        if skill.avatar != SKIRK
+            || burst.avatar != SKIRK
+            || (skill.kind, burst.kind) != (Move::Skill, Move::Burst)
+        {
+            continue;
+        }
+        let next = actions[i + 1..]
+            .iter()
+            .find(|a| a.avatar == SKIRK && a.kind == Move::Burst);
+        let end = next
+            .map_or(i64::MAX, |a| a.at)
+            .min(burst.at + BURST_LANDS_MS);
+        actions[i - 1].held = fight.hits.iter().any(|h| {
+            h.origin == Origin::Burst
+                && matches!(h.source, Source::Avatar { avatar: SKIRK, .. })
+                && (burst.at..end).contains(&(h.at - start))
+        });
+    }
 }
 
 /// "Furina E > Skirk E 2N5 N3C N2D Q"
@@ -168,6 +199,7 @@ pub fn notation(fight: &Fight, names: &Names) -> String {
         for action in turn {
             let word = match action.kind {
                 Move::Normal(steps) => format!("N{steps}"),
+                Move::Skill if action.held => "hE".into(),
                 kind => letter(kind).to_string(),
             };
             let ends = !matches!(action.kind, Move::Normal(_) | Move::Skill | Move::Burst);
@@ -275,6 +307,8 @@ pub fn config(fight: &Fight, roster: &Roster, names: &Names) -> Result<String, P
             Move::Charged => "charge".into(),
             Move::Dash => "dash".into(),
             Move::Jump => "jump".into(),
+            // It worked, whatever gcsim thinks of the cooldown: let it wait.
+            Move::Skill if action.held => "skill[hold=1]".into(),
             Move::Skill | Move::Burst => {
                 let button = if action.kind == Move::Burst {
                     "burst"
@@ -454,7 +488,6 @@ mod tests {
     use crate::combat::Hit;
     use crate::lang::Lang;
 
-    const SKIRK: u64 = 10000114;
     const FURINA: u64 = 10000089;
 
     fn fight(casts: &[(i64, u64, Move)]) -> Fight {
@@ -505,6 +538,30 @@ mod tests {
             config(&fight, &Roster::default(), &names),
             Err(Problem::Incomplete)
         );
+    }
+
+    #[test]
+    fn tells_when_skirk_held_her_skill() {
+        use Move::{Burst, Normal, Skill};
+        let mut fight = fight(&[
+            (5000, SKIRK, Skill),
+            (6000, SKIRK, Burst),
+            (6800, SKIRK, Normal(1)),
+            (20_000, SKIRK, Skill),
+            (21_000, SKIRK, Burst),
+        ]);
+        fight.casts[1].paid = false;
+        let source = Source::Avatar {
+            entity: 2,
+            avatar: SKIRK,
+            team: true,
+        };
+        fight.hits = vec![
+            hit(6800, source, Origin::Attack),
+            hit(23_000, source, Origin::Burst),
+        ];
+        let names = Names::load(Lang::English).unwrap();
+        assert_eq!(notation(&fight, &names), "Skirk E Q N1 hE Q");
     }
 
     fn hit(at: i64, source: Source, origin: Origin) -> Hit {

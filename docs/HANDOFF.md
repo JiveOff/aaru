@@ -153,7 +153,7 @@ Never confirmed live:
 Known limits:
 
 - a melee attack that hits nothing is not seen; projectiles are;
-- a held `E` is written like a tapped one;
+- a held `E` is written like a tapped one, except Skirk's before her burst (`hE`);
 - plunges are only a comment in the gcsim config;
 - gcsim did not know Anastasya, Danica, Silverdawn or Torrents of Spring at
   v2.52.1: exports with them are refused with a message.
@@ -173,10 +173,22 @@ gcsim itself (2026-12-27, Skirk, Furina, Escoffier and Shenhe, invented gear,
   presses are now left out when the character's burst dealt damage elsewhere in
   the fight but not after that press (`failed_bursts` in `src/gcsim.rs`). Bursts
   that never deal damage are kept as before, and so are variants such as the one
-  Skirk uses in her stance (skill 11147, not 11145). Tested on simulated fights
-  only;
-- suspects that only a real fight can settle: hits that missed or landed on an
-  untouchable boss, damage reduction specific to that boss, crit luck.
+  Skirk uses in her stance (skill 11147, not 11145).
+
+A first real fight with these fixes (2026-12-27, Stygian Onslaught, Chimeric
+Shellspinner, 47 s, Skirk, Furina, Escoffier and Vodyanitsa) gave 226k in game
+and 207k in gcsim. Furina and Vodyanitsa match, and two best hits match exactly:
+Escoffier's burst (160,088) and Skirk's (537,977). So gear, buffs and resistances
+are right. What is left:
+
+- Skirk had held her skill before that burst, exported as a tap, which gcsim then
+  skipped. Now exported as `skill[hold=1]` (`hold_skills`), only when her burst
+  follows and deals damage;
+- a fight that ends on a burst is unreliable: a third of a second of drift decides
+  whether gcsim counts hits worth 500k each (214k with the exact duration, about
+  264k if all of them land). Compare on fights that end otherwise;
+- gcsim gives Skirk stronger normal attacks and more C1 blades. Suspect: it
+  always absorbs every void rift, while in game some may be missed. Not proven.
 
 To settle it, compare hits, crits and best hit per character with
 `source_damage_instances` in the gcsim result: fewer hits, or weaker ones?
