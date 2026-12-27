@@ -1,8 +1,6 @@
 //! Training page: rotations to choose from on the left, the next buttons and
 //! the review of the last fight on the right.
 
-use std::ops::Range;
-
 use aaru_core::training::{self, Past, Progress, Rotation, Step, Verdict};
 
 use super::*;

@@ -6,6 +6,7 @@ use aaru_core::gear::Stat;
 use aaru_core::lang::Lang;
 use aaru_core::origins::Origin;
 use aaru_core::wishes::Banner;
+use chrono::{Datelike, NaiveDate};
 
 use crate::presence::{Picture, Piece};
 
@@ -16,6 +17,7 @@ pub struct Text {
     pub settings: &'static str,
     pub history: &'static str,
     pub no_fight: &'static str,
+    pub totals_only: &'static str,
     pub fight: &'static str,
     pub new_fight: &'static str,
     pub coop: &'static str,
@@ -146,6 +148,8 @@ pub struct Text {
     pub general: &'static str,
     pub images: &'static str,
     pub images_detail: &'static str,
+    pub keep_fights: &'static str,
+    pub keep_fights_detail: &'static str,
     pub rights: &'static str,
     pub tools: &'static str,
     pub open_to_tools: &'static str,
@@ -277,6 +281,7 @@ static ENGLISH: Text = Text {
     settings: "Settings",
     history: "History",
     no_fight: "No fights yet",
+    totals_only: "Only the totals of this fight are left: its details were deleted, or it dates from before Aaru kept them.",
     fight: "Fight",
     new_fight: "New fight",
     coop: "co-op",
@@ -417,6 +422,8 @@ static ENGLISH: Text = Text {
     general: "General",
     images: "Game images",
     images_detail: "Downloaded from gi.yatta.moe, a fan site, the first time they are shown.",
+    keep_fights: "Keep fight details",
+    keep_fights_detail: "Older details are deleted when Aaru starts. The totals always stay.",
     rights: "Aaru is a free fan project, not affiliated with HoYoverse. Genshin Impact, its images and its texts belong to HoYoverse. © All rights reserved by miHoYo. Other properties belong to their respective owners.",
     tools: "Tools",
     open_to_tools: "Open Aaru to other tools",
@@ -548,6 +555,7 @@ static FRENCH: Text = Text {
     settings: "Réglages",
     history: "Historique",
     no_fight: "Aucun combat",
+    totals_only: "Il ne reste que les totaux de ce combat : son détail a été supprimé, ou il date d'avant qu'Aaru ne le garde.",
     fight: "Combat",
     new_fight: "Nouveau combat",
     coop: "coop",
@@ -688,6 +696,8 @@ static FRENCH: Text = Text {
     general: "Général",
     images: "Images du jeu",
     images_detail: "Téléchargées depuis gi.yatta.moe, un site de fans, la première fois qu'elles s'affichent.",
+    keep_fights: "Garder le détail des combats",
+    keep_fights_detail: "Au-delà, le détail est supprimé au démarrage d'Aaru. Les totaux restent toujours.",
     rights: "Aaru est un projet de fan gratuit, sans lien avec HoYoverse. Genshin Impact, ses images et ses textes appartiennent à HoYoverse. © All rights reserved by miHoYo. Other properties belong to their respective owners.",
     tools: "Outils",
     open_to_tools: "Ouvrir Aaru aux autres outils",
@@ -889,6 +899,30 @@ impl Text {
             out.push(digit);
         }
         out
+    }
+
+    /// Heading of the fights of one day.
+    pub fn day(&self, day: NaiveDate, today: NaiveDate) -> String {
+        let (now, before) = match self.lang {
+            Lang::English => ("Today", "Yesterday"),
+            Lang::French => ("Aujourd'hui", "Hier"),
+        };
+        match (today - day).num_days() {
+            0 => now.into(),
+            1 => before.into(),
+            _ if day.year() == today.year() => day.format("%d/%m").to_string(),
+            _ => day.format("%d/%m/%Y").to_string(),
+        }
+    }
+
+    /// How long fights are kept; 0: forever.
+    pub fn days(&self, days: u32) -> String {
+        match (self.lang, days) {
+            (Lang::English, 0) => "Forever".into(),
+            (Lang::French, 0) => "Toujours".into(),
+            (Lang::English, _) => format!("{days} days"),
+            (Lang::French, _) => format!("{days} jours"),
+        }
     }
 
     pub fn percent(&self, ratio: f64) -> String {

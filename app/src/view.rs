@@ -16,6 +16,7 @@ mod training;
 mod wishes;
 
 use std::cell::RefCell;
+use std::ops::Range;
 use std::rc::Rc;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
@@ -28,7 +29,7 @@ use aaru_core::lang::Lang;
 use aaru_core::names::Names;
 use aaru_core::wishes::Banner;
 use aaru_core::zones::Zones;
-use chrono::{DateTime, Local};
+use chrono::{DateTime, Local, NaiveDate};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -87,6 +88,24 @@ enum Page {
     Settings,
 }
 
+/// Account, number of fights saved, the last one, and the one in progress.
+type PastKey = (Option<u64>, usize, Option<i64>, Option<i64>);
+
+/// A row of the fights in the menu.
+enum PastRow {
+    Day(NaiveDate),
+    /// By the time of its first hit.
+    Fight(i64),
+}
+
+/// What a fight's file holds.
+enum Details {
+    Reading,
+    Found(Box<Fight>),
+    /// Deleted since, or never saved.
+    Missing,
+}
+
 pub struct Stats {
     engine: Arc<Engine>,
     names: Names,
@@ -122,6 +141,12 @@ pub struct Stats {
     search: Entity<InputState>,
     /// Scroll position of the long list on display.
     rows: UniformListScrollHandle,
+    /// The same for the fights in the menu.
+    past: UniformListScrollHandle,
+    /// The fights in the menu as last worked out, and from what.
+    past_rows: RefCell<Option<(PastKey, Rc<[PastRow]>)>>,
+    /// The fight last read from disk.
+    opened: Option<(i64, Details)>,
     /// "Copy" button used, and when.
     copied: Option<(&'static str, Instant)>,
     /// Whether exported fights include the team's gear.
@@ -232,6 +257,9 @@ impl Stats {
             attempt: None,
             search,
             rows: UniformListScrollHandle::new(),
+            past: UniformListScrollHandle::new(),
+            past_rows: RefCell::default(),
+            opened: None,
             copied: None,
             export_gear: true,
             exported: None,
@@ -416,24 +444,6 @@ impl Stats {
     }
 
     fn sidebar(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
-        let past: Vec<_> = model
-            .combat
-            .fights
-            .iter()
-            .rev()
-            .filter_map(|fight| Some((fight.started()?, fight)))
-            .map(|(at, fight)| {
-                self.nav_with(
-                    ("fight", at as u64),
-                    enemy_icons(fight),
-                    self.title(fight),
-                    Some(clock(at, "%H:%M")),
-                    Page::Past(at),
-                    cx,
-                )
-                .into_any_element()
-            })
-            .collect();
         let text = self.text();
         let (color, label) = status(&model.status, text);
         let count = |n: usize| (n > 0).then(|| text.number(n as f64));
@@ -542,19 +552,7 @@ impl Stats {
                     )),
             )
             .child(section(text.history))
-            .child(
-                div().flex_1().min_h_0().child(
-                    v_flex()
-                        .size_full()
-                        .px_2()
-                        .gap(px(2.))
-                        .when(past.is_empty(), |this| {
-                            this.child(div().px_2().text_color(theme::muted()).child(text.no_fight))
-                        })
-                        .children(past)
-                        .overflow_y_scrollbar(),
-                ),
-            )
+            .child(self.past_fights(model, cx))
             .child(div().flex_shrink_0().p_2().child(self.nav(
                 "settings",
                 IconName::Settings,
@@ -576,6 +574,93 @@ impl Stats {
                     .child(dot(color))
                     .child(label),
             )
+    }
+
+    /// Every fight, by day. Only the visible rows are drawn.
+    fn past_fights(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
+        let rows = self.past_rows(model);
+        if rows.is_empty() {
+            let nothing = div().px_4().text_color(theme::muted());
+            return nothing
+                .flex_1()
+                .child(self.text().no_fight)
+                .into_any_element();
+        }
+        let count = rows.len();
+        let draw =
+            move |this: &mut Self, range: Range<usize>, _: &mut Window, cx: &mut Context<Self>| {
+                let engine = this.engine.clone();
+                let model = engine.model();
+                let today = Local::now().date_naive();
+                let shown = rows.get(range).unwrap_or_default().iter();
+                let shown = shown.map(|row| {
+                    let line = match *row {
+                        PastRow::Day(day) => h_flex()
+                            .size_full()
+                            .px_2()
+                            .text_size(px(11.))
+                            .text_color(theme::muted())
+                            .child(this.text().day(day, today))
+                            .into_any_element(),
+                        PastRow::Fight(at) => this.past_row(at, &model, cx),
+                    };
+                    div().w_full().h(px(MENU_ROW + MENU_GAP)).px_2().child(line)
+                });
+                shown.collect::<Vec<_>>()
+            };
+        div()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .child(
+                uniform_list("past", count, cx.processor(draw))
+                    .size_full()
+                    .track_scroll(&self.past),
+            )
+            .vertical_scrollbar(&self.past)
+            .into_any_element()
+    }
+
+    fn past_row(&self, at: i64, model: &Model, cx: &mut Context<Self>) -> AnyElement {
+        let Some(fight) = model.summary(at) else {
+            return div().into_any_element();
+        };
+        self.nav_with(
+            ("fight", at as u64),
+            enemy_icons(&fight.enemies),
+            self.title(&fight.enemies),
+            Some(clock(at, "%H:%M")),
+            Page::Past(at),
+            cx,
+        )
+        .into_any_element()
+    }
+
+    /// Worked out again only when a fight is added.
+    fn past_rows(&self, model: &Model) -> Rc<[PastRow]> {
+        let current = model.combat.fights.back().and_then(Fight::started);
+        let last = model.history.last().map(|f| f.at);
+        let key = (model.uid, model.history.len(), last, current);
+        if let Some((known, rows)) = &*self.past_rows.borrow()
+            && *known == key
+        {
+            return rows.clone();
+        }
+        let mut rows = Vec::new();
+        let mut before = None;
+        for fight in model.recent() {
+            let day = DateTime::from_timestamp_millis(fight.at)
+                .map(|at| at.with_timezone(&Local).date_naive());
+            if day != before {
+                rows.extend(day.map(PastRow::Day));
+                before = day;
+            }
+            rows.push(PastRow::Fight(fight.at));
+        }
+        let rows: Rc<[PastRow]> = rows.into();
+        *self.past_rows.borrow_mut() = Some((key, rows.clone()));
+        rows
     }
 
     /// Background, picture and nickname chosen in game.
@@ -685,11 +770,11 @@ impl Stats {
         &self,
         id: &'static str,
         count: usize,
-        rows: impl 'static + Fn(std::ops::Range<usize>, &mut Window, &mut App) -> Vec<R>,
+        rows: impl 'static + Fn(Range<usize>, &mut Window, &mut App) -> Vec<R>,
     ) -> AnyElement {
         // The rows come in one after the other.
         let blocks = self.blocks();
-        let rows = move |range: std::ops::Range<usize>, window: &mut Window, cx: &mut App| {
+        let rows = move |range: Range<usize>, window: &mut Window, cx: &mut App| {
             let first = range.start;
             let rows = rows(range, window, cx).into_iter().enumerate();
             rows.map(|(i, row)| rise(blocks.step(first + i), row).w_full())
@@ -753,9 +838,9 @@ impl Stats {
     }
 
     /// The fight's enemies, most numerous first.
-    fn title(&self, fight: &Fight) -> String {
-        let enemies = fight.enemies.values();
-        let names: Vec<String> = most_numerous(enemies.map(|e| self.fighter(Some(e))))
+    fn title(&self, enemies: &[(u64, usize)]) -> String {
+        let names = enemies.iter().map(|(id, n)| (self.names.monster(*id), *n));
+        let names: Vec<String> = most_numerous(names)
             .into_iter()
             .map(|(name, count)| match count {
                 1 => name,
@@ -897,6 +982,9 @@ impl Render for Stats {
             return root.child(div().flex_1().min_h_0().w_full().child(loading));
         }
         self.animate(&model, window, cx);
+        if let Page::Past(at) = self.page {
+            self.open_details(at, &model, cx);
+        }
         let fights = &model.combat.fights;
         let last = fights.back().filter(|f| f.last_at().is_some());
         let content = match self.page {
@@ -912,9 +1000,10 @@ impl Render for Stats {
                 Some(fight) => self.fight(fight, &model, true, cx),
                 None => self.empty(&model.status),
             },
-            Page::Past(at) => match fights.iter().find(|f| f.started() == Some(at)) {
-                Some(fight) => self.fight(fight, &model, false, cx),
-                None => self.empty(&model.status),
+            Page::Past(at) => match (model.fight(at), model.summary(at)) {
+                (Some(fight), _) => self.fight(fight, &model, false, cx),
+                (None, Some(summary)) => self.past_fight(&summary, &model, cx),
+                (None, None) => self.empty(&model.status),
             },
         };
         let menu = self.enter(0.);
@@ -962,12 +1051,12 @@ fn picture(folder: &str, name: impl std::fmt::Display) -> Img {
 }
 
 /// Groups what is identical, largest groups first.
-fn most_numerous<T: PartialEq>(items: impl Iterator<Item = T>) -> Vec<(T, usize)> {
+fn most_numerous<T: PartialEq>(items: impl Iterator<Item = (T, usize)>) -> Vec<(T, usize)> {
     let mut counts: Vec<(T, usize)> = Vec::new();
-    for item in items {
+    for (item, n) in items {
         match counts.iter_mut().find(|(known, _)| *known == item) {
-            Some((_, count)) => *count += 1,
-            None => counts.push((item, 1)),
+            Some((_, count)) => *count += n,
+            None => counts.push((item, n)),
         }
     }
     counts.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
@@ -976,12 +1065,10 @@ fn most_numerous<T: PartialEq>(items: impl Iterator<Item = T>) -> Vec<(T, usize)
 
 /// The enemies hit, in the order of the fight's title. Crossed swords when
 /// there is no picture of them, for example right after a game update.
-fn enemy_icons(fight: &Fight) -> AnyElement {
-    let icons = fight.enemies.values().filter_map(|enemy| match enemy.kind {
-        Kind::Monster(id) => gear::monster_icon(id),
-        _ => None,
-    });
-    let icons = icons.filter(|icon| has_image(&format!("monsters/{icon}")));
+fn enemy_icons(enemies: &[(u64, usize)]) -> AnyElement {
+    let icons = enemies.iter();
+    let icons = icons.filter_map(|(id, n)| Some((gear::monster_icon(*id)?, *n)));
+    let icons = icons.filter(|(icon, _)| has_image(&format!("monsters/{icon}")));
     let icons = most_numerous(icons);
     if icons.is_empty() {
         return menu_icon(IconName::Swords).into_any_element();

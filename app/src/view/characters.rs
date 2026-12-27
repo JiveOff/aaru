@@ -695,19 +695,16 @@ impl Stats {
         let rows = fights.iter().filter_map(|fight| {
             let part = fight.part(c.avatar)?;
             let at = fight.at;
-            let open = model.has_details(at);
             let enemies = self.enemy_names(fight);
             let others = fight.characters.iter().map(|p| portrait(p.avatar, 20.));
             Some(
                 fight_row()
                     .id(("recent", at as u64))
                     .hover(|style| style.bg(theme::hover()))
-                    .when(open, |this| {
-                        this.cursor_pointer()
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.go(Page::Past(at), window, cx);
-                            }))
-                    })
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.go(Page::Past(at), window, cx);
+                    }))
                     .child(
                         div()
                             .w(px(96.))

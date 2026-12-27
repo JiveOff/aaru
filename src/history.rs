@@ -7,7 +7,7 @@ use std::path::Path;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
-use crate::combat::{Fight, Kind, Source};
+use crate::combat::{Fight, Kind, Share, Source};
 use crate::endgame::Endgame;
 use crate::origins::Origin;
 
@@ -38,15 +38,6 @@ pub struct Part {
 impl Summary {
     /// `None` if the team dealt no hit.
     pub fn new(fight: &Fight) -> Option<Self> {
-        let mut enemies: Vec<(u64, usize)> = Vec::new();
-        for enemy in fight.enemies.values() {
-            if let Kind::Monster(id) = enemy.kind {
-                match enemies.iter_mut().find(|(e, _)| *e == id) {
-                    Some((_, count)) => *count += 1,
-                    None => enemies.push((id, 1)),
-                }
-            }
-        }
         let characters = fight.shares().into_iter().filter_map(|s| match s.source {
             Source::Avatar {
                 avatar, team: true, ..
@@ -64,7 +55,7 @@ impl Summary {
             at: fight.started()?,
             seconds: fight.seconds(),
             total: fight.total(),
-            enemies,
+            enemies: enemies(fight),
             characters: characters.collect(),
             endgame: fight.endgame,
         })
@@ -77,6 +68,39 @@ impl Summary {
     pub fn part(&self, avatar: u64) -> Option<&Part> {
         self.characters.iter().find(|p| p.avatar == avatar)
     }
+}
+
+impl Part {
+    /// As `Fight::shares` gives it.
+    pub fn share(&self) -> Share {
+        Share {
+            source: Source::Avatar {
+                // Not kept: only tells the characters apart.
+                entity: self.avatar,
+                avatar: self.avatar,
+                team: true,
+            },
+            damage: self.damage,
+            hits: self.hits,
+            crits: self.crits,
+            best: self.best,
+            origins: self.origins.clone(),
+        }
+    }
+}
+
+/// Enemies hit in a fight and how many.
+pub fn enemies(fight: &Fight) -> Vec<(u64, usize)> {
+    let mut enemies: Vec<(u64, usize)> = Vec::new();
+    for enemy in fight.enemies.values() {
+        if let Kind::Monster(id) = enemy.kind {
+            match enemies.iter_mut().find(|(e, _)| *e == id) {
+                Some((_, count)) => *count += 1,
+                None => enemies.push((id, 1)),
+            }
+        }
+    }
+    enemies
 }
 
 /// The last `limit` fights, oldest to newest. A damaged line, for example

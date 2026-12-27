@@ -1,12 +1,14 @@
 //! Fight page: figures, chart, characters, enemies, rotation and hits.
 
-use aaru_core::combat::{Hit, Move};
-use aaru_core::endgame;
-use aaru_core::fight_file;
+use aaru_core::combat::{Hit, Move, Share};
+use aaru_core::endgame::{self, Endgame};
 use aaru_core::gcsim::{self, Problem};
+use aaru_core::history::{self, Part, Summary};
+use aaru_core::{fight_file, fight_store};
 use gpui_kit::component::chart::AreaChart;
 
 use super::*;
+use crate::accounts;
 
 const SHOWN_HITS: usize = 200;
 /// Beyond this, the chart switches to longer slices.
@@ -20,18 +22,10 @@ impl Stats {
         live: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let detail = fight.started().map(|at| {
-            let time = clock(at, "%H:%M:%S");
-            match &fight.endgame {
-                Some(at) => {
-                    let names = endgame::texts(self.settings.language);
-                    format!("{time} · {}", names.title(at))
-                }
-                None => time,
-            }
-        });
+        let detail = fight.started().map(|at| self.when(at, fight.endgame));
+        let title = self.title(&history::enemies(fight));
         let header = self
-            .header(IconName::Swords, self.title(fight), detail)
+            .header(IconName::Swords, title, detail)
             .when(live, |this| {
                 this.child(
                     Button::new("split")
@@ -53,9 +47,10 @@ impl Stats {
                 div().flex_1().min_h_0().child(
                     v_flex()
                         .size_full()
-                        .child(tiles(fight, self.text()))
+                        .child(tiles(figures(fight, self.text())))
                         .child(chart(fight, self.text()))
-                        .child(self.shares(fight, cx))
+                        .child(self.shares(fight.shares(), fight.total(), fight.seconds(), cx))
+                        .children(self.self_inflicted(fight))
                         .child(self.enemies(fight))
                         .children(self.rotation(fight, model, cx))
                         .child(self.hits(fight, cx))
@@ -63,6 +58,96 @@ impl Stats {
                 ),
             )
             .into_any_element()
+    }
+
+    /// A fight that is no longer in memory: read from disk, or its totals.
+    pub(super) fn past_fight(
+        &self,
+        summary: &Summary,
+        model: &Model,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let details = self.opened.as_ref().filter(|(at, _)| *at == summary.at);
+        if let Some((_, Details::Found(fight))) = details {
+            return self.fight(fight, model, false, cx);
+        }
+        let text = self.text();
+        let title = self.title(&summary.enemies);
+        let when = self.when(summary.at, summary.endgame);
+        let page = v_flex()
+            .size_full()
+            .child(self.header(IconName::Swords, title, Some(when)));
+        if !matches!(details, Some((_, Details::Missing))) {
+            return page.into_any_element();
+        }
+        let parts = &summary.characters;
+        let hits: usize = parts.iter().map(|p| p.hits).sum();
+        let crits: usize = parts.iter().map(|p| p.crits).sum();
+        let best = parts.iter().map(|p| p.best).fold(0.0, f32::max);
+        let figures = vec![
+            (text.dps, text.number(summary.dps())),
+            (text.damage, text.number(summary.total)),
+            (text.duration, text.seconds(summary.seconds)),
+            (text.crits, text.percent(crits as f64 / hits.max(1) as f64)),
+            (text.best_hit, text.number(best.into())),
+        ];
+        let shares = parts.iter().map(Part::share).collect();
+        page.child(
+            div().flex_1().min_h_0().child(
+                v_flex()
+                    .size_full()
+                    .child(tiles(figures))
+                    .child(self.shares(shares, summary.total, summary.seconds, cx))
+                    .child(small(text.totals_only).px_5().pt_4())
+                    .overflow_y_scrollbar(),
+            ),
+        )
+        .into_any_element()
+    }
+
+    /// Time and game mode, with the date unless it is today.
+    fn when(&self, at: i64, endgame: Option<Endgame>) -> String {
+        let day = "%d/%m/%Y";
+        let today = clock(at, day) == Local::now().format(day).to_string();
+        let time = clock(
+            at,
+            if today {
+                "%H:%M:%S"
+            } else {
+                "%d/%m/%Y %H:%M:%S"
+            },
+        );
+        match endgame {
+            Some(at) => {
+                let names = endgame::texts(self.settings.language);
+                format!("{time} · {}", names.title(&at))
+            }
+            None => time,
+        }
+    }
+
+    /// Reads a fight that is no longer in memory, unless it is already done.
+    pub(super) fn open_details(&mut self, at: i64, model: &Model, cx: &mut Context<Self>) {
+        let opened = self.opened.as_ref().is_some_and(|(of, _)| *of == at);
+        if opened || model.fight(at).is_some() {
+            return;
+        }
+        self.opened = Some((at, Details::Reading));
+        let folder = accounts::file(model.uid, accounts::FIGHTS);
+        let read = cx.background_spawn(async move { fight_store::load(&folder?, at).ok() });
+        cx.spawn(async move |this, cx| {
+            let fight = read.await;
+            let _ = this.update(cx, |this, cx| {
+                // Another one may have been opened since.
+                if this.opened.as_ref().is_some_and(|(of, _)| *of == at) {
+                    let details =
+                        fight.map_or(Details::Missing, |fight| Details::Found(Box::new(fight)));
+                    this.opened = Some((at, details));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     /// Saves the fight in the open format, with or without the gear.
@@ -105,8 +190,11 @@ impl Stats {
     fn export(&mut self, at: i64, cx: &mut Context<Self>) {
         let (content, name) = {
             let model = self.engine.model();
-            let mut fights = model.combat.fights.iter();
-            let Some(fight) = fights.find(|f| f.started() == Some(at)) else {
+            let opened = match &self.opened {
+                Some((of, Details::Found(fight))) if *of == at => Some(&**fight),
+                _ => None,
+            };
+            let Some(fight) = model.fight(at).or(opened) else {
                 return;
             };
             (
@@ -147,7 +235,9 @@ impl Stats {
         }
         let english = &*ENGLISH_NAMES;
         let line = gcsim::notation(fight, english);
-        let export = match gcsim::config(fight, &model.roster, english) {
+        // An old fight was played with the gear of its time.
+        let gear = fight.gear.as_ref().unwrap_or(&model.roster);
+        let export = match gcsim::config(fight, gear, english) {
             Ok(config) => self
                 .copy_button("gcsim", text.copy_gcsim, move |_| config.clone(), cx)
                 .into_any_element(),
@@ -197,11 +287,16 @@ impl Stats {
         )
     }
 
-    fn shares(&self, fight: &Fight, cx: &mut Context<Self>) -> impl IntoElement {
+    fn shares(
+        &self,
+        shares: Vec<Share>,
+        total: f64,
+        seconds: f64,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let text = self.text();
-        let total = fight.total().max(1.0);
-        let seconds = fight.seconds().max(1.0);
-        let shares = fight.shares();
+        let total = total.max(1.0);
+        let seconds = seconds.max(1.0);
         let best = shares.first().map_or(1.0, |s| s.damage.max(1.0));
         v_flex()
             .child(section(text.characters))
@@ -300,27 +395,30 @@ impl Stats {
                     .child(line)
                     .children(origins)
             }))
-            .when(!fight.self_inflicted.is_empty(), |this| {
-                this.child(
-                    row()
-                        .text_color(theme::muted())
-                        .child(
-                            h_flex()
-                                .flex_1()
-                                .min_w_0()
-                                .gap_3()
-                                .child(Icon::new(IconName::ShieldOff).size(px(14.)))
-                                .child(text.self_inflicted)
-                                .child(div().text_size(px(12.)).child(text.not_in_dps)),
-                        )
-                        .child(cell(80.).child(text.number(fight.total_self_inflicted())))
-                        .child(cell(64.).child("–"))
-                        .child(cell(56.).child("–"))
-                        .child(cell(56.).child(fight.self_inflicted.len().to_string()))
-                        .child(cell(64.).child("–"))
-                        .child(cell(72.).child("–")),
+    }
+
+    /// Damage the enemies dealt to themselves, below the characters.
+    fn self_inflicted(&self, fight: &Fight) -> Option<impl IntoElement + use<>> {
+        let text = self.text();
+        (!fight.self_inflicted.is_empty()).then(|| {
+            row()
+                .text_color(theme::muted())
+                .child(
+                    h_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap_3()
+                        .child(Icon::new(IconName::ShieldOff).size(px(14.)))
+                        .child(text.self_inflicted)
+                        .child(div().text_size(px(12.)).child(text.not_in_dps)),
                 )
-            })
+                .child(cell(80.).child(text.number(fight.total_self_inflicted())))
+                .child(cell(64.).child("–"))
+                .child(cell(56.).child("–"))
+                .child(cell(56.).child(fight.self_inflicted.len().to_string()))
+                .child(cell(64.).child("–"))
+                .child(cell(72.).child("–"))
+        })
     }
 
     fn enemies(&self, fight: &Fight) -> impl IntoElement {
@@ -505,18 +603,21 @@ impl Stats {
     }
 }
 
-fn tiles(fight: &Fight, text: &'static Text) -> impl IntoElement {
+fn figures(fight: &Fight, text: &Text) -> Vec<(&'static str, String)> {
     let crits = fight.hits.iter().filter(|h| h.crit).count();
     let rate = crits as f64 / fight.hits.len().max(1) as f64;
     let best = fight.best().map_or(0.0, |h| f64::from(h.damage));
-    let tiles = [
+    vec![
         (text.dps, text.number(fight.dps())),
         (text.damage, text.number(fight.total())),
         (text.duration, text.seconds(fight.seconds())),
         (text.crits, text.percent(rate)),
         (text.best_hit, text.number(best)),
         (text.taken, text.number(fight.total_taken())),
-    ];
+    ]
+}
+
+fn tiles(tiles: Vec<(&'static str, String)>) -> impl IntoElement {
     h_flex()
         .flex_shrink_0()
         .border_b_1()

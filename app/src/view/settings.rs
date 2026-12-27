@@ -7,6 +7,8 @@ use super::*;
 pub(super) const MENU_WIDTH: f32 = 200.;
 const CONTENT_WIDTH: f32 = 640.;
 pub(super) const PADDING: f32 = 32.;
+/// Choices for `Settings::keep_fights`.
+const KEEP_FIGHTS: [u32; 5] = [7, 30, 90, 365, 0];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Tab {
@@ -131,6 +133,14 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
+        let keep = KEEP_FIGHTS.map(|days| {
+            let active = self.settings.keep_fights == days;
+            chip(text.days(days), active).on_click(cx.listener(move |this, _, _, cx| {
+                this.settings.keep_fights = days;
+                this.save();
+                cx.notify();
+            }))
+        });
         v_flex()
             .gap_6()
             .child(setting(
@@ -144,6 +154,12 @@ impl Stats {
                 animations,
             ))
             .child(setting(text.images, Some(text.images_detail), images))
+            .child(
+                v_flex()
+                    .gap_2()
+                    .child(block(text.keep_fights, choices("keep-fights", keep.into())))
+                    .child(small(text.keep_fights_detail)),
+            )
             .child(small(text.rights))
     }
 

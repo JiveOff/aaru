@@ -1,7 +1,6 @@
 //! Capture, fights and Discord presence, off the UI thread.
 
 use std::borrow::Cow;
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
@@ -22,7 +21,7 @@ use aaru_core::wishes::History;
 use aaru_core::zones::Zones;
 use anyhow::Result;
 
-use crate::accounts::{self, Login, Saved};
+use crate::accounts::{self, Files, Login, Saved};
 use crate::assets;
 use crate::presence::Presence;
 use crate::settings::{self, Settings};
@@ -32,7 +31,7 @@ use crate::wishes::Outcome;
 /// The game sends changes in bursts, and each save rewrites a whole file.
 #[cfg(windows)]
 const SAVE_EVERY: Duration = Duration::from_secs(5);
-pub const KEPT_HISTORY: usize = 1000;
+pub const KEPT_HISTORY: usize = 10_000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Status {
@@ -55,6 +54,8 @@ pub enum Status {
 pub struct Unsaved {
     pub roster: bool,
     pub account: bool,
+    /// Finished fights, whole.
+    pub fights: Vec<Fight>,
 }
 
 pub struct Model {
@@ -160,9 +161,9 @@ impl Model {
 
     /// Files to rewrite, to be written once the model is unlocked. Nothing until
     /// the account is known.
-    pub fn take_unsaved(&mut self) -> Vec<(PathBuf, Vec<u8>)> {
+    pub fn take_unsaved(&mut self) -> Files {
         let Some(uid) = self.uid.filter(|_| self.persistent) else {
-            return Vec::new();
+            return Files::default();
         };
         let unsaved = std::mem::take(&mut self.unsaved);
         let mut files = Vec::new();
@@ -175,7 +176,11 @@ impl Model {
         if unsaved.account {
             add(accounts::ACCOUNT, serde_json::to_vec(&self.account));
         }
-        files
+        let folder = accounts::file(Some(uid), accounts::FIGHTS);
+        Files {
+            files,
+            fights: folder.map(|folder| (folder, unsaved.fights)),
+        }
     }
 
     /// Finished fights, newest to oldest, starting with the current one.
@@ -190,9 +195,20 @@ impl Model {
         current.map(Cow::Owned).into_iter().chain(past)
     }
 
-    /// Whether a fight still has its details: only this session's do.
-    pub fn has_details(&self, at: i64) -> bool {
-        self.combat.fights.iter().any(|f| f.started() == Some(at))
+    /// The totals of a fight.
+    pub fn summary(&self, at: i64) -> Option<Cow<'_, Summary>> {
+        // The current fight may have resumed since it was archived.
+        let current = self.combat.fights.back();
+        if let Some(fight) = current.filter(|f| f.started() == Some(at)) {
+            return Summary::new(fight).map(Cow::Owned);
+        }
+        let mut past = self.history.iter().rev();
+        past.find(|f| f.at == at).map(Cow::Borrowed)
+    }
+
+    /// A fight still in memory. The older ones are on disk, see `fight_store`.
+    pub fn fight(&self, at: i64) -> Option<&Fight> {
+        self.combat.fights.iter().find(|f| f.started() == Some(at))
     }
 
     /// Stores finished fights; `all`: including the current one.
@@ -201,7 +217,7 @@ impl Model {
         let last = self.history.last();
         let archived = last.map_or(i64::MIN, |s| s.at);
         let count = self.combat.fights.len();
-        let done: Vec<Summary> = self
+        let done: Vec<(Summary, &Fight)> = self
             .combat
             .fights
             .iter()
@@ -210,13 +226,21 @@ impl Model {
                 fight.started().is_some_and(|at| at >= archived)
                     && (all || i + 1 < count || self.combat.over())
             })
-            .filter_map(|(_, fight)| Summary::new(fight))
+            .filter_map(|(_, fight)| Some((Summary::new(fight)?, fight)))
             // Unless it resumed, the last one is already there.
-            .filter(|fight| Some(fight) != last)
+            .filter(|(summary, _)| Some(summary) != last)
             .collect();
         if done.is_empty() {
             return;
         }
+        if self.persistent {
+            for (_, fight) in &done {
+                let waiting = &mut self.unsaved.fights;
+                waiting.retain(|f| f.started() != fight.started());
+                waiting.push((*fight).clone());
+            }
+        }
+        let done = done.into_iter().map(|(summary, _)| summary).collect();
         self.keep(done);
     }
 
@@ -279,6 +303,7 @@ impl Engine {
     pub fn live(settings: &Settings) -> Result<Self> {
         let mut model = Model::new(settings)?;
         model.persistent = true;
+        accounts::delete_old_fights(settings.keep_fights);
         model.start();
         let model = Arc::new(Mutex::new(model));
         let stop = Arc::new(AtomicBool::new(false));
