@@ -4,6 +4,7 @@ pub mod banners;
 #[cfg(windows)]
 pub mod capture;
 pub mod combat;
+pub mod credits;
 pub mod decoder;
 pub mod discord;
 pub mod endgame;
@@ -17,6 +18,7 @@ pub mod good;
 pub mod health;
 pub mod history;
 mod ids;
+pub mod images;
 pub mod lang;
 #[cfg(windows)]
 pub mod live;
@@ -33,6 +35,8 @@ pub mod steps;
 pub mod tracker;
 pub mod training;
 pub mod tree;
+#[cfg(windows)]
+mod web;
 pub mod wish_files;
 pub mod wish_log;
 pub mod wishes;

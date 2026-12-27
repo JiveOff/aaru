@@ -1,0 +1,206 @@
+# What Aaru uses, and who to thank. Written by hand.
+#
+# Shown in the settings, and in the table of NOTICE.md: a test fails when the two
+# differ, and prints the table to paste.
+#
+# `license`: as stated by the project itself, checked on 2026-12-27. Leave it out when
+# the project states none. `files`: what comes from it in this repository.
+
+[[game]]
+name = "auto-artifactarium"
+by = "tawan475"
+url = "https://github.com/tawan475/irminsul"
+license = "MIT"
+files = "dependency"
+en = "Decrypts and reads the game's packets"
+fr = "Déchiffre et lit les paquets du jeu"
+
+[[game]]
+name = "auto-artifactarium"
+by = "konkers"
+url = "https://github.com/konkers/auto-artifactarium"
+license = "MIT"
+files = "where that dependency comes from"
+en = "The version that tawan475 builds on"
+fr = "La version reprise par tawan475"
+
+[[game]]
+name = "auto-artifactarium"
+by = "hashblen"
+url = "https://github.com/hashblen/auto-artifactarium"
+license = "MIT"
+files = "where that dependency comes from"
+en = "Brought reliquary to Genshin Impact"
+fr = "A adapté reliquary à Genshin Impact"
+
+[[game]]
+name = "reliquary"
+by = "IceDynamix"
+url = "https://github.com/IceDynamix/reliquary"
+license = "MIT"
+files = "where that dependency comes from"
+en = "Where it all comes from, for Honkai: Star Rail"
+fr = "L'origine de tout ça, pour Honkai: Star Rail"
+
+[[game]]
+name = "Irminsul"
+by = "konkers"
+url = "https://github.com/konkers/irminsul"
+license = "MIT"
+files = "`keys/gi.json`, see `keys/LICENSE-irminsul`"
+en = "The game's keys, and the example Aaru started from"
+fr = "Les clés du jeu, et l'exemple dont Aaru est parti"
+
+[[game]]
+name = "pktmon"
+by = "emmachase"
+url = "https://github.com/emmachase/pktmon"
+license = "MIT"
+files = "dependency"
+en = "Listens to the network with nothing to install"
+fr = "Écoute le réseau sans rien installer"
+
+[[data]]
+name = "animegamedata2"
+by = "Dimbreath"
+url = "https://gitlab.com/Dimbreath/animegamedata2"
+license = "© HoYoverse"
+files = "most of `data/`"
+en = "The game's names, texts and figures"
+fr = "Les noms, les textes et les chiffres du jeu"
+
+[[data]]
+name = "Project Amber"
+by = "gi.yatta.moe"
+url = "https://gi.yatta.moe"
+license = "© HoYoverse"
+files = "the game's images, not in this repository"
+en = "The game's images"
+fr = "Les images du jeu"
+
+[[data]]
+name = "KQM Sim Database"
+by = "KQM"
+url = "https://db.kqm.gg"
+files = "`data/rotations.json`, by the rotations' authors"
+en = "The rotations of the Training page, by their authors"
+fr = "Les rotations de la page Entraînement, par leurs auteurs"
+
+[[data]]
+name = "gcsim"
+by = "genshinsim"
+url = "https://github.com/genshinsim/gcsim"
+license = "AGPL-3.0"
+files = "`data/gcsim.json`: the names it knows"
+en = "The simulator that Aaru exports fights to"
+fr = "Le simulateur vers lequel Aaru exporte les combats"
+
+[[data]]
+name = "paimon.moe"
+by = "Made Baruna"
+url = "https://github.com/MadeBaruna/paimon-moe"
+license = "MIT"
+files = "`data/banners.json`: past banners"
+en = "Past banners, to tell a 50/50 won from one lost"
+fr = "Les anciennes bannières, pour savoir si un 50/50 est gagné"
+
+[[tools]]
+name = "StarDB"
+by = "juliuskreutz"
+url = "https://github.com/juliuskreutz/stardb-exporter"
+en = "Takes your achievements and wishes; its exporter showed the way"
+fr = "Reçoit tes succès et tes vœux ; son exportateur a ouvert la voie"
+
+[[tools]]
+name = "stardb-exporter"
+by = "PJK136"
+url = "https://github.com/PJK136/stardb-exporter"
+en = "The fork that inspired Irminsul"
+fr = "Le fork qui a inspiré Irminsul"
+
+[[tools]]
+name = "reliquary-archiver"
+by = "IceDynamix"
+url = "https://github.com/IceDynamix/reliquary-archiver"
+license = "MIT"
+en = "The same idea, for Honkai: Star Rail"
+fr = "La même idée, pour Honkai: Star Rail"
+
+[[tools]]
+name = "Genshin Optimizer"
+by = "frzyc"
+url = "https://github.com/frzyc/genshin-optimizer"
+license = "MIT"
+en = "The GOOD format, for characters and artifacts"
+fr = "Le format GOOD, pour les persos et les artéfacts"
+
+[[tools]]
+name = "UIGF"
+by = "UIGF-org"
+url = "https://github.com/UIGF-org/UIGF-org.github.io"
+license = "MIT"
+en = "The format to exchange wish histories"
+fr = "Le format d'échange des historiques de vœux"
+
+[[libraries]]
+name = "GPUI"
+by = "Zed Industries"
+url = "https://github.com/zed-industries/gpui"
+license = "Apache-2.0"
+files = "dependency"
+en = "Draws the window and the overlay"
+fr = "Dessine la fenêtre et l'overlay"
+
+[[libraries]]
+name = "GPUI Kit"
+by = "Longbridge"
+url = "https://github.com/longbridge/gpui-kit"
+license = "Apache-2.0"
+files = "dependency"
+en = "Buttons, switches and lists"
+fr = "Les boutons, les interrupteurs et les listes"
+
+[[libraries]]
+name = "Lucide"
+by = "Lucide Icons"
+url = "https://github.com/lucide-icons/lucide"
+license = "ISC"
+files = "dependency"
+en = "The icons"
+fr = "Les icônes"
+
+[[libraries]]
+name = "discord-rich-presence"
+by = "vionya"
+url = "https://github.com/vionya/discord-rich-presence"
+license = "MIT"
+files = "dependency"
+en = "Talks to Discord"
+fr = "Parle à Discord"
+
+[[libraries]]
+name = "tungstenite"
+by = "snapview"
+url = "https://github.com/snapview/tungstenite-rs"
+license = "MIT OR Apache-2.0"
+files = "dependency"
+en = "The WebSocket for other tools"
+fr = "Le WebSocket pour les autres outils"
+
+[[libraries]]
+name = "Serde"
+by = "serde-rs"
+url = "https://github.com/serde-rs/serde"
+license = "MIT OR Apache-2.0"
+files = "dependency"
+en = "Reads and writes files"
+fr = "Lit et écrit les fichiers"
+
+[[libraries]]
+name = "Rust"
+by = "The Rust Project"
+url = "https://github.com/rust-lang/rust"
+license = "MIT OR Apache-2.0"
+files = "language"
+en = "The language Aaru is written in"
+fr = "Le langage dans lequel Aaru est écrit"

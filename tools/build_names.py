@@ -7,6 +7,7 @@ Same source as build_zones.py. Overwrites these files.
 """
 
 import json
+import re
 import sys
 
 from source import LANGUAGES, source, text_files, write
@@ -30,6 +31,17 @@ def main():
             build(game, language, *tables)
 
 
+def gendered(name, body):
+    """Picks "voyageur" in "#{M#voyageur}{F#voyageuse}" from the character's body."""
+    name = name.removeprefix("#")
+    if re.search(r"\{[MF]#", name) and body:
+        mine = "F" if body in ("BODY_GIRL", "BODY_LADY", "BODY_LOLI") else "M"
+        name = re.sub(r"\{([MF])#([^}]*)\}", lambda m: m[2] if m[1] == mine else "", name)
+        # These variants are written for the middle of a sentence.
+        name = name[:1].upper() + name[1:]
+    return name.strip()
+
+
 def build(game, language, avatars, monsters, descriptions, animals, weapons, sets, affixes):
     text = game.text(language)
     # Animals have their own table, with other IDs.
@@ -37,7 +49,7 @@ def build(game, language, avatars, monsters, descriptions, animals, weapons, set
 
     def table(rows, hash_of):
         for row in sorted(rows, key=lambda r: r["id"]):
-            name = text.get(str(hash_of(row)), "").removeprefix("#").strip()
+            name = gendered(text.get(str(hash_of(row)), ""), row.get("bodyType", ""))
             # Names with variables ({...}) cannot be shown as they are.
             if name and "{" not in name:
                 yield f"{row['id']} = {json.dumps(name, ensure_ascii=False)}"

@@ -1,0 +1,72 @@
+//! Acknowledgements: what Aaru uses, and links to it.
+
+use aaru_core::credits::{Credit, Credits};
+
+use super::settings::block;
+use super::*;
+
+impl Stats {
+    pub(super) fn credits(&self) -> impl IntoElement {
+        let text = self.text();
+        let credits = Credits::get();
+        let groups = [
+            (text.credits_game, &credits.game),
+            (text.credits_data, &credits.data),
+            (text.credits_tools, &credits.tools),
+            (text.credits_libraries, &credits.libraries),
+        ];
+        v_flex()
+            .gap_6()
+            .child(
+                div()
+                    .text_color(theme::secondary())
+                    .child(text.credits_detail),
+            )
+            .children(groups.map(|(title, credits)| block(title, self.credit_list(credits))))
+            .child(small(text.credits_more))
+            .child(small(text.rights))
+    }
+
+    fn credit_list(&self, credits: &'static [Credit]) -> impl IntoElement {
+        v_flex()
+            .rounded(px(8.))
+            .border_1()
+            .border_color(theme::border())
+            .overflow_hidden()
+            .children(credits.iter().enumerate().map(|(i, credit)| {
+                self.credit(credit).when(i > 0, |this| {
+                    this.border_t_1().border_color(theme::border())
+                })
+            }))
+    }
+
+    /// Opens the project's page in the browser.
+    fn credit(&self, credit: &'static Credit) -> Stateful<Div> {
+        h_flex()
+            .id(credit.url.as_str())
+            .px_3()
+            .py_2()
+            .gap_4()
+            .justify_between()
+            .cursor_pointer()
+            .hover(|style| style.bg(theme::hover()))
+            .on_click(|_, _, cx| cx.open_url(&credit.url))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(credit.name.as_str()),
+                            )
+                            .child(small(credit.by.as_str())),
+                    )
+                    .child(small(credit.role(self.settings.language))),
+            )
+            .children(credit.license.as_deref().map(small))
+    }
+}

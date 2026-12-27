@@ -34,6 +34,7 @@ impl Stats {
         let last = fights.next();
         let last = last.as_deref();
         let earlier: Vec<_> = fights.take(EARLIER).collect();
+        let blocks = self.blocks();
         let recent = live.map(|f| f.recent_dps(now, RECENT_MS));
         div()
             .relative()
@@ -55,17 +56,17 @@ impl Stats {
                     .px(px(MARGIN))
                     .pt(px(26.))
                     .pb_8()
-                    .child(rise(self.enter(0.05), self.greeting(model)))
+                    .child(slide(blocks.step(0), self.greeting(model)))
                     .map(|this| match model.combat.endgame {
                         // The lone character of the waiting room tells nothing.
                         Some(Endgame::Stygian(None)) => this.child(self.stygian_lobby(model)),
                         Some(at) => this
-                            .child(rise(self.enter(0.1), self.challenge(model, at)))
+                            .child(slide(blocks.step(1), self.challenge(model, at)))
                             .child(self.team(model, cx)),
                         None => this.child(self.team(model, cx)),
                     })
-                    .child(rise(
-                        self.enter(0.45),
+                    .child(slide(
+                        blocks.step(5),
                         h_flex()
                             .mt(px(32.))
                             .items_start()
@@ -309,9 +310,7 @@ impl Stats {
                             None => this.child(small(text.no_try)),
                         }),
                 );
-            rise(self.enter(0.12 + 0.08 * i as f32), card)
-                .flex_1()
-                .min_w_0()
+            slide(self.blocks().step(1 + i), card).flex_1().min_w_0()
         });
         v_flex()
             .flex_shrink_0()
@@ -343,21 +342,14 @@ impl Stats {
     }
 
     fn team(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut team = model.combat.team_avatars();
-        if team.is_empty() {
-            // Game closed: the team of the last fight.
-            let last = model.history.last();
-            team = last.map_or(Vec::new(), |f| {
-                f.characters.iter().map(|p| p.avatar).collect()
-            });
-        }
-        let cards: Vec<AnyElement> = team
+        let cards: Vec<AnyElement> = shown_team(model)
             .into_iter()
             .enumerate()
             .filter_map(|(i, id)| {
-                let entered = self.enter(0.12 + 0.08 * i as f32);
+                let entered = self.blocks().step(1 + i);
+                let entered = entered.min(self.motion.team.arrival(id));
                 let card = self.member(model, id, cx)?;
-                Some(rise(entered, card).flex_1().min_w_0().into_any_element())
+                Some(slide(entered, card).flex_1().min_w_0().into_any_element())
             })
             .collect();
         // An incomplete team keeps cards of the same width.
@@ -373,7 +365,8 @@ impl Stats {
         let text = self.text();
         let c = model.roster.character(id)?;
         let color = tint(c);
-        let on_field = model.combat.on_field == Some(id);
+        let light = self.motion.team.light(id);
+        let glow = self.motion.team.glow(id);
         let element = gear::depot(c.depot).and_then(|d| d.element());
         let fact = |label: &'static str, value: String| {
             v_flex()
@@ -397,7 +390,7 @@ impl Stats {
                 .h(px(TEAM_HEIGHT))
                 .rounded(px(10.))
                 .border_1()
-                .border_color(if on_field { color } else { theme::border() })
+                .border_color(theme::border().blend(color.opacity(light)))
                 .bg(theme::raised())
                 .overflow_hidden()
                 .cursor_pointer()
@@ -411,6 +404,7 @@ impl Stats {
                         .absolute()
                         .size_full()
                         .rounded(px(9.))
+                        .opacity(self.motion.team.art(id))
                         .object_fit(ObjectFit::Cover),
                 )
                 .child(
@@ -427,12 +421,22 @@ impl Stats {
                             linear_color_stop(theme::raised().opacity(0.), 1.),
                         )),
                 )
-                .when(on_field, |this| {
+                .when(glow > 0., |this| {
+                    this.child(
+                        div()
+                            .absolute()
+                            .size_full()
+                            .rounded(px(9.))
+                            .bg(color.opacity(0.22 * glow)),
+                    )
+                })
+                .when(light > 0., |this| {
                     this.child(
                         div()
                             .absolute()
                             .top(px(12.))
-                            .left(px(12.))
+                            .left(px(12. + (light - 1.) * 8.))
+                            .opacity(light)
                             .px_2()
                             .py(px(1.))
                             .rounded_full()
@@ -725,14 +729,13 @@ impl Stats {
     }
 }
 
-/// Slides up into place while appearing.
-fn rise(entered: f32, child: impl IntoElement) -> Div {
-    div()
-        .flex_shrink_0()
-        .relative()
-        .top(px((1. - entered) * 18.))
-        .opacity(entered)
-        .child(child)
+/// The current team or, when the game is closed, the one of the last fight.
+pub(super) fn shown_team(model: &Model) -> Vec<u64> {
+    let team = model.combat.team_avatars();
+    match model.history.last() {
+        Some(last) if team.is_empty() => last.characters.iter().map(|p| p.avatar).collect(),
+        _ => team,
+    }
 }
 
 fn title_row(title: &'static str, detail: Option<AnyElement>) -> impl IntoElement {

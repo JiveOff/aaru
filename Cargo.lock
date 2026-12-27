@@ -30,6 +30,7 @@ dependencies = [
  "discord-rich-presence",
  "etherparse",
  "getrandom 0.4.4",
+ "image",
  "pktmon",
  "serde",
  "serde_json",

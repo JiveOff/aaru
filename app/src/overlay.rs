@@ -5,7 +5,7 @@
 mod system;
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use aaru_core::combat::{Fight, Kind, Source};
 use aaru_core::gear;
@@ -15,22 +15,34 @@ use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::assets::has_image;
+use crate::assets::{has_image, image};
 use crate::engine::{Engine, Model, Status};
 use crate::settings::Settings;
 use crate::text::Text;
 use crate::theme;
 use crate::view::Stats;
+use crate::view::motion::smooth;
 
 const REFRESH: Duration = Duration::from_millis(33);
 /// While there is nothing to draw.
 const REFRESH_IDLE: Duration = Duration::from_millis(200);
+/// The game needs the graphics card more than the overlay does: no more than
+/// about 60 to 80 frames per second, whatever the screen's rate. This is for any
+/// window without the focus, as the overlay always is. GPUI's own limit there is
+/// 30 frames per second, which shows.
+pub const SHORTEST_FRAME: Duration = Duration::from_millis(12);
+/// Lengths in seconds. The action to play never waits for the end of one.
+const APPEAR: f32 = 0.22;
+const DISAPPEAR: f32 = 0.25;
+const NEW_STEP: f32 = 0.18;
 /// A finished fight stays this long, in milliseconds.
 const KEPT_MS: i64 = 15_000;
 /// Window size for which the game draws its interface at full size.
 const FULL_SIZE: (f32, f32) = (1920., 1080.);
 /// Below this, nothing could be read.
 const SMALLEST: f32 = 0.6;
+/// Height of a character's row.
+const ROW: f32 = 32.;
 const SHOWN_BEFORE: usize = 3;
 const SHOWN_AFTER: usize = 4;
 
@@ -208,6 +220,120 @@ fn toughest(fight: &Fight) -> Option<&'static str> {
         .map(|(_, icon)| icon)
 }
 
+/// A character's bar on display, on its way to where it should be.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Bar {
+    avatar: u64,
+    /// Row, from the top.
+    row: f32,
+    /// Length, from 0 to 1.
+    length: f32,
+}
+
+#[derive(Default)]
+struct Bars {
+    shown: Vec<Bar>,
+    /// Last time they moved. `None`: they are in place.
+    moved: Option<Instant>,
+}
+
+impl Bars {
+    fn update(&mut self, team: &[Member], animated: bool) {
+        let step = self
+            .moved
+            .map_or(1. / 60., |at| at.elapsed().as_secs_f32().min(0.1));
+        let share = if animated {
+            1. - (-step * 14.).exp()
+        } else {
+            1.
+        };
+        self.moved = (!self.approach(team, share)).then(Instant::now);
+    }
+
+    /// Goes this share of the way. True once in place.
+    fn approach(&mut self, team: &[Member], share: f32) -> bool {
+        let most = team.first().map_or(1., |m| m.dps.max(1.));
+        let mut settled = true;
+        let bars = team.iter().enumerate().map(|(i, member)| {
+            let target = Bar {
+                avatar: member.avatar,
+                row: i as f32,
+                length: (member.dps / most) as f32,
+            };
+            let known = self.shown.iter().find(|b| b.avatar == member.avatar);
+            let from = known.copied().unwrap_or(Bar {
+                length: 0.,
+                ..target
+            });
+            let bar = Bar {
+                row: from.row + (target.row - from.row) * share,
+                length: from.length + (target.length - from.length) * share,
+                ..target
+            };
+            // Less than half a pixel.
+            if (bar.row - target.row).abs() < 0.015 && (bar.length - target.length).abs() < 0.003 {
+                target
+            } else {
+                settled = false;
+                bar
+            }
+        });
+        self.shown = bars.collect();
+        settled
+    }
+}
+
+/// When things appeared or left. `None`: long ago.
+#[derive(Default)]
+struct Motion {
+    damage: Option<Instant>,
+    /// The finished fight that is fading out.
+    gone: Option<(Damage, Instant)>,
+    training: Option<Instant>,
+    /// Another action to play.
+    step: Option<Instant>,
+    bars: Bars,
+}
+
+impl Motion {
+    fn change(&mut self, before: &Scene, after: &Scene) {
+        let now = Instant::now();
+        match (&before.damage, &after.damage) {
+            (None, Some(_)) => {
+                self.damage = Some(now);
+                self.gone = None;
+                self.bars = Bars::default();
+            }
+            (Some(damage), None) => self.gone = Some((damage.clone(), now)),
+            _ => {}
+        }
+        match (&before.training, &after.training) {
+            (None, Some(_)) => self.training = Some(now),
+            (Some(a), Some(b)) if (&a.now, &a.next) != (&b.now, &b.next) => self.step = Some(now),
+            _ => {}
+        }
+    }
+
+    /// Forgets what is over. True as long as something moves.
+    fn settle(&mut self) -> bool {
+        let over = |at: Instant, length| at.elapsed().as_secs_f32() >= length;
+        self.damage.take_if(|at| over(*at, APPEAR));
+        self.gone.take_if(|(_, at)| over(*at, DISAPPEAR));
+        self.training.take_if(|at| over(*at, APPEAR));
+        self.step.take_if(|at| over(*at, NEW_STEP));
+        self.damage.is_some()
+            || self.gone.is_some()
+            || self.training.is_some()
+            || self.step.is_some()
+            || self.bars.moved.is_some()
+    }
+}
+
+/// Progress from 0 to 1.
+fn progress(since: Option<Instant>, length: f32) -> f32 {
+    since.map_or(1., |at| smooth(at.elapsed().as_secs_f32(), (0., length)))
+}
+
 impl Training {
     /// Nothing for another team than the rotation's, or once it is complete.
     fn new(model: &Model, rotation: &Rotation, now: i64) -> Option<Self> {
@@ -246,6 +372,8 @@ pub struct Overlay {
     scene: Scene,
     keys: Keys,
     text: &'static Text,
+    animated: bool,
+    motion: Motion,
 }
 
 /// Opens the overlay's window. It stays open from then on, and shows nothing
@@ -264,6 +392,7 @@ pub fn open(engine: Arc<Engine>, stats: WeakEntity<Stats>, cx: &mut App) {
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,
+        inactive_frame_interval: Some(SHORTEST_FRAME),
         window_background: WindowBackgroundAppearance::Transparent,
         ..WindowOptions::default()
     };
@@ -319,6 +448,8 @@ impl Overlay {
             scene: Scene::default(),
             keys: Keys::default(),
             text: Text::of(Settings::default().language),
+            animated: true,
+            motion: Motion::default(),
         }
     }
 
@@ -330,6 +461,7 @@ impl Overlay {
         let settings = stats.read(cx).settings();
         let text = Text::of(settings.language);
         let wanted = settings.overlay;
+        self.animated = settings.animations;
         let scene = if shown {
             let model = self.engine.model();
             match model.status {
@@ -341,6 +473,12 @@ impl Overlay {
         } else {
             Scene::default()
         };
+        if !shown || !self.animated {
+            // Out of sight: gone at once.
+            self.motion = Motion::default();
+        } else if scene != self.scene {
+            self.motion.change(&self.scene, &scene);
+        }
         if scene != self.scene || keys != self.keys || !std::ptr::eq(text, self.text) {
             (self.scene, self.keys, self.text) = (scene, keys, text);
             cx.notify();
@@ -348,12 +486,20 @@ impl Overlay {
         (wanted, self.scene.moving())
     }
 
-    fn damage(&self, damage: &Damage, ui: Ui) -> impl IntoElement {
+    fn damage(&self, damage: &Damage, ui: Ui) -> Div {
         let text = self.text;
-        let most = damage.team.first().map_or(1., |m| m.dps.max(1.));
-        let rows = damage.team.iter().map(|member| {
+        let rows = damage.team.iter().enumerate().map(|(i, member)| {
+            let mut bars = self.motion.bars.shown.iter();
+            let bar = bars.find(|b| b.avatar == member.avatar);
+            let (row, length) = bar.map_or((i as f32, 0.), |b| (b.row, b.length));
             h_flex()
-                .h(ui.px(32.))
+                .absolute()
+                .top(ui.px(row * ROW))
+                .left_0()
+                .right_0()
+                .h(ui.px(ROW))
+                // Overtaken: the one going up stays readable where they cross.
+                .when(row < i as f32 - 0.1, |this| this.opacity(0.25))
                 .gap(ui.px(9.))
                 .child(ui.face(member.avatar, 26.))
                 .child(
@@ -367,7 +513,7 @@ impl Overlay {
                                 .h_full()
                                 .rounded_full()
                                 .bg(member.color)
-                                .w(relative((member.dps / most) as f32)),
+                                .w(relative(length)),
                         ),
                 )
                 .child(
@@ -421,7 +567,12 @@ impl Overlay {
             .px(ui.px(15.))
             .py(ui.px(13.))
             .child(title)
-            .children(rows)
+            .child(
+                div()
+                    .relative()
+                    .h(ui.px(ROW * damage.team.len() as f32))
+                    .children(rows),
+            )
     }
 
     fn training(&self, training: &Training, ui: Ui) -> impl IntoElement {
@@ -449,12 +600,23 @@ impl Overlay {
             .map(|(step, verdict)| (step, theme::verdict(*verdict)))
             .collect();
         let next: Vec<_> = training.next.iter().map(|s| (s, theme::text())).collect();
-        let side = || h_flex().flex_1().min_w_0();
+        // The rotation moves on to the left. Only what surrounds the action to
+        // play fades in: that one can be read at once.
+        let step = progress(self.motion.step, NEW_STEP);
+        let shown = progress(self.motion.training, APPEAR);
+        let side = || {
+            h_flex()
+                .flex_1()
+                .min_w_0()
+                .relative()
+                .left(ui.px((1. - step) * 26.))
+                .opacity(shown)
+        };
         h_flex()
             .absolute()
             .left_0()
             .right_0()
-            .bottom(ui.px(142.))
+            .bottom(ui.px(142. - (1. - shown) * 12.))
             .gap(ui.px(10.))
             .child(side().justify_end().when(!past.is_empty(), |this| {
                 this.child(tiles(past).opacity(0.8))
@@ -479,7 +641,13 @@ impl Overlay {
             }
         };
         let switch = training.switch.and_then(|slot| self.keys.slots.get(slot));
+        // A flash of light tells that the action has changed.
+        let flash = 1. - progress(self.motion.step, NEW_STEP);
         panel(ui, 0.8)
+            .when(flash > 0., |this| {
+                let background: Hsla = rgb(0x0c0d0e).into();
+                this.bg(background.blend(color.opacity(0.3 * flash)).opacity(0.8))
+            })
             .relative()
             .flex_shrink_0()
             .overflow_hidden()
@@ -554,13 +722,31 @@ impl Overlay {
 impl Render for Overlay {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ui = Ui::new(window.viewport_size());
+        if let Some(damage) = &self.scene.damage {
+            self.motion.bars.update(&damage.team, self.animated);
+        } else {
+            self.motion.bars.moved = None;
+        }
+        if self.motion.settle() {
+            window.request_animation_frame();
+        }
+        let shown = progress(self.motion.damage, APPEAR);
+        let damage = self.scene.damage.as_ref().map(|d| {
+            let left = 28. - (1. - shown) * 24.;
+            self.damage(d, ui).left(ui.px(left)).opacity(shown)
+        });
+        let gone = self.motion.gone.as_ref();
+        let gone = gone.map(|(d, at)| {
+            let left = progress(Some(*at), DISAPPEAR);
+            self.damage(d, ui).opacity(1. - left)
+        });
         div()
             .relative()
             .size_full()
             .font_family(cx.theme().font_family.clone())
             .text_color(theme::text())
             .text_size(ui.px(13.))
-            .children(self.scene.damage.as_ref().map(|d| self.damage(d, ui)))
+            .children(damage.or(gone))
             .children(self.scene.training.as_ref().map(|t| self.training(t, ui)))
     }
 }
@@ -595,11 +781,7 @@ impl Ui {
             .rounded_full()
             .overflow_hidden()
             .bg(rgba(0xffffff18))
-            .child(
-                img(format!("images/{folder}/{name}.webp"))
-                    .size(size)
-                    .rounded_full(),
-            )
+            .child(img(image(folder, name)).size(size).rounded_full())
     }
 }
 
@@ -636,7 +818,7 @@ fn key_cap(key: char, size: f32, ui: Ui) -> impl IntoElement {
 #[cfg(test)]
 mod tests {
     // Not everything: `gpui_kit::test` would replace the usual `#[test]`.
-    use super::{Moment, Progress, SMALLEST, Ui, Wait, px, size};
+    use super::{Bars, Member, Moment, Progress, SMALLEST, Ui, Wait, px, size, theme};
 
     fn moment(from: i64, until: i64, ongoing: bool, now: i64) -> Moment {
         let progress = Progress {
@@ -659,6 +841,26 @@ mod tests {
         assert_eq!(moment(1000, 3000, true, 6000), Moment::Now);
         // Played much too late: the next one was already due.
         assert_eq!(moment(1000, 1000, false, 1000), Moment::Now);
+    }
+
+    #[test]
+    fn bars_grow_and_change_places() {
+        let member = |avatar, dps| Member {
+            avatar,
+            color: theme::text(),
+            dps,
+        };
+        let mut bars = Bars::default();
+        assert!(!bars.approach(&[member(1, 100.), member(2, 50.)], 0.5));
+        assert_eq!((bars.shown[0].row, bars.shown[0].length), (0., 0.5));
+        assert!(bars.approach(&[member(1, 100.), member(2, 50.)], 1.));
+        // The second one takes the lead: halfway, both are between the rows.
+        let team = [member(2, 200.), member(1, 100.)];
+        assert!(!bars.approach(&team, 0.5));
+        assert_eq!((bars.shown[0].row, bars.shown[0].length), (0.5, 0.75));
+        assert_eq!((bars.shown[1].row, bars.shown[1].length), (0.5, 0.75));
+        while !bars.approach(&team, 0.3) {}
+        assert_eq!((bars.shown[1].row, bars.shown[1].length), (1., 0.5));
     }
 
     #[test]

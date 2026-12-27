@@ -38,7 +38,7 @@ impl Stats {
             .items_start()
             .child(self.rotations(model, cx))
             .child(match self.rotation_chosen() {
-                Some(rotation) => page.child(self.practice(rotation, model)),
+                Some(rotation) => page.child(self.practice(rotation, model, cx)),
                 None => page.child(self.no_rotation()),
             })
             .into_any_element()
@@ -123,7 +123,12 @@ impl Stats {
             })
     }
 
-    fn practice(&self, rotation: &'static Rotation, model: &Model) -> impl IntoElement {
+    fn practice(
+        &self,
+        rotation: &'static Rotation,
+        model: &Model,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let text = self.text();
         let now = Local::now().timestamp_millis();
         let attempt = model.combat.attempt(now);
@@ -177,7 +182,12 @@ impl Stats {
         });
         let other_team = !team.is_empty() && !rotation.is_for(&team);
 
-        v_flex().size_full().child(page_header(title)).child(
+        let header = page_header(title)
+            .child(div().flex_1())
+            .child(small_text(text.overlay.into()).flex_shrink_0().mr_2())
+            .child(self.overlay_switch(cx));
+
+        v_flex().size_full().child(header).child(
             div().flex_1().min_h_0().child(
                 v_flex()
                     .size_full()
