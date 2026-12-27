@@ -17,7 +17,8 @@ open it with `#` and the address at the end, and it shows the current DPS.
 - Only programs on this computer can connect. Any web page open in a browser may
   try to, which is why the key is required: without it, the answer is HTTP 401.
   Aaru never shows the key in its window, only copies it.
-- Every message is a JSON object in one text frame, with a `type`. Ignore the
+- Every message is a JSON object in one text frame, with a `type`, unless the tool
+  asks for [protobuf](#protobuf). Ignore the
   types and fields you do not know: new ones may come. `api`, in `hello`, goes up
   when something existing is removed or changes meaning.
 - `null` means unknown, or that there is none.
@@ -33,6 +34,36 @@ the name in Aaru's language.
 
 Chrome asks the user's permission before a public website reaches a program on the
 computer (WebSockets included, planned from version 147).
+
+## Protobuf
+
+JSON is the simplest, and small enough: about 1 KB per message. For typed code
+generated in your language, or smaller messages, the same ones also exist in
+[Protocol Buffers](https://protobuf.dev), described by [aaru.proto](aaru.proto).
+
+A tool chooses with the WebSocket subprotocol it asks for when it connects, at the
+same address:
+
+| Subprotocol | Messages |
+|---|---|
+| none, or `aaru.json` | JSON, in text frames |
+| `aaru.protobuf` | `aaru.Message`, in binary frames |
+
+In JavaScript, with [protobuf.js](https://github.com/protobufjs/protobuf.js):
+
+```js
+const root = await protobuf.load("aaru.proto");
+const Message = root.lookupType("aaru.Message");
+const socket = new WebSocket(address, "aaru.protobuf");
+socket.binaryType = "arraybuffer";
+socket.onmessage = ({ data }) => {
+  const { fight } = Message.decode(new Uint8Array(data));
+  if (fight) console.log(fight.dps);
+};
+```
+
+Names and values are those described below. Two differences: the type is the field of
+`Message` that is set, and an unknown value is absent instead of `null`.
 
 ## `hello`
 
@@ -76,7 +107,7 @@ Every other message is made field by field, without the UID or the nickname.
 
 In a build made with `--features aaru/debug`, and with debug mode on in the
 settings, a tool that adds `&packets=1` to the address
-also gets every decrypted packet, as the lines that `record` writes:
+also gets every decrypted packet, in JSON only, as the lines that `record` writes:
 
 - `command`: `time`, `dir` (`sent` or `received`), `command_id`, `header_len`,
   `size`, `data` (the message in base64, without its header);

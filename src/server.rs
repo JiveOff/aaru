@@ -16,11 +16,13 @@ use anyhow::{Context, Result, anyhow};
 use chrono::Local;
 use serde_json::json;
 use tungstenite::handshake::server::{ErrorResponse, Request, Response};
-use tungstenite::http::StatusCode;
+use tungstenite::http::header::SEC_WEBSOCKET_PROTOCOL;
+use tungstenite::http::{HeaderValue, StatusCode};
 use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Error, Message, Utf8Bytes, WebSocket};
 
 use crate::decoder::Decoded;
+use crate::protobuf;
 use crate::protocol::{self, Command};
 use crate::recorder::Line;
 
@@ -29,6 +31,9 @@ const API: u32 = 1;
 /// Whether this build can give the game's packets at all. Otherwise only messages
 /// made field by field go out.
 pub const DEBUG: bool = cfg!(feature = "debug");
+/// Subprotocols a client may ask for when it connects.
+const JSON: &str = "aaru.json";
+const PROTOBUF: &str = "aaru.protobuf";
 const MAX_CONNECTIONS: usize = 32;
 /// Messages waiting for a client; beyond that, it is disconnected.
 const MAX_WAITING: usize = 4096;
@@ -73,7 +78,8 @@ struct State {
 
 struct Client {
     packets: bool,
-    waiting: SyncSender<Utf8Bytes>,
+    protobuf: bool,
+    waiting: SyncSender<Message>,
 }
 
 impl Server {
@@ -111,7 +117,13 @@ impl Server {
         let mut state = self.shared.state();
         if state.last.get(kind) != Some(&message) {
             state.last.insert(kind, message.clone());
-            state.send(&message, |_| true);
+            let text = Message::Text(message.clone());
+            state.send(&text, |client| !client.protobuf);
+            if state.clients.iter().any(|client| client.protobuf)
+                && let Some(binary) = binary(&message)
+            {
+                state.send(&binary, |client| client.protobuf);
+            }
         }
     }
 
@@ -121,7 +133,7 @@ impl Server {
         if state.clients.iter().any(|c| c.packets)
             && let Some(line) = line()
         {
-            state.send(&line.into(), |client| client.packets);
+            state.send(&Message::text(line), |client| client.packets);
         }
     }
 
@@ -157,9 +169,21 @@ impl Shared {
 
 impl State {
     /// A client that left, or does not keep up, is dropped.
-    fn send(&mut self, message: &Utf8Bytes, to: impl Fn(&Client) -> bool) {
+    fn send(&mut self, message: &Message, to: impl Fn(&Client) -> bool) {
         self.clients
             .retain(|client| !to(client) || client.waiting.try_send(message.clone()).is_ok());
+    }
+}
+
+/// `None` for a message that `docs/aaru.proto` does not describe.
+fn binary(message: &str) -> Option<Message> {
+    // Lenient: a forgotten field is better than no message.
+    match protobuf::encode(message, false) {
+        Ok(bytes) => Some(Message::binary(bytes)),
+        Err(e) => {
+            tracing::warn!("message not sent in protobuf: {e:#}");
+            None
+        }
     }
 }
 
@@ -194,8 +218,9 @@ fn client(stream: TcpStream, shared: &Shared) -> Result<()> {
         .max_message_size(Some(MAX_RECEIVED))
         .max_frame_size(Some(MAX_RECEIVED));
     let mut packets = false;
+    let mut protobuf = false;
     #[allow(clippy::result_large_err)] // The type tungstenite wants.
-    let check = |request: &Request, response: Response| {
+    let check = |request: &Request, mut response: Response| {
         let query = request.uri().query().unwrap_or_default();
         let value = |name| {
             let mut pairs = query.split('&').filter_map(|pair| pair.split_once('='));
@@ -206,7 +231,21 @@ fn client(stream: TcpStream, shared: &Shared) -> Result<()> {
             *refusal.status_mut() = StatusCode::UNAUTHORIZED;
             return Err(refusal);
         }
-        packets = shared.packets && value("packets") == Some("1");
+        let asked = request.headers().get_all(SEC_WEBSOCKET_PROTOCOL).iter();
+        let mut asked = asked
+            .filter_map(|names| names.to_str().ok())
+            .flat_map(|names| names.split(',').map(str::trim));
+        if let Some(format) =
+            asked.find_map(|name| [JSON, PROTOBUF].into_iter().find(|f| *f == name))
+        {
+            protobuf = format == PROTOBUF;
+            let format = HeaderValue::from_static(format);
+            response
+                .headers_mut()
+                .insert(SEC_WEBSOCKET_PROTOCOL, format);
+        }
+        // Packets are only for our own tools, which read JSON.
+        packets = shared.packets && !protobuf && value("packets") == Some("1");
         Ok(response)
     };
     let mut socket = tungstenite::accept_hdr_with_config(stream, check, Some(config))
@@ -220,7 +259,16 @@ fn client(stream: TcpStream, shared: &Shared) -> Result<()> {
         "game_version": format!("{major}.{minor}"),
         "packets": packets,
     });
-    socket.send(Message::text(hello.to_string()))?;
+    let format = |message: &Utf8Bytes| {
+        if protobuf {
+            binary(message)
+        } else {
+            Some(Message::Text(message.clone()))
+        }
+    };
+    if let Some(hello) = format(&hello.to_string().into()) {
+        socket.send(hello)?;
+    }
 
     let (waiting, messages) = mpsc::sync_channel(MAX_WAITING);
     {
@@ -228,18 +276,22 @@ fn client(stream: TcpStream, shared: &Shared) -> Result<()> {
         if shared.stop.load(Ordering::Relaxed) {
             return Ok(());
         }
-        for message in state.last.values() {
-            let _ = waiting.try_send(message.clone());
+        for message in state.last.values().filter_map(format) {
+            let _ = waiting.try_send(message);
         }
-        state.clients.push(Client { packets, waiting });
+        state.clients.push(Client {
+            packets,
+            protobuf,
+            waiting,
+        });
     }
     serve(&mut socket, &messages)
 }
 
-fn serve(socket: &mut WebSocket<TcpStream>, messages: &Receiver<Utf8Bytes>) -> Result<()> {
+fn serve(socket: &mut WebSocket<TcpStream>, messages: &Receiver<Message>) -> Result<()> {
     loop {
         match messages.recv_timeout(LOOK_EVERY) {
-            Ok(message) => socket.send(Message::Text(message))?,
+            Ok(message) => socket.send(message)?,
             Err(RecvTimeoutError::Timeout) => {}
             // The server stops, or this client was too slow.
             Err(RecvTimeoutError::Disconnected) => {
