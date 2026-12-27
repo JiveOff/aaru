@@ -144,6 +144,8 @@ def main():
             for m in t["Monster"]
             if (r := [round(m.get(k, 0), 3) for k in RESISTS]) != [0.1] * len(RESISTS)
         },
+        # Same rule as gcsim: bosses are never frozen.
+        "bosses": [m["id"] for m in t["Monster"] if m.get("type") == "MONSTER_BOSS"],
         "weapons": weapons,
         "weapon_curves": curves,
         "artifacts": {

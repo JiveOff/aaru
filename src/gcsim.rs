@@ -323,9 +323,10 @@ fn target(fight: &Fight, names: &Names) -> String {
         .map(|(element, value)| format!("{}={value}", element_key(*element)))
         .collect();
     let mut out = format!(
-        "target lvl={} {} pos=0,0 radius=2; # {}\n",
+        "target lvl={} {} freeze_resist={} pos=0,0 radius=2; # {}\n",
         enemy.and_then(|e| e.level).unwrap_or(90),
         resists.join(" "),
+        u8::from(gear::is_boss(monster)),
         names.monster(monster),
     );
     if damage.len() > 1 {
@@ -412,8 +413,9 @@ fn stat_key(stat: Stat) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::combat::Cast;
+    use crate::combat::{Cast, Hit, Source};
     use crate::lang::Lang;
+    use crate::origins::Origin;
 
     const SKIRK: u64 = 10000114;
     const FURINA: u64 = 10000089;
@@ -461,6 +463,36 @@ mod tests {
             config(&fight, &Roster::default(), &names),
             Err(Problem::Incomplete)
         );
+    }
+
+    #[test]
+    fn only_bosses_resist_freezing() {
+        let names = Names::load(Lang::English).unwrap();
+        let line = |monster| {
+            let mut fight = fight(&[]);
+            let enemy = Entity {
+                kind: Kind::Monster(monster),
+                level: Some(100),
+                hp: None,
+                max_hp: None,
+            };
+            fight.enemies.insert(1, enemy);
+            fight.hits.push(Hit {
+                at: 0,
+                attacker: 2,
+                source: Source::Unattributed,
+                indirect: false,
+                target: 1,
+                damage: 1.0,
+                crit: false,
+                element: Element::Cryo,
+                origin: Origin::Other,
+            });
+            target(&fight, &names)
+        };
+        // All-Devouring Narwhal, then a slime.
+        assert!(line(29090101).contains(" freeze_resist=1 "));
+        assert!(line(20011001).contains(" freeze_resist=0 "));
     }
 
     #[test]

@@ -160,7 +160,22 @@ Known limits:
 
 Open question: gcsim gives far more DPS than the game on the same fights (217k
 against 174k, 239k against 140k). Only about 3 s were spent away from the boss,
-so distance does not explain it. The cause is unknown.
+so distance does not explain it. The cause is still unknown, but tests against
+gcsim itself (2026-12-27, Skirk, Furina, Escoffier and Shenhe, invented gear,
+60 s) narrow it down:
+
+- the export is faithful: a fight simulated by gcsim, fed to `gcsim::config` as
+  if it had been recorded, then simulated again, gives the same DPS within 0.2%;
+- bosses used to be exported as freezable, worth about 2 to 4% too much with that
+  team. Fixed with `freeze_resist`;
+- suspect: `CAST` is sent on every press, and the export ignores energy. A burst
+  pressed without energy would then be simulated for free. One such burst per
+  character in the fight is worth about 15%. Not checked on a real fight;
+- suspects that only a real fight can settle: hits that missed or landed on an
+  untouchable boss, damage reduction specific to that boss, crit luck.
+
+To settle it, compare hits, crits and best hit per character with
+`source_damage_instances` in the gcsim result: fewer hits, or weaker ones?
 
 ## Next
 

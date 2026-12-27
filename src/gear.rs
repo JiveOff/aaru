@@ -1,6 +1,6 @@
 //! Weapons, artifacts and talents, from `data/gear.json`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
@@ -64,6 +64,7 @@ struct Table {
     avatars: HashMap<u64, Avatar>,
     casts: HashMap<u64, Cast>,
     resists: HashMap<u64, [f32; 8]>,
+    bosses: HashSet<u64>,
     depots: HashMap<u64, Depot>,
     weapons: HashMap<u64, Weapon>,
     weapon_curves: HashMap<String, Vec<f32>>,
@@ -159,6 +160,11 @@ pub fn cast(skill: u64) -> Option<&'static Cast> {
 /// An enemy's resistances, in `RESISTS` order.
 pub fn resists(monster: u64) -> [f32; 8] {
     TABLE.resists.get(&monster).copied().unwrap_or([0.1; 8])
+}
+
+/// Bosses are never frozen.
+pub fn is_boss(monster: u64) -> bool {
+    TABLE.bosses.contains(&monster)
 }
 
 pub fn depot(id: u64) -> Option<&'static Depot> {
