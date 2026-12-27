@@ -667,15 +667,15 @@ impl Combat {
         })
     }
 
-    /// The last fight that is over and dealt damage.
-    pub fn last_finished(&self) -> Option<&Fight> {
+    /// Fights that are over and dealt damage, latest first.
+    pub fn finished(&self) -> impl Iterator<Item = &Fight> {
         let going_on = usize::from(!self.over());
         let newest = self.fights.iter().enumerate().rev();
         let last = self.fights.len();
         newest
-            .filter(|(i, _)| i + going_on < last)
+            .filter(move |(i, _)| i + going_on < last)
             .map(|(_, fight)| fight)
-            .find(|f| !f.hits.is_empty())
+            .filter(|f| !f.hits.is_empty())
     }
 
     /// Ends the current fight: the next hit opens a new one.
