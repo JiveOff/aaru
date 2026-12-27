@@ -1,6 +1,6 @@
 //! Settings page: sections on the left, content on the right.
 
-use crate::presence::{Card, Picture, Piece, Presence, Visual};
+use crate::presence::{Card, Line, Picture, Piece, Presence, Visual};
 
 use super::*;
 
@@ -11,6 +11,20 @@ const CONTENT_WIDTH: f32 = 640.;
 pub(super) enum Tab {
     General,
     Discord,
+}
+
+/// A piece being dragged, also what is drawn under the mouse.
+#[derive(Clone, Copy)]
+struct DraggedPiece {
+    piece: Piece,
+    line: Line,
+    label: &'static str,
+}
+
+impl Render for DraggedPiece {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        chip(self.label, true)
+    }
 }
 
 impl Stats {
@@ -129,12 +143,17 @@ impl Stats {
             .child(self.discord_card(model))
             .child(block(
                 text.first_line,
-                self.pieces("first", &shown.first, |p| &mut p.first, cx),
+                self.pieces("first", Line::First, cx),
             ))
-            .child(block(
-                text.second_line,
-                self.pieces("second", &shown.second, |p| &mut p.second, cx),
-            ))
+            .child(
+                v_flex()
+                    .gap_2()
+                    .child(block(
+                        text.second_line,
+                        self.pieces("second", Line::Second, cx),
+                    ))
+                    .child(small(text.lines_detail)),
+            )
             .child(block(
                 text.large_image,
                 self.pictures("large", shown.large, |p| &mut p.large, cx),
@@ -160,33 +179,47 @@ impl Stats {
         cx.notify();
     }
 
-    /// Clicking appends to the line, or removes.
-    fn pieces(
-        &self,
-        id: &'static str,
-        used: &[Piece],
-        line: fn(&mut Presence) -> &mut Vec<Piece>,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    /// The pieces of the line in their order, then the others. Clicking adds or
+    /// removes, dragging moves.
+    fn pieces(&self, id: &'static str, line: Line, cx: &mut Context<Self>) -> impl IntoElement {
+        let used = self.settings.presence.line(line);
+        let others = Piece::ALL.into_iter().filter(|p| !used.contains(p));
         let mut chips = Vec::new();
-        for piece in Piece::ALL {
-            let active = used.contains(&piece);
-            let click = cx.listener(move |this, _, _, cx| {
-                this.edit_presence(
-                    |presence| {
-                        let line = line(presence);
-                        if active {
-                            line.retain(|p| *p != piece);
-                        } else {
-                            line.push(piece);
-                        }
-                    },
-                    cx,
-                );
-            });
-            chips.push(chip(self.text().piece(piece), active).on_click(click));
+        for piece in used.iter().copied().chain(others) {
+            let label = self.text().piece(piece);
+            let dragged = DraggedPiece { piece, line, label };
+            chips.push(
+                chip(label, used.contains(&piece))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.edit_presence(|p| p.toggle(line, piece), cx);
+                    }))
+                    .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| *dragged))
+                    .drag_over::<DraggedPiece>(|style, _, _, _| {
+                        style.bg(theme::accent().opacity(0.35))
+                    })
+                    .on_drop(cx.listener(move |this, dragged: &DraggedPiece, _, cx| {
+                        this.drop_piece(*dragged, line, Some(piece), cx);
+                    })),
+            );
         }
         choices(id, chips)
+            .drag_over::<DraggedPiece>(|style, _, _, _| style.border_color(theme::accent()))
+            .on_drop(cx.listener(move |this, dragged: &DraggedPiece, _, cx| {
+                this.drop_piece(*dragged, line, None, cx);
+            }))
+    }
+
+    fn drop_piece(
+        &mut self,
+        dragged: DraggedPiece,
+        line: Line,
+        target: Option<Piece>,
+        cx: &mut Context<Self>,
+    ) {
+        self.edit_presence(
+            |p| p.move_piece(dragged.piece, dragged.line, line, target),
+            cx,
+        );
     }
 
     fn pictures(
@@ -354,7 +387,7 @@ fn block(title: &'static str, content: impl IntoElement) -> impl IntoElement {
 }
 
 /// `id` avoids mixing up two choices with the same name.
-fn choices(id: &'static str, chips: Vec<Stateful<Div>>) -> impl IntoElement {
+fn choices(id: &'static str, chips: Vec<Stateful<Div>>) -> Stateful<Div> {
     h_flex()
         .id(id)
         .flex_wrap()
