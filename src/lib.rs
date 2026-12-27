@@ -4,6 +4,7 @@ pub mod banners;
 #[cfg(windows)]
 pub mod capture;
 pub mod combat;
+pub mod credits;
 pub mod decoder;
 pub mod discord;
 pub mod endgame;

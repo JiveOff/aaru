@@ -13,6 +13,7 @@ pub(super) enum Tab {
     Overlay,
     Discord,
     Tools,
+    Credits,
 }
 
 /// A piece being dragged, also what is drawn under the mouse.
@@ -37,6 +38,7 @@ impl Stats {
             Tab::Overlay => self.overlay(cx).into_any_element(),
             Tab::Discord => self.discord(model, cx).into_any_element(),
             Tab::Tools => self.tools(model, cx).into_any_element(),
+            Tab::Credits => self.credits().into_any_element(),
         };
         h_flex()
             .size_full()
@@ -56,7 +58,8 @@ impl Stats {
                             .child(self.tab(Tab::General, IconName::Settings, text.general, cx))
                             .child(self.tab(Tab::Overlay, IconName::Layers, text.overlay_tab, cx))
                             .child(self.tab(Tab::Discord, IconName::MapPin, text.presence, cx))
-                            .child(self.tab(Tab::Tools, IconName::Link, text.tools, cx)),
+                            .child(self.tab(Tab::Tools, IconName::Link, text.tools, cx))
+                            .child(self.tab(Tab::Credits, IconName::Heart, text.credits, cx)),
                     ),
             )
             .child(

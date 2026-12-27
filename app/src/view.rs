@@ -3,6 +3,7 @@
 mod achievements;
 mod artifacts;
 mod characters;
+mod credits;
 mod exploration;
 mod fight;
 mod loading;

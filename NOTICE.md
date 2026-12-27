@@ -12,14 +12,36 @@ MIT license gives no right to them.
 
 ## Other projects
 
-| What | Where | License |
-|---|---|---|
-| [Irminsul](https://github.com/konkers/irminsul): game keys | `keys/gi.json` | MIT, see `keys/LICENSE-irminsul` |
-| [auto-artifactarium](https://github.com/tawan475/irminsul), a fork of [the original](https://github.com/konkers/auto-artifactarium) | dependency | MIT |
-| [paimon-moe](https://github.com/MadeBaruna/paimon-moe): past banners | `data/banners.json` | MIT, Copyright (c) 2021 Made Baruna |
-| [gcsim](https://github.com/genshinsim/gcsim): the names it knows | `data/gcsim.json` | AGPL-3.0 since 2026-09-19 |
-| [KQM Sim Database](https://db.kqm.gg): rotations, by their authors | `data/rotations.json` | no terms found |
-| [animegamedata2](https://gitlab.com/Dimbreath/animegamedata2): the game's data | most of `data/` | HoYoverse's, see above |
+| What | By | Where | License |
+|---|---|---|---|
+| [auto-artifactarium](https://github.com/tawan475/irminsul) | tawan475 | dependency | MIT |
+| [auto-artifactarium](https://github.com/konkers/auto-artifactarium) | konkers | where that dependency comes from | MIT |
+| [auto-artifactarium](https://github.com/hashblen/auto-artifactarium) | hashblen | where that dependency comes from | MIT |
+| [reliquary](https://github.com/IceDynamix/reliquary) | IceDynamix | where that dependency comes from | MIT |
+| [Irminsul](https://github.com/konkers/irminsul) | konkers | `keys/gi.json`, see `keys/LICENSE-irminsul` | MIT |
+| [pktmon](https://github.com/emmachase/pktmon) | emmachase | dependency | MIT |
+| [animegamedata2](https://gitlab.com/Dimbreath/animegamedata2) | Dimbreath | most of `data/` | © HoYoverse |
+| [Project Amber](https://gi.yatta.moe) | gi.yatta.moe | the game's images, not in this repository | © HoYoverse |
+| [KQM Sim Database](https://db.kqm.gg) | KQM | `data/rotations.json`, by the rotations' authors | none found |
+| [gcsim](https://github.com/genshinsim/gcsim) | genshinsim | `data/gcsim.json`: the names it knows | AGPL-3.0 |
+| [paimon.moe](https://github.com/MadeBaruna/paimon-moe) | Made Baruna | `data/banners.json`: past banners | MIT |
+| [StarDB](https://github.com/juliuskreutz/stardb-exporter) | juliuskreutz | thanks only | none found |
+| [stardb-exporter](https://github.com/PJK136/stardb-exporter) | PJK136 | thanks only | none found |
+| [reliquary-archiver](https://github.com/IceDynamix/reliquary-archiver) | IceDynamix | thanks only | MIT |
+| [Genshin Optimizer](https://github.com/frzyc/genshin-optimizer) | frzyc | thanks only | MIT |
+| [UIGF](https://github.com/UIGF-org/UIGF-org.github.io) | UIGF-org | thanks only | MIT |
+| [GPUI](https://github.com/zed-industries/gpui) | Zed Industries | dependency | Apache-2.0 |
+| [GPUI Kit](https://github.com/longbridge/gpui-kit) | Longbridge | dependency | Apache-2.0 |
+| [Lucide](https://github.com/lucide-icons/lucide) | Lucide Icons | dependency | ISC |
+| [discord-rich-presence](https://github.com/vionya/discord-rich-presence) | vionya | dependency | MIT |
+| [tungstenite](https://github.com/snapview/tungstenite-rs) | snapview | dependency | MIT OR Apache-2.0 |
+| [Serde](https://github.com/serde-rs/serde) | serde-rs | dependency | MIT OR Apache-2.0 |
+| [Rust](https://github.com/rust-lang/rust) | The Rust Project | language | MIT OR Apache-2.0 |
+
+This table comes from `data/credits.toml`, also shown in the application's settings.
+
+The license of paimon.moe covers the banners: Copyright (c) 2021 Made Baruna. gcsim has
+been under AGPL-3.0 since 2026-09-19.
 
 `tools/rotations/main.go` is built with gcsim's packages, so that file is under
 AGPL-3.0-or-later. It only prepares data: the application contains no gcsim code.
