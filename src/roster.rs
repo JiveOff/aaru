@@ -204,7 +204,10 @@ impl Roster {
         let Some(uid) = self.characters.first().map(|c| c.guid >> 32) else {
             return false;
         };
-        if let Some(items) = matches_item_change_packet(&command) {
+        // The library sets apart the lists of ten items or more.
+        let items =
+            matches_item_change_packet(&command).or_else(|| matches_items_all_data_notify(message));
+        if let Some(items) = items {
             let mut changed = false;
             for item in items.into_iter().filter(|i| i.guid >> 32 == uid) {
                 if let Some(stack) = Stack::new(&item) {
@@ -826,6 +829,12 @@ mod tests {
         assert!(roster.command(3, UNNAMED, &gone(20)));
         assert!(!roster.command(3, UNNAMED, &gone(20)));
         assert_eq!(hooks(&roster), None);
+
+        // Many things at once.
+        let many: Vec<Item> = (10..20).map(|n| stack(n, 112000 + n as u32, 6)).collect();
+        assert!(roster.command(4, UNNAMED, &message(&many)));
+        assert_eq!(roster.materials().values().sum::<u64>(), 60);
+        assert_eq!(levels(&roster), [20]);
 
         // Another player's item.
         let mut other = stack(20, HOOK, 9);

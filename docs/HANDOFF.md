@@ -363,7 +363,10 @@ Training page has the same switch.
   `Roster::change` then follows what is won, spent, raised or destroyed, and the
   currencies. These messages have no number in `protocol.toml`: the library
   recognizes them by their shape. An item only counts if the upper half of its GUID is
-  the player's. `analyze --bag x` counts them in a capture, by command.
+  the player's. `analyze --bag x` counts them in a capture, by command. On 5 real
+  captures of 7.3 (2026-12-27): items change with 21789 (57 materials, 9 pieces of
+  gear), are deleted with 24623, currencies come with 28404 at login then 6427. The
+  amounts were not compared with the game's.
 - The currencies are properties of the player, sent before the characters at login:
   `accounts.rs` sets them aside like the inventory. Resin is left out, since it grows
   with nothing sent.
