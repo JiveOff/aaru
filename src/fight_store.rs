@@ -45,12 +45,12 @@ pub fn load(folder: &Path, at: i64) -> Result<Fight> {
     serde_json::from_slice(&json).with_context(|| path.display().to_string())
 }
 
-/// Deletes the fights that started before this time.
-pub fn delete_before(folder: &Path, before: i64) {
+/// Deletes the fights chosen by the time of their first hit.
+pub fn delete_if(folder: &Path, chosen: impl Fn(i64) -> bool) {
     for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
         let name = entry.file_name();
         let at = name.to_str().and_then(|name| name.strip_suffix(EXTENSION));
-        if at.is_some_and(|at| at.parse().is_ok_and(|at: i64| at < before)) {
+        if at.is_some_and(|at| at.parse().is_ok_and(&chosen)) {
             let _ = fs::remove_file(entry.path());
         }
     }

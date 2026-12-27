@@ -12,6 +12,7 @@ use aaru_core::account::{Account, Profile};
 use aaru_core::combat::Fight;
 use aaru_core::fight_store;
 use aaru_core::history;
+use aaru_core::marks::Marks;
 use aaru_core::protocol::{self, Command};
 use aaru_core::roster::{self, Roster};
 use aaru_core::wish_files;
@@ -25,6 +26,8 @@ use crate::settings;
 pub const ROSTER: &str = "characters.json";
 pub const ACCOUNT: &str = "account.json";
 pub const HISTORY: &str = "history.jsonl";
+/// Fights pinned or deleted.
+pub const MARKS: &str = "marks.json";
 pub const WISHES: &str = "wishes.json";
 /// A folder: the fights with all their details.
 pub const FIGHTS: &str = "fights";
@@ -88,15 +91,28 @@ pub fn write(files: Files) {
 }
 
 /// Deletes the details of the fights older than this many days, for every account;
-/// 0 keeps them all. Their totals stay.
+/// 0 keeps them all. Those of the fights the player deleted go after a while, those
+/// of the pinned ones never. The totals stay.
 pub fn delete_old_fights(days: u32) {
-    let Some(folder) = folder().filter(|_| days > 0) else {
-        return;
-    };
-    let before = Local::now().timestamp_millis() - i64::from(days) * 24 * 3_600_000;
-    for saved in list(&folder) {
-        fight_store::delete_before(&folder.join(within(saved.uid, FIGHTS)), before);
+    if let Some(folder) = folder() {
+        delete_outdated(&folder, days, Local::now().timestamp_millis());
     }
+}
+
+fn delete_outdated(folder: &Path, days: u32, now: i64) {
+    for saved in list(folder) {
+        // Without knowing which fights are pinned, better keep them all.
+        let Ok(marks) = Marks::load(&folder.join(within(saved.uid, MARKS))) else {
+            continue;
+        };
+        let fights = folder.join(within(saved.uid, FIGHTS));
+        fight_store::delete_if(&fights, |at| marks.is_outdated(at, days, now));
+    }
+}
+
+fn saved_marks(uid: Option<u64>) -> Marks {
+    let marks = file(uid, MARKS).and_then(|path| Marks::load(&path).ok());
+    marks.unwrap_or_default()
 }
 
 pub fn saved_wishes(uid: u64) -> History {
@@ -139,7 +155,7 @@ fn adopt(folder: &Path, uid: u64, nickname: Option<&str>, roster: &Roster) {
         .profile
         .is_some_and(|p| Some(&*p.nickname) == nickname)
         && characters.overlaps(roster);
-    let files = [ROSTER, ACCOUNT, HISTORY];
+    let files = [ROSTER, ACCOUNT, HISTORY, MARKS];
     let target = folder.join(uid.to_string());
     if !same || files.iter().any(|name| target.join(name).exists()) {
         return;
@@ -177,6 +193,7 @@ impl Model {
         if let Some(path) = file(uid, HISTORY) {
             self.history = history::load(&path, KEPT_HISTORY);
         }
+        self.marks = saved_marks(uid);
         self.wishes = uid.map(saved_wishes).unwrap_or_default();
     }
 
@@ -186,6 +203,7 @@ impl Model {
         write(self.take_unsaved());
         self.combat.fights.clear();
         self.history.clear();
+        self.marks = Marks::default();
         self.unsaved = Default::default();
         self.roster = Roster::default();
         self.account = Account::default();
@@ -289,6 +307,7 @@ impl Model {
         }
         // Finished before the profile arrived.
         let early = std::mem::take(&mut self.history);
+        let marks = std::mem::take(&mut self.marks);
         if self.persistent {
             let nickname = self.account.profile.as_ref().map(|p| p.nickname.as_str());
             if let Some(folder) = folder() {
@@ -299,12 +318,35 @@ impl Model {
             if let Some(path) = file(Some(uid), HISTORY) {
                 self.history = history::load(&path, KEPT_HISTORY);
             }
+            self.marks = saved_marks(Some(uid));
         }
         self.uid = Some(uid);
         self.wishes = saved_wishes(uid);
         self.unsaved.roster = true;
         self.unsaved.account = true;
         self.keep(early);
+        if marks != Marks::default() {
+            self.marks.merge(marks);
+            self.save_marks();
+        }
+    }
+
+    /// Changes what is pinned or deleted, and saves it at once.
+    pub fn mark(&mut self, change: impl FnOnce(&mut Marks)) {
+        change(&mut self.marks);
+        self.save_marks();
+        self.touch();
+    }
+
+    /// A player who has just logged in is not known yet: `attach` saves later.
+    fn save_marks(&self) {
+        let known = self.uid.is_some() || !self.login.done;
+        if self.persistent
+            && known
+            && let Some(path) = file(self.uid, MARKS)
+        {
+            let _ = self.marks.save(&path);
+        }
     }
 
     /// The game was closed. Its last account stays on display.
@@ -334,7 +376,9 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use aaru_core::endgame::Endgame;
     use aaru_core::history::Summary;
+    use aaru_core::marks::DAY_MS;
 
     use crate::settings::Settings;
 
@@ -479,6 +523,59 @@ mod tests {
         assert!(model.history.is_empty() && !model.account.done(80001));
         let left = model.take_unsaved();
         assert!(left.files.is_empty() && left.fights.is_none());
+    }
+
+    #[test]
+    fn a_deleted_fight_no_longer_counts_but_can_come_back() {
+        let mut model = logged_in();
+        let at = Endgame::Theater;
+        let fights = [(1, 5.0), (2, 9.0)].map(|(time, total)| Summary {
+            total,
+            endgame: Some(at),
+            ..fight(time)
+        });
+        model.keep(fights.to_vec());
+        assert_eq!(model.record(at), Some((2, 9.0)));
+        model.mark(|marks| {
+            marks.deleted.insert(2, 0);
+        });
+        assert_eq!(model.record(at), Some((1, 5.0)));
+        assert_eq!(model.recent().map(|f| f.at).collect::<Vec<_>>(), [1]);
+        assert_eq!(model.summary(2).unwrap().total, 9.0);
+        // Pinned or deleted before the profile arrived.
+        let (id, message) = profile(2, "Paimon");
+        model.account_command(0, id, &message);
+        assert!(model.marks.is_deleted(2));
+        model.mark(|marks| {
+            marks.deleted.remove(&2);
+        });
+        assert_eq!(model.record(at), Some((2, 9.0)));
+    }
+
+    #[test]
+    fn cleaning_spares_pinned_fights() {
+        let folder = std::env::temp_dir().join(format!("cleaning-{}", std::process::id()));
+        let account = folder.join("1");
+        let now = 100 * DAY_MS;
+        let saved = |at: i64| account.join(FIGHTS).join(format!("{at}.json.gz"));
+        fs::create_dir_all(account.join(FIGHTS)).unwrap();
+        fs::write(account.join(HISTORY), "").unwrap();
+        for at in [1, 2, 3, now] {
+            fs::write(saved(at), "").unwrap();
+        }
+        // Unreadable: nothing is deleted.
+        fs::write(account.join(MARKS), "{").unwrap();
+        delete_outdated(&folder, 30, now);
+        assert!(saved(1).exists());
+        let marks = Marks {
+            pinned: [1].into(),
+            deleted: [(3, now)].into(),
+        };
+        marks.save(&account.join(MARKS)).unwrap();
+        delete_outdated(&folder, 30, now);
+        let left = [1, 2, 3, now].map(|at| saved(at).exists());
+        fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(left, [true, false, true, true]);
     }
 
     #[test]
