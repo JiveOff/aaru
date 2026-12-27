@@ -75,6 +75,13 @@ ssh "$PC" 'tar cf - -C Dev\Genshin\aaru Cargo.lock src tests app' | tar xf -
 `target\check` is for building; the version Antoine opens is in
 `target\release`. Copy `aaru.exe` there only once the running one is closed.
 
+### CI
+
+`.github/workflows/ci.yml` runs on every pull request and on `main`: format of
+the whole workspace, then clippy (for the Windows target, warnings are errors)
+and tests of `aaru-core`, on Linux. The application itself is not covered,
+because it embeds `images/`: still lint and test it on the PC.
+
 ### Looking at the interface
 
 The `driver` feature drives the window from standard input, off screen. Build it
