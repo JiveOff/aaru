@@ -13,9 +13,10 @@ achievements, wishes, and a Discord presence.
 Aaru needs administrator rights, to read network traffic, and must be started before
 the game.
 
-The game's images are downloaded from [gi.yatta.moe](https://gi.yatta.moe), a fan site,
-the first time they are shown. Like any site you visit, it sees your IP address and the
-images asked for. This can be turned off in the settings.
+The game's images and the descriptions of talents come from
+[gi.yatta.moe](https://gi.yatta.moe), a fan site, asked when they are shown. Like any
+site you visit, it sees your IP address and what is asked for. This can be turned off in
+the settings. Some settings, off by default, ask another site: each one names it.
 
 At launch, then once a day, Aaru asks GitHub for its latest published version, and
 shows an orange dot at the bottom left when there is a newer one. GitHub sees your IP

@@ -74,9 +74,9 @@ name = "Project Amber"
 by = "gi.yatta.moe"
 url = "https://gi.yatta.moe"
 license = "© HoYoverse"
-files = "the game's images, not in this repository"
-en = "The game's images"
-fr = "Les images du jeu"
+files = "the game's images and the descriptions of talents, not in this repository"
+en = "The game's images and the descriptions of talents"
+fr = "Les images du jeu et les descriptions des aptitudes"
 
 [[data]]
 name = "KQM Sim Database"

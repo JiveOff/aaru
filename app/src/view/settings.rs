@@ -133,6 +133,14 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
+        let upcoming = Switch::new("upcoming")
+            .checked(self.settings.upcoming)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.upcoming = *on;
+                this.look_for_upcoming(cx);
+                this.save();
+                cx.notify();
+            }));
         let updates = Switch::new("updates")
             .checked(self.settings.updates)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
@@ -162,6 +170,11 @@ impl Stats {
                 animations,
             ))
             .child(setting(text.images, Some(text.images_detail), images))
+            .child(setting(
+                text.unreleased,
+                Some(text.unreleased_detail),
+                upcoming,
+            ))
             .child(setting(text.updates, Some(text.updates_detail), updates))
             .child(
                 v_flex()
