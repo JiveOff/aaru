@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rebuilds all data and images after a game update.
+"""Rebuilds all data after a game update.
 
     python3 tools/update.py [commit]
 
@@ -22,7 +22,7 @@ def main():
     with source(sys.argv[1] if len(sys.argv) > 1 else None, ["README.md"]) as game:
         commit = game.commit
         print(game.title, commit, flush=True)
-    for script in [*sorted(TOOLS.glob("build_*.py")), TOOLS / "fetch_images.py"]:
+    for script in [*sorted(TOOLS.glob("build_*.py")), TOOLS / "list_images.py"]:
         print(f"\n== {script.name}", flush=True)
         subprocess.run([sys.executable, "-B", script, commit], check=True)
 

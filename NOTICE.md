@@ -6,8 +6,8 @@ Aaru is a free fan project, not affiliated with or endorsed by HoYoverse.
 
 © All rights reserved by miHoYo. Other properties belong to their respective owners.
 
-The game's images (downloaded by `tools/fetch_images.py`, not in this repository),
-and the names, texts and figures taken from it in `data/`, belong to HoYoverse. The
+The game's images (downloaded from gi.yatta.moe when they are shown, neither in
+this repository nor in the executable), and the names, texts and figures taken from it in `data/`, belong to HoYoverse. The
 MIT license gives no right to them.
 
 ## Other projects

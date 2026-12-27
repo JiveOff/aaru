@@ -13,6 +13,10 @@ achievements, wishes, and a Discord presence.
 Aaru needs administrator rights, to read network traffic, and must be started before
 the game.
 
+The game's images are downloaded from [gi.yatta.moe](https://gi.yatta.moe), a fan site,
+the first time they are shown. Like any site you visit, it sees your IP address and the
+images asked for. This can be turned off in the settings.
+
 To build it or work on it, start with [docs/HANDOFF.md](docs/HANDOFF.md).
 
 ## License and rights

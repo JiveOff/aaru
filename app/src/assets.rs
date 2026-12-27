@@ -1,23 +1,49 @@
-//! Images and icons embedded in the executable.
+//! Icons embedded in the executable, and the game's images kept on this computer.
 
 use std::borrow::Cow;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, LazyLock, Mutex};
+use std::thread;
 
+use aaru_core::images::{self, Store};
 use anyhow::Result;
 use gpui_kit::assets::AllAssets;
 use gpui_kit::{AssetSource, SharedString};
-use rust_embed::RustEmbed;
 
-/// Filled by tools/fetch_images.py. Images at the root of the folder are for
-/// the Discord portal.
-#[derive(RustEmbed)]
-#[folder = "../images"]
-#[include = "*/*.webp"]
-#[allow_missing = true]
-struct Images;
+use crate::engine::{Model, lock};
+use crate::settings;
 
-/// Whether the executable holds this image, such as "avatars/10000087".
+/// Never an image: an image that is not there yet must not be asked for by its
+/// name, since GPUI remembers failures.
+const NOTHING: &str = "images/none";
+
+static STORE: LazyLock<Option<Store>> =
+    LazyLock::new(|| settings::file("images").map(|folder| Store::open(&folder)));
+
+/// Whether this image is there, such as "avatars/10000087". Otherwise, it is
+/// downloaded and will be soon.
 pub fn has_image(name: &str) -> bool {
-    Images::get(&format!("{name}.webp")).is_some()
+    STORE.as_ref().is_some_and(|store| store.has(name))
+}
+
+/// What to give to `img`. Draws nothing until the image is there.
+pub fn image(folder: &str, name: impl std::fmt::Display) -> String {
+    let name = format!("{folder}/{name}");
+    if has_image(&name) {
+        format!("images/{name}")
+    } else {
+        NOTHING.into()
+    }
+}
+
+/// Downloads what is shown, in the background, until `stop` becomes true.
+pub fn download(model: &Arc<Mutex<Model>>, stop: &Arc<AtomicBool>) {
+    let (model, stop) = (model.clone(), stop.clone());
+    thread::spawn(move || {
+        if let Some(store) = STORE.as_ref() {
+            store.serve(&stop, images::online(), || lock(&model).touch());
+        }
+    });
 }
 
 pub struct Files;
@@ -25,32 +51,15 @@ pub struct Files;
 impl AssetSource for Files {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
         match path.strip_prefix("images/") {
-            Some(name) => Ok(Images::get(name).map(|file| file.data)),
+            Some(name) => {
+                let image = STORE.as_ref().and_then(|store| store.load(name));
+                Ok(image.map(Cow::Owned))
+            }
             None => AllAssets.load(path),
         }
     }
 
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
         AllAssets.list(path)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn an_enemy_without_a_picture_is_noticed() {
-        assert!(has_image("monsters/UI_MonsterIcon_Slime_Water_02"));
-        assert!(!has_image("monsters/UI_MonsterIcon_None"));
-    }
-
-    #[test]
-    fn images_are_inside_the_program() {
-        for name in ["splash/10000087", "avatars/10000087", "elements/hydro"] {
-            let file = Files.load(&format!("images/{name}.webp")).unwrap();
-            assert!(file.is_some_and(|data| data.starts_with(b"RIFF")), "{name}");
-        }
-        assert!(Files.load("images/avatars/1.webp").unwrap().is_none());
     }
 }
