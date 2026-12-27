@@ -43,6 +43,7 @@ user's history and settings.
 | `src/wish_log.rs` | Reads it from the game's web service. |
 | `src/wish_files.rs` | UIGF (StarDB) and paimon.moe files. |
 | `src/server.rs`, `app/src/tools.rs` | WebSocket for other tools: the server, and what it sends. Documented in `docs/websocket.md`. |
+| `docs/aaru.proto`, `build.rs`, `src/protobuf.rs` | The same messages in protobuf, made from the JSON by following the `.proto`. A new field must be added there: a test of the app fails otherwise. |
 | `LICENSE`, `NOTICE.md` | MIT for the code, and what it does not cover. |
 | `data/credits.toml`, `src/credits.rs` | What Aaru uses and who to thank: the acknowledgements in the settings and the table of `NOTICE.md`. |
 | `docs/releases.md` | Plan for publishing Aaru and updating it automatically. |
@@ -76,10 +77,10 @@ width only applies to images not downloaded yet.
 Push, format and lint:
 
 ```bash
-COPYFILE_DISABLE=1 tar cf - Cargo.toml Cargo.lock CLAUDE.md .gitignore data keys src tests app tools | ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& tar xf - && cargo fmt --all & cargo clippy --release --workspace --all-targets'
+COPYFILE_DISABLE=1 tar cf - Cargo.toml Cargo.lock CLAUDE.md .gitignore build.rs docs data keys src tests app tools | ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& tar xf - && cargo fmt --all & cargo clippy --release --workspace --all-targets'
 ```
 
-Test and build (148 tests):
+Test and build (151 tests):
 
 ```bash
 ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& cargo test --release --workspace && cargo build --release --workspace'

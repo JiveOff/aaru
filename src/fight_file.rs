@@ -293,6 +293,7 @@ pub fn mode(mode: Endgame) -> Value {
             json!({ "type": "abyss", "floor": floor, "chamber": chamber })
         }
         Endgame::Theater => json!({ "type": "theater" }),
+        Endgame::Wonderland => json!({ "type": "wonderland" }),
         Endgame::Stygian(at) => {
             let mut mode = json!({ "type": "stygian" });
             if let Some(difficulty) = at.and_then(|at| at.difficulty) {

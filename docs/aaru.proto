@@ -1,0 +1,151 @@
+// The messages of Aaru's WebSocket, for tools that prefer Protocol Buffers to JSON.
+// How to ask for them, and what each field means: websocket.md and fight-format.md.
+//
+// Same names and values as in the JSON. Aaru builds its messages from this file:
+// a field missing here is not sent. Never reuse or change a field's number.
+
+syntax = "proto3";
+
+package aaru;
+
+// Every binary frame is one of these.
+message Message {
+  oneof body {
+    Hello hello = 1;
+    State state = 2;
+    Fight fight = 3;
+    FightEnd fight_end = 4;
+  }
+}
+
+message Hello {
+  string app = 1;
+  string app_version = 2;
+  uint32 api = 3;
+  string game_version = 4;
+  bool packets = 5;
+}
+
+message State {
+  string status = 1;
+  optional int64 since = 2;
+  optional Place place = 3;
+  optional Mode mode = 4;
+  repeated Character team = 5;
+  optional Character on_field = 6;
+}
+
+message Place {
+  string name = 1;
+  optional string area = 2;
+}
+
+message Mode {
+  string type = 1;
+  optional uint32 floor = 2;
+  optional uint32 chamber = 3;
+  optional uint32 difficulty = 4;
+  optional uint32 battle = 5;
+}
+
+message Character {
+  uint32 id = 1;
+  string key = 2;
+  string name = 3;
+}
+
+message Fight {
+  int64 started = 1;
+  bool over = 2;
+  optional Mode mode = 3;
+  double seconds = 4;
+  double damage = 5;
+  double dps = 6;
+  repeated Fighter characters = 7;
+  repeated Enemy enemies = 8;
+}
+
+message Fighter {
+  uint32 id = 1;
+  string key = 2;
+  string name = 3;
+  bool ally = 4;
+  double damage = 5;
+  double dps = 6;
+  uint32 hits = 7;
+  uint32 crits = 8;
+  double best = 9;
+}
+
+message Enemy {
+  uint32 id = 1;
+  string name = 2;
+  optional uint32 level = 3;
+  optional double hp = 4;
+  optional double max_hp = 5;
+}
+
+message FightEnd {
+  int64 started = 1;
+  FightLog log = 2;
+}
+
+// The genshin-fight format, without `build`: the gear never goes out here.
+message FightLog {
+  string format = 1;
+  uint32 version = 2;
+  Source source = 3;
+  optional string game_version = 4;
+  optional string date = 5;
+  optional Mode mode = 6;
+  repeated LogCharacter team = 7;
+  repeated LogEnemy enemies = 8;
+  repeated Event events = 9;
+}
+
+message Source {
+  string app = 1;
+  optional string app_version = 2;
+}
+
+message LogCharacter {
+  string ref = 1;
+  uint32 id = 2;
+  optional string key = 3;
+}
+
+message LogEnemy {
+  string ref = 1;
+  uint32 id = 2;
+  optional uint32 level = 3;
+  optional double max_hp = 4;
+}
+
+// `type` says which of the other fields are used.
+message Event {
+  string type = 1;
+  sint32 t = 2;
+
+  // hit
+  optional string from = 3;
+  optional string to = 4;
+  optional double damage = 5;
+  optional bool crit = 6;
+  optional string element = 7;
+  optional string origin = 8;
+  optional bool summon = 9;
+  optional string ability = 10;
+  optional uint32 ability_hash = 11;
+  optional uint32 gadget = 12;
+
+  // press, move and distance
+  optional string by = 13;
+
+  // press and move
+  optional string action = 14;
+  optional uint32 skill = 15;
+  optional uint32 step = 16;
+
+  // distance
+  optional double meters = 17;
+}
