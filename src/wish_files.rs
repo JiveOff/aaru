@@ -43,7 +43,7 @@ pub fn item(name: &str) -> Option<u64> {
     ITEMS.get(&simplify(name)).copied()
 }
 
-fn stars(item: u64) -> Option<u8> {
+pub fn stars(item: u64) -> Option<u8> {
     let stars = if wishes::is_character(item) {
         gear::avatar_stars(item)
     } else {
@@ -87,6 +87,7 @@ pub fn record(entry: &Value) -> Result<Wish> {
         item,
         name: if item == 0 { name } else { String::new() },
         pity: None,
+        live: false,
     })
 }
 
@@ -213,18 +214,21 @@ fn paimon_pulls(pulls: &Value, banner: Banner) -> Result<Vec<Wish>> {
             item,
             name: String::new(),
             pity,
+            live: false,
         });
     }
     Ok(wishes)
 }
 
 /// UIGF 4.1, read by StarDB and most trackers, and how many wishes had to be
-/// left out because the format wants an item ID.
+/// left out: the format wants an item ID and the game's own record ID.
 pub fn write(uid: u64, history: &History, now: i64) -> (String, usize) {
     let mut left_out = 0;
     let mut list = Vec::new();
     for wish in &history.wishes {
-        let (Some(banner), true) = (wish.banner(), wish.item != 0) else {
+        // A wish seen live has no ID yet: another tool would then count it twice.
+        let ready = wish.item != 0 && !wish.live;
+        let (Some(banner), true) = (wish.banner(), ready) else {
             left_out += 1;
             continue;
         };

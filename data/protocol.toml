@@ -199,6 +199,15 @@ signature = 11
 picture = 12
 picture_id = 3
 
+# Result of one or ten wishes. `banner` is the same code as in the history.
+# entry = { item = { id } }, in the order drawn.
+[wish]
+command = 24736
+banner = 15
+entry = 13
+item = 15
+id = 1
+
 # All achievements, at login.
 [achievements]
 command = 23781

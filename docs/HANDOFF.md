@@ -137,6 +137,9 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   `src/bin/analyze.rs` describes the search modes; they all work on a capture.
 - The game reuses entity IDs between bosses, and announces the team slightly
   after its first hits. `tests/combat.rs` covers both.
+- Key errors from the first packets on: check the PC's clock. On 2026-12-27 it
+  was one second ahead and two minutes of packets stayed unreadable; the next
+  login after a synchronization worked. The key is searched from the time.
 - No keyboard hook: ruled out for anti-cheat and privacy reasons. Dashes and
   jumps come from the packets.
 - "Extrême" is "Fearless" in English, not "Dire" ("Sinistre").
@@ -182,8 +185,14 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   (MIT): nothing in the game says what was featured. The first 5-star of a
   history says nothing when featured, since it may have been guaranteed.
   Capturing Radiance counts as won: the history does not tell it apart.
-- Wishes do not appear by themselves yet: the message that carries them is not
-  identified. Record a wish, then run `analyze <capture> --wishes x`.
+- A wish appears as soon as it is made (`[wish]` in `protocol.toml`), marked
+  `live` with a made-up ID. **Update** replaces it with the game's own record,
+  which can come up to an hour late. Exports leave live wishes out: another
+  tool would count them twice. An item unknown to Aaru leaves the whole result
+  out until the next update.
+- Seen in a capture: a single wish and a ten-pull on the character banner, with
+  3-star weapons and a 4-star character. Never seen: a 4-star weapon, a 5-star, a
+  character the player did not have, other banners.
 
 ## Accounts
 
@@ -227,7 +236,8 @@ Never confirmed live:
 - dashes and jumps (`D`, `J`) against what was really played;
 - the carry-over of the old "Genshin Helper" data, tested on sample files only;
 - Spiral Abyss and Imaginarium Theater on real traffic;
-- reading wishes from the game's servers, and importing Aaru's file into StarDB;
+- wishes appearing in the application as they are made;
+- importing Aaru's file into StarDB;
 - logging in with several accounts, and sorting out files from before the split;
 - co-op fights, and importing the StarDB and GOOD exports;
 - the fight export: tested on rebuilt messages only, and its save dialog has not

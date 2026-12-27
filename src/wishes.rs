@@ -5,14 +5,25 @@ use std::fs;
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use chrono::NaiveDateTime;
+use chrono::{DateTime, NaiveDateTime, TimeDelta, Timelike};
 use serde::{Deserialize, Serialize};
 
 use crate::banners::{self, Luck};
+use crate::protocol::{self, Command};
+use crate::tree::Message;
+use crate::wish_files;
 
 /// The game's own record IDs have 19 digits. Records typed in by hand or
 /// exported by some trackers have none: they get a smaller one.
 const FIRST_REAL_ID: u64 = 1_000_000_000_000_000_000;
+
+/// Furthest apart a wish seen live and its record can be: the PC's clock may be
+/// off, and the game waits for its server.
+const SAME_WISH: TimeDelta = TimeDelta::minutes(5);
+
+/// In the game's messages, a character comes as an item: 1074 for 10000074.
+const CHARACTER_ITEMS: std::ops::Range<u64> = 1002..2000;
+const CHARACTER_ITEM: u64 = 10_000_000 - 1000;
 
 /// Banners that share the same pity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -77,6 +88,10 @@ pub struct Wish {
     /// Imported pity, when wishes made before are missing from the history.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pity: Option<u32>,
+    /// Seen when it was made. Its ID is made up until the game's own record
+    /// takes its place.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub live: bool,
 }
 
 impl Wish {
@@ -95,6 +110,15 @@ pub fn is_character(item: u64) -> bool {
     item >= 10_000_000
 }
 
+/// The usual ID of an item found in a message of the game.
+pub fn item_id(id: u64) -> u64 {
+    if CHARACTER_ITEMS.contains(&id) {
+        id + CHARACTER_ITEM
+    } else {
+        id
+    }
+}
+
 /// Hours from UTC of the server an account plays on. No daylight saving.
 pub fn timezone(uid: u64) -> i32 {
     match uid.to_string().as_bytes()[0] {
@@ -102,6 +126,43 @@ pub fn timezone(uid: u64) -> i32 {
         b'7' => 1,
         _ => 8,
     }
+}
+
+/// Wishes just made by this account, if the message is their result. `at`: Unix
+/// milliseconds. Nothing if one of the items is unknown to Aaru: the pity would
+/// be wrong until the next reading.
+pub fn made(at: i64, id: u16, message: &[u8], uid: u64) -> Vec<Wish> {
+    let p = protocol::current();
+    if p.identify(id) != Some(Command::Wish) {
+        return Vec::new();
+    }
+    let read = || {
+        let message = Message::new(message)?;
+        let gacha = u16::try_from(message.int(p.wish.banner)?).ok()?;
+        Banner::of(gacha)?;
+        let time = DateTime::from_timestamp_millis(at)?.naive_utc();
+        let time = (time + TimeDelta::hours(timezone(uid).into())).with_nanosecond(0)?;
+        let mut wishes = message
+            .messages(p.wish.entry)
+            .map(|entry| {
+                let id = entry.message(p.wish.item)?.int(p.wish.id)?;
+                let item = item_id(id);
+                Some(Wish {
+                    id: 0,
+                    gacha,
+                    time,
+                    stars: wish_files::stars(item)?,
+                    item,
+                    name: String::new(),
+                    pity: None,
+                    live: true,
+                })
+            })
+            .collect::<Option<Vec<_>>>()?;
+        number(&mut wishes);
+        Some(wishes)
+    };
+    read().unwrap_or_default()
 }
 
 /// One account's wishes.
@@ -209,6 +270,33 @@ impl History {
         real.map(|w| w.id).max()
     }
 
+    /// Adds wishes just made.
+    pub fn add_live(&mut self, wishes: Vec<Wish>) {
+        self.wishes.extend(wishes);
+        self.wishes.sort_by_key(|w| (w.time, w.id));
+        self.wishes.dedup_by_key(|w| w.id);
+    }
+
+    /// Removes the wishes seen live that these records are about, or that they
+    /// should have included.
+    fn replace_live(&mut self, banner: Banner, records: &[Wish]) {
+        let mut left: Vec<&Wish> = records.iter().filter(|w| w.is_real()).collect();
+        let newest = left.iter().map(|w| w.time).max();
+        self.wishes.retain(|wish| {
+            if !wish.live || wish.banner() != Some(banner) {
+                return true;
+            }
+            let same = left.iter().position(|record| {
+                record.item == wish.item && (record.time - wish.time).abs() <= SAME_WISH
+            });
+            if let Some(same) = same {
+                left.remove(same);
+                return false;
+            }
+            newest.is_none_or(|newest| wish.time + SAME_WISH >= newest)
+        });
+    }
+
     /// Adds what is missing and returns how many wishes that makes.
     ///
     /// Without the game's ID, the same wish cannot be recognized from one
@@ -219,7 +307,8 @@ impl History {
         for banner in Banner::ALL {
             let new = || new.iter().filter(|w| w.banner() == Some(banner));
             let known: HashSet<u64> = self.of(banner).map(|w| w.id).collect();
-            let made_up = self.of(banner).filter(|w| !w.is_real()).map(|w| w.time);
+            let made_up = self.of(banner).filter(|w| !w.is_real() && !w.live);
+            let made_up = made_up.map(|w| w.time);
             let covered = made_up.clone().min().zip(made_up.max());
             let real = self.of(banner).chain(new()).filter(|w| w.is_real());
             let recorded = real.map(|w| w.time).min();
@@ -234,7 +323,8 @@ impl History {
                 .cloned()
                 .collect();
             self.wishes
-                .retain(|w| w.banner() != Some(banner) || w.is_real() || unrecorded(w));
+                .retain(|w| w.banner() != Some(banner) || w.is_real() || w.live || unrecorded(w));
+            self.replace_live(banner, &added);
             self.wishes.extend(added);
         }
         self.wishes.sort_by_key(|w| (w.time, w.id));
@@ -301,6 +391,7 @@ mod tests {
             item: 11301,
             name: String::new(),
             pity: None,
+            live: false,
         }
     }
 
@@ -421,6 +512,81 @@ mod tests {
         assert_eq!(history.merge(vec![real(1, 3)]), 0);
         let times: Vec<_> = history.wishes.iter().map(|w| w.time).collect();
         assert_eq!(times, [at(0), at(1), at(10), at(11)]);
+    }
+
+    /// A result as the game sends it, reduced to what is read.
+    fn result(items: &[u64]) -> Vec<u8> {
+        let varint = |mut n: u64| {
+            let mut out = Vec::new();
+            while n > 0x7f {
+                out.push(n as u8 | 0x80);
+                n >>= 7;
+            }
+            out.push(n as u8);
+            out
+        };
+        let bytes = |field: u64, content: Vec<u8>| {
+            [
+                varint(field << 3 | 2),
+                varint(content.len() as u64),
+                content,
+            ]
+            .concat()
+        };
+        let mut message = [varint(15 << 3), varint(301)].concat();
+        for item in items {
+            let item = [varint(1 << 3), varint(*item)].concat();
+            message.extend(bytes(13, bytes(15, item)));
+        }
+        message
+    }
+
+    const RESULT: u16 = 24736;
+    const LAYLA: u64 = 10000074;
+
+    #[test]
+    fn reads_the_wishes_being_made() {
+        let at = 1_700_000_000_900;
+        let made_by = |uid| made(at, RESULT, &result(&[1074, 11301]), uid);
+        let wishes = made_by(700_000_001);
+        let items: Vec<_> = wishes.iter().map(|w| (w.item, w.stars, w.gacha)).collect();
+        assert_eq!(items, [(LAYLA, 4, 301), (11301, 3, 301)]);
+        // On the server's clock, to the second.
+        assert_eq!(wishes[0].time, self::at(60));
+        assert_eq!(made_by(800_000_001)[0].time, self::at(8 * 60));
+        assert!(made(at, RESULT, &result(&[1074, 99]), 1).is_empty());
+        assert!(made(at, RESULT + 1, &result(&[1074]), 1).is_empty());
+    }
+
+    #[test]
+    fn records_take_the_place_of_live_wishes() {
+        let live = |minute: i64, items: &[u64]| {
+            let at = (1_700_000_000 - 3600 + minute * 60) * 1000;
+            made(at, RESULT, &result(items), 700_000_001)
+        };
+        let mut history = History::default();
+        history.merge(vec![real(6, 3)]);
+        history.add_live(live(10, &[11301, 11301, 1074]));
+        history.add_live(live(11, &[11301]));
+        assert_eq!(history.wishes.len(), 5);
+        assert_eq!(history.newest(Banner::Character), Some(real(6, 3).id));
+        // An older file changes nothing.
+        history.merge(vec![real(1, 3)]);
+        assert_eq!(history.wishes.len(), 6);
+        // The game's history is late: it does not have the last wish yet.
+        let mut records: Vec<Wish> = (0..3).map(|i| real(10, 3 + i / 2)).collect();
+        for (record, i) in records.iter_mut().zip(100..) {
+            record.id += i;
+        }
+        records[2].item = LAYLA;
+        assert_eq!(history.merge(records), 0);
+        let live_ones = |history: &History| history.wishes.iter().filter(|w| w.live).count();
+        assert_eq!((history.wishes.len(), live_ones(&history)), (6, 1));
+        // Reading again changes nothing, then the last record arrives.
+        history.merge(vec![real(6, 3)]);
+        assert_eq!(live_ones(&history), 1);
+        history.merge(vec![real(11, 3)]);
+        assert_eq!((history.wishes.len(), live_ones(&history)), (6, 0));
     }
 
     #[test]
