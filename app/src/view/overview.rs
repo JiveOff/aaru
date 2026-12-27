@@ -726,6 +726,10 @@ impl Stats {
 /// The current team or, when the game is closed, the one of the last fight.
 pub(super) fn shown_team(model: &Model) -> Vec<u64> {
     let team = model.combat.team_avatars();
+    // No team in the lobby.
+    if model.combat.endgame == Some(Endgame::Wonderland) {
+        return team;
+    }
     match model.history.last() {
         Some(last) if team.is_empty() => last.characters.iter().map(|p| p.avatar).collect(),
         _ => team,

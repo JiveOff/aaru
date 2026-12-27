@@ -416,6 +416,9 @@ pub struct Combat {
     pub on_field: Option<u64>,
     /// Current game mode, to keep up to date from `Tracker`.
     pub endgame: Option<Endgame>,
+    /// In the Wonderland's lobby, where the "team" is everyone around: the players'
+    /// avatars, not their characters.
+    lobby: bool,
     /// Last entity to appear for each monster.
     latest: HashMap<u64, EntityId>,
     /// Every entity that has been in the team since login.
@@ -504,7 +507,17 @@ impl Combat {
                 self.early_casts.clear();
                 self.places.clear();
                 self.mover = None;
+                self.lobby = false;
                 return false;
+            }
+            Command::Wonderland => {
+                let wonderland = &protocol::current().wonderland;
+                let state = Message::new(message).and_then(|m| m.int(wonderland.state));
+                self.lobby = state == Some(wonderland.lobby);
+                // The next team comes at the end of the loading screen.
+                self.team.clear();
+                self.on_field = None;
+                return true;
             }
             Command::Union
             | Command::Combat
@@ -719,7 +732,8 @@ impl Combat {
                     };
                     // Only the active character appears; in co-op, other
                     // players' characters do too.
-                    if let Some(Kind::Avatar(avatar)) = self.kind(id)
+                    if !self.lobby
+                        && let Some(Kind::Avatar(avatar)) = self.kind(id)
                         && (self.team.is_empty() || self.team_avatars().contains(&avatar))
                     {
                         self.on_field = Some(avatar);
@@ -748,6 +762,7 @@ impl Combat {
                 }
             }
             Command::Cast => self.press(at, message),
+            Command::Team if self.lobby => {}
             Command::Team => {
                 let team: Vec<EntityId> = message
                     .messages(p.team.member)

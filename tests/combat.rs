@@ -531,6 +531,30 @@ fn knows_who_is_on_the_field() {
 }
 
 #[test]
+fn the_wonderland_lobby_has_no_team() {
+    let mut combat = combat();
+    let loading = |state| int(p().wonderland.state, state);
+    let appear = |entity, id| group(p().appear.entity, &avatar(entity, id));
+    let member = |e, id| group(p().team.member, &[group(p().team.entity, &avatar(e, id))]);
+    combat.command(0, p().appear.command, &appear(ODETTE, 10000150));
+
+    combat.command(0, p().wonderland.command, &loading(p().wonderland.lobby));
+    let around = [member(7, 10000117), member(8, 10000118)].concat();
+    combat.command(0, p().team.command, &around);
+    combat.command(0, p().appear.command, &appear(7, 10000117));
+    assert!(combat.team_avatars().is_empty());
+    assert_eq!(combat.on_field, None);
+
+    // A stage.
+    combat.command(0, p().wonderland.command, &loading(1));
+    let team = [member(DANICA, 10000147), member(ODETTE, 10000150)].concat();
+    combat.command(0, p().team.command, &team);
+    combat.command(0, p().appear.command, &appear(DANICA, 10000147));
+    assert_eq!(combat.team_avatars(), [10000147, 10000150]);
+    assert_eq!(combat.on_field, Some(10000147));
+}
+
+#[test]
 fn recent_dps_only_counts_the_last_seconds() {
     let mut combat = combat();
     combat.command(1000, p().combat.command, &hit(ODETTE, SLIME, 900.0, 1, &[]));
