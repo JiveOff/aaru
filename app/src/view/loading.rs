@@ -123,10 +123,10 @@ impl Stats {
     /// they do not appear in the middle of its entrance.
     fn preload(&self, model: &Model, cx: &mut Context<Self>) {
         let team = shown_team(model).into_iter();
-        let mut paths: Vec<String> = team.map(|id| path("splash", id)).collect();
+        let mut paths: Vec<String> = team.map(|id| image("splash", id)).collect();
         if let Some(profile) = &model.account.profile {
-            paths.push(path("namecards", profile.card));
-            paths.push(path("pictures", profile.picture));
+            paths.push(image("namecards", profile.card));
+            paths.push(image("pictures", profile.picture));
         }
         for path in paths {
             let _ = cx.fetch_asset::<ImgResourceLoader>(&Resource::Embedded(path.into()));

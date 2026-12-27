@@ -119,6 +119,14 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
+        let images = Switch::new("images")
+            .checked(self.settings.images)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.images = *on;
+                this.engine.set_images(*on);
+                this.save();
+                cx.notify();
+            }));
         let training = Switch::new("overlay-training")
             .checked(self.settings.overlay_training)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
@@ -146,6 +154,7 @@ impl Stats {
                     training,
                 ))
             })
+            .child(setting(text.images, Some(text.images_detail), images))
             .child(small(text.rights))
     }
 
