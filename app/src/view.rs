@@ -81,8 +81,14 @@ const LIST_WIDTH: f32 = 256.;
 const SIDEBAR_WIDTH: f32 = 232.;
 const MENU_ROW: f32 = 28.;
 const MENU_GAP: f32 = 2.;
-/// Height over which the past fights fade out above the settings.
-const SETTINGS_FADE: f32 = 60.;
+/// Height of the settings row, over the bottom of the past fights.
+const SETTINGS_ROW: f32 = MENU_ROW + 16.;
+/// Bottom of that row where nothing shows through, behind its text.
+const SETTINGS_SOLID: f32 = 28.;
+/// Height over which the past fights fade out above the settings row: four rows.
+const PAST_FADE: f32 = 120.;
+/// GPUI's gradients have two colours: a curve takes several, one above the other.
+const FADE_STEPS: u8 = 12;
 /// The button beside the history's title, and its icon.
 const ALL_FIGHTS: f32 = 22.;
 const ALL_FIGHTS_ICON: f32 = 12.;
@@ -108,6 +114,44 @@ enum Page {
     Wishes,
     Exploration,
     Settings,
+}
+
+/// Over the bottom of the past fights: they melt into the menu, slowly at both ends
+/// so that no edge shows. At the end of the list, only the settings row is covered.
+fn fade_out(list: &UniformListScrollHandle) -> impl IntoElement + use<> {
+    let scroll = list.0.borrow().base_handle.clone();
+    // Painted after the list, which has just updated its position.
+    let paint = move |bounds: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+        let below = scroll.max_offset().y + scroll.offset().y;
+        let height = SETTINGS_ROW - SETTINGS_SOLID + below.as_f32().clamp(0., PAST_FADE);
+        let shade = |place: f32| {
+            let eased = place * place * (3. - 2. * place);
+            theme::sidebar().opacity(eased)
+        };
+        // On whole pixels of the screen, or lines show between the steps.
+        let scale = window.scale_factor();
+        let edge = |place: f32| {
+            let y = bounds.bottom() - px(SETTINGS_SOLID + height * (1. - place));
+            px((y.as_f32() * scale).round() / scale)
+        };
+        for step in 0..FADE_STEPS {
+            let from = f32::from(step) / f32::from(FADE_STEPS);
+            let to = f32::from(step + 1) / f32::from(FADE_STEPS);
+            let area = Bounds::from_corners(
+                point(bounds.left(), edge(from)),
+                point(bounds.right(), edge(to)),
+            );
+            let gradient = linear_gradient(
+                180.,
+                linear_color_stop(shade(from), 0.),
+                linear_color_stop(shade(to), 1.),
+            );
+            window.paint_quad(fill(area, gradient));
+        }
+        let solid = Bounds::from_corners(point(bounds.left(), edge(1.)), bounds.bottom_right());
+        window.paint_quad(fill(solid, theme::sidebar()));
+    };
+    canvas(|_, _, _| (), paint).absolute().inset_0()
 }
 
 /// Account, number of fights saved and deleted, the last one, and the one in progress.
@@ -686,8 +730,14 @@ impl Stats {
                     )),
             )
             .child(self.history_title(cx))
-            .child(self.past_fights(model, cx))
-            .child(self.settings_row(cx))
+            .child(
+                v_flex()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .child(self.past_fights(model, cx))
+                    .child(self.settings_row(cx)),
+            )
             .child(
                 h_flex()
                     .h(px(36.))
@@ -714,27 +764,19 @@ impl Stats {
             .child(self.build_info())
     }
 
-    /// Alone at the bottom: the fights fade out above it. Same colour as the menu:
-    /// any other one draws a line where the list ends.
+    /// Alone at the bottom, with no background: the past fights go on under it, and
+    /// one gradient hides them both above and behind it.
     fn settings_row(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let shade = theme::sidebar();
-        let fade = div()
+        div()
             .absolute()
+            .bottom_0()
             .left_0()
             .right_0()
-            .top(px(-SETTINGS_FADE))
-            .h(px(SETTINGS_FADE))
-            .bg(linear_gradient(
-                0.,
-                // The names are gone before the end: none looks cut.
-                linear_color_stop(shade, 0.2),
-                linear_color_stop(shade.opacity(0.), 1.),
-            ));
-        div()
-            .relative()
-            .flex_shrink_0()
-            .p_2()
-            .child(fade)
+            .h(px(SETTINGS_ROW))
+            .px_2()
+            .py(px(8.))
+            // A click here is never for the fight behind.
+            .block_mouse_except_scroll()
             .child(self.nav(
                 "settings",
                 IconName::Settings,
@@ -831,6 +873,7 @@ impl Stats {
                     .size_full()
                     .track_scroll(&self.past),
             )
+            .child(fade_out(&self.past))
             .vertical_scrollbar(&self.past)
             .into_any_element()
     }
@@ -876,9 +919,9 @@ impl Stats {
             }
             rows.push(PastRow::Fight(fight.at));
         }
-        // At the end of the list, the last fights rise above the fade.
+        // At the end of the list, the last fights rise above the settings row.
         if !rows.is_empty() {
-            let height = SETTINGS_FADE / (MENU_ROW + MENU_GAP);
+            let height = SETTINGS_ROW / (MENU_ROW + MENU_GAP);
             rows.extend((0..height.ceil() as usize).map(|_| PastRow::Space));
         }
         let rows: Rc<[PastRow]> = rows.into();
