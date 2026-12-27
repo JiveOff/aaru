@@ -10,15 +10,18 @@ use chrono::Local;
 
 use crate::capture::{self, Captured};
 use crate::decoder::{Decoded, Decoder};
+use crate::game;
 use crate::health::Health;
+use crate::session::{Change, Session};
 
-/// The game sends packets constantly, even when idle. A single
-/// "disconnected" is not enough: leaving the teapot sends one.
-const GAME_CLOSED_AFTER: Duration = Duration::from_secs(30);
+const LOOK_EVERY: Duration = Duration::from_secs(1);
 
 pub enum Event {
     /// The capture is running: the game can be started.
     Ready,
+    /// The game is open but not connected yet, whether it was opened before the
+    /// capture or after.
+    Opened,
     Packet {
         /// Start of the play session, in Unix seconds.
         since: i64,
@@ -43,16 +46,21 @@ pub fn run(stop: &AtomicBool, mut on_event: impl FnMut(Event)) -> Result<()> {
             })
         });
 
-        // Last packet and session start, while the game is running.
-        let mut session: Option<(Instant, i64)> = None;
+        let mut session = Session::default();
+        // Since the last look at the game's process; `None`: not ready yet.
+        let mut looked: Option<Instant> = None;
         loop {
             match rx.recv_timeout(Duration::from_secs(1)) {
-                Ok(Captured::Started) => on_event(Event::Ready),
+                Ok(Captured::Started) => {
+                    on_event(Event::Ready);
+                    looked = Some(look(&mut session, &mut on_event));
+                }
                 Ok(Captured::Packet(kind, bytes)) => {
-                    let since = session.map_or_else(|| Local::now().timestamp(), |s| s.1);
-                    session = Some((Instant::now(), since));
                     let decoded = decoder.packet(kind, bytes);
-                    on_event(Event::Packet { since, decoded });
+                    let since = session.packet(Instant::now(), Local::now().timestamp());
+                    if let Some(since) = since {
+                        on_event(Event::Packet { since, decoded });
+                    }
                 }
                 Err(RecvTimeoutError::Timeout) => on_event(Event::Tick),
                 // The capture is over: stop requested, or an error.
@@ -61,13 +69,24 @@ pub fn run(stop: &AtomicBool, mut on_event: impl FnMut(Event)) -> Result<()> {
             if stop.load(Ordering::Relaxed) {
                 break;
             }
-            if session.is_some_and(|(seen, _)| seen.elapsed() >= GAME_CLOSED_AFTER) {
-                session = None;
-                on_event(Event::Closed);
+            if looked.is_some_and(|at| at.elapsed() >= LOOK_EVERY) {
+                looked = Some(look(&mut session, &mut on_event));
             }
         }
         capture
             .join()
             .unwrap_or_else(|_| Err(anyhow!("the capture crashed")))
     })
+}
+
+/// Reports what changed since the last look at the game, and when this one was.
+fn look(session: &mut Session, on_event: &mut impl FnMut(Event)) -> Instant {
+    let now = Instant::now();
+    for change in session.check(now, game::is_open()) {
+        on_event(match change {
+            Change::Opened => Event::Opened,
+            Change::Closed => Event::Closed,
+        });
+    }
+    now
 }

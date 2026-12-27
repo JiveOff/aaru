@@ -111,7 +111,10 @@ impl Stats {
         let speed = if welcome.is_some() { 9. } else { 1.6 };
         self.loader.lit += (target - self.loader.lit) * (1. - (-step * speed).exp());
 
-        let idle = matches!(model.status, Status::Starting | Status::Waiting) && welcome.is_none();
+        let idle = matches!(
+            model.status,
+            Status::Starting | Status::Waiting | Status::Opened
+        ) && welcome.is_none();
         let time = self.loader.started.elapsed().as_secs_f32();
         let spread = welcome.map_or(0., |t| smooth(t, SPREAD));
         let glyphs = AFFINITIES.iter().enumerate().map(|(i, element)| {
@@ -139,7 +142,10 @@ impl Stats {
                 (title, detail)
             }
         };
-        let failed = matches!(model.status, Status::Failed(_) | Status::KeyLost);
+        let failed = matches!(
+            model.status,
+            Status::Failed(_) | Status::LoginMissed | Status::KeyLost
+        );
         let error = match &model.status {
             Status::Failed(error) => Some(error.clone()),
             _ => None,
@@ -165,6 +171,7 @@ impl Stats {
                     .text_color(theme::muted())
                     .child(detail),
             )
+            .children(self.restart_steps(&model.status))
             .children(error.map(|error| {
                 div()
                     .max_w(px(460.))

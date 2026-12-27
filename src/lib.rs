@@ -7,6 +7,8 @@ pub mod decoder;
 pub mod discord;
 pub mod endgame;
 pub mod exploration;
+#[cfg(windows)]
+pub mod game;
 pub mod gcsim;
 pub mod gear;
 pub mod good;
@@ -23,6 +25,7 @@ pub mod protocol;
 pub mod recorder;
 pub mod replay;
 pub mod roster;
+pub mod session;
 pub mod steps;
 pub mod tracker;
 pub mod tree;
