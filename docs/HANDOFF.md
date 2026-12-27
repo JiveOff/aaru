@@ -143,6 +143,10 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   again, `src/session.rs` ignores everything until its login handshake: these
   leftovers once showed "Session unreadable" on the title screen (likely cause,
   2026-12-27, not reproduced). Key errors must also last 15 s to be shown.
+- Discord says nothing when it closes, and an activity is only sent when it
+  changes: `src/discord.rs` looks at the pipe every 2 s, or a restarted Discord
+  would stay empty until the next zone. Do not read the pipe from another thread:
+  on Windows, a pending read blocks the writes.
 - `src/game.rs` only reads process names from a system snapshot. Do not open the
   game's process (some crates, such as `sysinfo`, do).
 - Captures hold account data. Read them on the PC, print numbers only, never
@@ -400,6 +404,8 @@ Never confirmed live:
 - the screens for a game that is already open, and its closing seen from the
   process list;
 - the customizable presence as displayed by Discord;
+- the connection coming back after Discord restarts: tested with a simulated
+  Discord on Linux, the Windows pipe was only compiled;
 - dashes and jumps (`D`, `J`) against what was really played;
 - the carry-over of the old "Genshin Helper" data, tested on sample files only;
 - Spiral Abyss and Imaginarium Theater on real traffic;
