@@ -5,6 +5,7 @@ use aaru_core::combat::Element;
 use aaru_core::gear::Stat;
 use aaru_core::lang::Lang;
 use aaru_core::origins::Origin;
+use aaru_core::wishes::Banner;
 
 use crate::presence::{Picture, Piece};
 
@@ -156,6 +157,38 @@ pub struct Text {
     pub gcsim_unknown: &'static str,
     pub dodges: &'static str,
     pub away: &'static str,
+    pub wishes: &'static str,
+    pub wishes_empty: &'static str,
+    pub wishes_how: &'static str,
+    pub search_wishes: &'static str,
+    pub banner_character: &'static str,
+    pub banner_weapon: &'static str,
+    pub banner_chronicled: &'static str,
+    pub banner_standard: &'static str,
+    pub banner_beginner: &'static str,
+    pub read_wishes: &'static str,
+    pub copy_link: &'static str,
+    pub import: &'static str,
+    pub export: &'static str,
+    pub reading_wishes: &'static str,
+    pub no_new_wish: &'static str,
+    pub wishes_added: &'static str,
+    pub wishes_exported: &'static str,
+    pub wishes_left_out: &'static str,
+    pub wishes_no_game: &'static str,
+    pub wishes_no_link: &'static str,
+    pub wishes_expired: &'static str,
+    pub wishes_offline: &'static str,
+    pub wishes_too_fast: &'static str,
+    pub wishes_refused: &'static str,
+    pub wishes_none: &'static str,
+    pub wishes_unreadable: &'static str,
+    pub wishes_not_saved: &'static str,
+    pub since_five: &'static str,
+    pub since_four: &'static str,
+    pub average_pity: &'static str,
+    pub total: &'static str,
+    pub unknown_item: &'static str,
 }
 
 static ENGLISH: Text = Text {
@@ -312,6 +345,38 @@ static ENGLISH: Text = Text {
     gcsim_unknown: "gcsim does not know yet:",
     dodges: "Dashes",
     away: "Away from enemies",
+    wishes: "Wishes",
+    wishes_empty: "No wishes yet",
+    wishes_how: "Open the wish history in game, then click Update. The game only keeps recent wishes: import a file for the older ones.",
+    search_wishes: "Search wishes",
+    banner_character: "Character event",
+    banner_weapon: "Weapon event",
+    banner_chronicled: "Chronicled",
+    banner_standard: "Standard",
+    banner_beginner: "Beginners'",
+    read_wishes: "Update",
+    copy_link: "Copy link",
+    import: "Import",
+    export: "Export",
+    reading_wishes: "Reading your wishes…",
+    no_new_wish: "No new wishes.",
+    wishes_added: "New wishes:",
+    wishes_exported: "File saved.",
+    wishes_left_out: "Left out because the item is unknown:",
+    wishes_no_game: "Genshin Impact was not found on this computer.",
+    wishes_no_link: "Open the wish history in game, then try again.",
+    wishes_expired: "The link has expired. Open the wish history in game again, then try again.",
+    wishes_offline: "The game's servers cannot be reached.",
+    wishes_too_fast: "The game's servers ask to slow down. Try again in a few minutes.",
+    wishes_refused: "The game's servers gave an unexpected answer.",
+    wishes_none: "The game has no recent wishes for this account.",
+    wishes_unreadable: "This file is not a readable wish history. UIGF (StarDB) and paimon.moe JSON files are supported.",
+    wishes_not_saved: "The file could not be written.",
+    since_five: "Since last 5★",
+    since_four: "Since last 4★",
+    average_pity: "Average per 5★",
+    total: "Total",
+    unknown_item: "Unknown item",
 };
 
 static FRENCH: Text = Text {
@@ -468,6 +533,38 @@ static FRENCH: Text = Text {
     gcsim_unknown: "gcsim ne connaît pas encore :",
     dodges: "Esquives",
     away: "Loin des ennemis",
+    wishes: "Vœux",
+    wishes_empty: "Aucun vœu pour l'instant",
+    wishes_how: "Ouvre l'historique des vœux en jeu, puis clique sur Actualiser. Le jeu ne garde que les vœux récents : importe un fichier pour les plus anciens.",
+    search_wishes: "Chercher un vœu",
+    banner_character: "Événement personnage",
+    banner_weapon: "Événement arme",
+    banner_chronicled: "Nostalgie",
+    banner_standard: "Permanents",
+    banner_beginner: "Débutants",
+    read_wishes: "Actualiser",
+    copy_link: "Copier le lien",
+    import: "Importer",
+    export: "Exporter",
+    reading_wishes: "Lecture de tes vœux…",
+    no_new_wish: "Aucun nouveau vœu.",
+    wishes_added: "Nouveaux vœux :",
+    wishes_exported: "Fichier enregistré.",
+    wishes_left_out: "Laissés de côté, objet inconnu :",
+    wishes_no_game: "Genshin Impact est introuvable sur ce PC.",
+    wishes_no_link: "Ouvre l'historique des vœux en jeu, puis réessaie.",
+    wishes_expired: "Le lien a expiré. Rouvre l'historique des vœux en jeu, puis réessaie.",
+    wishes_offline: "Les serveurs du jeu sont injoignables.",
+    wishes_too_fast: "Les serveurs du jeu demandent de ralentir. Réessaie dans quelques minutes.",
+    wishes_refused: "Réponse inattendue des serveurs du jeu.",
+    wishes_none: "Le jeu n'a aucun vœu récent pour ce compte.",
+    wishes_unreadable: "Ce fichier n'est pas un historique de vœux lisible. Formats acceptés : UIGF (StarDB) et JSON de paimon.moe.",
+    wishes_not_saved: "Impossible d'écrire le fichier.",
+    since_five: "Depuis le dernier 5★",
+    since_four: "Depuis le dernier 4★",
+    average_pity: "Moyenne par 5★",
+    total: "Total",
+    unknown_item: "Objet inconnu",
 };
 
 impl Text {
@@ -495,6 +592,16 @@ impl Text {
             Picture::Place => self.piece_place,
             Picture::Character => self.piece_character,
             Picture::Favorite => self.favorite,
+        }
+    }
+
+    pub fn banner(&self, banner: Banner) -> &'static str {
+        match banner {
+            Banner::Character => self.banner_character,
+            Banner::Weapon => self.banner_weapon,
+            Banner::Chronicled => self.banner_chronicled,
+            Banner::Standard => self.banner_standard,
+            Banner::Beginner => self.banner_beginner,
         }
     }
 

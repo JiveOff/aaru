@@ -7,6 +7,7 @@ use serde::Deserialize;
 
 use crate::ids::by_id;
 use crate::lang::Lang;
+use crate::wishes;
 
 #[derive(Default, Deserialize)]
 pub struct Names {
@@ -46,6 +47,21 @@ impl Names {
             .get(&id)
             .cloned()
             .unwrap_or_else(|| id.to_string())
+    }
+
+    /// Character or weapon, as found in the wish history.
+    pub fn item(&self, id: u64) -> String {
+        if wishes::is_character(id) {
+            self.avatar(id)
+        } else {
+            self.weapon(id)
+        }
+    }
+
+    /// Every character and weapon.
+    pub fn items(&self) -> impl Iterator<Item = (u64, &str)> {
+        let all = self.avatars.iter().chain(&self.weapons);
+        all.map(|(id, name)| (*id, name.as_str()))
     }
 
     /// Artifact set.

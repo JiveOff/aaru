@@ -26,4 +26,7 @@ pub mod roster;
 pub mod steps;
 pub mod tracker;
 pub mod tree;
+pub mod wish_files;
+pub mod wish_log;
+pub mod wishes;
 pub mod zones;

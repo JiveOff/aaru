@@ -18,12 +18,14 @@ use aaru_core::protocol;
 use aaru_core::replay::{self, Entry};
 use aaru_core::roster::Roster;
 use aaru_core::tracker::{Shown, Tracker};
+use aaru_core::wishes::Archive;
 use aaru_core::zones::Zones;
 use anyhow::Result;
 use serde::de::DeserializeOwned;
 
 use crate::presence::Presence;
 use crate::settings::{self, Settings};
+use crate::wishes::{self, Outcome};
 
 /// The game sends changes in bursts, and each save rewrites a whole file.
 #[cfg(windows)]
@@ -58,6 +60,10 @@ pub struct Model {
     pub since: Option<i64>,
     /// Finished fights, oldest to newest, past sessions included.
     pub history: Vec<Summary>,
+    /// Saved on each change, even when replaying: it does not come from the
+    /// capture.
+    pub wishes: Archive,
+    pub wish_outcome: Outcome,
     /// False when replaying: nothing is written to disk.
     persistent: bool,
     /// Changed since the last save.
@@ -82,6 +88,8 @@ impl Model {
             account: Account::default(),
             since: None,
             history: Vec::new(),
+            wishes: wishes::load(),
+            wish_outcome: Outcome::default(),
             persistent: false,
             unsaved: Unsaved::default(),
             place: None,

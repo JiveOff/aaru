@@ -9,7 +9,7 @@ are. When this file and the code disagree, trust the code and fix this file.
 A personal desktop application (GPUI, dark Linear-like style) that reads Genshin
 Impact's network traffic passively. It shows fights (DPS, damage origins,
 rotation, gcsim export), the current team, characters, artifacts, achievements,
-exploration, endgame modes, and a customizable Discord presence.
+exploration, endgame modes, wish history, and a customizable Discord presence.
 
 Formerly "Genshin Helper", in a folder called `rust-rp`. The only trace left is
 `OLD_FOLDER` in `app/src/settings.rs`, which must stay: it carries over the
@@ -36,6 +36,9 @@ user's history and settings.
 | `src/combat.rs`, `src/origins.rs`, `src/steps.rs` | Fights, where damage comes from, which hit of a string. |
 | `src/gcsim.rs` | Rotation notation and gcsim config. |
 | `src/roster.rs`, `src/gear.rs`, `src/good.rs` | Characters, gear, GOOD export. |
+| `src/wishes.rs` | Wish history: storage, merging, pity. |
+| `src/wish_log.rs` | Reads it from the game's web service. |
+| `src/wish_files.rs` | UIGF (StarDB) and paimon.moe files. |
 | `src/bin/` | `record` (capture to file), `analyze` (explore a capture), `presence` (command-line presence). |
 | `app/src/engine.rs` | Capture, fights and Discord, off the UI thread. |
 | `app/src/view.rs`, `app/src/view/` | The window, one file per page. |
@@ -136,6 +139,17 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   the public data.
 - Time away from enemies counts beyond 8 m (`FAR` in `src/combat.rs`).
 
+## Wishes
+
+- The in-game history is a web page. Its address, with a key valid for a day, is
+  in the cache of the game's browser: `webCaches/<version>/Cache/Cache_Data/data_2`
+  in the game folder, itself found in `output_log.txt`. This is how StarDB's own
+  tools do it. `Link` hides the key from `Debug`; keep it out of errors too.
+- `wishes.json`, in the user's folder, holds each account's UID: the export
+  format needs it. The game forgets old wishes, so this file cannot be rebuilt.
+- Records without the game's ID (paimon.moe, some StarDB exports) cannot be
+  matched one by one: they only fill periods that nothing else covers.
+
 ## After a game update
 
 1. `python3 tools/update.py`, then review `git diff data/`.
@@ -160,6 +174,7 @@ Never confirmed live:
 - dashes and jumps (`D`, `J`) against what was really played;
 - the carry-over of the old "Genshin Helper" data, tested on sample files only;
 - Spiral Abyss and Imaginarium Theater on real traffic;
+- reading wishes from the game's servers, and importing Aaru's file into StarDB;
 - co-op fights, and importing the StarDB and GOOD exports.
 
 Known limits:

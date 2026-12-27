@@ -8,6 +8,7 @@ mod fight;
 mod loading;
 mod overview;
 mod settings;
+mod wishes;
 
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
@@ -17,6 +18,7 @@ use aaru_core::achievements::Texts;
 use aaru_core::combat::{Element as Affinity, Entity as Fighter, Fight, Kind, Source};
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
+use aaru_core::wishes::Banner;
 use aaru_core::zones::Zones;
 use chrono::{DateTime, Local};
 use gpui_kit::assets::IconName;
@@ -57,6 +59,7 @@ enum Page {
     Characters,
     Artifacts,
     Achievements,
+    Wishes,
     Exploration,
     Settings,
 }
@@ -85,6 +88,9 @@ pub struct Stats {
     /// Filters of the Achievements page.
     goal: Option<u64>,
     show: Show,
+    /// Filters of the Wishes page.
+    banner: Banner,
+    least_stars: u8,
     /// Search on the displayed page.
     search: Entity<InputState>,
     /// Scroll position of the long list on display.
@@ -154,6 +160,8 @@ impl Stats {
             sort: Sort::CritValue,
             goal: None,
             show: Show::All,
+            banner: Banner::Character,
+            least_stars: 4,
             search,
             rows: UniformListScrollHandle::new(),
             copied: None,
@@ -207,6 +215,7 @@ impl Stats {
         let placeholder = match self.page {
             Page::Artifacts => text.search_sets,
             Page::Achievements => text.search_achievements,
+            Page::Wishes => text.search_wishes,
             _ => text.search,
         };
         self.search.update(cx, |search, cx| {
@@ -355,6 +364,19 @@ impl Stats {
                                     .count(),
                             ),
                             Page::Achievements,
+                            cx,
+                        ),
+                    )
+                    .child(
+                        self.nav(
+                            "wishes",
+                            IconName::Sparkles,
+                            text.wishes.into(),
+                            model
+                                .wishes
+                                .current()
+                                .and_then(|(_, h)| count(h.wishes.len())),
+                            Page::Wishes,
                             cx,
                         ),
                     )
@@ -699,6 +721,7 @@ impl Render for Stats {
             Page::Characters => self.characters(&model, window, cx),
             Page::Artifacts => self.artifacts(&model, window, cx),
             Page::Achievements => self.achievements(&model, cx),
+            Page::Wishes => self.wishes(&model, cx),
             Page::Exploration => self.exploration(&model, window),
             Page::Settings => self.settings(&model, cx),
             Page::Live => match last {

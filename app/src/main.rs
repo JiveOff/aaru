@@ -11,6 +11,7 @@ mod settings;
 mod text;
 mod theme;
 mod view;
+mod wishes;
 
 use std::sync::Arc;
 
