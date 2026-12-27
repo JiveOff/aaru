@@ -1,0 +1,21 @@
+[package]
+name = "rust-rp"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+auto-artifactarium = { git = "https://github.com/konkers/auto-artifactarium", rev = "971b063d65e1ab8a6a411f25422c7a01d4af783c" }
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+discord-rich-presence = "1.2"
+etherparse = "0.16"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.9"
+tracing = "0.1"
+tracing-subscriber = "0.3"
+
+[target.'cfg(windows)'.dependencies]
+pktmon = "0.6.2"

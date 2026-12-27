@@ -1,0 +1,5 @@
+# Données de session et de compte : ne jamais committer
+/captures/
+
+/target/
+/inconnus.log
