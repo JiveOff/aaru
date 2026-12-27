@@ -23,6 +23,7 @@ use aaru_core::zones::Zones;
 use anyhow::Result;
 
 use crate::accounts::{self, Login, Saved};
+use crate::assets;
 use crate::presence::Presence;
 use crate::settings::{self, Settings};
 use crate::tools::{self, Running, Tools};
@@ -268,6 +269,8 @@ fn load_protocol() -> Result<()> {
 pub struct Engine {
     model: Arc<Mutex<Model>>,
     stop: Arc<AtomicBool>,
+    /// Stops the download of the images.
+    stop_images: Mutex<Arc<AtomicBool>>,
     thread: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -291,8 +294,10 @@ impl Engine {
         Ok(Self {
             model,
             stop,
+            stop_images: Mutex::default(),
             thread: Mutex::new(Some(thread)),
-        })
+        }
+        .with_images(settings))
     }
 
     /// Shows a recorded capture, without Discord.
@@ -322,12 +327,32 @@ impl Engine {
         Ok(Self {
             model,
             stop,
+            stop_images: Mutex::default(),
             thread: Mutex::new(None),
-        })
+        }
+        .with_images(settings))
     }
 
     pub fn model(&self) -> MutexGuard<'_, Model> {
         lock(&self.model)
+    }
+
+    fn with_images(self, settings: &Settings) -> Self {
+        self.set_images(settings.images);
+        self
+    }
+
+    /// Starts or stops downloading the images shown.
+    pub fn set_images(&self, on: bool) {
+        let mut stop = self
+            .stop_images
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        stop.store(true, Ordering::Relaxed);
+        if on {
+            *stop = Arc::default();
+            assets::download(&self.model, &stop);
+        }
     }
 
     pub fn set_tools(&self, tools: &Tools) {
@@ -337,6 +362,7 @@ impl Engine {
     /// Stops the capture and clears the Discord activity.
     pub fn shutdown(&self) {
         self.stop.store(true, Ordering::Relaxed);
+        self.set_images(false);
         let thread = self
             .thread
             .lock()

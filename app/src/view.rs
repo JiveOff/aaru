@@ -33,7 +33,7 @@ use gpui_kit::component::{Icon, Sizable as _, TitleBar, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::assets::has_image;
+use crate::assets::{has_image, image};
 use crate::engine::{Engine, Model, Status};
 use crate::overlay;
 use crate::settings::Settings;
@@ -871,9 +871,9 @@ fn status(status: &Status, text: &'static Text) -> (Hsla, &'static str) {
     }
 }
 
-/// Image embedded in the executable, fetched once by tools/fetch_images.py.
+/// One of the game's images, or nothing until it is downloaded.
 fn picture(folder: &str, name: impl std::fmt::Display) -> Img {
-    img(format!("images/{folder}/{name}.webp"))
+    img(image(folder, name))
 }
 
 /// Groups what is identical, largest groups first.
