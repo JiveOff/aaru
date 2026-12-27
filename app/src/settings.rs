@@ -16,6 +16,10 @@ pub struct Settings {
     pub discord: bool,
     /// Rotation chosen on the Training page.
     pub rotation: Option<String>,
+    /// Drawn over the game.
+    pub overlay: bool,
+    /// Whether the overlay also shows the next action of `rotation`.
+    pub overlay_training: bool,
     /// What Discord shows. Last: TOML puts tables at the end.
     pub presence: Presence,
 }
@@ -26,6 +30,8 @@ impl Default for Settings {
             language: Lang::default(),
             discord: true,
             rotation: None,
+            overlay: false,
+            overlay_training: true,
             presence: Presence::default(),
         }
     }
@@ -90,6 +96,8 @@ mod tests {
             language: Lang::French,
             discord: false,
             rotation: Some("abc".into()),
+            overlay: true,
+            overlay_training: false,
             presence: Presence {
                 first: vec![Piece::Team, Piece::Dps],
                 second: Vec::new(),
