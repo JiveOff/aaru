@@ -271,7 +271,7 @@ training, it follows the rotation while they fight, then reviews the last fight.
   (`set_reduce_motion`). The welcome screen is then skipped.
 - At every launch, the logo of the welcome turns into its outline and goes to its
   place in the overview (`Stats::flight`). It is drawn behind the application, and
-  has to be there, faint, before the first blocks arrive: never over them. It ends
+  has to be faint before the first blocks arrive: never over them. It ends
   exactly where the overview draws its own (`overview::LOGO_SIZE` and `LOGO_OUT`).
 - What grows is drawn as shapes (`app/src/view/logo.rs`): an image goes from pixel
   to pixel, and a line would get thicker.

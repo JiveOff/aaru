@@ -19,17 +19,18 @@ const GLYPH: f32 = 46.;
 const GAP: f32 = 30.;
 /// Moments of the welcome, in seconds: the elements lit give way to the player's
 /// name, under the logo.
-const SPREAD: (f32, f32) = (0.45, 0.35);
-const NAME_IN: (f32, f32) = (0.65, 0.3);
-const WELCOME: f32 = 1.75;
+const SPREAD: (f32, f32) = (0.4, 0.6);
+const NAME_IN: (f32, f32) = (0.65, 0.5);
+const WELCOME: f32 = 1.9;
 /// The logo then goes to its place in the overview, and turns into its outline.
-/// It is there, faint, when the first blocks arrive.
-const FLIGHT: f32 = 0.55;
-const TURNING: (f32, f32) = (0., 0.3);
-const MENU_IN: f32 = 0.36;
-const BLOCKS_IN: f32 = 0.4;
+/// It is nearly there, and faint, when the first blocks arrive.
+const FLIGHT: f32 = 0.95;
+const TURNING: (f32, f32) = (0., 0.45);
+/// The menu comes from outside the window: it has some way to go.
+const MENU: (f32, f32) = (0.45, 0.55);
+const BLOCKS_IN: f32 = 0.55;
 /// Light of the outline on the way: moment and light.
-const OUTLINE: [(f32, f32); 4] = [(0., 0.), (0.2, 0.6), (0.32, 0.4), (0.52, LOGO_LIGHT)];
+const OUTLINE: [(f32, f32); 4] = [(0., 0.), (0.22, 0.5), (0.42, 0.25), (0.75, LOGO_LIGHT)];
 /// Where the logo waits, then welcomes.
 const WAITING: Place = Place {
     x: 0.,
@@ -42,7 +43,7 @@ const WELCOMING: Place = Place {
     size: 210.,
 };
 /// The logo's arrival after the first questions.
-const ARRIVAL: f32 = 0.6;
+const ARRIVAL: f32 = 0.8;
 /// Close enough to the target for the elements lit to stop moving.
 const SETTLED: f32 = 0.005;
 /// The card of an account to choose.
@@ -89,12 +90,12 @@ impl Stats {
     pub(super) fn enter(&self, delay: f32) -> f32 {
         // The logo goes first.
         let delay = match self.loader.left {
-            Some(_) => delay + MENU_IN,
+            Some(_) => delay + MENU.0,
             None => delay,
         };
         match self.stage {
             Stage::Open(_) if !self.settings.animations => 1.,
-            Stage::Open(at) => smooth(at.elapsed().as_secs_f32(), (delay, 0.3)),
+            Stage::Open(at) => smooth(at.elapsed().as_secs_f32(), (delay, MENU.1)),
             _ => 0.,
         }
     }
@@ -154,8 +155,8 @@ impl Stats {
         let kept = self.page == Page::Overview && !nothing_to_show(model);
         let light = light_at(t) * if kept { 1. } else { 1. - t / FLIGHT };
         let turned = smooth(t, TURNING);
-        let shade = 1. - smooth(t, (0.12, 0.3));
-        let name = 1. - smooth(t, (0., 0.16));
+        let shade = 1. - smooth(t, (0.1, 0.5));
+        let name = 1. - smooth(t, (0., 0.2));
         Some(
             div()
                 .absolute()
@@ -627,7 +628,7 @@ fn glyph(element: Affinity, light: f32) -> impl IntoElement {
 
 #[cfg(test)]
 mod tests {
-    use super::{FLIGHT, LOGO_LIGHT, MENU_IN, in_overview, light_at, px, size};
+    use super::{FLIGHT, LOGO_LIGHT, MENU, in_overview, light_at, px, size};
 
     #[test]
     fn the_logo_ends_as_the_overview_shows_it() {
@@ -637,7 +638,7 @@ mod tests {
         assert_eq!((place.x, place.y), (640. - 144., 383. - 288.));
         assert_eq!(light_at(FLIGHT), LOGO_LIGHT);
         // Already faint when the menu arrives.
-        assert!(light_at(MENU_IN) < 0.4 && light_at(0.2) > 0.5);
+        assert!(light_at(MENU.0) < 0.25 && light_at(0.2) > 0.4);
         assert_eq!(light_at(0.), 0.);
     }
 }

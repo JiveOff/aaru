@@ -14,13 +14,14 @@ use super::settings::activity;
 use super::*;
 
 /// Moments of a step, in seconds.
-const LEAVING: f32 = 0.16;
-const ZOOM: f32 = 0.55;
-const CONTENT_IN: f32 = 0.24;
+const LEAVING: f32 = 0.2;
+const ZOOM: f32 = 0.95;
+const CONTENT_IN: f32 = 0.3;
+const BLOCK: f32 = 0.5;
 /// Between two blocks.
 const STAGGER: f32 = 0.045;
 /// Everything has arrived.
-const SETTLED: f32 = 0.8;
+const SETTLED: f32 = 1.1;
 /// How much larger each door is than the next one.
 const DOOR: f32 = 2.3;
 /// Doors drawn at once, the smallest ones not reached yet included.
@@ -114,7 +115,7 @@ impl Onboarding {
     }
 
     fn doors(&self) -> impl IntoElement + use<> {
-        let (behind, turned) = (self.behind(), smooth(self.time(), (0., 0.4)));
+        let (behind, turned) = (self.behind(), smooth(self.time(), (0., 0.6)));
         let time = self.started.elapsed().as_secs_f32();
         let shown = (0..DOORS).filter_map(|i| {
             let now = light(i, self.step);
@@ -182,8 +183,8 @@ impl Stats {
         }
         let logo = match (step, onboarding.before) {
             (Step::Entrance, None) => 1.,
-            (Step::Entrance, _) => smooth(time, (0.2, 0.3)),
-            (_, Some(Step::Entrance)) => 1. - smooth(time, (0., 0.24)),
+            (Step::Entrance, _) => smooth(time, (0.2, 0.5)),
+            (_, Some(Step::Entrance)) => 1. - smooth(time, (0., 0.35)),
             _ => 0.,
         };
         let size = LOGO_SIZE * DOOR.powf(onboarding.behind());
@@ -307,7 +308,7 @@ impl Stats {
 
     fn entrance(&self, time: f32, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
-        let block = |i: usize| smooth(time, (0.14 + i as f32 * STAGGER, 0.3));
+        let block = |i: usize| smooth(time, (0.14 + i as f32 * STAGGER, BLOCK));
         let height = window.viewport_size().height / px(1.) - TITLE_BAR_HEIGHT / px(1.);
         let breath = 0.75 + 0.25 * (time * std::f32::consts::TAU / 2.8).cos();
         let languages = [(Lang::French, "Français"), (Lang::English, "English")];
@@ -383,7 +384,7 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let text = self.text();
-        let block = |i: usize| smooth(time, (CONTENT_IN + i as f32 * STAGGER, 0.3));
+        let block = |i: usize| smooth(time, (CONTENT_IN + i as f32 * STAGGER, BLOCK));
         let answers = [("yes", yes, true), ("no", text.not_now, false)];
         let answers = answers.map(|(id, label, yes)| {
             answer(id, label).on_click(cx.listener(move |this, _, _, cx| this.answer(yes, cx)))
