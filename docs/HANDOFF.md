@@ -143,6 +143,8 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   compressed, instead of the usual 25908. The library then finds no key and
   repeats "Couldn't bruteforce from deduced keys". 8 other recorded logins were
   normal. The PC's clock was suspected first, and is not the cause.
+  Brotli, zstd, deflate and LZ4 do not open that answer, so it may also be
+  encrypted once more. Not to be solved by looking inside the game.
 - No keyboard hook: ruled out for anti-cheat and privacy reasons. Dashes and
   jumps come from the packets.
 - "Extrême" is "Fearless" in English, not "Dire" ("Sinistre").
