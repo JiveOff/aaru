@@ -83,7 +83,7 @@ Push, format and lint:
 COPYFILE_DISABLE=1 tar cf - Cargo.toml Cargo.lock CLAUDE.md .gitignore build.rs docs data keys src tests app tools | ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& tar xf - && cargo fmt --all & cargo clippy --release --workspace --all-targets'
 ```
 
-Test and build (165 tests):
+Test and build (166 tests):
 
 ```bash
 ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& cargo test --release --workspace && cargo build --release --workspace'
@@ -175,9 +175,9 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   the public data. `STANCES` does the same for shots, by the effect that fires
   them, and `N` alone counts the shots that look the same (Clorinde).
 - Aimed shots come from `Avatar_*_ShootArrow_Aiming`.
-- Read in the game data but not checked in game (2026-12-27): Xilonen, Danica,
-  Mualani, Wanderer, Clorinde, Chasca, Ifa and Kinich after their skill, and every
-  aimed shot. If attacks are still missing, suspect shifted ranks first.
+- Read in the game data but not checked in game (2026-12-27): Danica, Mualani,
+  Wanderer, Clorinde, Chasca, Ifa and Kinich after their skill, and every aimed
+  shot. Xilonen's `E` then `N2` was seen right in game by Antoine. If attacks are still missing, suspect shifted ranks first.
 - Kinich circles faster than the 1 s (`SAME_MS` in `src/gcsim.rs`) that separates
   two identical attacks: several loops count as one.
 - Time away from enemies counts beyond 8 m (`FAR` in `src/combat.rs`).
