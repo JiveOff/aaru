@@ -72,10 +72,12 @@ impl Stats {
                             .items_start()
                             .gap(px(44.))
                             .child(
-                                div()
+                                v_flex()
                                     .flex_1()
                                     .min_w_0()
-                                    .child(self.last_fight(model, last, recent, cx)),
+                                    .gap(px(30.))
+                                    .child(self.last_fight(model, last, recent, cx))
+                                    .child(self.earlier(&earlier, cx)),
                             )
                             .child(
                                 v_flex()
@@ -83,7 +85,6 @@ impl Stats {
                                     .flex_shrink_0()
                                     .gap(px(30.))
                                     .children(self.next_goals(model, cx))
-                                    .child(self.earlier(&earlier, cx))
                                     .child(self.almost_there(model, cx)),
                             ),
                     ))

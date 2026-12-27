@@ -17,6 +17,8 @@ const STAGGER: f32 = 0.035;
 /// Blocks further down arrive with this one.
 const LAST_STEP: usize = 10;
 const DISTANCE: f32 = 14.;
+/// Length of a slide in the menu. Short: it follows the mouse.
+const SLIDE: f32 = 0.18;
 /// A page starts with this opacity.
 const FAINTEST: f32 = 0.3;
 /// Time that a movement goes through in one frame, at most.
@@ -108,8 +110,11 @@ pub(super) struct Motion {
     blocks: Entrance,
     /// The character's details.
     sheet: Entrance,
-    /// The menu's highlight comes from this page.
-    before: Option<Page>,
+    /// Place in the menu of the row under the mouse.
+    pub(super) pointed: Option<usize>,
+    /// The menu's background, and the mark of the page on display.
+    background: Marker,
+    mark: Marker,
     pub(super) team: Team,
     measure: Option<Measure>,
 }
@@ -121,16 +126,17 @@ impl Motion {
             page: Entrance::OVER,
             blocks: Entrance::OVER,
             sheet: Entrance::OVER,
-            before: None,
+            pointed: None,
+            background: Marker::default(),
+            mark: Marker::default(),
             team: Team::default(),
             measure: Measure::asked(),
         }
     }
 
-    pub(super) fn change_page(&mut self, from: Page) {
+    pub(super) fn change_page(&mut self) {
         self.page = Entrance::STARTS;
         self.blocks = Entrance::STARTS;
-        self.before = Some(from);
     }
 
     /// A frame is about to be drawn, this long after the previous one. A slow
@@ -142,16 +148,68 @@ impl Motion {
         for entrance in own.into_iter().chain(self.team.entrances()) {
             entrance.advance(by);
         }
-        if !self.page.moving() {
-            self.before = None;
-        }
+        self.background.advance(by);
+        self.mark.advance(by);
     }
 
     fn moving(&self) -> bool {
         [self.page, self.blocks, self.sheet]
             .iter()
             .any(|e| e.moving())
+            || self.background.moving()
+            || self.mark.moving()
             || self.team.moving()
+    }
+}
+
+/// Something that slides between the rows of the menu.
+#[derive(Default)]
+struct Marker {
+    /// Where it goes, if it is shown at all.
+    target: Option<usize>,
+    /// Place and opacity at the start and at the end of the movement.
+    from: (f32, f32),
+    to: (f32, f32),
+    /// Seconds since the start. `None`: arrived.
+    time: Option<f32>,
+}
+
+impl Marker {
+    /// A new target takes over from wherever the marker is.
+    fn aim(&mut self, target: Option<usize>, animated: bool) {
+        if self.target != target {
+            let (place, opacity) = self.now();
+            self.to = target.map_or((place, 0.), |to| (to as f32, 1.));
+            // Out of sight, it comes in where it is wanted.
+            self.from = if opacity > 0. {
+                (place, opacity)
+            } else {
+                (self.to.0, 0.)
+            };
+            self.target = target;
+            self.time = Some(0.);
+        }
+        if !animated {
+            self.time = None;
+        }
+    }
+
+    /// Its place, in rows from the top, and its opacity.
+    fn now(&self) -> (f32, f32) {
+        let done = self.time.map_or(1., |time| smooth(time, (0., SLIDE)));
+        let between = |from: f32, to: f32| from + (to - from) * done;
+        (
+            between(self.from.0, self.to.0),
+            between(self.from.1, self.to.1),
+        )
+    }
+
+    fn advance(&mut self, by: f32) {
+        self.time = self.time.map(|time| time + by).filter(|time| *time < SLIDE);
+    }
+
+    fn moving(&self) -> bool {
+        self.time.is_some()
     }
 }
 
@@ -288,6 +346,10 @@ impl Stats {
         let since = self.motion.frame.map(|frame| now.duration_since(frame));
         self.motion.advance(since.unwrap_or_default());
         self.follow_team(model, window, cx);
+        let (page, animated) = (self.page.place(), self.settings.animations);
+        let motion = &mut self.motion;
+        motion.background.aim(motion.pointed.or(page), animated);
+        motion.mark.aim(page, animated);
         let moving = self.motion.moving();
         if let Some(measure) = &mut self.motion.measure {
             measure.gaps.extend(since);
@@ -344,24 +406,32 @@ impl Stats {
             .opacity(FAINTEST + (1. - FAINTEST) * shown)
     }
 
-    /// The highlight behind the menu's current page, `pitch` apart. It slides
-    /// from the previous one.
-    pub(super) fn menu_highlight(&self, pitch: f32) -> Option<Div> {
-        let to = self.page.place()? as f32;
-        let shown = self.motion.page.step(0);
-        let from = self.motion.before.and_then(Page::place);
-        let place = from.map_or(to, |from| from as f32 + (to - from as f32) * shown);
-        Some(
+    /// What is drawn behind the menu, whose rows are `pitch` apart. The background
+    /// goes to the row under the mouse, and back to the page on display when the
+    /// mouse leaves. The mark stays on that page.
+    pub(super) fn menu_marks(&self, pitch: f32) -> [Div; 2] {
+        let row = |marker: &Marker| {
+            let (place, opacity) = marker.now();
             div()
                 .absolute()
-                .top(px(8. + place * pitch))
+                .mt_2()
+                .top(px(place * pitch))
                 .left_2()
-                .right_2()
                 .h(px(MENU_ROW))
-                .rounded(px(6.))
-                .bg(theme::selected())
-                .when(from.is_none(), |this| this.opacity(shown)),
-        )
+                .opacity(opacity)
+        };
+        let background = row(&self.motion.background)
+            .right_2()
+            .rounded(px(6.))
+            .bg(theme::selected());
+        let mark = row(&self.motion.mark).flex().items_center().child(
+            div()
+                .w(px(3.))
+                .h(px(14.))
+                .rounded_full()
+                .bg(theme::accent()),
+        );
+        [background, mark]
     }
 
     /// The inside of the page comes in again.
@@ -411,13 +481,15 @@ pub(super) fn rise(shown: f32, child: impl IntoElement) -> Div {
 #[cfg(test)]
 mod tests {
     // Not everything: `gpui_kit::test` would replace the usual `#[test]`.
-    use super::{Duration, LAST_STEP, LENGTH, LONGEST_FRAME, Motion, Page, STAGGER, Team, summary};
+    use super::{
+        Duration, LAST_STEP, LENGTH, LONGEST_FRAME, Marker, Motion, SLIDE, STAGGER, Team, summary,
+    };
 
     #[test]
     fn everything_arrives_then_stops() {
         let mut motion = Motion::new();
         assert!(!motion.moving());
-        motion.change_page(Page::Overview);
+        motion.change_page();
         assert!(motion.moving() && motion.blocks.step(0) == 0.);
         // A slow frame does not skip the movement.
         motion.advance(Duration::from_secs(1));
@@ -429,8 +501,34 @@ mod tests {
         for _ in 0..=(length / LONGEST_FRAME.as_secs_f32()) as usize {
             motion.advance(LONGEST_FRAME);
         }
-        assert!(!motion.moving() && motion.before.is_none());
+        assert!(!motion.moving());
         assert_eq!(motion.blocks.step(1000), 1.);
+    }
+
+    #[test]
+    fn the_menu_background_follows_the_mouse() {
+        let mut marker = Marker::default();
+        // It comes in on the page on display, without sliding there.
+        marker.aim(Some(2), true);
+        assert_eq!(marker.now(), (2., 0.));
+        marker.advance(SLIDE);
+        assert_eq!((marker.now(), marker.moving()), ((2., 1.), false));
+        // Halfway, another row takes over: no jump.
+        marker.aim(Some(6), true);
+        marker.advance(SLIDE / 4.);
+        let halfway = marker.now();
+        assert!(halfway.0 > 2. && halfway.0 < 6.);
+        marker.aim(Some(1), true);
+        assert_eq!(marker.now(), halfway);
+        marker.advance(SLIDE);
+        assert_eq!(marker.now(), (1., 1.));
+        // The page on display is not in the menu: it fades where it is.
+        marker.aim(None, true);
+        marker.advance(SLIDE);
+        assert_eq!(marker.now(), (1., 0.));
+        // Without animations, it is there at once.
+        marker.aim(Some(4), false);
+        assert_eq!((marker.now(), marker.moving()), ((4., 1.), false));
     }
 
     #[test]
