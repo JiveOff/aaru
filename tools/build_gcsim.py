@@ -3,7 +3,7 @@
 
     python3 tools/build_gcsim.py
 
-Source: https://github.com/genshinsim/gcsim (MIT), always the latest version.
+Source: https://github.com/genshinsim/gcsim (AGPL-3.0), always the latest version.
 """
 
 import json

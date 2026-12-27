@@ -2,7 +2,13 @@
 name = "aaru-core"
 version = "0.1.0"
 edition = "2024"
+license = "MIT"
 publish = false
+
+[features]
+# Lets the WebSocket give the game's packets, which hold the account's data. Never in
+# a build made for others.
+debug = []
 
 [dependencies]
 anyhow = "1"

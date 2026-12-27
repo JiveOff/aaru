@@ -2,6 +2,7 @@
 name = "aaru"
 version = "0.1.0"
 edition = "2024"
+license = "MIT"
 publish = false
 
 [dependencies]
@@ -20,6 +21,8 @@ raw-window-handle = "0.6"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 
 [features]
+# Debug mode of the WebSocket, for builds that stay on our own computers.
+debug = ["aaru-core/debug"]
 # Drives the window from standard input, to check what it shows.
 # No effect in a normal build (see gpui_kit::driver).
 driver = ["gpui-kit/driver"]
