@@ -86,6 +86,14 @@ def monster_icons(monsters, descriptions):
     return {id_: icon for id_, icon in found.items() if icon.startswith(("UI_MonsterIcon_", "UI_AnimalIcon_"))}
 
 
+def avatar(a):
+    entry = {"stars": STARS[a["qualityType"]], "icon": a["iconName"]}
+    # The Traveler of the shooter mode: a separate character, with a crossbow.
+    if a["weaponType"] == "WEAPON_CROSSBOW":
+        entry["shooter"] = True
+    return entry
+
+
 def stat(prop):
     return prop.removeprefix("FIGHT_PROP_")
 
@@ -142,7 +150,7 @@ def main():
 
     table = {
         "commit": game.commit,
-        "avatars": {a["id"]: {"stars": STARS[a["qualityType"]], "icon": a["iconName"]} for a in t["Avatar"] if real(a)},
+        "avatars": {a["id"]: avatar(a) for a in t["Avatar"] if real(a)},
         "depots": depots,
         "casts": casts(
             t["Avatar"], {d["id"]: d for d in t["AvatarSkillDepot"]}, {s["id"]: s for s in t["AvatarSkill"]}
