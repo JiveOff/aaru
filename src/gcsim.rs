@@ -436,9 +436,10 @@ fn target(fight: &Fight, names: &Names) -> String {
         Some(Kind::Monster(id)) => id,
         _ => 0,
     };
+    let values = enemy.and_then(|e| e.resists);
     let resists: Vec<String> = gear::RESISTS
         .iter()
-        .zip(gear::resists(monster))
+        .zip(values.unwrap_or_else(|| gear::resists(monster)))
         .map(|(element, value)| format!("{}={value}", element_key(*element)))
         .collect();
     let mut out = format!(
@@ -691,6 +692,7 @@ mod tests {
                 level: Some(100),
                 hp: None,
                 max_hp: None,
+                resists: None,
             };
             fight.enemies.insert(1, enemy);
             fight.hits.push(hit(0, Source::Unattributed, Origin::Other));
@@ -699,6 +701,30 @@ mod tests {
         // All-Devouring Narwhal, then a slime.
         assert!(line(29090101).contains(" freeze_resist=1 "));
         assert!(line(20011001).contains(" freeze_resist=0 "));
+    }
+
+    #[test]
+    fn copies_the_resistances_read_in_the_game() {
+        let names = Names::load(Lang::English).unwrap();
+        let line = |resists| {
+            let mut fight = fight(&[]);
+            // The table says 30% Physical, the game says otherwise.
+            let enemy = Entity {
+                kind: Kind::Monster(84102022),
+                level: Some(100),
+                hp: None,
+                max_hp: None,
+                resists,
+            };
+            fight.enemies.insert(1, enemy);
+            fight.hits.push(hit(0, Source::Unattributed, Origin::Other));
+            target(&fight, &names)
+        };
+        let read = line(Some([-0.2, 0.1, 0.5, 0.15, 0.25, 0.7, 0.3, 0.0]));
+        let expected = "target lvl=100 physical=-0.2 pyro=0.1 hydro=0.5 dendro=0.15 \
+                        electro=0.25 cryo=0.7 anemo=0.3 geo=0 ";
+        assert!(read.starts_with(expected), "{read}");
+        assert!(line(None).starts_with("target lvl=100 physical=0.3 pyro=0.1 "));
     }
 
     #[test]

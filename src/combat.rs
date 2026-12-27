@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::endgame::Endgame;
 use crate::gear;
 use crate::origins::{self, Origin};
-use crate::protocol::{self, Command, PROP_HP, PROP_MAX_HP};
+use crate::protocol::{self, Command, PROP_HP, PROP_MAX_HP, PROP_RESISTS};
 use crate::reactions::Reaction;
 use crate::roster::Roster;
 use crate::steps;
@@ -58,6 +58,10 @@ pub struct Entity {
     pub level: Option<u64>,
     pub hp: Option<f32>,
     pub max_hp: Option<f32>,
+    /// As told by the server, in `gear::RESISTS` order: 0.1 is 10%. What the
+    /// team's effects take away is not in the packets.
+    #[serde(default)]
+    pub resists: Option<[f32; 8]>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -787,6 +791,7 @@ impl Combat {
             level: None,
             hp: None,
             max_hp: None,
+            resists: None,
         };
         self.entities.insert(id, entity);
         if let Some(step) = steps::gadget(kind, ability) {
@@ -999,6 +1004,7 @@ impl Combat {
             level: tracker::level(message),
             hp: None,
             max_hp: None,
+            resists: None,
         };
         entity.props(message, p.entity.prop);
         self.entities.insert(id, entity);
@@ -1264,7 +1270,12 @@ impl Entity {
             match prop.int(p.prop.id) {
                 Some(PROP_HP) => self.hp = Some(value),
                 Some(PROP_MAX_HP) => self.max_hp = Some(value),
-                _ => {}
+                Some(id) => {
+                    if let Some(i) = PROP_RESISTS.iter().position(|known| *known == id) {
+                        self.resists.get_or_insert_default()[i] = value;
+                    }
+                }
+                None => {}
             }
         }
     }

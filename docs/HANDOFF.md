@@ -83,7 +83,7 @@ Push, format and lint:
 COPYFILE_DISABLE=1 tar cf - Cargo.toml Cargo.lock CLAUDE.md .gitignore build.rs docs data keys src tests app tools | ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& tar xf - && cargo fmt --all & cargo clippy --release --workspace --all-targets'
 ```
 
-Test and build (151 tests):
+Test and build (165 tests):
 
 ```bash
 ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& cargo test --release --workspace && cargo build --release --workspace'
@@ -195,6 +195,16 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
 - Never seen either: Burgeon and Hyperbloom, assumed to be reported on the Dendro
   core. Other players' reactions in co-op are not counted.
 - The fight export has one `reaction` event for each trigger.
+
+## Enemy resistances
+
+- The server describes each enemy with its resistances (`PROP_RESISTS` in
+  `src/protocol.rs`), so a boss of a new version needs no table. The table in
+  `data/gear.json` is only for the gcsim export of fights that lack them.
+- They are the enemy's own values. In every capture up to 7.3, no packet ever
+  changed them during a fight: what Viridescent Venerer, Xilonen or Superconduct
+  take away is worked out by the game itself. If the server ever sends a change
+  through `[props]`, it is read.
 
 ## Training
 

@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use crate::combat::{Element, EntityId, Fight, Hit, Kind, Move, Source};
 use crate::endgame::Endgame;
+use crate::gear;
 use crate::good;
 use crate::names::Names;
 use crate::origins::{self, Origin};
@@ -241,6 +242,9 @@ pub fn export(fight: &Fight, names: &Names, with_build: bool) -> Result<Option<S
             if let Some(max) = known.max_hp {
                 enemy["max_hp"] = json!(max);
             }
+            if let Some(values) = known.resists {
+                enemy["resistances"] = resistances(values);
+            }
         }
         enemy
     });
@@ -300,6 +304,15 @@ pub fn file_name(fight: &Fight, names: &Names) -> String {
     let most = counts.into_iter().max_by_key(|(_, count)| *count);
     let enemy = most.map_or("fight".into(), |(id, _)| good::key(&names.monster(id)));
     format!("{}{enemy}.fight.json", date.unwrap_or_default())
+}
+
+/// The `resistances` field of an enemy.
+pub fn resistances(values: [f32; 8]) -> Value {
+    let named = gear::RESISTS.iter().zip(values).map(|(element, value)| {
+        let value = (f64::from(value) * 1000.0).round() / 1000.0;
+        (element.key().unwrap_or("physical").to_owned(), json!(value))
+    });
+    Value::Object(named.collect())
 }
 
 /// The `mode` field of the format.
