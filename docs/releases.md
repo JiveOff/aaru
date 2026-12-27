@@ -57,7 +57,8 @@ field by field. The game's raw packets never leave it.
    executable and the licenses), its SHA-256, and notes made from the pull requests.
    A person publishes it: CI cannot play the game.
 
-Only that last job gets `contents: write`, and it runs nothing from the repository.
+Only that last job can write to the repository and sign, and it runs nothing from the
+sources.
 A pull request that touches the packaging goes through steps 1 and 2 only.
 
 ## Before the repository becomes public
@@ -128,6 +129,24 @@ once Aaru has some users. The signature of updates only matters once the updater
 The properties of `aaru.exe` give its name, version, license and the HoYoverse notice:
 `app/aaru.rc`, filled in by `app/build.rs`.
 
+### What GitHub signs by itself
+
+Read in GitHub's documentation on 2026-12-27. Both are free, without a key to keep, but
+only prove something to whoever checks them:
+
+- [Artifact attestations](https://docs.github.com/en/actions/concepts/security/artifact-attestations):
+  which workflow and commit an archive was built from. `release.yml` makes one once the
+  repository is public: they need an Enterprise plan before that. To check one:
+  `gh attestation verify <archive> --repo JiveOff/aaru`.
+- [Immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases):
+  once published, the files and the tag can no longer change, and GitHub signs the
+  list. To turn on in the repository's settings before the first release.
+
+They reveal a file changed after the build, or hosted elsewhere. They do **not** protect
+from someone who controls the GitHub account: that person can publish a new, malicious
+version, and GitHub signs it like any other. A key kept in GitHub's secrets has the same
+weakness, since a workflow can use it. Only a key kept outside GitHub covers that case.
+
 ## Automatic update
 
 Asked for by Antoine: Aaru updates itself from GitHub's releases.
@@ -150,9 +169,9 @@ Still to build, installing it:
 Constraints:
 
 - **Signature, not just HTTPS.** Aaru runs as administrator: whoever could replace
-  a release would get administrator rights on every PC. The private key stays in a
-  secret of the release environment, with a copy offline: without it, installed
-  versions can never be updated again.
+  a release would get administrator rights on every PC. The private key stays with
+  Antoine, never in GitHub's secrets, and signs the draft before it is published. Keep
+  a second copy: without it, installed versions can never be updated again.
 - **Never while Genshin is open.** The capture must start before the game logs in,
   so restarting Aaru mid-session loses the session. Offer the update when the game
   is closed.
