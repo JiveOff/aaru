@@ -519,8 +519,12 @@ fn context(markers: &[Marker], time: Time) -> String {
 fn wishes(path: &str) -> Result<()> {
     // Masterless Starglitter and Stardust, given with each wish.
     const EXTRA: [u64; 2] = [221, 222];
+    // Never drawn, but in many messages.
+    const TRAVELERS: [u64; 2] = [10000005, 10000007];
     let drawable = |id: u64| {
-        gear::weapon(id).is_some() || (is_character(id) && gear::avatar_stars(id).is_some())
+        !TRAVELERS.contains(&id)
+            && (gear::weapon(id).is_some()
+                || (is_character(id) && gear::avatar_stars(id).is_some()))
     };
     for line in BufReader::new(File::open(path)?).lines() {
         let Ok(Line::Command {
