@@ -1,8 +1,9 @@
 [package]
 name = "aaru-core"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 license = "MIT"
+repository.workspace = true
 publish = false
 
 [features]
@@ -38,6 +39,12 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_
 
 [workspace]
 members = ["app"]
+
+[workspace.package]
+# Aaru's version, everywhere it is shown. A release's tag is this number after a "v".
+version = "0.1.0"
+# Where published versions are looked for.
+repository = "https://github.com/JiveOff/aaru"
 
 [build-dependencies]
 protox = "0.10"

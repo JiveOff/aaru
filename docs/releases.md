@@ -1,8 +1,28 @@
 # Publishing Aaru
 
-A plan, written on 2026-12-27: only the `debug` feature, the images
-and the properties of the executable are built.
-Today, Aaru is built by hand on Antoine's PC, for Antoine only.
+Started on 2026-12-27. Built: the version and commit shown in the application, the
+release workflow, the search for a new version, the `debug` feature, the images and
+the properties of the executable. Nothing is published yet, and installing updates
+is still a plan.
+
+## Versions
+
+- One number for everything, `version` under `[workspace.package]` in the root
+  `Cargo.toml`: the window, the properties of `aaru.exe`, the WebSocket, the exported
+  fights and wishes. Always three numbers, never a suffix: `src/updates.rs` ignores
+  anything else.
+- Before 1.0.0, raise the second number for something new and the third for fixes only.
+- The commit comes from Git when building (`app/build.rs`), or from `AARU_COMMIT` when
+  the sources were copied without their Git folder, as on the PC. If neither is there,
+  only the version is shown.
+
+To publish, with Antoine's agreement each time:
+
+1. Change the version in a pull request, run `cargo check` so that `Cargo.lock`
+   follows, and merge it.
+2. Tag that commit of `main` with `v` and the version, and push the tag.
+3. Try the archive of the draft release on the PC, then publish the draft on GitHub.
+   Only then does the orange dot appear for others.
 
 ## What a published build must be
 
@@ -29,19 +49,16 @@ field by field. The game's raw packets never leave it.
 `.github/workflows/release.yml`, separate from `ci.yml`, started by a `v*` tag:
 
 1. On `windows-latest` (the interface's shaders are compiled by `fxc.exe`, which only
-   runs on Windows), check that the tag is the version in `app/Cargo.toml`. It
-   has been 0.1.0 since the start: an updater needs it to go up each time. The
-   version shown by the WebSocket and the exported fights comes from the core's
-   `Cargo.toml`: give both the same.
+   runs on Windows), check that the tag is the version in `Cargo.toml`.
 2. Run the tests of the whole workspace with the default features, then build with
    the command above. `ci.yml` does not cover the app: this is the only place
    where its tests run outside the PC.
-3. Publish a GitHub release with `aaru-<version>-windows-x64.zip` (the executable
-   and the licenses), its signature, and notes on what changed.
+3. Prepare a **draft** GitHub release with `aaru-<version>-windows-x64.zip` (the
+   executable and the licenses), its SHA-256, and notes made from the pull requests.
+   A person publishes it: CI cannot play the game.
 
-Only that last job gets `contents: write`, and the signing key. Pin third-party
-actions by commit, as `ci.yml` does. Publish as a draft first, and try it on the PC
-before making it public: CI cannot play the game.
+Only that last job gets `contents: write`, and it runs nothing from the repository.
+A pull request that touches the packaging goes through steps 1 and 2 only.
 
 ## Before the repository becomes public
 
@@ -115,16 +132,18 @@ The properties of `aaru.exe` give its name, version, license and the HoYoverse n
 
 Asked for by Antoine: Aaru updates itself from GitHub's releases.
 
-How it should behave:
+Built, in `src/updates.rs` and `Stats::look_for_updates`: at launch, then once a day
+while it runs, Aaru asks `GET https://api.github.com/repos/<owner>/<repo>/releases/latest`.
+No account, no identifier, not even the version of this copy. With a higher version,
+an orange dot shows at the bottom left, and a click opens the release in the browser.
+Any failure is silent, including the "not found" that GitHub answers while the
+repository is private. A switch in the General settings turns it off.
 
-1. When Aaru starts, and at most once a day, ask GitHub for the latest release:
-   `GET https://api.github.com/repos/<owner>/<repo>/releases/latest`. No account,
-   no identifier, nothing about the player. A failure is silent: Aaru must work
-   offline.
-2. If the version is higher, show it with its notes and an "Update" button.
-3. On click, download to a temporary file and **check the signature** with a public
+Still to build, installing it:
+
+1. On click, download to a temporary file and **check the signature** with a public
    key built into Aaru. Refuse the file otherwise.
-4. Rename the running `aaru.exe` to `aaru.old.exe`, put the new one in its place,
+2. Rename the running `aaru.exe` to `aaru.old.exe`, put the new one in its place,
    restart, then delete the old one at the next launch. Windows does not allow
    overwriting a running program, but allows renaming it.
 
@@ -139,10 +158,6 @@ Constraints:
   is closed.
 - **Never a downgrade**, and keep `%APPDATA%\Aaru` readable: a new version that
   changes the files must be able to read the old ones.
-- **Nothing about the player leaves the machine**, as `CLAUDE.md` says. Checking for
-  an update only fetches a public file: no identifier, no version. GitHub still sees
-  an IP address, as for any download: say so in the README, and offer a switch. Add
-  this exception to the rule in `CLAUDE.md` when it is built.
 
 After a game update, `data/protocol.toml` is sometimes the only change. Aaru already
 reads a newer copy from `%APPDATA%\Aaru\protocol.toml`: the updater could fetch that
@@ -157,6 +172,6 @@ it by hand otherwise.
 
 1. Ask KQM about the rotations.
 2. Check the history again, then make the repository public.
-3. The release workflow, with a draft release tried on the PC.
-4. The updater, tested from one real release to the next.
+3. A first release, from a draft tried on the PC.
+4. Installing updates, tested from one real release to the next.
 5. Apply to SignPath, once Aaru is known.

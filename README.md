@@ -17,6 +17,11 @@ The game's images are downloaded from [gi.yatta.moe](https://gi.yatta.moe), a fa
 the first time they are shown. Like any site you visit, it sees your IP address and the
 images asked for. This can be turned off in the settings.
 
+At launch, then once a day, Aaru asks GitHub for its latest published version, and
+shows an orange dot at the bottom left when there is a newer one. GitHub sees your IP
+address, and nothing else about you. Nothing is installed, and this can be turned off
+too.
+
 To build it or work on it, start with [docs/HANDOFF.md](docs/HANDOFF.md).
 
 ## License and rights

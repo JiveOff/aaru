@@ -38,6 +38,7 @@ pub mod steps;
 pub mod tracker;
 pub mod training;
 pub mod tree;
+pub mod updates;
 #[cfg(windows)]
 mod web;
 pub mod wish_files;

@@ -28,6 +28,7 @@ use aaru_core::discord::Link;
 use aaru_core::gear;
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
+use aaru_core::updates;
 use aaru_core::wishes::Banner;
 use aaru_core::zones::Zones;
 use chrono::{DateTime, Local, NaiveDate};
@@ -60,6 +61,10 @@ use wishes::{WishKey, WishPage};
 /// gcsim and KeqingMains need the English names.
 pub static ENGLISH_NAMES: LazyLock<Names> =
     LazyLock::new(|| Names::load(Lang::English).expect("data/en/names.toml"));
+
+/// Commit this build comes from, when known.
+const COMMIT: Option<&str> = option_env!("AARU_COMMIT");
+const LOOK_FOR_UPDATES: Duration = Duration::from_secs(24 * 3600);
 
 const REFRESH: Duration = Duration::from_millis(200);
 /// The button to press next cannot wait that long.
@@ -156,6 +161,10 @@ pub struct Stats {
     /// Last fight exported: whether it worked, and when.
     exported: Option<(bool, Instant)>,
     overlay_open: bool,
+    /// Newer version published on GitHub.
+    update: Option<String>,
+    /// Looks for it; dropping it stops the search.
+    update_search: Option<Task<()>>,
     /// Whether the menu shows a fight going on.
     fighting: bool,
     /// Element of the overlay being moved in the settings.
@@ -266,6 +275,8 @@ impl Stats {
             export_gear: true,
             exported: None,
             overlay_open: false,
+            update: None,
+            update_search: None,
             fighting: false,
             moving: None,
             stage: Stage::Loading,
@@ -275,11 +286,36 @@ impl Stats {
         };
         cx.set_reduce_motion(!stats.settings.animations);
         stats.open_overlay(cx);
+        stats.look_for_updates(cx);
         stats
     }
 
     pub fn settings(&self) -> &Settings {
         &self.settings
+    }
+
+    /// Follows the setting: looks now then once a day, or forgets about it.
+    fn look_for_updates(&mut self, cx: &mut Context<Self>) {
+        self.update = None;
+        self.update_search = self.settings.updates.then(|| {
+            cx.spawn(async move |this, cx| {
+                loop {
+                    let search = cx.background_executor().spawn(async { updates::newer() });
+                    let found = search.await;
+                    let shown = this.update(cx, |this, cx| {
+                        // No answer today does not undo yesterday's.
+                        if found.is_some() {
+                            this.update = found;
+                            cx.notify();
+                        }
+                    });
+                    if shown.is_err() {
+                        break;
+                    }
+                    cx.background_executor().timer(LOOK_FOR_UPDATES).await;
+                }
+            })
+        });
     }
 
     /// Opens the overlay's window the first time it is wanted.
@@ -591,6 +627,7 @@ impl Stats {
                             .tooltip(move |window, cx| Tooltip::new(hint).build(window, cx)),
                     ),
             )
+            .child(self.build_info())
     }
 
     /// Every fight, by day. Only the visible rows are drawn.
@@ -678,6 +715,36 @@ impl Stats {
         let rows: Rc<[PastRow]> = rows.into();
         *self.past_rows.borrow_mut() = Some((key, rows.clone()));
         rows
+    }
+
+    /// Name, version and commit. With a newer version, an orange dot, and a click
+    /// opens its page.
+    fn build_info(&self) -> impl IntoElement {
+        let build = COMMIT.map_or_else(
+            || updates::VERSION.to_owned(),
+            |commit| format!("{} · {commit}", updates::VERSION),
+        );
+        h_flex()
+            .id("about")
+            .h(px(36.))
+            .flex_shrink_0()
+            .px_4()
+            .gap_2()
+            .border_t_1()
+            .border_color(theme::border())
+            .text_size(px(12.))
+            .text_color(theme::muted())
+            .child(Icon::empty().path(LOGO_ICON).size(px(14.)))
+            .child(div().text_color(theme::secondary()).child("Aaru"))
+            .child(div().flex_1().child(build))
+            .when_some(self.update.as_ref(), |this, version| {
+                let tip = format!("{} {version}", self.text().update_ready);
+                this.child(dot(theme::orange()))
+                    .cursor_pointer()
+                    .hover(|style| style.bg(theme::hover()))
+                    .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                    .on_click(|_, _, cx| cx.open_url(updates::PAGE))
+            })
     }
 
     /// Background, picture and nickname chosen in game.
