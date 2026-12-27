@@ -1,29 +1,177 @@
-# Aaru
+<p align="center">
+  <img src="app/assets/logo/aaru.svg" alt="Aaru's logo: a sandstone A with a pyramid of blue light inside" width="170">
+</p>
 
-A Windows application that follows a Genshin Impact session by reading the game's
-network traffic, without touching the game: fights and DPS, characters, artifacts,
-achievements, wishes, and a Discord presence.
+<h1 align="center">Aaru</h1>
 
-- It only reads. Nothing is injected, modified or sent to the game.
-- Data about you stays on your computer, apart from what you choose to show on
-  Discord. The wish history is requested from the game's own service, when you ask.
-- Other tools can follow your fights through a local
-  [WebSocket](docs/websocket.md), off by default.
+<p align="center">
+  Your Genshin Impact fights, characters and wishes, live on your PC.<br>
+  Aaru reads the game's network traffic, and never touches the game.
+</p>
 
-Aaru needs administrator rights, to read network traffic, and must be started before
-the game.
+<p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#getting-started">Getting started</a> ·
+  <a href="#is-it-safe">Is it safe?</a> ·
+  <a href="#your-data">Your data</a> ·
+  <a href="#build-from-source">Build</a>
+</p>
 
-The game's images are downloaded from [gi.yatta.moe](https://gi.yatta.moe), a fan site,
-the first time they are shown. Like any site you visit, it sees your IP address and the
-images asked for. This can be turned off in the settings.
+Aaru is a free Windows application, in English and French. It is a fan project, not
+affiliated with or endorsed by HoYoverse. Please read [Is it safe?](#is-it-safe) before
+using it.
 
-To build it or work on it, start with [docs/HANDOFF.md](docs/HANDOFF.md).
+## Features
 
-## License and rights
+### Fights
 
-Aaru's code is under the [MIT license](LICENSE). What it does not cover is listed in
-[NOTICE.md](NOTICE.md).
+- **Live DPS**, for the team and each character: damage, share, crit rate, best hit.
+- **Where the damage comes from**: each attack, skill, burst, passive and reaction.
+- **Your rotation**, written as it was played, for example
+  `Furina E > Skirk E 2N5 N3C N2D Q`.
+- **Reactions** triggered by each character, and the **resistances** of enemies.
+- **Endgame modes** are recognized: Spiral Abyss, Imaginarium Theater, Stygian Onslaught
+  and Miliastra Wonderland.
+- **History**: the full details of a fight are kept for 30 days by default, or forever if
+  you prefer. Totals always stay.
+- **Export** to [gcsim](https://gcsim.app), to compare a fight with its simulation, or to
+  an [open file format](docs/fight-format.md).
 
-Aaru is a free fan project. It is not affiliated with or endorsed by HoYoverse.
+### On top of the game
+
+- **Overlay** with your DPS and team, off by default. Drag its elements where you want
+  them. The game has to be windowed or borderless.
+- **Training**: pick a rotation from the [KQM Sim Database](https://db.kqm.gg), follow the
+  next action in the overlay, then see what was late, skipped or cut short.
+
+### Your account
+
+- **Characters** with their stats, weapon and artifacts.
+- **Artifacts** sorted by crit value, and an export in the
+  [GOOD](https://frzyc.github.io/genshin-optimizer/) format, for Genshin Optimizer and
+  similar tools.
+- **Achievements**: what is left to do, what is almost done, and an export for StarDB.
+- **Wishes**: pity, 50/50s and averages. New wishes appear as you make them. Imports UIGF
+  (StarDB) and paimon.moe files, exports UIGF.
+- **Exploration** of each area.
+- Several accounts, each with its own data.
+
+### Beyond Aaru
+
+- **Discord presence**: show where you are, who you play and even your DPS. You choose
+  what goes on each line, or turn it all off.
+- **A local WebSocket**, off by default, for your own overlays, web pages and scripts. See
+  [its documentation](docs/websocket.md).
+
+## Getting started
+
+You need Windows 10 or later, and administrator rights, which Windows requires to read
+network traffic.
+
+No version is published yet. For now, [build it from source](#build-from-source).
+
+1. Start Aaru **as administrator**.
+2. Then start Genshin Impact and log in.
+3. That's it: your characters appear when the game connects, and your first fight with
+   your first hit.
+
+The order matters. The key that makes a session readable is only sent when you log in, so
+if the game was already running, close it and start it again.
+
+A game update can break Aaru until it is adapted to it.
+
+## Is it safe?
+
+**To our knowledge, nobody has been banned for passively reading the game's network
+traffic**, as Aaru does. Other community tools, such as
+[Irminsul](https://github.com/konkers/irminsul), work the same way. But this is not a
+guarantee, and Aaru itself is new, so few people have used it.
+
+### How it works
+
+The game and its server exchange network packets. Aaru receives a copy of them from
+[Packet Monitor](https://learn.microsoft.com/en-us/windows-server/networking/technologies/pktmon/pktmon),
+a tool included in Windows, then decrypts and reads that copy on your PC.
+
+What Aaru **does not** do:
+
+- inject code into the game, read or change its memory, or open its process;
+- change its files;
+- change, block, delay or send any game packet;
+- press keys, click, or play in your place;
+- record your keyboard.
+
+What it **does**, besides reading packets:
+
+- look for the game's name in Windows' list of running programs, to know when it is open;
+- with the overlay on, draw a separate window above the game's, and read the position of
+  the game's window to follow it;
+- when you update your wishes, read the game's log and the cache of its built-in browser
+  to find the link to your history, then ask HoYoverse's own service for it.
+
+### What HoYoverse says
+
+- Its [2020 announcement](https://www.hoyolab.com/article/18005) targets third-party
+  software used to exploit the game or to make artificial progress. As we read it, Aaru does neither.
+- Its [Terms of Service](https://genshin.hoyoverse.com/en/company/terms) are broader. They
+  forbid reverse engineering, which may cover decrypting the game's traffic, and any use
+  that is not expressly authorized. They also let HoYoverse suspend an account at any
+  time, for any reason.
+
+We know of no official statement that allows tools like Aaru, or that names them as
+forbidden. HoYoverse has not approved Aaru, and its position can change.
+
+### Disclaimer
+
+**You use Aaru at your own risk.** It is provided "as is", without warranty of any kind. To
+the extent permitted by law, its authors accept no liability for any consequence of its
+use, including a warning, a suspension, a ban, or the loss of an account or of data. If
+you are not willing to take that risk, do not use Aaru.
+
+## Your data
+
+Aaru has no server, no account and no telemetry. What it knows about you is stored in
+`%APPDATA%\Aaru`, on your PC. Only this goes out:
+
+| What | To | When |
+|---|---|---|
+| The activity you chose to show | Discord, through the application on your PC | While you play. Can be turned off |
+| Your wish history request, with the key the game created for it | HoYoverse's own service | Only when you click Update. Aaru never saves the key |
+| Requests for the game's images | [gi.yatta.moe](https://gi.yatta.moe), a fan site | The first time each image is shown. Can be turned off |
+
+Like any site you visit, gi.yatta.moe sees your IP address and the images asked for, which
+often means your characters.
+
+With the WebSocket on, programs on your PC that have its key can follow your fights. Only
+give it to tools you trust.
+
+## Build from source
+
+On Windows, with [Rust](https://rustup.rs) and the Windows SDK, which has the shader
+compiler `fxc.exe`:
+
+```
+git clone https://github.com/JiveOff/aaru
+cd aaru
+cargo build --release --locked -p aaru
+```
+
+The application is then `target\release\aaru.exe`. The right version of Rust is installed
+by itself.
+
+To work on Aaru, start with [docs/HANDOFF.md](docs/HANDOFF.md).
+
+## Thanks, license and rights
+
+Aaru stands on the work of many others, first of all
+[auto-artifactarium](https://github.com/konkers/auto-artifactarium),
+[Irminsul](https://github.com/konkers/irminsul) and
+[reliquary](https://github.com/IceDynamix/reliquary). The full list is in
+[NOTICE.md](NOTICE.md) and in the application's settings. None of these projects endorses
+Aaru.
+
+Aaru's code is under the [MIT license](LICENSE). [NOTICE.md](NOTICE.md) lists what it does
+not cover.
+
 Genshin Impact, its images, names and texts belong to HoYoverse.
 © All rights reserved by miHoYo. Other properties belong to their respective owners.
