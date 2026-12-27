@@ -334,7 +334,7 @@ impl Stats {
         Some(
             v_flex()
                 .flex_shrink_0()
-                .child(section(text.reactions))
+                .child(section(text.triggered_reactions))
                 .children(counts.into_iter().map(|(source, reactions)| {
                     let reactions = reactions.into_iter().map(|(reaction, count)| {
                         h_flex()
