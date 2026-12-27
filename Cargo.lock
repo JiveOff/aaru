@@ -693,11 +693,9 @@ dependencies = [
 [[package]]
 name = "auto-artifactarium"
 version = "1.4.0"
-source = "git+https://github.com/konkers/auto-artifactarium?rev=971b063d65e1ab8a6a411f25422c7a01d4af783c#971b063d65e1ab8a6a411f25422c7a01d4af783c"
+source = "git+https://github.com/tawan475/irminsul?rev=2be9ee3ea270f6a0c261b5635033f0d870962dbd#2be9ee3ea270f6a0c261b5635033f0d870962dbd"
 dependencies = [
- "anyhow",
  "base64 0.22.1",
- "clap",
  "etherparse",
  "kcp",
  "protobuf",
@@ -1158,7 +1156,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "50066ca966813ca8957ee15361752f19424a8ff620dbe9c8993d9f99d99b04b3"
 dependencies = [
  "clap_builder",
- "clap_derive",
 ]
 
 [[package]]
@@ -1167,22 +1164,8 @@ version = "4.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 dependencies = [
- "anstream",
  "anstyle",
  "clap_lex",
- "strsim",
-]
-
-[[package]]
-name = "clap_derive"
-version = "4.6.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b4c174f11f949b9ca8c60580925e282b9cbd5454750e506f08648b2038080cd7"
-dependencies = [
- "heck 0.5.0",
- "proc-macro2",
- "quote",
- "syn 3.0.10",
 ]
 
 [[package]]
@@ -4237,7 +4220,7 @@ dependencies = [
 [[package]]
 name = "kcp"
 version = "0.6.0"
-source = "git+https://github.com/hashblen/mhy-kcp#1acf4ba5938ff91f7f2d2a31e16bf1f8d2db9c8f"
+source = "git+https://github.com/hashblen/mhy-kcp?rev=1acf4ba5938ff91f7f2d2a31e16bf1f8d2db9c8f#1acf4ba5938ff91f7f2d2a31e16bf1f8d2db9c8f"
 dependencies = [
  "bytes",
  "log",
@@ -7329,12 +7312,6 @@ dependencies = [
  "proc-macro2",
  "quote",
 ]
-
-[[package]]
-name = "strsim"
-version = "0.11.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
 
 [[package]]
 name = "strum"

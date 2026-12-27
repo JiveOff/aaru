@@ -137,6 +137,12 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   `src/bin/analyze.rs` describes the search modes; they all work on a capture.
 - The game reuses entity IDs between bosses, and announces the team slightly
   after its first hits. `tests/combat.rs` covers both.
+- The server compresses some messages (Oodle Network 1, length once decompressed in
+  field 8 of `PacketHead`), at times the login answer (5855) that carries the session
+  key. konkers' library cannot read them, hence "Session unreadable" on some logins
+  (2026-12-27: 20351 bytes instead of 25908). This is why the library is tawan475's
+  fork, which decompresses them. It says key errors only once: `Decoder` repeats them.
+- `record` does not keep `PacketHead`, so a capture does not show field 8.
 - No keyboard hook: ruled out for anti-cheat and privacy reasons. Dashes and
   jumps come from the packets.
 - "Extrême" is "Fearless" in English, not "Dire" ("Sinistre").
