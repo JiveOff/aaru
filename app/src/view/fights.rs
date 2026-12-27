@@ -1,0 +1,623 @@
+//! All fights: characters on the left, fights on the right, with filters.
+
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::mem::discriminant;
+
+use aaru_core::endgame::{self, Endgame};
+use aaru_core::history::Summary;
+
+use super::*;
+
+const ROW: f32 = 40.;
+/// Places in a team, so that the columns stay aligned.
+const TEAM_WIDTH: f32 = 4. * 24. + 3. * 3.;
+/// How long a deletion can be undone from the bottom of the page.
+const UNDO_FOR: Duration = Duration::from_secs(10);
+
+/// Where a fight took place.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Place {
+    /// The open world and domains, or not known: Aaru did not always note it.
+    Elsewhere,
+    /// Only the mode counts, not how far along it was.
+    Mode(Endgame),
+}
+
+impl Place {
+    const ALL: [Self; 5] = [
+        Self::Elsewhere,
+        Self::Mode(Endgame::Abyss {
+            floor: 0,
+            chamber: 0,
+        }),
+        Self::Mode(Endgame::Theater),
+        Self::Mode(Endgame::Stygian(None)),
+        Self::Mode(Endgame::Wonderland),
+    ];
+
+    fn holds(self, endgame: Option<Endgame>) -> bool {
+        match (self, endgame) {
+            (Self::Elsewhere, None) => true,
+            (Self::Mode(mode), Some(at)) => discriminant(&mode) == discriminant(&at),
+            _ => false,
+        }
+    }
+}
+
+/// What the player chose on this page.
+#[derive(Clone, Default, PartialEq)]
+pub(super) struct Filter {
+    place: Option<Place>,
+    /// All of them in the same team.
+    characters: Vec<u64>,
+    /// The deleted fights, instead of the others.
+    deleted: bool,
+}
+
+impl Filter {
+    fn holds(&self, fight: &Summary) -> bool {
+        self.place.is_none_or(|place| place.holds(fight.endgame))
+            && self.characters.iter().all(|id| fight.part(*id).is_some())
+    }
+
+    fn toggle(&mut self, character: u64) {
+        match self.characters.iter().position(|id| *id == character) {
+            Some(place) => {
+                self.characters.remove(place);
+            }
+            None => self.characters.push(character),
+        }
+    }
+}
+
+/// What the page depends on.
+#[derive(PartialEq)]
+pub(super) struct FightsKey {
+    version: u64,
+    language: Lang,
+    filter: Filter,
+    search: String,
+}
+
+enum Row {
+    Pinned,
+    Day(NaiveDate),
+    /// By the time of its first hit. `dated`: not under the heading of its day.
+    Fight {
+        at: i64,
+        dated: bool,
+    },
+}
+
+pub(super) struct FightsPage {
+    /// Fights shown, and deleted ones that can be brought back.
+    shown: usize,
+    deleted: usize,
+    /// Characters of the fights shown, most used first, and in how many fights.
+    characters: Vec<(u64, usize)>,
+    rows: Rc<[Row]>,
+}
+
+impl Stats {
+    pub(super) fn fights(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
+        let page = self.fights_page(model, cx);
+        let nothing = page.shown == 0 && page.deleted == 0;
+        if nothing && self.filter == Filter::default() && self.query(cx).is_empty() {
+            let (icon, _, detail) = self.explain(&model.status);
+            return self.nothing(icon, self.text().no_fight, detail);
+        }
+        h_flex()
+            .size_full()
+            .items_start()
+            .child(self.fighters(&page, cx))
+            .child(
+                v_flex()
+                    .relative()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .child(self.fights_header(&page, cx))
+                    .child(self.places(cx))
+                    .child(self.fights_columns())
+                    .child(self.fights_list(&page, cx))
+                    .children(self.undo(cx)),
+            )
+            .into_any_element()
+    }
+
+    /// Worked out again only when something changes: there may be thousands.
+    fn fights_page(&self, model: &Model, cx: &App) -> Rc<FightsPage> {
+        let key = FightsKey {
+            version: model.version,
+            language: self.settings.language,
+            filter: self.filter.clone(),
+            search: self.query(cx),
+        };
+        let mut kept = self.fights_page.borrow_mut();
+        match &*kept {
+            Some((known, page)) if *known == key => page.clone(),
+            _ => {
+                let page = Rc::new(self.read_fights_page(model, &key.search));
+                *kept = Some((key, page.clone()));
+                page
+            }
+        }
+    }
+
+    fn read_fights_page(&self, model: &Model, search: &str) -> FightsPage {
+        let now = Local::now().timestamp_millis();
+        let marks = &model.marks;
+        let deleted = || {
+            let fights = model.history.iter().rev();
+            fights.filter(|f| marks.is_restorable(f.at, now))
+        };
+        let fights: Vec<Cow<Summary>> = if self.filter.deleted {
+            deleted().map(Cow::Borrowed).collect()
+        } else {
+            model.recent().collect()
+        };
+        let shown: Vec<&Summary> = fights
+            .iter()
+            .map(|fight| &**fight)
+            .filter(|fight| self.filter.holds(fight) && self.found(fight, search))
+            .collect();
+
+        // Those chosen can always be removed, even when nothing is left.
+        let mut characters: HashMap<u64, usize> =
+            self.filter.characters.iter().map(|id| (*id, 0)).collect();
+        for part in shown.iter().flat_map(|fight| &fight.characters) {
+            *characters.entry(part.avatar).or_default() += 1;
+        }
+        let mut characters: Vec<(u64, usize)> = characters.into_iter().collect();
+        characters.sort_by_cached_key(|(id, count)| {
+            (std::cmp::Reverse(*count), self.names.avatar(*id), *id)
+        });
+
+        let is_pinned = |fight: &&&Summary| marks.pinned.contains(&fight.at);
+        let mut rows = Vec::new();
+        if shown.iter().any(|fight| is_pinned(&fight)) {
+            rows.push(Row::Pinned);
+            rows.extend(shown.iter().filter(is_pinned).map(|fight| Row::Fight {
+                at: fight.at,
+                dated: true,
+            }));
+        }
+        let mut before = None;
+        for fight in shown.iter().filter(|fight| !is_pinned(fight)) {
+            let day = day_of(fight.at);
+            if day != before {
+                rows.extend(day.map(Row::Day));
+                before = day;
+            }
+            rows.push(Row::Fight {
+                at: fight.at,
+                dated: false,
+            });
+        }
+        FightsPage {
+            shown: shown.len(),
+            deleted: deleted().count(),
+            characters,
+            rows: rows.into(),
+        }
+    }
+
+    /// The search looks at the enemies and at the team.
+    fn found(&self, fight: &Summary, search: &str) -> bool {
+        if search.is_empty() {
+            return true;
+        }
+        let enemies = fight.enemies.iter().map(|(id, _)| self.names.monster(*id));
+        let team = fight.characters.iter().map(|p| self.names.avatar(p.avatar));
+        let mut names = enemies.chain(team);
+        names.any(|name| name.to_lowercase().contains(search))
+    }
+
+    fn fighters(&self, page: &FightsPage, cx: &mut Context<Self>) -> impl IntoElement {
+        let text = self.text();
+        let count = text.number(page.shown as f64);
+        let none = self.filter.characters.is_empty();
+        let mut rows = vec![
+            all_row(text.all_characters, count, none).on_click(cx.listener(|this, _, _, cx| {
+                this.filter.characters.clear();
+                this.filtered(cx);
+            })),
+        ];
+        for &(id, count) in &page.characters {
+            let active = self.filter.characters.contains(&id);
+            rows.push(
+                h_flex()
+                    .id(("fighter", id))
+                    .min_h(px(40.))
+                    .flex_shrink_0()
+                    .px_2()
+                    .gap(px(10.))
+                    .rounded(px(6.))
+                    .cursor_pointer()
+                    .hover(|style| style.bg(theme::hover()))
+                    .when(active, |this| this.bg(theme::selected()))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.filter.toggle(id);
+                        this.filtered(cx);
+                    }))
+                    .child(portrait(id, 28.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(self.names.avatar(id)),
+                    )
+                    .child(small_text(text.number(count as f64))),
+            );
+        }
+        self.side_list(rows, None)
+    }
+
+    fn fights_header(&self, page: &FightsPage, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let text = self.text();
+        let deleted = self.filter.deleted;
+        let label = format!("{} ({})", text.deleted_fights, page.deleted);
+        page_header(text.all_fights.into())
+            .child(small_text(text.number(page.shown as f64)))
+            .child(div().flex_1())
+            .when(deleted || page.deleted > 0, |this| {
+                this.child(chip(label, deleted).on_click(cx.listener(|this, _, _, cx| {
+                    this.filter.deleted = !this.filter.deleted;
+                    this.filtered(cx);
+                })))
+            })
+    }
+
+    fn places(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let text = self.text();
+        let modes = endgame::texts(self.settings.language);
+        let mut chips = Vec::new();
+        for place in [None].into_iter().chain(Place::ALL.map(Some)) {
+            let label = match place {
+                None => text.everywhere.to_owned(),
+                Some(Place::Elsewhere) => text.elsewhere.to_owned(),
+                Some(Place::Mode(mode)) => modes.title(&mode),
+            };
+            let active = self.filter.place == place;
+            chips.push(
+                chip(label, active).on_click(cx.listener(move |this, _, _, cx| {
+                    this.filter.place = place;
+                    this.filtered(cx);
+                })),
+            );
+        }
+        h_flex()
+            .flex_shrink_0()
+            .flex_wrap()
+            .px(px(15.))
+            .py(px(10.))
+            .gap(px(2.))
+            .children(chips)
+    }
+
+    fn fights_columns(&self) -> impl IntoElement {
+        let text = self.text();
+        fight_line()
+            .h(px(24.))
+            .mx_3()
+            .flex_shrink_0()
+            .text_size(px(11.))
+            .text_color(theme::muted())
+            .child(div().flex_1().child(text.enemies))
+            .child(div().w(px(TEAM_WIDTH)).flex_shrink_0().child(text.team))
+            .child(cell(60.).child(text.duration))
+            .child(cell(84.).child(text.damage))
+            .child(cell(64.).child(text.dps))
+            .child(cell(84.).child(text.when))
+            // Above the two buttons.
+            .child(cell(58.))
+    }
+
+    fn fights_list(&self, page: &FightsPage, cx: &mut Context<Self>) -> AnyElement {
+        if page.rows.is_empty() {
+            return div()
+                .px_6()
+                .pt_2()
+                .text_color(theme::muted())
+                .child(self.text().nothing_here)
+                .into_any_element();
+        }
+        let rows = page.rows.clone();
+        let count = rows.len();
+        let draw = cx.processor(move |this, range: Range<usize>, _, cx| {
+            let engine = this.engine.clone();
+            let model = engine.model();
+            let today = Local::now().date_naive();
+            let shown = rows.get(range).unwrap_or_default().iter();
+            let shown = shown.map(|row| {
+                let line = match *row {
+                    Row::Pinned => heading(this.text().pinned_fights.into()),
+                    Row::Day(day) => heading(this.text().day(day, today)),
+                    Row::Fight { at, dated } => this.fight_line(at, dated, &model, cx),
+                };
+                div().h(px(ROW)).w_full().px_3().child(line)
+            });
+            shown.collect::<Vec<_>>()
+        });
+        self.long_list("fights", count, draw)
+    }
+
+    fn fight_line(
+        &self,
+        at: i64,
+        dated: bool,
+        model: &Model,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(fight) = model.summary(at) else {
+            return div().into_any_element();
+        };
+        let text = self.text();
+        let live = model.live_fight().and_then(Fight::started) == Some(at);
+        let when = clock(at, if dated { "%d/%m  %H:%M" } else { "%H:%M" });
+        let team = fight.characters.iter().map(|p| portrait(p.avatar, 24.));
+        fight_line()
+            .id(("fight-line", at as u64))
+            .size_full()
+            .rounded(px(6.))
+            .cursor_pointer()
+            .hover(|style| style.bg(theme::hover()))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.go(Page::Past(at), window, cx);
+            }))
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_2()
+                    .child(enemy_icons(&fight.enemies))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(self.title(&fight.enemies)),
+                    )
+                    .when(live, |this| this.child(dot(theme::red())))
+                    // When room is short, the enemy matters more.
+                    .children(
+                        self.mode_tag(&fight)
+                            .map(|tag| tag.flex_1().min_w_0().truncate()),
+                    ),
+            )
+            .child(
+                h_flex()
+                    .w(px(TEAM_WIDTH))
+                    .flex_shrink_0()
+                    .gap(px(3.))
+                    .overflow_hidden()
+                    .children(team),
+            )
+            .child(
+                cell(60.)
+                    .text_color(theme::secondary())
+                    .child(text.seconds(fight.seconds)),
+            )
+            .child(
+                cell(84.)
+                    .text_color(theme::secondary())
+                    .child(text.number(fight.total)),
+            )
+            .child(
+                cell(64.)
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(text.number(fight.dps())),
+            )
+            .child(cell(84.).text_color(theme::muted()).child(when))
+            .child(
+                cell(58.)
+                    .gap(px(2.))
+                    .children(self.mark_buttons(at, live, model, cx)),
+            )
+            .into_any_element()
+    }
+
+    fn mark_buttons(
+        &self,
+        at: i64,
+        live: bool,
+        model: &Model,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let text = self.text();
+        let id = at as u64;
+        if model.marks.is_deleted(at) {
+            let restore = mark_button(("restore", id), IconName::Undo2, text.restore, false);
+            let restore = restore.on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                this.restore_fight(at, cx);
+            }));
+            return vec![restore.into_any_element()];
+        }
+        let pinned = model.marks.pinned.contains(&at);
+        let label = if pinned { text.unpin } else { text.pin };
+        let pin = mark_button(("pin", id), IconName::Pin, label, pinned);
+        let pin = pin.on_click(cx.listener(move |this, _, _, cx| {
+            cx.stop_propagation();
+            this.engine.model().mark(|marks| {
+                if !marks.pinned.remove(&at) {
+                    marks.pinned.insert(at);
+                }
+            });
+            cx.notify();
+        }));
+        // A fight still going on would come back at the next hit.
+        let delete = (!live).then(|| {
+            let delete = mark_button(("delete", id), IconName::Trash, text.delete, false);
+            delete.on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                let now = Local::now().timestamp_millis();
+                this.engine.model().mark(|marks| {
+                    marks.deleted.insert(at, now);
+                });
+                this.deleted = Some((at, Instant::now()));
+                cx.notify();
+            }))
+        });
+        let delete = delete.map_or_else(
+            // The pins stay aligned.
+            || div().size(px(28.)).into_any_element(),
+            IntoElement::into_any_element,
+        );
+        vec![pin.into_any_element(), delete]
+    }
+
+    fn restore_fight(&mut self, at: i64, cx: &mut Context<Self>) {
+        self.engine.model().mark(|marks| {
+            marks.deleted.remove(&at);
+        });
+        self.deleted = self.deleted.filter(|(deleted, _)| *deleted != at);
+        cx.notify();
+    }
+
+    /// Whether the offer to undo has just expired.
+    pub(super) fn forget_deleted(&mut self) -> bool {
+        let over = self.deleted.is_some_and(|(_, at)| at.elapsed() > UNDO_FOR);
+        if over {
+            self.deleted = None;
+        }
+        over
+    }
+
+    /// Takes back the last deletion.
+    fn undo(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let (at, _) = self.deleted?;
+        let text = self.text();
+        Some(
+            h_flex()
+                .absolute()
+                .bottom(px(20.))
+                .left_0()
+                .right_0()
+                .justify_center()
+                .child(
+                    h_flex()
+                        .occlude()
+                        .h(px(44.))
+                        .pl_4()
+                        .pr_2()
+                        .gap_3()
+                        .rounded(px(8.))
+                        .border_1()
+                        .border_color(theme::border())
+                        .bg(theme::raised())
+                        .shadow_lg()
+                        .child(text.fight_deleted)
+                        .child(small(text.fight_deleted_detail))
+                        .child(
+                            Button::new("undo")
+                                .ghost()
+                                .small()
+                                .icon(Icon::new(IconName::Undo2))
+                                .label(text.undo)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.restore_fight(at, cx);
+                                })),
+                        ),
+                ),
+        )
+    }
+}
+
+fn heading(label: String) -> AnyElement {
+    h_flex()
+        .size_full()
+        .items_end()
+        .px_3()
+        .pb_2()
+        .text_size(px(12.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(theme::muted())
+        .child(label)
+        .into_any_element()
+}
+
+fn fight_line() -> Div {
+    h_flex().px_3().gap_3()
+}
+
+/// A small button at the end of a row, to complete with `on_click`.
+fn mark_button(
+    id: impl Into<ElementId>,
+    icon: IconName,
+    label: &'static str,
+    active: bool,
+) -> Stateful<Div> {
+    h_flex()
+        .id(id)
+        .size(px(28.))
+        .flex_shrink_0()
+        .justify_center()
+        .rounded(px(5.))
+        .cursor_pointer()
+        .hover(|style| style.bg(theme::selected()))
+        .child(Icon::new(icon).size(px(14.)).text_color(if active {
+            theme::accent()
+        } else {
+            theme::muted()
+        }))
+        .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
+}
+
+#[cfg(test)]
+mod tests {
+    // Not everything: `gpui_kit::test` would replace the usual `#[test]`.
+    use super::{Filter, Place, Summary};
+
+    fn fight(endgame: serde_json::Value, team: &[u64]) -> Summary {
+        let part = |id: &u64| {
+            serde_json::json!({
+                "avatar": id, "damage": 1.0, "hits": 1, "crits": 0, "best": 1.0, "origins": [],
+            })
+        };
+        let team: Vec<_> = team.iter().map(part).collect();
+        serde_json::from_value(serde_json::json!({
+            "at": 1, "seconds": 1.0, "total": 1.0, "enemies": [], "characters": team,
+            "endgame": endgame,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn each_fight_belongs_to_one_place() {
+        let stygian = serde_json::json!({
+            "Stygian": {"difficulty": 5, "battle": 1, "boss": 1},
+        });
+        let fights = [
+            serde_json::Value::Null,
+            serde_json::json!({"Abyss": {"floor": 12, "chamber": 3}}),
+            "Theater".into(),
+            stygian,
+            "Wonderland".into(),
+        ]
+        .map(|endgame| fight(endgame, &[]));
+        for (i, place) in Place::ALL.into_iter().enumerate() {
+            let held = fights.iter().map(|fight| place.holds(fight.endgame));
+            let expected = (0..fights.len()).map(|j| i == j);
+            assert!(held.eq(expected));
+        }
+    }
+
+    #[test]
+    fn every_character_chosen_must_be_there() {
+        let fight = fight(serde_json::Value::Null, &[1, 2, 3]);
+        let mut filter = Filter::default();
+        assert!(filter.holds(&fight));
+        filter.toggle(1);
+        filter.toggle(3);
+        assert!(filter.holds(&fight));
+        filter.toggle(4);
+        assert!(!filter.holds(&fight));
+        filter.toggle(4);
+        filter.place = Some(Place::ALL[1]);
+        assert!(!filter.holds(&fight));
+    }
+}
