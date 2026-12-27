@@ -376,6 +376,8 @@ Training page has the same switch.
   mistakes there, and unreleased weapons that share a name.
 - Experience is counted in the largest books or ores, all sizes put together. What a
   level cap wastes is not counted.
+- A goal is set on the character's page or on the "To do" page, which can also add a
+  character: both show and change the same one.
 - Goals are in `goals.json`, one file per account, written on each change. One that is
   reached is no longer shown, and is forgotten when another is added or moved.
 - `Roster::raise` follows levels, ascensions and talents raised while playing, again by

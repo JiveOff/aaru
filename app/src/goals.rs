@@ -8,9 +8,16 @@ use crate::engine::Model;
 impl Model {
     /// The goals not reached yet, and what each of them still needs.
     pub fn plans(&self) -> Vec<(&Goal, Plan)> {
+        self.plans_and(None)
+    }
+
+    /// The same, along with this character's goal even if it is reached.
+    pub fn plans_and(&self, avatar: Option<u64>) -> Vec<(&Goal, Plan)> {
         let plans = planner::plan(&self.goals, &self.roster);
         let plans = self.goals.iter().zip(plans);
-        plans.filter(|(_, plan)| !plan.reached()).collect()
+        plans
+            .filter(|(goal, plan)| !plan.reached() || Some(goal.avatar) == avatar)
+            .collect()
     }
 
     pub fn goal(&self, avatar: u64) -> Option<&Goal> {
@@ -22,7 +29,7 @@ impl Model {
         match self.goals.iter_mut().find(|g| g.avatar == goal.avatar) {
             Some(old) => *old = goal,
             None => {
-                self.drop_reached();
+                self.drop_reached(None);
                 self.goals.push(goal);
             }
         }
@@ -37,7 +44,7 @@ impl Model {
     /// Puts a goal before or after its neighbour.
     pub fn move_goal(&mut self, avatar: u64, up: bool) {
         // Those reached are not shown: the neighbour would be one of them.
-        self.drop_reached();
+        self.drop_reached(Some(avatar));
         let Some(place) = self.goals.iter().position(|goal| goal.avatar == avatar) else {
             return;
         };
@@ -52,8 +59,11 @@ impl Model {
         }
     }
 
-    fn drop_reached(&mut self) {
-        let kept = self.plans().into_iter().map(|(goal, _)| goal.clone());
+    fn drop_reached(&mut self, except: Option<u64>) {
+        let kept = self
+            .plans_and(except)
+            .into_iter()
+            .map(|(goal, _)| goal.clone());
         self.goals = kept.collect();
     }
 
@@ -120,6 +130,10 @@ mod tests {
             ..goal(jean)
         });
         assert_eq!(order(&model), [ayaka]);
+        assert!(model.goal(jean).is_some());
+        // Still there while being set.
+        assert_eq!(model.plans_and(Some(jean)).len(), 2);
+        model.move_goal(jean, false);
         assert!(model.goal(jean).is_some());
         model.remove_goal(jean);
         assert!(model.goal(jean).is_none());

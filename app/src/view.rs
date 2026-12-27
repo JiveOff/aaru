@@ -141,6 +141,12 @@ pub struct Stats {
     sort: Sort,
     /// Filter of the Inventory page.
     shelf: Option<Shelf>,
+    /// Choosing a character to add to the "to do" page.
+    adding: bool,
+    /// The one whose goal is being set there.
+    editing: Option<u64>,
+    /// Scroll position of its cards.
+    cards: ScrollHandle,
     /// Filters of the Achievements page.
     goal: Option<u64>,
     show: Show,
@@ -268,6 +274,9 @@ impl Stats {
             unequipped: false,
             sort: Sort::CritValue,
             shelf: None,
+            adding: false,
+            editing: None,
+            cards: ScrollHandle::new(),
             goal: None,
             show: Show::All,
             banner: None,
@@ -382,6 +391,7 @@ impl Stats {
                 self.motion.change_page(self.page);
             }
             self.page = page;
+            (self.adding, self.editing) = (false, None);
             self.reset_search(window, cx);
             self.rows.scroll_to_item(0, ScrollStrategy::Top);
         }
@@ -1125,7 +1135,7 @@ impl Render for Stats {
             Page::Characters => self.characters(&model, window, cx),
             Page::Artifacts => self.artifacts(&model, window, cx),
             Page::Inventory => self.inventory(&model, window, cx),
-            Page::Goals => self.to_do(&model, cx),
+            Page::Goals => self.to_do(&model, window, cx),
             Page::Achievements => self.achievements(&model, cx),
             Page::Wishes => self.wishes(&model, cx),
             Page::Training => self.training(&model, cx),

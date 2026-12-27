@@ -5,7 +5,7 @@ use aaru_core::materials::{self, MORA};
 use aaru_core::planner::{self, Goal, LEVEL_CAPS, Need, Plan, TALENT_CAP};
 use aaru_core::roster::Character;
 
-use gpui_kit::component::Disableable as _;
+use gpui_kit::component::{Disableable as _, Selectable as _};
 
 use super::characters::{MARGIN, heading};
 use super::overview::title_row;
@@ -18,14 +18,138 @@ const MORA_WIDTH: f32 = 228.;
 /// On the overview.
 const SHOWN_GOALS: usize = 3;
 const SHOWN_NEEDS: usize = 6;
+/// Least width of a character to choose.
+const CHOICE_WIDTH: f32 = 210.;
 
 impl Stats {
-    pub(super) fn to_do(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn to_do(
+        &self,
+        model: &Model,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let text = self.text();
+        let owned = !model.roster.characters.is_empty();
+        let (icon, label) = match self.adding {
+            true => (IconName::X, text.close),
+            false => (IconName::Plus, text.add_character),
+        };
+        let add = Button::new("add-goal")
+            .small()
+            .icon(Icon::new(icon))
+            .label(label)
+            .on_click(cx.listener(|this, _, window, cx| this.choose_character(window, cx)));
+        v_flex()
+            .size_full()
+            .child(
+                page_header(text.to_do.to_owned())
+                    .child(div().flex_1())
+                    .children(owned.then_some(add)),
+            )
+            .child(match self.adding && owned {
+                true => self.addable(model, window, cx),
+                false => self.goal_cards(model, cx),
+            })
+            .into_any_element()
+    }
+
+    /// Opens the choice of a character, or closes it.
+    fn choose_character(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.adding = !self.adding;
+        self.reset_search(window, cx);
+        if self.adding {
+            self.search
+                .update(cx, |search, cx| search.focus(window, cx));
+        }
+        cx.notify();
+    }
+
+    /// The characters with nothing to do yet.
+    fn addable(&self, model: &Model, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let text = self.text();
         let plans = model.plans();
+        let listed = |avatar| plans.iter().any(|(goal, _)| goal.avatar == avatar);
+        let mut characters = self.sorted(model, None, cx);
+        characters.retain(|c| planner::can_raise(c.avatar) && !listed(c.avatar));
+        let width = f32::from(window.viewport_size().width) - SIDEBAR_WIDTH - 48.;
+        let columns = ((width / CHOICE_WIDTH) as u16).max(1);
+        let mut choices = Vec::new();
+        for c in &characters {
+            let avatar = c.avatar;
+            let goal = Goal::new(&model.roster, c);
+            choices.push(
+                h_flex()
+                    .id(("choice", avatar))
+                    .min_w_0()
+                    .p(px(8.))
+                    .gap(px(10.))
+                    .rounded(px(8.))
+                    .border_1()
+                    .border_color(theme::border())
+                    .bg(theme::raised())
+                    .cursor_pointer()
+                    .hover(|style| style.bg(theme::hover()))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.add_goal(goal.clone(), window, cx);
+                    }))
+                    .child(portrait(avatar, 36.))
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .truncate()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(self.names.avatar(avatar)),
+                            )
+                            .child(small_text(format!("{} {}", text.level, c.level))),
+                    ),
+            );
+        }
+        let content = match choices.is_empty() {
+            true => div()
+                .text_color(theme::muted())
+                .child(text.nothing_here)
+                .into_any_element(),
+            false => div()
+                .grid()
+                .grid_cols(columns)
+                .gap(px(8.))
+                .children(choices)
+                .into_any_element(),
+        };
+        v_flex()
+            .flex_1()
+            .min_h_0()
+            .child(self.search_box())
+            .child(
+                div().flex_1().min_h_0().child(
+                    v_flex()
+                        .size_full()
+                        .p_6()
+                        .child(content)
+                        .overflow_y_scrollbar(),
+                ),
+            )
+            .into_any_element()
+    }
+
+    /// The new card opens at the end of the list, ready to be set.
+    fn add_goal(&mut self, goal: Goal, window: &mut Window, cx: &mut Context<Self>) {
+        self.editing = Some(goal.avatar);
+        self.choose_character(window, cx);
+        self.set_goal(goal, cx);
+        let last = self.engine.model().plans_and(self.editing).len();
+        self.cards.scroll_to_item(last.saturating_sub(1));
+    }
+
+    fn goal_cards(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
+        let text = self.text();
+        let plans = model.plans_and(self.editing);
         if plans.is_empty() {
             return v_flex()
-                .size_full()
+                .flex_1()
                 .items_center()
                 .justify_center()
                 .gap_2()
@@ -51,21 +175,24 @@ impl Stats {
         let mut cards = Vec::new();
         for (i, (goal, plan)) in plans.iter().enumerate() {
             let card = self.goal_card(model, goal, plan, (i > 0, i < last), cx);
-            cards.push(rise(blocks.step(i), card));
+            cards.push(rise(blocks.step(i), card).flex_shrink_0());
         }
-        v_flex()
-            .size_full()
-            .child(page_header(text.to_do.to_owned()))
+        div()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .w_full()
             .child(
-                div().flex_1().min_h_0().child(
-                    v_flex()
-                        .size_full()
-                        .p_6()
-                        .gap(px(14.))
-                        .children(cards)
-                        .overflow_y_scrollbar(),
-                ),
+                v_flex()
+                    .id("goal-cards")
+                    .size_full()
+                    .p_6()
+                    .gap(px(14.))
+                    .children(cards)
+                    .overflow_y_scroll()
+                    .track_scroll(&self.cards),
             )
+            .vertical_scrollbar(&self.cards)
             .into_any_element()
     }
 
@@ -104,6 +231,23 @@ impl Stats {
                     })),
             );
         }
+        let character = model.roster.character(avatar);
+        // The talents set may be those of another element.
+        let character = character.filter(|c| c.depot == goal.depot);
+        let editing = self.editing == Some(avatar);
+        let edit = Button::new("edit")
+            .ghost()
+            .small()
+            .icon(Icon::new(IconName::Pencil))
+            .tooltip(text.edit_goal)
+            .selected(editing)
+            .disabled(character.is_none())
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.editing = (!editing).then_some(avatar);
+                cx.notify();
+            }));
+        let rows = character.filter(|_| editing);
+        let rows = rows.map(|c| self.goal_rows(model, c, goal, cx));
         v_flex()
             .id(("goal", avatar))
             .flex_shrink_0()
@@ -145,10 +289,12 @@ impl Stats {
                     .child(self.goal_state(plan))
                     .child(
                         h_flex()
+                            .child(edit)
                             .children(arrows)
                             .child(self.remove_goal(avatar, cx)),
                     ),
             )
+            .children(rows)
             .child(self.need_tiles(plan))
     }
 
@@ -391,6 +537,30 @@ impl Stats {
         let plan = plans.into_iter().find(|(g, _)| g.avatar == c.avatar);
         let plan = plan.map(|(_, plan)| plan).unwrap_or_default();
 
+        let rows = self.goal_rows(model, c, goal, cx);
+        v_flex()
+            .id("goal")
+            .flex_shrink_0()
+            .child(
+                h_flex()
+                    .justify_between()
+                    .pr(px(MARGIN))
+                    .child(heading(text.goal, String::new()))
+                    .child(
+                        h_flex()
+                            .pt(px(18.))
+                            .gap_2()
+                            .child(self.goal_state(&plan))
+                            .child(self.remove_goal(c.avatar, cx)),
+                    ),
+            )
+            .child(body.child(rows).child(self.need_tiles(&plan)))
+            .into_any_element()
+    }
+
+    /// The levels wanted, to be changed on either page.
+    fn goal_rows(&self, model: &Model, c: &Character, goal: &Goal, cx: &mut Context<Self>) -> Div {
+        let text = self.text();
         let mut rows = vec![self.goal_row(
             Icon::new(IconName::User).size(px(18.)).into_any_element(),
             text.full_level,
@@ -436,28 +606,7 @@ impl Stats {
         let least = goal.least_level();
         let warning =
             (least > goal.level.max(c.level)).then(|| small_text(text.talents_need(least)));
-        v_flex()
-            .id("goal")
-            .flex_shrink_0()
-            .child(
-                h_flex()
-                    .justify_between()
-                    .pr(px(MARGIN))
-                    .child(heading(text.goal, String::new()))
-                    .child(
-                        h_flex()
-                            .pt(px(18.))
-                            .gap_2()
-                            .child(self.goal_state(&plan))
-                            .child(self.remove_goal(c.avatar, cx)),
-                    ),
-            )
-            .child(
-                body.children(rows)
-                    .children(warning)
-                    .child(self.need_tiles(&plan)),
-            )
-            .into_any_element()
+        v_flex().gap(px(12.)).children(rows).children(warning)
     }
 
     fn set_goal(&mut self, goal: Goal, cx: &mut Context<Self>) {
