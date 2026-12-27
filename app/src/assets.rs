@@ -15,6 +15,19 @@ use rust_embed::RustEmbed;
 #[allow_missing = true]
 struct Images;
 
+/// Aaru's logo. The .ico is made from aaru.svg.
+#[derive(RustEmbed)]
+#[folder = "assets"]
+#[include = "logo/*.svg"]
+struct Logo;
+
+/// In colour.
+pub const LOGO: &str = "logo/aaru.svg";
+/// Outlined, for large sizes. Takes the colour of the text.
+pub const LOGO_LINE: &str = "logo/aaru-line.svg";
+/// Outlined and simplified, drawn on the same grid as the other icons.
+pub const LOGO_ICON: &str = "logo/aaru-icon.svg";
+
 /// Whether the executable holds this image, such as "avatars/10000087".
 pub fn has_image(name: &str) -> bool {
     Images::get(&format!("{name}.webp")).is_some()
@@ -24,8 +37,11 @@ pub struct Files;
 
 impl AssetSource for Files {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
-        match path.strip_prefix("images/") {
-            Some(name) => Ok(Images::get(name).map(|file| file.data)),
+        if let Some(name) = path.strip_prefix("images/") {
+            return Ok(Images::get(name).map(|file| file.data));
+        }
+        match Logo::get(path) {
+            Some(file) => Ok(Some(file.data)),
             None => AllAssets.load(path),
         }
     }
@@ -43,6 +59,14 @@ mod tests {
     fn an_enemy_without_a_picture_is_noticed() {
         assert!(has_image("monsters/UI_MonsterIcon_Slime_Water_02"));
         assert!(!has_image("monsters/UI_MonsterIcon_None"));
+    }
+
+    #[test]
+    fn the_logo_is_inside_the_program() {
+        for path in [LOGO, LOGO_LINE, LOGO_ICON] {
+            let file = Files.load(path).unwrap();
+            assert!(file.is_some_and(|data| data.starts_with(b"<svg")), "{path}");
+        }
     }
 
     #[test]

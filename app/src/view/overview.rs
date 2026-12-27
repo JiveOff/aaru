@@ -8,10 +8,14 @@ use aaru_core::gear;
 use aaru_core::history::Summary;
 use aaru_core::roster;
 
+use crate::assets::LOGO_LINE;
+
 use super::characters::tint;
 use super::*;
 
 const MARGIN: f32 = 32.;
+/// The logo in the background, at the bottom.
+const LOGO_SIZE: f32 = 350.;
 const TEAM_HEIGHT: f32 = 340.;
 const TEAM_SIZE: usize = 4;
 const EARLIER: usize = 4;
@@ -32,9 +36,24 @@ impl Stats {
         let earlier: Vec<_> = fights.take(EARLIER).collect();
         let recent = live.map(|f| f.recent_dps(now, RECENT_MS));
         div()
+            .relative()
             .size_full()
             .child(
+                h_flex()
+                    .absolute()
+                    .bottom(px(-28.))
+                    .w_full()
+                    .justify_center()
+                    .child(
+                        svg()
+                            .path(LOGO_LINE)
+                            .size(px(LOGO_SIZE))
+                            .text_color(theme::text().opacity(0.12)),
+                    ),
+            )
+            .child(
                 v_flex()
+                    .relative()
                     .size_full()
                     .px(px(MARGIN))
                     .pt(px(26.))
