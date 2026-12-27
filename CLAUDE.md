@@ -3,6 +3,8 @@
 Show the current Genshin Impact region/zone on Discord by reading the game's
 packets. Native Windows, Rust, small command-line binary.
 
+To pick up the work, read `docs/HANDOFF.md`: current state, commands and traps.
+
 Everything in this repository is written in English: code, comments, messages,
 documentation and commits. The only exceptions are the French game names in
 `data/fr/` and the application's French interface text.
