@@ -439,11 +439,7 @@ impl Stats {
                         v_flex()
                             .flex_1()
                             .min_w_0()
-                            .child(
-                                div()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child("Genshin Impact"),
-                            )
+                            .child(div().font_weight(FontWeight::SEMIBOLD).child("Aaru"))
                             .children(line(card.first.or_else(|| names(&shown.first))))
                             .children(line(card.second.or_else(|| names(&shown.second))))
                             .when(shown.time, |this| {

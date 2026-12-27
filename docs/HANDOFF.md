@@ -471,8 +471,6 @@ Never confirmed live:
 - the screens for a game that is already open, and its closing seen from the
   process list;
 - the customizable presence as displayed by Discord;
-- the connection coming back after Discord restarts: tested with a simulated
-  Discord on Linux, the Windows pipe was only compiled;
 - dashes and jumps (`D`, `J`) against what was really played;
 - the carry-over of the old "Genshin Helper" data, tested on sample files only;
 - Spiral Abyss and Imaginarium Theater on real traffic;
