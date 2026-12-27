@@ -35,6 +35,7 @@ use gpui_kit::*;
 
 use crate::assets::has_image;
 use crate::engine::{Engine, Model, Status};
+use crate::overlay;
 use crate::settings::Settings;
 use crate::text::Text;
 use crate::theme;
@@ -112,6 +113,7 @@ pub struct Stats {
     export_gear: bool,
     /// Last fight exported: whether it worked, and when.
     exported: Option<(bool, Instant)>,
+    overlay_open: bool,
     stage: Stage,
     loader: Loader,
     version: u64,
@@ -176,7 +178,7 @@ impl Stats {
             }
         })
         .detach();
-        Self {
+        let mut stats = Self {
             engine,
             names,
             zones,
@@ -202,9 +204,24 @@ impl Stats {
             copied: None,
             export_gear: true,
             exported: None,
+            overlay_open: false,
             stage: Stage::Loading,
             loader: Loader::new(),
             version: 0,
+        };
+        stats.open_overlay(cx);
+        stats
+    }
+
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
+    /// Opens the overlay's window the first time it is wanted.
+    fn open_overlay(&mut self, cx: &mut Context<Self>) {
+        if self.settings.overlay && !self.overlay_open {
+            self.overlay_open = true;
+            overlay::open(self.engine.clone(), cx.weak_entity(), cx);
         }
     }
 
@@ -805,7 +822,7 @@ impl Render for Stats {
             Page::Wishes => self.wishes(&model, cx),
             Page::Training => self.training(&model, cx),
             Page::Exploration => self.exploration(&model, window),
-            Page::Settings => self.settings(&model, cx),
+            Page::Settings => self.settings_page(&model, cx),
             Page::Live => match last {
                 Some(fight) => self.fight(fight, &model, true, cx),
                 None => self.empty(&model.status),

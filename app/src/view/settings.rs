@@ -29,7 +29,7 @@ impl Render for DraggedPiece {
 }
 
 impl Stats {
-    pub(super) fn settings(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn settings_page(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
         let text = self.text();
         let content = match self.tab {
             Tab::General => self.general(cx).into_any_element(),
@@ -105,11 +105,36 @@ impl Stats {
                 cx.listener(move |this, _, window, cx| this.set_language(lang, window, cx)),
             ));
         }
-        setting(
-            text.language,
-            Some(text.language_detail),
-            choices("languages", languages),
-        )
+        let shown = Switch::new("overlay")
+            .checked(self.settings.overlay)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.overlay = *on;
+                this.open_overlay(cx);
+                this.save();
+                cx.notify();
+            }));
+        let training = Switch::new("overlay-training")
+            .checked(self.settings.overlay_training)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.overlay_training = *on;
+                this.save();
+                cx.notify();
+            }));
+        v_flex()
+            .gap_6()
+            .child(setting(
+                text.language,
+                Some(text.language_detail),
+                choices("languages", languages),
+            ))
+            .child(setting(text.overlay, Some(text.overlay_detail), shown))
+            .when(self.settings.overlay, |this| {
+                this.child(setting(
+                    text.overlay_training,
+                    Some(text.overlay_training_detail),
+                    training,
+                ))
+            })
     }
 
     fn discord(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {

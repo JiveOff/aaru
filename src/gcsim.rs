@@ -96,7 +96,13 @@ pub fn rotation_so_far(fight: &Fight, now: i64) -> Vec<Action> {
     actions(fight, i64::MAX, now)
 }
 
-fn actions(fight: &Fight, end: i64, now: i64) -> Vec<Action> {
+/// When the first action counted by `rotation_so_far` was made.
+pub fn rotation_start(fight: &Fight, now: i64) -> Option<i64> {
+    counted(fight, i64::MAX, now).first().map(|c| c.at)
+}
+
+/// Every press that counts, from the start of the rotation.
+fn counted(fight: &Fight, end: i64, now: i64) -> Vec<&Cast> {
     let failed = failed_bursts(fight, now);
     let played = |c: &&Cast| c.at <= end && !(c.paid && failed.contains(&(c.avatar, c.at)));
     let mut casts: Vec<_> = fight.casts.iter().filter(played).collect();
@@ -105,7 +111,11 @@ fn actions(fight: &Fight, end: i64, now: i64) -> Vec<Action> {
     let start = casts
         .iter()
         .position(|c| !matches!(c.kind, Move::Dash | Move::Jump));
-    let casts = &casts[start.unwrap_or(casts.len())..];
+    casts.split_off(start.unwrap_or(casts.len()))
+}
+
+fn actions(fight: &Fight, end: i64, now: i64) -> Vec<Action> {
+    let casts = counted(fight, end, now);
     let start = casts.first().map_or(0, |c| c.at);
 
     let mut actions: Vec<Action> = Vec::new();

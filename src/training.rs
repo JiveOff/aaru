@@ -10,7 +10,7 @@ use crate::gcsim::{self, Action};
 use crate::roster::Roster;
 
 /// Later than this, in milliseconds, is worth a remark.
-const LATE_MS: i64 = 1000;
+pub const LATE_MS: i64 = 1000;
 const TRAVELERS: [u64; 2] = [10000005, 10000007];
 
 /// Aligning what was played with the rotation: the cheapest reading wins. A
@@ -74,7 +74,7 @@ enum Button {
 }
 
 /// Both Travelers are the same character to a rotation.
-fn person(avatar: u64) -> u64 {
+pub fn person(avatar: u64) -> u64 {
     match TRAVELERS.contains(&avatar) {
         true => TRAVELERS[0],
         false => avatar,
@@ -257,6 +257,17 @@ pub struct Progress {
     pub extra: Vec<Step>,
     /// The step to play now, then the following ones.
     pub next: Vec<Step>,
+    /// The step to play now is a string of attacks already started.
+    pub ongoing: bool,
+    pub wait: Option<Wait>,
+}
+
+/// The time between the last step played and the next one, as planned. In Unix
+/// milliseconds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Wait {
+    pub from: i64,
+    pub until: i64,
 }
 
 impl Progress {
@@ -267,7 +278,16 @@ impl Progress {
             (Some(fight), None) => gcsim::rotation(fight),
             (Some(fight), Some(now)) => gcsim::rotation_so_far(fight, now),
         };
-        Self::follow(rotation, &steps(&actions), now.is_some())
+        let mut progress = Self::follow(rotation, &steps(&actions), now.is_some());
+        // `follow` counts from the first action.
+        let start = fight
+            .zip(now)
+            .and_then(|(f, now)| gcsim::rotation_start(f, now));
+        progress.wait = progress.wait.zip(start).map(|(wait, start)| Wait {
+            from: start + wait.from,
+            until: start + wait.until,
+        });
+        progress
     }
 
     fn follow(rotation: &Rotation, played: &[Step], live: bool) -> Self {
@@ -312,11 +332,19 @@ impl Progress {
                 verdict,
             });
         }
+        let wait = before
+            .zip(next.first())
+            .map(|((planned, real), next)| Wait {
+                from: real,
+                until: real + next.at - planned,
+            });
         let extra = played.iter().zip(&matched).filter(|(_, m)| m.is_none());
         Self {
             past,
             extra: extra.map(|(step, _)| step.clone()).collect(),
             next,
+            ongoing,
+            wait,
         }
     }
 
@@ -442,6 +470,38 @@ mod tests {
         assert_eq!(next(&progress), (XINGQIU, "Q", 12_000));
         assert_eq!(progress.score(), (7, 7));
         assert!(progress.past.iter().all(|p| p.verdict == Verdict::Good));
+    }
+
+    #[test]
+    fn tells_when_to_play_the_next_step() {
+        assert_eq!(follow(&[]).wait, None);
+        // Counted from the last step as played, 500 ms late here.
+        let wait = follow(&[(0, RAIDEN, "E"), (1500, XINGQIU, "E")]).wait;
+        let (from, until) = (1500, 2500);
+        assert_eq!(wait, Some(Wait { from, until }));
+
+        let mut steps = OPENING.to_vec();
+        assert!(!follow(&steps).ongoing);
+        steps.push((8000, RAIDEN, "N1"));
+        assert!(follow(&steps).ongoing);
+    }
+
+    #[test]
+    fn the_wait_is_in_real_time() {
+        let press = |at, kind| Cast {
+            at,
+            avatar: RAIDEN,
+            kind,
+            paid: false,
+            skill: None,
+        };
+        let fight = Fight {
+            casts: vec![press(99_000, Move::Dash), press(100_000, Move::Skill)],
+            ..Fight::default()
+        };
+        let progress = Progress::new(&rotation(), Some(&fight), Some(100_300));
+        let (from, until) = (100_000, 101_000);
+        assert_eq!(progress.wait, Some(Wait { from, until }));
     }
 
     #[test]

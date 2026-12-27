@@ -367,7 +367,7 @@ impl Stats {
                             .min_w_0()
                             .truncate()
                             .pl_4()
-                            .text_color(color(past.verdict))
+                            .text_color(theme::verdict(past.verdict))
                             .child(what),
                     )
             }))
@@ -396,15 +396,6 @@ enum Key {
     Next,
 }
 
-fn color(verdict: Verdict) -> Hsla {
-    match verdict {
-        Verdict::Good => theme::green(),
-        Verdict::Late(_) | Verdict::Short => theme::yellow(),
-        Verdict::Skipped => theme::red(),
-        Verdict::Unseen => theme::muted(),
-    }
-}
-
 fn key_cap(word: &str, key: Key) -> impl IntoElement {
     let cap = h_flex()
         .h(px(46.))
@@ -419,7 +410,7 @@ fn key_cap(word: &str, key: Key) -> impl IntoElement {
     match key {
         Key::Past(verdict) => cap
             .border_color(theme::border())
-            .text_color(color(verdict))
+            .text_color(theme::verdict(verdict))
             .opacity(0.7),
         Key::Now => cap.border_color(theme::accent()).bg(theme::accent()),
         Key::Next => cap.border_color(theme::border()).bg(theme::raised()),
