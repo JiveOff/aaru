@@ -20,7 +20,7 @@ NAMES = [
     ("burst", r"ElementalBurst"),
     ("skill", r"ElementalArt"),
     ("passive", r"PermanentSkill|Constellation"),
-    ("attack", r"NormalAttack|ExtraAttack|FallingAnthem|ShootArrow|PressShoot|_Attack_?\d"),
+    ("attack", r"NormalAttack|ExtraAttack|FallingAnthem|ShootArrow|PressShoot|_Attack_?\d|NyxState_Attack$"),
 ]
 # The game names icons after the button: attack, skill, burst.
 ICONS = {"Skill_A_": "attack", "Skill_S_": "skill", "Skill_E_": "burst"}

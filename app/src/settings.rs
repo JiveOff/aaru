@@ -14,6 +14,8 @@ use crate::presence::Presence;
 pub struct Settings {
     pub language: Lang,
     pub discord: bool,
+    /// Rotation chosen on the Training page.
+    pub rotation: Option<String>,
     /// What Discord shows. Last: TOML puts tables at the end.
     pub presence: Presence,
 }
@@ -23,6 +25,7 @@ impl Default for Settings {
         Self {
             language: Lang::default(),
             discord: true,
+            rotation: None,
             presence: Presence::default(),
         }
     }
@@ -86,6 +89,7 @@ mod tests {
         let settings = Settings {
             language: Lang::French,
             discord: false,
+            rotation: Some("abc".into()),
             presence: Presence {
                 first: vec![Piece::Team, Piece::Dps],
                 second: Vec::new(),

@@ -8,6 +8,7 @@ mod fight;
 mod loading;
 mod overview;
 mod settings;
+mod training;
 mod wishes;
 
 use std::sync::{Arc, LazyLock};
@@ -47,6 +48,8 @@ static ENGLISH_NAMES: LazyLock<Names> =
     LazyLock::new(|| Names::load(Lang::English).expect("data/en/names.toml"));
 
 const REFRESH: Duration = Duration::from_millis(200);
+/// The button to press next cannot wait that long.
+const REFRESH_TRAINING: Duration = Duration::from_millis(30);
 /// Width of the lists next to the menu.
 const LIST_WIDTH: f32 = 256.;
 const COPIED_FOR: Duration = Duration::from_secs(2);
@@ -63,6 +66,7 @@ enum Page {
     Characters,
     Artifacts,
     Achievements,
+    Training,
     Wishes,
     Exploration,
     Settings,
@@ -95,6 +99,8 @@ pub struct Stats {
     /// Filters of the Wishes page.
     banner: Option<Banner>,
     least_stars: u8,
+    /// Actions of the current attempt when the Training page was last drawn.
+    attempt: Option<(i64, usize)>,
     /// Search on the displayed page.
     search: Entity<InputState>,
     /// Scroll position of the long list on display.
@@ -125,9 +131,20 @@ impl Stats {
         cx.subscribe(&search, |_, _, _: &InputEvent, cx| cx.notify())
             .detach();
         cx.spawn(async move |this, cx| {
+            let mut wait = REFRESH;
+            let mut drawn = Instant::now();
             loop {
-                cx.background_executor().timer(REFRESH).await;
+                cx.background_executor().timer(wait).await;
                 let refreshed = this.update(cx, |this, cx| {
+                    let training = this.page == Page::Training;
+                    if training && this.new_attempt() {
+                        cx.notify();
+                    }
+                    // Everything else keeps its usual pace.
+                    if training && drawn.elapsed() < REFRESH {
+                        return REFRESH_TRAINING;
+                    }
+                    drawn = Instant::now();
                     let (version, live) = {
                         let model = this.engine.model();
                         let live = model.live_fight();
@@ -149,9 +166,11 @@ impl Stats {
                         this.version = version;
                         cx.notify();
                     }
+                    if training { REFRESH_TRAINING } else { REFRESH }
                 });
-                if refreshed.is_err() {
-                    break;
+                match refreshed {
+                    Ok(next) => wait = next,
+                    Err(_) => break,
                 }
             }
         })
@@ -176,6 +195,7 @@ impl Stats {
             show: Show::All,
             banner: None,
             least_stars: 4,
+            attempt: None,
             search,
             rows: UniformListScrollHandle::new(),
             copied: None,
@@ -232,6 +252,7 @@ impl Stats {
             Page::Artifacts => text.search_sets,
             Page::Achievements => text.search_achievements,
             Page::Wishes => text.search_wishes,
+            Page::Training => text.search_rotations,
             _ => text.search,
         };
         self.search.update(cx, |search, cx| {
@@ -363,6 +384,14 @@ impl Stats {
                         text.live.into(),
                         None,
                         Page::Live,
+                        cx,
+                    ))
+                    .child(self.nav(
+                        "training",
+                        IconName::Target,
+                        text.training.into(),
+                        None,
+                        Page::Training,
                         cx,
                     ))
                     .child(
@@ -510,6 +539,25 @@ impl Stats {
             )
     }
 
+    fn search_box(&self) -> impl IntoElement {
+        h_flex()
+            .h(px(44.))
+            .flex_shrink_0()
+            .px_2()
+            .border_b_1()
+            .border_color(theme::border())
+            .child(
+                Input::new(&self.search)
+                    .appearance(false)
+                    .cleanable(true)
+                    .prefix(
+                        Icon::new(IconName::Search)
+                            .size(px(14.))
+                            .text_color(theme::muted()),
+                    ),
+            )
+    }
+
     /// Left column of a page: search, filters, then list.
     fn side_list(
         &self,
@@ -522,24 +570,7 @@ impl Stats {
             .flex_shrink_0()
             .border_r_1()
             .border_color(theme::border())
-            .child(
-                h_flex()
-                    .h(px(44.))
-                    .flex_shrink_0()
-                    .px_2()
-                    .border_b_1()
-                    .border_color(theme::border())
-                    .child(
-                        Input::new(&self.search)
-                            .appearance(false)
-                            .cleanable(true)
-                            .prefix(
-                                Icon::new(IconName::Search)
-                                    .size(px(14.))
-                                    .text_color(theme::muted()),
-                            ),
-                    ),
-            )
+            .child(self.search_box())
             .children(filters)
             .child(
                 div().flex_1().min_h_0().child(
@@ -771,6 +802,7 @@ impl Render for Stats {
             Page::Artifacts => self.artifacts(&model, window, cx),
             Page::Achievements => self.achievements(&model, cx),
             Page::Wishes => self.wishes(&model, cx),
+            Page::Training => self.training(&model, cx),
             Page::Exploration => self.exploration(&model, window),
             Page::Settings => self.settings(&model, cx),
             Page::Live => match last {

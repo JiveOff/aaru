@@ -36,6 +36,7 @@ user's history and settings.
 | `src/tracker.rs`, `src/zones.rs`, `src/endgame.rs` | Location and game mode. |
 | `src/combat.rs`, `src/origins.rs`, `src/steps.rs` | Fights, where damage comes from, which hit of a string. |
 | `src/gcsim.rs` | Rotation notation and gcsim config. |
+| `src/training.rs` | Following a rotation of the catalogue, and what went wrong. |
 | `src/roster.rs`, `src/gear.rs`, `src/good.rs` | Characters, gear, GOOD export. |
 | `src/wishes.rs` | Wish history: storage, merging, pity. |
 | `src/banners.rs` | What event banners featured: 50/50 won or lost. |
@@ -69,7 +70,7 @@ Push, format and lint:
 COPYFILE_DISABLE=1 tar cf - Cargo.toml Cargo.lock CLAUDE.md .gitignore data keys src tests app tools | ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& tar xf - && cargo fmt --all & cargo clippy --release --workspace --all-targets'
 ```
 
-Test and build (112 tests):
+Test and build (121 tests):
 
 ```bash
 ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& cargo test --release --workspace && cargo build --release --workspace'
@@ -160,8 +161,36 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   named by gadget type.
 - `FORMS` in `tools/build_steps.py` lists forms whose attacks live in the skill
   file. Anastasya's ranks are shifted by 2, because two entries are missing from
-  the public data.
+  the public data. `STANCES` does the same for shots, by the effect that fires
+  them, and `N` alone counts the shots that look the same (Clorinde).
+- Aimed shots come from `Avatar_*_ShootArrow_Aiming`.
+- Read in the game data but not checked in game (2026-12-27): Xilonen, Danica,
+  Mualani, Wanderer, Clorinde, Chasca, Ifa and Kinich after their skill, and every
+  aimed shot. If attacks are still missing, suspect shifted ranks first.
+- Kinich circles faster than the 1 s (`SAME_MS` in `src/gcsim.rs`) that separates
+  two identical attacks: several loops count as one.
 - Time away from enemies counts beyond 8 m (`FAR` in `src/combat.rs`).
+
+## Training
+
+The page follows a rotation of `data/rotations.json` while the player fights, then
+reviews the last fight.
+
+- The catalogue is built by `tools/build_rotations.py` from the KQM Sim Database
+  (https://db.kqm.gg, about 6,000 entries). The application itself asks nothing of
+  that site. No terms of reuse were found there: ask KQM before publishing Aaru.
+- An entry is a program with loops and conditions. The tool plays each one once in
+  the KQM edition of gcsim (`tools/rotations/main.go`) and keeps the buttons and
+  their times. It keeps the opening and one loop when the rotation repeats,
+  everything otherwise.
+- A step is one button, or one string of attacks with what ends it (`N3C`). The
+  Python tool and `steps` in `src/training.rs` must cut them the same way.
+- `Progress` aligns what was played with the rotation, cheapest reading first, so
+  a skipped or extra button does not lose the player. `Progress::next` is what an
+  overlay would show.
+- The simulated DPS is the author's, with the author's gear.
+- During the fight, a burst counts as soon as it is pressed; it is taken back 5 s
+  later if it turns out to have failed (`rotation_so_far`).
 
 ## When a fight ends
 
@@ -242,6 +271,8 @@ Done and checked on recordings: everything listed under "What Aaru is".
 
 Never confirmed live:
 
+- the Training page: neither the delay between a press and the next button being
+  shown, nor the review of a real fight;
 - the screens for a game that is already open, and its closing seen from the
   process list;
 - the customizable presence as displayed by Discord;
@@ -309,6 +340,8 @@ If a gap comes back, compare hits, crits and best hit per character with
 
 Nothing is in progress. Ideas Antoine mentioned or set aside, in no order:
 
+- a target DPS computed with the player's own gear on the Training page;
+- an overlay on the game: DPS, team, next button of the Training page;
 - compare with KQM-standard artifacts in gcsim;
 - chest IDs and an interactive map;
 - a top-down replay of the path around the boss (suggested, not approved);

@@ -1,5 +1,6 @@
 //! Follows fights: who hits, who gets hit, how hard.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 use crate::endgame::Endgame;
@@ -24,6 +25,10 @@ const KEPT_FIGHTS: usize = 20;
 const REMEMBERED_HITS: usize = 512;
 /// An action this shortly before the first hit belongs to the fight.
 const OPENING_MS: i64 = 8_000;
+/// Shots further apart than this do not belong to the same string.
+const STRING_MS: i64 = 1_000;
+/// Shots in a string, for those that have to be counted: Clorinde's.
+const STRING_STEPS: u8 = 3;
 const KEPT_CASTS: usize = 128;
 /// Beyond this, in metres, the character is far from the enemy.
 const FAR: f32 = 8.0;
@@ -568,6 +573,37 @@ impl Combat {
         }
     }
 
+    /// What the player is doing now: the fight going on, or the actions that will
+    /// open the next one.
+    pub fn attempt(&self, now: i64) -> Option<Cow<'_, Fight>> {
+        let last = self.fights.back();
+        if let Some(fight) = last.filter(|f| !self.over() && f.last_at().is_some()) {
+            return Some(Cow::Borrowed(fight));
+        }
+        let early = self.early_casts.iter();
+        let casts: Vec<Cast> = early
+            .filter(|c| now - c.at <= OPENING_MS)
+            .copied()
+            .collect();
+        (!casts.is_empty()).then(|| {
+            Cow::Owned(Fight {
+                casts,
+                ..Fight::default()
+            })
+        })
+    }
+
+    /// The last fight that is over and dealt damage.
+    pub fn last_finished(&self) -> Option<&Fight> {
+        let going_on = usize::from(!self.over());
+        let newest = self.fights.iter().enumerate().rev();
+        let last = self.fights.len();
+        newest
+            .filter(|(i, _)| i + going_on < last)
+            .map(|(_, fight)| fight)
+            .find(|f| !f.hits.is_empty())
+    }
+
     /// Ends the current fight: the next hit opens a new one.
     pub fn split(&mut self) {
         if self.fights.back().is_some_and(|f| f.last_at().is_some()) {
@@ -812,11 +848,13 @@ impl Combat {
         }
     }
 
-    fn cast(&mut self, cast: Cast) {
+    fn cast(&mut self, mut cast: Cast) {
         if let Some(fight) = running(&mut self.fights, self.end) {
+            cast.count(fight.casts.iter());
             fight.casts.push(cast);
             return;
         }
+        cast.count(self.early_casts.iter());
         self.early_casts.push_back(cast);
         if self.early_casts.len() > KEPT_CASTS {
             self.early_casts.pop_front();
@@ -1061,6 +1099,26 @@ impl Combat {
             return (source, id);
         }
         (Source::Unattributed, attacker)
+    }
+}
+
+impl Cast {
+    /// Numbers a shot that looks like the others of its string, after `before`.
+    fn count<'a>(&mut self, before: impl DoubleEndedIterator<Item = &'a Self>) {
+        if self.kind != Move::Normal(steps::NEXT) {
+            return;
+        }
+        let last = before.rev().find(|c| c.kind != Move::Press);
+        let step = match last {
+            Some(last) if last.avatar == self.avatar && self.at - last.at < STRING_MS => {
+                match last.kind {
+                    Move::Normal(step) => step % STRING_STEPS,
+                    _ => 0,
+                }
+            }
+            _ => 0,
+        };
+        self.kind = Move::Normal(step + 1);
     }
 }
 
