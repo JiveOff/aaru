@@ -263,6 +263,9 @@ training, it follows the rotation while they fight, then reviews the last fight.
   has to be kept between frames (`Stats::wish_page`).
 - To measure on a real screen, start the application with `AARU_FRAMES=<file>`:
   each animation of the window adds a line with the time between its frames.
+- The menu has one background (`Motion::background`), not one per row: rows only
+  tell which one is under the mouse. It goes back to the page on display when the
+  mouse leaves the whole menu, and the mark on the left never leaves that page.
 - `Settings::animations` turns all of them off, the ready-made components' too
   (`set_reduce_motion`). The welcome screen is then skipped.
 
