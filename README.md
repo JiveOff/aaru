@@ -6,7 +6,7 @@
 
 <p align="center">
   Your Genshin Impact fights, characters and wishes, live on your PC.<br>
-  Aaru reads the game's network traffic, and never touches the game.
+  Aaru reads the game's network traffic, and changes nothing in the game.
 </p>
 
 <p align="center">
