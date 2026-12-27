@@ -35,7 +35,7 @@ impl Stats {
         if model.roster.characters.is_empty() && self.upcoming(model).next().is_none() {
             return self.nothing_yet(IconName::Users, self.text().characters_empty);
         }
-        let list = self.sorted(model, cx);
+        let list = self.sorted(model, self.affinity, cx);
         let selected = self
             .character
             .and_then(|id| model.roster.character(id))
@@ -69,14 +69,19 @@ impl Stats {
     }
 
     /// The current team, then the highest levels.
-    fn sorted<'a>(&self, model: &'a Model, cx: &App) -> Vec<&'a Character> {
+    pub(super) fn sorted<'a>(
+        &self,
+        model: &'a Model,
+        only: Option<Affinity>,
+        cx: &App,
+    ) -> Vec<&'a Character> {
         let team = model.combat.team_avatars();
         let search = self.query(cx);
         let mut list: Vec<&Character> = model
             .roster
             .characters
             .iter()
-            .filter(|c| self.affinity.is_none() || affinity(c) == self.affinity)
+            .filter(|c| only.is_none() || affinity(c) == only)
             .filter(|c| self.names.avatar(c.avatar).to_lowercase().contains(&search))
             .collect();
         list.sort_by_key(|c| {
