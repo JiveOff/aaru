@@ -6,6 +6,7 @@ mod characters;
 mod credits;
 mod exploration;
 mod fight;
+mod fights;
 mod loading;
 pub(crate) mod motion;
 mod overview;
@@ -49,6 +50,7 @@ use crate::theme;
 
 use achievements::Show;
 use artifacts::Sort;
+use fights::{FightsKey, FightsPage, Filter};
 use loading::{Loader, Stage};
 use motion::{Motion, rise, slide};
 use overview::shown_team;
@@ -80,6 +82,8 @@ enum Page {
     Live,
     /// A past fight, identified by the time of its first hit.
     Past(i64),
+    /// All of them.
+    Fights,
     Characters,
     Artifacts,
     Achievements,
@@ -89,8 +93,8 @@ enum Page {
     Settings,
 }
 
-/// Account, number of fights saved, the last one, and the one in progress.
-type PastKey = (Option<u64>, usize, Option<i64>, Option<i64>);
+/// Account, number of fights saved and deleted, the last one, and the one in progress.
+type PastKey = (Option<u64>, usize, usize, Option<i64>, Option<i64>);
 
 /// A row of the fights in the menu.
 enum PastRow {
@@ -136,6 +140,12 @@ pub struct Stats {
     least_stars: u8,
     /// The Wishes page as last worked out, and from what.
     wish_page: RefCell<Option<(WishKey, Rc<WishPage>)>>,
+    /// Filters of the page of all fights.
+    filter: Filter,
+    /// That page as last worked out, and from what.
+    fights_page: RefCell<Option<(FightsKey, Rc<FightsPage>)>>,
+    /// The fight just deleted, and when.
+    deleted: Option<(i64, Instant)>,
     /// Actions of the current attempt when the Training page was last drawn.
     attempt: Option<(i64, usize)>,
     /// Search on the displayed page.
@@ -214,6 +224,7 @@ impl Stats {
                     if exported {
                         this.exported = None;
                     }
+                    let forgotten = this.forget_deleted();
                     // The current DPS drops even without a new hit.
                     let ticking = live && this.page == Page::Overview;
                     // The loading screen has delays, and may be still.
@@ -221,7 +232,7 @@ impl Stats {
                     if version != this.version {
                         this.prepare_team(cx);
                     }
-                    if version != this.version || ticking || copied || exported {
+                    if version != this.version || ticking || copied || exported || forgotten {
                         this.version = version;
                         cx.notify();
                     }
@@ -255,6 +266,9 @@ impl Stats {
             banner: None,
             least_stars: 4,
             wish_page: RefCell::default(),
+            filter: Filter::default(),
+            fights_page: RefCell::default(),
+            deleted: None,
             attempt: None,
             search,
             rows: UniformListScrollHandle::new(),
@@ -336,9 +350,16 @@ impl Stats {
             if self.settings.animations {
                 self.motion.change_page(self.page);
             }
+            // Back from a fight, the list is where it was left.
+            let same_list = matches!(
+                (self.page, page),
+                (Page::Fights, Page::Past(_)) | (Page::Past(_), Page::Fights)
+            );
             self.page = page;
-            self.reset_search(window, cx);
-            self.rows.scroll_to_item(0, ScrollStrategy::Top);
+            if !same_list {
+                self.reset_search(window, cx);
+                self.rows.scroll_to_item(0, ScrollStrategy::Top);
+            }
         }
         cx.notify();
     }
@@ -350,6 +371,7 @@ impl Stats {
             Page::Achievements => text.search_achievements,
             Page::Wishes => text.search_wishes,
             Page::Training => text.search_rotations,
+            Page::Fights | Page::Past(_) => text.search_fights,
             _ => text.search,
         };
         self.search.update(cx, |search, cx| {
@@ -552,7 +574,7 @@ impl Stats {
                         cx,
                     )),
             )
-            .child(section(text.history))
+            .child(self.history_title(cx))
             .child(self.past_fights(model, cx))
             .child(div().flex_shrink_0().p_2().child(self.nav(
                 "settings",
@@ -574,6 +596,34 @@ impl Stats {
                     .text_color(theme::muted())
                     .child(dot(color))
                     .child(label),
+            )
+    }
+
+    /// With the button that opens the page of all fights.
+    fn history_title(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let text = self.text();
+        let active = self.page == Page::Fights;
+        h_flex()
+            .flex_shrink_0()
+            .pr_2()
+            .items_end()
+            .justify_between()
+            .child(section(text.history))
+            .child(
+                h_flex()
+                    .id("all-fights")
+                    .size(px(28.))
+                    .mb(px(3.))
+                    .justify_center()
+                    .rounded(px(6.))
+                    .cursor_pointer()
+                    .when(active, |this| this.bg(theme::selected()))
+                    .hover(|style| style.bg(theme::hover()))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.go(Page::Fights, window, cx);
+                    }))
+                    .child(menu_icon(IconName::Maximize2))
+                    .tooltip(move |window, cx| Tooltip::new(text.all_fights).build(window, cx)),
             )
     }
 
@@ -642,7 +692,13 @@ impl Stats {
     fn past_rows(&self, model: &Model) -> Rc<[PastRow]> {
         let current = model.combat.fights.back().and_then(Fight::started);
         let last = model.history.last().map(|f| f.at);
-        let key = (model.uid, model.history.len(), last, current);
+        let key = (
+            model.uid,
+            model.history.len(),
+            model.marks.deleted.len(),
+            last,
+            current,
+        );
         if let Some((known, rows)) = &*self.past_rows.borrow()
             && *known == key
         {
@@ -651,8 +707,7 @@ impl Stats {
         let mut rows = Vec::new();
         let mut before = None;
         for fight in model.recent() {
-            let day = DateTime::from_timestamp_millis(fight.at)
-                .map(|at| at.with_timezone(&Local).date_naive());
+            let day = day_of(fight.at);
             if day != before {
                 rows.extend(day.map(PastRow::Day));
                 before = day;
@@ -823,6 +878,10 @@ impl Stats {
 
     /// Empty page until the game has sent something.
     fn nothing_yet(&self, icon: IconName, title: &'static str) -> AnyElement {
+        self.nothing(icon, title, self.text().filled_by_game)
+    }
+
+    fn nothing(&self, icon: IconName, title: &'static str, detail: &'static str) -> AnyElement {
         v_flex()
             .size_full()
             .items_center()
@@ -830,11 +889,7 @@ impl Stats {
             .gap_2()
             .child(Icon::new(icon).size(px(24.)).text_color(theme::muted()))
             .child(div().font_weight(FontWeight::MEDIUM).child(title))
-            .child(
-                div()
-                    .text_color(theme::muted())
-                    .child(self.text().filled_by_game),
-            )
+            .child(div().text_color(theme::muted()).child(detail))
             .into_any_element()
     }
 
@@ -1012,6 +1067,7 @@ impl Render for Stats {
         }
         let fights = &model.combat.fights;
         let last = fights.back().filter(|f| f.last_at().is_some());
+        let last = last.filter(|f| f.started().is_none_or(|at| !model.marks.is_deleted(at)));
         let content = match self.page {
             Page::Overview => self.overview(&model, cx),
             Page::Characters => self.characters(&model, window, cx),
@@ -1020,6 +1076,7 @@ impl Render for Stats {
             Page::Wishes => self.wishes(&model, cx),
             Page::Training => self.training(&model, cx),
             Page::Exploration => self.exploration(&model, window),
+            Page::Fights => self.fights(&model, cx),
             Page::Settings => self.settings_page(&model, cx),
             Page::Live => match last {
                 Some(fight) => self.fight(fight, &model, true, cx),
@@ -1312,6 +1369,11 @@ fn bar(ratio: f32, color: Hsla) -> impl IntoElement {
                 .bg(color)
                 .w(relative(ratio.clamp(0.0, 1.0))),
         )
+}
+
+fn day_of(at: i64) -> Option<NaiveDate> {
+    let at = DateTime::from_timestamp_millis(at)?;
+    Some(at.with_timezone(&Local).date_naive())
 }
 
 fn clock(at: i64, format: &str) -> String {

@@ -12,6 +12,7 @@ use aaru_core::combat::{Combat, Fight};
 use aaru_core::endgame::{Endgame, Stygian};
 use aaru_core::history::{self, Summary};
 use aaru_core::lang::Lang;
+use aaru_core::marks::Marks;
 use aaru_core::names::Names;
 use aaru_core::protocol;
 use aaru_core::replay::{self, Entry};
@@ -71,8 +72,10 @@ pub struct Model {
     /// Accounts with saved data, latest first.
     pub saved: Vec<Saved>,
     pub login: Login,
-    /// Finished fights, oldest to newest, past sessions included.
+    /// Finished fights, oldest to newest, past sessions included, even those the
+    /// player deleted: see `kept`.
     pub history: Vec<Summary>,
+    pub marks: Marks,
     /// Saved on each change, even when replaying: it does not come from the
     /// capture.
     pub wishes: History,
@@ -103,6 +106,7 @@ impl Model {
             account: Account::default(),
             since: None,
             history: Vec::new(),
+            marks: Marks::default(),
             wishes: History::default(),
             uid: None,
             saved: Vec::new(),
@@ -137,9 +141,15 @@ impl Model {
         (self.status == Status::Playing && !self.combat.over()).then_some(fight)
     }
 
+    /// Finished fights without the deleted ones, oldest to newest.
+    pub fn kept(&self) -> impl DoubleEndedIterator<Item = &Summary> + Clone {
+        let fights = self.history.iter();
+        fights.filter(|f| !self.marks.is_deleted(f.at))
+    }
+
     /// Number of attempts at the same place and best DPS.
     pub fn record(&self, at: Endgame) -> Option<(usize, f64)> {
-        let here = || self.history.iter().filter(|f| f.endgame == Some(at));
+        let here = || self.kept().filter(|f| f.endgame == Some(at));
         let best = here().map(Summary::dps).max_by(f64::total_cmp)?;
         Some((here().count(), best))
     }
@@ -147,7 +157,7 @@ impl Model {
     /// Against a Stygian boss: the best fight, at the highest difficulty
     /// faced, and the number of attempts.
     pub fn best_against(&self, boss: u64) -> Option<(Stygian, f64, usize)> {
-        let fights = self.history.iter().filter_map(|f| match f.endgame {
+        let fights = self.kept().filter_map(|f| match f.endgame {
             Some(Endgame::Stygian(Some(at))) if at.boss == boss => Some((at, f.dps())),
             _ => None,
         });
@@ -189,8 +199,9 @@ impl Model {
         // it resumed.
         let current = self.combat.fights.back().and_then(Summary::new);
         let current = current.filter(|f| self.history.last().is_none_or(|last| last.at <= f.at));
+        let current = current.filter(|f| !self.marks.is_deleted(f.at));
         let at = current.as_ref().map(|f| f.at);
-        let past = self.history.iter().rev().filter(move |f| Some(f.at) != at);
+        let past = self.kept().rev().filter(move |f| Some(f.at) != at);
         let past = past.map(Cow::Borrowed);
         current.map(Cow::Owned).into_iter().chain(past)
     }
@@ -256,6 +267,12 @@ impl Model {
             }
         }
         for fight in fights {
+            // It went on after being deleted: it is not the one the player deleted.
+            if self.marks.is_deleted(fight.at) {
+                self.mark(|marks| {
+                    marks.deleted.remove(&fight.at);
+                });
+            }
             if self.history.last().is_some_and(|last| last.at == fight.at) {
                 self.history.pop();
             }
