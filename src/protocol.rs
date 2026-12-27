@@ -74,6 +74,9 @@ pub enum Command {
     Team,
     Props,
     Profile,
+    NewPicture,
+    NewCard,
+    NewSignature,
     Achievements,
     AchievementsUpdate,
     Wish,
@@ -109,6 +112,9 @@ pub struct Protocol {
     pub props: Props,
     pub prop: Prop,
     pub profile: Profile,
+    pub new_picture: NewPicture,
+    pub new_card: NewCard,
+    pub new_signature: NewSignature,
     pub wish: Wish,
     pub achievements: Achievements,
     pub achievements_update: AchievementsUpdate,
@@ -132,7 +138,7 @@ impl Protocol {
         commands.find(|(known, _)| *known == id).map(|(_, c)| c)
     }
 
-    fn commands(&self) -> [(u16, Command); 23] {
+    fn commands(&self) -> [(u16, Command); 26] {
         [
             (self.area.command, Command::Area),
             (self.scene.command, Command::Scene),
@@ -154,6 +160,9 @@ impl Protocol {
             (self.team.command, Command::Team),
             (self.props.command, Command::Props),
             (self.profile.command, Command::Profile),
+            (self.new_picture.command, Command::NewPicture),
+            (self.new_card.command, Command::NewCard),
+            (self.new_signature.command, Command::NewSignature),
             (self.achievements.command, Command::Achievements),
             (
                 self.achievements_update.command,
@@ -405,6 +414,28 @@ pub struct Profile {
     pub signature: u32,
     pub picture: u32,
     pub picture_id: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewPicture {
+    pub command: u16,
+    pub picture: u32,
+    pub id: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewCard {
+    pub command: u16,
+    pub id: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewSignature {
+    pub command: u16,
+    pub text: u32,
 }
 
 #[derive(Debug, Deserialize)]
