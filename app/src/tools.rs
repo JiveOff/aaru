@@ -193,6 +193,7 @@ fn fight(fight: &Fight, over: bool, names: &Names) -> Option<Value> {
             "level": enemy.level,
             "hp": enemy.hp,
             "max_hp": enemy.max_hp,
+            "resistances": enemy.resists.map(fight_file::resistances),
         }))
     });
     let enemies: Vec<Value> = enemies.collect();
@@ -221,11 +222,12 @@ fn fight_end(fight: &Fight) -> Option<Value> {
 
 #[cfg(test)]
 mod tests {
-    use aaru_core::combat::{Cast, Distance, Element, Entity, Hit, Move};
+    use aaru_core::combat::{Cast, Distance, Element, Entity, Hit, Move, Triggered};
     use aaru_core::endgame::{Endgame, Stygian};
     use aaru_core::lang::Lang;
     use aaru_core::origins::Origin;
     use aaru_core::protobuf;
+    use aaru_core::reactions::Reaction;
     use aaru_core::tracker::Shown;
 
     use super::*;
@@ -263,6 +265,7 @@ mod tests {
             level: Some(100),
             hp: Some(12.5),
             max_hp: Some(4_000_000.),
+            resists: Some([0.1; 8]),
         };
         let cast = |kind| Cast {
             at: 999_000,
@@ -270,6 +273,12 @@ mod tests {
             kind,
             paid: false,
             skill: Some(10_892),
+        };
+        let triggered = |reaction| Triggered {
+            at: 1_003_000,
+            source: own,
+            target: 2,
+            reaction,
         };
         Fight {
             hits: vec![
@@ -289,6 +298,10 @@ mod tests {
                 avatar: AVATAR,
                 meters: 2.5,
             }],
+            reactions: vec![
+                triggered(Reaction::StellarConduct),
+                triggered(Reaction::Unknown(90)),
+            ],
             own: [(1, AVATAR)].into(),
             ..Fight::default()
         }

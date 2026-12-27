@@ -33,6 +33,7 @@ id = 2
 command = 3661
 # 1 = stage, 3 = lobby, 6 = back to Teyvat.
 state = 9
+lobby = 3
 left = 6
 
 # Batch of commands grouped by the game: item = { body, id }.
@@ -130,6 +131,22 @@ entry = 1
 entity = 12
 data = 14
 added = 2
+
+# What the player's client reports about effects: entry = { target, data, kind }.
+# With this `kind`, `data` is a reaction triggered on the target, or an element
+# applied to it: { trigger, reaction, both elements }. See `src/reactions.rs`.
+[reaction]
+command = 6247
+entry = 12
+target = 12
+data = 14
+kind = 7
+triggered = 20
+trigger = 10
+id = 9
+# The element already there, missing when there was none, and the new one.
+before = 2
+after = 7
 
 # All characters, received at login. The content is decoded by auto-artifactarium.
 [avatars]

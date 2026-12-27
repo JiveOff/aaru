@@ -1,6 +1,5 @@
 //! Wishes page: banners and their pity on the left, wishes on the right.
 
-use std::ops::Range;
 use std::rc::Rc;
 
 use aaru_core::banners::Luck;

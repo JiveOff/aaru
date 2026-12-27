@@ -10,10 +10,12 @@ use serde_json::{Value, json};
 
 use crate::combat::{Element, EntityId, Fight, Hit, Kind, Move, Source};
 use crate::endgame::Endgame;
+use crate::gear;
 use crate::good;
 use crate::names::Names;
 use crate::origins::{self, Origin};
 use crate::protocol;
+use crate::reactions::Reaction;
 
 const VERSION: u32 = 1;
 /// Another player's character.
@@ -37,6 +39,15 @@ enum Event {
         ability_hash: Option<u64>,
         #[serde(skip_serializing_if = "Option::is_none")]
         gadget: Option<u64>,
+    },
+    Reaction {
+        from: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        to: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        reaction: Option<&'static str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        reaction_id: Option<u64>,
     },
     Press {
         by: String,
@@ -111,14 +122,21 @@ impl<'a> Refs<'a> {
         }
     }
 
+    /// `None` if it is not a character.
+    fn character(&mut self, source: Source) -> Option<String> {
+        match source {
+            Source::Avatar { team: false, .. } => Some(ALLY.into()),
+            Source::Avatar { avatar, .. } => Some(self.avatar(avatar)),
+            _ => None,
+        }
+    }
+
     fn hit(&mut self, hit: &Hit) -> Option<Event> {
         let to = self.target(hit.target)?;
         let from = match hit.source {
-            Source::Avatar { team: false, .. } => Some(ALLY.into()),
-            Source::Avatar { avatar, .. } => Some(self.avatar(avatar)),
             Source::Monster(monster) => Some(self.enemy(hit.owner, monster)),
             Source::SelfInflicted => Some(to.clone()),
-            Source::Unattributed => None,
+            source => self.character(source),
         };
         let ability = hit.ability.and_then(origins::name);
         Some(Event::Hit {
@@ -192,6 +210,18 @@ pub fn export(fight: &Fight, names: &Names, with_build: bool) -> Result<Option<S
             add(hit.at, event);
         }
     }
+    for triggered in &fight.reactions {
+        let event = Event::Reaction {
+            from: refs.character(triggered.source),
+            to: refs.target(triggered.target),
+            reaction: triggered.reaction.key(),
+            reaction_id: match triggered.reaction {
+                Reaction::Unknown(id) => Some(id),
+                _ => None,
+            },
+        };
+        add(triggered.at, event);
+    }
     events.sort_by_key(|e| e.t);
 
     let team = refs.team.iter().enumerate().map(|(i, avatar)| {
@@ -211,6 +241,9 @@ pub fn export(fight: &Fight, names: &Names, with_build: bool) -> Result<Option<S
             }
             if let Some(max) = known.max_hp {
                 enemy["max_hp"] = json!(max);
+            }
+            if let Some(values) = known.resists {
+                enemy["resistances"] = resistances(values);
             }
         }
         enemy
@@ -271,6 +304,15 @@ pub fn file_name(fight: &Fight, names: &Names) -> String {
     let most = counts.into_iter().max_by_key(|(_, count)| *count);
     let enemy = most.map_or("fight".into(), |(id, _)| good::key(&names.monster(id)));
     format!("{}{enemy}.fight.json", date.unwrap_or_default())
+}
+
+/// The `resistances` field of an enemy.
+pub fn resistances(values: [f32; 8]) -> Value {
+    let named = gear::RESISTS.iter().zip(values).map(|(element, value)| {
+        let value = (f64::from(value) * 1000.0).round() / 1000.0;
+        (element.key().unwrap_or("physical").to_owned(), json!(value))
+    });
+    Value::Object(named.collect())
 }
 
 /// The `mode` field of the format.

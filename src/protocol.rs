@@ -13,6 +13,8 @@ use serde::Deserialize;
 pub const PROP_HP: u64 = 1010;
 pub const PROP_MAX_HP: u64 = 2000;
 pub const PROP_LEVEL: u64 = 4001;
+/// Resistances of an entity, in `gear::RESISTS` order. 0.1 is 10%.
+pub const PROP_RESISTS: [u64; 8] = [29, 50, 52, 53, 51, 56, 54, 55];
 
 static CURRENT: OnceLock<Protocol> = OnceLock::new();
 
@@ -61,6 +63,7 @@ pub enum Command {
     Engaged,
     Appear,
     Abilities,
+    Reaction,
     Avatars,
     Items,
     Equip,
@@ -94,6 +97,7 @@ pub struct Protocol {
     pub entity: Entity,
     pub ability: Ability,
     pub abilities: Abilities,
+    pub reaction: Reaction,
     pub avatars: Avatars,
     pub items: Items,
     pub equip: Equip,
@@ -128,7 +132,7 @@ impl Protocol {
         commands.find(|(known, _)| *known == id).map(|(_, c)| c)
     }
 
-    fn commands(&self) -> [(u16, Command); 22] {
+    fn commands(&self) -> [(u16, Command); 23] {
         [
             (self.area.command, Command::Area),
             (self.scene.command, Command::Scene),
@@ -139,6 +143,7 @@ impl Protocol {
             (self.engaged.command, Command::Engaged),
             (self.appear.command, Command::Appear),
             (self.abilities.command, Command::Abilities),
+            (self.reaction.command, Command::Reaction),
             (self.avatars.command, Command::Avatars),
             (self.items.command, Command::Items),
             (self.equip.command, Command::Equip),
@@ -187,6 +192,7 @@ pub struct Dungeon {
 pub struct Wonderland {
     pub command: u16,
     pub state: u32,
+    pub lobby: u64,
     pub left: u64,
 }
 
@@ -291,6 +297,21 @@ pub struct Abilities {
     pub entity: u32,
     pub data: u32,
     pub added: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Reaction {
+    pub command: u16,
+    pub entry: u32,
+    pub target: u32,
+    pub data: u32,
+    pub kind: u32,
+    pub triggered: u64,
+    pub trigger: u32,
+    pub id: u32,
+    pub before: u32,
+    pub after: u32,
 }
 
 #[derive(Debug, Deserialize)]

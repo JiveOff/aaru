@@ -1,6 +1,7 @@
-//! What is drawn over the game: DPS and team in the bottom left corner, and the
-//! next action of a rotation under the character.
+//! What is drawn over the game: DPS and team, and the next action of a rotation.
+//! The player chooses where, see `layout`.
 
+pub mod layout;
 #[cfg(windows)]
 mod system;
 
@@ -23,6 +24,8 @@ use crate::theme;
 use crate::view::Stats;
 use crate::view::motion::smooth;
 
+use layout::{Edge, Element as Part, Layout};
+
 const REFRESH: Duration = Duration::from_millis(33);
 /// While there is nothing to draw.
 const REFRESH_IDLE: Duration = Duration::from_millis(200);
@@ -38,11 +41,27 @@ const NEW_STEP: f32 = 0.18;
 /// A finished fight stays this long, in milliseconds.
 const KEPT_MS: i64 = 15_000;
 /// Window size for which the game draws its interface at full size.
-const FULL_SIZE: (f32, f32) = (1920., 1080.);
+pub const FULL_SIZE: (f32, f32) = (1920., 1080.);
 /// Below this, nothing could be read.
 const SMALLEST: f32 = 0.6;
 /// Height of a character's row.
 const ROW: f32 = 32.;
+/// Lines of text above the rows, and the space under them.
+const TITLE: [f32; 3] = [34., 20., 8.];
+const DAMAGE_PADDING: f32 = 14.;
+const DAMAGE_WIDTH: f32 = 270.;
+/// The action to play.
+const ACTION: [f32; 2] = [236., 92.];
+/// Between that action and the steps around it.
+const ACTION_GAP: f32 = 10.;
+/// Room for the next steps on the right of the action. With less, they go
+/// under it: what comes next must stay on display.
+const NEXT_ROOM: f32 = 480.;
+const TILES_HEIGHT: f32 = 60.;
+const TILES_PADDING: f32 = 15.;
+const TILES_GAP: f32 = 16.;
+const FACE: f32 = 34.;
+const FACE_GAP: f32 = 7.;
 const SHOWN_BEFORE: usize = 3;
 const SHOWN_AFTER: usize = 4;
 
@@ -156,6 +175,12 @@ impl Scene {
 }
 
 impl Damage {
+    fn size(&self) -> [f32; 2] {
+        let rows = ROW * self.team.len() as f32;
+        let height = DAMAGE_PADDING * 2. + TITLE.iter().sum::<f32>() + rows;
+        [DAMAGE_WIDTH, height]
+    }
+
     fn new(model: &Model, now: i64) -> Option<Self> {
         let fight = model.combat.fights.back().filter(|f| !f.hits.is_empty())?;
         let live = !model.combat.over();
@@ -372,6 +397,7 @@ pub struct Overlay {
     scene: Scene,
     keys: Keys,
     text: &'static Text,
+    layout: Layout,
     animated: bool,
     motion: Motion,
 }
@@ -448,6 +474,7 @@ impl Overlay {
             scene: Scene::default(),
             keys: Keys::default(),
             text: Text::of(Settings::default().language),
+            layout: Layout::default(),
             animated: true,
             motion: Motion::default(),
         }
@@ -461,6 +488,7 @@ impl Overlay {
         let settings = stats.read(cx).settings();
         let text = Text::of(settings.language);
         let wanted = settings.overlay;
+        let layout = settings.overlay_layout;
         self.animated = settings.animations;
         let scene = if shown {
             let model = self.engine.model();
@@ -479,15 +507,42 @@ impl Overlay {
         } else if scene != self.scene {
             self.motion.change(&self.scene, &scene);
         }
-        if scene != self.scene || keys != self.keys || !std::ptr::eq(text, self.text) {
+        if scene != self.scene
+            || keys != self.keys
+            || layout != self.layout
+            || !std::ptr::eq(text, self.text)
+        {
             (self.scene, self.keys, self.text) = (scene, keys, text);
+            self.layout = layout;
             cx.notify();
         }
         (wanted, self.scene.moving())
     }
+}
 
-    fn damage(&self, damage: &Damage, ui: Ui) -> Div {
-        let text = self.text;
+/// How to draw a scene, over the game or in the settings.
+struct Drawing<'a> {
+    text: &'static Text,
+    keys: Keys,
+    motion: &'a Motion,
+    layout: Layout,
+    ui: Ui,
+    screen: [f32; 2],
+}
+
+impl Drawing<'_> {
+    /// `shown`: how much of it has come into place, from 0 to 1.
+    fn damage(&self, damage: &Damage, shown: f32) -> Div {
+        let (text, ui) = (self.text, self.ui);
+        let place = self.layout.damage;
+        let [left, top] = place.position(damage.size(), self.screen);
+        // Comes from the edge it is attached to.
+        let away = (1. - shown) * 24.;
+        let left = match place.x.from {
+            Edge::Start => left - away,
+            Edge::Middle => left,
+            Edge::End => left + away,
+        };
         let rows = damage.team.iter().enumerate().map(|(i, member)| {
             let mut bars = self.motion.bars.shown.iter();
             let bar = bars.find(|b| b.avatar == member.avatar);
@@ -532,7 +587,8 @@ impl Overlay {
         let clock = format!("{}:{:02}", damage.seconds / 60, damage.seconds % 60);
         let title = h_flex()
             .gap(ui.px(11.))
-            .mb(ui.px(8.))
+            .mb(ui.px(TITLE[2]))
+            .h(ui.px(TITLE[0] + TITLE[1]))
             .children(damage.enemy.map(|icon| ui.picture("monsters", icon, 46.)))
             .child(
                 v_flex()
@@ -543,7 +599,7 @@ impl Overlay {
                             .child(
                                 div()
                                     .text_size(ui.px(30.))
-                                    .line_height(ui.px(34.))
+                                    .line_height(ui.px(TITLE[0]))
                                     .font_weight(FontWeight::BOLD)
                                     .child(text.number(damage.dps)),
                             )
@@ -552,20 +608,24 @@ impl Overlay {
                     .child(
                         div()
                             .text_size(ui.px(12.5))
+                            .line_height(ui.px(TITLE[1]))
                             .text_color(faint())
                             .child(format!("{state} · {clock}")),
                     ),
             );
-        // Hides the game's chat button.
+        // By default, hides the game's chat button.
         panel(ui, 0.97)
             .flex_col()
             .items_stretch()
             .absolute()
-            .left(ui.px(28.))
-            .bottom(ui.px(20.))
-            .w(ui.px(270.))
+            .left(ui.px(left))
+            .top(ui.px(top))
+            .opacity(shown)
+            .w(ui.px(DAMAGE_WIDTH))
+            .h(ui.px(damage.size()[1]))
             .px(ui.px(15.))
-            .py(ui.px(13.))
+            // The border is part of it.
+            .pt(ui.px(DAMAGE_PADDING) - px(1.))
             .child(title)
             .child(
                 div()
@@ -575,58 +635,106 @@ impl Overlay {
             )
     }
 
-    fn training(&self, training: &Training, ui: Ui) -> impl IntoElement {
-        // The same character's steps follow a single picture.
-        let tiles = |steps: Vec<(&Step, Hsla)>| {
-            let mut before = None;
-            let tiles = steps.into_iter().map(move |(step, color)| {
-                let new = before.replace(step.avatar) != Some(step.avatar);
-                h_flex()
-                    .flex_shrink_0()
-                    .gap(ui.px(7.))
-                    .when(new, |this| this.child(ui.face(step.avatar, 34.)))
-                    .child(self.word(&step.word, 18., color, ui))
-            });
-            panel(ui, 0.8)
-                .flex_shrink_0()
-                .h(ui.px(60.))
-                .px(ui.px(14.))
-                .gap(ui.px(16.))
-                .children(tiles.collect::<Vec<_>>())
-        };
-        let past: Vec<_> = training
+    fn training(&self, training: &Training) -> Div {
+        let ui = self.ui;
+        let [left, top] = self.layout.action.position(ACTION, self.screen);
+        let right = left + ACTION[0];
+        let mut past: Vec<_> = training
             .past
             .iter()
             .map(|(step, verdict)| (step, theme::verdict(*verdict)))
             .collect();
         let next: Vec<_> = training.next.iter().map(|s| (s, theme::text())).collect();
+        // Near the left edge, only the last ones, which fit.
+        while !past.is_empty() && self.width(&past) > left - ACTION_GAP {
+            past.remove(0);
+        }
         // The rotation moves on to the left. Only what surrounds the action to
         // play fades in: that one can be read at once.
         let step = progress(self.motion.step, NEW_STEP);
         let shown = progress(self.motion.training, APPEAR);
-        let side = || {
+        let slide = (1. - step) * 26.;
+        let side = |top: f32, height: f32| {
             h_flex()
-                .flex_1()
-                .min_w_0()
-                .relative()
-                .left(ui.px((1. - step) * 26.))
+                .absolute()
+                .top(ui.px(top))
+                .h(ui.px(height))
                 .opacity(shown)
         };
-        h_flex()
+        let beside = || side(0., ACTION[1]);
+        div()
             .absolute()
             .left_0()
-            .right_0()
-            .bottom(ui.px(142. - (1. - shown) * 12.))
-            .gap(ui.px(10.))
-            .child(side().justify_end().when(!past.is_empty(), |this| {
-                this.child(tiles(past).opacity(0.8))
-            }))
-            .child(self.now(training, ui))
-            .child(side().when(!next.is_empty(), |this| this.child(tiles(next))))
+            .top(ui.px(top + (1. - shown) * 12.))
+            .w(ui.px(self.screen[0]))
+            .h(ui.px(ACTION[1]))
+            .when(!past.is_empty(), |this| {
+                let gap = self.screen[0] - left + ACTION_GAP - slide;
+                let past = self.tiles(past).opacity(0.8);
+                this.child(beside().right(ui.px(gap)).child(past))
+            })
+            .when(!next.is_empty(), |this| {
+                let next = self.tiles(next);
+                if self.screen[0] - right >= NEXT_ROOM {
+                    let gap = right + ACTION_GAP + slide;
+                    return this.child(beside().left(ui.px(gap)).child(next));
+                }
+                let under = ACTION[1] + ACTION_GAP;
+                let fits = top + under + TILES_HEIGHT <= self.screen[1];
+                let top = if fits {
+                    under
+                } else {
+                    -ACTION_GAP - TILES_HEIGHT
+                };
+                let gap = self.screen[0] - right - slide;
+                this.child(side(top, TILES_HEIGHT).right(ui.px(gap)).child(next))
+            })
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left(ui.px(left))
+                    .child(self.now(training)),
+            )
     }
 
-    fn now(&self, training: &Training, ui: Ui) -> impl IntoElement {
-        let text = self.text;
+    /// The same character's steps follow a single picture.
+    fn tiles(&self, steps: Vec<(&Step, Hsla)>) -> Div {
+        let ui = self.ui;
+        let mut before = None;
+        let tiles = steps.into_iter().map(|(step, color)| {
+            let new = before.replace(step.avatar) != Some(step.avatar);
+            h_flex()
+                .flex_shrink_0()
+                .gap(ui.px(FACE_GAP))
+                .when(new, |this| this.child(ui.face(step.avatar, FACE)))
+                .child(self.word(&step.word, 18., color))
+        });
+        let tiles: Vec<_> = tiles.collect();
+        panel(ui, 0.8)
+            .flex_shrink_0()
+            .h(ui.px(TILES_HEIGHT))
+            .px(ui.px(TILES_PADDING))
+            .gap(ui.px(TILES_GAP))
+            .children(tiles)
+    }
+
+    /// Of `tiles`, about: slightly more than drawn.
+    fn width(&self, steps: &[(&Step, Hsla)]) -> f32 {
+        let mut before = None;
+        let widths = steps.iter().map(|(step, _)| {
+            let new = before.replace(step.avatar) != Some(step.avatar);
+            let face = if new { FACE + FACE_GAP } else { 0. };
+            let hold = if step.word.starts_with('h') { 60. } else { 0. };
+            let word = 13. * step.word.chars().count() as f32;
+            face + word.max(28.) + hold
+        });
+        let gaps = TILES_GAP * steps.len().saturating_sub(1) as f32;
+        widths.sum::<f32>() + gaps + TILES_PADDING * 2.
+    }
+
+    fn now(&self, training: &Training) -> impl IntoElement {
+        let (text, ui) = (self.text, self.ui);
         let seconds = |tenths: i64| text.seconds(tenths as f64 / 10.);
         let (color, label, done) = match training.moment {
             Moment::Ready => (theme::accent(), text.when_ready.to_owned(), 0.),
@@ -651,8 +759,8 @@ impl Overlay {
             .relative()
             .flex_shrink_0()
             .overflow_hidden()
-            .w(ui.px(236.))
-            .h(ui.px(92.))
+            .w(ui.px(ACTION[0]))
+            .h(ui.px(ACTION[1]))
             .px(ui.px(14.))
             .pb(ui.px(6.))
             .gap(ui.px(13.))
@@ -673,7 +781,7 @@ impl Overlay {
                         h_flex()
                             .gap(ui.px(7.))
                             .children(switch.map(|key| key_cap(*key, 15., ui)))
-                            .child(self.word(&training.now.word, 25., theme::text(), ui)),
+                            .child(self.word(&training.now.word, 25., theme::text())),
                     ),
             )
             .child(
@@ -690,7 +798,8 @@ impl Overlay {
     }
 
     /// The key to press, or the attacks as they are written in rotations.
-    fn word(&self, word: &str, height: f32, color: Hsla, ui: Ui) -> AnyElement {
+    fn word(&self, word: &str, height: f32, color: Hsla) -> AnyElement {
+        let ui = self.ui;
         let key = match word.chars().last() {
             Some('E') => self.keys.skill,
             Some('Q') => self.keys.burst,
@@ -730,16 +839,25 @@ impl Render for Overlay {
         if self.motion.settle() {
             window.request_animation_frame();
         }
+        let viewport = window.viewport_size();
+        let drawing = Drawing {
+            text: self.text,
+            keys: self.keys,
+            motion: &self.motion,
+            layout: self.layout,
+            ui,
+            screen: [viewport.width, viewport.height].map(|l| l / ui.px(1.)),
+        };
         let shown = progress(self.motion.damage, APPEAR);
-        let damage = self.scene.damage.as_ref().map(|d| {
-            let left = 28. - (1. - shown) * 24.;
-            self.damage(d, ui).left(ui.px(left)).opacity(shown)
-        });
+        let damage = self.scene.damage.as_ref();
+        let damage = damage.map(|d| drawing.damage(d, shown));
         let gone = self.motion.gone.as_ref();
         let gone = gone.map(|(d, at)| {
             let left = progress(Some(*at), DISAPPEAR);
-            self.damage(d, ui).opacity(1. - left)
+            // Fades where it is.
+            drawing.damage(d, 1.).opacity(1. - left)
         });
+        let training = self.scene.training.as_ref();
         div()
             .relative()
             .size_full()
@@ -747,7 +865,87 @@ impl Render for Overlay {
             .text_color(theme::text())
             .text_size(ui.px(13.))
             .children(damage.or(gone))
-            .children(self.scene.training.as_ref().map(|t| self.training(t, ui)))
+            .children(training.map(|t| drawing.training(t)))
+    }
+}
+
+/// The overlay as the settings show it, on a small screen.
+pub struct Preview {
+    text: &'static Text,
+    damage: Damage,
+    training: Option<Training>,
+    motion: Motion,
+}
+
+impl Preview {
+    /// Made-up numbers, for the current team and the rotation chosen.
+    pub fn new(model: &Model, settings: &Settings) -> Option<Self> {
+        let rotation = settings.rotation.as_deref().and_then(training::by_id);
+        let rotation = rotation.or_else(|| training::all().first())?;
+        let mut team = model.combat.team_avatars();
+        if team.is_empty() {
+            team.clone_from(&rotation.team);
+        }
+        let team = team.iter().zip([61_200., 14_900., 11_800., 8_500.]);
+        let team: Vec<_> = team
+            .map(|(avatar, dps)| Member {
+                avatar: *avatar,
+                color: color(model, *avatar),
+                dps,
+            })
+            .collect();
+        let mut motion = Motion::default();
+        motion.bars.approach(&team, 1.);
+        let mut steps = rotation.steps().into_iter();
+        let past: Vec<_> = steps.by_ref().take(SHOWN_BEFORE).collect();
+        let now = steps.next().filter(|_| settings.overlay_training);
+        Some(Self {
+            text: Text::of(settings.language),
+            damage: Damage {
+                live: true,
+                seconds: 29,
+                dps: team.iter().map(|m| m.dps).sum(),
+                enemy: model.combat.fights.back().and_then(toughest),
+                team,
+            },
+            training: now.map(|now| Training {
+                past: past.into_iter().map(|s| (s, Verdict::Good)).collect(),
+                now,
+                moment: Moment::Soon(8, 0.6),
+                switch: None,
+                next: steps.take(SHOWN_AFTER).collect(),
+            }),
+            motion,
+        })
+    }
+
+    /// Its size, if it is on display.
+    pub fn size(&self, part: Part) -> Option<[f32; 2]> {
+        match part {
+            Part::Damage => Some(self.damage.size()),
+            Part::Action => self.training.is_some().then_some(ACTION),
+        }
+    }
+
+    /// `scale`: of a screen of `FULL_SIZE`.
+    pub fn draw(&self, layout: Layout, scale: f32) -> Div {
+        let ui = Ui { scale };
+        let drawing = Drawing {
+            text: self.text,
+            keys: Keys::default(),
+            motion: &self.motion,
+            layout,
+            ui,
+            screen: FULL_SIZE.into(),
+        };
+        let training = self.training.as_ref();
+        div()
+            .absolute()
+            .inset_0()
+            .text_color(theme::text())
+            .text_size(ui.px(13.))
+            .child(drawing.damage(&self.damage, 1.))
+            .children(training.map(|t| drawing.training(t)))
     }
 }
 

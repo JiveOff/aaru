@@ -40,7 +40,9 @@ made-up values.
 
 `team` entries have a `ref`, the character's `id`, and optionally `key`, its name
 in the GOOD format. `enemies` entries have a `ref`, the monster's `id`, and
-optionally `level` and `max_hp`. Two enemies of the same kind are two entries.
+optionally `level`, `max_hp` and `resistances`. Two enemies of the same kind are two
+entries. `resistances` gives, for `physical` and each element, the enemy's own
+resistance: 0.1 is 10%. It leaves out what the team's effects take away.
 
 `ref` is a short name used by the events. It is only valid inside the file.
 
@@ -76,6 +78,24 @@ a broken shield. It is not the team's damage.
 
 The hash starts at 0; for each byte of the name, it becomes `hash * 131 + byte`,
 modulo 2^32.
+
+### `reaction`: an elemental reaction was triggered
+
+| Field | Required | Content |
+|---|---|---|
+| `from` | yes | `ref` of the character who triggered it, `"ally"`, or `null` if the game does not say |
+| `to` | no | `ref` of the enemy. Missing for a reaction on something else, such as a Dendro core |
+| `reaction` | no | See below. Missing if the reaction has no known name |
+| `reaction_id` | no | The game's number for it, when the name is not known |
+
+`reaction` is one of `overloaded`, `vaporize`, `burning`, `bloom`, `melt`, `frozen`,
+`electro_charged`, `superconduct`, `swirl`, `crystallize`, `shatter`, `quicken`,
+`aggravate`, `spread`, `burgeon`, `hyperbloom`, `lunar_charged`, `lunar_bloom`,
+`lunar_crystallize`, `stellar_conduct`, `stellar_swirl`.
+
+One event for each time it is triggered, not for the damage that follows, which is
+in the hits. A file without any may come from a writer that does not record them.
+Reactions triggered by other players may be missing.
 
 ### `press`: the player used an action
 

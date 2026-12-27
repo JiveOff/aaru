@@ -6,7 +6,7 @@
   "date": "2026-12-27",
   "mode": {"type": "abyss", "floor": 12, "chamber": 1},
   "team": [{"ref": "c1", "id": 10000114, "key": "Skirk"}, {"ref": "c2", "id": 10000112, "key": "Escoffier"}, {"ref": "c3", "id": 10000089, "key": "Furina"}, {"ref": "c4", "id": 10000063, "key": "Shenhe"}],
-  "enemies": [{"ref": "e1", "id": 20011001, "level": 100, "max_hp": 4000000}],
+  "enemies": [{"ref": "e1", "id": 20011001, "level": 100, "max_hp": 4000000, "resistances": {"physical": 0.1, "pyro": 0.1, "hydro": 0.1, "dendro": 0.1, "electro": 0.1, "cryo": 0.1, "anemo": 0.1, "geo": 0.1}}],
   "build": {"format": "GOOD", "version": 2, "source": "Aaru", "characters": [{"key": "Skirk", "level": 90, "constellation": 1, "ascension": 6, "talent": {"auto": 10, "skill": 9, "burst": 10}}], "weapons": [{"key": "MistsplitterReforged", "level": 90, "ascension": 6, "refinement": 1, "location": "Skirk", "lock": true}], "artifacts": [{"setKey": "FinaleOfTheDeepGalleries", "slotKey": "flower", "level": 20, "rarity": 5, "mainStatKey": "hp", "location": "Skirk", "lock": true, "substats": [{"key": "critRate_", "value": 10.5}, {"key": "critDMG_", "value": 14.0}, {"key": "atk_", "value": 5.8}, {"key": "enerRech_", "value": 5.2}]}]},
   "events": [
     {"t": -1210, "type": "press", "by": "c1", "action": "skill", "skill": 11142},
@@ -15,6 +15,7 @@
     {"t": 0, "type": "move", "by": "c1", "action": "normal", "step": 1},
     {"t": 410, "type": "distance", "by": "c1", "meters": 2.4},
     {"t": 640, "type": "hit", "from": "c3", "to": "e1", "damage": 9120, "crit": false, "element": "hydro", "origin": "skill", "summon": true},
+    {"t": 640, "type": "reaction", "from": "c3", "to": "e1", "reaction": "frozen"},
     {"t": 900, "type": "hit", "from": null, "to": "e1", "damage": 3300, "crit": false, "element": "cryo", "origin": "other"},
     {"t": 1150, "type": "hit", "from": "c1", "to": "e1", "damage": 41000, "crit": true, "element": "cryo", "origin": "other", "ability_hash": 3141592653},
     {"t": 1500, "type": "press", "by": "c1", "action": "burst", "skill": 11147},

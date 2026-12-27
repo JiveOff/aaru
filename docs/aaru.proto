@@ -83,6 +83,8 @@ message Enemy {
   optional uint32 level = 3;
   optional double hp = 4;
   optional double max_hp = 5;
+  // By element, and `physical`: 0.1 is 10%. Empty when unknown.
+  map<string, double> resistances = 6;
 }
 
 message FightEnd {
@@ -119,6 +121,7 @@ message LogEnemy {
   uint32 id = 2;
   optional uint32 level = 3;
   optional double max_hp = 4;
+  map<string, double> resistances = 5;
 }
 
 // `type` says which of the other fields are used.
@@ -137,6 +140,10 @@ message Event {
   optional string ability = 10;
   optional uint32 ability_hash = 11;
   optional uint32 gadget = 12;
+
+  // reaction, with from and to
+  optional string reaction = 18;
+  optional uint32 reaction_id = 19;
 
   // press, move and distance
   optional string by = 13;

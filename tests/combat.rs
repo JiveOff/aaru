@@ -6,7 +6,8 @@ use aaru_core::fight_file;
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
 use aaru_core::origins::{Origin, hash};
-use aaru_core::protocol::{self, PROP_HP, Protocol};
+use aaru_core::protocol::{self, PROP_HP, PROP_RESISTS, Protocol};
+use aaru_core::reactions::Reaction;
 use aaru_core::roster::Roster;
 
 const ODETTE: u64 = 134226701;
@@ -231,6 +232,59 @@ fn does_not_guess_who_caused_a_reaction() {
     assert_eq!(shares[0].source, Source::Unattributed);
 }
 
+fn reaction(trigger: u64, target: u64, id: u64, before: u64, after: u64) -> Vec<u8> {
+    let data = [
+        int(p().reaction.trigger, trigger),
+        int(p().reaction.id, id),
+        int(p().reaction.before, before),
+        int(p().reaction.after, after),
+    ];
+    let entry = [
+        int(p().reaction.kind, p().reaction.triggered),
+        int(p().reaction.target, target),
+        group(p().reaction.data, &data),
+    ];
+    group(p().reaction.entry, &entry)
+}
+
+#[test]
+fn counts_the_reactions_of_each_character() {
+    let mut combat = combat();
+    let command = p().reaction.command;
+    // Before the fight.
+    combat.command(0, command, &reaction(ODETTE, SLIME, 43, 4, 5));
+    combat.command(1000, p().combat.command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
+    let batch = [
+        reaction(ODETTE, SLIME, 8, 2, 5),
+        reaction(ODETTE, SLIME, 43, 4, 5),
+        reaction(DANICA, SLIME, 43, 5, 4),
+        // Electro applied, without a reaction.
+        reaction(DANICA, SLIME, 14, 0, 4),
+        // A character frozen by an enemy.
+        reaction(SLIME, ODETTE, 8, 2, 5),
+        reaction(ODETTE, SLIME, 43, 4, 5),
+        // The enemy's own electro, on ice.
+        reaction(SLIME, SLIME, 16, 4, 6),
+    ];
+    combat.command(1100, command, &batch.concat());
+    let danica = Source::Avatar {
+        entity: DANICA,
+        avatar: 10000147,
+        team: true,
+    };
+    assert_eq!(
+        combat.fights[0].reaction_counts(),
+        [
+            (danica, vec![(Reaction::StellarConduct, 1)]),
+            (
+                odette(),
+                vec![(Reaction::StellarConduct, 2), (Reaction::Frozen, 1)]
+            ),
+            (Source::Unattributed, vec![(Reaction::Superconduct, 1)]),
+        ]
+    );
+}
+
 #[test]
 fn keeps_self_inflicted_damage_out_of_the_team_total() {
     let mut combat = combat();
@@ -279,6 +333,41 @@ fn updates_enemy_hp() {
     let update = [group(p().props.prop, &prop), int(p().props.entity, SLIME)].concat();
     combat.command(1010, p().props.command, &update);
     assert_eq!(combat.fights[0].enemies[&SLIME].hp, Some(30006.85));
+}
+
+#[test]
+fn reads_enemy_resistances() {
+    let mut combat = combat();
+    let prop = |id, value| {
+        let prop = [int(p().prop.id, id), float(p().prop.value, value)];
+        group(p().entity.prop, &prop)
+    };
+    // A Hydro Cicin, as seen on 7.3.
+    let values = [-0.5, 0.1, 0.5, 0.1, 0.1, 0.1, 0.1, 0.1];
+    let mut cicin = vec![
+        int(p().entity.id, OTHER),
+        group(p().entity.monster, &[int(p().entity.monster_id, 26060201)]),
+    ];
+    cicin.extend(PROP_RESISTS.iter().zip(values).map(|(id, v)| prop(*id, v)));
+    let cicin = group(p().appear.entity, &cicin);
+    combat.command(0, p().appear.command, &cicin);
+    combat.command(1000, p().combat.command, &hit(ODETTE, OTHER, 10.0, 1, &[]));
+    assert_eq!(combat.fights[0].enemies[&OTHER].resists, Some(values));
+
+    let names = Names::load(Lang::English).unwrap();
+    let text = fight_file::export(&combat.fights[0], &names, false);
+    let file: serde_json::Value = serde_json::from_str(&text.unwrap().unwrap()).unwrap();
+    let resists = &file["enemies"][0]["resistances"];
+    assert_eq!(
+        (&resists["physical"], &resists["hydro"]),
+        (&(-0.5).into(), &0.5.into())
+    );
+
+    // HP updates leave them alone.
+    let hp = [int(p().prop.id, PROP_HP), float(p().prop.value, 5.0)];
+    let update = [int(p().props.entity, OTHER), group(p().props.prop, &hp)];
+    combat.command(1100, p().props.command, &update.concat());
+    assert_eq!(combat.fights[0].enemies[&OTHER].resists, Some(values));
 }
 
 #[test]
@@ -439,6 +528,30 @@ fn knows_who_is_on_the_field() {
     combat.command(0, p().appear.command, &appear(7, 10000058));
     assert_eq!(combat.on_field, Some(10000147));
     assert_eq!(combat.team_avatars(), [10000147, 10000150]);
+}
+
+#[test]
+fn the_wonderland_lobby_has_no_team() {
+    let mut combat = combat();
+    let loading = |state| int(p().wonderland.state, state);
+    let appear = |entity, id| group(p().appear.entity, &avatar(entity, id));
+    let member = |e, id| group(p().team.member, &[group(p().team.entity, &avatar(e, id))]);
+    combat.command(0, p().appear.command, &appear(ODETTE, 10000150));
+
+    combat.command(0, p().wonderland.command, &loading(p().wonderland.lobby));
+    let around = [member(7, 10000117), member(8, 10000118)].concat();
+    combat.command(0, p().team.command, &around);
+    combat.command(0, p().appear.command, &appear(7, 10000117));
+    assert!(combat.team_avatars().is_empty());
+    assert_eq!(combat.on_field, None);
+
+    // A stage.
+    combat.command(0, p().wonderland.command, &loading(1));
+    let team = [member(DANICA, 10000147), member(ODETTE, 10000150)].concat();
+    combat.command(0, p().team.command, &team);
+    combat.command(0, p().appear.command, &appear(DANICA, 10000147));
+    assert_eq!(combat.team_avatars(), [10000147, 10000150]);
+    assert_eq!(combat.on_field, Some(10000147));
 }
 
 #[test]
@@ -631,6 +744,12 @@ fn exports_a_fight_without_anything_personal() {
         combat.command(10_000 + i as i64, p().combat.command, &body);
         combat.keep_gear(&roster);
     }
+    let reactions = [
+        reaction(ODETTE, SLIME, 43, 4, 5),
+        reaction(SLIME, SLIME, 16, 4, 6),
+        reaction(ODETTE, SLIME, 90, 1, 5),
+    ];
+    combat.command(10_100, p().reaction.command, &reactions.concat());
     // Changed gear does not rewrite the past.
     combat.keep_gear(&Roster::default());
 
@@ -654,6 +773,19 @@ fn exports_a_fight_without_anything_personal() {
         (&events[0]["t"], &events[0]["skill"]),
         (&(-1000).into(), &skill.into())
     );
+    let reactions = events.iter().filter(|e| e["type"] == "reaction");
+    let expected = [
+        serde_json::json!({
+            "t": 100, "type": "reaction", "from": "c2", "to": "e1", "reaction": "stellar_conduct"
+        }),
+        serde_json::json!({
+            "t": 100, "type": "reaction", "from": null, "to": "e1", "reaction": "superconduct"
+        }),
+        serde_json::json!({
+            "t": 100, "type": "reaction", "from": "c2", "to": "e1", "reaction_id": 90
+        }),
+    ];
+    assert!(reactions.eq(&expected));
     let hits: Vec<_> = events
         .iter()
         .filter(|e| e["type"] == "hit")

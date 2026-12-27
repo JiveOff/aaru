@@ -2,7 +2,6 @@
 
 use std::cmp::Reverse;
 use std::collections::HashMap;
-use std::ops::Range;
 
 use aaru_core::gear::{self, Stat};
 use aaru_core::good;

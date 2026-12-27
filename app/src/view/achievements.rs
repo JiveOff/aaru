@@ -1,7 +1,5 @@
 //! Achievements page: categories on the left, list on the right.
 
-use std::ops::Range;
-
 use aaru_core::achievements::{Achievement, TABLE};
 
 use super::*;

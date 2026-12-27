@@ -5,7 +5,9 @@ use aaru_core::combat::Element;
 use aaru_core::gear::Stat;
 use aaru_core::lang::Lang;
 use aaru_core::origins::Origin;
+use aaru_core::reactions::Reaction;
 use aaru_core::wishes::Banner;
+use chrono::{Datelike, NaiveDate};
 
 use crate::presence::{Picture, Piece};
 
@@ -16,9 +18,12 @@ pub struct Text {
     pub settings: &'static str,
     pub history: &'static str,
     pub no_fight: &'static str,
+    pub totals_only: &'static str,
     pub fight: &'static str,
     pub new_fight: &'static str,
     pub coop: &'static str,
+    pub triggered_reactions: &'static str,
+    pub unknown_reaction: &'static str,
     pub self_inflicted: &'static str,
     pub not_in_dps: &'static str,
     pub reactions: &'static str,
@@ -33,6 +38,7 @@ pub struct Text {
     pub crits: &'static str,
     pub best: &'static str,
     pub enemies: &'static str,
+    pub resistances: &'static str,
     pub level: &'static str,
     pub recent: &'static str,
     pub biggest: &'static str,
@@ -146,6 +152,8 @@ pub struct Text {
     pub general: &'static str,
     pub images: &'static str,
     pub images_detail: &'static str,
+    pub keep_fights: &'static str,
+    pub keep_fights_detail: &'static str,
     pub rights: &'static str,
     pub tools: &'static str,
     pub open_to_tools: &'static str,
@@ -171,6 +179,9 @@ pub struct Text {
     pub overlay_detail: &'static str,
     pub overlay_training: &'static str,
     pub overlay_training_detail: &'static str,
+    pub placement: &'static str,
+    pub placement_detail: &'static str,
+    pub placement_reset: &'static str,
     pub when_ready: &'static str,
     pub step_in: &'static str,
     pub step_late: &'static str,
@@ -274,9 +285,12 @@ static ENGLISH: Text = Text {
     settings: "Settings",
     history: "History",
     no_fight: "No fights yet",
+    totals_only: "Only the totals of this fight are left: its details were deleted, or it dates from before Aaru kept them.",
     fight: "Fight",
     new_fight: "New fight",
     coop: "co-op",
+    triggered_reactions: "Reactions",
+    unknown_reaction: "Unknown reaction",
     self_inflicted: "Self-inflicted",
     not_in_dps: "not in DPS",
     reactions: "Reactions and environment",
@@ -291,6 +305,7 @@ static ENGLISH: Text = Text {
     crits: "Crit rate",
     best: "Best",
     enemies: "Enemies",
+    resistances: "Resistances",
     level: "Lv.",
     recent: "Recent",
     biggest: "Biggest",
@@ -414,6 +429,8 @@ static ENGLISH: Text = Text {
     general: "General",
     images: "Game images",
     images_detail: "Downloaded from gi.yatta.moe, a fan site, the first time they are shown.",
+    keep_fights: "Keep fight details",
+    keep_fights_detail: "Older details are deleted when Aaru starts. The totals always stay.",
     rights: "Aaru is a free fan project, not affiliated with HoYoverse. Genshin Impact, its images and its texts belong to HoYoverse. © All rights reserved by miHoYo. Other properties belong to their respective owners.",
     tools: "Tools",
     open_to_tools: "Open Aaru to other tools",
@@ -436,9 +453,12 @@ static ENGLISH: Text = Text {
     animations_detail: "When opening Aaru, when changing pages and in the overlay.",
     overlay_tab: "Overlay",
     overlay: "Overlay on the game",
-    overlay_detail: "DPS and team in the bottom left corner. The game must be windowed or borderless.",
+    overlay_detail: "DPS and team. The game must be windowed or borderless.",
     overlay_training: "Next action in the overlay",
     overlay_training_detail: "With the team of the rotation picked in Training.",
+    placement: "Position on the screen",
+    placement_detail: "Drag an element: it snaps to the edges, the center and the other one. Hold Shift to place it freely.",
+    placement_reset: "Reset",
     when_ready: "When you're ready",
     step_in: "In",
     step_late: "Late by",
@@ -542,9 +562,12 @@ static FRENCH: Text = Text {
     settings: "Réglages",
     history: "Historique",
     no_fight: "Aucun combat",
+    totals_only: "Il ne reste que les totaux de ce combat : son détail a été supprimé, ou il date d'avant qu'Aaru ne le garde.",
     fight: "Combat",
     new_fight: "Nouveau combat",
     coop: "coop",
+    triggered_reactions: "Réactions",
+    unknown_reaction: "Réaction inconnue",
     self_inflicted: "Auto-infligés",
     not_in_dps: "hors DPS",
     reactions: "Réactions et environnement",
@@ -559,6 +582,7 @@ static FRENCH: Text = Text {
     crits: "Critiques",
     best: "Meilleur",
     enemies: "Ennemis",
+    resistances: "Résistances",
     level: "Niv.",
     recent: "Récents",
     biggest: "Plus gros",
@@ -682,6 +706,8 @@ static FRENCH: Text = Text {
     general: "Général",
     images: "Images du jeu",
     images_detail: "Téléchargées depuis gi.yatta.moe, un site de fans, la première fois qu'elles s'affichent.",
+    keep_fights: "Garder le détail des combats",
+    keep_fights_detail: "Au-delà, le détail est supprimé au démarrage d'Aaru. Les totaux restent toujours.",
     rights: "Aaru est un projet de fan gratuit, sans lien avec HoYoverse. Genshin Impact, ses images et ses textes appartiennent à HoYoverse. © All rights reserved by miHoYo. Other properties belong to their respective owners.",
     tools: "Outils",
     open_to_tools: "Ouvrir Aaru aux autres outils",
@@ -704,9 +730,12 @@ static FRENCH: Text = Text {
     animations_detail: "À l'ouverture, entre les pages et dans l'overlay.",
     overlay_tab: "Overlay",
     overlay: "Overlay sur le jeu",
-    overlay_detail: "DPS et équipe en bas à gauche. Le jeu doit être en fenêtré, avec ou sans bordure.",
+    overlay_detail: "DPS et équipe. Le jeu doit être en fenêtré, avec ou sans bordure.",
     overlay_training: "Prochaine action dans l'overlay",
     overlay_training_detail: "Avec l'équipe de la rotation choisie dans Entraînement.",
+    placement: "Position à l'écran",
+    placement_detail: "Fais glisser un élément : il s'aimante aux bords, au centre et à l'autre élément. Maintiens Maj pour le placer librement.",
+    placement_reset: "Réinitialiser",
     when_ready: "Quand tu veux",
     step_in: "Dans",
     step_late: "Retard",
@@ -865,6 +894,39 @@ impl Text {
         }
     }
 
+    /// The game's own names.
+    pub fn reaction(&self, reaction: Reaction) -> String {
+        let (english, french) = match reaction {
+            Reaction::Overloaded => ("Overloaded", "Surcharge"),
+            Reaction::Vaporize => ("Vaporize", "Évaporation"),
+            Reaction::Burning => ("Burning", "Brûlure"),
+            Reaction::Bloom => ("Bloom", "Fleurissement"),
+            Reaction::Melt => ("Melt", "Fonte"),
+            Reaction::Frozen => ("Frozen", "Gel"),
+            Reaction::ElectroCharged => ("Electro-Charged", "Électrocution"),
+            Reaction::Superconduct => ("Superconduct", "Supraconduction"),
+            Reaction::Swirl => ("Swirl", "Dispersion"),
+            Reaction::Crystallize => ("Crystallize", "Cristallisation"),
+            Reaction::Shatter => ("Shatter", "Brise-glace"),
+            Reaction::Quicken => ("Quicken", "Stimulation"),
+            Reaction::Aggravate => ("Aggravate", "Suractivation"),
+            Reaction::Spread => ("Spread", "Propagation"),
+            Reaction::Burgeon => ("Burgeon", "Bourgeonnement"),
+            Reaction::Hyperbloom => ("Hyperbloom", "Exubérance"),
+            Reaction::LunarCharged => ("Lunar-Charged", "Sélénocution"),
+            Reaction::LunarBloom => ("Lunar-Bloom", "Sélénofleurissement"),
+            Reaction::LunarCrystallize => ("Lunar-Crystallize", "Sélénocristallisation"),
+            Reaction::StellarConduct => ("Stellar-Conduct", "Astroconduction"),
+            Reaction::StellarSwirl => ("Stellar Swirl", "Astrodispersion"),
+            Reaction::Unknown(id) => return format!("{} {id}", self.unknown_reaction),
+        };
+        match self.lang {
+            Lang::English => english,
+            Lang::French => french,
+        }
+        .into()
+    }
+
     /// 21942.1 -> "21,942" or "21 942"
     pub fn number(&self, value: f64) -> String {
         let separator = match self.lang {
@@ -880,6 +942,30 @@ impl Text {
             out.push(digit);
         }
         out
+    }
+
+    /// Heading of the fights of one day.
+    pub fn day(&self, day: NaiveDate, today: NaiveDate) -> String {
+        let (now, before) = match self.lang {
+            Lang::English => ("Today", "Yesterday"),
+            Lang::French => ("Aujourd'hui", "Hier"),
+        };
+        match (today - day).num_days() {
+            0 => now.into(),
+            1 => before.into(),
+            _ if day.year() == today.year() => day.format("%d/%m").to_string(),
+            _ => day.format("%d/%m/%Y").to_string(),
+        }
+    }
+
+    /// How long fights are kept; 0: forever.
+    pub fn days(&self, days: u32) -> String {
+        match (self.lang, days) {
+            (Lang::English, 0) => "Forever".into(),
+            (Lang::French, 0) => "Toujours".into(),
+            (Lang::English, _) => format!("{days} days"),
+            (Lang::French, _) => format!("{days} jours"),
+        }
     }
 
     pub fn percent(&self, ratio: f64) -> String {
