@@ -1,5 +1,5 @@
-//! Requests to the Internet. Only two parts of Aaru make any: the wish history
-//! and the images.
+//! Requests to the Internet. Only three parts of Aaru make any: the wish history,
+//! the images, and the search for a new version.
 
 use std::time::Duration;
 
