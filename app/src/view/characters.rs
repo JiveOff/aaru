@@ -277,11 +277,11 @@ impl Stats {
                 .child(rise(blocks.step(3), self.stats(c)))
                 .child(rise(blocks.step(4), self.goal_editor(model, c, cx)))
                 .child(self.equipment(&model.roster, c, wide))
+                .child(rise(blocks.step(7), self.recent_fights(model, c, cx)))
                 .children(
                     self.skills(model, c, cx)
-                        .map(|skills| rise(blocks.step(7), skills)),
+                        .map(|skills| rise(blocks.step(8), skills)),
                 )
-                .child(rise(blocks.step(8), self.recent_fights(model, c, cx)))
                 .overflow_y_scrollbar(),
         )
     }
