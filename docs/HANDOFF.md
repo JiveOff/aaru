@@ -8,7 +8,7 @@ are. When this file and the code disagree, trust the code and fix this file.
 
 A personal desktop application (GPUI, dark Linear-like style) that reads Genshin
 Impact's network traffic passively. It shows fights (DPS, damage origins,
-rotation, gcsim export), the current team, characters, artifacts, achievements,
+rotation, gcsim export), the current team, characters, artifacts, inventory, achievements,
 exploration, endgame modes, wish history, and a customizable Discord presence.
 
 Formerly "Genshin Helper", in a folder called `rust-rp`. The only trace left is
@@ -40,6 +40,7 @@ user's history and settings.
 | `src/gcsim.rs` | Rotation notation and gcsim config. |
 | `src/training.rs` | Following a rotation of the catalogue, and what went wrong. |
 | `src/roster.rs`, `src/gear.rs`, `src/good.rs` | Characters, gear, GOOD export. |
+| `src/materials.rs` | Kinds of items in the bag, and the currencies. |
 | `src/wishes.rs` | Wish history: storage, merging, pity. |
 | `src/banners.rs` | What event banners featured: 50/50 won or lost. |
 | `src/wish_log.rs` | Reads it from the game's web service. |
@@ -83,7 +84,7 @@ Push, format and lint:
 COPYFILE_DISABLE=1 tar cf - Cargo.toml Cargo.lock CLAUDE.md .gitignore build.rs docs data keys src tests app tools | ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& tar xf - && cargo fmt --all & cargo clippy --release --workspace --all-targets'
 ```
 
-Test and build (166 tests):
+Test and build (169 tests):
 
 ```bash
 ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& cargo test --release --workspace && cargo build --release --workspace'
@@ -337,6 +338,22 @@ Training page has the same switch.
 - Seen in a capture: a single wish and a ten-pull on the character banner, with
   3-star weapons and a 4-star character. Never seen: a 4-star weapon, a 5-star, a
   character the player did not have, other banners.
+
+## Inventory
+
+- Materials, weapons and artifacts come with the whole inventory at login (`[items]`).
+  `Roster::change` then follows what is won, spent, raised or destroyed, and the
+  currencies. These messages have no number in `protocol.toml`: the library
+  recognizes them by their shape. An item only counts if the upper half of its GUID is
+  the player's. `analyze --bag x` counts them in a capture, by command.
+- The currencies are properties of the player, sent before the characters at login:
+  `accounts.rs` sets them aside like the inventory. Resin is left out, since it grows
+  with nothing sent.
+- `data/materials.json` gives each item its kind. What the bag never shows (cards,
+  outfits, furnishing blueprints) is not in it, and neither are furnishings.
+- GOOD keys are checked against Genshin Optimizer's own list of materials: all there
+  on 2026-12-27. Its import ignores `materials`; other tools read them. Quest items are
+  not exported, because some are named like a real material.
 
 ## Accounts
 

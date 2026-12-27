@@ -2,17 +2,24 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use auto_artifactarium::r#gen::protos::{AvatarInfo, equip, item};
-use auto_artifactarium::{matches_avatars_all_data_notify, matches_items_all_data_notify};
+use auto_artifactarium::r#gen::protos::{self, AvatarInfo, equip, item};
+use auto_artifactarium::{
+    GameCommand, matches_avatars_all_data_notify, matches_item_change_packet,
+    matches_item_del_packet, matches_items_all_data_notify, matches_player_property_packet,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::combat::Element;
 use crate::gear;
+use crate::materials;
 use crate::protocol::{self, Command};
 use crate::tree::Message;
 
 /// Time given to the game to send the stats after a change.
 const STATS_DELAY_MS: i64 = 3000;
+
+/// Largest message searched for a change of the bag, to not go through everything.
+const CHANGE_BYTES: usize = 16 * 1024;
 
 const LEVEL: u32 = 4001;
 const ASCENSION: u32 = 1002;
@@ -46,6 +53,12 @@ pub struct Roster {
     pub characters: Vec<Character>,
     /// Weapons and artifacts, equipped or not, by GUID.
     items: HashMap<u64, Item>,
+    /// Everything else in the bag, by GUID too.
+    #[serde(default)]
+    stacks: HashMap<u64, Stack>,
+    /// Mora and the like, by item.
+    #[serde(default)]
+    wallet: BTreeMap<u64, u64>,
     /// Characters whose gear changed, and when.
     #[serde(skip)]
     changed: HashMap<u64, i64>,
@@ -75,6 +88,13 @@ pub struct Character {
 pub enum Item {
     Weapon(Weapon),
     Artifact(Artifact),
+}
+
+/// So many of the same material.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Stack {
+    id: u64,
+    count: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -115,6 +135,10 @@ impl Roster {
         }
         if self.items.is_empty() {
             self.items = saved.items;
+            self.stacks = saved.stacks;
+        }
+        for (item, count) in saved.wallet {
+            self.wallet.entry(item).or_insert(count);
         }
     }
 
@@ -144,6 +168,8 @@ impl Roster {
                 let Some(items) = matches_items_all_data_notify(message) else {
                     return false;
                 };
+                let stacks = items.iter().filter_map(|i| Some((i.guid, Stack::new(i)?)));
+                let stacks = stacks.filter(|(guid, _)| *guid != 0).collect();
                 let items: HashMap<u64, Item> = items
                     .into_iter()
                     .filter_map(|i| Some((i.guid, Item::new(i.item_id, i.detail?)?)))
@@ -152,13 +178,52 @@ impl Roster {
                     return false;
                 }
                 self.items = items;
+                self.stacks = stacks;
                 true
             }
             Some(Command::Team) => Message::new(message).is_some_and(|m| self.team(m)),
             Some(Command::Equip) => Message::new(message).is_some_and(|m| self.equip(at, m)),
             Some(Command::Stats) => Message::new(message).is_some_and(|m| self.stats(at, m)),
-            _ => false,
+            Some(_) => false,
+            None => self.change(id, message),
         }
+    }
+
+    /// Something won, spent or raised since login. The library tells these messages
+    /// from their shape, so that their numbers are not needed.
+    fn change(&mut self, id: u16, message: &[u8]) -> bool {
+        let Some(command) = unnamed(id, message) else {
+            return false;
+        };
+        if let Some(wallet) = wallet(&command) {
+            let before = self.wallet.clone();
+            self.wallet.extend(wallet);
+            return self.wallet != before;
+        }
+        // Several messages look alike: only this player's items count.
+        let Some(uid) = self.characters.first().map(|c| c.guid >> 32) else {
+            return false;
+        };
+        if let Some(items) = matches_item_change_packet(&command) {
+            let mut changed = false;
+            for item in items.into_iter().filter(|i| i.guid >> 32 == uid) {
+                if let Some(stack) = Stack::new(&item) {
+                    changed |= match stack.count {
+                        0 => self.stacks.remove(&item.guid).is_some(),
+                        _ => self.stacks.insert(item.guid, stack) != Some(stack),
+                    };
+                } else if let Some(new) = item.detail.and_then(|d| Item::new(item.item_id, d)) {
+                    changed |= self.items.get(&item.guid) != Some(&new);
+                    self.items.insert(item.guid, new);
+                }
+            }
+            return changed;
+        }
+        let mut changed = false;
+        for guid in matches_item_del_packet(&command).unwrap_or_default() {
+            changed |= self.stacks.remove(&guid).is_some() | self.items.remove(&guid).is_some();
+        }
+        changed
     }
 
     fn equip(&mut self, at: i64, message: Message) -> bool {
@@ -276,7 +341,7 @@ impl Roster {
         Self {
             characters,
             items,
-            changed: HashMap::new(),
+            ..Self::default()
         }
     }
 
@@ -358,6 +423,20 @@ impl Roster {
             })
     }
 
+    /// How many of each material, currencies left out.
+    pub fn materials(&self) -> BTreeMap<u64, u64> {
+        let mut materials = BTreeMap::new();
+        for stack in self.stacks.values() {
+            *materials.entry(stack.id).or_default() += stack.count;
+        }
+        materials
+    }
+
+    /// How much of a currency, such as `materials::MORA`. `None` until it is known.
+    pub fn currency(&self, item: u64) -> Option<u64> {
+        self.wallet.get(&item).copied()
+    }
+
     /// Who wears what.
     fn owners(&self) -> HashMap<u64, u64> {
         self.characters
@@ -371,6 +450,48 @@ impl Roster {
             .equipped
             .iter()
             .filter_map(|guid| self.items.get(guid))
+    }
+}
+
+/// A message Aaru has no number for, the way the library wants it.
+fn unnamed(id: u16, message: &[u8]) -> Option<GameCommand> {
+    if message.len() > CHANGE_BYTES || protocol::current().identify(id).is_some() {
+        return None;
+    }
+    Some(GameCommand {
+        command_id: id,
+        header_len: 0,
+        data_len: u32::try_from(message.len()).ok()?,
+        proto_header: Vec::new(),
+        proto_data: message.to_vec(),
+    })
+}
+
+fn wallet(command: &GameCommand) -> Option<BTreeMap<u64, u64>> {
+    let properties = matches_player_property_packet(command)?;
+    let known = materials::CURRENCIES.into_iter();
+    let wallet: BTreeMap<u64, u64> = known
+        .filter_map(|(property, item)| Some((item, *properties.get(&property)?)))
+        .collect();
+    (!wallet.is_empty()).then_some(wallet)
+}
+
+/// Whether this message holds the player's currencies. At login, they may come before
+/// the characters.
+pub fn has_wallet(id: u16, message: &[u8]) -> bool {
+    unnamed(id, message).is_some_and(|command| wallet(&command).is_some())
+}
+
+impl Stack {
+    /// `None` for a weapon or an artifact.
+    fn new(item: &protos::Item) -> Option<Self> {
+        let Some(item::Detail::Material(material)) = &item.detail else {
+            return None;
+        };
+        Some(Self {
+            id: u64::from(item.item_id),
+            count: u64::from(material.count),
+        })
     }
 }
 
@@ -538,7 +659,6 @@ mod tests {
         };
         let mut roster = Roster {
             characters: vec![Character::new(&info(10)).unwrap()],
-            changed: HashMap::new(),
             items: HashMap::from([
                 (1, Item::Weapon(weapon.clone())),
                 (2, piece(15031, 4)),
@@ -546,6 +666,7 @@ mod tests {
                 (4, piece(15005, 2)),
                 (5, piece(15031, 3)),
             ]),
+            ..Roster::default()
         };
         let c = roster.character(NEUVILLETTE.into()).unwrap();
         assert_eq!(roster.weapon(c), Some(&weapon));
@@ -601,7 +722,7 @@ mod tests {
         let mut roster = Roster {
             characters: vec![owner, other],
             items: HashMap::from([(1, plume(old)), (2, plume(new))]),
-            changed: HashMap::new(),
+            ..Roster::default()
         };
         let shown = |r: &Roster, i: usize| r.artifacts(&r.characters[i])[1].map(|a| a.id);
         let equip = |item: &[u8]| {
@@ -631,5 +752,134 @@ mod tests {
         assert!(!roster.command(60_000, p.equip.command, &equip(&int(p.equip.item_guid, 2))));
         assert!(roster.command(60_000, p.equip.command, &equip(&[])));
         assert_eq!(shown(&roster, 0), None);
+    }
+
+    #[test]
+    fn follows_the_bag() {
+        use auto_artifactarium::r#gen::protos::{Equip, Item, Material, Weapon};
+        use protobuf::Message as _;
+
+        const UID: u64 = 700_000_000;
+        // Wolfhook, and a sword.
+        const HOOK: u32 = 100021;
+        const SWORD: u32 = 11509;
+        /// An ID that no known message has.
+        const UNNAMED: u16 = 1;
+        let guid = |n: u64| (UID << 32) + n;
+        let stack = |n, item_id, count| Item {
+            item_id,
+            guid: guid(n),
+            detail: Some(item::Detail::Material(Material {
+                count,
+                ..Default::default()
+            })),
+            ..Default::default()
+        };
+        let sword = |n, level| Item {
+            item_id: SWORD,
+            guid: guid(n),
+            detail: Some(item::Detail::Equip(Equip {
+                detail: Some(equip::Detail::Weapon(Weapon {
+                    level,
+                    ..Default::default()
+                })),
+                ..Default::default()
+            })),
+            ..Default::default()
+        };
+        // Items in field 6, and the kind of storage in field 1.
+        let message = |items: &[Item]| {
+            let mut out = int(1, 1);
+            for item in items {
+                let bytes = item.write_to_bytes().unwrap();
+                out.push(6 << 3 | 2);
+                out.push(bytes.len() as u8);
+                out.extend(bytes);
+            }
+            out
+        };
+        let items = protocol::current().items.command;
+        let mut owner = Character::new(&info(10)).unwrap();
+        owner.guid = guid(1);
+        let mut roster = Roster {
+            characters: vec![owner],
+            ..Default::default()
+        };
+
+        let mut all: Vec<Item> = (10..20).map(|n| stack(n, 112000 + n as u32, 5)).collect();
+        all.extend([stack(20, HOOK, 7), sword(21, 1)]);
+        assert!(roster.command(0, items, &message(&all)));
+        let hooks = |r: &Roster| r.materials().get(&u64::from(HOOK)).copied();
+        let levels = |r: &Roster| -> Vec<u32> { r.all_weapons().map(|(w, _)| w.level).collect() };
+        assert_eq!((hooks(&roster), roster.materials().len()), (Some(7), 11));
+
+        // Picked up, then a weapon raised, then everything of a kind spent.
+        assert!(roster.command(1, UNNAMED, &message(&[stack(20, HOOK, 8)])));
+        assert!(!roster.command(1, UNNAMED, &message(&[stack(20, HOOK, 8)])));
+        assert!(roster.command(2, UNNAMED, &message(&[sword(21, 20)])));
+        assert_eq!((hooks(&roster), levels(&roster)), (Some(8), vec![20]));
+        let varint = |v: u64| int(1, v)[1..].to_vec();
+        let gone = |n: u64| {
+            let list = varint(guid(n));
+            [int(1, 1), vec![5 << 3 | 2, list.len() as u8], list].concat()
+        };
+        assert!(roster.command(3, UNNAMED, &gone(20)));
+        assert!(!roster.command(3, UNNAMED, &gone(20)));
+        assert_eq!(hooks(&roster), None);
+
+        // Another player's item.
+        let mut other = stack(20, HOOK, 9);
+        other.guid += 1 << 32;
+        assert!(!roster.command(4, UNNAMED, &message(&[other])));
+
+        // An empty bag must survive an older file, and the other way round.
+        let saved = serde_json::to_value(&roster).unwrap();
+        assert_eq!(
+            serde_json::from_value::<Roster>(saved.clone()).unwrap(),
+            roster
+        );
+        let mut older = saved;
+        older.as_object_mut().unwrap().remove("stacks");
+        older.as_object_mut().unwrap().remove("wallet");
+        assert!(
+            serde_json::from_value::<Roster>(older)
+                .unwrap()
+                .materials()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn follows_mora() {
+        use auto_artifactarium::r#gen::protos::{PropValue, prop_value};
+        use protobuf::Message as _;
+
+        // A map entry, as the game sends one after each change.
+        let property = |id: u32, value: i64| {
+            let value = PropValue {
+                type_: id,
+                val: value,
+                value: Some(prop_value::Value::Ival(value)),
+                ..Default::default()
+            };
+            let value = value.write_to_bytes().unwrap();
+            let entry = [
+                int(1, id.into()),
+                vec![2 << 3 | 2, value.len() as u8],
+                value,
+            ]
+            .concat();
+            [vec![8 << 3 | 2, entry.len() as u8], entry].concat()
+        };
+        let mut roster = Roster::default();
+        assert!(has_wallet(1, &property(10016, 1_234_567)));
+        assert!(roster.command(0, 1, &property(10016, 1_234_567)));
+        assert_eq!(roster.currency(materials::MORA), Some(1_234_567));
+        assert_eq!(roster.currency(materials::PRIMOGEM), None);
+        // Stamina, for example.
+        assert!(!roster.command(0, 1, &property(10011, 24_000)));
+        // Everything spent.
+        assert!(roster.command(0, 1, &property(10016, 0)));
+        assert_eq!(roster.currency(materials::MORA), Some(0));
     }
 }

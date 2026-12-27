@@ -20,6 +20,7 @@ WIDTHS = {
     "elements": 36,
     "glyphs": 128,
     "items": 40,
+    "materials": 96,
     "avatars": 92,
     "weapons": 128,
     "artifacts": 128,
@@ -80,6 +81,11 @@ def main():
     for goal in json.loads((DATA / "achievements.json").read_text())["goals"]:
         jobs[f"achievements/{goal['id']}"] = f"achievement/{goal['icon']}"
     jobs["items/primogem"] = "UI_ItemIcon_201"
+    bag = json.loads((DATA / "materials.json").read_text())["items"]
+    for m in materials:
+        # The currencies are not in the bag.
+        if str(m["id"]) in bag or 201 <= m["id"] <= 204:
+            jobs[f"materials/{m['id']}"] = m["icon"]
 
     # Large elements, for the loading screen.
     for e, n in ELEMENTS.items():
