@@ -864,8 +864,14 @@ fn bag(path: &str) -> Result<()> {
     use aaru_core::materials;
     use aaru_core::roster::Roster;
     let mut roster = Roster::default();
-    // Changes of a material, of a currency, of a weapon or an artifact.
-    let mut changes: BTreeMap<u16, [usize; 3]> = BTreeMap::new();
+    // Changes of a material, of a currency, of a character's levels, of a weapon or
+    // an artifact.
+    let mut changes: BTreeMap<u16, [usize; 4]> = BTreeMap::new();
+    let levels = |r: &Roster| -> Vec<(u32, u32, u32, [u32; 3])> {
+        let levels = r.characters.iter();
+        let levels = levels.map(|c| (c.level, c.experience, c.ascension, c.base_talents));
+        levels.collect()
+    };
     let wallet = |r: &Roster| materials::CURRENCIES.map(|(_, id)| r.currency(id));
     for line in BufReader::new(File::open(path)?).lines() {
         let Ok(Line::Command {
@@ -881,26 +887,30 @@ fn bag(path: &str) -> Result<()> {
         let before = protocol::current()
             .identify(command_id)
             .is_none()
-            .then(|| (roster.materials(), wallet(&roster)));
+            .then(|| (roster.materials(), wallet(&roster), levels(&roster)));
         if !roster.command(time.timestamp_millis(), command_id, &data) {
             continue;
         }
-        let Some((materials, currencies)) = before else {
+        let Some((materials, currencies, characters)) = before else {
             println!("{} {command_id}: known command", clock(time));
             continue;
         };
         let kind = match (
             materials != roster.materials(),
             currencies != wallet(&roster),
+            characters != levels(&roster),
         ) {
-            (true, _) => 0,
-            (_, true) => 1,
-            _ => 2,
+            (true, ..) => 0,
+            (_, true, _) => 1,
+            (.., true) => 2,
+            _ => 3,
         };
         changes.entry(command_id).or_default()[kind] += 1;
     }
-    for (id, [materials, currencies, gear]) in changes {
-        println!("{id}: {materials} materials, {currencies} currencies, {gear} gear");
+    for (id, [materials, currencies, levels, gear]) in changes {
+        println!(
+            "{id}: {materials} materials, {currencies} currencies, {levels} levels, {gear} gear"
+        );
     }
     let bag = roster.materials();
     let unknown = bag.keys().filter(|id| materials::material(**id).is_none());

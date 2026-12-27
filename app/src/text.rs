@@ -168,6 +168,34 @@ pub struct Text {
     pub weapons: &'static str,
     pub ascension: &'static str,
     pub bag: &'static str,
+    pub to_do: &'static str,
+    pub goals_empty: &'static str,
+    pub goals_empty_detail: &'static str,
+    pub goal: &'static str,
+    pub set_goal: &'static str,
+    pub remove_goal: &'static str,
+    pub goal_reached: &'static str,
+    pub can_be_raised: &'static str,
+    pub move_up: &'static str,
+    pub move_down: &'static str,
+    pub talents: &'static str,
+    pub talents_and_constellations: &'static str,
+    pub asking_talents: &'static str,
+    pub no_talents: &'static str,
+    pub try_again: &'static str,
+    pub unreleased: &'static str,
+    pub unreleased_detail: &'static str,
+    pub upcoming: &'static str,
+    pub asking_upcoming: &'static str,
+    pub no_upcoming: &'static str,
+    pub game_version: &'static str,
+    pub may_change: &'static str,
+    pub weapon: &'static str,
+    pub character_exp: &'static str,
+    pub weapon_exp: &'static str,
+    pub add_character: &'static str,
+    pub close: &'static str,
+    pub edit_goal: &'static str,
     pub filled_by_game: &'static str,
     pub of: &'static str,
     pub best_here: &'static str,
@@ -259,6 +287,9 @@ pub struct Text {
     pub notation: &'static str,
     pub training_review: &'static str,
     pub training_none: &'static str,
+    pub training_idle: &'static str,
+    pub training_start: &'static str,
+    pub training_stop: &'static str,
     pub training_perfect: &'static str,
     pub expected: &'static str,
     pub played: &'static str,
@@ -474,14 +505,42 @@ static ENGLISH: Text = Text {
     weapons: "Weapons",
     ascension: "Ascension",
     bag: "Bag",
+    to_do: "To do",
+    goals_empty: "Nothing to do yet",
+    goals_empty_detail: "Add a character here, or set a goal on their page.",
+    goal: "Goal",
+    set_goal: "Set a goal",
+    remove_goal: "Remove the goal",
+    goal_reached: "Reached",
+    can_be_raised: "Ready to raise",
+    move_up: "Higher priority",
+    move_down: "Lower priority",
+    talents: "Talents",
+    talents_and_constellations: "Talents and constellations",
+    asking_talents: "Asking gi.yatta.moe…",
+    no_talents: "gi.yatta.moe did not answer.",
+    try_again: "Try again",
+    unreleased: "Unreleased content",
+    unreleased_detail: "Characters of the next version, asked to api.lunaris.moe, another fan site. Everything may change before release, and nothing is kept.",
+    upcoming: "Upcoming",
+    asking_upcoming: "Asking api.lunaris.moe…",
+    no_upcoming: "api.lunaris.moe did not answer.",
+    game_version: "Version",
+    may_change: "At level 10. May change before release.",
+    weapon: "Weapon",
+    character_exp: "Character EXP",
+    weapon_exp: "Weapon EXP",
+    add_character: "Add a character",
+    close: "Close",
+    edit_goal: "Change the goal",
     filled_by_game: "They appear when the game connects.",
     of: "of",
     best_here: "Your best here",
     tries: "tries",
     no_try: "Not fought yet",
     general: "General",
-    images: "Game images",
-    images_detail: "Downloaded from gi.yatta.moe, a fan site, the first time they are shown.",
+    images: "Game images and descriptions",
+    images_detail: "Asked to gi.yatta.moe, a fan site, when they are shown. Images are kept, descriptions are not.",
     updates: "Look for updates",
     updates_detail: "Asks GitHub for the latest version, at launch then once a day. Nothing is installed.",
     update_ready: "Click to get version",
@@ -511,7 +570,7 @@ static ENGLISH: Text = Text {
     overlay: "Overlay on the game",
     overlay_detail: "DPS and team. The game must be windowed or borderless.",
     overlay_training: "Next action in the overlay",
-    overlay_training_detail: "With the team of the rotation picked in Training.",
+    overlay_training_detail: "During a training, with the rotation's team.",
     placement: "Position on the screen",
     placement_detail: "Drag an element: it snaps to the edges, the center and the other one. Hold Shift to place it freely.",
     placement_reset: "Reset",
@@ -562,6 +621,9 @@ static ENGLISH: Text = Text {
     rotation_done: "Rotation complete",
     notation: "N3: three attacks · C: charged or aimed · P: plunge · D: dash · J: jump · hE: hold E",
     training_review: "Last fight",
+    training_idle: "Start the training to follow the rotation in game and get a review of your fight.",
+    training_start: "Start training",
+    training_stop: "Stop",
     training_none: "Your next fight with this team will be reviewed here.",
     training_perfect: "Nothing to say, clean rotation.",
     expected: "Expected",
@@ -778,14 +840,42 @@ static FRENCH: Text = Text {
     weapons: "Armes",
     ascension: "Élévation",
     bag: "Sac",
+    to_do: "À faire",
+    goals_empty: "Rien à faire pour l'instant",
+    goals_empty_detail: "Ajoute un perso ici, ou fixe un objectif sur sa fiche.",
+    goal: "Objectif",
+    set_goal: "Fixer un objectif",
+    remove_goal: "Retirer l'objectif",
+    goal_reached: "Atteint",
+    can_be_raised: "Prêt à monter",
+    move_up: "Plus prioritaire",
+    move_down: "Moins prioritaire",
+    talents: "Aptitudes",
+    talents_and_constellations: "Aptitudes et constellations",
+    asking_talents: "Demande à gi.yatta.moe…",
+    no_talents: "gi.yatta.moe n'a pas répondu.",
+    try_again: "Réessayer",
+    unreleased: "Contenu non sorti",
+    unreleased_detail: "Les persos de la prochaine version, demandés à api.lunaris.moe, un autre site de fans. Tout peut changer avant la sortie, et rien n'est gardé.",
+    upcoming: "À venir",
+    asking_upcoming: "Demande à api.lunaris.moe…",
+    no_upcoming: "api.lunaris.moe n'a pas répondu.",
+    game_version: "Version",
+    may_change: "Au niveau 10. Peut changer avant la sortie.",
+    weapon: "Arme",
+    character_exp: "EXP de personnage",
+    weapon_exp: "EXP d'arme",
+    add_character: "Ajouter un perso",
+    close: "Fermer",
+    edit_goal: "Modifier l'objectif",
     filled_by_game: "Ils apparaissent à la connexion du jeu.",
     of: "sur",
     best_here: "Ton record ici",
     tries: "essais",
     no_try: "Pas encore affronté",
     general: "Général",
-    images: "Images du jeu",
-    images_detail: "Téléchargées depuis gi.yatta.moe, un site de fans, la première fois qu'elles s'affichent.",
+    images: "Images et descriptions du jeu",
+    images_detail: "Demandées à gi.yatta.moe, un site de fans, quand elles s'affichent. Les images sont gardées, pas les descriptions.",
     updates: "Chercher les mises à jour",
     updates_detail: "Demande à GitHub la dernière version, au lancement puis une fois par jour. Rien n'est installé.",
     update_ready: "Clique pour récupérer la version",
@@ -815,7 +905,7 @@ static FRENCH: Text = Text {
     overlay: "Overlay sur le jeu",
     overlay_detail: "DPS et équipe. Le jeu doit être en fenêtré, avec ou sans bordure.",
     overlay_training: "Prochaine action dans l'overlay",
-    overlay_training_detail: "Avec l'équipe de la rotation choisie dans Entraînement.",
+    overlay_training_detail: "Pendant un entraînement, avec l'équipe de la rotation.",
     placement: "Position à l'écran",
     placement_detail: "Fais glisser un élément : il s'aimante aux bords, au centre et à l'autre élément. Maintiens Maj pour le placer librement.",
     placement_reset: "Réinitialiser",
@@ -866,6 +956,9 @@ static FRENCH: Text = Text {
     rotation_done: "Rotation terminée",
     notation: "N3 : trois attaques · C : chargée ou visée · P : plongeante · D : dash · J : saut · hE : E maintenu",
     training_review: "Dernier combat",
+    training_idle: "Lance l'entraînement pour suivre la rotation en jeu et avoir l'analyse de ton combat.",
+    training_start: "Lancer l'entraînement",
+    training_stop: "Arrêter",
     training_none: "Ton prochain combat avec cette équipe sera analysé ici.",
     training_perfect: "Rien à redire, rotation propre.",
     expected: "Prévu",
@@ -974,6 +1067,56 @@ impl Text {
             Element::Anemo => self.anemo,
             Element::Geo => self.geo,
             Element::Other(_) => self.other,
+        }
+    }
+
+    /// Materials a goal still needs.
+    pub fn missing(&self, count: usize) -> String {
+        match (self.lang, count) {
+            (Lang::English, 1) => "1 material missing".into(),
+            (Lang::French, 1) => "Il manque 1 matériau".into(),
+            (Lang::English, _) => format!("{count} materials missing"),
+            (Lang::French, _) => format!("Il manque {count} matériaux"),
+        }
+    }
+
+    /// Short enough for under an icon: "7.1M", "350k".
+    pub fn short(&self, value: u64) -> String {
+        let (value, unit) = match value {
+            1_000_000.. => (value as f64 / 1e6, "M"),
+            10_000.. => (value as f64 / 1e3, "k"),
+            _ => return self.number(value as f64),
+        };
+        let digits = usize::from(value < 10.);
+        let short = format!("{value:.digits$}{unit}");
+        match self.lang {
+            Lang::English => short,
+            Lang::French => short.replace('.', ","),
+        }
+    }
+
+    pub fn to_craft(&self, count: u64) -> String {
+        let count = self.number(count as f64);
+        match self.lang {
+            Lang::English => format!("{count} to craft"),
+            Lang::French => format!("{count} à synthétiser"),
+        }
+    }
+
+    /// Experience is counted in the largest books or ores.
+    pub fn counted_in(&self, item: &str) -> String {
+        match self.lang {
+            Lang::English => format!("Counted in {item}, smaller ones included"),
+            Lang::French => format!("Compté en « {item} », les plus petits compris"),
+        }
+    }
+
+    pub fn talents_need(&self, level: u32) -> String {
+        match self.lang {
+            Lang::English => format!("These talents need level {level}: it is counted in."),
+            Lang::French => {
+                format!("Ces aptitudes demandent le niveau {level} : il est compté.")
+            }
         }
     }
 
@@ -1159,6 +1302,11 @@ mod tests {
         assert_eq!(en.number(675.0), "675");
         assert_eq!(en.number(1234567.0), "1,234,567");
         assert_eq!(fr.number(21942.1), "21\u{202f}942");
+        assert_eq!(
+            (en.short(9_999), fr.short(7_050_030)),
+            ("9,999".into(), "7,1M".into())
+        );
+        assert_eq!(en.short(350_400), "350k");
         assert_eq!(en.seconds(75.4), "75.4 s");
         assert_eq!(fr.seconds(75.4), "75,4 s");
         assert_eq!(en.percent(0.72), "72%");

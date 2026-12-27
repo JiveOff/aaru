@@ -7,14 +7,17 @@ mod credits;
 mod exploration;
 mod fight;
 mod fights;
+mod goals;
 mod inventory;
 mod loading;
 pub(crate) mod motion;
 mod overview;
 mod placement;
 mod settings;
+mod skills;
 mod tools;
 mod training;
+mod upcoming;
 mod wishes;
 
 use std::cell::RefCell;
@@ -30,6 +33,7 @@ use aaru_core::discord::Link;
 use aaru_core::gear;
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
+use aaru_core::training::Session;
 use aaru_core::updates;
 use aaru_core::wishes::Banner;
 use aaru_core::zones::Zones;
@@ -60,6 +64,8 @@ use motion::{Motion, rise, slide};
 use overview::shown_team;
 use placement::Moving;
 use settings::Tab;
+use skills::Sheets;
+use upcoming::Soon;
 use wishes::{WishKey, WishPage};
 
 /// gcsim and KeqingMains need the English names.
@@ -98,6 +104,7 @@ enum Page {
     Characters,
     Artifacts,
     Inventory,
+    Goals,
     Achievements,
     Training,
     Wishes,
@@ -137,6 +144,11 @@ pub struct Stats {
     biggest_first: bool,
     /// Displayed character; otherwise the first in the list.
     character: Option<u64>,
+    /// What the site says of the characters shown so far.
+    sheets: RefCell<Sheets>,
+    soon: Soon,
+    /// Talent or constellation described on the Characters page.
+    talent: usize,
     /// Filter of the Characters page.
     affinity: Option<Affinity>,
     /// Filters of the Artifacts page.
@@ -146,6 +158,12 @@ pub struct Stats {
     sort: Sort,
     /// Filter of the Inventory page.
     shelf: Option<Shelf>,
+    /// Choosing a character to add to the "to do" page.
+    adding: bool,
+    /// The one whose goal is being set there.
+    editing: Option<u64>,
+    /// Scroll position of its cards.
+    cards: ScrollHandle,
     /// Filters of the Achievements page.
     goal: Option<u64>,
     show: Show,
@@ -160,6 +178,8 @@ pub struct Stats {
     fights_page: RefCell<Option<(FightsKey, Rc<FightsPage>)>>,
     /// The fight just deleted, and when.
     deleted: Option<(i64, Instant)>,
+    /// The training under way, or the last one, on the rotation chosen.
+    session: Option<Session>,
     /// Actions of the current attempt when the Training page was last drawn.
     attempt: Option<(i64, usize)>,
     /// Search on the displayed page.
@@ -274,12 +294,18 @@ impl Stats {
             page: Page::Overview,
             biggest_first: false,
             character: None,
+            sheets: RefCell::default(),
+            soon: Soon::default(),
+            talent: 0,
             affinity: None,
             set: None,
             slot: None,
             unequipped: false,
             sort: Sort::CritValue,
             shelf: None,
+            adding: false,
+            editing: None,
+            cards: ScrollHandle::new(),
             goal: None,
             show: Show::All,
             banner: None,
@@ -288,6 +314,7 @@ impl Stats {
             filter: Filter::default(),
             fights_page: RefCell::default(),
             deleted: None,
+            session: None,
             attempt: None,
             search,
             rows: UniformListScrollHandle::new(),
@@ -310,6 +337,7 @@ impl Stats {
         cx.set_reduce_motion(!stats.settings.animations);
         stats.open_overlay(cx);
         stats.look_for_updates(cx);
+        stats.look_for_upcoming(cx);
         stats
     }
 
@@ -339,6 +367,11 @@ impl Stats {
                 }
             })
         });
+    }
+
+    /// The training under way.
+    pub fn session(&self) -> Option<&Session> {
+        self.session.as_ref().filter(|s| s.end.is_none())
     }
 
     /// Opens the overlay's window the first time it is wanted.
@@ -383,6 +416,7 @@ impl Stats {
                 self.achievement_texts = texts;
                 self.settings.language = lang;
                 self.reset_search(window, cx);
+                self.look_for_upcoming(cx);
                 self.save();
             }
             Err(e) => self.error = Some(format!("{e:#}")),
@@ -402,6 +436,7 @@ impl Stats {
                 (Page::Fights, Page::Past(_)) | (Page::Past(_), Page::Fights)
             );
             self.page = page;
+            (self.adding, self.editing) = (false, None);
             if !same_list {
                 self.reset_search(window, cx);
                 self.rows.scroll_to_item(0, ScrollStrategy::Top);
@@ -598,6 +633,14 @@ impl Stats {
                         text.inventory.into(),
                         None,
                         Page::Inventory,
+                        cx,
+                    ))
+                    .child(self.nav(
+                        "goals",
+                        IconName::ListTodo,
+                        text.to_do.into(),
+                        count(model.plans().len()),
+                        Page::Goals,
                         cx,
                     ))
                     .child(
@@ -1178,6 +1221,7 @@ impl Render for Stats {
             return root.child(div().flex_1().min_h_0().w_full().child(loading));
         }
         self.animate(&model, window, cx);
+        self.ask_prices(&model, cx);
         if let Page::Past(at) = self.page {
             self.open_details(at, &model, cx);
         }
@@ -1189,6 +1233,7 @@ impl Render for Stats {
             Page::Characters => self.characters(&model, window, cx),
             Page::Artifacts => self.artifacts(&model, window, cx),
             Page::Inventory => self.inventory(&model, window, cx),
+            Page::Goals => self.to_do(&model, window, cx),
             Page::Achievements => self.achievements(&model, cx),
             Page::Wishes => self.wishes(&model, cx),
             Page::Training => self.training(&model, cx),
@@ -1307,13 +1352,17 @@ fn enemy_icons(enemies: &[(u64, usize)]) -> AnyElement {
 }
 
 fn portrait(avatar: u64, size: f32) -> impl IntoElement {
+    round(picture("avatars", avatar), size)
+}
+
+fn round(face: Img, size: f32) -> impl IntoElement {
     div()
         .size(px(size))
         .flex_shrink_0()
         .rounded_full()
         .overflow_hidden()
         .bg(theme::selected())
-        .child(picture("avatars", avatar).size(px(size)).rounded_full())
+        .child(face.size(px(size)).rounded_full())
 }
 
 /// Profile picture chosen in game.

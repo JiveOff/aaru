@@ -51,8 +51,8 @@ Aaru is a free Windows application, in English and French.
 
 - **Overlay** with your DPS and team, off by default. Drag its elements where you want
   them. The game has to be windowed or borderless.
-- **Training**: pick a rotation from the [KQM Sim Database](https://db.kqm.gg), follow the
-  next action in the overlay, then see what was late, skipped or cut short.
+- **Training**: pick a rotation from the [KQM Sim Database](https://db.kqm.gg), start the
+  training, follow the next action in the overlay, then see what was late, skipped or cut short.
 
 ### Your account
 
@@ -68,6 +68,8 @@ Aaru is a free Windows application, in English and French.
 - **Wishes**: pity, 50/50s and averages. New wishes appear as you make them. Imports UIGF
   (StarDB) and paimon.moe files, exports UIGF.
 - **Inventory**: materials, weapons and currencies, with a search.
+- **To do**: choose the characters and weapons to raise, and see what is missing from your
+  bag.
 - **Exploration** of each area.
 - Several accounts, each with its own data.
 
@@ -157,11 +159,13 @@ Aaru has no server, no account and no telemetry. What it knows about you is stor
 |---|---|---|
 | The activity you chose to show | Discord, through the application on your PC | While you play. Can be turned off |
 | Your wish history request, with the key the game created for it | HoYoverse's own service | Only when you click Update. Aaru never saves the key |
-| Requests for the game's images | [gi.yatta.moe](https://gi.yatta.moe), a fan site | The first time each image is shown. Can be turned off |
+| Requests for the game's images and the descriptions of talents | [gi.yatta.moe](https://gi.yatta.moe), a fan site | When they are shown. Can be turned off |
 | A request for Aaru's latest version | GitHub | At launch, then once a day. Can be turned off |
 
-Like any site you visit, GitHub and gi.yatta.moe see your IP address. The images asked for
-often tell gi.yatta.moe which characters you have.
+Some settings, off by default, ask another site: each one names it.
+
+Like any site you visit, these see your IP address and what is asked for, which often
+tells gi.yatta.moe which characters you have.
 
 With the WebSocket on, programs on your PC that have its key can follow your fights. Only
 give it to tools you trust.

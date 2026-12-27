@@ -22,7 +22,7 @@ screenshots of `docs/images/`, and the executable has none.
 | [Irminsul](https://github.com/konkers/irminsul) | konkers | `keys/gi.json`, see `keys/LICENSE-irminsul` | MIT |
 | [pktmon](https://github.com/emmachase/pktmon) | emmachase | dependency | MIT |
 | [animegamedata2](https://gitlab.com/Dimbreath/animegamedata2) | Dimbreath | most of `data/` | © HoYoverse |
-| [Project Amber](https://gi.yatta.moe) | gi.yatta.moe | the game's images, not in this repository | © HoYoverse |
+| [Project Amber](https://gi.yatta.moe) | gi.yatta.moe | the game's images and the descriptions of talents, not in this repository | © HoYoverse |
 | [KQM Sim Database](https://db.kqm.gg) | KQM | `data/rotations.json`, by the rotations' authors | none found |
 | [gcsim](https://github.com/genshinsim/gcsim) | genshinsim | `data/gcsim.json`: the names it knows | AGPL-3.0 |
 | [paimon.moe](https://github.com/MadeBaruna/paimon-moe) | Made Baruna | `data/banners.json`: past banners | MIT |

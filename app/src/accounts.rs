@@ -26,6 +26,8 @@ use crate::settings;
 pub const ROSTER: &str = "characters.json";
 pub const ACCOUNT: &str = "account.json";
 pub const HISTORY: &str = "history.jsonl";
+/// What the player wants to raise, in order.
+pub const GOALS: &str = "goals.json";
 /// Fights pinned or deleted.
 pub const MARKS: &str = "marks.json";
 pub const WISHES: &str = "wishes.json";
@@ -190,6 +192,7 @@ impl Model {
         self.uid = uid;
         self.roster = read(file(uid, ROSTER));
         self.account = read(file(uid, ACCOUNT));
+        self.goals = read(file(uid, GOALS));
         if let Some(path) = file(uid, HISTORY) {
             self.history = history::load(&path, KEPT_HISTORY);
         }
@@ -207,6 +210,7 @@ impl Model {
         self.unsaved = Default::default();
         self.roster = Roster::default();
         self.account = Account::default();
+        self.goals.clear();
         self.wishes = History::default();
         self.uid = None;
         self.touch();
@@ -315,6 +319,7 @@ impl Model {
             }
             self.roster.complete(read(file(Some(uid), ROSTER)));
             self.account.complete(read(file(Some(uid), ACCOUNT)));
+            self.goals = read(file(Some(uid), GOALS));
             if let Some(path) = file(Some(uid), HISTORY) {
                 self.history = history::load(&path, KEPT_HISTORY);
             }
@@ -379,6 +384,7 @@ mod tests {
     use aaru_core::endgame::Endgame;
     use aaru_core::history::Summary;
     use aaru_core::marks::DAY_MS;
+    use aaru_core::planner::Goal;
 
     use crate::settings::Settings;
 
@@ -518,8 +524,17 @@ mod tests {
             model.account_command(0, id, &message);
         }
         model.keep(vec![fight(5)]);
+        let goal = Goal {
+            avatar: 10000002,
+            level: 90,
+            depot: 201,
+            talents: [1; 3],
+            weapon: None,
+        };
+        model.set_goal(goal);
         model.clear();
         assert_eq!(model.uid, None);
+        assert!(model.goals.is_empty());
         assert!(model.history.is_empty() && !model.account.done(80001));
         let left = model.take_unsaved();
         assert!(left.files.is_empty() && left.fights.is_none());

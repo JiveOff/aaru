@@ -1,7 +1,7 @@
 //! Training page: rotations to choose from on the left, the next buttons and
 //! the review of the last fight on the right.
 
-use aaru_core::training::{self, Past, Progress, Rotation, Step, Verdict};
+use aaru_core::training::{self, Past, Progress, Rotation, Session, Step, Verdict};
 
 use super::*;
 
@@ -21,7 +21,10 @@ impl Stats {
     pub(super) fn new_attempt(&mut self) -> bool {
         let attempt = {
             let model = self.engine.model();
-            let fight = model.combat.attempt(Local::now().timestamp_millis());
+            let now = Local::now().timestamp_millis();
+            let fight = self
+                .session()
+                .and_then(|session| session.attempt(&model.combat, now));
             fight.and_then(|f| Some((f.casts.first()?.at, f.casts.len())))
         };
         let new = self.attempt != attempt;
@@ -97,9 +100,7 @@ impl Stats {
                     let active = chosen.as_ref() == Some(&rotation.id);
                     let row = rotation_row(rotation, text, active).on_click(move |_, _, cx| {
                         let _ = view.update(cx, |this, cx| {
-                            this.settings.rotation = Some(id.clone());
-                            this.save();
-                            cx.notify();
+                            this.choose_rotation(&id, cx);
                         });
                     });
                     div().h(px(ROW)).w_full().px(px(6.)).child(row)
@@ -121,6 +122,43 @@ impl Stats {
             })
     }
 
+    /// Only to look at it: the training of another one stops.
+    fn choose_rotation(&mut self, id: &str, cx: &mut Context<Self>) {
+        if self.settings.rotation.as_deref() != Some(id) {
+            self.settings.rotation = Some(id.into());
+            self.session = None;
+            self.save();
+            cx.notify();
+        }
+    }
+
+    /// Starts and stops the training.
+    fn session_button(
+        &self,
+        rotation: &'static Rotation,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let text = self.text();
+        let button = Button::new("session").small().flex_shrink_0();
+        let button = match self.session() {
+            Some(_) => button
+                .icon(Icon::new(IconName::Square))
+                .label(text.training_stop),
+            None => button
+                .primary()
+                .icon(Icon::new(IconName::Play))
+                .label(text.training_start),
+        };
+        button.on_click(cx.listener(move |this, _, _, cx| {
+            let now = Local::now().timestamp_millis();
+            match this.session.as_mut().filter(|s| s.end.is_none()) {
+                Some(session) => session.end = Some(now),
+                None => this.session = Some(Session::new(rotation, now)),
+            }
+            cx.notify();
+        }))
+    }
+
     fn practice(
         &self,
         rotation: &'static Rotation,
@@ -129,13 +167,17 @@ impl Stats {
     ) -> impl IntoElement + use<> {
         let text = self.text();
         let now = Local::now().timestamp_millis();
-        let attempt = model.combat.attempt(now);
+        let session = self.session.as_ref();
+        let started = self.session().is_some();
+        let attempt = session.and_then(|s| s.attempt(&model.combat, now));
         let team = model.combat.team_avatars();
         let progress = Progress::new(rotation, attempt.as_deref(), Some(now));
 
-        let ours = |fight: &&Fight| rotation.is_for(&fight.team);
-        let last = model.combat.last_finished().filter(ours);
-        let review = last.map(|fight| (fight, Progress::new(rotation, Some(fight), None)));
+        let last = session.and_then(|s| s.last(&model.combat));
+        let review = last.map(|fight| {
+            let progress = Progress::new(rotation, Some(&fight), None);
+            (fight, progress)
+        });
         let running = attempt.as_deref().filter(|f| !f.hits.is_empty());
         let (dps, score) = match (running, &review) {
             (Some(fight), _) => (Some(fight.dps()), Some(progress.score())),
@@ -178,10 +220,11 @@ impl Stats {
                 .child(big(value))
                 .children(detail.map(|d| small_text(d.into())))
         });
-        let other_team = !team.is_empty() && !rotation.is_for(&team);
+        let other_team = started && !team.is_empty() && !rotation.is_for(&team);
 
         let header = page_header(title)
             .child(div().flex_1())
+            .child(div().mr_4().child(self.session_button(rotation, cx)))
             .child(small_text(text.overlay.into()).flex_shrink_0().mr_2())
             .child(self.overlay_switch(cx));
 
@@ -207,15 +250,23 @@ impl Stats {
                                 .child(text.other_team),
                         )
                     })
-                    .child(self.strip(&progress))
-                    .child(self.next_step(&progress))
+                    .map(|this| match started {
+                        true => this
+                            .child(self.strip(&progress))
+                            .child(self.next_step(&progress)),
+                        false => this.child(self.whole(rotation)),
+                    })
                     .child(self.about(rotation))
                     .child(section(text.training_review))
                     .child(match &review {
                         Some((_, review)) => self.review(review).into_any_element(),
-                        None => small_text(text.training_none.into())
-                            .px_5()
-                            .into_any_element(),
+                        None => {
+                            let hint = match started {
+                                true => text.training_none,
+                                false => text.training_idle,
+                            };
+                            small_text(hint.into()).px_5().pb_5().into_any_element()
+                        }
                     })
                     .overflow_y_scrollbar(),
             ),
@@ -224,17 +275,7 @@ impl Stats {
 
     /// The buttons from left to right, with the one to press now in the middle.
     fn strip(&self, progress: &Progress) -> impl IntoElement {
-        let text = self.text();
-        let step = |step: &Step, key: Key, new_turn: bool| {
-            v_flex()
-                .flex_shrink_0()
-                .items_center()
-                .gap(px(6.))
-                .when(new_turn, |this| this.ml_4())
-                .child(portrait(step.avatar, 24.))
-                .child(key_cap(&step.word, key))
-                .child(small_text(text.seconds(step.at as f64 / 1000.)))
-        };
+        let step = |step, key, new_turn| self.step(step, key, new_turn);
         let side = || h_flex().flex_1().min_w_0().gap(px(6.)).overflow_hidden();
         let before = progress.past.len().saturating_sub(SHOWN_BEFORE);
         let past = &progress.past[before..];
@@ -254,6 +295,36 @@ impl Stats {
             .child(side().justify_end().children(past))
             .children(progress.next.first().map(|now| step(now, Key::Now, false)))
             .child(side().children(next))
+    }
+
+    /// The whole rotation, to look at it.
+    fn whole(&self, rotation: &Rotation) -> impl IntoElement {
+        let steps = rotation.steps();
+        let steps = steps.iter().enumerate().map(|(i, step)| {
+            let new = i > 0 && steps[i - 1].avatar != step.avatar;
+            self.step(step, Key::Next, new)
+        });
+        h_flex()
+            .flex_shrink_0()
+            .flex_wrap()
+            .items_start()
+            .gap_x(px(6.))
+            .gap_y_4()
+            .px_5()
+            .pt_5()
+            .pb_4()
+            .children(steps.collect::<Vec<_>>())
+    }
+
+    fn step(&self, step: &Step, key: Key, new_turn: bool) -> Div {
+        v_flex()
+            .flex_shrink_0()
+            .items_center()
+            .gap(px(6.))
+            .when(new_turn, |this| this.ml_4())
+            .child(portrait(step.avatar, 24.))
+            .child(key_cap(&step.word, key))
+            .child(small_text(self.text().seconds(step.at as f64 / 1000.)))
     }
 
     fn next_step(&self, progress: &Progress) -> impl IntoElement {

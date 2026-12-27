@@ -47,9 +47,55 @@ static CATALOG: LazyLock<Catalog> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../data/images.json")).expect("data/images.json")
 });
 
+/// Folder of the talents' images, named as on the site: `data/images.json` does not
+/// list them, `wiki` gives their names.
+pub const TALENTS: &str = "talents";
+const TALENT_WIDTH: u32 = 72;
+
+/// Folders of the upcoming characters' images: where they are, their width, and how
+/// their names begin. They stay in memory: nothing about these characters is kept.
+const UPCOMING: [(&str, &str, u32, &str); 3] = [
+    (UPCOMING_AVATARS, "avataricon", 92, "UI_AvatarIcon_"),
+    (UPCOMING_SPLASH, "gachaimg", 1400, "UI_Gacha_AvatarImg_"),
+    (UPCOMING_TALENTS, "skills", 72, ""),
+];
+const UPCOMING_SITE: &str = "https://api.lunaris.moe/data/assets";
+pub const UPCOMING_AVATARS: &str = "upcoming-avatars";
+pub const UPCOMING_SPLASH: &str = "upcoming-splash";
+pub const UPCOMING_TALENTS: &str = "upcoming-talents";
+
+fn upcoming(folder: &str) -> Option<&'static (&'static str, &'static str, u32, &'static str)> {
+    UPCOMING.iter().find(|(name, ..)| *name == folder)
+}
+
+fn in_memory(name: &str) -> bool {
+    let folder = name.split_once('/').map(|(folder, _)| folder);
+    folder.and_then(upcoming).is_some()
+}
+
+/// Whether this is the name of a talent's image, and nothing that leads elsewhere.
+pub fn is_talent(name: &str) -> bool {
+    let known = name.starts_with("Skill_") || name.starts_with("UI_Talent_");
+    known && is_plain(name)
+}
+
+fn is_plain(name: &str) -> bool {
+    name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
 /// Address and width of an image, such as "avatars/10000087".
 fn find(name: &str) -> Option<(String, u32)> {
     let (folder, file) = name.split_once('/')?;
+    if folder == TALENTS {
+        let url = format!("{}/{file}.png", CATALOG.site);
+        return is_talent(file).then_some((url, TALENT_WIDTH));
+    }
+    if let Some((_, place, width, start)) = upcoming(folder) {
+        let known =
+            is_plain(file) && file.starts_with(start) && (!start.is_empty() || is_talent(file));
+        let url = format!("{UPCOMING_SITE}/{place}/{file}.webp");
+        return known.then_some((url, *width));
+    }
     let folder = CATALOG.folders.get(folder)?;
     let path = folder.files.get(file)?;
     Some((format!("{}/{path}.png", CATALOG.site), folder.width))
@@ -67,6 +113,8 @@ pub enum Answer {
 pub struct Store {
     folder: PathBuf,
     ready: RwLock<HashSet<String>>,
+    /// The images that are not written to disk.
+    memory: RwLock<HashMap<String, Vec<u8>>>,
     wanted: Mutex<Wanted>,
     news: Condvar,
 }
@@ -89,7 +137,7 @@ impl Store {
     pub fn open(folder: &Path) -> Self {
         let mut ready = HashSet::new();
         let mut wanted = Wanted::default();
-        for name in CATALOG.folders.keys() {
+        for name in CATALOG.folders.keys().map(String::as_str).chain([TALENTS]) {
             let files = fs::read_dir(folder.join(name)).into_iter().flatten();
             for file in files.flatten() {
                 let name = format!("{name}/{}", file.file_name().to_string_lossy());
@@ -109,6 +157,7 @@ impl Store {
         Self {
             folder: folder.to_owned(),
             ready: RwLock::new(ready),
+            memory: RwLock::default(),
             wanted: Mutex::new(wanted),
             news: Condvar::new(),
         }
@@ -129,6 +178,10 @@ impl Store {
     }
 
     pub fn load(&self, name: &str) -> Option<Vec<u8>> {
+        if in_memory(name) {
+            let memory = self.memory.read().unwrap_or_else(PoisonError::into_inner);
+            return memory.get(name).cloned();
+        }
         // Only known names: never another file of the computer.
         self.is_ready(name)
             .then(|| fs::read(self.folder.join(name)).ok())?
@@ -222,6 +275,11 @@ impl Store {
 
     /// Never leaves half a file under the final name.
     fn write(&self, name: &str, bytes: &[u8]) -> Result<()> {
+        if in_memory(name) {
+            let mut memory = self.memory.write().unwrap_or_else(PoisonError::into_inner);
+            memory.insert(name.to_owned(), bytes.to_vec());
+            return Ok(());
+        }
         let path = self.folder.join(name);
         let folder = path.parent().context("an image is always in a folder")?;
         fs::create_dir_all(folder)?;
@@ -243,7 +301,12 @@ fn is_recent(file: &fs::Metadata) -> bool {
 /// Always decoded and written again, even when small enough: what is kept is an
 /// image, whatever the site sent.
 fn shrink(bytes: &[u8], width: u32) -> Result<Vec<u8>> {
-    let mut reader = ImageReader::with_format(Cursor::new(bytes), ImageFormat::Png);
+    // One site has PNG images, the other one WebP.
+    let format = match bytes {
+        [b'R', b'I', b'F', b'F', ..] => ImageFormat::WebP,
+        _ => ImageFormat::Png,
+    };
+    let mut reader = ImageReader::with_format(Cursor::new(bytes), format);
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_SIDE);
     limits.max_image_height = Some(MAX_SIDE);
@@ -311,6 +374,53 @@ mod tests {
                 }
                 assert!(!path.contains("..") && !path.contains(':'), "{path}");
             }
+        }
+    }
+
+    #[test]
+    fn talents_are_named_by_the_site_and_lead_nowhere_else() {
+        let url = |name| find(name).map(|(url, _)| url);
+        assert_eq!(
+            url("talents/UI_Talent_S_Xilonen_05").unwrap(),
+            "https://gi.yatta.moe/assets/UI/UI_Talent_S_Xilonen_05.png"
+        );
+        assert!(url("talents/Skill_A_01").is_some());
+        for name in [
+            "",
+            "UI_Icon",
+            "UI_Talent_../a",
+            "Skill_a/b",
+            "Skill_a.b",
+            "Skill_é",
+        ] {
+            assert!(find(&format!("talents/{name}")).is_none(), "{name}");
+        }
+    }
+
+    #[test]
+    fn upcoming_images_stay_in_memory() {
+        let folder = folder("memory");
+        let store = Store::open(&folder);
+        let name = "upcoming-avatars/UI_AvatarIcon_New";
+        assert!(!store.has(name));
+        let wanted = store.next().unwrap();
+        let mut webp = Cursor::new(Vec::new());
+        let new = RgbaImage::new(200, 200);
+        new.write_to(&mut webp, ImageFormat::WebP).unwrap();
+        assert!(store.fetch(&wanted, |url| {
+            let site = "https://api.lunaris.moe/data/assets";
+            assert_eq!(url, format!("{site}/avataricon/UI_AvatarIcon_New.webp"));
+            Answer::Image(webp.get_ref().clone())
+        }));
+        assert!(store.has(name) && !folder.exists());
+        let shown = image::load_from_memory(&store.load(name).unwrap()).unwrap();
+        assert_eq!(shown.width(), 92);
+        for name in [
+            "upcoming-avatars/../a",
+            "upcoming-talents/x",
+            "upcoming-splash/UI_AvatarIcon_X",
+        ] {
+            assert!(find(name).is_none(), "{name}");
         }
     }
 

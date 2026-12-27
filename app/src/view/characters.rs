@@ -10,7 +10,7 @@ const HERO_HEIGHT: f32 = 430.;
 const ART: (f32, f32) = (1400., 700.);
 /// The artwork comes from the right.
 const ART_SLIDE: f32 = 48.;
-const MARGIN: f32 = 32.;
+pub(super) const MARGIN: f32 = 32.;
 /// Below this, the gear wraps onto two rows.
 const WIDE_WINDOW: f32 = 1380.;
 const SHOWN_FIGHTS: usize = 12;
@@ -32,14 +32,16 @@ impl Stats {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if model.roster.characters.is_empty() {
+        if model.roster.characters.is_empty() && self.upcoming(model).next().is_none() {
             return self.nothing_yet(IconName::Users, self.text().characters_empty);
         }
-        let list = self.sorted(model, cx);
+        let list = self.sorted(model, self.affinity, cx);
         let selected = self
             .character
             .and_then(|id| model.roster.character(id))
             .or(list.first().copied());
+        let upcoming = self.upcoming_sheet(model, cx);
+        let selected = selected.filter(|_| upcoming.is_none());
         let wide = window.viewport_size().width >= px(WIDE_WINDOW);
         h_flex()
             .size_full()
@@ -50,29 +52,36 @@ impl Stats {
                     .flex_1()
                     .min_w_0()
                     .h_full()
+                    .children(upcoming)
                     .children(selected.map(|c| self.sheet(model, c, wide, cx))),
             )
             .into_any_element()
     }
 
     /// Changes the character on display, the first in the list by default.
-    fn select(&mut self, character: Option<u64>, cx: &mut Context<Self>) {
+    pub(super) fn select(&mut self, character: Option<u64>, cx: &mut Context<Self>) {
         if self.character != character {
             self.character = character;
+            self.talent = 0;
             self.change_sheet();
         }
         cx.notify();
     }
 
     /// The current team, then the highest levels.
-    fn sorted<'a>(&self, model: &'a Model, cx: &App) -> Vec<&'a Character> {
+    pub(super) fn sorted<'a>(
+        &self,
+        model: &'a Model,
+        only: Option<Affinity>,
+        cx: &App,
+    ) -> Vec<&'a Character> {
         let team = model.combat.team_avatars();
         let search = self.query(cx);
         let mut list: Vec<&Character> = model
             .roster
             .characters
             .iter()
-            .filter(|c| self.affinity.is_none() || affinity(c) == self.affinity)
+            .filter(|c| only.is_none() || affinity(c) == only)
             .filter(|c| self.names.avatar(c.avatar).to_lowercase().contains(&search))
             .collect();
         list.sort_by_key(|c| {
@@ -140,16 +149,7 @@ impl Stats {
             }
             let active = selected.is_some_and(|s| s.avatar == avatar);
             rows.push(
-                h_flex()
-                    .id(("character", avatar))
-                    .h(px(40.))
-                    .flex_shrink_0()
-                    .px_2()
-                    .gap(px(10.))
-                    .rounded(px(6.))
-                    .cursor_pointer()
-                    .hover(|style| style.bg(theme::hover()))
-                    .when(active, |this| this.bg(theme::selected()))
+                character_row(avatar, active)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.select(Some(avatar), cx);
                     }))
@@ -175,24 +175,16 @@ impl Stats {
             );
         }
         let text = self.text();
-        let title = |label: &'static str| {
-            div()
-                .px_2()
-                .pt(px(8.))
-                .pb(px(6.))
-                .text_size(px(11.))
-                .text_color(theme::muted())
-                .child(label)
-                .into_any_element()
-        };
-        let mut content = Vec::new();
+        let title = |label: &'static str| list_title(label.to_owned()).into_any_element();
+        let mut content = self.upcoming_rows(model, cx);
+        let upcoming = !content.is_empty();
         if !mates.is_empty() {
             content.push(title(text.current_team));
             let grid = div().grid().grid_cols(2).gap(px(6.)).children(mates);
             content.push(grid.flex_shrink_0().into_any_element());
-            if !rows.is_empty() {
-                content.push(title(text.everyone_else));
-            }
+        }
+        if !rows.is_empty() && (upcoming || !content.is_empty()) {
+            content.push(title(text.everyone_else));
         }
         content.extend(rows.into_iter().map(IntoElement::into_any_element));
         let filters = h_flex()
@@ -283,8 +275,13 @@ impl Stats {
                 .child(self.hero(c))
                 .child(rise(blocks.step(2), self.path(c)))
                 .child(rise(blocks.step(3), self.stats(c)))
+                .child(rise(blocks.step(4), self.goal_editor(model, c, cx)))
                 .child(self.equipment(&model.roster, c, wide))
-                .child(rise(blocks.step(8), self.recent_fights(model, c, cx)))
+                .child(rise(blocks.step(7), self.recent_fights(model, c, cx)))
+                .children(
+                    self.skills(model, c, cx)
+                        .map(|skills| rise(blocks.step(8), skills)),
+                )
                 .overflow_y_scrollbar(),
         )
     }
@@ -299,6 +296,25 @@ impl Stats {
         } else {
             format!("{} {}", text.full_level, c.level)
         };
+        self.banner(
+            picture("splash", c.avatar),
+            stars,
+            self.names.avatar(c.avatar),
+            affinity(c),
+            vec![level, format!("{} {}", text.friendship, c.friendship)],
+        )
+    }
+
+    /// The artwork, and the name over it.
+    pub(super) fn banner(
+        &self,
+        artwork: Img,
+        stars: u64,
+        title: String,
+        element: Option<Affinity>,
+        facts: Vec<String>,
+    ) -> impl IntoElement + use<> {
+        let text = self.text();
         let shade = theme::background();
         let (art, name) = (self.sheet_blocks().step(0), self.sheet_blocks().step(1));
         div()
@@ -308,7 +324,7 @@ impl Stats {
             .flex_shrink_0()
             .overflow_hidden()
             .child(
-                picture("splash", c.avatar)
+                artwork
                     .absolute()
                     .top(px(-42.))
                     .left(relative(0.66))
@@ -362,21 +378,20 @@ impl Stats {
                             .text_size(px(44.))
                             .line_height(px(50.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(self.names.avatar(c.avatar)),
+                            .child(title),
                     )
                     .child(
                         h_flex()
                             .mt(px(10.))
                             .gap(px(14.))
                             .text_color(theme::secondary())
-                            .children(affinity(c).map(|a| {
+                            .children(element.map(|a| {
                                 h_flex()
                                     .gap(px(6.))
                                     .child(element_icon(a, 18.))
                                     .child(text.element(a))
                             }))
-                            .child(level)
-                            .child(format!("{} {}", text.friendship, c.friendship)),
+                            .children(facts),
                     ),
             )
     }
@@ -765,12 +780,36 @@ fn affinity(c: &Character) -> Option<Affinity> {
     gear::depot(c.depot)?.element()
 }
 
+/// A row of the list of characters.
+pub(super) fn character_row(avatar: u64, active: bool) -> Stateful<Div> {
+    h_flex()
+        .id(("character", avatar))
+        .h(px(40.))
+        .flex_shrink_0()
+        .px_2()
+        .gap(px(10.))
+        .rounded(px(6.))
+        .cursor_pointer()
+        .hover(|style| style.bg(theme::hover()))
+        .when(active, |this| this.bg(theme::selected()))
+}
+
+pub(super) fn list_title(label: String) -> Div {
+    div()
+        .px_2()
+        .pt(px(8.))
+        .pb(px(6.))
+        .text_size(px(11.))
+        .text_color(theme::muted())
+        .child(label)
+}
+
 /// The colour of their element.
 pub(super) fn tint(c: &Character) -> Hsla {
     affinity(c).map_or_else(theme::muted, theme::element)
 }
 
-fn heading(title: &'static str, detail: String) -> impl IntoElement {
+pub(super) fn heading(title: &'static str, detail: String) -> impl IntoElement {
     h_flex()
         .flex_shrink_0()
         .gap(px(10.))
