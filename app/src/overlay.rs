@@ -8,7 +8,7 @@ mod system;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use aaru_core::combat::{Fight, Kind, Source};
+use aaru_core::combat::{Element as Affinity, Fight, Kind, Source};
 use aaru_core::gear;
 use aaru_core::training::{self, LATE_MS, Progress, Session, Step, Verdict, Wait};
 use chrono::Local;
@@ -870,6 +870,14 @@ impl Render for Overlay {
     }
 }
 
+/// Team of the made-up fight: avatar, element and DPS.
+pub const DEMO: [(u64, Affinity, f64); 4] = [
+    (10000106, Affinity::Pyro, 61_200.),
+    (10000107, Affinity::Cryo, 14_900.),
+    (10000103, Affinity::Geo, 11_800.),
+    (10000032, Affinity::Pyro, 8_500.),
+];
+
 /// The overlay as the settings show it, on a small screen.
 pub struct Preview {
     text: &'static Text,
@@ -918,6 +926,35 @@ impl Preview {
             }),
             motion,
         })
+    }
+
+    /// A made-up fight that goes on, for someone who has not played yet.
+    pub fn fighting(text: &'static Text, time: f32) -> Self {
+        let team = |time: f32| {
+            let members = DEMO.into_iter().enumerate();
+            let members = members.map(|(i, (avatar, element, dps))| Member {
+                avatar,
+                color: theme::element(element),
+                dps: dps * f64::from(1. + 0.09 * (time * 1.3 + i as f32 * 2.).sin()),
+            });
+            members.collect::<Vec<_>>()
+        };
+        // The bars slide, but the numbers have to be readable.
+        let mut motion = Motion::default();
+        motion.bars.approach(&team(time), 1.);
+        let team = team((time * 3.).floor() / 3.);
+        Self {
+            text,
+            damage: Damage {
+                live: true,
+                seconds: 29 + time as i64,
+                dps: team.iter().map(|m| m.dps).sum(),
+                enemy: None,
+                team,
+            },
+            training: None,
+            motion,
+        }
     }
 
     /// Its size, if it is on display.

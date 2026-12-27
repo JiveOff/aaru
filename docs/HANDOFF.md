@@ -57,6 +57,7 @@ user's history and settings.
 | `app/src/accounts.rs` | One folder per account, and the one on display. |
 | `app/src/view.rs`, `app/src/view/` | The window, one file per page. |
 | `app/src/view/motion.rs` | Movements in the window: pages, blocks, menu highlight. |
+| `app/src/view/onboarding.rs`, `logo.rs` | First launch, and the logo drawn as shapes. |
 | `app/src/overlay.rs`, `app/src/overlay/system.rs` | What is drawn over the game, and its window on Windows. |
 | `app/src/overlay/layout.rs`, `app/src/view/placement.rs` | Where its elements go, and the small screen of the settings where they are dragged. |
 | `app/assets/logo/` | Aaru's logo: in colour, outlined, and as a small icon. `aaru.ico`, for the executable (`app/aaru.rc`), is made from `aaru.svg`: 16 to 256 px, transparent. |
@@ -268,6 +269,25 @@ training, it follows the rotation while they fight, then reviews the last fight.
   mouse leaves the whole menu, and the mark on the left never leaves that page.
 - `Settings::animations` turns all of them off, the ready-made components' too
   (`set_reduce_motion`). The welcome screen is then skipped.
+- At every launch, the logo of the welcome turns into its outline and goes to its
+  place in the overview (`Stats::flight`). It is drawn behind the application, and
+  has to be there, faint, before the first blocks arrive: never over them. It ends
+  exactly where the overview draws its own (`overview::LOGO_SIZE` and `LOGO_OUT`).
+- What grows is drawn as shapes (`app/src/view/logo.rs`): an image goes from pixel
+  to pixel, and a line would get thicker.
+
+## First launch
+
+An entrance and two questions (Discord, overlay) come before the waiting screen
+(`app/src/view/onboarding.rs`), only when nothing was ever saved: neither
+`settings.toml` nor an account (`accounts::first_launch`).
+
+- Nothing is saved, and Discord shows nothing, before the last answer. Left before
+  the end, the questions come back at the next launch.
+- To see it again without touching anyone's data, start Aaru with `APPDATA` (`HOME`
+  outside Windows) set to an empty folder. It does not come with `--replay`.
+- What the questions show is made up. The overlay is the real one's drawing
+  (`Preview::fighting`), larger than it is in the game to be readable.
 
 ## Overlay
 

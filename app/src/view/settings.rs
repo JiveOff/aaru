@@ -208,6 +208,16 @@ impl Stats {
             })
     }
 
+    pub(super) fn set_discord(&mut self, on: bool) {
+        self.settings.discord = on;
+        {
+            let mut model = self.engine.model();
+            model.discord = on && model.status != Status::Replay;
+            model.touch();
+        }
+        self.save();
+    }
+
     fn discord(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let replay = model.status == Status::Replay;
@@ -220,13 +230,7 @@ impl Stats {
         let switch = Switch::new("discord")
             .checked(self.settings.discord)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
-                this.settings.discord = *on;
-                {
-                    let mut model = this.engine.model();
-                    model.discord = *on && model.status != Status::Replay;
-                    model.touch();
-                }
-                this.save();
+                this.set_discord(*on);
                 cx.notify();
             }));
         let time = Switch::new("time")
@@ -404,55 +408,70 @@ impl Stats {
             .bg(theme::raised())
             .when(!self.settings.discord, |this| this.opacity(0.5))
             .child(small(text.preview))
-            .child(
-                h_flex()
-                    .gap_3()
-                    .items_center()
-                    .children(card.large.as_ref().map(|large| {
-                        div()
-                            .relative()
-                            .size(px(72.))
-                            .flex_shrink_0()
-                            .child(
-                                div()
-                                    .size(px(68.))
-                                    .rounded(px(8.))
-                                    .overflow_hidden()
-                                    .bg(theme::selected())
-                                    .child(image(large, 68.)),
-                            )
-                            .children(card.small.as_ref().map(|small| {
-                                div()
-                                    .absolute()
-                                    .right_0()
-                                    .bottom_0()
-                                    .size(px(28.))
-                                    .rounded_full()
-                                    .overflow_hidden()
-                                    .border_2()
-                                    .border_color(theme::raised())
-                                    .bg(theme::selected())
-                                    .child(image(small, 24.).rounded_full())
-                            }))
-                    }))
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .child(div().font_weight(FontWeight::SEMIBOLD).child("Aaru"))
-                            .children(line(card.first.or_else(|| names(&shown.first))))
-                            .children(line(card.second.or_else(|| names(&shown.second))))
-                            .when(shown.time, |this| {
-                                this.child(
-                                    div()
-                                        .text_size(px(12.))
-                                        .text_color(theme::green())
-                                        .child(format!("{}:{:02}", elapsed / 60, elapsed % 60)),
-                                )
-                            }),
-                    ),
-            )
+            .child(activity(
+                card.large.as_ref().map(|large| image(large, 68.)),
+                card.small.as_ref().map(|small| image(small, 24.)),
+                [
+                    line(card.first.or_else(|| names(&shown.first))),
+                    line(card.second.or_else(|| names(&shown.second))),
+                ],
+                shown.time.then_some(elapsed),
+            ))
     }
+}
+
+/// An activity as Discord shows it: a large image with a small one on its corner,
+/// two lines, and for how many seconds.
+pub(super) fn activity(
+    large: Option<Img>,
+    small: Option<Img>,
+    lines: [Option<Div>; 2],
+    elapsed: Option<i64>,
+) -> Div {
+    let small = small.map(|small| {
+        div()
+            .absolute()
+            .right_0()
+            .bottom_0()
+            .size(px(28.))
+            .rounded_full()
+            .overflow_hidden()
+            .border_2()
+            .border_color(theme::raised())
+            .bg(theme::selected())
+            .child(small.rounded_full())
+    });
+    h_flex()
+        .gap_3()
+        .items_center()
+        .children(large.map(|large| {
+            div()
+                .relative()
+                .size(px(72.))
+                .flex_shrink_0()
+                .child(
+                    div()
+                        .size(px(68.))
+                        .rounded(px(8.))
+                        .overflow_hidden()
+                        .bg(theme::selected())
+                        .child(large),
+                )
+                .children(small)
+        }))
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .child(div().font_weight(FontWeight::SEMIBOLD).child("Aaru"))
+                .children(lines.into_iter().flatten())
+                .children(elapsed.map(|elapsed| {
+                    div()
+                        .text_size(px(12.))
+                        .text_color(theme::green())
+                        .child(format!("{}:{:02}", elapsed / 60, elapsed % 60))
+                })),
+        )
 }
 
 /// A setting and its control, on one row.

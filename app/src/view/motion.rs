@@ -30,6 +30,12 @@ pub(crate) fn smooth(time: f32, (start, length): (f32, f32)) -> f32 {
     1. - (1. - t).powi(3)
 }
 
+/// The same, from 0 to 1 of the time, for what leaves one place for another: it
+/// starts gently too.
+pub(super) fn glide(time: f32) -> f32 {
+    1. - (1. - time.clamp(0., 1.).powf(1.6)).powi(3)
+}
+
 /// Something that has just appeared, and for how many seconds. `None`: nothing
 /// moves any more.
 #[derive(Clone, Copy)]
@@ -38,6 +44,10 @@ pub(super) struct Entrance(Option<f32>);
 impl Entrance {
     const STARTS: Self = Self(Some(0.));
     const OVER: Self = Self(None);
+
+    fn after(delay: f32) -> Self {
+        Self(Some(-delay))
+    }
 
     /// Progress, from 0 to 1, of the block in this place.
     pub(super) fn step(self, place: usize) -> f32 {
@@ -436,8 +446,13 @@ impl Stats {
 
     /// The inside of the page comes in again.
     pub(super) fn change_blocks(&mut self) {
+        self.bring_blocks(0.);
+    }
+
+    /// The same, in that many seconds.
+    pub(super) fn bring_blocks(&mut self, delay: f32) {
         if self.settings.animations {
-            self.motion.blocks = Entrance::STARTS;
+            self.motion.blocks = Entrance::after(delay);
         }
     }
 

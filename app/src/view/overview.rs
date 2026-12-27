@@ -14,8 +14,11 @@ use super::characters::tint;
 use super::*;
 
 const MARGIN: f32 = 32.;
-/// The logo in the background, partly outside the window on the right.
-const LOGO_SIZE: f32 = 720.;
+/// The logo in the background, partly outside the window: by how much of its size
+/// on the right and at the bottom.
+pub(super) const LOGO_SIZE: f32 = 720.;
+pub(super) const LOGO_OUT: (f32, f32) = (0.3, 0.1);
+pub(super) const LOGO_LIGHT: f32 = 0.06;
 const TEAM_HEIGHT: f32 = 340.;
 const TEAM_SIZE: usize = 4;
 const EARLIER: usize = 4;
@@ -23,9 +26,14 @@ const ALMOST: usize = 3;
 /// Window for the "right now" DPS.
 const RECENT_MS: i64 = 5000;
 
+/// Then the page has no logo either.
+pub(super) fn nothing_to_show(model: &Model) -> bool {
+    model.roster.characters.is_empty() && model.history.is_empty()
+}
+
 impl Stats {
     pub(super) fn overview(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
-        if model.roster.characters.is_empty() && model.history.is_empty() {
+        if nothing_to_show(model) {
             return self.nothing_yet(IconName::House, self.text().characters_empty);
         }
         let now = Local::now().timestamp_millis();
@@ -40,15 +48,18 @@ impl Stats {
             .relative()
             .size_full()
             .overflow_hidden()
-            .child(
-                svg()
-                    .path(LOGO_LINE)
-                    .absolute()
-                    .right(px(-LOGO_SIZE * 0.3))
-                    .bottom(px(-LOGO_SIZE * 0.1))
-                    .size(px(LOGO_SIZE))
-                    .text_color(theme::text().opacity(0.06)),
-            )
+            // It may still be on its way, see `Stats::flight`.
+            .when(!self.flying(), |this| {
+                this.child(
+                    svg()
+                        .path(LOGO_LINE)
+                        .absolute()
+                        .right(px(-LOGO_SIZE * LOGO_OUT.0))
+                        .bottom(px(-LOGO_SIZE * LOGO_OUT.1))
+                        .size(px(LOGO_SIZE))
+                        .text_color(theme::text().opacity(LOGO_LIGHT)),
+                )
+            })
             .child(
                 v_flex()
                     .relative()
@@ -96,9 +107,10 @@ impl Stats {
     fn greeting(&self, model: &Model) -> Div {
         let text = self.text();
         let place = model.place.as_ref();
+        let welcome = self.welcome_text();
         let title = match &model.account.profile {
-            Some(profile) => format!("{}, {}", text.welcome, profile.nickname),
-            None => text.welcome.to_owned(),
+            Some(profile) => format!("{welcome}, {}", profile.nickname),
+            None => welcome.to_owned(),
         };
         let place_name = place.map(|p| match &p.state {
             Some(state) => format!("{} · {state}", p.details),
