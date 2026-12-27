@@ -130,7 +130,7 @@ impl Stats {
                 let refreshed = this.update(cx, |this, cx| {
                     let (version, live) = {
                         let model = this.engine.model();
-                        let live = model.live_fight(Local::now().timestamp_millis());
+                        let live = model.live_fight();
                         (model.version, live.is_some())
                     };
                     let copied = this.copied.is_some_and(|(_, at)| at.elapsed() > COPIED_FOR);

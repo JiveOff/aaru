@@ -11,8 +11,14 @@ use crate::steps;
 use crate::tracker;
 use crate::tree::Message;
 
-/// After this long without a hit, the next one opens a new fight.
-pub const FIGHT_GAP_MS: i64 = 10_000;
+/// Without news from the game, a fight is over after this long without a hit.
+const FIGHT_GAP_MS: i64 = 10_000;
+/// The same while enemies are still fighting: a boss can be out of reach.
+const ENGAGED_GAP_MS: i64 = 60_000;
+/// Enemies may come back, or the next wave appear, this soon after the last one left.
+const RELEASE_MS: i64 = 5_000;
+/// The game lists the enemies fighting every second: beyond this, it has stopped.
+const LISTED_MS: i64 = 3_000;
 const KEPT_FIGHTS: usize = 20;
 const REMEMBERED_HITS: usize = 512;
 /// An action this shortly before the first hit belongs to the fight.
@@ -325,6 +331,16 @@ impl Fight {
         targets
     }
 
+    /// First hit, dealt or taken.
+    fn first_at(&self) -> Option<i64> {
+        let lists = [&self.hits, &self.taken, &self.self_inflicted];
+        lists.iter().filter_map(|hits| Some(hits.first()?.at)).min()
+    }
+
+    fn all_dead(&self) -> bool {
+        !self.enemies.is_empty() && self.enemies.values().all(|e| e.hp == Some(0.0))
+    }
+
     pub fn last_at(&self) -> Option<i64> {
         let last = |hits: &[Hit]| hits.last().map(|h| h.at);
         last(&self.hits)
@@ -358,8 +374,9 @@ pub struct Combat {
     places: HashMap<EntityId, ([f32; 3], u64)>,
     /// Last team character to have moved.
     mover: Option<EntityId>,
-    /// A loading screen has happened since the last hit.
+    /// The current fight is over: the next hit opens a new one.
     ended: bool,
+    engaged: Engaged,
     seen: VecDeque<HitKey>,
 }
 
@@ -371,6 +388,19 @@ struct Made {
     ability: Option<u64>,
     /// The game's type of object.
     kind: Option<u64>,
+}
+
+/// Whether enemies are fighting, as last told by the game.
+#[derive(Clone, Copy, Debug, Default)]
+enum Engaged {
+    #[default]
+    Unknown,
+    Yes {
+        at: i64,
+    },
+    No {
+        since: i64,
+    },
 }
 
 /// Identical in the hit sent and in the copy the server sends back.
@@ -386,6 +416,7 @@ struct HitKey {
 impl Combat {
     /// True if the command is about combat: the display needs a refresh.
     pub fn command(&mut self, at: i64, id: u16, message: &[u8]) -> bool {
+        self.settle(at);
         let Some(command) = protocol::current().identify(id) else {
             return false;
         };
@@ -393,6 +424,7 @@ impl Combat {
             Command::Scene => {
                 // Entering, leaving or restarting: the next hit opens a fight.
                 self.ended = true;
+                self.engaged = Engaged::Unknown;
                 self.early_casts.clear();
                 self.places.clear();
                 self.mover = None;
@@ -400,6 +432,7 @@ impl Combat {
             }
             Command::Union
             | Command::Combat
+            | Command::Engaged
             | Command::Appear
             | Command::LocalGadget
             | Command::Abilities
@@ -451,6 +484,34 @@ impl Combat {
         }
     }
 
+    /// Decides whether the current fight is over. Call regularly: once over, it
+    /// stays so.
+    pub fn settle(&mut self, at: i64) {
+        let Some(fight) = self.fights.back() else {
+            return;
+        };
+        let (Some(first), Some(last)) = (fight.first_at(), fight.last_at()) else {
+            return;
+        };
+        let idle = at - last;
+        self.ended |= match self.engaged {
+            Engaged::Yes { at: listed } if at - listed <= LISTED_MS => idle > ENGAGED_GAP_MS,
+            // Paused, as on a victory screen: the game only tells the end afterwards.
+            Engaged::Yes { at: listed } if listed >= first && fight.all_dead() => {
+                at - listed.max(last) > RELEASE_MS
+            }
+            Engaged::No { since } if since >= first => {
+                at - since > RELEASE_MS || idle > FIGHT_GAP_MS
+            }
+            _ => idle > FIGHT_GAP_MS,
+        };
+    }
+
+    /// The last fight is over, as of the last call to `settle`.
+    pub fn over(&self) -> bool {
+        self.ended
+    }
+
     /// Ends the current fight: the next hit opens a new one.
     pub fn split(&mut self) {
         if self.fights.back().is_some_and(|f| f.last_at().is_some()) {
@@ -488,6 +549,14 @@ impl Combat {
                     }
                 }
             }
+            Command::Engaged => {
+                let any = !message.ints(p.engaged.monster).is_empty();
+                self.engaged = match self.engaged {
+                    _ if any => Engaged::Yes { at },
+                    Engaged::No { since } => Engaged::No { since },
+                    _ => Engaged::No { since: at },
+                };
+            }
             Command::Appear => {
                 for entity in message.messages(p.appear.entity) {
                     let Some(id) = self.entity(entity) else {
@@ -522,10 +591,10 @@ impl Combat {
                 if !team.is_empty() {
                     self.own.extend(&team);
                     self.team = team;
-                    self.claim_early_hits(at);
+                    self.claim_early_hits();
                 }
             }
-            Command::Props => self.changed_props(at, message),
+            Command::Props => self.changed_props(message),
             _ => {}
         }
     }
@@ -588,14 +657,14 @@ impl Combat {
     }
 
     /// Mostly HP.
-    fn changed_props(&mut self, at: i64, message: Message) {
+    fn changed_props(&mut self, message: Message) {
         let p = protocol::current();
         let id = message.int(p.props.entity);
         if let Some(entity) = id.and_then(|id| self.entities.get_mut(&id)) {
             entity.props(message, p.props.prop);
             // The game reuses the same ID for the next boss: a finished
             // fight, or a dead enemy, no longer changes.
-            let fight = running(&mut self.fights, self.ended, at);
+            let fight = running(&mut self.fights, self.ended);
             if let Some(enemy) = fight.and_then(|f| f.enemies.get_mut(&id?))
                 && enemy.kind == entity.kind
                 && enemy.hp != Some(0.0)
@@ -662,7 +731,7 @@ impl Combat {
         }) else {
             return;
         };
-        if let Some(fight) = running(&mut self.fights, self.ended, at) {
+        if let Some(fight) = running(&mut self.fights, self.ended) {
             let alive = fight.enemies.iter().filter(|(_, e)| e.hp != Some(0.0));
             let distances = alive.filter_map(|(id, _)| {
                 let (there, _) = self.places.get(id)?;
@@ -686,7 +755,7 @@ impl Combat {
     }
 
     fn cast(&mut self, cast: Cast) {
-        if let Some(fight) = running(&mut self.fights, self.ended, cast.at) {
+        if let Some(fight) = running(&mut self.fights, self.ended) {
             fight.casts.push(cast);
             return;
         }
@@ -819,9 +888,8 @@ impl Combat {
             return;
         }
 
-        let last = self.fights.back().and_then(Fight::last_at);
-        let over = last.is_some_and(|last| self.ended || at - last > FIGHT_GAP_MS);
-        if self.fights.is_empty() || over {
+        let last = self.fights.back().map(Fight::last_at);
+        if last.is_none_or(|last| last.is_some() && self.ended) {
             self.push_fight();
         }
         self.ended = false;
@@ -853,10 +921,10 @@ impl Combat {
     }
 
     /// The team is sometimes announced just after its first hits.
-    fn claim_early_hits(&mut self, at: i64) {
+    fn claim_early_hits(&mut self) {
         let team = self.team_avatars();
         let own = self.own_avatars();
-        if let Some(fight) = running(&mut self.fights, self.ended, at) {
+        if let Some(fight) = running(&mut self.fights, self.ended) {
             fight.own.extend(own);
             if fight.team.is_empty() {
                 fight.team = team;
@@ -931,11 +999,9 @@ impl Combat {
 }
 
 /// The last fight, if it is still going on.
-fn running(fights: &mut VecDeque<Fight>, ended: bool, at: i64) -> Option<&mut Fight> {
-    fights.back_mut().filter(|fight| {
-        let last = fight.last_at();
-        !ended && last.is_some_and(|last| at - last <= FIGHT_GAP_MS)
-    })
+fn running(fights: &mut VecDeque<Fight>, ended: bool) -> Option<&mut Fight> {
+    let last = fights.back_mut();
+    last.filter(|fight| !ended && fight.last_at().is_some())
 }
 
 impl Entity {
