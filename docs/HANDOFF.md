@@ -222,8 +222,8 @@ reviews the last fight.
 ## Overlay
 
 A second, transparent window placed over the game's: DPS and team at the bottom
-left, next action of the chosen rotation under the character. Off by default, two
-switches in the settings.
+left, next action of the chosen rotation under the character. Off by default. It
+has its own section in the settings, and the Training page has the same switch.
 
 - Nothing is injected. `Follower` finds the game's window (Unity's window class,
   owned by the process seen in the system's list), reads its position, and covers

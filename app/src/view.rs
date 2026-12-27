@@ -244,6 +244,18 @@ impl Stats {
         }
     }
 
+    /// The same setting on the Training page and in the settings.
+    fn overlay_switch(&self, cx: &mut Context<Self>) -> Switch {
+        Switch::new("overlay")
+            .checked(self.settings.overlay)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.overlay = *on;
+                this.open_overlay(cx);
+                this.save();
+                cx.notify();
+            }))
+    }
+
     fn text(&self) -> &'static Text {
         Text::of(self.settings.language)
     }
