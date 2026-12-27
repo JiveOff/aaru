@@ -73,9 +73,10 @@ fn packets_are_only_for_those_who_ask_when_allowed() {
         let mut other = connect(&server, "secret", "").unwrap();
         assert_eq!(next(&mut asked)["packets"], allowed);
         assert_eq!(next(&mut other)["packets"], false);
-        // Received once registered.
+        // A client may still be joining after its hello: once this arrives, it has.
         server.publish("state", json!({ "type": "state" }).to_string());
         assert_eq!(next(&mut asked)["type"], "state");
+        assert_eq!(next(&mut other)["type"], "state");
         Packets::default().send(Some(&server), &command(characters, b"hello"));
         server.publish("fight", json!({ "type": "fight" }).to_string());
         if allowed {
@@ -85,7 +86,6 @@ fn packets_are_only_for_those_who_ask_when_allowed() {
             assert_eq!(packet["data"], "aGVsbG8=");
         }
         assert_eq!(next(&mut asked)["type"], "fight");
-        assert_eq!(next(&mut other)["type"], "state");
         assert_eq!(next(&mut other)["type"], "fight");
     }
 }
