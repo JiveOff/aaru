@@ -25,7 +25,15 @@ Aaru is a free Windows application, in English and French.
 
 ## Features
 
+<p align="center">
+  <img src="docs/images/overview.png" alt="Aaru's overview: the current team, the last fight and achievements almost done" width="830">
+</p>
+
 ### Fights
+
+<p align="center">
+  <img src="docs/images/fight.png" alt="A fight in Aaru: DPS over time, damage and share of each character, reactions" width="830">
+</p>
 
 - **Live DPS**, for the team and each character: damage, share, crit rate, best hit.
 - **Where the damage comes from**: each attack, skill, burst, passive and reaction.
@@ -47,6 +55,10 @@ Aaru is a free Windows application, in English and French.
   next action in the overlay, then see what was late, skipped or cut short.
 
 ### Your account
+
+<p align="center">
+  <img src="docs/images/characters.png" alt="A character in Aaru: constellations, talents, stats, weapon and artifacts" width="830">
+</p>
 
 - **Characters** with their stats, weapon and artifacts.
 - **Artifacts** sorted by crit value, and an export in the
