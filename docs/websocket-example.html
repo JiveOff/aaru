@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- Current DPS from Aaru. Open with #<address> at the end, for example
+     websocket-example.html#ws://127.0.0.1:22780/?key=... -->
+<meta charset="utf-8" />
+<title>Aaru: current DPS</title>
+<style>
+  body { margin: 24px; font: 16px system-ui; color: #eee; background: #111; }
+  #dps { font-size: 48px; font-weight: 600; }
+  li { list-style: none; }
+  ul { padding: 0; }
+</style>
+<div id="dps">–</div>
+<ul id="team"></ul>
+<script>
+  const round = (n) => Math.round(n).toLocaleString();
+
+  function show(fight) {
+    document.getElementById("dps").textContent = `${round(fight.dps)} DPS`;
+    const rows = fight.characters.map((character) => {
+      const row = document.createElement("li");
+      row.textContent = `${character.name}: ${round(character.damage)}`;
+      return row;
+    });
+    document.getElementById("team").replaceChildren(...rows);
+  }
+
+  function connect() {
+    const socket = new WebSocket(location.hash.slice(1));
+    socket.onmessage = ({ data }) => {
+      const message = JSON.parse(data);
+      if (message.type === "fight") show(message);
+    };
+    // Aaru closed or restarted.
+    socket.onclose = () => setTimeout(connect, 2000);
+  }
+
+  connect();
+</script>

@@ -25,6 +25,7 @@ use anyhow::Result;
 use crate::accounts::{self, Login, Saved};
 use crate::presence::Presence;
 use crate::settings::{self, Settings};
+use crate::tools::{self, Running, Tools};
 use crate::wishes::Outcome;
 
 /// The game sends changes in bursts, and each save rewrites a whole file.
@@ -83,6 +84,8 @@ pub struct Model {
     /// What Discord shows.
     pub presence: Presence,
     pub names: Names,
+    /// The WebSocket for other tools.
+    pub tools: Running,
     /// Changes whenever there is something new to display.
     pub version: u64,
     tracker: Tracker,
@@ -108,6 +111,7 @@ impl Model {
             place: None,
             discord: settings.discord,
             presence: settings.presence.clone(),
+            tools: Running::default(),
             names: Names::load(settings.language)?,
             lang: settings.language,
             version: 0,
@@ -275,6 +279,7 @@ impl Engine {
         model.start();
         let model = Arc::new(Mutex::new(model));
         let stop = Arc::new(AtomicBool::new(false));
+        serve(&model, &stop, settings);
         let thread = {
             let (model, stop) = (model.clone(), stop.clone());
             thread::spawn(move || {
@@ -311,15 +316,22 @@ impl Engine {
         })?;
         model.archive(i64::MAX, true);
         model.place = model.tracker.shown();
+        let model = Arc::new(Mutex::new(model));
+        let stop = Arc::default();
+        serve(&model, &stop, settings);
         Ok(Self {
-            model: Arc::new(Mutex::new(model)),
-            stop: Arc::default(),
+            model,
+            stop,
             thread: Mutex::new(None),
         })
     }
 
     pub fn model(&self) -> MutexGuard<'_, Model> {
         lock(&self.model)
+    }
+
+    pub fn set_tools(&self, tools: &Tools) {
+        tools::apply(&self.model, tools);
     }
 
     /// Stops the capture and clears the Discord activity.
@@ -336,7 +348,12 @@ impl Engine {
     }
 }
 
-fn lock(model: &Mutex<Model>) -> MutexGuard<'_, Model> {
+fn serve(model: &Arc<Mutex<Model>>, stop: &Arc<AtomicBool>, settings: &Settings) {
+    tools::apply(model, &settings.tools);
+    tools::spawn(model.clone(), stop.clone());
+}
+
+pub fn lock(model: &Mutex<Model>) -> MutexGuard<'_, Model> {
     model.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -371,6 +388,7 @@ fn run(model: &Mutex<Model>, stop: &AtomicBool) -> Result<()> {
                 model.since = session;
                 let at = Local::now().timestamp_millis();
                 for decoded in decoded {
+                    model.tools.packet(&decoded);
                     match decoded {
                         Decoded::Command {
                             dir, id, message, ..

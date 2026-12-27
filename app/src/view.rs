@@ -8,6 +8,7 @@ mod fight;
 mod loading;
 mod overview;
 mod settings;
+mod tools;
 mod training;
 mod wishes;
 
@@ -44,7 +45,7 @@ use loading::{Loader, Stage};
 use settings::Tab;
 
 /// gcsim and KeqingMains need the English names.
-static ENGLISH_NAMES: LazyLock<Names> =
+pub static ENGLISH_NAMES: LazyLock<Names> =
     LazyLock::new(|| Names::load(Lang::English).expect("data/en/names.toml"));
 
 const REFRESH: Duration = Duration::from_millis(200);
