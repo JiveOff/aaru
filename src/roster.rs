@@ -108,6 +108,28 @@ pub struct Owned<'a> {
 }
 
 impl Roster {
+    /// Takes from an earlier copy what the game has not sent again yet.
+    pub fn complete(&mut self, saved: Self) {
+        if self.characters.is_empty() {
+            self.characters = saved.characters;
+        }
+        if self.items.is_empty() {
+            self.items = saved.items;
+        }
+    }
+
+    /// Whether these are this player's characters. The game seems to put the
+    /// player's ID in the upper half of a GUID; if not, always false.
+    pub fn is_of(&self, uid: u64) -> bool {
+        self.characters.iter().any(|c| c.guid >> 32 == uid)
+    }
+
+    /// Whether both have a character in common, the very same one.
+    pub fn overlaps(&self, other: &Self) -> bool {
+        let known = |guid| guid != 0 && other.characters.iter().any(|c| c.guid == guid);
+        self.characters.iter().any(|c| known(c.guid))
+    }
+
     /// True if the characters or their gear changed.
     pub fn command(&mut self, at: i64, id: u16, message: &[u8]) -> bool {
         match protocol::current().identify(id) {

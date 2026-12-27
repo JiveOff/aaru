@@ -82,7 +82,16 @@ impl Stats {
         selected: Option<&Character>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let mut filters = Vec::new();
+        let mut filters = vec![
+            chip(self.text().all, self.affinity.is_none())
+                .px(px(7.))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.affinity = None;
+                    this.character = None;
+                    cx.notify();
+                }))
+                .into_any_element(),
+        ];
         for affinity in AFFINITIES {
             let active = self.affinity == Some(affinity);
             filters.push(
@@ -102,7 +111,8 @@ impl Stats {
                         this.character = None;
                         cx.notify();
                     }))
-                    .child(element_icon(affinity, 18.)),
+                    .child(element_icon(affinity, 18.))
+                    .into_any_element(),
             );
         }
         let team = model.combat.team_avatars();

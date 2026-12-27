@@ -15,6 +15,9 @@
 //! groups of a command that contain this value.
 //! `analyze <capture.jsonl> --has <min-max>` lists the integer fields holding
 //! values in this range.
+//! `analyze <capture.jsonl> --wishes x` lists the messages that look like the
+//! result of one or ten wishes. The right one says "with stardust" and comes at
+//! the time of the wish.
 //!
 //! Prints numbers only, never text or raw data. Except with `--full` and
 //! `--has`, large numbers (identifiers) are masked.
@@ -25,9 +28,11 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 
 use aaru_core::combat::Combat;
+use aaru_core::gear;
 use aaru_core::proto::{Float, Varint, numbers, varints};
 use aaru_core::protocol;
 use aaru_core::tree::{Message, Value};
+use aaru_core::wishes::is_character;
 use anyhow::{Context, Result, bail};
 use base64::prelude::*;
 use chrono::{DateTime, FixedOffset, TimeDelta};
@@ -82,12 +87,15 @@ fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [path, a, b] = args.as_slice() else {
         bail!(
-            "usage: analyze <capture.jsonl> <side A> <side B> | --id <id> | --rare <from-to> | --find <n,n> | --floats <from-to> | --full <id> | --has <min-max> | --tree <id>:<value>"
+            "usage: analyze <capture.jsonl> <side A> <side B> | --id <id> | --wishes x | --rare <from-to> | --find <n,n> | --floats <from-to> | --full <id> | --has <min-max> | --tree <id>:<value>"
         );
     };
     if a == "--tree" {
         let (id, value) = b.split_once(':').context("expected id:value")?;
         return tree(path, id.parse()?, value.parse()?);
+    }
+    if a == "--wishes" {
+        return wishes(path);
     }
     if a == "--roster" {
         return roster(path);
@@ -507,8 +515,63 @@ fn context(markers: &[Marker], time: Time) -> String {
 }
 
 /// Checks how characters are read: numbers, and the current team.
+/// Repeated groups, each with a character or weapon, one or ten in all.
+fn wishes(path: &str) -> Result<()> {
+    // Masterless Starglitter and Stardust, given with each wish.
+    const EXTRA: [u64; 2] = [221, 222];
+    // Never drawn, but in many messages.
+    const TRAVELERS: [u64; 2] = [10000005, 10000007];
+    let drawable = |id: u64| {
+        !TRAVELERS.contains(&id)
+            && (gear::weapon(id).is_some()
+                || (is_character(id) && gear::avatar_stars(id).is_some()))
+    };
+    for line in BufReader::new(File::open(path)?).lines() {
+        let Ok(Line::Command {
+            time,
+            dir,
+            command_id,
+            data,
+            ..
+        }) = serde_json::from_str(&line?)
+        else {
+            continue;
+        };
+        let data = BASE64_STANDARD.decode(data)?;
+        let Some(message) = Message::new(&data) else {
+            continue;
+        };
+        let mut groups: BTreeMap<u32, Vec<Vec<u64>>> = BTreeMap::new();
+        for (field, value) in message.fields() {
+            if let Value::Bytes(bytes) = value {
+                let values = varints(bytes).unwrap_or_default();
+                let values = values.iter().map(|v| v.value).collect();
+                groups.entry(field).or_default().push(values);
+            }
+        }
+        for (field, groups) in groups {
+            let items: Vec<u64> = groups
+                .iter()
+                .filter_map(|values| values.iter().copied().find(|v| drawable(*v)))
+                .collect();
+            if items.len() != groups.len() || ![1, 10].contains(&items.len()) {
+                continue;
+            }
+            let extra = groups
+                .iter()
+                .all(|values| values.iter().any(|v| EXTRA.contains(v)));
+            let note = if extra { ", with stardust" } else { "" };
+            println!(
+                "{} {dir} id {command_id} field {field}: {items:?}{note}",
+                clock(time)
+            );
+        }
+    }
+    Ok(())
+}
+
 fn roster(path: &str) -> Result<()> {
-    use aaru_core::{gear, roster::Roster};
+    use aaru_core::roster::Roster;
     let mut roster = Roster::default();
     let mut combat = Combat::default();
     for line in BufReader::new(File::open(path)?).lines() {

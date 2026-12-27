@@ -14,7 +14,8 @@ pub struct Account {
     /// Points per area, see `exploration`.
     #[serde(default)]
     pub exploration: HashMap<u64, u64>,
-    /// The logged-in player, to ignore other players' profiles. Never written to disk.
+    /// The logged-in player, to ignore other players' profiles. Not in the file:
+    /// its folder is named after it.
     #[serde(skip)]
     uid: Option<u64>,
 }
@@ -90,6 +91,21 @@ impl Account {
                 }
                 changed || self.achievements.len() != before
             }
+        }
+    }
+
+    /// The logged-in player, once their profile has arrived.
+    pub fn uid(&self) -> Option<u64> {
+        self.uid
+    }
+
+    /// Takes from an earlier copy what the game has not sent again yet.
+    pub fn complete(&mut self, saved: Self) {
+        if self.achievements.is_empty() {
+            self.achievements = saved.achievements;
+        }
+        for (area, points) in saved.exploration {
+            self.exploration.entry(area).or_insert(points);
         }
     }
 
@@ -208,8 +224,7 @@ mod tests {
         account.command(p.avatars.command, &[]);
         assert!(!account.connected());
         assert!(account.command(p.profile.command, &profile(2, "Paimon")));
-        // The player's ID never leaves memory.
-        assert!(!serde_json::to_string(&account).unwrap().contains("uid"));
+        assert_eq!(account.uid(), Some(2));
     }
 
     #[test]

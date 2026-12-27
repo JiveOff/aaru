@@ -8,6 +8,7 @@ mod fight;
 mod loading;
 mod overview;
 mod settings;
+mod wishes;
 
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
@@ -17,6 +18,7 @@ use aaru_core::achievements::Texts;
 use aaru_core::combat::{Element as Affinity, Entity as Fighter, Fight, Kind, Source};
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
+use aaru_core::wishes::Banner;
 use aaru_core::zones::Zones;
 use chrono::{DateTime, Local};
 use gpui_kit::assets::IconName;
@@ -57,6 +59,7 @@ enum Page {
     Characters,
     Artifacts,
     Achievements,
+    Wishes,
     Exploration,
     Settings,
 }
@@ -85,6 +88,9 @@ pub struct Stats {
     /// Filters of the Achievements page.
     goal: Option<u64>,
     show: Show,
+    /// Filters of the Wishes page.
+    banner: Option<Banner>,
+    least_stars: u8,
     /// Search on the displayed page.
     search: Entity<InputState>,
     /// Scroll position of the long list on display.
@@ -164,6 +170,8 @@ impl Stats {
             sort: Sort::CritValue,
             goal: None,
             show: Show::All,
+            banner: None,
+            least_stars: 4,
             search,
             rows: UniformListScrollHandle::new(),
             copied: None,
@@ -219,6 +227,7 @@ impl Stats {
         let placeholder = match self.page {
             Page::Artifacts => text.search_sets,
             Page::Achievements => text.search_achievements,
+            Page::Wishes => text.search_wishes,
             _ => text.search,
         };
         self.search.update(cx, |search, cx| {
@@ -313,7 +322,14 @@ impl Stats {
             .bg(theme::sidebar())
             .border_r_1()
             .border_color(theme::border())
-            .children(model.account.profile.as_ref().map(|p| self.profile(p)))
+            .children(model.account.profile.as_ref().map(|p| {
+                let several = model.saved.len() > 1 && model.can_choose();
+                self.profile(p).id("profile").when(several, |this| {
+                    this.cursor_pointer()
+                        .hover(|style| style.opacity(0.8))
+                        .on_click(cx.listener(|this, _, _, cx| this.choose_account(cx)))
+                })
+            }))
             .child(
                 v_flex()
                     .p_2()
@@ -371,19 +387,19 @@ impl Stats {
                         ),
                     )
                     .child(self.nav(
+                        "wishes",
+                        IconName::Sparkles,
+                        text.wishes.into(),
+                        count(model.wishes.wishes.len()),
+                        Page::Wishes,
+                        cx,
+                    ))
+                    .child(self.nav(
                         "exploration",
                         IconName::Compass,
                         text.exploration.into(),
                         exploration::explored(model).map(|ratio| self.explored_text(ratio)),
                         Page::Exploration,
-                        cx,
-                    ))
-                    .child(self.nav(
-                        "settings",
-                        IconName::Settings,
-                        text.settings.into(),
-                        None,
-                        Page::Settings,
                         cx,
                     )),
             )
@@ -401,9 +417,18 @@ impl Stats {
                         .overflow_y_scrollbar(),
                 ),
             )
+            .child(div().flex_shrink_0().p_2().child(self.nav(
+                "settings",
+                IconName::Settings,
+                text.settings.into(),
+                None,
+                Page::Settings,
+                cx,
+            )))
             .child(
                 h_flex()
                     .h(px(36.))
+                    .flex_shrink_0()
                     .px_4()
                     .gap_2()
                     .border_t_1()
@@ -416,7 +441,7 @@ impl Stats {
     }
 
     /// Background, picture and nickname chosen in game.
-    fn profile(&self, profile: &Profile) -> impl IntoElement {
+    fn profile(&self, profile: &Profile) -> Div {
         let shade = theme::sidebar();
         div()
             .relative()
@@ -711,6 +736,7 @@ impl Render for Stats {
             Page::Characters => self.characters(&model, window, cx),
             Page::Artifacts => self.artifacts(&model, window, cx),
             Page::Achievements => self.achievements(&model, cx),
+            Page::Wishes => self.wishes(&model, cx),
             Page::Exploration => self.exploration(&model, window),
             Page::Settings => self.settings(&model, cx),
             Page::Live => match last {
@@ -812,6 +838,22 @@ fn primogems(text: &Text, count: u64) -> impl IntoElement {
 
 fn small(label: &'static str) -> Div {
     small_text(label.to_owned())
+}
+
+/// First row of a side list, which removes its filter.
+fn all_row(label: &'static str, count: String, active: bool) -> Stateful<Div> {
+    h_flex()
+        .id("all-rows")
+        .min_h(px(36.))
+        .flex_shrink_0()
+        .px_2()
+        .gap(px(10.))
+        .rounded(px(6.))
+        .cursor_pointer()
+        .hover(|style| style.bg(theme::hover()))
+        .when(active, |this| this.bg(theme::selected()))
+        .child(div().flex_1().font_weight(FontWeight::MEDIUM).child(label))
+        .child(small_text(count))
 }
 
 fn small_text(label: String) -> Div {
