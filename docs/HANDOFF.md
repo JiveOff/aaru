@@ -69,7 +69,7 @@ Push, format and lint:
 COPYFILE_DISABLE=1 tar cf - Cargo.toml Cargo.lock CLAUDE.md .gitignore data keys src tests app tools | ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& tar xf - && cargo fmt --all & cargo clippy --release --workspace --all-targets'
 ```
 
-Test and build (105 tests):
+Test and build (112 tests):
 
 ```bash
 ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& cargo test --release --workspace && cargo build --release --workspace'
@@ -154,6 +154,20 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   file. Anastasya's ranks are shifted by 2, because two entries are missing from
   the public data.
 - Time away from enemies counts beyond 8 m (`FAR` in `src/combat.rs`).
+
+## When a fight ends
+
+- The game sends the list of enemies fighting the player about every second
+  (`[engaged]`), then once an empty list when the last one dies or gives up. The
+  fight is over 5 s after that empty list, because it sometimes comes mid-fight.
+- While enemies are listed, up to 60 s without a hit stay in the same fight.
+- The list stops during a pause or a victory screen (command 830, field 9 = 1),
+  and the empty one then comes about 10 s late: if every enemy hit is dead, the
+  fight is over 5 s after the last list. A restart can skip the empty list.
+- Without any list, the old rule applies: 10 s without a hit. A loading screen
+  always ends the fight. All of it is in `Combat::settle`.
+- `analyze --ends all` shows when each recorded fight is declared over. That the
+  list follows the combat music is a guess: captures do not tell.
 
 ## Wishes
 

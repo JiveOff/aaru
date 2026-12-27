@@ -619,3 +619,82 @@ fn exports_a_fight_without_anything_personal() {
     let without = fight_file::export(fight, &names, false).unwrap().unwrap();
     assert!(!without.contains("build"));
 }
+
+fn engaged(monsters: &[u64]) -> Vec<u8> {
+    let list = monsters.iter().map(|m| int(p().engaged.monster, *m));
+    list.collect::<Vec<_>>().concat()
+}
+
+/// One hit at 0 s, then `lists`: when the game lists an enemy, or none.
+fn after_a_hit(lists: &[(i64, bool)]) -> Combat {
+    let mut combat = combat();
+    let first = hit(ODETTE, SLIME, 100.0, 1, &[]);
+    combat.command(0, p().combat.command, &first);
+    for (at, any) in lists {
+        let list = engaged(if *any { &[SLIME] } else { &[] });
+        combat.command(*at, p().engaged.command, &list);
+    }
+    combat
+}
+
+fn over(combat: &Combat, at: i64) -> bool {
+    let mut combat = combat.clone();
+    combat.settle(at);
+    combat.over()
+}
+
+fn fights_with_a_hit_at(combat: &Combat, at: i64) -> usize {
+    let mut combat = combat.clone();
+    let next = hit(ODETTE, SLIME, 100.0, 2, &[]);
+    combat.command(at, p().combat.command, &next);
+    combat.fights.len()
+}
+
+#[test]
+fn a_fight_ends_soon_after_the_last_enemy_leaves() {
+    let combat = after_a_hit(&[(500, true), (1500, false)]);
+    assert!(!over(&combat, 6000));
+    assert!(over(&combat, 7000));
+    assert_eq!(fights_with_a_hit_at(&combat, 6000), 1);
+    assert_eq!(fights_with_a_hit_at(&combat, 7000), 2);
+}
+
+#[test]
+fn an_enemy_back_at_once_continues_the_fight() {
+    let combat = after_a_hit(&[(500, true), (1500, false), (3500, true)]);
+    assert!(!over(&combat, 6500));
+    // Back too late: this is another fight, even before its first hit.
+    let combat = after_a_hit(&[(500, true), (1500, false), (7000, true)]);
+    assert!(over(&combat, 7000));
+}
+
+#[test]
+fn a_fight_lasts_while_the_boss_cannot_be_hit() {
+    let lists: Vec<_> = (0..70).map(|s| (s * 1000, true)).collect();
+    assert_eq!(fights_with_a_hit_at(&after_a_hit(&lists[..40]), 40_000), 1);
+    // Running past enemies for a minute is not a fight.
+    assert_eq!(fights_with_a_hit_at(&after_a_hit(&lists), 70_000), 2);
+}
+
+#[test]
+fn a_victory_screen_does_not_delay_the_end() {
+    // The list stops without its empty message.
+    let mut combat = after_a_hit(&[(500, true)]);
+    assert!(!over(&combat, 6000));
+    assert!(over(&combat, 11_000));
+    let dead = [int(p().prop.id, PROP_HP), float(p().prop.value, 0.0)];
+    let props = [int(p().props.entity, SLIME), group(p().props.prop, &dead)];
+    combat.command(600, p().props.command, &props.concat());
+    assert!(over(&combat, 6000));
+}
+
+#[test]
+fn an_enemy_the_game_never_lists_keeps_the_usual_delay() {
+    let mut combat = combat();
+    // The end of something else, before this fight.
+    combat.command(0, p().engaged.command, &engaged(&[]));
+    let first = hit(ODETTE, SLIME, 100.0, 1, &[]);
+    combat.command(1000, p().combat.command, &first);
+    assert!(!over(&combat, 10_000));
+    assert!(over(&combat, 12_000));
+}
