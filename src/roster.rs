@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::combat::Element;
 use crate::gear;
-use crate::protocol::*;
+use crate::protocol::{self, Command};
 use crate::tree::Message;
 
 /// Time given to the game to send the stats after a change.
@@ -110,15 +110,15 @@ pub struct Owned<'a> {
 impl Roster {
     /// True if the characters or their gear changed.
     pub fn command(&mut self, at: i64, id: u16, message: &[u8]) -> bool {
-        match id {
-            AVATARS => {
+        match protocol::current().identify(id) {
+            Some(Command::Avatars) => {
                 let Some(avatars) = matches_avatars_all_data_notify(message) else {
                     return false;
                 };
                 self.characters = avatars.iter().filter_map(Character::new).collect();
                 true
             }
-            ITEMS => {
+            Some(Command::Items) => {
                 let Some(items) = matches_items_all_data_notify(message) else {
                     return false;
                 };
@@ -132,19 +132,21 @@ impl Roster {
                 self.items = items;
                 true
             }
-            TEAM => Message::new(message).is_some_and(|m| self.team(m)),
-            EQUIP => Message::new(message).is_some_and(|m| self.equip(at, m)),
-            STATS => Message::new(message).is_some_and(|m| self.stats(at, m)),
+            Some(Command::Team) => Message::new(message).is_some_and(|m| self.team(m)),
+            Some(Command::Equip) => Message::new(message).is_some_and(|m| self.equip(at, m)),
+            Some(Command::Stats) => Message::new(message).is_some_and(|m| self.stats(at, m)),
             _ => false,
         }
     }
 
     fn equip(&mut self, at: i64, message: Message) -> bool {
-        let (Some(guid), Some(slot)) = (message.int(EQUIP_AVATAR_GUID), message.int(EQUIP_SLOT))
+        let p = protocol::current();
+        let (Some(guid), Some(slot)) =
+            (message.int(p.equip.avatar_guid), message.int(p.equip.slot))
         else {
             return false;
         };
-        let item = message.int(EQUIP_ITEM_GUID).filter(|item| *item != 0);
+        let item = message.int(p.equip.item_guid).filter(|item| *item != 0);
         let Some(index) = self.characters.iter().position(|c| c.guid == guid) else {
             return false;
         };
@@ -170,7 +172,8 @@ impl Roster {
 
     /// Only just after a change: in combat, buffs are added to it.
     fn stats(&mut self, at: i64, message: Message) -> bool {
-        let guid = message.int(STATS_AVATAR_GUID).unwrap_or_default();
+        let p = protocol::current();
+        let guid = message.int(p.stats.avatar_guid).unwrap_or_default();
         let recent = self
             .changed
             .get(&guid)
@@ -182,13 +185,10 @@ impl Roster {
         else {
             return false;
         };
-        for entry in message.messages(STATS_ENTRY) {
-            if let Some(id) = entry
-                .int(STATS_ENTRY_ID)
-                .and_then(|id| u32::try_from(id).ok())
-            {
+        for entry in message.messages(p.stats.entry) {
+            if let Some(id) = entry.int(p.stats.id).and_then(|id| u32::try_from(id).ok()) {
                 // A zero value may be omitted.
-                let value = entry.float(STATS_ENTRY_VALUE).unwrap_or_default();
+                let value = entry.float(p.stats.value).unwrap_or_default();
                 character.stats.insert(id, value);
             }
         }
@@ -197,24 +197,25 @@ impl Roster {
 
     /// The team is sent again with its current gear.
     fn team(&mut self, message: Message) -> bool {
+        let p = protocol::current();
         let mut changed = false;
         for entity in message
-            .messages(TEAM_MEMBER)
-            .filter_map(|m| m.message(TEAM_MEMBER_ENTITY))
+            .messages(p.team.member)
+            .filter_map(|m| m.message(p.team.entity))
         {
-            let Some(avatar) = entity.message(ENTITY_AVATAR) else {
+            let Some(avatar) = entity.message(p.entity.avatar) else {
                 continue;
             };
-            let id = avatar.int(ENTITY_AVATAR_ID);
+            let id = avatar.int(p.entity.avatar_id);
             let Some(character) = self.characters.iter_mut().find(|c| Some(c.avatar) == id) else {
                 continue;
             };
             let weapon = avatar
-                .message(ENTITY_AVATAR_WEAPON)
-                .and_then(|w| w.int(ENTITY_AVATAR_WEAPON_GUID));
+                .message(p.entity.weapon)
+                .and_then(|w| w.int(p.entity.weapon_guid));
             let artifacts = avatar
-                .messages(ENTITY_AVATAR_ARTIFACT)
-                .filter_map(|a| a.int(ENTITY_AVATAR_ARTIFACT_GUID));
+                .messages(p.entity.artifact)
+                .filter_map(|a| a.int(p.entity.artifact_guid));
             let mut equipped: Vec<u64> = weapon.into_iter().chain(artifacts).collect();
             equipped.sort_unstable();
             // An item obtained since login is not in the known inventory:
@@ -227,8 +228,8 @@ impl Roster {
             }
             character.equipped = equipped;
             self.changed.remove(&character.guid);
-            for prop in entity.messages(ENTITY_PROP) {
-                if let (Some(id), Some(value)) = (prop.int(PROP_ID), prop.float(PROP_VALUE))
+            for prop in entity.messages(p.entity.prop) {
+                if let (Some(id), Some(value)) = (prop.int(p.prop.id), prop.float(p.prop.value))
                     && let Ok(id) = u32::try_from(id)
                 {
                     character.stats.insert(id, value);
@@ -381,7 +382,7 @@ impl Character {
 }
 
 impl Item {
-    /// Slot, numbered as in `EQUIP_SLOT`.
+    /// Slot, numbered as in `equip.slot`.
     fn slot(&self) -> Option<u64> {
         match self {
             Self::Weapon(_) => Some(6),
@@ -462,6 +463,7 @@ mod tests {
 
     #[test]
     fn joins_equipment_and_counts_sets() {
+        let p = protocol::current();
         let piece = |set, slot| {
             let id = (1..100_000)
                 .find(|id| gear::artifact(*id).is_some_and(|a| (a.set, a.slot) == (set, slot)));
@@ -506,7 +508,7 @@ mod tests {
                 .all(|a| a.owner == Some(NEUVILLETTE.into()))
         );
         // An unreadable message does not empty the list.
-        assert!(!roster.command(0, AVATARS, &[0xff]));
+        assert!(!roster.command(0, p.avatars.command, &[0xff]));
         assert_eq!(roster.characters.len(), 1);
     }
 
@@ -526,6 +528,7 @@ mod tests {
 
     #[test]
     fn follows_a_changed_piece_right_away() {
+        let p = protocol::current();
         let plume = |id| {
             Item::Artifact(Artifact {
                 id,
@@ -549,30 +552,30 @@ mod tests {
         let shown = |r: &Roster, i: usize| r.artifacts(&r.characters[i])[1].map(|a| a.id);
         let equip = |item: &[u8]| {
             [
-                int(EQUIP_AVATAR_GUID, 500),
-                int(EQUIP_SLOT, 2),
+                int(p.equip.avatar_guid, 500),
+                int(p.equip.slot, 2),
                 item.to_vec(),
             ]
             .concat()
         };
-        let mut entry = int(STATS_ENTRY_ID, MAX_HP.into());
-        entry.push((STATS_ENTRY_VALUE << 3 | 5) as u8);
+        let mut entry = int(p.stats.id, MAX_HP.into());
+        entry.push((p.stats.value << 3 | 5) as u8);
         entry.extend(40_000f32.to_le_bytes());
-        let mut stats = int(STATS_AVATAR_GUID, 500);
-        stats.push((STATS_ENTRY << 3 | 2) as u8);
+        let mut stats = int(p.stats.avatar_guid, 500);
+        stats.push((p.stats.entry << 3 | 2) as u8);
         stats.push(entry.len() as u8);
         stats.extend(entry);
 
         // Without a recent change, these are combat buffs.
-        assert!(!roster.command(0, STATS, &stats));
-        assert!(roster.command(1000, EQUIP, &equip(&int(EQUIP_ITEM_GUID, 2))));
+        assert!(!roster.command(0, p.stats.command, &stats));
+        assert!(roster.command(1000, p.equip.command, &equip(&int(p.equip.item_guid, 2))));
         assert_eq!((shown(&roster, 0), shown(&roster, 1)), (Some(new), None));
-        assert!(roster.command(1500, STATS, &stats));
+        assert!(roster.command(1500, p.stats.command, &stats));
         assert_eq!(roster.characters[0].stat(MAX_HP), 40_000.0);
-        assert!(!roster.command(60_000, STATS, &stats));
+        assert!(!roster.command(60_000, p.stats.command, &stats));
         // Already worn, then removed.
-        assert!(!roster.command(60_000, EQUIP, &equip(&int(EQUIP_ITEM_GUID, 2))));
-        assert!(roster.command(60_000, EQUIP, &equip(&[])));
+        assert!(!roster.command(60_000, p.equip.command, &equip(&int(p.equip.item_guid, 2))));
+        assert!(roster.command(60_000, p.equip.command, &equip(&[])));
         assert_eq!(shown(&roster, 0), None);
     }
 }

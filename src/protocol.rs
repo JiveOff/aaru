@@ -1,172 +1,413 @@
-//! Command IDs and field numbers, found with `analyze` on 7.3.
-//! They change with every game version.
+//! Command IDs and field numbers, from `data/protocol.toml`, where each one is
+//! described. They change with every game version.
 
-/// Server reply to a zone change (presumably `EnterWorldAreaRsp`).
-pub const AREA_RSP: u16 = 20808;
-pub const AREA_RSP_TYPE: u32 = 12;
-pub const AREA_RSP_ID: u32 = 3;
+use std::fs;
+use std::io::ErrorKind;
+use std::path::Path;
+use std::sync::OnceLock;
 
-/// Received on every loading screen, with the destination scene.
-pub const SCENE: u16 = 9390;
-pub const SCENE_ID: u32 = 8;
+use anyhow::{Context, Result, anyhow, bail};
+use serde::Deserialize;
 
-/// Server reply to entering a domain, just before `SCENE`.
-pub const DUNGEON_ENTER_RSP: u16 = 24530;
-pub const DUNGEON_ENTER_RSP_ID: u32 = 2;
-
-/// Open-world scenes, where the zone is reliable.
-pub const WORLD_SCENES: [u64; 12] = [3, 4, 5, 6, 7, 9, 10, 11, 100, 101, 102, 103];
-
-/// Batch of commands grouped by the game: 10 = { 1 = body, 10 = ID }.
-pub const UNION: u16 = 4746;
-pub const UNION_ITEM: u32 = 10;
-pub const UNION_ITEM_BODY: u32 = 1;
-pub const UNION_ITEM_ID: u32 = 10;
-
-/// Combat actions (presumably `CombatInvocationsNotify`).
-pub const COMBAT: u16 = 4369;
-pub const COMBAT_ENTRY: u32 = 11;
-pub const COMBAT_ENTRY_DATA: u32 = 4;
-pub const COMBAT_ENTRY_KIND: u32 = 5;
-pub const COMBAT_KIND_HIT: u64 = 1;
-pub const COMBAT_KIND_MOTION: u64 = 7;
-/// In movement data: 1 = entity, 2 = { 1 = position, 4 = state }.
-pub const MOTION_ENTITY: u32 = 1;
-pub const MOTION_INFO: u32 = 2;
-pub const MOTION_POSITION: u32 = 1;
-pub const MOTION_STATE: u32 = 4;
-pub const MOTION_JUMP: u64 = 11;
-/// Start of a dash; the sprint that follows is state 6.
-pub const MOTION_DASH: u64 = 41;
-/// In hit data: the attack result.
-pub const HIT_RESULT: u32 = 10;
-pub const HIT_ELEMENT: u32 = 2;
-pub const HIT_CRIT: u32 = 6;
-pub const HIT_TARGET: u32 = 9;
-/// Effect behind the hit: 5 = entity that cast it, 9 = its number on that entity.
-pub const HIT_ABILITY: u32 = 10;
-pub const HIT_ABILITY_CASTER: u32 = 5;
-pub const HIT_ABILITY_NUMBER: u32 = 9;
-/// Which step of the effect dealt the hit, see `steps::ability`.
-pub const HIT_ABILITY_PLACE: u32 = 15;
-/// Hash of the animation name, for a hit dealt by the weapon itself.
-pub const HIT_EVENT: u32 = 948;
-pub const HIT_ATTACKER: u32 = 12;
-pub const HIT_DAMAGE: u32 = 14;
-/// The server sends each hit back with `HIT_DAMAGE` recomputed, sometimes off by
-/// the last digit. These three fields stay identical in both copies.
-pub const HIT_SENT_DAMAGE: u32 = 1687;
-pub const HIT_SERIAL: u32 = 838;
-pub const HIT_STAMP: u32 = 1799;
-
-/// Entities appearing within range.
-pub const APPEAR: u16 = 23648;
-pub const APPEAR_ENTITY: u32 = 7;
-pub const ENTITY_ID: u32 = 2;
-pub const ENTITY_PROP: u32 = 6;
-pub const ENTITY_LEVEL: u32 = 5;
-pub const ENTITY_AVATAR: u32 = 10;
-pub const ENTITY_AVATAR_ID: u32 = 2;
-pub const ENTITY_MONSTER: u32 = 11;
-pub const ENTITY_MONSTER_ID: u32 = 1;
-pub const ENTITY_GADGET: u32 = 13;
-pub const ENTITY_GADGET_OWNER: u32 = 4;
-/// Effects already in place: 21 = { 1 = { 3 = effect, repeated } }.
-pub const ENTITY_ABILITIES: u32 = 21;
-pub const ENTITY_ABILITIES_STATE: u32 = 1;
-pub const ENTITY_ABILITY: u32 = 3;
-
-/// An effect: 1 = { 2 = hash of its name }, 4 = number on its caster.
-pub const ABILITY_NAME: u32 = 1;
-pub const ABILITY_NAME_HASH: u32 = 2;
-pub const ABILITY_NUMBER: u32 = 4;
-
-/// Effects added during play: 1 = { 12 = entity, 14 = { 2 = effect } }.
-pub const ABILITIES: u16 = 27029;
-pub const ABILITIES_ENTRY: u32 = 1;
-pub const ABILITIES_ENTRY_ENTITY: u32 = 12;
-pub const ABILITIES_ENTRY_DATA: u32 = 14;
-pub const ABILITIES_ENTRY_ADDED: u32 = 2;
-
-/// Visible gear, in `ENTITY_AVATAR`: weapon (4 = GUID), artifacts (2 = GUID).
-pub const ENTITY_AVATAR_WEAPON: u32 = 8;
-pub const ENTITY_AVATAR_WEAPON_GUID: u32 = 4;
-pub const ENTITY_AVATAR_ARTIFACT: u32 = 9;
-pub const ENTITY_AVATAR_ARTIFACT_GUID: u32 = 2;
-
-/// All characters and the whole inventory, received at login. Their content is
-/// decoded by auto-artifactarium.
-pub const AVATARS: u16 = 3249;
-pub const ITEMS: u16 = 28546;
-
-/// A piece of gear changes; without an item GUID, it is removed.
-pub const EQUIP: u16 = 29234;
-pub const EQUIP_ITEM_GUID: u32 = 5;
-pub const EQUIP_AVATAR_GUID: u32 = 14;
-/// 1 to 5: flower to circlet; 6: weapon.
-pub const EQUIP_SLOT: u32 = 15;
-
-/// A character's recomputed stats, combat buffs included.
-pub const STATS: u16 = 2799;
-pub const STATS_AVATAR_GUID: u32 = 10;
-pub const STATS_ENTRY: u32 = 12;
-pub const STATS_ENTRY_ID: u32 = 1;
-pub const STATS_ENTRY_VALUE: u32 = 2;
-
-/// Object created by the game itself (projectile, summon): the server does not
-/// announce it in `APPEAR`.
-pub const LOCAL_GADGET: u16 = 20129;
-pub const LOCAL_GADGET_ID: u32 = 11;
-/// Entity that created it, sometimes another object.
-pub const LOCAL_GADGET_OWNER: u32 = 2;
-/// Object type, see `[gadgets]` in `data/origins.toml`.
-pub const LOCAL_GADGET_TYPE: u32 = 12;
-/// Effect that created it: 2 = hash of its name.
-pub const LOCAL_GADGET_ABILITY: u32 = 639;
-
-/// Attack, skill or burst used by the player, on every press.
-pub const CAST: u16 = 20286;
-pub const CAST_SKILL: u32 = 5;
-
-/// Exploration, at login: two lists of the same length.
-pub const EXPLORATION: u16 = 4480;
-pub const EXPLORATION_AREAS: u32 = 15;
-pub const EXPLORATION_POINTS: u32 = 13;
-
-/// Team: 10 = { 1 = entity, 5 = entity description }.
-pub const TEAM: u16 = 6295;
-pub const TEAM_MEMBER: u32 = 10;
-pub const TEAM_MEMBER_ENTITY: u32 = 5;
-
-/// Entity properties that change: 6 = { 1 = property, 2 = value }.
-pub const PROPS: u16 = 6587;
-pub const PROPS_ENTITY: u32 = 10;
-pub const PROPS_PROP: u32 = 6;
-pub const PROP_ID: u32 = 1;
-pub const PROP_VALUE: u32 = 2;
+/// Properties, in `Prop::id`: part of the game data, the same in every version.
 pub const PROP_HP: u64 = 1010;
 pub const PROP_MAX_HP: u64 = 2000;
 pub const PROP_LEVEL: u64 = 4001;
 
-/// The player's profile, at login; also that of another player being viewed.
-pub const PROFILE: u16 = 2548;
-pub const PROFILE_DETAIL: u32 = 4;
-pub const PROFILE_UID: u32 = 1;
-pub const PROFILE_NICKNAME: u32 = 2;
-pub const PROFILE_RANK: u32 = 3;
-pub const PROFILE_CARD: u32 = 9;
-pub const PROFILE_SIGNATURE: u32 = 11;
-/// 12 = { 3 = profile picture }.
-pub const PROFILE_PICTURE: u32 = 12;
-pub const PROFILE_PICTURE_ID: u32 = 3;
+static CURRENT: OnceLock<Protocol> = OnceLock::new();
 
-/// All achievements, at login, then those that progress during play.
-pub const ACHIEVEMENTS: u16 = 23781;
-pub const ACHIEVEMENTS_ENTRY: u32 = 10;
-pub const ACHIEVEMENTS_UPDATE: u16 = 24189;
-pub const ACHIEVEMENTS_UPDATE_ENTRY: u32 = 4;
-pub const ACHIEVEMENT_ID: u32 = 11;
-/// 1 = to do, 2 = done, 3 = done and reward claimed.
-pub const ACHIEVEMENT_STATUS: u32 = 6;
-pub const ACHIEVEMENT_DATE: u32 = 8;
-pub const ACHIEVEMENT_PROGRESS: u32 = 12;
+/// The numbers in use: those given to `load`, otherwise the embedded ones.
+pub fn current() -> &'static Protocol {
+    CURRENT.get_or_init(embedded)
+}
+
+/// The project's file, for the command-line tools: editing it needs no rebuild.
+pub fn load_project() -> Result<()> {
+    load(Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/data/protocol.toml"
+    )))
+}
+
+/// Uses the numbers of this file, unless it is missing or made for an older game
+/// version than the embedded ones. Call before anything reads a packet.
+pub fn load(path: &Path) -> Result<()> {
+    let text = match fs::read_to_string(path) {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+        text => text.with_context(|| path.display().to_string())?,
+    };
+    let protocol = Protocol::parse(&text).with_context(|| path.display().to_string())?;
+    if protocol.game < embedded().game {
+        return Ok(());
+    }
+    CURRENT
+        .set(protocol)
+        .map_err(|_| anyhow!("packet numbers are already in use"))
+}
+
+fn embedded() -> Protocol {
+    Protocol::parse(include_str!("../data/protocol.toml")).expect("data/protocol.toml")
+}
+
+/// A command Aaru knows how to read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Command {
+    Area,
+    Scene,
+    Dungeon,
+    Union,
+    Combat,
+    Appear,
+    Abilities,
+    Avatars,
+    Items,
+    Equip,
+    Stats,
+    LocalGadget,
+    Cast,
+    Exploration,
+    Team,
+    Props,
+    Profile,
+    Achievements,
+    AchievementsUpdate,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Protocol {
+    /// Game version, such as (7, 3).
+    pub game: (u32, u32),
+    pub area: Area,
+    pub scene: Scene,
+    pub dungeon: Dungeon,
+    pub union: Union,
+    pub combat: Combat,
+    pub motion: Motion,
+    pub hit: Hit,
+    pub appear: Appear,
+    pub entity: Entity,
+    pub ability: Ability,
+    pub abilities: Abilities,
+    pub avatars: Avatars,
+    pub items: Items,
+    pub equip: Equip,
+    pub stats: Stats,
+    pub local_gadget: LocalGadget,
+    pub cast: Cast,
+    pub exploration: Exploration,
+    pub team: Team,
+    pub props: Props,
+    pub prop: Prop,
+    pub profile: Profile,
+    pub achievements: Achievements,
+    pub achievements_update: AchievementsUpdate,
+    pub achievement: Achievement,
+}
+
+impl Protocol {
+    fn parse(text: &str) -> Result<Self> {
+        let protocol: Self = toml::from_str(text)?;
+        let commands = protocol.commands();
+        for (i, (id, command)) in commands.iter().enumerate() {
+            if let Some((_, other)) = commands[..i].iter().find(|(other, _)| other == id) {
+                bail!("{other:?} and {command:?} have the same ID, {id}");
+            }
+        }
+        Ok(protocol)
+    }
+
+    pub fn identify(&self, id: u16) -> Option<Command> {
+        let mut commands = self.commands().into_iter();
+        commands.find(|(known, _)| *known == id).map(|(_, c)| c)
+    }
+
+    fn commands(&self) -> [(u16, Command); 19] {
+        [
+            (self.area.command, Command::Area),
+            (self.scene.command, Command::Scene),
+            (self.dungeon.command, Command::Dungeon),
+            (self.union.command, Command::Union),
+            (self.combat.command, Command::Combat),
+            (self.appear.command, Command::Appear),
+            (self.abilities.command, Command::Abilities),
+            (self.avatars.command, Command::Avatars),
+            (self.items.command, Command::Items),
+            (self.equip.command, Command::Equip),
+            (self.stats.command, Command::Stats),
+            (self.local_gadget.command, Command::LocalGadget),
+            (self.cast.command, Command::Cast),
+            (self.exploration.command, Command::Exploration),
+            (self.team.command, Command::Team),
+            (self.props.command, Command::Props),
+            (self.profile.command, Command::Profile),
+            (self.achievements.command, Command::Achievements),
+            (
+                self.achievements_update.command,
+                Command::AchievementsUpdate,
+            ),
+        ]
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Area {
+    pub command: u16,
+    pub kind: u32,
+    pub id: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Scene {
+    pub command: u16,
+    pub id: u32,
+    pub world: Vec<u64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Dungeon {
+    pub command: u16,
+    pub id: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Union {
+    pub command: u16,
+    pub item: u32,
+    pub body: u32,
+    pub id: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Combat {
+    pub command: u16,
+    pub entry: u32,
+    pub data: u32,
+    pub kind: u32,
+    pub hit: u64,
+    pub motion: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Motion {
+    pub entity: u32,
+    pub info: u32,
+    pub position: u32,
+    pub state: u32,
+    pub jump: u64,
+    pub dash: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Hit {
+    pub result: u32,
+    pub element: u32,
+    pub crit: u32,
+    pub target: u32,
+    pub attacker: u32,
+    pub damage: u32,
+    pub event: u32,
+    pub sent_damage: u32,
+    pub serial: u32,
+    pub stamp: u32,
+    pub ability: u32,
+    pub ability_caster: u32,
+    pub ability_number: u32,
+    pub ability_place: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Appear {
+    pub command: u16,
+    pub entity: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Entity {
+    pub id: u32,
+    pub prop: u32,
+    pub level: u32,
+    pub avatar: u32,
+    pub avatar_id: u32,
+    pub weapon: u32,
+    pub weapon_guid: u32,
+    pub artifact: u32,
+    pub artifact_guid: u32,
+    pub monster: u32,
+    pub monster_id: u32,
+    pub gadget: u32,
+    pub gadget_owner: u32,
+    pub abilities: u32,
+    pub abilities_state: u32,
+    pub ability: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Ability {
+    pub name: u32,
+    pub name_hash: u32,
+    pub number: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Abilities {
+    pub command: u16,
+    pub entry: u32,
+    pub entity: u32,
+    pub data: u32,
+    pub added: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Avatars {
+    pub command: u16,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Items {
+    pub command: u16,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Equip {
+    pub command: u16,
+    pub item_guid: u32,
+    pub avatar_guid: u32,
+    pub slot: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Stats {
+    pub command: u16,
+    pub avatar_guid: u32,
+    pub entry: u32,
+    pub id: u32,
+    pub value: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LocalGadget {
+    pub command: u16,
+    pub id: u32,
+    pub owner: u32,
+    pub kind: u32,
+    pub ability: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Cast {
+    pub command: u16,
+    pub skill: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Exploration {
+    pub command: u16,
+    pub areas: u32,
+    pub points: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Team {
+    pub command: u16,
+    pub member: u32,
+    pub entity: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Props {
+    pub command: u16,
+    pub entity: u32,
+    pub prop: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Prop {
+    pub id: u32,
+    pub value: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Profile {
+    pub command: u16,
+    pub detail: u32,
+    pub uid: u32,
+    pub nickname: u32,
+    pub rank: u32,
+    pub card: u32,
+    pub signature: u32,
+    pub picture: u32,
+    pub picture_id: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Achievements {
+    pub command: u16,
+    pub entry: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AchievementsUpdate {
+    pub command: u16,
+    pub entry: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Achievement {
+    pub id: u32,
+    pub status: u32,
+    pub date: u32,
+    pub progress: u32,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TEXT: &str = include_str!("../data/protocol.toml");
+
+    #[test]
+    fn identifies_the_embedded_commands() {
+        let protocol = embedded();
+        assert_eq!(protocol.identify(9390), Some(Command::Scene));
+        assert_eq!(protocol.identify(1), None);
+    }
+
+    #[test]
+    fn refuses_a_file_that_would_read_nonsense() {
+        let refused = |from: &str, to: &str| {
+            assert!(TEXT.contains(from));
+            let error = Protocol::parse(&TEXT.replace(from, to)).unwrap_err();
+            format!("{error:#}")
+        };
+        let twice = refused("command = 9390", "command = 20808");
+        assert_eq!(twice, "Area and Scene have the same ID, 20808");
+        assert!(refused("stamp = 1799", "").contains("missing field `stamp`"));
+        assert!(refused("stamp = 1799", "stanp = 1799").contains("unknown field `stanp`"));
+    }
+}

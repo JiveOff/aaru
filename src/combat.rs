@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use crate::endgame::Endgame;
 use crate::gear;
 use crate::origins::{self, Origin};
-use crate::protocol::*;
+use crate::protocol::{self, Command, PROP_HP, PROP_MAX_HP};
 use crate::steps;
 use crate::tracker;
 use crate::tree::Message;
@@ -352,32 +352,32 @@ struct HitKey {
 impl Combat {
     /// True if the command is about combat: the display needs a refresh.
     pub fn command(&mut self, at: i64, id: u16, message: &[u8]) -> bool {
-        if id == SCENE {
-            // Entering, leaving or restarting: the next hit opens a fight.
-            self.ended = true;
-            self.early_casts.clear();
-            self.places.clear();
-            self.mover = None;
+        let Some(command) = protocol::current().identify(id) else {
             return false;
-        }
-        if ![
-            UNION,
-            COMBAT,
-            APPEAR,
-            LOCAL_GADGET,
-            ABILITIES,
-            TEAM,
-            PROPS,
-            CAST,
-        ]
-        .contains(&id)
-        {
-            return false;
+        };
+        match command {
+            Command::Scene => {
+                // Entering, leaving or restarting: the next hit opens a fight.
+                self.ended = true;
+                self.early_casts.clear();
+                self.places.clear();
+                self.mover = None;
+                return false;
+            }
+            Command::Union
+            | Command::Combat
+            | Command::Appear
+            | Command::LocalGadget
+            | Command::Abilities
+            | Command::Team
+            | Command::Props
+            | Command::Cast => {}
+            _ => return false,
         }
         let Some(message) = Message::new(message) else {
             return false;
         };
-        self.dispatch(at, id, message);
+        self.dispatch(at, command, message);
         true
     }
 
@@ -420,38 +420,38 @@ impl Combat {
         }
     }
 
-    fn dispatch(&mut self, at: i64, id: u16, message: Message) {
-        match id {
-            UNION => {
-                for item in message.messages(UNION_ITEM) {
+    fn dispatch(&mut self, at: i64, command: Command, message: Message) {
+        let p = protocol::current();
+        match command {
+            Command::Union => {
+                for item in message.messages(p.union.item) {
                     let inner = item
-                        .int(UNION_ITEM_ID)
-                        .and_then(|id| u16::try_from(id).ok());
-                    if let (Some(inner), Some(body)) = (inner, item.message(UNION_ITEM_BODY))
-                        && inner != UNION
+                        .int(p.union.id)
+                        .and_then(|id| p.identify(u16::try_from(id).ok()?));
+                    if let (Some(inner), Some(body)) = (inner, item.message(p.union.body))
+                        && inner != Command::Union
                     {
                         self.dispatch(at, inner, body);
                     }
                 }
             }
-            COMBAT => {
-                for entry in message.messages(COMBAT_ENTRY) {
-                    let Some(data) = entry.message(COMBAT_ENTRY_DATA) else {
+            Command::Combat => {
+                for entry in message.messages(p.combat.entry) {
+                    let Some(data) = entry.message(p.combat.data) else {
                         continue;
                     };
-                    match entry.int(COMBAT_ENTRY_KIND) {
-                        Some(COMBAT_KIND_HIT) => {
-                            if let Some(result) = data.message(HIT_RESULT) {
-                                self.hit(at, result);
-                            }
-                        }
-                        Some(COMBAT_KIND_MOTION) => self.motion(at, data),
-                        _ => {}
+                    let kind = entry.int(p.combat.kind);
+                    if kind == Some(p.combat.motion) {
+                        self.motion(at, data);
+                    } else if kind == Some(p.combat.hit)
+                        && let Some(result) = data.message(p.hit.result)
+                    {
+                        self.hit(at, result);
                     }
                 }
             }
-            APPEAR => {
-                for entity in message.messages(APPEAR_ENTITY) {
+            Command::Appear => {
+                for entity in message.messages(p.appear.entity) {
                     let Some(id) = self.entity(entity) else {
                         continue;
                     };
@@ -464,13 +464,13 @@ impl Combat {
                     }
                 }
             }
-            LOCAL_GADGET => {
-                if let Some(id) = message.int(LOCAL_GADGET_ID) {
-                    let owner = message.int(LOCAL_GADGET_OWNER);
-                    let kind = message.int(LOCAL_GADGET_TYPE);
+            Command::LocalGadget => {
+                if let Some(id) = message.int(p.local_gadget.id) {
+                    let owner = message.int(p.local_gadget.owner);
+                    let kind = message.int(p.local_gadget.kind);
                     let ability = message
-                        .message(LOCAL_GADGET_ABILITY)
-                        .and_then(|name| name.int(ABILITY_NAME_HASH));
+                        .message(p.local_gadget.ability)
+                        .and_then(|name| name.int(p.ability.name_hash));
                     // An object of unknown origin keeps its creator's.
                     let origin = ability
                         .and_then(origins::ability)
@@ -492,18 +492,18 @@ impl Combat {
                     }
                 }
             }
-            ABILITIES => {
-                for entry in message.messages(ABILITIES_ENTRY) {
-                    if let Some(entity) = entry.int(ABILITIES_ENTRY_ENTITY)
-                        && let Some(data) = entry.message(ABILITIES_ENTRY_DATA)
-                        && let Some(added) = data.message(ABILITIES_ENTRY_ADDED)
+            Command::Abilities => {
+                for entry in message.messages(p.abilities.entry) {
+                    if let Some(entity) = entry.int(p.abilities.entity)
+                        && let Some(data) = entry.message(p.abilities.data)
+                        && let Some(added) = data.message(p.abilities.added)
                     {
                         self.ability(entity, added);
                     }
                 }
             }
-            CAST => {
-                if let Some(cast) = message.int(CAST_SKILL).and_then(gear::cast) {
+            Command::Cast => {
+                if let Some(cast) = message.int(p.cast.skill).and_then(gear::cast) {
                     let team = self.team_avatars();
                     if let Some(avatar) = cast.avatars.iter().find(|a| team.contains(a)) {
                         let kind = match cast.kind {
@@ -519,10 +519,10 @@ impl Combat {
                     }
                 }
             }
-            TEAM => {
+            Command::Team => {
                 let team: Vec<EntityId> = message
-                    .messages(TEAM_MEMBER)
-                    .filter_map(|m| self.entity(m.message(TEAM_MEMBER_ENTITY)?))
+                    .messages(p.team.member)
+                    .filter_map(|m| self.entity(m.message(p.team.entity)?))
                     .collect();
                 if !team.is_empty() {
                     self.own.extend(&team);
@@ -530,10 +530,10 @@ impl Combat {
                     self.claim_early_hits();
                 }
             }
-            PROPS => {
-                let id = message.int(PROPS_ENTITY);
+            Command::Props => {
+                let id = message.int(p.props.entity);
                 if let Some(entity) = id.and_then(|id| self.entities.get_mut(&id)) {
-                    entity.props(message, PROPS_PROP);
+                    entity.props(message, p.props.prop);
                     // The game reuses the same ID for the next boss: a finished
                     // fight, or a dead enemy, no longer changes.
                     let ended = self.ended;
@@ -574,14 +574,16 @@ impl Combat {
     }
 
     fn motion(&mut self, at: i64, data: Message) {
-        let (Some(id), Some(info)) = (data.int(MOTION_ENTITY), data.message(MOTION_INFO)) else {
+        let p = protocol::current();
+        let (Some(id), Some(info)) = (data.int(p.motion.entity), data.message(p.motion.info))
+        else {
             return;
         };
-        let state = info.int(MOTION_STATE).unwrap_or_default();
+        let state = info.int(p.motion.state).unwrap_or_default();
         let before = self.places.get(&id).copied();
         // A zero coordinate is omitted; without a position, the old one still holds.
-        let place = match info.message(MOTION_POSITION) {
-            Some(p) => [1, 2, 3].map(|axis| p.float(axis).unwrap_or_default()),
+        let place = match info.message(p.motion.position) {
+            Some(place) => [1, 2, 3].map(|axis| place.float(axis).unwrap_or_default()),
             None => match before {
                 Some((place, _)) => place,
                 None => return,
@@ -591,10 +593,10 @@ impl Combat {
         if self.team.contains(&id) {
             self.mover = Some(id);
             if before.map(|(_, state)| state) != Some(state) {
-                match state {
-                    MOTION_DASH => self.step(at, Some(id), Move::Dash),
-                    MOTION_JUMP => self.step(at, Some(id), Move::Jump),
-                    _ => {}
+                if state == p.motion.dash {
+                    self.step(at, Some(id), Move::Dash);
+                } else if state == p.motion.jump {
+                    self.step(at, Some(id), Move::Jump);
                 }
             }
         }
@@ -633,32 +635,34 @@ impl Combat {
     }
 
     fn ability(&mut self, caster: EntityId, ability: Message) {
-        let name = ability.message(ABILITY_NAME);
-        if let Some(hash) = name.and_then(|n| n.int(ABILITY_NAME_HASH))
-            && let Some(number) = ability.int(ABILITY_NUMBER)
+        let p = protocol::current();
+        let name = ability.message(p.ability.name);
+        if let Some(hash) = name.and_then(|n| n.int(p.ability.name_hash))
+            && let Some(number) = ability.int(p.ability.number)
         {
             self.abilities.insert((caster, number), hash);
         }
     }
 
     fn entity(&mut self, message: Message) -> Option<EntityId> {
-        let id = message.int(ENTITY_ID)?;
+        let p = protocol::current();
+        let id = message.int(p.entity.id)?;
         let state = message
-            .message(ENTITY_ABILITIES)
-            .and_then(|a| a.message(ENTITY_ABILITIES_STATE));
+            .message(p.entity.abilities)
+            .and_then(|a| a.message(p.entity.abilities_state));
         if let Some(state) = state {
-            for ability in state.messages(ENTITY_ABILITY) {
+            for ability in state.messages(p.entity.ability) {
                 self.ability(id, ability);
             }
         }
-        let kind = if let Some(avatar) = message.message(ENTITY_AVATAR) {
-            Kind::Avatar(avatar.int(ENTITY_AVATAR_ID)?)
-        } else if let Some(monster) = message.message(ENTITY_MONSTER) {
-            Kind::Monster(monster.int(ENTITY_MONSTER_ID)?)
+        let kind = if let Some(avatar) = message.message(p.entity.avatar) {
+            Kind::Avatar(avatar.int(p.entity.avatar_id)?)
+        } else if let Some(monster) = message.message(p.entity.monster) {
+            Kind::Monster(monster.int(p.entity.monster_id)?)
         } else {
-            let gadget = message.message(ENTITY_GADGET)?;
+            let gadget = message.message(p.entity.gadget)?;
             Kind::Gadget {
-                owner: gadget.int(ENTITY_GADGET_OWNER),
+                owner: gadget.int(p.entity.gadget_owner),
             }
         };
         if let Kind::Monster(monster) = kind {
@@ -670,23 +674,24 @@ impl Combat {
             hp: None,
             max_hp: None,
         };
-        entity.props(message, ENTITY_PROP);
+        entity.props(message, p.entity.prop);
         self.entities.insert(id, entity);
         Some(id)
     }
 
     fn hit(&mut self, at: i64, result: Message) {
-        let (Some(attacker), Some(target)) = (result.int(HIT_ATTACKER), result.int(HIT_TARGET))
+        let p = protocol::current();
+        let (Some(attacker), Some(target)) = (result.int(p.hit.attacker), result.int(p.hit.target))
         else {
             return;
         };
-        let damage = result.float(HIT_DAMAGE).unwrap_or_default();
+        let damage = result.float(p.hit.damage).unwrap_or_default();
         let key = HitKey {
             attacker,
             target,
-            stamp: result.int(HIT_STAMP),
-            serial: result.int(HIT_SERIAL),
-            damage: result.float(HIT_SENT_DAMAGE).unwrap_or(damage).to_bits(),
+            stamp: result.int(p.hit.stamp),
+            serial: result.int(p.hit.serial),
+            damage: result.float(p.hit.sent_damage).unwrap_or(damage).to_bits(),
         };
         if self.seen.contains(&key) {
             return;
@@ -696,12 +701,12 @@ impl Combat {
             self.seen.pop_front();
         }
 
-        let ability = result.message(HIT_ABILITY);
-        let caster = ability.and_then(|a| a.int(HIT_ABILITY_CASTER));
-        let number = ability.and_then(|a| a.int(HIT_ABILITY_NUMBER));
+        let ability = result.message(p.hit.ability);
+        let caster = ability.and_then(|a| a.int(p.hit.ability_caster));
+        let number = ability.and_then(|a| a.int(p.hit.ability_number));
         // Even with no damage, as on an untouchable enemy, the attack was made.
-        let event = result.int(HIT_EVENT).and_then(steps::event);
-        let place = ability.and_then(|a| a.int(HIT_ABILITY_PLACE));
+        let event = result.int(p.hit.event).and_then(steps::event);
+        let place = ability.and_then(|a| a.int(p.hit.ability_place));
         let step = event.or_else(|| {
             let name = self.abilities.get(&(caster?, number?))?;
             steps::ability(*name, place.unwrap_or_default())
@@ -732,8 +737,8 @@ impl Combat {
             indirect,
             target,
             damage,
-            crit: result.int(HIT_CRIT) == Some(1),
-            element: Element::new(result.int(HIT_ELEMENT).unwrap_or_default()),
+            crit: result.int(p.hit.crit) == Some(1),
+            element: Element::new(result.int(p.hit.element).unwrap_or_default()),
             origin: self.hit_origin(attacker, caster, number),
         };
         let taken = matches!(self.kind(target), Some(Kind::Avatar(_)));
@@ -837,10 +842,11 @@ impl Combat {
 
 impl Entity {
     fn props(&mut self, message: Message, field: u32) {
+        let p = protocol::current();
         for prop in message.messages(field) {
             // A zero value may be omitted.
-            let value = prop.float(PROP_VALUE).unwrap_or_default();
-            match prop.int(PROP_ID) {
+            let value = prop.float(p.prop.value).unwrap_or_default();
+            match prop.int(p.prop.id) {
                 Some(PROP_HP) => self.hp = Some(value),
                 Some(PROP_MAX_HP) => self.max_hp = Some(value),
                 _ => {}

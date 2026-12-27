@@ -11,6 +11,7 @@ use aaru_core::endgame::{Endgame, Stygian};
 use aaru_core::history::{self, Summary};
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
+use aaru_core::protocol;
 use aaru_core::replay::{self, Entry};
 use aaru_core::roster::Roster;
 use aaru_core::tracker::{Shown, Tracker};
@@ -208,6 +209,11 @@ fn write(name: &str, value: &impl Serialize) {
     }
 }
 
+/// The user's own packet numbers, if there are any.
+fn load_protocol() -> Result<()> {
+    settings::file("protocol.toml").map_or(Ok(()), |path| protocol::load(&path))
+}
+
 pub struct Engine {
     model: Arc<Mutex<Model>>,
     stop: Arc<AtomicBool>,
@@ -224,7 +230,7 @@ impl Engine {
         let thread = {
             let (model, stop) = (model.clone(), stop.clone());
             thread::spawn(move || {
-                if let Err(e) = run(&model, &stop) {
+                if let Err(e) = load_protocol().and_then(|()| run(&model, &stop)) {
                     lock(&model).set_status(Status::Failed(format!("{e:#}")));
                 }
             })
@@ -238,6 +244,7 @@ impl Engine {
 
     /// Shows a recorded capture, without Discord.
     pub fn replay(path: &str, settings: &Settings) -> Result<Self> {
+        load_protocol()?;
         let mut model = Model::new(settings)?;
         model.discord = false;
         model.status = Status::Replay;
