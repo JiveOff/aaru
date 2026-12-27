@@ -11,6 +11,7 @@ mod presence;
 mod settings;
 mod text;
 mod theme;
+mod tools;
 mod view;
 mod wishes;
 

@@ -27,6 +27,7 @@ pub mod protocol;
 pub mod recorder;
 pub mod replay;
 pub mod roster;
+pub mod server;
 pub mod session;
 pub mod steps;
 pub mod tracker;

@@ -41,7 +41,8 @@ user's history and settings.
 | `src/banners.rs` | What event banners featured: 50/50 won or lost. |
 | `src/wish_log.rs` | Reads it from the game's web service. |
 | `src/wish_files.rs` | UIGF (StarDB) and paimon.moe files. |
-| `src/bin/` | `record` (capture to file), `analyze` (explore a capture), `presence` (command-line presence). |
+| `src/server.rs`, `app/src/tools.rs` | WebSocket for other tools: the server, and what it sends. Documented in `docs/websocket.md`. |
+| `src/bin/` | `record` (capture to file), `analyze` (explore a capture), `presence` (command-line presence), `listen` (what the WebSocket sends). |
 | `app/src/engine.rs` | Capture, fights and Discord, off the UI thread. |
 | `app/src/accounts.rs` | One folder per account, and the one on display. |
 | `app/src/view.rs`, `app/src/view/` | The window, one file per page. |
@@ -201,6 +202,19 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   stay together.
 - Fights are not saved if the profile never arrives.
 
+## Listening to the running application
+
+- With Settings, Tools and its debug mode on, `listen --packets` on the PC prints
+  live what the application sees, over SSH and without administrator rights. It
+  reads the key by itself: never print `settings.toml`, which holds it.
+- The output is account data, like a capture: same rules. It can be given to
+  `analyze`, except for login messages, whose content is withheld.
+- `Packets` in `src/server.rs` decides what is withheld. The wish history key is
+  recognized by words found around it, a guess from private server sources: check
+  it by opening the wish history while listening.
+- A tool may rely on `docs/websocket.md`: add fields freely, but raise `API` when
+  one is removed or changes meaning.
+
 ## After a game update
 
 1. `python3 tools/update.py`, then review `git diff data/`.
@@ -229,6 +243,8 @@ Never confirmed live:
 - Spiral Abyss and Imaginarium Theater on real traffic;
 - reading wishes from the game's servers, and importing Aaru's file into StarDB;
 - logging in with several accounts, and sorting out files from before the split;
+- the WebSocket during a real session: tested on a made-up recording, and its
+  packets with rebuilt messages only;
 - co-op fights, and importing the StarDB and GOOD exports;
 - the fight export: tested on rebuilt messages only, and its save dialog has not
   been opened on Windows.

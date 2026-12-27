@@ -8,14 +8,17 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::presence::Presence;
+use crate::tools::Tools;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub language: Lang,
     pub discord: bool,
-    /// What Discord shows. Last: TOML puts tables at the end.
+    /// What Discord shows. Tables come last in TOML: this one and the next.
     pub presence: Presence,
+    /// The WebSocket for other tools.
+    pub tools: Tools,
 }
 
 impl Default for Settings {
@@ -24,6 +27,7 @@ impl Default for Settings {
             language: Lang::default(),
             discord: true,
             presence: Presence::default(),
+            tools: Tools::default(),
         }
     }
 }
@@ -91,6 +95,11 @@ mod tests {
                 second: Vec::new(),
                 favorite: Some(10000114),
                 ..Presence::default()
+            },
+            tools: Tools {
+                on: true,
+                key: "abc".into(),
+                ..Tools::default()
             },
         };
         let text = toml::to_string(&settings).unwrap();

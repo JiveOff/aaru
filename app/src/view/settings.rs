@@ -11,6 +11,7 @@ const CONTENT_WIDTH: f32 = 640.;
 pub(super) enum Tab {
     General,
     Discord,
+    Tools,
 }
 
 impl Stats {
@@ -19,6 +20,7 @@ impl Stats {
         let content = match self.tab {
             Tab::General => self.general(cx).into_any_element(),
             Tab::Discord => self.discord(model, cx).into_any_element(),
+            Tab::Tools => self.tools(model, cx).into_any_element(),
         };
         h_flex()
             .size_full()
@@ -36,7 +38,8 @@ impl Stats {
                             .p_2()
                             .gap(px(2.))
                             .child(self.tab(Tab::General, IconName::Settings, text.general, cx))
-                            .child(self.tab(Tab::Discord, IconName::MapPin, text.presence, cx)),
+                            .child(self.tab(Tab::Discord, IconName::MapPin, text.presence, cx))
+                            .child(self.tab(Tab::Tools, IconName::Link, text.tools, cx)),
                     ),
             )
             .child(
@@ -328,7 +331,7 @@ impl Stats {
 }
 
 /// A setting and its control, on one row.
-fn setting(
+pub(super) fn setting(
     title: &'static str,
     detail: Option<&'static str>,
     control: impl IntoElement,
@@ -346,7 +349,7 @@ fn setting(
 }
 
 /// A setting whose choices take the full width.
-fn block(title: &'static str, content: impl IntoElement) -> impl IntoElement {
+pub(super) fn block(title: &'static str, content: impl IntoElement) -> impl IntoElement {
     v_flex()
         .gap_2()
         .child(div().font_weight(FontWeight::MEDIUM).child(title))
