@@ -52,7 +52,7 @@ body:
       options:
         - Windows 11
         - Windows 10
-        - Linux (test version, with its report.txt)
+        - Linux (experimental, with its report.txt)
     validations:
       required: true
   - type: checkboxes

@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
-# Builds the Linux test version and packs it in dist/. Run it on the oldest distribution
+# Builds the experimental Linux version and packs it in dist/. Run it on the oldest distribution
 # to support: the program asks for a C library at least as recent as the one there.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 version=$(cargo metadata --no-deps --format-version 1 --locked |
   grep -oP '"name":"aaru","version":"\K[^"]+')
-name="aaru-$version-linux-x64-test"
+case $(uname -m) in
+  x86_64) arch=x64 ;;
+  aarch64) arch=arm64 ;;
+  *) arch=$(uname -m) ;;
+esac
+name="aaru-$version-linux-$arch"
 target=${CARGO_TARGET_DIR:-target}
 
 cargo build --release --locked -p aaru

@@ -133,8 +133,8 @@ and tests of `aaru-core`, on Linux. The application itself is not covered:
 still lint and test it on the PC. `release.yml` tests and builds it on Windows, for a
 `v*` tag, a change to the packaging, or a push to `main`.
 
-`linux.yml` lints and packs the Linux test version when one of its own files changes, or
-on demand.
+`linux.yml` lints and packs the experimental Linux version, for x86-64 and ARM, when one of
+its own files changes or on demand. `release.yml` calls it for a tag.
 
 ### Looking at the interface
 
@@ -165,9 +165,9 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
 ## Linux
 
 An experimental version without the overlay, for testers (`docs/linux.md`, which goes in
-the archive). Never tried with the real game: only with made-up packets. It is not in the
-releases, does not look for updates, and its archive comes from `tools/pack_linux.sh`, run
-on Ubuntu 22.04 to suit older systems.
+the archive). Never tried with the real game: only with made-up packets. It does
+not look for updates. A release gets its x86-64 archive, made by `tools/pack_linux.sh` on
+Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml`.
 
 - The capture is a packet socket (`AF_PACKET`) rather than libpcap, whose file name differs
   between distributions. In `SOCK_DGRAM` mode, the kernel removes the header of every kind

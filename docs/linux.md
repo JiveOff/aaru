@@ -1,4 +1,4 @@
-# Aaru on Linux: test version
+# Aaru on Linux: experimental version
 
 This version is **experimental**. It opens and reads made-up game packets on Ubuntu 22.04,
 Debian 13, Fedora 45 and Arch, but it was never tried with the real game: you may well be
@@ -21,14 +21,16 @@ terminal shows what is missing. These are nearly always there already:
 |---|---|
 | Ubuntu, Debian, Mint | `sudo apt install libcap2-bin libxkbcommon-x11-0 libvulkan1 mesa-vulkan-drivers` |
 | Fedora | `sudo dnf install libcap libxkbcommon-x11 vulkan-loader mesa-vulkan-drivers` |
-| Arch, Manjaro | `sudo pacman -S --needed libcap libxkbcommon-x11 vulkan-icd-loader` |
+| Arch, CachyOS, Manjaro | `sudo pacman -S --needed libcap libxkbcommon-x11 vulkan-icd-loader` |
 | openSUSE | `sudo zypper install libcap-progs libxkbcommon-x11-0 libvulkan1` |
 
 With an NVIDIA card, its own driver brings Vulkan.
 
 ## Start it
 
-1. Extract the archive in a folder of yours, and open a terminal there.
+1. Extract the archive in a folder of yours, and open a terminal there. Only take it from
+   [the releases](https://github.com/JiveOff/aaru/releases): the README tells how to
+   [check a download](https://github.com/JiveOff/aaru#check-a-download).
 2. Let Aaru read the network. Once is enough, unless the file is moved to another disk or
    replaced by a newer one:
 

@@ -1,8 +1,9 @@
-# Builds the Linux test version, see docs/linux.md. Nothing is released: the archive stays
-# with the run, for a week.
+# Builds the experimental Linux version, see docs/linux.md. Called by release.yml for a tag.
+# On its own it releases nothing: the archives stay with the run, for a week.
 name: Linux
 
 on:
+  workflow_call:
   workflow_dispatch:
   pull_request:
     paths:
@@ -17,7 +18,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Not `github.workflow`: called from release.yml, it would be that one's own group.
+  group: linux-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -25,8 +27,18 @@ env:
 
 jobs:
   build:
-    name: Check and build for Linux
-    runs-on: ubuntu-latest
+    name: Check and build for Linux (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-latest
+          # Not released: nobody has tried it. It must not hold the other one back.
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: ${{ matrix.arch == 'arm64' }}
     # The oldest system to support: a program needs a C library at least as recent as the
     # one it was built with.
     container: ubuntu:22.04
@@ -34,6 +46,9 @@ jobs:
     defaults:
       run:
         shell: bash
+    env:
+      # As in release.yml.
+      AARU_OFFICIAL: ${{ github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'JiveOff/aaru' && '1' || '' }}
     steps:
       - name: Install the tools
         run: |
@@ -54,7 +69,9 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           rustup toolchain install
 
+      # Not for a release: it starts from nothing but the sources.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: github.ref_type != 'tag'
 
       # The code for Linux is not seen by the checks of ci.yml, made for Windows.
       - name: Clippy
@@ -69,7 +86,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: aaru-linux-test
+          name: aaru-linux-${{ matrix.arch }}
           path: dist/*.tar.gz*
           if-no-files-found: error
           retention-days: 7
