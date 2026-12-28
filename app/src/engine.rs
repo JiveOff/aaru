@@ -4,7 +4,7 @@ use std::borrow::Cow;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 use std::time::{Duration, Instant};
 
 use aaru_core::account::Account;
@@ -34,7 +34,7 @@ use crate::tools::{self, Running, Tools};
 use crate::wishes::Outcome;
 
 /// The game sends changes in bursts, and each save rewrites a whole file.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 const SAVE_EVERY: Duration = Duration::from_secs(5);
 pub const KEPT_HISTORY: usize = 10_000;
 
@@ -339,6 +339,8 @@ impl Model {
 
     fn set_status(&mut self, status: Status) {
         if self.status != status {
+            #[cfg(target_os = "linux")]
+            aaru_core::report::follow("Went through", &format!("{status:?}"));
             self.status = status;
             self.touch();
         }
@@ -372,8 +374,11 @@ impl Engine {
             let (model, stop) = (model.clone(), stop.clone());
             thread::spawn(move || {
                 if let Err(e) = load_protocol().and_then(|()| run(&model, &stop)) {
+                    eprintln!("{e:#}");
                     lock(&model).set_status(Status::Failed(format!("{e:#}")));
                 }
+                #[cfg(target_os = "linux")]
+                aaru_core::report::save(true);
             })
         };
         Ok(Self {
@@ -471,12 +476,12 @@ pub fn lock(model: &Mutex<Model>) -> MutexGuard<'_, Model> {
     model.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 fn run(_: &Arc<Mutex<Model>>, _: &AtomicBool) -> Result<()> {
-    anyhow::bail!("capturing only works on Windows")
+    anyhow::bail!("capturing only works on Windows and Linux")
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
     use aaru_core::decoder::Decoded;
     use aaru_core::discord::{self, Update};
@@ -491,6 +496,8 @@ fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
         let model = model.clone();
         discord::spawn(move |link| {
             let mut model = lock(&model);
+            #[cfg(target_os = "linux")]
+            aaru_core::report::note("Discord", format!("{link:?}"));
             model.link = link;
             model.touch();
         })

@@ -42,7 +42,7 @@ fn latest_tag() -> Option<String> {
     tag(&body.read_to_vec().ok()?)
 }
 
-/// Aaru only runs on Windows: elsewhere, it is only checked.
+/// Only the Windows version is published: there is nothing to look for elsewhere.
 #[cfg(not(windows))]
 fn latest_tag() -> Option<String> {
     None

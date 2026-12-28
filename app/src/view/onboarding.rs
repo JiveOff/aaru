@@ -4,7 +4,7 @@
 use crate::accounts;
 use crate::assets::LOGO_ICON;
 use crate::overlay::layout::Layout;
-use crate::overlay::{DEMO, FULL_SIZE, Preview};
+use crate::overlay::{self, DEMO, FULL_SIZE, Preview};
 
 use super::loading::colored;
 use super::logo::{Place, doors};
@@ -239,7 +239,12 @@ impl Stats {
                 .absolute()
                 .size_full()
                 .opacity(1. - time / LEAVING)
-                .child(self.screen(Step::Overlay, SETTLED, window, cx))
+                .child(self.screen(
+                    onboarding.before.unwrap_or(Step::Overlay),
+                    SETTLED,
+                    window,
+                    cx,
+                ))
         });
         let layer = div().absolute().inset_0().child(onboarding.doors());
         Some(layer.children(question))
@@ -264,7 +269,12 @@ impl Stats {
         match self.onboarding.as_ref().map(|o| o.step) {
             Some(Step::Discord) => {
                 self.settings.discord = yes;
-                self.step_to(Step::Overlay, cx);
+                let next = if overlay::AVAILABLE {
+                    Step::Overlay
+                } else {
+                    Step::Done
+                };
+                self.step_to(next, cx);
             }
             Some(Step::Overlay) => {
                 self.settings.overlay = yes;
@@ -293,7 +303,7 @@ impl Stats {
                     text.ask_discord,
                     text.ask_discord_detail,
                     text.discord_yes,
-                    "1 / 2",
+                    if overlay::AVAILABLE { "1 / 2" } else { "1 / 1" },
                 ];
                 self.question(
                     texts,

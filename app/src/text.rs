@@ -476,7 +476,11 @@ static ENGLISH: Text = Text {
         "Start Genshin again and log in",
     ],
     failed: "Capture unavailable",
-    failed_detail: "Open Aaru again, accept the administrator rights, then start the game.",
+    failed_detail: if cfg!(target_os = "linux") {
+        "Follow the message below, open Aaru again, then start the game."
+    } else {
+        "Open Aaru again, accept the administrator rights, then start the game."
+    },
     playing: "Game connected",
     replay: "Recording",
     discord_connected: "Discord connected",
@@ -854,7 +858,11 @@ static FRENCH: Text = Text {
         "Relance Genshin et connecte-toi",
     ],
     failed: "Capture impossible",
-    failed_detail: "Rouvre Aaru, accepte les droits administrateur, puis lance le jeu.",
+    failed_detail: if cfg!(target_os = "linux") {
+        "Suis le message ci-dessous, rouvre Aaru, puis lance le jeu."
+    } else {
+        "Rouvre Aaru, accepte les droits administrateur, puis lance le jeu."
+    },
     playing: "Jeu connecté",
     replay: "Relecture",
     discord_connected: "Discord connecté",

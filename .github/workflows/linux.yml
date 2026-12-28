@@ -1,0 +1,75 @@
+# Builds the Linux test version, see docs/linux.md. Nothing is released: the archive stays
+# with the run, for a week.
+name: Linux
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/linux.yml
+      - tools/pack_linux.sh
+      - src/capture_linux.rs
+      - src/game_linux.rs
+      - src/report.rs
+      - src/wish_log/wine.rs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Check and build for Linux
+    runs-on: ubuntu-latest
+    # The oldest system to support: a program needs a C library at least as recent as the
+    # one it was built with.
+    container: ubuntu:22.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install the tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential ca-certificates cmake \
+            curl git libfontconfig-dev libwayland-dev libxcb1-dev libxkbcommon-dev \
+            libxkbcommon-x11-dev pkg-config
+          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The folder belongs to another user than the container's.
+      - name: Install Rust
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      # The code for Linux is not seen by the checks of ci.yml, made for Windows.
+      - name: Clippy
+        run: cargo clippy --release --workspace --all-targets --locked -- -D warnings
+
+      # As root, so with the right to capture. The other tests are run by ci.yml.
+      - name: Capture on a real network
+        run: cargo test --release -p aaru-core --lib --locked capture -- --include-ignored
+
+      - name: Build and pack
+        run: tools/pack_linux.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: aaru-linux-test
+          path: dist/*.tar.gz*
+          if-no-files-found: error
+          retention-days: 7

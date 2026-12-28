@@ -67,7 +67,10 @@ impl Stats {
                             .gap(px(2.))
                             .child(self.tab(Tab::General, IconName::Settings, text.general, cx))
                             .child(self.tab(Tab::Fights, IconName::Swords, text.fights, cx))
-                            .child(self.tab(Tab::Overlay, IconName::Layers, text.overlay_tab, cx))
+                            .when(overlay::AVAILABLE, |this| {
+                                let icon = IconName::Layers;
+                                this.child(self.tab(Tab::Overlay, icon, text.overlay_tab, cx))
+                            })
                             .child(self.tab(Tab::Discord, IconName::MapPin, text.presence, cx))
                             .child(self.tab(Tab::Tools, IconName::Link, text.tools, cx))
                             .child(self.tab(Tab::Credits, IconName::Heart, text.credits, cx)),
@@ -182,7 +185,10 @@ impl Stats {
                 Some(text.unreleased_detail),
                 upcoming,
             ))
-            .child(setting(text.updates, Some(text.updates_detail), updates))
+            // Only the Windows version is published.
+            .when(cfg!(windows), |this| {
+                this.child(setting(text.updates, Some(text.updates_detail), updates))
+            })
             .child(setting(
                 text.announcements,
                 Some(text.announcements_detail),

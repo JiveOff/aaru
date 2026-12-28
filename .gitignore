@@ -5,6 +5,7 @@
 /data/rotations.json
 
 /target/
+/dist/
 /unknown.log
 # HoYoverse artwork, left by older versions
 /images/

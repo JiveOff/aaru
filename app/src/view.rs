@@ -89,6 +89,14 @@ const OFFICIAL: bool = match option_env!("AARU_OFFICIAL") {
     Some(value) => !value.is_empty(),
     None => false,
 };
+
+/// Version and commit.
+pub fn build() -> String {
+    COMMIT.map_or_else(
+        || updates::VERSION.to_owned(),
+        |commit| format!("{} · {commit}", updates::VERSION),
+    )
+}
 const LOOK_FOR_UPDATES: Duration = Duration::from_secs(24 * 3600);
 
 const REFRESH: Duration = Duration::from_millis(200);
@@ -481,7 +489,7 @@ impl Stats {
 
     /// Opens the overlay's window the first time it is wanted.
     fn open_overlay(&mut self, cx: &mut Context<Self>) {
-        if self.settings.overlay && !self.overlay_open {
+        if overlay::AVAILABLE && self.settings.overlay && !self.overlay_open {
             self.overlay_open = true;
             overlay::open(self.engine.clone(), cx.weak_entity(), cx);
         }
@@ -1061,15 +1069,7 @@ impl Stats {
                 Some(text.update_failed_detail.into()),
             ),
         };
-        let build = label.map_or_else(
-            || {
-                COMMIT.map_or_else(
-                    || updates::VERSION.to_owned(),
-                    |commit| format!("{} · {commit}", updates::VERSION),
-                )
-            },
-            str::to_owned,
-        );
+        let build = label.map_or_else(build, str::to_owned);
         let clickable = self.installing != Installing::Running;
         h_flex()
             .id("about")

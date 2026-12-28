@@ -1,0 +1,78 @@
+# Aaru on Linux: test version
+
+This version is **experimental**: it was never tried with the real game by its authors, who
+do not play on Linux. You may well be the first.
+
+Everything is there except the overlay over the game. This version does not update itself.
+
+## What you need
+
+- A 64-bit PC (x86-64) with a distribution from 2022 or later: Ubuntu 22.04, Debian 12,
+  Fedora, Arch, Mint 21, openSUSE Tumbleweed or later. SteamOS should do, in desktop mode.
+- KDE Plasma, GNOME or another desktop, on Wayland or X11, with a working Vulkan driver.
+- Genshin Impact already running on this computer, with any launcher (Heroic, Lutris, An
+  Anime Game Launcher, Steam…).
+
+There is no libpcap or other library to install for the capture. If Aaru does not open, a
+terminal shows what is missing. These are nearly always there already:
+
+| Distribution | Command |
+|---|---|
+| Ubuntu, Debian, Mint | `sudo apt install libcap2-bin libxkbcommon-x11-0 libvulkan1 mesa-vulkan-drivers` |
+| Fedora | `sudo dnf install libcap libxkbcommon-x11 vulkan-loader mesa-vulkan-drivers` |
+| Arch, Manjaro | `sudo pacman -S --needed libcap libxkbcommon-x11 vulkan-icd-loader` |
+| openSUSE | `sudo zypper install libcap-progs libxkbcommon-x11-0 libvulkan1` |
+
+With an NVIDIA card, its own driver brings Vulkan.
+
+## Start it
+
+1. Extract the archive in a folder of yours, and open a terminal there.
+2. Let Aaru read the network. Once is enough, unless the file is moved to another disk or
+   replaced by a newer one:
+
+   ```bash
+   sudo setcap cap_net_raw=ep ./aaru
+   ```
+
+3. **Close Genshin**, then open Aaru, without `sudo`:
+
+   ```bash
+   ./aaru
+   ```
+
+4. Wait for "Ready", start the game and enter the world.
+
+This right only lets a program read the computer's network traffic. Aaru uses it to open
+one capture, limited to the two ports of Genshin, then gives it up. To take it back:
+`sudo setcap -r ./aaru`, or delete the file.
+
+## What to try
+
+- Aaru says "Genshin is open" when the game starts, then shows your characters after the
+  login.
+- A fight appears, with its damage.
+- Your zone appears on Discord, if you use it.
+- The wishes, after opening the wish history in game. If Aaru does not find the game, start
+  it with the folder of your prefix: `WINEPREFIX=/path/to/prefix ./aaru`.
+- Closing the game, then opening it again.
+
+## Tell us
+
+Play for a few minutes, then close Aaru. Send the file `~/.config/Aaru/report.txt` with a
+few words about what worked and what did not, on
+[GitHub](https://github.com/JiveOff/aaru/issues) or to the person who gave you this
+version.
+
+That file holds the version of Aaru and of your system, and counts such as "Messages read:
+1520". It has nothing about your account, and Aaru never sends it: read it first, it is
+short. **Hide your UID and nickname on pictures**, and never send the other files of
+`~/.config/Aaru`: they hold your characters and wishes.
+
+## Good to know
+
+- HoYoverse does not support Genshin Impact on Linux, and its updates sometimes break it
+  there. Aaru changes nothing to that. It only listens to the network: it never touches the
+  game, its files or its memory.
+- With a VPN or not, Aaru reads the traffic of every network connection of the computer.
+- To remove it: delete its folder and `~/.config/Aaru`.

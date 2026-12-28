@@ -48,10 +48,11 @@ body:
   - type: dropdown
     id: windows
     attributes:
-      label: Windows
+      label: System
       options:
         - Windows 11
         - Windows 10
+        - Linux (test version, with its report.txt)
     validations:
       required: true
   - type: checkboxes

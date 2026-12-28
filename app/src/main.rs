@@ -32,11 +32,18 @@ use crate::settings::Settings;
 use crate::view::Stats;
 
 fn main() -> Result<()> {
+    // Rights are given up here, before there are other threads.
+    #[cfg(target_os = "linux")]
+    aaru_core::capture::prepare();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     restart::prepare();
     settings::adopt_old_folder()?;
     let settings = Settings::load();
+    #[cfg(target_os = "linux")]
+    if let Some(path) = settings::file("report.txt") {
+        aaru_core::report::start(path, &view::build());
+    }
     let engine = Arc::new(match args.as_slice() {
         [] => Engine::live(&settings)?,
         ["--replay", path] => Engine::replay(path, &settings)?,
