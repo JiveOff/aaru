@@ -254,6 +254,29 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   fights are the game's.
 - The fight export has one `reaction` event for each trigger.
 
+## Buffs
+
+`src/buffs.rs`, in `Fight.buffs`. Shown below the DPS chart, on the same axis, and
+under a hit once clicked (`app/src/view/buffs.rs`).
+
+- `[effect]` in `data/protocol.toml` (command 6247, kind 1) reports each step of an
+  effect put on someone or taken off. The two are paired by target and `instance`. The
+  caster is named: that is who gives the buff.
+- When the caster is not the target, the packet also gives the stats and their final
+  amounts. A stat without an amount is zero: that part is not active.
+- When a character buffs itself, there is no amount. It is worked out from the formulas
+  of `data/buffs.json` (`tools/build_buffs.py`, public game data) and the parameters sent
+  with each ability (command 27029, then kinds 4, 6 and 7 of 6247). If one is missing,
+  the buff shows without a number, never with a guess.
+- `analyze <capture> --buffs x` compares both ways on effects where the packets give the
+  amounts. On the 8 captures of 2026-12-27 and 28 that had some: none wrong, 0 to 30%
+  per capture could not be worked out.
+- Reactions and team effects (Superconduct, Moonsign) name nobody.
+- Some effects are taken off and put back every second: gaps under 300 ms are ignored.
+- Limits: the buffs of a hit are those active when it lands, while the game sometimes
+  keeps the stats of the cast; bonuses that are not stats (added flat damage, for
+  example) are not seen. Bennett is in no capture yet.
+
 ## Shields of enemies
 
 - A hit on an enemy's shield takes no HP: `damage` is missing, and `[hit] absorbed`

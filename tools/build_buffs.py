@@ -222,6 +222,9 @@ def main():
                 if not group and not re.match(OWN, name):
                     continue
                 steps[step] = {"props": props}
+                # Otherwise, the same step again takes the place of the one before.
+                if (modifier.get("stacking") or "").startswith("Multiple"):
+                    steps[step]["stacks"] = True
                 used.update(params)
                 if group:
                     steps[step]["from"], text = known[group]

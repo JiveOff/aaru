@@ -1297,8 +1297,13 @@ fn follows_who_buffs_whom() {
     assert_eq!(buff.source.entity(), Some(DANICA));
     assert_eq!(buff.name(Lang::English), Some("Fantastic Voyage"));
     assert_eq!(buff.stats, [(Stat::Atk, Some(600.0))]);
-    let on = |i: usize| fight.buffs_on(&fight.hits[i]).count();
-    assert_eq!([on(0), on(1), on(2)], [1, 1, 0]);
+    let on = |i: usize| fight.hit_buffs(&fight.hits[i]).map(|lines| lines.len());
+    assert_eq!([on(0), on(1), on(2)], [[1, 0], [1, 0], [0, 0]]);
+    let [line] = &fight.buff_lines(ODETTE, 3100)[..] else {
+        panic!("one line");
+    };
+    // From the first hit.
+    assert_eq!(line.spans, [(1000, 3000)]);
 }
 
 #[test]
@@ -1349,11 +1354,38 @@ fn enemies_are_weakened_for_the_right_element() {
     }
     let fight = &combat.fights[0];
     let pyro = |i: usize| fight.hits[i].element == Element::Pyro;
-    let on = |i: usize| fight.buffs_on(&fight.hits[i]).count();
+    let on = |i: usize| fight.hit_buffs(&fight.hits[i])[1].len();
     assert_eq!(
         [(pyro(0), on(0)), (pyro(1), on(1))],
         [(true, 1), (false, 0)]
     );
     // Shown without a name when the game's data does not have it.
     assert_eq!(fight.buffs[0].name(Lang::English), None);
+}
+
+#[test]
+fn steps_of_one_talent_add_up() {
+    let mut combat = combat();
+    let body = hit(ODETTE, SLIME, 100.0, 1, &[]);
+    combat.command(1000, p().combat.command, &body);
+    let scroll = "Relic_NyxTime_4";
+    let start = |instance, step, value| {
+        let data = changes(scroll, &[("Actor_FireAddHurtDelta", value)]);
+        buff(ODETTE, instance, DANICA, 3, step, &data)
+    };
+    let steps = [start(1, 2, 0.12), start(2, 6, 0.28)].concat();
+    combat.command(1100, p().reaction.command, &steps);
+    // The same step again, under another number: it goes on.
+    let again = start(3, 2, 0.12);
+    combat.command(1200, p().reaction.command, &again);
+    let lines = combat.fights[0].buff_lines(ODETTE, 5000);
+    let [line] = &lines[..] else {
+        panic!("{lines:?}");
+    };
+    let [(stat, Some(value))] = line.stats[..] else {
+        panic!("{:?}", line.stats);
+    };
+    assert_eq!(stat, Stat::ElementDamage(Element::Pyro));
+    assert!((value - 0.4).abs() < 1e-6);
+    assert_eq!(line.spans, [(1100, 5000)]);
 }

@@ -439,7 +439,7 @@ impl<'a> Tally<'a> {
         self.timer.is_some()
     }
 
-    fn start(self) -> Option<i64> {
+    pub fn start(self) -> Option<i64> {
         self.timer.map(|t| t.start).or_else(|| self.first_at())
     }
 

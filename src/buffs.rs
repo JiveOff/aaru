@@ -105,6 +105,18 @@ impl Stat {
         }
     }
 
+    pub fn element(self) -> Option<Element> {
+        match self {
+            Self::ElementDamage(element) | Self::ElementResist(element) => Some(element),
+            _ => None,
+        }
+    }
+
+    /// The same, for another element maybe.
+    pub fn same_kind(self, other: Self) -> bool {
+        std::mem::discriminant(&self) == std::mem::discriminant(&other)
+    }
+
     /// A number of points, not a percentage.
     pub fn is_flat(self) -> bool {
         matches!(self, Self::Atk | Self::Hp | Self::Def | Self::Mastery)
@@ -114,8 +126,18 @@ impl Stat {
     fn concerns(self, element: Element) -> bool {
         match self {
             Self::ElementDamage(own) | Self::ElementResist(own) => own == element,
+            Self::Recharge | Self::Healing | Self::AttackSpeed => false,
             _ => true,
         }
+    }
+
+    /// Whether it may matter to a hit on whoever has it, rather than to their own hits.
+    fn protects(self) -> bool {
+        self.is_resist() || matches!(self, Self::Def | Self::DefRatio)
+    }
+
+    fn is_resist(self) -> bool {
+        matches!(self, Self::Resist | Self::ElementResist(_))
     }
 }
 
@@ -225,12 +247,12 @@ impl Buff {
     }
 }
 
-/// Adds an effect, or goes on with the one it replaces: the same one does not add up, a
-/// second stack is another step.
+/// Adds an effect, or goes on with the one it replaces: few add up with themselves.
 pub(crate) fn start(buffs: &mut Vec<Buff>, buff: Buff) {
+    let stacks = buff.known().is_some_and(|step| step.stacks);
     let before = buffs.iter_mut().rev().find(|b| b.same(&buff));
     if let Some(before) = before
-        && before.end.is_none_or(|end| buff.at - end <= BLINK_MS)
+        && before.end.map_or(!stacks, |end| buff.at - end <= BLINK_MS)
     {
         before.end = buff.end;
         before.number = buff.number;
@@ -247,29 +269,110 @@ pub(crate) fn end(buffs: &mut [Buff], target: EntityId, number: u64, at: i64) {
     }
 }
 
+/// What one talent, weapon or set of a character gives to a target: all its steps.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Line<'a> {
+    /// One of its effects, for the names.
+    pub buff: &'a Buff,
+    pub stats: Stats,
+    /// Start and end, in order and apart from each other.
+    pub spans: Vec<(i64, i64)>,
+}
+
 impl Fight {
-    /// What was changing the attacker's stats and the enemy's when a hit landed. The game
-    /// sometimes keeps the stats of the moment when the attack was made: the packets do
-    /// not tell.
-    pub fn buffs_on<'a>(&'a self, hit: &'a Hit) -> impl Iterator<Item = &'a Buff> {
-        self.buffs.iter().filter(move |buff| {
-            let target = [hit.owner, hit.target].contains(&buff.target);
-            // The fight lists enemies apart: the rest is on the attacker.
-            let resist = |stat| {
-                matches!(
-                    stat,
-                    Stat::Resist | Stat::ElementResist(_) | Stat::Def | Stat::DefRatio
-                )
-            };
-            let on_enemy = buff.target == hit.target;
-            target
-                && buff.is_active(hit.at)
-                && buff
-                    .stats
-                    .iter()
-                    .any(|(stat, _)| stat.concerns(hit.element) && (!on_enemy || resist(*stat)))
-        })
+    /// Everything put on `target`, up to `end`: first what others gave, then its own.
+    /// Amounts are the highest reached.
+    pub fn buff_lines(&self, target: EntityId, end: i64) -> Vec<Line<'_>> {
+        let start = self.started().unwrap_or_default();
+        let on = self.buffs.iter().filter(|b| b.target == target);
+        let on = on.filter(|b| b.at < end && b.end.is_none_or(|end| end > start));
+        let mut lines = group(on);
+        for line in &mut lines {
+            for (at, stop) in &mut line.spans {
+                (*at, *stop) = ((*at).max(start), (*stop).min(end));
+            }
+        }
+        lines
     }
+
+    /// What was changing the attacker's stats, then the enemy's, when a hit landed. The
+    /// game sometimes keeps the stats of the moment when the attack was made: the packets
+    /// do not tell.
+    pub fn hit_buffs(&self, hit: &Hit) -> [Vec<Line<'_>>; 2] {
+        let on = |target, matters: fn(Stat) -> bool| {
+            let active = self.buffs.iter();
+            let active = active.filter(move |b| b.target == target && b.is_active(hit.at));
+            let mut lines = group(active);
+            for line in &mut lines {
+                line.stats
+                    .retain(|(stat, _)| matters(*stat) && stat.concerns(hit.element));
+            }
+            lines.retain(|line| !line.stats.is_empty());
+            lines
+        };
+        [
+            on(hit.owner, |stat| !stat.is_resist()),
+            on(hit.target, Stat::protects),
+        ]
+    }
+}
+
+fn group<'a>(buffs: impl Iterator<Item = &'a Buff>) -> Vec<Line<'a>> {
+    let mut lines: Vec<Vec<&Buff>> = Vec::new();
+    for buff in buffs {
+        let key = |b: &Buff| {
+            let step = b.known().filter(|step| step.name.is_some());
+            let named = step.map(|step| (step.name, step.from.as_deref()));
+            (b.source, named.ok_or(b.effect))
+        };
+        match lines.iter_mut().find(|line| key(line[0]) == key(buff)) {
+            Some(line) => line.push(buff),
+            None => lines.push(vec![buff]),
+        }
+    }
+    let own = |line: &Vec<&Buff>| line[0].source.entity() == Some(line[0].target);
+    lines.sort_by_key(|line| (own(line), line[0].at));
+    let lines = lines.into_iter().map(|buffs| {
+        let mut spans: Vec<(i64, i64)> = Vec::new();
+        let mut stats = Stats::new();
+        for buff in &buffs {
+            let end = buff.end.unwrap_or(i64::MAX);
+            match spans.last_mut() {
+                Some(last) if buff.at - last.1 <= BLINK_MS => last.1 = last.1.max(end),
+                _ => spans.push((buff.at, end)),
+            }
+            let together = buffs.iter().filter(|b| b.is_active(buff.at));
+            for (stat, value) in sum(together.flat_map(|b| &b.stats)) {
+                match stats.iter_mut().find(|(known, _)| *known == stat) {
+                    Some((_, best)) => {
+                        *best = [*best, value]
+                            .into_iter()
+                            .flatten()
+                            .max_by(|a, b| a.abs().total_cmp(&b.abs()));
+                    }
+                    None => stats.push((stat, value)),
+                }
+            }
+        }
+        Line {
+            buff: buffs[0],
+            stats,
+            spans,
+        }
+    });
+    lines.collect()
+}
+
+/// Adds up the amounts of each stat. One that is not known makes the sum unknown.
+pub fn sum<'a>(stats: impl Iterator<Item = &'a (Stat, Option<f32>)>) -> Stats {
+    let mut total = Stats::new();
+    for (stat, value) in stats {
+        match total.iter_mut().find(|(known, _)| known == stat) {
+            Some((_, sum)) => *sum = sum.zip(*value).map(|(a, b)| a + b),
+            None => total.push((*stat, *value)),
+        }
+    }
+    total
 }
 
 #[derive(Deserialize)]
@@ -290,6 +393,9 @@ struct Step {
     props: HashMap<String, Vec<Token>>,
     from: Option<String>,
     name: Option<u64>,
+    /// Adds up with itself.
+    #[serde(default)]
+    stacks: bool,
 }
 
 /// Part of a formula, in reverse Polish notation.

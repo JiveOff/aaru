@@ -1317,7 +1317,7 @@ fn buffs(path: &str) -> Result<()> {
         let buffed = fight
             .hits
             .iter()
-            .filter(|h| fight.buffs_on(h).next().is_some());
+            .filter(|h| fight.hit_buffs(h).iter().any(|lines| !lines.is_empty()));
         println!(
             "{} hits of {} with a buff",
             buffed.count(),
