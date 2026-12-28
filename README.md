@@ -100,22 +100,27 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
 
 ## Getting started
 
+**[Download the latest version](https://github.com/JiveOff/aaru/releases/latest)**: the file
+ending in `windows-x64.zip`.
+
 You need Windows 10 or later, and administrator rights, which Windows requires to read
 network traffic. There is nothing else to install: Aaru is a single executable, with no
 driver. So far it has only been tried on Windows 11.
 
-No version is published yet. The first one will be on the
-[releases page](https://github.com/JiveOff/aaru/releases). Until then,
-[build it from source](#build-from-source).
-
-1. Start Aaru **as administrator**.
-2. Then start Genshin Impact, let it load, and enter through the door on the title screen.
-3. That's it: your characters appear when the game connects, and your first fight with
+1. Unzip the file where you want to keep Aaru.
+2. Start `aaru.exe` **as administrator**.
+3. Then start Genshin Impact, let it load, and enter through the door on the title screen.
+4. That's it: your characters appear when the game connects, and your first fight with
    your first hit.
 
 The order matters. The key that makes a session readable is only sent when you go through
 that door. If you were already in the world when you opened Aaru, close the game and start
 it again.
+
+Windows may say that the publisher is unknown: Aaru has no paid certificate. Only go on if
+the file comes from this repository. To be sure, with [GitHub CLI](https://cli.github.com):
+`gh attestation verify <file>.zip --repo JiveOff/aaru` says whether it was built here, from
+the public source code.
 
 A game update can break Aaru until it is adapted to it.
 
