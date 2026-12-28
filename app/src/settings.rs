@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use aaru_core::combat::Count;
 use aaru_core::lang::Lang;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -24,6 +25,10 @@ pub struct Settings {
     pub updates: bool,
     /// Days during which fights keep all their details; 0: forever.
     pub keep_fights: u32,
+    /// Whether what the enemies' shields took counts in the damage and the DPS.
+    pub count_shields: bool,
+    /// Whether a DPS test of the Miliastra Wonderland is counted on its own timer.
+    pub wonderland_timer: bool,
     /// Rotation chosen on the Training page.
     pub rotation: Option<String>,
     /// Movements in the window.
@@ -49,6 +54,8 @@ impl Default for Settings {
             upcoming: false,
             updates: true,
             keep_fights: 30,
+            count_shields: true,
+            wonderland_timer: false,
             rotation: None,
             animations: true,
             overlay: false,
@@ -61,6 +68,13 @@ impl Default for Settings {
 }
 
 impl Settings {
+    pub fn count(&self) -> Count {
+        Count {
+            shields: self.count_shields,
+            timer: self.wonderland_timer,
+        }
+    }
+
     /// Missing or unreadable file: default settings.
     pub fn load() -> Self {
         file(FILE)
@@ -123,6 +137,8 @@ mod tests {
             upcoming: true,
             updates: false,
             keep_fights: 0,
+            count_shields: false,
+            wonderland_timer: true,
             rotation: Some("abc".into()),
             animations: false,
             overlay: true,

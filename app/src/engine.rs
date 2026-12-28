@@ -8,7 +8,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use aaru_core::account::Account;
-use aaru_core::combat::{Combat, Fight};
+use aaru_core::combat::{Combat, Count, Fight};
 use aaru_core::discord::Link;
 use aaru_core::endgame::{Endgame, Stygian};
 use aaru_core::history::{self, Summary};
@@ -41,7 +41,7 @@ pub enum Status {
     Starting,
     /// Capture ready, game closed.
     Waiting,
-    /// The game is open, but not connected yet.
+    /// The game is open, but not connected: on its login screen.
     Opened,
     /// The game is logging in, nothing decrypted yet.
     Connecting,
@@ -96,6 +96,8 @@ pub struct Model {
     pub link: Link,
     /// What Discord shows.
     pub presence: Presence,
+    /// `Settings::count`.
+    pub count: Count,
     pub names: Names,
     /// The WebSocket for other tools.
     pub tools: Running,
@@ -128,6 +130,7 @@ impl Model {
             discord: settings.discord,
             link: Link::default(),
             presence: settings.presence.clone(),
+            count: settings.count(),
             tools: Running::default(),
             names: Names::load(settings.language)?,
             lang: settings.language,
@@ -161,7 +164,9 @@ impl Model {
     /// Number of attempts at the same place and best DPS.
     pub fn record(&self, at: Endgame) -> Option<(usize, f64)> {
         let here = || self.kept().filter(|f| f.endgame == Some(at));
-        let best = here().map(Summary::dps).max_by(f64::total_cmp)?;
+        let best = here()
+            .map(|f| f.tally(self.count).dps())
+            .max_by(f64::total_cmp)?;
         Some((here().count(), best))
     }
 
@@ -169,7 +174,9 @@ impl Model {
     /// faced, and the number of attempts.
     pub fn best_against(&self, boss: u64) -> Option<(Stygian, f64, usize)> {
         let fights = self.kept().filter_map(|f| match f.endgame {
-            Some(Endgame::Stygian(Some(at))) if at.boss == boss => Some((at, f.dps())),
+            Some(Endgame::Stygian(Some(at))) if at.boss == boss => {
+                Some((at, f.tally(self.count).dps()))
+            }
             _ => None,
         });
         let tries = fights.clone().count();
@@ -443,7 +450,7 @@ fn run(_: &Arc<Mutex<Model>>, _: &AtomicBool) -> Result<()> {
 
 #[cfg(windows)]
 fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
-    use aaru_core::decoder::Decoded;
+    use aaru_core::decoder::{Decoded, Direction};
     use aaru_core::discord::{self, Update};
     use aaru_core::live::{self, Event};
     use aaru_core::zones;
@@ -479,7 +486,10 @@ fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
                         Decoded::Command {
                             dir, id, message, ..
                         } => {
-                            model.set_status(Status::Playing);
+                            // On the login screen, the server still sends.
+                            if dir == Direction::Sent || model.status != Status::Opened {
+                                model.set_status(Status::Playing);
+                            }
                             model.tracker.command(dir, id, &message);
                             model.combat.endgame = model.tracker.endgame();
                             model.command(at, id, &message);

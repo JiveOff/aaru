@@ -129,7 +129,7 @@ impl Decoder {
 }
 
 /// `GamePacket::Commands` does not give the direction: read it from the UDP ports.
-fn direction(frame: &[u8]) -> Option<Direction> {
+pub(crate) fn direction(frame: &[u8]) -> Option<Direction> {
     let packet = SlicedPacket::from_ethernet(frame).ok()?;
     let Some(TransportSlice::Udp(udp)) = packet.transport else {
         return None;

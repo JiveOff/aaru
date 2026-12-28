@@ -94,7 +94,7 @@ Push, format and lint:
 COPYFILE_DISABLE=1 tar cf - Cargo.toml Cargo.lock CLAUDE.md .gitignore build.rs docs data keys src tests app tools | ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& tar xf - && cargo fmt --all & cargo clippy --release --workspace --all-targets'
 ```
 
-Test and build (201 tests):
+Test and build (202 tests):
 
 ```bash
 ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& cargo test --release --workspace && set AARU_COMMIT='"$(git rev-parse --short=7 HEAD)"'&& cargo build --release --workspace'
@@ -158,6 +158,12 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   again, `src/session.rs` ignores everything until its login handshake: these
   leftovers once showed "Session unreadable" on the title screen (likely cause,
   2026-12-27, not reproduced). Key errors must also last 15 s to be shown.
+- Nothing announces that the player goes back to the login screen. In the captures, the
+  game goes silent, the server alone sends for 30 s more, then disconnects (seen 4
+  times on 2026-12-27; login screen or closed game, the captures do not say which).
+  So only what the game sends proves that it is played: `src/session.rs` shows it as
+  open but not connected after 10 s, and ends the session after 30 s, or 3 s after a
+  disconnection. Leaving the teapot disconnects too, but connects again in 0.2 s.
 - Discord says nothing when it closes, and an activity is only sent when it
   changes: `src/discord.rs` looks at the pipe every 2 s, or a restarted Discord
   would stay empty until the next zone. Do not read the pipe from another thread:
@@ -214,6 +220,49 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
 - Never seen either: Burgeon and Hyperbloom, assumed to be reported on the Dendro
   core. Other players' reactions in co-op are not counted.
 - The fight export has one `reaction` event for each trigger.
+
+## Shields of enemies
+
+- A hit on an enemy's shield takes no HP: `damage` is missing, and `[hit] absorbed`
+  holds the amount. `Fight::absorbed` keeps these hits apart, and they keep the fight
+  going.
+- `Settings::count_shields` (on by default) adds them to the damage, the DPS and the
+  duration wherever Aaru shows them. Always go through `Fight::tally` or
+  `Summary::tally` for a figure on display. The history keeps both, so that the setting
+  also applies to past fights. The export, the WebSocket and gcsim ignore the setting:
+  they give the HP lost, and what shields took apart.
+- What a shield does to the boss when it breaks is in `Fight::self_inflicted`, never in
+  the DPS.
+- Seen on a 7.3 capture of one boss only (25135207, 2026-12-27), with a shield that
+  comes back: 98 hits in four phases, and never on the 1,167 hits that took HP.
+  6 more hits, in the first 100 ms of these phases, had neither HP lost nor `absorbed`:
+  they are not counted, since nothing says where they went.
+- Shields of other enemies, and a hit that breaks one, were never seen.
+
+## Duration of a fight
+
+- From the first to the last hit dealt, and the interface says so beside the DPS
+  (`Text::counted`). Decided on 2026-12-28.
+- The Miliastra Wonderland's DPS test shows a lower DPS for the same damage: its timer
+  starts before the first hit (75.25 s against 74.07 s in one test).
+  `Settings::wonderland_timer` (off by default) follows that timer instead. The history
+  keeps both figures. The export, the WebSocket and gcsim ignore the setting.
+- Replayed on that test with a separate script following the same rules: 23,306,143
+  damage in 75.253 s, against 23,305,979 in the game, which rounds each hit down.
+- A hit on an enemy already dead comes back with `[hit] refused` as its serial, and is
+  taken out of the fight. Read 6 times in the same capture. Counting them twice, as
+  before, put the total 50,284 above the HP lost; without them, 72.
+- Stages are made by players, so this only works in those listed in `[stage] dps_tests`
+  (`protocol.toml`), and with one of their timers, `[stage_timer] dps`. To add a stage,
+  its ID is at the bottom right of the game, beside the UID; check its timer in a
+  capture first.
+- The start of the timer opens a new fight, whatever the setting. When it stops, the
+  game's figure only has the hits the server had confirmed by then
+  (`Stop::last_hit`).
+- Seen in one capture (2026-12-27) with one whole test. Never seen: a pause, which may
+  use state 2. If Aaru starts while the player is already in the stage, the stage stays
+  unknown until they enter it again.
+- `[stage]` also holds the player's ID, name and signature: never log it whole.
 
 ## Enemy resistances
 

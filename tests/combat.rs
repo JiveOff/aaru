@@ -1,8 +1,9 @@
 //! Replays the cases seen on 7.3, with rebuilt messages.
 
-use aaru_core::combat::{Combat, Element, Move, Source};
+use aaru_core::combat::{Combat, Count, Element, Move, Source};
 use aaru_core::endgame::Endgame;
 use aaru_core::fight_file;
+use aaru_core::history::Summary;
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
 use aaru_core::origins::{Origin, hash};
@@ -317,6 +318,60 @@ fn keeps_self_inflicted_damage_out_of_the_team_total() {
 }
 
 #[test]
+fn keeps_what_a_shield_absorbs_apart() {
+    let mut combat = combat();
+    let command = p().combat.command;
+    combat.command(0, command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
+    // As seen on 7.3: no HP lost, and the same hit sent back by the server.
+    let on_shield = |stamp, amount| {
+        let extra = [
+            float(p().hit.sent_damage, 868.0),
+            float(p().hit.absorbed, amount),
+            int(p().hit.crit, 1),
+        ];
+        hit(ODETTE, SLIME, 0.0, stamp, &extra)
+    };
+    combat.command(8_000, command, &on_shield(2, 868.0));
+    combat.command(8_020, command, &on_shield(2, 868.0));
+    // The server has the last word.
+    combat.command(9_000, command, &on_shield(3, 868.0));
+    combat.command(9_020, command, &on_shield(3, 800.0));
+    // Neither HP nor shield.
+    let nothing = [float(p().hit.sent_damage, 50.0)];
+    combat.command(9_500, command, &hit(ODETTE, SLIME, 0.0, 4, &nothing));
+    // 16 s after the last HP lost: still the same fight.
+    combat.command(16_000, command, &hit(ODETTE, SLIME, 300.0, 5, &[]));
+
+    assert_eq!(combat.fights.len(), 1);
+    let fight = &combat.fights[0];
+    assert_eq!((fight.hits.len(), fight.total()), (2, 400.0));
+    assert_eq!(fight.dps(), 25.0);
+    assert_eq!((fight.absorbed.len(), fight.total_absorbed()), (2, 1668.0));
+    // On demand, they count.
+    let tally = fight.tally(Count {
+        shields: true,
+        timer: false,
+    });
+    assert_eq!((tally.total(), tally.dps()), (2068.0, 129.25));
+    assert_eq!(tally.best().unwrap().damage, 868.0);
+    assert_eq!(tally.timeline(8000), [100.0, 1668.0, 300.0]);
+    assert_eq!(tally.shares()[0].hits, 4);
+    let shares = fight.absorbed_shares();
+    assert_eq!((shares[0].source, shares[0].crits), (odette(), 2));
+
+    let names = Names::load(Lang::English).unwrap();
+    let text = fight_file::export(fight, &names, false).unwrap().unwrap();
+    let file: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let events = file["events"].as_array().unwrap();
+    let of = |kind: &str| -> Vec<_> {
+        let events = events.iter().filter(|e| e["type"] == kind);
+        events.map(|e| e["damage"].as_f64().unwrap()).collect()
+    };
+    assert_eq!(of("hit"), [100.0, 300.0]);
+    assert_eq!(of("absorbed"), [868.0, 800.0]);
+}
+
+#[test]
 fn keeps_damage_taken_apart() {
     let mut combat = combat();
     combat.command(1000, p().combat.command, &hit(SLIME, ODETTE, 980.0, 1, &[]));
@@ -383,7 +438,7 @@ fn splits_fights_after_a_pause() {
     assert_eq!(combat.fights.len(), 2);
     assert_eq!(combat.fights[0].dps(), 100.0);
     assert_eq!(
-        combat.fights[0].timeline(1000),
+        combat.fights[0].tally(Count::default()).timeline(1000),
         [100.0, 0.0, 0.0, 0.0, 300.0]
     );
 }
@@ -555,12 +610,95 @@ fn the_wonderland_lobby_has_no_team() {
 }
 
 #[test]
+fn takes_back_a_hit_the_server_refused() {
+    let mut combat = combat();
+    let numbered = |stamp, serial| {
+        let serial = int(p().hit.serial, serial);
+        hit(ODETTE, SLIME, 100.0, stamp, &[serial])
+    };
+    combat.command(1000, p().combat.command, &numbered(1, 7));
+    combat.command(1040, p().combat.command, &numbered(1, 7));
+    combat.command(3000, p().combat.command, &numbered(2, 8));
+    assert_eq!(combat.fights[0].total(), 200.0);
+    combat.command(3040, p().combat.command, &numbered(2, p().hit.refused));
+    // Never sent by this player.
+    combat.command(3050, p().combat.command, &numbered(3, p().hit.refused));
+    assert_eq!(combat.fights[0].total(), 100.0);
+    assert_eq!(combat.fights[0].seconds(), 1.0);
+}
+
+#[test]
+fn follows_the_timer_of_a_dps_test() {
+    let mut combat = combat();
+    let stage = |id| group(p().stage.info, &[int(p().stage.id, id)]);
+    let timer = |state, elapsed| {
+        let timer = [
+            int(p().stage_timer.elapsed, elapsed),
+            int(p().stage_timer.state, state),
+            group(
+                p().stage_timer.key,
+                &[int(p().stage_timer.key_id, p().stage_timer.dps)],
+            ),
+        ];
+        let owner = int(p().stage_timer.owner, p().stage_timer.stage);
+        [group(p().stage_timer.timer, &timer), owner].concat()
+    };
+    let (started, stopped) = (p().stage_timer.started, p().stage_timer.stopped);
+    let (hits, clock) = (p().combat.command, p().stage_timer.command);
+
+    // Another stage's timer may have nothing to do with the DPS.
+    combat.command(0, p().stage.command, &stage(1));
+    combat.command(0, clock, &timer(started, 0));
+    combat.command(1000, hits, &hit(ODETTE, SLIME, 500.0, 1, &[]));
+    assert_eq!(combat.fights[0].timer, None);
+
+    combat.command(1500, p().stage.command, &stage(p().stage.dps_tests[0]));
+    // On loading: it never started.
+    combat.command(1600, clock, &timer(stopped, 29));
+    combat.command(2000, clock, &timer(started, 0));
+    let first = hit(ODETTE, SLIME, 1000.0, 2, &[]);
+    combat.command(4000, hits, &first);
+    combat.command(4050, hits, &first);
+    let last = hit(ODETTE, SLIME, 3000.0, 3, &[]);
+    combat.command(10_000, hits, &last);
+    combat.command(10_050, hits, &last);
+    // The server had not answered yet.
+    combat.command(11_990, hits, &hit(ODETTE, SLIME, 700.0, 4, &[]));
+    combat.command(12_000, clock, &timer(stopped, 10_000));
+    combat.command(12_100, hits, &hit(ODETTE, SLIME, 300.0, 5, &[]));
+
+    assert_eq!(combat.fights.len(), 2);
+    let count = Count {
+        shields: false,
+        timer: true,
+    };
+    let fight = &combat.fights[1];
+    let timed = fight.tally(count);
+    assert!(timed.timed());
+    assert_eq!((timed.seconds(), timed.dps()), (10.0, 400.0));
+    assert_eq!((fight.seconds(), fight.total()), (8.1, 5000.0));
+    let summary = Summary::new(fight).unwrap();
+    assert_eq!(summary.tally(count).dps(), 400.0);
+    assert_eq!(summary.tally(Count::default()).total, 5000.0);
+}
+
+#[test]
 fn recent_dps_only_counts_the_last_seconds() {
     let mut combat = combat();
     combat.command(1000, p().combat.command, &hit(ODETTE, SLIME, 900.0, 1, &[]));
     combat.command(9000, p().combat.command, &hit(ODETTE, SLIME, 500.0, 2, &[]));
-    assert_eq!(combat.fights[0].recent_dps(10_000, 5000), 100.0);
-    assert_eq!(combat.fights[0].recent_dps(20_000, 5000), 0.0);
+    assert_eq!(
+        combat.fights[0]
+            .tally(Count::default())
+            .recent_dps(10_000, 5000),
+        100.0
+    );
+    assert_eq!(
+        combat.fights[0]
+            .tally(Count::default())
+            .recent_dps(20_000, 5000),
+        0.0
+    );
 }
 
 #[test]

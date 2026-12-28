@@ -63,6 +63,8 @@ message Fight {
   double dps = 6;
   repeated Fighter characters = 7;
   repeated Enemy enemies = 8;
+  // Taken by the enemies' shields, not in `damage`.
+  double absorbed = 9;
 }
 
 message Fighter {
@@ -75,6 +77,7 @@ message Fighter {
   uint32 hits = 7;
   uint32 crits = 8;
   double best = 9;
+  double absorbed = 10;
 }
 
 message Enemy {
@@ -129,7 +132,7 @@ message Event {
   string type = 1;
   sint32 t = 2;
 
-  // hit
+  // hit and absorbed
   optional string from = 3;
   optional string to = 4;
   optional double damage = 5;

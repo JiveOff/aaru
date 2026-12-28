@@ -31,7 +31,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 
-use aaru_core::combat::{Combat, Fight};
+use aaru_core::combat::{Combat, Count, Fight};
 use aaru_core::decoder::Direction;
 use aaru_core::gear;
 use aaru_core::lang::Lang;
@@ -318,11 +318,29 @@ fn fights(path: &str) -> Result<()> {
             fight.dps(),
             fight.total_taken()
         );
+        if let Some(timer) = fight.timer {
+            let tally = fight.tally(Count {
+                timer: true,
+                ..Count::default()
+            });
+            println!(
+                "   on the game's timer: {:.0} damage in {:.3} s = {:.0}/s, stopped: {}",
+                tally.total(),
+                tally.seconds(),
+                tally.dps(),
+                timer.stop.is_some()
+            );
+        }
         for share in fight.shares() {
             println!("   {share:?}");
         }
         println!("   reactions: {:?}", fight.reaction_counts());
         println!("   self-inflicted: {:.0}", fight.total_self_inflicted());
+        println!(
+            "   absorbed by shields: {:.0} in {} hits",
+            fight.total_absorbed(),
+            fight.absorbed.len()
+        );
         for h in &fight.hits {
             println!(
                 "   {:?} {}{} -> {}: {:.0}{} {:?} {:?}",

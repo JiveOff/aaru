@@ -7,7 +7,7 @@ use std::path::Path;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
-use crate::combat::{Fight, Kind, Share, Source};
+use crate::combat::{Count, Fight, Kind, Share, Source};
 use crate::endgame::Endgame;
 use crate::origins::Origin;
 
@@ -22,6 +22,32 @@ pub struct Summary {
     pub characters: Vec<Part>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub endgame: Option<Endgame>,
+    /// The same figures with what the enemies' shields took, if they took any. Not in
+    /// the fights saved before Aaru read it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shields: Option<Totals>,
+    /// The same again on the game's timer, without then with the shields.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timed: Option<Totals>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timed_shields: Option<Totals>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Totals {
+    pub seconds: f64,
+    pub total: f64,
+    pub characters: Vec<Part>,
+}
+
+/// The figures to show, see `Summary::tally`.
+#[derive(Clone, Copy, Debug)]
+pub struct Tally<'a> {
+    pub seconds: f64,
+    pub total: f64,
+    pub characters: &'a [Part],
+    /// On the game's timer.
+    pub timed: bool,
 }
 
 /// A team character's share.
@@ -38,7 +64,60 @@ pub struct Part {
 impl Summary {
     /// `None` if the team dealt no hit.
     pub fn new(fight: &Fight) -> Option<Self> {
-        let characters = fight.shares().into_iter().filter_map(|s| match s.source {
+        let count = |shields, timer| Totals::new(fight, Count { shields, timer });
+        let shields = !fight.absorbed.is_empty();
+        let timed = fight.timer.is_some();
+        let Totals {
+            seconds,
+            total,
+            characters,
+        } = count(false, false);
+        Some(Self {
+            at: fight.started()?,
+            seconds,
+            total,
+            enemies: enemies(fight),
+            characters,
+            endgame: fight.endgame,
+            shields: shields.then(|| count(true, false)),
+            timed: timed.then(|| count(false, true)),
+            timed_shields: (timed && shields).then(|| count(true, true)),
+        })
+    }
+
+    pub fn tally(&self, count: Count) -> Tally<'_> {
+        let timed = count.timer && self.timed.is_some();
+        let (without, with) = if timed {
+            (&self.timed, &self.timed_shields)
+        } else {
+            (&None, &self.shields)
+        };
+        let with = with.as_ref().filter(|_| count.shields);
+        match with.or(without.as_ref()) {
+            Some(totals) => Tally {
+                seconds: totals.seconds,
+                total: totals.total,
+                characters: &totals.characters,
+                timed,
+            },
+            None => Tally {
+                seconds: self.seconds,
+                total: self.total,
+                characters: &self.characters,
+                timed,
+            },
+        }
+    }
+
+    pub fn part(&self, avatar: u64) -> Option<&Part> {
+        self.tally(Count::default()).part(avatar)
+    }
+}
+
+impl Totals {
+    fn new(fight: &Fight, count: Count) -> Self {
+        let tally = fight.tally(count);
+        let characters = tally.shares().into_iter().filter_map(|s| match s.source {
             Source::Avatar {
                 avatar, team: true, ..
             } => Some(Part {
@@ -51,21 +130,20 @@ impl Summary {
             }),
             _ => None,
         });
-        Some(Self {
-            at: fight.started()?,
-            seconds: fight.seconds(),
-            total: fight.total(),
-            enemies: enemies(fight),
+        Self {
+            seconds: tally.seconds(),
+            total: tally.total(),
             characters: characters.collect(),
-            endgame: fight.endgame,
-        })
+        }
     }
+}
 
-    pub fn dps(&self) -> f64 {
+impl<'a> Tally<'a> {
+    pub fn dps(self) -> f64 {
         self.total / self.seconds.max(1.0)
     }
 
-    pub fn part(&self, avatar: u64) -> Option<&Part> {
+    pub fn part(self, avatar: u64) -> Option<&'a Part> {
         self.characters.iter().find(|p| p.avatar == avatar)
     }
 }
@@ -152,6 +230,13 @@ mod tests {
                 floor: 12,
                 chamber: 1,
             }),
+            shields: (at == 2).then(|| Totals {
+                seconds: 2.0,
+                total: 6.0,
+                characters: Vec::new(),
+            }),
+            timed: None,
+            timed_shields: None,
         };
         for at in 1..=3 {
             append(&path, &fight(at)).unwrap();
@@ -163,6 +248,15 @@ mod tests {
             .write_all(b"{\"at\":4\n")
             .unwrap();
         assert_eq!(load(&path, 2), [fight(2), fight(3)]);
+        let dps = |at, shields| {
+            let count = Count {
+                shields,
+                timer: true,
+            };
+            fight(at).tally(count).dps()
+        };
+        assert_eq!((dps(2, false), dps(2, true)), (2.0, 3.0));
+        assert_eq!(dps(3, true), dps(3, false));
         // The last one resumed.
         let longer = Summary {
             seconds: 9.0,

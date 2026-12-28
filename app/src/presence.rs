@@ -196,7 +196,7 @@ fn describe(piece: Piece, model: &Model, text: &Text) -> Option<String> {
         Piece::Dps => {
             let fight = model.live_fight()?;
             // Rounded: Discord limits the number of updates.
-            let thousands = (fight.dps() / 1000.0).round();
+            let thousands = (fight.tally(model.count).dps() / 1000.0).round();
             Some(format!("{}k {}", text.number(thousands), text.dps))
         }
         Piece::Rank => {

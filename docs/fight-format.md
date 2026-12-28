@@ -79,6 +79,13 @@ a broken shield. It is not the team's damage.
 The hash starts at 0; for each byte of the name, it becomes `hash * 131 + byte`,
 modulo 2^32.
 
+### `absorbed`: damage taken by an enemy's shield
+
+The same fields as `hit`, where `damage` is what the shield took. The enemy lost
+nothing by it: do not add it to the damage or the DPS. A hit that also took HP has a
+`hit` event beside this one. A file without any may come from a writer that does not
+record them.
+
 ### `reaction`: an elemental reaction was triggered
 
 | Field | Required | Content |
