@@ -307,6 +307,20 @@ pub struct Share {
     pub origins: Vec<(Origin, f64)>,
 }
 
+impl Share {
+    /// Without any damage yet.
+    pub fn new(source: Source) -> Self {
+        Self {
+            source,
+            damage: 0.0,
+            hits: 0,
+            crits: 0,
+            best: 0.0,
+            origins: Vec::new(),
+        }
+    }
+}
+
 impl Fight {
     pub fn total(&self) -> f64 {
         sum(&self.hits)
@@ -594,14 +608,7 @@ fn shares<'a>(hits: impl Iterator<Item = &'a Hit>) -> Vec<Share> {
     for hit in hits {
         let index = shares.iter().position(|s| s.source == hit.source);
         let index = index.unwrap_or_else(|| {
-            shares.push(Share {
-                source: hit.source,
-                damage: 0.0,
-                hits: 0,
-                crits: 0,
-                best: 0.0,
-                origins: Vec::new(),
-            });
+            shares.push(Share::new(hit.source));
             shares.len() - 1
         });
         let share = &mut shares[index];

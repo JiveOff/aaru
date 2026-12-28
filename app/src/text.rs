@@ -40,7 +40,6 @@ pub struct Text {
     pub fight: &'static str,
     pub new_fight: &'static str,
     pub coop: &'static str,
-    pub triggered_reactions: &'static str,
     pub buffs: &'static str,
     pub unknown_buff: &'static str,
     /// About a hit.
@@ -459,7 +458,6 @@ static ENGLISH: Text = Text {
     fight: "Fight",
     new_fight: "New fight",
     coop: "co-op",
-    triggered_reactions: "Reactions",
     buffs: "Buffs and debuffs",
     unknown_buff: "Unknown effect",
     no_buff: "Nothing active",
@@ -897,7 +895,6 @@ static FRENCH: Text = Text {
     fight: "Combat",
     new_fight: "Nouveau combat",
     coop: "coop",
-    triggered_reactions: "Réactions",
     buffs: "Buffs et debuffs",
     unknown_buff: "Effet inconnu",
     no_buff: "Rien d'actif",
