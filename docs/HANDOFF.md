@@ -50,7 +50,7 @@ user's history and settings.
 | `src/banners.rs` | What event banners featured: 50/50 won or lost. |
 | `src/wish_log.rs` | Reads it from the game's web service. |
 | `src/wish_files.rs` | UIGF (StarDB), paimon.moe and CSV files. |
-| `src/server.rs`, `app/src/tools.rs` | WebSocket for other tools: the server, and what it sends. Documented in `docs/websocket.md`. |
+| `src/server.rs`, `app/src/tools.rs`, `app/src/tools/` | WebSocket for other tools: the server, and what it sends. Documented in `docs/websocket.md`. |
 | `docs/aaru.proto`, `build.rs`, `src/protobuf.rs` | The same messages in protobuf, made from the JSON by following the `.proto`. A new field must be added there: a test of the app fails otherwise. |
 | `LICENSE`, `NOTICE.md` | MIT for the code, and what it does not cover. |
 | `data/credits.toml`, `src/credits.rs` | What Aaru uses and who to thank: the acknowledgements in the settings and the table of `NOTICE.md`. |
@@ -253,6 +253,39 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
 - Lunar-Charged and Lunar-Bloom hits already name their character: the totals of two
   fights are the game's.
 - The fight export has one `reaction` event for each trigger.
+
+## Buffs
+
+`src/buffs.rs`, in `Fight.buffs`. Shown below the DPS chart, on the same axis, and
+under a hit once clicked (`app/src/view/buffs.rs`).
+
+- `[effect]` in `data/protocol.toml` (command 6247, kind 1) reports each step of an
+  effect put on someone or taken off. The two are paired by target and `instance`. The
+  caster is named: that is who gives the buff.
+- When the caster is not the target, the packet also gives the stats and their final
+  amounts. A stat without an amount is zero: that part is not active.
+- When a character buffs itself, there is no amount. It is worked out from the formulas
+  of `data/buffs.json` (`tools/build_buffs.py`, public game data) and the parameters sent
+  with each ability (command 27029, then kinds 4, 6 and 7 of 6247). If one is missing,
+  the buff shows without a number, never with a guess.
+- `analyze <capture> --buffs x` compares both ways on effects where the packets give the
+  amounts. On the 8 captures of 2026-12-27 and 28 that had some: none wrong, 0 to 30%
+  per capture could not be worked out.
+- Some effects raise the damage themselves, without touching a stat (`ModifyDamageMixin`
+  in the game data: Furina's burst, Mavuika's passive, Yelan's, the Geo resonance...).
+  The packets never tell that part, even when they give the stats: it is always worked
+  out, as `EffectDamageBonus` in `data/buffs.json`. Bonuses limited to some attacks or
+  conditions are left out.
+- Furina's burst: each time the count changes, kind 4 gives it, then the effect is taken
+  off and put back on everyone. A line whose amount changed shows the highest, marked
+  "(max)"; a hit shows the amount of its moment.
+- Reactions and team effects (Superconduct, Moonsign) name nobody.
+- When the team is sent again (loading screen, restarted challenge), the game puts the
+  effects back on it without ending the old ones: those are forgotten.
+- Some effects are taken off and put back every second: gaps under 300 ms are ignored.
+- Limits: the buffs of a hit are those active when it lands, while the game sometimes
+  keeps the stats of the cast; added flat damage and bonuses of some attacks only are
+  not seen. Bennett is in no capture yet.
 
 ## Shields of enemies
 
@@ -604,6 +637,12 @@ Training page has the same switch.
   2026-12-27: opening the wish history sends three such messages, all withheld,
   and the key was nowhere else. Login messages and the game's other web pages were
   not checked.
+- Aaru keeps states, not events. `app/src/tools/events.rs` compares each look with the
+  previous one, and sends an event again, with the same number, when the server has
+  corrected it. A new event also goes in `server::EVENTS`, `docs/aaru.proto` and
+  `Text::event`: a test fails if it is missing from the first two.
+- Without the key, only programs and local servers come in. `Origin: null` stays
+  refused: Chrome sends it for a local file, and for a web site's sandboxed frame.
 - A tool may rely on `docs/websocket.md`: add fields freely, but raise `API` when
   one is removed or changes meaning.
 
@@ -639,7 +678,8 @@ Never confirmed live:
 - wishes appearing in the application as they are made;
 - importing Aaru's file into StarDB;
 - logging in with several accounts, and sorting out files from before the split;
-- `fight` and `fight_end` over the WebSocket: tested on a made-up recording only;
+- the WebSocket's events: tested on made-up recordings only. The ones outside fights
+  (`exploration`, `wish`, `achievement`, `item`, `character`) only in unit tests;
 - co-op fights, and importing the StarDB and GOOD exports;
 - the fight export: tested on rebuilt messages only, and its save dialog has not
   been opened on Windows.

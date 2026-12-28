@@ -97,7 +97,8 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
   reconnects by itself when Discord restarts.
 - **New versions**: a dot at the bottom left tells you when one is out, and a click
   installs it. Aaru checks that it is signed by its author first.
-- **A local WebSocket**, off by default, for your own overlays, web pages and scripts. See
+- **A local WebSocket**, off by default, for your own overlays, web pages and scripts:
+  each hit, reaction, wish or achievement as it happens. See
   [its documentation](docs/websocket.md).
 
 ## Getting started
@@ -224,8 +225,8 @@ Some settings, off by default, ask another site: each one names it.
 Like any site you visit, these see your IP address and what is asked for, which often
 tells gi.yatta.moe which characters you have.
 
-With the WebSocket on, programs on your PC that have its key can follow your fights. Only
-give it to tools you trust.
+With the WebSocket on, programs on your PC that have its key can follow your game: fights,
+place, wishes, items. Only give it to tools you trust.
 
 ## Build from source
 
