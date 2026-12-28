@@ -217,11 +217,7 @@ impl Stats {
     fn export(&mut self, at: i64, cx: &mut Context<Self>) {
         let (content, name) = {
             let model = self.engine.model();
-            let opened = match &self.opened {
-                Some((of, Details::Found(fight))) if *of == at => Some(&**fight),
-                _ => None,
-            };
-            let Some(fight) = model.fight(at).or(opened) else {
+            let Some(fight) = self.whole_fight(at, &model) else {
                 return;
             };
             (
@@ -688,9 +684,35 @@ impl Stats {
             .child(label)
     }
 
-    fn hits(&self, fight: &Fight, cx: &mut Context<Self>) -> impl IntoElement {
+    /// Only the lines in sight are built: drawing them all took most of the time of a
+    /// frame.
+    fn hits(&self, fight: &Fight, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let text = self.text();
-        let counted = self.settings.count_shields;
+        let hits: Rc<[(Hit, Outcome)]> = self.listed_hits(fight).into();
+        let open = hits
+            .iter()
+            .position(|(hit, outcome)| self.is_open(hit, *outcome));
+        // What is behind a hit goes below its line, and pushes the others down.
+        let count = hits.len();
+        let above = open.map_or(count, |place| place + 1);
+        let details = open.map(|place| self.hit_details(fight, &hits[place].0));
+        v_flex()
+            .pb_4()
+            .child(
+                h_flex()
+                    .pr_5()
+                    .gap_1()
+                    .items_end()
+                    .child(div().flex_1().child(section(text.hits)))
+                    .child(self.sort_button(text.recent, false, cx))
+                    .child(self.sort_button(text.biggest, true, cx)),
+            )
+            .child(self.hit_lines(hits.clone(), 0..above, cx))
+            .children(details)
+            .child(self.hit_lines(hits, above..count, cx))
+    }
+
+    fn listed_hits(&self, fight: &Fight) -> Vec<(Hit, Outcome)> {
         // Newest to oldest, then a stable sort.
         let dealt = fight.hits.iter().rev().map(|h| (h, Outcome::Dealt));
         let absorbed = fight.absorbed.iter().rev().map(|h| (h, Outcome::Absorbed));
@@ -707,124 +729,205 @@ impl Stats {
         } else {
             hits.sort_by_key(|(hit, _)| std::cmp::Reverse(hit.at));
         }
-        hits.truncate(SHOWN_HITS);
-        v_flex()
-            .pb_4()
+        let shown = hits.into_iter().take(SHOWN_HITS);
+        shown.map(|(hit, of)| (hit.clone(), of)).collect()
+    }
+
+    /// Whether what is behind a hit is shown.
+    fn is_open(&self, hit: &Hit, outcome: Outcome) -> bool {
+        has_buffs(hit, outcome) && self.open_hit == Some(buffs::key(hit))
+    }
+
+    /// Takes the room of all these lines, and draws those in sight.
+    fn hit_lines(
+        &self,
+        hits: Rc<[(Hit, Outcome)]>,
+        lines: Range<usize>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let first = lines.start;
+        let count = lines.len();
+        let draw = cx.processor(move |this, seen: Range<usize>, _, cx| {
+            let engine = this.engine.clone();
+            let model = engine.model();
+            let Some(fight) = this.displayed(&model) else {
+                return Vec::new();
+            };
+            let seen = seen.map(|line| {
+                let place = first + line;
+                let (hit, outcome) = &hits[place];
+                let row = this.hit_line(fight, hit, *outcome, place, cx);
+                (line, row.into_any_element())
+            });
+            seen.collect()
+        });
+        canvas(
+            move |bounds, window, cx| {
+                let seen = window.content_mask().bounds;
+                let seen = in_sight(
+                    (seen.top() - bounds.top()).as_f32(),
+                    (seen.bottom() - bounds.top()).as_f32(),
+                    count,
+                );
+                let mut rows = draw(seen, window, cx);
+                let room = size(bounds.size.width, px(ROW)).map(AvailableSpace::Definite);
+                for (line, row) in &mut rows {
+                    let origin = bounds.origin + point(px(0.), px(*line as f32 * ROW));
+                    row.prepaint_as_root(origin, room, window, cx);
+                }
+                rows
+            },
+            |_, rows, window, cx| {
+                for (_, mut row) in rows {
+                    row.paint(window, cx);
+                }
+            },
+        )
+        .w_full()
+        .h(px(count as f32 * ROW))
+        .flex_shrink_0()
+    }
+
+    /// The fight of the page on display.
+    fn displayed<'a>(&'a self, model: &'a Model) -> Option<&'a Fight> {
+        match self.page {
+            Page::Live => model.combat.fights.back(),
+            Page::Past(at) => self.whole_fight(at, model),
+            _ => None,
+        }
+    }
+
+    /// In memory, or read from disk.
+    fn whole_fight<'a>(&'a self, at: i64, model: &'a Model) -> Option<&'a Fight> {
+        let opened = match &self.opened {
+            Some((of, Details::Found(fight))) if *of == at => Some(&**fight),
+            _ => None,
+        };
+        model.fight(at).or(opened)
+    }
+
+    fn hit_line(
+        &self,
+        fight: &Fight,
+        hit: &Hit,
+        outcome: Outcome,
+        place: usize,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let text = self.text();
+        let counted = self.settings.count_shields;
+        let taken = outcome == Outcome::Taken;
+        let absorbed = outcome == Outcome::Absorbed;
+        let target = if taken {
+            text.team.into()
+        } else {
+            self.fighter(fight.enemies.get(&hit.target))
+        };
+        let buffed = has_buffs(hit, outcome);
+        let key = buffs::key(hit);
+        let open = self.is_open(hit, outcome);
+        row()
+            .w_full()
+            .id(("hit", place))
+            .hover(|style| style.bg(theme::hover()))
+            .when(open, |this| this.bg(theme::selected()))
+            .when(buffed, |this| {
+                this.cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.open_hit = (this.open_hit != Some(key)).then_some(key);
+                        cx.notify();
+                    }))
+            })
+            .child(
+                div()
+                    .w(px(64.))
+                    .text_color(theme::muted())
+                    .child(clock(hit.at, "%H:%M:%S")),
+            )
             .child(
                 h_flex()
-                    .pr_5()
-                    .gap_1()
-                    .items_end()
-                    .child(div().flex_1().child(section(text.hits)))
-                    .child(self.sort_button(text.recent, false, cx))
-                    .child(self.sort_button(text.biggest, true, cx)),
+                    .flex_1()
+                    .min_w_0()
+                    .gap_2()
+                    .when_some(
+                        match hit.source {
+                            Source::Avatar { avatar, .. } => Some(avatar),
+                            _ => None,
+                        },
+                        |this, avatar| this.child(portrait(avatar, 20.)),
+                    )
+                    .child(div().truncate().child(self.source(hit.source)))
+                    .child(
+                        Icon::new(IconName::ArrowRight)
+                            .size(px(12.))
+                            .text_color(theme::muted()),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .text_color(theme::secondary())
+                            .child(target),
+                    ),
             )
-            .children(hits.into_iter().enumerate().map(|(place, (hit, outcome))| {
-                let taken = outcome == Outcome::Taken;
-                let absorbed = outcome == Outcome::Absorbed;
-                let target = if taken {
-                    text.team.into()
-                } else {
-                    self.fighter(fight.enemies.get(&hit.target))
-                };
-                // Only those of the player's team are known.
-                let buffed = !taken && matches!(hit.source, Source::Avatar { team: true, .. });
-                let key = buffs::key(hit);
-                let open = buffed && self.open_hit == Some(key);
-                let line = row()
-                    .id(("hit", place))
-                    .hover(|style| style.bg(theme::hover()))
-                    .when(open, |this| this.bg(theme::selected()))
-                    .when(buffed, |this| {
-                        this.cursor_pointer()
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.open_hit = (this.open_hit != Some(key)).then_some(key);
-                                cx.notify();
-                            }))
-                    })
-                    .child(
-                        div()
-                            .w(px(64.))
-                            .text_color(theme::muted())
-                            .child(clock(hit.at, "%H:%M:%S")),
-                    )
-                    .child(
-                        h_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .gap_2()
-                            .when_some(
-                                match hit.source {
-                                    Source::Avatar { avatar, .. } => Some(avatar),
-                                    _ => None,
-                                },
-                                |this, avatar| this.child(portrait(avatar, 20.)),
-                            )
-                            .child(div().truncate().child(self.source(hit.source)))
-                            .child(
-                                Icon::new(IconName::ArrowRight)
-                                    .size(px(12.))
-                                    .text_color(theme::muted()),
-                            )
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_color(theme::secondary())
-                                    .child(target),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .w(px(96.))
-                            .text_color(theme::muted())
-                            .when(matches!(hit.source, Source::Avatar { .. }), |this| {
-                                this.child(text.origin(hit.origin))
-                            }),
-                    )
-                    .child(
-                        h_flex()
-                            .w(px(90.))
-                            .gap_2()
-                            .text_color(theme::muted())
-                            .child(element_icon(hit.element, 16.))
-                            .child(text.element(hit.element)),
-                    )
-                    .child(
-                        div()
-                            .w(px(64.))
-                            .text_color(theme::yellow())
-                            .when(hit.crit, |this| this.child(text.crit)),
-                    )
-                    .when(!fight.absorbed.is_empty(), |this| {
-                        this.child(
-                            div()
-                                .w(px(64.))
-                                .text_color(theme::muted())
-                                .when(absorbed, |this| this.child(text.on_shield)),
-                        )
-                    })
-                    .child(if buffed {
-                        self.helpers(fight, hit).into_any_element()
-                    } else {
-                        div().w(px(58.)).into_any_element()
-                    })
-                    .child(
-                        cell(72.)
-                            .font_weight(FontWeight::MEDIUM)
-                            .when(absorbed && !counted, |this| this.text_color(theme::muted()))
-                            .when(taken, |this| this.text_color(theme::red()))
-                            .child(format!(
-                                "{}{}",
-                                if taken { "−" } else { "" },
-                                text.number(f64::from(hit.damage))
-                            )),
-                    );
-                v_flex()
-                    .flex_shrink_0()
-                    .child(line)
-                    .when(open, |this| this.child(self.hit_details(fight, hit)))
-            }))
+            .child(
+                div()
+                    .w(px(96.))
+                    .text_color(theme::muted())
+                    .when(matches!(hit.source, Source::Avatar { .. }), |this| {
+                        this.child(text.origin(hit.origin))
+                    }),
+            )
+            .child(
+                h_flex()
+                    .w(px(90.))
+                    .gap_2()
+                    .text_color(theme::muted())
+                    .child(element_icon(hit.element, 16.))
+                    .child(text.element(hit.element)),
+            )
+            .child(
+                div()
+                    .w(px(64.))
+                    .text_color(theme::yellow())
+                    .when(hit.crit, |this| this.child(text.crit)),
+            )
+            .when(!fight.absorbed.is_empty(), |this| {
+                this.child(
+                    div()
+                        .w(px(64.))
+                        .text_color(theme::muted())
+                        .when(absorbed, |this| this.child(text.on_shield)),
+                )
+            })
+            .child(if buffed {
+                self.helpers(fight, hit).into_any_element()
+            } else {
+                div().w(px(58.)).into_any_element()
+            })
+            .child(
+                cell(72.)
+                    .font_weight(FontWeight::MEDIUM)
+                    .when(absorbed && !counted, |this| this.text_color(theme::muted()))
+                    .when(taken, |this| this.text_color(theme::red()))
+                    .child(format!(
+                        "{}{}",
+                        if taken { "−" } else { "" },
+                        text.number(f64::from(hit.damage))
+                    )),
+            )
     }
+}
+
+/// Only those of the player's team are known.
+fn has_buffs(hit: &Hit, outcome: Outcome) -> bool {
+    outcome != Outcome::Taken && matches!(hit.source, Source::Avatar { team: true, .. })
+}
+
+/// The lines at least partly between these two heights, counted from the first one.
+fn in_sight(top: f32, bottom: f32, count: usize) -> Range<usize> {
+    let end = ((bottom / ROW).ceil().max(0.) as usize).min(count);
+    let start = ((top / ROW).floor().max(0.) as usize).min(end);
+    start..end
 }
 
 fn figures(fight: &Fight, tally: Tally, text: &Text) -> Vec<(&'static str, String)> {
@@ -868,4 +971,20 @@ fn tiles(tiles: Vec<(&'static str, String)>, counted: &'static str) -> impl Into
                         .child(value),
                 )
         }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ROW, in_sight};
+
+    #[test]
+    fn draws_only_the_lines_in_sight() {
+        // The list starts below the window, then above it.
+        assert_eq!(in_sight(-900., -100., 200), 0..0);
+        assert_eq!(in_sight(-100., 2. * ROW, 200), 0..2);
+        assert_eq!(in_sight(1.5 * ROW, 3.5 * ROW, 200), 1..4);
+        assert_eq!(in_sight(199. * ROW, 220. * ROW, 200), 199..200);
+        assert_eq!(in_sight(300. * ROW, 320. * ROW, 200), 200..200);
+        assert_eq!(in_sight(0., 900., 0), 0..0);
+    }
 }

@@ -1843,8 +1843,11 @@ fn section(title: &'static str) -> impl IntoElement {
         .child(title)
 }
 
+/// Height of a line in the lists of a page.
+const ROW: f32 = 32.;
+
 fn row() -> Div {
-    h_flex().h(px(32.)).flex_shrink_0().px_5().gap_3()
+    h_flex().h(px(ROW)).flex_shrink_0().px_5().gap_3()
 }
 
 /// Column of figures, right-aligned.

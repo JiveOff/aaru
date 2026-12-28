@@ -508,6 +508,9 @@ training, it follows the rotation while they fight, then reviews the last fight.
   does not draw again when the mouse comes in or leaves.
 - A change of hover draws the whole page again: whatever goes through a long list
   has to be kept between frames (`Stats::wish_page`).
+- A page that scrolls lays out everything it holds, out of sight too, for each frame. The
+  200 hits of a fight took 80% of that time, so `Stats::hit_lines` only builds those in
+  sight. Do the same for any other long list inside a page; alone, it is a `uniform_list`.
 - To measure on a real screen, start the application with `AARU_FRAMES=<file>`:
   each animation of the window adds a line with the time between its frames.
 - The menu has one background (`Motion::background`), not one per row: rows only
