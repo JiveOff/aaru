@@ -505,6 +505,14 @@ pub struct Line<'a> {
     pub spans: Vec<(i64, i64)>,
 }
 
+impl Line<'_> {
+    /// It only lowers stats: a debuff when it is on a character.
+    pub fn lowers(&self) -> bool {
+        let lower = |(_, value): &(Stat, Option<f32>)| value.is_some_and(|value| value < 0.0);
+        self.stats.iter().all(lower)
+    }
+}
+
 impl Fight {
     /// Everything put on `target`, up to `end`: first what others gave, then its own.
     /// Amounts are the highest reached.

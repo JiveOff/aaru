@@ -329,6 +329,11 @@ under a hit once clicked (`app/src/view/buffs.rs`).
   caster is named: that is who gives the buff.
 - When the caster is not the target, the packet also gives the stats and their final
   amounts. A stat without an amount is zero: that part is not active.
+- That also covers what enemies put on characters, when it changes a stat. States without
+  a stat (frozen, burning, energy drained...) are not shown. The game's data does not name
+  these effects: `DEBUFFS` in `tools/build_buffs.py` does, one by one, and the others show
+  the enemy's name. Seen on 2026-12-28: the Radiant Moongecko's Radiant Cocoon, -100% CRIT
+  Rate and -40% healing received. Its -50% damage comes from the game's data.
 - When a character buffs itself, there is no amount. It is worked out from the formulas
   of `data/buffs.json` (`tools/build_buffs.py`, public game data) and the parameters sent
   with each ability (command 27029, then kinds 4, 6 and 7 of 6247). If one is missing,
