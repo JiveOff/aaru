@@ -61,6 +61,7 @@ pub enum Command {
     Dungeon,
     Wonderland,
     Stage,
+    Loading,
     StageTimer,
     Union,
     Combat,
@@ -96,6 +97,7 @@ pub struct Protocol {
     pub dungeon: Dungeon,
     pub wonderland: Wonderland,
     pub stage: Stage,
+    pub loading: Loading,
     pub stage_timer: StageTimer,
     pub union: Union,
     pub combat: Combat,
@@ -160,13 +162,14 @@ impl Protocol {
         items.filter(|(id, _)| *id != self.union.command).collect()
     }
 
-    fn commands(&self) -> [(u16, Command); 28] {
+    fn commands(&self) -> [(u16, Command); 29] {
         [
             (self.area.command, Command::Area),
             (self.scene.command, Command::Scene),
             (self.dungeon.command, Command::Dungeon),
             (self.wonderland.command, Command::Wonderland),
             (self.stage.command, Command::Stage),
+            (self.loading.command, Command::Loading),
             (self.stage_timer.command, Command::StageTimer),
             (self.union.command, Command::Union),
             (self.combat.command, Command::Combat),
@@ -247,6 +250,25 @@ pub struct DpsTest {
     /// The first hit starts the timer, and counts.
     #[serde(default)]
     pub on_hit: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Loading {
+    pub command: u16,
+    pub stage: u32,
+    pub info: u32,
+    pub id: u32,
+}
+
+impl Loading {
+    /// The stage of the Wonderland being loaded.
+    pub fn stage(&self, message: Message) -> Option<u64> {
+        message
+            .message(self.stage)?
+            .message(self.info)?
+            .int(self.id)
+    }
 }
 
 #[derive(Debug, Deserialize)]

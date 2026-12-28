@@ -187,6 +187,14 @@ fn the_wonderland_hides_the_place_until_the_way_back() {
     game.scene(3);
     assert_eq!(game.0.endgame(), None);
     assert_eq!(game.shown().split(" | ").next(), Some("Liyue"));
+    // Logged in straight into a stage: only the loading screen tells it.
+    let info = block(p().loading.info, message(&[(p().loading.id, 1)]));
+    let stage = block(p().loading.stage, info);
+    game.0.command(Received, p().loading.command, &stage);
+    assert_eq!(game.shown(), "Miliastra Wonderland | ");
+    // The other loading screens change nothing.
+    game.0.command(Received, p().loading.command, &[]);
+    assert_eq!(game.shown(), "Miliastra Wonderland | ");
     // Without the message for leaving, the scene is enough.
     wonderland(&mut game, 1);
     game.scene(3);

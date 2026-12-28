@@ -793,6 +793,55 @@ fn follows_a_timer_started_by_the_first_hit() {
 }
 
 #[test]
+fn a_test_goes_on_as_long_as_its_timer_runs() {
+    let mut combat = combat();
+    let test = p().stage.dps_tests.iter().find(|t| t.on_hit).unwrap();
+    // Logged in straight into the stage.
+    let info = group(p().loading.info, &[int(p().loading.id, test.id)]);
+    let loading = group(p().loading.stage, &[info]);
+    combat.command(0, p().loading.command, &loading);
+    let timer = |state| {
+        let id = int(p().stage_timer.key_id, test.timer);
+        let key = group(p().stage_timer.key, &[id]);
+        let owner = int(p().stage_timer.owner, p().stage_timer.stage);
+        let timer = [int(p().stage_timer.state, state), key];
+        [group(p().stage_timer.timer, &timer), owner].concat()
+    };
+    let (hits, clock) = (p().combat.command, p().stage_timer.command);
+    let count = Count {
+        shields: false,
+        timer: true,
+    };
+    // The start may also come before the first hit.
+    combat.command(1000, clock, &timer(p().stage_timer.started));
+    let first = hit(ODETTE, SLIME, 6000.0, 1, &[]);
+    combat.command(2500, hits, &first);
+    combat.command(2540, hits, &first);
+    // Nothing for a long time: the DPS goes down.
+    combat.settle(4000);
+    assert_eq!(combat.fights[0].tally(count).dps(), 2000.0);
+    combat.settle(121_000);
+    assert!(!combat.over());
+    assert_eq!(combat.fights[0].tally(count).dps(), 50.0);
+    combat.command(121_000, clock, &timer(p().stage_timer.stopped));
+    combat.settle(150_000);
+    assert!(combat.over());
+    assert_eq!(combat.fights[0].tally(count).seconds(), 120.0);
+
+    // Left before the end: back to the last hit.
+    combat.command(200_000, clock, &timer(p().stage_timer.started));
+    let next = hit(ODETTE, SLIME, 6000.0, 2, &[]);
+    combat.command(203_000, hits, &next);
+    combat.settle(210_000);
+    assert_eq!(combat.fights[1].tally(count).seconds(), 10.0);
+    combat.command(211_000, p().wonderland.command, &[]);
+    assert!(!combat.timing());
+    assert_eq!(combat.fights[1].tally(count).seconds(), 3.0);
+    combat.settle(260_000);
+    assert!(combat.over());
+}
+
+#[test]
 fn recent_dps_only_counts_the_last_seconds() {
     let mut combat = combat();
     combat.command(1000, p().combat.command, &hit(ODETTE, SLIME, 900.0, 1, &[]));

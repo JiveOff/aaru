@@ -49,6 +49,14 @@ dps_tests = [
     { id = 29090551272, timer = 31, on_hit = true },
 ]
 
+# Received on every loading screen. In a stage only: stage = { info = { id } }. A login
+# straight into a stage has this one, and neither `wonderland` nor `stage`.
+[loading]
+command = 28255
+stage = 119
+info = 10
+id = 1
+
 # A stage's timer: timer = { elapsed, state, key = { id } }, owner. Read in the stage
 # stages above only.
 [stage_timer]

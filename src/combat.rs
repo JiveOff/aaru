@@ -212,6 +212,9 @@ pub struct Timer {
     pub start: i64,
     /// `None` while it runs.
     pub stop: Option<Stop>,
+    /// Last time it was seen running, hits or not.
+    #[serde(skip)]
+    pub now: Option<i64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -220,6 +223,16 @@ pub struct Stop {
     pub elapsed: i64,
     /// Last hit the game counted.
     pub last_hit: i64,
+}
+
+impl Timer {
+    fn new(start: i64) -> Self {
+        Self {
+            start,
+            stop: None,
+            now: None,
+        }
+    }
 }
 
 /// What the figures on display count, as chosen in the settings.
@@ -489,7 +502,10 @@ impl<'a> Tally<'a> {
         let stop = self.timer.and_then(|t| t.stop);
         let elapsed = match (stop, self.start(), self.last_at()) {
             (Some(stop), ..) => stop.elapsed,
-            (None, Some(start), Some(last)) => last - start,
+            (None, Some(start), Some(last)) => {
+                let now = self.timer.and_then(|t| t.now);
+                now.map_or(last, |now| now.max(last)) - start
+            }
             _ => return 0.0,
         };
         (elapsed as f64 / 1000.0).max(1.0)
@@ -705,6 +721,7 @@ impl Combat {
             | Command::Team
             | Command::Props
             | Command::Stage
+            | Command::Loading
             | Command::StageTimer
             | Command::Cast => {}
             _ => return false,
@@ -718,6 +735,7 @@ impl Combat {
 
     /// Call when the game is closed: entity IDs are no longer valid.
     pub fn reset(&mut self) {
+        self.leave_stage();
         self.split();
         *self = Self {
             fights: std::mem::take(&mut self.fights),
@@ -754,6 +772,11 @@ impl Combat {
 
     /// Decides whether the current fight is over. Call regularly.
     pub fn settle(&mut self, at: i64) {
+        // The game waits for the next hit as long as its timer runs.
+        if let Some(timer) = self.running_timer() {
+            timer.now = Some(at);
+            return;
+        }
         let Some(fight) = self.fights.back() else {
             return;
         };
@@ -781,6 +804,19 @@ impl Combat {
         if over {
             self.end = End::Quiet;
         }
+    }
+
+    /// The timer of the DPS test going on.
+    fn running_timer(&mut self) -> Option<&mut Timer> {
+        self.dps_test?;
+        let timer = self.fights.back_mut()?.timer.as_mut()?;
+        timer.stop.is_none().then_some(timer)
+    }
+
+    /// A DPS test is on: its duration changes without any hit.
+    pub fn timing(&self) -> bool {
+        let timer = self.fights.back().and_then(|f| f.timer);
+        self.dps_test.is_some() && timer.is_some_and(|t| t.stop.is_none())
     }
 
     /// The last fight is over, as of the last call to `settle`. It may still
@@ -947,7 +983,13 @@ impl Combat {
                 let id = message
                     .message(p.stage.info)
                     .and_then(|m| m.int(p.stage.id));
-                self.dps_test = p.stage.dps_tests.iter().find(|test| Some(test.id) == id);
+                self.enter_stage(id);
+            }
+            Command::Loading => {
+                let id = p.loading.stage(message);
+                if id.is_some() {
+                    self.enter_stage(id);
+                }
             }
             Command::StageTimer => self.stage_timer(at, message),
             Command::Team if self.lobby => {}
@@ -967,7 +1009,21 @@ impl Combat {
         }
     }
 
+    fn enter_stage(&mut self, id: Option<u64>) {
+        let mut tests = protocol::current().stage.dps_tests.iter();
+        let test = tests.find(|test| Some(test.id) == id);
+        // Announced several times.
+        if test.map(|t| t.id) != self.dps_test.map(|t| t.id) {
+            self.leave_stage();
+            self.dps_test = test;
+        }
+    }
+
     fn leave_stage(&mut self) {
+        // Its stop will never come: back to the last hit.
+        if let Some(timer) = self.running_timer() {
+            timer.now = None;
+        }
         self.dps_test = None;
         self.timer = None;
     }
@@ -990,10 +1046,7 @@ impl Combat {
             if last.is_none_or(|t| t.stop.is_some()) {
                 let hit = self.last_confirmed().filter(|_| test.on_hit);
                 let trigger = hit.filter(|hit| at - hit <= TRIGGER_MS);
-                let timer = Timer {
-                    start: at,
-                    stop: None,
-                };
+                let timer = Timer::new(at);
                 if !trigger.is_some_and(|hit| self.split_from(hit, timer)) {
                     self.split();
                     self.timer = Some(at);
@@ -1497,7 +1550,7 @@ impl Combat {
                 fight.endgame = self.endgame;
                 fight.team = team;
                 let start = self.timer.take();
-                fight.timer = start.map(|start| Timer { start, stop: None });
+                fight.timer = start.map(Timer::new);
                 let mut early = std::mem::take(&mut self.early_casts);
                 early.retain(|c| at - c.at <= OPENING_MS);
                 fight.casts.extend(early);
