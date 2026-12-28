@@ -94,7 +94,7 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
   imports paimon.moe files, and exports CSV for spreadsheets.
 - **Inventory**: materials, weapons and currencies, with a search.
 - **Export** in the GOOD format, as a file or to the clipboard: the whole account from the
-  menu or the overview, or only what a page holds.
+  menu or the overview, or only the lists of a page.
 - **To do**: choose the characters and weapons to raise, and see what is missing from your
   bag.
 - **Exploration** of each area.

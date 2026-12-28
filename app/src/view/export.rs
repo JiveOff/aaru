@@ -5,7 +5,7 @@ use gpui_kit::component::popover::Popover;
 
 use super::*;
 
-/// What a page exports: always whole lists, whatever its filters, see `Part`.
+/// What can be exported: always whole lists, whatever a page's filters, see `Part`.
 #[derive(Clone, Copy)]
 pub(super) struct Export {
     /// Of its buttons.
@@ -104,56 +104,100 @@ impl Stats {
         self.save_file(what.save, &name, Some(content), cx);
     }
 
-    /// To save or copy what a page shows.
-    pub(super) fn good_buttons(&self, what: Export, cx: &mut Context<Self>) -> Div {
-        let text = self.text();
-        self.good_pair(what, [text.save_good, text.copy_good], cx)
+    fn copy_good(&mut self, what: Export, cx: &mut Context<Self>) {
+        let content = what.content(&self.engine);
+        cx.write_to_clipboard(ClipboardItem::new_string(content));
+        self.copied = Some((what.copy, Instant::now()));
+        cx.notify();
+    }
+
+    /// To save or copy what a page holds, or the whole account: each button asks which.
+    pub(super) fn good_buttons(&self, page: Export, cx: &mut Context<Self>) -> Div {
+        self.good_pair(page, |button, label| button.label(label), cx)
+    }
+
+    /// The same without their names, where there is no room.
+    pub(super) fn good_icons(&self, page: Export, cx: &mut Context<Self>) -> Div {
+        self.good_pair(page, |button, label| button.tooltip(label), cx)
     }
 
     fn good_pair(
         &self,
-        what: Export,
-        [save, copy]: [&'static str; 2],
+        page: Export,
+        name: fn(Button, &'static str) -> Button,
         cx: &mut Context<Self>,
     ) -> Div {
-        let engine = self.engine.clone();
+        let text = self.text();
+        // The last one used tells how it went.
+        let used = |id| self.exported.is_some_and(|(button, ..)| button == id);
+        let saved = if used(ACCOUNT.save) { ACCOUNT } else { page };
+        let save = self.save_state(saved.save, text.save_good);
+        let copied = self.copied.map(|(button, _)| button);
+        let copy = if copied.is_some_and(|id| [page.copy, ACCOUNT.copy].contains(&id)) {
+            (IconName::Check, text.copied)
+        } else {
+            (IconName::Copy, text.copy_good)
+        };
+        let button = |id: &'static str, (icon, label)| {
+            let button = Button::new(id).ghost().small().icon(Icon::new(icon));
+            name(button, label)
+        };
         h_flex()
             .flex_shrink_0()
-            .child(
-                self.save_button(what.save, save)
-                    .on_click(cx.listener(move |this, _, _, cx| this.save_good(what, cx))),
-            )
-            .child(self.copy_button(what.copy, copy, move |_| what.content(&engine), cx))
+            .child(self.good_choice(
+                page.save,
+                button(page.save, save),
+                page,
+                Self::save_good,
+                cx,
+            ))
+            .child(self.good_choice(
+                page.copy,
+                button(page.copy, copy),
+                page,
+                Self::copy_good,
+                cx,
+            ))
     }
 
-    /// The same without their names, where there is no room.
-    pub(super) fn good_icons(&self, what: Export, cx: &mut Context<Self>) -> Div {
+    /// Under a button: only the page, or the whole account.
+    fn good_choice(
+        &self,
+        id: &'static str,
+        button: Button,
+        page: Export,
+        run: fn(&mut Self, Export, &mut Context<Self>),
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let text = self.text();
-        let copied = self.copied.is_some_and(|(button, _)| button == what.copy);
-        let button = |id, icon, tip| {
-            let button = Button::new(id).ghost().small();
-            button.icon(Icon::new(icon)).tooltip(tip)
+        let only = match page.parts {
+            [Part::Characters] => text.only_characters,
+            [Part::Artifacts] => text.only_artifacts,
+            _ => text.only_inventory,
         };
-        let (icon, tip) = self.save_state(what.save, text.save_good);
-        h_flex()
-            .flex_shrink_0()
-            .child(
-                button(what.save, icon, tip)
-                    .on_click(cx.listener(move |this, _, _, cx| this.save_good(what, cx))),
-            )
-            .child(
-                if copied {
-                    button(what.copy, IconName::Check, text.copied)
-                } else {
-                    button(what.copy, IconName::Copy, text.copy_good)
-                }
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    let content = what.content(&this.engine);
-                    cx.write_to_clipboard(ClipboardItem::new_string(content));
-                    this.copied = Some((what.copy, Instant::now()));
-                    cx.notify();
-                })),
-            )
+        let choices = [(page, only), (ACCOUNT, text.whole_account)];
+        let stats = cx.entity();
+        Popover::new(SharedString::from(format!("choose-{id}")))
+            .anchor(Anchor::TopRight)
+            .p(px(4.))
+            .trigger(button)
+            .content(move |_, _, cx| {
+                v_flex().children(choices.map(|(what, label)| {
+                    let stats = stats.clone();
+                    h_flex()
+                        .id(what.file)
+                        .h(px(30.))
+                        .px(px(10.))
+                        .rounded(px(5.))
+                        .cursor_pointer()
+                        .hover(|style| style.bg(theme::hover()))
+                        .on_click(cx.listener(move |menu, _, window, cx| {
+                            menu.dismiss(window, cx);
+                            stats.update(cx, |this, cx| run(this, what, cx));
+                        }))
+                        .child(label)
+                }))
+            })
     }
 
     /// In the menu, to save the whole account.
@@ -189,6 +233,7 @@ impl Stats {
 
     fn export_panel(&self, cx: &mut Context<Self>) -> Div {
         let text = self.text();
+        let engine = self.engine.clone();
         let model = self.engine.model();
         let rows = Part::ALL.map(|part| {
             let label = match part {
@@ -211,11 +256,21 @@ impl Stats {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(text.export_account),
             )
-            .child(small(text.export_account_detail))
+            .child(small(text.export_detail))
             .child(v_flex().my(px(10.)).children(rows))
             .child(
-                self.good_pair(ACCOUNT, [text.save_as_file, text.copy_address], cx)
-                    .justify_between(),
+                h_flex()
+                    .justify_between()
+                    .child(
+                        self.save_button(ACCOUNT.save, text.save_as_file)
+                            .on_click(cx.listener(|this, _, _, cx| this.save_good(ACCOUNT, cx))),
+                    )
+                    .child(self.copy_button(
+                        ACCOUNT.copy,
+                        text.copy_address,
+                        move |_| ACCOUNT.content(&engine),
+                        cx,
+                    )),
             )
     }
 }
