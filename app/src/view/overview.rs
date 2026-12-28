@@ -177,6 +177,10 @@ impl Stats {
                         )
                     }),
             )
+            // Fights can be there with no account read yet.
+            .when(!model.roster.characters.is_empty(), |this| {
+                this.child(self.export_menu(cx))
+            })
             .children(facts.into_iter().flatten().map(|(label, value)| {
                 v_flex()
                     .ml(px(18.))
@@ -190,10 +194,6 @@ impl Stats {
                             .child(value),
                     )
             }))
-            // Fights can be there with no account read yet.
-            .when(!model.roster.characters.is_empty(), |this| {
-                this.child(self.export_menu(cx))
-            })
     }
 
     /// Abyss, Theater or Stygian: progress, the boss and its HP.
