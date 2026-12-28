@@ -89,8 +89,8 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
 - **Discord presence**: show where you are, how much of it you explored, who you play
   and even your DPS. You choose what goes on each line, or turn it all off. Aaru
   reconnects by itself when Discord restarts.
-- **New versions**: a dot at the bottom left tells you when one is out. Nothing is
-  installed by itself.
+- **New versions**: a dot at the bottom left tells you when one is out, and a click
+  installs it. Aaru checks that it is signed by its author first.
 - **A local WebSocket**, off by default, for your own overlays, web pages and scripts. See
   [its documentation](docs/websocket.md).
 
@@ -176,6 +176,7 @@ Aaru has no server, no account and no telemetry. What it knows about you is stor
 | Your wish history request, with the key the game created for it | HoYoverse's own service | Only when you click Update. Aaru never saves the key |
 | Requests for the game's images and the descriptions of talents | [gi.yatta.moe](https://gi.yatta.moe), a fan site | When they are shown. Can be turned off |
 | A request for Aaru's latest version | GitHub | At launch, then once a day. Can be turned off |
+| The download of a new version | GitHub | Only when you click the orange dot |
 
 Some settings, off by default, ask another site: each one names it.
 

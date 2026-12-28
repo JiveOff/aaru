@@ -25,6 +25,8 @@ etherparse = "0.16"
 flate2 = "1.1"
 getrandom = "0.4"
 image = { version = "0.25", default-features = false, features = ["png", "webp"] }
+# Checks who signed an update.
+pgp = { version = "0.23", default-features = false }
 prost-reflect = { version = "0.16", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 # Numbers go through JSON to protobuf without losing a digit.
@@ -33,6 +35,8 @@ toml = "0.9"
 tracing = "0.1"
 tracing-subscriber = "0.3"
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+# Opens the archive of an update.
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [target.'cfg(windows)'.dependencies]
 pktmon = "0.6.2"

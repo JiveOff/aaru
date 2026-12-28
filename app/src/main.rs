@@ -10,6 +10,7 @@ mod engine;
 mod goals;
 mod overlay;
 mod presence;
+mod restart;
 mod settings;
 mod text;
 mod theme;
@@ -33,6 +34,7 @@ use crate::view::Stats;
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    restart::prepare();
     settings::adopt_old_folder()?;
     let settings = Settings::load();
     let engine = Arc::new(match args.as_slice() {
@@ -53,6 +55,7 @@ fn main() -> Result<()> {
             let quitting = engine.clone();
             cx.on_app_quit(move |_| {
                 quitting.shutdown();
+                restart::start_if_wanted(&quitting);
                 async {}
             })
             .detach();

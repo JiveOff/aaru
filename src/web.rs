@@ -1,6 +1,6 @@
 //! Requests to the Internet. Only these parts of Aaru make any: the wish history, the
-//! images, the descriptions of talents, the upcoming characters, and the search for a
-//! new version.
+//! images, the descriptions of talents, the upcoming characters, and the search
+//! for a new version with its download.
 
 use anyhow::Result;
 
@@ -22,6 +22,21 @@ pub fn download(address: &str) -> Result<Vec<u8>> {
     let mut answer = agent(Duration::from_secs(20)).get(address).call()?;
     let body = answer.body_mut().with_config().limit(MAX_BYTES);
     Ok(body.read_to_vec()?)
+}
+
+/// A published file of at most `max` bytes. GitHub sends to another of its sites for it.
+#[cfg(windows)]
+pub fn download_file(address: &str, max: u64) -> Result<Vec<u8>> {
+    let agent = agent(Duration::from_secs(15 * 60));
+    let request = agent.get(address).config().max_redirects(3).build();
+    let mut answer = request.call()?;
+    Ok(answer.body_mut().with_config().limit(max).read_to_vec()?)
+}
+
+/// Aaru only runs on Windows: elsewhere, it is only checked.
+#[cfg(not(windows))]
+pub fn download_file(_: &str, _: u64) -> Result<Vec<u8>> {
+    anyhow::bail!("only on Windows")
 }
 
 /// Aaru only runs on Windows: elsewhere, it is only checked.
