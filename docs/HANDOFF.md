@@ -324,6 +324,11 @@ under a hit once clicked (`app/src/view/buffs.rs`).
 - Reactions and team effects (Superconduct, Moonsign) name nobody.
 - When the team is sent again (loading screen, restarted challenge), the game puts the
   effects back on it without ending the old ones: those are forgotten.
+- The name's hash comes with each start, also when a projectile or a summon is the
+  caster (1,844 of 1,844 in five captures); the ability's number is only a fallback. Some
+  gadgets are said to have `Unique_AbilityCrash` (collision damage, no stat) in place of
+  the real effect: never seen as the effect of a buff. If it happens, the buff keeps its
+  amounts and its character, without a name.
 - Some effects are taken off and put back every second: gaps under 300 ms are ignored.
 - Limits: the buffs of a hit are those active when it lands, while the game sometimes
   keeps the stats of the cast. The damage of a reaction counts as the attack that made
