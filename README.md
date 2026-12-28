@@ -38,6 +38,9 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
 </p>
 
 - **Live DPS**, for the team and each character: damage, share, crit rate, best hit.
+  It runs from the first hit to the last.
+- **Shields**: the damage absorbed by enemies' shields, and a switch to count it in the DPS
+  or not.
 - **Where the damage comes from**: each attack, skill, burst, passive and reaction.
 - **Your rotation**, written as it was played, for example
   `Furina E > Skirk E N2Q N5D N5C N5D N5`.
