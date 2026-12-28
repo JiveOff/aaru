@@ -711,6 +711,12 @@ impl Combat {
                 self.engaged = Engaged::Unknown;
                 self.early_casts.clear();
                 self.places.clear();
+                // Enemies stay behind. The team's go when it is sent again.
+                let entities = &self.entities;
+                self.buffs.retain(|b| {
+                    let kind = entities.get(&b.target).map(|e| e.kind);
+                    !matches!(kind, Some(Kind::Monster(_)))
+                });
                 self.mover = None;
                 self.lobby = false;
                 self.leave_stage();

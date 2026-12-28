@@ -1518,12 +1518,15 @@ fn a_new_loading_screen_forgets_the_buffs() {
     let mut combat = combat();
     let burst = changes(BENNETT_BURST, &[("Actor_AttackExtraDelta", 600.0)]);
     let reports = p().reaction.command;
-    combat.command(500, reports, &buff(ODETTE, 7, DANICA, 3, 2, &burst));
+    for target in [ODETTE, SLIME] {
+        let start = buff(target, 7, DANICA, 3, 2, &burst);
+        combat.command(500, reports, &start);
+    }
     let body = hit(ODETTE, SLIME, 100.0, 1, &[]);
     combat.command(1000, p().combat.command, &body);
-    assert_eq!(combat.fights[0].buffs.len(), 1);
+    assert_eq!(combat.fights[0].buffs.len(), 2);
 
-    // Its end is never sent.
+    // Their end is never sent.
     combat.command(2000, p().scene.command, &int(p().scene.id, 3));
     let member = group(p().team.entity, &avatar(ODETTE, 10000150));
     let team = group(p().team.member, &[member]);
@@ -1532,8 +1535,8 @@ fn a_new_loading_screen_forgets_the_buffs() {
     combat.command(3000, p().combat.command, &body);
     assert_eq!(combat.fights.len(), 2);
     assert_eq!(combat.fights[1].buffs, []);
-    // The first one keeps it.
-    assert_eq!(combat.fights[0].buffs.len(), 1);
+    // The first one keeps them.
+    assert_eq!(combat.fights[0].buffs.len(), 2);
 }
 
 #[test]
