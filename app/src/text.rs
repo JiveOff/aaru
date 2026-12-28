@@ -3,7 +3,7 @@
 
 use aaru_core::client::Newer;
 use aaru_core::combat::Element;
-use aaru_core::gear::Stat;
+use aaru_core::gear::{self, Stat};
 use aaru_core::lang::Lang;
 use aaru_core::materials::Kind;
 use aaru_core::origins::Origin;
@@ -1482,13 +1482,14 @@ impl Text {
     /// 0.466 -> "46.6%", 4780 -> "4,780"
     pub fn stat(&self, stat: Stat, value: f32) -> String {
         if stat.is_flat() {
-            self.number(f64::from(value))
+            self.number(stat.shown(value))
         } else {
             self.precise(value)
         }
     }
 
     pub fn decimal(&self, value: f32) -> String {
+        let value = gear::tenths(value.into());
         match self.lang {
             Lang::English => format!("{value:.1}"),
             Lang::French => format!("{value:.1}").replace('.', ","),
@@ -1496,9 +1497,10 @@ impl Text {
     }
 
     pub fn precise(&self, ratio: f32) -> String {
+        let percent = gear::tenths(f64::from(ratio) * 100.0);
         match self.lang {
-            Lang::English => format!("{:.1}%", ratio * 100.0),
-            Lang::French => format!("{:.1} %", ratio * 100.0).replace('.', ","),
+            Lang::English => format!("{percent:.1}%"),
+            Lang::French => format!("{percent:.1} %").replace('.', ","),
         }
     }
 
@@ -1555,5 +1557,9 @@ mod tests {
         assert_eq!(en.stat(Stat::CriticalHurt, 0.466), "46.6%");
         assert_eq!(fr.stat(Stat::CriticalHurt, 0.466), "46,6 %");
         assert_eq!(en.stat(Stat::Hp, 4780.0), "4,780");
+        // Seen in game, 2026-12-28.
+        assert_eq!(en.stat(Stat::AttackPercent, 0.0525), "5.3%");
+        // Six times 298.75.
+        assert_eq!(en.stat(Stat::Hp, 1792.5), "1,793");
     }
 }
