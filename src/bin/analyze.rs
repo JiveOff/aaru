@@ -37,7 +37,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 
-use aaru_core::combat::{Combat, Count, Fight, Kind, Source};
+use aaru_core::combat::{Combat, Count, Fight, Hit, Kind, Source};
 use aaru_core::decoder::Direction;
 use aaru_core::gear;
 use aaru_core::lang::Lang;
@@ -1313,6 +1313,23 @@ fn buffs(path: &str) -> Result<()> {
                 buff.step,
                 stats.collect::<Vec<_>>().join(", ")
             );
+            if let Some(bonus) = buff.bonus {
+                let used_up = fight.used_up(buff).map(seconds);
+                println!("{:18}{bonus:?}, used up at {used_up:?}", "");
+                // Which attacks used it, or not.
+                let mut attacks: BTreeMap<String, [u32; 2]> = BTreeMap::new();
+                let during = |h: &&Hit| h.owner == buff.target && buff.is_active(h.at);
+                for hit in fight.hits.iter().filter(during) {
+                    let what = (hit.ability, hit.gadget, hit.origin, hit.element);
+                    let [given, _] = fight.hit_buffs(hit);
+                    let mut given = given.iter().flat_map(|line| &line.stats);
+                    let has = given.any(|(stat, _)| buff.stats.iter().any(|(s, _)| s == stat));
+                    attacks.entry(format!("{what:?}")).or_default()[usize::from(!has)] += 1;
+                }
+                for (what, [with, without]) in attacks {
+                    println!("{:20}{what}: {with} with, {without} without", "");
+                }
+            }
         }
         let buffed = fight
             .hits

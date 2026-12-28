@@ -226,6 +226,9 @@ after = 7
 owned = 19
 owner = 2
 owned_id = 6
+# The numbers of the world's effects that swirl an element, for hits: their place in the
+# game's own list, `levelElementAbilities`.
+swirls = [26, 27, 28, 29]
 
 # All characters, received at login. The content is decoded by auto-artifactarium.
 [avatars]

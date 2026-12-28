@@ -11,12 +11,15 @@ use serde::{Deserialize, Serialize};
 use crate::combat::{Element, EntityId, Fight, Hit, Kind, Source};
 use crate::ids::by_id;
 use crate::lang::Lang;
-use crate::origins::hash;
+use crate::origins::{self, hash};
 use crate::reactions::Reaction;
 
 /// Some effects are taken off and put back at once, every second for example: a gap this
 /// short is not one.
 const BLINK_MS: i64 = 300;
+
+/// The hit that uses up a bonus is told up to 93 ms after the end of that bonus.
+const LAST_HIT_MS: i64 = 150;
 
 const ELEMENTS: [Element; 8] = [
     Element::Physical,
@@ -52,9 +55,142 @@ pub enum Stat {
     ElementDamage(Element),
     ElementResist(Element),
     ReactionDamage(Reaction),
+    /// Damage added to a hit, before what multiplies it.
+    FlatDamage,
+    /// Only for some hits.
+    Limited(Bonus, Scope),
 }
 
-const PLAIN: [(&str, Stat); 16] = [
+/// What a bonus for some hits only can change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Bonus {
+    Damage,
+    FlatDamage,
+    CritRate,
+    CritDamage,
+}
+
+impl Bonus {
+    fn new(stat: Stat) -> Option<Self> {
+        Some(match stat {
+            Stat::Damage => Self::Damage,
+            Stat::FlatDamage => Self::FlatDamage,
+            Stat::CritRate => Self::CritRate,
+            Stat::CritDamage => Self::CritDamage,
+            _ => return None,
+        })
+    }
+
+    /// The same for every hit.
+    pub fn stat(self) -> Stat {
+        match self {
+            Self::Damage => Stat::Damage,
+            Self::FlatDamage => Stat::FlatDamage,
+            Self::CritRate => Stat::CritRate,
+            Self::CritDamage => Stat::CritDamage,
+        }
+    }
+}
+
+/// The kinds of attacks, as the game sorts them for the bonuses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Attack {
+    Normal,
+    Charged,
+    Plunge,
+    Skill,
+    Burst,
+    /// None of these: reactions, passives, weapons...
+    Other,
+}
+
+impl Attack {
+    /// All but the last.
+    const NAMED: [(&str, Self); 5] = [
+        ("normal", Self::Normal),
+        ("charged", Self::Charged),
+        ("plunge", Self::Plunge),
+        ("skill", Self::Skill),
+        ("burst", Self::Burst),
+    ];
+
+    /// "normal", as in the fight format.
+    pub fn key(self) -> Option<&'static str> {
+        let named = Self::NAMED.into_iter().find(|(_, attack)| *attack == self);
+        named.map(|(name, _)| name)
+    }
+
+    fn bit(self) -> u8 {
+        1 << self as u8
+    }
+
+    /// What a hit can be: several when we cannot tell.
+    fn bits(hit: &Hit) -> u8 {
+        // For a projectile, the effect is the one that threw it.
+        let thrown = hit.gadget.and_then(|gadget| TABLE.gadgets.get(&gadget));
+        let known = thrown.or_else(|| TABLE.attacks.get(&hit.ability?));
+        known.copied().unwrap_or_else(|| match hit.origin {
+            origins::Origin::Attack => {
+                Self::Normal.bit() | Self::Charged.bit() | Self::Plunge.bit()
+            }
+            origins::Origin::Skill => Self::Skill.bit(),
+            origins::Origin::Burst => Self::Burst.bit(),
+            _ => Self::Other.bit(),
+        })
+    }
+}
+
+/// The hits a bonus is for: any of these attacks, with any of these elements. Bits, in
+/// `Attack::ALL` and `ELEMENTS` order; 0 does not limit anything.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Scope {
+    attacks: u8,
+    elements: u8,
+}
+
+impl Scope {
+    /// "normal+charged:hydro+cryo", either part empty if it limits nothing.
+    fn key(self) -> String {
+        let attacks: Vec<_> = self.attacks().filter_map(Attack::key).collect();
+        let elements: Vec<_> = self.elements().map(element_key).collect();
+        format!("{}:{}", attacks.join("+"), elements.join("+"))
+    }
+
+    fn from_key(key: &str) -> Option<Self> {
+        let (attacks, elements) = key.split_once(':')?;
+        let mut scope = Self::default();
+        for name in attacks.split('+').filter(|name| !name.is_empty()) {
+            let (_, attack) = Attack::NAMED.iter().find(|(known, _)| *known == name)?;
+            scope.attacks |= attack.bit();
+        }
+        for name in elements.split('+').filter(|name| !name.is_empty()) {
+            scope.elements |= element_bit(name)?;
+        }
+        Some(scope)
+    }
+
+    /// Empty when it is for all of them.
+    pub fn attacks(self) -> impl Iterator<Item = Attack> {
+        let named = Attack::NAMED.into_iter().map(|(_, attack)| attack);
+        named.filter(move |attack| self.attacks & attack.bit() != 0)
+    }
+
+    /// Empty when it is for all of them.
+    pub fn elements(self) -> impl Iterator<Item = Element> {
+        let all = ELEMENTS.into_iter().enumerate();
+        all.filter(move |(i, _)| self.elements & (1 << i) != 0)
+            .map(|(_, element)| element)
+    }
+
+    /// Only when we are sure.
+    fn includes(self, hit: &Hit) -> bool {
+        let attack = self.attacks == 0 || Attack::bits(hit) & !self.attacks == 0;
+        attack && (self.elements == 0 || self.elements().any(|e| e == hit.element))
+    }
+}
+
+const PLAIN: [(&str, Stat); 17] = [
     ("atk", Stat::Atk),
     ("atk%", Stat::AtkRatio),
     ("hp", Stat::Hp),
@@ -70,10 +206,16 @@ const PLAIN: [(&str, Stat); 16] = [
     ("healing_received", Stat::HealingReceived),
     ("attack_speed", Stat::AttackSpeed),
     ("damage", Stat::Damage),
+    ("flat_damage", Stat::FlatDamage),
     ("resist", Stat::Resist),
 ];
 
-fn element_key(element: Element) -> &'static str {
+fn element_bit(key: &str) -> Option<u8> {
+    let place = ELEMENTS.iter().position(|e| element_key(*e) == key)?;
+    Some(1 << place)
+}
+
+pub(crate) fn element_key(element: Element) -> &'static str {
     element.key().unwrap_or("physical")
 }
 
@@ -86,6 +228,7 @@ impl Stat {
             Self::ReactionDamage(reaction) => {
                 format!("{}_reaction", reaction.key().unwrap_or("unknown"))
             }
+            Self::Limited(bonus, scope) => format!("{}:{}", bonus.stat().key(), scope.key()),
             plain => {
                 let known = PLAIN.iter().find(|(_, stat)| *stat == plain);
                 known.map_or("", |(key, _)| key).to_owned()
@@ -97,6 +240,10 @@ impl Stat {
         if let Some((_, stat)) = PLAIN.iter().find(|(known, _)| *known == key) {
             return Some(*stat);
         }
+        if let Some((bonus, scope)) = key.split_once(':') {
+            let bonus = Bonus::new(Self::from_key(bonus)?)?;
+            return Some(Self::Limited(bonus, Scope::from_key(scope)?));
+        }
         let (name, kind) = key.rsplit_once('_')?;
         let element = || ELEMENTS.into_iter().find(|e| element_key(*e) == name);
         match kind {
@@ -104,6 +251,14 @@ impl Stat {
             "resist" => element().map(Self::ElementResist),
             "reaction" => Reaction::from_key(name).map(Self::ReactionDamage),
             _ => None,
+        }
+    }
+
+    /// What it changes, and for which hits.
+    pub fn parts(self) -> (Self, Scope) {
+        match self {
+            Self::Limited(bonus, scope) => (bonus.stat(), scope),
+            stat => (stat, Scope::default()),
         }
     }
 
@@ -121,13 +276,22 @@ impl Stat {
 
     /// A number of points, not a percentage.
     pub fn is_flat(self) -> bool {
-        matches!(self, Self::Atk | Self::Hp | Self::Def | Self::Mastery)
+        matches!(
+            self,
+            Self::Atk
+                | Self::Hp
+                | Self::Def
+                | Self::Mastery
+                | Self::FlatDamage
+                | Self::Limited(Bonus::FlatDamage, _)
+        )
     }
 
-    /// Whether it may matter to a hit of this element: another element's bonus does not.
-    fn concerns(self, element: Element) -> bool {
+    /// Whether it may matter to a hit: another element's bonus does not.
+    fn concerns(self, hit: &Hit) -> bool {
         match self {
-            Self::ElementDamage(own) | Self::ElementResist(own) => own == element,
+            Self::ElementDamage(own) | Self::ElementResist(own) => own == hit.element,
+            Self::Limited(_, scope) => scope.includes(hit),
             Self::Recharge | Self::Healing | Self::HealingReceived | Self::AttackSpeed => false,
             _ => true,
         }
@@ -217,6 +381,37 @@ pub struct Buff {
     pub effect: Option<u64>,
     pub step: u64,
     pub stats: Stats,
+    /// For what an effect adds to the hits themselves, not to a stat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bonus: Option<Limits>,
+}
+
+/// When a bonus applies, besides the kind of hit.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Limits {
+    /// Only on the field, or only off it.
+    pub on_field: Option<bool>,
+    pub stacks: Option<Stacks>,
+}
+
+/// Each hit takes one. The packets give the number at the start, not each one used.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Stacks {
+    /// `None` if it is not known.
+    pub count: Option<u32>,
+    /// The whole team takes from the same ones.
+    pub shared: bool,
+    /// When they were given.
+    pub since: i64,
+}
+
+impl Stacks {
+    /// A team gets the same ones a few milliseconds apart.
+    fn same(self, other: Self) -> bool {
+        (self.count, self.shared) == (other.count, other.shared)
+            && (self.since - other.since).abs() <= BLINK_MS
+    }
 }
 
 impl Buff {
@@ -229,6 +424,7 @@ impl Buff {
             && self.source == other.source
             && (self.effect, self.step) == (other.effect, other.step)
             && self.stats == other.stats
+            && self.bonus == other.bonus
     }
 
     pub fn origin(&self) -> Option<Origin> {
@@ -239,6 +435,10 @@ impl Buff {
     pub fn ability(&self) -> Option<&'static str> {
         let effect = TABLE.effects.get(&self.effect?)?;
         Some(&effect.name)
+    }
+
+    pub fn stacks(&self) -> Option<Stacks> {
+        self.bonus?.stacks
     }
 
     fn known(&self) -> Option<&'static Step> {
@@ -269,12 +469,23 @@ pub(crate) fn start(buffs: &mut Vec<Buff>, buff: Buff) {
     }
 }
 
+/// An effect can be there several times: what it changes, and each of its bonuses.
 pub(crate) fn end(buffs: &mut [Buff], target: EntityId, number: u64, at: i64) {
-    let mut running = buffs.iter_mut().rev();
-    let found = running.find(|b| (b.target, b.number, b.end) == (target, number, None));
-    if let Some(buff) = found {
+    for buff in running(buffs, target, number) {
         buff.end = Some(at);
     }
+}
+
+/// Only its bonuses, before others take their place.
+pub(crate) fn end_bonuses(buffs: &mut [Buff], target: EntityId, number: u64, at: i64) {
+    for buff in running(buffs, target, number).filter(|b| b.bonus.is_some()) {
+        buff.end = Some(at);
+    }
+}
+
+fn running(buffs: &mut [Buff], target: EntityId, number: u64) -> impl Iterator<Item = &mut Buff> {
+    let same = move |b: &&mut Buff| (b.target, b.number, b.end) == (target, number, None);
+    buffs.iter_mut().filter(same)
 }
 
 /// What one talent, weapon or set of a character gives to a target: all its steps.
@@ -286,6 +497,10 @@ pub struct Line<'a> {
     pub stats: Stats,
     /// It was lower at times, as with Furina's burst.
     pub varies: bool,
+    /// Only counts while its holder is on the field, or off it.
+    pub on_field: Option<bool>,
+    /// How many hits it is for, if that is limited.
+    pub hits: Option<u32>,
     /// Start and end, in order and apart from each other.
     pub spans: Vec<(i64, i64)>,
 }
@@ -297,13 +512,27 @@ impl Fight {
         let start = self.started().unwrap_or_default();
         let on = self.buffs.iter().filter(|b| b.target == target);
         let on = on.filter(|b| b.at < end && b.end.is_none_or(|end| end > start));
-        let mut lines = group(on);
-        for line in &mut lines {
-            for (at, stop) in &mut line.spans {
-                (*at, *stop) = ((*at).max(start), (*stop).min(end));
-            }
-        }
+        let mut lines = group(on, |b| {
+            let over = b.end.map_or(end, |over| over.min(end));
+            let over = self.used_up(b).map_or(over, |used| used.min(over));
+            self.presence(b, b.at.max(start), over)
+        });
+        // It may never have been on the field, or off it, when it had to.
+        lines.retain(|line| !line.spans.is_empty());
         lines
+    }
+
+    /// The parts of this time when a buff counts, for one that needs its holder to be on
+    /// the field or off it.
+    fn presence(&self, buff: &Buff, start: i64, end: i64) -> Vec<(i64, i64)> {
+        let Some(wanted) = buff.bonus.and_then(|b| b.on_field) else {
+            return vec![(start, end)];
+        };
+        let next = self.field.iter().skip(1).map(|(at, _)| *at);
+        let turns = self.field.iter().zip(next.chain([i64::MAX]));
+        let turns = turns.filter(|((_, active), _)| (*active == buff.target) == wanted);
+        let turns = turns.map(|((from, _), to)| (start.max(*from), end.min(to)));
+        turns.filter(|(from, to)| from < to).collect()
     }
 
     /// What was changing the attacker's stats, then the enemy's, when a hit landed. The
@@ -312,11 +541,14 @@ impl Fight {
     pub fn hit_buffs(&self, hit: &Hit) -> [Vec<Line<'_>>; 2] {
         let on = |target, matters: fn(Stat) -> bool| {
             let active = self.buffs.iter();
-            let active = active.filter(move |b| b.target == target && b.is_active(hit.at));
-            let mut lines = group(active);
+            let active = active.filter(|b| match b.bonus {
+                Some(_) => b.target == target && self.gives(b, hit),
+                None => b.target == target && b.is_active(hit.at),
+            });
+            let mut lines = group(active, |b| vec![(b.at, b.end.unwrap_or(i64::MAX))]);
             for line in &mut lines {
                 line.stats
-                    .retain(|(stat, _)| matters(*stat) && stat.concerns(hit.element));
+                    .retain(|(stat, _)| matters(*stat) && stat.concerns(hit));
             }
             lines.retain(|line| !line.stats.is_empty());
             lines
@@ -326,15 +558,101 @@ impl Fight {
             on(hit.target, Stat::protects),
         ]
     }
+
+    /// Whether a bonus was for this hit: the right kind, and hits left.
+    pub fn gives(&self, buff: &Buff, hit: &Hit) -> bool {
+        if !self.reaches(buff, hit) {
+            return false;
+        }
+        let Some(stacks) = buff.stacks() else {
+            return true;
+        };
+        self.takers(buff, stacks).is_some_and(|t| t.contains(&hit))
+    }
+
+    /// The same, whatever was used before.
+    fn reaches(&self, buff: &Buff, hit: &Hit) -> bool {
+        let on_field = buff.bonus.and_then(|b| b.on_field);
+        buff.target == hit.owner
+            && (buff.is_active(hit.at) || self.took_the_last(buff, hit))
+            && buff.stats.iter().any(|(stat, _)| stat.concerns(hit))
+            && on_field.is_none_or(|wanted| {
+                let known = self.field.partition_point(|(at, _)| *at <= hit.at);
+                let active = known.checked_sub(1).map(|last| self.field[last].1);
+                active.is_some_and(|active| (active == hit.owner) == wanted)
+            })
+    }
+
+    /// The game can take a limited bonus off just before it tells the hit that used it up.
+    /// If the bonus was given again in between, the hit is for the new one.
+    fn took_the_last(&self, buff: &Buff, hit: &Hit) -> bool {
+        let since = hit.at - LAST_HIT_MS;
+        buff.stacks().is_some()
+            && buff.end.is_some_and(|end| (since..=hit.at).contains(&end))
+            && !self.buffs.iter().any(|b| {
+                (b.target, b.effect, b.step) == (buff.target, buff.effect, buff.step)
+                    && b.at > buff.at
+                    && b.is_active(hit.at)
+            })
+    }
+
+    /// The hits a limited bonus was for, in order. `None` if their number is not known.
+    fn takers<'a>(&'a self, buff: &Buff, stacks: Stacks) -> Option<Vec<&'a Hit>> {
+        // Shared by the team, or put back on the same character before the end.
+        let given = self.buffs.iter().filter(|b| {
+            (b.source, b.effect, b.step) == (buff.source, buff.effect, buff.step)
+                && b.stacks().is_some_and(|other| other.same(stacks))
+                && (stacks.shared || b.target == buff.target)
+        });
+        let given: Vec<&Buff> = given.collect();
+        let first = given.iter().filter_map(|b| b.stacks()).map(|s| s.since);
+        let first = first.min().unwrap_or(stacks.since);
+        let ends = given.iter().map(|b| b.end.unwrap_or(i64::MAX));
+        let last = ends.max().unwrap_or(i64::MAX).saturating_add(LAST_HIT_MS);
+        let during = |hits: &'a [Hit]| {
+            let from = hits.partition_point(|h| h.at < first);
+            let to = hits.partition_point(|h| h.at <= last);
+            &hits[from..to.max(from)]
+        };
+        let hits = during(&self.hits);
+        // A shield that takes only a part of a hit leaves the rest in the other list.
+        let whole = during(&self.absorbed).iter().filter(|h| {
+            let from = hits.partition_point(|other| other.at < h.at);
+            let mut others = hits[from..].iter().take_while(|other| other.at == h.at);
+            !others.any(|other| (other.attacker, other.target) == (h.attacker, h.target))
+        });
+        let hits = hits.iter().chain(whole);
+        let mut takers: Vec<&Hit> = hits
+            .filter(|h| given.iter().any(|b| self.reaches(b, h)))
+            .collect();
+        takers.sort_by_key(|h| h.at);
+        takers.truncate(stacks.count? as usize);
+        Some(takers)
+    }
+
+    /// When the last hit of a limited bonus was used.
+    pub fn used_up(&self, buff: &Buff) -> Option<i64> {
+        let stacks = buff.stacks()?;
+        let takers = self.takers(buff, stacks)?;
+        let last = takers
+            .last()
+            .filter(|_| Some(takers.len() as u32) == stacks.count);
+        last.map(|h| h.at)
+    }
 }
 
-fn group<'a>(buffs: impl Iterator<Item = &'a Buff>) -> Vec<Line<'a>> {
+/// `spans` tells when each one counts.
+fn group<'a>(
+    buffs: impl Iterator<Item = &'a Buff>,
+    spans: impl Fn(&Buff) -> Vec<(i64, i64)>,
+) -> Vec<Line<'a>> {
     let mut lines: Vec<Vec<&Buff>> = Vec::new();
     for buff in buffs {
         let key = |b: &Buff| {
             let step = b.known().filter(|step| step.name.is_some());
             let named = step.map(|step| (step.name, step.from.as_deref()));
-            (b.source, named.ok_or(b.effect))
+            let on_field = b.bonus.and_then(|b| b.on_field);
+            (b.source, named.ok_or(b.effect), on_field)
         };
         match lines.iter_mut().find(|line| key(line[0]) == key(buff)) {
             Some(line) => line.push(buff),
@@ -344,15 +662,18 @@ fn group<'a>(buffs: impl Iterator<Item = &'a Buff>) -> Vec<Line<'a>> {
     let own = |line: &Vec<&Buff>| line[0].source.entity() == Some(line[0].target);
     lines.sort_by_key(|line| (own(line), line[0].at));
     let lines = lines.into_iter().map(|buffs| {
+        let mut parts: Vec<(i64, i64)> = buffs.iter().flat_map(|b| spans(b)).collect();
+        parts.sort_unstable();
         let mut spans: Vec<(i64, i64)> = Vec::new();
+        for (at, end) in parts {
+            match spans.last_mut() {
+                Some(last) if at - last.1 <= BLINK_MS => last.1 = last.1.max(end),
+                _ => spans.push((at, end)),
+            }
+        }
         let mut stats = Stats::new();
         let mut moments: Vec<(i64, Stats)> = Vec::new();
         for buff in &buffs {
-            let end = buff.end.unwrap_or(i64::MAX);
-            match spans.last_mut() {
-                Some(last) if buff.at - last.1 <= BLINK_MS => last.1 = last.1.max(end),
-                _ => spans.push((buff.at, end)),
-            }
             let together = buffs.iter().filter(|b| b.is_active(buff.at));
             let now = sum(together.flat_map(|b| &b.stats));
             for (stat, value) in &now {
@@ -389,6 +710,8 @@ fn group<'a>(buffs: impl Iterator<Item = &'a Buff>) -> Vec<Line<'a>> {
             buff: buffs[0],
             stats,
             varies,
+            on_field: buffs[0].bonus.and_then(|b| b.on_field),
+            hits: buffs.iter().filter_map(|b| b.stacks()?.count).max(),
             spans,
         }
     });
@@ -411,6 +734,9 @@ pub fn sum<'a>(stats: impl Iterator<Item = &'a (Stat, Option<f32>)>) -> Stats {
 struct File {
     stats: HashMap<String, Stat>,
     effects: HashMap<String, Effect>,
+    attacks: HashMap<String, Vec<Attack>>,
+    #[serde(deserialize_with = "by_id")]
+    gadgets: HashMap<u64, Vec<Attack>>,
 }
 
 #[derive(Deserialize)]
@@ -430,6 +756,60 @@ struct Step {
     /// Adds up with itself.
     #[serde(default)]
     stacks: bool,
+    #[serde(default)]
+    bonuses: Vec<Given>,
+}
+
+/// What an effect adds to the hits themselves: the packets never tell it.
+#[derive(Deserialize)]
+struct Given {
+    stat: Stat,
+    value: Vec<Token>,
+    #[serde(default)]
+    attacks: Vec<Attack>,
+    #[serde(default)]
+    elements: Vec<String>,
+    /// Only on the field, or only off it.
+    field: Option<bool>,
+    /// Not for whoever gives it.
+    #[serde(default)]
+    others: bool,
+    /// How many hits it is for.
+    count: Option<Vec<Token>>,
+    #[serde(default)]
+    shared: bool,
+    /// What a value of whoever has it must be. It is 0 until the game tells it.
+    when: Option<(String, f32)>,
+}
+
+impl Given {
+    /// One for each element when it is only about them, as for the stats of a character.
+    fn stats(&self) -> Option<Vec<Stat>> {
+        let mut scope = Scope::default();
+        for attack in &self.attacks {
+            scope.attacks |= attack.bit();
+        }
+        for name in &self.elements {
+            scope.elements |= element_bit(name)?;
+        }
+        Some(match self.stat {
+            stat if scope == Scope::default() => vec![stat],
+            Stat::Damage if scope.attacks == 0 => {
+                scope.elements().map(Stat::ElementDamage).collect()
+            }
+            stat => vec![Stat::Limited(Bonus::new(stat)?, scope)],
+        })
+    }
+
+    fn uses(&self, param: u64) -> bool {
+        let tokens = self.value.iter().chain(self.count.iter().flatten());
+        let names = tokens.filter_map(|token| match token {
+            Token::Name(name) => Some(name),
+            Token::Number(_) => None,
+        });
+        let mut names = names.chain(self.when.iter().map(|(name, _)| name));
+        names.any(|name| hash(name) == param)
+    }
 }
 
 /// Part of a formula, in reverse Polish notation.
@@ -444,6 +824,10 @@ struct Table {
     /// By hash of the property's name.
     stats: HashMap<u64, Stat>,
     effects: HashMap<u64, Effect>,
+    /// The kinds of attacks each effect makes, as bits.
+    attacks: HashMap<u64, u8>,
+    /// The same for projectiles and summons, by the game's type of object.
+    gadgets: HashMap<u64, u8>,
 }
 
 static TABLE: LazyLock<Table> = LazyLock::new(|| {
@@ -454,9 +838,15 @@ static TABLE: LazyLock<Table> = LazyLock::new(|| {
         let hash = hash(&name);
         (hash, Effect { name, ..effect })
     });
+    let bits = |kinds: &Vec<Attack>| kinds.iter().fold(0, |bits, kind| bits | kind.bit());
+    let attacks = file.attacks.iter();
+    let attacks = attacks.map(|(name, kinds)| (hash(name), bits(kinds)));
+    let gadgets = file.gadgets.iter().map(|(id, kinds)| (*id, bits(kinds)));
     Table {
         stats: stats.map(|(name, stat)| (hash(name), *stat)).collect(),
         effects: effects.collect(),
+        attacks: attacks.collect(),
+        gadgets: gadgets.collect(),
     }
 });
 
@@ -490,28 +880,107 @@ pub(crate) fn told(properties: impl Iterator<Item = (u64, f32)>) -> Stats {
     tidy(stats.collect())
 }
 
-/// The damage bonus an effect adds itself, in `data/buffs.json`: the packets never tell it.
-const UNTOLD: &str = "EffectDamageBonus";
-
-/// The same from the game's data: what the packets can tell, and what they never do.
-/// `param` gives the parameters known, by hash.
+/// The same from the game's data. `param` gives the parameters known, by hash.
 pub(crate) fn computed(
     effect: u64,
     number: u64,
     param: impl Fn(u64) -> Option<f32>,
-) -> Option<[Stats; 2]> {
+) -> Option<Stats> {
     let (effect, step) = step(effect, number)?;
     let value = |name: &str| param(hash(name)).or_else(|| effect.params.get(name).copied());
-    let stats = |untold| {
-        let props = step.props.iter();
-        let props = props.filter(move |(name, _)| (*name == UNTOLD) == untold);
-        let stats = props.filter_map(|(name, formula)| {
-            let stat = *TABLE.stats.get(&hash(name))?;
-            Some((stat, evaluate(formula, value)))
-        });
-        tidy(stats.filter(|(_, v)| *v != Some(0.0)).collect())
+    let stats = step.props.iter().filter_map(|(name, formula)| {
+        let stat = *TABLE.stats.get(&hash(name))?;
+        Some((stat, evaluate(formula, value)))
+    });
+    let stats = stats.filter(|(_, value)| *value != Some(0.0));
+    Some(tidy(stats.collect()))
+}
+
+/// Where the amounts of a bonus come from, by hash of their name.
+pub(crate) trait Known {
+    fn param(&self, name: u64) -> Option<f32>;
+    /// A value of whoever has the bonus.
+    fn theirs(&self, name: u64) -> Option<f32>;
+    /// When the game last told this parameter.
+    fn told_at(&self, name: u64) -> Option<i64>;
+}
+
+/// What a step adds to the hits themselves, sorted by what limits it. `own` when it is on
+/// whoever gives it.
+pub(crate) fn bonuses(
+    effect: u64,
+    number: u64,
+    at: i64,
+    own: bool,
+    known: &impl Known,
+) -> Vec<(Stats, Limits)> {
+    let mut sorted: Vec<(Stats, Limits)> = Vec::new();
+    let Some((effect, step)) = step(effect, number) else {
+        return sorted;
     };
-    Some([stats(false), stats(true)])
+    let value = |name: &str| {
+        let param = known.param(hash(name));
+        param.or_else(|| effect.params.get(name).copied())
+    };
+    for given in &step.bonuses {
+        let fits = given
+            .when
+            .as_ref()
+            .is_none_or(|(name, wanted)| known.theirs(hash(name)).unwrap_or_default() == *wanted);
+        let amount = evaluate(&given.value, value);
+        let stacks = given.count.as_ref().map(|count| Stacks {
+            count: evaluate(count, value).map(|count| count.round() as u32),
+            shared: given.shared,
+            since: match &count[..] {
+                [Token::Name(name)] => known.told_at(hash(name)).unwrap_or(at),
+                _ => at,
+            },
+        });
+        let nothing = amount == Some(0.0) || stacks.is_some_and(|s| s.count == Some(0));
+        if !fits || nothing || (own && given.others) {
+            continue;
+        }
+        let stats = given.stats().unwrap_or_default();
+        let stats = stats.into_iter().map(|stat| (stat, amount));
+        let limits = Limits {
+            on_field: given.field,
+            stacks,
+        };
+        match sorted.iter_mut().find(|(_, known)| *known == limits) {
+            Some((known, _)) => known.extend(stats),
+            None => sorted.push((stats.collect(), limits)),
+        }
+    }
+    sorted
+}
+
+/// Whether a step adds something to the hits themselves.
+pub(crate) fn has_bonuses(effect: u64, number: u64) -> bool {
+    step(effect, number).is_some_and(|(_, step)| !step.bonuses.is_empty())
+}
+
+/// Whether that depends on this parameter.
+pub(crate) fn depends(effect: u64, number: u64, param: u64) -> bool {
+    let step = step(effect, number).map(|(_, step)| step);
+    step.is_some_and(|step| step.bonuses.iter().any(|given| given.uses(param)))
+}
+
+/// Character stats that amounts are worked out from: their numbers in the game.
+const FIGHT_PROPS: [(&str, u64); 6] = [
+    ("FIGHT_PROP_BASE_ATTACK", 4),
+    ("FIGHT_PROP_HEAL_ADD", 26),
+    ("FIGHT_PROP_ELEMENT_MASTERY", 28),
+    ("FIGHT_PROP_MAX_HP", 2000),
+    ("FIGHT_PROP_CUR_ATTACK", 2001),
+    ("FIGHT_PROP_CUR_DEFENSE", 2002),
+];
+
+/// The number of the stat that a parameter stands for.
+pub(crate) fn fight_prop(param: u64) -> Option<u64> {
+    let mut props = FIGHT_PROPS.into_iter();
+    props
+        .find(|(name, _)| hash(name) == param)
+        .map(|(_, id)| id)
 }
 
 /// Several properties can be one stat, such as each kind of Swirl.
@@ -563,6 +1032,12 @@ mod tests {
         for stat in [&reactions[..], &elements, &resists, &plain].concat() {
             assert_eq!(Stat::from_key(&stat.key()), Some(stat));
         }
+        let steps = TABLE.effects.values().flat_map(|e| e.steps.values());
+        for given in steps.flat_map(|step| &step.bonuses) {
+            for stat in given.stats().expect("known elements and stat") {
+                assert_eq!(Stat::from_key(&stat.key()), Some(stat));
+            }
+        }
     }
 
     #[test]
@@ -578,12 +1053,12 @@ mod tests {
         };
         assert_eq!(
             computed(bennett, 2, param),
-            Some([vec![(Stat::Atk, Some(1.19 * 800.0))], vec![]])
+            Some(vec![(Stat::Atk, Some(1.19 * 800.0))])
         );
         // The amount depends on the character.
         assert_eq!(
             computed(bennett, 2, |_| None),
-            Some([vec![(Stat::Atk, None)], vec![]])
+            Some(vec![(Stat::Atk, None)])
         );
         let buff = Buff {
             at: 0,
@@ -594,6 +1069,7 @@ mod tests {
             effect: Some(bennett),
             step: 2,
             stats: Vec::new(),
+            bonus: None,
         };
         assert_eq!(buff.origin(), Some(Origin::Burst));
         assert_eq!(buff.name(Lang::French), Some("Merveilleux voyage"));

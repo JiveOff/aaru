@@ -432,6 +432,7 @@ pub struct Reaction {
     pub owned: u64,
     pub owner: u32,
     pub owned_id: u32,
+    pub swirls: Vec<u64>,
 }
 
 #[derive(Debug, Deserialize)]

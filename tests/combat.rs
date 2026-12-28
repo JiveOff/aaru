@@ -344,6 +344,41 @@ fn credits_the_ticks_of_a_reaction_to_its_last_owner() {
     assert_eq!(sources, expected);
 }
 
+/// As seen on 7.3: the enemy hurts itself, and only the number of the world's effect tells
+/// a Swirl from a tick of the same element.
+#[test]
+fn credits_a_swirl_to_who_made_it() {
+    let mut combat = combat();
+    let reaction = p().reaction.command;
+    let by_world = |attacker, number, stamp, element| {
+        let ability = [
+            int(p().hit.ability_caster, WORLD),
+            int(p().hit.ability_number, number),
+        ];
+        let extra = [
+            int(p().hit.element, element),
+            group(p().hit.ability, &ability),
+        ];
+        hit(attacker, SLIME, 6966.0, stamp, &extra)
+    };
+    let [hydro, electro] = [2, 4];
+    combat.command(1000, reaction, &owned(ODETTE, SLIME, 18));
+    combat.command(1050, p().combat.command, &by_world(SLIME, 28, 1, hydro));
+    combat.command(1100, reaction, &owned(DANICA, SLIME, 12));
+    combat.command(1200, p().combat.command, &by_world(SLIME, 27, 2, electro));
+    combat.command(1300, p().combat.command, &by_world(SLIME, 18, 3, electro));
+    // Another form, from someone else's log: the world as the attacker. The enemies around
+    // are hurt by the character.
+    combat.command(1400, p().combat.command, &by_world(WORLD, 27, 4, electro));
+    combat.command(1500, p().combat.command, &by_world(DANICA, 27, 5, electro));
+    let owners = combat.fights[0].hits.iter().map(|h| h.owner);
+    assert_eq!(
+        owners.collect::<Vec<_>>(),
+        [ODETTE, ODETTE, DANICA, ODETTE, DANICA]
+    );
+    assert!(combat.fights[0].hits.iter().all(|h| !h.indirect));
+}
+
 #[test]
 fn keeps_self_inflicted_damage_out_of_the_team_total() {
     let mut combat = combat();
@@ -1578,6 +1613,146 @@ fn enemies_are_weakened_for_the_right_element() {
     );
     // Shown without a name when the game's data does not have it.
     assert_eq!(fight.buffs[0].name(Lang::English), None);
+}
+
+const VODYANITSA_SKILL: &str = "Avatar_Vodyanitsa_ElementalArt";
+
+/// An amount shared by the effects of a character.
+fn shared_param(entity: u64, name: &str, value: f32) -> Vec<u8> {
+    let change = [
+        int(p().reaction.kind, p().ability.shared_param),
+        int(p().reaction.target, entity),
+        group(p().reaction.data, &named(name, value)),
+    ];
+    group(p().reaction.entry, &change)
+}
+
+fn add_ability(combat: &mut Combat, entity: u64, ability: Vec<u8>) {
+    let entry = [
+        int(p().abilities.entity, entity),
+        group(
+            p().abilities.data,
+            &[group(p().abilities.added, &[ability])],
+        ),
+    ];
+    let entry = group(p().abilities.entry, &entry);
+    combat.command(0, p().abilities.command, &entry);
+}
+
+/// Flat damage on a number of hits: some for the character on the field, some for the
+/// others. The packets give both numbers, never what is left.
+#[test]
+fn counts_the_hits_a_bonus_is_for() {
+    let mut combat = combat();
+    let reports = p().reaction.command;
+    let mut skill = ability(VODYANITSA_SKILL, 12).concat();
+    skill.extend(param("Vodyanitsa_Concerto_DamageExtra_IceWater", 3500.0));
+    add_ability(&mut combat, DANICA, skill);
+    let odette = group(p().appear.entity, &avatar(ODETTE, 10000150));
+    combat.command(0, p().appear.command, &odette);
+    let give = |combat: &mut Combat, at, instance| {
+        for (name, count) in [("Count", 2.0), ("ExtraCount", 1.0)] {
+            let name = format!("_ABILITY_Vodyanitsa_Concerto_{name}");
+            combat.command(at, reports, &shared_param(DANICA, &name, 0.0));
+            combat.command(at, reports, &shared_param(DANICA, &name, count));
+        }
+        for (target, step) in [(ODETTE, 0), (ODETTE, 1), (DANICA, 0), (DANICA, 1)] {
+            let instance = instance + step;
+            let start = buff(target, instance, DANICA, 12, step, &[]);
+            combat.command(at, reports, &start);
+        }
+    };
+    let mut stamp = 0;
+    let mut strike = |combat: &mut Combat, at, who, element| {
+        stamp += 1;
+        let origin = [
+            int(p().hit.element, element),
+            // The skill of whoever hits.
+            cast(who, 5).concat(),
+        ];
+        let body = hit(who, SLIME, 100.0, stamp, &origin);
+        combat.command(at, p().combat.command, &body);
+    };
+    for who in [ODETTE, DANICA] {
+        let known = ability("Avatar_Odette_ElementalArt", 5).concat();
+        add_ability(&mut combat, who, known);
+    }
+    let [pyro, hydro] = [1, 2];
+    give(&mut combat, 900, 20);
+    strike(&mut combat, 1000, ODETTE, hydro);
+    strike(&mut combat, 1100, ODETTE, pyro);
+    strike(&mut combat, 1200, DANICA, hydro);
+    strike(&mut combat, 1300, DANICA, hydro);
+    // The game ends it just before it tells the last hit.
+    combat.command(1370, reports, &buff_end(ODETTE, 21));
+    strike(&mut combat, 1400, ODETTE, hydro);
+    strike(&mut combat, 1500, ODETTE, hydro);
+    give(&mut combat, 2000, 30);
+    strike(&mut combat, 2100, ODETTE, hydro);
+
+    let fight = &combat.fights[0];
+    let flat = |hit: &aaru_core::combat::Hit| {
+        let [lines, _] = fight.hit_buffs(hit);
+        let stats = aaru_core::buffs::sum(lines.iter().flat_map(|line| &line.stats));
+        stats.first().and_then(|(stat, value)| {
+            assert_eq!(stat.parts().0, Stat::FlatDamage);
+            *value
+        })
+    };
+    let some = Some(3500.0);
+    let expected = [some, None, some, None, some, None, some];
+    assert_eq!(fight.hits.iter().map(flat).collect::<Vec<_>>(), expected);
+    // Each character only shows its own part, never the sum of both.
+    let shown = |who| {
+        let lines = fight.buff_lines(who, 3000).into_iter();
+        let lines = lines.map(|l| (l.stats[0].1, l.on_field, l.hits, l.spans));
+        lines.collect::<Vec<_>>()
+    };
+    let odette = (some, Some(true), Some(2), vec![(1000, 1370), (2000, 3000)]);
+    let danica = (some, Some(false), Some(1), vec![(1000, 1200), (2000, 3000)]);
+    assert_eq!([shown(ODETTE), shown(DANICA)], [[odette], [danica]]);
+}
+
+/// Yun Jin's second constellation is for normal attacks only.
+#[test]
+fn keeps_a_bonus_for_its_own_attacks() {
+    let mut combat = combat();
+    let mut burst = ability("Avatar_Yunjin_ElementalBurst_Buff", 3).concat();
+    let ratio = "Yunjin_Constellation_2_Buff_DamagePercentageRatio";
+    burst.extend(param(ratio, 0.15));
+    add_ability(&mut combat, DANICA, burst);
+    let attacks = [
+        "Avatar_Aino_NormalAttack_Gadget",
+        "Avatar_Odette_ElementalArt",
+    ];
+    for (number, name) in (5..).zip(attacks) {
+        add_ability(&mut combat, ODETTE, ability(name, number).concat());
+    }
+    let start = buff(ODETTE, 7, DANICA, 3, 3, &[]);
+    combat.command(500, p().reaction.command, &start);
+    for number in [5, 6] {
+        let body = hit(ODETTE, SLIME, 100.0, number, &cast(ODETTE, number));
+        combat.command(1000, p().combat.command, &body);
+    }
+    let fight = &combat.fights[0];
+    let on = |i: usize| fight.hit_buffs(&fight.hits[i])[0].len();
+    assert_eq!([on(0), on(1)], [1, 0]);
+    let lines = fight.buff_lines(ODETTE, 1000);
+    let [(stat, value)] = lines[0].stats[..] else {
+        panic!("{lines:?}");
+    };
+    assert_eq!((stat.parts().0, value), (Stat::Damage, Some(0.15)));
+
+    // The same in an exported fight.
+    let names = Names::load(Lang::English).unwrap();
+    let text = fight_file::export(fight, &names, false).unwrap().unwrap();
+    let file: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let events = file["events"].as_array().unwrap();
+    let given = events.iter().find(|e| e["type"] == "buff").unwrap();
+    let expected = serde_json::json!([
+        { "stat": "damage", "attacks": ["normal"], "value": 0.15 }
+    ]);
+    assert_eq!(given["stats"], expected);
 }
 
 #[test]

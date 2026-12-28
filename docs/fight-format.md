@@ -108,20 +108,26 @@ Reactions triggered by other players may be missing.
 
 | Field | Required | Content |
 |---|---|---|
-| `until` | no | When it was taken off, counted like `t`. Missing if the fight ended first |
+| `until` | no | When it was taken off, or the last of its `hits` landed, counted like `t`. Missing if the fight ended first |
 | `from` | yes | `ref` of the character whose effect it is, `"ally"`, or `null` if the game does not say, as for some reactions |
 | `to` | yes | `ref` of the character or the enemy it is on |
 | `origin` | no | `attack`, `skill`, `burst`, `passive`, `constellation`, `weapon`, `set`, `resonance`, `reaction`, `moonsign` |
 | `origin_id` | no | Number of the constellation, or the game's ID of the weapon or set |
 | `ability` | no | The game's internal name for the effect |
 | `ability_hash` | no | The hash of that name, when the name is not known |
-| `stats` | yes | What changes: a list of `stat`, and `value` if the amount is known |
+| `on_field` | no | `true` if it only counts while its holder is on the field, `false` if only while off it |
+| `hits` | no | How many hits it is for |
+| `stats` | yes | What changes: a list of `stat`, and `value` if the amount is known. With `attacks` or `elements`, only for these hits |
 
 `t` can be long before the fight. Percentages are ratios: `-0.2` is 20% less. The
 stats are `atk`, `hp`, `def` and `em` in points, and as ratios `atk%`, `hp%`, `def%`,
 `ignored_def`, `crit_rate`, `crit_damage`, `recharge`, `healing`, `healing_received`,
-`attack_speed`, `damage`, `resist`, `<element>_damage`, `<element>_resist` and
+`attack_speed`, `damage`, `flat_damage` in points, `resist`, `<element>_damage`, `<element>_resist` and
 `<reaction>_reaction`, with the elements of `hit` and the reactions of `reaction`.
+
+`attacks` is a list of `normal`, `charged`, `plunge`, `skill` and `burst`, and `elements`
+of the elements of `hit`, or `physical`. Characters can share the `hits` of one buff: it
+is then one event per character, with the same `ability`.
 
 An amount that changes during an effect, as with Furina's burst, gives one event per
 amount.

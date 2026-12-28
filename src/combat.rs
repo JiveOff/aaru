@@ -12,7 +12,7 @@ use crate::holds;
 use crate::origins::{self, Origin};
 use crate::protocol::{self, Command, DpsTest, PROP_HP, PROP_MAX_HP, PROP_RESISTS};
 use crate::reactions::Reaction;
-use crate::roster::Roster;
+use crate::roster::{Character, Roster};
 use crate::steps;
 use crate::tracker;
 use crate::tree::Message;
@@ -286,6 +286,8 @@ pub struct Fight {
     pub applications: Vec<Applied>,
     /// Effects that change the stats of the team and of the enemies, in order of start.
     pub buffs: Vec<Buff>,
+    /// The character played, each time it changes.
+    pub field: Vec<(i64, EntityId)>,
     /// The player's characters, by entity.
     pub own: BTreeMap<EntityId, u64>,
     /// The team's gear when the fight started: it may change later.
@@ -353,6 +355,7 @@ impl Fight {
             reactions: self.reactions.clone(),
             applications: self.applications.clone(),
             buffs: self.buffs.clone(),
+            field: self.field.clone(),
             own: self.own.clone(),
             gear: self.gear.clone(),
             timer: None,
@@ -364,6 +367,8 @@ impl Fight {
         next.reactions.retain(|r| r.at >= at);
         next.applications.retain(|a| a.at >= at);
         next.buffs.retain(|b| b.end.is_none_or(|end| end > at));
+        let known = next.field.partition_point(|(since, _)| *since <= at);
+        next.field.drain(..known.saturating_sub(1));
         let hit: HashSet<EntityId> = [&next.hits, &next.absorbed, &next.self_inflicted]
             .into_iter()
             .flatten()
@@ -375,6 +380,7 @@ impl Fight {
         self.reactions.retain(|r| r.at < at);
         self.applications.retain(|a| a.at < at);
         self.buffs.retain(|b| b.at < at);
+        self.field.retain(|(since, _)| *since < at);
         next
     }
 
@@ -632,10 +638,18 @@ pub struct Combat {
     abilities: HashMap<(EntityId, u64), u64>,
     /// Amounts of these effects, by hash of their name.
     params: HashMap<(EntityId, u64), HashMap<u64, f32>>,
-    /// Amounts shared by the effects of an entity.
-    shared_params: HashMap<(EntityId, u64), f32>,
+    /// Amounts shared by the effects of an entity, and when they were told.
+    shared_params: HashMap<(EntityId, u64), (f32, i64)>,
     /// What is on characters and enemies now, in a fight or not.
     buffs: Vec<Buff>,
+    /// Those of these effects that add something to the hits themselves.
+    givers: Vec<Giver>,
+    /// The account's characters, by the game's number for each one it owns.
+    characters: HashMap<u64, u64>,
+    /// Latest stats of these characters, buffs included, by the game's number.
+    stats: HashMap<u64, HashMap<u64, f32>>,
+    /// The entity played, and since when.
+    active: Option<(i64, EntityId)>,
     /// For `analyze`, when set: effect, step, then what the packets say it changes and what
     /// the game's data gives.
     pub compared: Option<Vec<(u64, u64, Stats, Stats)>>,
@@ -654,6 +668,20 @@ pub struct Combat {
     end: End,
     engaged: Engaged,
     seen: VecDeque<Seen>,
+}
+
+/// A step of an effect whose bonuses can change while it runs.
+#[derive(Clone, Copy, Debug)]
+struct Giver {
+    target: EntityId,
+    /// The game's number for it on that target.
+    number: u64,
+    caster: EntityId,
+    /// Number of the effect on its caster.
+    ability: Option<u64>,
+    source: Source,
+    effect: u64,
+    step: u64,
 }
 
 /// What created a projectile or a summon.
@@ -726,14 +754,23 @@ impl Combat {
                 self.early_casts.clear();
                 self.places.clear();
                 // Enemies stay behind. The team's go when it is sent again.
-                let entities = &self.entities;
-                self.buffs.retain(|b| {
-                    let kind = entities.get(&b.target).map(|e| e.kind);
-                    !matches!(kind, Some(Kind::Monster(_)))
-                });
+                self.forget_buffs(|_, kind| matches!(kind, Some(Kind::Monster(_))));
                 self.mover = None;
                 self.lobby = false;
                 self.leave_stage();
+                return false;
+            }
+            Command::Avatars => {
+                let mut roster = Roster::default();
+                if roster.command(at, id, message) {
+                    let characters = &roster.characters;
+                    self.characters = characters.iter().map(|c| (c.guid, c.avatar)).collect();
+                    let stats = |c: &Character| {
+                        let stats = c.stats.iter().map(|(id, v)| (u64::from(*id), *v));
+                        (c.avatar, stats.collect())
+                    };
+                    self.stats = characters.iter().map(stats).collect();
+                }
                 return false;
             }
             Command::Wonderland => {
@@ -755,6 +792,7 @@ impl Combat {
             | Command::Reaction
             | Command::Team
             | Command::Props
+            | Command::Stats
             | Command::Stage
             | Command::Loading
             | Command::StageTimer
@@ -981,6 +1019,10 @@ impl Combat {
                         && (self.team.is_empty() || self.team_avatars().contains(&avatar))
                     {
                         self.on_field = Some(avatar);
+                        self.active = Some((at, id));
+                        if let Some(fight) = running(&mut self.fights, self.end) {
+                            fight.field.push((at, id));
+                        }
                     }
                 }
             }
@@ -1009,7 +1051,7 @@ impl Combat {
                         let a = &p.ability;
                         [a.changed_param, a.all_params, a.shared_param].contains(&kind)
                     }) {
-                        self.change_params(target, kind, entry, data);
+                        self.change_params(at, target, kind, entry, data);
                     } else if let Some(data) = data {
                         if kind == Some(p.reaction.triggered) {
                             self.reaction(at, target, data);
@@ -1043,15 +1085,12 @@ impl Combat {
                     self.own.extend(&team);
                     self.team = team;
                     // The game puts their effects back, without a word on the old ones.
-                    let entities = &self.entities;
-                    self.buffs.retain(|b| {
-                        let kind = entities.get(&b.target).map(|e| e.kind);
-                        matches!(kind, Some(Kind::Monster(_)))
-                    });
+                    self.forget_buffs(|_, kind| !matches!(kind, Some(Kind::Monster(_))));
                     self.claim_early_hits();
                 }
             }
             Command::Props => self.changed_props(message),
+            Command::Stats => self.changed_stats(message),
             _ => {}
         }
     }
@@ -1205,6 +1244,19 @@ impl Combat {
     }
 
     /// Mostly HP.
+    fn changed_stats(&mut self, message: Message) {
+        let p = &protocol::current().stats;
+        let owned = message.int(p.avatar_guid);
+        let Some(avatar) = owned.and_then(|guid| self.characters.get(&guid)) else {
+            return;
+        };
+        let changed = message.messages(p.entry).filter_map(|entry| {
+            // A zero value may be omitted.
+            Some((entry.int(p.id)?, entry.float(p.value).unwrap_or_default()))
+        });
+        self.stats.entry(*avatar).or_default().extend(changed);
+    }
+
     fn changed_props(&mut self, message: Message) {
         let p = protocol::current();
         let id = message.int(p.props.entity);
@@ -1328,6 +1380,8 @@ impl Combat {
         // Also when the end of the one before was missed.
         buffs::end(&mut self.buffs, target, number, at);
         self.buffs.retain(|b| b.end.is_none());
+        let other = |g: &Giver| (g.target, g.number) != (target, number);
+        self.givers.retain(other);
         if let Some(fight) = running(&mut self.fights, self.end) {
             buffs::end(&mut fight.buffs, target, number, at);
         }
@@ -1348,18 +1402,9 @@ impl Combat {
                 Some((name, property.float(p.property_value).unwrap_or_default()))
             })
             .peekable();
-        let computed = || {
-            let own = ability.and_then(|key| self.params.get(&key));
-            buffs::computed(effect?, step, |name| {
-                let shared = self.shared_params.get(&(caster, name));
-                own.and_then(|own| own.get(&name)).or(shared).copied()
-            })
-        };
-        let (computed, untold) = match computed() {
-            Some([computed, untold]) => (Some(computed), untold),
-            None => (None, Stats::new()),
-        };
-        let mut stats = if told.peek().is_some() {
+        let computed = effect
+            .and_then(|effect| buffs::computed(effect, step, |name| self.amount(ability?, name)));
+        let stats = if told.peek().is_some() {
             let told = buffs::told(told);
             if let Some(compared) = &mut self.compared
                 && let Some(effect) = effect
@@ -1371,15 +1416,27 @@ impl Combat {
         } else {
             computed.unwrap_or_default()
         };
-        stats.extend(untold);
-        if stats.is_empty() {
-            return;
-        }
         let source = if caster == target {
             self.source(target)
         } else {
             self.origin(caster, target).0
         };
+        if let Some(effect) = effect.filter(|effect| buffs::has_bonuses(*effect, step)) {
+            let giver = Giver {
+                target,
+                number,
+                caster,
+                ability: ability.map(|(_, number)| number),
+                source,
+                effect,
+                step,
+            };
+            self.givers.push(giver);
+            self.give(at, giver);
+        }
+        if stats.is_empty() {
+            return;
+        }
         let buff = Buff {
             at,
             end: None,
@@ -1389,15 +1446,84 @@ impl Combat {
             effect,
             step,
             stats,
+            bonus: None,
         };
+        self.start_buff(buff);
+    }
+
+    fn start_buff(&mut self, buff: Buff) {
         if let Some(fight) = running(&mut self.fights, self.end) {
             buffs::start(&mut fight.buffs, buff.clone());
         }
         buffs::start(&mut self.buffs, buff);
     }
 
+    fn forget_buffs(&mut self, gone: impl Fn(EntityId, Option<Kind>) -> bool) {
+        let entities = &self.entities;
+        let stays = |target| !gone(target, entities.get(&target).map(|e| e.kind));
+        self.buffs.retain(|b| stays(b.target));
+        self.givers.retain(|g| stays(g.target));
+    }
+
+    /// What an effect adds to the hits themselves, with the amounts known now.
+    fn give(&mut self, at: i64, giver: Giver) {
+        let Giver { effect, step, .. } = giver;
+        let own = giver.caster == giver.target;
+        for (stats, limits) in buffs::bonuses(effect, step, at, own, &(&*self, giver)) {
+            self.start_buff(Buff {
+                at,
+                end: None,
+                target: giver.target,
+                number: giver.number,
+                source: giver.source,
+                effect: Some(effect),
+                step,
+                stats,
+                bonus: Some(limits),
+            });
+        }
+    }
+
+    /// The same again, for the effects that depend on what has just changed.
+    fn give_again(&mut self, at: i64, entity: EntityId, changed: &[u64]) {
+        let concerned = |g: &&Giver| {
+            let depends = |name: &u64| buffs::depends(g.effect, g.step, *name);
+            [g.caster, g.target].contains(&entity) && changed.iter().any(depends)
+        };
+        let givers: Vec<Giver> = self.givers.iter().filter(concerned).copied().collect();
+        for giver in givers {
+            let (target, number) = (giver.target, giver.number);
+            buffs::end_bonuses(&mut self.buffs, target, number, at);
+            if let Some(fight) = running(&mut self.fights, self.end) {
+                buffs::end_bonuses(&mut fight.buffs, target, number, at);
+            }
+            self.give(at, giver);
+        }
+        self.buffs.retain(|b| b.end.is_none());
+    }
+
+    /// An amount used by an effect, known by its caster and number, by hash of its name.
+    fn amount(&self, ability: (EntityId, u64), name: u64) -> Option<f32> {
+        let (caster, _) = ability;
+        let own = self.params.get(&ability).and_then(|own| own.get(&name));
+        own.copied()
+            .or_else(|| self.shared(caster, name))
+            .or_else(|| {
+                let Some(Kind::Avatar(avatar)) = self.kind(caster) else {
+                    return None;
+                };
+                let stats = self.stats.get(&avatar)?;
+                stats.get(&buffs::fight_prop(name)?).copied()
+            })
+    }
+
+    fn shared(&self, entity: EntityId, name: u64) -> Option<f32> {
+        self.shared_params.get(&(entity, name)).map(|(v, _)| *v)
+    }
+
     fn change_params(
         &mut self,
+        at: i64,
         entity: EntityId,
         kind: Option<u64>,
         entry: Message,
@@ -1409,7 +1535,8 @@ impl Combat {
         };
         if kind == Some(p.ability.shared_param) {
             if let Some((name, value)) = param(data) {
-                self.shared_params.insert((entity, name), value);
+                self.shared_params.insert((entity, name), (value, at));
+                self.give_again(at, entity, &[name]);
             }
             return;
         }
@@ -1418,13 +1545,17 @@ impl Combat {
         let Some(number) = head.and_then(|h| h.int(p.effect.number)) else {
             return;
         };
-        let known = self.params.entry((caster.unwrap_or(entity), number));
-        let known = known.or_default();
-        if kind == Some(p.ability.all_params) {
-            known.extend(data.messages(p.ability.all_params_list).filter_map(param));
+        let caster = caster.unwrap_or(entity);
+        let changed: Vec<(u64, f32)> = if kind == Some(p.ability.all_params) {
+            let all = data.messages(p.ability.all_params_list);
+            all.filter_map(param).collect()
         } else {
-            known.extend(param(data));
-        }
+            param(data).into_iter().collect()
+        };
+        let names: Vec<u64> = changed.iter().map(|(name, _)| *name).collect();
+        let known = self.params.entry((caster, number)).or_default();
+        known.extend(changed);
+        self.give_again(at, caster, &names);
     }
 
     /// Some steps only follow a skill that is held.
@@ -1521,10 +1652,14 @@ impl Combat {
         }
     }
 
-    /// The game names the enemy itself as the attacker when a reaction ticks.
-    fn tick_owner(&self, target: EntityId, element: Element) -> Option<(Source, EntityId)> {
-        let reaction = Reaction::ticking(element)?;
-        let owner = self.reaction_owners.get(&(target, reaction))?;
+    /// The game does not name the character as the attacker when a reaction ticks, nor on
+    /// the enemy that is swirled.
+    fn reaction_owner(
+        &self,
+        target: EntityId,
+        reaction: Option<Reaction>,
+    ) -> Option<(Source, EntityId)> {
+        let owner = self.reaction_owners.get(&(target, reaction?))?;
         let (source, owner) = self.origin(*owner, target);
         matches!(source, Source::Avatar { .. }).then_some((source, owner))
     }
@@ -1569,7 +1704,7 @@ impl Combat {
         };
         if let Kind::Monster(monster) = kind {
             self.latest.insert(monster, id);
-            self.buffs.retain(|b| b.target != id);
+            self.forget_buffs(|target, _| target == id);
         }
         // The game reuses its numbers.
         self.reaction_owners.retain(|(target, _), _| *target != id);
@@ -1673,10 +1808,18 @@ impl Combat {
             && caster == Some(target)
             && matches!(self.kind(target), Some(Kind::Monster(_)));
         let element = Element::new(result.int(p.hit.element).unwrap_or_default());
-        let ticks = attacker == target && !matches!(self.kind(target), Some(Kind::Avatar(_)));
+        let swirl = number.is_some_and(|number| p.reaction.swirls.contains(&number));
+        // A Swirl can also have the world as its attacker.
+        let nobody = attacker == target || swirl && Some(attacker) == caster;
+        let ticks = nobody && !matches!(self.kind(target), Some(Kind::Avatar(_)));
+        let reaction = if swirl {
+            Some(Reaction::Swirl)
+        } else {
+            Reaction::ticking(element)
+        };
         let (source, owner) = if self_inflicted {
             (Source::SelfInflicted, attacker)
-        } else if ticks && let Some(owner) = self.tick_owner(target, element) {
+        } else if ticks && let Some(owner) = self.reaction_owner(target, reaction) {
             owner
         } else {
             self.origin(attacker, target)
@@ -1693,7 +1836,7 @@ impl Combat {
             attacker,
             owner,
             source,
-            indirect: owner != attacker && attacker != target,
+            indirect: owner != attacker && !nobody,
             target,
             damage,
             crit: result.int(p.hit.crit) == Some(1),
@@ -1739,6 +1882,7 @@ impl Combat {
                     self.team.contains(&b.target) || matches!(kind, Some(Kind::Monster(_)))
                 };
                 fight.buffs = self.buffs.iter().filter(concerned).cloned().collect();
+                fight.field.extend(self.active);
             }
             if taken {
                 fight.taken.push(hit);
@@ -1935,6 +2079,25 @@ fn param(message: Message) -> Option<(u64, f32)> {
 fn running(fights: &mut VecDeque<Fight>, end: End) -> Option<&mut Fight> {
     let last = fights.back_mut();
     last.filter(|fight| end == End::Running && fight.last_at().is_some())
+}
+
+impl buffs::Known for (&Combat, Giver) {
+    fn param(&self, name: u64) -> Option<f32> {
+        let (combat, giver) = self;
+        let ability = giver.ability.map(|ability| (giver.caster, ability));
+        ability.and_then(|ability| combat.amount(ability, name))
+    }
+
+    fn theirs(&self, name: u64) -> Option<f32> {
+        let (combat, giver) = self;
+        combat.shared(giver.target, name)
+    }
+
+    fn told_at(&self, name: u64) -> Option<i64> {
+        let (combat, giver) = self;
+        let told = combat.shared_params.get(&(giver.caster, name));
+        told.map(|(_, at)| *at)
+    }
 }
 
 impl Entity {

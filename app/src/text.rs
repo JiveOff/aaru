@@ -140,6 +140,10 @@ pub struct Text {
     pub healing_short: &'static str,
     pub healing_received: &'static str,
     pub at_most: &'static str,
+    pub flat_damage: &'static str,
+    pub off_field: &'static str,
+    /// Normal, charged, plunging, skill, burst.
+    pub attacks: [&'static str; 5],
     pub empty_slots: [&'static str; 5],
     pub overview: &'static str,
     pub artifacts: &'static str,
@@ -561,6 +565,9 @@ static ENGLISH: Text = Text {
     healing_short: "Healing",
     healing_received: "Healing received",
     at_most: "(max)",
+    flat_damage: "Flat DMG",
+    off_field: "off field",
+    attacks: ["Normal", "Charged", "Plunging", "Skill", "Burst"],
     empty_slots: [
         "No flower",
         "No plume",
@@ -991,6 +998,15 @@ static FRENCH: Text = Text {
     healing_short: "Soins",
     healing_received: "Soins reçus",
     at_most: "(max.)",
+    flat_damage: "Dégâts plats",
+    off_field: "hors terrain",
+    attacks: [
+        "Normales",
+        "Chargées",
+        "Plongeantes",
+        "Compétence",
+        "Déchaînement",
+    ],
     empty_slots: [
         "Pas de fleur",
         "Pas de plume",
@@ -1441,9 +1457,54 @@ impl Text {
             Stat::HealingReceived => self.healing_received,
             Stat::AttackSpeed => self.attack_speed,
             Stat::Damage => self.bonus,
+            Stat::FlatDamage => self.flat_damage,
+            Stat::Limited(bonus, scope) => {
+                let elements = scope.elements().map(|e| self.element(e));
+                let elements: Vec<_> = elements.collect();
+                let attacks = scope.attacks().map(|a| self.attack_kind(a));
+                let attacks: Vec<_> = attacks.collect();
+                // All five is what a character does itself: no need to list them.
+                let attacks = attacks.join(", ");
+                let every = scope.attacks().count() == self.attacks.len();
+                let hits = [
+                    elements.join(", "),
+                    if every { String::new() } else { attacks },
+                ];
+                let hits = hits.into_iter().filter(|part| !part.is_empty());
+                let hits = hits.collect::<Vec<_>>().join(", ");
+                let label = self.buff_stat(&[bonus.stat()]);
+                return if hits.is_empty() {
+                    label
+                } else {
+                    format!("{label} ({hits})")
+                };
+            }
             Stat::Resist => self.resistance,
         };
         label.into()
+    }
+
+    fn attack_kind(&self, attack: buffs::Attack) -> &'static str {
+        use buffs::Attack;
+        let place = match attack {
+            Attack::Normal => 0,
+            Attack::Charged => 1,
+            Attack::Plunge => 2,
+            Attack::Skill => 3,
+            Attack::Burst => 4,
+            Attack::Other => return self.other,
+        };
+        self.attacks[place]
+    }
+
+    /// "25 hits", for a buff that each hit uses up.
+    pub fn buff_hits(&self, count: u32) -> String {
+        match (self.lang, count) {
+            (Lang::English, 1) => "1 hit".into(),
+            (Lang::English, _) => format!("{count} hits"),
+            (Lang::French, 1) => "1 coup".into(),
+            (Lang::French, _) => format!("{count} coups"),
+        }
     }
 
     /// One decimal, only when it matters: "25.6%", "20%".

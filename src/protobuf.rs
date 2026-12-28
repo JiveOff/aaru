@@ -48,13 +48,15 @@ pub fn decode(message: &[u8]) -> Result<Json> {
 }
 
 /// A map cannot be absent in Protocol Buffers: an empty one stands for none. Neither can a
-/// list, but only `stats` is not in every message of its kind.
+/// list, but only these are not in every message of their kind.
 fn without_absent(json: &mut Json) {
     match json {
         Json::Object(fields) => {
             fields.retain(|name, value| match value {
                 Json::Object(map) => !map.is_empty(),
-                Json::Array(items) => !items.is_empty() || name != "stats",
+                Json::Array(items) => {
+                    !items.is_empty() || !["stats", "attacks", "elements"].contains(&&**name)
+                }
                 _ => true,
             });
             fields.values_mut().for_each(without_absent);

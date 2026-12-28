@@ -454,6 +454,7 @@ pub mod tests {
                     (Stat::ElementResist(Element::Electro), Some(-0.25)),
                     (Stat::AtkRatio, None),
                 ],
+                bonus: None,
             }],
             own: [(1, AVATAR)].into(),
             ..Fight::default()
