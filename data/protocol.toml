@@ -156,6 +156,16 @@ ability = 3
 name = 1
 name_hash = 2
 number = 4
+# What the effect's amounts are for its caster: { name = { hash }, value }.
+param = 3
+param_name = 1
+param_value = 3
+# In the same reports as `[reaction]` below: one of these amounts, sent again when it
+# changes, all of them, or an amount shared by the effects of an entity.
+changed_param = 4
+all_params = 6
+all_params_list = 15
+shared_param = 7
 
 # Effects added during play: entry = { entity, data = { added = ability } }.
 [abilities]
@@ -169,16 +179,22 @@ added = 2
 # starts or ends. entry = { head = { step, number of the effect on its caster, caster },
 # data = { ended, effect = { hash }, caster } }. The caster is left out when it is the
 # target. The hash is only there for another target; otherwise, the number tells.
+# `instance` pairs the end of a step with its start, on the same target. The stats that
+# change, only given for another target: property = { value, name = { hash } }.
 [effect]
 kind = 1
 head = 1
 step = 1
+instance = 5
 number = 7
 caster = 15
 ended = 3
 effect = 5
 effect_hash = 2
 data_caster = 8
+property = 11
+property_value = 1
+property_name = 9
 
 # What the player's client reports about effects: entry = { target, data, kind }.
 # With this `kind`, `data` is a reaction triggered on the target, or an element

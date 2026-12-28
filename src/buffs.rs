@@ -1,0 +1,459 @@
+//! What the effects put on characters and enemies change, see `data/buffs.json`.
+//!
+//! The packets name the effect, its caster and its target. When the two differ, they also
+//! give what it changes and by how much; otherwise, it is worked out from the game's data.
+
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+use serde::{Deserialize, Serialize};
+
+use crate::combat::{Element, EntityId, Fight, Hit, Kind, Source};
+use crate::ids::by_id;
+use crate::lang::Lang;
+use crate::origins::hash;
+use crate::reactions::Reaction;
+
+/// Some effects are taken off and put back at once, every second for example: a gap this
+/// short is not one.
+const BLINK_MS: i64 = 300;
+
+const ELEMENTS: [Element; 8] = [
+    Element::Physical,
+    Element::Pyro,
+    Element::Hydro,
+    Element::Dendro,
+    Element::Electro,
+    Element::Cryo,
+    Element::Anemo,
+    Element::Geo,
+];
+
+/// What an effect changes. Ratios are written as in the game: 0.2 is 20%.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(into = "String", try_from = "String")]
+pub enum Stat {
+    Atk,
+    AtkRatio,
+    Hp,
+    HpRatio,
+    Def,
+    DefRatio,
+    IgnoredDef,
+    Mastery,
+    CritRate,
+    CritDamage,
+    Recharge,
+    Healing,
+    AttackSpeed,
+    Damage,
+    Resist,
+    ElementDamage(Element),
+    ElementResist(Element),
+    ReactionDamage(Reaction),
+}
+
+const PLAIN: [(&str, Stat); 15] = [
+    ("atk", Stat::Atk),
+    ("atk%", Stat::AtkRatio),
+    ("hp", Stat::Hp),
+    ("hp%", Stat::HpRatio),
+    ("def", Stat::Def),
+    ("def%", Stat::DefRatio),
+    ("ignored_def", Stat::IgnoredDef),
+    ("em", Stat::Mastery),
+    ("crit_rate", Stat::CritRate),
+    ("crit_damage", Stat::CritDamage),
+    ("recharge", Stat::Recharge),
+    ("healing", Stat::Healing),
+    ("attack_speed", Stat::AttackSpeed),
+    ("damage", Stat::Damage),
+    ("resist", Stat::Resist),
+];
+
+fn element_key(element: Element) -> &'static str {
+    element.key().unwrap_or("physical")
+}
+
+impl Stat {
+    /// "pyro_damage", as in `data/buffs.json`, the saved fights and the fight format.
+    pub fn key(self) -> String {
+        match self {
+            Self::ElementDamage(element) => format!("{}_damage", element_key(element)),
+            Self::ElementResist(element) => format!("{}_resist", element_key(element)),
+            Self::ReactionDamage(reaction) => {
+                format!("{}_reaction", reaction.key().unwrap_or("unknown"))
+            }
+            plain => {
+                let known = PLAIN.iter().find(|(_, stat)| *stat == plain);
+                known.map_or("", |(key, _)| key).to_owned()
+            }
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        if let Some((_, stat)) = PLAIN.iter().find(|(known, _)| *known == key) {
+            return Some(*stat);
+        }
+        let (name, kind) = key.rsplit_once('_')?;
+        let element = || ELEMENTS.into_iter().find(|e| element_key(*e) == name);
+        match kind {
+            "damage" => element().map(Self::ElementDamage),
+            "resist" => element().map(Self::ElementResist),
+            "reaction" => Reaction::from_key(name).map(Self::ReactionDamage),
+            _ => None,
+        }
+    }
+
+    /// A number of points, not a percentage.
+    pub fn is_flat(self) -> bool {
+        matches!(self, Self::Atk | Self::Hp | Self::Def | Self::Mastery)
+    }
+
+    /// Whether it may matter to a hit of this element: another element's bonus does not.
+    fn concerns(self, element: Element) -> bool {
+        match self {
+            Self::ElementDamage(own) | Self::ElementResist(own) => own == element,
+            _ => true,
+        }
+    }
+}
+
+impl From<Stat> for String {
+    fn from(stat: Stat) -> Self {
+        stat.key()
+    }
+}
+
+impl TryFrom<String> for Stat {
+    type Error = String;
+
+    fn try_from(key: String) -> Result<Self, String> {
+        Self::from_key(&key).ok_or(key)
+    }
+}
+
+/// Where an effect comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Origin {
+    Attack,
+    Skill,
+    Burst,
+    Passive,
+    /// 1 to 6.
+    Constellation(u8),
+    Weapon(u64),
+    Set(u64),
+    /// Two characters of the same element in the team.
+    Resonance,
+    Reaction,
+    Moonsign,
+}
+
+impl Origin {
+    fn new(key: &str) -> Option<Self> {
+        if let Some((kind, id)) = key.split_once(':') {
+            let id = id.parse().ok()?;
+            return match kind {
+                "weapon" => Some(Self::Weapon(id)),
+                "set" => Some(Self::Set(id)),
+                _ => None,
+            };
+        }
+        Some(match key {
+            "attack" => Self::Attack,
+            "skill" => Self::Skill,
+            "burst" => Self::Burst,
+            "passive" => Self::Passive,
+            "resonance" => Self::Resonance,
+            "reaction" => Self::Reaction,
+            "moonsign" => Self::Moonsign,
+            _ => Self::Constellation(key.strip_prefix('c')?.parse().ok()?),
+        })
+    }
+}
+
+/// What changes, and by how much when it is known.
+pub type Stats = Vec<(Stat, Option<f32>)>;
+
+/// An effect that changes stats, from when it is put on someone to when it is taken off.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Buff {
+    /// Unix milliseconds. It may be before the fight.
+    pub at: i64,
+    /// `None` while it lasts, and for good if the fight ended first.
+    pub end: Option<i64>,
+    pub target: EntityId,
+    /// The game's number for it on that target. Used again later for others.
+    pub number: u64,
+    /// Whose effect it is. `Unattributed` when the packets do not tell, as for a
+    /// reaction.
+    pub source: Source,
+    /// Hash of the effect's internal name, and which of its steps.
+    pub effect: Option<u64>,
+    pub step: u64,
+    pub stats: Stats,
+}
+
+impl Buff {
+    pub fn is_active(&self, at: i64) -> bool {
+        self.at <= at && self.end.is_none_or(|end| at < end)
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        self.target == other.target
+            && self.source == other.source
+            && (self.effect, self.step) == (other.effect, other.step)
+            && self.stats == other.stats
+    }
+
+    pub fn origin(&self) -> Option<Origin> {
+        Origin::new(self.known()?.from.as_deref()?)
+    }
+
+    fn known(&self) -> Option<&'static Step> {
+        step(self.effect?, self.step).map(|(_, step)| step)
+    }
+
+    /// Name of the talent, weapon, set or reaction it comes from.
+    pub fn name(&self, lang: Lang) -> Option<&'static str> {
+        let names = match lang {
+            Lang::English => &NAMES.0,
+            Lang::French => &NAMES.1,
+        };
+        names.get(&self.known()?.name?).map(String::as_str)
+    }
+}
+
+/// Adds an effect, or goes on with the one it replaces: the same one does not add up, a
+/// second stack is another step.
+pub(crate) fn start(buffs: &mut Vec<Buff>, buff: Buff) {
+    let before = buffs.iter_mut().rev().find(|b| b.same(&buff));
+    if let Some(before) = before
+        && before.end.is_none_or(|end| buff.at - end <= BLINK_MS)
+    {
+        before.end = buff.end;
+        before.number = buff.number;
+    } else {
+        buffs.push(buff);
+    }
+}
+
+pub(crate) fn end(buffs: &mut [Buff], target: EntityId, number: u64, at: i64) {
+    let mut running = buffs.iter_mut().rev();
+    let found = running.find(|b| (b.target, b.number, b.end) == (target, number, None));
+    if let Some(buff) = found {
+        buff.end = Some(at);
+    }
+}
+
+impl Fight {
+    /// What was changing the attacker's stats and the enemy's when a hit landed. The game
+    /// sometimes keeps the stats of the moment when the attack was made: the packets do
+    /// not tell.
+    pub fn buffs_on<'a>(&'a self, hit: &'a Hit) -> impl Iterator<Item = &'a Buff> {
+        self.buffs.iter().filter(move |buff| {
+            let target = [hit.owner, hit.target].contains(&buff.target);
+            // The fight lists enemies apart: the rest is on the attacker.
+            let resist = |stat| {
+                matches!(
+                    stat,
+                    Stat::Resist | Stat::ElementResist(_) | Stat::Def | Stat::DefRatio
+                )
+            };
+            let on_enemy = buff.target == hit.target;
+            target
+                && buff.is_active(hit.at)
+                && buff
+                    .stats
+                    .iter()
+                    .any(|(stat, _)| stat.concerns(hit.element) && (!on_enemy || resist(*stat)))
+        })
+    }
+}
+
+#[derive(Deserialize)]
+struct File {
+    stats: HashMap<String, Stat>,
+    effects: HashMap<String, Effect>,
+}
+
+#[derive(Deserialize)]
+struct Effect {
+    params: HashMap<String, f32>,
+    #[serde(deserialize_with = "by_id")]
+    steps: HashMap<u64, Step>,
+}
+
+#[derive(Deserialize)]
+struct Step {
+    props: HashMap<String, Vec<Token>>,
+    from: Option<String>,
+    name: Option<u64>,
+}
+
+/// Part of a formula, in reverse Polish notation.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Token {
+    Number(f32),
+    Name(String),
+}
+
+struct Table {
+    /// By hash of the property's name.
+    stats: HashMap<u64, Stat>,
+    effects: HashMap<u64, Effect>,
+}
+
+static TABLE: LazyLock<Table> = LazyLock::new(|| {
+    let file: File =
+        serde_json::from_str(include_str!("../data/buffs.json")).expect("data/buffs.json");
+    let stats = file.stats.iter();
+    let effects = file.effects.into_iter();
+    Table {
+        stats: stats.map(|(name, stat)| (hash(name), *stat)).collect(),
+        effects: effects.map(|(name, e)| (hash(&name), e)).collect(),
+    }
+});
+
+type Names = HashMap<u64, String>;
+
+/// English, French.
+static NAMES: LazyLock<(Names, Names)> = LazyLock::new(|| {
+    let names = |text| {
+        let names: HashMap<String, String> = serde_json::from_str(text).expect("buffs.json");
+        let names = names.into_iter();
+        names
+            .filter_map(|(id, name)| Some((id.parse().ok()?, name)))
+            .collect()
+    };
+    (
+        names(include_str!("../data/en/buffs.json")),
+        names(include_str!("../data/fr/buffs.json")),
+    )
+});
+
+fn step(effect: u64, step: u64) -> Option<(&'static Effect, &'static Step)> {
+    let effect = TABLE.effects.get(&effect)?;
+    Some((effect, effect.steps.get(&step)?))
+}
+
+/// What the packets say an effect changes: hashes of the properties, and amounts. Those
+/// that change nothing are left out.
+pub(crate) fn told(properties: impl Iterator<Item = (u64, f32)>) -> Stats {
+    let stats = properties.filter(|(_, value)| *value != 0.0);
+    let stats = stats.filter_map(|(name, value)| Some((*TABLE.stats.get(&name)?, Some(value))));
+    tidy(stats.collect())
+}
+
+/// The same from the game's data. `param` gives the parameters known, by hash.
+pub(crate) fn computed(
+    effect: u64,
+    number: u64,
+    param: impl Fn(u64) -> Option<f32>,
+) -> Option<Stats> {
+    let (effect, step) = step(effect, number)?;
+    let value = |name: &str| param(hash(name)).or_else(|| effect.params.get(name).copied());
+    let stats = step.props.iter().filter_map(|(name, formula)| {
+        let stat = *TABLE.stats.get(&hash(name))?;
+        Some((stat, evaluate(formula, value)))
+    });
+    Some(tidy(
+        stats.filter(|(_, value)| *value != Some(0.0)).collect(),
+    ))
+}
+
+/// Several properties can be one stat, such as each kind of Swirl.
+fn tidy(mut stats: Stats) -> Stats {
+    stats.sort_by_key(|(stat, _)| stat.key());
+    stats.dedup();
+    stats
+}
+
+/// `None` if a parameter is unknown.
+fn evaluate(formula: &[Token], value: impl Fn(&str) -> Option<f32>) -> Option<f32> {
+    let mut stack = Vec::new();
+    for token in formula {
+        let result = match token {
+            Token::Number(number) => *number,
+            Token::Name(name) => match name.as_str() {
+                "ADD" | "SUB" | "MUL" | "DIV" => {
+                    let (b, a): (f32, f32) = (stack.pop()?, stack.pop()?);
+                    match name.as_str() {
+                        "ADD" => a + b,
+                        "SUB" => a - b,
+                        "MUL" => a * b,
+                        _ => a / b,
+                    }
+                }
+                name => value(name)?,
+            },
+        };
+        stack.push(result);
+    }
+    stack.pop().filter(|value| value.is_finite())
+}
+
+/// Whether this can be buffed or weakened in a way that matters here.
+pub(crate) fn follows(kind: Option<Kind>) -> bool {
+    matches!(kind, Some(Kind::Avatar(_) | Kind::Monster(_)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_stat_has_a_key() {
+        let reactions = Reaction::NAMED.map(Stat::ReactionDamage);
+        let elements = ELEMENTS.map(Stat::ElementDamage);
+        let resists = ELEMENTS.map(Stat::ElementResist);
+        let plain = PLAIN.map(|(_, stat)| stat);
+        for stat in [&reactions[..], &elements, &resists, &plain].concat() {
+            assert_eq!(Stat::from_key(&stat.key()), Some(stat));
+        }
+    }
+
+    #[test]
+    fn names_bennetts_burst() {
+        let bennett = hash("Avatar_Bennett_ElementalBurst_Gadget");
+        let param = |name| {
+            let known = [
+                ("AttackUpRatio", 1.19),
+                ("Bennett_WarmField_BaseAttack", 800.0),
+            ];
+            let mut known = known.into_iter();
+            known.find(|(n, _)| hash(n) == name).map(|(_, v)| v)
+        };
+        assert_eq!(
+            computed(bennett, 2, param),
+            Some(vec![(Stat::Atk, Some(1.19 * 800.0))])
+        );
+        // The amount depends on the character.
+        assert_eq!(
+            computed(bennett, 2, |_| None),
+            Some(vec![(Stat::Atk, None)])
+        );
+        let buff = Buff {
+            at: 0,
+            end: None,
+            target: 1,
+            number: 1,
+            source: Source::Unattributed,
+            effect: Some(bennett),
+            step: 2,
+            stats: Vec::new(),
+        };
+        assert_eq!(buff.origin(), Some(Origin::Burst));
+        assert_eq!(buff.name(Lang::French), Some("Merveilleux voyage"));
+    }
+
+    #[test]
+    fn every_origin_is_understood() {
+        let steps = TABLE.effects.values().flat_map(|e| e.steps.values());
+        for from in steps.filter_map(|step| step.from.as_deref()) {
+            assert!(Origin::new(from).is_some(), "{from}");
+        }
+    }
+}

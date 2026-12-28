@@ -36,6 +36,35 @@ pub enum Reaction {
 }
 
 impl Reaction {
+    /// All of those with a name.
+    pub(crate) const NAMED: [Self; 21] = [
+        Self::Overloaded,
+        Self::Vaporize,
+        Self::Burning,
+        Self::Bloom,
+        Self::Melt,
+        Self::Frozen,
+        Self::ElectroCharged,
+        Self::Superconduct,
+        Self::Swirl,
+        Self::Crystallize,
+        Self::Shatter,
+        Self::Quicken,
+        Self::Aggravate,
+        Self::Spread,
+        Self::Burgeon,
+        Self::Hyperbloom,
+        Self::LunarCharged,
+        Self::LunarBloom,
+        Self::LunarCrystallize,
+        Self::StellarConduct,
+        Self::StellarSwirl,
+    ];
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::NAMED.into_iter().find(|r| r.key() == Some(key))
+    }
+
     /// `None` when an element is only applied, which the game reports the same way.
     ///
     /// Up to 37, the numbers are the game's own, from public lists. 40, 41 and 43 were

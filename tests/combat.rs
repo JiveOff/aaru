@@ -1,5 +1,6 @@
 //! Replays the cases seen on 7.3, with rebuilt messages.
 
+use aaru_core::buffs::Stat;
 use aaru_core::combat::{Combat, Count, Element, Move, Source};
 use aaru_core::endgame::Endgame;
 use aaru_core::fight_file;
@@ -1210,4 +1211,149 @@ fn tells_a_held_skill_from_a_tapped_one() {
     let held: Vec<_> = attempt.casts.iter().map(|c| (c.avatar, c.held)).collect();
     let expected = [(10000106, true), (10000060, true), (10000106, false)];
     assert_eq!(held, expected);
+}
+
+/// A step of an effect put on `target`: its number on them, then who did it, with which of
+/// their abilities.
+fn buff(target: u64, instance: u64, caster: u64, number: u64, step: u64, data: &[u8]) -> Vec<u8> {
+    let head = [
+        int(p().effect.instance, instance),
+        int(p().effect.number, number),
+        int(p().effect.step, step),
+        // Left out when the caster is the target.
+        if caster == target {
+            Vec::new()
+        } else {
+            int(p().effect.caster, caster)
+        },
+    ];
+    let entry = [
+        int(p().reaction.kind, p().effect.kind),
+        int(p().reaction.target, target),
+        group(p().effect.head, &head),
+        group(p().reaction.data, &[data.to_vec()]),
+    ];
+    group(p().reaction.entry, &entry)
+}
+
+fn buff_end(target: u64, instance: u64) -> Vec<u8> {
+    let entry = [
+        int(p().reaction.kind, p().effect.kind),
+        int(p().reaction.target, target),
+        group(p().effect.head, &[int(p().effect.instance, instance)]),
+        group(p().reaction.data, &[int(p().effect.ended, 1)]),
+    ];
+    group(p().reaction.entry, &entry)
+}
+
+/// The effect's name, and what it changes.
+fn changes(effect: &str, stats: &[(&str, f32)]) -> Vec<u8> {
+    let name = |field, name| group(field, &[int(p().effect.effect_hash, hash(name))]);
+    let mut data = name(p().effect.effect, effect);
+    for (stat, value) in stats {
+        let value = float(p().effect.property_value, *value);
+        let property = [value, name(p().effect.property_name, stat)];
+        data.extend(group(p().effect.property, &property));
+    }
+    data
+}
+
+const BENNETT_BURST: &str = "Avatar_Bennett_ElementalBurst_Gadget";
+
+#[test]
+fn follows_who_buffs_whom() {
+    let mut combat = combat();
+    let reports = p().reaction.command;
+    // Before the fight, and still there when it starts. The second stat changes nothing.
+    let stats = [
+        ("Actor_AttackExtraDelta", 600.0),
+        ("Actor_FireAddHurtDelta", 0.0),
+    ];
+    let start = buff(ODETTE, 7, DANICA, 3, 2, &changes(BENNETT_BURST, &stats));
+    combat.command(500, reports, &start);
+    // Over before the fight.
+    let over = buff(DANICA, 8, DANICA, 3, 2, &changes(BENNETT_BURST, &stats));
+    combat.command(500, reports, &over);
+    combat.command(600, reports, &buff_end(DANICA, 8));
+
+    let hits = |combat: &mut Combat, at, stamp| {
+        let body = hit(ODETTE, SLIME, 100.0, stamp, &[]);
+        combat.command(at, p().combat.command, &body);
+    };
+    hits(&mut combat, 1000, 1);
+    // Taken off and put back at once: it goes on.
+    combat.command(2000, reports, &buff_end(ODETTE, 7));
+    let again = buff(ODETTE, 9, DANICA, 3, 2, &changes(BENNETT_BURST, &stats));
+    combat.command(2050, reports, &again);
+    hits(&mut combat, 2100, 2);
+    combat.command(3000, reports, &buff_end(ODETTE, 9));
+    hits(&mut combat, 3100, 3);
+
+    let fight = &combat.fights[0];
+    let [buff] = &fight.buffs[..] else {
+        panic!("{:?}", fight.buffs);
+    };
+    assert_eq!((buff.at, buff.end, buff.target), (500, Some(3000), ODETTE));
+    assert_eq!(buff.source.entity(), Some(DANICA));
+    assert_eq!(buff.name(Lang::English), Some("Fantastic Voyage"));
+    assert_eq!(buff.stats, [(Stat::Atk, Some(600.0))]);
+    let on = |i: usize| fight.buffs_on(&fight.hits[i]).count();
+    assert_eq!([on(0), on(1), on(2)], [1, 1, 0]);
+}
+
+#[test]
+fn works_out_what_a_character_gives_itself() {
+    let mut combat = combat();
+    let param = |name: &str, value| {
+        let name = group(
+            p().ability.param_name,
+            &[int(p().ability.name_hash, hash(name))],
+        );
+        group(
+            p().ability.param,
+            &[name, float(p().ability.param_value, value)],
+        )
+    };
+    let mut added = ability(BENNETT_BURST, 3).concat();
+    added.extend(param("AttackUpRatio", 0.5));
+    added.extend(param("Bennett_WarmField_BaseAttack", 800.0));
+    let entry = [
+        int(p().abilities.entity, DANICA),
+        group(p().abilities.data, &[group(p().abilities.added, &[added])]),
+    ];
+    let command = p().abilities.command;
+    combat.command(0, command, &group(p().abilities.entry, &entry));
+    let body = hit(DANICA, SLIME, 100.0, 1, &[]);
+    combat.command(1000, p().combat.command, &body);
+    // Constellation 6 comes with an amount that was not sent.
+    for (instance, step) in [(1, 2), (2, 0)] {
+        let start = buff(DANICA, instance, DANICA, 3, step, &[]);
+        combat.command(1100, p().reaction.command, &start);
+    }
+    let fight = &combat.fights[0];
+    let stats: Vec<_> = fight.buffs.iter().flat_map(|b| b.stats.clone()).collect();
+    let pyro = Stat::ElementDamage(Element::Pyro);
+    assert_eq!(stats, [(Stat::Atk, Some(400.0)), (pyro, None)]);
+}
+
+#[test]
+fn enemies_are_weakened_for_the_right_element() {
+    let mut combat = combat();
+    let element = |element| int(p().hit.element, element);
+    let shred = changes("Unknown_Effect", &[("Actor_FireSubHurtDelta", -0.4)]);
+    let start = buff(SLIME, 4, DANICA, 3, 0, &shred);
+    combat.command(500, p().reaction.command, &start);
+    for (stamp, id) in [(1, 1), (2, 2)] {
+        let body = hit(ODETTE, SLIME, 100.0, stamp, &[element(id)]);
+        combat.command(1000, p().combat.command, &body);
+    }
+    let fight = &combat.fights[0];
+    let pyro = |i: usize| fight.hits[i].element == Element::Pyro;
+    let on = |i: usize| fight.buffs_on(&fight.hits[i]).count();
+    assert_eq!(
+        [(pyro(0), on(0)), (pyro(1), on(1))],
+        [(true, 1), (false, 0)]
+    );
+    // Shown without a name when the game's data does not have it.
+    assert_eq!(fight.buffs[0].name(Lang::English), None);
 }
