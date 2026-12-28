@@ -29,6 +29,17 @@ impl Stats {
                     .min_w_0()
                     .h_full()
                     .child(self.achievements_header(cx))
+                    .when(!model.account.knows_rewards(), |this| {
+                        this.child(
+                            div()
+                                .flex_shrink_0()
+                                .px_6()
+                                .pt(px(12.))
+                                .text_size(px(12.))
+                                .text_color(theme::muted())
+                                .child(text.rewards_unknown),
+                        )
+                    })
                     .child(self.achievements_summary(model))
                     .child(self.achievements_list(model, cx)),
             )

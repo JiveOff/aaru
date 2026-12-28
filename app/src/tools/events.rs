@@ -507,7 +507,7 @@ pub mod tests {
         model.account.exploration = [(area.id, area.total)].into();
         let done = Progress {
             done: true,
-            claimed: false,
+            rewarded: Some(false),
             at: None,
             current: 1,
         };
