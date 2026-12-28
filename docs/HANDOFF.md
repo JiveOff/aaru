@@ -51,7 +51,7 @@ user's history and settings.
 | `src/banners.rs` | What event banners featured: 50/50 won or lost. |
 | `src/wish_log.rs` | Reads it from the game's web service. |
 | `src/wish_files.rs` | UIGF (StarDB), paimon.moe and CSV files. |
-| `src/server.rs`, `app/src/tools.rs` | WebSocket for other tools: the server, and what it sends. Documented in `docs/websocket.md`. |
+| `src/server.rs`, `app/src/tools.rs`, `app/src/tools/` | WebSocket for other tools: the server, and what it sends. Documented in `docs/websocket.md`. |
 | `docs/aaru.proto`, `build.rs`, `src/protobuf.rs` | The same messages in protobuf, made from the JSON by following the `.proto`. A new field must be added there: a test of the app fails otherwise. |
 | `LICENSE`, `NOTICE.md` | MIT for the code, and what it does not cover. |
 | `data/credits.toml`, `src/credits.rs` | What Aaru uses and who to thank: the acknowledgements in the settings and the table of `NOTICE.md`. |
@@ -276,6 +276,40 @@ Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml
   fights are the game's.
 - The fight export has one `reaction` event for each trigger.
 
+## Buffs
+
+`src/buffs.rs`, in `Fight.buffs`. Shown below the DPS chart, on the same axis, and
+under a hit once clicked (`app/src/view/buffs.rs`).
+
+- `[effect]` in `data/protocol.toml` (command 6247, kind 1) reports each step of an
+  effect put on someone or taken off. The two are paired by target and `instance`. The
+  caster is named: that is who gives the buff.
+- When the caster is not the target, the packet also gives the stats and their final
+  amounts. A stat without an amount is zero: that part is not active.
+- When a character buffs itself, there is no amount. It is worked out from the formulas
+  of `data/buffs.json` (`tools/build_buffs.py`, public game data) and the parameters sent
+  with each ability (command 27029, then kinds 4, 6 and 7 of 6247). If one is missing,
+  the buff shows without a number, never with a guess.
+- `analyze <capture> --buffs x` compares both ways on effects where the packets give the
+  amounts. On the 8 captures of 2026-12-27 and 28 that had some: none wrong, 0 to 30%
+  per capture could not be worked out.
+- Some effects raise the damage themselves, without touching a stat (`ModifyDamageMixin`
+  in the game data: Furina's burst, Mavuika's passive, Yelan's, the Geo resonance...).
+  The packets never tell that part, even when they give the stats: it is always worked
+  out, as `EffectDamageBonus` in `data/buffs.json`. Bonuses limited to some attacks or
+  conditions are left out.
+- Furina's burst: each time the count changes, kind 4 gives it, then the effect is taken
+  off and put back on everyone. A line whose amount changed shows the highest, marked
+  "(max)"; a hit shows the amount of its moment.
+- Reactions and team effects (Superconduct, Moonsign) name nobody.
+- When the team is sent again (loading screen, restarted challenge), the game puts the
+  effects back on it without ending the old ones: those are forgotten.
+- Some effects are taken off and put back every second: gaps under 300 ms are ignored.
+- Limits: the buffs of a hit are those active when it lands, while the game sometimes
+  keeps the stats of the cast; added flat damage and bonuses of some attacks only are
+  not seen. Bennett's burst was seen in a real fight on 2026-12-28 (+897 ATK), not compared
+  with the amount the game shows.
+
 ## Shields of enemies
 
 - A hit on an enemy's shield takes no HP: `damage` is missing, and `[hit] absorbed`
@@ -300,22 +334,42 @@ Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml
   (`Text::counted`). Decided on 2026-12-28.
 - The Miliastra Wonderland's DPS test shows a lower DPS for the same damage: its timer
   starts before the first hit (75.25 s against 74.07 s in one test).
-  `Settings::wonderland_timer` (off by default) follows that timer instead. The history
-  keeps both figures. The export, the WebSocket and gcsim ignore the setting.
+  `Settings::wonderland_timer` follows that timer instead. Off by default up to 0.1.1,
+  on since: its new name in `settings.toml`, `stage_timer`, turns it on for everyone.
+  The history keeps both figures. The export, the WebSocket and gcsim ignore it.
 - Replayed on that test with a separate script following the same rules: 23,306,143
   damage in 75.253 s, against 23,305,979 in the game, which rounds each hit down.
 - A hit on an enemy already dead comes back with `[hit] refused` as its serial, and is
   taken out of the fight. Read 6 times in the same capture. Counting them twice, as
   before, put the total 50,284 above the HP lost; without them, 72.
 - Stages are made by players, so this only works in those listed in `[stage] dps_tests`
-  (`protocol.toml`), and with one of their timers, `[stage_timer] dps`. To add a stage,
-  its ID is at the bottom right of the game, beside the UID; check its timer in a
-  capture first.
+  (`protocol.toml`), each with the key of one of its timers. To add a stage, its ID is
+  at the bottom right of the game, beside the UID; check its timer in a capture first.
+- 24801105423: the player starts the timer, and its stop gives the time elapsed.
+- 29090551272 (`on_hit`), read in one recorded test on 2026-12-28: the first hit starts
+  the timer and counts, though the start arrives 31 ms after the server's copy of it.
+  So the start takes that hit out of the fight going on. In a second one, the start came
+  1.5 s before the first hit: something else starts it too. The player stops it, and the
+  stop has no time elapsed: Aaru takes the time between the two messages, 16.308 s
+  against 16.32 s in the game. The exact figure is in a stage variable (command 178,
+  key 10), not read. The start comes twice; a stop also comes on entering the stage.
+  Never seen: hits between two tests, a second start, more than 60 s (field 2 of the
+  timer is 60, perhaps a limit).
+- While the timer runs, the time goes on without any hit and the DPS goes down, as in
+  the game (asked by Antoine), and the fight does not end (`Combat::settle`).
+- A login straight into a stage has neither `[wonderland]` nor `[stage]`: only the
+  loading message (`[loading]`) gives the stage. Seen with its ID on 3 entries out of 3,
+  and never elsewhere in 13 others.
+- When the player logs back in straight into a stage, the game groups the login
+  messages in `[union]` batches: `Protocol::open` reads them, except for the location,
+  since the Wonderland's own scenes come in batches too (6 entries out of 6, never at
+  top level) and would hide it. Such a login was read well in the game on 2026-12-28.
+  `listen --packets` withholds the batch that holds the characters too.
 - The start of the timer opens a new fight, whatever the setting. When it stops, the
   game's figure only has the hits the server had confirmed by then
   (`Stop::last_hit`).
 - Seen in one capture (2026-12-27) with one whole test. Never seen: a pause, which may
-  use state 2. If Aaru starts while the player is already in the stage, the stage stays
+  use state 2. If Aaru starts while the player is already in the stage, it stays
   unknown until they enter it again.
 - `[stage]` also holds the player's ID, name and signature: never log it whole.
 
@@ -602,6 +656,12 @@ Training page has the same switch.
   2026-12-27: opening the wish history sends three such messages, all withheld,
   and the key was nowhere else. Login messages and the game's other web pages were
   not checked.
+- Aaru keeps states, not events. `app/src/tools/events.rs` compares each look with the
+  previous one, and sends an event again, with the same number, when the server has
+  corrected it. A new event also goes in `server::EVENTS`, `docs/aaru.proto` and
+  `Text::event`: a test fails if it is missing from the first two.
+- Without the key, only programs and local servers come in. `Origin: null` stays
+  refused: Chrome sends it for a local file, and for a web site's sandboxed frame.
 - A tool may rely on `docs/websocket.md`: add fields freely, but raise `API` when
   one is removed or changes meaning.
 
@@ -637,7 +697,8 @@ Never confirmed live:
 - wishes appearing in the application as they are made;
 - importing Aaru's file into StarDB;
 - logging in with several accounts, and sorting out files from before the split;
-- `fight` and `fight_end` over the WebSocket: tested on a made-up recording only;
+- the WebSocket's events: tested on made-up recordings only. The ones outside fights
+  (`exploration`, `wish`, `achievement`, `item`, `character`) only in unit tests;
 - co-op fights, and importing the StarDB and GOOD exports;
 - the fight export: tested on rebuilt messages only, and its save dialog has not
   been opened on Windows.

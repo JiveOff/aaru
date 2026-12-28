@@ -8,6 +8,7 @@ use chrono::{Local, TimeZone};
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::buffs;
 use crate::combat::{Element, EntityId, Fight, Hit, Kind, Move, Source};
 use crate::endgame::Endgame;
 use crate::gear;
@@ -36,6 +37,21 @@ enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         reaction_id: Option<u64>,
     },
+    Buff {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        until: Option<i64>,
+        from: Option<String>,
+        to: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        origin: Option<&'static str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        origin_id: Option<u64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ability: Option<&'static str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ability_hash: Option<u64>,
+        stats: Vec<Change>,
+    },
     Press {
         by: String,
         action: &'static str,
@@ -52,6 +68,13 @@ enum Event {
         by: String,
         meters: f64,
     },
+}
+
+#[derive(Serialize)]
+struct Change {
+    stat: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    value: Option<f64>,
 }
 
 #[derive(Serialize)]
@@ -149,10 +172,7 @@ impl<'a> Refs<'a> {
             to,
             damage: hit.damage,
             crit: hit.crit,
-            element: match hit.element {
-                Element::Physical => Some("physical"),
-                element => element.key(),
-            },
+            element: element(hit.element),
             origin: hit.origin,
             summon: hit.indirect,
             ability,
@@ -231,6 +251,24 @@ pub fn export(fight: &Fight, names: &Names, with_build: bool) -> Result<Option<S
             },
         };
         add(triggered.at, event);
+    }
+    for buff in fight.buffs.iter().filter(|b| b.at <= end) {
+        let Some(to) = refs.target(buff.target) else {
+            continue;
+        };
+        let ability = buff.ability();
+        let (origin, origin_id) = buff.origin().map(origin).unzip();
+        let event = Event::Buff {
+            until: buff.end.map(|at| at - start),
+            from: refs.character(buff.source),
+            to,
+            origin,
+            origin_id: origin_id.flatten(),
+            ability,
+            ability_hash: buff.effect.filter(|_| ability.is_none()),
+            stats: buffs::sum(buff.stats.iter()).iter().map(change).collect(),
+        };
+        add(buff.at, event);
     }
     events.sort_by_key(|e| e.t);
 
@@ -314,6 +352,39 @@ pub fn file_name(fight: &Fight, names: &Names) -> String {
     let most = counts.into_iter().max_by_key(|(_, count)| *count);
     let enemy = most.map_or("fight".into(), |(id, _)| good::key(&names.monster(id)));
     format!("{}{enemy}.fight.json", date.unwrap_or_default())
+}
+
+/// The `origin` and `origin_id` fields of a buff.
+fn origin(origin: buffs::Origin) -> (&'static str, Option<u64>) {
+    use buffs::Origin;
+    match origin {
+        Origin::Attack => ("attack", None),
+        Origin::Skill => ("skill", None),
+        Origin::Burst => ("burst", None),
+        Origin::Passive => ("passive", None),
+        Origin::Constellation(rank) => ("constellation", Some(rank.into())),
+        Origin::Weapon(id) => ("weapon", Some(id)),
+        Origin::Set(id) => ("set", Some(id)),
+        Origin::Resonance => ("resonance", None),
+        Origin::Reaction => ("reaction", None),
+        Origin::Moonsign => ("moonsign", None),
+    }
+}
+
+fn change((stat, value): &(buffs::Stat, Option<f32>)) -> Change {
+    let round = |value: f32| (f64::from(value) * 10000.0).round() / 10000.0;
+    Change {
+        stat: stat.key(),
+        value: value.map(round),
+    }
+}
+
+/// The `element` field of a hit.
+pub fn element(element: Element) -> Option<&'static str> {
+    match element {
+        Element::Physical => Some("physical"),
+        element => element.key(),
+    }
 }
 
 /// The `resistances` field of an enemy.

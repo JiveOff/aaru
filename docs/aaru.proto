@@ -15,6 +15,15 @@ message Message {
     State state = 2;
     Fight fight = 3;
     FightEnd fight_end = 4;
+    Hit hit = 5;
+    Action action = 6;
+    ReactionTriggered reaction = 7;
+    Application application = 8;
+    Exploration exploration = 9;
+    Wish wish = 10;
+    AchievementDone achievement = 11;
+    ItemGained item = 12;
+    CharacterRaised character = 13;
   }
 }
 
@@ -24,6 +33,8 @@ message Hello {
   uint32 api = 3;
   string game_version = 4;
   bool packets = 5;
+  // The types this connection gets.
+  repeated string events = 6;
 }
 
 message State {
@@ -80,6 +91,114 @@ message Fighter {
   double absorbed = 10;
 }
 
+// In an event of the fight.
+message Attacker {
+  uint32 id = 1;
+  string key = 2;
+  string name = 3;
+  bool ally = 4;
+}
+
+message Target {
+  uint32 number = 1;
+  uint32 id = 2;
+  string name = 3;
+}
+
+message Hit {
+  int64 fight = 1;
+  uint32 id = 2;
+  sint32 t = 3;
+  bool cancelled = 4;
+  optional Attacker from = 5;
+  optional Target to = 6;
+  double damage = 7;
+  double absorbed = 8;
+  bool crit = 9;
+  optional string element = 10;
+  string origin = 11;
+  bool summon = 12;
+}
+
+message Action {
+  int64 fight = 1;
+  uint32 id = 2;
+  sint32 t = 3;
+  bool cancelled = 4;
+  Character by = 5;
+  string action = 6;
+  optional uint32 step = 7;
+  bool held = 8;
+  optional uint32 skill = 9;
+}
+
+message ReactionTriggered {
+  int64 fight = 1;
+  uint32 id = 2;
+  sint32 t = 3;
+  bool cancelled = 4;
+  optional Attacker from = 5;
+  optional Target to = 6;
+  optional string reaction = 7;
+  optional uint32 reaction_id = 8;
+}
+
+message Application {
+  int64 fight = 1;
+  uint32 id = 2;
+  sint32 t = 3;
+  bool cancelled = 4;
+  optional Attacker from = 5;
+  optional Target to = 6;
+  string element = 7;
+}
+
+message Exploration {
+  Area area = 1;
+  double explored = 2;
+}
+
+message Area {
+  uint32 id = 1;
+  string name = 2;
+  string region = 3;
+}
+
+message Wish {
+  string banner = 1;
+  string kind = 2;
+  uint32 id = 3;
+  string key = 4;
+  string name = 5;
+  uint32 stars = 6;
+  uint32 pity = 7;
+  optional string luck = 8;
+}
+
+message AchievementDone {
+  uint32 id = 1;
+  string name = 2;
+  string description = 3;
+  uint32 primogems = 4;
+}
+
+message ItemGained {
+  uint32 id = 1;
+  string name = 2;
+  uint64 gained = 3;
+  uint64 count = 4;
+}
+
+message CharacterRaised {
+  Character character = 1;
+  bool new = 2;
+  uint32 level = 3;
+  uint32 ascension = 4;
+  uint32 constellations = 5;
+  // Attack, skill, burst.
+  repeated uint32 talents = 6;
+}
+
 message Enemy {
   uint32 id = 1;
   string name = 2;
@@ -88,6 +207,8 @@ message Enemy {
   optional double max_hp = 5;
   // By element, and `physical`: 0.1 is 10%. Empty when unknown.
   map<string, double> resistances = 6;
+  // As in the events of this fight.
+  uint32 number = 7;
 }
 
 message FightEnd {
@@ -127,6 +248,12 @@ message LogEnemy {
   map<string, double> resistances = 5;
 }
 
+// What a buff changes. Without a value, the amount is not known.
+message StatChange {
+  string stat = 1;
+  optional double value = 2;
+}
+
 // `type` says which of the other fields are used.
 message Event {
   string type = 1;
@@ -147,6 +274,11 @@ message Event {
   // reaction, with from and to
   optional string reaction = 18;
   optional uint32 reaction_id = 19;
+
+  // buff, with from, to, origin, ability and ability_hash
+  optional sint32 until = 20;
+  optional uint32 origin_id = 21;
+  repeated StatChange stats = 22;
 
   // press, move and distance
   optional string by = 13;

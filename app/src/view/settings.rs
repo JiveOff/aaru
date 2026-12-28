@@ -45,9 +45,9 @@ impl Stats {
             Tab::Tools => self.tools(model, cx).into_any_element(),
             Tab::Credits => self.credits().into_any_element(),
         };
-        // The small screen of this section deserves the room.
+        // The small screen and the two columns deserve the room.
         let width = match self.tab {
-            Tab::Overlay => placement::WIDTH,
+            Tab::Overlay | Tab::Tools => placement::WIDTH,
             _ => CONTENT_WIDTH,
         };
         h_flex()
@@ -587,7 +587,7 @@ pub(super) fn block(title: &'static str, content: impl IntoElement) -> impl Into
 }
 
 /// `id` avoids mixing up two choices with the same name.
-fn choices(id: &'static str, chips: Vec<Stateful<Div>>) -> Stateful<Div> {
+pub(super) fn choices(id: &'static str, chips: Vec<Stateful<Div>>) -> Stateful<Div> {
     h_flex()
         .id(id)
         .flex_wrap()

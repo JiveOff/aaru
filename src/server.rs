@@ -1,7 +1,8 @@
 //! WebSocket server for tools on this computer, see `docs/websocket.md`.
 //!
 //! Any web page can try to reach a local port, so every connection must give the
-//! key. Clients only listen: what they send is ignored.
+//! key. The user may do without it, but not for web pages. Clients only listen: what
+//! they send is ignored.
 
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
@@ -16,7 +17,7 @@ use anyhow::{Context, Result, anyhow};
 use chrono::Local;
 use serde_json::json;
 use tungstenite::handshake::server::{ErrorResponse, Request, Response};
-use tungstenite::http::header::SEC_WEBSOCKET_PROTOCOL;
+use tungstenite::http::header::{ORIGIN, SEC_WEBSOCKET_PROTOCOL};
 use tungstenite::http::{HeaderValue, StatusCode};
 use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Error, Message, Utf8Bytes, WebSocket};
@@ -31,6 +32,23 @@ const API: u32 = 1;
 /// Whether this build can give the game's packets at all. Otherwise only messages
 /// made field by field go out.
 pub const DEBUG: bool = cfg!(feature = "debug");
+/// What a client may ask for, in the order of the documentation.
+pub const EVENTS: [&str; 12] = [
+    "state",
+    "fight",
+    "fight_end",
+    "hit",
+    "action",
+    "reaction",
+    "application",
+    "exploration",
+    "wish",
+    "achievement",
+    "item",
+    "character",
+];
+/// What a client that asks for nothing gets: all there was at first.
+const USUAL: [&str; 3] = ["state", "fight", "fight_end"];
 /// Subprotocols a client may ask for when it connects.
 const JSON: &str = "aaru.json";
 const PROTOBUF: &str = "aaru.protobuf";
@@ -50,8 +68,10 @@ pub fn new_key() -> Result<String> {
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-pub fn address(port: u16, key: &str) -> String {
-    format!("ws://{}:{port}/?key={key}", Ipv4Addr::LOCALHOST)
+/// Without a key if it is not needed.
+pub fn address(port: u16, key: Option<&str>) -> String {
+    let key = key.map(|key| format!("?key={key}")).unwrap_or_default();
+    format!("ws://{}:{port}/{key}", Ipv4Addr::LOCALHOST)
 }
 
 pub struct Server {
@@ -62,6 +82,8 @@ pub struct Server {
 
 struct Shared {
     key: String,
+    /// Lets in what runs on this computer without the key.
+    keyless: bool,
     /// Whether clients may ask for the game's packets.
     packets: bool,
     stop: AtomicBool,
@@ -72,23 +94,26 @@ struct Shared {
 #[derive(Default)]
 struct State {
     clients: Vec<Client>,
-    /// Last message of each type, for clients that arrive later.
+    /// Last message of each type that tells how things are, for clients that arrive later.
     last: BTreeMap<&'static str, Utf8Bytes>,
 }
 
 struct Client {
+    events: Vec<&'static str>,
     packets: bool,
     protobuf: bool,
     waiting: SyncSender<Message>,
 }
 
 impl Server {
-    /// Port 0 takes any free one. Only this computer can connect.
-    pub fn start(port: u16, key: &str, packets: bool) -> Result<Self> {
+    /// Port 0 takes any free one. Only this computer can connect. With `keyless`,
+    /// the key is only for web pages and for packets.
+    pub fn start(port: u16, key: &str, keyless: bool, packets: bool) -> Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))
             .with_context(|| format!("cannot open port {port}"))?;
         let shared = Arc::new(Shared {
             key: key.to_owned(),
+            keyless,
             packets: packets && DEBUG,
             stop: AtomicBool::new(false),
             connections: AtomicUsize::new(0),
@@ -110,21 +135,28 @@ impl Server {
         self.address.port()
     }
 
-    /// Sends a message to everyone, and to those who connect later until the next
-    /// one of this type. Nothing is sent if it has not changed.
-    pub fn publish(&self, kind: &'static str, message: String) {
+    /// How many clients are listening.
+    pub fn clients(&self) -> usize {
+        self.shared.state().clients.len()
+    }
+
+    /// Tells how things are: to those who want to know, and to those who connect
+    /// later until the next message of this type. True if it has changed: otherwise,
+    /// nothing is sent.
+    pub fn publish(&self, kind: &'static str, message: String) -> bool {
         let message = Utf8Bytes::from(message);
         let mut state = self.shared.state();
-        if state.last.get(kind) != Some(&message) {
+        let new = state.last.get(kind) != Some(&message);
+        if new {
             state.last.insert(kind, message.clone());
-            let text = Message::Text(message.clone());
-            state.send(&text, |client| !client.protobuf);
-            if state.clients.iter().any(|client| client.protobuf)
-                && let Some(binary) = binary(&message)
-            {
-                state.send(&binary, |client| client.protobuf);
-            }
+            state.event(kind, &message);
         }
+        new
+    }
+
+    /// Tells what has just happened. Those who connect later will not know.
+    pub fn tell(&self, kind: &'static str, message: String) {
+        self.shared.state().event(kind, &message.into());
     }
 
     /// Sends a line about a packet to those who asked for them.
@@ -168,6 +200,18 @@ impl Shared {
 }
 
 impl State {
+    fn event(&mut self, kind: &str, message: &Utf8Bytes) {
+        let wanted = |client: &Client| client.events.contains(&kind);
+        self.send(&Message::Text(message.clone()), |client| {
+            !client.protobuf && wanted(client)
+        });
+        if self.clients.iter().any(|c| c.protobuf && wanted(c))
+            && let Some(binary) = binary(message)
+        {
+            self.send(&binary, |client| client.protobuf && wanted(client));
+        }
+    }
+
     /// A client that left, or does not keep up, is dropped.
     fn send(&mut self, message: &Message, to: impl Fn(&Client) -> bool) {
         self.clients
@@ -184,6 +228,41 @@ fn binary(message: &str) -> Option<Message> {
             tracing::warn!("message not sent in protobuf: {e:#}");
             None
         }
+    }
+}
+
+/// The events in `events=hit,wish`. Unknown ones may be for another version of Aaru.
+fn events(asked: Option<&str>) -> Vec<&'static str> {
+    let Some(asked) = asked else {
+        return USUAL.into();
+    };
+    // Some clients escape the comma.
+    let asked = asked.to_ascii_lowercase().replace("%2c", ",");
+    let asked: Vec<&str> = asked.split(',').map(str::trim).collect();
+    let known = EVENTS.into_iter();
+    known.filter(|event| asked.contains(event)).collect()
+}
+
+/// Whether a connection comes from this computer: a program, or a page of a local
+/// server. A browser always says which page is asking, and a page cannot lie about it.
+/// "null" does not count: it is a local file in Chrome, but also what a web site gets
+/// with a sandboxed frame.
+fn is_local(origin: Option<&HeaderValue>) -> bool {
+    let Some(origin) = origin else {
+        return true;
+    };
+    let origin = origin.to_str().unwrap_or_default();
+    let Some((scheme, host)) = origin.split_once("://") else {
+        return false;
+    };
+    let name = match host.strip_prefix('[') {
+        Some(v6) => v6.split(']').next(),
+        None => host.split(':').next(),
+    };
+    match scheme {
+        "file" => host.is_empty(),
+        "http" | "https" => matches!(name, Some("localhost" | "127.0.0.1" | "::1")),
+        _ => false,
     }
 }
 
@@ -219,6 +298,7 @@ fn client(stream: TcpStream, shared: &Shared) -> Result<()> {
         .max_frame_size(Some(MAX_RECEIVED));
     let mut packets = false;
     let mut protobuf = false;
+    let mut events = Vec::new();
     #[allow(clippy::result_large_err)] // The type tungstenite wants.
     let check = |request: &Request, mut response: Response| {
         let query = request.uri().query().unwrap_or_default();
@@ -226,7 +306,8 @@ fn client(stream: TcpStream, shared: &Shared) -> Result<()> {
             let mut pairs = query.split('&').filter_map(|pair| pair.split_once('='));
             pairs.find(|(n, _)| *n == name).map(|(_, value)| value)
         };
-        if value("key") != Some(&shared.key) {
+        let has_key = value("key") == Some(&shared.key);
+        if !has_key && !(shared.keyless && is_local(request.headers().get(ORIGIN))) {
             let mut refusal = ErrorResponse::new(Some("wrong key".into()));
             *refusal.status_mut() = StatusCode::UNAUTHORIZED;
             return Err(refusal);
@@ -244,8 +325,9 @@ fn client(stream: TcpStream, shared: &Shared) -> Result<()> {
                 .headers_mut()
                 .insert(SEC_WEBSOCKET_PROTOCOL, format);
         }
+        events = self::events(value("events"));
         // Packets are only for our own tools, which read JSON.
-        packets = shared.packets && !protobuf && value("packets") == Some("1");
+        packets = shared.packets && has_key && !protobuf && value("packets") == Some("1");
         Ok(response)
     };
     let mut socket = tungstenite::accept_hdr_with_config(stream, check, Some(config))
@@ -258,6 +340,7 @@ fn client(stream: TcpStream, shared: &Shared) -> Result<()> {
         "api": API,
         "game_version": format!("{major}.{minor}"),
         "packets": packets,
+        "events": events,
     });
     let format = |message: &Utf8Bytes| {
         if protobuf {
@@ -276,10 +359,17 @@ fn client(stream: TcpStream, shared: &Shared) -> Result<()> {
         if shared.stop.load(Ordering::Relaxed) {
             return Ok(());
         }
-        for message in state.last.values().filter_map(format) {
+        for (kind, message) in &state.last {
+            if !events.contains(kind) {
+                continue;
+            }
+            let Some(message) = format(message) else {
+                continue;
+            };
             let _ = waiting.try_send(message);
         }
         state.clients.push(Client {
+            events,
             packets,
             protobuf,
             waiting,
@@ -339,9 +429,14 @@ impl Packets {
                 false
             }
             Decoded::Command { id, message, .. } => {
-                // The characters come once the server has let the player in.
-                self.logged_in |= protocol::current().identify(*id) == Some(Command::Avatars);
-                !self.logged_in || opens_web_page(message)
+                // The characters come once the server has let the player in. In a batch,
+                // the rest of the login may come with them.
+                let p = protocol::current();
+                let batch = p.identify(*id) == Some(Command::Union);
+                let login = !self.logged_in;
+                let mut inside = p.open(*id, message).into_iter();
+                self.logged_in |= inside.any(|(id, _)| p.identify(id) == Some(Command::Avatars));
+                !self.logged_in || (batch && login) || opens_web_page(message)
             }
             _ => false,
         }

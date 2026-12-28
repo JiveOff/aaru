@@ -786,7 +786,7 @@ impl Stats {
     }
 }
 
-fn affinity(c: &Character) -> Option<Affinity> {
+pub(super) fn affinity(c: &Character) -> Option<Affinity> {
     gear::depot(c.depot)?.element()
 }
 

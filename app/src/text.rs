@@ -1,9 +1,10 @@
 //! All the application's text, in each language. A text missing from one
 //! language breaks the build.
 
+use aaru_core::buffs;
 use aaru_core::client::Newer;
 use aaru_core::combat::Element;
-use aaru_core::gear::Stat;
+use aaru_core::gear::{self, Stat};
 use aaru_core::lang::Lang;
 use aaru_core::materials::Kind;
 use aaru_core::origins::Origin;
@@ -39,6 +40,15 @@ pub struct Text {
     pub new_fight: &'static str,
     pub coop: &'static str,
     pub triggered_reactions: &'static str,
+    pub buffs: &'static str,
+    pub unknown_buff: &'static str,
+    /// About a hit.
+    pub no_buff: &'static str,
+    pub artifact_set: &'static str,
+    pub all_elements: &'static str,
+    pub resistance: &'static str,
+    pub ignored_def: &'static str,
+    pub attack_speed: &'static str,
     pub unknown_reaction: &'static str,
     pub self_inflicted: &'static str,
     pub absorbed: &'static str,
@@ -127,6 +137,8 @@ pub struct Text {
     pub mastery_short: &'static str,
     pub recharge_short: &'static str,
     pub healing_short: &'static str,
+    pub healing_received: &'static str,
+    pub at_most: &'static str,
     pub empty_slots: [&'static str; 5],
     pub overview: &'static str,
     pub artifacts: &'static str,
@@ -261,6 +273,24 @@ pub struct Text {
     pub address_detail: &'static str,
     pub copy_address: &'static str,
     pub new_key: &'static str,
+    pub events: &'static str,
+    pub events_detail: &'static str,
+    pub events_fight: &'static str,
+    pub events_game: &'static str,
+    pub live_events: &'static str,
+    pub pause: &'static str,
+    pub resume: &'static str,
+    pub no_event_yet: &'static str,
+    pub no_event_chosen: &'static str,
+    pub example: &'static str,
+    pub documentation: &'static str,
+    pub schema: &'static str,
+    pub example_page: &'static str,
+    pub danger_zone: &'static str,
+    pub change_key: &'static str,
+    pub change_key_detail: &'static str,
+    pub keyless: &'static str,
+    pub keyless_detail: &'static str,
     pub credits: &'static str,
     pub credits_detail: &'static str,
     pub credits_game: &'static str,
@@ -412,6 +442,14 @@ static ENGLISH: Text = Text {
     new_fight: "New fight",
     coop: "co-op",
     triggered_reactions: "Reactions",
+    buffs: "Buffs",
+    unknown_buff: "Unknown effect",
+    no_buff: "Nothing active",
+    artifact_set: "Set",
+    all_elements: "Elemental DMG",
+    resistance: "RES",
+    ignored_def: "DEF ignored",
+    attack_speed: "ATK SPD",
     unknown_reaction: "Unknown reaction",
     self_inflicted: "Self-inflicted",
     absorbed: "Absorbed by shields",
@@ -508,6 +546,8 @@ static ENGLISH: Text = Text {
     mastery_short: "Mastery",
     recharge_short: "Recharge",
     healing_short: "Healing",
+    healing_received: "Healing received",
+    at_most: "(max)",
     empty_slots: [
         "No flower",
         "No plume",
@@ -632,17 +672,35 @@ static ENGLISH: Text = Text {
     count_shields: "Count shields in DPS",
     count_shields_detail: "What enemies' shields absorb is added to the damage and the DPS everywhere. A shield breaking stays apart.",
     wonderland_timer: "Follow the Miliastra's timer",
-    wonderland_timer_detail: "In the Miliastra Wonderland's DPS test, the DPS uses the timer shown in the game. Everywhere else, it goes from the first to the last hit.",
+    wonderland_timer_detail: "In the Miliastra Wonderland's DPS tests that Aaru knows (24801105423 and 29090551272), the DPS uses the timer shown in the game. Everywhere else, it goes from the first to the last hit.",
     keep_fights: "Keep fight details",
     keep_fights_detail: "Older details are deleted when Aaru starts, except for pinned fights. The totals always stay.",
     rights: "Aaru is a free fan project, not affiliated with HoYoverse. Genshin Impact, its images and its texts belong to HoYoverse. © All rights reserved by miHoYo. Other properties belong to their respective owners.",
     tools: "Tools",
     open_to_tools: "Open Aaru to other tools",
-    open_to_tools_detail: "Overlays, web pages and scripts on this PC can follow your fights live.",
+    open_to_tools_detail: "Overlays, web pages and scripts on this PC can follow your game live.",
     address: "WebSocket address",
-    address_detail: "It contains a key: only give it to tools you trust. A new key disconnects the tools that use the old one.",
+    address_detail: "A tool that has this address can receive everything. Your UID and nickname never go out.",
     copy_address: "Copy",
     new_key: "New key",
+    events: "Events",
+    events_detail: "Tick what you want to follow live: the example adapts. Tools choose their own.",
+    events_fight: "Fight",
+    events_game: "Game",
+    live_events: "Live",
+    pause: "Pause",
+    resume: "Resume",
+    no_event_yet: "Nothing yet: events appear here as you play.",
+    no_event_chosen: "Tick at least one event.",
+    example: "Example",
+    documentation: "Documentation",
+    schema: "Protobuf schema",
+    example_page: "Example page",
+    danger_zone: "Danger zone",
+    change_key: "Change the key",
+    change_key_detail: "Disconnects every tool: they will need the new address.",
+    keyless: "Do without the key",
+    keyless_detail: "Any program on this PC will be able to follow your game. Web pages still need the key.",
     credits: "Acknowledgements",
     credits_detail: "Aaru stands on these projects and the people behind them. Thank you! None of them is a partner of Aaru or endorses it.",
     credits_game: "Reading the game",
@@ -794,6 +852,14 @@ static FRENCH: Text = Text {
     new_fight: "Nouveau combat",
     coop: "coop",
     triggered_reactions: "Réactions",
+    buffs: "Buffs",
+    unknown_buff: "Effet inconnu",
+    no_buff: "Rien d'actif",
+    artifact_set: "Set",
+    all_elements: "DGT élémentaires",
+    resistance: "RÉS",
+    ignored_def: "DÉF ignorée",
+    attack_speed: "Vitesse d'ATQ",
     unknown_reaction: "Réaction inconnue",
     self_inflicted: "Auto-infligés",
     absorbed: "Absorbés par les boucliers",
@@ -890,6 +956,8 @@ static FRENCH: Text = Text {
     mastery_short: "Maîtrise",
     recharge_short: "Recharge",
     healing_short: "Soins",
+    healing_received: "Soins reçus",
+    at_most: "(max.)",
     empty_slots: [
         "Pas de fleur",
         "Pas de plume",
@@ -1014,17 +1082,35 @@ static FRENCH: Text = Text {
     count_shields: "Compter les boucliers dans le DPS",
     count_shields_detail: "Ce que les boucliers des ennemis absorbent s'ajoute partout aux dégâts et au DPS. La rupture d'un bouclier reste à part.",
     wonderland_timer: "Suivre le chrono du Miliastra",
-    wonderland_timer_detail: "Dans le test de DPS du Paradisia milliastral, le DPS suit le chrono affiché par le jeu. Partout ailleurs, il va du premier au dernier coup.",
+    wonderland_timer_detail: "Dans les tests de DPS du Paradisia milliastral qu'Aaru connaît (24801105423 et 29090551272), le DPS suit le chrono affiché par le jeu. Partout ailleurs, il va du premier au dernier coup.",
     keep_fights: "Garder le détail des combats",
     keep_fights_detail: "Au-delà, le détail est supprimé au démarrage d'Aaru, sauf celui des combats épinglés. Les totaux restent toujours.",
     rights: "Aaru est un projet de fan gratuit, sans lien avec HoYoverse. Genshin Impact, ses images et ses textes appartiennent à HoYoverse. © All rights reserved by miHoYo. Other properties belong to their respective owners.",
     tools: "Outils",
     open_to_tools: "Ouvrir Aaru aux autres outils",
-    open_to_tools_detail: "Overlays, pages web et scripts sur ce PC peuvent suivre tes combats en direct.",
+    open_to_tools_detail: "Overlays, pages web et scripts sur ce PC peuvent suivre ta partie en direct.",
     address: "Adresse du WebSocket",
-    address_detail: "Elle contient une clé : ne la donne qu'aux outils de confiance. En créer une nouvelle débranche les outils qui ont l'ancienne.",
+    address_detail: "Un outil qui a cette adresse peut tout recevoir. Ton UID et ton pseudo ne sortent jamais.",
     copy_address: "Copier",
     new_key: "Nouvelle clé",
+    events: "Événements",
+    events_detail: "Coche ce que tu veux suivre en direct : l'exemple s'adapte. Chaque outil choisit les siens.",
+    events_fight: "Combat",
+    events_game: "Partie",
+    live_events: "En direct",
+    pause: "Pause",
+    resume: "Reprendre",
+    no_event_yet: "Rien pour l'instant : les événements s'affichent ici quand tu joues.",
+    no_event_chosen: "Coche au moins un événement.",
+    example: "Exemple",
+    documentation: "Documentation",
+    schema: "Schéma protobuf",
+    example_page: "Page d'exemple",
+    danger_zone: "Danger zone",
+    change_key: "Changer de clé",
+    change_key_detail: "Débranche tous les outils : il faudra leur donner la nouvelle adresse.",
+    keyless: "Se passer de clé",
+    keyless_detail: "N'importe quel programme de ce PC pourra suivre ta partie. Les pages web ont toujours besoin de la clé.",
     credits: "Remerciements",
     credits_detail: "Aaru repose sur le travail de ces projets et des gens qui les font vivre. Merci à eux ! Aucun n'est partenaire d'Aaru ni ne le cautionne.",
     credits_game: "Lire le jeu",
@@ -1208,6 +1294,114 @@ impl Text {
         }
     }
 
+    /// Where a buff comes from, beside its name. Reactions have theirs in the name.
+    pub fn buff_origin(&self, origin: buffs::Origin) -> Option<String> {
+        use buffs::Origin;
+        let known = match origin {
+            Origin::Attack => self.attack,
+            Origin::Skill => self.skill,
+            Origin::Burst => self.burst,
+            Origin::Passive => self.passive,
+            Origin::Constellation(rank) => return Some(format!("C{rank}")),
+            Origin::Weapon(_) => self.weapon,
+            Origin::Set(_) => self.artifact_set,
+            Origin::Resonance | Origin::Reaction | Origin::Moonsign => return None,
+        };
+        Some(known.into())
+    }
+
+    pub fn buffs_on(&self, name: &str) -> String {
+        match self.lang {
+            Lang::English => format!("On {name}"),
+            Lang::French => format!("Sur {name}"),
+        }
+    }
+
+    /// "ATK +45% · Pyro, Cryo RES −20%". An unknown amount is left out.
+    pub fn buff_stats(&self, stats: &buffs::Stats) -> String {
+        // Elements with the same amount go together.
+        let mut parts: Vec<(Vec<buffs::Stat>, Option<f32>)> = Vec::new();
+        for (stat, value) in stats {
+            let same = parts.iter_mut().find(|(stats, v)| {
+                v == value && stat.element().is_some() && stats[0].same_kind(*stat)
+            });
+            match same {
+                Some((stats, _)) => stats.push(*stat),
+                None => parts.push((vec![*stat], *value)),
+            }
+        }
+        let parts = parts.into_iter().map(|(stats, value)| {
+            let label = self.buff_stat(&stats);
+            let Some(value) = value else {
+                return label;
+            };
+            let sign = if value < 0.0 { '−' } else { '+' };
+            let size = f64::from(value.abs());
+            let amount = if stats[0].is_flat() {
+                self.number(size)
+            } else {
+                self.short_percent(size)
+            };
+            format!("{label} {sign}{amount}")
+        });
+        parts.collect::<Vec<_>>().join(" · ")
+    }
+
+    /// Several stats only for elements.
+    fn buff_stat(&self, stats: &[buffs::Stat]) -> String {
+        use buffs::Stat;
+        let elements: Vec<_> = stats.iter().filter_map(|s| s.element()).collect();
+        let names: Vec<_> = elements.iter().map(|e| self.element(*e)).collect();
+        let names = names.join(", ");
+        let label = match stats[0] {
+            Stat::ElementDamage(_)
+                if !elements.contains(&Element::Physical) && stats.len() == 7 =>
+            {
+                self.all_elements
+            }
+            Stat::ElementDamage(_) | Stat::ElementResist(_) => {
+                let what = match stats[0] {
+                    Stat::ElementDamage(_) => self.bonus,
+                    _ => self.resistance,
+                };
+                return match self.lang {
+                    Lang::English => format!("{names} {what}"),
+                    Lang::French => format!("{what} {names}"),
+                };
+            }
+            Stat::ReactionDamage(reaction) => {
+                let reaction = self.reaction(reaction);
+                return match self.lang {
+                    Lang::English => format!("{reaction} {}", self.bonus),
+                    Lang::French => format!("{} {reaction}", self.bonus),
+                };
+            }
+            Stat::Atk | Stat::AtkRatio => self.atk,
+            Stat::Hp | Stat::HpRatio => self.hp,
+            Stat::Def | Stat::DefRatio => self.def,
+            Stat::IgnoredDef => self.ignored_def,
+            Stat::Mastery => self.mastery_short,
+            Stat::CritRate => self.crit_rate,
+            Stat::CritDamage => self.crit_damage,
+            Stat::Recharge => self.recharge_short,
+            Stat::Healing => self.healing_short,
+            Stat::HealingReceived => self.healing_received,
+            Stat::AttackSpeed => self.attack_speed,
+            Stat::Damage => self.bonus,
+            Stat::Resist => self.resistance,
+        };
+        label.into()
+    }
+
+    /// One decimal, only when it matters: "25.6%", "20%".
+    fn short_percent(&self, ratio: f64) -> String {
+        let value = (ratio * 1000.0).round() / 10.0;
+        match self.lang {
+            Lang::English => format!("{value}%"),
+            Lang::French => format!("{value} %").replace('.', ","),
+        }
+    }
+
     pub fn element(&self, element: Element) -> &'static str {
         match element {
             Element::Physical => self.physical,
@@ -1219,6 +1413,77 @@ impl Text {
             Element::Anemo => self.anemo,
             Element::Geo => self.geo,
             Element::Other(_) => self.other,
+        }
+    }
+
+    /// Name and description of an event of the WebSocket.
+    pub fn event(&self, event: &str) -> (&'static str, &'static str) {
+        match self.lang {
+            Lang::English => match event {
+                "state" => (
+                    "Place and team",
+                    "Region, area, team and character on the field",
+                ),
+                "fight" => (
+                    "Fight summary",
+                    "DPS, damage by character, enemies' HP and resistances",
+                ),
+                "fight_end" => ("Fight over", "The whole fight, in the export format"),
+                "hit" => ("Hits", "Character, enemy, damage, critical hit and element"),
+                "action" => ("Actions", "Attacks, skill, burst, dash, with held skills"),
+                "reaction" => ("Reactions", "Who triggers it, and on which enemy"),
+                "application" => (
+                    "Applied elements",
+                    "Who applies which element, and on which enemy",
+                ),
+                "exploration" => ("Exploration", "An area's progress, when it goes up"),
+                "wish" => ("Wishes", "Item, stars, banner and pity"),
+                "achievement" => ("Achievements", "The one just completed, and its Primogems"),
+                "item" => ("Items gained", "Materials gained, and how many you have"),
+                "character" => (
+                    "Characters raised",
+                    "Level, talents or constellation going up",
+                ),
+                _ => ("", ""),
+            },
+            Lang::French => match event {
+                "state" => ("Lieu et équipe", "Région, zone, équipe et perso actif"),
+                "fight" => (
+                    "Résumé du combat",
+                    "DPS, dégâts par perso, PV et résistances des ennemis",
+                ),
+                "fight_end" => ("Combat terminé", "Le combat complet, au format d'export"),
+                "hit" => ("Coups", "Perso, ennemi, dégâts, critique et élément"),
+                "action" => (
+                    "Actions",
+                    "Attaques, compétence, déchaînement, dash, avec les E maintenus",
+                ),
+                "reaction" => ("Réactions", "Qui la déclenche, et sur quel ennemi"),
+                "application" => (
+                    "Applications d'élément",
+                    "Quel perso pose quel élément, et sur quel ennemi",
+                ),
+                "exploration" => ("Exploration", "Le pourcentage d'une zone, quand il monte"),
+                "wish" => ("Vœux", "Objet obtenu, étoiles, bannière et pity"),
+                "achievement" => ("Succès", "Le succès terminé et ses primo-gemmes"),
+                "item" => ("Objets obtenus", "Matériaux gagnés et quantité totale"),
+                "character" => (
+                    "Progression des persos",
+                    "Niveau, aptitudes ou constellation qui montent",
+                ),
+                _ => ("", ""),
+            },
+        }
+    }
+
+    pub fn connected_tools(&self, count: usize) -> String {
+        match (self.lang, count) {
+            (Lang::English, 0) => "No tool connected".into(),
+            (Lang::English, 1) => "1 tool connected".into(),
+            (Lang::English, _) => format!("{count} tools connected"),
+            (Lang::French, 0) => "Aucun outil connecté".into(),
+            (Lang::French, 1) => "1 outil connecté".into(),
+            (Lang::French, _) => format!("{count} outils connectés"),
         }
     }
 
@@ -1472,13 +1737,14 @@ impl Text {
     /// 0.466 -> "46.6%", 4780 -> "4,780"
     pub fn stat(&self, stat: Stat, value: f32) -> String {
         if stat.is_flat() {
-            self.number(f64::from(value))
+            self.number(stat.shown(value))
         } else {
             self.precise(value)
         }
     }
 
     pub fn decimal(&self, value: f32) -> String {
+        let value = gear::tenths(value.into());
         match self.lang {
             Lang::English => format!("{value:.1}"),
             Lang::French => format!("{value:.1}").replace('.', ","),
@@ -1486,9 +1752,10 @@ impl Text {
     }
 
     pub fn precise(&self, ratio: f32) -> String {
+        let percent = gear::tenths(f64::from(ratio) * 100.0);
         match self.lang {
-            Lang::English => format!("{:.1}%", ratio * 100.0),
-            Lang::French => format!("{:.1} %", ratio * 100.0).replace('.', ","),
+            Lang::English => format!("{percent:.1}%"),
+            Lang::French => format!("{percent:.1} %").replace('.', ","),
         }
     }
 
@@ -1512,6 +1779,28 @@ impl Text {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn buffs_are_short() {
+        use buffs::Stat;
+        let stats = vec![
+            (Stat::AtkRatio, Some(0.45)),
+            (Stat::Atk, Some(1200.0)),
+            (Stat::CritRate, None),
+            (Stat::ElementResist(Element::Pyro), Some(-0.2)),
+            (Stat::ElementResist(Element::Cryo), Some(-0.2)),
+            (Stat::ElementDamage(Element::Geo), Some(0.256)),
+        ];
+        assert_eq!(
+            Text::of(Lang::English).buff_stats(&stats),
+            "ATK +45% · ATK +1,200 · CRIT Rate · Pyro, Cryo RES −20% · Geo DMG +25.6%"
+        );
+        assert!(
+            Text::of(Lang::French)
+                .buff_stats(&stats)
+                .ends_with("DGT Géo +25,6 %")
+        );
+    }
 
     #[test]
     fn numbers_follow_the_language() {
@@ -1545,5 +1834,9 @@ mod tests {
         assert_eq!(en.stat(Stat::CriticalHurt, 0.466), "46.6%");
         assert_eq!(fr.stat(Stat::CriticalHurt, 0.466), "46,6 %");
         assert_eq!(en.stat(Stat::Hp, 4780.0), "4,780");
+        // Seen in game, 2026-12-28.
+        assert_eq!(en.stat(Stat::AttackPercent, 0.0525), "5.3%");
+        // Six times 298.75.
+        assert_eq!(en.stat(Stat::Hp, 1792.5), "1,793");
     }
 }

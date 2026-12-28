@@ -268,6 +268,9 @@ impl Model {
     /// Stores finished fights; `all`: including the current one.
     pub fn archive(&mut self, now: i64, all: bool) {
         self.combat.settle(now);
+        if self.combat.timing() && self.count.timer {
+            self.touch();
+        }
         let last = self.history.last();
         let archived = last.map_or(i64::MIN, |s| s.at);
         let count = self.combat.fights.len();
@@ -331,6 +334,10 @@ impl Model {
         self.place = self.tracker.shown();
         self.touch();
         Ok(())
+    }
+
+    pub fn lang(&self) -> Lang {
+        self.lang
     }
 
     pub fn touch(&mut self) {

@@ -1,6 +1,7 @@
 //! Replays the cases seen on 7.3, with rebuilt messages.
 
-use aaru_core::combat::{Combat, Count, Element, Move, Source};
+use aaru_core::buffs::Stat;
+use aaru_core::combat::{Applied, Combat, Count, Element, Move, Source};
 use aaru_core::endgame::Endgame;
 use aaru_core::fight_file;
 use aaru_core::history::Summary;
@@ -284,6 +285,13 @@ fn counts_the_reactions_of_each_character() {
             (Source::Unattributed, vec![(Reaction::Superconduct, 1)]),
         ]
     );
+    let applied = Applied {
+        at: 1100,
+        source: danica,
+        target: SLIME,
+        element: Element::Electro,
+    };
+    assert_eq!(combat.fights[0].applications, [applied]);
 }
 
 fn owned(owner: u64, target: u64, id: u64) -> Vec<u8> {
@@ -681,13 +689,14 @@ fn takes_back_a_hit_the_server_refused() {
 fn follows_the_timer_of_a_dps_test() {
     let mut combat = combat();
     let stage = |id| group(p().stage.info, &[int(p().stage.id, id)]);
+    let test = &p().stage.dps_tests[0];
     let timer = |state, elapsed| {
         let timer = [
             int(p().stage_timer.elapsed, elapsed),
             int(p().stage_timer.state, state),
             group(
                 p().stage_timer.key,
-                &[int(p().stage_timer.key_id, p().stage_timer.dps)],
+                &[int(p().stage_timer.key_id, test.timer)],
             ),
         ];
         let owner = int(p().stage_timer.owner, p().stage_timer.stage);
@@ -702,7 +711,7 @@ fn follows_the_timer_of_a_dps_test() {
     combat.command(1000, hits, &hit(ODETTE, SLIME, 500.0, 1, &[]));
     assert_eq!(combat.fights[0].timer, None);
 
-    combat.command(1500, p().stage.command, &stage(p().stage.dps_tests[0]));
+    combat.command(1500, p().stage.command, &stage(test.id));
     // On loading: it never started.
     combat.command(1600, clock, &timer(stopped, 29));
     combat.command(2000, clock, &timer(started, 0));
@@ -730,6 +739,114 @@ fn follows_the_timer_of_a_dps_test() {
     let summary = Summary::new(fight).unwrap();
     assert_eq!(summary.tally(count).dps(), 400.0);
     assert_eq!(summary.tally(Count::default()).total, 5000.0);
+}
+
+#[test]
+fn follows_a_timer_started_by_the_first_hit() {
+    let mut combat = combat();
+    let test = p().stage.dps_tests.iter().find(|t| t.on_hit).unwrap();
+    let stage = group(p().stage.info, &[int(p().stage.id, test.id)]);
+    let timer = |state| {
+        let key = group(
+            p().stage_timer.key,
+            &[int(p().stage_timer.key_id, test.timer)],
+        );
+        let owner = int(p().stage_timer.owner, p().stage_timer.stage);
+        let timer = [int(p().stage_timer.state, state), key];
+        [group(p().stage_timer.timer, &timer), owner].concat()
+    };
+    let (started, stopped) = (p().stage_timer.started, p().stage_timer.stopped);
+    let (hits, clock) = (p().combat.command, p().stage_timer.command);
+    let confirmed = |combat: &mut Combat, at, damage, stamp| {
+        let hit = hit(ODETTE, SLIME, damage, stamp, &[]);
+        combat.command(at, hits, &hit);
+        combat.command(at + 40, hits, &hit);
+    };
+
+    combat.command(0, p().stage.command, &stage);
+    // On loading: it never started.
+    combat.command(10, clock, &timer(stopped));
+    // Between two tests: the timer does not run.
+    confirmed(&mut combat, 1000, 500.0, 1);
+    confirmed(&mut combat, 5000, 500.0, 2);
+
+    confirmed(&mut combat, 20_000, 1000.0, 3);
+    combat.command(20_080, clock, &timer(started));
+    combat.command(20_080, clock, &timer(started));
+    confirmed(&mut combat, 26_000, 3000.0, 4);
+    combat.command(30_080, clock, &timer(stopped));
+
+    // Again, without a pause.
+    confirmed(&mut combat, 31_000, 100.0, 5);
+    confirmed(&mut combat, 32_000, 600.0, 6);
+    combat.command(32_080, clock, &timer(started));
+
+    let count = Count {
+        shields: false,
+        timer: true,
+    };
+    let figures = combat.fights.iter().map(|fight| {
+        let timed = fight.tally(count);
+        (fight.total(), timed.timed(), timed.total(), timed.seconds())
+    });
+    let figures: Vec<_> = figures.collect();
+    assert_eq!(
+        figures,
+        [
+            (1000.0, false, 1000.0, 4.0),
+            (4100.0, true, 4000.0, 10.0),
+            (600.0, true, 600.0, 1.0),
+        ]
+    );
+}
+
+#[test]
+fn a_test_goes_on_as_long_as_its_timer_runs() {
+    let mut combat = combat();
+    let test = p().stage.dps_tests.iter().find(|t| t.on_hit).unwrap();
+    // Logged in straight into the stage.
+    let info = group(p().loading.info, &[int(p().loading.id, test.id)]);
+    let loading = group(p().loading.stage, &[info]);
+    combat.command(0, p().loading.command, &loading);
+    let timer = |state| {
+        let id = int(p().stage_timer.key_id, test.timer);
+        let key = group(p().stage_timer.key, &[id]);
+        let owner = int(p().stage_timer.owner, p().stage_timer.stage);
+        let timer = [int(p().stage_timer.state, state), key];
+        [group(p().stage_timer.timer, &timer), owner].concat()
+    };
+    let (hits, clock) = (p().combat.command, p().stage_timer.command);
+    let count = Count {
+        shields: false,
+        timer: true,
+    };
+    // The start may also come before the first hit.
+    combat.command(1000, clock, &timer(p().stage_timer.started));
+    let first = hit(ODETTE, SLIME, 6000.0, 1, &[]);
+    combat.command(2500, hits, &first);
+    combat.command(2540, hits, &first);
+    // Nothing for a long time: the DPS goes down.
+    combat.settle(4000);
+    assert_eq!(combat.fights[0].tally(count).dps(), 2000.0);
+    combat.settle(121_000);
+    assert!(!combat.over());
+    assert_eq!(combat.fights[0].tally(count).dps(), 50.0);
+    combat.command(121_000, clock, &timer(p().stage_timer.stopped));
+    combat.settle(150_000);
+    assert!(combat.over());
+    assert_eq!(combat.fights[0].tally(count).seconds(), 120.0);
+
+    // Left before the end: back to the last hit.
+    combat.command(200_000, clock, &timer(p().stage_timer.started));
+    let next = hit(ODETTE, SLIME, 6000.0, 2, &[]);
+    combat.command(203_000, hits, &next);
+    combat.settle(210_000);
+    assert_eq!(combat.fights[1].tally(count).seconds(), 10.0);
+    combat.command(211_000, p().wonderland.command, &[]);
+    assert!(!combat.timing());
+    assert_eq!(combat.fights[1].tally(count).seconds(), 3.0);
+    combat.settle(260_000);
+    assert!(combat.over());
 }
 
 #[test]
@@ -1210,4 +1327,283 @@ fn tells_a_held_skill_from_a_tapped_one() {
     let held: Vec<_> = attempt.casts.iter().map(|c| (c.avatar, c.held)).collect();
     let expected = [(10000106, true), (10000060, true), (10000106, false)];
     assert_eq!(held, expected);
+}
+
+/// A step of an effect put on `target`: its number on them, then who did it, with which of
+/// their abilities.
+fn buff(target: u64, instance: u64, caster: u64, number: u64, step: u64, data: &[u8]) -> Vec<u8> {
+    let head = [
+        int(p().effect.instance, instance),
+        int(p().effect.number, number),
+        int(p().effect.step, step),
+        // Left out when the caster is the target.
+        if caster == target {
+            Vec::new()
+        } else {
+            int(p().effect.caster, caster)
+        },
+    ];
+    let entry = [
+        int(p().reaction.kind, p().effect.kind),
+        int(p().reaction.target, target),
+        group(p().effect.head, &head),
+        group(p().reaction.data, &[data.to_vec()]),
+    ];
+    group(p().reaction.entry, &entry)
+}
+
+fn buff_end(target: u64, instance: u64) -> Vec<u8> {
+    let entry = [
+        int(p().reaction.kind, p().effect.kind),
+        int(p().reaction.target, target),
+        group(p().effect.head, &[int(p().effect.instance, instance)]),
+        group(p().reaction.data, &[int(p().effect.ended, 1)]),
+    ];
+    group(p().reaction.entry, &entry)
+}
+
+/// The effect's name, and what it changes.
+fn changes(effect: &str, stats: &[(&str, f32)]) -> Vec<u8> {
+    let name = |field, name| group(field, &[int(p().effect.effect_hash, hash(name))]);
+    let mut data = name(p().effect.effect, effect);
+    for (stat, value) in stats {
+        let value = float(p().effect.property_value, *value);
+        let property = [value, name(p().effect.property_name, stat)];
+        data.extend(group(p().effect.property, &property));
+    }
+    data
+}
+
+const BENNETT_BURST: &str = "Avatar_Bennett_ElementalBurst_Gadget";
+
+#[test]
+fn follows_who_buffs_whom() {
+    let mut combat = combat();
+    let reports = p().reaction.command;
+    // Before the fight, and still there when it starts. The second stat changes nothing.
+    let stats = [
+        ("Actor_AttackExtraDelta", 600.0),
+        ("Actor_FireAddHurtDelta", 0.0),
+    ];
+    let start = buff(ODETTE, 7, DANICA, 3, 2, &changes(BENNETT_BURST, &stats));
+    combat.command(500, reports, &start);
+    // Over before the fight.
+    let over = buff(DANICA, 8, DANICA, 3, 2, &changes(BENNETT_BURST, &stats));
+    combat.command(500, reports, &over);
+    combat.command(600, reports, &buff_end(DANICA, 8));
+
+    let hits = |combat: &mut Combat, at, stamp| {
+        let body = hit(ODETTE, SLIME, 100.0, stamp, &[]);
+        combat.command(at, p().combat.command, &body);
+    };
+    hits(&mut combat, 1000, 1);
+    // Taken off and put back at once: it goes on.
+    combat.command(2000, reports, &buff_end(ODETTE, 7));
+    let again = buff(ODETTE, 9, DANICA, 3, 2, &changes(BENNETT_BURST, &stats));
+    combat.command(2050, reports, &again);
+    hits(&mut combat, 2100, 2);
+    combat.command(3000, reports, &buff_end(ODETTE, 9));
+    hits(&mut combat, 3100, 3);
+
+    let fight = &combat.fights[0];
+    let [buff] = &fight.buffs[..] else {
+        panic!("{:?}", fight.buffs);
+    };
+    assert_eq!((buff.at, buff.end, buff.target), (500, Some(3000), ODETTE));
+    assert_eq!(buff.source.entity(), Some(DANICA));
+    assert_eq!(buff.name(Lang::English), Some("Fantastic Voyage"));
+    assert_eq!(buff.stats, [(Stat::Atk, Some(600.0))]);
+    let on = |i: usize| fight.hit_buffs(&fight.hits[i]).map(|lines| lines.len());
+    assert_eq!([on(0), on(1), on(2)], [[1, 0], [1, 0], [0, 0]]);
+    let [line] = &fight.buff_lines(ODETTE, 3100)[..] else {
+        panic!("one line");
+    };
+    // From the first hit.
+    assert_eq!(line.spans, [(1000, 3000)]);
+
+    let names = Names::load(Lang::English).unwrap();
+    let text = fight_file::export(fight, &names, false).unwrap().unwrap();
+    let file: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let events = file["events"].as_array().unwrap();
+    let buffs: Vec<_> = events.iter().filter(|e| e["type"] == "buff").collect();
+    let expected = serde_json::json!({
+        "t": -500, "type": "buff", "until": 2000, "from": "c1", "to": "c2",
+        "origin": "burst", "ability": BENNETT_BURST,
+        "stats": [{ "stat": "atk", "value": 600.0 }]
+    });
+    assert_eq!(buffs, [&expected]);
+}
+
+/// Name and value of a parameter of an ability.
+fn named(name: &str, value: f32) -> [Vec<u8>; 2] {
+    let id = int(p().ability.name_hash, hash(name));
+    let value = float(p().ability.param_value, value);
+    [group(p().ability.param_name, &[id]), value]
+}
+
+fn param(name: &str, value: f32) -> Vec<u8> {
+    group(p().ability.param, &named(name, value))
+}
+
+#[test]
+fn works_out_what_a_character_gives_itself() {
+    let mut combat = combat();
+    let mut added = ability(BENNETT_BURST, 3).concat();
+    added.extend(param("AttackUpRatio", 0.5));
+    added.extend(param("Bennett_WarmField_BaseAttack", 800.0));
+    let entry = [
+        int(p().abilities.entity, DANICA),
+        group(p().abilities.data, &[group(p().abilities.added, &[added])]),
+    ];
+    let command = p().abilities.command;
+    combat.command(0, command, &group(p().abilities.entry, &entry));
+    let body = hit(DANICA, SLIME, 100.0, 1, &[]);
+    combat.command(1000, p().combat.command, &body);
+    // Constellation 6 comes with an amount that was not sent.
+    for (instance, step) in [(1, 2), (2, 0)] {
+        let start = buff(DANICA, instance, DANICA, 3, step, &[]);
+        combat.command(1100, p().reaction.command, &start);
+    }
+    let fight = &combat.fights[0];
+    let stats: Vec<_> = fight.buffs.iter().flat_map(|b| b.stats.clone()).collect();
+    let pyro = Stat::ElementDamage(Element::Pyro);
+    assert_eq!(stats, [(Stat::Atk, Some(400.0)), (pyro, None)]);
+}
+
+#[test]
+fn follows_a_bonus_that_grows() {
+    const BURST: &str = "Avatar_Furina_ElementalBurst";
+    let mut combat = combat();
+    let mut added = ability(BURST, 3).concat();
+    added.extend(param("AvatarChangeHP_Count", 0.0));
+    added.extend(param("AvatarChangeHP_Count2DMGRatio", 0.0025));
+    added.extend(param("AvatarChangeHP_Count2HealRatio", 0.001));
+    let entry = [
+        int(p().abilities.entity, DANICA),
+        group(p().abilities.data, &[group(p().abilities.added, &[added])]),
+    ];
+    let entry = group(p().abilities.entry, &entry);
+    combat.command(0, p().abilities.command, &entry);
+
+    // The packets give the new count, then put the effect back on everyone. They only
+    // tell the healing, and nothing at all for the caster.
+    let reports = p().reaction.command;
+    for (stamp, at, count) in [(1, 1000, 150.0), (2, 2000, 400.0)] {
+        let head = [int(p().effect.number, 3)];
+        let change = [
+            int(p().reaction.kind, p().ability.changed_param),
+            int(p().reaction.target, DANICA),
+            group(p().effect.head, &head),
+            group(p().reaction.data, &named("AvatarChangeHP_Count", count)),
+        ];
+        combat.command(at, reports, &group(p().reaction.entry, &change));
+        for (target, instance) in [(ODETTE, 7), (DANICA, 8)] {
+            combat.command(at, reports, &buff_end(target, instance));
+            let told = changes(BURST, &[("Actor_HealedAddDelta", count * 0.001)]);
+            let data = if target == DANICA { &[][..] } else { &told };
+            let start = buff(target, instance, DANICA, 3, 14, data);
+            combat.command(at, reports, &start);
+        }
+        for owner in [ODETTE, DANICA] {
+            let body = hit(owner, SLIME, 100.0, stamp, &[]);
+            combat.command(at + 100, p().combat.command, &body);
+        }
+    }
+    let fight = &combat.fights[0];
+    let bonus = |hit: &aaru_core::combat::Hit| {
+        let [lines, _] = fight.hit_buffs(hit);
+        let mut stats = lines.iter().flat_map(|line| &line.stats);
+        stats.find_map(|(stat, value)| (*stat == Stat::Damage).then_some(*value)?)
+    };
+    let bonuses: Vec<_> = fight.hits.iter().filter_map(bonus).collect();
+    assert_eq!(bonuses, [0.375, 0.375, 1.0, 1.0]);
+    for target in [ODETTE, DANICA] {
+        let lines = fight.buff_lines(target, 5000);
+        let [line] = &lines[..] else {
+            panic!("{lines:?}");
+        };
+        assert!(line.varies);
+        assert_eq!(line.spans, [(1100, 5000)]);
+        assert!(line.stats.contains(&(Stat::Damage, Some(1.0))));
+        assert_eq!(
+            line.buff.name(Lang::English),
+            Some("Let the People Rejoice")
+        );
+    }
+}
+
+#[test]
+fn a_new_loading_screen_forgets_the_buffs() {
+    let mut combat = combat();
+    let burst = changes(BENNETT_BURST, &[("Actor_AttackExtraDelta", 600.0)]);
+    let reports = p().reaction.command;
+    for target in [ODETTE, SLIME] {
+        let start = buff(target, 7, DANICA, 3, 2, &burst);
+        combat.command(500, reports, &start);
+    }
+    let body = hit(ODETTE, SLIME, 100.0, 1, &[]);
+    combat.command(1000, p().combat.command, &body);
+    assert_eq!(combat.fights[0].buffs.len(), 2);
+
+    // Their end is never sent.
+    combat.command(2000, p().scene.command, &int(p().scene.id, 3));
+    let member = group(p().team.entity, &avatar(ODETTE, 10000150));
+    let team = group(p().team.member, &[member]);
+    combat.command(2100, p().team.command, &team);
+    let body = hit(ODETTE, SLIME, 100.0, 2, &[]);
+    combat.command(3000, p().combat.command, &body);
+    assert_eq!(combat.fights.len(), 2);
+    assert_eq!(combat.fights[1].buffs, []);
+    // The first one keeps them.
+    assert_eq!(combat.fights[0].buffs.len(), 2);
+}
+
+#[test]
+fn enemies_are_weakened_for_the_right_element() {
+    let mut combat = combat();
+    let element = |element| int(p().hit.element, element);
+    let shred = changes("Unknown_Effect", &[("Actor_FireSubHurtDelta", -0.4)]);
+    let start = buff(SLIME, 4, DANICA, 3, 0, &shred);
+    combat.command(500, p().reaction.command, &start);
+    for (stamp, id) in [(1, 1), (2, 2)] {
+        let body = hit(ODETTE, SLIME, 100.0, stamp, &[element(id)]);
+        combat.command(1000, p().combat.command, &body);
+    }
+    let fight = &combat.fights[0];
+    let pyro = |i: usize| fight.hits[i].element == Element::Pyro;
+    let on = |i: usize| fight.hit_buffs(&fight.hits[i])[1].len();
+    assert_eq!(
+        [(pyro(0), on(0)), (pyro(1), on(1))],
+        [(true, 1), (false, 0)]
+    );
+    // Shown without a name when the game's data does not have it.
+    assert_eq!(fight.buffs[0].name(Lang::English), None);
+}
+
+#[test]
+fn steps_of_one_talent_add_up() {
+    let mut combat = combat();
+    let body = hit(ODETTE, SLIME, 100.0, 1, &[]);
+    combat.command(1000, p().combat.command, &body);
+    let scroll = "Relic_NyxTime_4";
+    let start = |instance, step, value| {
+        let data = changes(scroll, &[("Actor_FireAddHurtDelta", value)]);
+        buff(ODETTE, instance, DANICA, 3, step, &data)
+    };
+    let steps = [start(1, 2, 0.12), start(2, 6, 0.28)].concat();
+    combat.command(1100, p().reaction.command, &steps);
+    // The same step again, under another number: it goes on.
+    let again = start(3, 2, 0.12);
+    combat.command(1200, p().reaction.command, &again);
+    let lines = combat.fights[0].buff_lines(ODETTE, 5000);
+    let [line] = &lines[..] else {
+        panic!("{lines:?}");
+    };
+    let [(stat, Some(value))] = line.stats[..] else {
+        panic!("{:?}", line.stats);
+    };
+    assert!(!line.varies);
+    assert_eq!(stat, Stat::ElementDamage(Element::Pyro));
+    assert!((value - 0.4).abs() < 1e-6);
+    assert_eq!(line.spans, [(1100, 5000)]);
 }

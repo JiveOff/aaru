@@ -5,11 +5,12 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 use serde::{Deserialize, Serialize};
 
+use crate::buffs::{self, Buff, Stats};
 use crate::endgame::Endgame;
 use crate::gear;
 use crate::holds;
 use crate::origins::{self, Origin};
-use crate::protocol::{self, Command, PROP_HP, PROP_MAX_HP, PROP_RESISTS};
+use crate::protocol::{self, Command, DpsTest, PROP_HP, PROP_MAX_HP, PROP_RESISTS};
 use crate::reactions::Reaction;
 use crate::roster::Roster;
 use crate::steps;
@@ -29,6 +30,8 @@ const KEPT_FIGHTS: usize = 20;
 const REMEMBERED_HITS: usize = 512;
 /// An action this shortly before the first hit belongs to the fight.
 const OPENING_MS: i64 = 8_000;
+/// The hit that starts a DPS test's timer comes at most this long before it.
+const TRIGGER_MS: i64 = 1_000;
 /// Shots further apart than this do not belong to the same string.
 const STRING_MS: i64 = 1_000;
 /// Shots in a string, for those that have to be counted: Clorinde's.
@@ -194,6 +197,15 @@ pub struct Triggered {
     pub reaction: Reaction,
 }
 
+/// An element put on an enemy, without a reaction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Applied {
+    pub at: i64,
+    pub source: Source,
+    pub target: EntityId,
+    pub element: Element,
+}
+
 /// How far a character is from the nearest enemy.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Distance {
@@ -210,6 +222,9 @@ pub struct Timer {
     pub start: i64,
     /// `None` while it runs.
     pub stop: Option<Stop>,
+    /// Last time it was seen running, hits or not.
+    #[serde(skip)]
+    pub now: Option<i64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -218,6 +233,16 @@ pub struct Stop {
     pub elapsed: i64,
     /// Last hit the game counted.
     pub last_hit: i64,
+}
+
+impl Timer {
+    fn new(start: i64) -> Self {
+        Self {
+            start,
+            stop: None,
+            now: None,
+        }
+    }
 }
 
 /// What the figures on display count, as chosen in the settings.
@@ -257,6 +282,10 @@ pub struct Fight {
     pub distances: Vec<Distance>,
     /// Reactions, as told by the player's client: without those of other players.
     pub reactions: Vec<Triggered>,
+    /// Elements applied, told the same way.
+    pub applications: Vec<Applied>,
+    /// Effects that change the stats of the team and of the enemies, in order of start.
+    pub buffs: Vec<Buff>,
     /// The player's characters, by entity.
     pub own: BTreeMap<EntityId, u64>,
     /// The team's gear when the fight started: it may change later.
@@ -305,6 +334,48 @@ impl Fight {
             far.map(|(d, to)| (to.min(end) - d.at.max(start)).max(0))
                 .sum(),
         )
+    }
+
+    /// Takes out everything from this moment on, as another fight. What was done just
+    /// before belongs to both.
+    fn split_off(&mut self, at: i64) -> Self {
+        let from = |hits: &mut Vec<Hit>| hits.split_off(hits.partition_point(|h| h.at < at));
+        let mut next = Self {
+            hits: from(&mut self.hits),
+            taken: from(&mut self.taken),
+            self_inflicted: from(&mut self.self_inflicted),
+            absorbed: from(&mut self.absorbed),
+            enemies: self.enemies.clone(),
+            endgame: self.endgame,
+            team: self.team.clone(),
+            casts: self.casts.clone(),
+            distances: self.distances.clone(),
+            reactions: self.reactions.clone(),
+            applications: self.applications.clone(),
+            buffs: self.buffs.clone(),
+            own: self.own.clone(),
+            gear: self.gear.clone(),
+            timer: None,
+        };
+        next.casts.retain(|c| at - c.at <= OPENING_MS);
+        // The last distance before still holds.
+        let known = next.distances.partition_point(|d| d.at <= at);
+        next.distances.drain(..known.saturating_sub(1));
+        next.reactions.retain(|r| r.at >= at);
+        next.applications.retain(|a| a.at >= at);
+        next.buffs.retain(|b| b.end.is_none_or(|end| end > at));
+        let hit: HashSet<EntityId> = [&next.hits, &next.absorbed, &next.self_inflicted]
+            .into_iter()
+            .flatten()
+            .map(|h| h.target)
+            .collect();
+        next.enemies.retain(|id, _| hit.contains(id));
+        self.casts.retain(|c| c.at < at);
+        self.distances.retain(|d| d.at < at);
+        self.reactions.retain(|r| r.at < at);
+        self.applications.retain(|a| a.at < at);
+        self.buffs.retain(|b| b.at < at);
+        next
     }
 
     pub fn started(&self) -> Option<i64> {
@@ -436,7 +507,7 @@ impl<'a> Tally<'a> {
         self.timer.is_some()
     }
 
-    fn start(self) -> Option<i64> {
+    pub fn start(self) -> Option<i64> {
         self.timer.map(|t| t.start).or_else(|| self.first_at())
     }
 
@@ -451,7 +522,10 @@ impl<'a> Tally<'a> {
         let stop = self.timer.and_then(|t| t.stop);
         let elapsed = match (stop, self.start(), self.last_at()) {
             (Some(stop), ..) => stop.elapsed,
-            (None, Some(start), Some(last)) => last - start,
+            (None, Some(start), Some(last)) => {
+                let now = self.timer.and_then(|t| t.now);
+                now.map_or(last, |now| now.max(last)) - start
+            }
             _ => return 0.0,
         };
         (elapsed as f64 / 1000.0).max(1.0)
@@ -546,8 +620,8 @@ pub struct Combat {
     /// In the Wonderland's lobby, where the "team" is everyone around: the players'
     /// avatars, not their characters.
     lobby: bool,
-    /// In one of the Wonderland's DPS tests.
-    dps_test: bool,
+    /// The Wonderland's DPS test the player is in.
+    dps_test: Option<&'static DpsTest>,
     /// Start of that test's timer, until the first hit.
     timer: Option<i64>,
     /// Last entity to appear for each monster.
@@ -556,6 +630,15 @@ pub struct Combat {
     own: HashSet<EntityId>,
     /// Hash of each effect, by caster and number.
     abilities: HashMap<(EntityId, u64), u64>,
+    /// Amounts of these effects, by hash of their name.
+    params: HashMap<(EntityId, u64), HashMap<u64, f32>>,
+    /// Amounts shared by the effects of an entity.
+    shared_params: HashMap<(EntityId, u64), f32>,
+    /// What is on characters and enemies now, in a fight or not.
+    buffs: Vec<Buff>,
+    /// For `analyze`, when set: effect, step, then what the packets say it changes and what
+    /// the game's data gives.
+    pub compared: Option<Vec<(u64, u64, Stats, Stats)>>,
     /// Origin of projectiles and summons.
     made_by: HashMap<EntityId, Made>,
     /// Who owns the damage of a reaction that lasts, by enemy.
@@ -642,6 +725,12 @@ impl Combat {
                 self.engaged = Engaged::Unknown;
                 self.early_casts.clear();
                 self.places.clear();
+                // Enemies stay behind. The team's go when it is sent again.
+                let entities = &self.entities;
+                self.buffs.retain(|b| {
+                    let kind = entities.get(&b.target).map(|e| e.kind);
+                    !matches!(kind, Some(Kind::Monster(_)))
+                });
                 self.mover = None;
                 self.lobby = false;
                 self.leave_stage();
@@ -667,6 +756,7 @@ impl Combat {
             | Command::Team
             | Command::Props
             | Command::Stage
+            | Command::Loading
             | Command::StageTimer
             | Command::Cast => {}
             _ => return false,
@@ -680,6 +770,7 @@ impl Combat {
 
     /// Call when the game is closed: entity IDs are no longer valid.
     pub fn reset(&mut self) {
+        self.leave_stage();
         self.split();
         *self = Self {
             fights: std::mem::take(&mut self.fights),
@@ -716,6 +807,11 @@ impl Combat {
 
     /// Decides whether the current fight is over. Call regularly.
     pub fn settle(&mut self, at: i64) {
+        // The game waits for the next hit as long as its timer runs.
+        if let Some(timer) = self.running_timer() {
+            timer.now = Some(at);
+            return;
+        }
         let Some(fight) = self.fights.back() else {
             return;
         };
@@ -743,6 +839,19 @@ impl Combat {
         if over {
             self.end = End::Quiet;
         }
+    }
+
+    /// The timer of the DPS test going on.
+    fn running_timer(&mut self) -> Option<&mut Timer> {
+        self.dps_test?;
+        let timer = self.fights.back_mut()?.timer.as_mut()?;
+        timer.stop.is_none().then_some(timer)
+    }
+
+    /// A DPS test is on: its duration changes without any hit.
+    pub fn timing(&self) -> bool {
+        let timer = self.fights.back().and_then(|f| f.timer);
+        self.dps_test.is_some() && timer.is_some_and(|t| t.stop.is_none())
     }
 
     /// The last fight is over, as of the last call to `settle`. It may still
@@ -829,13 +938,8 @@ impl Combat {
         let p = protocol::current();
         match command {
             Command::Union => {
-                for item in message.messages(p.union.item) {
-                    let inner = item
-                        .int(p.union.id)
-                        .and_then(|id| p.identify(u16::try_from(id).ok()?));
-                    if let (Some(inner), Some(body)) = (inner, item.message(p.union.body))
-                        && inner != Command::Union
-                    {
+                for (id, body) in p.open(p.union.command, message.bytes()) {
+                    if let (Some(inner), Some(body)) = (p.identify(id), Message::new(body)) {
                         self.dispatch(at, inner, body);
                     }
                 }
@@ -899,7 +1003,13 @@ impl Combat {
                     let data = entry.message(p.reaction.data);
                     let kind = entry.int(p.reaction.kind);
                     if kind == Some(p.effect.kind) {
+                        self.buff(at, target, entry, data);
                         self.effect_step(at, target, entry, data);
+                    } else if kind.is_some_and(|kind| {
+                        let a = &p.ability;
+                        [a.changed_param, a.all_params, a.shared_param].contains(&kind)
+                    }) {
+                        self.change_params(target, kind, entry, data);
                     } else if let Some(data) = data {
                         if kind == Some(p.reaction.triggered) {
                             self.reaction(at, target, data);
@@ -914,7 +1024,13 @@ impl Combat {
                 let id = message
                     .message(p.stage.info)
                     .and_then(|m| m.int(p.stage.id));
-                self.dps_test = id.is_some_and(|id| p.stage.dps_tests.contains(&id));
+                self.enter_stage(id);
+            }
+            Command::Loading => {
+                let id = p.loading.stage(message);
+                if id.is_some() {
+                    self.enter_stage(id);
+                }
             }
             Command::StageTimer => self.stage_timer(at, message),
             Command::Team if self.lobby => {}
@@ -926,6 +1042,12 @@ impl Combat {
                 if !team.is_empty() {
                     self.own.extend(&team);
                     self.team = team;
+                    // The game puts their effects back, without a word on the old ones.
+                    let entities = &self.entities;
+                    self.buffs.retain(|b| {
+                        let kind = entities.get(&b.target).map(|e| e.kind);
+                        matches!(kind, Some(Kind::Monster(_)))
+                    });
                     self.claim_early_hits();
                 }
             }
@@ -934,41 +1056,90 @@ impl Combat {
         }
     }
 
+    fn enter_stage(&mut self, id: Option<u64>) {
+        let mut tests = protocol::current().stage.dps_tests.iter();
+        let test = tests.find(|test| Some(test.id) == id);
+        // Announced several times.
+        if test.map(|t| t.id) != self.dps_test.map(|t| t.id) {
+            self.leave_stage();
+            self.dps_test = test;
+        }
+    }
+
     fn leave_stage(&mut self) {
-        self.dps_test = false;
+        // Its stop will never come: back to the last hit.
+        if let Some(timer) = self.running_timer() {
+            timer.now = None;
+        }
+        self.dps_test = None;
         self.timer = None;
     }
 
-    /// Each start of a DPS test's timer opens a new fight.
+    /// Each start of a DPS test's timer opens a new fight, with the hit that started
+    /// it if there is one.
     fn stage_timer(&mut self, at: i64, message: Message) {
         let p = &protocol::current().stage_timer;
-        let Some(timer) = message.message(p.timer).filter(|_| self.dps_test) else {
+        let (Some(test), Some(timer)) = (self.dps_test, message.message(p.timer)) else {
             return;
         };
         let key = timer.message(p.key).and_then(|key| key.int(p.key_id));
-        if key != Some(p.dps) || message.int(p.owner) != Some(p.stage) {
+        if key != Some(test.timer) || message.int(p.owner) != Some(p.stage) {
             return;
         }
         let state = timer.int(p.state);
-        let last = self.fights.back_mut().and_then(|f| f.timer.as_mut());
-        let running = last.filter(|t| t.stop.is_none());
         if state == Some(p.started) {
+            let last = self.fights.back().and_then(|f| f.timer);
             // Otherwise it may only be the end of a pause, which was never seen.
-            if running.is_none() {
-                self.split();
-                self.timer = Some(at);
+            if last.is_none_or(|t| t.stop.is_some()) {
+                let hit = self.last_confirmed().filter(|_| test.on_hit);
+                let trigger = hit.filter(|hit| at - hit <= TRIGGER_MS);
+                let timer = Timer::new(at);
+                if !trigger.is_some_and(|hit| self.split_from(hit, timer)) {
+                    self.split();
+                    self.timer = Some(at);
+                }
             }
         } else if state == Some(p.stopped) {
             self.timer = None;
-            if let (Some(running), Some(elapsed)) = (running, timer.int(p.elapsed)) {
-                // The game only counts what the server confirmed before the stop.
-                let counted = self.seen.iter().rev().find(|seen| seen.confirmed);
+            // The game only counts what the server confirmed before the stop.
+            let last_hit = self.last_confirmed().unwrap_or(at);
+            let last = self.fights.back_mut().and_then(|f| f.timer.as_mut());
+            if let Some(running) = last.filter(|t| t.stop.is_none()) {
+                let elapsed = timer.int(p.elapsed).map(u64::cast_signed);
                 running.stop = Some(Stop {
-                    elapsed: elapsed.cast_signed(),
-                    last_hit: counted.map_or(at, |seen| seen.at),
+                    elapsed: elapsed.unwrap_or(at - running.start),
+                    last_hit,
                 });
             }
         }
+    }
+
+    /// When the last hit confirmed by the server was dealt.
+    fn last_confirmed(&self) -> Option<i64> {
+        let seen = self.seen.iter().rev().find(|seen| seen.confirmed);
+        seen.map(|seen| seen.at)
+    }
+
+    /// Times the hits dealt since then, in a fight of their own. False if there are
+    /// none.
+    fn split_from(&mut self, at: i64, timer: Timer) -> bool {
+        let Some(fight) = self.fights.back_mut() else {
+            return false;
+        };
+        if fight.last_at().is_none_or(|last| last < at) {
+            return false;
+        }
+        if fight.first_at().is_some_and(|first| first >= at) {
+            fight.timer = Some(timer);
+            return true;
+        }
+        let mut next = fight.split_off(at);
+        next.timer = Some(timer);
+        self.fights.push_back(next);
+        if self.fights.len() > KEPT_FIGHTS {
+            self.fights.pop_front();
+        }
+        true
     }
 
     /// A projectile or summon created by the game itself.
@@ -1146,6 +1317,116 @@ impl Combat {
         }
     }
 
+    /// An effect starts or ends on a character or an enemy.
+    fn buff(&mut self, at: i64, target: EntityId, entry: Message, data: Option<Message>) {
+        let p = &protocol::current().effect;
+        let head = entry.message(p.head);
+        let int = |message: Option<Message>, field| message.and_then(|m| m.int(field));
+        let Some(number) = int(head, p.instance) else {
+            return;
+        };
+        // Also when the end of the one before was missed.
+        buffs::end(&mut self.buffs, target, number, at);
+        self.buffs.retain(|b| b.end.is_none());
+        if let Some(fight) = running(&mut self.fights, self.end) {
+            buffs::end(&mut fight.buffs, target, number, at);
+        }
+        if int(data, p.ended) == Some(1) || !buffs::follows(self.kind(target)) {
+            return;
+        }
+        let caster = int(head, p.caster).unwrap_or(target);
+        let ability = int(head, p.number).map(|number| (caster, number));
+        let effect = int(data.and_then(|d| d.message(p.effect)), p.effect_hash)
+            .or_else(|| self.abilities.get(&ability?).copied());
+        // The first step is left out.
+        let step = int(head, p.step).unwrap_or_default();
+        let told = data.into_iter().flat_map(|d| d.messages(p.property));
+        let mut told = told
+            .filter_map(|property| {
+                let name = property.message(p.property_name)?.int(p.effect_hash)?;
+                // A zero value is left out.
+                Some((name, property.float(p.property_value).unwrap_or_default()))
+            })
+            .peekable();
+        let computed = || {
+            let own = ability.and_then(|key| self.params.get(&key));
+            buffs::computed(effect?, step, |name| {
+                let shared = self.shared_params.get(&(caster, name));
+                own.and_then(|own| own.get(&name)).or(shared).copied()
+            })
+        };
+        let (computed, untold) = match computed() {
+            Some([computed, untold]) => (Some(computed), untold),
+            None => (None, Stats::new()),
+        };
+        let mut stats = if told.peek().is_some() {
+            let told = buffs::told(told);
+            if let Some(compared) = &mut self.compared
+                && let Some(effect) = effect
+                && let Some(computed) = computed
+            {
+                compared.push((effect, step, told.clone(), computed));
+            }
+            told
+        } else {
+            computed.unwrap_or_default()
+        };
+        stats.extend(untold);
+        if stats.is_empty() {
+            return;
+        }
+        let source = if caster == target {
+            self.source(target)
+        } else {
+            self.origin(caster, target).0
+        };
+        let buff = Buff {
+            at,
+            end: None,
+            target,
+            number,
+            source,
+            effect,
+            step,
+            stats,
+        };
+        if let Some(fight) = running(&mut self.fights, self.end) {
+            buffs::start(&mut fight.buffs, buff.clone());
+        }
+        buffs::start(&mut self.buffs, buff);
+    }
+
+    fn change_params(
+        &mut self,
+        entity: EntityId,
+        kind: Option<u64>,
+        entry: Message,
+        data: Option<Message>,
+    ) {
+        let p = protocol::current();
+        let Some(data) = data else {
+            return;
+        };
+        if kind == Some(p.ability.shared_param) {
+            if let Some((name, value)) = param(data) {
+                self.shared_params.insert((entity, name), value);
+            }
+            return;
+        }
+        let head = entry.message(p.effect.head);
+        let caster = head.and_then(|h| h.int(p.effect.caster));
+        let Some(number) = head.and_then(|h| h.int(p.effect.number)) else {
+            return;
+        };
+        let known = self.params.entry((caster.unwrap_or(entity), number));
+        let known = known.or_default();
+        if kind == Some(p.ability.all_params) {
+            known.extend(data.messages(p.ability.all_params_list).filter_map(param));
+        } else {
+            known.extend(param(data));
+        }
+    }
+
     /// Some steps only follow a skill that is held.
     fn effect_step(&mut self, at: i64, target: EntityId, entry: Message, data: Option<Message>) {
         let p = &protocol::current().effect;
@@ -1186,29 +1467,43 @@ impl Combat {
         let p = protocol::current();
         let element = |field| data.int(field).unwrap_or_default();
         let elements = (element(p.reaction.before), element(p.reaction.after));
-        let Some(reaction) = data
-            .int(p.reaction.id)
-            .and_then(|id| Reaction::new(id, elements))
-        else {
+        let Some(id) = data.int(p.reaction.id) else {
             return;
         };
+        let reaction = Reaction::new(id, elements);
+        let applied = Reaction::is_application(id)
+            .then(|| Element::new(elements.1))
+            .filter(|element| element.key().is_some());
+        if reaction.is_none() && applied.is_none() {
+            return;
+        }
         // Characters get frozen too, and grass burns. As for hits, a target never
         // announced counts: Aaru may have started after it appeared.
         let counts = match self.kind(target) {
             Some(Kind::Monster(_)) | None => true,
-            Some(Kind::Gadget { .. }) => reaction.on_core(),
+            Some(Kind::Gadget { .. }) => reaction.is_some_and(Reaction::on_core),
             Some(Kind::Avatar(_)) => false,
         };
         let Some(trigger) = data.int(p.reaction.trigger).filter(|_| counts) else {
             return;
         };
         let (source, _) = self.origin(trigger, target);
-        if let Some(fight) = running(&mut self.fights, self.end) {
+        let Some(fight) = running(&mut self.fights, self.end) else {
+            return;
+        };
+        if let Some(reaction) = reaction {
             fight.reactions.push(Triggered {
                 at,
                 source,
                 target,
                 reaction,
+            });
+        } else if let Some(element) = applied {
+            fight.applications.push(Applied {
+                at,
+                source,
+                target,
+                element,
             });
         }
     }
@@ -1241,6 +1536,13 @@ impl Combat {
             && let Some(number) = ability.int(p.ability.number)
         {
             self.abilities.insert((caster, number), hash);
+            let params = ability.messages(p.ability.param).filter_map(param);
+            let params: HashMap<u64, f32> = params.collect();
+            if params.is_empty() {
+                self.params.remove(&(caster, number));
+            } else {
+                self.params.insert((caster, number), params);
+            }
         }
     }
 
@@ -1267,6 +1569,7 @@ impl Combat {
         };
         if let Kind::Monster(monster) = kind {
             self.latest.insert(monster, id);
+            self.buffs.retain(|b| b.target != id);
         }
         // The game reuses its numbers.
         self.reaction_owners.retain(|(target, _), _| *target != id);
@@ -1426,10 +1729,16 @@ impl Combat {
                 fight.endgame = self.endgame;
                 fight.team = team;
                 let start = self.timer.take();
-                fight.timer = start.map(|start| Timer { start, stop: None });
+                fight.timer = start.map(Timer::new);
                 let mut early = std::mem::take(&mut self.early_casts);
                 early.retain(|c| at - c.at <= OPENING_MS);
                 fight.casts.extend(early);
+                let entities = &self.entities;
+                let concerned = |b: &&Buff| {
+                    let kind = entities.get(&b.target).map(|e| e.kind);
+                    self.team.contains(&b.target) || matches!(kind, Some(Kind::Monster(_)))
+                };
+                fight.buffs = self.buffs.iter().filter(concerned).cloned().collect();
             }
             if taken {
                 fight.taken.push(hit);
@@ -1516,7 +1825,9 @@ impl Combat {
             let hits = fight.hits.iter_mut().chain(&mut fight.absorbed);
             let hits = hits.map(|h| &mut h.source);
             let reactions = fight.reactions.iter_mut().map(|r| &mut r.source);
-            for source in hits.chain(reactions) {
+            let applications = fight.applications.iter_mut().map(|a| &mut a.source);
+            let buffs = fight.buffs.iter_mut().map(|b| &mut b.source);
+            for source in hits.chain(reactions).chain(applications).chain(buffs) {
                 if let Source::Avatar { entity, team, .. } = source {
                     *team |= self.own.contains(entity);
                 }
@@ -1566,22 +1877,28 @@ impl Combat {
         }
         let mut id = attacker;
         for _ in 0..5 {
-            let source = match self.kind(id) {
-                Some(Kind::Avatar(avatar)) => Source::Avatar {
-                    entity: id,
-                    avatar,
-                    team: self.own.contains(&id),
-                },
-                Some(Kind::Monster(monster)) => Source::Monster(monster),
-                Some(Kind::Gadget { owner: Some(owner) }) => {
-                    id = owner;
-                    continue;
-                }
-                _ => break,
-            };
-            return (source, id);
+            if let Some(Kind::Gadget { owner: Some(owner) }) = self.kind(id) {
+                id = owner;
+                continue;
+            }
+            match self.source(id) {
+                Source::Unattributed => break,
+                source => return (source, id),
+            }
         }
         (Source::Unattributed, attacker)
+    }
+
+    fn source(&self, id: EntityId) -> Source {
+        match self.kind(id) {
+            Some(Kind::Avatar(avatar)) => Source::Avatar {
+                entity: id,
+                avatar,
+                team: self.own.contains(&id),
+            },
+            Some(Kind::Monster(monster)) => Source::Monster(monster),
+            _ => Source::Unattributed,
+        }
     }
 }
 
@@ -1603,6 +1920,15 @@ impl Cast {
         };
         self.kind = Move::Normal(step + 1);
     }
+}
+
+/// An amount used by an effect: hash of its name, and value.
+fn param(message: Message) -> Option<(u64, f32)> {
+    let p = &protocol::current().ability;
+    let name = message.message(p.param_name)?.int(p.name_hash)?;
+    // A zero value may be omitted.
+    let value = message.float(p.param_value).unwrap_or_default();
+    Some((name, value))
 }
 
 /// The last fight, if it is still going on.

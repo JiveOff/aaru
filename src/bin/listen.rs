@@ -71,6 +71,6 @@ fn installed() -> Result<String> {
     let port = port.and_then(|p| p.try_into().ok());
     Ok(server::address(
         port.context("no port in the settings")?,
-        key.context("no key in the settings")?,
+        Some(key.context("no key in the settings")?),
     ))
 }

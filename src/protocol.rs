@@ -9,6 +9,8 @@ use std::sync::OnceLock;
 use anyhow::{Context, Result, anyhow, bail};
 use serde::Deserialize;
 
+use crate::tree::Message;
+
 /// Properties, in `Prop::id`: part of the game data, the same in every version.
 pub const PROP_HP: u64 = 1010;
 pub const PROP_MAX_HP: u64 = 2000;
@@ -59,6 +61,7 @@ pub enum Command {
     Dungeon,
     Wonderland,
     Stage,
+    Loading,
     StageTimer,
     Union,
     Combat,
@@ -94,6 +97,7 @@ pub struct Protocol {
     pub dungeon: Dungeon,
     pub wonderland: Wonderland,
     pub stage: Stage,
+    pub loading: Loading,
     pub stage_timer: StageTimer,
     pub union: Union,
     pub combat: Combat,
@@ -143,13 +147,29 @@ impl Protocol {
         commands.find(|(known, _)| *known == id).map(|(_, c)| c)
     }
 
-    fn commands(&self) -> [(u16, Command); 28] {
+    /// The commands of a batch, or the command itself.
+    pub fn open<'a>(&self, id: u16, message: &'a [u8]) -> Vec<(u16, &'a [u8])> {
+        if id != self.union.command {
+            return vec![(id, message)];
+        }
+        let Some(message) = Message::new(message) else {
+            return Vec::new();
+        };
+        let items = message.messages(self.union.item).filter_map(|item| {
+            let id = u16::try_from(item.int(self.union.id)?).ok()?;
+            Some((id, item.message(self.union.body)?.bytes()))
+        });
+        items.filter(|(id, _)| *id != self.union.command).collect()
+    }
+
+    fn commands(&self) -> [(u16, Command); 29] {
         [
             (self.area.command, Command::Area),
             (self.scene.command, Command::Scene),
             (self.dungeon.command, Command::Dungeon),
             (self.wonderland.command, Command::Wonderland),
             (self.stage.command, Command::Stage),
+            (self.loading.command, Command::Loading),
             (self.stage_timer.command, Command::StageTimer),
             (self.union.command, Command::Union),
             (self.combat.command, Command::Combat),
@@ -218,7 +238,37 @@ pub struct Stage {
     pub command: u16,
     pub info: u32,
     pub id: u32,
-    pub dps_tests: Vec<u64>,
+    pub dps_tests: Vec<DpsTest>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DpsTest {
+    pub id: u64,
+    /// Key of the timer that measures the DPS.
+    pub timer: u64,
+    /// The first hit starts the timer, and counts.
+    #[serde(default)]
+    pub on_hit: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Loading {
+    pub command: u16,
+    pub stage: u32,
+    pub info: u32,
+    pub id: u32,
+}
+
+impl Loading {
+    /// The stage of the Wonderland being loaded.
+    pub fn stage(&self, message: Message) -> Option<u64> {
+        message
+            .message(self.stage)?
+            .message(self.info)?
+            .int(self.id)
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -230,7 +280,6 @@ pub struct StageTimer {
     pub state: u32,
     pub key: u32,
     pub key_id: u32,
-    pub dps: u64,
     pub owner: u32,
     pub stage: u64,
     pub started: u64,
@@ -330,6 +379,13 @@ pub struct Ability {
     pub name: u32,
     pub name_hash: u32,
     pub number: u32,
+    pub param: u32,
+    pub param_name: u32,
+    pub param_value: u32,
+    pub changed_param: u64,
+    pub all_params: u64,
+    pub all_params_list: u32,
+    pub shared_param: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -348,12 +404,16 @@ pub struct Effect {
     pub kind: u64,
     pub head: u32,
     pub step: u32,
+    pub instance: u32,
     pub number: u32,
     pub caster: u32,
     pub ended: u32,
     pub effect: u32,
     pub effect_hash: u32,
     pub data_caster: u32,
+    pub property: u32,
+    pub property_value: u32,
+    pub property_name: u32,
 }
 
 #[derive(Debug, Deserialize)]

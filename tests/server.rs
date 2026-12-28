@@ -14,7 +14,7 @@ use tungstenite::{Error, WebSocket};
 type Socket = WebSocket<MaybeTlsStream<TcpStream>>;
 
 fn connect(server: &Server, key: &str, more: &str) -> tungstenite::Result<Socket> {
-    let address = server::address(server.port(), key) + more;
+    let address = server::address(server.port(), Some(key)) + more;
     tungstenite::connect(address).map(|(socket, _)| socket)
 }
 
@@ -33,7 +33,7 @@ fn command(id: u16, message: &[u8]) -> Decoded {
 
 #[test]
 fn a_client_gets_the_last_messages_then_the_new_ones() {
-    let server = Server::start(0, "secret", false).unwrap();
+    let server = Server::start(0, "secret", false, false).unwrap();
     server.publish("state", json!({ "type": "state", "n": 1 }).to_string());
     server.publish("state", json!({ "type": "state", "n": 2 }).to_string());
     let mut socket = connect(&server, "secret", "").unwrap();
@@ -50,13 +50,13 @@ fn a_client_gets_the_last_messages_then_the_new_ones() {
     server.stop();
     assert!(socket.read().unwrap().is_close());
     // The port is free again.
-    Server::start(server.port(), "secret", false).unwrap();
+    Server::start(server.port(), "secret", false, false).unwrap();
 }
 
 #[test]
 fn a_client_may_ask_for_protobuf() {
     let ask = |server: &Server, formats| {
-        let address = server::address(server.port(), "secret") + "&packets=1";
+        let address = server::address(server.port(), Some("secret")) + "&packets=1";
         let mut request = address.into_client_request().unwrap();
         let formats = HeaderValue::from_static(formats);
         let name = "Sec-WebSocket-Protocol";
@@ -65,7 +65,7 @@ fn a_client_may_ask_for_protobuf() {
         let chosen = response.headers().get(name).unwrap().clone();
         (socket, chosen)
     };
-    let server = Server::start(0, "secret", true).unwrap();
+    let server = Server::start(0, "secret", false, true).unwrap();
     let playing = json!({ "type": "state", "status": "playing", "team": [] });
     server.publish("state", playing.to_string());
     let (mut binary, chosen) = ask(&server, "other, aaru.protobuf, aaru.json");
@@ -134,7 +134,7 @@ fn same(a: &Value, b: &Value) {
 
 #[test]
 fn the_key_is_required() {
-    let server = Server::start(0, "secret", true).unwrap();
+    let server = Server::start(0, "secret", false, true).unwrap();
     for key in ["", "other", "secret2"] {
         match connect(&server, key, "") {
             Err(Error::Http(response)) => assert_eq!(response.status(), 401),
@@ -146,10 +146,82 @@ fn the_key_is_required() {
 }
 
 #[test]
+fn a_client_only_gets_the_events_it_asks_for() {
+    let server = Server::start(0, "secret", false, false).unwrap();
+    server.publish("state", json!({ "type": "state" }).to_string());
+    server.publish("fight", json!({ "type": "fight" }).to_string());
+    let mut chosen = connect(&server, "secret", "&events=hit,state,later").unwrap();
+    assert_eq!(next(&mut chosen)["events"], json!(["state", "hit"]));
+    assert_eq!(next(&mut chosen)["type"], "state");
+    let mut usual = connect(&server, "secret", "").unwrap();
+    let hello = next(&mut usual);
+    assert_eq!(hello["events"], json!(["state", "fight", "fight_end"]));
+    assert_eq!(next(&mut usual)["type"], "fight");
+    assert_eq!(next(&mut usual)["type"], "state");
+    assert_eq!(server.clients(), 2);
+    server.tell("hit", json!({ "type": "hit", "n": 1 }).to_string());
+    server.tell("hit", json!({ "type": "hit", "n": 1 }).to_string());
+    server.publish("fight", json!({ "type": "fight", "n": 2 }).to_string());
+    server.tell("wish", json!({ "type": "wish" }).to_string());
+    server.publish("state", json!({ "type": "state", "n": 3 }).to_string());
+    // What happens twice is told twice.
+    assert_eq!(next(&mut chosen)["type"], "hit");
+    assert_eq!(next(&mut chosen)["type"], "hit");
+    assert_eq!(next(&mut chosen)["n"], 3);
+    assert_eq!(next(&mut usual)["n"], 2);
+    assert_eq!(next(&mut usual)["n"], 3);
+}
+
+/// Any page open in a browser could listen otherwise.
+#[test]
+fn doing_without_the_key_is_not_for_web_pages() {
+    let server = Server::start(0, "secret", true, true).unwrap();
+    let ask_with = |key: &str, origin: Option<&'static str>| {
+        let address = server::address(server.port(), None);
+        let mut request = (address + "?packets=1" + key)
+            .into_client_request()
+            .unwrap();
+        if let Some(origin) = origin {
+            let origin = HeaderValue::from_static(origin);
+            request.headers_mut().insert("Origin", origin);
+        }
+        tungstenite::connect(request).map(|(mut socket, _)| next(&mut socket))
+    };
+    let ask = |origin| ask_with("", origin);
+    let local = [
+        "file://",
+        "http://localhost:5173",
+        "http://127.0.0.1",
+        "http://[::1]:80",
+    ];
+    for origin in local.map(Some).into_iter().chain([None]) {
+        // Packets need the key, even in a debug build.
+        assert_eq!(ask(origin).unwrap()["packets"], false, "{origin:?}");
+    }
+    let sites = [
+        "https://example.com",
+        "https://localhost.example.com",
+        "http://127.0.0.1.example.com",
+        "file://example.com",
+        "null",
+        "",
+    ];
+    for origin in sites {
+        match ask(Some(origin)) {
+            Err(Error::Http(response)) => assert_eq!(response.status(), 401),
+            _ => panic!("let in from {origin:?}"),
+        }
+        // The key still works, for a page opened as a file for example.
+        let hello = ask_with("&key=secret", Some(origin)).unwrap();
+        assert_eq!(hello["packets"], server::DEBUG);
+    }
+}
+
+#[test]
 fn packets_are_only_for_those_who_ask_when_allowed() {
     let characters = protocol::current().avatars.command;
     for switched_on in [true, false] {
-        let server = Server::start(0, "secret", switched_on).unwrap();
+        let server = Server::start(0, "secret", false, switched_on).unwrap();
         // Never in a normal build, whatever the settings say.
         let allowed = switched_on && server::DEBUG;
         let mut asked = connect(&server, "secret", "&packets=1").unwrap();
@@ -176,7 +248,7 @@ fn packets_are_only_for_those_who_ask_when_allowed() {
 #[cfg(feature = "debug")]
 #[test]
 fn what_opens_the_account_is_withheld() {
-    let server = Server::start(0, "secret", true).unwrap();
+    let server = Server::start(0, "secret", false, true).unwrap();
     let mut socket = connect(&server, "secret", "&packets=1").unwrap();
     next(&mut socket);
     server.publish("state", json!({ "type": "state" }).to_string());
@@ -206,4 +278,30 @@ fn what_opens_the_account_is_withheld() {
     };
     assert!(!withheld(&Decoded::KeyError("lost".into())));
     assert!(withheld(&command(1, b"token")));
+    // The characters come with the end of the login: all of it stays hidden.
+    let p = protocol::current();
+    let field = |number: u32, wire: u64| varint(u64::from(number) << 3 | wire);
+    let id = u64::from(p.avatars.command);
+    let item = [
+        field(p.union.id, 0),
+        varint(id),
+        field(p.union.body, 2),
+        vec![0],
+    ]
+    .concat();
+    let size = varint(item.len() as u64);
+    let batch = [field(p.union.item, 2), size, item].concat();
+    assert!(withheld(&command(p.union.command, &batch)));
+    assert!(!withheld(&command(p.union.command, &batch)));
+}
+
+#[cfg(feature = "debug")]
+fn varint(mut value: u64) -> Vec<u8> {
+    let mut out = Vec::new();
+    while value >= 0x80 {
+        out.push(value as u8 | 0x80);
+        value >>= 7;
+    }
+    out.push(value as u8);
+    out
 }

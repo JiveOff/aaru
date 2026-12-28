@@ -57,6 +57,25 @@ impl Stat {
         use Stat::*;
         matches!(self, Hp | BaseAttack | Attack | Defense | ElementMastery)
     }
+
+    /// The number shown in game: whole, or a percentage with one decimal.
+    pub fn shown(self, value: f32) -> f64 {
+        if self.is_flat() {
+            half_up(value.into())
+        } else {
+            tenths(f64::from(value) * 100.0)
+        }
+    }
+}
+
+/// Rounded to one decimal like the game: 5.25 gives 5.3, where `{:.1}` writes 5.2.
+pub fn tenths(value: f64) -> f64 {
+    half_up(value * 10.0) / 10.0
+}
+
+/// The thousandths first: an `f32` holds 0.0525 as 0.052499998.
+fn half_up(value: f64) -> f64 {
+    ((value * 1000.0).round() / 1000.0).round()
 }
 
 #[derive(Deserialize)]
@@ -310,6 +329,34 @@ mod tests {
         assert_eq!((subs[0].rolls, subs[1].rolls), (2, 1));
         let expected = subs[0].value * 200.0 + subs[1].value * 100.0;
         assert!(close(crit_value(&[rate, damage, rate]), expected));
+    }
+
+    /// Every artifact of the game: up to 6 rolls of a stat, among 4 values.
+    #[test]
+    fn rounds_halves_up_whatever_the_rolls() {
+        assert_eq!(Stat::AttackPercent.shown(0.0525), 5.3);
+        for tier in (501_021..=501_241).step_by(10) {
+            let known = |id: u32| TABLE.sub_stats.contains_key(&u64::from(id));
+            if !known(tier) {
+                continue;
+            }
+            for rolls in 1..=6 {
+                for mix in 0..4u32.pow(rolls) {
+                    let ids: Vec<u32> = (0..rolls).map(|i| tier + mix / 4u32.pow(i) % 4).collect();
+                    let sub = sub_stats(&ids)[0];
+                    // The table's values, exact: in hundredths, or in hundredths of a percent.
+                    let scale = if sub.stat.is_flat() { 100.0 } else { 10_000.0 };
+                    let exact = |id: &u32| (TABLE.sub_stats[&u64::from(*id)].value * scale).round();
+                    let exact: u32 = ids.iter().map(|id| exact(id) as u32).sum();
+                    let expected = if sub.stat.is_flat() {
+                        f64::from((exact + 50) / 100)
+                    } else {
+                        f64::from((exact + 5) / 10) / 10.0
+                    };
+                    assert_eq!(sub.stat.shown(sub.value), expected, "{ids:?}");
+                }
+            }
+        }
     }
 
     #[test]

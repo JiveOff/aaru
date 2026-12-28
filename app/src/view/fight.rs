@@ -63,7 +63,7 @@ impl Stats {
                             figures(fight, tally, self.text()),
                             self.text().counted(tally.timed()),
                         ))
-                        .child(chart(tally, self.text()))
+                        .child(self.timeline(fight, tally, model, cx))
                         .child(self.shares(tally.shares(), tally.total(), tally.seconds(), cx))
                         .children(self.absorbed(fight))
                         .children(self.self_inflicted(fight))
@@ -314,6 +314,54 @@ impl Stats {
                     .px_5()
                     .pt_1()
                 })),
+        )
+    }
+
+    /// The chart, and the buffs below it.
+    fn timeline(
+        &self,
+        fight: &Fight,
+        tally: Tally,
+        model: &Model,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let text = self.text();
+        let step = (tally.seconds() as i64 / MAX_SLICES + 1) * 1000;
+        let mut slices: Vec<Slice> = tally
+            .timeline(step)
+            .into_iter()
+            .enumerate()
+            .map(|(i, damage)| Slice {
+                label: format!("{} s", i as i64 * step / 1000).into(),
+                dps: damage * 1000.0 / step as f64,
+            })
+            .collect();
+        // A single point draws nothing.
+        if slices.len() == 1 {
+            slices.push(Slice {
+                label: format!("{} s", step / 1000).into(),
+                dps: 0.0,
+            });
+        }
+        let axis = tally.start().map(|start| buffs::Axis {
+            start,
+            step,
+            points: slices.len(),
+        });
+        div().flex_shrink_0().px_5().pt_4().child(
+            v_flex()
+                .rounded(px(8.))
+                .border_1()
+                .border_color(theme::border())
+                .overflow_hidden()
+                .child(
+                    small(text.damage_per_second)
+                        .px_3()
+                        .py_2()
+                        .font_weight(FontWeight::MEDIUM),
+                )
+                .child(chart(slices, text))
+                .children(axis.and_then(|axis| self.buffs(fight, model, axis, cx))),
         )
     }
 
@@ -694,9 +742,21 @@ impl Stats {
                 } else {
                     self.fighter(fight.enemies.get(&hit.target))
                 };
-                row()
+                // Only those of the player's team are known.
+                let buffed = !taken && matches!(hit.source, Source::Avatar { team: true, .. });
+                let key = buffs::key(hit);
+                let open = buffed && self.open_hit == Some(key);
+                let line = row()
                     .id(("hit", place))
                     .hover(|style| style.bg(theme::hover()))
+                    .when(open, |this| this.bg(theme::selected()))
+                    .when(buffed, |this| {
+                        this.cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.open_hit = (this.open_hit != Some(key)).then_some(key);
+                                cx.notify();
+                            }))
+                    })
                     .child(
                         div()
                             .w(px(64.))
@@ -750,12 +810,19 @@ impl Stats {
                             .text_color(theme::yellow())
                             .when(hit.crit, |this| this.child(text.crit)),
                     )
-                    .child(
-                        div()
-                            .w(px(64.))
-                            .text_color(theme::muted())
-                            .when(absorbed, |this| this.child(text.on_shield)),
-                    )
+                    .when(!fight.absorbed.is_empty(), |this| {
+                        this.child(
+                            div()
+                                .w(px(64.))
+                                .text_color(theme::muted())
+                                .when(absorbed, |this| this.child(text.on_shield)),
+                        )
+                    })
+                    .child(if buffed {
+                        self.helpers(fight, hit).into_any_element()
+                    } else {
+                        div().w(px(58.)).into_any_element()
+                    })
                     .child(
                         cell(72.)
                             .font_weight(FontWeight::MEDIUM)
@@ -766,7 +833,11 @@ impl Stats {
                                 if taken { "−" } else { "" },
                                 text.number(f64::from(hit.damage))
                             )),
-                    )
+                    );
+                v_flex()
+                    .flex_shrink_0()
+                    .child(line)
+                    .when(open, |this| this.child(self.hit_details(fight, hit)))
             }))
     }
 }
@@ -820,40 +891,18 @@ struct Slice {
     dps: f64,
 }
 
-fn chart(tally: Tally, text: &'static Text) -> impl IntoElement {
-    let step = (tally.seconds() as i64 / MAX_SLICES + 1) * 1000;
-    let mut slices: Vec<Slice> = tally
-        .timeline(step)
-        .into_iter()
-        .enumerate()
-        .map(|(i, damage)| Slice {
-            label: format!("{} s", i as i64 * step / 1000).into(),
-            dps: damage * 1000.0 / step as f64,
-        })
-        .collect();
-    // A single point draws nothing.
-    if slices.len() == 1 {
-        slices.push(Slice {
-            label: format!("{} s", step / 1000).into(),
-            dps: 0.0,
-        });
-    }
+fn chart(slices: Vec<Slice>, text: &'static Text) -> impl IntoElement {
     let every = (slices.len() / 8).max(1);
-    v_flex()
-        .flex_shrink_0()
-        .child(section(text.damage_per_second))
-        .child(
-            div().h(px(150.)).px_5().child(
-                AreaChart::new(slices)
-                    .x(|s: &Slice| s.label.clone())
-                    .y(|s: &Slice| s.dps)
-                    .stroke(theme::accent())
-                    .fill(theme::accent().opacity(0.15))
-                    .linear()
-                    .tick_margin(every)
-                    .name(text.dps)
-                    .tooltip_value(|_, _, dps| text.number(dps).into())
-                    .id("dps"),
-            ),
-        )
+    div().h(px(150.)).child(
+        AreaChart::new(slices)
+            .x(|s: &Slice| s.label.clone())
+            .y(|s: &Slice| s.dps)
+            .stroke(theme::accent())
+            .fill(theme::accent().opacity(0.15))
+            .linear()
+            .tick_margin(every)
+            .name(text.dps)
+            .tooltip_value(|_, _, dps| text.number(dps).into())
+            .id("dps"),
+    )
 }

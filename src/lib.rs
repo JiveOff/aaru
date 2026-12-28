@@ -2,6 +2,7 @@ pub mod account;
 pub mod achievements;
 pub mod announcements;
 pub mod banners;
+pub mod buffs;
 #[cfg(windows)]
 pub mod capture;
 #[cfg(target_os = "linux")]
