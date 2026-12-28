@@ -43,7 +43,7 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
 ### Fights
 
 <p align="center">
-  <img src="docs/images/fight.png" alt="A fight in Aaru: DPS over time, damage and share of each character, reactions" width="830">
+  <img src="docs/images/fight.png" alt="A fight in Aaru: DPS over time, the buffs of a character on the same timeline, damage and share of each character" width="830">
 </p>
 
 - **Test a build anywhere**: Miliastra Wonderland has a DPS test, but you have to go back
