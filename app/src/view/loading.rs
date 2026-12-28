@@ -301,6 +301,15 @@ impl Stats {
             Status::Failed(error) => Some(error.clone()),
             _ => None,
         };
+        // Linux: the command that gives the right to read the network.
+        let command = error.as_ref().and_then(|error| {
+            let (_, command) = error.split_once("In a terminal: ")?;
+            Some(command.to_owned())
+        });
+        let error = match &command {
+            Some(command) => Some(format!("{}\n{command}", text.missing_right)),
+            None => error,
+        };
         let caption = v_flex()
             .absolute()
             .top(relative(0.5))
@@ -323,19 +332,17 @@ impl Stats {
                     .child(detail),
             )
             .children(self.restart_steps(&model.status))
-            .children(error.as_ref().map(|error| {
+            .children(error.map(|error| {
                 div()
                     .max_w(px(460.))
                     .text_center()
                     .text_size(px(12.))
                     .text_color(theme::muted())
-                    .child(error.clone())
+                    .child(error)
             }))
-            .children(error.and_then(|error| {
-                // Linux: the command that gives the right to read the network.
-                let command = error[error.find("sudo setcap")?..].to_owned();
+            .children(command.map(|command| {
                 let copy = move |_: &mut App| command.clone();
-                Some(self.copy_button("copy-command", text.copy_command, copy, cx))
+                self.copy_button("copy-command", text.copy_command, copy, cx)
             }))
             // The settings cannot be reached from here.
             .when(failed, |this| {

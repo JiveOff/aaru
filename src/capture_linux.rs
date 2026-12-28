@@ -106,10 +106,15 @@ fn missing_right() -> anyhow::Error {
     )
 }
 
-/// What gives a program the right to capture.
+/// What gives a program the right to capture. The script that comes with it also adds the
+/// menu entry, without which the window has no icon.
 fn command(program: &Path) -> String {
-    let program = program.display().to_string().replace('\'', r"'\''");
-    format!("sudo setcap cap_net_raw=ep '{program}'")
+    let quoted = |path: &Path| path.display().to_string().replace('\'', r"'\''");
+    let script = program.with_file_name("setup.sh");
+    if script.is_file() {
+        return format!("'{}'", quoted(&script));
+    }
+    format!("sudo setcap cap_net_raw=ep '{}'", quoted(program))
 }
 
 /// The decoder reads Ethernet frames: gives the packet an empty header of this kind.
@@ -262,6 +267,16 @@ mod tests {
             command(Path::new("/home/a b/it's/aaru")),
             r"sudo setcap cap_net_raw=ep '/home/a b/it'\''s/aaru'"
         );
+    }
+
+    #[test]
+    fn the_script_beside_the_program_is_preferred() {
+        let folder = std::env::temp_dir().join(format!("aaru-setup-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("setup.sh"), "").unwrap();
+        let command = command(&folder.join("aaru"));
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(command, format!("'{}/setup.sh'", folder.display()));
     }
 
     /// Needs the right to capture: `cargo test --lib capture -- --ignored` as root.

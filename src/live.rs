@@ -93,7 +93,11 @@ fn look(session: &mut Session, decoder: &Decoder, on_event: &mut impl FnMut(Even
     crate::report::capture(decoder, open);
     for change in session.check(now, open) {
         on_event(match change {
-            Change::Opened => Event::Opened,
+            Change::Opened => {
+                #[cfg(target_os = "linux")]
+                crate::wish_log::wine::remember();
+                Event::Opened
+            }
             Change::Closed => Event::Closed,
         });
     }

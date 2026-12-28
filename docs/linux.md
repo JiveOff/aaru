@@ -1,8 +1,9 @@
 # Aaru on Linux: experimental version
 
-This version is **experimental**. It opens and reads made-up game packets on Ubuntu 22.04,
-Debian 13, Fedora 45 and Arch, but it was never tried with the real game: you may well be
-the first.
+This version is **experimental**. A first player used it with the real game on CachyOS
+(KDE Plasma on Wayland, Proton-CachyOS, AMD card): the login, fights, Discord, wishes and a
+second session of the game all worked. On Ubuntu 22.04, Debian 13, Fedora 45 and Arch, it
+was only tried with made-up packets.
 
 Everything is there, but this version does not update itself.
 
@@ -11,7 +12,7 @@ Everything is there, but this version does not update itself.
 - A 64-bit PC (x86-64) with a distribution from 2022 or later: Ubuntu 22.04, Debian 12,
   Mint 21, Fedora, Arch, openSUSE Tumbleweed… SteamOS should do, in desktop mode.
 - KDE Plasma, GNOME or another desktop, on Wayland or X11, with a working Vulkan driver.
-- Genshin Impact already running on this computer, with any launcher (Heroic, Lutris, An
+- Genshin Impact already running on this computer, with any launcher (TwinTail, Heroic, Lutris, An
   Anime Game Launcher, Steam…).
 
 There is no libpcap or other library to install for the capture. If Aaru does not open, a
@@ -57,9 +58,16 @@ one capture, limited to the two ports of Genshin, then gives it up. To take it b
 - Your zone appears on Discord, if you use it.
 - The overlay, once turned on in Settings > Overlay: it follows the game's window, clicks go
   through it, and it leaves when another window is in front.
-- The wishes, after opening the wish history in game. If Aaru does not find the game, start
-  it with the folder of your prefix: `WINEPREFIX=/path/to/prefix ./aaru`.
+- The wishes, after opening the wish history in game. Update them while the game is open:
+  Aaru then finds its folder, wherever your launcher put it. If it still does not, start
+  Aaru with the folder of your prefix: `WINEPREFIX=/path/to/prefix ./aaru`.
 - Closing the game, then opening it again.
+
+## Discord shows Genshin instead of Aaru
+
+Discord may show the game that it detects by itself. In its settings, under **Registered
+Games**, turn off the detection of Genshin Impact. The first player also had to add Aaru
+there, with "Add it!", while it was open.
 
 ## The overlay
 
