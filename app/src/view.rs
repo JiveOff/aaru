@@ -10,7 +10,9 @@ mod fights;
 mod goals;
 mod inventory;
 mod loading;
+mod logo;
 pub(crate) mod motion;
+mod onboarding;
 mod overview;
 mod placement;
 mod settings;
@@ -44,7 +46,7 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{Icon, Sizable as _, TitleBar, h_flex, v_flex};
+use gpui_kit::component::{Icon, Sizable as _, TITLE_BAR_HEIGHT, TitleBar, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -61,6 +63,7 @@ use fights::{FightsKey, FightsPage, Filter};
 use inventory::Shelf;
 use loading::{Loader, Stage};
 use motion::{Motion, rise, slide};
+use onboarding::Onboarding;
 use overview::shown_team;
 use placement::Moving;
 use settings::Tab;
@@ -256,6 +259,8 @@ pub struct Stats {
     /// Element of the overlay being moved in the settings.
     moving: Option<Moving>,
     stage: Stage,
+    /// Kept until Aaru closes for someone who has just been through it.
+    onboarding: Option<Onboarding>,
     loader: Loader,
     motion: Motion,
     version: u64,
@@ -313,8 +318,8 @@ impl Stats {
                     let forgotten = this.forget_deleted();
                     // The current DPS drops even without a new hit.
                     let ticking = live && this.page == Page::Overview;
-                    // The loading screen has delays, and may be still.
-                    let ticking = ticking || this.leaving_soon();
+                    // The first screens have delays, and may be still.
+                    let ticking = ticking || this.ticking();
                     if version != this.version {
                         this.prepare_team(cx);
                     }
@@ -331,6 +336,13 @@ impl Stats {
             }
         })
         .detach();
+        let onboarding = {
+            let mut model = engine.model();
+            let onboarding = Onboarding::new(&model);
+            // Nothing for others to see before the player has agreed.
+            model.discord &= onboarding.is_none();
+            onboarding
+        };
         let mut stats = Self {
             engine,
             names,
@@ -377,7 +389,11 @@ impl Stats {
             update_search: None,
             fighting: false,
             moving: None,
-            stage: Stage::Loading,
+            stage: match onboarding {
+                Some(_) => Stage::Onboarding,
+                None => Stage::Loading,
+            },
+            onboarding,
             loader: Loader::new(),
             motion: Motion::new(),
             version: 0,
@@ -447,6 +463,10 @@ impl Stats {
     }
 
     fn save(&mut self) {
+        // Left before the end, the questions come back next time.
+        if matches!(self.stage, Stage::Onboarding) {
+            return;
+        }
         self.error = self.settings.save().err().map(|e| format!("{e:#}"));
     }
 
@@ -1311,6 +1331,10 @@ impl Render for Stats {
             .text_color(theme::text())
             .text_size(px(13.))
             .child(title_bar);
+        if matches!(self.stage, Stage::Onboarding) {
+            let questions = self.onboarding(window, cx);
+            return root.child(div().flex_1().min_h_0().w_full().children(questions));
+        }
         if !matches!(self.stage, Stage::Open(_)) {
             let loading = self.loading(&model, window, cx);
             return root.child(div().flex_1().min_h_0().w_full().child(loading));
@@ -1346,27 +1370,33 @@ impl Render for Stats {
             },
         };
         let menu = self.enter(0.);
+        let app = h_flex()
+            .size_full()
+            .items_start()
+            .child(
+                div()
+                    .h_full()
+                    .flex_shrink_0()
+                    .ml(px((menu - 1.) * SIDEBAR_WIDTH))
+                    .opacity(menu)
+                    .child(self.sidebar(&model, cx)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .opacity(self.enter(0.05))
+                    .child(self.turn(content)),
+            );
         root.child(
-            h_flex()
+            div()
+                .relative()
                 .flex_1()
                 .min_h_0()
-                .items_start()
-                .child(
-                    div()
-                        .h_full()
-                        .flex_shrink_0()
-                        .ml(px((menu - 1.) * SIDEBAR_WIDTH))
-                        .opacity(menu)
-                        .child(self.sidebar(&model, cx)),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .h_full()
-                        .opacity(self.enter(0.05))
-                        .child(self.turn(content)),
-                ),
+                .w_full()
+                .children(self.flight(&model, window))
+                .child(app),
         )
     }
 }

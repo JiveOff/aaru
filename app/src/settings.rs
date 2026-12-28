@@ -77,14 +77,14 @@ impl Settings {
 
     /// Missing or unreadable file: default settings.
     pub fn load() -> Self {
-        file("settings.toml")
+        file(FILE)
             .and_then(|path| fs::read_to_string(path).ok())
             .and_then(|text| toml::from_str(&text).ok())
             .unwrap_or_default()
     }
 
     pub fn save(&self) -> Result<()> {
-        let path = file("settings.toml").context("user folder not found")?;
+        let path = file(FILE).context("user folder not found")?;
         if let Some(folder) = path.parent() {
             fs::create_dir_all(folder)?;
         }
@@ -92,6 +92,7 @@ impl Settings {
     }
 }
 
+pub const FILE: &str = "settings.toml";
 const FOLDER: &str = "Aaru";
 /// The application's name until December 2026.
 const OLD_FOLDER: &str = "Genshin Helper";

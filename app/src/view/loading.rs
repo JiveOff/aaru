@@ -6,7 +6,9 @@ use crate::accounts::Saved;
 use crate::assets::LOGO;
 
 use super::characters::AFFINITIES;
-use super::motion::smooth;
+use super::logo::{Place, outline};
+use super::motion::{glide, smooth};
+use super::overview::{LOGO_LIGHT, LOGO_OUT, LOGO_SIZE, nothing_to_show};
 use super::*;
 
 /// Without a profile after this delay, the application opens anyway.
@@ -15,18 +17,41 @@ const PROFILE_TIMEOUT: Duration = Duration::from_secs(20);
 const REPLAY_WAIT: Duration = Duration::from_millis(2600);
 const GLYPH: f32 = 46.;
 const GAP: f32 = 30.;
-const LOGO_SIZE: f32 = 170.;
-/// Moments of the welcome, in seconds.
-const SPREAD: (f32, f32) = (0.45, 0.8);
-const CARD_IN: (f32, f32) = (0.85, 0.4);
-const CARD_OUT: (f32, f32) = (2.9, 0.4);
-const CARD: (f32, f32) = (500., 238.);
+/// Moments of the welcome, in seconds: the elements lit give way to the player's
+/// name, under the logo.
+const SPREAD: (f32, f32) = (0.4, 0.6);
+const NAME_IN: (f32, f32) = (0.65, 0.5);
+const WELCOME: f32 = 1.9;
+/// The logo then goes to its place in the overview, and turns into its outline.
+/// It is nearly there, and faint, when the first blocks arrive.
+const FLIGHT: f32 = 0.95;
+const TURNING: (f32, f32) = (0., 0.45);
+/// The menu comes from outside the window: it has some way to go.
+const MENU: (f32, f32) = (0.45, 0.55);
+const BLOCKS_IN: f32 = 0.55;
+/// Light of the outline on the way: moment and light.
+const OUTLINE: [(f32, f32); 4] = [(0., 0.), (0.22, 0.5), (0.42, 0.25), (0.75, LOGO_LIGHT)];
+/// Where the logo waits, then welcomes.
+const WAITING: Place = Place {
+    x: 0.,
+    y: -125.,
+    size: 170.,
+};
+const WELCOMING: Place = Place {
+    x: 0.,
+    y: -102.,
+    size: 210.,
+};
+/// The logo's arrival after the first questions.
+const ARRIVAL: f32 = 0.8;
 /// Close enough to the target for the elements lit to stop moving.
 const SETTLED: f32 = 0.005;
-/// The same card, when choosing an account.
+/// The card of an account to choose.
 const CHOICE: (f32, f32) = (300., 143.);
 
 pub(super) enum Stage {
+    /// First launch: the questions, see `Onboarding`.
+    Onboarding,
     /// Waiting for the game, then for the profile.
     Loading,
     /// The profile has just arrived.
@@ -43,6 +68,8 @@ pub(super) struct Loader {
     lit: f32,
     /// The list of saved accounts is on display.
     choosing: bool,
+    /// Where the logo left from when the application opened, if it was shown.
+    left: Option<Place>,
 }
 
 impl Loader {
@@ -53,6 +80,7 @@ impl Loader {
             playing: None,
             lit: 0.,
             choosing: false,
+            left: None,
         }
     }
 }
@@ -60,27 +88,88 @@ impl Loader {
 impl Stats {
     /// Progress, from 0 to 1, of an entrance that starts `delay` after opening.
     pub(super) fn enter(&self, delay: f32) -> f32 {
+        // The logo goes first.
+        let delay = match self.loader.left {
+            Some(_) => delay + MENU.0,
+            None => delay,
+        };
         match self.stage {
             Stage::Open(_) if !self.settings.animations => 1.,
-            Stage::Open(at) => smooth(at.elapsed().as_secs_f32(), (delay, 0.55)),
+            Stage::Open(at) => smooth(at.elapsed().as_secs_f32(), (delay, MENU.1)),
             _ => 0.,
         }
     }
 
     pub(super) fn entering(&self) -> bool {
-        matches!(self.stage, Stage::Open(_)) && self.enter(0.05) < 1.
+        matches!(self.stage, Stage::Open(_)) && (self.enter(0.05) < 1. || self.flying())
     }
 
-    /// The loading screen gives way after a delay, even if nothing changes.
-    pub(super) fn leaving_soon(&self) -> bool {
-        matches!(self.stage, Stage::Loading | Stage::Welcome(_))
-            && matches!(self.engine.model().status, Status::Playing | Status::Replay)
+    /// Whether the logo is on its way to the overview.
+    pub(super) fn flying(&self) -> bool {
+        matches!(self.stage, Stage::Open(at) if at.elapsed().as_secs_f32() < FLIGHT)
+            && self.loader.left.is_some()
     }
 
-    /// Leaves the loading screen.
-    fn open_app(&mut self) {
+    /// These screens change after a delay, even if nothing else does.
+    pub(super) fn ticking(&self) -> bool {
+        match self.stage {
+            Stage::Onboarding => true,
+            Stage::Loading | Stage::Welcome(_) => {
+                matches!(self.engine.model().status, Status::Playing | Status::Replay)
+            }
+            Stage::Open(_) => false,
+        }
+    }
+
+    /// Leaves the loading screen. `from`: where the logo is, if it is shown.
+    fn open_app(&mut self, from: Option<Place>) {
+        self.loader.left = from.filter(|_| self.settings.animations);
         self.stage = Stage::Open(Instant::now());
-        self.change_blocks();
+        self.bring_blocks(self.loader.left.map_or(0., |_| BLOCKS_IN));
+    }
+
+    /// Returning, or here for the first time.
+    pub(super) fn welcome_text(&self) -> &'static str {
+        match self.onboarding {
+            Some(_) => self.text().first_welcome,
+            None => self.text().welcome,
+        }
+    }
+
+    /// Where the logo is on this screen, `t` seconds into the welcome.
+    fn logo_place(&self, welcome: Option<f32>) -> Place {
+        let moved = welcome.map_or(0., |t| glide((t - SPREAD.0) / SPREAD.1));
+        WAITING.towards(WELCOMING, moved)
+    }
+
+    /// Behind the application as it opens: the logo goes to its place.
+    pub(super) fn flight(&self, model: &Model, window: &Window) -> Option<AnyElement> {
+        let Stage::Open(at) = self.stage else {
+            return None;
+        };
+        let from = self.loader.left.filter(|_| self.flying())?;
+        let t = at.elapsed().as_secs_f32();
+        let area = window.viewport_size() - size(px(0.), TITLE_BAR_HEIGHT);
+        let place = from.towards(in_overview(area), glide(t / FLIGHT));
+        // Pages without it: it goes out on the way.
+        let kept = self.page == Page::Overview && !nothing_to_show(model);
+        let light = light_at(t) * if kept { 1. } else { 1. - t / FLIGHT };
+        let turned = smooth(t, TURNING);
+        let shade = 1. - smooth(t, (0.1, 0.5));
+        let name = 1. - smooth(t, (0., 0.2));
+        Some(
+            div()
+                .absolute()
+                .inset_0()
+                .overflow_hidden()
+                .bg(theme::sidebar().opacity(shade))
+                .child(outline(place, light))
+                .when(turned < 1., |this| this.child(colored(place, 1. - turned)))
+                .when(name > 0. && from == WELCOMING, |this| {
+                    this.child(self.name(model, 1.).opacity(name))
+                })
+                .into_any_element(),
+        )
     }
 
     /// Moves on to the next step when it is time.
@@ -103,17 +192,19 @@ impl Stats {
                     Status::Replay => late(Some(self.loader.started), REPLAY_WAIT),
                     _ => false,
                 };
-                if ready {
+                // The logo has only just come out of the last door.
+                let arriving = self.onboarding.as_ref().is_some_and(Onboarding::fading);
+                if ready && !arriving {
                     self.preload(model, cx);
                     if self.settings.animations {
                         self.stage = Stage::Welcome(now);
                     } else {
-                        self.open_app();
+                        self.open_app(None);
                     }
                 }
             }
-            Stage::Welcome(at) if at.elapsed().as_secs_f32() > CARD_OUT.0 + CARD_OUT.1 => {
-                self.open_app();
+            Stage::Welcome(at) if at.elapsed().as_secs_f32() > WELCOME => {
+                self.open_app(Some(WELCOMING));
             }
             _ => {}
         }
@@ -164,12 +255,19 @@ impl Stats {
         ) && welcome.is_none();
         // Still otherwise, on an error for example: nothing to draw again.
         let choosing = self.loader.choosing && welcome.is_none();
-        let moving = idle || welcome.is_some() || self.loader.lit != target;
+        let threshold = self.threshold(window, cx);
+        let moving = idle || welcome.is_some() || self.loader.lit != target || threshold.is_some();
         if animated && moving && !choosing {
             window.request_animation_frame();
         }
         let time = self.loader.started.elapsed().as_secs_f32();
         let spread = welcome.map_or(0., |t| smooth(t, SPREAD));
+        // After the first questions, the logo comes from far away.
+        let arrived = match threshold {
+            Some(_) => smooth(time, (0., ARRIVAL)),
+            None => 1.,
+        };
+        let shown = (1. - spread) * arrived;
         let glyphs = AFFINITIES.iter().enumerate().map(|(i, element)| {
             let filled = (self.loader.lit - i as f32).clamp(0., 1.);
             // A wave of light runs through the elements while waiting.
@@ -184,7 +282,7 @@ impl Stats {
         let row = h_flex()
             .absolute()
             .gap(px(GAP + spread * 90.))
-            .opacity(1. - spread)
+            .opacity(shown)
             .children(glyphs);
 
         let text = self.text();
@@ -209,7 +307,7 @@ impl Stats {
             .mt(px(74.))
             .items_center()
             .gap_1()
-            .opacity(1. - spread)
+            .opacity(shown)
             .child(
                 div()
                     .text_size(px(16.))
@@ -237,6 +335,11 @@ impl Stats {
         if browse && self.loader.choosing {
             return self.choice(model, title, cx);
         }
+        let logo = self.logo_place(welcome);
+        let logo = Place {
+            size: logo.size * (0.25 + 0.75 * arrived),
+            ..logo
+        };
         div()
             .id("loading")
             .relative()
@@ -248,14 +351,19 @@ impl Stats {
             .overflow_hidden()
             .when(welcome.is_some(), |this| {
                 this.on_click(cx.listener(|this, _, _, cx| {
-                    this.open_app();
+                    let welcome = match this.stage {
+                        Stage::Welcome(at) => Some(at.elapsed().as_secs_f32()),
+                        _ => None,
+                    };
+                    this.open_app(Some(this.logo_place(welcome)));
                     cx.notify();
                 }))
             })
-            .child(logo().opacity(1. - spread))
+            .children(threshold)
+            .child(colored(logo, arrived))
             .child(row)
             .child(caption)
-            .children(welcome.map(|t| self.welcome_card(model, t)))
+            .children(welcome.map(|t| self.name(model, t)))
             .when(browse, |this| {
                 this.child(
                     div().absolute().bottom(px(28.)).child(
@@ -275,7 +383,7 @@ impl Stats {
         if several {
             self.loader.choosing = true;
         } else {
-            self.open_app();
+            self.open_app(Some(WAITING));
         }
         cx.notify();
     }
@@ -293,7 +401,7 @@ impl Stats {
         self.character = None;
         self.page = Page::Overview;
         self.loader.choosing = false;
-        self.open_app();
+        self.open_app(None);
         cx.notify();
     }
 
@@ -423,66 +531,63 @@ impl Stats {
             )
     }
 
-    fn welcome_card(&self, model: &Model, t: f32) -> AnyElement {
-        let text = self.text();
-        let (shown, gone) = (smooth(t, CARD_IN), smooth(t, CARD_OUT));
+    /// The welcome, under the logo.
+    fn name(&self, model: &Model, t: f32) -> Div {
         let profile = model.account.profile.as_ref();
-        let late = smooth(t, (CARD_IN.0 + 0.2, 0.3));
+        let late = (NAME_IN.0 + 0.07, NAME_IN.1);
         v_flex()
             .absolute()
+            .top(relative(0.5))
+            .left_0()
+            .right_0()
+            .mt(px(26.))
             .items_center()
-            .opacity(shown * (1. - gone))
-            .mt(px((1. - shown) * 26. - gone * 14.))
+            .child(slide(
+                smooth(t, NAME_IN),
+                div()
+                    .text_color(theme::muted())
+                    .text_size(px(15.))
+                    .line_height(px(22.))
+                    .child(self.welcome_text()),
+            ))
             .children(profile.map(|p| {
-                v_flex()
-                    .items_center()
-                    .child(
-                        picture("namecards", p.card)
-                            .w(px(CARD.0))
-                            .h(px(CARD.1))
-                            .rounded(px(14.))
-                            .object_fit(ObjectFit::Cover),
-                    )
-                    .child(
-                        div()
-                            .mt(px(-48.))
-                            .p(px(5.))
-                            .rounded_full()
-                            .bg(theme::sidebar())
-                            .child(avatar_picture(p.picture, 92.)),
-                    )
+                slide(
+                    smooth(t, late),
+                    div()
+                        .text_size(px(36.))
+                        .line_height(px(46.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(p.nickname.clone()),
+                )
             }))
-            .child(
-                v_flex()
-                    .items_center()
-                    .mt(px(14. + (1. - late) * 12.))
-                    .opacity(late)
-                    .child(
-                        div()
-                            .text_color(theme::muted())
-                            .text_size(px(14.))
-                            .child(text.welcome),
-                    )
-                    .children(profile.map(|p| {
-                        div()
-                            .text_size(px(34.))
-                            .line_height(px(44.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(p.nickname.clone())
-                    })),
-            )
-            .into_any_element()
     }
 }
 
-/// Above the elements, with a blue halo around its pyramid.
-fn logo() -> Div {
-    let halo = theme::element(Affinity::Hydro).opacity(0.22);
-    div()
-        .absolute()
-        .top(relative(0.5))
-        .mt(px(-LOGO_SIZE - 40.))
-        .size(px(LOGO_SIZE))
+/// Where the overview shows it, from the middle of the window under its title bar.
+fn in_overview(area: Size<Pixels>) -> Place {
+    let half = LOGO_SIZE / 2.;
+    Place {
+        x: area.width / px(2.) + LOGO_SIZE * LOGO_OUT.0 - half,
+        y: area.height / px(2.) + LOGO_SIZE * LOGO_OUT.1 - half,
+        size: LOGO_SIZE,
+    }
+}
+
+/// Light of the outline, `t` seconds after leaving.
+fn light_at(t: f32) -> f32 {
+    let steps = OUTLINE.windows(2);
+    let mut lights = steps.map(|step| (step[0], step[1]));
+    let now = lights.find(|(_, (until, _))| t < *until);
+    now.map_or(LOGO_LIGHT, |((since, from), (until, to))| {
+        from + (to - from) * (t - since) / (until - since)
+    })
+}
+
+/// The logo in colour, with a blue halo around its pyramid.
+pub(super) fn colored(place: Place, light: f32) -> Div {
+    let halo = theme::element(Affinity::Hydro).opacity(0.22 * light);
+    place
+        .apply(div())
         .flex()
         .items_center()
         .justify_center()
@@ -491,7 +596,7 @@ fn logo() -> Div {
                         .blur_radius(px(70.))
                         .spread_radius(px(45.)),
                 ]))
-        .child(img(LOGO).size_full())
+        .child(img(LOGO).size_full().opacity(light))
 }
 
 /// An element: grey when off, coloured with a halo when lit.
@@ -519,4 +624,21 @@ fn glyph(element: Affinity, light: f32) -> impl IntoElement {
         )
         .child(layer().grayscale(true).opacity(0.2 * (1. - light)))
         .child(layer().opacity(light))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FLIGHT, LOGO_LIGHT, MENU, in_overview, light_at, px, size};
+
+    #[test]
+    fn the_logo_ends_as_the_overview_shows_it() {
+        // As in the mockup: 720 pixels, 216 of them outside on the right and 72 at
+        // the bottom, in a window of 1280 by 800.
+        let place = in_overview(size(px(1280.), px(766.)));
+        assert_eq!((place.x, place.y), (640. - 144., 383. - 288.));
+        assert_eq!(light_at(FLIGHT), LOGO_LIGHT);
+        // Already faint when the menu arrives.
+        assert!(light_at(MENU.0) < 0.25 && light_at(0.2) > 0.4);
+        assert_eq!(light_at(0.), 0.);
+    }
 }
