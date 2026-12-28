@@ -30,9 +30,10 @@ impl Stats {
     ) -> AnyElement {
         let tally = fight.tally(self.settings.count());
         let detail = fight.started().map(|at| self.when(at, fight.endgame));
-        let title = self.title(&history::enemies(fight));
+        let enemies = history::enemies(fight);
+        let title = self.title(&enemies);
         let header = self
-            .header(IconName::Swords, title, detail)
+            .header(enemy_icons(&enemies), title, detail)
             .when(live, |this| {
                 this.child(
                     Button::new("split")
@@ -89,7 +90,7 @@ impl Stats {
         let title = self.title(&summary.enemies);
         let when = self.when(summary.at, summary.endgame);
         let page = v_flex().size_full().child(
-            self.header(IconName::Swords, title, Some(when))
+            self.header(enemy_icons(&summary.enemies), title, Some(when))
                 .child(self.back_button(cx)),
         );
         if !matches!(details, Some((_, Details::Missing))) {
