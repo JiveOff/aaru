@@ -35,6 +35,9 @@ jobs:
     defaults:
       run:
         shell: bash
+    env:
+      # Without it, Aaru says that it is an unofficial build. Not for a fork's own tags.
+      AARU_OFFICIAL: ${{ github.event_name == 'push' && github.repository == 'JiveOff/aaru' && '1' || '' }}
     steps:
       - uses: actions/checkout@v7
         with:

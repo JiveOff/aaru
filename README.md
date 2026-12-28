@@ -118,14 +118,37 @@ that door. If you were already in the world when you opened Aaru, close the game
 it again.
 
 Windows may say that the publisher is unknown: Aaru has no paid certificate. Only go on if
-the file comes from this repository. To be sure, with [GitHub CLI](https://cli.github.com):
-`gh attestation verify <file>.zip --repo JiveOff/aaru` says whether it was built here, from
-the public source code.
+the file comes from this repository, see [Check a download](#check-a-download).
 
 A game update can break Aaru until it is adapted to it.
 
 Something does not work, or a fight looks wrong?
 [Open an issue](https://github.com/JiveOff/aaru/issues/new/choose), with a screenshot.
+
+### Check a download
+
+Each version comes with two proofs that nobody else can make. Both are checked on the
+`.zip` file, before unzipping it:
+
+- **Signed by its author.** Download the `.zip.asc` file too, then, with
+  [GnuPG](https://gnupg.org):
+
+  ```
+  curl -L https://github.com/JiveOff.gpg | gpg --import
+  gpg --verify aaru-0.1.0-windows-x64.zip.asc aaru-0.1.0-windows-x64.zip
+  ```
+
+  It must say "Good signature", with the fingerprint
+  `5618 D814 2A9C 85A8 9BE0 072B 2AE3 B4CF A240 6B91`. A warning that the key is not
+  certified is normal: GnuPG does not know its owner.
+- **Built from this source code**, by GitHub, with [GitHub CLI](https://cli.github.com):
+
+  ```
+  gh attestation verify aaru-0.1.0-windows-x64.zip --repo JiveOff/aaru
+  ```
+
+An Aaru that shows "Unofficial build" at the bottom left was built by someone else, or by
+you. Its absence proves nothing, as anyone can change the code: only the checks above do.
 
 ## Is it safe?
 
@@ -211,8 +234,8 @@ cd aaru
 cargo build --release --locked -p aaru
 ```
 
-The application is then `target\release\aaru.exe`. The right version of Rust is installed
-by itself.
+The application is then `target\release\aaru.exe`, and says "Unofficial build". The right
+version of Rust is installed by itself.
 
 To work on Aaru, start with [docs/HANDOFF.md](docs/HANDOFF.md).
 

@@ -15,6 +15,9 @@ since 2026-12-28, and the first version is 0.1.0.
 - The commit comes from Git when building (`app/build.rs`), or from `AARU_COMMIT` when
   the sources were copied without their Git folder, as on the PC. If neither is there,
   only the version is shown.
+- "Unofficial build" shows under it, unless `AARU_OFFICIAL` is set when building. Only the
+  release workflow sets it, for a tag of this repository. It avoids mix-ups, not lies: the
+  code is public. The signature and the attestation are the proof, see the README.
 
 To publish, with Antoine's agreement each time:
 
