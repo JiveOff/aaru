@@ -59,7 +59,7 @@ impl Stats {
                 div().flex_1().min_h_0().child(
                     v_flex()
                         .size_full()
-                        .child(tiles(figures(fight, tally, self.text())))
+                        .child(tiles(figures(fight, tally, self.text()), self.text()))
                         .child(chart(tally, self.text()))
                         .child(self.shares(tally.shares(), tally.total(), tally.seconds(), cx))
                         .children(self.absorbed(fight))
@@ -112,7 +112,7 @@ impl Stats {
             div().flex_1().min_h_0().child(
                 v_flex()
                     .size_full()
-                    .child(tiles(figures))
+                    .child(tiles(figures, text))
                     .child(self.shares(shares, tally.total, tally.seconds, cx))
                     .child(small(text.totals_only).px_5().pt_4())
                     .overflow_y_scrollbar(),
@@ -782,12 +782,15 @@ fn figures(fight: &Fight, tally: Tally, text: &Text) -> Vec<(&'static str, Strin
     ]
 }
 
-fn tiles(tiles: Vec<(&'static str, String)>) -> impl IntoElement {
+/// The DPS comes first: it says how it is counted.
+fn tiles(tiles: Vec<(&'static str, String)>, text: &Text) -> impl IntoElement {
+    let mut first_to_last = Some(text.first_to_last);
     h_flex()
+        .items_start()
         .flex_shrink_0()
         .border_b_1()
         .border_color(theme::border())
-        .children(tiles.into_iter().map(|(label, value)| {
+        .children(tiles.into_iter().map(move |(label, value)| {
             v_flex()
                 .flex_1()
                 .px_5()
@@ -804,6 +807,11 @@ fn tiles(tiles: Vec<(&'static str, String)>) -> impl IntoElement {
                         .text_size(px(20.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(value),
+                )
+                .children(
+                    first_to_last
+                        .take()
+                        .map(|how| small(how).whitespace_nowrap()),
                 )
         }))
 }

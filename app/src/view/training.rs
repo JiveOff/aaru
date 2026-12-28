@@ -197,7 +197,7 @@ impl Stats {
             (
                 text.your_dps,
                 dps.map_or_else(none, |d| text.number(d)),
-                None,
+                Some(text.first_to_last),
             ),
             (
                 text.steps_played,

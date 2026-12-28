@@ -558,8 +558,9 @@ impl Stats {
                             .truncate()
                             .text_color(theme::muted())
                             .child(format!(
-                                "{} · {} · {}",
+                                "{} {} · {} · {}",
                                 text.dps,
+                                text.first_to_last,
                                 self.enemy_names(fight),
                                 text.seconds(tally.seconds)
                             )),
