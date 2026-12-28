@@ -2,6 +2,8 @@
 
 use std::time::Instant;
 
+use gpui_kit::component::Disableable as _;
+
 use crate::accounts::Saved;
 use crate::assets::LOGO;
 
@@ -224,6 +226,46 @@ impl Stats {
         }
     }
 
+    /// Linux: the desktop asks for the password, then Aaru starts again with its right.
+    fn allow_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let text = self.text();
+        let running = self.allowing == Allowing::Running;
+        let label = if running { text.allowing } else { text.allow };
+        div().my_2().child(
+            Button::new("allow")
+                .primary()
+                .label(label)
+                .disabled(running)
+                .on_click(cx.listener(|this, _, _, cx| this.allow(cx))),
+        )
+    }
+
+    #[cfg(target_os = "linux")]
+    fn allow(&mut self, cx: &mut Context<Self>) {
+        self.allowing = Allowing::Running;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let ask = async { crate::desktop::allow(crate::restart::program()?) };
+            let allowed = cx.background_executor().spawn(ask).await;
+            let _ = this.update(cx, |this, cx| {
+                match allowed {
+                    // There is no session to lose: nothing was captured.
+                    Ok(true) => crate::restart::now(cx),
+                    Ok(false) => this.allowing = Allowing::No,
+                    Err(e) => {
+                        eprintln!("cannot ask for the right to capture: {e:#}");
+                        this.allowing = Allowing::Failed;
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn allow(&mut self, _: &mut Context<Self>) {}
+
     pub(super) fn loading(
         &mut self,
         model: &Model,
@@ -306,10 +348,18 @@ impl Stats {
             let (_, command) = error.split_once("In a terminal: ")?;
             Some(command.to_owned())
         });
+        let allowing = command.is_some() && self.allowing != Allowing::Failed;
+        let (title, detail) = if allowing {
+            (text.allow_title, text.allow_detail)
+        } else {
+            (title, detail)
+        };
         let error = match &command {
+            Some(_) if allowing => None,
             Some(command) => Some(format!("{}\n{command}", text.missing_right)),
             None => error,
         };
+        let command = command.filter(|_| !allowing);
         let caption = v_flex()
             .absolute()
             .top(relative(0.5))
@@ -321,7 +371,7 @@ impl Stats {
                 div()
                     .text_size(px(16.))
                     .font_weight(FontWeight::MEDIUM)
-                    .when(failed, |this| this.text_color(theme::red()))
+                    .when(failed && !allowing, |this| this.text_color(theme::red()))
                     .child(title),
             )
             .child(
@@ -340,12 +390,13 @@ impl Stats {
                     .text_color(theme::muted())
                     .child(error)
             }))
+            .when(allowing, |this| this.child(self.allow_button(cx)))
             .children(command.map(|command| {
                 let copy = move |_: &mut App| command.clone();
                 self.copy_button("copy-command", text.copy_command, copy, cx)
             }))
             // The settings cannot be reached from here.
-            .when(failed, |this| {
+            .when(failed && !allowing, |this| {
                 this.child(self.copy_diagnostics(text.copy_diagnostics, window, cx))
             });
         let browse = welcome.is_none() && model.status != Status::Replay && !model.saved.is_empty();

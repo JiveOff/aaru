@@ -9,6 +9,7 @@ on:
     paths:
       - .github/workflows/linux.yml
       - tools/pack_linux.sh
+      - app/src/desktop.rs
       - app/src/overlay/linux.rs
       - app/src/overlay/x11.rs
       - src/capture_linux.rs

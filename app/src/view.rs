@@ -210,6 +210,16 @@ enum Details {
     Missing,
 }
 
+/// Linux: giving Aaru the right to read the network.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Allowing {
+    No,
+    /// The desktop is asking for the password.
+    Running,
+    /// This desktop cannot ask: a command does it.
+    Failed,
+}
+
 /// Where the installation of an update is.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Installing {
@@ -302,6 +312,7 @@ pub struct Stats {
     /// Newer version published on GitHub.
     update: Option<String>,
     installing: Installing,
+    allowing: Allowing,
     /// Looks for it; dropping it stops the search.
     update_search: Option<Task<()>>,
     /// What the last update changed, until it is closed.
@@ -448,6 +459,7 @@ impl Stats {
             overlay_open: false,
             update: None,
             installing: Installing::No,
+            allowing: Allowing::No,
             update_search: None,
             whats_new: None,
             news: News::default(),

@@ -36,9 +36,14 @@ pub fn program() -> Result<&'static Path> {
 /// read the session.
 pub fn try_now(cx: &mut App) {
     if !game_is_open() {
-        WANTED.store(true, Ordering::Relaxed);
-        cx.quit();
+        now(cx);
     }
+}
+
+/// Even while Genshin is open: for when there is no session to lose.
+pub fn now(cx: &mut App) {
+    WANTED.store(true, Ordering::Relaxed);
+    cx.quit();
 }
 
 #[cfg(any(windows, target_os = "linux"))]
