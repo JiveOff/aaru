@@ -1,3 +1,4 @@
 [toolchain]
-channel = "nightly"
+# Dated: with a new compiler, CI compiles everything again. Move it when needed.
+channel = "nightly-2026-12-28"
 components = ["rustfmt", "clippy"]

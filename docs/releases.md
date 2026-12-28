@@ -70,6 +70,12 @@ Only that last job can write to the repository and sign, and it runs nothing fro
 sources.
 A pull request that touches the packaging goes through steps 1 and 2 only.
 
+So does a push to `main`, to fill the cache of compiled dependencies: GitHub does not let
+a pull request read the cache of another one, only that of `main`. A release never uses
+the cache and compiles everything, so that nothing left there by another run can end up
+in the published executable. The date in `rust-toolchain.toml` keeps the compiler still:
+with a new one, the cache is worth nothing and the next run compiles everything again.
+
 ## Before the repository becomes public
 
 Antoine's decisions, on 2026-12-27: the repository will be public, under the MIT

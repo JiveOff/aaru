@@ -1,16 +1,22 @@
 # Builds the published version of Aaru, see docs/releases.md.
 #
 # A `v*` tag prepares a draft release, that only a person can publish. A pull request
-# that touches the packaging builds the same archive, without any release.
+# that touches the packaging builds the same archive, without any release. A push to
+# `main` runs the tests of the app and keeps the compiled dependencies for those pull
+# requests: a cache made by a pull request is only visible to itself.
 name: Release
 
 on:
   push:
+    branches: [main]
+    # Does not apply to tags.
+    paths-ignore: ["**.md"]
     tags: ["v*"]
   pull_request:
     paths:
       - .github/workflows/release.yml
       - .cargo/config.toml
+      - rust-toolchain.toml
       - app/build.rs
       - app/aaru.rc
       - app/Cargo.toml
@@ -56,7 +62,7 @@ jobs:
 
       # Not for a release: it starts from nothing but the sources.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        if: github.event_name == 'pull_request'
+        if: github.ref_type != 'tag'
 
       # Default features only: neither `debug` nor `driver` in a published build.
       - name: Test
@@ -85,6 +91,7 @@ jobs:
           sha256sum "$NAME.zip" | tee "$NAME.zip.sha256"
 
       - uses: actions/upload-artifact@v7
+        if: github.ref != 'refs/heads/main'
         with:
           name: aaru
           path: |
@@ -95,7 +102,7 @@ jobs:
 
   draft:
     name: Prepare the draft release
-    if: github.event_name == 'push'
+    if: github.ref_type == 'tag'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 5
