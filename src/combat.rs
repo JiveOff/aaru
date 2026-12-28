@@ -208,6 +208,9 @@ pub struct Fight {
     pub taken: Vec<Hit>,
     /// Damage enemies deal to themselves, left out of the team's totals.
     pub self_inflicted: Vec<Hit>,
+    /// What the enemies' shields took, as told by the packets: no HP was lost, so
+    /// only `tally` counts it, on demand.
+    pub absorbed: Vec<Hit>,
     /// Enemies hit, with up-to-date HP.
     pub enemies: BTreeMap<EntityId, Entity>,
     /// Game mode at the first hit.
@@ -252,6 +255,10 @@ impl Fight {
         sum(&self.self_inflicted)
     }
 
+    pub fn total_absorbed(&self) -> f64 {
+        sum(&self.absorbed)
+    }
+
     /// Milliseconds spent far from every enemy, between the first and last hit.
     /// `None` if positions were not recorded.
     pub fn away(&self) -> Option<i64> {
@@ -270,74 +277,32 @@ impl Fight {
         self.hits.first().map(|h| h.at)
     }
 
-    /// Damage grouped into slices of `step` milliseconds.
-    pub fn timeline(&self, step: i64) -> Vec<f64> {
-        let Some(start) = self.started() else {
-            return Vec::new();
-        };
-        let mut slices = Vec::new();
-        for hit in &self.hits {
-            let slice = ((hit.at - start).max(0) / step.max(1)) as usize;
-            if slices.len() <= slice {
-                slices.resize(slice + 1, 0.0);
-            }
-            slices[slice] += f64::from(hit.damage);
+    /// Totals per character, highest damage first.
+    pub fn shares(&self) -> Vec<Share> {
+        self.tally(false).shares()
+    }
+
+    /// The same for what the enemies' shields took.
+    pub fn absorbed_shares(&self) -> Vec<Share> {
+        shares(self.absorbed.iter())
+    }
+
+    /// The figures of the fight; `shields`: with what the enemies' shields took.
+    pub fn tally(&self, shields: bool) -> Tally<'_> {
+        let absorbed: &[Hit] = if shields { &self.absorbed } else { &[] };
+        Tally {
+            hits: &self.hits,
+            absorbed,
         }
-        slices
     }
 
-    pub fn best(&self) -> Option<&Hit> {
-        self.hits
-            .iter()
-            .max_by(|a, b| a.damage.total_cmp(&b.damage))
-    }
-
-    /// From the first to the last hit dealt, at least one second.
+    /// From the first to the last hit that took HP, at least one second.
     pub fn seconds(&self) -> f64 {
-        match (self.hits.first(), self.hits.last()) {
-            (Some(first), Some(last)) => ((last.at - first.at) as f64 / 1000.0).max(1.0),
-            _ => 0.0,
-        }
+        self.tally(false).seconds()
     }
 
     pub fn dps(&self) -> f64 {
-        if self.hits.is_empty() {
-            return 0.0;
-        }
-        self.total() / self.seconds()
-    }
-
-    /// Totals per character, highest damage first.
-    pub fn shares(&self) -> Vec<Share> {
-        let mut shares: Vec<Share> = Vec::new();
-        for hit in &self.hits {
-            let index = shares.iter().position(|s| s.source == hit.source);
-            let index = index.unwrap_or_else(|| {
-                shares.push(Share {
-                    source: hit.source,
-                    damage: 0.0,
-                    hits: 0,
-                    crits: 0,
-                    best: 0.0,
-                    origins: Vec::new(),
-                });
-                shares.len() - 1
-            });
-            let share = &mut shares[index];
-            share.damage += f64::from(hit.damage);
-            share.hits += 1;
-            share.crits += usize::from(hit.crit);
-            share.best = share.best.max(hit.damage);
-            match share.origins.iter_mut().find(|(o, _)| *o == hit.origin) {
-                Some((_, damage)) => *damage += f64::from(hit.damage),
-                None => share.origins.push((hit.origin, f64::from(hit.damage))),
-            }
-        }
-        for share in &mut shares {
-            share.origins.sort_by(|a, b| b.1.total_cmp(&a.1));
-        }
-        shares.sort_by(|a, b| b.damage.total_cmp(&a.damage));
-        shares
+        self.tally(false).dps()
     }
 
     /// How many times each character triggered each reaction: team order, then the
@@ -369,15 +334,6 @@ impl Fight {
         counts
     }
 
-    /// DPS over the last `window` milliseconds before `now`.
-    pub fn recent_dps(&self, now: i64, window: i64) -> f64 {
-        let recent = self.hits.iter().rev().take_while(|h| now - h.at <= window);
-        let damage: f64 = recent.map(|h| f64::from(h.damage)).sum();
-        // At the very start, the window is not full yet.
-        let elapsed = self.started().map_or(window, |at| now - at);
-        damage * 1000.0 / elapsed.clamp(1000, window) as f64
-    }
-
     /// Enemies hit, most recent first.
     pub fn targets(&self) -> Vec<EntityId> {
         let mut targets = Vec::new();
@@ -391,7 +347,12 @@ impl Fight {
 
     /// First hit, dealt or taken.
     fn first_at(&self) -> Option<i64> {
-        let lists = [&self.hits, &self.taken, &self.self_inflicted];
+        let lists = [
+            &self.hits,
+            &self.taken,
+            &self.self_inflicted,
+            &self.absorbed,
+        ];
         lists.iter().filter_map(|hits| Some(hits.first()?.at)).min()
     }
 
@@ -404,7 +365,122 @@ impl Fight {
         last(&self.hits)
             .max(last(&self.taken))
             .max(last(&self.self_inflicted))
+            .max(last(&self.absorbed))
     }
+}
+
+/// What the team dealt in a fight, see `Fight::tally`.
+#[derive(Clone, Copy)]
+pub struct Tally<'a> {
+    hits: &'a [Hit],
+    /// Empty when what shields took does not count.
+    absorbed: &'a [Hit],
+}
+
+impl<'a> Tally<'a> {
+    /// In no particular order.
+    pub fn hits(self) -> impl Iterator<Item = &'a Hit> {
+        self.hits.iter().chain(self.absorbed)
+    }
+
+    pub fn total(self) -> f64 {
+        sum(self.hits) + sum(self.absorbed)
+    }
+
+    fn first_at(self) -> Option<i64> {
+        let first = |hits: &[Hit]| hits.first().map(|h| h.at);
+        let firsts = [first(self.hits), first(self.absorbed)];
+        firsts.into_iter().flatten().min()
+    }
+
+    fn last_at(self) -> Option<i64> {
+        let last = |hits: &[Hit]| hits.last().map(|h| h.at);
+        last(self.hits).max(last(self.absorbed))
+    }
+
+    /// From the first to the last hit dealt, at least one second.
+    pub fn seconds(self) -> f64 {
+        match (self.first_at(), self.last_at()) {
+            (Some(first), Some(last)) => ((last - first) as f64 / 1000.0).max(1.0),
+            _ => 0.0,
+        }
+    }
+
+    pub fn dps(self) -> f64 {
+        if self.first_at().is_none() {
+            return 0.0;
+        }
+        self.total() / self.seconds()
+    }
+
+    pub fn best(self) -> Option<&'a Hit> {
+        self.hits().max_by(|a, b| a.damage.total_cmp(&b.damage))
+    }
+
+    /// Damage grouped into slices of `step` milliseconds.
+    pub fn timeline(self, step: i64) -> Vec<f64> {
+        let Some(start) = self.first_at() else {
+            return Vec::new();
+        };
+        let mut slices = Vec::new();
+        for hit in self.hits() {
+            let slice = ((hit.at - start).max(0) / step.max(1)) as usize;
+            if slices.len() <= slice {
+                slices.resize(slice + 1, 0.0);
+            }
+            slices[slice] += f64::from(hit.damage);
+        }
+        slices
+    }
+
+    /// Totals per character, highest damage first.
+    pub fn shares(self) -> Vec<Share> {
+        shares(self.hits())
+    }
+
+    /// DPS over the last `window` milliseconds before `now`.
+    pub fn recent_dps(self, now: i64, window: i64) -> f64 {
+        let recent = |hits: &[Hit]| -> f64 {
+            let recent = hits.iter().rev().take_while(|h| now - h.at <= window);
+            recent.map(|h| f64::from(h.damage)).sum()
+        };
+        let damage = recent(self.hits) + recent(self.absorbed);
+        // At the very start, the window is not full yet.
+        let elapsed = self.first_at().map_or(window, |at| now - at);
+        damage * 1000.0 / elapsed.clamp(1000, window) as f64
+    }
+}
+
+fn shares<'a>(hits: impl Iterator<Item = &'a Hit>) -> Vec<Share> {
+    let mut shares: Vec<Share> = Vec::new();
+    for hit in hits {
+        let index = shares.iter().position(|s| s.source == hit.source);
+        let index = index.unwrap_or_else(|| {
+            shares.push(Share {
+                source: hit.source,
+                damage: 0.0,
+                hits: 0,
+                crits: 0,
+                best: 0.0,
+                origins: Vec::new(),
+            });
+            shares.len() - 1
+        });
+        let share = &mut shares[index];
+        share.damage += f64::from(hit.damage);
+        share.hits += 1;
+        share.crits += usize::from(hit.crit);
+        share.best = share.best.max(hit.damage);
+        match share.origins.iter_mut().find(|(o, _)| *o == hit.origin) {
+            Some((_, damage)) => *damage += f64::from(hit.damage),
+            None => share.origins.push((hit.origin, f64::from(hit.damage))),
+        }
+    }
+    for share in &mut shares {
+        share.origins.sort_by(|a, b| b.1.total_cmp(&a.1));
+    }
+    shares.sort_by(|a, b| b.damage.total_cmp(&a.damage));
+    shares
 }
 
 #[derive(Clone, Debug, Default)]
@@ -490,6 +566,7 @@ struct Seen {
     key: HitKey,
     at: i64,
     damage: f32,
+    absorbed: f32,
 }
 
 impl Combat {
@@ -1032,7 +1109,20 @@ impl Combat {
         else {
             return;
         };
-        let damage = result.float(p.hit.damage).unwrap_or_default();
+        let positive = |field| {
+            let value = result.float(field).unwrap_or_default();
+            if value.is_finite() {
+                value.max(0.0)
+            } else {
+                0.0
+            }
+        };
+        let damage = positive(p.hit.damage);
+        // Only enemies' shields are followed.
+        let absorbed = match self.kind(target) {
+            Some(Kind::Avatar(_)) => 0.0,
+            _ => positive(p.hit.absorbed),
+        };
         let key = HitKey {
             attacker,
             target,
@@ -1043,14 +1133,23 @@ impl Combat {
         if let Some(seen) = self.seen.iter_mut().rev().find(|seen| seen.key == key) {
             // The copy holds what the enemy really lost, which the player's game
             // sometimes gets wrong.
-            if damage > 0.0 && damage.is_finite() && damage != seen.damage {
-                let before = std::mem::replace(&mut seen.damage, damage);
-                let at = seen.at;
-                self.correct(&key, at, before, damage);
+            let before = *seen;
+            if damage > 0.0 {
+                seen.damage = damage;
             }
+            if absorbed > 0.0 {
+                seen.absorbed = absorbed;
+            }
+            let after = *seen;
+            self.correct(before, after);
             return;
         }
-        self.seen.push_back(Seen { key, at, damage });
+        self.seen.push_back(Seen {
+            key,
+            at,
+            damage,
+            absorbed,
+        });
         if self.seen.len() > REMEMBERED_HITS {
             self.seen.pop_front();
         }
@@ -1070,7 +1169,7 @@ impl Combat {
         {
             self.step(at, Some(attacker), step);
         }
-        if !(damage > 0.0 && damage.is_finite()) {
+        if damage == 0.0 && absorbed == 0.0 {
             return;
         }
 
@@ -1141,7 +1240,15 @@ impl Combat {
                 if let Some(enemy) = self.entities.get(&target) {
                     fight.enemies.insert(target, enemy.clone());
                 }
-                if self_inflicted {
+                if absorbed > 0.0 {
+                    fight.absorbed.push(Hit {
+                        damage: absorbed,
+                        ..hit.clone()
+                    });
+                }
+                if damage == 0.0 {
+                    // Nothing but the shield was hit.
+                } else if self_inflicted {
                     fight.self_inflicted.push(hit);
                 } else {
                     fight.hits.push(hit);
@@ -1151,19 +1258,31 @@ impl Combat {
         self.measure(at);
     }
 
-    /// Replaces the damage of a hit already counted.
-    fn correct(&mut self, key: &HitKey, at: i64, before: f32, damage: f32) {
-        for fight in self.fights.iter_mut().rev() {
-            let lists = [&mut fight.hits, &mut fight.taken, &mut fight.self_inflicted];
-            let hit = lists.into_iter().flatten().find(|hit| {
-                hit.at == at
-                    && hit.attacker == key.attacker
-                    && hit.target == key.target
-                    && hit.damage == before
-            });
-            if let Some(hit) = hit {
-                hit.damage = damage;
-                return;
+    /// Replaces the amounts of a hit already counted.
+    fn correct(&mut self, before: Seen, after: Seen) {
+        let same = |hit: &Hit, amount: f32| {
+            hit.at == before.at
+                && hit.attacker == before.key.attacker
+                && hit.target == before.key.target
+                && hit.damage == amount
+        };
+        if after.damage != before.damage {
+            for fight in self.fights.iter_mut().rev() {
+                let lists = [&mut fight.hits, &mut fight.taken, &mut fight.self_inflicted];
+                let mut hits = lists.into_iter().flatten();
+                if let Some(hit) = hits.find(|hit| same(hit, before.damage)) {
+                    hit.damage = after.damage;
+                    break;
+                }
+            }
+        }
+        if after.absorbed != before.absorbed {
+            for fight in self.fights.iter_mut().rev() {
+                let mut hits = fight.absorbed.iter_mut();
+                if let Some(hit) = hits.find(|hit| same(hit, before.absorbed)) {
+                    hit.damage = after.absorbed;
+                    break;
+                }
             }
         }
     }
@@ -1179,7 +1298,8 @@ impl Combat {
             }
         }
         if let Some(fight) = self.fights.back_mut() {
-            let hits = fight.hits.iter_mut().map(|h| &mut h.source);
+            let hits = fight.hits.iter_mut().chain(&mut fight.absorbed);
+            let hits = hits.map(|h| &mut h.source);
             let reactions = fight.reactions.iter_mut().map(|r| &mut r.source);
             for source in hits.chain(reactions) {
                 if let Source::Avatar { entity, team, .. } = source {

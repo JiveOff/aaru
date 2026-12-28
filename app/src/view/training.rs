@@ -179,9 +179,10 @@ impl Stats {
             (fight, progress)
         });
         let running = attempt.as_deref().filter(|f| !f.hits.is_empty());
+        let dps = |fight: &Fight| fight.tally(model.count_shields).dps();
         let (dps, score) = match (running, &review) {
-            (Some(fight), _) => (Some(fight.dps()), Some(progress.score())),
-            (None, Some((fight, review))) => (Some(fight.dps()), Some(review.score())),
+            (Some(fight), _) => (Some(dps(fight)), Some(progress.score())),
+            (None, Some((fight, review))) => (Some(dps(fight)), Some(review.score())),
             _ => (None, None),
         };
         let names = rotation.team.iter().map(|a| self.names.avatar(*a));

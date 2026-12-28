@@ -91,7 +91,8 @@ The current fight, or the last one. Sent again as it goes on.
 | `over` | Boolean. A fight can resume after it seemed over |
 | `mode` | As in `state`, when the fight started |
 | `seconds`, `damage`, `dps` | For everyone, unattributed damage included |
-| `characters` | Highest damage first. Each has also `damage`, `dps`, `hits`, `crits`, `best`, and `ally`: `true` for another player's character |
+| `absorbed` | What the enemies' shields took, not in `damage` nor `dps`, whatever Aaru's own window shows |
+| `characters` | Highest damage first. Each has also `damage`, `dps`, `hits`, `crits`, `best`, `absorbed`, and `ally`: `true` for another player's character |
 | `enemies` | `id`, `name`, `level`, `hp`, `max_hp`, and `resistances` as in [genshin-fight](fight-format.md) |
 
 ## `fight_end`

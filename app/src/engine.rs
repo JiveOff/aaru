@@ -96,6 +96,8 @@ pub struct Model {
     pub link: Link,
     /// What Discord shows.
     pub presence: Presence,
+    /// `Settings::count_shields`.
+    pub count_shields: bool,
     pub names: Names,
     /// The WebSocket for other tools.
     pub tools: Running,
@@ -128,6 +130,7 @@ impl Model {
             discord: settings.discord,
             link: Link::default(),
             presence: settings.presence.clone(),
+            count_shields: settings.count_shields,
             tools: Running::default(),
             names: Names::load(settings.language)?,
             lang: settings.language,
@@ -161,7 +164,9 @@ impl Model {
     /// Number of attempts at the same place and best DPS.
     pub fn record(&self, at: Endgame) -> Option<(usize, f64)> {
         let here = || self.kept().filter(|f| f.endgame == Some(at));
-        let best = here().map(Summary::dps).max_by(f64::total_cmp)?;
+        let best = here()
+            .map(|f| f.tally(self.count_shields).dps())
+            .max_by(f64::total_cmp)?;
         Some((here().count(), best))
     }
 
@@ -169,7 +174,9 @@ impl Model {
     /// faced, and the number of attempts.
     pub fn best_against(&self, boss: u64) -> Option<(Stygian, f64, usize)> {
         let fights = self.kept().filter_map(|f| match f.endgame {
-            Some(Endgame::Stygian(Some(at))) if at.boss == boss => Some((at, f.dps())),
+            Some(Endgame::Stygian(Some(at))) if at.boss == boss => {
+                Some((at, f.tally(self.count_shields).dps()))
+            }
             _ => None,
         });
         let tries = fights.clone().count();

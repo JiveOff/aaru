@@ -169,6 +169,7 @@ fn character(avatar: u64, names: &Names) -> Value {
 /// `None` until an enemy is hit.
 fn fight(fight: &Fight, over: bool, names: &Names) -> Option<Value> {
     let started = fight.started()?;
+    let absorbed = fight.absorbed_shares();
     let characters = fight.shares().into_iter().filter_map(|share| {
         let Source::Avatar { avatar, team, .. } = share.source else {
             return None;
@@ -180,6 +181,8 @@ fn fight(fight: &Fight, over: bool, names: &Names) -> Option<Value> {
         entry["hits"] = json!(share.hits);
         entry["crits"] = json!(share.crits);
         entry["best"] = json!(share.best);
+        let shield = absorbed.iter().find(|s| s.source == share.source);
+        entry["absorbed"] = json!(shield.map_or(0.0, |s| s.damage));
         Some(entry)
     });
     let characters: Vec<Value> = characters.collect();
@@ -205,6 +208,7 @@ fn fight(fight: &Fight, over: bool, names: &Names) -> Option<Value> {
         "seconds": fight.seconds(),
         "damage": fight.total(),
         "dps": fight.dps(),
+        "absorbed": fight.total_absorbed(),
         "characters": characters,
         "enemies": enemies,
     }))
@@ -285,6 +289,7 @@ mod tests {
                 hit(1_000_000, own, 2),
                 hit(1_004_000, Source::Unattributed, 2),
             ],
+            absorbed: vec![hit(1_001_500, own, 2)],
             taken: vec![hit(1_002_000, Source::Monster(MONSTER), 1)],
             enemies: [(2, enemy)].into(),
             endgame: Some(Endgame::Abyss {

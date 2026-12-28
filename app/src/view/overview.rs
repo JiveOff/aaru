@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use aaru_core::achievements::{Achievement, TABLE};
 use aaru_core::endgame::{self, Endgame};
 use aaru_core::gear;
-use aaru_core::history::Summary;
+use aaru_core::history::{self, Summary};
 use aaru_core::roster;
 
 use crate::assets::LOGO_LINE;
@@ -43,7 +43,7 @@ impl Stats {
         let last = last.as_deref();
         let earlier: Vec<_> = fights.take(EARLIER).collect();
         let blocks = self.blocks();
-        let recent = live.map(|f| f.recent_dps(now, RECENT_MS));
+        let recent = live.map(|f| f.tally(model.count_shields).recent_dps(now, RECENT_MS));
         div()
             .relative()
             .size_full()
@@ -124,7 +124,11 @@ impl Stats {
             .filter(|_| model.combat.endgame.is_none());
         let played = model.since.map(|since| Local::now().timestamp() - since);
         let fights = model.combat.fights.iter().filter(|f| !f.hits.is_empty());
-        let best = model.combat.fights.iter().filter_map(|f| f.best());
+        let best = model
+            .combat
+            .fights
+            .iter()
+            .filter_map(|f| f.tally(model.count_shields).best());
         let best = best.map(|h| h.damage).fold(0., f32::max);
         let count = fights.count();
         let facts = [
@@ -534,9 +538,10 @@ impl Stats {
             .on_click(cx.listener(move |this, _, window, cx| this.go(page, window, cx)))
             .child(text.open)
             .into_any_element();
-        let total = fight.total.max(1.);
+        let tally = fight.tally(model.count_shields);
+        let total = tally.total.max(1.);
         let color = |id| model.roster.character(id).map_or(theme::accent(), tint);
-        let mix = fight.characters.iter().enumerate().map(|(i, part)| {
+        let mix = tally.characters.iter().enumerate().map(|(i, part)| {
             div()
                 .h_full()
                 .w(relative((part.damage / total) as f32))
@@ -556,7 +561,7 @@ impl Stats {
                             .text_size(px(28.))
                             .line_height(px(36.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(text.number(fight.dps())),
+                            .child(text.number(tally.dps())),
                     )
                     .child(
                         div()
@@ -568,7 +573,7 @@ impl Stats {
                                 "{} · {} · {}",
                                 text.dps,
                                 self.enemy_names(fight),
-                                text.seconds(fight.seconds)
+                                text.seconds(tally.seconds)
                             )),
                     )
                     .children(recent.map(|dps| {
@@ -596,7 +601,7 @@ impl Stats {
                     .bg(theme::selected())
                     .children(mix),
             )
-            .children(fight.characters.iter().map(|part| {
+            .children(tally.characters.iter().map(|part| {
                 line()
                     .child(portrait(part.avatar, 24.))
                     .child(
@@ -645,7 +650,7 @@ impl Stats {
                             .child(self.enemy_names(fight)),
                     )
                     .children(self.mode_tag(fight))
-                    .child(cell(70.).child(text.number(fight.dps()))),
+                    .child(cell(70.).child(text.number(self.tally(fight).dps()))),
             );
         }
         v_flex()
@@ -719,6 +724,11 @@ impl Stats {
                         )
                 }))
         })
+    }
+
+    /// The figures of a fight, with or without what shields took, as the player wants.
+    pub(super) fn tally<'a>(&self, fight: &'a Summary) -> history::Tally<'a> {
+        fight.tally(self.settings.count_shields)
     }
 
     pub(super) fn enemy_names(&self, fight: &Summary) -> String {

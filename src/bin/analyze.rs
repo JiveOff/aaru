@@ -323,6 +323,11 @@ fn fights(path: &str) -> Result<()> {
         }
         println!("   reactions: {:?}", fight.reaction_counts());
         println!("   self-inflicted: {:.0}", fight.total_self_inflicted());
+        println!(
+            "   absorbed by shields: {:.0} in {} hits",
+            fight.total_absorbed(),
+            fight.absorbed.len()
+        );
         for h in &fight.hits {
             println!(
                 "   {:?} {}{} -> {}: {:.0}{} {:?} {:?}",

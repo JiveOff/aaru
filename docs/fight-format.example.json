@@ -20,6 +20,7 @@
     {"t": 1150, "type": "hit", "from": "c1", "to": "e1", "damage": 41000, "crit": true, "element": "cryo", "origin": "other", "ability_hash": 3141592653},
     {"t": 1500, "type": "press", "by": "c1", "action": "burst", "skill": 11147},
     {"t": 2100, "type": "hit", "from": "c1", "to": "e1", "damage": 152400, "crit": true, "element": "cryo", "origin": "burst", "ability": "Avatar_SkirkNew_ElementalBurst"},
+    {"t": 2300, "type": "absorbed", "from": "c1", "to": "e1", "damage": 38700, "crit": false, "element": "cryo", "origin": "attack"},
     {"t": 2600, "type": "hit", "from": "e1", "to": "c1", "damage": 2140, "crit": false, "element": "physical", "origin": "other"}
   ]
 }

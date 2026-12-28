@@ -709,11 +709,12 @@ impl Stats {
         let color = tint(c);
         let fights: Vec<_> = model
             .recent()
-            .filter(|f| f.part(c.avatar).is_some())
+            .filter(|f| self.tally(f).part(c.avatar).is_some())
             .take(SHOWN_FIGHTS)
             .collect();
         let rows = fights.iter().filter_map(|fight| {
-            let part = fight.part(c.avatar)?;
+            let tally = self.tally(fight);
+            let part = tally.part(c.avatar)?;
             let at = fight.at;
             let enemies = self.enemy_names(fight);
             let others = fight.characters.iter().map(|p| portrait(p.avatar, 20.));
@@ -740,10 +741,10 @@ impl Stats {
                             .children(self.mode_tag(fight)),
                     )
                     .child(h_flex().w(px(100.)).gap(px(2.)).children(others))
-                    .child(bar((part.damage / fight.total.max(1.0)) as f32, color))
+                    .child(bar((part.damage / tally.total.max(1.0)) as f32, color))
                     .child(cell(80.).child(text.number(part.damage)))
-                    .child(cell(64.).child(text.number(part.damage / fight.seconds.max(1.0))))
-                    .child(cell(56.).child(text.percent(part.damage / fight.total.max(1.0))))
+                    .child(cell(64.).child(text.number(part.damage / tally.seconds.max(1.0))))
+                    .child(cell(56.).child(text.percent(part.damage / tally.total.max(1.0))))
                     .child(
                         cell(72.).child(text.percent(part.crits as f64 / part.hits.max(1) as f64)),
                     )
