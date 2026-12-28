@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  Your Genshin Impact fights, characters and wishes, live on your PC.<br>
+  Aaru shows your Genshin Impact fights, characters and wishes.<br>
   No OCR: the numbers come from the game's network traffic, and nothing in the game is changed.
 </p>
 
