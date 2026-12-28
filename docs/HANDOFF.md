@@ -213,9 +213,15 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
 ## Shields of enemies
 
 - A hit on an enemy's shield takes no HP: `damage` is missing, and `[hit] absorbed`
-  holds the amount. `Fight::absorbed` keeps these hits apart: they are in no total and
-  no DPS, but they do keep the fight going. A fight only starts being timed at the
-  first hit that takes HP.
+  holds the amount. `Fight::absorbed` keeps these hits apart, and they keep the fight
+  going.
+- `Settings::count_shields` (on by default) adds them to the damage, the DPS and the
+  duration wherever Aaru shows them. Always go through `Fight::tally` or
+  `Summary::tally` for a figure on display. The history keeps both, so that the setting
+  also applies to past fights. The export, the WebSocket and gcsim ignore the setting:
+  they give the HP lost, and what shields took apart.
+- What a shield does to the boss when it breaks is in `Fight::self_inflicted`, never in
+  the DPS.
 - Seen on a 7.3 capture of one boss only (25135207, 2026-12-27), with a shield that
   comes back: 98 hits in four phases, and never on the 1,167 hits that took HP.
   6 more hits, in the first 100 ms of these phases, had neither HP lost nor `absorbed`:

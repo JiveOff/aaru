@@ -1,6 +1,6 @@
 //! Fight page: figures, chart, characters, enemies, rotation and hits.
 
-use aaru_core::combat::{Hit, Move, Share};
+use aaru_core::combat::{Hit, Move, Share, Tally};
 use aaru_core::endgame::{self, Endgame};
 use aaru_core::gcsim::{self, Problem};
 use aaru_core::history::{self, Part, Summary};
@@ -31,6 +31,7 @@ impl Stats {
         live: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let tally = fight.tally(self.settings.count_shields);
         let detail = fight.started().map(|at| self.when(at, fight.endgame));
         let title = self.title(&history::enemies(fight));
         let header = self
@@ -58,9 +59,9 @@ impl Stats {
                 div().flex_1().min_h_0().child(
                     v_flex()
                         .size_full()
-                        .child(tiles(figures(fight, self.text())))
-                        .child(chart(fight, self.text()))
-                        .child(self.shares(fight.shares(), fight.total(), fight.seconds(), cx))
+                        .child(tiles(figures(fight, tally, self.text())))
+                        .child(chart(tally, self.text()))
+                        .child(self.shares(tally.shares(), tally.total(), tally.seconds(), cx))
                         .children(self.absorbed(fight))
                         .children(self.self_inflicted(fight))
                         .children(self.reactions(fight))
@@ -94,14 +95,15 @@ impl Stats {
         if !matches!(details, Some((_, Details::Missing))) {
             return page.into_any_element();
         }
-        let parts = &summary.characters;
+        let tally = self.tally(summary);
+        let parts = tally.characters;
         let hits: usize = parts.iter().map(|p| p.hits).sum();
         let crits: usize = parts.iter().map(|p| p.crits).sum();
         let best = parts.iter().map(|p| p.best).fold(0.0, f32::max);
         let figures = vec![
-            (text.dps, text.number(summary.dps())),
-            (text.damage, text.number(summary.total)),
-            (text.duration, text.seconds(summary.seconds)),
+            (text.dps, text.number(tally.dps())),
+            (text.damage, text.number(tally.total)),
+            (text.duration, text.seconds(tally.seconds)),
             (text.crits, text.percent(crits as f64 / hits.max(1) as f64)),
             (text.best_hit, text.number(best.into())),
         ];
@@ -111,7 +113,7 @@ impl Stats {
                 v_flex()
                     .size_full()
                     .child(tiles(figures))
-                    .child(self.shares(shares, summary.total, summary.seconds, cx))
+                    .child(self.shares(shares, tally.total, tally.seconds, cx))
                     .child(small(text.totals_only).px_5().pt_4())
                     .overflow_y_scrollbar(),
             ),
@@ -425,6 +427,7 @@ impl Stats {
     /// What the enemies' shields took, below the characters: in total, then by whom.
     fn absorbed(&self, fight: &Fight) -> Option<impl IntoElement + use<>> {
         let text = self.text();
+        let counted = self.settings.count_shields;
         let shares = fight.absorbed_shares();
         let total = fight.total_absorbed();
         let best = shares.iter().map(|s| s.best).fold(0.0, f32::max);
@@ -443,7 +446,11 @@ impl Stats {
                                 .gap_3()
                                 .child(Icon::new(IconName::Shield).size(px(14.)))
                                 .child(text.absorbed)
-                                .child(div().text_size(px(12.)).child(text.not_in_dps)),
+                                .child(div().text_size(px(12.)).child(if counted {
+                                    text.in_dps
+                                } else {
+                                    text.not_in_dps
+                                })),
                         )
                         .child(cell(80.).child(text.number(total)))
                         .child(cell(64.).child("–"))
@@ -647,6 +654,7 @@ impl Stats {
 
     fn hits(&self, fight: &Fight, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
+        let counted = self.settings.count_shields;
         // Newest to oldest, then a stable sort.
         let dealt = fight.hits.iter().rev().map(|h| (h, Outcome::Dealt));
         let absorbed = fight.absorbed.iter().rev().map(|h| (h, Outcome::Absorbed));
@@ -748,7 +756,7 @@ impl Stats {
                     .child(
                         cell(72.)
                             .font_weight(FontWeight::MEDIUM)
-                            .when(absorbed, |this| this.text_color(theme::muted()))
+                            .when(absorbed && !counted, |this| this.text_color(theme::muted()))
                             .when(taken, |this| this.text_color(theme::red()))
                             .child(format!(
                                 "{}{}",
@@ -760,14 +768,14 @@ impl Stats {
     }
 }
 
-fn figures(fight: &Fight, text: &Text) -> Vec<(&'static str, String)> {
-    let crits = fight.hits.iter().filter(|h| h.crit).count();
-    let rate = crits as f64 / fight.hits.len().max(1) as f64;
-    let best = fight.best().map_or(0.0, |h| f64::from(h.damage));
+fn figures(fight: &Fight, tally: Tally, text: &Text) -> Vec<(&'static str, String)> {
+    let crits = tally.hits().filter(|h| h.crit).count();
+    let rate = crits as f64 / tally.hits().count().max(1) as f64;
+    let best = tally.best().map_or(0.0, |h| f64::from(h.damage));
     vec![
-        (text.dps, text.number(fight.dps())),
-        (text.damage, text.number(fight.total())),
-        (text.duration, text.seconds(fight.seconds())),
+        (text.dps, text.number(tally.dps())),
+        (text.damage, text.number(tally.total())),
+        (text.duration, text.seconds(tally.seconds())),
         (text.crits, text.percent(rate)),
         (text.best_hit, text.number(best)),
         (text.taken, text.number(fight.total_taken())),
@@ -806,9 +814,9 @@ struct Slice {
     dps: f64,
 }
 
-fn chart(fight: &Fight, text: &'static Text) -> impl IntoElement {
-    let step = (fight.seconds() as i64 / MAX_SLICES + 1) * 1000;
-    let mut slices: Vec<Slice> = fight
+fn chart(tally: Tally, text: &'static Text) -> impl IntoElement {
+    let step = (tally.seconds() as i64 / MAX_SLICES + 1) * 1000;
+    let mut slices: Vec<Slice> = tally
         .timeline(step)
         .into_iter()
         .enumerate()

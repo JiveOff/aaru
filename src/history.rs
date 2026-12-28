@@ -22,6 +22,25 @@ pub struct Summary {
     pub characters: Vec<Part>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub endgame: Option<Endgame>,
+    /// The same figures with what the enemies' shields took, if they took any. Not in
+    /// the fights saved before Aaru read it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shields: Option<Totals>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Totals {
+    pub seconds: f64,
+    pub total: f64,
+    pub characters: Vec<Part>,
+}
+
+/// The figures to show, see `Summary::tally`.
+#[derive(Clone, Copy, Debug)]
+pub struct Tally<'a> {
+    pub seconds: f64,
+    pub total: f64,
+    pub characters: &'a [Part],
 }
 
 /// A team character's share.
@@ -38,7 +57,47 @@ pub struct Part {
 impl Summary {
     /// `None` if the team dealt no hit.
     pub fn new(fight: &Fight) -> Option<Self> {
-        let characters = fight.shares().into_iter().filter_map(|s| match s.source {
+        let Totals {
+            seconds,
+            total,
+            characters,
+        } = Totals::new(fight, false);
+        Some(Self {
+            at: fight.started()?,
+            seconds,
+            total,
+            enemies: enemies(fight),
+            characters,
+            endgame: fight.endgame,
+            shields: (!fight.absorbed.is_empty()).then(|| Totals::new(fight, true)),
+        })
+    }
+
+    /// `shields`: with what the enemies' shields took.
+    pub fn tally(&self, shields: bool) -> Tally<'_> {
+        match self.shields.as_ref().filter(|_| shields) {
+            Some(with) => Tally {
+                seconds: with.seconds,
+                total: with.total,
+                characters: &with.characters,
+            },
+            None => Tally {
+                seconds: self.seconds,
+                total: self.total,
+                characters: &self.characters,
+            },
+        }
+    }
+
+    pub fn part(&self, avatar: u64) -> Option<&Part> {
+        self.tally(false).part(avatar)
+    }
+}
+
+impl Totals {
+    fn new(fight: &Fight, shields: bool) -> Self {
+        let tally = fight.tally(shields);
+        let characters = tally.shares().into_iter().filter_map(|s| match s.source {
             Source::Avatar {
                 avatar, team: true, ..
             } => Some(Part {
@@ -51,21 +110,20 @@ impl Summary {
             }),
             _ => None,
         });
-        Some(Self {
-            at: fight.started()?,
-            seconds: fight.seconds(),
-            total: fight.total(),
-            enemies: enemies(fight),
+        Self {
+            seconds: tally.seconds(),
+            total: tally.total(),
             characters: characters.collect(),
-            endgame: fight.endgame,
-        })
+        }
     }
+}
 
-    pub fn dps(&self) -> f64 {
+impl<'a> Tally<'a> {
+    pub fn dps(self) -> f64 {
         self.total / self.seconds.max(1.0)
     }
 
-    pub fn part(&self, avatar: u64) -> Option<&Part> {
+    pub fn part(self, avatar: u64) -> Option<&'a Part> {
         self.characters.iter().find(|p| p.avatar == avatar)
     }
 }
@@ -152,6 +210,11 @@ mod tests {
                 floor: 12,
                 chamber: 1,
             }),
+            shields: (at == 2).then(|| Totals {
+                seconds: 2.0,
+                total: 6.0,
+                characters: Vec::new(),
+            }),
         };
         for at in 1..=3 {
             append(&path, &fight(at)).unwrap();
@@ -163,6 +226,9 @@ mod tests {
             .write_all(b"{\"at\":4\n")
             .unwrap();
         assert_eq!(load(&path, 2), [fight(2), fight(3)]);
+        let dps = |at, shields| fight(at).tally(shields).dps();
+        assert_eq!((dps(2, false), dps(2, true)), (2.0, 3.0));
+        assert_eq!(dps(3, true), dps(3, false));
         // The last one resumed.
         let longer = Summary {
             seconds: 9.0,

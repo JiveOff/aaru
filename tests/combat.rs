@@ -346,6 +346,12 @@ fn keeps_what_a_shield_absorbs_apart() {
     assert_eq!((fight.hits.len(), fight.total()), (2, 400.0));
     assert_eq!(fight.dps(), 25.0);
     assert_eq!((fight.absorbed.len(), fight.total_absorbed()), (2, 1668.0));
+    // On demand, they count.
+    let tally = fight.tally(true);
+    assert_eq!((tally.total(), tally.dps()), (2068.0, 129.25));
+    assert_eq!(tally.best().unwrap().damage, 868.0);
+    assert_eq!(tally.timeline(8000), [100.0, 1668.0, 300.0]);
+    assert_eq!(tally.shares()[0].hits, 4);
     let shares = fight.absorbed_shares();
     assert_eq!((shares[0].source, shares[0].crits), (odette(), 2));
 
@@ -428,7 +434,7 @@ fn splits_fights_after_a_pause() {
     assert_eq!(combat.fights.len(), 2);
     assert_eq!(combat.fights[0].dps(), 100.0);
     assert_eq!(
-        combat.fights[0].timeline(1000),
+        combat.fights[0].tally(false).timeline(1000),
         [100.0, 0.0, 0.0, 0.0, 300.0]
     );
 }
@@ -604,8 +610,11 @@ fn recent_dps_only_counts_the_last_seconds() {
     let mut combat = combat();
     combat.command(1000, p().combat.command, &hit(ODETTE, SLIME, 900.0, 1, &[]));
     combat.command(9000, p().combat.command, &hit(ODETTE, SLIME, 500.0, 2, &[]));
-    assert_eq!(combat.fights[0].recent_dps(10_000, 5000), 100.0);
-    assert_eq!(combat.fights[0].recent_dps(20_000, 5000), 0.0);
+    assert_eq!(
+        combat.fights[0].tally(false).recent_dps(10_000, 5000),
+        100.0
+    );
+    assert_eq!(combat.fights[0].tally(false).recent_dps(20_000, 5000), 0.0);
 }
 
 #[test]

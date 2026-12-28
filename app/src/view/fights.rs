@@ -356,6 +356,7 @@ impl Stats {
             return div().into_any_element();
         };
         let text = self.text();
+        let tally = self.tally(&fight);
         let live = model.live_fight().and_then(Fight::started) == Some(at);
         let when = clock(at, if dated { "%d/%m  %H:%M" } else { "%H:%M" });
         let team = fight.characters.iter().map(|p| portrait(p.avatar, 24.));
@@ -399,17 +400,17 @@ impl Stats {
             .child(
                 cell(60.)
                     .text_color(theme::secondary())
-                    .child(text.seconds(fight.seconds)),
+                    .child(text.seconds(tally.seconds)),
             )
             .child(
                 cell(84.)
                     .text_color(theme::secondary())
-                    .child(text.number(fight.total)),
+                    .child(text.number(tally.total)),
             )
             .child(
                 cell(64.)
                     .font_weight(FontWeight::MEDIUM)
-                    .child(text.number(fight.dps())),
+                    .child(text.number(tally.dps())),
             )
             .child(cell(84.).text_color(theme::muted()).child(when))
             .child(

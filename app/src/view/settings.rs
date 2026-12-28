@@ -149,6 +149,18 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
+        let shields = Switch::new("count-shields")
+            .checked(self.settings.count_shields)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.count_shields = *on;
+                {
+                    let mut model = this.engine.model();
+                    model.count_shields = *on;
+                    model.touch();
+                }
+                this.save();
+                cx.notify();
+            }));
         let keep = KEEP_FIGHTS.map(|days| {
             let active = self.settings.keep_fights == days;
             chip(text.days(days), active).on_click(cx.listener(move |this, _, _, cx| {
@@ -176,6 +188,11 @@ impl Stats {
                 upcoming,
             ))
             .child(setting(text.updates, Some(text.updates_detail), updates))
+            .child(setting(
+                text.count_shields,
+                Some(text.count_shields_detail),
+                shields,
+            ))
             .child(
                 v_flex()
                     .gap_2()
