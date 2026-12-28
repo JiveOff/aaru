@@ -1,6 +1,6 @@
 //! What a tester of the Linux version can send: which system this is, and how far Aaru
 //! gets. Written to a readable text file, and never sent. Only counts and states: no
-//! packet, name, address, path, UID or key.
+//! packet, name, address, UID or key. An error message may name the program's folder.
 
 use std::fmt::{Display, Write};
 use std::path::PathBuf;

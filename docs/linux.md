@@ -1,14 +1,15 @@
 # Aaru on Linux: test version
 
-This version is **experimental**: it was never tried with the real game by its authors, who
-do not play on Linux. You may well be the first.
+This version is **experimental**. It opens and reads made-up game packets on Ubuntu 22.04,
+Debian 13, Fedora 45 and Arch, but it was never tried with the real game: you may well be
+the first.
 
 Everything is there except the overlay over the game. This version does not update itself.
 
 ## What you need
 
 - A 64-bit PC (x86-64) with a distribution from 2022 or later: Ubuntu 22.04, Debian 12,
-  Fedora, Arch, Mint 21, openSUSE Tumbleweed or later. SteamOS should do, in desktop mode.
+  Mint 21, Fedora, Arch, openSUSE Tumbleweed… SteamOS should do, in desktop mode.
 - KDE Plasma, GNOME or another desktop, on Wayland or X11, with a working Vulkan driver.
 - Genshin Impact already running on this computer, with any launcher (Heroic, Lutris, An
   Anime Game Launcher, Steam…).

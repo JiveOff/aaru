@@ -35,7 +35,8 @@ user's history and settings.
 |---|---|
 | `src/` | `aaru-core`: capture, decoding, game state. No UI. |
 | `data/protocol.toml`, `src/protocol.rs` | Every command ID and field number, and how they are loaded. Change on each patch. |
-| `src/live.rs`, `src/capture.rs` | Live capture loop (Windows only). |
+| `src/live.rs`, `src/capture.rs` | Live capture loop (Windows and Linux). |
+| `src/capture_linux.rs`, `src/game_linux.rs`, `src/wish_log/wine.rs`, `src/report.rs` | What is specific to Linux, see "Linux". |
 | `src/session.rs`, `src/game.rs` | When the game opens and closes, from its packets and the system's process list. |
 | `src/tracker.rs`, `src/zones.rs`, `src/endgame.rs` | Location and game mode. |
 | `src/combat.rs`, `src/origins.rs`, `src/steps.rs` | Fights, where damage comes from, which hit of a string. |
@@ -132,6 +133,9 @@ and tests of `aaru-core`, on Linux. The application itself is not covered:
 still lint and test it on the PC. `release.yml` tests and builds it on Windows, for a
 `v*` tag, a change to the packaging, or a push to `main`.
 
+`linux.yml` lints and packs the Linux test version when one of its own files changes, or
+on demand.
+
 ### Looking at the interface
 
 The `driver` feature drives the window from standard input, off screen. Build it
@@ -157,6 +161,24 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   scheduled task (`schtasks /create … /it`, `/run`, then `/delete`).
 - The picture may land a second after the task ends: retry before assuming a
   failure.
+
+## Linux
+
+An experimental version without the overlay, for testers (`docs/linux.md`, which goes in
+the archive). Never tried with the real game: only with made-up packets. It is not in the
+releases, does not look for updates, and its archive comes from `tools/pack_linux.sh`, run
+on Ubuntu 22.04 to suit older systems.
+
+- The capture is a packet socket (`AF_PACKET`) rather than libpcap, whose file name differs
+  between distributions. In `SOCK_DGRAM` mode, the kernel removes the header of every kind
+  of interface, so VPN tunnels need nothing special, and one socket hears them all.
+- `cap_net_raw`, given with `setcap`, is dropped once the socket is open, before any other
+  thread starts: `capture::prepare` must stay first in `main`.
+- The game's environment would tell its Wine prefix, but it is read from its memory: the
+  known folders of launchers are searched instead.
+- `report.txt` must never hold account data: only counts and states.
+- The overlay is drawn in `driver` builds only. On X11, GPUI cannot let clicks through; on
+  Wayland it can, with layer-shell, which GNOME does not have.
 
 ## Traps
 
