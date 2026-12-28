@@ -8,7 +8,7 @@ use aaru_core::history::Summary;
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
 use aaru_core::origins::{Origin, hash};
-use aaru_core::protocol::{self, PROP_HP, PROP_RESISTS, Protocol};
+use aaru_core::protocol::{self, PROP_HP, PROP_MAX_HP, PROP_RESISTS, Protocol};
 use aaru_core::reactions::Reaction;
 use aaru_core::roster::Roster;
 
@@ -1248,6 +1248,70 @@ fn the_same_enemy_back_continues_the_fight() {
 }
 
 #[test]
+fn another_team_against_the_same_enemy_is_another_fight() {
+    let alone = group(
+        p().team.member,
+        &[group(p().team.entity, &avatar(ODETTE, 10000150))],
+    );
+    let mut combat = after_a_hit(&[(500, true), (1500, false)]);
+    let mut late = combat.clone();
+    late.settle(20_000);
+    for (fled, at) in [(&mut combat, 3000), (&mut late, 21_000)] {
+        fled.command(at, p().team.command, &alone);
+        assert!(fled.over());
+        fled.command(at + 1000, p().engaged.command, &engaged(&[SLIME]));
+        assert_eq!(fights_with_a_hit_at(fled, at + 2000), 2);
+    }
+
+    // The same team announced again changes nothing.
+    let mut combat = after_a_hit(&[(500, true), (1500, false)]);
+    let member = |e, id| group(p().team.member, &[group(p().team.entity, &avatar(e, id))]);
+    let same = [member(ODETTE, 10000150), member(DANICA, 10000147)].concat();
+    combat.command(3000, p().team.command, &same);
+    assert_eq!(fights_with_a_hit_at(&combat, 20_000), 1);
+}
+
+#[test]
+fn an_enemy_back_to_full_hp_is_another_fight() {
+    let props = |hp: f32| {
+        let prop = |id, value| {
+            let prop = [int(p().prop.id, id), float(p().prop.value, value)];
+            group(p().props.prop, &prop)
+        };
+        let props = [prop(PROP_HP, hp), prop(PROP_MAX_HP, 1000.0)];
+        [props.concat(), int(p().props.entity, SLIME)].concat()
+    };
+    let mut combat = after_a_hit(&[(500, true)]);
+    combat.command(600, p().props.command, &props(400.0));
+    // Healing in the middle of a fight does not end it.
+    let mut healed = combat.clone();
+    healed.command(700, p().props.command, &props(1000.0));
+    healed.command(1500, p().engaged.command, &engaged(&[SLIME]));
+    assert_eq!(fights_with_a_hit_at(&healed, 2000), 1);
+
+    combat.command(1500, p().engaged.command, &engaged(&[]));
+    // It goes home at once, while the fight could still go on.
+    let mut home = combat.clone();
+    home.command(3700, p().props.command, &props(1000.0));
+    assert!(home.over());
+    assert_eq!(home.fights[0].enemies[&SLIME].hp, Some(400.0));
+    home.command(20_000, p().engaged.command, &engaged(&[SLIME]));
+    assert_eq!(fights_with_a_hit_at(&home, 21_000), 2);
+
+    // Or away from the player, who only learns it on the way back.
+    combat.command(20_000, p().engaged.command, &engaged(&[]));
+    let mut wounded = combat.clone();
+    wounded.command(21_000, p().props.command, &props(600.0));
+    assert_eq!(fights_with_a_hit_at(&wounded, 22_000), 1);
+
+    combat.command(21_000, p().props.command, &props(1000.0));
+    combat.command(22_000, p().engaged.command, &engaged(&[SLIME]));
+    assert!(combat.over());
+    combat.command(22_500, p().props.command, &props(900.0));
+    assert_eq!(fights_with_a_hit_at(&combat, 23_000), 2);
+}
+
+#[test]
 fn a_loading_screen_ends_a_fight_for_good() {
     let mut combat = after_a_hit(&[(500, true)]);
     combat.command(1000, p().scene.command, &int(p().scene.id, 3));
@@ -1472,6 +1536,44 @@ fn follows_who_buffs_whom() {
         "stats": [{ "stat": "atk", "value": 600.0 }]
     });
     assert_eq!(buffs, [&expected]);
+}
+
+/// As seen on 7.3 with the Radiant Moongecko.
+#[test]
+fn names_what_an_enemy_puts_on_a_character() {
+    const COCOON: &str = "Monster_Magbeast_Gecko_01_Stage01_MagnetAttack";
+    let mut combat = combat();
+    let reports = p().reaction.command;
+    let lowered = [
+        ("Actor_CriticalDelta", -1.0),
+        ("Actor_HealedAddDelta", -0.4),
+    ];
+    let start = buff(ODETTE, 7, SLIME, 3, 7, &changes(COCOON, &lowered));
+    combat.command(500, reports, &start);
+    let body = hit(ODETTE, SLIME, 100.0, 1, &[]);
+    combat.command(1000, p().combat.command, &body);
+    combat.command(2000, reports, &buff_end(ODETTE, 7));
+    let raised = changes(COCOON, &[("Actor_CriticalDelta", 0.15)]);
+    combat.command(2000, reports, &buff(ODETTE, 8, SLIME, 3, 2, &raised));
+
+    let lines = combat.fights[0].buff_lines(ODETTE, 3000);
+    let [cocoon, after] = &lines[..] else {
+        panic!("{lines:?}");
+    };
+    assert!(matches!(cocoon.buff.source, Source::Monster(_)));
+    assert_eq!(cocoon.buff.name(Lang::English), Some("Radiant Cocoon"));
+    // The packets only tell the last two.
+    let expected = [
+        (Stat::Damage, Some(-0.5)),
+        (Stat::CritRate, Some(-1.0)),
+        (Stat::HealingReceived, Some(-0.4)),
+    ];
+    assert_eq!(cocoon.stats, expected);
+    assert!(cocoon.lowers());
+    assert_eq!(after.buff.name(Lang::English), None);
+    let expected = [(Stat::Damage, Some(0.5)), (Stat::CritRate, Some(0.15))];
+    assert_eq!(after.stats, expected);
+    assert!(!after.lowers());
 }
 
 /// Name and value of a parameter of an ability.

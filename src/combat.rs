@@ -917,10 +917,13 @@ impl Combat {
             return;
         };
         let soon = at - last <= ENGAGED_GAP_MS;
-        let same_enemy = monsters.iter().any(|id| {
-            let known = fight.enemies.get(id);
-            known.is_some_and(|e| e.hp != Some(0.0) && Some(e.kind) == self.kind(*id))
+        let mut back = monsters.iter().filter_map(|id| {
+            let (then, now) = (fight.enemies.get(id)?, self.entities.get(id)?);
+            (then.hp != Some(0.0) && then.kind == now.kind).then_some((then, now))
         });
+        let same_enemy = back.clone().any(|(then, now)| !now.healed_since(then));
+        // It gave up and went back to full HP: fighting it again is a new try.
+        let new_try = !same_enemy && back.next().is_some();
         // Each half of an Abyss chamber has its own team.
         let same_team = fight.team == team && avatar.is_none_or(|a| team.contains(&a));
         let next_wave = !monsters.is_empty()
@@ -938,7 +941,17 @@ impl Combat {
             if let Some(fight) = self.fights.back_mut() {
                 fight.casts.extend(casts);
             }
+        } else if new_try {
+            self.end = End::Final;
         }
+    }
+
+    /// Enemies are gone, even if the fight may still go on.
+    fn released(&self) -> bool {
+        let first = self.fights.back().and_then(Fight::first_at);
+        let gone =
+            matches!(self.engaged, Engaged::No { since } if first.is_some_and(|f| since >= f));
+        self.end == End::Quiet || gone
     }
 
     /// What the player is doing now: the fight going on, or the actions that will
@@ -1089,8 +1102,19 @@ impl Combat {
                     .filter_map(|m| self.entity(m.message(p.team.entity)?))
                     .collect();
                 if !team.is_empty() {
+                    let sorted = |mut team: Vec<u64>| {
+                        team.sort_unstable();
+                        team
+                    };
+                    let before = sorted(self.team_avatars());
                     self.own.extend(&team);
                     self.team = team;
+                    // The game only allows it out of combat. While a fight goes on,
+                    // it is the first news of the team, late.
+                    let changed = !before.is_empty() && before != sorted(self.team_avatars());
+                    if changed && self.released() {
+                        self.end = End::Final;
+                    }
                     // The game puts their effects back, without a word on the old ones.
                     self.forget_buffs(|_, kind| !matches!(kind, Some(Kind::Monster(_))));
                     self.claim_early_hits();
@@ -1267,8 +1291,14 @@ impl Combat {
     fn changed_props(&mut self, message: Message) {
         let p = protocol::current();
         let id = message.int(p.props.entity);
+        let released = self.released();
         if let Some(entity) = id.and_then(|id| self.entities.get_mut(&id)) {
             entity.props(message, p.props.prop);
+            // It gave up and went home.
+            let known = self.fights.back().and_then(|f| f.enemies.get(&id?));
+            if released && known.is_some_and(|e| e.kind == entity.kind && entity.healed_since(e)) {
+                self.end = End::Final;
+            }
             // The game reuses the same ID for the next boss: a finished
             // fight, or a dead enemy, no longer changes.
             let fight = running(&mut self.fights, self.end);
@@ -2108,6 +2138,12 @@ impl buffs::Known for (&Combat, Giver) {
 }
 
 impl Entity {
+    /// Alive `then`, but not at full HP as it is now.
+    fn healed_since(&self, then: &Self) -> bool {
+        let full = |e: &Self| Some(e.hp? >= e.max_hp?);
+        then.hp != Some(0.0) && full(then) == Some(false) && full(self) == Some(true)
+    }
+
     fn props(&mut self, message: Message, field: u32) {
         let p = protocol::current();
         for prop in message.messages(field) {

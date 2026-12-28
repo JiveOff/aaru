@@ -37,7 +37,7 @@ user's history and settings.
 | `data/protocol.toml`, `src/protocol.rs` | Every command ID and field number, and how they are loaded. Change on each patch. |
 | `src/live.rs`, `src/capture.rs` | Live capture loop (Windows and Linux). |
 | `src/capture_linux.rs`, `src/game_linux.rs`, `src/wish_log/wine.rs` | What is specific to Linux, see "Linux". |
-| `src/report.rs` | The diagnostic information that users copy from the settings into an issue. |
+| `src/report.rs` | The diagnostic information that users copy from the settings or the loading screen into an issue. |
 | `src/session.rs`, `src/game.rs` | When the game opens and closes, from its packets and the system's process list. |
 | `src/tracker.rs`, `src/zones.rs`, `src/endgame.rs` | Location and game mode. |
 | `src/combat.rs`, `src/origins.rs`, `src/steps.rs` | Fights, where damage comes from, which hit of a string. |
@@ -204,7 +204,8 @@ Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml
 ## Diagnostic information
 
 Settings > General > Diagnostic information, on every system: users copy it into an issue,
-which is public. `src/report.rs` keeps it in memory only. Never note anything of the
+which is public. The loading screen has the same button at the bottom, along with the version
+and the commit, since the settings cannot be reached from there. `src/report.rs` keeps it in memory only. Never note anything of the
 account there, nor a key, an address or a path that `without_user` would not clean. The
 issue forms ask for it.
 
@@ -333,6 +334,11 @@ under a hit once clicked (`app/src/view/buffs.rs`).
   caster is named: that is who gives the buff.
 - When the caster is not the target, the packet also gives the stats and their final
   amounts. A stat without an amount is zero: that part is not active.
+- That also covers what enemies put on characters, when it changes a stat. States without
+  a stat (frozen, burning, energy drained...) are not shown. The game's data does not name
+  these effects: `DEBUFFS` in `tools/build_buffs.py` does, one by one, and the others show
+  the enemy's name. Seen on 2026-12-28: the Radiant Moongecko's Radiant Cocoon, -100% CRIT
+  Rate and -40% healing received. Its -50% damage comes from the game's data.
 - When a character buffs itself, there is no amount. It is worked out from the formulas
   of `data/buffs.json` (`tools/build_buffs.py`, public game data) and the parameters sent
   with each ability (command 27029, then kinds 4, 6 and 7 of 6247). If one is missing,
@@ -511,6 +517,8 @@ training, it follows the rotation while they fight, then reviews the last fight.
 - The menu has one background (`Motion::background`), not one per row: rows only
   tell which one is under the mouse. It goes back to the page on display when the
   mouse leaves the whole menu, and the mark on the left never leaves that page.
+- The places of the menu rows come from `Page::MENU`, by group: keep it in the order of
+  `Stats::sidebar`. In a low window, the namecard shrinks to leave room for the fights.
 - `Settings::animations` turns all of them off, the ready-made components' too
   (`set_reduce_motion`). The welcome screen is then skipped.
 - At every launch, the logo of the welcome turns into its outline and goes to its
@@ -590,6 +598,16 @@ Training page has the same switch.
   within 60 s, because its acts cannot be told apart. A loading screen or another
   place ends it for good (`Combat::resume`). A resumed fight is written again in
   `history.jsonl`, and the last line counts.
+- It does not resume if the team changed since the enemies left, which the game only
+  allows out of combat, or if the enemy went back to full HP once no longer listed:
+  the player fled. Healing while an enemy is listed changes nothing (seen in the
+  Wonderland).
+- Damage left behind can land after a teleport to a nearby waypoint: the loading
+  screen ends the fight, then these hits open a small one, from 100 m away (seen on
+  a Radiant Moongecko, 10 hits in 10 s).
+- The client also sends 589 (7 = enemy, 14 = 7) when an enemy gives up, then 4972
+  (14 = enemy) when it is home, just before it heals. Not used: the list and the HP
+  are enough. Shizuka's definitions have no message for the start or end of a fight.
 - Waves of the Abyss and Theater were only tested on rebuilt messages.
 - `analyze --ends all` shows when each recorded fight is declared over. That the
   list follows the combat music is a guess: captures do not tell.
