@@ -278,22 +278,42 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   (`Text::counted`). Decided on 2026-12-28.
 - The Miliastra Wonderland's DPS test shows a lower DPS for the same damage: its timer
   starts before the first hit (75.25 s against 74.07 s in one test).
-  `Settings::wonderland_timer` (off by default) follows that timer instead. The history
-  keeps both figures. The export, the WebSocket and gcsim ignore the setting.
+  `Settings::wonderland_timer` follows that timer instead. Off by default up to 0.1.1,
+  on since: its new name in `settings.toml`, `stage_timer`, turns it on for everyone.
+  The history keeps both figures. The export, the WebSocket and gcsim ignore it.
 - Replayed on that test with a separate script following the same rules: 23,306,143
   damage in 75.253 s, against 23,305,979 in the game, which rounds each hit down.
 - A hit on an enemy already dead comes back with `[hit] refused` as its serial, and is
   taken out of the fight. Read 6 times in the same capture. Counting them twice, as
   before, put the total 50,284 above the HP lost; without them, 72.
 - Stages are made by players, so this only works in those listed in `[stage] dps_tests`
-  (`protocol.toml`), and with one of their timers, `[stage_timer] dps`. To add a stage,
-  its ID is at the bottom right of the game, beside the UID; check its timer in a
-  capture first.
+  (`protocol.toml`), each with the key of one of its timers. To add a stage, its ID is
+  at the bottom right of the game, beside the UID; check its timer in a capture first.
+- 24801105423: the player starts the timer, and its stop gives the time elapsed.
+- 29090551272 (`on_hit`), read in one recorded test on 2026-12-28: the first hit starts
+  the timer and counts, though the start arrives 31 ms after the server's copy of it.
+  So the start takes that hit out of the fight going on. In a second one, the start came
+  1.5 s before the first hit: something else starts it too. The player stops it, and the
+  stop has no time elapsed: Aaru takes the time between the two messages, 16.308 s
+  against 16.32 s in the game. The exact figure is in a stage variable (command 178,
+  key 10), not read. The start comes twice; a stop also comes on entering the stage.
+  Never seen: hits between two tests, a second start, more than 60 s (field 2 of the
+  timer is 60, perhaps a limit).
+- While the timer runs, the time goes on without any hit and the DPS goes down, as in
+  the game (asked by Antoine), and the fight does not end (`Combat::settle`).
+- A login straight into a stage has neither `[wonderland]` nor `[stage]`: only the
+  loading message (`[loading]`) gives the stage. Seen with its ID on 3 entries out of 3,
+  and never elsewhere in 13 others.
+- When the player logs back in straight into a stage, the game groups the login
+  messages in `[union]` batches: `Protocol::open` reads them, except for the location,
+  since the Wonderland's own scenes come in batches too (6 entries out of 6, never at
+  top level) and would hide it. Such a login was read well in the game on 2026-12-28.
+  `listen --packets` withholds the batch that holds the characters too.
 - The start of the timer opens a new fight, whatever the setting. When it stops, the
   game's figure only has the hits the server had confirmed by then
   (`Stop::last_hit`).
 - Seen in one capture (2026-12-27) with one whole test. Never seen: a pause, which may
-  use state 2. If Aaru starts while the player is already in the stage, the stage stays
+  use state 2. If Aaru starts while the player is already in the stage, it stays
   unknown until they enter it again.
 - `[stage]` also holds the player's ID, name and signature: never log it whole.
 

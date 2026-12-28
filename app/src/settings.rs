@@ -35,6 +35,8 @@ pub struct Settings {
     /// Whether what the enemies' shields took counts in the damage and the DPS.
     pub count_shields: bool,
     /// Whether a DPS test of the Miliastra Wonderland is counted on its own timer.
+    /// Another name in the file: up to 0.1.1 it was off by default, and saved as such.
+    #[serde(rename = "stage_timer")]
     pub wonderland_timer: bool,
     /// Rotation chosen on the Training page.
     pub rotation: Option<String>,
@@ -67,7 +69,7 @@ impl Default for Settings {
             closed_announcement: None,
             keep_fights: 30,
             count_shields: true,
-            wonderland_timer: false,
+            wonderland_timer: true,
             rotation: None,
             animations: true,
             overlay: false,
@@ -161,7 +163,7 @@ mod tests {
             closed_announcement: Some(71),
             keep_fights: 0,
             count_shields: false,
-            wonderland_timer: true,
+            wonderland_timer: false,
             rotation: Some("abc".into()),
             animations: false,
             overlay: true,
@@ -186,6 +188,9 @@ mod tests {
         let text = toml::to_string(&settings).unwrap();
         assert_eq!(toml::from_str::<Settings>(&text).unwrap(), settings);
         assert_eq!(toml::from_str::<Settings>("").unwrap(), Settings::default());
+        // Saved by 0.1.1, where it was the default.
+        let old = toml::from_str::<Settings>("wonderland_timer = false").unwrap();
+        assert!(old.wonderland_timer);
     }
 
     #[test]
