@@ -7,16 +7,24 @@ use aaru_core::wish_log::Problem;
 use aaru_core::wishes::{self, Banner, History, Pulls};
 use gpui_kit::component::Disableable as _;
 
-use crate::wishes::Outcome;
+use crate::wishes::{Format, Outcome};
 
 use super::*;
 
 const ROW: f32 = 48.;
+/// Below this width, the buttons would leave no room for the banner's name.
+const NARROW: f32 = 1360.;
 /// The odds of a 5-star rise from here on, by share of the hard pity.
 const SOFT_PITY: f32 = 0.8;
 
 impl Stats {
-    pub(super) fn wishes(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn wishes(
+        &self,
+        model: &Model,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let narrow = window.viewport_size().width < px(NARROW);
         let history = &model.wishes;
         if history.wishes.is_empty() {
             return self.no_wishes(model, cx);
@@ -31,8 +39,9 @@ impl Stats {
                     .flex_1()
                     .min_w_0()
                     .h_full()
-                    .child(self.wishes_header(model, cx))
+                    .child(self.wishes_header(model, narrow, cx))
                     .children(self.wish_outcome(model))
+                    .children(self.not_ready(&page))
                     .child(self.wishes_summary(&page))
                     .child(self.wishes_list(&page)),
             )
@@ -71,6 +80,7 @@ impl Stats {
         };
         WishPage {
             count: history.wishes.len(),
+            not_ready: history.wishes.iter().filter(|w| w.live).count(),
             banners: banners.into(),
             shown: pulls.all.len(),
             fives: pulls.count(5),
@@ -176,7 +186,12 @@ impl Stats {
         self.side_list(rows, None)
     }
 
-    fn wishes_header(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
+    fn wishes_header(
+        &self,
+        model: &Model,
+        narrow: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let text = self.text();
         let mut chips = Vec::new();
         for (stars, label) in [(5, "5★"), (4, "4★ +"), (0, text.all)] {
@@ -197,7 +212,8 @@ impl Stats {
         .child(div().flex_1())
         .child(self.link_button(model, cx))
         .child(self.import_button(model, cx))
-        .child(self.export_button(model, cx))
+        .child(self.export_button(Format::Uigf, model, narrow, cx))
+        .child(self.export_button(Format::Csv, model, narrow, cx))
         .child(self.read_button(model, cx))
     }
 
@@ -278,25 +294,42 @@ impl Stats {
             }))
     }
 
-    fn export_button(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
-        Button::new("export-wishes")
+    fn export_button(
+        &self,
+        format: Format,
+        model: &Model,
+        narrow: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let (id, name, extension) = match format {
+            Format::Uigf => ("export-uigf", "UIGF", "json"),
+            Format::Csv => ("export-csv", "CSV", "csv"),
+        };
+        Button::new(id)
             .ghost()
             .small()
             .icon(Icon::new(IconName::Upload))
-            .label(self.text().export)
+            .label(if narrow {
+                name.to_owned()
+            } else {
+                format!("{} {name}", self.text().export)
+            })
             .disabled(is_reading(model))
-            .on_click(cx.listener(|this, _, _, cx| {
+            .on_click(cx.listener(move |this, _, _, cx| {
                 let engine = this.engine.clone();
                 let folder = ["USERPROFILE", "HOME"]
                     .into_iter()
                     .find_map(std::env::var_os);
                 let folder = std::path::PathBuf::from(folder.unwrap_or_default());
-                let name = format!("aaru-wishes-{}.json", Local::now().format("%Y-%m-%d"));
+                let name = format!(
+                    "aaru-wishes-{}.{extension}",
+                    Local::now().format("%Y-%m-%d")
+                );
                 let chosen = cx.prompt_for_new_path(&folder, Some(&name));
                 cx.background_executor()
                     .spawn(async move {
                         if let Ok(Ok(Some(path))) = chosen.await {
-                            engine.export_wishes(&path);
+                            engine.export_wishes(&path, format);
                         }
                     })
                     .detach();
@@ -358,6 +391,18 @@ impl Stats {
                 .text_color(color)
                 .child(message),
         )
+    }
+
+    /// Counts every banner, whichever is chosen: an export holds them all.
+    fn not_ready(&self, page: &WishPage) -> Option<impl IntoElement> {
+        (page.not_ready > 0).then(|| {
+            div()
+                .flex_shrink_0()
+                .px_6()
+                .pt_3()
+                .text_color(theme::muted())
+                .child(self.text().wishes_not_ready(page.not_ready))
+        })
     }
 
     fn wishes_summary(&self, page: &WishPage) -> impl IntoElement {
@@ -444,6 +489,7 @@ impl Stats {
                     ratio: pull.pity as f32 / hard as f32,
                     luck,
                     banner,
+                    not_ready: wish.live.then_some(text.wish_not_ready),
                     time,
                 });
             }
@@ -482,6 +528,8 @@ pub(super) struct WishKey {
 /// The wishes, ready to be shown.
 pub(super) struct WishPage {
     count: usize,
+    /// Seen live: the exports leave them out until the next update.
+    not_ready: usize,
     /// Each banner's wishes, and those since its last 5-star.
     banners: Vec<(Banner, usize, u32)>,
     /// Figures of the banner on display.
@@ -505,6 +553,8 @@ struct Row {
     ratio: f32,
     luck: Option<(&'static str, Hsla)>,
     banner: Option<&'static str>,
+    /// Shown when the exports leave this wish out for now.
+    not_ready: Option<&'static str>,
     time: String,
 }
 
@@ -535,6 +585,10 @@ fn wish_row(place: usize, row: &Row) -> Stateful<Div> {
                         .child(row.name.clone()),
                 )
                 .children(row.banner.map(|banner| small_text(banner.into()))),
+        )
+        .children(
+            row.not_ready
+                .map(|label| small_text(label.into()).flex_shrink_0()),
         )
         .children(
             row.luck

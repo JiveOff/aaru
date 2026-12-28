@@ -29,6 +29,13 @@ pub enum Outcome {
     NotSaved,
 }
 
+/// The files Aaru writes.
+#[derive(Clone, Copy)]
+pub enum Format {
+    Uigf,
+    Csv,
+}
+
 impl Engine {
     /// Reads what is new from the game's web service. Takes several seconds:
     /// not to be called on the UI thread.
@@ -75,13 +82,16 @@ impl Engine {
         self.report(outcome);
     }
 
-    pub fn export_wishes(&self, path: &Path) {
+    pub fn export_wishes(&self, path: &Path, format: Format) {
         let (text, left_out) = {
             let model = self.model();
             let Some(uid) = model.uid else {
                 return;
             };
-            wish_files::write(uid, &model.wishes, Local::now().timestamp())
+            match format {
+                Format::Uigf => wish_files::uigf(uid, &model.wishes, Local::now().timestamp()),
+                Format::Csv => wish_files::csv(&model.wishes),
+            }
         };
         let written = std::fs::write(path, text);
         self.report(written.map_or(Outcome::NotSaved, |()| Outcome::Exported(left_out)));

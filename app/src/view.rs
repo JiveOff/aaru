@@ -1448,7 +1448,7 @@ impl Render for Stats {
             Page::Inventory => self.inventory(&model, window, cx),
             Page::Goals => self.to_do(&model, window, cx),
             Page::Achievements => self.achievements(&model, cx),
-            Page::Wishes => self.wishes(&model, cx),
+            Page::Wishes => self.wishes(&model, window, cx),
             Page::Training => self.training(&model, cx),
             Page::Exploration => self.exploration(&model, window),
             Page::Fights => self.fights(&model, cx),
