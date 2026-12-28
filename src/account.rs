@@ -35,9 +35,10 @@ pub struct Profile {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Progress {
     pub done: bool,
-    /// Its reward has been claimed. Missing from files written before 0.1.2.
+    /// Whether its reward has been claimed. `None` in the files written before
+    /// 0.1.2, until the game sends the whole list again.
     #[serde(default)]
-    pub claimed: bool,
+    pub rewarded: Option<bool>,
     /// Completion date, in Unix seconds.
     pub at: Option<i64>,
     pub current: u64,
@@ -157,6 +158,12 @@ impl Account {
         serde_json::json!({ "gi_achievements": ids }).to_string()
     }
 
+    /// False while the reward of a finished achievement may have been claimed or not.
+    pub fn knows_rewards(&self) -> bool {
+        let mut all = self.achievements.values();
+        all.all(|p| !p.done || p.rewarded.is_some())
+    }
+
     /// UIAF 1.1 (https://uigf.org), to paste into the tools that read it.
     pub fn uiaf(&self, now: i64) -> String {
         // What the format asks for when the date is not known.
@@ -166,10 +173,11 @@ impl Account {
         list.retain(|(_, p)| started(p));
         list.sort_unstable_by_key(|(id, _)| **id);
         let entry = |(id, p): (&u64, &Progress)| {
-            let (status, at) = match (p.done, p.claimed) {
+            let (status, at) = match (p.done, p.rewarded) {
                 (false, _) => (1, 0),
-                (true, false) => (2, p.at.unwrap_or(UNKNOWN)),
-                (true, true) => (3, p.at.unwrap_or(UNKNOWN)),
+                (true, Some(true)) => (3, p.at.unwrap_or(UNKNOWN)),
+                // Finished, which is true whatever became of the reward.
+                (true, _) => (2, p.at.unwrap_or(UNKNOWN)),
             };
             serde_json::json!({
                 "id": id,
@@ -255,7 +263,7 @@ fn entries(message: Message, field: u32) -> impl Iterator<Item = (u64, Progress)
         let status = entry.int(p.achievement.status).unwrap_or_default();
         let progress = Progress {
             done: status >= 2,
-            claimed: status >= 3,
+            rewarded: Some(status >= 3),
             at: entry
                 .int(p.achievement.date)
                 .and_then(|at| i64::try_from(at).ok()),
@@ -394,7 +402,7 @@ mod tests {
     fn exports_the_achievements_in_uiaf() {
         let progress = |status: u8, at, current| Progress {
             done: status >= 2,
-            claimed: status >= 3,
+            rewarded: Some(status >= 3),
             at,
             current,
         };
@@ -422,6 +430,18 @@ mod tests {
     fn reads_the_progress_saved_before_rewards_were_told_apart() {
         let saved = r#"{"done":true,"at":1700000000,"current":5}"#;
         let progress: Progress = serde_json::from_str(saved).unwrap();
-        assert!(progress.done && !progress.claimed);
+        assert!(progress.done && progress.rewarded.is_none());
+        let mut account = Account {
+            achievements: HashMap::from([(80001, progress)]),
+            ..Account::default()
+        };
+        assert!(!account.knows_rewards());
+        assert!(account.uiaf(0).contains(r#""status":2"#));
+        // The whole list arrives.
+        let p = protocol::current();
+        let entry = [int(p.achievement.id, 80001), int(p.achievement.status, 3)].concat();
+        account.command(p.achievements.command, &bytes(p.achievements.entry, &entry));
+        assert!(account.knows_rewards());
+        assert!(account.uiaf(0).contains(r#""status":3"#));
     }
 }

@@ -12,13 +12,14 @@ use super::*;
 use crate::tools::{Passed, Tools};
 
 /// The first events are about the fight, the others about the rest of the game.
-const FIGHT: [&str; 6] = [
+const FIGHT: [&str; 7] = [
     "fight",
     "fight_end",
     "hit",
     "action",
     "reaction",
     "application",
+    "buff",
 ];
 const PANEL: f32 = 352.;
 /// Lines shown of an opened message: a state can be long.
@@ -119,6 +120,7 @@ fn fields(event: &str) -> (&'static str, &'static str) {
         "action" => ("e.by.name, e.action", r#"e["by"]["name"], e["action"]"#),
         "reaction" => ("e.reaction, e.to?.name", r#"e["reaction"], e["to"]"#),
         "application" => ("e.element, e.to?.name", r#"e["element"], e["to"]"#),
+        "buff" => ("e.name, e.to?.name", r#"e["name"], e["to"]"#),
         "exploration" => (
             "e.area.name, e.explored",
             r#"e["area"]["name"], e["explored"]"#,
@@ -139,6 +141,7 @@ fn color(event: &str) -> Hsla {
         "action" => theme::accent(),
         "reaction" => theme::yellow(),
         "application" => theme::element(Affinity::Hydro),
+        "buff" => theme::element(Affinity::Anemo),
         "wish" | "achievement" | "item" | "character" | "exploration" => theme::green(),
         _ => theme::secondary(),
     }
@@ -497,6 +500,14 @@ impl Stats {
             }
             "reaction" => to(format!("{} · {}", name("/reaction"), name("/from/name"))),
             "application" => to(format!("{} · {}", name("/element"), name("/from/name"))),
+            "buff" => {
+                let over = if message["until"].is_null() {
+                    String::new()
+                } else {
+                    format!(" · {}", text.buff_over)
+                };
+                to(format!("{} · {}", name("/name"), name("/from/name"))) + &over
+            }
             "exploration" => {
                 let explored = text.percent(number("explored"));
                 format!("{} · {explored}", name("/area/name"))

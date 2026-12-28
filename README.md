@@ -24,6 +24,9 @@
 
 Aaru is a free Windows application, in English and French.
 
+**Aaru is in beta.** It works, but expect bugs and numbers that are sometimes wrong. If you
+see one, [open an issue](https://github.com/JiveOff/aaru/issues/new/choose).
+
 > [!IMPORTANT]
 > **Aaru is an unofficial fan project, not affiliated with or endorsed by HoYoverse.**
 > Please read [Is it safe?](#is-it-safe) before using it.
