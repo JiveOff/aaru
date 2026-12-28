@@ -34,4 +34,8 @@ Icon=aaru
 Categories=Game;Utility;
 StartupWMClass=aaru
 EOF
+# Plasma does not see a new folder of icons until it restarts, unless it is told.
+if command -v dbus-send > /dev/null; then
+  dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0 || true
+fi
 echo "Done: open Aaru from the applications menu, before the game."
