@@ -235,6 +235,12 @@ impl Buff {
         Origin::new(self.known()?.from.as_deref()?)
     }
 
+    /// The game's internal name for the effect.
+    pub fn ability(&self) -> Option<&'static str> {
+        let effect = TABLE.effects.get(&self.effect?)?;
+        Some(&effect.name)
+    }
+
     fn known(&self) -> Option<&'static Step> {
         step(self.effect?, self.step).map(|(_, step)| step)
     }
@@ -409,6 +415,8 @@ struct File {
 
 #[derive(Deserialize)]
 struct Effect {
+    #[serde(skip)]
+    name: String,
     params: HashMap<String, f32>,
     #[serde(deserialize_with = "by_id")]
     steps: HashMap<u64, Step>,
@@ -442,10 +450,13 @@ static TABLE: LazyLock<Table> = LazyLock::new(|| {
     let file: File =
         serde_json::from_str(include_str!("../data/buffs.json")).expect("data/buffs.json");
     let stats = file.stats.iter();
-    let effects = file.effects.into_iter();
+    let effects = file.effects.into_iter().map(|(name, effect)| {
+        let hash = hash(&name);
+        (hash, Effect { name, ..effect })
+    });
     Table {
         stats: stats.map(|(name, stat)| (hash(name), *stat)).collect(),
-        effects: effects.map(|(name, e)| (hash(&name), e)).collect(),
+        effects: effects.collect(),
     }
 });
 

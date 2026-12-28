@@ -104,6 +104,28 @@ One event for each time it is triggered, not for the damage that follows, which 
 in the hits. A file without any may come from a writer that does not record them.
 Reactions triggered by other players may be missing.
 
+### `buff`: an effect changed stats
+
+| Field | Required | Content |
+|---|---|---|
+| `until` | no | When it was taken off, counted like `t`. Missing if the fight ended first |
+| `from` | yes | `ref` of the character whose effect it is, `"ally"`, or `null` if the game does not say, as for some reactions |
+| `to` | yes | `ref` of the character or the enemy it is on |
+| `origin` | no | `attack`, `skill`, `burst`, `passive`, `constellation`, `weapon`, `set`, `resonance`, `reaction`, `moonsign` |
+| `origin_id` | no | Number of the constellation, or the game's ID of the weapon or set |
+| `ability` | no | The game's internal name for the effect |
+| `ability_hash` | no | The hash of that name, when the name is not known |
+| `stats` | yes | What changes: a list of `stat`, and `value` if the amount is known |
+
+`t` can be long before the fight. Percentages are ratios: `-0.2` is 20% less. The
+stats are `atk`, `hp`, `def` and `em` in points, and as ratios `atk%`, `hp%`, `def%`,
+`ignored_def`, `crit_rate`, `crit_damage`, `recharge`, `healing`, `attack_speed`,
+`damage`, `resist`, `<element>_damage`, `<element>_resist` and `<reaction>_reaction`,
+with the elements of `hit` and the reactions of `reaction`.
+
+To find what was behind a hit, take the buffs on its `from` and `to` at that time. The
+game sometimes uses the stats of the moment when the attack was made instead.
+
 ### `press`: the player used an action
 
 `by` (a `ref`), `action` (`attack`, `skill` or `burst`), and optionally `skill`,
@@ -143,5 +165,5 @@ A file is made to be shared. Writers:
 
 ## Not covered yet
 
-Held or tapped skills, energy, character swaps, buffs, healing, and enemy HP over
+Held or tapped skills, energy, character swaps, healing, and enemy HP over
 time. These can be added without changing `version`.

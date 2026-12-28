@@ -10,9 +10,11 @@
   "build": {"format": "GOOD", "version": 2, "source": "Aaru", "characters": [{"key": "Skirk", "level": 90, "constellation": 1, "ascension": 6, "talent": {"auto": 10, "skill": 9, "burst": 10}}], "weapons": [{"key": "MistsplitterReforged", "level": 90, "ascension": 6, "refinement": 1, "location": "Skirk", "lock": true}], "artifacts": [{"setKey": "FinaleOfTheDeepGalleries", "slotKey": "flower", "level": 20, "rarity": 5, "mainStatKey": "hp", "location": "Skirk", "lock": true, "substats": [{"key": "critRate_", "value": 10.5}, {"key": "critDMG_", "value": 14.0}, {"key": "atk_", "value": 5.8}, {"key": "enerRech_", "value": 5.2}]}]},
   "events": [
     {"t": -1210, "type": "press", "by": "c1", "action": "skill", "skill": 11142},
+    {"t": -640, "type": "buff", "until": 9400, "from": "c4", "to": "c1", "origin": "skill", "ability": "Avatar_Shenhe_ElementalArt", "stats": [{"stat": "cryo_damage", "value": 0.15}, {"stat": "atk%"}]},
     {"t": -300, "type": "move", "by": "c1", "action": "dash"},
     {"t": 0, "type": "hit", "from": "c1", "to": "e1", "damage": 18250, "crit": true, "element": "cryo", "origin": "attack", "ability": "Avatar_SkirkNew_NormalAttack"},
     {"t": 0, "type": "move", "by": "c1", "action": "normal", "step": 1},
+    {"t": 200, "type": "buff", "from": "c2", "to": "e1", "origin": "constellation", "origin_id": 2, "stats": [{"stat": "cryo_resist", "value": -0.2}]},
     {"t": 410, "type": "distance", "by": "c1", "meters": 2.4},
     {"t": 640, "type": "hit", "from": "c3", "to": "e1", "damage": 9120, "crit": false, "element": "hydro", "origin": "skill", "summon": true},
     {"t": 640, "type": "reaction", "from": "c3", "to": "e1", "reaction": "frozen"},
