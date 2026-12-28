@@ -49,7 +49,7 @@ user's history and settings.
 | `src/wishes.rs` | Wish history: storage, merging, pity. |
 | `src/banners.rs` | What event banners featured: 50/50 won or lost. |
 | `src/wish_log.rs` | Reads it from the game's web service. |
-| `src/wish_files.rs` | UIGF (StarDB) and paimon.moe files. |
+| `src/wish_files.rs` | UIGF (StarDB), paimon.moe and CSV files. |
 | `src/server.rs`, `app/src/tools.rs` | WebSocket for other tools: the server, and what it sends. Documented in `docs/websocket.md`. |
 | `docs/aaru.proto`, `build.rs`, `src/protobuf.rs` | The same messages in protobuf, made from the JSON by following the `.proto`. A new field must be added there: a test of the app fails otherwise. |
 | `LICENSE`, `NOTICE.md` | MIT for the code, and what it does not cover. |
@@ -475,8 +475,16 @@ Training page has the same switch.
 - A wish appears as soon as it is made (`[wish]` in `protocol.toml`), marked
   `live` with a made-up ID. **Update** replaces it with the game's own record,
   which comes up to about two hours late. Exports leave live wishes out: another
-  tool would count them twice. An item unknown to Aaru leaves the whole result
-  out until the next update.
+  tool would count them twice. The page says so on each of them, and above the
+  figures how many there are and what to do. An item unknown to Aaru leaves the
+  whole result out until the next update.
+- UIGF: compared with v4.2 on 2026-12-28. Its Genshin part has the same fields as
+  v4.1. The standard asks the application to link to https://uigf.org: the link is in
+  the settings (`data/credits.toml`). Wishes imported without the game's ID leave with
+  a made-up one.
+- paimon.moe does not read UIGF, and the JSON import of its settings erases its data.
+  It reads our CSV (Wish > Import from Excel), unless there are chronicled wishes. Read
+  in its code, never tried on the site.
 - Seen in a capture: a single wish and a ten-pull on the character banner, with
   3-star weapons and a 4-star character. Never seen: a 4-star weapon, a 5-star, a
   character the player did not have, other banners.
