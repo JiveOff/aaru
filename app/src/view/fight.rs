@@ -5,14 +5,11 @@ use aaru_core::endgame::{self, Endgame};
 use aaru_core::gcsim::{self, Problem};
 use aaru_core::history::{self, Part, Summary};
 use aaru_core::{fight_file, fight_store};
-use gpui_kit::component::chart::AreaChart;
 
 use super::*;
 use crate::accounts;
 
 const SHOWN_HITS: usize = 200;
-/// Beyond this, the chart switches to longer slices.
-const MAX_SLICES: i64 = 60;
 
 /// Where a line of the list of hits comes from.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -326,42 +323,30 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let text = self.text();
-        let step = (tally.seconds() as i64 / MAX_SLICES + 1) * 1000;
-        let mut slices: Vec<Slice> = tally
-            .timeline(step)
-            .into_iter()
-            .enumerate()
-            .map(|(i, damage)| Slice {
-                label: format!("{} s", i as i64 * step / 1000).into(),
-                dps: damage * 1000.0 / step as f64,
-            })
-            .collect();
-        // A single point draws nothing.
-        if slices.len() == 1 {
-            slices.push(Slice {
-                label: format!("{} s", step / 1000).into(),
-                dps: 0.0,
-            });
-        }
-        let axis = tally.start().map(|start| buffs::Axis {
-            start,
-            step,
-            points: slices.len(),
-        });
+        let curves = self.curves(fight, tally, model);
+        let axis = curves.axis;
+        let buffs = axis.and_then(|axis| self.buffs(fight, model, axis, cx));
+        let header = self.curves_header(&curves, cx);
+        let drawn = self.drawn(curves);
+        let chart = curves::chart(&drawn, axis, text);
+        let below = axis.map(|axis| curves::time_line(axis, None, text));
+        let above = axis.filter(|_| buffs.is_some());
+        let above = above.map(|axis| curves::time_line(axis, Some(drawn), text));
         div().flex_shrink_0().px_5().pt_4().child(
             v_flex()
                 .rounded(px(8.))
                 .border_1()
                 .border_color(theme::border())
                 .overflow_hidden()
+                .child(header)
                 .child(
-                    small(text.damage_per_second)
-                        .px_3()
-                        .py_2()
-                        .font_weight(FontWeight::MEDIUM),
-                )
-                .child(chart(slices, text))
-                .children(axis.and_then(|axis| self.buffs(fight, model, axis, cx))),
+                    v_flex()
+                        .relative()
+                        .children(below)
+                        .child(chart)
+                        .children(buffs)
+                        .children(above),
+                ),
         )
     }
 
@@ -883,26 +868,4 @@ fn tiles(tiles: Vec<(&'static str, String)>, counted: &'static str) -> impl Into
                         .child(value),
                 )
         }))
-}
-
-#[derive(Clone)]
-struct Slice {
-    label: SharedString,
-    dps: f64,
-}
-
-fn chart(slices: Vec<Slice>, text: &'static Text) -> impl IntoElement {
-    let every = (slices.len() / 8).max(1);
-    div().h(px(150.)).child(
-        AreaChart::new(slices)
-            .x(|s: &Slice| s.label.clone())
-            .y(|s: &Slice| s.dps)
-            .stroke(theme::accent())
-            .fill(theme::accent().opacity(0.15))
-            .linear()
-            .tick_margin(every)
-            .name(text.dps)
-            .tooltip_value(|_, _, dps| text.number(dps).into())
-            .id("dps"),
-    )
 }

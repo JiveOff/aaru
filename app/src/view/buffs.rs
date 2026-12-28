@@ -12,7 +12,7 @@ const SHOWN_ENEMIES: usize = 8;
 const NAMED: f32 = 0.3;
 
 /// Time on the chart, from its first point to its last.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Axis {
     pub start: i64,
     /// Milliseconds between two points.
@@ -40,6 +40,13 @@ pub(super) type HitKey = (i64, EntityId, EntityId, u32);
 
 pub(super) fn key(hit: &Hit) -> HitKey {
     (hit.at, hit.attacker, hit.target, hit.damage.to_bits())
+}
+
+/// The element of a character, from the gear of the fight.
+pub(super) fn affinity(fight: &Fight, model: &Model, avatar: u64) -> Option<Affinity> {
+    let gear = fight.gear.as_ref().unwrap_or(&model.roster);
+    let character = gear.characters.iter().find(|c| c.avatar == avatar)?;
+    characters::affinity(character)
 }
 
 impl Stats {
@@ -149,14 +156,10 @@ impl Stats {
             .child(div().flex_1())
             .children(buttons);
 
-        let gear = fight.gear.as_ref().unwrap_or(&model.roster);
         let color = |source: Source| match source {
-            Source::Avatar { avatar, .. } => gear
-                .characters
-                .iter()
-                .find(|c| c.avatar == avatar)
-                .and_then(characters::affinity)
-                .map_or(theme::accent(), theme::element),
+            Source::Avatar { avatar, .. } => {
+                affinity(fight, model, avatar).map_or(theme::accent(), theme::element)
+            }
             _ => theme::muted(),
         };
         let draw = |line: &Line| self.buff_line(line, axis, color(line.buff.source));
