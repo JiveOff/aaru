@@ -50,6 +50,16 @@ impl Game {
     }
 }
 
+/// A submessage of less than 128 bytes.
+fn block(field: u32, body: Vec<u8>) -> Vec<u8> {
+    let mut out = message(&[(field, 0)]);
+    // Same key, but of the "block" type, followed by its size.
+    out[0] |= 2;
+    *out.last_mut().unwrap() = body.len() as u8;
+    out.extend(body);
+    out
+}
+
 #[test]
 fn border_crossing_drops_the_old_subzone() {
     let mut game = Game::new();
@@ -163,6 +173,12 @@ fn the_wonderland_hides_the_place_until_the_way_back() {
     game.area(1, 5);
     wonderland(&mut game, 3); // lobby
     assert_eq!(game.shown(), "Miliastra Wonderland | ");
+    // Its own scene comes in a batch.
+    let scene = block(p().union.body, message(&[(p().scene.id, 2821)]));
+    let id = message(&[(p().union.id, p().scene.command.into())]);
+    let batch = block(p().union.item, [scene, id].concat());
+    game.0.command(Received, p().union.command, &batch);
+    assert_eq!(game.shown(), "Miliastra Wonderland | ");
     wonderland(&mut game, 1); // stage
     assert_eq!(game.shown(), "Miliastra Wonderland | ");
     assert_eq!(game.0.endgame(), Some(Endgame::Wonderland));
@@ -180,14 +196,6 @@ fn the_wonderland_hides_the_place_until_the_way_back() {
 
 #[test]
 fn the_stygian_boss_gives_the_battle_and_the_difficulty() {
-    let block = |field: u32, body: Vec<u8>| {
-        let mut out = message(&[(field, 0)]);
-        // Same key, but of the "block" type, followed by its size.
-        out[0] |= 2;
-        *out.last_mut().unwrap() = body.len() as u8;
-        out.extend(body);
-        out
-    };
     let level = [
         message(&[(p().prop.id, PROP_LEVEL)]),
         block(p().prop.value, message(&[(p().prop.value, 105)])),

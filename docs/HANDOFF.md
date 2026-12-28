@@ -299,9 +299,10 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   Never seen: hits between two tests, a second start, more than 60 s (field 2 of the
   timer is 60, perhaps a limit).
 - When the player logs back in straight into a stage, the game groups the login
-  messages in `[union]` batches: `Protocol::open` reads them everywhere. Deduced from
-  the size of withheld packets on 2026-12-28, not read yet. `listen --packets`
-  withholds the batch that holds the characters too.
+  messages in `[union]` batches: `Protocol::open` reads them, except for the location,
+  since the Wonderland's own scenes come in batches too (6 entries out of 6, never at
+  top level) and would hide it. Such a login was read well in the game on 2026-12-28.
+  `listen --packets` withholds the batch that holds the characters too.
 - The start of the timer opens a new fight, whatever the setting. When it stops, the
   game's figure only has the hits the server had confirmed by then
   (`Stop::last_hit`).
