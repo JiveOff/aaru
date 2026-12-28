@@ -27,6 +27,10 @@ impl<'a> Message<'a> {
         Some(Self(bytes))
     }
 
+    pub fn bytes(self) -> &'a [u8] {
+        self.0
+    }
+
     pub fn fields(self) -> impl Iterator<Item = (u32, Value<'a>)> {
         let mut rest = self.0;
         std::iter::from_fn(move || (!rest.is_empty()).then(|| next(&mut rest)).flatten())

@@ -9,6 +9,8 @@ use std::sync::OnceLock;
 use anyhow::{Context, Result, anyhow, bail};
 use serde::Deserialize;
 
+use crate::tree::Message;
+
 /// Properties, in `Prop::id`: part of the game data, the same in every version.
 pub const PROP_HP: u64 = 1010;
 pub const PROP_MAX_HP: u64 = 2000;
@@ -141,6 +143,21 @@ impl Protocol {
     pub fn identify(&self, id: u16) -> Option<Command> {
         let mut commands = self.commands().into_iter();
         commands.find(|(known, _)| *known == id).map(|(_, c)| c)
+    }
+
+    /// The commands of a batch, or the command itself.
+    pub fn open<'a>(&self, id: u16, message: &'a [u8]) -> Vec<(u16, &'a [u8])> {
+        if id != self.union.command {
+            return vec![(id, message)];
+        }
+        let Some(message) = Message::new(message) else {
+            return Vec::new();
+        };
+        let items = message.messages(self.union.item).filter_map(|item| {
+            let id = u16::try_from(item.int(self.union.id)?).ok()?;
+            Some((id, item.message(self.union.body)?.bytes()))
+        });
+        items.filter(|(id, _)| *id != self.union.command).collect()
     }
 
     fn commands(&self) -> [(u16, Command); 28] {

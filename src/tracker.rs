@@ -73,6 +73,12 @@ impl Tracker {
     }
 
     pub fn command(&mut self, dir: Direction, id: u16, message: &[u8]) {
+        for (id, message) in protocol::current().open(id, message) {
+            self.single(dir, id, message);
+        }
+    }
+
+    fn single(&mut self, dir: Direction, id: u16, message: &[u8]) {
         let p = protocol::current();
         let Some(command) = p.identify(id) else {
             return;

@@ -867,13 +867,8 @@ impl Combat {
         let p = protocol::current();
         match command {
             Command::Union => {
-                for item in message.messages(p.union.item) {
-                    let inner = item
-                        .int(p.union.id)
-                        .and_then(|id| p.identify(u16::try_from(id).ok()?));
-                    if let (Some(inner), Some(body)) = (inner, item.message(p.union.body))
-                        && inner != Command::Union
-                    {
+                for (id, body) in p.open(p.union.command, message.bytes()) {
+                    if let (Some(inner), Some(body)) = (p.identify(id), Message::new(body)) {
                         self.dispatch(at, inner, body);
                     }
                 }
