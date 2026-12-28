@@ -80,7 +80,10 @@ fn write(data: &Path, program: &Path) -> Result<()> {
     fs::write(icons.join("aaru.svg"), ICON)?;
     let file = entry_file(data);
     fs::create_dir_all(data.join("applications"))?;
-    fs::write(file, entry(program)?)?;
+    // Plasma looks at the date of the folder: written in place, a new entry would go unseen.
+    let new = file.with_extension("new");
+    fs::write(&new, entry(program)?)?;
+    fs::rename(new, file)?;
     Ok(())
 }
 
@@ -155,10 +158,13 @@ mod tests {
     #[test]
     fn writes_the_entry_and_its_icon() {
         let data = env::temp_dir().join(format!("aaru-menu-{}", std::process::id()));
+        write(&data, Path::new("/opt/older/aaru")).unwrap();
         write(&data, Path::new("/opt/aaru")).unwrap();
+        let files = fs::read_dir(data.join("applications")).unwrap().count();
         let entry = fs::read_to_string(entry_file(&data)).unwrap();
         let icon = fs::read(data.join("icons/hicolor/scalable/apps/aaru.svg")).unwrap();
         fs::remove_dir_all(&data).unwrap();
+        assert_eq!(files, 1);
         assert!(entry.contains("Exec=\"/opt/aaru\"\n"));
         assert_eq!(icon, ICON);
     }
