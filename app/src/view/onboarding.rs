@@ -294,7 +294,7 @@ impl Stats {
 
     fn screen(&self, step: Step, time: f32, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let text = self.text();
-        let example = (window.viewport_size().width / px(1.) - MARGIN * 2. - QUESTION - GAP)
+        let example = (inner_size(window).width / px(1.) - MARGIN * 2. - QUESTION - GAP)
             .clamp(EXAMPLE.0, EXAMPLE.1);
         match step {
             Step::Entrance => self.entrance(time, window, cx).into_any_element(),
@@ -334,7 +334,7 @@ impl Stats {
     fn entrance(&self, time: f32, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let block = |i: usize| smooth(time, (0.14 + i as f32 * STAGGER, BLOCK));
-        let height = window.viewport_size().height / px(1.) - TITLE_BAR_HEIGHT / px(1.);
+        let height = inner_size(window).height / px(1.) - TITLE_BAR_HEIGHT / px(1.);
         let still = !self.settings.animations;
         let breath = if still {
             1.

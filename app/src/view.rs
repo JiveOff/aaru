@@ -49,7 +49,9 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{Icon, Sizable as _, TITLE_BAR_HEIGHT, TitleBar, h_flex, v_flex};
+use gpui_kit::component::{
+    Icon, Sizable as _, TITLE_BAR_HEIGHT, TitleBar, h_flex, v_flex, window_paddings,
+};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -1432,6 +1434,12 @@ impl Stats {
             )
             .into_any_element()
     }
+}
+
+/// Size of the window without the shadow that Aaru draws around it on Linux.
+fn inner_size(window: &Window) -> Size<Pixels> {
+    let around = window_paddings(window);
+    window.viewport_size() - size(around.left + around.right, around.top + around.bottom)
 }
 
 impl Render for Stats {

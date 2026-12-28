@@ -255,7 +255,7 @@ impl Stats {
             (Reverse((rank, o.artifact.level)), o.guid)
         });
         let items: Vec<(u64, Option<u64>)> = list.iter().map(|o| (o.guid, o.owner)).collect();
-        let width = f32::from(window.viewport_size().width) - AROUND;
+        let width = f32::from(inner_size(window).width) - AROUND;
         let columns = (((width + GAP) / (CARD.0 + GAP)) as usize).max(1);
         let count = items.len().div_ceil(columns);
         let rows = cx.processor(move |this, range: Range<usize>, _, _| {

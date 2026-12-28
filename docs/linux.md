@@ -31,18 +31,17 @@ With an NVIDIA card, its own driver brings Vulkan.
 1. Extract the archive in a folder of yours, and open a terminal there. Only take it from
    [the releases](https://github.com/JiveOff/aaru/releases): the README tells how to
    [check a download](https://github.com/JiveOff/aaru#check-a-download).
-2. Let Aaru read the network. Once is enough, unless the file is moved to another disk or
-   replaced by a newer one:
+2. Let Aaru read the network, and add it to the applications menu with its icon:
 
    ```bash
-   sudo setcap cap_net_raw=ep ./aaru
+   ./setup.sh
    ```
 
-3. **Close Genshin**, then open Aaru, without `sudo`:
+   It asks for your password. Run it again after moving the folder or taking a newer
+   version. To give the right alone: `sudo setcap cap_net_raw=ep ./aaru`.
 
-   ```bash
-   ./aaru
-   ```
+3. **Close Genshin**, then open Aaru from the menu, or with `./aaru` in the terminal.
+   Never with `sudo`.
 
 4. Wait for "Ready", start the game and enter the world.
 
@@ -78,4 +77,5 @@ short. **Hide your UID and nickname on pictures**, and never send the other file
   there. Aaru changes nothing to that. It only listens to the network: it never touches the
   game, its files or its memory.
 - With a VPN or not, Aaru reads the traffic of every network connection of the computer.
-- To remove it: delete its folder and `~/.config/Aaru`.
+- To remove it: delete its folder, `~/.config/Aaru`, and in `~/.local/share` the files
+  `applications/aaru.desktop` and `icons/hicolor/scalable/apps/aaru.svg`.

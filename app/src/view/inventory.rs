@@ -216,7 +216,7 @@ impl Stats {
                 .child(self.text().nothing_here)
                 .into_any_element();
         }
-        let width = f32::from(window.viewport_size().width) - AROUND;
+        let width = f32::from(inner_size(window).width) - AROUND;
         let columns = (((width + GAP) / (CARD.0 + GAP)) as usize).max(1);
         let count = items.len().div_ceil(columns);
         let rows = cx.processor(move |_, range: Range<usize>, _, _| {

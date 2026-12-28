@@ -12,6 +12,7 @@ use aaru_core::reactions::Reaction;
 use aaru_core::wishes::Banner;
 use chrono::{Datelike, NaiveDate};
 
+use crate::overlay::AVAILABLE;
 use crate::presence::{Picture, Piece};
 
 pub struct Text {
@@ -272,6 +273,7 @@ pub struct Text {
     pub address: &'static str,
     pub address_detail: &'static str,
     pub copy_address: &'static str,
+    pub copy_command: &'static str,
     pub new_key: &'static str,
     pub events: &'static str,
     pub events_detail: &'static str,
@@ -682,6 +684,7 @@ static ENGLISH: Text = Text {
     address: "WebSocket address",
     address_detail: "A tool that has this address can receive everything. Your UID and nickname never go out.",
     copy_address: "Copy",
+    copy_command: "Copy the command",
     new_key: "New key",
     events: "Events",
     events_detail: "Tick what you want to follow live: the example adapts. Tools choose their own.",
@@ -712,10 +715,18 @@ static ENGLISH: Text = Text {
     packets_detail: "Also gives the game's packets, with your account's data. Turn it off when you are done.",
     tools_failed: "The WebSocket could not start",
     introduction: "Introduction",
-    introduction_detail: "The first screens and their two questions. Your data stays, your answers replace these two settings.",
+    introduction_detail: if AVAILABLE {
+        "The first screens and their two questions. Your data stays, your answers replace these two settings."
+    } else {
+        "The first screens and their question. Your data stays, your answer replaces this setting."
+    },
     introduction_again: "Play again",
     animations: "Animations",
-    animations_detail: "When opening Aaru, when changing pages and in the overlay.",
+    animations_detail: if AVAILABLE {
+        "When opening Aaru, when changing pages and in the overlay."
+    } else {
+        "When opening Aaru and when changing pages."
+    },
     overlay_tab: "Overlay",
     overlay: "Overlay on the game",
     overlay_detail: "DPS, damage and team. The game must be windowed or borderless.",
@@ -1092,6 +1103,7 @@ static FRENCH: Text = Text {
     address: "Adresse du WebSocket",
     address_detail: "Un outil qui a cette adresse peut tout recevoir. Ton UID et ton pseudo ne sortent jamais.",
     copy_address: "Copier",
+    copy_command: "Copier la commande",
     new_key: "Nouvelle clé",
     events: "Événements",
     events_detail: "Coche ce que tu veux suivre en direct : l'exemple s'adapte. Chaque outil choisit les siens.",
@@ -1122,10 +1134,18 @@ static FRENCH: Text = Text {
     packets_detail: "Donne aussi les paquets du jeu, avec les données de ton compte. À couper quand tu as fini.",
     tools_failed: "Le WebSocket n'a pas pu démarrer",
     introduction: "Introduction",
-    introduction_detail: "Les premiers écrans et leurs deux questions. Tes données restent, tes réponses remplacent ces deux réglages.",
+    introduction_detail: if AVAILABLE {
+        "Les premiers écrans et leurs deux questions. Tes données restent, tes réponses remplacent ces deux réglages."
+    } else {
+        "Les premiers écrans et leur question. Tes données restent, ta réponse remplace ce réglage."
+    },
     introduction_again: "Revoir",
     animations: "Animations",
-    animations_detail: "À l'ouverture, entre les pages et dans l'overlay.",
+    animations_detail: if AVAILABLE {
+        "À l'ouverture, entre les pages et dans l'overlay."
+    } else {
+        "À l'ouverture et entre les pages."
+    },
     overlay_tab: "Overlay",
     overlay: "Overlay sur le jeu",
     overlay_detail: "DPS, dégâts et équipe. Le jeu doit être en fenêtré, avec ou sans bordure.",

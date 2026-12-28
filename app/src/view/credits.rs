@@ -5,6 +5,11 @@ use aaru_core::credits::{Credit, Credits};
 use super::settings::block;
 use super::*;
 
+/// Linux listens to the network without `pktmon`, which belongs to Windows.
+fn used_here(credit: &&Credit) -> bool {
+    cfg!(windows) || credit.name != "pktmon"
+}
+
 impl Stats {
     pub(super) fn credits(&self) -> impl IntoElement {
         let text = self.text();
@@ -33,11 +38,17 @@ impl Stats {
             .border_1()
             .border_color(theme::border())
             .overflow_hidden()
-            .children(credits.iter().enumerate().map(|(i, credit)| {
-                self.credit(credit).when(i > 0, |this| {
-                    this.border_t_1().border_color(theme::border())
-                })
-            }))
+            .children(
+                credits
+                    .iter()
+                    .filter(used_here)
+                    .enumerate()
+                    .map(|(i, credit)| {
+                        self.credit(credit).when(i > 0, |this| {
+                            this.border_t_1().border_color(theme::border())
+                        })
+                    }),
+            )
     }
 
     /// Opens the project's page in the browser, if it has one.
