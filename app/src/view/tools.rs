@@ -23,7 +23,6 @@ const FIGHT: [&str; 6] = [
 const PANEL: f32 = 352.;
 /// Lines shown of an opened message: a state can be long.
 const LINES: usize = 80;
-const DOCS: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/blob/main/docs/");
 
 /// What the user looks at, on this page only: tools choose their own events.
 pub struct Watched {
@@ -574,7 +573,7 @@ impl Stats {
                 .small()
                 .icon(Icon::new(icon))
                 .label(label)
-                .on_click(move |_, _, cx| cx.open_url(&format!("{DOCS}{page}")))
+                .on_click(move |_, _, cx| cx.open_url(&document(page)))
         };
         h_flex()
             .flex_wrap()
@@ -640,6 +639,11 @@ impl Stats {
     }
 }
 
+/// Address of a file of `docs/`.
+fn document(name: &str) -> String {
+    format!("{}{name}", updates::DOCS)
+}
+
 fn panel() -> Div {
     v_flex()
         .min_w_0()
@@ -654,7 +658,17 @@ mod tests {
     // Not `*`: gpui has its own `test`.
     use aaru_core::server;
 
-    use super::{Language, highlights};
+    use super::{Language, document, highlights};
+
+    /// The application has no repository of its own in its manifest.
+    #[test]
+    fn documents_are_on_github() {
+        let page = document("aaru.proto");
+        assert_eq!(
+            page,
+            "https://github.com/JiveOff/aaru/blob/main/docs/aaru.proto"
+        );
+    }
 
     #[test]
     fn examples_ask_for_the_events_on_display() {
