@@ -181,6 +181,9 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   key. konkers' library cannot read them, hence "Session unreadable" on some logins
   (2026-12-27: 20351 bytes instead of 25908). This is why the library is tawan475's
   fork, which decompresses them. It says key errors only once: `Decoder` repeats them.
+- That library is copied in `vendor/auto-artifactarium`, with limits against forged
+  packets: its `AARU.md` lists what differs. Keep them when taking a newer version. Its
+  own tests: `cargo test -p auto-artifactarium`.
 - `record` does not keep `PacketHead`, so a capture does not show field 8.
 - No keyboard hook: ruled out for anti-cheat and privacy reasons. Dashes and
   jumps come from the packets.
@@ -523,7 +526,7 @@ Training page has the same switch.
 
 1. `python3 tools/update.py`, then review `git diff data/`.
 2. If `record` reports a missing dispatch key, refresh `keys/gi.json` (see
-   `keys/README.md`) and check for a newer auto-artifactarium revision.
+   `keys/README.md`) and check for a newer auto-artifactarium (see its `AARU.md`).
 3. Record a session, then find the new IDs and fields with `analyze` and update
    `data/protocol.toml`, `game` included. `analyze --fights` and `presence` read
    it from the project folder, so a change needs no rebuild.

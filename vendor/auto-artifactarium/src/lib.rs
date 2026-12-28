@@ -56,6 +56,7 @@ use std::fmt;
 use std::fmt::Write;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
@@ -137,7 +138,26 @@ const MAX_SESSION_FAILURES: u32 = 3;
 /// and one login can legitimately need several re-derivations; charging those to
 /// the budget froze recovery for the rest of the session, because inside one
 /// login no new `GetPlayerTokenRsp` ever arrives to clear the counter.
-const MAX_BRUTEFORCE_ATTEMPTS: u32 = 5;
+const MAX_BRUTEFORCE_ATTEMPTS: u32 = 3;
+
+/// Time spent looking for session keys, at most, in each
+/// [`KEY_SEARCH_WINDOW`].
+///
+/// [`MAX_BRUTEFORCE_ATTEMPTS`] starts again with each token response, and
+/// anyone who can write to a game port can forge those: without this, they keep
+/// the caller busy for as long as they want. A key that can be found takes
+/// milliseconds, and a login that fails about ten seconds.
+const MAX_KEY_SEARCH: Duration = Duration::from_secs(60);
+
+/// See [`MAX_KEY_SEARCH`].
+const KEY_SEARCH_WINDOW: Duration = Duration::from_secs(600);
+
+/// Decompressed bytes one datagram can give, at most.
+///
+/// One datagram can complete a thousand messages that were waiting for it, and
+/// a few hundred bytes can declare [`oodle::MAX_RAW_LEN`]. A whole login is a
+/// few megabytes.
+const MAX_RAW_PER_DATAGRAM: usize = 16 << 20;
 
 /// Client-seed draws tried against a retained time seed.
 ///
@@ -600,6 +620,35 @@ struct Candidate {
     datagrams: Vec<Vec<u8>>,
 }
 
+/// The time spent looking for session keys, against [`MAX_KEY_SEARCH`].
+#[derive(Default)]
+struct KeySearch {
+    /// Start of the current window.
+    since: Option<Instant>,
+    spent: Duration,
+}
+
+impl KeySearch {
+    fn allowed(&mut self, now: Instant) -> bool {
+        if self
+            .since
+            .is_none_or(|since| now.duration_since(since) >= KEY_SEARCH_WINDOW)
+        {
+            self.since = Some(now);
+            self.spent = Duration::ZERO;
+        }
+        self.spent < MAX_KEY_SEARCH
+    }
+
+    /// Runs `search` and counts the time it takes.
+    fn run<T>(&mut self, search: impl FnOnce() -> T) -> T {
+        let start = Instant::now();
+        let found = search();
+        self.spent += start.elapsed();
+        found
+    }
+}
+
 #[derive(Default)]
 pub struct GameSniffer {
     sent: Lane,
@@ -633,6 +682,11 @@ pub struct GameSniffer {
     session_rederive_exhausted: bool,
     /// Full bruteforce runs already spent on the current [`SessionSeeds`].
     bruteforce_attempts: u32,
+    /// Kept across connections, unlike the count above.
+    key_search: KeySearch,
+    /// Bytes decompressed since the current datagram came in; see
+    /// [`MAX_RAW_PER_DATAGRAM`].
+    raw_from_datagram: usize,
     /// The dispatch key stopped decrypting this connection with no session
     /// seeds to recover its successor from: the token response never arrived
     /// in a form this build can read. Nothing of the connection can decrypt,
@@ -750,6 +804,7 @@ impl GameSniffer {
     #[instrument(skip_all, fields(len = bytes.len()))]
     pub fn receive_packet(&mut self, bytes: Vec<u8>) -> Option<GamePacket> {
         let (packet, server) = parse_frame(&PORTS, bytes)?;
+        self.raw_from_datagram = 0;
         match packet {
             ConnectionPacket::HandshakeRequested => {
                 // Any process able to put a 20-byte datagram on a game port
@@ -1239,7 +1294,13 @@ impl GameSniffer {
         let anchors = self.time_anchors.clone();
         for anchor in anchors {
             for &seed in &session.seeds {
-                if let Some(key) = guess(anchor as i64, seed, RECONNECT_SEED_DEPTH, data) {
+                if !self.key_search.allowed(Instant::now()) {
+                    break;
+                }
+                let found = self
+                    .key_search
+                    .run(|| guess(anchor as i64, seed, RECONNECT_SEED_DEPTH, data));
+                if let Some(key) = found {
                     info!("recovered the session key from the time seed of an earlier connection");
                     self.install_session_key(key, anchor);
                     return true;
@@ -1248,7 +1309,14 @@ impl GameSniffer {
         }
 
         for &seed in &session.seeds {
-            if let Some((time_seed, key)) = bruteforce(session.sent_ms, seed, data.to_vec()) {
+            if !self.key_search.allowed(Instant::now()) {
+                warn!("too much time spent looking for session keys; not searching for now");
+                break;
+            }
+            let found = self
+                .key_search
+                .run(|| bruteforce(session.sent_ms, seed, data.to_vec()));
+            if let Some((time_seed, key)) = found {
                 self.install_session_key(key, time_seed);
                 return true;
             }
@@ -1336,7 +1404,13 @@ impl GameSniffer {
             return;
         }
 
-        let Some(seeds) = matches_get_player_token_rsp(&command.proto_data, &self.rsa_keys) else {
+        if !self.key_search.allowed(Instant::now()) {
+            return;
+        }
+        let seeds = self
+            .key_search
+            .run(|| matches_get_player_token_rsp(&command.proto_data, &self.rsa_keys));
+        let Some(seeds) = seeds else {
             return;
         };
 
@@ -1382,6 +1456,7 @@ impl GameSniffer {
         let Some(raw_len) = compressed_len(command) else {
             return true;
         };
+        let used = self.raw_from_datagram;
         let lane = self.lane(direction);
         if lane.decompressor_broken {
             debug!(
@@ -1392,8 +1467,14 @@ impl GameSniffer {
         }
 
         let decoder = lane.decompressor.get_or_insert_with(TcpDecoder::new);
-        match decoder.decode(&command.proto_data, raw_len) {
+        let decoded = if raw_len > MAX_RAW_PER_DATAGRAM - used {
+            Err(oodle::DecodeError::TooLarge { raw_len })
+        } else {
+            decoder.decode(&command.proto_data, raw_len)
+        };
+        match decoded {
             Ok(raw) => {
+                self.raw_from_datagram += raw.len();
                 trace!(
                     command_id = command.command_id,
                     sent = command.proto_data.len(),
@@ -3284,6 +3365,34 @@ mod tests {
     }
 
     #[test]
+    fn one_datagram_cannot_decompress_without_end() {
+        let stream = crate::test_support::oodle_vectors("login_then_traffic");
+        let (raw, sent) = &stream[0];
+        let key = new_key_from_seed(24);
+        let decoded_after = |used: usize| {
+            let mut sniffer = GameSniffer::new();
+            sniffer.key = Some(Key::Session(key.clone()));
+            sniffer.raw_from_datagram = used;
+            let mut message = compressed_command(71, raw.len(), sent);
+            decrypt_command(&key, &mut message);
+            let commands = sniffer.receive_commands(PacketDirection::Received, message);
+            (commands.len(), sniffer.raw_from_datagram)
+        };
+        assert_eq!(
+            decoded_after(MAX_RAW_PER_DATAGRAM - raw.len()),
+            (1, MAX_RAW_PER_DATAGRAM)
+        );
+        let used = MAX_RAW_PER_DATAGRAM - raw.len() + 1;
+        assert_eq!(decoded_after(used), (0, used));
+
+        // The next datagram starts from zero.
+        let mut sniffer = connected_sniffer();
+        sniffer.raw_from_datagram = MAX_RAW_PER_DATAGRAM;
+        sniffer.receive_packet(handshake_frame());
+        assert_eq!(sniffer.raw_from_datagram, 0);
+    }
+
+    #[test]
     fn a_stored_token_response_still_yields_its_seeds() {
         // Field 8 equal to the payload's length: the server's compressor gave
         // up and sent it as is. It still passes through the decoder (whose
@@ -3940,6 +4049,73 @@ mod tests {
 
         assert!(!sniffer.recover_session_key(&[0u8; 64]));
         assert!(sniffer.key.is_none());
+    }
+
+    #[test]
+    fn forged_logins_stop_costing_time_once_the_search_time_is_spent() {
+        let mut sniffer = connected_sniffer();
+        sniffer.key_search.allowed(Instant::now());
+        sniffer.key_search.spent = MAX_KEY_SEARCH;
+
+        // Each of these would cost full searches: their key cannot be found.
+        let start = Instant::now();
+        let logged = warnings(|| {
+            for conv in 0..20 {
+                let mut conn = Conn::new(200_000 + conv);
+                sniffer.receive_packet(handshake_frame());
+                let response = command_bytes(
+                    TOKEN_RSP,
+                    &field_varint(6, LOGIN_MS),
+                    &token_rsp_payload(&sniffer, 1),
+                );
+                let frame = conn.push(PacketDirection::Received, &dispatch_key(), &response);
+                assert_eq!(command_ids(&mut sniffer, frame), vec![TOKEN_RSP]);
+                let unreadable = conn.server_message(&new_key_from_seed(9), SESSION_MESSAGE);
+                assert!(command_ids(&mut sniffer, unreadable).is_empty());
+            }
+        });
+        assert_eq!(sniffer.key_search.spent, MAX_KEY_SEARCH);
+        assert!(start.elapsed() < Duration::from_secs(10));
+        assert!(
+            logged
+                .iter()
+                .any(|line| line.contains("the login moved past")),
+            "said, so that the caller can tell the user: {logged:#?}"
+        );
+
+        // Later, a real login is read again.
+        sniffer.key_search.since = Instant::now().checked_sub(KEY_SEARCH_WINDOW);
+        assert!(
+            sniffer.key_search.since.is_some(),
+            "the machine just started"
+        );
+        let combined = 0x5555_6666_7777_8888;
+        assert_eq!(
+            log_in(
+                &mut sniffer,
+                &mut Conn::new(300_000),
+                LOGIN_MS,
+                client_draw(LOGIN_MS, 0),
+                combined
+            ),
+            vec![SESSION_MESSAGE]
+        );
+    }
+
+    #[test]
+    fn seeds_already_read_are_not_searched_once_the_time_is_spent() {
+        let (seed, message) = recoverable_seeds(LOGIN_MS, 45);
+        let mut sniffer = GameSniffer::new();
+        sniffer.session_seeds = Some(SessionSeeds {
+            seeds: vec![seed; 100],
+            sent_ms: LOGIN_MS,
+        });
+        sniffer.key_search.allowed(Instant::now());
+        sniffer.key_search.spent = MAX_KEY_SEARCH;
+        assert!(!sniffer.recover_session_key(&message));
+
+        sniffer.key_search.spent = Duration::ZERO;
+        assert!(sniffer.recover_session_key(&message));
     }
 
     // -- unauthenticated state reset ------------------------------------------

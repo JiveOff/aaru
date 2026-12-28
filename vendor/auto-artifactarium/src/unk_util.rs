@@ -31,6 +31,7 @@ use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use protobuf::Message;
 use protobuf::UnknownValueRef::*;
+use rsa::traits::PublicKeyParts;
 use rsa::{Pkcs1v15Encrypt, RsaPrivateKey};
 
 use crate::r#gen::protos::{AvatarInfo, Item, Unk};
@@ -39,6 +40,11 @@ use crate::r#gen::protos::{AvatarInfo, Item, Unk};
 /// end of the base64 seed field in a `GetPlayerTokenRsp`. Only a corrupt or
 /// hostile payload gets anywhere near this; the real packet needs two or three.
 const MAX_TOKEN_CUT_CANDIDATES: usize = 64;
+
+/// Upper bound on the fields of one message that are RSA-decrypted: each costs
+/// milliseconds, and the real packet has two of the right size, its seed and a
+/// signature.
+const MAX_ENCRYPTED_FIELDS: usize = 8;
 
 /// End offsets at which a `GetPlayerTokenRsp` payload is worth parsing.
 ///
@@ -82,6 +88,7 @@ fn token_candidate_messages(data: &[u8]) -> impl Iterator<Item = Unk> + '_ {
 /// results that are exactly a `u64` wide.
 fn decrypt_seeds(msg: &Unk, rsa_keys: &[RsaPrivateKey]) -> Vec<u64> {
     let mut seeds: Vec<u64> = Vec::new();
+    let mut tried = 0;
     for (field_number, field_data) in msg.unknown_fields().iter() {
         tracing::trace!("field: {}: {:?}", field_number, field_data);
         let LengthDelimited(encrypted_bytes) = field_data else {
@@ -90,6 +97,13 @@ fn decrypt_seeds(msg: &Unk, rsa_keys: &[RsaPrivateKey]) -> Vec<u64> {
         let Ok(encrypted) = BASE64_STANDARD.decode(encrypted_bytes) else {
             continue;
         };
+        if !rsa_keys.iter().any(|key| key.size() == encrypted.len()) {
+            continue;
+        }
+        if tried == MAX_ENCRYPTED_FIELDS {
+            break;
+        }
+        tried += 1;
         seeds.extend(
             rsa_keys
                 .iter()

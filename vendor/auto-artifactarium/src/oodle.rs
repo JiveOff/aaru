@@ -44,7 +44,7 @@ pub const DICT_SIZE: usize = 65_536;
 ///
 /// The length is read off the wire, so it bounds both the allocation and the
 /// work one message can cost. Real messages are at most ~200 KB.
-pub const MAX_RAW_LEN: usize = 16 << 20;
+pub const MAX_RAW_LEN: usize = 2 << 20;
 
 /// Messages this short are always sent verbatim and never touch the state.
 const MIN_RAW: usize = 6;

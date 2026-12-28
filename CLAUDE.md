@@ -35,6 +35,7 @@ documentation and commits. The only exceptions are the French game names in
 Decoding library: `auto-artifactarium` from https://github.com/tawan475/irminsul
 (MIT, folder `crates/auto-artifactarium`), a fork of
 https://github.com/konkers/auto-artifactarium that also reads compressed messages.
+Copied in `vendor/auto-artifactarium`, with limits against forged packets: see its `AARU.md`.
 Integration example: https://github.com/konkers/irminsul (MIT), mainly
 `src/monitor.rs`, `src/capture/pktmon_backend.rs` and `keys/gi.json`.
 
