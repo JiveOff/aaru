@@ -40,6 +40,9 @@ With an NVIDIA card, its own driver brings Vulkan.
    If your desktop has no such window, Aaru shows a command to run in a terminal instead:
    `sudo setcap cap_net_raw=ep ./aaru`. Aaru is then not added to the menu.
 
+   On some systems, such as CachyOS, closing the password window counts as a wrong password:
+   after three, even the right one is refused for a few minutes.
+
 4. Wait for "Ready", start the game and enter the world.
 
 This right only lets a program read the computer's network traffic. Aaru uses it to open
