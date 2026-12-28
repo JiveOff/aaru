@@ -4,7 +4,7 @@
 use crate::accounts;
 use crate::assets::LOGO_ICON;
 use crate::overlay::layout::Layout;
-use crate::overlay::{DEMO, FULL_SIZE, Preview};
+use crate::overlay::{self, DEMO, FULL_SIZE, Preview};
 
 use super::loading::colored;
 use super::logo::{Place, doors};
@@ -239,7 +239,12 @@ impl Stats {
                 .absolute()
                 .size_full()
                 .opacity(1. - time / LEAVING)
-                .child(self.screen(Step::Overlay, SETTLED, window, cx))
+                .child(self.screen(
+                    onboarding.before.unwrap_or(Step::Overlay),
+                    SETTLED,
+                    window,
+                    cx,
+                ))
         });
         let layer = div().absolute().inset_0().child(onboarding.doors());
         Some(layer.children(question))
@@ -264,7 +269,12 @@ impl Stats {
         match self.onboarding.as_ref().map(|o| o.step) {
             Some(Step::Discord) => {
                 self.settings.discord = yes;
-                self.step_to(Step::Overlay, cx);
+                let next = if overlay::AVAILABLE {
+                    Step::Overlay
+                } else {
+                    Step::Done
+                };
+                self.step_to(next, cx);
             }
             Some(Step::Overlay) => {
                 self.settings.overlay = yes;
@@ -284,7 +294,7 @@ impl Stats {
 
     fn screen(&self, step: Step, time: f32, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let text = self.text();
-        let example = (window.viewport_size().width / px(1.) - MARGIN * 2. - QUESTION - GAP)
+        let example = (inner_size(window).width / px(1.) - MARGIN * 2. - QUESTION - GAP)
             .clamp(EXAMPLE.0, EXAMPLE.1);
         match step {
             Step::Entrance => self.entrance(time, window, cx).into_any_element(),
@@ -293,7 +303,7 @@ impl Stats {
                     text.ask_discord,
                     text.ask_discord_detail,
                     text.discord_yes,
-                    "1 / 2",
+                    if overlay::AVAILABLE { "1 / 2" } else { "1 / 1" },
                 ];
                 self.question(
                     texts,
@@ -324,7 +334,7 @@ impl Stats {
     fn entrance(&self, time: f32, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let block = |i: usize| smooth(time, (0.14 + i as f32 * STAGGER, BLOCK));
-        let height = window.viewport_size().height / px(1.) - TITLE_BAR_HEIGHT / px(1.);
+        let height = inner_size(window).height / px(1.) - TITLE_BAR_HEIGHT / px(1.);
         let still = !self.settings.animations;
         let breath = if still {
             1.

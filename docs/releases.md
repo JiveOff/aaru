@@ -28,8 +28,8 @@ To publish, with Antoine's agreement each time:
 3. Try the archive of the draft release on the PC, and replace its automatic notes with
    `gh release edit v<version> --notes-file <file>`.
 4. Antoine signs it, with the YubiKey plugged into the Mac: `tools/sign_release.sh v<version>`.
-   It checks that the archive comes from the release workflow, signs it and adds the
-   signature to the draft. Without it, installed versions refuse the update.
+   It checks that the archives come from the release workflow, signs them (one signature
+   each, Windows then Linux) and adds the signatures to the draft. Without it, installed versions refuse the update.
 5. Replace the notes that GitHub made from the pull requests with ours, in the format
    below, and keep them for `gh release edit v<version> --notes-file <file>`.
 6. Publish the draft on GitHub. Only then does the orange dot appear for others.
@@ -108,6 +108,9 @@ field by field. The game's raw packets never leave it.
 3. Prepare a **draft** GitHub release with `aaru-<version>-windows-x64.zip` (the
    executable and the licenses), its SHA-256, and notes made from the pull requests.
    A person publishes it: CI cannot play the game.
+
+`linux.yml` builds `aaru-<version>-linux-x64.tar.gz` at the same time, for the same draft.
+It is experimental, so when it fails the draft comes without it and Windows does not wait.
 
 Only that last job can write to the repository and sign, and it runs nothing from the
 sources.

@@ -18,7 +18,6 @@ use serde::Deserialize;
 /// Enough to go fast without weighing on the site.
 const WORKERS: usize = 3;
 /// Largest file accepted: the heaviest is about 3 MB.
-#[cfg(windows)]
 const MAX_BYTES: u64 = 20 * 1024 * 1024;
 const MAX_SIDE: u32 = 8192;
 /// Before asking again for an image that the site does not have.
@@ -321,7 +320,6 @@ fn shrink(bytes: &[u8], width: u32) -> Result<Vec<u8>> {
 }
 
 /// Asks the site: the address of the image, and nothing else about the player.
-#[cfg(windows)]
 pub fn online() -> impl Fn(&str) -> Answer + Sync {
     let agent = crate::web::agent(Duration::from_secs(60));
     move |url| match agent.get(url).call() {
@@ -332,12 +330,6 @@ pub fn online() -> impl Fn(&str) -> Answer + Sync {
         Err(ureq::Error::StatusCode(404)) => Answer::Missing,
         Err(_) => Answer::Failed,
     }
-}
-
-/// Aaru only runs on Windows: elsewhere, it is only checked, without images.
-#[cfg(not(windows))]
-pub fn online() -> impl Fn(&str) -> Answer + Sync {
-    |_: &str| Answer::Failed
 }
 
 #[cfg(test)]

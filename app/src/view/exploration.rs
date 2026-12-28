@@ -48,7 +48,7 @@ impl Stats {
         let done = AREAS.iter().filter(|a| ratio(model, a) >= 1.0).count();
 
         // Each card goes into the shortest column.
-        let width = f32::from(window.viewport_size().width) - 232. - 48.;
+        let width = f32::from(inner_size(window).width) - 232. - 48.;
         let count = ((width / CARD_WIDTH) as usize).clamp(1, 4);
         let mut columns: Vec<(usize, Vec<AnyElement>)> = (0..count).map(|_| (0, vec![])).collect();
         for region in &regions {

@@ -58,7 +58,7 @@ pub fn run(stop: &AtomicBool, mut on_event: impl FnMut(Event)) -> Result<()> {
             match rx.recv_timeout(Duration::from_secs(1)) {
                 Ok(Captured::Started) => {
                     on_event(Event::Ready);
-                    looked = Some(look(&mut session, &mut on_event));
+                    looked = Some(look(&mut session, &decoder, &mut on_event));
                 }
                 Ok(Captured::Packet(kind, bytes)) => {
                     let sent = decoder::direction(&bytes) == Some(Direction::Sent);
@@ -77,7 +77,7 @@ pub fn run(stop: &AtomicBool, mut on_event: impl FnMut(Event)) -> Result<()> {
                 break;
             }
             if looked.is_some_and(|at| at.elapsed() >= LOOK_EVERY) {
-                looked = Some(look(&mut session, &mut on_event));
+                looked = Some(look(&mut session, &decoder, &mut on_event));
             }
         }
         capture
@@ -87,9 +87,11 @@ pub fn run(stop: &AtomicBool, mut on_event: impl FnMut(Event)) -> Result<()> {
 }
 
 /// Reports what changed since the last look at the game, and when this one was.
-fn look(session: &mut Session, on_event: &mut impl FnMut(Event)) -> Instant {
+fn look(session: &mut Session, decoder: &Decoder, on_event: &mut impl FnMut(Event)) -> Instant {
     let now = Instant::now();
-    for change in session.check(now, game::is_open()) {
+    let open = game::is_open();
+    crate::report::capture(decoder, open);
+    for change in session.check(now, open) {
         on_event(match change {
             Change::Opened => Event::Opened,
             Change::Closed => Event::Closed,

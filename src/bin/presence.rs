@@ -67,12 +67,12 @@ fn replay(path: &str) -> Result<()> {
     })
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 fn live() -> Result<()> {
-    bail!("capturing only works on Windows; --replay works everywhere");
+    bail!("capturing only works on Windows and Linux; --replay works everywhere");
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn live() -> Result<()> {
     use std::io;
     use std::sync::Arc;

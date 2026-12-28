@@ -149,7 +149,7 @@ impl Stats {
         };
         let from = self.loader.left.filter(|_| self.flying())?;
         let t = at.elapsed().as_secs_f32();
-        let area = window.viewport_size() - size(px(0.), TITLE_BAR_HEIGHT);
+        let area = inner_size(window) - size(px(0.), TITLE_BAR_HEIGHT);
         let place = from.towards(in_overview(area), glide(t / FLIGHT));
         // Pages without it: it goes out on the way.
         let kept = self.page == Page::Overview && !nothing_to_show(model);
@@ -323,14 +323,24 @@ impl Stats {
                     .child(detail),
             )
             .children(self.restart_steps(&model.status))
-            .children(error.map(|error| {
+            .children(error.as_ref().map(|error| {
                 div()
                     .max_w(px(460.))
                     .text_center()
                     .text_size(px(12.))
                     .text_color(theme::muted())
-                    .child(error)
-            }));
+                    .child(error.clone())
+            }))
+            .children(error.and_then(|error| {
+                // Linux: the command that gives the right to read the network.
+                let command = error[error.find("sudo setcap")?..].to_owned();
+                let copy = move |_: &mut App| command.clone();
+                Some(self.copy_button("copy-command", text.copy_command, copy, cx))
+            }))
+            // The settings cannot be reached from here.
+            .when(failed, |this| {
+                this.child(self.copy_diagnostics(text.copy_diagnostics, window, cx))
+            });
         let browse = welcome.is_none() && model.status != Status::Replay && !model.saved.is_empty();
         if browse && self.loader.choosing {
             return self.choice(model, title, cx);

@@ -72,7 +72,7 @@ impl Stats {
         let listed = |avatar| plans.iter().any(|(goal, _)| goal.avatar == avatar);
         let mut characters = self.sorted(model, None, cx);
         characters.retain(|c| planner::can_raise(c.avatar) && !listed(c.avatar));
-        let width = f32::from(window.viewport_size().width) - SIDEBAR_WIDTH - 48.;
+        let width = f32::from(inner_size(window).width) - SIDEBAR_WIDTH - 48.;
         let columns = ((width / CHOICE_WIDTH) as u16).max(1);
         let search = self.query(cx);
         let mut offered = Vec::new();

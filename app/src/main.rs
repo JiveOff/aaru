@@ -31,12 +31,37 @@ use crate::engine::Engine;
 use crate::settings::Settings;
 use crate::view::Stats;
 
+const USUAL: Size<Pixels> = size(px(1440.), px(900.));
+const SMALLEST: Size<Pixels> = size(px(1200.), px(620.));
+
+/// Windows makes a window fit in the screen, Wayland does not.
+#[cfg(not(target_os = "linux"))]
+fn window_size(_: &App) -> Size<Pixels> {
+    USUAL
+}
+
+/// The screen where the window goes is not known yet: fits in all of them, with some room
+/// for the task bar.
+#[cfg(target_os = "linux")]
+fn window_size(cx: &App) -> Size<Pixels> {
+    const AROUND: Size<Pixels> = size(px(40.), px(90.));
+    let screens = cx.displays();
+    let fitting = screens.iter().fold(USUAL, |fitting, screen| {
+        fitting.min(&(screen.bounds().size - AROUND))
+    });
+    fitting.max(&SMALLEST)
+}
+
 fn main() -> Result<()> {
+    // Rights are given up here, before there are other threads.
+    #[cfg(target_os = "linux")]
+    aaru_core::capture::prepare();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     restart::prepare();
     settings::adopt_old_folder()?;
     let settings = Settings::load();
+    aaru_core::report::start(&view::build());
     let engine = Arc::new(match args.as_slice() {
         [] => Engine::live(&settings)?,
         ["--replay", path] => Engine::replay(path, &settings)?,
@@ -62,10 +87,14 @@ fn main() -> Result<()> {
             // The overlay never closes by itself: this is the main window.
             cx.on_window_closed(|cx, _| cx.quit()).detach();
 
-            let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
+            let bounds = Bounds::centered(None, window_size(cx), cx);
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(1200.), px(620.))),
+                window_min_size: Some(SMALLEST),
+                // Linux: finds the icon, in the `aaru.desktop` that `setup.sh` writes.
+                app_id: Some("aaru".into()),
+                // Linux: Aaru draws its own title bar, a second one would go above it.
+                window_decorations: Some(WindowDecorations::Client),
                 inactive_frame_interval: Some(overlay::SHORTEST_FRAME),
                 ..TitleBar::window_options()
             };

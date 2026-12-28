@@ -35,10 +35,15 @@ impl Render for DraggedPiece {
 }
 
 impl Stats {
-    pub(super) fn settings_page(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn settings_page(
+        &self,
+        model: &Model,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let text = self.text();
         let content = match self.tab {
-            Tab::General => self.general(cx).into_any_element(),
+            Tab::General => self.general(window, cx).into_any_element(),
             Tab::Fights => self.fight_settings(cx).into_any_element(),
             Tab::Overlay => self.overlay(model, cx).into_any_element(),
             Tab::Discord => self.discord(model, cx).into_any_element(),
@@ -67,7 +72,10 @@ impl Stats {
                             .gap(px(2.))
                             .child(self.tab(Tab::General, IconName::Settings, text.general, cx))
                             .child(self.tab(Tab::Fights, IconName::Swords, text.fights, cx))
-                            .child(self.tab(Tab::Overlay, IconName::Layers, text.overlay_tab, cx))
+                            .when(overlay::AVAILABLE, |this| {
+                                let icon = IconName::Layers;
+                                this.child(self.tab(Tab::Overlay, icon, text.overlay_tab, cx))
+                            })
                             .child(self.tab(Tab::Discord, IconName::MapPin, text.presence, cx))
                             .child(self.tab(Tab::Tools, IconName::Link, text.tools, cx))
                             .child(self.tab(Tab::Credits, IconName::Heart, text.credits, cx)),
@@ -116,7 +124,7 @@ impl Stats {
             .child(label)
     }
 
-    fn general(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn general(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let mut languages = Vec::new();
         for lang in Lang::ALL {
@@ -164,6 +172,7 @@ impl Stats {
             .small()
             .label(text.introduction_again)
             .on_click(cx.listener(|this, _, window, cx| this.play_onboarding(window, cx)));
+        let diagnostics = self.copy_diagnostics(text.copy_address, window, cx);
         v_flex()
             .gap_6()
             .child(setting(
@@ -182,7 +191,10 @@ impl Stats {
                 Some(text.unreleased_detail),
                 upcoming,
             ))
-            .child(setting(text.updates, Some(text.updates_detail), updates))
+            // Only the Windows version installs them.
+            .when(cfg!(windows), |this| {
+                this.child(setting(text.updates, Some(text.updates_detail), updates))
+            })
             .child(setting(
                 text.announcements,
                 Some(text.announcements_detail),
@@ -192,6 +204,11 @@ impl Stats {
                 text.introduction,
                 Some(text.introduction_detail),
                 introduction,
+            ))
+            .child(setting(
+                text.diagnostics,
+                Some(text.diagnostics_detail),
+                diagnostics,
             ))
             .child(small(text.rights))
     }

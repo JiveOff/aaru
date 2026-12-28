@@ -12,10 +12,12 @@ use std::time::{Duration, SystemTime};
 
 use serde_json::Value;
 
-#[cfg(windows)]
 use crate::web;
 use crate::wish_files::{self, Account};
 use crate::wishes::{self, Banner, History};
+
+#[cfg(target_os = "linux")]
+pub mod wine;
 
 /// The service refuses calls that come too fast.
 const PAUSE: Duration = Duration::from_millis(400);
@@ -99,13 +101,7 @@ impl Link {
 
 /// Addresses found in the game's cache, latest first, one per key.
 pub fn links() -> Result<Vec<Link>, Problem> {
-    let user = std::env::var_os("USERPROFILE").ok_or(Problem::NoGame)?;
-    let logs = Path::new(&user).join("AppData/LocalLow/miHoYo");
-    let game = ["Genshin Impact", "原神"]
-        .iter()
-        .filter_map(|name| fs::read(logs.join(name).join("output_log.txt")).ok())
-        .find_map(|log| game_folder(&String::from_utf8_lossy(&log)))
-        .ok_or(Problem::NoGame)?;
+    let game = installed().ok_or(Problem::NoGame)?;
     let cache = latest_cache(&game.join("webCaches")).ok_or(Problem::NoLink)?;
     let cache = fs::read(cache).map_err(|_| Problem::NoLink)?;
     let links = links_in(&String::from_utf8_lossy(&cache));
@@ -113,6 +109,34 @@ pub fn links() -> Result<Vec<Link>, Problem> {
         return Err(Problem::NoLink);
     }
     Ok(links)
+}
+
+/// Whether the game's folder is found, on this computer.
+pub fn finds_game() -> bool {
+    installed().is_some()
+}
+
+/// The game's folder, on this computer.
+#[cfg(not(target_os = "linux"))]
+fn installed() -> Option<PathBuf> {
+    let user = PathBuf::from(std::env::var_os("USERPROFILE")?);
+    logs(&user)
+        .filter_map(|log| fs::read(log).ok())
+        .find_map(|log| game_folder(&String::from_utf8_lossy(&log)))
+}
+
+/// The game's folder, wherever the player's launcher put it.
+#[cfg(target_os = "linux")]
+fn installed() -> Option<PathBuf> {
+    wine::installed()
+}
+
+/// Where the game writes its own path, for a user of Windows.
+fn logs(user: &Path) -> impl Iterator<Item = PathBuf> {
+    let folder = user.join("AppData/LocalLow/miHoYo");
+    ["Genshin Impact", "原神"]
+        .map(|name| folder.join(name).join("output_log.txt"))
+        .into_iter()
 }
 
 /// The game writes its own path when it starts.
@@ -256,7 +280,6 @@ where
 
 /// Asks the game's servers. Errors are reduced to `Problem`, because the
 /// library's own messages may contain the address.
-#[cfg(windows)]
 pub fn online() -> Service<impl FnMut(&str) -> Result<Value, Problem>, impl FnMut(Duration)> {
     let agent = web::agent(Duration::from_secs(20));
     Service {
@@ -269,15 +292,6 @@ pub fn online() -> Service<impl FnMut(&str) -> Result<Value, Problem>, impl FnMu
             let text = text.map_err(|_| Problem::Offline)?;
             serde_json::from_str(&text).map_err(|_| Problem::Refused(None))
         },
-        pause: std::thread::sleep,
-    }
-}
-
-/// The game only runs on Windows.
-#[cfg(not(windows))]
-pub fn online() -> Service<impl FnMut(&str) -> Result<Value, Problem>, impl FnMut(Duration)> {
-    Service {
-        ask: |_: &str| Err(Problem::Offline),
         pause: std::thread::sleep,
     }
 }
