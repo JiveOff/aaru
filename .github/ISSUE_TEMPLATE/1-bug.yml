@@ -1,0 +1,65 @@
+name: Something does not work
+description: A crash, an empty page, a wrong display, Discord, the overlay, wishes…
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time. You can write in English or in French.
+
+        **Issues are public.** Before sending, hide your UID and nickname on the pictures. Never attach a file from `captures`, the link to your wish history or the WebSocket address: they give access to your data.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens?
+      description: And what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to see it again
+      placeholder: |
+        1. Open Aaru, then the game
+        2. Go to…
+        3. Click on…
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Drag your pictures here. The whole Aaru window is best, or the game and the overlay together if it is about the overlay.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Aaru version
+      description: At the bottom left of the window, with the letters and digits that follow it.
+      placeholder: 0.1.0 · 1a2b3c4
+    validations:
+      required: true
+  - type: input
+    id: game
+    attributes:
+      label: Game version and server
+      placeholder: 7.3, Europe
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows
+      options:
+        - Windows 11
+        - Windows 10
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before sending
+      options:
+        - label: I looked for the same problem in the existing issues.
+          required: true
+        - label: My pictures and text show no UID, wish history link or WebSocket address.
+          required: true

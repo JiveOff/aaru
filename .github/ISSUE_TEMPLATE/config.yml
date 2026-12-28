@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Is Aaru safe to use?
+    url: https://github.com/JiveOff/aaru#is-it-safe
+    about: What Aaru reads, what it never does, and what HoYoverse says.
+  - name: How to start Aaru
+    url: https://github.com/JiveOff/aaru#getting-started
+    about: Aaru first, then the game. Most "nothing shows up" cases end here.
