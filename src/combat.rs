@@ -1652,8 +1652,8 @@ impl Combat {
         }
     }
 
-    /// The game names the enemy itself as the attacker when a reaction ticks, and when it
-    /// is swirled.
+    /// The game does not name the character as the attacker when a reaction ticks, nor on
+    /// the enemy that is swirled.
     fn reaction_owner(
         &self,
         target: EntityId,
@@ -1808,8 +1808,10 @@ impl Combat {
             && caster == Some(target)
             && matches!(self.kind(target), Some(Kind::Monster(_)));
         let element = Element::new(result.int(p.hit.element).unwrap_or_default());
-        let ticks = attacker == target && !matches!(self.kind(target), Some(Kind::Avatar(_)));
         let swirl = number.is_some_and(|number| p.reaction.swirls.contains(&number));
+        // A Swirl can also have the world as its attacker.
+        let nobody = attacker == target || swirl && Some(attacker) == caster;
+        let ticks = nobody && !matches!(self.kind(target), Some(Kind::Avatar(_)));
         let reaction = if swirl {
             Some(Reaction::Swirl)
         } else {
@@ -1834,7 +1836,7 @@ impl Combat {
             attacker,
             owner,
             source,
-            indirect: owner != attacker && attacker != target,
+            indirect: owner != attacker && !nobody,
             target,
             damage,
             crit: result.int(p.hit.crit) == Some(1),

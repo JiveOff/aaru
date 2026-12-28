@@ -350,7 +350,7 @@ fn credits_the_ticks_of_a_reaction_to_its_last_owner() {
 fn credits_a_swirl_to_who_made_it() {
     let mut combat = combat();
     let reaction = p().reaction.command;
-    let by_world = |number, stamp, element| {
+    let by_world = |attacker, number, stamp, element| {
         let ability = [
             int(p().hit.ability_caster, WORLD),
             int(p().hit.ability_number, number),
@@ -359,16 +359,24 @@ fn credits_a_swirl_to_who_made_it() {
             int(p().hit.element, element),
             group(p().hit.ability, &ability),
         ];
-        hit(SLIME, SLIME, 6966.0, stamp, &extra)
+        hit(attacker, SLIME, 6966.0, stamp, &extra)
     };
     let [hydro, electro] = [2, 4];
     combat.command(1000, reaction, &owned(ODETTE, SLIME, 18));
-    combat.command(1050, p().combat.command, &by_world(28, 1, hydro));
+    combat.command(1050, p().combat.command, &by_world(SLIME, 28, 1, hydro));
     combat.command(1100, reaction, &owned(DANICA, SLIME, 12));
-    combat.command(1200, p().combat.command, &by_world(27, 2, electro));
-    combat.command(1300, p().combat.command, &by_world(18, 3, electro));
+    combat.command(1200, p().combat.command, &by_world(SLIME, 27, 2, electro));
+    combat.command(1300, p().combat.command, &by_world(SLIME, 18, 3, electro));
+    // Another form, from someone else's log: the world as the attacker. The enemies around
+    // are hurt by the character.
+    combat.command(1400, p().combat.command, &by_world(WORLD, 27, 4, electro));
+    combat.command(1500, p().combat.command, &by_world(DANICA, 27, 5, electro));
     let owners = combat.fights[0].hits.iter().map(|h| h.owner);
-    assert_eq!(owners.collect::<Vec<_>>(), [ODETTE, ODETTE, DANICA]);
+    assert_eq!(
+        owners.collect::<Vec<_>>(),
+        [ODETTE, ODETTE, DANICA, ODETTE, DANICA]
+    );
+    assert!(combat.fights[0].hits.iter().all(|h| !h.indirect));
 }
 
 #[test]
