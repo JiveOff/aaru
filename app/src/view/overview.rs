@@ -65,7 +65,7 @@ impl Stats {
                     .relative()
                     .size_full()
                     .px(px(MARGIN))
-                    .pt(px(26.))
+                    .pt(px(16.))
                     .pb_8()
                     .child(slide(blocks.step(0), self.greeting(model)))
                     .map(|this| match model.combat.endgame {

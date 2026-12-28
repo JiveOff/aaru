@@ -8,7 +8,9 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use aaru_core::account::Account;
+use aaru_core::client::{self, Newer};
 use aaru_core::combat::{Combat, Count, Fight};
+use aaru_core::decoder::Direction;
 use aaru_core::discord::Link;
 use aaru_core::endgame::{Endgame, Stygian};
 use aaru_core::history::{self, Summary};
@@ -91,6 +93,10 @@ pub struct Model {
     /// Changed since the last save.
     pub unsaved: Unsaved,
     pub place: Option<Shown>,
+    /// The game is more recent than what Aaru knows.
+    pub newer: Option<Newer>,
+    /// Its version was read since it logged in.
+    version_read: bool,
     pub discord: bool,
     /// The connection to Discord.
     pub link: Link,
@@ -127,6 +133,8 @@ impl Model {
             persistent: false,
             unsaved: Unsaved::default(),
             place: None,
+            newer: None,
+            version_read: false,
             discord: settings.discord,
             link: Link::default(),
             presence: settings.presence.clone(),
@@ -137,6 +145,23 @@ impl Model {
             version: 0,
             tracker: Tracker::new(Zones::project(settings.language)?),
         })
+    }
+
+    /// A command sent by the game, until its version is known.
+    fn read_version(&mut self, message: &[u8]) {
+        if !self.version_read
+            && let Some(version) = client::version(message)
+        {
+            self.version_read = true;
+            self.set_newer(client::newer(version));
+        }
+    }
+
+    fn set_newer(&mut self, newer: Option<Newer>) {
+        if self.newer != newer {
+            self.newer = newer;
+            self.touch();
+        }
     }
 
     /// A command from the game, for everything but the location.
@@ -374,6 +399,9 @@ impl Engine {
                 data,
             } = entry
             {
+                if dir == Direction::Sent {
+                    model.read_version(&data);
+                }
                 model.tracker.command(dir, command_id, &data);
                 model.combat.endgame = model.tracker.endgame();
                 model.command(time.timestamp_millis(), command_id, &data);
@@ -450,7 +478,7 @@ fn run(_: &Arc<Mutex<Model>>, _: &AtomicBool) -> Result<()> {
 
 #[cfg(windows)]
 fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
-    use aaru_core::decoder::{Decoded, Direction};
+    use aaru_core::decoder::Decoded;
     use aaru_core::discord::{self, Update};
     use aaru_core::live::{self, Event};
     use aaru_core::zones;
@@ -490,16 +518,25 @@ fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
                             if dir == Direction::Sent || model.status != Status::Opened {
                                 model.set_status(Status::Playing);
                             }
+                            if dir == Direction::Sent {
+                                model.read_version(&message);
+                            }
                             model.tracker.command(dir, id, &message);
                             model.combat.endgame = model.tracker.endgame();
                             model.command(at, id, &message);
                         }
-                        Decoded::KeyError(_) => model.set_status(Status::KeyLost),
+                        Decoded::KeyError(e) => {
+                            if client::is_unknown(&e) {
+                                model.set_newer(Some(Newer::Unreadable));
+                            }
+                            model.set_status(Status::KeyLost);
+                        }
                         Decoded::LoginMissed => model.set_status(Status::LoginMissed),
-                        Decoded::Connection("handshake_requested")
-                            if model.status != Status::Playing =>
-                        {
-                            model.set_status(Status::Connecting);
+                        Decoded::Connection("handshake_requested") => {
+                            model.version_read = false;
+                            if model.status != Status::Playing {
+                                model.set_status(Status::Connecting);
+                            }
                         }
                         Decoded::Connection(_) => {}
                     }
