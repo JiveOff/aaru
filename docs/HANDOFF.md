@@ -54,6 +54,7 @@ user's history and settings.
 | `docs/aaru.proto`, `build.rs`, `src/protobuf.rs` | The same messages in protobuf, made from the JSON by following the `.proto`. A new field must be added there: a test of the app fails otherwise. |
 | `LICENSE`, `NOTICE.md` | MIT for the code, and what it does not cover. |
 | `data/credits.toml`, `src/credits.rs` | What Aaru uses and who to thank: the acknowledgements in the settings and the table of `NOTICE.md`. |
+| `docs/game-update.md` | What to do when the game is updated, about every six weeks. |
 | `docs/releases.md` | Version numbers, how to publish, and the plan for installing updates. |
 | `src/updates.rs`, `.github/workflows/release.yml` | Finding, checking and installing a newer version, and the draft release made from a tag. |
 | `app/src/view/whats_new.rs` | What changed, shown after an update. It reads the release notes: their format is in `docs/releases.md`. |
@@ -559,17 +560,8 @@ Training page has the same switch.
 
 ## After a game update
 
-1. `python3 tools/update.py`, then review `git diff data/`.
-2. If `record` reports a missing dispatch key, refresh `keys/gi.json` (see
-   `keys/README.md`) and check for a newer auto-artifactarium (see its `AARU.md`).
-3. Record a session, then find the new IDs and fields with `analyze` and update
-   `data/protocol.toml`, `game` included. `analyze --fights` and `presence` read
-   it from the project folder, so a change needs no rebuild.
-   To fix an installed application without rebuilding it, copy the file to
-   `%APPDATA%\Aaru\protocol.toml`: it is used unless the application was built
-   with numbers for a newer game version. The characters and the inventory at login
-   are decoded by auto-artifactarium: their fields are not in this file.
-4. Check `FORMS` against a recorded fight.
+Follow `docs/game-update.md`: what is rebuilt by itself, what has to be recorded in
+game, and why nothing may be pushed before the patch is out.
 
 ## State
 
