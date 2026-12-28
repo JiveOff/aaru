@@ -211,7 +211,7 @@ impl SmallScreen {
 
 impl RenderOnce for SmallScreen {
     fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
-        let viewport = window.viewport_size();
+        let viewport = inner_size(window);
         let ratio = FULL_SIZE.0 / FULL_SIZE.1;
         let wide = viewport.width - px(SIDEBAR_WIDTH + MENU_WIDTH + PADDING * 2.);
         let high = (viewport.height - px(AROUND)) * ratio;

@@ -49,12 +49,12 @@ body:
     attributes:
       label: Exported fight
       description: If you can, export the fight from its page and drag the file here, zipped if GitHub refuses it. It never holds your UID or nickname, and you can leave out the gear.
-  - type: input
-    id: version
+  - type: textarea
+    id: diagnostics
     attributes:
-      label: Aaru version
-      description: At the bottom left of the window, with the letters and digits that follow it.
-      placeholder: 0.1.0 · 1a2b3c4
+      label: Diagnostic information
+      description: In Aaru, open Settings > General. At the bottom, next to "Diagnostic information", click Copy, then paste here. It holds no UID, nickname or key. Without that button (before 0.1.2), write the version shown at the bottom left.
+      render: text
     validations:
       required: true
   - type: input

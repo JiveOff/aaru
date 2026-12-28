@@ -1,19 +1,20 @@
 //! Records the game's commands to `captures/<date>.jsonl`.
-//! Run in an administrator terminal, BEFORE starting the game.
+//! Run in an administrator terminal (on Linux, with the right to capture), BEFORE
+//! starting the game.
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn main() -> anyhow::Result<()> {
-    windows::run()
+    live::run()
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 fn main() {
-    eprintln!("record only works on Windows (PktMon capture).");
+    eprintln!("record only works on Windows and Linux.");
     std::process::exit(1);
 }
 
-#[cfg(windows)]
-mod windows {
+#[cfg(any(windows, target_os = "linux"))]
+mod live {
     use std::fs::{self, File};
     use std::io::{self, BufWriter};
     use std::path::{Path, PathBuf};

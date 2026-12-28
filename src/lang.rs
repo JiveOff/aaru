@@ -21,10 +21,21 @@ impl Lang {
         Self::of_windows(unsafe { GetUserDefaultUILanguage() })
     }
 
-    /// Aaru only runs on Windows: elsewhere, it is only checked.
+    /// The one the system is displayed in, or English if Aaru does not speak it.
     #[cfg(not(windows))]
     pub fn system() -> Self {
-        Self::default()
+        let set = |name| std::env::var(name).ok().filter(|value| !value.is_empty());
+        let locale = ["LC_ALL", "LC_MESSAGES", "LANG"].into_iter().find_map(set);
+        Self::of_locale(&locale.unwrap_or_default())
+    }
+
+    /// Such as "fr_CA.UTF-8".
+    #[cfg(any(not(windows), test))]
+    fn of_locale(locale: &str) -> Self {
+        match locale.split(['_', '.', '@']).next() {
+            Some("fr") => Self::French,
+            _ => Self::English,
+        }
     }
 
     /// Windows numbers languages with their country: 0x040c is French from France,
@@ -59,6 +70,16 @@ impl Lang {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn follows_the_language_of_linux() {
+        for locale in ["fr_FR.UTF-8", "fr_CA", "fr", "fr_BE@euro"] {
+            assert_eq!(Lang::of_locale(locale), Lang::French, "{locale}");
+        }
+        for locale in ["en_US.UTF-8", "C.UTF-8", "fy_NL", ""] {
+            assert_eq!(Lang::of_locale(locale), Lang::English, "{locale}");
+        }
+    }
 
     #[test]
     fn follows_the_language_of_windows() {

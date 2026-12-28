@@ -24,6 +24,9 @@
 
 Aaru is a free Windows application, in English and French.
 
+**Aaru is in beta.** It works, but expect bugs and numbers that are sometimes wrong. If you
+see one, [open an issue](https://github.com/JiveOff/aaru/issues/new/choose).
+
 > [!IMPORTANT]
 > **Aaru is an unofficial fan project, not affiliated with or endorsed by HoYoverse.**
 > Please read [Is it safe?](#is-it-safe) before using it.
@@ -124,6 +127,9 @@ Windows may say that the publisher is unknown: Aaru has no paid certificate. Onl
 the file comes from this repository, see [Check a download](#check-a-download).
 
 A game update can break Aaru until it is adapted to it.
+
+**On Linux**, there is an experimental version without the overlay: the file ending in
+`linux-x64.tar.gz`, when the version has one. Its [guide](docs/linux.md) is inside.
 
 Something does not work, or a fight looks wrong?
 [Open an issue](https://github.com/JiveOff/aaru/issues/new/choose), with a screenshot.

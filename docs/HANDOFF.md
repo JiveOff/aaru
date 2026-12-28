@@ -35,7 +35,9 @@ user's history and settings.
 |---|---|
 | `src/` | `aaru-core`: capture, decoding, game state. No UI. |
 | `data/protocol.toml`, `src/protocol.rs` | Every command ID and field number, and how they are loaded. Change on each patch. |
-| `src/live.rs`, `src/capture.rs` | Live capture loop (Windows only). |
+| `src/live.rs`, `src/capture.rs` | Live capture loop (Windows and Linux). |
+| `src/capture_linux.rs`, `src/game_linux.rs`, `src/wish_log/wine.rs` | What is specific to Linux, see "Linux". |
+| `src/report.rs` | The diagnostic information that users copy from the settings into an issue. |
 | `src/session.rs`, `src/game.rs` | When the game opens and closes, from its packets and the system's process list. |
 | `src/tracker.rs`, `src/zones.rs`, `src/endgame.rs` | Location and game mode. |
 | `src/combat.rs`, `src/origins.rs`, `src/steps.rs` | Fights, where damage comes from, which hit of a string. |
@@ -132,6 +134,9 @@ and tests of `aaru-core`, on Linux. The application itself is not covered:
 still lint and test it on the PC. `release.yml` tests and builds it on Windows, for a
 `v*` tag, a change to the packaging, or a push to `main`.
 
+`linux.yml` lints and packs the experimental Linux version, for x86-64 and ARM, when one of
+its own files changes or on demand. `release.yml` calls it for a tag.
+
 ### Looking at the interface
 
 The `driver` feature drives the window from standard input, off screen. Build it
@@ -157,6 +162,30 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   scheduled task (`schtasks /create … /it`, `/run`, then `/delete`).
 - The picture may land a second after the task ends: retry before assuming a
   failure.
+
+## Linux
+
+An experimental version without the overlay, for testers (`docs/linux.md`, which goes in
+the archive). Never tried with the real game: only with made-up packets. It does
+not look for updates. A release gets its x86-64 archive, made by `tools/pack_linux.sh` on
+Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml`.
+
+- The capture is a packet socket (`AF_PACKET`) rather than libpcap, whose file name differs
+  between distributions. In `SOCK_DGRAM` mode, the kernel removes the header of every kind
+  of interface, so VPN tunnels need nothing special, and one socket hears them all.
+- `cap_net_raw`, given with `setcap`, is dropped once the socket is open, before any other
+  thread starts: `capture::prepare` must stay first in `main`.
+- The game's environment would tell its Wine prefix, but it is read from its memory: the
+  known folders of launchers are searched instead.
+- The overlay is drawn in `driver` builds only. On X11, GPUI cannot let clicks through; on
+  Wayland it can, with layer-shell, which GNOME does not have.
+
+## Diagnostic information
+
+Settings > General > Diagnostic information, on every system: users copy it into an issue,
+which is public. `src/report.rs` keeps it in memory only. Never note anything of the
+account there, nor a key, an address or a path that `without_user` would not clean. The
+issue forms ask for it.
 
 ## Traps
 
@@ -566,6 +595,10 @@ Training page has the same switch.
   TeyvatGuide from the clipboard. Its standard only lets an application declare
   support for it if it also imports it, and Aaru does not: write "export", not
   "supports UIAF". Pasting into one of these tools was never tried.
+- The game sends the whole list of achievements when entering Teyvat or the Miliastra's
+  lobby (19 times out of 19), never when entering one of its stages (0 out of 7), nor,
+  judging by the sizes, at a login straight into a stage (14 captures, 2026-12-28).
+  Whether rewards were claimed is unknown until then (`Progress::rewarded`).
 - paimon.moe does not read UIGF, and the JSON import of its settings erases its data.
   It reads our CSV (Wish > Import from Excel), unless there are chronicled wishes. Read
   in its code, never tried on the site.

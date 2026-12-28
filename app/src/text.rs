@@ -12,6 +12,7 @@ use aaru_core::reactions::Reaction;
 use aaru_core::wishes::Banner;
 use chrono::{Datelike, NaiveDate};
 
+use crate::overlay::AVAILABLE;
 use crate::presence::{Picture, Piece};
 
 pub struct Text {
@@ -181,6 +182,7 @@ pub struct Text {
     pub primogems_earned: &'static str,
     pub copy_stardb: &'static str,
     pub copy_uiaf: &'static str,
+    pub rewards_unknown: &'static str,
     pub copy_good: &'static str,
     pub copied: &'static str,
     pub search_sets: &'static str,
@@ -280,12 +282,14 @@ pub struct Text {
     pub address: &'static str,
     pub address_detail: &'static str,
     pub copy_address: &'static str,
+    pub copy_command: &'static str,
     pub new_key: &'static str,
     pub events: &'static str,
     pub events_detail: &'static str,
     pub events_fight: &'static str,
     pub events_game: &'static str,
     pub live_events: &'static str,
+    pub buff_over: &'static str,
     pub pause: &'static str,
     pub resume: &'static str,
     pub no_event_yet: &'static str,
@@ -312,6 +316,9 @@ pub struct Text {
     pub introduction: &'static str,
     pub introduction_detail: &'static str,
     pub introduction_again: &'static str,
+    pub diagnostics: &'static str,
+    pub diagnostics_detail: &'static str,
+    pub copy_diagnostics: &'static str,
     pub animations: &'static str,
     pub animations_detail: &'static str,
     pub overlay_tab: &'static str,
@@ -522,7 +529,11 @@ static ENGLISH: Text = Text {
         "Start Genshin again and go through the door",
     ],
     failed: "Capture unavailable",
-    failed_detail: "Open Aaru again, accept the administrator rights, then start the game.",
+    failed_detail: if cfg!(target_os = "linux") {
+        "Follow the message below, open Aaru again, then start the game."
+    } else {
+        "Open Aaru again, accept the administrator rights, then start the game."
+    },
     playing: "Game connected",
     replay: "Recording",
     discord_connected: "Discord connected",
@@ -598,6 +609,7 @@ static ENGLISH: Text = Text {
     primogems_earned: "Primogems earned",
     copy_stardb: "Copy for StarDB",
     copy_uiaf: "Copy as UIAF",
+    rewards_unknown: "Claimed rewards are not known, so they are missing from the UIAF copy: go to Teyvat in game.",
     copy_good: "Copy as GOOD",
     copied: "Copied",
     search_sets: "Search sets",
@@ -693,12 +705,14 @@ static ENGLISH: Text = Text {
     address: "WebSocket address",
     address_detail: "A tool that has this address can receive everything. Your UID and nickname never go out.",
     copy_address: "Copy",
+    copy_command: "Copy the command",
     new_key: "New key",
     events: "Events",
     events_detail: "Tick what you want to follow live: the example adapts. Tools choose their own.",
     events_fight: "Fight",
     events_game: "Game",
     live_events: "Live",
+    buff_over: "over",
     pause: "Pause",
     resume: "Resume",
     no_event_yet: "Nothing yet: events appear here as you play.",
@@ -723,10 +737,21 @@ static ENGLISH: Text = Text {
     packets_detail: "Also gives the game's packets, with your account's data. Turn it off when you are done.",
     tools_failed: "The WebSocket could not start",
     introduction: "Introduction",
-    introduction_detail: "The first screens and their two questions. Your data stays, your answers replace these two settings.",
+    introduction_detail: if AVAILABLE {
+        "The first screens and their two questions. Your data stays, your answers replace these two settings."
+    } else {
+        "The first screens and their question. Your data stays, your answer replaces this setting."
+    },
     introduction_again: "Play again",
+    diagnostics: "Diagnostic information",
+    diagnostics_detail: "For a GitHub issue: versions, system, graphics card, and counts of what was read. Nothing about your account.",
+    copy_diagnostics: "Copy the diagnostic information",
     animations: "Animations",
-    animations_detail: "When opening Aaru, when changing pages and in the overlay.",
+    animations_detail: if AVAILABLE {
+        "When opening Aaru, when changing pages and in the overlay."
+    } else {
+        "When opening Aaru and when changing pages."
+    },
     overlay_tab: "Overlay",
     overlay: "Overlay on the game",
     overlay_detail: "DPS, damage and team. The game must be windowed or borderless.",
@@ -935,7 +960,11 @@ static FRENCH: Text = Text {
         "Relance Genshin et passe la porte",
     ],
     failed: "Capture impossible",
-    failed_detail: "Rouvre Aaru, accepte les droits administrateur, puis lance le jeu.",
+    failed_detail: if cfg!(target_os = "linux") {
+        "Suis le message ci-dessous, rouvre Aaru, puis lance le jeu."
+    } else {
+        "Rouvre Aaru, accepte les droits administrateur, puis lance le jeu."
+    },
     playing: "Jeu connecté",
     replay: "Relecture",
     discord_connected: "Discord connecté",
@@ -1017,6 +1046,7 @@ static FRENCH: Text = Text {
     primogems_earned: "Primo-gemmes gagnées",
     copy_stardb: "Copier pour StarDB",
     copy_uiaf: "Copier en UIAF",
+    rewards_unknown: "Récompenses récupérées inconnues, donc absentes de la copie UIAF : passe en Teyvat dans le jeu.",
     copy_good: "Copier en GOOD",
     copied: "Copié",
     search_sets: "Chercher un ensemble",
@@ -1112,12 +1142,14 @@ static FRENCH: Text = Text {
     address: "Adresse du WebSocket",
     address_detail: "Un outil qui a cette adresse peut tout recevoir. Ton UID et ton pseudo ne sortent jamais.",
     copy_address: "Copier",
+    copy_command: "Copier la commande",
     new_key: "Nouvelle clé",
     events: "Événements",
     events_detail: "Coche ce que tu veux suivre en direct : l'exemple s'adapte. Chaque outil choisit les siens.",
     events_fight: "Combat",
     events_game: "Partie",
     live_events: "En direct",
+    buff_over: "terminé",
     pause: "Pause",
     resume: "Reprendre",
     no_event_yet: "Rien pour l'instant : les événements s'affichent ici quand tu joues.",
@@ -1142,10 +1174,21 @@ static FRENCH: Text = Text {
     packets_detail: "Donne aussi les paquets du jeu, avec les données de ton compte. À couper quand tu as fini.",
     tools_failed: "Le WebSocket n'a pas pu démarrer",
     introduction: "Introduction",
-    introduction_detail: "Les premiers écrans et leurs deux questions. Tes données restent, tes réponses remplacent ces deux réglages.",
+    introduction_detail: if AVAILABLE {
+        "Les premiers écrans et leurs deux questions. Tes données restent, tes réponses remplacent ces deux réglages."
+    } else {
+        "Les premiers écrans et leur question. Tes données restent, ta réponse remplace ce réglage."
+    },
     introduction_again: "Revoir",
+    diagnostics: "Informations de diagnostic",
+    diagnostics_detail: "Pour une issue GitHub : versions, système, carte graphique et nombre de messages lus. Rien sur ton compte.",
+    copy_diagnostics: "Copier les informations de diagnostic",
     animations: "Animations",
-    animations_detail: "À l'ouverture, entre les pages et dans l'overlay.",
+    animations_detail: if AVAILABLE {
+        "À l'ouverture, entre les pages et dans l'overlay."
+    } else {
+        "À l'ouverture et entre les pages."
+    },
     overlay_tab: "Overlay",
     overlay: "Overlay sur le jeu",
     overlay_detail: "DPS, dégâts et équipe. Le jeu doit être en fenêtré, avec ou sans bordure.",
@@ -1501,6 +1544,10 @@ impl Text {
                     "Applied elements",
                     "Who applies which element, and on which enemy",
                 ),
+                "buff" => (
+                    "Buffs",
+                    "Who gives it, to whom, what it changes, start and end",
+                ),
                 "exploration" => ("Exploration", "An area's progress, when it goes up"),
                 "wish" => ("Wishes", "Item, stars, banner and pity"),
                 "achievement" => ("Achievements", "The one just completed, and its Primogems"),
@@ -1527,6 +1574,10 @@ impl Text {
                 "application" => (
                     "Applications d'élément",
                     "Quel perso pose quel élément, et sur quel ennemi",
+                ),
+                "buff" => (
+                    "Buffs",
+                    "Qui le donne, à qui, ce qu'il change, début et fin",
                 ),
                 "exploration" => ("Exploration", "Le pourcentage d'une zone, quand il monte"),
                 "wish" => ("Vœux", "Objet obtenu, étoiles, bannière et pity"),

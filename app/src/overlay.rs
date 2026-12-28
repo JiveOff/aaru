@@ -29,6 +29,9 @@ use crate::view::motion::smooth;
 
 use layout::{Edge, Element as Part, Layout};
 
+/// Windows only, for now. On Linux, it is drawn in checking builds.
+pub const AVAILABLE: bool = cfg!(any(windows, feature = "driver"));
+
 const REFRESH: Duration = Duration::from_millis(33);
 /// While there is nothing to draw.
 const REFRESH_IDLE: Duration = Duration::from_millis(200);
