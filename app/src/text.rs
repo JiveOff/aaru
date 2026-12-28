@@ -637,7 +637,7 @@ static ENGLISH: Text = Text {
     animations_detail: "When opening Aaru, when changing pages and in the overlay.",
     overlay_tab: "Overlay",
     overlay: "Overlay on the game",
-    overlay_detail: "DPS and team. The game must be windowed or borderless.",
+    overlay_detail: "DPS, damage and team. The game must be windowed or borderless.",
     overlay_training: "Next action in the overlay",
     overlay_training_detail: "During a training, with the rotation's team.",
     placement: "Position on the screen",
@@ -1005,7 +1005,7 @@ static FRENCH: Text = Text {
     animations_detail: "À l'ouverture, entre les pages et dans l'overlay.",
     overlay_tab: "Overlay",
     overlay: "Overlay sur le jeu",
-    overlay_detail: "DPS et équipe. Le jeu doit être en fenêtré, avec ou sans bordure.",
+    overlay_detail: "DPS, dégâts et équipe. Le jeu doit être en fenêtré, avec ou sans bordure.",
     overlay_training: "Prochaine action dans l'overlay",
     overlay_training_detail: "Pendant un entraînement, avec l'équipe de la rotation.",
     placement: "Position à l'écran",
@@ -1204,6 +1204,26 @@ impl Text {
         match self.lang {
             Lang::English => short,
             Lang::French => short.replace('.', ","),
+        }
+    }
+
+    /// Three digits, to follow damage at a glance: "1.53M", "48.2k".
+    pub fn brief(&self, value: f64) -> String {
+        // From where rounding would give "1000k".
+        let (value, unit) = match value {
+            999_500.0.. => (value / 1e6, "M"),
+            10_000.0.. => (value / 1e3, "k"),
+            _ => return self.number(value),
+        };
+        let digits = match value {
+            99.95.. => 0,
+            9.995.. => 1,
+            _ => 2,
+        };
+        let brief = format!("{value:.digits$}{unit}");
+        match self.lang {
+            Lang::English => brief,
+            Lang::French => brief.replace('.', ","),
         }
     }
 
@@ -1434,6 +1454,13 @@ mod tests {
             ("9,999".into(), "7,1M".into())
         );
         assert_eq!(en.short(350_400), "350k");
+        assert_eq!(en.brief(9_999.0), "9,999");
+        assert_eq!(en.brief(48_210.0), "48.2k");
+        assert_eq!(en.brief(999_400.0), "999k");
+        assert_eq!(en.brief(999_600.0), "1.00M");
+        assert_eq!(fr.brief(1_534_000.0), "1,53M");
+        assert_eq!(en.brief(9_996_000.0), "10.0M");
+        assert_eq!(en.brief(123_400_000.0), "123M");
         assert_eq!(en.seconds(75.4), "75.4 s");
         assert_eq!(fr.seconds(75.4), "75,4 s");
         assert_eq!(en.percent(0.72), "72%");

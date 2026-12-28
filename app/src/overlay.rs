@@ -1,4 +1,4 @@
-//! What is drawn over the game: DPS and team, and the next action of a rotation.
+//! What is drawn over the game: DPS, damage and team, and the next action of a rotation.
 //! The player chooses where, see `layout`.
 
 pub mod layout;
@@ -49,7 +49,7 @@ const ROW: f32 = 32.;
 /// Lines of text above the rows, and the space under them.
 const TITLE: [f32; 3] = [34., 20., 8.];
 const DAMAGE_PADDING: f32 = 14.;
-const DAMAGE_WIDTH: f32 = 270.;
+const DAMAGE_WIDTH: f32 = 330.;
 /// The action to play.
 const ACTION: [f32; 2] = [236., 92.];
 /// Between that action and the steps around it.
@@ -105,6 +105,7 @@ struct Damage {
     live: bool,
     seconds: i64,
     dps: f64,
+    total: f64,
     /// Icon of the toughest enemy.
     enemy: Option<&'static str>,
     team: Vec<Member>,
@@ -115,6 +116,7 @@ struct Member {
     avatar: u64,
     color: Hsla,
     dps: f64,
+    damage: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -195,11 +197,15 @@ impl Damage {
             {
                 // Entering a new area gives a character another entity.
                 match team.iter_mut().find(|m| m.avatar == avatar) {
-                    Some(member) => member.dps += share.damage / seconds,
+                    Some(member) => {
+                        member.dps += share.damage / seconds;
+                        member.damage += share.damage;
+                    }
                     None => team.push(Member {
                         avatar,
                         color: color(model, avatar),
                         dps: share.damage / seconds,
+                        damage: share.damage,
                     }),
                 }
             }
@@ -210,6 +216,7 @@ impl Damage {
                     avatar: *avatar,
                     color: color(model, *avatar),
                     dps: 0.,
+                    damage: 0.,
                 });
             }
         }
@@ -218,6 +225,7 @@ impl Damage {
             live,
             seconds: seconds as i64,
             dps: tally.dps(),
+            total: tally.total(),
             enemy: toughest(fight),
             team,
         })
@@ -580,6 +588,13 @@ impl Drawing<'_> {
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(text.number(member.dps)),
                 )
+                .child(
+                    h_flex()
+                        .w(ui.px(48.))
+                        .justify_end()
+                        .text_color(faint())
+                        .child(text.brief(member.damage)),
+                )
         });
         let state = if damage.live {
             text.live
@@ -613,6 +628,26 @@ impl Drawing<'_> {
                             .line_height(ui.px(TITLE[1]))
                             .text_color(faint())
                             .child(format!("{state} · {clock}")),
+                    ),
+            )
+            .child(
+                v_flex()
+                    .flex_1()
+                    .items_end()
+                    .child(
+                        div()
+                            .text_size(ui.px(18.))
+                            .line_height(ui.px(TITLE[0]))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            // In full, no room is left beside a large DPS.
+                            .child(text.brief(damage.total)),
+                    )
+                    .child(
+                        div()
+                            .text_size(ui.px(12.5))
+                            .line_height(ui.px(TITLE[1]))
+                            .text_color(faint())
+                            .child(text.damage),
                     ),
             );
         // By default, hides the game's chat button.
@@ -871,6 +906,8 @@ impl Render for Overlay {
     }
 }
 
+/// Length of the made-up fight, in seconds.
+const DEMO_SECONDS: i64 = 29;
 /// Team of the made-up fight: avatar, element and DPS.
 pub const DEMO: [(u64, Affinity, f64); 4] = [
     (10000106, Affinity::Pyro, 61_200.),
@@ -905,6 +942,7 @@ impl Preview {
                 avatar: *avatar,
                 color: color(model, *avatar),
                 dps,
+                damage: dps * DEMO_SECONDS as f64,
             })
             .collect();
         let mut motion = Motion::default();
@@ -917,8 +955,9 @@ impl Preview {
             text: Text::of(settings.language),
             damage: Damage {
                 live: true,
-                seconds: 29,
+                seconds: DEMO_SECONDS,
                 dps: team.iter().map(|m| m.dps).sum(),
+                total: team.iter().map(|m| m.damage).sum(),
                 enemy: model.combat.fights.back().and_then(toughest),
                 team,
             },
@@ -937,10 +976,14 @@ impl Preview {
     pub fn fighting(text: &'static Text, time: f32) -> Self {
         let team = |time: f32| {
             let members = DEMO.into_iter().enumerate();
-            let members = members.map(|(i, (avatar, element, dps))| Member {
-                avatar,
-                color: theme::element(element),
-                dps: dps * f64::from(1. + 0.09 * (time * 1.3 + i as f32 * 2.).sin()),
+            let members = members.map(|(i, (avatar, element, dps))| {
+                let dps = dps * f64::from(1. + 0.09 * (time * 1.3 + i as f32 * 2.).sin());
+                Member {
+                    avatar,
+                    color: theme::element(element),
+                    dps,
+                    damage: dps * (DEMO_SECONDS as f64 + f64::from(time)),
+                }
             });
             members.collect::<Vec<_>>()
         };
@@ -952,8 +995,9 @@ impl Preview {
             text,
             damage: Damage {
                 live: true,
-                seconds: 29 + time as i64,
+                seconds: DEMO_SECONDS + time as i64,
                 dps: team.iter().map(|m| m.dps).sum(),
+                total: team.iter().map(|m| m.damage).sum(),
                 enemy: None,
                 team,
             },
@@ -1090,6 +1134,7 @@ mod tests {
             avatar,
             color: theme::text(),
             dps,
+            damage: dps,
         };
         let mut bars = Bars::default();
         assert!(!bars.approach(&[member(1, 100.), member(2, 50.)], 0.5));

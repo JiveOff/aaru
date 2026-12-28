@@ -851,7 +851,8 @@ fn chart(tally: Tally, text: &'static Text) -> impl IntoElement {
                     .fill(theme::accent().opacity(0.15))
                     .linear()
                     .tick_margin(every)
-                    .name("DPS")
+                    .name(text.dps)
+                    .tooltip_value(|_, _, dps| text.number(dps).into())
                     .id("dps"),
             ),
         )
