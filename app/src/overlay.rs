@@ -3,8 +3,15 @@
 //! The player chooses where, see `layout`.
 
 pub mod layout;
+#[cfg(target_os = "linux")]
+pub mod linux;
 #[cfg(windows)]
 mod system;
+#[cfg(target_os = "linux")]
+mod x11;
+
+#[cfg(target_os = "linux")]
+pub use linux::{application, open};
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -29,8 +36,8 @@ use crate::view::motion::smooth;
 
 use layout::{Edge, Element as Part, Layout};
 
-/// Windows only, for now. On Linux, it is drawn in checking builds.
-pub const AVAILABLE: bool = cfg!(any(windows, feature = "driver"));
+/// Elsewhere, it is drawn in checking builds, over nothing.
+pub const AVAILABLE: bool = cfg!(any(windows, target_os = "linux", feature = "driver"));
 
 const REFRESH: Duration = Duration::from_millis(33);
 /// While there is nothing to draw.
@@ -50,6 +57,8 @@ const KEPT_MS: i64 = 15_000;
 pub const FULL_SIZE: (f32, f32) = (1920., 1080.);
 /// Below this, nothing could be read.
 const SMALLEST: f32 = 0.6;
+/// All of the overlay's window, for `Overlay::area`.
+const WHOLE: [f32; 4] = [0., 0., 1., 1.];
 /// Height of a character's row.
 const ROW: f32 = 32.;
 /// Lines of text above the rows, and the space under them.
@@ -544,10 +553,19 @@ pub struct Overlay {
     layout: Layout,
     animated: bool,
     motion: Motion,
+    /// Where the game is in this window: left, top, width and height, in shares of it.
+    area: [f32; 4],
+}
+
+/// On Linux, it depends on what the overlay needs.
+#[cfg(not(target_os = "linux"))]
+pub fn application(_: &Settings) -> Application {
+    gpui_kit::application()
 }
 
 /// Opens the overlay's window. It stays open from then on, and shows nothing
 /// while the setting is off or the game is not in front.
+#[cfg(not(target_os = "linux"))]
 pub fn open(engine: Arc<Engine>, stats: WeakEntity<Stats>, cx: &mut App) {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(
@@ -567,7 +585,10 @@ pub fn open(engine: Arc<Engine>, stats: WeakEntity<Stats>, cx: &mut App) {
         ..WindowOptions::default()
     };
     let opened = cx.open_window(options, move |window, cx| {
-        cx.new(|cx| Overlay::new(engine, stats, window, cx))
+        cx.new(|cx| {
+            Overlay::follow(window, cx);
+            Overlay::new(engine, stats)
+        })
     });
     cx.spawn(async move |_| {
         if let Err(e) = opened.await {
@@ -578,13 +599,9 @@ pub fn open(engine: Arc<Engine>, stats: WeakEntity<Stats>, cx: &mut App) {
 }
 
 impl Overlay {
+    #[cfg(not(target_os = "linux"))]
     #[cfg_attr(not(windows), expect(unused_variables))]
-    fn new(
-        engine: Arc<Engine>,
-        stats: WeakEntity<Stats>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    fn follow(window: &mut Window, cx: &mut Context<Self>) {
         #[cfg(windows)]
         let mut follower = system::Follower::new(window);
         cx.spawn(async move |this, cx| {
@@ -612,6 +629,9 @@ impl Overlay {
             }
         })
         .detach();
+    }
+
+    fn new(engine: Arc<Engine>, stats: WeakEntity<Stats>) -> Self {
         Self {
             engine,
             stats,
@@ -621,6 +641,15 @@ impl Overlay {
             layout: Layout::default(),
             animated: true,
             motion: Motion::default(),
+            area: WHOLE,
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn set_area(&mut self, area: [f32; 4], cx: &mut Context<Self>) {
+        if self.area != area {
+            self.area = area;
+            cx.notify();
         }
     }
 
@@ -1081,7 +1110,10 @@ impl Drawing<'_> {
 
 impl Render for Overlay {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let ui = Ui::new(window.viewport_size());
+        let viewport = window.viewport_size();
+        let [left, top, width, height] = self.area;
+        let game = size(viewport.width * width, viewport.height * height);
+        let ui = Ui::new(game);
         if let Some(damage) = &self.scene.damage {
             self.motion.bars.update(&damage.team, self.animated);
         } else {
@@ -1090,14 +1122,13 @@ impl Render for Overlay {
         if self.motion.settle() {
             window.request_animation_frame();
         }
-        let viewport = window.viewport_size();
         let drawing = Drawing {
             text: self.text,
             keys: self.keys,
             motion: &self.motion,
             layout: self.layout,
             ui,
-            screen: [viewport.width, viewport.height].map(|l| l / ui.px(1.)),
+            screen: [game.width, game.height].map(|l| l / ui.px(1.)),
         };
         let shown = progress(self.motion.damage, APPEAR);
         let damage = self.scene.damage.as_ref();
@@ -1105,23 +1136,28 @@ impl Render for Overlay {
         let shown = progress(self.motion.log, APPEAR);
         let log = self.scene.log.as_ref().map(|log| drawing.log(log, shown));
         let gone = self.motion.gone.as_ref();
-        let left = progress(gone.map(|(_, at)| *at), DISAPPEAR);
+        let faded = progress(gone.map(|(_, at)| *at), DISAPPEAR);
         let gone = gone.map(|(scene, _)| scene);
         // Fades where it is.
         let gone_damage = gone.and_then(|scene| scene.damage.as_ref());
-        let gone_damage = gone_damage.map(|d| drawing.damage(d, 1.).opacity(1. - left));
+        let gone_damage = gone_damage.map(|d| drawing.damage(d, 1.).opacity(1. - faded));
         let gone_log = gone.and_then(|scene| scene.log.as_ref());
-        let gone_log = gone_log.map(|log| drawing.log(log, 1.).opacity(1. - left));
+        let gone_log = gone_log.map(|log| drawing.log(log, 1.).opacity(1. - faded));
         let training = self.scene.training.as_ref();
-        div()
-            .relative()
-            .size_full()
+        let place = div()
+            .absolute()
+            .left(viewport.width * left)
+            .top(viewport.height * top)
+            .w(game.width)
+            .h(game.height);
+        let drawn = place
             .font_family(cx.theme().font_family.clone())
             .text_color(theme::text())
             .text_size(ui.px(13.))
             .children(damage.or(gone_damage))
             .children(log.or(gone_log))
-            .children(training.map(|t| drawing.training(t)))
+            .children(training.map(|t| drawing.training(t)));
+        div().relative().size_full().child(drawn)
     }
 }
 
