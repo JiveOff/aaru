@@ -85,6 +85,14 @@ const LIST_WIDTH: f32 = 256.;
 const SIDEBAR_WIDTH: f32 = 232.;
 const MENU_ROW: f32 = 28.;
 const MENU_GAP: f32 = 2.;
+/// Height of the settings row, over the bottom of the past fights.
+const SETTINGS_ROW: f32 = MENU_ROW + 16.;
+/// Bottom of that row where nothing shows through, behind its text.
+const SETTINGS_SOLID: f32 = 28.;
+/// Height over which the past fights fade out above the settings row: four rows.
+const PAST_FADE: f32 = 120.;
+/// GPUI's gradients have two colours: a curve takes several, one above the other.
+const FADE_STEPS: u8 = 12;
 /// The button beside the history's title, and its icon.
 const ALL_FIGHTS: f32 = 22.;
 const ALL_FIGHTS_ICON: f32 = 12.;
@@ -112,6 +120,44 @@ enum Page {
     Settings,
 }
 
+/// Over the bottom of the past fights: they melt into the menu, slowly at both ends
+/// so that no edge shows. At the end of the list, only the settings row is covered.
+fn fade_out(list: &UniformListScrollHandle) -> impl IntoElement + use<> {
+    let scroll = list.0.borrow().base_handle.clone();
+    // Painted after the list, which has just updated its position.
+    let paint = move |bounds: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+        let below = scroll.max_offset().y + scroll.offset().y;
+        let height = SETTINGS_ROW - SETTINGS_SOLID + below.as_f32().clamp(0., PAST_FADE);
+        let shade = |place: f32| {
+            let eased = place * place * (3. - 2. * place);
+            theme::sidebar().opacity(eased)
+        };
+        // On whole pixels of the screen, or lines show between the steps.
+        let scale = window.scale_factor();
+        let edge = |place: f32| {
+            let y = bounds.bottom() - px(SETTINGS_SOLID + height * (1. - place));
+            px((y.as_f32() * scale).round() / scale)
+        };
+        for step in 0..FADE_STEPS {
+            let from = f32::from(step) / f32::from(FADE_STEPS);
+            let to = f32::from(step + 1) / f32::from(FADE_STEPS);
+            let area = Bounds::from_corners(
+                point(bounds.left(), edge(from)),
+                point(bounds.right(), edge(to)),
+            );
+            let gradient = linear_gradient(
+                180.,
+                linear_color_stop(shade(from), 0.),
+                linear_color_stop(shade(to), 1.),
+            );
+            window.paint_quad(fill(area, gradient));
+        }
+        let solid = Bounds::from_corners(point(bounds.left(), edge(1.)), bounds.bottom_right());
+        window.paint_quad(fill(solid, theme::sidebar()));
+    };
+    canvas(|_, _, _| (), paint).absolute().inset_0()
+}
+
 /// Account, number of fights saved and deleted, the last one, and the one in progress.
 type PastKey = (Option<u64>, usize, usize, Option<i64>, Option<i64>);
 
@@ -120,6 +166,8 @@ enum PastRow {
     Day(NaiveDate),
     /// By the time of its first hit.
     Fight(i64),
+    /// Nothing, at the end.
+    Space,
 }
 
 /// What a fight's file holds.
@@ -428,7 +476,7 @@ impl Stats {
     fn go(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         if self.page != page {
             if self.settings.animations {
-                self.motion.change_page(self.page);
+                self.motion.change_page();
             }
             // Back from a fight, the list is where it was left.
             let same_list = matches!(
@@ -531,12 +579,23 @@ impl Stats {
         page: Page,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        menu_row(id, lead, self.page == page)
-            // The highlight is drawn apart, to slide.
-            .when(page.place().is_some(), |this| {
-                this.bg(theme::selected().opacity(0.))
-            })
-            .on_click(cx.listener(move |this, _, window, cx| this.go(page, window, cx)))
+        let active = self.page == page;
+        let row = match page.place() {
+            // One background for the whole menu, drawn apart: it slides to the row
+            // under the mouse.
+            Some(place) => menu_line(id, lead, active)
+                .hover(|style| style.text_color(theme::text()))
+                .on_hover(cx.listener(move |this, over: &bool, _, cx| {
+                    // The menu itself tells when the mouse leaves: going from one
+                    // row to the next must not send the background back.
+                    if *over {
+                        this.motion.pointed = Some(place);
+                        cx.notify();
+                    }
+                })),
+            None => menu_row(id, lead, active),
+        };
+        row.on_click(cx.listener(move |this, _, window, cx| this.go(page, window, cx)))
             .child(div().flex_1().min_w_0().truncate().child(label))
             .when_some(detail, |this, detail| {
                 this.child(
@@ -575,10 +634,17 @@ impl Stats {
             }))
             .child(
                 v_flex()
+                    .id("menu")
                     .relative()
                     .p_2()
                     .gap(px(MENU_GAP))
-                    .children(self.menu_highlight(MENU_ROW + MENU_GAP))
+                    .on_hover(cx.listener(|this, over: &bool, _, cx| {
+                        if !over {
+                            this.motion.pointed = None;
+                            cx.notify();
+                        }
+                    }))
+                    .children(self.menu_marks(MENU_ROW + MENU_GAP))
                     .child(self.nav(
                         "overview",
                         IconName::House,
@@ -678,15 +744,14 @@ impl Stats {
                     )),
             )
             .child(self.history_title(cx))
-            .child(self.past_fights(model, cx))
-            .child(div().flex_shrink_0().p_2().child(self.nav(
-                "settings",
-                IconName::Settings,
-                text.settings.into(),
-                None,
-                Page::Settings,
-                cx,
-            )))
+            .child(
+                v_flex()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .child(self.past_fights(model, cx))
+                    .child(self.settings_row(cx)),
+            )
             .child(
                 h_flex()
                     .h(px(36.))
@@ -711,6 +776,29 @@ impl Stats {
                     ),
             )
             .child(self.build_info())
+    }
+
+    /// Alone at the bottom, with no background: the past fights go on under it, and
+    /// one gradient hides them both above and behind it.
+    fn settings_row(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        div()
+            .absolute()
+            .bottom_0()
+            .left_0()
+            .right_0()
+            .h(px(SETTINGS_ROW))
+            .px_2()
+            .py(px(8.))
+            // A click here is never for the fight behind.
+            .block_mouse_except_scroll()
+            .child(self.nav(
+                "settings",
+                IconName::Settings,
+                self.text().settings.into(),
+                None,
+                Page::Settings,
+                cx,
+            ))
     }
 
     /// With the button that opens the page of all fights.
@@ -783,6 +871,7 @@ impl Stats {
                             .child(this.text().day(day, today))
                             .into_any_element(),
                         PastRow::Fight(at) => this.past_row(at, &model, cx),
+                        PastRow::Space => div().into_any_element(),
                     };
                     div().w_full().h(px(MENU_ROW + MENU_GAP)).px_2().child(line)
                 });
@@ -798,6 +887,7 @@ impl Stats {
                     .size_full()
                     .track_scroll(&self.past),
             )
+            .child(fade_out(&self.past))
             .vertical_scrollbar(&self.past)
             .into_any_element()
     }
@@ -842,6 +932,11 @@ impl Stats {
                 before = day;
             }
             rows.push(PastRow::Fight(fight.at));
+        }
+        // At the end of the list, the last fights rise above the settings row.
+        if !rows.is_empty() {
+            let height = SETTINGS_ROW / (MENU_ROW + MENU_GAP);
+            rows.extend((0..height.ceil() as usize).map(|_| PastRow::Space));
         }
         let rows: Rc<[PastRow]> = rows.into();
         *self.past_rows.borrow_mut() = Some((key, rows.clone()));
@@ -1461,6 +1556,13 @@ fn menu_icon(icon: IconName) -> Icon {
 
 /// A row of the menu or of the settings, to complete with `on_click`.
 fn menu_row(id: impl Into<ElementId>, lead: impl IntoElement, active: bool) -> Stateful<Div> {
+    menu_line(id, lead, active)
+        .when(active, |this| this.bg(theme::selected()))
+        .hover(|style| style.bg(theme::hover()))
+}
+
+/// The same without a background.
+fn menu_line(id: impl Into<ElementId>, lead: impl IntoElement, active: bool) -> Stateful<Div> {
     h_flex()
         .id(id)
         .h(px(MENU_ROW))
@@ -1473,8 +1575,6 @@ fn menu_row(id: impl Into<ElementId>, lead: impl IntoElement, active: bool) -> S
         } else {
             theme::secondary()
         })
-        .when(active, |this| this.bg(theme::selected()))
-        .hover(|style| style.bg(theme::hover()))
         .child(lead)
 }
 
