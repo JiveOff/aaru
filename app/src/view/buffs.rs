@@ -159,7 +159,14 @@ impl Stats {
                 .map_or(theme::accent(), theme::element),
             _ => theme::muted(),
         };
-        let draw = |line: &Line| self.buff_line(line, axis, color(line.buff.source));
+        let draw = |line: &Line| {
+            let debuff = chosen != Holder::Enemies && line.lowers();
+            let color = match debuff {
+                true => theme::red(),
+                false => color(line.buff.source),
+            };
+            self.buff_line(line, axis, color)
+        };
         let rows: Vec<AnyElement> = if chosen == Holder::Enemies {
             let rows = enemies.iter().flat_map(|(id, lines)| {
                 let name = self.fighter(fight.enemies.get(id));
@@ -241,14 +248,17 @@ impl Stats {
 
     /// Everything about it shows under the mouse.
     fn buff_track(&self, line: &Line) -> Stateful<Div> {
-        let name = line.buff.name(self.settings.language);
-        let parts = [
-            self.source(line.buff.source),
-            name.unwrap_or(self.text().unknown_buff).into(),
-            self.amounts(line),
-        ];
-        let known = usize::from(line.buff.source == Source::Unattributed);
-        let hint: SharedString = parts[known..].join(" · ").into();
+        let source = match line.buff.source {
+            Source::Unattributed => None,
+            source => Some(self.source(source)),
+        };
+        let name = self.buff_title(line);
+        let source = source.filter(|source| *source != name);
+        let parts: Vec<String> = source
+            .into_iter()
+            .chain([name, self.amounts(line)])
+            .collect();
+        let hint: SharedString = parts.join(" · ").into();
         let id = (
             line.buff.at,
             line.buff.effect,
@@ -283,35 +293,45 @@ impl Stats {
             .into_any_element()
     }
 
+    /// The game rarely names what enemies do: their own name, then.
+    fn buff_title(&self, line: &Line) -> String {
+        match (line.buff.name(self.settings.language), line.buff.source) {
+            (Some(name), _) => name.into(),
+            (None, Source::Monster(id)) => self.names.monster(id),
+            (None, _) => self.text().unknown_buff.into(),
+        }
+    }
+
     /// Who gives it, and with what.
     fn buff_name(&self, line: &Line) -> Div {
         let text = self.text();
-        let name = line.buff.name(self.settings.language);
-        let name = name.unwrap_or(text.unknown_buff);
+        let name = self.buff_title(line);
+        let origin = match line.buff.source {
+            Source::Monster(id) => Some(self.names.monster(id)).filter(|enemy| *enemy != name),
+            _ => line.buff.origin().and_then(|o| text.buff_origin(o)),
+        };
         h_flex()
             .min_w_0()
             .gap_2()
             .child(match line.buff.source {
                 Source::Avatar { avatar, .. } => portrait(avatar, 20.).into_any_element(),
-                _ => Icon::new(IconName::Sparkles)
-                    .size(px(14.))
-                    .mx(px(3.))
-                    .text_color(theme::muted())
-                    .into_any_element(),
+                source => Icon::new(match source {
+                    Source::Monster(_) => IconName::Crosshair,
+                    _ => IconName::Sparkles,
+                })
+                .size(px(14.))
+                .mx(px(3.))
+                .text_color(theme::muted())
+                .into_any_element(),
             })
             .child(div().min_w_0().truncate().child(name))
-            .children(
-                line.buff
-                    .origin()
-                    .and_then(|o| text.buff_origin(o))
-                    .map(|o| {
-                        div()
-                            .flex_shrink_0()
-                            .text_size(px(11.))
-                            .text_color(theme::muted())
-                            .child(o)
-                    }),
-            )
+            .children(origin.map(|o| {
+                div()
+                    .flex_shrink_0()
+                    .text_size(px(11.))
+                    .text_color(theme::muted())
+                    .child(o)
+            }))
     }
 
     fn amounts(&self, line: &Line) -> String {
