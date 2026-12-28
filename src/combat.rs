@@ -348,6 +348,7 @@ impl Fight {
             casts: self.casts.clone(),
             distances: self.distances.clone(),
             reactions: self.reactions.clone(),
+            applications: self.applications.clone(),
             own: self.own.clone(),
             gear: self.gear.clone(),
             timer: None,
@@ -357,6 +358,7 @@ impl Fight {
         let known = next.distances.partition_point(|d| d.at <= at);
         next.distances.drain(..known.saturating_sub(1));
         next.reactions.retain(|r| r.at >= at);
+        next.applications.retain(|a| a.at >= at);
         let hit: HashSet<EntityId> = [&next.hits, &next.absorbed, &next.self_inflicted]
             .into_iter()
             .flatten()
@@ -366,6 +368,7 @@ impl Fight {
         self.casts.retain(|c| c.at < at);
         self.distances.retain(|d| d.at < at);
         self.reactions.retain(|r| r.at < at);
+        self.applications.retain(|a| a.at < at);
         next
     }
 
