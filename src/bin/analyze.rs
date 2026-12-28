@@ -935,6 +935,18 @@ fn bag(path: &str) -> Result<()> {
     println!("materials: {}, not shown: {}", bag.len(), unknown.count());
     println!("weapons: {}", roster.all_weapons().count());
     println!("artifacts: {}", roster.artifact_count());
+    // By level shown in game, active substats and inactive ones.
+    let mut inactive: BTreeMap<(u32, usize, usize), usize> = BTreeMap::new();
+    for a in roster.all_artifacts().map(|owned| owned.artifact) {
+        if !a.inactive_subs.is_empty() {
+            let active = gear::sub_stats(&a.subs).len();
+            let known = gear::sub_stats(&a.inactive_subs).len();
+            *inactive
+                .entry((a.level.saturating_sub(1), active, known))
+                .or_default() += 1;
+        }
+    }
+    println!("with inactive substats (level, active, inactive): {inactive:?}");
     println!(
         "currencies known: {:?}",
         wallet(&roster).map(|c| c.is_some())

@@ -96,6 +96,8 @@ const REFRESH: Duration = Duration::from_millis(200);
 const REFRESH_TRAINING: Duration = Duration::from_millis(30);
 /// Width of the lists next to the menu.
 const LIST_WIDTH: f32 = 256.;
+/// Opacity of an artifact's substat not unlocked yet.
+const INACTIVE: f32 = 0.6;
 /// Width of the menu and history.
 const SIDEBAR_WIDTH: f32 = 232.;
 const MENU_ROW: f32 = 28.;
