@@ -61,10 +61,7 @@ fn main() -> Result<()> {
     restart::prepare();
     settings::adopt_old_folder()?;
     let settings = Settings::load();
-    #[cfg(target_os = "linux")]
-    if let Some(path) = settings::file("report.txt") {
-        aaru_core::report::start(path, &view::build());
-    }
+    aaru_core::report::start(&view::build());
     let engine = Arc::new(match args.as_slice() {
         [] => Engine::live(&settings)?,
         ["--replay", path] => Engine::replay(path, &settings)?,

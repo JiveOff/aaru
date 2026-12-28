@@ -87,11 +87,9 @@ pub fn run(stop: &AtomicBool, mut on_event: impl FnMut(Event)) -> Result<()> {
 }
 
 /// Reports what changed since the last look at the game, and when this one was.
-#[cfg_attr(not(target_os = "linux"), expect(unused_variables))]
 fn look(session: &mut Session, decoder: &Decoder, on_event: &mut impl FnMut(Event)) -> Instant {
     let now = Instant::now();
     let open = game::is_open();
-    #[cfg(target_os = "linux")]
     crate::report::capture(decoder, open);
     for change in session.check(now, open) {
         on_event(match change {

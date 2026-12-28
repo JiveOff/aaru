@@ -306,6 +306,9 @@ pub struct Text {
     pub introduction: &'static str,
     pub introduction_detail: &'static str,
     pub introduction_again: &'static str,
+    pub diagnostics: &'static str,
+    pub diagnostics_detail: &'static str,
+    pub copy_diagnostics: &'static str,
     pub animations: &'static str,
     pub animations_detail: &'static str,
     pub overlay_tab: &'static str,
@@ -721,6 +724,9 @@ static ENGLISH: Text = Text {
         "The first screens and their question. Your data stays, your answer replaces this setting."
     },
     introduction_again: "Play again",
+    diagnostics: "Diagnostic information",
+    diagnostics_detail: "For a GitHub issue: versions, system, graphics card, and counts of what was read. Nothing about your account.",
+    copy_diagnostics: "Copy the diagnostic information",
     animations: "Animations",
     animations_detail: if AVAILABLE {
         "When opening Aaru, when changing pages and in the overlay."
@@ -1140,6 +1146,9 @@ static FRENCH: Text = Text {
         "Les premiers écrans et leur question. Tes données restent, ta réponse remplace ce réglage."
     },
     introduction_again: "Revoir",
+    diagnostics: "Informations de diagnostic",
+    diagnostics_detail: "Pour une issue GitHub : versions, système, carte graphique et nombre de messages lus. Rien sur ton compte.",
+    copy_diagnostics: "Copier les informations de diagnostic",
     animations: "Animations",
     animations_detail: if AVAILABLE {
         "À l'ouverture, entre les pages et dans l'overlay."

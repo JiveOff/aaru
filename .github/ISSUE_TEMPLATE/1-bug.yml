@@ -32,12 +32,15 @@ body:
       description: Drag your pictures here. The whole Aaru window is best, or the game and the overlay together if it is about the overlay.
     validations:
       required: true
-  - type: input
-    id: version
+  - type: textarea
+    id: diagnostics
     attributes:
-      label: Aaru version
-      description: At the bottom left of the window, with the letters and digits that follow it.
-      placeholder: 0.1.0 · 1a2b3c4
+      label: Diagnostic information
+      description: |
+        In Aaru, open Settings > General. At the bottom, next to "Diagnostic information", click Copy, then paste here. When something does not work, do it before closing Aaru. It holds no UID, nickname or key.
+
+        If Aaru does not open or has no such button (before 0.1.2), write its version, your system, and any message it shows.
+      render: text
     validations:
       required: true
   - type: input
@@ -45,16 +48,6 @@ body:
     attributes:
       label: Game version and server
       placeholder: 7.3, Europe
-  - type: dropdown
-    id: windows
-    attributes:
-      label: System
-      options:
-        - Windows 11
-        - Windows 10
-        - Linux (experimental, with its report.txt)
-    validations:
-      required: true
   - type: checkboxes
     id: checks
     attributes:

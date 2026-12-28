@@ -20,6 +20,7 @@ use aaru_core::names::Names;
 use aaru_core::planner::{Goal, Prices};
 use aaru_core::protocol;
 use aaru_core::replay::{self, Entry};
+use aaru_core::report;
 use aaru_core::roster::Roster;
 use aaru_core::tracker::{Shown, Tracker};
 use aaru_core::wishes::History;
@@ -153,6 +154,7 @@ impl Model {
             && let Some(version) = client::version(message)
         {
             self.version_read = true;
+            report::note("Game", format!("{}.{}", version.0, version.1));
             self.set_newer(client::newer(version));
         }
     }
@@ -346,8 +348,12 @@ impl Model {
 
     fn set_status(&mut self, status: Status) {
         if self.status != status {
-            #[cfg(target_os = "linux")]
-            aaru_core::report::follow("Went through", &format!("{status:?}"));
+            if let Status::Failed(error) = &status {
+                report::follow("Went through", "Failed");
+                report::note("Error", error);
+            } else {
+                report::follow("Went through", &format!("{status:?}"));
+            }
             self.status = status;
             self.touch();
         }
@@ -384,8 +390,6 @@ impl Engine {
                     eprintln!("{e:#}");
                     lock(&model).set_status(Status::Failed(format!("{e:#}")));
                 }
-                #[cfg(target_os = "linux")]
-                aaru_core::report::save(true);
             })
         };
         Ok(Self {
@@ -503,8 +507,7 @@ fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
         let model = model.clone();
         discord::spawn(move |link| {
             let mut model = lock(&model);
-            #[cfg(target_os = "linux")]
-            aaru_core::report::note("Discord", format!("{link:?}"));
+            report::note("Discord", format!("{link:?}"));
             model.link = link;
             model.touch();
         })

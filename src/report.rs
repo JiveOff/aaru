@@ -1,87 +1,42 @@
-//! What a tester of the Linux version can send: which system this is, and how far Aaru
-//! gets. Written to a readable text file, and never sent. Only counts and states: no
-//! packet, name, address, UID or key. An error message may name the program's folder.
+//! What helps to understand a problem: which system this is, and how far Aaru gets. The
+//! user copies it from the settings into an issue, which is public. So only counts and
+//! states: no packet, name, address, UID or key, and paths without the user's name.
+//! Nothing is written to disk nor sent.
 
+use std::env;
 use std::fmt::{Display, Write};
-use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
-use std::time::{Duration, Instant};
-use std::{env, fs};
 
 use crate::decoder::Decoder;
-use crate::wish_log::wine;
 
-const WRITE_EVERY: Duration = Duration::from_secs(5);
-const TITLE: &str = "Aaru on Linux: test report\n\
-    Counts and states only, nothing about your account. You can read it before sending it.\n\n";
+/// In the order they were first noted.
+struct Report(Vec<(&'static str, String)>);
 
-struct Report {
-    path: PathBuf,
-    /// In the order they were first noted.
-    lines: Vec<(&'static str, String)>,
-    changed: bool,
-    written: Option<Instant>,
-}
+static REPORT: Mutex<Report> = Mutex::new(Report(Vec::new()));
 
-static REPORT: Mutex<Option<Report>> = Mutex::new(None);
-
-/// Starts a new report in this file. Without it, nothing is noted.
-pub fn start(path: PathBuf, version: &str) {
-    let report = Report {
-        path,
-        lines: Vec::new(),
-        changed: true,
-        written: None,
-    };
-    *REPORT.lock().unwrap_or_else(PoisonError::into_inner) = Some(report);
+/// What is known from the start.
+pub fn start(version: &str) {
     note("Aaru", version);
     note("System", system());
-    let kernel = fs::read_to_string("/proc/sys/kernel/osrelease");
-    note("Kernel", kernel.unwrap_or_default().trim());
-    let set = |name| env::var(name).unwrap_or_else(|_| "?".into());
-    let (desktop, session) = (set("XDG_CURRENT_DESKTOP"), set("XDG_SESSION_TYPE"));
-    note("Desktop", format!("{desktop}, {session}"));
 }
 
 /// The latest value counts.
 pub fn note(name: &'static str, value: impl Display) {
-    with(|report| {
-        let value = value.to_string();
-        match report.lines.iter_mut().find(|(known, _)| *known == name) {
-            Some((_, known)) if *known == value => return,
-            Some((_, known)) => *known = value,
-            None => report.lines.push((name, value)),
-        }
-        report.changed = true;
-    });
+    let mut report = REPORT.lock().unwrap_or_else(PoisonError::into_inner);
+    report.note(name, value.to_string());
 }
 
 /// Every state gone through, such as "Waiting, Opened".
 pub fn follow(name: &'static str, state: &str) {
-    with(|report| {
-        match report.lines.iter_mut().find(|(known, _)| *known == name) {
-            Some((_, states)) if states.ends_with(state) => return,
-            // Hours of going back and forth say nothing more.
-            Some((_, states)) if states.len() > 400 => return,
-            Some((_, states)) => {
-                let _ = write!(states, ", {state}");
-            }
-            None => report.lines.push((name, state.to_owned())),
-        }
-        report.changed = true;
-    });
+    let mut report = REPORT.lock().unwrap_or_else(PoisonError::into_inner);
+    report.follow(name, state);
 }
 
 /// Called about once a second by the capture.
+#[cfg_attr(not(any(windows, target_os = "linux")), expect(dead_code))]
 pub(crate) fn capture(decoder: &Decoder, game: Option<bool>) {
     if game == Some(true) {
         note("Game seen among the programs", "yes");
-        // Looking for it reads many folders: once is enough.
-        let looked = with(|report| report.lines.iter().any(|(name, _)| *name == WISHES));
-        if looked == Some(false) {
-            let found = wine::installed().is_some();
-            note(WISHES, if found { "yes" } else { "no" });
-        }
     }
     let stats = &decoder.stats;
     let ignored: u64 = stats.ignored.values().sum();
@@ -95,79 +50,136 @@ pub(crate) fn capture(decoder: &Decoder, game: Option<bool>) {
         let lines = warnings.iter().map(|(text, n)| format!("\n  {n} x {text}"));
         note("Warnings", lines.collect::<String>());
     }
-    save(false);
 }
 
-const WISHES: &str = "Game folder found, for the wishes";
+/// Everything noted, to be read by a person.
+pub fn text() -> String {
+    let report = REPORT.lock().unwrap_or_else(PoisonError::into_inner);
+    let home = env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
+    without_user(&report.text(), &home.unwrap_or_default())
+}
 
-/// Writes what changed, now or when the last time is far enough.
-pub fn save(now: bool) {
-    with(|report| {
-        let recent = report.written.is_some_and(|at| at.elapsed() < WRITE_EVERY);
-        if !report.changed || (recent && !now) {
-            return;
+impl Report {
+    fn note(&mut self, name: &'static str, value: String) {
+        match self.0.iter_mut().find(|(known, _)| *known == name) {
+            Some((_, known)) => *known = value,
+            None => self.0.push((name, value)),
         }
-        report.changed = false;
-        report.written = Some(Instant::now());
-        let lines = report.lines.iter();
-        let lines: String = lines.map(|(name, v)| format!("{name}: {v}\n")).collect();
-        // It holds the name of the user.
-        let home = env::var("HOME").unwrap_or_default();
-        let lines = match home.as_str() {
-            "" | "/" => lines,
-            home => lines.replace(home, "~"),
-        };
-        if let Some(folder) = report.path.parent() {
-            let _ = fs::create_dir_all(folder);
+    }
+
+    fn follow(&mut self, name: &'static str, state: &str) {
+        match self.0.iter_mut().find(|(known, _)| *known == name) {
+            Some((_, states)) if states.ends_with(state) => {}
+            // Hours of going back and forth say nothing more.
+            Some((_, states)) if states.len() > 400 => {}
+            Some((_, states)) => {
+                let _ = write!(states, ", {state}");
+            }
+            None => self.0.push((name, state.to_owned())),
         }
-        let _ = fs::write(&report.path, format!("{TITLE}{lines}"));
-    });
+    }
+
+    fn text(&self) -> String {
+        let lines = self.0.iter();
+        lines.map(|(name, v)| format!("{name}: {v}\n")).collect()
+    }
 }
 
-fn with<T>(change: impl FnOnce(&mut Report) -> T) -> Option<T> {
-    let mut report = REPORT.lock().unwrap_or_else(PoisonError::into_inner);
-    report.as_mut().map(change)
+/// The name of the user is in the path of their folder, and sometimes in others, such as
+/// `/run/media/<name>/`.
+fn without_user(text: &str, home: &str) -> String {
+    let home = home.trim_end_matches(['/', '\\']);
+    if home.is_empty() {
+        return text.to_owned();
+    }
+    let mut text = text.replace(home, "~");
+    let user = home.rsplit(['/', '\\']).next().unwrap_or_default();
+    for separator in ['/', '\\'] {
+        text = text.replace(
+            &format!("{separator}{user}{separator}"),
+            &format!("{separator}<user>{separator}"),
+        );
+    }
+    text
 }
 
+#[cfg(target_os = "linux")]
 fn system() -> String {
+    use std::fs;
+
     let release = fs::read_to_string("/etc/os-release").unwrap_or_default();
     let name = release.lines().find_map(|l| l.strip_prefix("PRETTY_NAME="));
-    name.unwrap_or("?").trim_matches('"').to_owned()
+    let name = name.unwrap_or("Linux").trim_matches('"');
+    let kernel = fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
+    let set = |name| env::var(name).unwrap_or_else(|_| "?".into());
+    let (desktop, session) = (set("XDG_CURRENT_DESKTOP"), set("XDG_SESSION_TYPE"));
+    format!("{name}, kernel {}, {desktop}, {session}", kernel.trim())
+}
+
+#[cfg(windows)]
+fn system() -> String {
+    use windows_sys::Wdk::System::SystemServices::RtlGetVersion;
+    use windows_sys::Win32::System::SystemInformation::OSVERSIONINFOW;
+
+    let mut version = OSVERSIONINFOW {
+        dwOSVersionInfoSize: size_of::<OSVERSIONINFOW>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: `version` outlives the call and holds its own size, as it requires.
+    unsafe { RtlGetVersion(&mut version) };
+    let build = version.dwBuildNumber;
+    // Windows 11 still says that it is version 10.
+    let name = if build >= 22000 {
+        11
+    } else {
+        version.dwMajorVersion
+    };
+    format!("Windows {name}, build {build}")
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+fn system() -> String {
+    env::consts::OS.to_owned()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::health::Health;
 
     #[test]
     fn tells_how_far_aaru_gets() {
-        note("Before", "lost");
-        let path = env::temp_dir().join(format!("aaru-report-{}.txt", std::process::id()));
-        start(path.clone(), "1.2.3");
+        let mut report = Report(Vec::new());
+        report.note("Aaru", "1.2.3".into());
         for state in ["Waiting", "Opened", "Opened", "Playing"] {
-            follow("Went through", state);
+            report.follow("Went through", state);
         }
-        note("Discord", "closed");
-        note(
-            "Error",
-            format!("cannot open {}/games", env::var("HOME").unwrap()),
+        report.note("Discord", "Off".into());
+        report.note("Messages read", "5".into());
+        report.note("Discord", "Connected".into());
+        assert_eq!(
+            report.text(),
+            "Aaru: 1.2.3\nWent through: Waiting, Opened, Playing\nDiscord: Connected\n\
+             Messages read: 5\n"
         );
-        note("Discord", "connected");
-        capture(&Decoder::new(Health::default()).unwrap(), Some(false));
-        save(true);
+    }
 
-        let text = fs::read_to_string(&path).unwrap();
-        fs::remove_file(&path).unwrap();
-        for line in [
-            "Aaru: 1.2.3",
-            "Went through: Waiting, Opened, Playing",
-            "Discord: connected",
-            "Error: cannot open ~/games",
-            "Game packets received: 0",
-        ] {
-            assert!(text.lines().any(|l| l == line), "{line}\n{text}");
-        }
-        assert!(!text.contains("lost") && !text.contains("Game seen"));
+    #[test]
+    fn hides_the_name_of_the_user() {
+        let linux = "setcap '/home/lumine/a/aaru' /run/media/lumine/disk";
+        assert_eq!(
+            without_user(linux, "/home/lumine"),
+            "setcap '~/a/aaru' /run/media/<user>/disk"
+        );
+        let windows = r"C:\Users\lumine\a.toml D:\lumine\b";
+        assert_eq!(
+            without_user(windows, r"C:\Users\lumine"),
+            r"~\a.toml D:\<user>\b"
+        );
+        assert_eq!(without_user("/a", "/"), "/a");
+    }
+
+    #[test]
+    fn names_the_system() {
+        assert!(!system().is_empty());
     }
 }

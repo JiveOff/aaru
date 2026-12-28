@@ -61,15 +61,15 @@ one capture, limited to the two ports of Genshin, then gives it up. To take it b
 
 ## Tell us
 
-Play for a few minutes, then close Aaru. Send the file `~/.config/Aaru/report.txt` with a
-few words about what worked and what did not, on
-[GitHub](https://github.com/JiveOff/aaru/issues) or to the person who gave you this
-version.
+Use Aaru as you like. If something is wrong, or if it all works, tell us on
+[GitHub](https://github.com/JiveOff/aaru/issues/new/choose). Before closing Aaru, open
+Settings > General and click Copy next to "Diagnostic information", at the bottom, then
+paste it in the form. If Aaru does not open, start it in a terminal and give what it says.
 
-That file holds the version of Aaru and of your system, and counts such as "Messages read:
-1520". It has nothing about your account, and Aaru never sends it: read it first, it is
-short. **Hide your UID and nickname on pictures**, and never send the other files of
-`~/.config/Aaru`: they hold your characters and wishes.
+That text holds the versions of Aaru and of your system, your graphics card, and counts
+such as "Messages read: 1520". It has nothing about your account, and Aaru never sends it.
+**Hide your UID and nickname on pictures**, and never send the files of `~/.config/Aaru`:
+they hold your characters and wishes.
 
 ## Good to know
 

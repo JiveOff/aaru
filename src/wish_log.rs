@@ -111,6 +111,11 @@ pub fn links() -> Result<Vec<Link>, Problem> {
     Ok(links)
 }
 
+/// Whether the game's folder is found, on this computer.
+pub fn finds_game() -> bool {
+    installed().is_some()
+}
+
 /// The game's folder, on this computer.
 #[cfg(not(target_os = "linux"))]
 fn installed() -> Option<PathBuf> {

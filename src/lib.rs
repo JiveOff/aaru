@@ -44,7 +44,6 @@ pub mod protocol;
 pub mod reactions;
 pub mod recorder;
 pub mod replay;
-#[cfg(target_os = "linux")]
 pub mod report;
 pub mod roster;
 pub mod server;

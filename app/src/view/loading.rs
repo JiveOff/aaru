@@ -336,7 +336,11 @@ impl Stats {
                 let command = error[error.find("sudo setcap")?..].to_owned();
                 let copy = move |_: &mut App| command.clone();
                 Some(self.copy_button("copy-command", text.copy_command, copy, cx))
-            }));
+            }))
+            // The settings cannot be reached from here.
+            .when(failed, |this| {
+                this.child(self.copy_diagnostics(text.copy_diagnostics, window, cx))
+            });
         let browse = welcome.is_none() && model.status != Status::Replay && !model.saved.is_empty();
         if browse && self.loader.choosing {
             return self.choice(model, title, cx);
