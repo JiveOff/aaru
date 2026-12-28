@@ -35,6 +35,9 @@ pub struct Profile {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Progress {
     pub done: bool,
+    /// Its reward has been claimed. Missing from files written before 0.1.2.
+    #[serde(default)]
+    pub claimed: bool,
     /// Completion date, in Unix seconds.
     pub at: Option<i64>,
     pub current: u64,
@@ -154,6 +157,39 @@ impl Account {
         serde_json::json!({ "gi_achievements": ids }).to_string()
     }
 
+    /// UIAF 1.1 (https://uigf.org), to paste into the tools that read it.
+    pub fn uiaf(&self, now: i64) -> String {
+        // What the format asks for when the date is not known.
+        const UNKNOWN: i64 = 253_402_271_999;
+        let started = |p: &Progress| p.done || p.current > 0;
+        let mut list: Vec<_> = self.achievements.iter().collect();
+        list.retain(|(_, p)| started(p));
+        list.sort_unstable_by_key(|(id, _)| **id);
+        let entry = |(id, p): (&u64, &Progress)| {
+            let (status, at) = match (p.done, p.claimed) {
+                (false, _) => (1, 0),
+                (true, false) => (2, p.at.unwrap_or(UNKNOWN)),
+                (true, true) => (3, p.at.unwrap_or(UNKNOWN)),
+            };
+            serde_json::json!({
+                "id": id,
+                "current": p.current,
+                "status": status,
+                "timestamp": at,
+            })
+        };
+        serde_json::json!({
+            "info": {
+                "export_app": "Aaru",
+                "export_app_version": env!("CARGO_PKG_VERSION"),
+                "export_timestamp": now,
+                "uiaf_version": "v1.1",
+            },
+            "list": list.into_iter().map(entry).collect::<Vec<_>>(),
+        })
+        .to_string()
+    }
+
     fn profile(&mut self, message: Message) -> bool {
         let p = protocol::current();
         let Some(detail) = message.message(p.profile.detail) else {
@@ -216,8 +252,10 @@ impl Account {
 fn entries(message: Message, field: u32) -> impl Iterator<Item = (u64, Progress)> {
     let p = protocol::current();
     message.messages(field).filter_map(move |entry| {
+        let status = entry.int(p.achievement.status).unwrap_or_default();
         let progress = Progress {
-            done: entry.int(p.achievement.status).is_some_and(|s| s >= 2),
+            done: status >= 2,
+            claimed: status >= 3,
             at: entry
                 .int(p.achievement.date)
                 .and_then(|at| i64::try_from(at).ok()),
@@ -350,5 +388,40 @@ mod tests {
         assert!(account.command(p.achievements_update.command, &update));
         assert!(!account.command(p.achievements_update.command, &update));
         assert_eq!(account.stardb(), r#"{"gi_achievements":[80001,80002]}"#);
+    }
+
+    #[test]
+    fn exports_the_achievements_in_uiaf() {
+        let progress = |status: u8, at, current| Progress {
+            done: status >= 2,
+            claimed: status >= 3,
+            at,
+            current,
+        };
+        let account = Account {
+            achievements: HashMap::from([
+                (80004, progress(1, None, 0)),
+                (80003, progress(2, None, 1)),
+                (80002, progress(3, Some(1_700_000_000), 5)),
+                (80001, progress(1, None, 4)),
+            ]),
+            ..Account::default()
+        };
+        let file: serde_json::Value = serde_json::from_str(&account.uiaf(1_800_000_000)).unwrap();
+        assert_eq!(file["info"]["uiaf_version"], "v1.1");
+        assert_eq!(file["info"]["export_timestamp"], 1_800_000_000);
+        let expected = serde_json::json!([
+            { "id": 80001, "current": 4, "status": 1, "timestamp": 0 },
+            { "id": 80002, "current": 5, "status": 3, "timestamp": 1_700_000_000 },
+            { "id": 80003, "current": 1, "status": 2, "timestamp": 253_402_271_999_i64 },
+        ]);
+        assert_eq!(file["list"], expected);
+    }
+
+    #[test]
+    fn reads_the_progress_saved_before_rewards_were_told_apart() {
+        let saved = r#"{"done":true,"at":1700000000,"current":5}"#;
+        let progress: Progress = serde_json::from_str(saved).unwrap();
+        assert!(progress.done && !progress.claimed);
     }
 }

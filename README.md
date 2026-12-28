@@ -79,7 +79,8 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
 - **Artifacts** sorted by crit value, and an export in the
   [GOOD](https://frzyc.github.io/genshin-optimizer/) format, for Genshin Optimizer and
   similar tools.
-- **Achievements**: what is left to do, what is almost done, and an export for StarDB.
+- **Achievements**: what is left to do, what is almost done, and an export for StarDB
+  or in the [UIAF](https://uigf.org/en/standards/uiaf.html) format.
 - **Wishes**: pity, 50/50s and averages. New wishes appear as you make them. Aaru
   supports the [UIGF](https://uigf.org) format (StarDB), to import and export. It also
   imports paimon.moe files, and exports CSV for spreadsheets.

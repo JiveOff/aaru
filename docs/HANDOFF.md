@@ -549,6 +549,10 @@ Training page has the same switch.
   v4.1. The standard asks the application to link to https://uigf.org: the link is in
   the settings (`data/credits.toml`). Wishes imported without the game's ID leave with
   a made-up one.
+- Achievements are copied in UIAF v1.1 (`Account::uiaf`), read by Snap Hutao and
+  TeyvatGuide from the clipboard. Its standard only lets an application declare
+  support for it if it also imports it, and Aaru does not: write "export", not
+  "supports UIAF". Pasting into one of these tools was never tried.
 - paimon.moe does not read UIGF, and the JSON import of its settings erases its data.
   It reads our CSV (Wish > Import from Excel), unless there are chronicled wishes. Read
   in its code, never tried on the site.
