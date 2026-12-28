@@ -4,7 +4,7 @@ This version is **experimental**. It opens and reads made-up game packets on Ubu
 Debian 13, Fedora 45 and Arch, but it was never tried with the real game: you may well be
 the first.
 
-Everything is there except the overlay over the game. This version does not update itself.
+Everything is there, but this version does not update itself.
 
 ## What you need
 
@@ -55,9 +55,26 @@ one capture, limited to the two ports of Genshin, then gives it up. To take it b
   login.
 - A fight appears, with its damage.
 - Your zone appears on Discord, if you use it.
+- The overlay, once turned on in Settings > Overlay: it follows the game's window, clicks go
+  through it, and it leaves when another window is in front.
 - The wishes, after opening the wish history in game. If Aaru does not find the game, start
   it with the folder of your prefix: `WINEPREFIX=/path/to/prefix ./aaru`.
 - Closing the game, then opening it again.
+
+## The overlay
+
+It was only tried over a stand-in for the game, never over Genshin itself.
+
+- **KDE Plasma, Hyprland, Sway, COSMIC** and the other Wayland desktops with "layer-shell":
+  nothing to do.
+- **GNOME on Wayland**: close Aaru and open it again after turning the overlay on. Aaru then
+  runs through Xwayland, and may look slightly blurry on a screen with fractional scaling.
+- **X11**: the desktop needs its compositor, on by default nearly everywhere. Without it, the
+  overlay does not show.
+
+The game must be an X11 window, as Wine and Proton make by default. With Wine's Wayland
+driver (`PROTON_ENABLE_WAYLAND=1`) or inside gamescope, Aaru cannot tell where the game is,
+and shows no overlay.
 
 ## Tell us
 
