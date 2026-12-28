@@ -513,6 +513,8 @@ training, it follows the rotation while they fight, then reviews the last fight.
 - The menu has one background (`Motion::background`), not one per row: rows only
   tell which one is under the mouse. It goes back to the page on display when the
   mouse leaves the whole menu, and the mark on the left never leaves that page.
+- The places of the menu rows come from `Page::MENU`, by group: keep it in the order of
+  `Stats::sidebar`. In a low window, the namecard shrinks to leave room for the fights.
 - `Settings::animations` turns all of them off, the ready-made components' too
   (`set_reduce_motion`). The welcome screen is then skipped.
 - At every launch, the logo of the welcome turns into its outline and goes to its
