@@ -1,7 +1,7 @@
 //! Replays the cases seen on 7.3, with rebuilt messages.
 
 use aaru_core::buffs::Stat;
-use aaru_core::combat::{Combat, Count, Element, Move, Source};
+use aaru_core::combat::{Applied, Combat, Count, Element, Move, Source};
 use aaru_core::endgame::Endgame;
 use aaru_core::fight_file;
 use aaru_core::history::Summary;
@@ -285,6 +285,13 @@ fn counts_the_reactions_of_each_character() {
             (Source::Unattributed, vec![(Reaction::Superconduct, 1)]),
         ]
     );
+    let applied = Applied {
+        at: 1100,
+        source: danica,
+        target: SLIME,
+        element: Element::Electro,
+    };
+    assert_eq!(combat.fights[0].applications, [applied]);
 }
 
 fn owned(owner: u64, target: u64, id: u64) -> Vec<u8> {

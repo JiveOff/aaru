@@ -24,6 +24,9 @@ pub const PAGE: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest")
 /// Page of all of them.
 pub const ALL_PAGE: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases");
 
+/// Where the documents of `docs/` can be read, followed by their name.
+pub const DOCS: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/blob/main/docs/");
+
 /// The latest published version, if it is newer than this build. `None` too when
 /// GitHub does not answer, or has no release to show.
 pub fn newer() -> Option<String> {

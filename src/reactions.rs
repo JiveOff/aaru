@@ -103,6 +103,11 @@ impl Reaction {
         })
     }
 
+    /// Whether this number only says that an element was applied.
+    pub fn is_application(id: u64) -> bool {
+        matches!(id, 4 | 5 | 11 | 13 | 14 | 15 | 26)
+    }
+
     /// The reaction that keeps hurting an enemy with this element, one tick after
     /// another.
     pub fn ticking(element: Element) -> Option<Self> {
@@ -163,6 +168,7 @@ mod tests {
         assert_eq!(Reaction::new(31, (0, 4)), Some(Reaction::Shatter));
         for applied in [4, 5, 11, 13, 14, 15, 26] {
             assert_eq!(Reaction::new(applied, (0, 4)), None);
+            assert!(Reaction::is_application(applied));
         }
     }
 

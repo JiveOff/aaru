@@ -4,7 +4,7 @@
 use aaru_core::buffs;
 use aaru_core::client::Newer;
 use aaru_core::combat::Element;
-use aaru_core::gear::Stat;
+use aaru_core::gear::{self, Stat};
 use aaru_core::lang::Lang;
 use aaru_core::materials::Kind;
 use aaru_core::origins::Origin;
@@ -273,6 +273,24 @@ pub struct Text {
     pub address_detail: &'static str,
     pub copy_address: &'static str,
     pub new_key: &'static str,
+    pub events: &'static str,
+    pub events_detail: &'static str,
+    pub events_fight: &'static str,
+    pub events_game: &'static str,
+    pub live_events: &'static str,
+    pub pause: &'static str,
+    pub resume: &'static str,
+    pub no_event_yet: &'static str,
+    pub no_event_chosen: &'static str,
+    pub example: &'static str,
+    pub documentation: &'static str,
+    pub schema: &'static str,
+    pub example_page: &'static str,
+    pub danger_zone: &'static str,
+    pub change_key: &'static str,
+    pub change_key_detail: &'static str,
+    pub keyless: &'static str,
+    pub keyless_detail: &'static str,
     pub credits: &'static str,
     pub credits_detail: &'static str,
     pub credits_game: &'static str,
@@ -656,11 +674,29 @@ static ENGLISH: Text = Text {
     rights: "Aaru is a free fan project, not affiliated with HoYoverse. Genshin Impact, its images and its texts belong to HoYoverse. © All rights reserved by miHoYo. Other properties belong to their respective owners.",
     tools: "Tools",
     open_to_tools: "Open Aaru to other tools",
-    open_to_tools_detail: "Overlays, web pages and scripts on this PC can follow your fights live.",
+    open_to_tools_detail: "Overlays, web pages and scripts on this PC can follow your game live.",
     address: "WebSocket address",
-    address_detail: "It contains a key: only give it to tools you trust. A new key disconnects the tools that use the old one.",
+    address_detail: "A tool that has this address can receive everything. Your UID and nickname never go out.",
     copy_address: "Copy",
     new_key: "New key",
+    events: "Events",
+    events_detail: "Tick what you want to follow live: the example adapts. Tools choose their own.",
+    events_fight: "Fight",
+    events_game: "Game",
+    live_events: "Live",
+    pause: "Pause",
+    resume: "Resume",
+    no_event_yet: "Nothing yet: events appear here as you play.",
+    no_event_chosen: "Tick at least one event.",
+    example: "Example",
+    documentation: "Documentation",
+    schema: "Protobuf schema",
+    example_page: "Example page",
+    danger_zone: "Danger zone",
+    change_key: "Change the key",
+    change_key_detail: "Disconnects every tool: they will need the new address.",
+    keyless: "Do without the key",
+    keyless_detail: "Any program on this PC will be able to follow your game. Web pages still need the key.",
     credits: "Acknowledgements",
     credits_detail: "Aaru stands on these projects and the people behind them. Thank you! None of them is a partner of Aaru or endorses it.",
     credits_game: "Reading the game",
@@ -1044,11 +1080,29 @@ static FRENCH: Text = Text {
     rights: "Aaru est un projet de fan gratuit, sans lien avec HoYoverse. Genshin Impact, ses images et ses textes appartiennent à HoYoverse. © All rights reserved by miHoYo. Other properties belong to their respective owners.",
     tools: "Outils",
     open_to_tools: "Ouvrir Aaru aux autres outils",
-    open_to_tools_detail: "Overlays, pages web et scripts sur ce PC peuvent suivre tes combats en direct.",
+    open_to_tools_detail: "Overlays, pages web et scripts sur ce PC peuvent suivre ta partie en direct.",
     address: "Adresse du WebSocket",
-    address_detail: "Elle contient une clé : ne la donne qu'aux outils de confiance. En créer une nouvelle débranche les outils qui ont l'ancienne.",
+    address_detail: "Un outil qui a cette adresse peut tout recevoir. Ton UID et ton pseudo ne sortent jamais.",
     copy_address: "Copier",
     new_key: "Nouvelle clé",
+    events: "Événements",
+    events_detail: "Coche ce que tu veux suivre en direct : l'exemple s'adapte. Chaque outil choisit les siens.",
+    events_fight: "Combat",
+    events_game: "Partie",
+    live_events: "En direct",
+    pause: "Pause",
+    resume: "Reprendre",
+    no_event_yet: "Rien pour l'instant : les événements s'affichent ici quand tu joues.",
+    no_event_chosen: "Coche au moins un événement.",
+    example: "Exemple",
+    documentation: "Documentation",
+    schema: "Schéma protobuf",
+    example_page: "Page d'exemple",
+    danger_zone: "Danger zone",
+    change_key: "Changer de clé",
+    change_key_detail: "Débranche tous les outils : il faudra leur donner la nouvelle adresse.",
+    keyless: "Se passer de clé",
+    keyless_detail: "N'importe quel programme de ce PC pourra suivre ta partie. Les pages web ont toujours besoin de la clé.",
     credits: "Remerciements",
     credits_detail: "Aaru repose sur le travail de ces projets et des gens qui les font vivre. Merci à eux ! Aucun n'est partenaire d'Aaru ni ne le cautionne.",
     credits_game: "Lire le jeu",
@@ -1354,6 +1408,77 @@ impl Text {
         }
     }
 
+    /// Name and description of an event of the WebSocket.
+    pub fn event(&self, event: &str) -> (&'static str, &'static str) {
+        match self.lang {
+            Lang::English => match event {
+                "state" => (
+                    "Place and team",
+                    "Region, area, team and character on the field",
+                ),
+                "fight" => (
+                    "Fight summary",
+                    "DPS, damage by character, enemies' HP and resistances",
+                ),
+                "fight_end" => ("Fight over", "The whole fight, in the export format"),
+                "hit" => ("Hits", "Character, enemy, damage, critical hit and element"),
+                "action" => ("Actions", "Attacks, skill, burst, dash, with held skills"),
+                "reaction" => ("Reactions", "Who triggers it, and on which enemy"),
+                "application" => (
+                    "Applied elements",
+                    "Who applies which element, and on which enemy",
+                ),
+                "exploration" => ("Exploration", "An area's progress, when it goes up"),
+                "wish" => ("Wishes", "Item, stars, banner and pity"),
+                "achievement" => ("Achievements", "The one just completed, and its Primogems"),
+                "item" => ("Items gained", "Materials gained, and how many you have"),
+                "character" => (
+                    "Characters raised",
+                    "Level, talents or constellation going up",
+                ),
+                _ => ("", ""),
+            },
+            Lang::French => match event {
+                "state" => ("Lieu et équipe", "Région, zone, équipe et perso actif"),
+                "fight" => (
+                    "Résumé du combat",
+                    "DPS, dégâts par perso, PV et résistances des ennemis",
+                ),
+                "fight_end" => ("Combat terminé", "Le combat complet, au format d'export"),
+                "hit" => ("Coups", "Perso, ennemi, dégâts, critique et élément"),
+                "action" => (
+                    "Actions",
+                    "Attaques, compétence, déchaînement, dash, avec les E maintenus",
+                ),
+                "reaction" => ("Réactions", "Qui la déclenche, et sur quel ennemi"),
+                "application" => (
+                    "Applications d'élément",
+                    "Quel perso pose quel élément, et sur quel ennemi",
+                ),
+                "exploration" => ("Exploration", "Le pourcentage d'une zone, quand il monte"),
+                "wish" => ("Vœux", "Objet obtenu, étoiles, bannière et pity"),
+                "achievement" => ("Succès", "Le succès terminé et ses primo-gemmes"),
+                "item" => ("Objets obtenus", "Matériaux gagnés et quantité totale"),
+                "character" => (
+                    "Progression des persos",
+                    "Niveau, aptitudes ou constellation qui montent",
+                ),
+                _ => ("", ""),
+            },
+        }
+    }
+
+    pub fn connected_tools(&self, count: usize) -> String {
+        match (self.lang, count) {
+            (Lang::English, 0) => "No tool connected".into(),
+            (Lang::English, 1) => "1 tool connected".into(),
+            (Lang::English, _) => format!("{count} tools connected"),
+            (Lang::French, 0) => "Aucun outil connecté".into(),
+            (Lang::French, 1) => "1 outil connecté".into(),
+            (Lang::French, _) => format!("{count} outils connectés"),
+        }
+    }
+
     /// Why wishes seen live are not in the exports, and what to do.
     pub fn wishes_not_ready(&self, count: usize) -> String {
         let number = self.number(count as f64);
@@ -1604,13 +1729,14 @@ impl Text {
     /// 0.466 -> "46.6%", 4780 -> "4,780"
     pub fn stat(&self, stat: Stat, value: f32) -> String {
         if stat.is_flat() {
-            self.number(f64::from(value))
+            self.number(stat.shown(value))
         } else {
             self.precise(value)
         }
     }
 
     pub fn decimal(&self, value: f32) -> String {
+        let value = gear::tenths(value.into());
         match self.lang {
             Lang::English => format!("{value:.1}"),
             Lang::French => format!("{value:.1}").replace('.', ","),
@@ -1618,9 +1744,10 @@ impl Text {
     }
 
     pub fn precise(&self, ratio: f32) -> String {
+        let percent = gear::tenths(f64::from(ratio) * 100.0);
         match self.lang {
-            Lang::English => format!("{:.1}%", ratio * 100.0),
-            Lang::French => format!("{:.1} %", ratio * 100.0).replace('.', ","),
+            Lang::English => format!("{percent:.1}%"),
+            Lang::French => format!("{percent:.1} %").replace('.', ","),
         }
     }
 
@@ -1699,5 +1826,9 @@ mod tests {
         assert_eq!(en.stat(Stat::CriticalHurt, 0.466), "46.6%");
         assert_eq!(fr.stat(Stat::CriticalHurt, 0.466), "46,6 %");
         assert_eq!(en.stat(Stat::Hp, 4780.0), "4,780");
+        // Seen in game, 2026-12-28.
+        assert_eq!(en.stat(Stat::AttackPercent, 0.0525), "5.3%");
+        // Six times 298.75.
+        assert_eq!(en.stat(Stat::Hp, 1792.5), "1,793");
     }
 }
