@@ -1514,6 +1514,29 @@ fn follows_a_bonus_that_grows() {
 }
 
 #[test]
+fn a_new_loading_screen_forgets_the_buffs() {
+    let mut combat = combat();
+    let burst = changes(BENNETT_BURST, &[("Actor_AttackExtraDelta", 600.0)]);
+    let reports = p().reaction.command;
+    combat.command(500, reports, &buff(ODETTE, 7, DANICA, 3, 2, &burst));
+    let body = hit(ODETTE, SLIME, 100.0, 1, &[]);
+    combat.command(1000, p().combat.command, &body);
+    assert_eq!(combat.fights[0].buffs.len(), 1);
+
+    // Its end is never sent.
+    combat.command(2000, p().scene.command, &int(p().scene.id, 3));
+    let member = group(p().team.entity, &avatar(ODETTE, 10000150));
+    let team = group(p().team.member, &[member]);
+    combat.command(2100, p().team.command, &team);
+    let body = hit(ODETTE, SLIME, 100.0, 2, &[]);
+    combat.command(3000, p().combat.command, &body);
+    assert_eq!(combat.fights.len(), 2);
+    assert_eq!(combat.fights[1].buffs, []);
+    // The first one keeps it.
+    assert_eq!(combat.fights[0].buffs.len(), 1);
+}
+
+#[test]
 fn enemies_are_weakened_for_the_right_element() {
     let mut combat = combat();
     let element = |element| int(p().hit.element, element);

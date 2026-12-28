@@ -1022,6 +1022,12 @@ impl Combat {
                 if !team.is_empty() {
                     self.own.extend(&team);
                     self.team = team;
+                    // The game puts their effects back, without a word on the old ones.
+                    let entities = &self.entities;
+                    self.buffs.retain(|b| {
+                        let kind = entities.get(&b.target).map(|e| e.kind);
+                        matches!(kind, Some(Kind::Monster(_)))
+                    });
                     self.claim_early_hits();
                 }
             }

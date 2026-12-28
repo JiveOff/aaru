@@ -280,6 +280,8 @@ under a hit once clicked (`app/src/view/buffs.rs`).
   off and put back on everyone. A line whose amount changed shows the highest, marked
   "(max)"; a hit shows the amount of its moment.
 - Reactions and team effects (Superconduct, Moonsign) name nobody.
+- When the team is sent again (loading screen, restarted challenge), the game puts the
+  effects back on it without ending the old ones: those are forgotten.
 - Some effects are taken off and put back every second: gaps under 300 ms are ignored.
 - Limits: the buffs of a hit are those active when it lands, while the game sometimes
   keeps the stats of the cast; added flat damage and bonuses of some attacks only are
