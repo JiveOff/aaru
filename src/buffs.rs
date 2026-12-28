@@ -45,6 +45,7 @@ pub enum Stat {
     CritDamage,
     Recharge,
     Healing,
+    HealingReceived,
     AttackSpeed,
     Damage,
     Resist,
@@ -53,7 +54,7 @@ pub enum Stat {
     ReactionDamage(Reaction),
 }
 
-const PLAIN: [(&str, Stat); 15] = [
+const PLAIN: [(&str, Stat); 16] = [
     ("atk", Stat::Atk),
     ("atk%", Stat::AtkRatio),
     ("hp", Stat::Hp),
@@ -66,6 +67,7 @@ const PLAIN: [(&str, Stat); 15] = [
     ("crit_damage", Stat::CritDamage),
     ("recharge", Stat::Recharge),
     ("healing", Stat::Healing),
+    ("healing_received", Stat::HealingReceived),
     ("attack_speed", Stat::AttackSpeed),
     ("damage", Stat::Damage),
     ("resist", Stat::Resist),
@@ -126,7 +128,7 @@ impl Stat {
     fn concerns(self, element: Element) -> bool {
         match self {
             Self::ElementDamage(own) | Self::ElementResist(own) => own == element,
-            Self::Recharge | Self::Healing | Self::AttackSpeed => false,
+            Self::Recharge | Self::Healing | Self::HealingReceived | Self::AttackSpeed => false,
             _ => true,
         }
     }
@@ -274,7 +276,10 @@ pub(crate) fn end(buffs: &mut [Buff], target: EntityId, number: u64, at: i64) {
 pub struct Line<'a> {
     /// One of its effects, for the names.
     pub buff: &'a Buff,
+    /// At their highest.
     pub stats: Stats,
+    /// It was lower at times, as with Furina's burst.
+    pub varies: bool,
     /// Start and end, in order and apart from each other.
     pub spans: Vec<(i64, i64)>,
 }
@@ -335,6 +340,7 @@ fn group<'a>(buffs: impl Iterator<Item = &'a Buff>) -> Vec<Line<'a>> {
     let lines = lines.into_iter().map(|buffs| {
         let mut spans: Vec<(i64, i64)> = Vec::new();
         let mut stats = Stats::new();
+        let mut moments: Vec<(i64, Stats)> = Vec::new();
         for buff in &buffs {
             let end = buff.end.unwrap_or(i64::MAX);
             match spans.last_mut() {
@@ -342,21 +348,41 @@ fn group<'a>(buffs: impl Iterator<Item = &'a Buff>) -> Vec<Line<'a>> {
                 _ => spans.push((buff.at, end)),
             }
             let together = buffs.iter().filter(|b| b.is_active(buff.at));
-            for (stat, value) in sum(together.flat_map(|b| &b.stats)) {
-                match stats.iter_mut().find(|(known, _)| *known == stat) {
+            let now = sum(together.flat_map(|b| &b.stats));
+            for (stat, value) in &now {
+                match stats.iter_mut().find(|(known, _)| known == stat) {
                     Some((_, best)) => {
-                        *best = [*best, value]
+                        *best = [*best, *value]
                             .into_iter()
                             .flatten()
                             .max_by(|a, b| a.abs().total_cmp(&b.abs()));
                     }
-                    None => stats.push((stat, value)),
+                    None => stats.push((*stat, *value)),
                 }
             }
+            // The steps of one effect can come one after the other.
+            if moments
+                .last()
+                .is_some_and(|(at, _)| buff.at - at <= BLINK_MS)
+            {
+                moments.pop();
+            }
+            moments.push((buff.at, now));
         }
+        let varies = moments.iter().any(|(_, now)| {
+            let lower = |(stat, best): &(Stat, Option<f32>)| {
+                let now = now.iter().find(|(known, _)| known == stat);
+                best.is_some_and(|best| {
+                    let now = now.and_then(|(_, value)| *value).unwrap_or_default();
+                    now.abs() < best.abs() * 0.999
+                })
+            };
+            stats.iter().any(lower)
+        });
         Line {
             buff: buffs[0],
             stats,
+            varies,
             spans,
         }
     });
@@ -453,21 +479,28 @@ pub(crate) fn told(properties: impl Iterator<Item = (u64, f32)>) -> Stats {
     tidy(stats.collect())
 }
 
-/// The same from the game's data. `param` gives the parameters known, by hash.
+/// The damage bonus an effect adds itself, in `data/buffs.json`: the packets never tell it.
+const UNTOLD: &str = "EffectDamageBonus";
+
+/// The same from the game's data: what the packets can tell, and what they never do.
+/// `param` gives the parameters known, by hash.
 pub(crate) fn computed(
     effect: u64,
     number: u64,
     param: impl Fn(u64) -> Option<f32>,
-) -> Option<Stats> {
+) -> Option<[Stats; 2]> {
     let (effect, step) = step(effect, number)?;
     let value = |name: &str| param(hash(name)).or_else(|| effect.params.get(name).copied());
-    let stats = step.props.iter().filter_map(|(name, formula)| {
-        let stat = *TABLE.stats.get(&hash(name))?;
-        Some((stat, evaluate(formula, value)))
-    });
-    Some(tidy(
-        stats.filter(|(_, value)| *value != Some(0.0)).collect(),
-    ))
+    let stats = |untold| {
+        let props = step.props.iter();
+        let props = props.filter(move |(name, _)| (*name == UNTOLD) == untold);
+        let stats = props.filter_map(|(name, formula)| {
+            let stat = *TABLE.stats.get(&hash(name))?;
+            Some((stat, evaluate(formula, value)))
+        });
+        tidy(stats.filter(|(_, v)| *v != Some(0.0)).collect())
+    };
+    Some([stats(false), stats(true)])
 }
 
 /// Several properties can be one stat, such as each kind of Swirl.
@@ -534,12 +567,12 @@ mod tests {
         };
         assert_eq!(
             computed(bennett, 2, param),
-            Some(vec![(Stat::Atk, Some(1.19 * 800.0))])
+            Some([vec![(Stat::Atk, Some(1.19 * 800.0))], vec![]])
         );
         // The amount depends on the character.
         assert_eq!(
             computed(bennett, 2, |_| None),
-            Some(vec![(Stat::Atk, None)])
+            Some([vec![(Stat::Atk, None)], vec![]])
         );
         let buff = Buff {
             at: 0,

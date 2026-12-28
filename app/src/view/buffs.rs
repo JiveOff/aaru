@@ -1,6 +1,6 @@
 //! Effects that change stats during a fight: when, by whom, and those behind a hit.
 
-use aaru_core::buffs::{Line, Stats as Amounts, sum};
+use aaru_core::buffs::{Line, sum};
 use aaru_core::combat::{EntityId, Hit};
 
 use super::*;
@@ -203,7 +203,7 @@ impl Stats {
                 div()
                     .flex_shrink_0()
                     .text_color(theme::secondary())
-                    .child(self.amounts(&line.stats)),
+                    .child(self.amounts(line)),
             )
         };
         let bars = spans.iter().enumerate().map(|(i, span)| {
@@ -245,7 +245,7 @@ impl Stats {
         let parts = [
             self.source(line.buff.source),
             name.unwrap_or(self.text().unknown_buff).into(),
-            self.amounts(&line.stats),
+            self.amounts(line),
         ];
         let known = usize::from(line.buff.source == Source::Unattributed);
         let hint: SharedString = parts[known..].join(" · ").into();
@@ -313,8 +313,13 @@ impl Stats {
             )
     }
 
-    fn amounts(&self, stats: &Amounts) -> String {
-        self.text().buff_stats(stats)
+    fn amounts(&self, line: &Line) -> String {
+        let stats = self.text().buff_stats(&line.stats);
+        if line.varies {
+            format!("{stats} {}", self.text().at_most)
+        } else {
+            stats
+        }
     }
 
     /// The other characters behind a hit.
@@ -357,7 +362,7 @@ impl Stats {
                         .child(if empty {
                             text.no_buff.into()
                         } else {
-                            self.amounts(&total)
+                            self.text().buff_stats(&total)
                         }),
                 )
                 .children(lines.iter().map(|line| {
@@ -370,7 +375,7 @@ impl Stats {
                                 .flex_shrink_0()
                                 .text_size(px(12.))
                                 .text_color(theme::secondary())
-                                .child(self.amounts(&line.stats)),
+                                .child(self.amounts(line)),
                         )
                 }))
         });

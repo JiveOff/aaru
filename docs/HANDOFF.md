@@ -271,11 +271,19 @@ under a hit once clicked (`app/src/view/buffs.rs`).
 - `analyze <capture> --buffs x` compares both ways on effects where the packets give the
   amounts. On the 8 captures of 2026-12-27 and 28 that had some: none wrong, 0 to 30%
   per capture could not be worked out.
+- Some effects raise the damage themselves, without touching a stat (`ModifyDamageMixin`
+  in the game data: Furina's burst, Mavuika's passive, Yelan's, the Geo resonance...).
+  The packets never tell that part, even when they give the stats: it is always worked
+  out, as `EffectDamageBonus` in `data/buffs.json`. Bonuses limited to some attacks or
+  conditions are left out.
+- Furina's burst: each time the count changes, kind 4 gives it, then the effect is taken
+  off and put back on everyone. A line whose amount changed shows the highest, marked
+  "(max)"; a hit shows the amount of its moment.
 - Reactions and team effects (Superconduct, Moonsign) name nobody.
 - Some effects are taken off and put back every second: gaps under 300 ms are ignored.
 - Limits: the buffs of a hit are those active when it lands, while the game sometimes
-  keeps the stats of the cast; bonuses that are not stats (added flat damage, for
-  example) are not seen. Bennett is in no capture yet.
+  keeps the stats of the cast; added flat damage and bonuses of some attacks only are
+  not seen. Bennett is in no capture yet.
 
 ## Shields of enemies
 

@@ -1415,19 +1415,20 @@ fn follows_who_buffs_whom() {
     assert_eq!(line.spans, [(1000, 3000)]);
 }
 
+/// Name and value of a parameter of an ability.
+fn named(name: &str, value: f32) -> [Vec<u8>; 2] {
+    let id = int(p().ability.name_hash, hash(name));
+    let value = float(p().ability.param_value, value);
+    [group(p().ability.param_name, &[id]), value]
+}
+
+fn param(name: &str, value: f32) -> Vec<u8> {
+    group(p().ability.param, &named(name, value))
+}
+
 #[test]
 fn works_out_what_a_character_gives_itself() {
     let mut combat = combat();
-    let param = |name: &str, value| {
-        let name = group(
-            p().ability.param_name,
-            &[int(p().ability.name_hash, hash(name))],
-        );
-        group(
-            p().ability.param,
-            &[name, float(p().ability.param_value, value)],
-        )
-    };
     let mut added = ability(BENNETT_BURST, 3).concat();
     added.extend(param("AttackUpRatio", 0.5));
     added.extend(param("Bennett_WarmField_BaseAttack", 800.0));
@@ -1448,6 +1449,68 @@ fn works_out_what_a_character_gives_itself() {
     let stats: Vec<_> = fight.buffs.iter().flat_map(|b| b.stats.clone()).collect();
     let pyro = Stat::ElementDamage(Element::Pyro);
     assert_eq!(stats, [(Stat::Atk, Some(400.0)), (pyro, None)]);
+}
+
+#[test]
+fn follows_a_bonus_that_grows() {
+    const BURST: &str = "Avatar_Furina_ElementalBurst";
+    let mut combat = combat();
+    let mut added = ability(BURST, 3).concat();
+    added.extend(param("AvatarChangeHP_Count", 0.0));
+    added.extend(param("AvatarChangeHP_Count2DMGRatio", 0.0025));
+    added.extend(param("AvatarChangeHP_Count2HealRatio", 0.001));
+    let entry = [
+        int(p().abilities.entity, DANICA),
+        group(p().abilities.data, &[group(p().abilities.added, &[added])]),
+    ];
+    let entry = group(p().abilities.entry, &entry);
+    combat.command(0, p().abilities.command, &entry);
+
+    // The packets give the new count, then put the effect back on everyone. They only
+    // tell the healing, and nothing at all for the caster.
+    let reports = p().reaction.command;
+    for (stamp, at, count) in [(1, 1000, 150.0), (2, 2000, 400.0)] {
+        let head = [int(p().effect.number, 3)];
+        let change = [
+            int(p().reaction.kind, p().ability.changed_param),
+            int(p().reaction.target, DANICA),
+            group(p().effect.head, &head),
+            group(p().reaction.data, &named("AvatarChangeHP_Count", count)),
+        ];
+        combat.command(at, reports, &group(p().reaction.entry, &change));
+        for (target, instance) in [(ODETTE, 7), (DANICA, 8)] {
+            combat.command(at, reports, &buff_end(target, instance));
+            let told = changes(BURST, &[("Actor_HealedAddDelta", count * 0.001)]);
+            let data = if target == DANICA { &[][..] } else { &told };
+            let start = buff(target, instance, DANICA, 3, 14, data);
+            combat.command(at, reports, &start);
+        }
+        for owner in [ODETTE, DANICA] {
+            let body = hit(owner, SLIME, 100.0, stamp, &[]);
+            combat.command(at + 100, p().combat.command, &body);
+        }
+    }
+    let fight = &combat.fights[0];
+    let bonus = |hit: &aaru_core::combat::Hit| {
+        let [lines, _] = fight.hit_buffs(hit);
+        let mut stats = lines.iter().flat_map(|line| &line.stats);
+        stats.find_map(|(stat, value)| (*stat == Stat::Damage).then_some(*value)?)
+    };
+    let bonuses: Vec<_> = fight.hits.iter().filter_map(bonus).collect();
+    assert_eq!(bonuses, [0.375, 0.375, 1.0, 1.0]);
+    for target in [ODETTE, DANICA] {
+        let lines = fight.buff_lines(target, 5000);
+        let [line] = &lines[..] else {
+            panic!("{lines:?}");
+        };
+        assert!(line.varies);
+        assert_eq!(line.spans, [(1100, 5000)]);
+        assert!(line.stats.contains(&(Stat::Damage, Some(1.0))));
+        assert_eq!(
+            line.buff.name(Lang::English),
+            Some("Let the People Rejoice")
+        );
+    }
 }
 
 #[test]
@@ -1494,6 +1557,7 @@ fn steps_of_one_talent_add_up() {
     let [(stat, Some(value))] = line.stats[..] else {
         panic!("{:?}", line.stats);
     };
+    assert!(!line.varies);
     assert_eq!(stat, Stat::ElementDamage(Element::Pyro));
     assert!((value - 0.4).abs() < 1e-6);
     assert_eq!(line.spans, [(1100, 5000)]);

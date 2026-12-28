@@ -98,7 +98,12 @@ PLAIN = {
     "SubHurtDelta": "resist",
     "AttackSpeedRatio": "attack_speed",
     "HealAddDelta": "healing",
+    "HealedAddDelta": "healing_received",
 }
+# Our name for the damage bonus an effect adds itself: not a property of the game, so the
+# packets never tell it.
+OWN_DAMAGE = "EffectDamageBonus"
+PLAIN[OWN_DAMAGE] = "damage"
 
 # A constellation only raises what a talent already gives.
 ORDER = ["reaction", "moonsign", "resonance", "skill", "burst", "attack", "passive", "c1", "c2", "c3", "c4", "c5", "c6", "weapon", "set"]
@@ -129,6 +134,19 @@ def stat(prop):
 def formula(value):
     """In reverse Polish notation: numbers, parameters and operators."""
     return value if isinstance(value, list) else [value]
+
+
+def own_damage(modifier):
+    """The damage bonus an effect adds to every hit, `None` if there is none.
+
+    Those limited to some attacks or conditions are left out: nothing tells when they apply.
+    """
+    for mixin in modifier.get("modifierMixins") or []:
+        if mixin.get("$type") == "ModifyDamageMixin":
+            if not mixin.get("attackTags") and not mixin.get("predicates"):
+                if ratio := mixin.get("damagePercentageRatio"):
+                    return ratio
+    return None
 
 
 def configs(place):
@@ -211,7 +229,9 @@ def main():
             steps, used = {}, set()
             # The game numbers these steps in alphabetical order.
             for step, (_, modifier) in enumerate(sorted((ability.get("modifiers") or {}).items())):
-                properties = modifier.get("properties") or {}
+                properties = dict(modifier.get("properties") or {})
+                if ratio := own_damage(modifier):
+                    properties[OWN_DAMAGE] = ratio
                 props = {prop: formula(value) for prop, value in properties.items() if stat(prop)}
                 if not props:
                     continue

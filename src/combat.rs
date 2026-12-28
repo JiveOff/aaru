@@ -1329,18 +1329,23 @@ impl Combat {
                 own.and_then(|own| own.get(&name)).or(shared).copied()
             })
         };
-        let stats = if told.peek().is_some() {
+        let (computed, untold) = match computed() {
+            Some([computed, untold]) => (Some(computed), untold),
+            None => (None, Stats::new()),
+        };
+        let mut stats = if told.peek().is_some() {
             let told = buffs::told(told);
             if let Some(compared) = &mut self.compared
                 && let Some(effect) = effect
-                && let Some(computed) = computed()
+                && let Some(computed) = computed
             {
                 compared.push((effect, step, told.clone(), computed));
             }
             told
         } else {
-            computed().unwrap_or_default()
+            computed.unwrap_or_default()
         };
+        stats.extend(untold);
         if stats.is_empty() {
             return;
         }
