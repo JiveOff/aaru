@@ -379,6 +379,13 @@ pub struct Ability {
     pub name: u32,
     pub name_hash: u32,
     pub number: u32,
+    pub param: u32,
+    pub param_name: u32,
+    pub param_value: u32,
+    pub changed_param: u64,
+    pub all_params: u64,
+    pub all_params_list: u32,
+    pub shared_param: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -397,12 +404,16 @@ pub struct Effect {
     pub kind: u64,
     pub head: u32,
     pub step: u32,
+    pub instance: u32,
     pub number: u32,
     pub caster: u32,
     pub ended: u32,
     pub effect: u32,
     pub effect_hash: u32,
     pub data_caster: u32,
+    pub property: u32,
+    pub property_value: u32,
+    pub property_name: u32,
 }
 
 #[derive(Debug, Deserialize)]

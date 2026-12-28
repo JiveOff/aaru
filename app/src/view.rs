@@ -2,6 +2,7 @@
 
 mod achievements;
 mod artifacts;
+mod buffs;
 mod characters;
 mod credits;
 mod exploration;
@@ -218,6 +219,10 @@ pub struct Stats {
     error: Option<String>,
     page: Page,
     biggest_first: bool,
+    /// Whose buffs the fight page shows; otherwise whoever deals the most.
+    buffs_of: Option<buffs::Holder>,
+    /// The hit whose buffs are shown.
+    open_hit: Option<buffs::HitKey>,
     /// Displayed character; otherwise the first in the list.
     character: Option<u64>,
     /// What the site says of the characters shown so far.
@@ -384,6 +389,8 @@ impl Stats {
             error: None,
             page: Page::Overview,
             biggest_first: false,
+            buffs_of: None,
+            open_hit: None,
             character: None,
             sheets: RefCell::default(),
             soon: Soon::default(),

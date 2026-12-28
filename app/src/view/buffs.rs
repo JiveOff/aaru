@@ -1,0 +1,392 @@
+//! Effects that change stats during a fight: when, by whom, and those behind a hit.
+
+use aaru_core::buffs::{Line, sum};
+use aaru_core::combat::{EntityId, Hit};
+
+use super::*;
+
+/// Beyond this, the enemies hit first are left out.
+const SHOWN_ENEMIES: usize = 8;
+
+/// Part of the width that a name takes, in a bar or beside it.
+const NAMED: f32 = 0.3;
+
+/// Time on the chart, from its first point to its last.
+#[derive(Clone, Copy)]
+pub(super) struct Axis {
+    pub start: i64,
+    /// Milliseconds between two points.
+    pub step: i64,
+    pub points: usize,
+}
+
+impl Axis {
+    /// From 0 to 1. A point stands for the damage of a whole step: its middle.
+    fn place(self, at: i64) -> f32 {
+        let length = self.step * (self.points as i64 - 1).max(1);
+        ((at - self.start - self.step / 2) as f32 / length as f32).clamp(0.0, 1.0)
+    }
+}
+
+/// Whose buffs are shown.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Holder {
+    Avatar(EntityId),
+    Enemies,
+}
+
+/// One hit of a list: no two share all of these.
+pub(super) type HitKey = (i64, EntityId, EntityId, u32);
+
+pub(super) fn key(hit: &Hit) -> HitKey {
+    (hit.at, hit.attacker, hit.target, hit.damage.to_bits())
+}
+
+impl Stats {
+    /// Below the chart, on the same axis: one tab per character, then the enemies.
+    pub(super) fn buffs(
+        &self,
+        fight: &Fight,
+        model: &Model,
+        axis: Axis,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        let text = self.text();
+        let end = fight.hits.last()?.at;
+        let place = |avatar: &u64| fight.team.iter().position(|a| a == avatar);
+        let mut team: Vec<_> = fight.own.iter().map(|(id, a)| (*id, *a)).collect();
+        team.sort_by_key(|(_, avatar)| place(avatar).unwrap_or(usize::MAX));
+        let mut tabs: Vec<_> = team
+            .into_iter()
+            .map(|(id, avatar)| (Holder::Avatar(id), avatar, fight.buff_lines(id, end)))
+            .filter(|(.., lines)| !lines.is_empty())
+            .collect();
+        let enemies: Vec<_> = fight
+            .targets()
+            .into_iter()
+            .take(SHOWN_ENEMIES)
+            .map(|id| (id, fight.buff_lines(id, end)))
+            .filter(|(_, lines)| !lines.is_empty())
+            .collect();
+        if !enemies.is_empty() {
+            tabs.push((Holder::Enemies, 0, Vec::new()));
+        }
+        // At first, whoever deals the most.
+        let best = fight.shares().into_iter().find_map(|s| s.source.entity());
+        let has = |holder: Holder| tabs.iter().any(|(tab, ..)| *tab == holder);
+        let chosen = [self.buffs_of, best.map(Holder::Avatar)];
+        let chosen = chosen.into_iter().flatten().find(|holder| has(*holder));
+        let chosen = chosen.or_else(|| Some(tabs.first()?.0))?;
+
+        let buttons = tabs.iter().enumerate().map(|(i, (holder, avatar, _))| {
+            let holder = *holder;
+            let active = holder == chosen;
+            let (face, name) = match holder {
+                Holder::Avatar(_) => (
+                    portrait(*avatar, 18.).into_any_element(),
+                    self.names.avatar(*avatar),
+                ),
+                Holder::Enemies => (
+                    Icon::new(IconName::Crosshair)
+                        .size(px(14.))
+                        .into_any_element(),
+                    text.enemies.into(),
+                ),
+            };
+            h_flex()
+                .id(("buffs-of", i))
+                .px_2()
+                .py(px(2.))
+                .gap(px(6.))
+                .rounded(px(5.))
+                .cursor_pointer()
+                .text_size(px(12.))
+                .text_color(if active {
+                    theme::text()
+                } else {
+                    theme::muted()
+                })
+                .when(active, |this| this.bg(theme::selected()))
+                .hover(|style| style.bg(theme::hover()))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.buffs_of = Some(holder);
+                    cx.notify();
+                }))
+                .child(face)
+                .child(name)
+        });
+        let compact = self.settings.compact_buffs;
+        let fold = h_flex()
+            .id("compact-buffs")
+            .px_1()
+            .gap_1()
+            .rounded(px(5.))
+            .cursor_pointer()
+            .hover(|style| style.bg(theme::hover()))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.settings.compact_buffs = !compact;
+                this.save();
+                cx.notify();
+            }))
+            .child(
+                Icon::new(if compact {
+                    IconName::ChevronRight
+                } else {
+                    IconName::ChevronDown
+                })
+                .size(px(12.))
+                .text_color(theme::muted()),
+            )
+            .child(small(text.buffs).font_weight(FontWeight::MEDIUM));
+        let header = h_flex()
+            .px_2()
+            .py_2()
+            .gap_1()
+            .flex_wrap()
+            .border_t_1()
+            .border_color(theme::border())
+            .child(fold)
+            .child(div().flex_1())
+            .children(buttons);
+
+        let gear = fight.gear.as_ref().unwrap_or(&model.roster);
+        let color = |source: Source| match source {
+            Source::Avatar { avatar, .. } => gear
+                .characters
+                .iter()
+                .find(|c| c.avatar == avatar)
+                .and_then(characters::affinity)
+                .map_or(theme::accent(), theme::element),
+            _ => theme::muted(),
+        };
+        let draw = |line: &Line| self.buff_line(line, axis, color(line.buff.source));
+        let rows: Vec<AnyElement> = if chosen == Holder::Enemies {
+            let rows = enemies.iter().flat_map(|(id, lines)| {
+                let name = self.fighter(fight.enemies.get(id));
+                let title = small_text(name).px_3().pt_1().pb(px(2.));
+                std::iter::once(title.into_any_element()).chain(lines.iter().map(draw))
+            });
+            rows.collect()
+        } else {
+            let tab = tabs.iter().find(|(holder, ..)| *holder == chosen);
+            let lines = tab.into_iter().flat_map(|(.., lines)| lines);
+            lines.map(draw).collect()
+        };
+        let rows = v_flex()
+            .pb_2()
+            .gap(px(if compact { 0. } else { 4. }))
+            .children(rows);
+        Some(v_flex().child(header).child(rows))
+    }
+
+    /// A bar per span; when compact, a thin line whose name shows under the mouse.
+    fn buff_line(&self, line: &Line, axis: Axis, color: Hsla) -> AnyElement {
+        let spans: Vec<(f32, f32)> = line
+            .spans
+            .iter()
+            .map(|(at, stop)| (axis.place(*at), axis.place(*stop)))
+            .collect();
+        if self.settings.compact_buffs {
+            return self.thin_line(line, spans, color);
+        }
+        let width = |(at, stop): (f32, f32)| stop - at;
+        let widest = (0..spans.len()).max_by(|a, b| width(spans[*a]).total_cmp(&width(spans[*b])));
+        // The name is written once, in a bar if there is room, otherwise beside.
+        let (first, last) = (spans.first(), spans.last());
+        let sides = first
+            .zip(last)
+            .map(|((at, _), (_, stop))| (*at, 1.0 - stop));
+        let crowded = sides.is_none_or(|(left, right)| left.max(right) < NAMED);
+        let inside = widest.filter(|i| crowded || width(spans[*i]) >= NAMED);
+        let label = || {
+            self.buff_name(line).child(
+                div()
+                    .flex_shrink_0()
+                    .text_color(theme::secondary())
+                    .child(self.amounts(line)),
+            )
+        };
+        let bars = spans.iter().enumerate().map(|(i, span)| {
+            div()
+                .absolute()
+                .top_0()
+                .h_full()
+                .left(relative(span.0))
+                .w(relative(width(*span)))
+                .min_w(px(3.))
+                .rounded(px(5.))
+                .overflow_hidden()
+                .border_l_3()
+                .border_color(color)
+                .bg(color.opacity(0.22))
+                .when(inside == Some(i), |this| {
+                    this.child(label().h_full().px(px(6.)))
+                })
+        });
+        let beside = sides.filter(|_| inside.is_none()).map(|(left, right)| {
+            let label = label().absolute().top_0().h_full().px(px(6.));
+            if left > right {
+                label.right(relative(1.0 - left))
+            } else {
+                label.left(relative(1.0 - right))
+            }
+        });
+        self.buff_track(line)
+            .h(px(24.))
+            .text_size(px(12.))
+            .children(bars)
+            .children(beside)
+            .into_any_element()
+    }
+
+    /// Everything about it shows under the mouse.
+    fn buff_track(&self, line: &Line) -> Stateful<Div> {
+        let name = line.buff.name(self.settings.language);
+        let parts = [
+            self.source(line.buff.source),
+            name.unwrap_or(self.text().unknown_buff).into(),
+            self.amounts(line),
+        ];
+        let known = usize::from(line.buff.source == Source::Unattributed);
+        let hint: SharedString = parts[known..].join(" · ").into();
+        let id = (
+            line.buff.at,
+            line.buff.effect,
+            line.buff.step,
+            line.buff.target,
+        );
+        div()
+            .id(SharedString::from(format!("buff-{id:?}")))
+            .relative()
+            .flex_shrink_0()
+            .w_full()
+            .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
+    }
+
+    fn thin_line(&self, line: &Line, spans: Vec<(f32, f32)>, color: Hsla) -> AnyElement {
+        let bars = spans.into_iter().map(|(at, stop)| {
+            div()
+                .absolute()
+                .top(px(2.))
+                .h(px(3.))
+                .left(relative(at))
+                .w(relative(stop - at))
+                .min_w(px(2.))
+                .rounded_full()
+                .bg(color)
+        });
+        self.buff_track(line)
+            .h(px(7.))
+            .hover(|style| style.bg(theme::hover()))
+            .children(bars)
+            .into_any_element()
+    }
+
+    /// Who gives it, and with what.
+    fn buff_name(&self, line: &Line) -> Div {
+        let text = self.text();
+        let name = line.buff.name(self.settings.language);
+        let name = name.unwrap_or(text.unknown_buff);
+        h_flex()
+            .min_w_0()
+            .gap_2()
+            .child(match line.buff.source {
+                Source::Avatar { avatar, .. } => portrait(avatar, 20.).into_any_element(),
+                _ => Icon::new(IconName::Sparkles)
+                    .size(px(14.))
+                    .mx(px(3.))
+                    .text_color(theme::muted())
+                    .into_any_element(),
+            })
+            .child(div().min_w_0().truncate().child(name))
+            .children(
+                line.buff
+                    .origin()
+                    .and_then(|o| text.buff_origin(o))
+                    .map(|o| {
+                        div()
+                            .flex_shrink_0()
+                            .text_size(px(11.))
+                            .text_color(theme::muted())
+                            .child(o)
+                    }),
+            )
+    }
+
+    fn amounts(&self, line: &Line) -> String {
+        let stats = self.text().buff_stats(&line.stats);
+        if line.varies {
+            format!("{stats} {}", self.text().at_most)
+        } else {
+            stats
+        }
+    }
+
+    /// The other characters behind a hit.
+    pub(super) fn helpers(&self, fight: &Fight, hit: &Hit) -> impl IntoElement + use<> {
+        let lines = fight.hit_buffs(hit);
+        let mut others: Vec<u64> = Vec::new();
+        for line in lines.iter().flatten() {
+            if let Source::Avatar { entity, avatar, .. } = line.buff.source
+                && entity != hit.owner
+                && !others.contains(&avatar)
+            {
+                others.push(avatar);
+            }
+        }
+        h_flex()
+            .w(px(58.))
+            .flex_shrink_0()
+            .gap(px(2.))
+            .children(others.into_iter().map(|avatar| portrait(avatar, 18.)))
+    }
+
+    /// What was active when a hit landed: on the attacker, then on the enemy.
+    pub(super) fn hit_details(&self, fight: &Fight, hit: &Hit) -> impl IntoElement + use<> {
+        let text = self.text();
+        let target = self.fighter(fight.enemies.get(&hit.target));
+        let names = [self.source(hit.source), target];
+        let columns = fight.hit_buffs(hit).into_iter().zip(names);
+        let columns = columns.map(|(lines, name)| {
+            let total = sum(lines.iter().flat_map(|line| &line.stats));
+            let empty = lines.is_empty();
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap_1()
+                .child(small_text(text.buffs_on(&name)))
+                .child(
+                    div()
+                        .pb_1()
+                        .when(!empty, |this| this.font_weight(FontWeight::SEMIBOLD))
+                        .child(if empty {
+                            text.no_buff.into()
+                        } else {
+                            self.text().buff_stats(&total)
+                        }),
+                )
+                .children(lines.iter().map(|line| {
+                    h_flex()
+                        .min_h(px(26.))
+                        .gap_3()
+                        .child(self.buff_name(line).flex_1())
+                        .child(
+                            div()
+                                .flex_shrink_0()
+                                .text_size(px(12.))
+                                .text_color(theme::secondary())
+                                .child(self.amounts(line)),
+                        )
+                }))
+        });
+        h_flex()
+            .items_start()
+            .flex_shrink_0()
+            .gap_8()
+            .pl(px(96.))
+            .pr_5()
+            .py_3()
+            .bg(theme::raised())
+            .children(columns)
+    }
+}

@@ -1,6 +1,7 @@
 //! All the application's text, in each language. A text missing from one
 //! language breaks the build.
 
+use aaru_core::buffs;
 use aaru_core::client::Newer;
 use aaru_core::combat::Element;
 use aaru_core::gear::{self, Stat};
@@ -39,6 +40,15 @@ pub struct Text {
     pub new_fight: &'static str,
     pub coop: &'static str,
     pub triggered_reactions: &'static str,
+    pub buffs: &'static str,
+    pub unknown_buff: &'static str,
+    /// About a hit.
+    pub no_buff: &'static str,
+    pub artifact_set: &'static str,
+    pub all_elements: &'static str,
+    pub resistance: &'static str,
+    pub ignored_def: &'static str,
+    pub attack_speed: &'static str,
     pub unknown_reaction: &'static str,
     pub self_inflicted: &'static str,
     pub absorbed: &'static str,
@@ -127,6 +137,8 @@ pub struct Text {
     pub mastery_short: &'static str,
     pub recharge_short: &'static str,
     pub healing_short: &'static str,
+    pub healing_received: &'static str,
+    pub at_most: &'static str,
     pub empty_slots: [&'static str; 5],
     pub overview: &'static str,
     pub artifacts: &'static str,
@@ -430,6 +442,14 @@ static ENGLISH: Text = Text {
     new_fight: "New fight",
     coop: "co-op",
     triggered_reactions: "Reactions",
+    buffs: "Buffs",
+    unknown_buff: "Unknown effect",
+    no_buff: "Nothing active",
+    artifact_set: "Set",
+    all_elements: "Elemental DMG",
+    resistance: "RES",
+    ignored_def: "DEF ignored",
+    attack_speed: "ATK SPD",
     unknown_reaction: "Unknown reaction",
     self_inflicted: "Self-inflicted",
     absorbed: "Absorbed by shields",
@@ -522,6 +542,8 @@ static ENGLISH: Text = Text {
     mastery_short: "Mastery",
     recharge_short: "Recharge",
     healing_short: "Healing",
+    healing_received: "Healing received",
+    at_most: "(max)",
     empty_slots: [
         "No flower",
         "No plume",
@@ -826,6 +848,14 @@ static FRENCH: Text = Text {
     new_fight: "Nouveau combat",
     coop: "coop",
     triggered_reactions: "Réactions",
+    buffs: "Buffs",
+    unknown_buff: "Effet inconnu",
+    no_buff: "Rien d'actif",
+    artifact_set: "Set",
+    all_elements: "DGT élémentaires",
+    resistance: "RÉS",
+    ignored_def: "DÉF ignorée",
+    attack_speed: "Vitesse d'ATQ",
     unknown_reaction: "Réaction inconnue",
     self_inflicted: "Auto-infligés",
     absorbed: "Absorbés par les boucliers",
@@ -918,6 +948,8 @@ static FRENCH: Text = Text {
     mastery_short: "Maîtrise",
     recharge_short: "Recharge",
     healing_short: "Soins",
+    healing_received: "Soins reçus",
+    at_most: "(max.)",
     empty_slots: [
         "Pas de fleur",
         "Pas de plume",
@@ -1251,6 +1283,114 @@ impl Text {
             Origin::Burst => self.burst,
             Origin::Passive => self.passive,
             Origin::Other => self.other,
+        }
+    }
+
+    /// Where a buff comes from, beside its name. Reactions have theirs in the name.
+    pub fn buff_origin(&self, origin: buffs::Origin) -> Option<String> {
+        use buffs::Origin;
+        let known = match origin {
+            Origin::Attack => self.attack,
+            Origin::Skill => self.skill,
+            Origin::Burst => self.burst,
+            Origin::Passive => self.passive,
+            Origin::Constellation(rank) => return Some(format!("C{rank}")),
+            Origin::Weapon(_) => self.weapon,
+            Origin::Set(_) => self.artifact_set,
+            Origin::Resonance | Origin::Reaction | Origin::Moonsign => return None,
+        };
+        Some(known.into())
+    }
+
+    pub fn buffs_on(&self, name: &str) -> String {
+        match self.lang {
+            Lang::English => format!("On {name}"),
+            Lang::French => format!("Sur {name}"),
+        }
+    }
+
+    /// "ATK +45% · Pyro, Cryo RES −20%". An unknown amount is left out.
+    pub fn buff_stats(&self, stats: &buffs::Stats) -> String {
+        // Elements with the same amount go together.
+        let mut parts: Vec<(Vec<buffs::Stat>, Option<f32>)> = Vec::new();
+        for (stat, value) in stats {
+            let same = parts.iter_mut().find(|(stats, v)| {
+                v == value && stat.element().is_some() && stats[0].same_kind(*stat)
+            });
+            match same {
+                Some((stats, _)) => stats.push(*stat),
+                None => parts.push((vec![*stat], *value)),
+            }
+        }
+        let parts = parts.into_iter().map(|(stats, value)| {
+            let label = self.buff_stat(&stats);
+            let Some(value) = value else {
+                return label;
+            };
+            let sign = if value < 0.0 { '−' } else { '+' };
+            let size = f64::from(value.abs());
+            let amount = if stats[0].is_flat() {
+                self.number(size)
+            } else {
+                self.short_percent(size)
+            };
+            format!("{label} {sign}{amount}")
+        });
+        parts.collect::<Vec<_>>().join(" · ")
+    }
+
+    /// Several stats only for elements.
+    fn buff_stat(&self, stats: &[buffs::Stat]) -> String {
+        use buffs::Stat;
+        let elements: Vec<_> = stats.iter().filter_map(|s| s.element()).collect();
+        let names: Vec<_> = elements.iter().map(|e| self.element(*e)).collect();
+        let names = names.join(", ");
+        let label = match stats[0] {
+            Stat::ElementDamage(_)
+                if !elements.contains(&Element::Physical) && stats.len() == 7 =>
+            {
+                self.all_elements
+            }
+            Stat::ElementDamage(_) | Stat::ElementResist(_) => {
+                let what = match stats[0] {
+                    Stat::ElementDamage(_) => self.bonus,
+                    _ => self.resistance,
+                };
+                return match self.lang {
+                    Lang::English => format!("{names} {what}"),
+                    Lang::French => format!("{what} {names}"),
+                };
+            }
+            Stat::ReactionDamage(reaction) => {
+                let reaction = self.reaction(reaction);
+                return match self.lang {
+                    Lang::English => format!("{reaction} {}", self.bonus),
+                    Lang::French => format!("{} {reaction}", self.bonus),
+                };
+            }
+            Stat::Atk | Stat::AtkRatio => self.atk,
+            Stat::Hp | Stat::HpRatio => self.hp,
+            Stat::Def | Stat::DefRatio => self.def,
+            Stat::IgnoredDef => self.ignored_def,
+            Stat::Mastery => self.mastery_short,
+            Stat::CritRate => self.crit_rate,
+            Stat::CritDamage => self.crit_damage,
+            Stat::Recharge => self.recharge_short,
+            Stat::Healing => self.healing_short,
+            Stat::HealingReceived => self.healing_received,
+            Stat::AttackSpeed => self.attack_speed,
+            Stat::Damage => self.bonus,
+            Stat::Resist => self.resistance,
+        };
+        label.into()
+    }
+
+    /// One decimal, only when it matters: "25.6%", "20%".
+    fn short_percent(&self, ratio: f64) -> String {
+        let value = (ratio * 1000.0).round() / 10.0;
+        match self.lang {
+            Lang::English => format!("{value}%"),
+            Lang::French => format!("{value} %").replace('.', ","),
         }
     }
 
@@ -1631,6 +1771,28 @@ impl Text {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn buffs_are_short() {
+        use buffs::Stat;
+        let stats = vec![
+            (Stat::AtkRatio, Some(0.45)),
+            (Stat::Atk, Some(1200.0)),
+            (Stat::CritRate, None),
+            (Stat::ElementResist(Element::Pyro), Some(-0.2)),
+            (Stat::ElementResist(Element::Cryo), Some(-0.2)),
+            (Stat::ElementDamage(Element::Geo), Some(0.256)),
+        ];
+        assert_eq!(
+            Text::of(Lang::English).buff_stats(&stats),
+            "ATK +45% · ATK +1,200 · CRIT Rate · Pyro, Cryo RES −20% · Geo DMG +25.6%"
+        );
+        assert!(
+            Text::of(Lang::French)
+                .buff_stats(&stats)
+                .ends_with("DGT Géo +25,6 %")
+        );
+    }
 
     #[test]
     fn numbers_follow_the_language() {

@@ -34,6 +34,8 @@ pub struct Settings {
     pub keep_fights: u32,
     /// Whether what the enemies' shields took counts in the damage and the DPS.
     pub count_shields: bool,
+    /// Buffs below the chart: thin lines, without their names.
+    pub compact_buffs: bool,
     /// Whether a DPS test of the Miliastra Wonderland is counted on its own timer.
     /// Another name in the file: up to 0.1.1 it was off by default, and saved as such.
     #[serde(rename = "stage_timer")]
@@ -69,6 +71,7 @@ impl Default for Settings {
             closed_announcement: None,
             keep_fights: 30,
             count_shields: true,
+            compact_buffs: false,
             wonderland_timer: true,
             rotation: None,
             animations: true,
@@ -163,6 +166,7 @@ mod tests {
             closed_announcement: Some(71),
             keep_fights: 0,
             count_shields: false,
+            compact_buffs: true,
             wonderland_timer: false,
             rotation: Some("abc".into()),
             animations: false,
