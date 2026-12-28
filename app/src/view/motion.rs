@@ -330,9 +330,9 @@ impl Team {
 }
 
 impl Page {
-    /// The pages with a fixed place at the top of the menu, by group. Every group but
-    /// the first has a heading.
-    const MENU: [&'static [Self]; 3] = [
+    /// The pages with a fixed place in the menu, by group. The first one never scrolls,
+    /// the others have a heading.
+    pub(super) const MENU: [&'static [Self]; 3] = [
         &[Self::Overview, Self::Goals],
         &[
             Self::Characters,
@@ -345,18 +345,18 @@ impl Page {
         &[Self::Live, Self::Training],
     ];
 
-    /// Where its row starts, from the top of the menu.
+    /// Where its row starts, from the first one, when nothing has scrolled.
     pub(super) fn top(self) -> Option<f32> {
         let mut top = 0.;
         for (group, pages) in Self::MENU.iter().enumerate() {
             if group > 0 {
-                top += MENU_HEADING + MENU_GAP;
+                top += MENU_PITCH;
             }
             for page in *pages {
                 if *page == self {
                     return (TRAINING || self != Self::Training).then_some(top);
                 }
-                top += MENU_ROW + MENU_GAP;
+                top += MENU_PITCH;
             }
         }
         None
@@ -430,31 +430,46 @@ impl Stats {
             .opacity(FAINTEST + (1. - FAINTEST) * shown)
     }
 
-    /// What is drawn behind the menu. The background goes to the row under the mouse, and back to the page on display when the
-    /// mouse leaves. The mark stays on that page.
-    pub(super) fn menu_marks(&self) -> [Div; 2] {
-        let row = |marker: &Marker| {
-            let (place, opacity) = marker.now();
-            div()
-                .absolute()
-                .mt_2()
-                .top(px(place))
-                .left_2()
-                .h(px(MENU_ROW))
-                .opacity(opacity)
+    /// What is drawn behind a part of the menu, whose rows start `shift` lower than
+    /// their places. The background goes to the row under the mouse, and back to the
+    /// page on display when the mouse leaves. The mark stays on that page. A row that
+    /// slides from one part to the other is drawn by both, each within its limits.
+    pub(super) fn menu_marks(
+        &self,
+        shift: f32,
+        list: Option<&UniformListScrollHandle>,
+    ) -> impl IntoElement + use<> {
+        let (background, mark) = (self.motion.background.now(), self.motion.mark.now());
+        let scroll = list.map(|list| list.0.borrow().base_handle.clone());
+        // Painted once the list has updated its position.
+        let paint = move |bounds: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+            let scrolled = scroll.map_or(px(0.), |scroll| scroll.offset().y);
+            let scale = window.scale_factor();
+            // The margin of `menu_slot`.
+            let margin = rems(0.5).to_pixels(window.rem_size());
+            let row = |place: f32| {
+                let y = bounds.top() + px(place + shift) + scrolled;
+                // On whole pixels of the screen, as the rows.
+                px((y.as_f32() * scale).round() / scale)
+            };
+            let (place, opacity) = background;
+            let area = Bounds::from_corners(
+                point(bounds.left() + margin, row(place)),
+                point(bounds.right() - margin, row(place) + px(MENU_ROW)),
+            );
+            let color = theme::selected().opacity(opacity);
+            window.paint_quad(fill(area, color).corner_radii(px(6.)));
+            let (place, opacity) = mark;
+            let (width, height) = (px(3.), px(14.));
+            let corner = point(
+                bounds.left() + margin,
+                row(place) + px(MENU_ROW / 2.) - height / 2.,
+            );
+            let area = Bounds::new(corner, size(width, height));
+            let color = theme::accent().opacity(opacity);
+            window.paint_quad(fill(area, color).corner_radii(width / 2.));
         };
-        let background = row(&self.motion.background)
-            .right_2()
-            .rounded(px(6.))
-            .bg(theme::selected());
-        let mark = row(&self.motion.mark).flex().items_center().child(
-            div()
-                .w(px(3.))
-                .h(px(14.))
-                .rounded_full()
-                .bg(theme::accent()),
-        );
-        [background, mark]
+        canvas(|_, _, _| (), paint).absolute().inset_0()
     }
 
     /// The inside of the page comes in again.
@@ -510,8 +525,8 @@ pub(super) fn rise(shown: f32, child: impl IntoElement) -> Div {
 mod tests {
     // Not everything: `gpui_kit::test` would replace the usual `#[test]`.
     use super::{
-        Duration, LAST_STEP, LENGTH, LONGEST_FRAME, MENU_GAP, MENU_HEADING, MENU_ROW, Marker,
-        Motion, Page, SLIDE, STAGGER, Team, summary,
+        Duration, LAST_STEP, LENGTH, LONGEST_FRAME, MENU_PITCH, Marker, Motion, Page, SLIDE,
+        STAGGER, Team, summary,
     };
 
     #[test]
@@ -562,12 +577,10 @@ mod tests {
 
     #[test]
     fn menu_headings_leave_room() {
-        let row = MENU_ROW + MENU_GAP;
-        assert_eq!(Page::Goals.top(), Some(row));
-        let account = row * 2. + MENU_HEADING + MENU_GAP;
-        assert_eq!(Page::Characters.top(), Some(account));
-        let fights = account + row * 6. + MENU_HEADING + MENU_GAP;
-        assert_eq!(Page::Live.top(), Some(fights));
+        let row = |n: f32| Some(n * MENU_PITCH);
+        assert_eq!(Page::Goals.top(), row(1.));
+        assert_eq!(Page::Characters.top(), row(3.));
+        assert_eq!(Page::Live.top(), row(10.));
         assert_eq!(Page::Settings.top(), None);
     }
 
