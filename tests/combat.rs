@@ -1648,6 +1648,8 @@ fn counts_the_hits_a_bonus_is_for() {
     strike(&mut combat, 1100, ODETTE, pyro);
     strike(&mut combat, 1200, DANICA, hydro);
     strike(&mut combat, 1300, DANICA, hydro);
+    // The game ends it just before it tells the last hit.
+    combat.command(1370, reports, &buff_end(ODETTE, 21));
     strike(&mut combat, 1400, ODETTE, hydro);
     strike(&mut combat, 1500, ODETTE, hydro);
     give(&mut combat, 2000, 30);

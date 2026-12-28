@@ -281,9 +281,9 @@ under a hit once clicked (`app/src/view/buffs.rs`).
   with a condition we cannot check (reactions, HP of the enemy...) are left out.
 - Some are for a number of hits: Shenhe's quills, Vodyanitsa's skill (25 for the character
   on the field, 10 for the others). The packets give the number at the start and never
-  what is left, so `Fight::takers` counts the hits since it was given. On 12 of
-  Vodyanitsa's skills in two captures, the game took the effect off when that count said
-  so 11 times; the last one ran out of time. Shenhe and Yun Jin are in no capture.
+  what is left, so `Fight::takers` counts the hits since it was given. Vodyanitsa's skill
+  confirms it: the game takes the effect off when the count says so, up to 93 ms before
+  it tells the last hit (`LAST_HIT_MS`). Shenhe and Yun Jin are in no capture.
 - Vodyanitsa's skill goes to Stellar Swirl instead for some characters
   (`_ABILITY_Vodyanitsa_StarSwirl_AlterMark`): that part, 6,500, is not shown.
 - Amounts that depend on a character's stats (`FIGHT_PROP_*`) use the latest `[stats]`.

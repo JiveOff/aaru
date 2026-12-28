@@ -18,6 +18,9 @@ use crate::reactions::Reaction;
 /// short is not one.
 const BLINK_MS: i64 = 300;
 
+/// The hit that uses up a bonus is told up to 93 ms after the end of that bonus.
+const LAST_HIT_MS: i64 = 150;
+
 const ELEMENTS: [Element; 8] = [
     Element::Physical,
     Element::Pyro,
@@ -401,6 +404,14 @@ pub struct Stacks {
     pub since: i64,
 }
 
+impl Stacks {
+    /// A team gets the same ones a few milliseconds apart.
+    fn same(self, other: Self) -> bool {
+        (self.count, self.shared) == (other.count, other.shared)
+            && (self.since - other.since).abs() <= BLINK_MS
+    }
+}
+
 impl Buff {
     pub fn is_active(&self, at: i64) -> bool {
         self.at <= at && self.end.is_none_or(|end| at < end)
@@ -515,8 +526,10 @@ impl Fight {
     pub fn hit_buffs(&self, hit: &Hit) -> [Vec<Line<'_>>; 2] {
         let on = |target, matters: fn(Stat) -> bool| {
             let active = self.buffs.iter();
-            let active = active.filter(|b| b.target == target && b.is_active(hit.at));
-            let active = active.filter(|b| b.bonus.is_none() || self.gives(b, hit));
+            let active = active.filter(|b| match b.bonus {
+                Some(_) => b.target == target && self.gives(b, hit),
+                None => b.target == target && b.is_active(hit.at),
+            });
             let mut lines = group(active, |b| b.end.unwrap_or(i64::MAX));
             for line in &mut lines {
                 line.stats
@@ -546,7 +559,7 @@ impl Fight {
     fn reaches(&self, buff: &Buff, hit: &Hit) -> bool {
         let on_field = buff.bonus.and_then(|b| b.on_field);
         buff.target == hit.owner
-            && buff.is_active(hit.at)
+            && (buff.is_active(hit.at) || self.took_the_last(buff, hit))
             && buff.stats.iter().any(|(stat, _)| stat.concerns(hit))
             && on_field.is_none_or(|wanted| {
                 let known = self.field.partition_point(|(at, _)| *at <= hit.at);
@@ -555,16 +568,31 @@ impl Fight {
             })
     }
 
+    /// The game can take a limited bonus off just before it tells the hit that used it up.
+    /// If the bonus was given again in between, the hit is for the new one.
+    fn took_the_last(&self, buff: &Buff, hit: &Hit) -> bool {
+        let since = hit.at - LAST_HIT_MS;
+        buff.stacks().is_some()
+            && buff.end.is_some_and(|end| (since..=hit.at).contains(&end))
+            && !self.buffs.iter().any(|b| {
+                (b.target, b.effect, b.step) == (buff.target, buff.effect, buff.step)
+                    && b.at > buff.at
+                    && b.is_active(hit.at)
+            })
+    }
+
     /// The hits a limited bonus was for, in order. `None` if their number is not known.
     fn takers(&self, buff: &Buff, stacks: Stacks) -> Option<Vec<&Hit>> {
         // Shared by the team, or put back on the same character before the end.
         let given = self.buffs.iter().filter(|b| {
             (b.source, b.effect, b.step) == (buff.source, buff.effect, buff.step)
-                && b.stacks() == Some(stacks)
+                && b.stacks().is_some_and(|other| other.same(stacks))
                 && (stacks.shared || b.target == buff.target)
         });
         let given: Vec<&Buff> = given.collect();
-        let since = |hits: &[Hit]| hits.partition_point(|h| h.at < stacks.since);
+        let first = given.iter().filter_map(|b| b.stacks()).map(|s| s.since);
+        let first = first.min().unwrap_or(stacks.since);
+        let since = |hits: &[Hit]| hits.partition_point(|h| h.at < first);
         let hits = &self.hits[since(&self.hits)..];
         // A shield that takes only a part of a hit leaves the rest in the other list.
         let whole = self.absorbed[since(&self.absorbed)..].iter().filter(|h| {
