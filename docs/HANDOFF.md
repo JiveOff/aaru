@@ -50,7 +50,7 @@ user's history and settings.
 | `src/banners.rs` | What event banners featured: 50/50 won or lost. |
 | `src/wish_log.rs` | Reads it from the game's web service. |
 | `src/wish_files.rs` | UIGF (StarDB), paimon.moe and CSV files. |
-| `src/server.rs`, `app/src/tools.rs` | WebSocket for other tools: the server, and what it sends. Documented in `docs/websocket.md`. |
+| `src/server.rs`, `app/src/tools.rs`, `app/src/tools/` | WebSocket for other tools: the server, and what it sends. Documented in `docs/websocket.md`. |
 | `docs/aaru.proto`, `build.rs`, `src/protobuf.rs` | The same messages in protobuf, made from the JSON by following the `.proto`. A new field must be added there: a test of the app fails otherwise. |
 | `LICENSE`, `NOTICE.md` | MIT for the code, and what it does not cover. |
 | `data/credits.toml`, `src/credits.rs` | What Aaru uses and who to thank: the acknowledgements in the settings and the table of `NOTICE.md`. |
@@ -580,6 +580,12 @@ Training page has the same switch.
   2026-12-27: opening the wish history sends three such messages, all withheld,
   and the key was nowhere else. Login messages and the game's other web pages were
   not checked.
+- Aaru keeps states, not events. `app/src/tools/events.rs` compares each look with the
+  previous one, and sends an event again, with the same number, when the server has
+  corrected it. A new event also goes in `server::EVENTS`, `docs/aaru.proto` and
+  `Text::event`: a test fails if it is missing from the first two.
+- Without the key, only programs and local servers come in. `Origin: null` stays
+  refused: Chrome sends it for a local file, and for a web site's sandboxed frame.
 - A tool may rely on `docs/websocket.md`: add fields freely, but raise `API` when
   one is removed or changes meaning.
 
@@ -615,7 +621,8 @@ Never confirmed live:
 - wishes appearing in the application as they are made;
 - importing Aaru's file into StarDB;
 - logging in with several accounts, and sorting out files from before the split;
-- `fight` and `fight_end` over the WebSocket: tested on a made-up recording only;
+- the WebSocket's events: tested on made-up recordings only. The ones outside fights
+  (`exploration`, `wish`, `achievement`, `item`, `character`) only in unit tests;
 - co-op fights, and importing the StarDB and GOOD exports;
 - the fight export: tested on rebuilt messages only, and its save dialog has not
   been opened on Windows.

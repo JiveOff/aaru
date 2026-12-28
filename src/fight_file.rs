@@ -149,10 +149,7 @@ impl<'a> Refs<'a> {
             to,
             damage: hit.damage,
             crit: hit.crit,
-            element: match hit.element {
-                Element::Physical => Some("physical"),
-                element => element.key(),
-            },
+            element: element(hit.element),
             origin: hit.origin,
             summon: hit.indirect,
             ability,
@@ -314,6 +311,14 @@ pub fn file_name(fight: &Fight, names: &Names) -> String {
     let most = counts.into_iter().max_by_key(|(_, count)| *count);
     let enemy = most.map_or("fight".into(), |(id, _)| good::key(&names.monster(id)));
     format!("{}{enemy}.fight.json", date.unwrap_or_default())
+}
+
+/// The `element` field of a hit.
+pub fn element(element: Element) -> Option<&'static str> {
+    match element {
+        Element::Physical => Some("physical"),
+        element => element.key(),
+    }
 }
 
 /// The `resistances` field of an enemy.

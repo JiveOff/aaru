@@ -333,6 +333,10 @@ impl Model {
         Ok(())
     }
 
+    pub fn lang(&self) -> Lang {
+        self.lang
+    }
+
     pub fn touch(&mut self) {
         self.version += 1;
     }

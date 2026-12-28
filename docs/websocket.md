@@ -2,11 +2,38 @@
 
 Aaru can tell other programs on the same computer what happens in the game: an
 overlay in OBS, a web page, a script. Turn it on under Settings, Tools, then copy
-the address shown there:
+the address shown there. That page also shows the events going through, live, and an
+example to copy in JavaScript or in Python.
 
 ```
 ws://127.0.0.1:22780/?key=<key>
 ```
+
+## Choosing the events
+
+A tool chooses what it receives in the address, with commas:
+
+```
+ws://127.0.0.1:22780/?key=<key>&events=hit,reaction
+```
+
+| Event | When |
+|---|---|
+| [`state`](#state) | The place, the team or the character on the field changes |
+| [`fight`](#fight) | The current fight goes on |
+| [`fight_end`](#fight_end) | A fight is over |
+| [`hit`](#events-of-the-fight) | An enemy is hit |
+| [`action`](#events-of-the-fight) | The player attacks, uses a skill, dashes |
+| [`reaction`](#events-of-the-fight) | A reaction is triggered on an enemy |
+| [`application`](#events-of-the-fight) | An element is applied to an enemy, without a reaction |
+| [`exploration`](#events-of-the-game) | An area's progress goes up |
+| [`wish`](#events-of-the-game) | A wish is made |
+| [`achievement`](#events-of-the-game) | An achievement is completed |
+| [`item`](#events-of-the-game) | Materials or currencies are gained |
+| [`character`](#events-of-the-game) | A character is obtained or raised |
+
+Without `events`, a tool gets `state`, `fight` and `fight_end`. A name that Aaru does
+not know is ignored: `events`, in `hello`, says what the connection really gets.
 
 [websocket-example.html](websocket-example.html) is a complete tool in one page:
 open it with `#` and the address at the end, and it shows the current DPS.
@@ -16,15 +43,19 @@ open it with `#` and the address at the end, and it shows the current DPS.
 - Tools only listen. Whatever they send is ignored, and nothing reaches the game.
 - Only programs on this computer can connect. Any web page open in a browser may
   try to, which is why the key is required: without it, the answer is HTTP 401.
-  Aaru never shows the key in its window, only copies it.
+  Aaru never shows the key in its window, only copies it. One key opens everything.
+- The user can do without the key, at the bottom of the same page. Programs then
+  connect without it, and so do the pages of a local server (`http://localhost`).
+  Other pages still need it, even one opened as a file: a browser does not tell it
+  apart from a web site.
 - Every message is a JSON object in one text frame, with a `type`, unless the tool
   asks for [protobuf](#protobuf). Ignore the
   types and fields you do not know: new ones may come. `api`, in `hello`, goes up
   when something existing is removed or changes meaning.
 - `null` means unknown, or that there is none.
-- On connecting, a tool gets `hello`, then the last message of each other type, in
-  any order. After that, it gets a message when something changes, at most about
-  five times a second for each type (packets aside).
+- On connecting, a tool gets `hello`, then the last `state`, `fight` and `fight_end`,
+  in any order. After that, it gets a message when something changes, looked for about
+  five times a second. The other events only tell what happens from then on.
 - The connection closes when Aaru does, when the key or a setting changes, or when a
   tool falls too far behind. Connect again after a second or two.
 
@@ -67,8 +98,8 @@ Names and values are those described below. Two differences: the type is the fie
 
 ## `hello`
 
-`app`, `app_version`, `api` (now 1), `game_version`, and `packets`: whether this
-connection gets the game's packets.
+`app`, `app_version`, `api` (now 1), `game_version`, `events`: the types this
+connection gets, and `packets`: whether it gets the game's packets.
 
 ## `state`
 
@@ -93,7 +124,7 @@ The current fight, or the last one. Sent again as it goes on.
 | `seconds`, `damage`, `dps` | For everyone, unattributed damage included |
 | `absorbed` | What the enemies' shields took, not in `damage` nor `dps`, whatever Aaru's own window shows |
 | `characters` | Highest damage first. Each has also `damage`, `dps`, `hits`, `crits`, `best`, `absorbed`, and `ally`: `true` for another player's character |
-| `enemies` | `id`, `name`, `level`, `hp`, `max_hp`, and `resistances` as in [genshin-fight](fight-format.md) |
+| `enemies` | `number`, as in the events of the fight, `id`, `name`, `level`, `hp`, `max_hp`, and `resistances` as in [genshin-fight](fight-format.md) |
 
 ## `fight_end`
 
@@ -101,13 +132,60 @@ The current fight, or the last one. Sent again as it goes on.
 [genshin-fight](fight-format.md) format, without the gear. If the fight resumes, a
 new `fight_end` with the same `started` replaces the previous one.
 
+## Events of the fight
+
+`hit`, `action`, `reaction` and `application` are sent one by one. They start with a
+hit on an enemy: the actions just before it come at the same time. All of them have:
+
+| Field | Content |
+|---|---|
+| `fight` | `started` of the fight |
+| `id` | Tells the event apart from the others of this fight |
+| `t` | Milliseconds since the first hit, negative before it |
+| `cancelled` | `true` if it did not happen after all |
+
+**An event may be sent again with the same `id`: it replaces the previous one.** The
+server sometimes corrects the damage of a hit, or refuses it (`cancelled`), and a held
+skill is only recognized a moment after the press. A tool that adds up damage should
+keep it by `id`. For a DPS, `fight` is simpler.
+
+`from` is a character with `ally` (`true` for another player's), or `null` if the
+game does not say. `to` is an enemy, or `null` for something else such as a Dendro
+core: `number` (from 1, to tell two of the same kind apart in this fight), `id` and
+`name`. `number` is not the `ref` of `fight_end`.
+
+| Event | Fields |
+|---|---|
+| `hit` | `from`, `to`, `damage` (what the enemy lost), `absorbed` (what its shield took, in a `hit` of its own), `crit`, `element`, `origin`, `summon` |
+| `action` | `by` (a character), `action`, `step`, `skill`, and `held`: `true` once a held skill is recognized, which Aaru only can for some characters |
+| `reaction` | `from`, `to`, `reaction`, and `reaction_id` when it has no known name |
+| `application` | `from`, `to`, `element` |
+
+Values are those of [genshin-fight](fight-format.md). In `action`, `attack`, `skill` and
+`burst` are presses, successful or not; `normal` (with its `step`), `charged`, `plunge`,
+`dash` and `jump` are what the character did. Hits taken by the team are only in
+`fight_end`.
+
+## Events of the game
+
+Nothing is told about what the account already had, nor in the first seconds after the
+login.
+
+| Event | Fields |
+|---|---|
+| `exploration` | `area` (`id`, `name`, `region`), `explored` from 0 to 1. The game only updates it now and then |
+| `wish` | `banner` (`character`, `weapon`, `chronicled`, `standard`, `beginner`), `kind` (`character` or `weapon`), `id`, `key`, `name`, `stars`, `pity`, and `luck` for a 5-star: `won`, `lost`, `guaranteed` or `null`. `pity` counts the wishes that Aaru knows of |
+| `achievement` | `id`, `name`, `description`, `primogems` |
+| `item` | `id`, `name`, `gained`, and `count`: how many the player now has. Weapons and artifacts are not included |
+| `character` | `character`, `new` (just obtained), `level`, `ascension`, `constellations`, `talents` (attack, skill, burst, without the constellations' bonus) |
+
 ## Packets, for debugging
 
 Only for working on Aaru: normal builds cannot do this, and have no such setting.
 Every other message is made field by field, without the UID or the nickname.
 
 In a build made with `--features aaru/debug`, and with debug mode on in the
-settings, a tool that adds `&packets=1` to the address
+settings, a tool that adds `&packets=1` to the address, with the key,
 also gets every decrypted packet, in JSON only, as the lines that `record` writes:
 
 - `command`: `time`, `dir` (`sent` or `received`), `command_id`, `header_len`,

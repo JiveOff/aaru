@@ -72,6 +72,7 @@ use overview::shown_team;
 use placement::Moving;
 use settings::Tab;
 use skills::Sheets;
+use tools::Watched;
 use upcoming::Soon;
 use whats_new::WhatsNew;
 use wishes::{WishKey, WishPage};
@@ -286,6 +287,8 @@ pub struct Stats {
     fighting: bool,
     /// Element of the overlay being moved in the settings.
     moving: Option<Moving>,
+    /// On the settings page of the WebSocket.
+    watched: Watched,
     stage: Stage,
     /// Kept until Aaru closes for someone who has just been through it.
     onboarding: Option<Onboarding>,
@@ -420,6 +423,7 @@ impl Stats {
             news: News::default(),
             fighting: false,
             moving: None,
+            watched: Watched::default(),
             stage: match onboarding {
                 Some(_) => Stage::Onboarding,
                 None => Stage::Loading,
