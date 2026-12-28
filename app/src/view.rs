@@ -440,6 +440,10 @@ impl Stats {
         &self.settings
     }
 
+    pub fn names(&self) -> &Names {
+        &self.names
+    }
+
     /// Follows the setting: looks now then once a day, or forgets about it.
     fn look_for_updates(&mut self, cx: &mut Context<Self>) {
         // An update being installed stays on display.

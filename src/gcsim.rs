@@ -231,9 +231,15 @@ fn hold_skills(fight: &Fight, start: i64, actions: &mut [Action]) {
     }
 }
 
-/// "Furina E > Skirk E 2N5 N3C N2D Q"
-pub fn notation(fight: &Fight, names: &Names) -> String {
-    let actions = rotation(fight);
+/// What a character does before another one takes over.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Turn {
+    pub avatar: u64,
+    /// "E", "2N5", "N3C"…
+    pub words: Vec<String>,
+}
+
+pub fn turns(actions: &[Action]) -> Vec<Turn> {
     let turns = actions.chunk_by(|a, b| a.avatar == b.avatar).map(|turn| {
         // A charged attack, dash or jump sticks to the string it ends.
         let mut words: Vec<String> = Vec::new();
@@ -251,9 +257,18 @@ pub fn notation(fight: &Fight, names: &Names) -> String {
             1 => same[0].clone(),
             count => format!("{count}{}", same[0]),
         });
-        let words: Vec<String> = words.collect();
-        format!("{} {}", names.avatar(turn[0].avatar), words.join(" "))
+        Turn {
+            avatar: turn[0].avatar,
+            words: words.collect(),
+        }
     });
+    turns.collect()
+}
+
+/// "Furina E > Skirk E 2N5 N3C N2D Q"
+pub fn notation(fight: &Fight, names: &Names) -> String {
+    let turns = turns(&rotation(fight)).into_iter();
+    let turns = turns.map(|t| format!("{} {}", names.avatar(t.avatar), t.words.join(" ")));
     turns.collect::<Vec<_>>().join(" > ")
 }
 

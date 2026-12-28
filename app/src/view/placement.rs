@@ -98,7 +98,7 @@ impl Stats {
         let layout = self.settings.overlay_layout;
         let screen = SmallScreen {
             stats: cx.weak_entity(),
-            preview: Preview::new(model, &self.settings),
+            preview: Preview::new(model, &self.settings, &self.names),
             layout,
             moving: self.moving.as_ref().map(|m| (m.part, m.lines)),
         };
@@ -166,6 +166,7 @@ impl SmallScreen {
             .id(match part {
                 Part::Damage => "place-damage",
                 Part::Action => "place-action",
+                Part::Log => "place-log",
             })
             .absolute()
             .left(px(left * scale))
@@ -194,18 +195,15 @@ impl SmallScreen {
 
     fn dragged(&self, part: Part) -> Option<Dragged> {
         let screen = FULL_SIZE.into();
-        let other = match part {
-            Part::Damage => Part::Action,
-            Part::Action => Part::Damage,
-        };
-        let other = self.preview.size(other).map(|size| {
-            let place = self.layout.place(other);
-            (place.position(size, screen), size)
+        let others = Part::ALL.into_iter().filter(|other| *other != part);
+        let others = others.filter_map(|other| {
+            let size = self.preview.size(other)?;
+            Some((self.layout.place(other).position(size, screen), size))
         });
         Some(Dragged {
             size: self.preview.size(part)?,
             usual: Layout::default().place(part),
-            other,
+            others: others.collect(),
             screen,
         })
     }
@@ -241,7 +239,7 @@ impl RenderOnce for SmallScreen {
                 .h(px(1.))
                 .bg(theme::accent())
         });
-        let handles = [Part::Damage, Part::Action].map(|part| self.handle(part, scale));
+        let handles = Part::ALL.map(|part| self.handle(part, scale));
         let (moved, dropped, dropped_out) =
             (self.stats.clone(), self.stats.clone(), self.stats.clone());
         let drawing = self.preview.draw(self.layout, scale);

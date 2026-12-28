@@ -15,6 +15,12 @@ pub enum Element {
     /// Next action of the rotation. Its place is that of the action to play:
     /// the steps before and after it go around.
     Action,
+    /// Last actions played.
+    Log,
+}
+
+impl Element {
+    pub const ALL: [Self; 3] = [Self::Damage, Self::Action, Self::Log];
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,6 +28,7 @@ pub enum Element {
 pub struct Layout {
     pub damage: Place,
     pub action: Place,
+    pub log: Place,
 }
 
 /// Horizontally, then vertically.
@@ -50,7 +57,7 @@ pub enum Edge {
 
 impl Default for Layout {
     /// DPS and team over the game's chat button, next action under the
-    /// character.
+    /// character, last actions under the life of a boss and the timer.
     fn default() -> Self {
         let place = |x, left, bottom| Place {
             x: Spot { from: x, gap: left },
@@ -62,6 +69,16 @@ impl Default for Layout {
         Self {
             damage: place(Edge::Start, 28, 20),
             action: place(Edge::Middle, 0, 142),
+            log: Place {
+                x: Spot {
+                    from: Edge::Middle,
+                    gap: 0,
+                },
+                y: Spot {
+                    from: Edge::Start,
+                    gap: 200,
+                },
+            },
         }
     }
 }
@@ -71,6 +88,7 @@ impl Layout {
         match element {
             Element::Damage => self.damage,
             Element::Action => self.action,
+            Element::Log => self.log,
         }
     }
 
@@ -78,6 +96,7 @@ impl Layout {
         match element {
             Element::Damage => &mut self.damage,
             Element::Action => &mut self.action,
+            Element::Log => &mut self.log,
         }
     }
 }
@@ -136,8 +155,8 @@ pub struct Dragged {
     pub size: [f32; 2],
     /// Place it has by default.
     pub usual: Place,
-    /// Position and size of the other element, if it is on display.
-    pub other: Option<([f32; 2], [f32; 2])>,
+    /// Position and size of the other elements on display.
+    pub others: Vec<([f32; 2], [f32; 2])>,
     pub screen: [f32; 2],
 }
 
@@ -164,7 +183,7 @@ impl Dragged {
             } else {
                 (usual + size, 1.)
             });
-            if let Some((start, length)) = self.other {
+            for (start, length) in &self.others {
                 let (start, end) = (start[axis], start[axis] + length[axis]);
                 lines.extend([(start, 0.), (end, 1.), ((start + end) / 2., 0.5)]);
             }
@@ -199,7 +218,7 @@ mod tests {
         Dragged {
             size: DAMAGE,
             usual: layout.damage,
-            other: Some((layout.action.position(ACTION, SCREEN), ACTION)),
+            others: vec![(layout.action.position(ACTION, SCREEN), ACTION)],
             screen: SCREEN,
         }
     }

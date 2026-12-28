@@ -62,8 +62,8 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
 
 ### On top of the game
 
-- **Overlay** with your DPS and team, off by default. Drag its elements where you want
-  them. The game has to be windowed or borderless.
+- **Overlay** with your DPS, your team and the last actions you played, off by default.
+  Drag its elements where you want them. The game has to be windowed or borderless.
 - **Training** is turned off for now. It follows a rotation with you and shows the next
   action in the overlay, as in the video. Its rotations come from the
   [KQM Sim Database](https://db.kqm.gg), and we are waiting for KQM's answer on using them

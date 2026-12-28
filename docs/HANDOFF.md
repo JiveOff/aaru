@@ -373,8 +373,8 @@ An entrance and two questions (Discord, overlay) come before the waiting screen
 ## Overlay
 
 A second, transparent window placed over the game's: DPS, damage and team, by default at
-the bottom left, and next action of the rotation during a training, by default
-under the character. Off by default. It has its own section in the settings, and the
+the bottom left, last actions played, by default at the top under a boss's life and
+timer, and next action of the rotation during a training, by default under the character. Off by default. It has its own section in the settings, and the
 Training page has the same switch.
 
 - Nothing is injected. `Follower` finds the game's window (Unity's window class,
@@ -393,6 +393,12 @@ Training page has the same switch.
   draw the overlay with the same code (`Preview`), over a rough copy of the
   game's interface measured on one screenshot.
 - The next steps go under the action when there is no room on its right.
+- The last actions (`Log`) are the last turns of `gcsim::turns`, written as in the
+  copied notation. A burst is filled, a skill outlined, with a thick line under it when
+  held. They come and go with the DPS. Their box has a fixed size, since GPUI only knows
+  the width of a text once drawn: `Played::width` estimates it to keep what fits. A burst
+  pressed without energy shows for 5 s, then goes away (`failed_bursts`). Never seen over
+  the game yet.
 - Keys are the game's default ones, named after the player's keyboard layout (`A`
   for the burst on AZERTY). Keys changed in the game are not known.
 - The countdown starts from the last step as it was played, not from the start of
