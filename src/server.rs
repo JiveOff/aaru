@@ -33,7 +33,7 @@ const API: u32 = 1;
 /// made field by field go out.
 pub const DEBUG: bool = cfg!(feature = "debug");
 /// What a client may ask for, in the order of the documentation.
-pub const EVENTS: [&str; 12] = [
+pub const EVENTS: [&str; 13] = [
     "state",
     "fight",
     "fight_end",
@@ -41,6 +41,7 @@ pub const EVENTS: [&str; 12] = [
     "action",
     "reaction",
     "application",
+    "buff",
     "exploration",
     "wish",
     "achievement",
