@@ -1291,8 +1291,14 @@ impl Combat {
     fn changed_props(&mut self, message: Message) {
         let p = protocol::current();
         let id = message.int(p.props.entity);
+        let released = self.released();
         if let Some(entity) = id.and_then(|id| self.entities.get_mut(&id)) {
             entity.props(message, p.props.prop);
+            // It gave up and went home.
+            let known = self.fights.back().and_then(|f| f.enemies.get(&id?));
+            if released && known.is_some_and(|e| e.kind == entity.kind && entity.healed_since(e)) {
+                self.end = End::Final;
+            }
             // The game reuses the same ID for the next boss: a finished
             // fight, or a dead enemy, no longer changes.
             let fight = running(&mut self.fights, self.end);
@@ -2132,10 +2138,10 @@ impl buffs::Known for (&Combat, Giver) {
 }
 
 impl Entity {
-    /// Back to full HP, which it did not have `then`.
+    /// Alive `then`, but not at full HP as it is now.
     fn healed_since(&self, then: &Self) -> bool {
         let full = |e: &Self| Some(e.hp? >= e.max_hp?);
-        full(then) == Some(false) && full(self) == Some(true)
+        then.hp != Some(0.0) && full(then) == Some(false) && full(self) == Some(true)
     }
 
     fn props(&mut self, message: Message, field: u32) {

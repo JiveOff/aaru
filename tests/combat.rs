@@ -1254,7 +1254,6 @@ fn another_team_against_the_same_enemy_is_another_fight() {
         &[group(p().team.entity, &avatar(ODETTE, 10000150))],
     );
     let mut combat = after_a_hit(&[(500, true), (1500, false)]);
-    // Fleeing by a nearby waypoint has no loading screen.
     let mut late = combat.clone();
     late.settle(20_000);
     for (fled, at) in [(&mut combat, 3000), (&mut late, 21_000)] {
@@ -1291,6 +1290,15 @@ fn an_enemy_back_to_full_hp_is_another_fight() {
     assert_eq!(fights_with_a_hit_at(&healed, 2000), 1);
 
     combat.command(1500, p().engaged.command, &engaged(&[]));
+    // It goes home at once, while the fight could still go on.
+    let mut home = combat.clone();
+    home.command(3700, p().props.command, &props(1000.0));
+    assert!(home.over());
+    assert_eq!(home.fights[0].enemies[&SLIME].hp, Some(400.0));
+    home.command(20_000, p().engaged.command, &engaged(&[SLIME]));
+    assert_eq!(fights_with_a_hit_at(&home, 21_000), 2);
+
+    // Or away from the player, who only learns it on the way back.
     combat.command(20_000, p().engaged.command, &engaged(&[]));
     let mut wounded = combat.clone();
     wounded.command(21_000, p().props.command, &props(600.0));

@@ -587,9 +587,15 @@ Training page has the same switch.
   place ends it for good (`Combat::resume`). A resumed fight is written again in
   `history.jsonl`, and the last line counts.
 - It does not resume if the team changed since the enemies left, which the game only
-  allows out of combat, or if the enemy came back with full HP that it did not have
-  before: the player fled, for example to a nearby waypoint, which sends no loading
-  screen. Healing while the enemy is listed changes nothing.
+  allows out of combat, or if the enemy went back to full HP once no longer listed:
+  the player fled. Healing while an enemy is listed changes nothing (seen in the
+  Wonderland).
+- Damage left behind can land after a teleport to a nearby waypoint: the loading
+  screen ends the fight, then these hits open a small one, from 100 m away (seen on
+  a Radiant Moongecko, 10 hits in 10 s).
+- The client also sends 589 (7 = enemy, 14 = 7) when an enemy gives up, then 4972
+  (14 = enemy) when it is home, just before it heals. Not used: the list and the HP
+  are enough. Shizuka's definitions have no message for the start or end of a fight.
 - Waves of the Abyss and Theater were only tested on rebuilt messages.
 - `analyze --ends all` shows when each recorded fight is declared over. That the
   list follows the combat music is a guess: captures do not tell.
