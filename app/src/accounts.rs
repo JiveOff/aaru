@@ -124,6 +124,15 @@ pub fn saved_wishes(uid: u64) -> History {
     history
 }
 
+/// Nothing was ever saved here: neither settings nor an account.
+pub fn first_launch() -> bool {
+    folder().is_some_and(|folder| nothing_saved(&folder))
+}
+
+fn nothing_saved(folder: &Path) -> bool {
+    !folder.join(settings::FILE).exists() && list(folder).is_empty()
+}
+
 /// Accounts with saved data in this folder, latest first.
 fn list(folder: &Path) -> Vec<Saved> {
     let entries = fs::read_dir(folder).into_iter().flatten().flatten();
@@ -432,6 +441,25 @@ mod tests {
             "at": at, "seconds": 1.0, "total": 1.0, "enemies": [], "characters": [],
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn the_first_launch_is_the_one_without_any_data() {
+        let user = std::env::temp_dir().join(format!("aaru-first-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&user);
+        assert!(nothing_saved(&user));
+        // The images are there from the first minute, and are not the player's.
+        fs::create_dir_all(user.join("images")).unwrap();
+        assert!(nothing_saved(&user));
+        // Data from before the settings, or before accounts were told apart.
+        for name in [settings::FILE, "123/characters.json", HISTORY] {
+            let path = user.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, "").unwrap();
+            assert!(!nothing_saved(&user), "{name}");
+            fs::remove_file(path).unwrap();
+        }
+        fs::remove_dir_all(&user).unwrap();
     }
 
     fn model() -> Model {

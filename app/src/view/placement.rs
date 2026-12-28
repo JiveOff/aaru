@@ -65,6 +65,33 @@ const GAME: [[f32; 5]; 21] = [
     [808., 1006., 304., 10., 5.],
 ];
 
+/// A small screen with the game on it.
+pub(super) fn game_screen(width: Pixels) -> Div {
+    let scale = width / px(FULL_SIZE.0);
+    let game = GAME.map(|[left, top, width, height, radius]| {
+        div()
+            .absolute()
+            .left(px(left * scale))
+            .top(px(top * scale))
+            .w(px(width * scale))
+            .h(px(height * scale))
+            .rounded(px(radius * scale))
+            .bg(rgba(0xffffff14))
+    });
+    div()
+        .relative()
+        .w(width)
+        .h(px(FULL_SIZE.1 * scale))
+        .rounded(px(8.))
+        .overflow_hidden()
+        .bg(linear_gradient(
+            180.,
+            linear_color_stop(rgb(0x2b3a55), 0.),
+            linear_color_stop(rgb(0x1a2130), 1.),
+        ))
+        .children(game)
+}
+
 impl Stats {
     pub(super) fn placement(
         &self,
@@ -197,16 +224,6 @@ impl RenderOnce for SmallScreen {
         let width = wide.min(high).min(px(WIDTH)).max(px(SMALLEST));
         let scale = width / px(FULL_SIZE.0);
 
-        let game = GAME.map(|[left, top, width, height, radius]| {
-            div()
-                .absolute()
-                .left(px(left * scale))
-                .top(px(top * scale))
-                .w(px(width * scale))
-                .h(px(height * scale))
-                .rounded(px(radius * scale))
-                .bg(rgba(0xffffff14))
-        });
         let [vertical, horizontal] = self.moving.map_or([None; 2], |(_, lines)| lines);
         // Lines on the very edge stay visible.
         let line = |at: f32, length: f32| px((at * scale).clamp(0., length * scale - 1.));
@@ -232,19 +249,8 @@ impl RenderOnce for SmallScreen {
         let (moved, dropped, dropped_out) =
             (self.stats.clone(), self.stats.clone(), self.stats.clone());
         let drawing = self.preview.draw(self.layout, scale);
-        div()
+        game_screen(width)
             .id("placement")
-            .relative()
-            .w(width)
-            .h(width / ratio)
-            .rounded(px(8.))
-            .overflow_hidden()
-            .bg(linear_gradient(
-                180.,
-                linear_color_stop(rgb(0x2b3a55), 0.),
-                linear_color_stop(rgb(0x1a2130), 1.),
-            ))
-            .children(game)
             .child(drawing)
             .children(vertical)
             .children(horizontal)
