@@ -128,14 +128,14 @@ Something does not work, or a fight looks wrong?
 ### Check a download
 
 Each version comes with two proofs that nobody else can make. Both are checked on the
-`.zip` file, before unzipping it:
+`.zip` file, before unzipping it, with its version in place of `x.y.z`:
 
 - **Signed by its author.** Download the `.zip.asc` file too, then, with
   [GnuPG](https://gnupg.org):
 
   ```
   curl -L https://github.com/JiveOff.gpg | gpg --import
-  gpg --verify aaru-0.1.0-windows-x64.zip.asc aaru-0.1.0-windows-x64.zip
+  gpg --verify aaru-x.y.z-windows-x64.zip.asc aaru-x.y.z-windows-x64.zip
   ```
 
   It must say "Good signature", with the fingerprint
@@ -144,7 +144,7 @@ Each version comes with two proofs that nobody else can make. Both are checked o
 - **Built from this source code**, by GitHub, with [GitHub CLI](https://cli.github.com):
 
   ```
-  gh attestation verify aaru-0.1.0-windows-x64.zip --repo JiveOff/aaru
+  gh attestation verify aaru-x.y.z-windows-x64.zip --repo JiveOff/aaru
   ```
 
 An Aaru that shows "Unofficial build" at the bottom left was built by someone else, or by
