@@ -34,7 +34,7 @@ use aaru_core::account::Profile;
 use aaru_core::achievements::Texts;
 use aaru_core::combat::{Element as Affinity, Entity as Fighter, Fight, Kind, Source};
 use aaru_core::discord::Link;
-use aaru_core::gear;
+use aaru_core::gear::{self, Stat};
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
 use aaru_core::training::{AVAILABLE as TRAINING, Session};
@@ -229,6 +229,8 @@ pub struct Stats {
     /// Filters of the Artifacts page.
     set: Option<u64>,
     slot: Option<usize>,
+    stars: Option<u64>,
+    main: Option<Stat>,
     unequipped: bool,
     sort: Sort,
     /// Filter of the Inventory page.
@@ -388,6 +390,8 @@ impl Stats {
             affinity: None,
             set: None,
             slot: None,
+            stars: None,
+            main: None,
             unequipped: false,
             sort: Sort::CritValue,
             shelf: None,

@@ -536,6 +536,8 @@ Training page has the same switch.
   `Reliquary`, `Artifact::inactive_subs`). They are shown greyed out and exported as
   `unactivatedSubstats` (GOOD version 3), and count in no stat, crit value or gcsim
   export. `analyze <capture.jsonl> --bag x` counts them.
+- Sorting artifacts by a stat (`Artifact::standing`): main stat first, then substat, then
+  substat not unlocked yet, each by value; those without it come last.
 - The currencies are properties of the player, sent before the characters at login:
   `accounts.rs` sets them aside like the inventory. Resin is left out, since it grows
   with nothing sent.

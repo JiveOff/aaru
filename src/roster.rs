@@ -10,7 +10,7 @@ use auto_artifactarium::{
 use serde::{Deserialize, Serialize};
 
 use crate::combat::Element;
-use crate::gear;
+use crate::gear::{self, Stat};
 use crate::materials;
 use crate::protocol::{self, Command};
 use crate::tree::{Message, Value};
@@ -684,6 +684,41 @@ impl Artifact {
         let subs = gear::sub_stats(&self.inactive_subs).into_iter();
         subs.zip(next..).map(|(sub, step)| (sub, step * 4))
     }
+
+    pub fn main_stat(&self) -> Option<Stat> {
+        Some(self.main_value()?.0)
+    }
+
+    fn main_value(&self) -> Option<(Stat, f32)> {
+        gear::main_stat(self.main, gear::artifact(self.id)?.stars, self.level)
+    }
+
+    /// How much of `stat` it has, and where: the order to sort by.
+    pub fn standing(&self, stat: Stat) -> (Standing, f32) {
+        if let Some((_, value)) = self.main_value().filter(|(main, _)| *main == stat) {
+            return (Standing::Main, value);
+        }
+        let find = |ids: &[u32]| {
+            let subs = gear::sub_stats(ids).into_iter();
+            subs.filter(|sub| sub.stat == stat)
+                .map(|sub| sub.value)
+                .next()
+        };
+        if let Some(value) = find(&self.subs) {
+            return (Standing::Active, value);
+        }
+        find(&self.inactive_subs).map_or((Standing::Absent, 0.), |v| (Standing::Inactive, v))
+    }
+}
+
+/// Where an artifact has a stat, from the least to the most useful.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Standing {
+    Absent,
+    /// A substat not unlocked yet.
+    Inactive,
+    Active,
+    Main,
 }
 
 impl Item {
@@ -730,6 +765,31 @@ mod tests {
     use super::*;
 
     const NEUVILLETTE: u32 = 10000087;
+
+    /// Sands of the same set, all +0, as Antoine saw them: the Mastery ones were lost
+    /// among those without any.
+    #[test]
+    fn a_main_stat_comes_before_the_same_substat() {
+        let sands = |main, subs: &[u32], inactive: &[u32]| Artifact {
+            id: 49553,
+            level: 1,
+            main,
+            subs: subs.to_vec(),
+            inactive_subs: inactive.to_vec(),
+            locked: false,
+        };
+        let (mastery, recharge) = (10008, 10007);
+        let standing = |a: Artifact| a.standing(Stat::ElementMastery);
+        let main = standing(sands(mastery, &[], &[]));
+        assert_eq!((main.0, main.1.round()), (Standing::Main, 28.));
+        let active = standing(sands(recharge, &[501244], &[]));
+        assert_eq!((active.0, active.1.round()), (Standing::Active, 23.));
+        let inactive = standing(sands(recharge, &[], &[501244]));
+        assert_eq!(inactive.0, Standing::Inactive);
+        let absent = standing(sands(recharge, &[], &[]));
+        assert_eq!(absent, (Standing::Absent, 0.));
+        assert!(main > active && active > inactive && inactive > absent);
+    }
 
     fn info(friendship: u32) -> AvatarInfo {
         let depot = gear::depot(8701).unwrap();

@@ -173,6 +173,9 @@ pub struct Text {
     pub crit_value: &'static str,
     pub over_30: &'static str,
     pub unequipped: &'static str,
+    pub filter: &'static str,
+    pub main_stat: &'static str,
+    pub sort_by: &'static str,
     pub current_team: &'static str,
     pub everyone_else: &'static str,
     pub browse_saved: &'static str,
@@ -555,6 +558,9 @@ static ENGLISH: Text = Text {
     crit_value: "Crit value",
     over_30: "Crit value over 30",
     unequipped: "Unequipped",
+    filter: "Show",
+    main_stat: "Main stat",
+    sort_by: "Sort by",
     current_team: "Current team",
     everyone_else: "Everyone else",
     browse_saved: "Browse saved data",
@@ -933,6 +939,9 @@ static FRENCH: Text = Text {
     crit_value: "Valeur crit",
     over_30: "Valeur crit > 30",
     unequipped: "Non équipés",
+    filter: "Afficher",
+    main_stat: "Stat princ.",
+    sort_by: "Trier par",
     current_team: "Équipe actuelle",
     everyone_else: "Les autres",
     browse_saved: "Voir mes données enregistrées",
@@ -1432,6 +1441,15 @@ impl Text {
             _ => self.other,
         }
         .into()
+    }
+
+    /// The same, telling HP % from HP.
+    pub fn stat_label(&self, stat: Stat) -> String {
+        let name = self.stat_name(stat);
+        match stat {
+            Stat::HpPercent | Stat::AttackPercent | Stat::DefensePercent => format!("{name} %"),
+            _ => name,
+        }
     }
 
     /// "Hydro DMG", "DGT Hydro"
