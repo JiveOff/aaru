@@ -8,8 +8,10 @@ use std::process::{Command, Stdio};
 use anyhow::{Context, Result, bail};
 
 const ICON: &[u8] = include_bytes!("../assets/logo/aaru.svg");
-/// What `pkexec` answers when its password window is closed.
+/// What `pkexec` answers when its password window is closed, according to its manual.
 const CLOSED: i32 = 126;
+/// What it says instead with Plasma's window, under the same code as when no window can open.
+const REFUSED: &str = "Not authorized";
 
 /// Asks for the password in a window of the desktop. Blocks until it is answered; `false`
 /// if it was closed. The right is for the next launch of the program.
@@ -24,19 +26,26 @@ pub fn allow(program: &Path) -> Result<bool> {
         .arg("--disable-internal-agent")
         .args([setcap, "cap_net_raw=ep"])
         .arg(program)
+        // `REFUSED` is in English.
+        .env("LC_ALL", "C")
         .stdin(Stdio::null())
-        .status()
+        .output()
         .context("starting pkexec")?;
-    if asked.code() == Some(CLOSED) {
-        return Ok(false);
-    }
-    if !asked.success() {
-        bail!("pkexec setcap: {asked}");
+    if !asked.status.success() {
+        let said = String::from_utf8_lossy(&asked.stderr);
+        if closed(asked.status.code(), &said) {
+            return Ok(false);
+        }
+        bail!("pkexec setcap: {}: {}", asked.status, said.trim());
     }
     if let Err(e) = add_to_menu(program) {
         eprintln!("cannot add Aaru to the applications menu: {e:#}");
     }
     Ok(true)
+}
+
+fn closed(code: Option<i32>, said: &str) -> bool {
+    code == Some(CLOSED) || said.contains(REFUSED)
 }
 
 /// Aaru keeps its right when its folder moves, but its menu entry would open nothing.
@@ -125,6 +134,15 @@ StartupWMClass=aaru
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_closed_window_is_not_a_missing_one() {
+        // Seen with pkexec 128 and Plasma's window.
+        let said = |why| format!("Error executing command as another user: {why}\n");
+        assert!(closed(Some(127), &said("Not authorized")));
+        assert!(closed(Some(126), ""));
+        assert!(!closed(Some(127), &said("No authentication agent found.")));
+    }
 
     #[test]
     fn a_strange_folder_stays_in_the_menu_entry() {
