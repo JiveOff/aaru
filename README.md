@@ -64,6 +64,10 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
 
 - **Overlay** with your DPS and team, off by default. Drag its elements where you want
   them. The game has to be windowed or borderless.
+- **Training** is turned off for now. It follows a rotation with you and shows the next
+  action in the overlay, as in the video. Its rotations come from the
+  [KQM Sim Database](https://db.kqm.gg), and we are waiting for KQM's answer on using them
+  and keeping them in this repository.
 
 ### Your account
 
@@ -100,7 +104,9 @@ You need Windows 10 or later, and administrator rights, which Windows requires t
 network traffic. There is nothing else to install: Aaru is a single executable, with no
 driver. So far it has only been tried on Windows 11.
 
-No version is published yet. For now, [build it from source](#build-from-source).
+No version is published yet. The first one will be on the
+[releases page](https://github.com/JiveOff/aaru/releases). Until then,
+[build it from source](#build-from-source).
 
 1. Start Aaru **as administrator**.
 2. Then start Genshin Impact, let it load, and enter through the door on the title screen.
@@ -112,6 +118,9 @@ that door. If you were already in the world when you opened Aaru, close the game
 it again.
 
 A game update can break Aaru until it is adapted to it.
+
+Something does not work, or a fight looks wrong?
+[Open an issue](https://github.com/JiveOff/aaru/issues/new/choose), with a screenshot.
 
 ## Is it safe?
 
