@@ -7,8 +7,12 @@ use std::sync::{Mutex, PoisonError};
 use std::time::SystemTime;
 
 /// From the user's folder. `*` stands for any folder.
-const PLACES: [&str; 15] = [
+const PLACES: [&str; 18] = [
     ".wine",
+    // TwinTail Launcher, also with Flatpak. A folder per copy of the game.
+    ".local/share/twintaillauncher/compatibility/prefixes/hk4e_global/*",
+    ".local/share/twintaillauncher/compatibility/prefixes/hk4e_cn/*",
+    ".var/app/app.twintaillauncher.ttl/data/twintaillauncher/compatibility/prefixes/hk4e_global/*",
     // An Anime Game Launcher, installed as a package or with Flatpak.
     ".local/share/anime-game-launcher/prefix",
     ".local/share/anime-game-launcher/prefixes/*",
@@ -163,6 +167,14 @@ mod tests {
             let data = game.join("GenshinImpact_Data");
             data.canonicalize().unwrap()
         });
+
+        // TwinTail Launcher, started later.
+        let later =
+            home.join(".local/share/twintaillauncher/compatibility/prefixes/hk4e_global/1a-2b");
+        fs::create_dir_all(later.parent().unwrap()).unwrap();
+        fs::rename(prefix.parent().unwrap(), &later).unwrap();
+        assert!(find().unwrap().starts_with(&later));
+        let log = later.join("pfx").join(log.strip_prefix(&prefix).unwrap());
 
         // A drive that this prefix does not have.
         fs::write(&log, "Q:/Genshin Impact game/GenshinImpact_Data/a.b\n").unwrap();

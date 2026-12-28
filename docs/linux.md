@@ -12,7 +12,7 @@ Everything is there, but this version does not update itself.
 - A 64-bit PC (x86-64) with a distribution from 2022 or later: Ubuntu 22.04, Debian 12,
   Mint 21, Fedora, Arch, openSUSE Tumbleweed… SteamOS should do, in desktop mode.
 - KDE Plasma, GNOME or another desktop, on Wayland or X11, with a working Vulkan driver.
-- Genshin Impact already running on this computer, with any launcher (Heroic, Lutris, An
+- Genshin Impact already running on this computer, with any launcher (TwinTail, Heroic, Lutris, An
   Anime Game Launcher, Steam…).
 
 There is no libpcap or other library to install for the capture. If Aaru does not open, a
