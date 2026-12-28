@@ -253,7 +253,7 @@ impl Stats {
                     .child(small_text(text.number(count as f64))),
             );
         }
-        self.side_list(rows, None)
+        self.side_list(rows)
     }
 
     fn fights_header(&self, page: &FightsPage, cx: &mut Context<Self>) -> impl IntoElement + use<> {

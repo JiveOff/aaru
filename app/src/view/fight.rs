@@ -192,11 +192,6 @@ impl Stats {
     ) -> Option<impl IntoElement + use<>> {
         let text = self.text();
         let at = fight.started()?;
-        let (icon, label) = match self.exported {
-            Some((true, _)) => (IconName::Check, text.exported),
-            Some((false, _)) => (IconName::TriangleAlert, text.export_failed),
-            None => (IconName::Download, text.export_fight),
-        };
         Some(
             h_flex()
                 .gap_2()
@@ -210,11 +205,7 @@ impl Stats {
                         })),
                 )
                 .child(
-                    Button::new("export")
-                        .ghost()
-                        .small()
-                        .icon(Icon::new(icon))
-                        .label(label)
+                    self.save_button("export", text.export_fight)
                         .on_click(cx.listener(move |this, _, _, cx| this.export(at, cx))),
                 ),
         )
@@ -232,23 +223,7 @@ impl Stats {
                 fight_file::file_name(fight, &ENGLISH_NAMES),
             )
         };
-        let folder = std::env::home_dir().unwrap_or_default();
-        let path = cx.prompt_for_new_path(&folder, Some(&name));
-        cx.spawn(async move |this, cx| {
-            let saved = match path.await {
-                Ok(Ok(Some(path))) => content.is_ok_and(|content| {
-                    content.is_some_and(|content| std::fs::write(path, content).is_ok())
-                }),
-                // Cancelled.
-                Ok(Ok(None)) => return,
-                _ => false,
-            };
-            let _ = this.update(cx, |this, cx| {
-                this.exported = Some((saved, Instant::now()));
-                cx.notify();
-            });
-        })
-        .detach();
+        self.save_file("export", &name, content.ok().flatten(), cx);
     }
 
     /// What was played, to copy for gcsim or KeqingMains.

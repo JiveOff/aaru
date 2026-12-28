@@ -702,6 +702,9 @@ Training page has the same switch.
 - GOOD keys are checked against Genshin Optimizer's own list of materials: all there
   on 2026-12-27. Its import ignores `materials`; other tools read them. Quest items are
   not exported, because some are named like a real material.
+- A page exports whole lists, whatever its filters (`good::Part`). Read in Genshin
+  Optimizer's code on 2026-12-29: a list missing from the file changes nothing there, but
+  by default the import deletes the artifacts and weapons missing from a list it has.
 
 ## Raising characters
 
@@ -802,8 +805,7 @@ Never confirmed live:
 - the WebSocket's events: tested on made-up recordings only. The ones outside fights
   (`exploration`, `wish`, `achievement`, `item`, `character`) only in unit tests;
 - co-op fights, and importing the StarDB and GOOD exports;
-- the fight export: tested on rebuilt messages only, and its save dialog has not
-  been opened on Windows.
+- the fight export: its content was tested on rebuilt messages only.
 
 Known limits:
 
