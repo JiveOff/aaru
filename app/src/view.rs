@@ -7,6 +7,7 @@ mod characters;
 mod credits;
 mod curves;
 mod exploration;
+mod export;
 mod fight;
 mod fights;
 mod goals;
@@ -134,8 +135,8 @@ const PAST_FADE: f32 = 120.;
 /// GPUI's gradients have two colours: a curve takes several, one above the other.
 const FADE_STEPS: u8 = 12;
 /// The button beside the history's title, and its icon.
-const ALL_FIGHTS: f32 = 22.;
-const ALL_FIGHTS_ICON: f32 = 12.;
+const HEADING_BUTTON: f32 = 22.;
+const HEADING_ICON: f32 = 12.;
 const COPIED_FOR: Duration = Duration::from_secs(2);
 /// Pictures at most in front of a fight, in the history and on its page.
 const ENEMY_ICONS: usize = 3;
@@ -318,8 +319,8 @@ pub struct Stats {
     copied: Option<(&'static str, Instant)>,
     /// Whether exported fights include the team's gear.
     export_gear: bool,
-    /// Last fight exported: whether it worked, and when.
-    exported: Option<(bool, Instant)>,
+    /// "Export" button last used: whether the file was written, and when.
+    exported: Option<(&'static str, bool, Instant)>,
     overlay_open: bool,
     /// Newer version published on GitHub.
     update: Option<String>,
@@ -389,7 +390,7 @@ impl Stats {
                     }
                     let exported = this
                         .exported
-                        .is_some_and(|(_, at)| at.elapsed() > COPIED_FOR);
+                        .is_some_and(|(_, _, at)| at.elapsed() > COPIED_FOR);
                     if exported {
                         this.exported = None;
                     }
@@ -891,30 +892,12 @@ impl Stats {
     fn fights_heading(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let active = self.page == Page::Fights;
-        // The button is in line with the times of the fights below.
         menu_heading(text.fights).justify_between().child(
-            h_flex()
-                .id("all-fights")
-                .size(px(ALL_FIGHTS))
-                .mr(px((ALL_FIGHTS_ICON - ALL_FIGHTS) / 2.))
-                .justify_center()
-                .rounded(px(5.))
-                .cursor_pointer()
-                .hover(|style| style.bg(theme::hover()))
-                .on_click(cx.listener(|this, _, window, cx| {
+            heading_button("all-fights", IconName::List, active, text.all_fights).on_click(
+                cx.listener(|this, _, window, cx| {
                     this.go(Page::Fights, window, cx);
-                }))
-                .child(
-                    // A background would look like the mouse was still there.
-                    Icon::new(IconName::List)
-                        .size(px(ALL_FIGHTS_ICON))
-                        .text_color(if active {
-                            theme::text()
-                        } else {
-                            theme::muted()
-                        }),
-                )
-                .tooltip(move |window, cx| Tooltip::new(text.all_fights).build(window, cx)),
+                }),
+            ),
         )
     }
 
@@ -932,7 +915,7 @@ impl Stats {
                 let shown = shown.map(|row| {
                     let text = this.text();
                     let line = match *row {
-                        MenuRow::Account => menu_heading(text.account).into_any_element(),
+                        MenuRow::Account => this.account_heading(&model, cx).into_any_element(),
                         MenuRow::Fights => this.fights_heading(cx).into_any_element(),
                         MenuRow::Page(page) => this.page_row(page, &model, cx).into_any_element(),
                         MenuRow::Day(day) => h_flex()
@@ -1177,7 +1160,7 @@ impl Stats {
             )
     }
 
-    fn search_box(&self) -> impl IntoElement {
+    fn search_box(&self) -> Div {
         h_flex()
             .h(px(44.))
             .flex_shrink_0()
@@ -1196,10 +1179,16 @@ impl Stats {
             )
     }
 
-    /// Left column of a page: search, filters, then list.
-    fn side_list(
+    /// Left column of a page: search, then list.
+    fn side_list(&self, rows: Vec<impl IntoElement>) -> impl IntoElement {
+        self.side_list_with(rows, None, None)
+    }
+
+    /// The same, with buttons beside the search and filters under it.
+    fn side_list_with(
         &self,
         rows: Vec<impl IntoElement>,
+        tools: Option<AnyElement>,
         filters: Option<AnyElement>,
     ) -> impl IntoElement {
         let blocks = self.blocks();
@@ -1211,7 +1200,7 @@ impl Stats {
             .flex_shrink_0()
             .border_r_1()
             .border_color(theme::border())
-            .child(self.search_box())
+            .child(self.search_box().children(tools))
             .children(filters)
             .child(
                 div().flex_1().min_h_0().child(
@@ -1814,7 +1803,7 @@ fn menu_heading(label: &'static str) -> Div {
         .pb_1()
         .child(
             small(label)
-                .line_height(px(ALL_FIGHTS))
+                .line_height(px(HEADING_BUTTON))
                 .font_weight(FontWeight::MEDIUM),
         )
 }
@@ -1822,6 +1811,34 @@ fn menu_heading(label: &'static str) -> Div {
 /// Where a row of the menu goes, whatever it is.
 fn menu_slot() -> Div {
     div().w_full().flex_shrink_0().h(px(MENU_PITCH)).px_2()
+}
+
+/// At the end of such a heading, in line with the times of the fights below.
+fn heading_button(
+    id: &'static str,
+    icon: IconName,
+    active: bool,
+    tip: &'static str,
+) -> Stateful<Div> {
+    h_flex()
+        .id(id)
+        .size(px(HEADING_BUTTON))
+        .mr(px((HEADING_ICON - HEADING_BUTTON) / 2.))
+        .justify_center()
+        .rounded(px(5.))
+        .cursor_pointer()
+        .hover(|style| style.bg(theme::hover()))
+        .child(
+            // A background would look like the mouse was still there.
+            Icon::new(icon)
+                .size(px(HEADING_ICON))
+                .text_color(if active {
+                    theme::text()
+                } else {
+                    theme::muted()
+                }),
+        )
+        .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
 }
 
 fn page_header(title: String) -> Div {

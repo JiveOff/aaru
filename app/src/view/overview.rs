@@ -72,7 +72,7 @@ impl Stats {
                     .px(px(MARGIN))
                     .pt(px(top))
                     .pb_8()
-                    .child(slide(blocks.step(0), self.greeting(model)))
+                    .child(slide(blocks.step(0), self.greeting(model, cx)))
                     .map(|this| match model.combat.endgame {
                         // The lone character of the waiting room tells nothing.
                         Some(Endgame::Stygian(None)) => this.child(self.stygian_lobby(model)),
@@ -109,7 +109,7 @@ impl Stats {
             .into_any_element()
     }
 
-    fn greeting(&self, model: &Model) -> Div {
+    fn greeting(&self, model: &Model, cx: &mut Context<Self>) -> Div {
         let text = self.text();
         let place = model.place.as_ref();
         let welcome = self.welcome_text();
@@ -128,18 +128,19 @@ impl Stats {
             // The banner already shows the boss.
             .filter(|_| model.combat.endgame.is_none());
         let played = model.since.map(|since| Local::now().timestamp() - since);
-        let fights = model.combat.fights.iter().filter(|f| !f.hits.is_empty());
-        let best = model
-            .combat
-            .fights
-            .iter()
-            .filter_map(|f| f.tally(model.count).best());
-        let best = best.map(|h| h.damage).fold(0., f32::max);
-        let count = fights.count();
+        // The day's, as in the menu: Aaru may have just been started again.
+        let today = Local::now().date_naive();
+        let fights = model.recent();
+        let fights = fights.take_while(|f| day_of(f.at) == Some(today));
+        let (count, best) = fights.fold((0, 0f32), |(count, best), fight| {
+            let tally = self.tally(&fight);
+            let hits = tally.characters.iter().map(|part| part.best);
+            (count + 1, hits.fold(best, f32::max))
+        });
         let facts = [
             played.map(|s| (text.session, text.long_duration(s))),
-            (count > 0).then(|| (text.fights, count.to_string())),
-            (best > 0.).then(|| (text.best_hit, text.number(best.into()))),
+            (count > 0).then(|| (text.fights_today, count.to_string())),
+            (best > 0.).then(|| (text.best_hit_today, text.number(best.into()))),
         ];
         h_flex()
             .flex_shrink_0()
@@ -180,6 +181,7 @@ impl Stats {
                 v_flex()
                     .ml(px(18.))
                     .flex_shrink_0()
+                    .items_end()
                     .child(small(label))
                     .child(
                         div()
@@ -188,6 +190,10 @@ impl Stats {
                             .child(value),
                     )
             }))
+            // Fights can be there with no account read yet.
+            .when(!model.roster.characters.is_empty(), |this| {
+                this.child(self.export_menu(cx))
+            })
     }
 
     /// Abyss, Theater or Stygian: progress, the boss and its HP.
