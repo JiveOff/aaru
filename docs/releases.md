@@ -25,7 +25,8 @@ To publish, with Antoine's agreement each time:
    follows, and merge it.
 2. Tag that commit of `main` with `v` and the version, and push the tag. The workflow
    refuses a tag that is not the version in `Cargo.toml`.
-3. Try the archive of the draft release on the PC.
+3. Try the archive of the draft release on the PC, and replace its automatic notes with
+   `gh release edit v<version> --notes-file <file>`.
 4. Antoine signs it, with the YubiKey plugged into the Mac: `tools/sign_release.sh v<version>`.
    It checks that the archive comes from the release workflow, signs it and adds the
    signature to the draft. Without it, installed versions refuse the update.
@@ -216,6 +217,8 @@ push a program to installed copies.
 
 - The signature was checked against a real one of this key (a commit), and against
   archives signed by a throwaway key (`tests/update/`).
+- Tried for real on 2026-12-28, from 0.1.0 to 0.1.1 on Antoine's PC: one click, and Aaru
+  started again on the new version. Not tried: an update while Genshin is open.
 - **To do before Aaru has many users: a second key**, on another device, built in as well.
   If the YubiKey is lost, installed copies can no longer be updated by themselves.
 - To change keys, publish a version signed with the old one that contains the new one.
@@ -234,10 +237,7 @@ After a game update, `data/protocol.toml` is sometimes the only change. Aaru alr
 reads a newer copy from `%APPDATA%\Aaru\protocol.toml`: the updater could fetch that
 signed file alone, without replacing the program or waiting for a full release.
 
-## Order of work
+## What is left
 
-1. Merge what turns Training off. KQM's answer only decides when it comes back.
-2. Check the history again, then make the repository public.
-3. A first release, from a draft tried on the PC.
-4. A second release soon after, to try the update from one real release to the next.
-5. Apply to SignPath, once Aaru is known.
+1. A second key for the updates, see above.
+2. Apply to SignPath, once Aaru is known.

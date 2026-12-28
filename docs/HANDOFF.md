@@ -639,8 +639,8 @@ If a gap comes back, compare hits, crits and best hit per character with
 
 ## Next
 
-Planned: publishing builds through GitHub releases, then automatic updates. The plan
-and what a published build must not contain are in [releases.md](releases.md).
+Aaru is published through GitHub releases and updates itself. How to publish, and what a
+published build must not contain, are in [releases.md](releases.md).
 
 Other ideas Antoine mentioned or set aside, in no order:
 
