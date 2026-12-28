@@ -1,5 +1,8 @@
 //! What other tools receive over the WebSocket, see `docs/websocket.md`.
 
+mod events;
+
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -10,13 +13,17 @@ use aaru_core::decoder::Decoded;
 use aaru_core::names::Names;
 use aaru_core::server::{self, Packets, Server};
 use aaru_core::{fight_file, good};
+use chrono::{DateTime, Local};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use self::events::{Follower, Gains, Numbers, Words};
 use crate::engine::{Model, Status, lock};
 use crate::view::ENGLISH_NAMES;
 
 const LOOK_EVERY: Duration = Duration::from_millis(200);
+/// Messages kept of each type, to show them in the settings.
+const REMEMBERED: usize = 60;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -27,6 +34,8 @@ pub struct Tools {
     pub port: u16,
     /// Empty until the first use.
     pub key: String,
+    /// Lets tools in without the key, web pages excepted.
+    pub keyless: bool,
 }
 
 impl Default for Tools {
@@ -36,13 +45,14 @@ impl Default for Tools {
             packets: false,
             port: 22780,
             key: String::new(),
+            keyless: false,
         }
     }
 }
 
 impl Tools {
     pub fn address(&self) -> String {
-        server::address(self.port, &self.key)
+        server::address(self.port, (!self.keyless).then_some(self.key.as_str()))
     }
 
     fn start(&self) -> Result<Option<Arc<Server>>, String> {
@@ -50,11 +60,21 @@ impl Tools {
         if !self.on || self.key.is_empty() {
             return Ok(None);
         }
-        match Server::start(self.port, &self.key, self.packets) {
+        match Server::start(self.port, &self.key, self.keyless, self.packets) {
             Ok(server) => Ok(Some(Arc::new(server))),
             Err(e) => Err(format!("{e:#}")),
         }
     }
+}
+
+/// A message that went out, or would have if a tool had asked for it.
+#[derive(Clone)]
+pub struct Passed {
+    /// Goes up with each message.
+    pub number: u64,
+    pub at: DateTime<Local>,
+    pub kind: &'static str,
+    pub message: Value,
 }
 
 /// The server in use.
@@ -66,12 +86,57 @@ pub struct Running {
     packets: Packets,
     /// Changes with the server.
     generation: u64,
+    /// The last messages of each type, oldest first.
+    passed: BTreeMap<&'static str, VecDeque<Passed>>,
+    count: u64,
 }
 
 impl Running {
     /// Call for everything the game sends or receives.
     pub fn packet(&mut self, decoded: &Decoded) {
         self.packets.send(self.server.as_deref(), decoded);
+    }
+
+    /// How many tools are connected.
+    pub fn clients(&self) -> usize {
+        self.server.as_ref().map_or(0, |server| server.clients())
+    }
+
+    /// The last messages of these types, latest first.
+    pub fn passed(&self, kinds: &[&'static str]) -> Vec<&Passed> {
+        let kinds = kinds.iter().filter_map(|kind| self.passed.get(kind));
+        let mut passed: Vec<&Passed> = kinds.flatten().collect();
+        passed.sort_by_key(|p| std::cmp::Reverse(p.number));
+        passed.truncate(REMEMBERED);
+        passed
+    }
+
+    fn remember(&mut self, kind: &'static str, mut message: Value) {
+        // Thousands of lines, already seen one by one.
+        if let Some(log) = message.get_mut("log") {
+            *log = json!("…");
+        }
+        self.count += 1;
+        let number = self.count;
+        let at = Local::now();
+        let latest = self.passed.entry(kind).or_default();
+        // The same fight, a moment later.
+        let again = |last: &Passed| {
+            kind == "fight"
+                && last.number + 1 == number
+                && last.message["started"] == message["started"]
+        };
+        if latest.back().is_some_and(again) {
+            latest.pop_back();
+        } else if latest.len() == REMEMBERED {
+            latest.pop_front();
+        }
+        latest.push_back(Passed {
+            number,
+            at,
+            kind,
+            message,
+        });
     }
 }
 
@@ -94,40 +159,96 @@ pub fn apply(model: &Mutex<Model>, tools: &Tools) {
 /// Publishes what changes, until `stop` becomes true.
 pub fn spawn(model: Arc<Mutex<Model>>, stop: Arc<AtomicBool>) {
     thread::spawn(move || {
-        let mut seen = None;
-        let mut finished = None;
+        let mut watch = Watch::default();
         while !stop.load(Ordering::Relaxed) {
             thread::sleep(LOOK_EVERY);
-            let model = lock(&model);
-            let Some(server) = model.tools.server.clone() else {
-                continue;
-            };
-            let now = (model.tools.generation, model.version);
-            if seen.replace(now) == Some(now) {
-                continue;
-            }
-            let state = state(&model);
-            let fights = &model.combat.fights;
-            let over = model.live_fight().is_none();
-            let current = fights.back().and_then(|f| fight(f, over, &model.names));
-            // A fight may resume after its end, and then ends again.
-            let end = fights.iter().rev().skip(usize::from(!over)).find_map(|f| {
-                let end = (model.tools.generation, f.started()?, f.last_at()?);
-                Some((end, f))
-            });
-            let end = end.filter(|(end, _)| finished.replace(*end) != Some(*end));
-            let end = end.map(|(_, fight)| fight.clone());
-            drop(model);
-
-            server.publish("state", state.to_string());
-            if let Some(fight) = current {
-                server.publish("fight", fight.to_string());
-            }
-            if let Some(end) = end.and_then(|fight| fight_end(&fight)) {
-                server.publish("fight_end", end.to_string());
-            }
+            watch.look(&model);
         }
     });
+}
+
+/// What the tools have been told.
+#[derive(Default)]
+struct Watch {
+    /// Generation of the server and version of the model.
+    seen: Option<(u64, u64)>,
+    finished: Option<(u64, i64, i64)>,
+    follower: Follower,
+    gains: Gains,
+    words: Option<Words>,
+}
+
+impl Watch {
+    fn look(&mut self, shared: &Mutex<Model>) {
+        let model = lock(shared);
+        let Some(server) = model.tools.server.clone() else {
+            return;
+        };
+        let generation = model.tools.generation;
+        let now = (generation, model.version);
+        let seen = self.seen.replace(now);
+        if seen == Some(now) {
+            return;
+        }
+        // What happened before the server started is not told.
+        let started = seen.is_none_or(|(before, _)| before != generation);
+        if started {
+            (self.follower, self.gains) = Default::default();
+        }
+        let lang = model.lang();
+        if self.words.as_ref().is_none_or(|words| words.lang != lang) {
+            self.words = Words::load(lang).ok();
+        }
+
+        let state = state(&model);
+        let fights = &model.combat.fights;
+        let mut events = self.follower.look(fights.iter(), &model.names);
+        if let Some(words) = &self.words {
+            events.extend(self.gains.look(&model, words));
+        }
+        if started {
+            events.clear();
+        }
+        let over = model.live_fight().is_none();
+        let numbers = &mut self.follower.numbers;
+        let current = fights.back();
+        let current = current.and_then(|f| fight(f, over, &model.names, numbers));
+        // A fight may resume after its end, and then ends again.
+        let end = fights.iter().rev().skip(usize::from(!over)).find_map(|f| {
+            let end = (generation, f.started()?, f.last_at()?);
+            Some((end, f))
+        });
+        let end = end.filter(|(end, _)| self.finished.replace(*end) != Some(*end));
+        let end = end.map(|(_, fight)| fight.clone());
+        drop(model);
+
+        let mut passed = Vec::new();
+        for (kind, event) in events {
+            server.tell(kind, event.to_string());
+            passed.push((kind, event));
+        }
+        let end = end.and_then(|fight| fight_end(&fight));
+        let states = [
+            ("state", Some(state)),
+            ("fight", current),
+            ("fight_end", end),
+        ];
+        for (kind, message) in states {
+            if let Some(message) = message
+                && server.publish(kind, message.to_string())
+            {
+                passed.push((kind, message));
+            }
+        }
+        if !passed.is_empty() {
+            let mut model = lock(shared);
+            for (kind, message) in passed {
+                model.tools.remember(kind, message);
+            }
+            // For the settings page. Nothing new will come out of the next look.
+            model.touch();
+        }
+    }
 }
 
 fn state(model: &Model) -> Value {
@@ -167,7 +288,7 @@ fn character(avatar: u64, names: &Names) -> Value {
 }
 
 /// `None` until an enemy is hit.
-fn fight(fight: &Fight, over: bool, names: &Names) -> Option<Value> {
+fn fight(fight: &Fight, over: bool, names: &Names, numbers: &mut Numbers) -> Option<Value> {
     let started = fight.started()?;
     let absorbed = fight.absorbed_shares();
     let characters = fight.shares().into_iter().filter_map(|share| {
@@ -186,11 +307,12 @@ fn fight(fight: &Fight, over: bool, names: &Names) -> Option<Value> {
         Some(entry)
     });
     let characters: Vec<Value> = characters.collect();
-    let enemies = fight.enemies.values().filter_map(|enemy| {
+    let enemies = fight.enemies.iter().filter_map(|(entity, enemy)| {
         let Kind::Monster(id) = enemy.kind else {
             return None;
         };
         Some(json!({
+            "number": numbers.of(*entity),
             "id": id,
             "name": names.monster(id),
             "level": enemy.level,
@@ -225,8 +347,8 @@ fn fight_end(fight: &Fight) -> Option<Value> {
 }
 
 #[cfg(test)]
-mod tests {
-    use aaru_core::combat::{Cast, Distance, Element, Entity, Hit, Move, Triggered};
+pub mod tests {
+    use aaru_core::combat::{Applied, Cast, Distance, Element, Entity, Hit, Move, Triggered};
     use aaru_core::endgame::{Endgame, Stygian};
     use aaru_core::lang::Lang;
     use aaru_core::origins::Origin;
@@ -234,10 +356,11 @@ mod tests {
     use aaru_core::reactions::Reaction;
     use aaru_core::tracker::Shown;
 
+    use super::events::tests::every_event;
     use super::*;
     use crate::settings::Settings;
 
-    const AVATAR: u64 = 10_000_089;
+    pub const AVATAR: u64 = 10_000_089;
     const MONSTER: u64 = 20_011_001;
 
     fn hit(at: i64, source: Source, target: u64) -> Hit {
@@ -258,7 +381,7 @@ mod tests {
     }
 
     /// With as many fields as possible.
-    fn a_fight() -> Fight {
+    pub fn a_fight() -> Fight {
         let own = Source::Avatar {
             entity: 1,
             avatar: AVATAR,
@@ -308,6 +431,12 @@ mod tests {
                 triggered(Reaction::StellarConduct),
                 triggered(Reaction::Unknown(90)),
             ],
+            applications: vec![Applied {
+                at: 1_002_500,
+                source: own,
+                target: 2,
+                element: Element::Hydro,
+            }],
             own: [(1, AVATAR)].into(),
             ..Fight::default()
         }
@@ -349,10 +478,10 @@ mod tests {
         let messages = [
             empty,
             full,
-            fight(&a_fight(), true, &names).unwrap(),
+            fight(&a_fight(), true, &names, &mut Numbers::default()).unwrap(),
             fight_end(&a_fight()).unwrap(),
         ];
-        for message in messages {
+        for message in messages.into_iter().chain(every_event(&names)) {
             let bytes = protobuf::encode(&message.to_string(), true).unwrap();
             assert_eq!(protobuf::decode(&bytes).unwrap(), without_nulls(message));
         }
