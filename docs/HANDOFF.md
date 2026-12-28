@@ -167,8 +167,8 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
 ## Linux
 
 An experimental version, for testers (`docs/linux.md`, which goes in
-the archive). Never tried with the real game: only with made-up packets. It does
-not look for updates. A release gets its x86-64 archive, made by `tools/pack_linux.sh` on
+the archive). On 2026-12-28, its first tester read real fights, Discord and wishes with 0.1.2
+(CachyOS, Plasma, Proton-CachyOS). It does not look for updates. A release gets its x86-64 archive, made by `tools/pack_linux.sh` on
 Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml`.
 
 - The capture is a packet socket (`AF_PACKET`) rather than libpcap, whose file name differs
@@ -176,8 +176,9 @@ Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml
   of interface, so VPN tunnels need nothing special, and one socket hears them all.
 - `cap_net_raw`, given with `setcap`, is dropped once the socket is open, before any other
   thread starts: `capture::prepare` must stay first in `main`.
-- The game's environment would tell its Wine prefix, but it is read from its memory: the
-  known folders of launchers are searched instead.
+- The game's environment would tell its Wine prefix, but it is read from its memory. Instead,
+  `src/wish_log/wine.rs` looks at which folders Wine's own server (`wineserver`) has open,
+  then in the known folders of launchers.
 - The overlay (`app/src/overlay/linux.rs`) has two ways, chosen at launch. With layer-shell
   (KDE, Hyprland, Sway…), it is a layer over the whole screen, with the game's place drawn
   inside. On X11, it is a window over the game's, whose input shape is emptied from our own

@@ -3,6 +3,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 use std::time::SystemTime;
 
 /// From the user's folder. `*` stands for any folder.
@@ -29,12 +30,43 @@ const PLACES: [&str; 15] = [
     ".local/share/wineprefixes/*",
 ];
 
+/// The prefixes in use when the game opened, for after it closes.
+static SEEN: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+/// To call when the game opens.
+pub fn remember() {
+    *SEEN.lock().unwrap_or_else(PoisonError::into_inner) = running(Path::new("/proc"));
+}
+
 pub fn installed() -> Option<PathBuf> {
     let home = PathBuf::from(std::env::var_os("HOME")?);
     // For any other place.
     let chosen = std::env::var_os("WINEPREFIX").map(PathBuf::from);
     let prefixes = PLACES.iter().flat_map(|place| folders(&home, place));
-    find(chosen.into_iter().chain(prefixes))
+    let seen = SEEN.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    let running = running(Path::new("/proc"));
+    let known = chosen.into_iter().chain(running).chain(seen);
+    find(known.chain(prefixes))
+}
+
+/// The prefixes in use, wherever they are. Each one has a `wineserver`, which keeps its
+/// folder open: the system lists the folders that a program has open. Nothing is read from
+/// the game, nor from the memory of any program.
+fn running(programs: &Path) -> Vec<PathBuf> {
+    let programs = fs::read_dir(programs).into_iter().flatten().flatten();
+    let servers = programs.map(|program| program.path()).filter(|program| {
+        let name = fs::read(program.join("comm")).unwrap_or_default();
+        name.starts_with(b"wineserver")
+    });
+    let open = servers.flat_map(|server| fs::read_dir(server.join("fd")).into_iter().flatten());
+    let mut prefixes: Vec<PathBuf> = open
+        .flatten()
+        .filter_map(|file| fs::read_link(file.path()).ok())
+        .filter(|folder| folder.join("drive_c").is_dir())
+        .collect();
+    prefixes.sort();
+    prefixes.dedup();
+    prefixes
 }
 
 fn folders(home: &Path, place: &str) -> Vec<PathBuf> {
@@ -83,6 +115,28 @@ mod tests {
     use std::os::unix::fs::symlink;
 
     use super::*;
+
+    #[test]
+    fn finds_a_prefix_in_use() {
+        let folder = std::env::temp_dir().join(format!("aaru-server-{}", std::process::id()));
+        let (list, prefix) = (folder.join("proc"), folder.join("odd place/my prefix"));
+        fs::create_dir_all(prefix.join("drive_c")).unwrap();
+        for (id, name) in [("12", "wineserver"), ("13", "bash")] {
+            fs::create_dir_all(list.join(id).join("fd")).unwrap();
+            fs::write(list.join(id).join("comm"), format!("{name}\n")).unwrap();
+        }
+        symlink(&prefix, list.join("13/fd/3")).unwrap();
+        assert!(running(&list).is_empty());
+
+        for (n, target) in [Path::new("/tmp"), Path::new("socket:[1]"), &prefix, &prefix]
+            .iter()
+            .enumerate()
+        {
+            symlink(target, list.join(format!("12/fd/{n}"))).unwrap();
+        }
+        assert_eq!(running(&list), [prefix]);
+        fs::remove_dir_all(&folder).unwrap();
+    }
 
     #[test]
     fn finds_the_game_in_the_prefix_of_a_launcher() {
