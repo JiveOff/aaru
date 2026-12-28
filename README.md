@@ -23,6 +23,8 @@ Aaru is a free Windows application, in English and French.
 > **Aaru is an unofficial fan project, not affiliated with or endorsed by HoYoverse.**
 > Please read [Is it safe?](#is-it-safe) before using it.
 
+https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
+
 ## Features
 
 <p align="center">

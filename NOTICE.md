@@ -11,6 +11,9 @@ it in `data/`. The MIT license gives no right to them. The application downloads
 from gi.yatta.moe when they are shown: this repository only has those visible in the
 screenshots of `docs/images/`, and the executable has none.
 
+The video in the README shows the game, and its music is "Nephrite of Deshret" by HOYO-MiX:
+both belong to HoYoverse.
+
 ## Other projects
 
 | What | By | Where | License |

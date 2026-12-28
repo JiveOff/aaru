@@ -11,6 +11,10 @@ Impact's network traffic passively. It shows fights (DPS, damage origins,
 rotation, gcsim export), the current team, characters, artifacts, inventory, achievements,
 exploration, endgame modes, wish history, and a customizable Discord presence.
 
+A one-minute video shows it in use:
+
+https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
+
 Formerly "Genshin Helper", in a folder called `rust-rp`. The only trace left is
 `OLD_FOLDER` in `app/src/settings.rs`, which must stay: it carries over the
 user's history and settings.
