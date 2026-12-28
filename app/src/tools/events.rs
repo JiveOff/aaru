@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use aaru_core::achievements::{TABLE, Texts};
 use aaru_core::banners::Luck;
+use aaru_core::buffs::Buff;
 use aaru_core::combat::{Applied, Cast, EntityId, Fight, Hit, Kind, Move, Source, Triggered};
 use aaru_core::exploration::AREAS;
 use aaru_core::lang::Lang;
@@ -26,6 +27,10 @@ use crate::view::ENGLISH_NAMES;
 /// While the game sends everything at login, a difference with the last session is
 /// not something that has just happened.
 const LOGIN: Duration = Duration::from_secs(10);
+
+/// The game takes some effects off and puts them back at once: an end is only told
+/// after this many milliseconds.
+const SURE_END: i64 = 400;
 
 pub type Event = (&'static str, Value);
 
@@ -72,14 +77,19 @@ pub struct Follower {
     actions: Told<Cast>,
     reactions: Told<Triggered>,
     applications: Told<Applied>,
+    buffs: Told<Buff>,
+    /// The end of a buff is still to be told.
+    pub waiting: bool,
 }
 
 impl Follower {
-    /// What is new since the last call, in the order it happened.
+    /// What is new since the last call, in the order it happened. `now`: Unix
+    /// milliseconds.
     pub fn look<'a>(
         &mut self,
         fights: impl DoubleEndedIterator<Item = &'a Fight> + Clone,
-        names: &Names,
+        words: (&Names, Lang),
+        now: i64,
     ) -> Vec<Event> {
         let mut events = Vec::new();
         let Some(current) = fights.clone().next_back().filter(|f| f.started().is_some()) else {
@@ -89,18 +99,24 @@ impl Follower {
             // The end of the previous one, if another started right away.
             let mut others = fights.rev().skip(1);
             if let Some(previous) = others.find(|f| f.started() == self.started) {
-                self.follow(previous, names, &mut events);
+                self.follow(previous, words, i64::MAX, &mut events);
             }
             *self = Self {
                 started: current.started(),
                 ..Self::default()
             };
         }
-        self.follow(current, names, &mut events);
+        self.follow(current, words, now, &mut events);
         events
     }
 
-    fn follow(&mut self, fight: &Fight, names: &Names, events: &mut Vec<Event>) {
+    fn follow(
+        &mut self,
+        fight: &Fight,
+        (names, lang): (&Names, Lang),
+        now: i64,
+        events: &mut Vec<Event>,
+    ) {
         let Some(started) = fight.started() else {
             return;
         };
@@ -123,16 +139,50 @@ impl Follower {
             }
             new.push((at, (kind, event)));
         };
+        self.waiting = false;
+        let mut current = fight.buffs.clone();
+        for buff in &mut current {
+            let Some(end) = buff.end else {
+                continue;
+            };
+            // Another amount of the same effect takes over.
+            let replaced = fight.buffs.iter().any(|next| {
+                (next.target, next.effect) == (buff.target, buff.effect) && next.at == end
+            });
+            if !replaced && now.saturating_sub(end) < SURE_END {
+                buff.end = None;
+                self.waiting = true;
+            }
+        }
+        let same = |a: &Buff, b: &Buff| {
+            let key = |buff: &Buff| (buff.at, buff.target, buff.effect, buff.step);
+            key(a) == key(b)
+        };
+        for (change, buff) in changes(&mut self.buffs, &current, &mut self.count, same) {
+            let mut event = given(fight, &buff, numbers, names, lang);
+            event["until"] = json!(buff.end.map(|end| end - started));
+            add(buff.at, "buff", change, event);
+        }
+        // Told in the same order as in the fight.
+        let buffs = &self.buffs;
+        let active = |hit: &Hit| -> Vec<u64> {
+            let on = |buff: &Buff| [hit.owner, hit.target].contains(&buff.target);
+            let all = buffs.iter().zip(&fight.buffs);
+            let active = all.filter(|(_, buff)| on(buff) && buff.is_active(hit.at));
+            active.map(|((id, _), _)| *id).collect()
+        };
         let same = |a: &Hit, b: &Hit| {
             let key = |hit: &Hit| (hit.at, hit.attacker, hit.target, hit.ability, hit.crit);
             key(a) == key(b)
         };
         for (change, hit) in changes(&mut self.hits, &fight.hits, &mut self.count, same) {
-            let event = blow(fight, &hit, (hit.damage, 0.0), numbers, names);
+            let mut event = blow(fight, &hit, (hit.damage, 0.0), numbers, names);
+            event["buffs"] = json!(active(&hit));
             add(hit.at, "hit", change, event);
         }
         for (change, hit) in changes(&mut self.absorbed, &fight.absorbed, &mut self.count, same) {
-            let event = blow(fight, &hit, (0.0, hit.damage), numbers, names);
+            let mut event = blow(fight, &hit, (0.0, hit.damage), numbers, names);
+            event["buffs"] = json!(active(&hit));
             add(hit.at, "hit", change, event);
         }
         let same = |a: &Cast, b: &Cast| (a.at, a.avatar, a.kind) == (b.at, b.avatar, b.kind);
@@ -238,6 +288,31 @@ fn blow(
         "element": fight_file::element(hit.element),
         "origin": hit.origin,
         "summon": hit.indirect,
+    })
+}
+
+/// On a character or on an enemy. `null` for another player's: the fight does not say
+/// which character it is.
+fn given(fight: &Fight, buff: &Buff, numbers: &mut Numbers, names: &Names, lang: Lang) -> Value {
+    let to = match fight.own.get(&buff.target) {
+        Some(avatar) => {
+            let mut to = character(*avatar, names);
+            to["ally"] = json!(false);
+            to
+        }
+        None => target(fight, buff.target, numbers, names),
+    };
+    let (origin, id) = buff.origin().map(fight_file::origin).unzip();
+    let stats = buff.stats.iter();
+    let stats = stats.map(|(stat, value)| json!({ "stat": stat.key(), "value": value }));
+    json!({
+        "from": source(buff.source, names),
+        "to": to,
+        "name": buff.name(lang),
+        "origin": origin,
+        "origin_id": id.flatten(),
+        "effect": buff.effect,
+        "stats": stats.collect::<Vec<_>>(),
     })
 }
 
@@ -549,7 +624,7 @@ pub mod tests {
     /// As many events as there are types, for the test of the protobuf messages.
     pub fn every_event(names: &Names) -> Vec<Value> {
         let mut follower = Follower::default();
-        let mut events = follower.look([a_fight()].iter(), names);
+        let mut events = follower.look([a_fight()].iter(), (names, Lang::English), i64::MAX);
         events.extend(gains());
         let told: BTreeSet<_> = kinds(&events).into_iter().collect();
         let all = aaru_core::server::EVENTS.into_iter();
@@ -564,7 +639,9 @@ pub mod tests {
         let names = Names::load(Lang::English).unwrap();
         let mut follower = Follower::default();
         let mut fight = a_fight();
-        let mut look = |fight: &Fight| follower.look([fight.clone()].iter(), &names);
+        let mut look = |fight: &Fight| {
+            follower.look([fight.clone()].iter(), (&names, Lang::English), i64::MAX)
+        };
         let first = look(&fight);
         assert_eq!(first[0].1["t"], -1000);
         assert_eq!(first.iter().filter(|(kind, _)| *kind == "hit").count(), 3);
@@ -594,18 +671,60 @@ pub mod tests {
     }
 
     #[test]
+    fn a_buff_is_told_again_when_it_ends() {
+        let names = Names::load(Lang::English).unwrap();
+        let mut follower = Follower::default();
+        let mut fight = a_fight();
+        let mut look = |fight: &Fight, now| {
+            let events = follower.look([fight.clone()].iter(), (&names, Lang::English), now);
+            (events, follower.waiting)
+        };
+        fight.buffs[0].end = None;
+        let (events, _) = look(&fight, 1_004_000);
+        let buff = events.iter().find(|(kind, _)| *kind == "buff").unwrap();
+        let id = &buff.1["id"];
+        assert!(buff.1["until"].is_null());
+        // One hit before it, one after: it was on the enemy already.
+        let hits = events.iter().filter(|(kind, _)| *kind == "hit");
+        let with: Vec<_> = hits.map(|(_, hit)| hit["buffs"] == json!([id])).collect();
+        assert_eq!(with, [false, true, true]);
+
+        // It may be back at once.
+        fight.buffs[0].end = Some(1_005_000);
+        let (events, waiting) = look(&fight, 1_005_100);
+        assert!(events.is_empty() && waiting);
+        let (events, waiting) = look(&fight, 1_005_500);
+        assert_eq!(kinds(&events), ["buff"]);
+        assert_eq!((&events[0].1["id"], waiting), (id, false));
+        assert_eq!(events[0].1["until"], 5000);
+
+        // The amount changes: no doubt about the end of the one before.
+        let mut next = fight.buffs[0].clone();
+        fight.buffs[0].end = Some(1_006_000);
+        (next.at, next.end) = (1_006_000, None);
+        fight.buffs.push(next);
+        let (events, waiting) = look(&fight, 1_006_000);
+        assert_eq!((kinds(&events).len(), waiting), (2, false));
+        assert!(events.iter().any(|(_, buff)| buff["until"] == 6000));
+    }
+
+    #[test]
     fn the_end_of_a_fight_is_told_when_the_next_one_starts() {
         let names = Names::load(Lang::English).unwrap();
         let mut follower = Follower::default();
         let mut first = a_fight();
-        follower.look([first.clone()].iter(), &names);
+        follower.look([first.clone()].iter(), (&names, Lang::English), i64::MAX);
         let mut last = first.hits[0].clone();
         last.at += 5000;
         first.hits.push(last.clone());
         let mut second = Fight::default();
         last.at += 90_000;
         second.hits.push(last);
-        let events = follower.look([first.clone(), second.clone()].iter(), &names);
+        let events = follower.look(
+            [first.clone(), second.clone()].iter(),
+            (&names, Lang::English),
+            i64::MAX,
+        );
         let fights: Vec<_> = events.iter().map(|(_, e)| e["fight"].as_i64()).collect();
         assert_eq!(fights, [first.started(), second.started()]);
         // Not in this fight's list of enemies.

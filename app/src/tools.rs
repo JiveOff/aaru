@@ -187,7 +187,7 @@ impl Watch {
         let generation = model.tools.generation;
         let now = (generation, model.version);
         let seen = self.seen.replace(now);
-        if seen == Some(now) {
+        if seen == Some(now) && !self.follower.waiting {
             return;
         }
         // What happened before the server started is not told.
@@ -202,7 +202,11 @@ impl Watch {
 
         let state = state(&model);
         let fights = &model.combat.fights;
-        let mut events = self.follower.look(fights.iter(), &model.names);
+        let mut events = self.follower.look(
+            fights.iter(),
+            (&model.names, lang),
+            Local::now().timestamp_millis(),
+        );
         if let Some(words) = &self.words {
             events.extend(self.gains.look(&model, words));
         }
@@ -348,10 +352,11 @@ fn fight_end(fight: &Fight) -> Option<Value> {
 
 #[cfg(test)]
 pub mod tests {
+    use aaru_core::buffs::{Buff, Stat};
     use aaru_core::combat::{Applied, Cast, Distance, Element, Entity, Hit, Move, Triggered};
     use aaru_core::endgame::{Endgame, Stygian};
     use aaru_core::lang::Lang;
-    use aaru_core::origins::Origin;
+    use aaru_core::origins::{self, Origin};
     use aaru_core::protobuf;
     use aaru_core::reactions::Reaction;
     use aaru_core::tracker::Shown;
@@ -436,6 +441,19 @@ pub mod tests {
                 source: own,
                 target: 2,
                 element: Element::Hydro,
+            }],
+            buffs: vec![Buff {
+                at: 1_001_000,
+                end: Some(1_006_000),
+                target: 2,
+                number: 3,
+                source: own,
+                effect: Some(origins::hash("Ability_Fischl_Skill_E_CrowQueen")),
+                step: 12,
+                stats: vec![
+                    (Stat::ElementResist(Element::Electro), Some(-0.25)),
+                    (Stat::AtkRatio, None),
+                ],
             }],
             own: [(1, AVATAR)].into(),
             ..Fight::default()

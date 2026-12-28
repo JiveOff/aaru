@@ -26,6 +26,7 @@ ws://127.0.0.1:22780/?key=<key>&events=hit,reaction
 | [`action`](#events-of-the-fight) | The player attacks, uses a skill, dashes |
 | [`reaction`](#events-of-the-fight) | A reaction is triggered on an enemy |
 | [`application`](#events-of-the-fight) | An element is applied to an enemy, without a reaction |
+| [`buff`](#buffs) | An effect that changes stats is put on a character or an enemy, or ends |
 | [`exploration`](#events-of-the-game) | An area's progress goes up |
 | [`wish`](#events-of-the-game) | A wish is made |
 | [`achievement`](#events-of-the-game) | An achievement is completed |
@@ -134,7 +135,7 @@ new `fight_end` with the same `started` replaces the previous one.
 
 ## Events of the fight
 
-`hit`, `action`, `reaction` and `application` are sent one by one. They start with a
+`hit`, `action`, `reaction`, `application` and `buff` are sent one by one. They start with a
 hit on an enemy: the actions just before it come at the same time. All of them have:
 
 | Field | Content |
@@ -156,7 +157,7 @@ core: `number` (from 1, to tell two of the same kind apart in this fight), `id` 
 
 | Event | Fields |
 |---|---|
-| `hit` | `from`, `to`, `damage` (what the enemy lost), `absorbed` (what its shield took, in a `hit` of its own), `crit`, `element`, `origin`, `summon` |
+| `hit` | `from`, `to`, `damage` (what the enemy lost), `absorbed` (what its shield took, in a `hit` of its own), `crit`, `element`, `origin`, `summon`, and `buffs`: the `id` of each [buff](#buffs) on the attacker or on the enemy at that moment |
 | `action` | `by` (a character), `action`, `step`, `skill`, and `held`: `true` once a held skill is recognized, which Aaru only can for some characters |
 | `reaction` | `from`, `to`, `reaction`, and `reaction_id` when it has no known name |
 | `application` | `from`, `to`, `element` |
@@ -165,6 +166,28 @@ Values are those of [genshin-fight](fight-format.md). In `action`, `attack`, `sk
 `burst` are presses, successful or not; `normal` (with its `step`), `charged`, `plunge`,
 `dash` and `jump` are what the character did. Hits taken by the team are only in
 `fight_end`.
+
+### Buffs
+
+`buff` is sent when it starts, then again with the same `id` when it ends. An effect
+put back right after its end loses it again: the last message with an `id` is right.
+When only the amount changes, as during Furina's burst, one `buff` ends and another
+starts at the same moment.
+
+| Field | Content |
+|---|---|
+| `t`, `until` | From when to when. `t` is negative for a buff from before the fight, `until` is `null` while it lasts |
+| `from` | The character it comes from, or `null` if the game does not say, as for a reaction |
+| `to` | The character or the enemy who has it. Only an enemy has a `number` |
+| `name` | The talent, weapon, artifact set or reaction, in Aaru's language, or `null` |
+| `origin` | `attack`, `skill`, `burst`, `passive`, `constellation`, `weapon`, `set`, `resonance`, `reaction`, `moonsign`, or `null` |
+| `origin_id` | The number of the constellation, or the game's ID of the weapon or set |
+| `effect` | Hash of the effect's internal name, as in [genshin-fight](fight-format.md) |
+| `stats` | What it changes: `stat`, such as `atk%`, `crit_rate`, `pyro_damage` or `cryo_resist`, and `value`: 0.2 is 20%, `null` if unknown. `atk`, `hp`, `def` and `em` are in points |
+
+The `buffs` of a hit are all those active when it landed, whether they matter to it or
+not. The game sometimes keeps the stats of the moment when the attack was made, and the
+packets do not tell.
 
 ## Events of the game
 

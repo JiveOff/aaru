@@ -355,7 +355,7 @@ pub fn file_name(fight: &Fight, names: &Names) -> String {
 }
 
 /// The `origin` and `origin_id` fields of a buff.
-fn origin(origin: buffs::Origin) -> (&'static str, Option<u64>) {
+pub fn origin(origin: buffs::Origin) -> (&'static str, Option<u64>) {
     use buffs::Origin;
     match origin {
         Origin::Attack => ("attack", None),

@@ -24,6 +24,7 @@ message Message {
     AchievementDone achievement = 11;
     ItemGained item = 12;
     CharacterRaised character = 13;
+    Buff buff = 14;
   }
 }
 
@@ -118,6 +119,8 @@ message Hit {
   optional string element = 10;
   string origin = 11;
   bool summon = 12;
+  // The `id` of each buff on the attacker or on the enemy.
+  repeated uint32 buffs = 13;
 }
 
 message Action {
@@ -151,6 +154,31 @@ message Application {
   optional Attacker from = 5;
   optional Target to = 6;
   string element = 7;
+}
+
+message Buff {
+  int64 fight = 1;
+  uint32 id = 2;
+  sint32 t = 3;
+  bool cancelled = 4;
+  optional Attacker from = 5;
+  optional Holder to = 6;
+  optional string name = 7;
+  optional string origin = 8;
+  optional uint32 origin_id = 9;
+  optional uint32 effect = 10;
+  repeated StatChange stats = 11;
+  // Missing while it lasts.
+  optional sint32 until = 12;
+}
+
+// An enemy if it has a `number`, a character otherwise.
+message Holder {
+  optional uint32 number = 1;
+  uint32 id = 2;
+  string name = 3;
+  optional string key = 4;
+  optional bool ally = 5;
 }
 
 message Exploration {
