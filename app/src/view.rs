@@ -129,7 +129,7 @@ const FADE_STEPS: u8 = 12;
 const ALL_FIGHTS: f32 = 22.;
 const ALL_FIGHTS_ICON: f32 = 12.;
 const COPIED_FOR: Duration = Duration::from_secs(2);
-/// Pictures at most in front of a fight in the history.
+/// Pictures at most in front of a fight, in the history and on its page.
 const ENEMY_ICONS: usize = 3;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1393,7 +1393,7 @@ impl Stats {
         }
     }
 
-    fn header(&self, icon: IconName, title: String, detail: Option<String>) -> Div {
+    fn header(&self, icon: impl IntoElement, title: String, detail: Option<String>) -> Div {
         h_flex()
             .h(px(44.))
             .flex_shrink_0()
@@ -1401,7 +1401,7 @@ impl Stats {
             .gap_2()
             .border_b_1()
             .border_color(theme::border())
-            .child(Icon::new(icon).size(px(14.)).text_color(theme::muted()))
+            .child(icon)
             .child(
                 div()
                     .min_w_0()
@@ -1460,7 +1460,7 @@ impl Stats {
         let (icon, title, detail) = self.explain(status);
         v_flex()
             .size_full()
-            .child(self.header(IconName::Activity, text.live.into(), None))
+            .child(self.header(menu_icon(IconName::Activity), text.live.into(), None))
             .child(
                 v_flex()
                     .flex_1()
