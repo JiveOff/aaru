@@ -222,8 +222,6 @@ impl Stats {
                 .anchor(Anchor::TopRight)
                 .trigger(
                     Button::new("open-export")
-                        .ghost()
-                        .small()
                         .icon(Icon::new(IconName::Download))
                         .label(self.text().export),
                 )

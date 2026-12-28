@@ -801,8 +801,7 @@ Never confirmed live:
 - the WebSocket's events: tested on made-up recordings only. The ones outside fights
   (`exploration`, `wish`, `achievement`, `item`, `character`) only in unit tests;
 - co-op fights, and importing the StarDB and GOOD exports;
-- the fight export: tested on rebuilt messages only. Its save dialog, shared with the
-  account export of the overview, has not been opened on Windows.
+- the fight export: its content was tested on rebuilt messages only.
 
 Known limits:
 
