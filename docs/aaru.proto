@@ -248,6 +248,12 @@ message LogEnemy {
   map<string, double> resistances = 5;
 }
 
+// What a buff changes. Without a value, the amount is not known.
+message StatChange {
+  string stat = 1;
+  optional double value = 2;
+}
+
 // `type` says which of the other fields are used.
 message Event {
   string type = 1;
@@ -268,6 +274,11 @@ message Event {
   // reaction, with from and to
   optional string reaction = 18;
   optional uint32 reaction_id = 19;
+
+  // buff, with from, to, origin, ability and ability_hash
+  optional sint32 until = 20;
+  optional uint32 origin_id = 21;
+  repeated StatChange stats = 22;
 
   // press, move and distance
   optional string by = 13;

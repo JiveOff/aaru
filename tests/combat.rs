@@ -1420,6 +1420,18 @@ fn follows_who_buffs_whom() {
     };
     // From the first hit.
     assert_eq!(line.spans, [(1000, 3000)]);
+
+    let names = Names::load(Lang::English).unwrap();
+    let text = fight_file::export(fight, &names, false).unwrap().unwrap();
+    let file: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let events = file["events"].as_array().unwrap();
+    let buffs: Vec<_> = events.iter().filter(|e| e["type"] == "buff").collect();
+    let expected = serde_json::json!({
+        "t": -500, "type": "buff", "until": 2000, "from": "c1", "to": "c2",
+        "origin": "burst", "ability": BENNETT_BURST,
+        "stats": [{ "stat": "atk", "value": 600.0 }]
+    });
+    assert_eq!(buffs, [&expected]);
 }
 
 /// Name and value of a parameter of an ability.

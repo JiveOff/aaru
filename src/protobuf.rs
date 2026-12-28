@@ -42,19 +42,24 @@ pub fn decode(message: &[u8]) -> Result<Json> {
         .skip_default_fields(false);
     let body = body.as_message().context("not a message")?;
     let mut json = body.serialize_with_options(serde_json::value::Serializer, &options)?;
-    without_empty_maps(&mut json);
+    without_absent(&mut json);
     json["type"] = field.name().into();
     Ok(json)
 }
 
-/// A map cannot be absent in Protocol Buffers: an empty one stands for none.
-fn without_empty_maps(json: &mut Json) {
+/// A map cannot be absent in Protocol Buffers: an empty one stands for none. Neither can a
+/// list, but only `stats` is not in every message of its kind.
+fn without_absent(json: &mut Json) {
     match json {
         Json::Object(fields) => {
-            fields.retain(|_, value| value.as_object().is_none_or(|map| !map.is_empty()));
-            fields.values_mut().for_each(without_empty_maps);
+            fields.retain(|name, value| match value {
+                Json::Object(map) => !map.is_empty(),
+                Json::Array(items) => !items.is_empty() || name != "stats",
+                _ => true,
+            });
+            fields.values_mut().for_each(without_absent);
         }
-        Json::Array(items) => items.iter_mut().for_each(without_empty_maps),
+        Json::Array(items) => items.iter_mut().for_each(without_absent),
         _ => {}
     }
 }
