@@ -29,7 +29,7 @@ enum Notice {
 
 impl Stats {
     /// Follows the setting: asks now then every hour, or forgets about it.
-    pub(super) fn look_for_news(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn look_for_announcements(&mut self, cx: &mut Context<Self>) {
         self.news.latest = None;
         self.news.search = self.settings.announcements.then(|| {
             cx.spawn(async move |this, cx| {

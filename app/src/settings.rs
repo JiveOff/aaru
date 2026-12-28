@@ -24,6 +24,8 @@ pub struct Settings {
     pub upcoming: bool,
     /// Look for a new version on GitHub.
     pub updates: bool,
+    /// Last version whose news were read, or the first one used. `None` before 0.1.2.
+    pub news_read: Option<String>,
     /// Show the news of Aaru, asked to GitHub.
     pub announcements: bool,
     /// The one the user closed.
@@ -58,6 +60,7 @@ impl Default for Settings {
             images: true,
             upcoming: false,
             updates: true,
+            news_read: None,
             announcements: true,
             closed_announcement: None,
             keep_fights: 30,
@@ -150,6 +153,7 @@ mod tests {
             images: false,
             upcoming: true,
             updates: false,
+            news_read: Some("0.1.2".into()),
             announcements: false,
             closed_announcement: Some(71),
             keep_fights: 0,

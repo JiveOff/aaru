@@ -156,7 +156,7 @@ impl Stats {
             .checked(self.settings.announcements)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.announcements = *on;
-                this.look_for_news(cx);
+                this.look_for_announcements(cx);
                 this.save();
                 cx.notify();
             }));

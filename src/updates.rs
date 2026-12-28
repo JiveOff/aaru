@@ -12,6 +12,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail, ensure};
 use pgp::composed::{Deserializable, DetachedSignature};
 use pgp::packet::{Packet, PacketParser};
+use serde::Deserialize;
 use zip::ZipArchive;
 
 /// The version of this build.
@@ -19,6 +20,9 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Page of the latest release, for the user's browser.
 pub const PAGE: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest");
+
+/// Page of all of them.
+pub const ALL_PAGE: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases");
 
 /// The latest published version, if it is newer than this build. `None` too when
 /// GitHub does not answer, or has no release to show.
@@ -66,6 +70,83 @@ pub(crate) fn reached(version: &str, wanted: &str) -> bool {
 fn numbers(version: &str) -> Option<[u32; 3]> {
     let numbers: Result<Vec<u32>, _> = version.split('.').map(str::parse).collect();
     numbers.ok()?.try_into().ok()
+}
+
+/// What a version changed, in Markdown.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct News {
+    pub version: String,
+    pub text: String,
+}
+
+#[derive(Deserialize)]
+struct Release {
+    tag_name: String,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    prerelease: bool,
+    body: Option<String>,
+}
+
+/// What changed after `version`, up to this build, latest first. `None` when it cannot
+/// be known: GitHub does not answer, or this build is not published yet.
+pub fn news_since(version: &str) -> Option<Vec<News>> {
+    if numbers(version)? >= numbers(VERSION)? {
+        return Some(Vec::new());
+    }
+    let repository = env!("CARGO_PKG_REPOSITORY").strip_prefix("https://github.com/")?;
+    let url = format!("https://api.github.com/repos/{repository}/releases?per_page=100");
+    news_between(version, VERSION, &crate::web::download(&url).ok()?)
+}
+
+fn news_between(before: &str, now: &str, releases: &[u8]) -> Option<Vec<News>> {
+    let (before, now) = (numbers(before)?, numbers(now)?);
+    let releases: Vec<Release> = serde_json::from_slice(releases).ok()?;
+    let published = releases.iter().filter(|r| !r.draft && !r.prerelease);
+    let mut published: Vec<_> = published
+        .filter_map(|r| {
+            let version = r.tag_name.strip_prefix('v')?;
+            Some((numbers(version)?, version, r.body.as_deref()))
+        })
+        .filter(|(number, ..)| (before < *number) && (*number <= now))
+        .collect();
+    published.sort_by_key(|(number, ..)| std::cmp::Reverse(*number));
+    if published.first()?.0 != now {
+        return None;
+    }
+    let news = published.into_iter().filter_map(|(_, version, notes)| {
+        Some(News {
+            version: version.to_owned(),
+            text: whats_new(notes?)?,
+        })
+    });
+    Some(news.collect())
+}
+
+/// The "What's new" section of a release's notes, up to the next title of its level.
+/// The format of the notes is in `docs/releases.md`.
+fn whats_new(notes: &str) -> Option<String> {
+    let mut section: Option<Vec<&str>> = None;
+    let mut code = false;
+    for line in notes.lines() {
+        code ^= line.trim_start().starts_with("```");
+        let title = line.strip_prefix("## ").filter(|_| !code);
+        match (&mut section, title) {
+            (None, Some(title)) if is_whats_new(title) => section = Some(Vec::new()),
+            (Some(_), Some(_)) => break,
+            (Some(lines), None) => lines.push(line),
+            (None, _) => {}
+        }
+    }
+    let text = section?.join("\n").trim().to_owned();
+    (!text.is_empty()).then_some(text)
+}
+
+/// Some keyboards and editors write another apostrophe.
+fn is_whats_new(title: &str) -> bool {
+    let title = title.trim().replace('\u{2019}', "'");
+    title.eq_ignore_ascii_case("What's new")
 }
 
 /// Who may sign an update, see `keys/README.md`.
@@ -188,6 +269,76 @@ mod tests {
             assert_eq!(tag(other.as_bytes()), None, "{other}");
         }
     }
+
+    fn release(tag: &str, body: &str) -> serde_json::Value {
+        serde_json::json!({"tag_name": tag, "body": body})
+    }
+
+    fn between(before: &str, now: &str, releases: &[serde_json::Value]) -> Option<Vec<String>> {
+        let releases = serde_json::to_vec(releases).unwrap();
+        let news = news_between(before, now, &releases)?;
+        let lines = news.into_iter();
+        Some(
+            lines
+                .map(|n| format!("{}: {}", n.version, n.text))
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn tells_the_news_of_every_version_skipped() {
+        let mut test_version = release("v0.1.2", "## What's new\nnot yet");
+        test_version["prerelease"] = true.into();
+        let releases = [
+            release("v0.2.0", "## What's new\nlater"),
+            release("v0.1.10", "## What's new\nten"),
+            test_version,
+            release("v0.1.9", "## What's new\nnine"),
+            release("v0.1.3", "Only fixes."),
+            release("v0.1.1", "## What's new\nknown"),
+        ];
+        let news = between("0.1.1", "0.1.10", &releases).unwrap();
+        assert_eq!(news, ["0.1.10: ten", "0.1.9: nine"]);
+        assert_eq!(between("0.1.1", "0.1.3", &releases), Some(Vec::new()));
+        // Not published yet: to ask again later.
+        assert_eq!(between("0.1.1", "0.1.11", &releases), None);
+    }
+
+    #[test]
+    fn an_unexpected_answer_is_no_news() {
+        for other in ["", "<html>", r#"{"message":"Not Found"}"#, "[]", "[1]"] {
+            assert_eq!(news_between("0.1.0", "0.1.1", other.as_bytes()), None);
+        }
+        let empty = br#"[{"tag_name":"v0.1.1","body":null}]"#;
+        assert_eq!(news_between("0.1.0", "0.1.1", empty), Some(Vec::new()));
+    }
+
+    #[test]
+    fn nothing_is_asked_without_an_update() {
+        assert_eq!(news_since(VERSION), Some(Vec::new()));
+        assert_eq!(news_since("999.0.0"), Some(Vec::new()));
+    }
+
+    #[test]
+    fn only_keeps_the_whats_new_section() {
+        // As GitHub gives them, for 0.1.1.
+        let notes = "## What's new\r\n\r\n- **DPS chart**: whole numbers.\r\n- Other\r\n\r\n\
+                     ## Update from 0.1.0\r\n\r\nClose Genshin.";
+        let kept = "- **DPS chart**: whole numbers.\n- Other";
+        assert_eq!(whats_new(notes).as_deref(), Some(kept));
+        let notes = "Hello\n\n## What\u{2019}s New \n### Fights\n```\n## code\n```\n## Install\nno";
+        let kept = "### Fights\n```\n## code\n```";
+        assert_eq!(whats_new(notes).as_deref(), Some(kept));
+        for other in [
+            "",
+            "text",
+            "## What's Changed\n* x",
+            "## What's new\n\n## Install\nx",
+        ] {
+            assert_eq!(whats_new(other), None, "{other}");
+        }
+    }
+
     const ARCHIVE: &[u8] = include_bytes!("../tests/update/aaru-0.2.0-windows-x64.zip");
     const SIGNATURE: &[u8] = include_bytes!("../tests/update/aaru-0.2.0-windows-x64.zip.asc");
     /// Made with GPG for these files, then thrown away.

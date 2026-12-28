@@ -29,9 +29,42 @@ To publish, with Antoine's agreement each time:
 4. Antoine signs it, with the YubiKey plugged into the Mac: `tools/sign_release.sh v<version>`.
    It checks that the archive comes from the release workflow, signs it and adds the
    signature to the draft. Without it, installed versions refuse the update.
-5. Publish the draft on GitHub. Only then does the orange dot appear for others.
+5. Replace the notes that GitHub made from the pull requests with ours, in the format
+   below, and keep them for `gh release edit v<version> --notes-file <file>`.
+6. Publish the draft on GitHub. Only then does the orange dot appear for others.
    Immutable releases are on: nothing can be added or changed afterwards, so the
    signature must be there. The README links to the latest version by itself.
+
+### Release notes
+
+After an update, Aaru shows what changed since the version used before
+(`updates::news_since`, `app/src/view/whats_new.rs`). It only takes one section of the
+notes of each version installed since then, so its title must not change:
+
+```markdown
+## What's new
+
+- **DPS chart**: whole numbers under the mouse, without the long decimals.
+- **Something else**: one sentence, for players.
+
+## Update from 0.1.1
+
+Anything else, which Aaru does not show.
+```
+
+- The title is exactly `## What's new`, on its own line. Capitals and the kind of
+  apostrophe do not matter. The section stops at the next `## ` title, so use `###` inside.
+- Without this section, or with an empty one, Aaru shows nothing for that version. The
+  notes made by GitHub say "What's Changed": they do not count.
+- Short lists, bold, italics and `code`. No picture, which Aaru does not download, and no
+  link, which it shows as plain text: its **Release notes** button opens GitHub.
+- In English only: Aaru in French shows them as they are, under French buttons.
+- To check a draft: `gh release view v<version> --json body --jq .body | grep -i "^## what's new"`.
+
+Nothing is asked at a first installation, nor when "Look for updates" is off. Without an
+answer, or while the version is not published, Aaru says nothing and asks again at the next
+launch. Closing the window writes the version in `settings.toml` (`news_read`). Versions
+before that one did not write it: they count as 0.1.1.
 
 ## What a published build must be
 
