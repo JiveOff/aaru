@@ -9,7 +9,7 @@ use anyhow::{Result, anyhow};
 use chrono::Local;
 
 use crate::capture::{self, Captured};
-use crate::decoder::{Decoded, Decoder};
+use crate::decoder::{self, Decoded, Decoder, Direction};
 use crate::game;
 use crate::health::Health;
 use crate::session::{Change, Session};
@@ -19,14 +19,15 @@ const LOOK_EVERY: Duration = Duration::from_secs(1);
 pub enum Event {
     /// The capture is running: the game can be started.
     Ready,
-    /// The game is open but not connected yet, whether it was opened before the
-    /// capture or after.
+    /// The game is open but not connected: it was just opened, or the player went
+    /// back to the login screen. The server may still send packets.
     Opened,
     Packet {
         /// Start of the play session, in Unix seconds.
         since: i64,
         decoded: Vec<Decoded>,
     },
+    /// The game closed, or its session is over: `Opened` follows if it is still open.
     Closed,
     /// About once a second without packets.
     Tick,
@@ -56,9 +57,10 @@ pub fn run(stop: &AtomicBool, mut on_event: impl FnMut(Event)) -> Result<()> {
                     looked = Some(look(&mut session, &mut on_event));
                 }
                 Ok(Captured::Packet(kind, bytes)) => {
+                    let sent = decoder::direction(&bytes) == Some(Direction::Sent);
                     let mut decoded = decoder.packet(kind, bytes);
                     let unix = Local::now().timestamp();
-                    let since = session.packet(Instant::now(), unix, &mut decoded);
+                    let since = session.packet(Instant::now(), unix, sent, &mut decoded);
                     if let Some(since) = since {
                         on_event(Event::Packet { since, decoded });
                     }

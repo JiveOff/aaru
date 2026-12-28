@@ -154,6 +154,12 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   again, `src/session.rs` ignores everything until its login handshake: these
   leftovers once showed "Session unreadable" on the title screen (likely cause,
   2026-12-27, not reproduced). Key errors must also last 15 s to be shown.
+- Nothing announces that the player goes back to the login screen. In the captures, the
+  game goes silent, the server alone sends for 30 s more, then disconnects (seen 4
+  times on 2026-12-27; login screen or closed game, the captures do not say which).
+  So only what the game sends proves that it is played: `src/session.rs` shows it as
+  open but not connected after 10 s, and ends the session after 30 s, or 3 s after a
+  disconnection. Leaving the teapot disconnects too, but connects again in 0.2 s.
 - Discord says nothing when it closes, and an activity is only sent when it
   changes: `src/discord.rs` looks at the pipe every 2 s, or a restarted Discord
   would stay empty until the next zone. Do not read the pipe from another thread:
