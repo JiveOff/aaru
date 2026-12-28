@@ -49,11 +49,12 @@ user's history and settings.
 | `src/wishes.rs` | Wish history: storage, merging, pity. |
 | `src/banners.rs` | What event banners featured: 50/50 won or lost. |
 | `src/wish_log.rs` | Reads it from the game's web service. |
-| `src/wish_files.rs` | UIGF (StarDB) and paimon.moe files. |
+| `src/wish_files.rs` | UIGF (StarDB), paimon.moe and CSV files. |
 | `src/server.rs`, `app/src/tools.rs` | WebSocket for other tools: the server, and what it sends. Documented in `docs/websocket.md`. |
 | `docs/aaru.proto`, `build.rs`, `src/protobuf.rs` | The same messages in protobuf, made from the JSON by following the `.proto`. A new field must be added there: a test of the app fails otherwise. |
 | `LICENSE`, `NOTICE.md` | MIT for the code, and what it does not cover. |
 | `data/credits.toml`, `src/credits.rs` | What Aaru uses and who to thank: the acknowledgements in the settings and the table of `NOTICE.md`. |
+| `docs/game-update.md` | What to do when the game is updated, about every six weeks. |
 | `docs/releases.md` | Version numbers, how to publish, and the plan for installing updates. |
 | `src/updates.rs`, `.github/workflows/release.yml` | Finding, checking and installing a newer version, and the draft release made from a tag. |
 | `app/src/view/whats_new.rs` | What changed, shown after an update. It reads the release notes: their format is in `docs/releases.md`. |
@@ -487,8 +488,16 @@ Training page has the same switch.
 - A wish appears as soon as it is made (`[wish]` in `protocol.toml`), marked
   `live` with a made-up ID. **Update** replaces it with the game's own record,
   which comes up to about two hours late. Exports leave live wishes out: another
-  tool would count them twice. An item unknown to Aaru leaves the whole result
-  out until the next update.
+  tool would count them twice. The page says so on each of them, and above the
+  figures how many there are and what to do. An item unknown to Aaru leaves the
+  whole result out until the next update.
+- UIGF: compared with v4.2 on 2026-12-28. Its Genshin part has the same fields as
+  v4.1. The standard asks the application to link to https://uigf.org: the link is in
+  the settings (`data/credits.toml`). Wishes imported without the game's ID leave with
+  a made-up one.
+- paimon.moe does not read UIGF, and the JSON import of its settings erases its data.
+  It reads our CSV (Wish > Import from Excel), unless there are chronicled wishes. Read
+  in its code, never tried on the site.
 - Seen in a capture: a single wish and a ten-pull on the character banner, with
   3-star weapons and a 4-star character. Never seen: a 4-star weapon, a 5-star, a
   character the player did not have, other banners.
@@ -572,17 +581,8 @@ Training page has the same switch.
 
 ## After a game update
 
-1. `python3 tools/update.py`, then review `git diff data/`.
-2. If `record` reports a missing dispatch key, refresh `keys/gi.json` (see
-   `keys/README.md`) and check for a newer auto-artifactarium (see its `AARU.md`).
-3. Record a session, then find the new IDs and fields with `analyze` and update
-   `data/protocol.toml`, `game` included. `analyze --fights` and `presence` read
-   it from the project folder, so a change needs no rebuild.
-   To fix an installed application without rebuilding it, copy the file to
-   `%APPDATA%\Aaru\protocol.toml`: it is used unless the application was built
-   with numbers for a newer game version. The characters and the inventory at login
-   are decoded by auto-artifactarium: their fields are not in this file.
-4. Check `FORMS` against a recorded fight.
+Follow `docs/game-update.md`: what is rebuilt by itself, what has to be recorded in
+game, and why nothing may be pushed before the patch is out.
 
 ## State
 
@@ -689,8 +689,8 @@ If a gap comes back, compare hits, crits and best hit per character with
 
 ## Next
 
-Planned: publishing builds through GitHub releases, then automatic updates. The plan
-and what a published build must not contain are in [releases.md](releases.md).
+Aaru is published through GitHub releases and updates itself. How to publish, and what a
+published build must not contain, are in [releases.md](releases.md).
 
 Other ideas Antoine mentioned or set aside, in no order:
 

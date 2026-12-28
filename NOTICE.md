@@ -33,7 +33,7 @@ both belong to HoYoverse.
 | [stardb-exporter](https://github.com/PJK136/stardb-exporter) | PJK136 | thanks only | none found |
 | [reliquary-archiver](https://github.com/IceDynamix/reliquary-archiver) | IceDynamix | thanks only | MIT |
 | [Genshin Optimizer](https://github.com/frzyc/genshin-optimizer) | frzyc | thanks only | MIT |
-| [UIGF](https://github.com/UIGF-org/UIGF-org.github.io) | UIGF-org | thanks only | MIT |
+| [UIGF](https://uigf.org) | UIGF-org | thanks only | MIT |
 | [GPUI](https://github.com/zed-industries/gpui) | Zed Industries | dependency | Apache-2.0 |
 | [GPUI Kit](https://github.com/longbridge/gpui-kit) | Longbridge | dependency | Apache-2.0 |
 | [Lucide](https://github.com/lucide-icons/lucide) | Lucide Icons | dependency | ISC |

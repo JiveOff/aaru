@@ -365,6 +365,7 @@ pub struct Text {
     pub wishes_added: &'static str,
     pub wishes_exported: &'static str,
     pub wishes_left_out: &'static str,
+    pub wish_not_ready: &'static str,
     pub wishes_no_game: &'static str,
     pub wishes_no_link: &'static str,
     pub wishes_expired: &'static str,
@@ -742,6 +743,7 @@ static ENGLISH: Text = Text {
     wishes_added: "New wishes:",
     wishes_exported: "File saved.",
     wishes_left_out: "Left out, unknown item or wish to update first:",
+    wish_not_ready: "Not exportable yet",
     wishes_no_game: "Genshin Impact was not found on this computer.",
     wishes_no_link: "Open the wish history in game, then try again.",
     wishes_expired: "The link has expired. Open the wish history in game again, then try again.",
@@ -1119,6 +1121,7 @@ static FRENCH: Text = Text {
     wishes_added: "Nouveaux vœux :",
     wishes_exported: "Fichier enregistré.",
     wishes_left_out: "Laissés de côté, objet inconnu ou vœu à actualiser d'abord :",
+    wish_not_ready: "Pas encore exportable",
     wishes_no_game: "Genshin Impact est introuvable sur ce PC.",
     wishes_no_link: "Ouvre l'historique des vœux en jeu, puis réessaie.",
     wishes_expired: "Le lien a expiré. Rouvre l'historique des vœux en jeu, puis réessaie.",
@@ -1208,6 +1211,17 @@ impl Text {
             Element::Anemo => self.anemo,
             Element::Geo => self.geo,
             Element::Other(_) => self.other,
+        }
+    }
+
+    /// Why wishes seen live are not in the exports, and what to do.
+    pub fn wishes_not_ready(&self, count: usize) -> String {
+        let number = self.number(count as f64);
+        match (self.lang, count) {
+            (Lang::English, 1) => "1 wish not exportable yet. The game can take up to two hours to publish it: then click Update.".into(),
+            (Lang::English, _) => format!("{number} wishes not exportable yet. The game can take up to two hours to publish them: then click Update."),
+            (Lang::French, 1) => "1 vœu pas encore exportable. Le jeu peut mettre jusqu'à deux heures à le publier : clique ensuite sur Actualiser.".into(),
+            (Lang::French, _) => format!("{number} vœux pas encore exportables. Le jeu peut mettre jusqu'à deux heures à les publier : clique ensuite sur Actualiser."),
         }
     }
 

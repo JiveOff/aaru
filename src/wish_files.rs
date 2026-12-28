@@ -1,5 +1,5 @@
-//! Wish histories exchanged with other tools: UIGF (StarDB and most trackers)
-//! and paimon.moe's own export.
+//! Wish histories exchanged with other tools: UIGF (https://uigf.org, StarDB and
+//! most trackers), paimon.moe's own export, and CSV for spreadsheets.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use crate::gear;
 use crate::lang::Lang;
 use crate::names::Names;
-use crate::wishes::{self, Banner, History, Wish};
+use crate::wishes::{self, Banner, History, Pull, Wish};
 
 const TIME: &str = "%Y-%m-%d %H:%M:%S";
 
@@ -104,12 +104,12 @@ pub struct Account {
 pub fn read(text: &str) -> Result<Vec<Account>> {
     let file: Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))?;
     let mut accounts = if let Some(accounts) = file["hk4e"].as_array() {
-        let read = |a: &Value| uigf(&a["uid"], &a["timezone"], &a["list"]);
+        let read = |a: &Value| account(&a["uid"], &a["timezone"], &a["list"]);
         accounts.iter().map(read).collect::<Result<Vec<_>>>()?
     } else if file["list"].is_array() {
         // Before version 4: a single account.
         let info = &file["info"];
-        vec![uigf(
+        vec![account(
             &info["uid"],
             &info["region_time_zone"],
             &file["list"],
@@ -134,7 +134,7 @@ fn uid(value: &Value) -> Option<u64> {
         .filter(|uid| *uid != 0)
 }
 
-fn uigf(id: &Value, timezone: &Value, list: &Value) -> Result<Account> {
+fn account(id: &Value, timezone: &Value, list: &Value) -> Result<Account> {
     let uid = uid(id).context("no UID")?;
     let timezone = timezone.as_i64().and_then(|t| i32::try_from(t).ok());
     let list = list.as_array().context("no list")?;
@@ -220,22 +220,29 @@ fn paimon_pulls(pulls: &Value, banner: Banner) -> Result<Vec<Wish>> {
     Ok(wishes)
 }
 
-/// UIGF 4.1, read by StarDB and most trackers, and how many wishes had to be
-/// left out: the format wants an item ID and the game's own record ID.
-pub fn write(uid: u64, history: &History, now: i64) -> (String, usize) {
+/// A wish seen live has no ID from the game yet: another tool would then count
+/// it twice. Nor can a tool do anything with an unknown item.
+fn is_ready(wish: &Wish) -> bool {
+    wish.item != 0 && !wish.live
+}
+
+fn kind(item: u64) -> &'static str {
+    if wishes::is_character(item) {
+        "Character"
+    } else {
+        "Weapon"
+    }
+}
+
+/// UIGF 4.2, read by StarDB and most trackers, and how many wishes had to be
+/// left out.
+pub fn uigf(uid: u64, history: &History, now: i64) -> (String, usize) {
     let mut left_out = 0;
     let mut list = Vec::new();
     for wish in &history.wishes {
-        // A wish seen live has no ID yet: another tool would then count it twice.
-        let ready = wish.item != 0 && !wish.live;
-        let (Some(banner), true) = (wish.banner(), ready) else {
+        let (Some(banner), true) = (wish.banner(), is_ready(wish)) else {
             left_out += 1;
             continue;
-        };
-        let kind = if wishes::is_character(wish.item) {
-            "Character"
-        } else {
-            "Weapon"
         };
         list.push(json!({
             "uigf_gacha_type": banner.code().to_string(),
@@ -244,7 +251,7 @@ pub fn write(uid: u64, history: &History, now: i64) -> (String, usize) {
             "count": "1",
             "time": wish.time.format(TIME).to_string(),
             "name": ENGLISH.item(wish.item),
-            "item_type": kind,
+            "item_type": kind(wish.item),
             "rank_type": wish.stars.to_string(),
             "id": wish.id.to_string(),
         }));
@@ -254,7 +261,7 @@ pub fn write(uid: u64, history: &History, now: i64) -> (String, usize) {
             "export_timestamp": now,
             "export_app": "Aaru",
             "export_app_version": env!("CARGO_PKG_VERSION"),
-            "version": "v4.1",
+            "version": "v4.2",
         },
         "hk4e": [{
             "uid": uid.to_string(),
@@ -266,11 +273,47 @@ pub fn write(uid: u64, history: &History, now: i64) -> (String, usize) {
     (file.to_string(), left_out)
 }
 
+/// For spreadsheets, and how many wishes had to be left out, the same as for
+/// UIGF. The first six columns are those of Genshin Wishes, in its words and
+/// with its semicolons: paimon.moe reads them, by position. It knows no
+/// chronicled wishes, and refuses a file that has some.
+pub fn csv(history: &History) -> (String, usize) {
+    // The mark tells Excel that this is UTF-8.
+    let mut text = String::from("\u{feff}Banner;Number;Name;Type;Stars;Time;Pity\r\n");
+    let mut left_out = 0;
+    let mut numbers = HashMap::new();
+    for Pull { wish, pity, .. } in history.all_pulls().all {
+        let (Some(banner), true) = (wish.banner(), is_ready(wish)) else {
+            left_out += 1;
+            continue;
+        };
+        let number = numbers.entry(banner.code()).or_insert(0);
+        *number += 1;
+        let banner = match banner {
+            Banner::Character => "Character Event",
+            Banner::Weapon => "Weapon Event",
+            Banner::Chronicled => "Chronicled",
+            Banner::Standard => "Permanent",
+            Banner::Beginner => "Novice",
+        };
+        let (name, kind) = (ENGLISH.item(wish.item), kind(wish.item));
+        let (stars, time) = (wish.stars, wish.time.format(TIME));
+        // As on the page: a 3-star has no pity.
+        let pity = if stars > 3 {
+            pity.to_string()
+        } else {
+            String::new()
+        };
+        text += &format!("{banner};{number};{name};{kind};{stars};{time};{pity}\r\n");
+    }
+    (text, left_out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn uigf(list: Value) -> String {
+    fn file(list: Value) -> String {
         json!({
             "info": { "version": "v4.0" },
             "hk4e": [{ "uid": 700_000_001, "timezone": 1, "list": list }],
@@ -301,23 +344,61 @@ mod tests {
             timezone: 1,
             ..History::default()
         };
-        assert!(read(&uigf(json!([]))).is_err());
-        for account in read(&uigf(list)).unwrap() {
+        assert!(read(&file(json!([]))).is_err());
+        for account in read(&file(list)).unwrap() {
             history.merge(account.wishes);
         }
-        let (text, left_out) = write(700_000_001, &history, 0);
+        let (text, left_out) = uigf(700_000_001, &history, 0);
         assert_eq!(left_out, 0);
         let again = read(&text).unwrap();
         assert_eq!(again.len(), 1);
         assert_eq!(again[0].wishes, history.wishes);
         assert_eq!((again[0].uid, again[0].timezone), (700_000_001, 1));
-        let file: Value = serde_json::from_str(&text).unwrap();
-        let first = &file["hk4e"][0]["list"][0];
+        let written: Value = serde_json::from_str(&text).unwrap();
+        let first = &written["hk4e"][0]["list"][0];
         assert_eq!(first["uigf_gacha_type"], "301");
         assert_eq!(first["gacha_type"], "400");
         assert_eq!(first["item_type"], "Character");
         assert_eq!(first["name"], "Kamisato Ayaka");
-        assert_eq!(file["hk4e"][0]["list"][1]["rank_type"], "3");
+        assert_eq!(written["hk4e"][0]["list"][1]["rank_type"], "3");
+    }
+
+    #[test]
+    fn a_csv_has_what_other_tools_can_count() {
+        let wish = |second: u64, gacha: u16, item: u64| Wish {
+            id: 1_704_164_640_000_000_000 + second,
+            gacha,
+            time: NaiveDateTime::parse_from_str(&format!("2024-01-02 03:04:{second:02}"), TIME)
+                .unwrap(),
+            stars: stars(item).unwrap_or(5),
+            item,
+            name: String::new(),
+            pity: None,
+            live: false,
+        };
+        let mut wishes = vec![
+            wish(1, 301, 11301),
+            wish(2, 302, 11501),
+            wish(3, 400, 10000002),
+            wish(4, 301, 0),
+            wish(5, 301, 11301),
+        ];
+        wishes[4].live = true;
+        let history = History {
+            timezone: 1,
+            wishes,
+        };
+        let (text, left_out) = csv(&history);
+        assert_eq!(left_out, 2);
+        let lines: Vec<&str> = text.lines().skip(1).collect();
+        assert_eq!(
+            lines,
+            [
+                "Character Event;1;Cool Steel;Weapon;3;2024-01-02 03:04:01;",
+                "Weapon Event;1;Aquila Favonia;Weapon;5;2024-01-02 03:04:02;1",
+                "Character Event;2;Kamisato Ayaka;Character;5;2024-01-02 03:04:03;2",
+            ]
+        );
     }
 
     #[test]
@@ -365,7 +446,7 @@ mod tests {
             assert!(read(text).is_err(), "{text}");
         }
         let unknown = json!([{ "gacha_type": "999", "time": "2024-01-02 03:04:05" }]);
-        assert!(read(&uigf(unknown)).is_err());
+        assert!(read(&file(unknown)).is_err());
     }
 
     #[test]
@@ -377,9 +458,9 @@ mod tests {
         assert_eq!((wish.item, wish.name.as_str()), (0, "Someone New"));
         wish.name = "Diluc".into();
         history.merge(vec![wish]);
-        assert_eq!(write(700_000_001, &history, 0).1, 1);
+        assert_eq!(uigf(700_000_001, &history, 0).1, 1);
         identify(&mut history);
         assert_eq!(history.wishes[0].item, 10000016);
-        assert_eq!(write(700_000_001, &history, 0).1, 0);
+        assert_eq!(uigf(700_000_001, &history, 0).1, 0);
     }
 }
