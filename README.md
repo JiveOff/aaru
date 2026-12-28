@@ -80,9 +80,9 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
 
 ### Beyond Aaru
 
-- **Discord presence**: show where you are, who you play and even your DPS. You choose
-  what goes on each line, or turn it all off. Aaru reconnects by itself when Discord
-  restarts.
+- **Discord presence**: show where you are, how much of it you explored, who you play
+  and even your DPS. You choose what goes on each line, or turn it all off. Aaru
+  reconnects by itself when Discord restarts.
 - **New versions**: a dot at the bottom left tells you when one is out. Nothing is
   installed by itself.
 - **A local WebSocket**, off by default, for your own overlays, web pages and scripts. See

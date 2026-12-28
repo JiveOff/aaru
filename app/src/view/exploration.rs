@@ -13,8 +13,7 @@ struct Region<'a> {
 }
 
 fn ratio(model: &Model, area: &Area) -> f64 {
-    let points = model.account.exploration.get(&area.id);
-    area.ratio(points.copied().unwrap_or_default())
+    model.account.explored(area.id).unwrap_or_default()
 }
 
 /// Average over all areas, from 0 to 1.
@@ -76,7 +75,7 @@ impl Stats {
                                     h_flex()
                                         .items_baseline()
                                         .gap(px(8.))
-                                        .child(big(self.explored_text(all)))
+                                        .child(big(self.text().explored(all)))
                                         .child(div().text_color(theme::muted()).child(format!(
                                             "{done} {} {} {}",
                                             text.of,
@@ -94,11 +93,6 @@ impl Stats {
                 ),
             )
             .into_any_element()
-    }
-
-    /// 99.9% must not read as 100%.
-    pub(super) fn explored_text(&self, ratio: f64) -> String {
-        self.text().percent((ratio * 100.).floor() / 100.)
     }
 
     fn region(&self, region: &Region) -> impl IntoElement {
@@ -123,7 +117,7 @@ impl Stats {
                         .flex_shrink_0()
                         .child(bar(*ratio as f32, color(*ratio))),
                 )
-                .child(cell(44.).child(small_text(self.explored_text(*ratio))))
+                .child(cell(44.).child(small_text(self.text().explored(*ratio))))
         });
         // A region with a single area of the same name needs no details.
         let alone = region.areas.len() == 1 && region.areas[0].0 == region.name;
@@ -170,7 +164,7 @@ impl Stats {
                             } else {
                                 theme::text()
                             })
-                            .child(self.explored_text(mean)),
+                            .child(self.text().explored(mean)),
                     ),
             )
             .when(!alone, |this| this.children(lines))

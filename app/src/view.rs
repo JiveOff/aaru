@@ -758,7 +758,7 @@ impl Stats {
                         "exploration",
                         IconName::Compass,
                         text.exploration.into(),
-                        exploration::explored(model).map(|ratio| self.explored_text(ratio)),
+                        exploration::explored(model).map(|ratio| text.explored(ratio)),
                         Page::Exploration,
                         cx,
                     )),

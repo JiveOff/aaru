@@ -1109,6 +1109,7 @@ impl Text {
         match piece {
             Piece::Place => self.piece_place,
             Piece::Area => self.piece_area,
+            Piece::Exploration => self.exploration,
             Piece::Character => self.piece_character,
             Piece::Team => self.team,
             Piece::Dps => self.dps,
@@ -1314,6 +1315,21 @@ impl Text {
         }
     }
 
+    /// Progress of the exploration: 99.9% must not read as 100%.
+    pub fn explored(&self, ratio: f64) -> String {
+        // Without the thousandths first, 0.29 would give 28%.
+        self.percent(((ratio * 1000.0).round() / 10.0).floor() / 100.0)
+    }
+
+    /// The same, where nothing around says what the number is.
+    pub fn area_explored(&self, ratio: f64) -> String {
+        let percent = self.explored(ratio);
+        match self.lang {
+            Lang::English => format!("{percent} explored"),
+            Lang::French => format!("{percent} d’exploration"),
+        }
+    }
+
     /// Short name, for gear cards.
     pub fn stat_name(&self, stat: Stat) -> String {
         if let Some(element) = stat.element() {
@@ -1399,6 +1415,12 @@ mod tests {
         assert_eq!(en.seconds(75.4), "75.4 s");
         assert_eq!(fr.seconds(75.4), "75,4 s");
         assert_eq!(en.percent(0.72), "72%");
+        assert_eq!(
+            (en.explored(0.29), en.explored(0.999)),
+            ("29%".into(), "99%".into())
+        );
+        assert_eq!(en.area_explored(0.876), "87% explored");
+        assert_eq!(fr.area_explored(1.0), "100 % d’exploration");
         assert_eq!(en.long_duration(725), "12 min");
         assert_eq!(en.long_duration(5_045), "1 h 24");
         assert_eq!(en.stat(Stat::CriticalHurt, 0.466), "46.6%");

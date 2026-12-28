@@ -335,6 +335,7 @@ mod tests {
             details: "Liyue".into(),
             state: Some("Qingce Village".into()),
             image: None,
+            area: Some(5),
         });
         model.combat.on_field = Some(AVATAR);
         model.combat.endgame = Some(Endgame::Stygian(Some(Stygian {

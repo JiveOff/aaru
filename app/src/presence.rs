@@ -20,6 +20,8 @@ pub enum Piece {
     Place,
     /// Exact zone, or boss.
     Area,
+    /// How much of the area is explored. Only in the open world.
+    Exploration,
     Character,
     Team,
     /// Only during a fight.
@@ -28,9 +30,10 @@ pub enum Piece {
 }
 
 impl Piece {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Place,
         Self::Area,
+        Self::Exploration,
         Self::Character,
         Self::Team,
         Self::Dps,
@@ -187,6 +190,10 @@ fn describe(piece: Piece, model: &Model, text: &Text) -> Option<String> {
     match piece {
         Piece::Place => Some(model.place.as_ref()?.details.clone()),
         Piece::Area => model.place.as_ref()?.state.clone(),
+        Piece::Exploration => {
+            let area = model.place.as_ref()?.area?;
+            Some(text.area_explored(model.account.explored(area)?))
+        }
         Piece::Character => Some(name(model.combat.on_field?)),
         Piece::Team => {
             let team = model.combat.team_avatars();
