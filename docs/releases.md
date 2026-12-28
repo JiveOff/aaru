@@ -44,6 +44,11 @@ field by field. The game's raw packets never leave it.
   [websocket.md](websocket.md), without anything that identifies the player.
 - No capture, account data or key of the WebSocket in the archive or in CI logs.
 
+- Nothing to install: `.cargo/config.toml` puts the Visual C++ runtime inside the
+  executable, and the workflow fails if it asks for it. Without that file, for example when
+  copying the sources, Aaru does not start on a PC that lacks the runtime. Never tried: a
+  PC with nothing installed, and Windows 10, where `pktmon` captures in another way.
+
 ## Release workflow
 
 `.github/workflows/release.yml`, separate from `ci.yml`, started by a `v*` tag:

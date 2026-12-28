@@ -1,0 +1,4 @@
+# Aaru is a single file to run: the Visual C++ runtime goes inside the executable, because
+# Windows does not come with it. The release workflow checks this.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
