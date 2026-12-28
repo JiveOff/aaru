@@ -13,8 +13,9 @@ debug = []
 
 [dependencies]
 anyhow = "1"
-# A fork of konkers/auto-artifactarium that also reads compressed messages.
-auto-artifactarium = { git = "https://github.com/tawan475/irminsul", rev = "2be9ee3ea270f6a0c261b5635033f0d870962dbd" }
+# A copy of tawan475's fork, which also reads compressed messages, with limits of ours: see
+# its AARU.md.
+auto-artifactarium = { path = "vendor/auto-artifactarium" }
 base64 = "0.22"
 chrono = { version = "0.4", features = ["serde"] }
 discord-rich-presence = "1.2"
