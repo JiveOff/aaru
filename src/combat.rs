@@ -550,6 +550,11 @@ impl<'a> Tally<'a> {
 
     /// Damage grouped into slices of `step` milliseconds.
     pub fn timeline(self, step: i64) -> Vec<f64> {
+        self.timeline_where(step, |_| true)
+    }
+
+    /// The same slices, with only the damage of some sources.
+    pub fn timeline_where(self, step: i64, keep: impl Fn(Source) -> bool) -> Vec<f64> {
         let Some(start) = self.start() else {
             return Vec::new();
         };
@@ -559,7 +564,9 @@ impl<'a> Tally<'a> {
             if slices.len() <= slice {
                 slices.resize(slice + 1, 0.0);
             }
-            slices[slice] += f64::from(hit.damage);
+            if keep(hit.source) {
+                slices[slice] += f64::from(hit.damage);
+            }
         }
         slices
     }

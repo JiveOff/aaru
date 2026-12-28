@@ -37,7 +37,7 @@ user's history and settings.
 | `data/protocol.toml`, `src/protocol.rs` | Every command ID and field number, and how they are loaded. Change on each patch. |
 | `src/live.rs`, `src/capture.rs` | Live capture loop (Windows and Linux). |
 | `src/capture_linux.rs`, `src/game_linux.rs`, `src/wish_log/wine.rs` | What is specific to Linux, see "Linux". |
-| `src/report.rs` | The diagnostic information that users copy from the settings into an issue. |
+| `src/report.rs` | The diagnostic information that users copy from the settings or the loading screen into an issue. |
 | `src/session.rs`, `src/game.rs` | When the game opens and closes, from its packets and the system's process list. |
 | `src/tracker.rs`, `src/zones.rs`, `src/endgame.rs` | Location and game mode. |
 | `src/combat.rs`, `src/origins.rs`, `src/steps.rs` | Fights, where damage comes from, which hit of a string. |
@@ -167,8 +167,8 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
 ## Linux
 
 An experimental version, for testers (`docs/linux.md`, which goes in
-the archive). Never tried with the real game: only with made-up packets. It does
-not look for updates. A release gets its x86-64 archive, made by `tools/pack_linux.sh` on
+the archive). On 2026-12-28, its first tester read real fights, Discord and wishes with 0.1.2
+(CachyOS, Plasma, Proton-CachyOS). It does not look for updates. A release gets its x86-64 archive, made by `tools/pack_linux.sh` on
 Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml`.
 
 - The capture is a packet socket (`AF_PACKET`) rather than libpcap, whose file name differs
@@ -176,8 +176,9 @@ Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml
   of interface, so VPN tunnels need nothing special, and one socket hears them all.
 - `cap_net_raw`, given with `setcap`, is dropped once the socket is open, before any other
   thread starts: `capture::prepare` must stay first in `main`.
-- The game's environment would tell its Wine prefix, but it is read from its memory: the
-  known folders of launchers are searched instead.
+- The game's environment would tell its Wine prefix, but it is read from its memory. Instead,
+  `src/wish_log/wine.rs` looks at which folders Wine's own server (`wineserver`) has open,
+  then in the known folders of launchers.
 - The overlay (`app/src/overlay/linux.rs`) has two ways, chosen at launch. With layer-shell
   (KDE, Hyprland, Sway…), it is a layer over the whole screen, with the game's place drawn
   inside. On X11, it is a window over the game's, whose input shape is emptied from our own
@@ -199,7 +200,8 @@ Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml
 ## Diagnostic information
 
 Settings > General > Diagnostic information, on every system: users copy it into an issue,
-which is public. `src/report.rs` keeps it in memory only. Never note anything of the
+which is public. The loading screen has the same button at the bottom, along with the version
+and the commit, since the settings cannot be reached from there. `src/report.rs` keeps it in memory only. Never note anything of the
 account there, nor a key, an address or a path that `without_user` would not clean. The
 issue forms ask for it.
 
@@ -305,6 +307,19 @@ issue forms ask for it.
   fights are the game's.
 - The fight export has one `reaction` event for each trigger.
 
+## DPS chart
+
+`app/src/view/curves.rs`. The team's curve, and one per character once ticked: kept from a
+fight to the next while Aaru is open, not saved. One curve always stays.
+
+- Colours are those of the elements, as for the buffs; a second character of the same
+  element gets a lighter shade.
+- Damage that belongs to nobody is only in the team's curve.
+- The dashed line snaps to the points of the chart: the middle of a slice, one second long
+  up to a minute of fight. The library's own does not show, so ours is drawn by hand.
+- To look at it without a capture: write a made-up `Fight` with `fight_store::save` and its
+  `Summary` with `history::append`, in the folder given by `APPDATA`.
+
 ## Buffs
 
 `src/buffs.rs`, in `Fight.buffs`. Shown below the DPS chart, on the same axis, and
@@ -315,6 +330,11 @@ under a hit once clicked (`app/src/view/buffs.rs`).
   caster is named: that is who gives the buff.
 - When the caster is not the target, the packet also gives the stats and their final
   amounts. A stat without an amount is zero: that part is not active.
+- That also covers what enemies put on characters, when it changes a stat. States without
+  a stat (frozen, burning, energy drained...) are not shown. The game's data does not name
+  these effects: `DEBUFFS` in `tools/build_buffs.py` does, one by one, and the others show
+  the enemy's name. Seen on 2026-12-28: the Radiant Moongecko's Radiant Cocoon, -100% CRIT
+  Rate and -40% healing received. Its -50% damage comes from the game's data.
 - When a character buffs itself, there is no amount. It is worked out from the formulas
   of `data/buffs.json` (`tools/build_buffs.py`, public game data) and the parameters sent
   with each ability (command 27029, then kinds 4, 6 and 7 of 6247). If one is missing,

@@ -301,6 +301,15 @@ impl Stats {
             Status::Failed(error) => Some(error.clone()),
             _ => None,
         };
+        // Linux: the command that gives the right to read the network.
+        let command = error.as_ref().and_then(|error| {
+            let (_, command) = error.split_once("In a terminal: ")?;
+            Some(command.to_owned())
+        });
+        let error = match &command {
+            Some(command) => Some(format!("{}\n{command}", text.missing_right)),
+            None => error,
+        };
         let caption = v_flex()
             .absolute()
             .top(relative(0.5))
@@ -323,24 +332,18 @@ impl Stats {
                     .child(detail),
             )
             .children(self.restart_steps(&model.status))
-            .children(error.as_ref().map(|error| {
+            .children(error.map(|error| {
                 div()
                     .max_w(px(460.))
                     .text_center()
                     .text_size(px(12.))
                     .text_color(theme::muted())
-                    .child(error.clone())
+                    .child(error)
             }))
-            .children(error.and_then(|error| {
-                // Linux: the command that gives the right to read the network.
-                let command = error[error.find("sudo setcap")?..].to_owned();
+            .children(command.map(|command| {
                 let copy = move |_: &mut App| command.clone();
-                Some(self.copy_button("copy-command", text.copy_command, copy, cx))
-            }))
-            // The settings cannot be reached from here.
-            .when(failed, |this| {
-                this.child(self.copy_diagnostics(text.copy_diagnostics, window, cx))
-            });
+                self.copy_button("copy-command", text.copy_command, copy, cx)
+            }));
         let browse = welcome.is_none() && model.status != Status::Replay && !model.saved.is_empty();
         if browse && self.loader.choosing {
             return self.choice(model, title, cx);
@@ -374,9 +377,12 @@ impl Stats {
             .child(row)
             .child(caption)
             .children(welcome.map(|t| self.name(model, t)))
+            .when(shown > 0., |this| {
+                this.child(self.about_build(window, cx).opacity(shown))
+            })
             .when(browse, |this| {
                 this.child(
-                    div().absolute().bottom(px(28.)).child(
+                    div().absolute().bottom(px(12.)).child(
                         Button::new("browse")
                             .ghost()
                             .small()
@@ -386,6 +392,28 @@ impl Stats {
                 )
             })
             .into_any_element()
+    }
+
+    /// Version and commit where the menu shows them, and the diagnostic information in the
+    /// other corner: neither the menu nor the settings can be reached from here.
+    fn about_build(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+        let text = self.text();
+        h_flex()
+            .absolute()
+            .left_4()
+            .right_4()
+            .bottom(px(12.))
+            .justify_between()
+            .text_size(px(12.))
+            .text_color(theme::muted())
+            .child(
+                h_flex()
+                    .gap_2()
+                    .child(div().text_color(theme::secondary()).child("Aaru"))
+                    .child(build())
+                    .when(!OFFICIAL, |this| this.child("·").child(text.unofficial)),
+            )
+            .child(self.copy_diagnostics(text.copy_diagnostics, window, cx))
     }
 
     fn browse(&mut self, cx: &mut Context<Self>) {

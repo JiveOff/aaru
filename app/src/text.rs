@@ -283,6 +283,7 @@ pub struct Text {
     pub address_detail: &'static str,
     pub copy_address: &'static str,
     pub copy_command: &'static str,
+    pub missing_right: &'static str,
     pub new_key: &'static str,
     pub events: &'static str,
     pub events_detail: &'static str,
@@ -459,7 +460,7 @@ static ENGLISH: Text = Text {
     new_fight: "New fight",
     coop: "co-op",
     triggered_reactions: "Reactions",
-    buffs: "Buffs",
+    buffs: "Buffs and debuffs",
     unknown_buff: "Unknown effect",
     no_buff: "Nothing active",
     artifact_set: "Set",
@@ -708,6 +709,7 @@ static ENGLISH: Text = Text {
     address_detail: "A tool that has this address can receive everything. Your UID and nickname never go out.",
     copy_address: "Copy",
     copy_command: "Copy the command",
+    missing_right: "Aaru may not read the network yet. Run this in a terminal, then open Aaru again:",
     new_key: "New key",
     events: "Events",
     events_detail: "Tick what you want to follow live: the example adapts. Tools choose their own.",
@@ -846,7 +848,11 @@ static ENGLISH: Text = Text {
     wishes_exported: "File saved.",
     wishes_left_out: "Left out, unknown item or wish to update first:",
     wish_not_ready: "Not exportable yet",
-    wishes_no_game: "Genshin Impact was not found on this computer.",
+    wishes_no_game: if cfg!(target_os = "linux") {
+        "Genshin Impact was not found. Start the game, then try again."
+    } else {
+        "Genshin Impact was not found on this computer."
+    },
     wishes_no_link: "Open the wish history in game, then try again.",
     wishes_expired: "The link has expired. Open the wish history in game again, then try again.",
     wishes_offline: "The game's servers cannot be reached.",
@@ -892,7 +898,7 @@ static FRENCH: Text = Text {
     new_fight: "Nouveau combat",
     coop: "coop",
     triggered_reactions: "Réactions",
-    buffs: "Buffs",
+    buffs: "Buffs et debuffs",
     unknown_buff: "Effet inconnu",
     no_buff: "Rien d'actif",
     artifact_set: "Set",
@@ -1147,6 +1153,7 @@ static FRENCH: Text = Text {
     address_detail: "Un outil qui a cette adresse peut tout recevoir. Ton UID et ton pseudo ne sortent jamais.",
     copy_address: "Copier",
     copy_command: "Copier la commande",
+    missing_right: "Aaru n'a pas encore le droit de lire le réseau. Lance ceci dans un terminal, puis rouvre Aaru :",
     new_key: "Nouvelle clé",
     events: "Événements",
     events_detail: "Coche ce que tu veux suivre en direct : l'exemple s'adapte. Chaque outil choisit les siens.",
@@ -1285,7 +1292,11 @@ static FRENCH: Text = Text {
     wishes_exported: "Fichier enregistré.",
     wishes_left_out: "Laissés de côté, objet inconnu ou vœu à actualiser d'abord :",
     wish_not_ready: "Pas encore exportable",
-    wishes_no_game: "Genshin Impact est introuvable sur ce PC.",
+    wishes_no_game: if cfg!(target_os = "linux") {
+        "Genshin Impact est introuvable. Lance le jeu, puis réessaie."
+    } else {
+        "Genshin Impact est introuvable sur ce PC."
+    },
     wishes_no_link: "Ouvre l'historique des vœux en jeu, puis réessaie.",
     wishes_expired: "Le lien a expiré. Rouvre l'historique des vœux en jeu, puis réessaie.",
     wishes_offline: "Les serveurs du jeu sont injoignables.",

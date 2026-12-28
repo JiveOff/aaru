@@ -534,6 +534,11 @@ fn splits_fights_after_a_pause() {
         combat.fights[0].tally(Count::default()).timeline(1000),
         [100.0, 0.0, 0.0, 0.0, 300.0]
     );
+    // As many slices for each source, even without damage.
+    let tally = combat.fights[0].tally(Count::default());
+    let of = |source| tally.timeline_where(1000, move |s| s == source);
+    assert_eq!(of(odette()), tally.timeline(1000));
+    assert_eq!(of(Source::Unattributed), [0.0; 5]);
 }
 
 fn ability(name: &str, number: u64) -> [Vec<u8>; 2] {
@@ -1467,6 +1472,44 @@ fn follows_who_buffs_whom() {
         "stats": [{ "stat": "atk", "value": 600.0 }]
     });
     assert_eq!(buffs, [&expected]);
+}
+
+/// As seen on 7.3 with the Radiant Moongecko.
+#[test]
+fn names_what_an_enemy_puts_on_a_character() {
+    const COCOON: &str = "Monster_Magbeast_Gecko_01_Stage01_MagnetAttack";
+    let mut combat = combat();
+    let reports = p().reaction.command;
+    let lowered = [
+        ("Actor_CriticalDelta", -1.0),
+        ("Actor_HealedAddDelta", -0.4),
+    ];
+    let start = buff(ODETTE, 7, SLIME, 3, 7, &changes(COCOON, &lowered));
+    combat.command(500, reports, &start);
+    let body = hit(ODETTE, SLIME, 100.0, 1, &[]);
+    combat.command(1000, p().combat.command, &body);
+    combat.command(2000, reports, &buff_end(ODETTE, 7));
+    let raised = changes(COCOON, &[("Actor_CriticalDelta", 0.15)]);
+    combat.command(2000, reports, &buff(ODETTE, 8, SLIME, 3, 2, &raised));
+
+    let lines = combat.fights[0].buff_lines(ODETTE, 3000);
+    let [cocoon, after] = &lines[..] else {
+        panic!("{lines:?}");
+    };
+    assert!(matches!(cocoon.buff.source, Source::Monster(_)));
+    assert_eq!(cocoon.buff.name(Lang::English), Some("Radiant Cocoon"));
+    // The packets only tell the last two.
+    let expected = [
+        (Stat::Damage, Some(-0.5)),
+        (Stat::CritRate, Some(-1.0)),
+        (Stat::HealingReceived, Some(-0.4)),
+    ];
+    assert_eq!(cocoon.stats, expected);
+    assert!(cocoon.lowers());
+    assert_eq!(after.buff.name(Lang::English), None);
+    let expected = [(Stat::Damage, Some(0.5)), (Stat::CritRate, Some(0.15))];
+    assert_eq!(after.stats, expected);
+    assert!(!after.lowers());
 }
 
 /// Name and value of a parameter of an ability.
