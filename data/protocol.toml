@@ -180,6 +180,11 @@ id = 9
 # The element already there, missing when there was none, and the new one.
 before = 2
 after = 7
+# With this other `kind`, `data` says who owns the damage that the reaction deals from
+# now on: { owner, reaction }.
+owned = 19
+owner = 2
+owned_id = 6
 
 # All characters, received at login. The content is decoded by auto-artifactarium.
 [avatars]

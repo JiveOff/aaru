@@ -78,5 +78,7 @@ mod tests {
         assert_eq!(ability(1522849190), Some(Origin::Attack)); // Skirk
         assert_eq!(ability(1850807351), Some(Origin::Passive)); // Yae Miko
         assert_eq!(gadget(42114003), Some(Origin::Burst)); // Skirk
+        let rain_sword = hash("Avatar_Xingqiu_Minazuki_Attack01");
+        assert_eq!(ability(rain_sword), Some(Origin::Burst));
     }
 }

@@ -96,8 +96,8 @@ pub enum Source {
     Monster(u64),
     /// An enemy hurt by its own effect, such as a broken boss shield.
     SelfInflicted,
-    /// Some reactions and the environment: the game then names the world or the
-    /// target itself, without saying which character caused it.
+    /// The environment, and reactions whose owner the game did not tell: it then names
+    /// the world or the target itself.
     Unattributed,
 }
 
@@ -552,6 +552,8 @@ pub struct Combat {
     abilities: HashMap<(EntityId, u64), u64>,
     /// Origin of projectiles and summons.
     made_by: HashMap<EntityId, Made>,
+    /// Who owns the damage of a reaction that lasts, by enemy.
+    reaction_owners: HashMap<(EntityId, Reaction), EntityId>,
     /// The current or last fight is over.
     pub fights: VecDeque<Fight>,
     /// Actions performed outside a fight, for the next one.
@@ -885,11 +887,15 @@ impl Combat {
             }
             Command::Reaction => {
                 for entry in message.messages(p.reaction.entry) {
-                    if entry.int(p.reaction.kind) == Some(p.reaction.triggered)
-                        && let Some(target) = entry.int(p.reaction.target)
+                    let kind = entry.int(p.reaction.kind);
+                    if let Some(target) = entry.int(p.reaction.target)
                         && let Some(data) = entry.message(p.reaction.data)
                     {
-                        self.reaction(at, target, data);
+                        if kind == Some(p.reaction.triggered) {
+                            self.reaction(at, target, data);
+                        } else if kind == Some(p.reaction.owned) {
+                            self.own_reaction(target, data);
+                        }
                     }
                 }
             }
@@ -1156,6 +1162,27 @@ impl Combat {
         }
     }
 
+    /// Whose damage a reaction deals from now on: each new trigger may change it. A
+    /// burning enemy sometimes names itself: the last character then keeps the damage.
+    fn own_reaction(&mut self, target: EntityId, data: Message) {
+        let p = protocol::current();
+        if let Some(owner) = data.int(p.reaction.owner)
+            && owner != target
+            && let Some(id) = data.int(p.reaction.owned_id)
+            && let Some(reaction) = Reaction::new(id, (0, 0))
+        {
+            self.reaction_owners.insert((target, reaction), owner);
+        }
+    }
+
+    /// The game names the enemy itself as the attacker when a reaction ticks.
+    fn tick_owner(&self, target: EntityId, element: Element) -> Option<(Source, EntityId)> {
+        let reaction = Reaction::ticking(element)?;
+        let owner = self.reaction_owners.get(&(target, reaction))?;
+        let (source, owner) = self.origin(*owner, target);
+        matches!(source, Source::Avatar { .. }).then_some((source, owner))
+    }
+
     fn ability(&mut self, caster: EntityId, ability: Message) {
         let p = protocol::current();
         let name = ability.message(p.ability.name);
@@ -1190,6 +1217,8 @@ impl Combat {
         if let Kind::Monster(monster) = kind {
             self.latest.insert(monster, id);
         }
+        // The game reuses its numbers.
+        self.reaction_owners.retain(|(target, _), _| *target != id);
         let mut entity = Entity {
             kind,
             level: tracker::level(message),
@@ -1289,8 +1318,12 @@ impl Combat {
         let self_inflicted = attacker == target
             && caster == Some(target)
             && matches!(self.kind(target), Some(Kind::Monster(_)));
+        let element = Element::new(result.int(p.hit.element).unwrap_or_default());
+        let ticks = attacker == target && !matches!(self.kind(target), Some(Kind::Avatar(_)));
         let (source, owner) = if self_inflicted {
             (Source::SelfInflicted, attacker)
+        } else if ticks && let Some(owner) = self.tick_owner(target, element) {
+            owner
         } else {
             self.origin(attacker, target)
         };
@@ -1306,11 +1339,11 @@ impl Combat {
             attacker,
             owner,
             source,
-            indirect: owner != attacker,
+            indirect: owner != attacker && attacker != target,
             target,
             damage,
             crit: result.int(p.hit.crit) == Some(1),
-            element: Element::new(result.int(p.hit.element).unwrap_or_default()),
+            element,
             origin: self.hit_origin(attacker, caster, number),
             ability: named.or_else(|| made?.ability),
             gadget: made.and_then(|made| made.kind),

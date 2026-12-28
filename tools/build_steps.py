@@ -21,8 +21,8 @@ GADGETS = "ExcelBinOutput/GadgetExcelConfigData.json"
 
 CHARGED = r"ExtraAttack|ATKExtra|ExtarATK|ChargeAttack|ChargedAttack|PressShoot|ShootArrow_Aiming"
 NORMAL = r"(?:ATK|Attack|ShootArrow|Arrow|NormalAttack_Bullet)_?0?([1-9])(?!\d)"
-# Cast on their own, without the player attacking.
-AUTOMATIC = r"Constellation|PermanentSkill|Talent|ProudSkill|Crow|FlameWave|Blink|_Auto"
+# Cast on their own, without the player attacking. Minazuki: Xingqiu's rain swords.
+AUTOMATIC = r"Constellation|PermanentSkill|Talent|ProudSkill|Crow|FlameWave|Blink|_Auto|Minazuki"
 SKILL = r"ElementalArt|ElementalBurst|Elemental_Burst|EArt|_Burst_|_Skill_[SE]"
 
 # Forms whose normal attack is described in the skill. The number: steps

@@ -4,7 +4,8 @@
 # differ, and prints the table to paste.
 #
 # `license`: as stated by the project itself, checked on 2026-12-27. Leave it out when
-# the project states none. `files`: what comes from it in this repository.
+# the project states none. `files`: what comes from it in this repository. Someone who
+# helped has no `by` nor `url`.
 
 [[game]]
 name = "auto-artifactarium"
@@ -59,6 +60,11 @@ license = "MIT"
 files = "dependency"
 en = "Listens to the network with nothing to install"
 fr = "Écoute le réseau sans rien installer"
+
+[[game]]
+name = "Shizuka"
+en = "Showed how the game tells whose damage a reaction deals"
+fr = "A montré comment le jeu dit à qui sont les dégâts d'une réaction"
 
 [[data]]
 name = "animegamedata2"

@@ -96,6 +96,8 @@ mod tests {
         let charged = hash("Avatar_SkirkNew_ExtraAttack");
         assert_eq!(gadget(None, Some(charged)), Some(Move::Charged));
         assert_eq!(gadget(None, Some(hash("Avatar_Yae_ElementalArt"))), None);
+        // Xingqiu's rain swords fall while another character attacks.
+        assert_eq!(ability(hash("Avatar_Xingqiu_Minazuki_Attack01"), 3), None);
     }
 
     #[test]

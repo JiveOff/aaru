@@ -354,6 +354,9 @@ pub struct Reaction {
     pub id: u32,
     pub before: u32,
     pub after: u32,
+    pub owned: u64,
+    pub owner: u32,
+    pub owned_id: u32,
 }
 
 #[derive(Debug, Deserialize)]
