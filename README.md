@@ -22,7 +22,8 @@
   <a href="#build-from-source">Build</a>
 </p>
 
-Aaru is a free Windows application, in English and French.
+Aaru is a free Windows application, in English and French. An
+[experimental Linux version](docs/linux.md) exists too.
 
 **Aaru is in beta.** It works, but expect bugs and numbers that are sometimes wrong. If you
 see one, [open an issue](https://github.com/JiveOff/aaru/issues/new/choose).
@@ -42,7 +43,7 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
 ### Fights
 
 <p align="center">
-  <img src="docs/images/fight.png" alt="A fight in Aaru: DPS over time, damage and share of each character, reactions" width="830">
+  <img src="docs/images/fight.png" alt="A fight in Aaru: DPS over time, the buffs of a character on the same timeline, damage and share of each character" width="830">
 </p>
 
 - **Test a build anywhere**: Miliastra Wonderland has a DPS test, but you have to go back
@@ -53,11 +54,13 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
 - **Shields**: the damage absorbed by enemies' shields, and a switch to count it in the DPS
   or not.
 - **Where the damage comes from**: each attack, skill, burst, passive and reaction.
+- **Buffs**: who buffs whom, when and by how much, on a timeline under the DPS chart. Click
+  a hit to see what was active when it landed, on your character and on the enemy.
 - **Your rotation**, written as it was played, for example
   `Furina E > Skirk E N2Q N5D N5C N5D N5`.
 - **Reactions** triggered by each character, and the **resistances** of enemies.
 - **Endgame modes** are recognized: Spiral Abyss, Imaginarium Theater, Stygian Onslaught
-  and Miliastra Wonderland.
+  and Miliastra Wonderland. In its DPS tests, Aaru can follow the test's own timer.
 - **History**: find any past fight by enemy, character or mode, and pin the ones that
   matter. Full details are kept for 30 days by default, or forever if you prefer.
 - **Export** to [gcsim](https://gcsim.app), to compare a fight with its simulation, or to
@@ -79,7 +82,8 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
 </p>
 
 - **Characters** with their stats, weapon and artifacts.
-- **Artifacts** sorted by crit value, and an export in the
+- **Artifacts**: search them by set, slot, main stat or rarity, and sort them by crit value
+  or by any stat. Substats that are not unlocked yet show too. Exported in the
   [GOOD](https://frzyc.github.io/genshin-optimizer/) format, for Genshin Optimizer and
   similar tools.
 - **Achievements**: what is left to do, what is almost done, and an export for StarDB
@@ -99,9 +103,11 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
   and even your DPS. You choose what goes on each line, or turn it all off. Aaru
   reconnects by itself when Discord restarts.
 - **New versions**: a dot at the bottom left tells you when one is out, and a click
-  installs it. Aaru checks that it is signed by its author first.
+  installs it. Aaru checks that it is signed by its author first, then shows what is new.
+- **Announcements**: a line at the top of the window when something is wrong, for example
+  after a game update.
 - **A local WebSocket**, off by default, for your own overlays, web pages and scripts:
-  each hit, reaction, wish or achievement as it happens. See
+  each hit, reaction, buff, wish or achievement as it happens. See
   [its documentation](docs/websocket.md).
 
 ## Getting started
