@@ -58,6 +58,11 @@ impl Stats {
         news.or_else(|| model.newer.map(Notice::Game))
     }
 
+    /// Whether the line is above the page.
+    pub(super) fn has_notice_line(&self, model: &Model) -> bool {
+        self.notice(model).is_some_and(|n| !self.is_closed(&n))
+    }
+
     fn is_closed(&self, notice: &Notice) -> bool {
         match notice {
             Notice::News(news) => self.settings.closed_announcement == Some(news.number),
