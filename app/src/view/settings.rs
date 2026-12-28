@@ -147,7 +147,19 @@ impl Stats {
                 this.settings.count_shields = *on;
                 {
                     let mut model = this.engine.model();
-                    model.count_shields = *on;
+                    model.count = this.settings.count();
+                    model.touch();
+                }
+                this.save();
+                cx.notify();
+            }));
+        let timer = Switch::new("wonderland-timer")
+            .checked(self.settings.wonderland_timer)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.wonderland_timer = *on;
+                {
+                    let mut model = this.engine.model();
+                    model.count = this.settings.count();
                     model.touch();
                 }
                 this.save();
@@ -192,6 +204,11 @@ impl Stats {
                 text.count_shields,
                 Some(text.count_shields_detail),
                 shields,
+            ))
+            .child(setting(
+                text.wonderland_timer,
+                Some(text.wonderland_timer_detail),
+                timer,
             ))
             .child(
                 v_flex()

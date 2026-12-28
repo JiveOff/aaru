@@ -1,6 +1,7 @@
 //! Training page: rotations to choose from on the left, the next buttons and
 //! the review of the last fight on the right.
 
+use aaru_core::combat::Tally;
 use aaru_core::training::{self, Past, Progress, Rotation, Session, Step, Verdict};
 
 use super::*;
@@ -179,11 +180,14 @@ impl Stats {
             (fight, progress)
         });
         let running = attempt.as_deref().filter(|f| !f.hits.is_empty());
-        let dps = |fight: &Fight| fight.tally(model.count_shields).dps();
-        let (dps, score) = match (running, &review) {
-            (Some(fight), _) => (Some(dps(fight)), Some(progress.score())),
-            (None, Some((fight, review))) => (Some(dps(fight)), Some(review.score())),
-            _ => (None, None),
+        let shown = running.or(review.as_ref().map(|(fight, _)| &**fight));
+        let tally = shown.map(|fight| fight.tally(model.count));
+        let timed = tally.is_some_and(Tally::timed);
+        let dps = tally.map(Tally::dps);
+        let score = match (running, &review) {
+            (Some(_), _) => Some(progress.score()),
+            (None, Some((_, review))) => Some(review.score()),
+            _ => None,
         };
         let names = rotation.team.iter().map(|a| self.names.avatar(*a));
         let title = names.collect::<Vec<_>>().join(", ");
@@ -222,7 +226,7 @@ impl Stats {
                         .gap(px(6.))
                         .whitespace_nowrap()
                         .child(small_text(label.into()))
-                        .children((label == text.your_dps).then(|| faint(text.first_to_last))),
+                        .children((label == text.your_dps).then(|| faint(text.counted(timed)))),
                 )
                 .child(big(value))
                 .children(detail.map(|d| small_text(d.into())))

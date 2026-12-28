@@ -58,6 +58,8 @@ pub enum Command {
     Scene,
     Dungeon,
     Wonderland,
+    Stage,
+    StageTimer,
     Union,
     Combat,
     Engaged,
@@ -91,6 +93,8 @@ pub struct Protocol {
     pub scene: Scene,
     pub dungeon: Dungeon,
     pub wonderland: Wonderland,
+    pub stage: Stage,
+    pub stage_timer: StageTimer,
     pub union: Union,
     pub combat: Combat,
     pub engaged: Engaged,
@@ -138,12 +142,14 @@ impl Protocol {
         commands.find(|(known, _)| *known == id).map(|(_, c)| c)
     }
 
-    fn commands(&self) -> [(u16, Command); 26] {
+    fn commands(&self) -> [(u16, Command); 28] {
         [
             (self.area.command, Command::Area),
             (self.scene.command, Command::Scene),
             (self.dungeon.command, Command::Dungeon),
             (self.wonderland.command, Command::Wonderland),
+            (self.stage.command, Command::Stage),
+            (self.stage_timer.command, Command::StageTimer),
             (self.union.command, Command::Union),
             (self.combat.command, Command::Combat),
             (self.engaged.command, Command::Engaged),
@@ -203,6 +209,31 @@ pub struct Wonderland {
     pub state: u32,
     pub lobby: u64,
     pub left: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Stage {
+    pub command: u16,
+    pub info: u32,
+    pub id: u32,
+    pub dps_tests: Vec<u64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StageTimer {
+    pub command: u16,
+    pub timer: u32,
+    pub elapsed: u32,
+    pub state: u32,
+    pub key: u32,
+    pub key_id: u32,
+    pub dps: u64,
+    pub owner: u32,
+    pub stage: u64,
+    pub started: u64,
+    pub stopped: u64,
 }
 
 #[derive(Debug, Deserialize)]

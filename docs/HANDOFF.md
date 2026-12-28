@@ -230,18 +230,23 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
 
 ## Duration of a fight
 
-- From the first to the last hit dealt, everywhere: one rule, no setting, and the
-  interface says so beside the DPS (`Text::first_to_last`). Decided on 2026-12-28.
-- The Miliastra Wonderland's DPS test therefore shows a lower DPS for the same damage:
-  its timer starts before the first hit (75.25 s against 74.07 s in one test). That
-  timer belongs to the stage, made by a player, so another stage may count otherwise.
-- The timer is in the packets, should it ever be useful. Read in one capture of one
-  stage (2026-12-27), received inside `[union]`, command 26198:
-  `6 = { 3: elapsed ms, 6: state, 8 = { 2: timer } }, 14: owner`. State 1 starts it, 2
-  then 3 stop it. The stop gave 75,253 ms where the game showed 75.25 s. Other timers
-  use the same command: only one that started before the hits can be the right one.
-- The game's total was that of the server's copies of the hits received before the
-  stop, each rounded down.
+- From the first to the last hit dealt, and the interface says so beside the DPS
+  (`Text::counted`). Decided on 2026-12-28.
+- The Miliastra Wonderland's DPS test shows a lower DPS for the same damage: its timer
+  starts before the first hit (75.25 s against 74.07 s in one test).
+  `Settings::wonderland_timer` (off by default) follows that timer instead. The history
+  keeps both figures. The export, the WebSocket and gcsim ignore the setting.
+- Stages are made by players, so this only works in those listed in `[stage] dps_tests`
+  (`protocol.toml`), and with one of their timers, `[stage_timer] dps`. To add a stage,
+  its ID is at the bottom right of the game, beside the UID; check its timer in a
+  capture first.
+- The start of the timer opens a new fight, whatever the setting. When it stops, the
+  game's figure only has the hits the server had confirmed by then
+  (`Stop::last_hit`).
+- Seen in one capture (2026-12-27) with one whole test. Never seen: a pause, which may
+  use state 2. If Aaru starts while the player is already in the stage, the stage stays
+  unknown until they enter it again.
+- `[stage]` also holds the player's ID, name and signature: never log it whole.
 
 ## Enemy resistances
 

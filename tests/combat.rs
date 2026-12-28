@@ -1,8 +1,9 @@
 //! Replays the cases seen on 7.3, with rebuilt messages.
 
-use aaru_core::combat::{Combat, Element, Move, Source};
+use aaru_core::combat::{Combat, Count, Element, Move, Source};
 use aaru_core::endgame::Endgame;
 use aaru_core::fight_file;
+use aaru_core::history::Summary;
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
 use aaru_core::origins::{Origin, hash};
@@ -347,7 +348,10 @@ fn keeps_what_a_shield_absorbs_apart() {
     assert_eq!(fight.dps(), 25.0);
     assert_eq!((fight.absorbed.len(), fight.total_absorbed()), (2, 1668.0));
     // On demand, they count.
-    let tally = fight.tally(true);
+    let tally = fight.tally(Count {
+        shields: true,
+        timer: false,
+    });
     assert_eq!((tally.total(), tally.dps()), (2068.0, 129.25));
     assert_eq!(tally.best().unwrap().damage, 868.0);
     assert_eq!(tally.timeline(8000), [100.0, 1668.0, 300.0]);
@@ -434,7 +438,7 @@ fn splits_fights_after_a_pause() {
     assert_eq!(combat.fights.len(), 2);
     assert_eq!(combat.fights[0].dps(), 100.0);
     assert_eq!(
-        combat.fights[0].tally(false).timeline(1000),
+        combat.fights[0].tally(Count::default()).timeline(1000),
         [100.0, 0.0, 0.0, 0.0, 300.0]
     );
 }
@@ -606,15 +610,77 @@ fn the_wonderland_lobby_has_no_team() {
 }
 
 #[test]
+fn follows_the_timer_of_a_dps_test() {
+    let mut combat = combat();
+    let stage = |id| group(p().stage.info, &[int(p().stage.id, id)]);
+    let timer = |state, elapsed| {
+        let timer = [
+            int(p().stage_timer.elapsed, elapsed),
+            int(p().stage_timer.state, state),
+            group(
+                p().stage_timer.key,
+                &[int(p().stage_timer.key_id, p().stage_timer.dps)],
+            ),
+        ];
+        let owner = int(p().stage_timer.owner, p().stage_timer.stage);
+        [group(p().stage_timer.timer, &timer), owner].concat()
+    };
+    let (started, stopped) = (p().stage_timer.started, p().stage_timer.stopped);
+    let (hits, clock) = (p().combat.command, p().stage_timer.command);
+
+    // Another stage's timer may have nothing to do with the DPS.
+    combat.command(0, p().stage.command, &stage(1));
+    combat.command(0, clock, &timer(started, 0));
+    combat.command(1000, hits, &hit(ODETTE, SLIME, 500.0, 1, &[]));
+    assert_eq!(combat.fights[0].timer, None);
+
+    combat.command(1500, p().stage.command, &stage(p().stage.dps_tests[0]));
+    // On loading: it never started.
+    combat.command(1600, clock, &timer(stopped, 29));
+    combat.command(2000, clock, &timer(started, 0));
+    let first = hit(ODETTE, SLIME, 1000.0, 2, &[]);
+    combat.command(4000, hits, &first);
+    combat.command(4050, hits, &first);
+    let last = hit(ODETTE, SLIME, 3000.0, 3, &[]);
+    combat.command(10_000, hits, &last);
+    combat.command(10_050, hits, &last);
+    // The server had not answered yet.
+    combat.command(11_990, hits, &hit(ODETTE, SLIME, 700.0, 4, &[]));
+    combat.command(12_000, clock, &timer(stopped, 10_000));
+    combat.command(12_100, hits, &hit(ODETTE, SLIME, 300.0, 5, &[]));
+
+    assert_eq!(combat.fights.len(), 2);
+    let count = Count {
+        shields: false,
+        timer: true,
+    };
+    let fight = &combat.fights[1];
+    let timed = fight.tally(count);
+    assert!(timed.timed());
+    assert_eq!((timed.seconds(), timed.dps()), (10.0, 400.0));
+    assert_eq!((fight.seconds(), fight.total()), (8.1, 5000.0));
+    let summary = Summary::new(fight).unwrap();
+    assert_eq!(summary.tally(count).dps(), 400.0);
+    assert_eq!(summary.tally(Count::default()).total, 5000.0);
+}
+
+#[test]
 fn recent_dps_only_counts_the_last_seconds() {
     let mut combat = combat();
     combat.command(1000, p().combat.command, &hit(ODETTE, SLIME, 900.0, 1, &[]));
     combat.command(9000, p().combat.command, &hit(ODETTE, SLIME, 500.0, 2, &[]));
     assert_eq!(
-        combat.fights[0].tally(false).recent_dps(10_000, 5000),
+        combat.fights[0]
+            .tally(Count::default())
+            .recent_dps(10_000, 5000),
         100.0
     );
-    assert_eq!(combat.fights[0].tally(false).recent_dps(20_000, 5000), 0.0);
+    assert_eq!(
+        combat.fights[0]
+            .tally(Count::default())
+            .recent_dps(20_000, 5000),
+        0.0
+    );
 }
 
 #[test]

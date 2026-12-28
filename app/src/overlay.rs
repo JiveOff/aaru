@@ -185,7 +185,7 @@ impl Damage {
         if !live && now - fight.last_at()? > KEPT_MS {
             return None;
         }
-        let tally = fight.tally(model.count_shields);
+        let tally = fight.tally(model.count);
         let seconds = tally.seconds();
         let mut team: Vec<Member> = Vec::new();
         for share in tally.shares() {

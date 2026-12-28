@@ -8,7 +8,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use aaru_core::account::Account;
-use aaru_core::combat::{Combat, Fight};
+use aaru_core::combat::{Combat, Count, Fight};
 use aaru_core::discord::Link;
 use aaru_core::endgame::{Endgame, Stygian};
 use aaru_core::history::{self, Summary};
@@ -96,8 +96,8 @@ pub struct Model {
     pub link: Link,
     /// What Discord shows.
     pub presence: Presence,
-    /// `Settings::count_shields`.
-    pub count_shields: bool,
+    /// `Settings::count`.
+    pub count: Count,
     pub names: Names,
     /// The WebSocket for other tools.
     pub tools: Running,
@@ -130,7 +130,7 @@ impl Model {
             discord: settings.discord,
             link: Link::default(),
             presence: settings.presence.clone(),
-            count_shields: settings.count_shields,
+            count: settings.count(),
             tools: Running::default(),
             names: Names::load(settings.language)?,
             lang: settings.language,
@@ -165,7 +165,7 @@ impl Model {
     pub fn record(&self, at: Endgame) -> Option<(usize, f64)> {
         let here = || self.kept().filter(|f| f.endgame == Some(at));
         let best = here()
-            .map(|f| f.tally(self.count_shields).dps())
+            .map(|f| f.tally(self.count).dps())
             .max_by(f64::total_cmp)?;
         Some((here().count(), best))
     }
@@ -175,7 +175,7 @@ impl Model {
     pub fn best_against(&self, boss: u64) -> Option<(Stygian, f64, usize)> {
         let fights = self.kept().filter_map(|f| match f.endgame {
             Some(Endgame::Stygian(Some(at))) if at.boss == boss => {
-                Some((at, f.tally(self.count_shields).dps()))
+                Some((at, f.tally(self.count).dps()))
             }
             _ => None,
         });
