@@ -51,7 +51,7 @@ Aaru is a free Windows application, in English and French.
 
 - **Overlay** with your DPS and team, off by default. Drag its elements where you want
   them. The game has to be windowed or borderless.
-- **Training**: pick a rotation from the [KQM Sim Database](https://db.kqm.gg), start the
+- **Training** (work in progress): pick a rotation from the [KQM Sim Database](https://db.kqm.gg), start the
   training, follow the next action in the overlay, then see what was late, skipped or cut short.
 
 ### Your account
