@@ -1,6 +1,7 @@
 //! What helps to understand a problem: which system this is, and how far Aaru gets. The
-//! user copies it from the settings into an issue, which is public. So only counts and
-//! states: no packet, name, address, UID or key, and paths without the user's name.
+//! user copies it from the settings or the loading screen into an issue, which is public.
+//! So only counts and states: no packet, name, address, UID or key, and paths without the
+//! user's name.
 //! Nothing is written to disk nor sent.
 
 use std::env;

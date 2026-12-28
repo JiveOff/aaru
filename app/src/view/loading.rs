@@ -343,11 +343,7 @@ impl Stats {
             .children(command.map(|command| {
                 let copy = move |_: &mut App| command.clone();
                 self.copy_button("copy-command", text.copy_command, copy, cx)
-            }))
-            // The settings cannot be reached from here.
-            .when(failed, |this| {
-                this.child(self.copy_diagnostics(text.copy_diagnostics, window, cx))
-            });
+            }));
         let browse = welcome.is_none() && model.status != Status::Replay && !model.saved.is_empty();
         if browse && self.loader.choosing {
             return self.choice(model, title, cx);
@@ -381,9 +377,12 @@ impl Stats {
             .child(row)
             .child(caption)
             .children(welcome.map(|t| self.name(model, t)))
+            .when(shown > 0., |this| {
+                this.child(self.about_build(window, cx).opacity(shown))
+            })
             .when(browse, |this| {
                 this.child(
-                    div().absolute().bottom(px(28.)).child(
+                    div().absolute().bottom(px(12.)).child(
                         Button::new("browse")
                             .ghost()
                             .small()
@@ -393,6 +392,28 @@ impl Stats {
                 )
             })
             .into_any_element()
+    }
+
+    /// Version and commit where the menu shows them, and the diagnostic information in the
+    /// other corner: neither the menu nor the settings can be reached from here.
+    fn about_build(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+        let text = self.text();
+        h_flex()
+            .absolute()
+            .left_4()
+            .right_4()
+            .bottom(px(12.))
+            .justify_between()
+            .text_size(px(12.))
+            .text_color(theme::muted())
+            .child(
+                h_flex()
+                    .gap_2()
+                    .child(div().text_color(theme::secondary()).child("Aaru"))
+                    .child(build())
+                    .when(!OFFICIAL, |this| this.child("·").child(text.unofficial)),
+            )
+            .child(self.copy_diagnostics(text.copy_diagnostics, window, cx))
     }
 
     fn browse(&mut self, cx: &mut Context<Self>) {
