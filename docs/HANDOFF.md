@@ -553,6 +553,10 @@ Training page has the same switch.
   TeyvatGuide from the clipboard. Its standard only lets an application declare
   support for it if it also imports it, and Aaru does not: write "export", not
   "supports UIAF". Pasting into one of these tools was never tried.
+- The game sends the whole list of achievements when entering Teyvat or the Miliastra's
+  lobby (19 times out of 19), never when entering one of its stages (0 out of 7), nor,
+  judging by the sizes, at a login straight into a stage (14 captures, 2026-12-28).
+  Whether rewards were claimed is unknown until then (`Progress::rewarded`).
 - paimon.moe does not read UIGF, and the JSON import of its settings erases its data.
   It reads our CSV (Wish > Import from Excel), unless there are chronicled wishes. Read
   in its code, never tried on the site.
