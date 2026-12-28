@@ -445,6 +445,8 @@ impl Stats {
         let paint = move |bounds: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
             let scrolled = scroll.map_or(px(0.), |scroll| scroll.offset().y);
             let scale = window.scale_factor();
+            // The margin of `menu_slot`.
+            let margin = rems(0.5).to_pixels(window.rem_size());
             let row = |place: f32| {
                 let y = bounds.top() + px(place + shift) + scrolled;
                 // On whole pixels of the screen, as the rows.
@@ -452,15 +454,15 @@ impl Stats {
             };
             let (place, opacity) = background;
             let area = Bounds::from_corners(
-                point(bounds.left() + px(8.), row(place)),
-                point(bounds.right() - px(8.), row(place) + px(MENU_ROW)),
+                point(bounds.left() + margin, row(place)),
+                point(bounds.right() - margin, row(place) + px(MENU_ROW)),
             );
             let color = theme::selected().opacity(opacity);
             window.paint_quad(fill(area, color).corner_radii(px(6.)));
             let (place, opacity) = mark;
             let (width, height) = (px(3.), px(14.));
             let corner = point(
-                bounds.left() + px(8.),
+                bounds.left() + margin,
                 row(place) + px(MENU_ROW / 2.) - height / 2.,
             );
             let area = Bounds::new(corner, size(width, height));

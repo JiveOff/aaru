@@ -121,7 +121,7 @@ const MENU_GAP: f32 = 2.;
 /// From one row of the menu to the next.
 const MENU_PITCH: f32 = MENU_ROW + MENU_GAP;
 /// Above the first row.
-const MENU_MARGIN: f32 = 8.;
+const MENU_MARGIN: f32 = 6.;
 /// Of the account at the top of the menu, in the lowest window and in a high enough one.
 const PROFILE_HEIGHTS: (f32, f32) = (60., 112.);
 /// What the menu needs besides the account, with a past fight in sight.
@@ -132,6 +132,8 @@ const SETTINGS_ROW: f32 = MENU_ROW + 16.;
 const SETTINGS_SOLID: f32 = 28.;
 /// Height over which the past fights fade out above the settings row: four rows.
 const PAST_FADE: f32 = 120.;
+/// The same at the top, under the rows that stay.
+const TOP_FADE: f32 = 20.;
 /// GPUI's gradients have two colours: a curve takes several, one above the other.
 const FADE_STEPS: u8 = 12;
 /// The button beside the history's title, and its icon.
@@ -195,6 +197,15 @@ fn fade_out(list: &UniformListScrollHandle) -> impl IntoElement {
         }
         let solid = Bounds::from_corners(point(bounds.left(), edge(1.)), bounds.bottom_right());
         window.paint_quad(fill(solid, theme::sidebar()));
+        // At the top too, once something is hidden there.
+        let above = (-scroll.offset().y).clamp(px(0.), px(TOP_FADE));
+        let area = Bounds::new(bounds.origin, size(bounds.size.width, above));
+        let gradient = linear_gradient(
+            180.,
+            linear_color_stop(theme::sidebar(), 0.),
+            linear_color_stop(theme::sidebar().opacity(0.), 1.),
+        );
+        window.paint_quad(fill(area, gradient));
     };
     canvas(|_, _, _| (), paint).absolute().inset_0()
 }
