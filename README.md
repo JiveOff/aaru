@@ -99,7 +99,8 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
 ## Getting started
 
 You need Windows 10 or later, and administrator rights, which Windows requires to read
-network traffic.
+network traffic. There is nothing else to install: Aaru is a single executable, with no
+driver. So far it has only been tried on Windows 11.
 
 No version is published yet. For now, [build it from source](#build-from-source).
 

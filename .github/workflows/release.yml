@@ -10,6 +10,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/release.yml
+      - .cargo/config.toml
       - app/build.rs
       - app/aaru.rc
       - app/Cargo.toml
@@ -62,6 +63,14 @@ jobs:
 
       - name: Build
         run: cargo build --release --locked -p aaru
+
+      # Windows does not come with the Visual C++ runtime: Aaru must not ask for it.
+      - name: Check that nothing has to be installed
+        run: |
+          if grep -aoiE "(vcruntime|msvcp)[0-9_]+\.dll|api-ms-win-crt-[a-z0-9-]+\.dll" target/release/aaru.exe | sort -u | grep .; then
+            echo "::error::aaru.exe needs the Visual C++ runtime, see .cargo/config.toml"
+            exit 1
+          fi
 
       - name: Pack
         env:
