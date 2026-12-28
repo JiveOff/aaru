@@ -214,6 +214,13 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   the public data. `STANCES` does the same for shots, by the effect that fires
   them, and `N` alone counts the shots that look the same (Clorinde).
 - Aimed shots come from `Avatar_*_ShootArrow_Aiming`.
+- `hE`, a held skill: the press itself (`[cast]`) is the same as for a tap. What tells it
+  comes 0.1 to 0.4 s later, in the reports of effects (`[effect]` in `protocol.toml`):
+  some steps only follow a hold. `data/holds.toml` lists them, built by
+  `tools/build_holds.py` from their names in the game data. Seen on 2026-12-28 with one
+  hold each: Skirk, Yelan, Nahida and Mavuika. The others in the table are guessed from
+  names. Whoever is missing from it always shows as `E`. Yelan's release is sent as a
+  press of skill 10609, which is ignored.
 - Read in the game data but not checked in game (2026-12-27): Danica, Mualani,
   Wanderer, Clorinde, Chasca, Ifa and Kinich after their skill, and every aimed
   shot. Xilonen's `E` then `N2` was seen right in game by Antoine. If attacks are still missing, suspect shifted ranks first.
@@ -386,8 +393,8 @@ An entrance and two questions (Discord, overlay) come before the waiting screen
 ## Overlay
 
 A second, transparent window placed over the game's: DPS, damage and team, by default at
-the bottom left, and next action of the rotation during a training, by default
-under the character. Off by default. It has its own section in the settings, and the
+the bottom left, last actions played, by default at the top under a boss's life and
+timer, and next action of the rotation during a training, by default under the character. Off by default. It has its own section in the settings, and the
 Training page has the same switch.
 
 - Nothing is injected. `Follower` finds the game's window (Unity's window class,
@@ -406,6 +413,12 @@ Training page has the same switch.
   draw the overlay with the same code (`Preview`), over a rough copy of the
   game's interface measured on one screenshot.
 - The next steps go under the action when there is no room on its right.
+- The last actions (`Log`) are the last turns of `gcsim::turns`, written as in the
+  copied notation. A burst is filled, a skill outlined, with a thick line under it when
+  held. They come and go with the DPS. Their box has a fixed size, since GPUI only knows
+  the width of a text once drawn: `Played::width` estimates it to keep what fits. A burst
+  pressed without energy shows for 5 s, then goes away (`failed_bursts`). Seen over the
+  game on 2026-12-28, with Skirk's `hE`.
 - Keys are the game's default ones, named after the player's keyboard layout (`A`
   for the burst on AZERTY). Keys changed in the game are not known.
 - The countdown starts from the last step as it was played, not from the start of
@@ -606,7 +619,8 @@ Never confirmed live:
 Known limits:
 
 - a melee attack that hits nothing is not seen; projectiles are;
-- a held `E` is written like a tapped one, except Skirk's before her burst (`hE`);
+- a held `E` is written like a tapped one for characters missing from
+  `data/holds.toml`;
 - fights from before 2026-12-28 or so have totals only: they cannot be exported;
 - plunges are only a comment in the gcsim config;
 - gcsim did not know Anastasya, Danica, Silverdawn or Torrents of Spring at
@@ -636,8 +650,8 @@ Escoffier's burst (160,088) and Skirk's (537,977). So gear, buffs and resistance
 are right. What is left:
 
 - Skirk had held her skill before that burst, exported as a tap, which gcsim then
-  skipped. Now exported as `skill[hold=1]` (`hold_skills`), only when her burst
-  follows and deals damage;
+  skipped. Now exported as `skill[hold=1]`. Fights recorded before
+  `Cast::held` only tell it when her burst follows and deals damage (`hold_skills`);
 - a fight that ends on a burst is unreliable: a third of a second of drift decides
   whether gcsim counts hits worth 500k each (214k with the exact duration, about
   264k if all of them land). Compare on fights that end otherwise;

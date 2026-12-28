@@ -44,6 +44,8 @@ pub struct Settings {
     pub overlay: bool,
     /// Whether the overlay also shows the next action of `rotation`.
     pub overlay_training: bool,
+    /// Whether the overlay also shows the last actions played.
+    pub overlay_log: bool,
     /// Where its elements go. Tables come last in TOML: from this one on.
     pub overlay_layout: Layout,
     /// What Discord shows.
@@ -70,6 +72,7 @@ impl Default for Settings {
             animations: true,
             overlay: false,
             overlay_training: true,
+            overlay_log: true,
             overlay_layout: Layout::default(),
             presence: Presence::default(),
             tools: Tools::default(),
@@ -163,6 +166,7 @@ mod tests {
             animations: false,
             overlay: true,
             overlay_training: false,
+            overlay_log: false,
             overlay_layout: Layout {
                 action: Layout::default().damage,
                 ..Layout::default()

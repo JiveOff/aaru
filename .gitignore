@@ -8,3 +8,4 @@
 /unknown.log
 # HoYoverse artwork, left by older versions
 /images/
+__pycache__/

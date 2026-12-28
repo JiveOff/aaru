@@ -261,6 +261,13 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
+        let log = Switch::new("overlay-log")
+            .checked(self.settings.overlay_log)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.overlay_log = *on;
+                this.save();
+                cx.notify();
+            }));
         v_flex()
             .gap_6()
             .child(setting(text.overlay, Some(text.overlay_detail), shown))
@@ -272,6 +279,11 @@ impl Stats {
                         training,
                     ))
                 })
+                .child(setting(
+                    text.overlay_log,
+                    Some(text.overlay_log_detail),
+                    log,
+                ))
                 .child(self.placement(model, cx))
             })
     }

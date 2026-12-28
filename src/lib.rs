@@ -20,6 +20,7 @@ pub mod gear;
 pub mod good;
 pub mod health;
 pub mod history;
+mod holds;
 mod ids;
 pub mod images;
 pub mod lang;

@@ -1159,3 +1159,55 @@ fn an_enemy_the_game_never_lists_keeps_the_usual_delay() {
     assert!(!over(&combat, 10_000));
     assert!(over(&combat, 12_000));
 }
+
+#[test]
+fn tells_a_held_skill_from_a_tapped_one() {
+    const MAVUIKA: u64 = 134226711;
+    const YELAN: u64 = 134226712;
+    let p = p();
+    let mut combat = Combat::default();
+    let member = |e, id| group(p.team.member, &[group(p.team.entity, &avatar(e, id))]);
+    let team = [member(MAVUIKA, 10000106), member(YELAN, 10000060)].concat();
+    combat.command(0, p.team.command, &team);
+    let added = [
+        (MAVUIKA, "Avatar_Mavuika_ElementalArt", 20),
+        (YELAN, "Avatar_Yelan_ElementalArt_Check", 17),
+    ];
+    for (entity, name, number) in added {
+        let data = group(p.abilities.added, &ability(name, number));
+        let entry = [
+            int(p.abilities.entity, entity),
+            group(p.abilities.data, &[data]),
+        ];
+        let entry = group(p.abilities.entry, &entry);
+        combat.command(0, p.abilities.command, &entry);
+    }
+    let press = |skill| int(p.cast.skill, skill);
+    let step = |entity, number, step, ended| {
+        let head = [int(p.effect.number, number), int(p.effect.step, step)];
+        let entry = [
+            int(p.reaction.kind, p.effect.kind),
+            int(p.reaction.target, entity),
+            group(p.effect.head, &head),
+            group(p.reaction.data, &[int(p.effect.ended, ended)]),
+        ];
+        group(p.reaction.entry, &entry)
+    };
+    // As seen in game, on 2026-12-28.
+    combat.command(1000, p.cast.command, &press(11062));
+    combat.command(1218, p.reaction.command, &step(MAVUIKA, 20, 6, 0));
+    combat.command(1406, p.reaction.command, &step(MAVUIKA, 20, 5, 0));
+    combat.command(3000, p.cast.command, &press(10607));
+    combat.command(3248, p.reaction.command, &step(YELAN, 17, 8, 0));
+    // She lets go: not another skill.
+    combat.command(5500, p.cast.command, &press(10609));
+    combat.command(6000, p.cast.command, &press(11069));
+    combat.command(6108, p.reaction.command, &step(MAVUIKA, 20, 2, 0));
+    // The end of the one held before.
+    combat.command(6200, p.reaction.command, &step(MAVUIKA, 20, 5, 1));
+
+    let attempt = combat.attempt(6500).unwrap();
+    let held: Vec<_> = attempt.casts.iter().map(|c| (c.avatar, c.held)).collect();
+    let expected = [(10000106, true), (10000060, true), (10000106, false)];
+    assert_eq!(held, expected);
+}

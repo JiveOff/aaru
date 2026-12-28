@@ -104,6 +104,7 @@ pub struct Protocol {
     pub entity: Entity,
     pub ability: Ability,
     pub abilities: Abilities,
+    pub effect: Effect,
     pub reaction: Reaction,
     pub avatars: Avatars,
     pub items: Items,
@@ -339,6 +340,20 @@ pub struct Abilities {
     pub entity: u32,
     pub data: u32,
     pub added: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Effect {
+    pub kind: u64,
+    pub head: u32,
+    pub step: u32,
+    pub number: u32,
+    pub caster: u32,
+    pub ended: u32,
+    pub effect: u32,
+    pub effect_hash: u32,
+    pub data_caster: u32,
 }
 
 #[derive(Debug, Deserialize)]

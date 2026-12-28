@@ -1,4 +1,5 @@
-//! What is drawn over the game: DPS, damage and team, and the next action of a rotation.
+//! What is drawn over the game: DPS, damage and team, the last actions played, and the
+//! next action of a rotation.
 //! The player chooses where, see `layout`.
 
 pub mod layout;
@@ -9,7 +10,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use aaru_core::combat::{Element as Affinity, Fight, Kind, Source};
+use aaru_core::gcsim::{self, Turn};
 use aaru_core::gear;
+use aaru_core::names::Names;
 use aaru_core::training::{self, LATE_MS, Progress, Rotation, Session, Step, Verdict, Wait};
 use chrono::Local;
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
@@ -64,6 +67,16 @@ const FACE: f32 = 34.;
 const FACE_GAP: f32 = 7.;
 const SHOWN_BEFORE: usize = 3;
 const SHOWN_AFTER: usize = 4;
+/// Room for the last actions, which rarely fill it.
+const LOG: [f32; 2] = [700., 62.];
+const LOG_PADDING: f32 = 6.;
+const LOG_FACE: f32 = 36.;
+const LOG_TURNS: usize = 4;
+const TURN_PADDING: f32 = 13.;
+const TURN_GAP: f32 = 9.;
+const WORD_GAP: f32 = 7.;
+/// Stands for the start of a turn too long to be shown whole.
+const CUT: &str = "…";
 
 /// What is printed on the keys of the player's keyboard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -97,7 +110,26 @@ impl Keys {
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Scene {
     damage: Option<Damage>,
+    log: Option<Log>,
     training: Option<Training>,
+}
+
+/// The last actions, oldest first.
+#[derive(Clone, Debug, PartialEq)]
+struct Log {
+    turns: Vec<Played>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Played {
+    avatar: u64,
+    name: String,
+    color: Hsla,
+    words: Vec<String>,
+    /// Turns played before this one: tells a new one from the others.
+    index: usize,
+    /// Still on the field.
+    current: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -161,9 +193,11 @@ impl Moment {
 }
 
 impl Scene {
-    fn new(model: &Model, session: Option<&Session>, now: i64) -> Self {
+    /// `names`: to show the last actions too.
+    fn new(model: &Model, session: Option<&Session>, names: Option<&Names>, now: i64) -> Self {
         Self {
             damage: Damage::new(model, now),
+            log: names.and_then(|names| Log::new(model, names, now)),
             training: session.and_then(|session| Training::new(model, session, now)),
         }
     }
@@ -171,6 +205,91 @@ impl Scene {
     /// Whether it changes all the time.
     fn moving(&self) -> bool {
         self.training.is_some() || self.damage.as_ref().is_some_and(|d| d.live)
+    }
+}
+
+/// The fight on display, and whether it goes on.
+fn shown_fight(model: &Model, now: i64) -> Option<(&Fight, bool)> {
+    let fight = model.combat.fights.back().filter(|f| !f.hits.is_empty())?;
+    let live = !model.combat.over();
+    let kept = live || now - fight.last_at()? <= KEPT_MS;
+    kept.then_some((fight, live))
+}
+
+impl Log {
+    fn new(model: &Model, names: &Names, now: i64) -> Option<Self> {
+        let (fight, live) = shown_fight(model, now)?;
+        let turns = gcsim::turns(&gcsim::rotation_so_far(fight, now));
+        let on_field = model.combat.on_field.filter(|_| live);
+        let last = turns.len().checked_sub(1)?;
+        let turns = turns
+            .into_iter()
+            .enumerate()
+            .skip((last + 1).saturating_sub(LOG_TURNS));
+        let turns = turns.map(|(index, Turn { avatar, words })| Played {
+            avatar,
+            name: names.avatar(avatar),
+            color: color(model, avatar),
+            words,
+            index,
+            current: index == last && on_field == Some(avatar),
+        });
+        Some(Self::fitting(turns.collect()))
+    }
+
+    /// The most recent ones that fit.
+    fn fitting(mut turns: Vec<Played>) -> Self {
+        let room = LOG[0] - LOG_PADDING * 2. - 2.;
+        while turns.len() > 1 && turns.iter().map(Played::width).sum::<f32>() > room {
+            turns.remove(0);
+        }
+        if let [turn] = &mut turns[..] {
+            while turn.width() > room && turn.words.len() > 2 {
+                let cut = usize::from(turn.words[0] == CUT);
+                turn.words.drain(..=cut);
+                turn.words.insert(0, CUT.into());
+            }
+        }
+        Self { turns }
+    }
+
+    fn newest(&self) -> Option<usize> {
+        self.turns.last().map(|turn| turn.index)
+    }
+}
+
+impl Played {
+    /// About: slightly more than drawn.
+    fn width(&self) -> f32 {
+        let words = self.words.iter().map(|word| {
+            let letters = word.chars().count() as f32;
+            if button(word).is_some() {
+                letters * 11. + 17.
+            } else {
+                letters * 13.
+            }
+        });
+        let gaps = WORD_GAP * self.words.len().saturating_sub(1) as f32;
+        let name = self.name.chars().count() as f32 * 8.;
+        let text = (words.sum::<f32>() + gaps).max(name);
+        TURN_PADDING * 2. + LOG_FACE + TURN_GAP + text
+    }
+}
+
+/// A talent, set apart from the attacks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Talent {
+    Skill { held: bool },
+    Burst,
+}
+
+fn button(word: &str) -> Option<Talent> {
+    match word.chars().last()? {
+        'E' => Some(Talent::Skill {
+            held: word.ends_with("hE"),
+        }),
+        'Q' => Some(Talent::Burst),
+        _ => None,
     }
 }
 
@@ -182,11 +301,7 @@ impl Damage {
     }
 
     fn new(model: &Model, now: i64) -> Option<Self> {
-        let fight = model.combat.fights.back().filter(|f| !f.hits.is_empty())?;
-        let live = !model.combat.over();
-        if !live && now - fight.last_at()? > KEPT_MS {
-            return None;
-        }
+        let (fight, live) = shown_fight(model, now)?;
         let tally = fight.tally(model.count);
         let seconds = tally.seconds();
         let mut team: Vec<Member> = Vec::new();
@@ -320,7 +435,10 @@ impl Bars {
 struct Motion {
     damage: Option<Instant>,
     /// The finished fight that is fading out.
-    gone: Option<(Damage, Instant)>,
+    gone: Option<(Scene, Instant)>,
+    log: Option<Instant>,
+    /// Another character's turn.
+    turn: Option<Instant>,
     training: Option<Instant>,
     /// Another action to play.
     step: Option<Instant>,
@@ -336,7 +454,18 @@ impl Motion {
                 self.gone = None;
                 self.bars = Bars::default();
             }
-            (Some(damage), None) => self.gone = Some((damage.clone(), now)),
+            (Some(_), None) => {
+                let gone = Scene {
+                    training: None,
+                    ..before.clone()
+                };
+                self.gone = Some((gone, now));
+            }
+            _ => {}
+        }
+        match (&before.log, &after.log) {
+            (None, Some(_)) => self.log = Some(now),
+            (Some(a), Some(b)) if a.newest() < b.newest() => self.turn = Some(now),
             _ => {}
         }
         match (&before.training, &after.training) {
@@ -351,10 +480,14 @@ impl Motion {
         let over = |at: Instant, length| at.elapsed().as_secs_f32() >= length;
         self.damage.take_if(|at| over(*at, APPEAR));
         self.gone.take_if(|(_, at)| over(*at, DISAPPEAR));
+        self.log.take_if(|at| over(*at, APPEAR));
+        self.turn.take_if(|at| over(*at, NEW_STEP));
         self.training.take_if(|at| over(*at, APPEAR));
         self.step.take_if(|at| over(*at, NEW_STEP));
         self.damage.is_some()
             || self.gone.is_some()
+            || self.log.is_some()
+            || self.turn.is_some()
             || self.training.is_some()
             || self.step.is_some()
             || self.bars.moved.is_some()
@@ -496,6 +629,7 @@ impl Overlay {
         let stats = stats.read(cx);
         let settings = stats.settings();
         let session = stats.session().filter(|_| settings.overlay_training);
+        let names = settings.overlay_log.then(|| stats.names());
         let text = Text::of(settings.language);
         let wanted = settings.overlay;
         let layout = settings.overlay_layout;
@@ -504,7 +638,7 @@ impl Overlay {
             let model = self.engine.model();
             match model.status {
                 Status::Playing | Status::Replay => {
-                    Scene::new(&model, session, Local::now().timestamp_millis())
+                    Scene::new(&model, session, names, Local::now().timestamp_millis())
                 }
                 _ => Scene::default(),
             }
@@ -669,6 +803,83 @@ impl Drawing<'_> {
                     .relative()
                     .h(ui.px(ROW * damage.team.len() as f32))
                     .children(rows),
+            )
+    }
+
+    fn log(&self, log: &Log, shown: f32) -> Div {
+        let ui = self.ui;
+        let place = self.layout.log;
+        let [left, top] = place.position(LOG, self.screen);
+        let away = (1. - shown) * 12.;
+        let top = match place.y.from {
+            Edge::Start | Edge::Middle => top - away,
+            Edge::End => top + away,
+        };
+        let new = progress(self.motion.turn, NEW_STEP);
+        let last = log.turns.len().saturating_sub(1);
+        let turns = log.turns.iter().enumerate().map(|(i, turn)| {
+            let opacity = match last - i {
+                0 => new,
+                3.. => 0.5,
+                _ => 0.85,
+            };
+            self.turn(turn).opacity(opacity)
+        });
+        let turns = panel(ui, 0.8)
+            .flex_shrink_0()
+            .h_full()
+            .px(ui.px(LOG_PADDING))
+            .children(turns);
+        h_flex()
+            .absolute()
+            .left(ui.px(left))
+            .top(ui.px(top))
+            .w(ui.px(LOG[0]))
+            .h(ui.px(LOG[1]))
+            .opacity(shown)
+            // Grows away from the edge it is attached to.
+            .map(|this| match place.x.from {
+                Edge::Start => this.justify_start(),
+                Edge::Middle => this.justify_center(),
+                Edge::End => this.justify_end(),
+            })
+            .child(turns)
+    }
+
+    fn turn(&self, turn: &Played) -> Div {
+        let ui = self.ui;
+        let words = turn.words.iter().map(|word| match button(word) {
+            Some(talent) => talent_tag(word, talent, turn.color, ui).into_any_element(),
+            None => div().child(word.clone()).into_any_element(),
+        });
+        h_flex()
+            .flex_shrink_0()
+            .h(ui.px(48.))
+            .px(ui.px(TURN_PADDING))
+            .gap(ui.px(TURN_GAP))
+            .rounded(ui.px(8.))
+            .when(turn.current, |this| this.bg(rgba(0xffffff14)))
+            .child(ui.face(turn.avatar, LOG_FACE))
+            .child(
+                v_flex()
+                    .whitespace_nowrap()
+                    .child(
+                        div()
+                            .text_size(ui.px(12.))
+                            .line_height(ui.px(15.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(turn.color)
+                            .child(turn.name.clone()),
+                    )
+                    .child(
+                        h_flex()
+                            .h(ui.px(25.))
+                            .gap(ui.px(WORD_GAP))
+                            .text_size(ui.px(17.))
+                            .line_height(ui.px(23.))
+                            .font_weight(FontWeight::BOLD)
+                            .children(words),
+                    ),
             )
     }
 
@@ -888,12 +1099,16 @@ impl Render for Overlay {
         let shown = progress(self.motion.damage, APPEAR);
         let damage = self.scene.damage.as_ref();
         let damage = damage.map(|d| drawing.damage(d, shown));
+        let shown = progress(self.motion.log, APPEAR);
+        let log = self.scene.log.as_ref().map(|log| drawing.log(log, shown));
         let gone = self.motion.gone.as_ref();
-        let gone = gone.map(|(d, at)| {
-            let left = progress(Some(*at), DISAPPEAR);
-            // Fades where it is.
-            drawing.damage(d, 1.).opacity(1. - left)
-        });
+        let left = progress(gone.map(|(_, at)| *at), DISAPPEAR);
+        let gone = gone.map(|(scene, _)| scene);
+        // Fades where it is.
+        let gone_damage = gone.and_then(|scene| scene.damage.as_ref());
+        let gone_damage = gone_damage.map(|d| drawing.damage(d, 1.).opacity(1. - left));
+        let gone_log = gone.and_then(|scene| scene.log.as_ref());
+        let gone_log = gone_log.map(|log| drawing.log(log, 1.).opacity(1. - left));
         let training = self.scene.training.as_ref();
         div()
             .relative()
@@ -901,7 +1116,8 @@ impl Render for Overlay {
             .font_family(cx.theme().font_family.clone())
             .text_color(theme::text())
             .text_size(ui.px(13.))
-            .children(damage.or(gone))
+            .children(damage.or(gone_damage))
+            .children(log.or(gone_log))
             .children(training.map(|t| drawing.training(t)))
     }
 }
@@ -916,17 +1132,26 @@ pub const DEMO: [(u64, Affinity, f64); 4] = [
     (10000032, Affinity::Pyro, 8_500.),
 ];
 
+/// Their actions.
+const DEMO_WORDS: [&[&str]; 4] = [
+    &["Q", "N2C", "3N1D"],
+    &["E", "Q"],
+    &["E", "Q", "N1"],
+    &["E", "N2"],
+];
+
 /// The overlay as the settings show it, on a small screen.
 pub struct Preview {
     text: &'static Text,
     damage: Damage,
+    log: Option<Log>,
     training: Option<Training>,
     motion: Motion,
 }
 
 impl Preview {
     /// Made-up numbers, for the current team and the rotation chosen.
-    pub fn new(model: &Model, settings: &Settings) -> Self {
+    pub fn new(model: &Model, settings: &Settings, names: &Names) -> Self {
         let rotation = settings.rotation.as_deref().and_then(training::by_id);
         let rotation = rotation.or_else(|| training::all().first());
         let mut team = model.combat.team_avatars();
@@ -936,6 +1161,16 @@ impl Preview {
                 None => DEMO.map(|(avatar, ..)| avatar).to_vec(),
             };
         }
+        let turns = team.iter().zip(DEMO_WORDS).enumerate();
+        let turns = turns.map(|(index, (avatar, words))| Played {
+            avatar: *avatar,
+            name: names.avatar(*avatar),
+            color: color(model, *avatar),
+            words: words.iter().map(|word| (*word).into()).collect(),
+            index,
+            current: index + 1 == team.len(),
+        });
+        let log = Log::fitting(turns.collect());
         let team = team.iter().zip([61_200., 14_900., 11_800., 8_500.]);
         let team: Vec<_> = team
             .map(|(avatar, dps)| Member {
@@ -961,6 +1196,7 @@ impl Preview {
                 enemy: model.combat.fights.back().and_then(toughest),
                 team,
             },
+            log: settings.overlay_log.then_some(log),
             training: now.map(|now| Training {
                 past: past.into_iter().map(|s| (s, Verdict::Good)).collect(),
                 now,
@@ -1001,6 +1237,7 @@ impl Preview {
                 enemy: None,
                 team,
             },
+            log: None,
             training: None,
             motion,
         }
@@ -1011,6 +1248,7 @@ impl Preview {
         match part {
             Part::Damage => Some(self.damage.size()),
             Part::Action => self.training.is_some().then_some(ACTION),
+            Part::Log => self.log.is_some().then_some(LOG),
         }
     }
 
@@ -1032,6 +1270,7 @@ impl Preview {
             .text_color(theme::text())
             .text_size(ui.px(13.))
             .child(drawing.damage(&self.damage, 1.))
+            .children(self.log.as_ref().map(|log| drawing.log(log, 1.)))
             .children(training.map(|t| drawing.training(t)))
     }
 }
@@ -1083,6 +1322,27 @@ fn panel(ui: Ui, opacity: f32) -> Div {
         .bg(background.opacity(opacity))
 }
 
+/// A burst is filled, a skill outlined, with a thick line under it when held.
+fn talent_tag(word: &str, talent: Talent, color: Hsla, ui: Ui) -> Div {
+    let tag = h_flex()
+        .relative()
+        .h(ui.px(23.))
+        .px(ui.px(7.))
+        .rounded(ui.px(5.))
+        .text_size(ui.px(15.))
+        .line_height(ui.px(20.))
+        .border(ui.px(1.5))
+        .border_color(color);
+    let tag = match talent {
+        Talent::Burst => tag.bg(color).text_color(rgb(0x111315)),
+        Talent::Skill { held } => tag.text_color(color).when(held, |this| {
+            let line = div().absolute().left_0().right_0().bottom_0();
+            this.child(line.h(ui.px(3.)).bg(color))
+        }),
+    };
+    tag.child(word.to_owned())
+}
+
 /// Drawn like the game's own.
 fn key_cap(key: char, size: f32, ui: Ui) -> impl IntoElement {
     h_flex()
@@ -1103,7 +1363,52 @@ fn key_cap(key: char, size: f32, ui: Ui) -> impl IntoElement {
 #[cfg(test)]
 mod tests {
     // Not everything: `gpui_kit::test` would replace the usual `#[test]`.
-    use super::{Bars, Member, Moment, Progress, SMALLEST, Ui, Wait, px, size, theme};
+    use super::{
+        Bars, CUT, LOG, Log, Member, Moment, Played, Progress, SMALLEST, Talent, Ui, Wait, button,
+        px, size, theme,
+    };
+
+    fn played(index: usize, words: &[&str]) -> Played {
+        Played {
+            avatar: 1,
+            name: "Mavuika".into(),
+            color: theme::text(),
+            words: words.iter().map(|word| (*word).into()).collect(),
+            index,
+            current: false,
+        }
+    }
+
+    #[test]
+    fn keeps_the_last_actions_that_fit() {
+        let short = |index| played(index, &["E", "Q", "N1"]);
+        let shown = |turns| {
+            let log = Log::fitting(turns);
+            assert!(log.turns.iter().map(Played::width).sum::<f32>() <= LOG[0]);
+            log
+        };
+        assert_eq!(shown((0..4).map(short).collect()).turns.len(), 4);
+        let long = ["E", "N5CD"].repeat(6);
+        let log = shown(vec![short(0), short(1), played(2, &long)]);
+        assert_eq!(log.newest(), Some(2));
+        assert_eq!(log.turns.len(), 1);
+        // Its last actions are the ones that stay.
+        let endless = ["E", "N5CD"].repeat(20);
+        let log = shown(vec![played(0, &endless)]);
+        let words = &log.turns[0].words;
+        assert_eq!(words[0], CUT);
+        assert_eq!(words.last().unwrap(), "N5CD");
+        assert!(words.len() > 5);
+    }
+
+    #[test]
+    fn tells_talents_from_attacks() {
+        assert_eq!(button("E"), Some(Talent::Skill { held: false }));
+        assert_eq!(button("hE"), Some(Talent::Skill { held: true }));
+        assert_eq!(button("2hE"), Some(Talent::Skill { held: true }));
+        assert_eq!(button("Q"), Some(Talent::Burst));
+        assert_eq!(button("3N1D"), None);
+    }
 
     fn moment(from: i64, until: i64, ongoing: bool, now: i64) -> Moment {
         let progress = Progress {
