@@ -1,6 +1,7 @@
 //! All the application's text, in each language. A text missing from one
 //! language breaks the build.
 
+use aaru_core::client::Newer;
 use aaru_core::combat::Element;
 use aaru_core::gear::Stat;
 use aaru_core::lang::Lang;
@@ -228,6 +229,11 @@ pub struct Text {
     pub images_detail: &'static str,
     pub updates: &'static str,
     pub updates_detail: &'static str,
+    pub announcements: &'static str,
+    pub announcements_detail: &'static str,
+    pub read_more: &'static str,
+    pub hide_notice: &'static str,
+    pub show_notice: &'static str,
     /// Followed by a version.
     pub update_ready: &'static str,
     /// A build that does not come from the release workflow.
@@ -598,6 +604,11 @@ static ENGLISH: Text = Text {
     images_detail: "Asked to gi.yatta.moe, a fan site, when they are shown. Images are kept, descriptions are not.",
     updates: "Look for updates",
     updates_detail: "Asks GitHub for the latest version, at launch then once a day. Installed only when you click the orange dot at the bottom left.",
+    announcements: "Show announcements",
+    announcements_detail: "News about Aaru, for example when a new version of the game breaks something. Asked to GitHub at launch, then every hour.",
+    read_more: "Read more",
+    hide_notice: "Hide the announcement",
+    show_notice: "Show the announcement",
     update_ready: "Click to install version",
     unofficial: "Unofficial build",
     updating: "Updating…",
@@ -966,6 +977,11 @@ static FRENCH: Text = Text {
     images_detail: "Demandées à gi.yatta.moe, un site de fans, quand elles s'affichent. Les images sont gardées, pas les descriptions.",
     updates: "Chercher les mises à jour",
     updates_detail: "Demande à GitHub la dernière version, au lancement puis une fois par jour. Installée seulement si tu cliques sur le point orange en bas à gauche.",
+    announcements: "Afficher les annonces",
+    announcements_detail: "Les nouvelles d'Aaru, par exemple quand une nouvelle version du jeu casse quelque chose. Demandées à GitHub au lancement, puis toutes les heures.",
+    read_more: "Lire la suite",
+    hide_notice: "Masquer l'annonce",
+    show_notice: "Afficher l'annonce",
     update_ready: "Clique pour installer la version",
     unofficial: "Version non officielle",
     updating: "Mise à jour…",
@@ -1396,6 +1412,25 @@ impl Text {
         match self.lang {
             Lang::English => format!("{} {}", self.element(element), self.bonus),
             Lang::French => format!("{} {}", self.bonus, self.element(element)),
+        }
+    }
+
+    /// The game is more recent than the version Aaru `knows`.
+    pub fn newer_game(&self, newer: Newer, knows: (u32, u32)) -> String {
+        let knows = format!("{}.{}", knows.0, knows.1);
+        match (self.lang, newer) {
+            (Lang::English, Newer::Version(major, minor)) => format!(
+                "You are playing Genshin {major}.{minor}. This version of Aaru was made for {knows}: some things may be missing or wrong."
+            ),
+            (Lang::French, Newer::Version(major, minor)) => format!(
+                "Tu joues à Genshin {major}.{minor}. Cette version d'Aaru est faite pour la {knows} : il peut y avoir des manques ou des erreurs."
+            ),
+            (Lang::English, Newer::Unreadable) => format!(
+                "Genshin has been updated, and this version of Aaru, made for {knows}, cannot read it. The next one will."
+            ),
+            (Lang::French, Newer::Unreadable) => format!(
+                "Genshin a été mis à jour, et cette version d'Aaru, faite pour la {knows}, n'arrive pas à le lire. La prochaine y arrivera."
+            ),
         }
     }
 

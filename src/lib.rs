@@ -1,8 +1,10 @@
 pub mod account;
 pub mod achievements;
+pub mod announcements;
 pub mod banners;
 #[cfg(windows)]
 pub mod capture;
+pub mod client;
 pub mod combat;
 pub mod credits;
 pub mod decoder;

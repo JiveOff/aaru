@@ -152,6 +152,14 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
+        let announcements = Switch::new("announcements")
+            .checked(self.settings.announcements)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.announcements = *on;
+                this.look_for_news(cx);
+                this.save();
+                cx.notify();
+            }));
         let introduction = Button::new("introduction")
             .small()
             .label(text.introduction_again)
@@ -175,6 +183,11 @@ impl Stats {
                 upcoming,
             ))
             .child(setting(text.updates, Some(text.updates_detail), updates))
+            .child(setting(
+                text.announcements,
+                Some(text.announcements_detail),
+                announcements,
+            ))
             .child(setting(
                 text.introduction,
                 Some(text.introduction_detail),

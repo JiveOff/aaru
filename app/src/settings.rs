@@ -8,6 +8,7 @@ use aaru_core::lang::Lang;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
+use crate::accounts;
 use crate::overlay::layout::Layout;
 use crate::presence::Presence;
 use crate::tools::Tools;
@@ -23,6 +24,10 @@ pub struct Settings {
     pub upcoming: bool,
     /// Look for a new version on GitHub.
     pub updates: bool,
+    /// Show the news of Aaru, asked to GitHub.
+    pub announcements: bool,
+    /// The one the user closed.
+    pub closed_announcement: Option<u64>,
     /// Days during which fights keep all their details; 0: forever.
     pub keep_fights: u32,
     /// Whether what the enemies' shields took counts in the damage and the DPS.
@@ -53,6 +58,8 @@ impl Default for Settings {
             images: true,
             upcoming: false,
             updates: true,
+            announcements: true,
+            closed_announcement: None,
             keep_fights: 30,
             count_shields: true,
             wonderland_timer: false,
@@ -75,8 +82,15 @@ impl Settings {
         }
     }
 
-    /// Missing or unreadable file: default settings.
+    /// Missing or unreadable file: default settings, in the language of Windows for
+    /// someone who has never used Aaru.
     pub fn load() -> Self {
+        if accounts::first_launch() {
+            return Self {
+                language: Lang::system(),
+                ..Self::default()
+            };
+        }
         file(FILE)
             .and_then(|path| fs::read_to_string(path).ok())
             .and_then(|text| toml::from_str(&text).ok())
@@ -136,6 +150,8 @@ mod tests {
             images: false,
             upcoming: true,
             updates: false,
+            announcements: false,
+            closed_announcement: Some(71),
             keep_fights: 0,
             count_shields: false,
             wonderland_timer: true,

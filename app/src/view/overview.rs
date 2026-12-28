@@ -43,6 +43,11 @@ impl Stats {
         let last = last.as_deref();
         let earlier: Vec<_> = fights.take(EARLIER).collect();
         let blocks = self.blocks();
+        let top = if self.has_notice_line(model) {
+            21.
+        } else {
+            16.
+        };
         let recent = live.map(|f| f.tally(model.count).recent_dps(now, RECENT_MS));
         div()
             .relative()
@@ -65,7 +70,7 @@ impl Stats {
                     .relative()
                     .size_full()
                     .px(px(MARGIN))
-                    .pt(px(26.))
+                    .pt(px(top))
                     .pb_8()
                     .child(slide(blocks.step(0), self.greeting(model)))
                     .map(|this| match model.combat.endgame {
