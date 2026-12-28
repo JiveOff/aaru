@@ -338,7 +338,7 @@ fn fights(path: &str) -> Result<()> {
                 ..Count::default()
             });
             println!(
-                "   on the game's timer: {:.0} damage in {:.3} s = {:.0}/s, stopped: {}",
+                "   on the stage's timer: {:.0} damage in {:.3} s = {:.0}/s, stopped: {}",
                 tally.total(),
                 tally.seconds(),
                 tally.dps(),
