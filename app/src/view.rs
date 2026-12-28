@@ -71,6 +71,7 @@ use placement::Moving;
 use settings::Tab;
 use skills::Sheets;
 use upcoming::Soon;
+use whats_new::WhatsNew;
 use wishes::{WishKey, WishPage};
 
 /// gcsim and KeqingMains need the English names.
@@ -274,6 +275,8 @@ pub struct Stats {
     installing: Installing,
     /// Looks for it; dropping it stops the search.
     update_search: Option<Task<()>>,
+    /// What the last update changed, until it is closed.
+    whats_new: Option<WhatsNew>,
     /// Whether the menu shows a fight going on.
     fighting: bool,
     /// Element of the overlay being moved in the settings.
@@ -408,6 +411,7 @@ impl Stats {
             update: None,
             installing: Installing::No,
             update_search: None,
+            whats_new: None,
             fighting: false,
             moving: None,
             stage: match onboarding {
@@ -1426,7 +1430,8 @@ impl Render for Stats {
             .bg(theme::background())
             .text_color(theme::text())
             .text_size(px(13.))
-            .child(title_bar);
+            .child(title_bar)
+            .children(self.whats_new(cx));
         if matches!(self.stage, Stage::Onboarding) {
             let questions = self.onboarding(window, cx);
             return root.child(div().flex_1().min_h_0().w_full().children(questions));
