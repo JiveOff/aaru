@@ -305,6 +305,19 @@ issue forms ask for it.
   fights are the game's.
 - The fight export has one `reaction` event for each trigger.
 
+## DPS chart
+
+`app/src/view/curves.rs`. The team's curve, and one per character once ticked: kept from a
+fight to the next while Aaru is open, not saved. One curve always stays.
+
+- Colours are those of the elements, as for the buffs; a second character of the same
+  element gets a lighter shade.
+- Damage that belongs to nobody is only in the team's curve.
+- The dashed line snaps to the points of the chart: the middle of a slice, one second long
+  up to a minute of fight. The library's own does not show, so ours is drawn by hand.
+- To look at it without a capture: write a made-up `Fight` with `fight_store::save` and its
+  `Summary` with `history::append`, in the folder given by `APPDATA`.
+
 ## Buffs
 
 `src/buffs.rs`, in `Fight.buffs`. Shown below the DPS chart, on the same axis, and
