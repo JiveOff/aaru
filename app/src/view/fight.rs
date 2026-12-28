@@ -411,9 +411,13 @@ impl Stats {
                 let origins = known.then_some(origins).into_iter().flatten();
                 let own = reactions.iter().position(|(s, _)| *s == share.source);
                 let own = own.map(|index| reactions.swap_remove(index).1);
+                // Always on a line of its own.
                 let triggered = own.map(|own| {
-                    h_flex().gap_x_4().flex_wrap().children(own.into_iter().map(
-                        |(reaction, count)| {
+                    h_flex()
+                        .w_full()
+                        .gap_x_4()
+                        .flex_wrap()
+                        .children(own.into_iter().map(|(reaction, count)| {
                             h_flex()
                                 .gap_1()
                                 .child(
@@ -422,8 +426,7 @@ impl Stats {
                                         .child(text.reaction(reaction)),
                                 )
                                 .child(format!("×{count}"))
-                        },
-                    ))
+                        }))
                 });
                 let details = (known || triggered.is_some()).then(|| {
                     h_flex()
