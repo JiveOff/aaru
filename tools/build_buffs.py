@@ -100,15 +100,26 @@ PLAIN = {
     "HealAddDelta": "healing",
     "HealedAddDelta": "healing_received",
 }
-# Our name for the damage bonus an effect adds itself: not a property of the game, so the
-# packets never tell it.
-OWN_DAMAGE = "EffectDamageBonus"
-PLAIN[OWN_DAMAGE] = "damage"
+# What a bonus of an effect itself changes: these are not properties of the game, so the
+# packets never tell them.
+BONUSES = {
+    "damagePercentageRatio": "damage",
+    "damageExtra": "flat_damage",
+    "bonusCritical": "crit_rate",
+    "bonusCriticalHurt": "crit_damage",
+}
+MIXINS = ("ModifyDamageMixin", "ModifyDamageCountMixin")
+ATTACKS = ["normal", "charged", "plunge", "skill", "burst"]
+# Set on the character while Vodyanitsa's stacks go to the reaction instead. Conditions on
+# other values are not known to be sent each time they change: those bonuses are left out.
+KNOWN_VALUES = {"_ABILITY_Vodyanitsa_StarSwirl_AlterMark"}
 
 # A constellation only raises what a talent already gives.
 ORDER = ["reaction", "moonsign", "resonance", "skill", "burst", "attack", "passive", "c1", "c2", "c3", "c4", "c5", "c6", "weapon", "set"]
 # Effects of the player's side, when nothing says where they come from.
 OWN = r"Avatar_(?!TPS)|Ability_|ElementAbility_|TeamAbility_|TeamResonance_|Weapon_|Relic_"
+# Effects of places and enemies.
+OTHERS = r"SceneObj_|LevelEntity_|Activity|Monster|Eff_"
 # Effects of the game itself, and the English text that names them.
 SHARED = {
     "ElementAbility_Superconductor": ("reaction", "Superconduct"),
@@ -136,17 +147,98 @@ def formula(value):
     return value if isinstance(value, list) else [value]
 
 
-def own_damage(modifier):
-    """The damage bonus an effect adds to every hit, `None` if there is none.
-
-    Those limited to some attacks or conditions are left out: nothing tells when they apply.
-    """
-    for mixin in modifier.get("modifierMixins") or []:
-        if mixin.get("$type") == "ModifyDamageMixin":
-            if not mixin.get("attackTags") and not mixin.get("predicates"):
-                if ratio := mixin.get("damagePercentageRatio"):
-                    return ratio
+def attack(tag):
+    """The kind of attack behind a tag of the game, `None` for reactions and others."""
+    for start, kind in (
+        ("NormalAttack", "normal"),
+        ("ExtraAttack", "charged"),
+        ("FallingAttack", "plunge"),
+        ("Elemental_Art", "skill"),
+        ("Elemental_Burst", "burst"),
+    ):
+        if tag.startswith(start):
+            return kind
     return None
+
+
+def limits(predicates):
+    """What a hit needs for a bonus to apply, `None` if we could not tell."""
+    out = {}
+    for test in predicates:
+        kind, inner = test["$type"], test.get("predicates") or []
+        kinds = {t["$type"] for t in inner}
+        if kind == "ByEntityTypes" or test.get("key") == "_ANIMAL_ENTITY_TYPE":
+            continue
+        elif kind == "ByHitElement" or kind == "ByAny" and kinds == {"ByHitElement"}:
+            elements = [ELEMENTS.get(t.get("element")) for t in inner or [test]]
+            if None in elements or "elements" in out:
+                return None
+            out["elements"] = elements
+        elif kind == "ByAttackTags":
+            out["attacks"] = attacks(test["attackTags"])
+        elif kind == "ByNot" and kinds == {"ByAttackTags"}:
+            # Only for attacks of the caster that have a tag of their own.
+            if any(attacks(t["attackTags"]) for t in inner):
+                return None
+        elif kind == "ByIsLocalAvatar" and test.get("target") == "Self":
+            out["field"] = True
+        elif kind == "ByNot" and kinds == {"ByIsLocalAvatar"}:
+            out["field"] = False
+        elif kind == "ByAny" and kinds == {"ByNot", "ByAnd"} and "ByIsLocalAvatar" in str(inner):
+            # Off the field, or on it in someone else's world.
+            out["field"] = False
+        elif kind == "ByTargetIsCaster" and test.get("target") == "Self":
+            if test.get("isCaster", True):
+                return None
+            out["others"] = True
+        elif test.get("key") in KNOWN_VALUES and test.get("target") == "Self":
+            out["when"] = [test["key"], test["value"]]
+        else:
+            return None
+    return out
+
+
+def attacks(tags):
+    found = {attack(tag) for tag in tags}
+    return [kind for kind in ATTACKS if kind in found]
+
+
+def bonuses(modifier):
+    """What an effect adds to the hits themselves, and to which ones."""
+    out = []
+    for mixin in modifier.get("modifierMixins") or []:
+        if mixin.get("$type") not in MIXINS:
+            continue
+        limit = limits(mixin.get("predicates") or [])
+        if limit is None:
+            continue
+        if tags := mixin.get("attackTags"):
+            both = [k for k in attacks(tags) if k in limit.get("attacks", ATTACKS)]
+            limit["attacks"] = both
+        # Reactions only.
+        if limit.get("attacks") == []:
+            continue
+        if "maxModifyCount" in mixin:
+            limit["count"] = formula(mixin["maxModifyCount"])
+            if mixin.get("HBPFICEOKNK"):
+                limit["shared"] = True
+        for field, stat in BONUSES.items():
+            if value := mixin.get(field):
+                out.append({"stat": stat, "value": formula(value)} | limit)
+    return out
+
+
+def tags(ability):
+    """Every kind of attack an effect makes. The other tags are for reactions, or for
+    finding enemies without hurting them: the packets do not tell those hits apart."""
+    if isinstance(ability, dict):
+        if tag := ability.get("attackTag"):
+            yield attack(tag)
+        for value in ability.values():
+            yield from tags(value)
+    elif isinstance(ability, list):
+        for value in ability:
+            yield from tags(value)
 
 
 def configs(place):
@@ -221,27 +313,32 @@ def main():
                         setters.setdefault((name, param), []).append(group)
                         setters.setdefault((name, None), []).append(group)
 
-    out, names = {}, {}
+    out, names, made = {}, {}, {}
     for config in effects:
         for entry in config if isinstance(config, list) else []:
             ability = entry.get("Default") or entry
             name = ability.get("abilityName")
+            if kinds := set(tags(ability)) - {None}:
+                if not re.match(OTHERS, name):
+                    made[name] = [kind for kind in ATTACKS if kind in kinds]
             steps, used = {}, set()
             # The game numbers these steps in alphabetical order.
             for step, (_, modifier) in enumerate(sorted((ability.get("modifiers") or {}).items())):
-                properties = dict(modifier.get("properties") or {})
-                if ratio := own_damage(modifier):
-                    properties[OWN_DAMAGE] = ratio
+                properties = modifier.get("properties") or {}
                 props = {prop: formula(value) for prop, value in properties.items() if stat(prop)}
-                if not props:
+                extra = bonuses(modifier)
+                if not props and not extra:
                     continue
-                params = [part for value in props.values() for part in value if isinstance(part, str)]
+                values = [*props.values(), *(b["value"] for b in extra), *(b.get("count", []) for b in extra)]
+                params = [part for value in values for part in value if isinstance(part, str)]
                 groups = [group for p in params for group in setters.get((name, p), [])]
                 groups = groups or [name] * (name in known) or setters.get((name, None), [])
                 group = min(groups, key=lambda g: ORDER.index(known[g][0].split(":")[0]), default=None)
                 if not group and not re.match(OWN, name):
                     continue
                 steps[step] = {"props": props}
+                if extra:
+                    steps[step]["bonuses"] = extra
                 # Otherwise, the same step again takes the place of the one before.
                 if (modifier.get("stacking") or "").startswith("Multiple"):
                     steps[step]["stacks"] = True
@@ -254,17 +351,18 @@ def main():
                 # A parameter that is zero here is set by the game while playing.
                 params = {p: v for p, v in (ability.get("abilitySpecials") or {}).items() if p in used and v}
                 out[name] = {"params": params, "steps": steps}
-    write(out, names, texts, commit)
+    write(out, made, names, texts, commit)
 
 
-def write(out, names, texts, commit):
+def write(out, made, names, texts, commit):
     def dump(path, value):
         text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
         path.write_text(text.replace("}},\"", "}},\n\"") + "\n", "utf-8")
 
     props = {p for effect in out.values() for s in effect["steps"].values() for p in s["props"]}
     stats = {prop: stat(prop) for prop in sorted(props)}
-    dump(DATA / "buffs.json", {"commit": commit, "stats": stats, "effects": dict(sorted(out.items()))})
+    game = {"commit": commit, "stats": stats, "effects": dict(sorted(out.items()))}
+    dump(DATA / "buffs.json", game | {"attacks": dict(sorted(made.items()))})
     for language, text in texts.items():
         found = {str(h): text.get(str(h), "") for h in sorted(names)}
         dump(DATA / language / "buffs.json", {h: t for h, t in found.items() if t and "{" not in t})

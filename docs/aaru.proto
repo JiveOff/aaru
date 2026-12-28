@@ -252,6 +252,8 @@ message LogEnemy {
 message StatChange {
   string stat = 1;
   optional double value = 2;
+  repeated string attacks = 3;
+  repeated string elements = 4;
 }
 
 // `type` says which of the other fields are used.
@@ -279,6 +281,8 @@ message Event {
   optional sint32 until = 20;
   optional uint32 origin_id = 21;
   repeated StatChange stats = 22;
+  optional bool on_field = 23;
+  optional uint32 hits = 24;
 
   // press, move and distance
   optional string by = 13;

@@ -50,6 +50,10 @@ enum Event {
         ability: Option<&'static str>,
         #[serde(skip_serializing_if = "Option::is_none")]
         ability_hash: Option<u64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        on_field: Option<bool>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        hits: Option<u32>,
         stats: Vec<Change>,
     },
     Press {
@@ -73,6 +77,10 @@ enum Event {
 #[derive(Serialize)]
 struct Change {
     stat: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    attacks: Vec<&'static str>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    elements: Vec<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     value: Option<f64>,
 }
@@ -257,15 +265,18 @@ pub fn export(fight: &Fight, names: &Names, with_build: bool) -> Result<Option<S
             continue;
         };
         let ability = buff.ability();
+        let until = [buff.end, fight.used_up(buff)].into_iter().flatten().min();
         let (origin, origin_id) = buff.origin().map(origin).unzip();
         let event = Event::Buff {
-            until: buff.end.map(|at| at - start),
+            until: until.map(|at| at - start),
             from: refs.character(buff.source),
             to,
             origin,
             origin_id: origin_id.flatten(),
             ability,
             ability_hash: buff.effect.filter(|_| ability.is_none()),
+            on_field: buff.bonus.and_then(|bonus| bonus.on_field),
+            hits: buff.stacks().and_then(|stacks| stacks.count),
             stats: buffs::sum(buff.stats.iter()).iter().map(change).collect(),
         };
         add(buff.at, event);
@@ -373,8 +384,11 @@ fn origin(origin: buffs::Origin) -> (&'static str, Option<u64>) {
 
 fn change((stat, value): &(buffs::Stat, Option<f32>)) -> Change {
     let round = |value: f32| (f64::from(value) * 10000.0).round() / 10000.0;
+    let (stat, scope) = stat.parts();
     Change {
         stat: stat.key(),
+        attacks: scope.attacks().filter_map(buffs::Attack::key).collect(),
+        elements: scope.elements().map(buffs::element_key).collect(),
         value: value.map(round),
     }
 }

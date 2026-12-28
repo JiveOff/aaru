@@ -1313,6 +1313,10 @@ fn buffs(path: &str) -> Result<()> {
                 buff.step,
                 stats.collect::<Vec<_>>().join(", ")
             );
+            if let Some(bonus) = buff.bonus {
+                let used_up = fight.used_up(buff).map(seconds);
+                println!("{:18}{bonus:?}, used up at {used_up:?}", "");
+            }
         }
         let buffed = fight
             .hits

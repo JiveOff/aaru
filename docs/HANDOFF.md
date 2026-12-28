@@ -274,8 +274,19 @@ under a hit once clicked (`app/src/view/buffs.rs`).
 - Some effects raise the damage themselves, without touching a stat (`ModifyDamageMixin`
   in the game data: Furina's burst, Mavuika's passive, Yelan's, the Geo resonance...).
   The packets never tell that part, even when they give the stats: it is always worked
-  out, as `EffectDamageBonus` in `data/buffs.json`. Bonuses limited to some attacks or
-  conditions are left out.
+  out, from `bonuses` in `data/buffs.json`, and kept in `Buff`s of its own (`bonus`).
+- These bonuses can be for some attacks, some elements, on or off the field only
+  (`Scope`, `Limits`). The kind of each attack comes from `attacks` in the same file. When
+  a hit can be of several kinds and not all count, the bonus is not shown on it. Bonuses
+  with a condition we cannot check (reactions, HP of the enemy...) are left out.
+- Some are for a number of hits: Shenhe's quills, Vodyanitsa's skill (25 for the character
+  on the field, 10 for the others). The packets give the number at the start and never
+  what is left, so `Fight::takers` counts the hits since it was given. On 12 of
+  Vodyanitsa's skills in two captures, the game took the effect off when that count said
+  so 11 times; the last one ran out of time. Shenhe and Yun Jin are in no capture.
+- Vodyanitsa's skill goes to Stellar Swirl instead for some characters
+  (`_ABILITY_Vodyanitsa_StarSwirl_AlterMark`): that part, 6,500, is not shown.
+- Amounts that depend on a character's stats (`FIGHT_PROP_*`) use the latest `[stats]`.
 - Furina's burst: each time the count changes, kind 4 gives it, then the effect is taken
   off and put back on everyone. A line whose amount changed shows the highest, marked
   "(max)"; a hit shows the amount of its moment.
@@ -284,9 +295,9 @@ under a hit once clicked (`app/src/view/buffs.rs`).
   effects back on it without ending the old ones: those are forgotten.
 - Some effects are taken off and put back every second: gaps under 300 ms are ignored.
 - Limits: the buffs of a hit are those active when it lands, while the game sometimes
-  keeps the stats of the cast; added flat damage and bonuses of some attacks only are
-  not seen. Bennett's burst was seen in a real fight on 2026-12-28 (+897 ATK), not compared
-  with the amount the game shows.
+  keeps the stats of the cast. The damage of a reaction counts as the attack that made
+  it when both come from the same effect. Bennett's burst was seen in a real fight on
+  2026-12-28 (+897 ATK), not compared with the amount the game shows.
 
 ## Shields of enemies
 

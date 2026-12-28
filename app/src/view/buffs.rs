@@ -314,12 +314,15 @@ impl Stats {
     }
 
     fn amounts(&self, line: &Line) -> String {
-        let stats = self.text().buff_stats(&line.stats);
+        let text = self.text();
+        let mut amounts = text.buff_stats(&line.stats);
         if line.varies {
-            format!("{stats} {}", self.text().at_most)
-        } else {
-            stats
+            amounts = format!("{amounts} {}", text.at_most);
         }
+        if let Some(hits) = line.hits {
+            amounts = format!("{amounts} · {}", text.buff_hits(hits));
+        }
+        amounts
     }
 
     /// The other characters behind a hit.
