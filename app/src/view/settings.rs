@@ -252,12 +252,14 @@ impl Stats {
             .gap_6()
             .child(setting(text.overlay, Some(text.overlay_detail), shown))
             .when(self.settings.overlay, |this| {
-                this.child(setting(
-                    text.overlay_training,
-                    Some(text.overlay_training_detail),
-                    training,
-                ))
-                .children(self.placement(model, cx))
+                this.when(TRAINING, |this| {
+                    this.child(setting(
+                        text.overlay_training,
+                        Some(text.overlay_training_detail),
+                        training,
+                    ))
+                })
+                .child(self.placement(model, cx))
             })
     }
 

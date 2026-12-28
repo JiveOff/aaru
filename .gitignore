@@ -1,6 +1,9 @@
 # Session and account data: never commit
 /captures/
 
+# Rotations of the KQM Sim Database, not ours to publish: tools/build_rotations.py
+/data/rotations.json
+
 /target/
 /unknown.log
 # HoYoverse artwork, left by older versions

@@ -64,8 +64,6 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
 
 - **Overlay** with your DPS and team, off by default. Drag its elements where you want
   them. The game has to be windowed or borderless.
-- **Training** (work in progress): pick a rotation from the [KQM Sim Database](https://db.kqm.gg), start the
-  training, follow the next action in the overlay, then see what was late, skipped or cut short.
 
 ### Your account
 

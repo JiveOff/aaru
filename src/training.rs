@@ -107,9 +107,18 @@ fn in_milliseconds<'de, D: Deserializer<'de>>(d: D) -> Result<Option<(usize, i64
     Ok(Some((start, tenths * 100)))
 }
 
-static ROTATIONS: LazyLock<Vec<Rotation>> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../data/rotations.json")).expect("data/rotations.json")
-});
+/// Whether this build has the Training page. Without it, the catalogue is empty and
+/// nothing in the application leads to a training.
+pub const AVAILABLE: bool = cfg!(feature = "training");
+
+/// Not in the repository: `tools/build_rotations.py` makes it.
+#[cfg(feature = "training")]
+const CATALOGUE: &str = include_str!("../data/rotations.json");
+#[cfg(not(feature = "training"))]
+const CATALOGUE: &str = "[]";
+
+static ROTATIONS: LazyLock<Vec<Rotation>> =
+    LazyLock::new(|| serde_json::from_str(CATALOGUE).expect("data/rotations.json"));
 
 pub fn all() -> &'static [Rotation] {
     &ROTATIONS
@@ -570,7 +579,8 @@ mod tests {
             casts: times.iter().copied().map(press).collect(),
             ..Fight::default()
         };
-        let mut session = Session::new(&all()[0], 10_000);
+        let rotation = Box::leak(Box::new(rotation()));
+        let mut session = Session::new(rotation, 10_000);
         let part = |session: &Session, times: &[i64]| {
             let part = session.part(Cow::Owned(fight(times)))?;
             Some(part.casts.iter().map(|c| c.at).collect::<Vec<_>>())
@@ -626,6 +636,7 @@ mod tests {
         assert_eq!(progress.score(), (6, 6));
     }
 
+    #[cfg(feature = "training")]
     #[test]
     fn suggests_the_current_team_first() {
         let expected = &all()[0];
@@ -662,6 +673,13 @@ mod tests {
         assert_eq!(words, ["E", "N2CD", "N1"]);
     }
 
+    #[cfg(not(feature = "training"))]
+    #[test]
+    fn a_normal_build_has_no_catalogue() {
+        assert!(all().is_empty());
+    }
+
+    #[cfg(feature = "training")]
     #[test]
     fn the_whole_catalogue_can_be_read() {
         assert!(all().len() > 1000);

@@ -10,6 +10,9 @@ publish = false
 # Lets the WebSocket give the game's packets, which hold the account's data. Never in
 # a build made for others.
 debug = []
+# The Training page and its catalogue, data/rotations.json, which is not in the
+# repository. Never in a build made for others until KQM agrees.
+training = []
 
 [dependencies]
 anyhow = "1"

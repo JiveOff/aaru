@@ -79,14 +79,6 @@ en = "The game's images and the descriptions of talents"
 fr = "Les images du jeu et les descriptions des aptitudes"
 
 [[data]]
-name = "KQM Sim Database"
-by = "KQM"
-url = "https://db.kqm.gg"
-files = "`data/rotations.json`, by the rotations' authors"
-en = "The rotations of the Training page, by their authors"
-fr = "Les rotations de la page Entraînement, par leurs auteurs"
-
-[[data]]
 name = "gcsim"
 by = "genshinsim"
 url = "https://github.com/genshinsim/gcsim"

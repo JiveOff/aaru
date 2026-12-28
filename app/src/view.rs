@@ -35,7 +35,7 @@ use aaru_core::discord::Link;
 use aaru_core::gear;
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
-use aaru_core::training::Session;
+use aaru_core::training::{AVAILABLE as TRAINING, Session};
 use aaru_core::updates;
 use aaru_core::wishes::Banner;
 use aaru_core::zones::Zones;
@@ -686,14 +686,16 @@ impl Stats {
                             this.child(dot(theme::red()))
                         }),
                     )
-                    .child(self.nav(
-                        "training",
-                        IconName::Target,
-                        text.training.into(),
-                        None,
-                        Page::Training,
-                        cx,
-                    ))
+                    .when(TRAINING, |this| {
+                        this.child(self.nav(
+                            "training",
+                            IconName::Target,
+                            text.training.into(),
+                            None,
+                            Page::Training,
+                            cx,
+                        ))
+                    })
                     .child(
                         self.nav(
                             "characters",
