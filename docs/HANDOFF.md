@@ -417,8 +417,8 @@ Training page has the same switch.
   copied notation. A burst is filled, a skill outlined, with a thick line under it when
   held. They come and go with the DPS. Their box has a fixed size, since GPUI only knows
   the width of a text once drawn: `Played::width` estimates it to keep what fits. A burst
-  pressed without energy shows for 5 s, then goes away (`failed_bursts`). Never seen over
-  the game yet.
+  pressed without energy shows for 5 s, then goes away (`failed_bursts`). Seen over the
+  game on 2026-12-28, with Skirk's `hE`.
 - Keys are the game's default ones, named after the player's keyboard layout (`A`
   for the burst on AZERTY). Keys changed in the game are not known.
 - The countdown starts from the last step as it was played, not from the start of
