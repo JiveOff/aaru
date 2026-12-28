@@ -599,7 +599,7 @@ impl Stats {
             format!("R{} · {}", weapon.refinement, weapon.level),
             attack.unwrap_or_default(),
             self.names.weapon(weapon.id),
-            stats.get(1..).unwrap_or_default(),
+            stats.into_iter().skip(1).map(|(s, value)| (s, value, true)),
         )
     }
 
@@ -610,8 +610,10 @@ impl Stats {
             return empty_card(text.empty_slots[slot]);
         };
         let main = gear::main_stat(artifact.main, kind.stars, artifact.level);
-        let subs = gear::sub_stats(&artifact.subs);
-        let subs: Vec<(Stat, f32)> = subs.iter().map(|s| (s.stat, s.value)).collect();
+        let subs = gear::sub_stats(&artifact.subs).into_iter();
+        let subs = subs.map(|s| (s.stat, s.value, true));
+        let inactive = artifact.inactive();
+        let inactive = inactive.map(|(s, _)| (s.stat, s.value, false));
         self.gear_card(
             picture("artifacts", format!("{}_{}", kind.set, kind.slot)),
             format!("+{}", artifact.level.saturating_sub(1)),
@@ -619,7 +621,7 @@ impl Stats {
                 .unwrap_or_default(),
             main.map(|(stat, _)| text.stat_name(stat))
                 .unwrap_or_default(),
-            &subs,
+            subs.chain(inactive),
         )
     }
 
@@ -629,21 +631,23 @@ impl Stats {
         level: String,
         value: String,
         label: String,
-        stats: &[(Stat, f32)],
+        // False for a substat not unlocked yet. No room for its level.
+        stats: impl Iterator<Item = (Stat, f32, bool)>,
     ) -> AnyElement {
         let text = self.text();
-        let lines = stats.iter().map(|(stat, value)| {
-            let crit = matches!(stat, Stat::Critical | Stat::CriticalHurt);
+        let lines = stats.map(|(stat, value, active)| {
+            let crit = active && matches!(stat, Stat::Critical | Stat::CriticalHurt);
             h_flex()
                 .justify_between()
                 .gap_1()
                 .line_height(px(21.))
+                .when(!active, |this| this.opacity(INACTIVE))
                 .child(
                     div()
                         .min_w_0()
                         .truncate()
                         .text_color(theme::muted())
-                        .child(text.stat_name(*stat)),
+                        .child(text.stat_name(stat)),
                 )
                 .child(
                     div()
@@ -654,7 +658,7 @@ impl Stats {
                         } else {
                             theme::secondary()
                         })
-                        .child(text.stat(*stat, *value)),
+                        .child(text.stat(stat, value)),
                 )
         });
         card()

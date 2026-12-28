@@ -129,6 +129,9 @@ pub struct Artifact {
     pub level: u32,
     pub main: u32,
     pub subs: Vec<u32>,
+    /// Shown greyed out by the game until the artifact is leveled up: counts for nothing.
+    #[serde(default)]
+    pub inactive_subs: Vec<u32>,
     #[serde(default)]
     pub locked: bool,
 }
@@ -673,6 +676,16 @@ impl Character {
     }
 }
 
+impl Artifact {
+    /// Inactive substats, each with the level shown in game that unlocks it: the next
+    /// multiple of 4.
+    pub fn inactive(&self) -> impl Iterator<Item = (gear::Sub, u32)> + use<> {
+        let next = self.level.saturating_sub(1) / 4 + 1;
+        let subs = gear::sub_stats(&self.inactive_subs).into_iter();
+        subs.zip(next..).map(|(sub, step)| (sub, step * 4))
+    }
+}
+
 impl Item {
     /// Slot, numbered as in `equip.slot`.
     fn slot(&self) -> Option<u64> {
@@ -702,6 +715,7 @@ impl Item {
                 level: r.level,
                 main: r.main_prop_id,
                 subs: r.append_prop_id_list,
+                inactive_subs: r.unactivated_prop_id_list,
                 locked,
             }),
             _ => return None,
@@ -711,7 +725,7 @@ impl Item {
 
 #[cfg(test)]
 mod tests {
-    use auto_artifactarium::r#gen::protos::AvatarFetterInfo;
+    use auto_artifactarium::r#gen::protos::{AvatarFetterInfo, Equip, Reliquary};
 
     use super::*;
 
@@ -776,6 +790,7 @@ mod tests {
                 level: 21,
                 main: 0,
                 subs: Vec::new(),
+                inactive_subs: Vec::new(),
                 locked: false,
             })
         };
@@ -832,6 +847,37 @@ mod tests {
     }
 
     #[test]
+    fn keeps_inactive_substats_apart() {
+        // 5-star flower, "+0".
+        let reliquary = equip::Detail::Reliquary(Reliquary {
+            level: 1,
+            append_prop_id_list: vec![501_221, 501_201],
+            unactivated_prop_id_list: vec![501_231],
+            ..Default::default()
+        });
+        let equip = Equip {
+            is_locked: false,
+            detail: Some(reliquary),
+            ..Default::default()
+        };
+        let item = Item::new(23_684, item::Detail::Equip(equip));
+        let Some(Item::Artifact(mut artifact)) = item else {
+            panic!("not an artifact");
+        };
+        assert_eq!(artifact.subs, [501_221, 501_201]);
+        let inactive = |a: &Artifact| a.inactive().map(|(s, at)| (s.stat, at)).collect::<Vec<_>>();
+        let expected = gear::sub_stats(&[501_231])[0].stat;
+        assert_eq!(inactive(&artifact), [(expected, 4)]);
+        artifact.level = 4;
+        assert_eq!(inactive(&artifact), [(expected, 4)]);
+        // Data saved by an earlier version.
+        let mut saved = serde_json::to_value(&artifact).unwrap();
+        saved.as_object_mut().unwrap().remove("inactive_subs");
+        let saved: Artifact = serde_json::from_value(saved).unwrap();
+        assert!(saved.inactive_subs.is_empty());
+    }
+
+    #[test]
     fn follows_a_changed_piece_right_away() {
         let p = protocol::current();
         let plume = |id| {
@@ -840,6 +886,7 @@ mod tests {
                 level: 21,
                 main: 0,
                 subs: Vec::new(),
+                inactive_subs: Vec::new(),
                 locked: false,
             })
         };

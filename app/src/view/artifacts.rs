@@ -291,11 +291,16 @@ impl Stats {
         };
         let main = gear::main_stat(artifact.main, kind.stars, artifact.level);
         let crit = gear::crit_value(&artifact.subs);
-        let subs = gear::sub_stats(&artifact.subs).into_iter().map(|sub| {
+        let active = gear::sub_stats(&artifact.subs).into_iter();
+        let active = active.map(|sub| (sub, None));
+        let inactive = artifact.inactive();
+        let inactive = inactive.map(|(sub, level)| (sub, Some(level)));
+        let subs = active.chain(inactive).map(|(sub, unlock)| {
             let critical = matches!(sub.stat, Stat::Critical | Stat::CriticalHurt);
             h_flex()
                 .h(px(20.))
                 .gap(px(7.))
+                .when(unlock.is_some(), |this| this.opacity(INACTIVE))
                 .child(
                     div()
                         .flex_1()
@@ -307,24 +312,22 @@ impl Stats {
                 .child(
                     div()
                         .font_weight(FontWeight::MEDIUM)
-                        .text_color(if critical {
+                        .text_color(if critical && unlock.is_none() {
                             theme::yellow()
                         } else {
                             theme::secondary()
                         })
                         .child(text.stat(sub.stat, sub.value)),
                 )
-                .child(
-                    h_flex()
-                        .w(px(34.))
-                        .gap(px(3.))
-                        .children((0..sub.rolls.min(6)).map(|_| {
-                            div()
-                                .size(px(3.))
-                                .rounded_full()
-                                .bg(theme::muted().opacity(0.8))
-                        })),
-                )
+                .child(h_flex().w(px(34.)).gap(px(3.)).map(|this| match unlock {
+                    Some(level) => this.child(format!("+{level}")),
+                    None => this.children((0..sub.rolls.min(6)).map(|_| {
+                        div()
+                            .size(px(3.))
+                            .rounded_full()
+                            .bg(theme::muted().opacity(0.8))
+                    })),
+                }))
         });
         v_flex()
             .flex_1()

@@ -43,7 +43,7 @@ pub fn object(roster: &Roster, names: &Names) -> Value {
         .collect();
     let mut good = json!({
         "format": "GOOD",
-        "version": 2,
+        "version": 3,
         "source": "Aaru",
         "characters": characters,
         "artifacts": artifacts,
@@ -77,7 +77,21 @@ fn materials(roster: &Roster, names: &Names) -> Map<String, Value> {
 fn artifact(artifact: &Artifact, location: &str, names: &Names) -> Option<Value> {
     let kind = gear::artifact(artifact.id)?;
     let (main, _) = gear::main_stat(artifact.main, kind.stars, artifact.level)?;
-    let substats: Vec<Value> = gear::sub_stats(&artifact.subs)
+    Some(json!({
+        "setKey": key(&names.set(kind.set)),
+        "slotKey": SLOTS[kind.slot],
+        "level": artifact.level.saturating_sub(1),
+        "rarity": kind.stars,
+        "mainStatKey": stat(main)?,
+        "location": location,
+        "lock": artifact.locked,
+        "substats": substats(&artifact.subs),
+        "unactivatedSubstats": substats(&artifact.inactive_subs),
+    }))
+}
+
+fn substats(ids: &[u32]) -> Vec<Value> {
+    gear::sub_stats(ids)
         .into_iter()
         .filter_map(|sub| {
             let value = if sub.stat.is_flat() {
@@ -89,17 +103,7 @@ fn artifact(artifact: &Artifact, location: &str, names: &Names) -> Option<Value>
             let value: f64 = value.to_string().parse().ok()?;
             Some(json!({ "key": stat(sub.stat)?, "value": value }))
         })
-        .collect();
-    Some(json!({
-        "setKey": key(&names.set(kind.set)),
-        "slotKey": SLOTS[kind.slot],
-        "level": artifact.level.saturating_sub(1),
-        "rarity": kind.stars,
-        "mainStatKey": stat(main)?,
-        "location": location,
-        "lock": artifact.locked,
-        "substats": substats,
-    }))
+        .collect()
 }
 
 fn weapon(weapon: &Weapon, location: &str, names: &Names) -> Value {
@@ -192,5 +196,22 @@ mod tests {
         let good = object(&roster, &names);
         let expected = json!({ "HerosWit": 7, "Mora": 5_000_000_000u64 });
         assert_eq!(good["materials"], expected);
+    }
+
+    #[test]
+    fn exports_inactive_substats_apart() {
+        let names = Names::load(crate::lang::Lang::English).unwrap();
+        let flower = Artifact {
+            id: 23684,
+            level: 1,
+            main: 10001,
+            subs: vec![501_221, 501_201],
+            inactive_subs: vec![501_231],
+            locked: false,
+        };
+        let good = artifact(&flower, "", &names).unwrap();
+        assert_eq!(good["substats"].as_array().unwrap().len(), 2);
+        let inactive = json!([{ "key": "enerRech_", "value": 4.5 }]);
+        assert_eq!(good["unactivatedSubstats"], inactive);
     }
 }

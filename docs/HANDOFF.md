@@ -478,6 +478,10 @@ Training page has the same switch.
   captures of 7.3 (2026-12-27): items change with 21789 (57 materials, 9 pieces of
   gear), are deleted with 24623, currencies come with 28404 at login then 6427. Antoine
   saw an amount go up live when picking something up.
+- An artifact's substats not unlocked yet come in a list of their own (field 8 of
+  `Reliquary`, `Artifact::inactive_subs`). They are shown greyed out and exported as
+  `unactivatedSubstats` (GOOD version 3), and count in no stat, crit value or gcsim
+  export. `analyze <capture.jsonl> --bag x` counts them.
 - The currencies are properties of the player, sent before the characters at login:
   `accounts.rs` sets them aside like the inventory. Resin is left out, since it grows
   with nothing sent.
