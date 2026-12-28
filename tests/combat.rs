@@ -534,6 +534,11 @@ fn splits_fights_after_a_pause() {
         combat.fights[0].tally(Count::default()).timeline(1000),
         [100.0, 0.0, 0.0, 0.0, 300.0]
     );
+    // As many slices for each source, even without damage.
+    let tally = combat.fights[0].tally(Count::default());
+    let of = |source| tally.timeline_where(1000, move |s| s == source);
+    assert_eq!(of(odette()), tally.timeline(1000));
+    assert_eq!(of(Source::Unattributed), [0.0; 5]);
 }
 
 fn ability(name: &str, number: u64) -> [Vec<u8>; 2] {

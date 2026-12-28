@@ -5,6 +5,7 @@ mod artifacts;
 mod buffs;
 mod characters;
 mod credits;
+mod curves;
 mod exploration;
 mod fight;
 mod fights;
@@ -231,6 +232,10 @@ pub struct Stats {
     error: Option<String>,
     page: Page,
     biggest_first: bool,
+    /// Curves of the fight page, besides the team's.
+    curves: Vec<curves::Player>,
+    /// Whether the team's curve is left out, as long as there is another one.
+    team_curve_hidden: bool,
     /// Whose buffs the fight page shows; otherwise whoever deals the most.
     buffs_of: Option<buffs::Holder>,
     /// The hit whose buffs are shown.
@@ -403,6 +408,8 @@ impl Stats {
             error: None,
             page: Page::Overview,
             biggest_first: false,
+            curves: Vec::new(),
+            team_curve_hidden: false,
             buffs_of: None,
             open_hit: None,
             character: None,
