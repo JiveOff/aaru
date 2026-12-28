@@ -131,11 +131,14 @@ impl Stats {
             )));
         }
         let engine = self.engine.clone();
-        let export = move |_: &mut App| engine.model().account.stardb();
+        let stardb = move |_: &mut App| engine.model().account.stardb();
+        let engine = self.engine.clone();
+        let uiaf = move |_: &mut App| engine.model().account.uiaf(Local::now().timestamp());
         page_header(title)
             .children(chips)
             .child(div().flex_1())
-            .child(self.copy_button("stardb", text.copy_stardb, export, cx))
+            .child(self.copy_button("stardb", text.copy_stardb, stardb, cx))
+            .child(self.copy_button("uiaf", text.copy_uiaf, uiaf, cx))
     }
 
     fn achievements_summary(&self, model: &Model) -> impl IntoElement {

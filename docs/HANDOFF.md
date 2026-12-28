@@ -578,6 +578,10 @@ Training page has the same switch.
   v4.1. The standard asks the application to link to https://uigf.org: the link is in
   the settings (`data/credits.toml`). Wishes imported without the game's ID leave with
   a made-up one.
+- Achievements are copied in UIAF v1.1 (`Account::uiaf`), read by Snap Hutao and
+  TeyvatGuide from the clipboard. Its standard only lets an application declare
+  support for it if it also imports it, and Aaru does not: write "export", not
+  "supports UIAF". Pasting into one of these tools was never tried.
 - paimon.moe does not read UIGF, and the JSON import of its settings erases its data.
   It reads our CSV (Wish > Import from Excel), unless there are chronicled wishes. Read
   in its code, never tried on the site.
@@ -599,6 +603,8 @@ Training page has the same switch.
   `Reliquary`, `Artifact::inactive_subs`). They are shown greyed out and exported as
   `unactivatedSubstats` (GOOD version 3), and count in no stat, crit value or gcsim
   export. `analyze <capture.jsonl> --bag x` counts them.
+- Sorting artifacts by a stat (`Artifact::standing`): main stat first, then substat, then
+  substat not unlocked yet, each by value; those without it come last.
 - The currencies are properties of the player, sent before the characters at login:
   `accounts.rs` sets them aside like the inventory. Resin is left out, since it grows
   with nothing sent.

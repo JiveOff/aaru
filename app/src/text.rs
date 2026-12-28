@@ -177,6 +177,7 @@ pub struct Text {
     pub primogems_left: &'static str,
     pub primogems_earned: &'static str,
     pub copy_stardb: &'static str,
+    pub copy_uiaf: &'static str,
     pub copy_good: &'static str,
     pub copied: &'static str,
     pub search_sets: &'static str,
@@ -186,6 +187,9 @@ pub struct Text {
     pub crit_value: &'static str,
     pub over_30: &'static str,
     pub unequipped: &'static str,
+    pub filter: &'static str,
+    pub main_stat: &'static str,
+    pub sort_by: &'static str,
     pub current_team: &'static str,
     pub everyone_else: &'static str,
     pub browse_saved: &'static str,
@@ -505,18 +509,18 @@ static ENGLISH: Text = Text {
     ready_detail: "Start the game now: the capture has to be running before it.",
     waiting: "Waiting for the game",
     opened: "Genshin is open",
-    opened_detail: "Log in to the game. If you are already playing, close Genshin and start it again.",
+    opened_detail: "Go through the door to enter the game. If you are already playing, close Genshin and start it again.",
     connecting: "Connecting",
     connecting_detail: "The game is connecting…",
     login_missed: "Genshin was already running",
-    login_missed_detail: "Aaru has to be open before you log in to the game to read this session.",
+    login_missed_detail: "Aaru has to be open before you go through the door.",
     key_lost: "Session unreadable",
     key_lost_detail: "Aaru cannot decrypt this game session. It happens now and then.",
     restart_game: "Restart the game",
     restart_steps: [
         "Close Genshin completely",
         "Keep Aaru open",
-        "Start Genshin again and log in",
+        "Start Genshin again and go through the door",
     ],
     failed: "Capture unavailable",
     failed_detail: if cfg!(target_os = "linux") {
@@ -595,6 +599,7 @@ static ENGLISH: Text = Text {
     primogems_left: "Primogems left",
     primogems_earned: "Primogems earned",
     copy_stardb: "Copy for StarDB",
+    copy_uiaf: "Copy as UIAF",
     copy_good: "Copy as GOOD",
     copied: "Copied",
     search_sets: "Search sets",
@@ -604,6 +609,9 @@ static ENGLISH: Text = Text {
     crit_value: "Crit value",
     over_30: "Crit value over 30",
     unequipped: "Unequipped",
+    filter: "Show",
+    main_stat: "Main stat",
+    sort_by: "Sort by",
     current_team: "Current team",
     everyone_else: "Everyone else",
     browse_saved: "Browse saved data",
@@ -927,18 +935,18 @@ static FRENCH: Text = Text {
     ready_detail: "Lance le jeu maintenant : la capture doit démarrer avant lui.",
     waiting: "En attente du jeu",
     opened: "Genshin est ouvert",
-    opened_detail: "Connecte-toi au jeu. Si tu es déjà en train de jouer, ferme Genshin et relance-le.",
+    opened_detail: "Passe la porte pour entrer dans le jeu. Si tu es déjà en train de jouer, ferme Genshin et relance-le.",
     connecting: "Connexion",
     connecting_detail: "Le jeu se connecte…",
     login_missed: "Genshin tournait déjà",
-    login_missed_detail: "Pour lire la partie, Aaru doit être ouvert avant ta connexion au jeu.",
+    login_missed_detail: "Pour lire la partie, Aaru doit être ouvert avant que tu passes la porte.",
     key_lost: "Session illisible",
     key_lost_detail: "Aaru n'arrive pas à déchiffrer cette session de jeu. Ça arrive de temps en temps.",
     restart_game: "Relance le jeu",
     restart_steps: [
         "Ferme complètement Genshin",
         "Laisse Aaru ouvert",
-        "Relance Genshin et connecte-toi",
+        "Relance Genshin et passe la porte",
     ],
     failed: "Capture impossible",
     failed_detail: if cfg!(target_os = "linux") {
@@ -1017,6 +1025,7 @@ static FRENCH: Text = Text {
     primogems_left: "Primo-gemmes restantes",
     primogems_earned: "Primo-gemmes gagnées",
     copy_stardb: "Copier pour StarDB",
+    copy_uiaf: "Copier en UIAF",
     copy_good: "Copier en GOOD",
     copied: "Copié",
     search_sets: "Chercher un ensemble",
@@ -1026,6 +1035,9 @@ static FRENCH: Text = Text {
     crit_value: "Valeur crit",
     over_30: "Valeur crit > 30",
     unequipped: "Non équipés",
+    filter: "Afficher",
+    main_stat: "Stat princ.",
+    sort_by: "Trier par",
     current_team: "Équipe actuelle",
     everyone_else: "Les autres",
     browse_saved: "Voir mes données enregistrées",
@@ -1734,6 +1746,15 @@ impl Text {
             _ => self.other,
         }
         .into()
+    }
+
+    /// The same, telling HP % from HP.
+    pub fn stat_label(&self, stat: Stat) -> String {
+        let name = self.stat_name(stat);
+        match stat {
+            Stat::HpPercent | Stat::AttackPercent | Stat::DefensePercent => format!("{name} %"),
+            _ => name,
+        }
     }
 
     /// "Hydro DMG", "DGT Hydro"

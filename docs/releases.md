@@ -273,8 +273,10 @@ push a program to installed copies.
   archives signed by a throwaway key (`tests/update/`).
 - Tried for real on 2026-12-28, from 0.1.0 to 0.1.1 on Antoine's PC: one click, and Aaru
   started again on the new version. Not tried: an update while Genshin is open.
-- **To do before Aaru has many users: a second key**, on another device, built in as well.
-  If the YubiKey is lost, installed copies can no longer be updated by themselves.
+- **A second YubiKey holds the same key**, checked on 2026-12-28 by signing with it: losing
+  one does not end the updates. Losing both would: installed copies could no longer be
+  updated by themselves. If `gpg` asks for the other one, plug one in and run
+  `gpg-connect-agent "scd serialno" "learn --force" /bye`.
 - To change keys, publish a version signed with the old one that contains the new one.
 
 Constraints:
@@ -293,5 +295,4 @@ signed file alone, without replacing the program or waiting for a full release.
 
 ## What is left
 
-1. A second key for the updates, see above.
-2. Apply to SignPath, once Aaru is known.
+Apply to SignPath, once Aaru is known.

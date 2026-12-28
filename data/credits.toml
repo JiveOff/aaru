@@ -137,8 +137,8 @@ name = "UIGF"
 by = "UIGF-org"
 url = "https://uigf.org"
 license = "MIT"
-en = "The format to exchange wish histories, which Aaru supports"
-fr = "Le format d'échange des historiques de vœux, pris en charge par Aaru"
+en = "The formats to exchange wish histories (UIGF) and achievements (UIAF)"
+fr = "Les formats d'échange des historiques de vœux (UIGF) et des succès (UIAF)"
 
 [[libraries]]
 name = "GPUI"
