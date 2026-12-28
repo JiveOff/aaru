@@ -24,22 +24,9 @@ const ALLY: &str = "ally";
 #[derive(Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 enum Event {
-    Hit {
-        from: Option<String>,
-        to: String,
-        damage: f32,
-        crit: bool,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        element: Option<&'static str>,
-        origin: Origin,
-        summon: bool,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        ability: Option<&'static str>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        ability_hash: Option<u64>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        gadget: Option<u64>,
-    },
+    Hit(Blow),
+    /// What a shield took. Not a `hit`: readers add those up to get the DPS.
+    Absorbed(Blow),
     Reaction {
         from: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -65,6 +52,24 @@ enum Event {
         by: String,
         meters: f64,
     },
+}
+
+#[derive(Serialize)]
+struct Blow {
+    from: Option<String>,
+    to: String,
+    damage: f32,
+    crit: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    element: Option<&'static str>,
+    origin: Origin,
+    summon: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ability: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ability_hash: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    gadget: Option<u64>,
 }
 
 #[derive(Serialize)]
@@ -131,7 +136,7 @@ impl<'a> Refs<'a> {
         }
     }
 
-    fn hit(&mut self, hit: &Hit) -> Option<Event> {
+    fn blow(&mut self, hit: &Hit) -> Option<Blow> {
         let to = self.target(hit.target)?;
         let from = match hit.source {
             Source::Monster(monster) => Some(self.enemy(hit.owner, monster)),
@@ -139,7 +144,7 @@ impl<'a> Refs<'a> {
             source => self.character(source),
         };
         let ability = hit.ability.and_then(origins::name);
-        Some(Event::Hit {
+        Some(Blow {
             from,
             to,
             damage: hit.damage,
@@ -206,8 +211,13 @@ pub fn export(fight: &Fight, names: &Names, with_build: bool) -> Result<Option<S
     }
     let hits = fight.hits.iter().chain(&fight.self_inflicted);
     for hit in hits.chain(&fight.taken) {
-        if let Some(event) = refs.hit(hit) {
-            add(hit.at, event);
+        if let Some(blow) = refs.blow(hit) {
+            add(hit.at, Event::Hit(blow));
+        }
+    }
+    for hit in &fight.absorbed {
+        if let Some(blow) = refs.blow(hit) {
+            add(hit.at, Event::Absorbed(blow));
         }
     }
     for triggered in &fight.reactions {

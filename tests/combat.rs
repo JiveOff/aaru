@@ -317,6 +317,51 @@ fn keeps_self_inflicted_damage_out_of_the_team_total() {
 }
 
 #[test]
+fn keeps_what_a_shield_absorbs_apart() {
+    let mut combat = combat();
+    let command = p().combat.command;
+    combat.command(0, command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
+    // As seen on 7.3: no HP lost, and the same hit sent back by the server.
+    let on_shield = |stamp, amount| {
+        let extra = [
+            float(p().hit.sent_damage, 868.0),
+            float(p().hit.absorbed, amount),
+            int(p().hit.crit, 1),
+        ];
+        hit(ODETTE, SLIME, 0.0, stamp, &extra)
+    };
+    combat.command(8_000, command, &on_shield(2, 868.0));
+    combat.command(8_020, command, &on_shield(2, 868.0));
+    // The server has the last word.
+    combat.command(9_000, command, &on_shield(3, 868.0));
+    combat.command(9_020, command, &on_shield(3, 800.0));
+    // Neither HP nor shield.
+    let nothing = [float(p().hit.sent_damage, 50.0)];
+    combat.command(9_500, command, &hit(ODETTE, SLIME, 0.0, 4, &nothing));
+    // 16 s after the last HP lost: still the same fight.
+    combat.command(16_000, command, &hit(ODETTE, SLIME, 300.0, 5, &[]));
+
+    assert_eq!(combat.fights.len(), 1);
+    let fight = &combat.fights[0];
+    assert_eq!((fight.hits.len(), fight.total()), (2, 400.0));
+    assert_eq!(fight.dps(), 25.0);
+    assert_eq!((fight.absorbed.len(), fight.total_absorbed()), (2, 1668.0));
+    let shares = fight.absorbed_shares();
+    assert_eq!((shares[0].source, shares[0].crits), (odette(), 2));
+
+    let names = Names::load(Lang::English).unwrap();
+    let text = fight_file::export(fight, &names, false).unwrap().unwrap();
+    let file: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let events = file["events"].as_array().unwrap();
+    let of = |kind: &str| -> Vec<_> {
+        let events = events.iter().filter(|e| e["type"] == kind);
+        events.map(|e| e["damage"].as_f64().unwrap()).collect()
+    };
+    assert_eq!(of("hit"), [100.0, 300.0]);
+    assert_eq!(of("absorbed"), [868.0, 800.0]);
+}
+
+#[test]
 fn keeps_damage_taken_apart() {
     let mut combat = combat();
     combat.command(1000, p().combat.command, &hit(SLIME, ODETTE, 980.0, 1, &[]));

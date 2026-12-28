@@ -89,7 +89,7 @@ Push, format and lint:
 COPYFILE_DISABLE=1 tar cf - Cargo.toml Cargo.lock CLAUDE.md .gitignore build.rs docs data keys src tests app tools | ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& tar xf - && cargo fmt --all & cargo clippy --release --workspace --all-targets'
 ```
 
-Test and build (201 tests):
+Test and build (202 tests):
 
 ```bash
 ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& cargo test --release --workspace && set AARU_COMMIT='"$(git rev-parse --short=7 HEAD)"'&& cargo build --release --workspace'
@@ -209,6 +209,18 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
 - Never seen either: Burgeon and Hyperbloom, assumed to be reported on the Dendro
   core. Other players' reactions in co-op are not counted.
 - The fight export has one `reaction` event for each trigger.
+
+## Shields of enemies
+
+- A hit on an enemy's shield takes no HP: `damage` is missing, and `[hit] absorbed`
+  holds the amount. `Fight::absorbed` keeps these hits apart: they are in no total and
+  no DPS, but they do keep the fight going. A fight only starts being timed at the
+  first hit that takes HP.
+- Seen on a 7.3 capture of one boss only (25135207, 2026-12-27), with a shield that
+  comes back: 98 hits in four phases, and never on the 1,167 hits that took HP.
+  6 more hits, in the first 100 ms of these phases, had neither HP lost nor `absorbed`:
+  they are not counted, since nothing says where they went.
+- Shields of other enemies, and a hit that breaks one, were never seen.
 
 ## Enemy resistances
 

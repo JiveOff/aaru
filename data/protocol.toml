@@ -77,6 +77,9 @@ event = 948
 # digit, sometimes by far more, and then it is what the enemy really loses. These
 # three fields stay identical in both copies.
 sent_damage = 1687
+# What an enemy's shield took. Such a hit has no `damage`. Seen on one boss of 7.3
+# (25135207): always equal to `sent_damage`.
+absorbed = 684
 serial = 838
 stamp = 1799
 # Effect behind the hit: { caster, number on that caster, place }. The place tells

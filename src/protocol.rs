@@ -254,6 +254,7 @@ pub struct Hit {
     pub damage: u32,
     pub event: u32,
     pub sent_damage: u32,
+    pub absorbed: u32,
     pub serial: u32,
     pub stamp: u32,
     pub ability: u32,

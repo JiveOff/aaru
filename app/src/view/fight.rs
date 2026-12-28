@@ -14,6 +14,15 @@ const SHOWN_HITS: usize = 200;
 /// Beyond this, the chart switches to longer slices.
 const MAX_SLICES: i64 = 60;
 
+/// Where a line of the list of hits comes from.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Outcome {
+    Dealt,
+    /// By an enemy's shield.
+    Absorbed,
+    Taken,
+}
+
 impl Stats {
     pub(super) fn fight(
         &self,
@@ -52,6 +61,7 @@ impl Stats {
                         .child(tiles(figures(fight, self.text())))
                         .child(chart(fight, self.text()))
                         .child(self.shares(fight.shares(), fight.total(), fight.seconds(), cx))
+                        .children(self.absorbed(fight))
                         .children(self.self_inflicted(fight))
                         .children(self.reactions(fight))
                         .child(self.enemies(fight))
@@ -412,6 +422,62 @@ impl Stats {
             }))
     }
 
+    /// What the enemies' shields took, below the characters: in total, then by whom.
+    fn absorbed(&self, fight: &Fight) -> Option<impl IntoElement + use<>> {
+        let text = self.text();
+        let shares = fight.absorbed_shares();
+        let total = fight.total_absorbed();
+        let best = shares.iter().map(|s| s.best).fold(0.0, f32::max);
+        let crits: usize = shares.iter().map(|s| s.crits).sum();
+        let hits = fight.absorbed.len();
+        (hits > 0).then(|| {
+            v_flex()
+                .flex_shrink_0()
+                .text_color(theme::muted())
+                .child(
+                    row()
+                        .child(
+                            h_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .gap_3()
+                                .child(Icon::new(IconName::Shield).size(px(14.)))
+                                .child(text.absorbed)
+                                .child(div().text_size(px(12.)).child(text.not_in_dps)),
+                        )
+                        .child(cell(80.).child(text.number(total)))
+                        .child(cell(64.).child("–"))
+                        .child(cell(56.).child("–"))
+                        .child(cell(56.).child(hits.to_string()))
+                        .child(cell(64.).child(text.percent(crits as f64 / hits as f64)))
+                        .child(cell(72.).child(text.number(best.into()))),
+                )
+                .child(
+                    h_flex()
+                        .pl(px(46.))
+                        .pr_5()
+                        .pb_2()
+                        .gap_4()
+                        .flex_wrap()
+                        .text_size(px(12.))
+                        .children(shares.into_iter().map(|share| {
+                            h_flex()
+                                .gap_2()
+                                .children(match share.source {
+                                    Source::Avatar { avatar, .. } => Some(portrait(avatar, 16.)),
+                                    _ => None,
+                                })
+                                .child(self.source(share.source))
+                                .child(
+                                    div()
+                                        .text_color(theme::secondary())
+                                        .child(text.number(share.damage)),
+                                )
+                        })),
+                )
+        })
+    }
+
     /// Damage the enemies dealt to themselves, below the characters.
     fn self_inflicted(&self, fight: &Fight) -> Option<impl IntoElement + use<>> {
         let text = self.text();
@@ -582,10 +648,16 @@ impl Stats {
     fn hits(&self, fight: &Fight, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         // Newest to oldest, then a stable sort.
-        let dealt = fight.hits.iter().rev().map(|h| (h, false));
-        let own = fight.self_inflicted.iter().rev().map(|h| (h, false));
-        let taken = fight.taken.iter().rev().map(|h| (h, true));
-        let mut hits: Vec<(&Hit, bool)> = dealt.chain(own).chain(taken).collect();
+        let dealt = fight.hits.iter().rev().map(|h| (h, Outcome::Dealt));
+        let absorbed = fight.absorbed.iter().rev().map(|h| (h, Outcome::Absorbed));
+        let own = fight
+            .self_inflicted
+            .iter()
+            .rev()
+            .map(|h| (h, Outcome::Dealt));
+        let taken = fight.taken.iter().rev().map(|h| (h, Outcome::Taken));
+        let hits = dealt.chain(absorbed).chain(own).chain(taken);
+        let mut hits: Vec<(&Hit, Outcome)> = hits.collect();
         if self.biggest_first {
             hits.sort_by(|(a, _), (b, _)| b.damage.total_cmp(&a.damage));
         } else {
@@ -603,7 +675,9 @@ impl Stats {
                     .child(self.sort_button(text.recent, false, cx))
                     .child(self.sort_button(text.biggest, true, cx)),
             )
-            .children(hits.into_iter().enumerate().map(|(place, (hit, taken))| {
+            .children(hits.into_iter().enumerate().map(|(place, (hit, outcome))| {
+                let taken = outcome == Outcome::Taken;
+                let absorbed = outcome == Outcome::Absorbed;
                 let target = if taken {
                     text.team.into()
                 } else {
@@ -666,8 +740,15 @@ impl Stats {
                             .when(hit.crit, |this| this.child(text.crit)),
                     )
                     .child(
+                        div()
+                            .w(px(64.))
+                            .text_color(theme::muted())
+                            .when(absorbed, |this| this.child(text.on_shield)),
+                    )
+                    .child(
                         cell(72.)
                             .font_weight(FontWeight::MEDIUM)
+                            .when(absorbed, |this| this.text_color(theme::muted()))
                             .when(taken, |this| this.text_color(theme::red()))
                             .child(format!(
                                 "{}{}",
