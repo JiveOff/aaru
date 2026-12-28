@@ -192,7 +192,8 @@ Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml
 - Not seen: a game that Wine shows with its Wayland driver, or inside gamescope.
 - Tried on 2026-12-28 in KWin 5.27, Sway 1.9 (two screens, scale 1.5, full screen), Mutter
   46 and Openbox with picom, each nested in Xvfb, without a graphics card. Never over the
-  real game, nor on Plasma 6.
+  real game. In KWin 6.8 (Plasma 6), the layer opens and draws, but no picture could be
+  taken: KWin crashes on a screenshot there, with or without Aaru.
 
 ## Diagnostic information
 
