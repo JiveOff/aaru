@@ -437,7 +437,7 @@ impl Buff {
         Some(&effect.name)
     }
 
-    pub(crate) fn stacks(&self) -> Option<Stacks> {
+    pub fn stacks(&self) -> Option<Stacks> {
         self.bonus?.stacks
     }
 
@@ -560,7 +560,7 @@ impl Fight {
     }
 
     /// Whether a bonus was for this hit: the right kind, and hits left.
-    fn gives(&self, buff: &Buff, hit: &Hit) -> bool {
+    pub fn gives(&self, buff: &Buff, hit: &Hit) -> bool {
         if !self.reaches(buff, hit) {
             return false;
         }
@@ -597,7 +597,7 @@ impl Fight {
     }
 
     /// The hits a limited bonus was for, in order. `None` if their number is not known.
-    fn takers(&self, buff: &Buff, stacks: Stacks) -> Option<Vec<&Hit>> {
+    fn takers<'a>(&'a self, buff: &Buff, stacks: Stacks) -> Option<Vec<&'a Hit>> {
         // Shared by the team, or put back on the same character before the end.
         let given = self.buffs.iter().filter(|b| {
             (b.source, b.effect, b.step) == (buff.source, buff.effect, buff.step)
@@ -607,10 +607,16 @@ impl Fight {
         let given: Vec<&Buff> = given.collect();
         let first = given.iter().filter_map(|b| b.stacks()).map(|s| s.since);
         let first = first.min().unwrap_or(stacks.since);
-        let since = |hits: &[Hit]| hits.partition_point(|h| h.at < first);
-        let hits = &self.hits[since(&self.hits)..];
+        let ends = given.iter().map(|b| b.end.unwrap_or(i64::MAX));
+        let last = ends.max().unwrap_or(i64::MAX).saturating_add(LAST_HIT_MS);
+        let during = |hits: &'a [Hit]| {
+            let from = hits.partition_point(|h| h.at < first);
+            let to = hits.partition_point(|h| h.at <= last);
+            &hits[from..to.max(from)]
+        };
+        let hits = during(&self.hits);
         // A shield that takes only a part of a hit leaves the rest in the other list.
-        let whole = self.absorbed[since(&self.absorbed)..].iter().filter(|h| {
+        let whole = during(&self.absorbed).iter().filter(|h| {
             let from = hits.partition_point(|other| other.at < h.at);
             let mut others = hits[from..].iter().take_while(|other| other.at == h.at);
             !others.any(|other| (other.attacker, other.target) == (h.attacker, h.target))

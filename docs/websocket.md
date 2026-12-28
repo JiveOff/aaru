@@ -183,10 +183,13 @@ starts at the same moment.
 | `origin` | `attack`, `skill`, `burst`, `passive`, `constellation`, `weapon`, `set`, `resonance`, `reaction`, `moonsign`, or `null` |
 | `origin_id` | The number of the constellation, or the game's ID of the weapon or set |
 | `effect` | Hash of the effect's internal name, as in [genshin-fight](fight-format.md) |
-| `stats` | What it changes: `stat`, such as `atk%`, `crit_rate`, `pyro_damage` or `cryo_resist`, and `value`: 0.2 is 20%, `null` if unknown. `atk`, `hp`, `def` and `em` are in points |
+| `stats` | What it changes: `stat`, such as `atk%`, `crit_rate`, `pyro_damage` or `cryo_resist`, and `value`: 0.2 is 20%, `null` if unknown. `atk`, `hp`, `def`, `em` and `flat_damage` are in points. With `attacks` or `elements`, only for these hits |
+| `on_field` | `true` if it only counts while `to` is on the field, `false` if only while off it, `null` if always |
+| `hits` | How many hits it is for, or `null`. The buff ends with the last one. Characters can share them: each has a `buff` of its own |
 
 The `buffs` of a hit are all those active when it landed, whether they matter to it or
-not. The game sometimes keeps the stats of the moment when the attack was made, and the
+not. Those for a number of hits, or for some attacks only, are there when they count for
+this hit. The game sometimes keeps the stats of the moment when the attack was made, and the
 packets do not tell.
 
 ## Events of the game

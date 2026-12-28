@@ -75,7 +75,7 @@ enum Event {
 }
 
 #[derive(Serialize)]
-struct Change {
+pub struct Change {
     stat: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     attacks: Vec<&'static str>,
@@ -382,7 +382,8 @@ pub fn origin(origin: buffs::Origin) -> (&'static str, Option<u64>) {
     }
 }
 
-fn change((stat, value): &(buffs::Stat, Option<f32>)) -> Change {
+/// One of the `stats` of a buff.
+pub fn change((stat, value): &(buffs::Stat, Option<f32>)) -> Change {
     let round = |value: f32| (f64::from(value) * 10000.0).round() / 10000.0;
     let (stat, scope) = stat.parts();
     Change {

@@ -154,9 +154,14 @@ impl Follower {
                 self.waiting = true;
             }
         }
+        // No doubt either once the last hit it was for has landed.
+        for buff in current.iter_mut().filter(|buff| buff.bonus.is_some()) {
+            let ends = [buff.end, fight.used_up(buff)];
+            buff.end = ends.into_iter().flatten().min();
+        }
         let same = |a: &Buff, b: &Buff| {
             let key = |buff: &Buff| (buff.at, buff.target, buff.effect, buff.step);
-            key(a) == key(b)
+            key(a) == key(b) && a.bonus == b.bonus
         };
         for (change, buff) in changes(&mut self.buffs, &current, &mut self.count, same) {
             let mut event = given(fight, &buff, numbers, names, lang);
@@ -168,7 +173,10 @@ impl Follower {
         let active = |hit: &Hit| -> Vec<u64> {
             let on = |buff: &Buff| [hit.owner, hit.target].contains(&buff.target);
             let all = buffs.iter().zip(&fight.buffs);
-            let active = all.filter(|(_, buff)| on(buff) && buff.is_active(hit.at));
+            let active = all.filter(|(_, buff)| match buff.bonus {
+                Some(_) => fight.gives(buff, hit),
+                None => on(buff) && buff.is_active(hit.at),
+            });
             active.map(|((id, _), _)| *id).collect()
         };
         let same = |a: &Hit, b: &Hit| {
@@ -304,7 +312,11 @@ fn given(fight: &Fight, buff: &Buff, numbers: &mut Numbers, names: &Names, lang:
     };
     let (origin, id) = buff.origin().map(fight_file::origin).unzip();
     let stats = buff.stats.iter();
-    let stats = stats.map(|(stat, value)| json!({ "stat": stat.key(), "value": value }));
+    let stats = stats.map(|change| {
+        let mut told = json!(fight_file::change(change));
+        told["value"] = json!(change.1);
+        told
+    });
     json!({
         "from": source(buff.source, names),
         "to": to,
@@ -312,6 +324,8 @@ fn given(fight: &Fight, buff: &Buff, numbers: &mut Numbers, names: &Names, lang:
         "origin": origin,
         "origin_id": id.flatten(),
         "effect": buff.effect,
+        "on_field": buff.bonus.and_then(|bonus| bonus.on_field),
+        "hits": buff.stacks().and_then(|stacks| stacks.count),
         "stats": stats.collect::<Vec<_>>(),
     })
 }
@@ -550,6 +564,7 @@ pub mod tests {
     use std::collections::BTreeSet;
 
     use aaru_core::account::Progress;
+    use aaru_core::buffs::{Limits, Stacks, Stat};
     use aaru_core::combat::Element;
     use chrono::DateTime;
 
@@ -707,6 +722,37 @@ pub mod tests {
         let (events, waiting) = look(&fight, 1_006_000);
         assert_eq!((kinds(&events).len(), waiting), (2, false));
         assert!(events.iter().any(|(_, buff)| buff["until"] == 6000));
+    }
+
+    #[test]
+    fn a_buff_for_one_hit_ends_with_it() {
+        let names = Names::load(Lang::English).unwrap();
+        let mut follower = Follower::default();
+        let mut fight = a_fight();
+        let hit = fight.hits[0].clone();
+        let mut buff = fight.buffs[0].clone();
+        (buff.at, buff.end, buff.target) = (hit.at - 100, None, hit.owner);
+        buff.stats = vec![(Stat::FlatDamage, Some(3500.0))];
+        buff.bonus = Some(Limits {
+            on_field: None,
+            stacks: Some(Stacks {
+                count: Some(1),
+                shared: false,
+                since: buff.at,
+            }),
+        });
+        fight.buffs = vec![buff];
+        let events = follower.look([fight].iter(), (&names, Lang::English), hit.at + 100);
+        let told = events.iter().find(|(kind, _)| *kind == "buff").unwrap();
+        assert_eq!(told.1["hits"], 1);
+        assert_eq!(told.1["until"], 0);
+        let stat = json!({ "stat": "flat_damage", "value": 3500.0 });
+        assert_eq!(told.1["stats"], json!([stat]));
+        let hits = events.iter().filter(|(kind, _)| *kind == "hit");
+        let with: Vec<_> = hits
+            .map(|(_, hit)| hit["buffs"] == json!([told.1["id"]]))
+            .collect();
+        assert_eq!(with, [true, false, false]);
     }
 
     #[test]
