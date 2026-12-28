@@ -11,12 +11,59 @@ const SLOTS: [&str; 5] = ["flower", "plume", "sands", "goblet", "circlet"];
 /// Both Travelers share the same name in this format.
 const TRAVELERS: [u64; 2] = [10000005, 10000007];
 
-/// `names` must be in English: the format depends on it.
-pub fn export(roster: &Roster, names: &Names) -> String {
-    object(roster, names).to_string()
+/// A list of the format. A file without one is valid: Genshin Optimizer then leaves what
+/// it knows of that list alone. It must be whole when it is there, because by default the
+/// import deletes the artifacts and weapons that the file does not have.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    Characters,
+    Artifacts,
+    Weapons,
+    Materials,
 }
 
-/// The same, to embed in another file.
+impl Part {
+    pub const ALL: [Self; 4] = [
+        Self::Characters,
+        Self::Artifacts,
+        Self::Weapons,
+        Self::Materials,
+    ];
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::Characters => "characters",
+            Self::Artifacts => "artifacts",
+            Self::Weapons => "weapons",
+            Self::Materials => "materials",
+        }
+    }
+
+    /// How many an export holds.
+    pub fn count(self, roster: &Roster, names: &Names) -> usize {
+        match self {
+            Self::Characters => roster.characters.len(),
+            Self::Artifacts => roster.all_artifacts().count(),
+            Self::Weapons => roster.all_weapons().count(),
+            Self::Materials => materials(roster, names).len(),
+        }
+    }
+}
+
+/// `names` must be in English: the format depends on it.
+pub fn export(roster: &Roster, names: &Names, parts: &[Part]) -> String {
+    let mut good = object(roster, names);
+    if let Some(lists) = good.as_object_mut() {
+        for part in Part::ALL {
+            if !parts.contains(&part) {
+                lists.remove(part.key());
+            }
+        }
+    }
+    good.to_string()
+}
+
+/// Everything, to embed in another file.
 pub fn object(roster: &Roster, names: &Names) -> Value {
     let owner = |avatar: Option<u64>| avatar.map_or(String::new(), |id| character(id, names));
     let characters: Vec<Value> = roster
@@ -190,6 +237,18 @@ mod tests {
         let good = object(&roster, &names);
         let expected = json!({ "HerosWit": 7, "Mora": 5_000_000_000u64 });
         assert_eq!(good["materials"], expected);
+        assert_eq!(Part::Materials.count(&roster, &names), 2);
+    }
+
+    #[test]
+    fn leaves_out_the_other_lists() {
+        let names = Names::load(crate::lang::Lang::English).unwrap();
+        let good = export(&Roster::default(), &names, &[Part::Characters]);
+        let good: Value = serde_json::from_str(&good).unwrap();
+        let expected = json!({
+            "format": "GOOD", "version": 3, "source": "Aaru", "characters": [],
+        });
+        assert_eq!(good, expected);
     }
 
     #[test]

@@ -3,7 +3,6 @@
 use std::cmp::Reverse;
 use std::collections::HashMap;
 
-use aaru_core::good;
 use aaru_core::materials::{self, Kind};
 
 use super::wishes::star_color;
@@ -166,20 +165,15 @@ impl Stats {
                 );
             }
         }
-        self.side_list(rows, None).into_any_element()
+        self.side_list(rows).into_any_element()
     }
 
     fn inventory_header(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let title = self.shelf.map_or(text.all_items, |shelf| shelf.label(text));
-        let engine = self.engine.clone();
-        let export = move |_: &mut App| {
-            // This format requires the English names.
-            good::export(&engine.model().roster, &ENGLISH_NAMES)
-        };
         page_header(title.to_owned())
             .child(div().flex_1())
-            .child(self.copy_button("good-bag", text.copy_good, export, cx))
+            .child(self.good_buttons(export::INVENTORY, cx))
     }
 
     fn currencies(&self, model: &Model) -> impl IntoElement {

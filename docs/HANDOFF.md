@@ -520,8 +520,9 @@ training, it follows the rotation while they fight, then reviews the last fight.
 - The menu has one background (`Motion::background`), not one per row: rows only
   tell which one is under the mouse. It goes back to the page on display when the
   mouse leaves the whole menu, and the mark on the left never leaves that page.
-- The places of the menu rows come from `Page::MENU`, by group: keep it in the order of
-  `Stats::sidebar`. In a low window, the namecard shrinks to leave room for the fights.
+- The rows of the menu come from `Page::MENU`, by group. The first group stays in sight, the
+  others scroll with the past fights in one `uniform_list`: every row has the same height
+  (`MENU_PITCH`). In a low window, the namecard shrinks to leave room for them.
 - `Settings::animations` turns all of them off, the ready-made components' too
   (`set_reduce_motion`). The welcome screen is then skipped.
 - At every launch, the logo of the welcome turns into its outline and goes to its
@@ -702,6 +703,9 @@ Training page has the same switch.
 - GOOD keys are checked against Genshin Optimizer's own list of materials: all there
   on 2026-12-27. Its import ignores `materials`; other tools read them. Quest items are
   not exported, because some are named like a real material.
+- A page exports whole lists, whatever its filters (`good::Part`). Read in Genshin
+  Optimizer's code on 2026-12-29: a list missing from the file changes nothing there, but
+  by default the import deletes the artifacts and weapons missing from a list it has.
 
 ## Raising characters
 
@@ -802,8 +806,7 @@ Never confirmed live:
 - the WebSocket's events: tested on made-up recordings only. The ones outside fights
   (`exploration`, `wish`, `achievement`, `item`, `character`) only in unit tests;
 - co-op fights, and importing the StarDB and GOOD exports;
-- the fight export: tested on rebuilt messages only, and its save dialog has not
-  been opened on Windows.
+- the fight export: its content was tested on rebuilt messages only.
 
 Known limits:
 

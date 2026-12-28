@@ -7,6 +7,7 @@ mod characters;
 mod credits;
 mod curves;
 mod exploration;
+mod export;
 mod fight;
 mod fights;
 mod goals;
@@ -117,8 +118,10 @@ const INACTIVE: f32 = 0.6;
 const SIDEBAR_WIDTH: f32 = 232.;
 const MENU_ROW: f32 = 28.;
 const MENU_GAP: f32 = 2.;
-/// Name of a group of pages, with the space above it.
-const MENU_HEADING: f32 = 30.;
+/// From one row of the menu to the next.
+const MENU_PITCH: f32 = MENU_ROW + MENU_GAP;
+/// Above the first row.
+const MENU_MARGIN: f32 = 6.;
 /// Of the account at the top of the menu, in the lowest window and in a high enough one.
 const PROFILE_HEIGHTS: (f32, f32) = (60., 112.);
 /// What the menu needs besides the account, with a past fight in sight.
@@ -129,11 +132,13 @@ const SETTINGS_ROW: f32 = MENU_ROW + 16.;
 const SETTINGS_SOLID: f32 = 28.;
 /// Height over which the past fights fade out above the settings row: four rows.
 const PAST_FADE: f32 = 120.;
+/// The same at the top, under the rows that stay.
+const TOP_FADE: f32 = 20.;
 /// GPUI's gradients have two colours: a curve takes several, one above the other.
 const FADE_STEPS: u8 = 12;
 /// The button beside the history's title, and its icon.
-const ALL_FIGHTS: f32 = 22.;
-const ALL_FIGHTS_ICON: f32 = 12.;
+const HEADING_BUTTON: f32 = 22.;
+const HEADING_ICON: f32 = 12.;
 const COPIED_FOR: Duration = Duration::from_secs(2);
 /// Pictures at most in front of a fight, in the history and on its page.
 const ENEMY_ICONS: usize = 3;
@@ -158,7 +163,7 @@ enum Page {
     Settings,
 }
 
-/// Over the bottom of the past fights: they melt into the menu, slowly at both ends
+/// Over the bottom of the list: its rows melt into the menu, slowly at both ends
 /// so that no edge shows. At the end of the list, only the settings row is covered.
 fn fade_out(list: &UniformListScrollHandle) -> impl IntoElement {
     let scroll = list.0.borrow().base_handle.clone();
@@ -166,8 +171,6 @@ fn fade_out(list: &UniformListScrollHandle) -> impl IntoElement {
     let paint = move |bounds: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
         let below = scroll.max_offset().y + scroll.offset().y;
         let height = SETTINGS_ROW - SETTINGS_SOLID + below.as_f32().clamp(0., PAST_FADE);
-        // In a low window, it stops before the rows above the list.
-        let height = height.min((bounds.size.height.as_f32() - SETTINGS_SOLID).max(0.));
         let shade = |place: f32| {
             let eased = place * place * (3. - 2. * place);
             theme::sidebar().opacity(eased)
@@ -194,6 +197,15 @@ fn fade_out(list: &UniformListScrollHandle) -> impl IntoElement {
         }
         let solid = Bounds::from_corners(point(bounds.left(), edge(1.)), bounds.bottom_right());
         window.paint_quad(fill(solid, theme::sidebar()));
+        // At the top too, once something is hidden there.
+        let above = (-scroll.offset().y).clamp(px(0.), px(TOP_FADE));
+        let area = Bounds::new(bounds.origin, size(bounds.size.width, above));
+        let gradient = linear_gradient(
+            180.,
+            linear_color_stop(theme::sidebar(), 0.),
+            linear_color_stop(theme::sidebar().opacity(0.), 1.),
+        );
+        window.paint_quad(fill(area, gradient));
     };
     canvas(|_, _, _| (), paint).absolute().inset_0()
 }
@@ -201,11 +213,15 @@ fn fade_out(list: &UniformListScrollHandle) -> impl IntoElement {
 /// Account, number of fights saved and deleted, the last one, and the one in progress.
 type PastKey = (Option<u64>, usize, usize, Option<i64>, Option<i64>);
 
-/// A row of the fights in the menu.
-enum PastRow {
+/// A row of the part of the menu that scrolls. They all have the same height.
+enum MenuRow {
+    Account,
+    Fights,
+    Page(Page),
     Day(NaiveDate),
     /// By the time of its first hit.
     Fight(i64),
+    NoFight,
     /// Nothing, at the end.
     Space,
 }
@@ -305,17 +321,17 @@ pub struct Stats {
     /// Scroll position of the long list on display.
     rows: UniformListScrollHandle,
     /// The same for the fights in the menu.
-    past: UniformListScrollHandle,
+    menu: UniformListScrollHandle,
     /// The fights in the menu as last worked out, and from what.
-    past_rows: RefCell<Option<(PastKey, Rc<[PastRow]>)>>,
+    menu_rows: RefCell<Option<(PastKey, Rc<[MenuRow]>)>>,
     /// The fight last read from disk.
     opened: Option<(i64, Details)>,
     /// "Copy" button used, and when.
     copied: Option<(&'static str, Instant)>,
     /// Whether exported fights include the team's gear.
     export_gear: bool,
-    /// Last fight exported: whether it worked, and when.
-    exported: Option<(bool, Instant)>,
+    /// "Export" button last used: whether the file was written, and when.
+    exported: Option<(&'static str, bool, Instant)>,
     overlay_open: bool,
     /// Newer version published on GitHub.
     update: Option<String>,
@@ -385,7 +401,7 @@ impl Stats {
                     }
                     let exported = this
                         .exported
-                        .is_some_and(|(_, at)| at.elapsed() > COPIED_FOR);
+                        .is_some_and(|(_, _, at)| at.elapsed() > COPIED_FOR);
                     if exported {
                         this.exported = None;
                     }
@@ -458,8 +474,8 @@ impl Stats {
             attempt: None,
             search,
             rows: UniformListScrollHandle::new(),
-            past: UniformListScrollHandle::new(),
-            past_rows: RefCell::default(),
+            menu: UniformListScrollHandle::new(),
+            menu_rows: RefCell::default(),
             opened: None,
             copied: None,
             export_gear: true,
@@ -704,11 +720,15 @@ impl Stats {
                     // The menu itself tells when the mouse leaves: going from one
                     // row to the next must not send the background back.
                     if *over {
-                        this.motion.pointed = Some(top);
-                        cx.notify();
+                        this.point_at(Some(top), cx);
                     }
                 })),
-            None => menu_row(id, lead, active),
+            // It has its own background.
+            None => menu_row(id, lead, active).on_hover(cx.listener(|this, over: &bool, _, cx| {
+                if *over {
+                    this.point_at(None, cx);
+                }
+            })),
         };
         row.on_click(cx.listener(move |this, _, window, cx| this.go(page, window, cx)))
             .child(div().flex_1().min_w_0().truncate().child(label))
@@ -730,7 +750,6 @@ impl Stats {
             Link::Searching => (theme::yellow(), text.discord_searching),
             Link::Connected => (theme::green(), text.discord_connected),
         };
-        let count = |n: usize| (n > 0).then(|| text.number(n as f64));
         // A low window takes from the namecard, not from the fights.
         let (low, high) = PROFILE_HEIGHTS;
         let height = (f32::from(inner_size(window).height) - MENU_HEIGHT).clamp(low, high);
@@ -753,125 +772,22 @@ impl Stats {
             .child(
                 v_flex()
                     .id("menu")
-                    .relative()
-                    .p_2()
-                    .gap(px(MENU_GAP))
-                    .on_hover(cx.listener(|this, over: &bool, _, cx| {
-                        if !over {
-                            this.motion.pointed = None;
-                            cx.notify();
-                        }
-                    }))
-                    .children(self.menu_marks())
-                    .child(self.nav(
-                        "overview",
-                        IconName::House,
-                        text.overview.into(),
-                        None,
-                        Page::Overview,
-                        cx,
-                    ))
-                    .child(self.nav(
-                        "goals",
-                        IconName::ListTodo,
-                        text.to_do.into(),
-                        count(model.plans().len()),
-                        Page::Goals,
-                        cx,
-                    ))
-                    .child(menu_heading(text.account))
-                    .child(
-                        self.nav(
-                            "characters",
-                            IconName::Users,
-                            text.characters.into(),
-                            (!model.roster.characters.is_empty())
-                                .then(|| model.roster.characters.len().to_string()),
-                            Page::Characters,
-                            cx,
-                        ),
-                    )
-                    .child(self.nav(
-                        "artifacts",
-                        IconName::Gem,
-                        text.artifacts.into(),
-                        count(model.roster.artifact_count()),
-                        Page::Artifacts,
-                        cx,
-                    ))
-                    .child(self.nav(
-                        "inventory",
-                        IconName::Backpack,
-                        text.inventory.into(),
-                        None,
-                        Page::Inventory,
-                        cx,
-                    ))
-                    .child(
-                        self.nav(
-                            "achievements",
-                            IconName::Trophy,
-                            text.achievements.into(),
-                            count(
-                                model
-                                    .account
-                                    .achievements
-                                    .values()
-                                    .filter(|p| p.done)
-                                    .count(),
-                            ),
-                            Page::Achievements,
-                            cx,
-                        ),
-                    )
-                    .child(self.nav(
-                        "wishes",
-                        IconName::Sparkles,
-                        text.wishes.into(),
-                        count(model.wishes.wishes.len()),
-                        Page::Wishes,
-                        cx,
-                    ))
-                    .child(self.nav(
-                        "exploration",
-                        IconName::Compass,
-                        text.exploration.into(),
-                        exploration::explored(model).map(|ratio| text.explored(ratio)),
-                        Page::Exploration,
-                        cx,
-                    ))
-                    .child(self.fights_heading(cx))
-                    .child(
-                        self.nav(
-                            "live",
-                            IconName::Activity,
-                            text.live.into(),
-                            None,
-                            Page::Live,
-                            cx,
-                        )
-                        .when(model.live_fight().is_some(), |this| {
-                            this.child(dot(theme::red()))
-                        }),
-                    )
-                    .when(TRAINING, |this| {
-                        this.child(self.nav(
-                            "training",
-                            IconName::Target,
-                            text.training.into(),
-                            None,
-                            Page::Training,
-                            cx,
-                        ))
-                    }),
-            )
-            .child(
-                v_flex()
-                    .relative()
                     .flex_1()
                     .min_h_0()
-                    .child(self.past_fights(model, cx))
-                    .child(self.settings_row(cx)),
+                    .on_hover(cx.listener(|this, over: &bool, _, cx| {
+                        if !over {
+                            this.point_at(None, cx);
+                        }
+                    }))
+                    .child(self.menu_top(model, cx))
+                    .child(
+                        v_flex()
+                            .relative()
+                            .flex_1()
+                            .min_h_0()
+                            .child(self.menu_list(model, cx))
+                            .child(self.settings_row(cx)),
+                    ),
             )
             .child(
                 h_flex()
@@ -897,6 +813,66 @@ impl Stats {
                     ),
             )
             .child(self.build_info(cx))
+    }
+
+    fn point_at(&mut self, row: Option<f32>, cx: &mut Context<Self>) {
+        if self.motion.pointed != row {
+            self.motion.pointed = row;
+            cx.notify();
+        }
+    }
+
+    /// The pages that stay in sight.
+    fn menu_top(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
+        let rows = Page::MENU[0].iter();
+        v_flex()
+            .relative()
+            .flex_shrink_0()
+            .overflow_hidden()
+            .pt(px(MENU_MARGIN))
+            .child(self.menu_marks(MENU_MARGIN, None))
+            .children(rows.map(|page| menu_slot().child(self.page_row(*page, model, cx))))
+    }
+
+    /// One of the pages of `Page::MENU`.
+    fn page_row(&self, page: Page, model: &Model, cx: &mut Context<Self>) -> Stateful<Div> {
+        let text = self.text();
+        let count = |n: usize| (n > 0).then(|| text.number(n as f64));
+        let (icon, label, detail) = match page {
+            Page::Overview => (IconName::House, text.overview, None),
+            Page::Goals => (IconName::ListTodo, text.to_do, count(model.plans().len())),
+            Page::Characters => (
+                IconName::Users,
+                text.characters,
+                count(model.roster.characters.len()),
+            ),
+            Page::Artifacts => (
+                IconName::Gem,
+                text.artifacts,
+                count(model.roster.artifact_count()),
+            ),
+            Page::Inventory => (IconName::Backpack, text.inventory, None),
+            Page::Achievements => {
+                let done = model.account.achievements.values().filter(|p| p.done);
+                (IconName::Trophy, text.achievements, count(done.count()))
+            }
+            Page::Wishes => (
+                IconName::Sparkles,
+                text.wishes,
+                count(model.wishes.wishes.len()),
+            ),
+            Page::Exploration => {
+                let ratio = exploration::explored(model);
+                let detail = ratio.map(|ratio| text.explored(ratio));
+                (IconName::Compass, text.exploration, detail)
+            }
+            Page::Live => (IconName::Activity, text.live, None),
+            Page::Training => (IconName::Target, text.training, None),
+            Page::Past(_) | Page::Fights | Page::Settings => unreachable!("not in the menu"),
+        };
+        let fighting = page == Page::Live && model.live_fight().is_some();
+        self.nav(label, icon, label.into(), detail, page, cx)
+            .when(fighting, |this| this.child(dot(theme::red())))
     }
 
     /// Alone at the bottom, with no background: the past fights go on under it, and
@@ -927,43 +903,19 @@ impl Stats {
     fn fights_heading(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let active = self.page == Page::Fights;
-        // The button is in line with the times of the fights below.
         menu_heading(text.fights).justify_between().child(
-            h_flex()
-                .id("all-fights")
-                .size(px(ALL_FIGHTS))
-                .mr(px((ALL_FIGHTS_ICON - ALL_FIGHTS) / 2.))
-                .justify_center()
-                .rounded(px(5.))
-                .cursor_pointer()
-                .hover(|style| style.bg(theme::hover()))
-                .on_click(cx.listener(|this, _, window, cx| {
+            heading_button("all-fights", IconName::List, active, text.all_fights).on_click(
+                cx.listener(|this, _, window, cx| {
                     this.go(Page::Fights, window, cx);
-                }))
-                .child(
-                    // A background would look like the mouse was still there.
-                    Icon::new(IconName::List)
-                        .size(px(ALL_FIGHTS_ICON))
-                        .text_color(if active {
-                            theme::text()
-                        } else {
-                            theme::muted()
-                        }),
-                )
-                .tooltip(move |window, cx| Tooltip::new(text.all_fights).build(window, cx)),
+                }),
+            ),
         )
     }
 
-    /// Every fight, by day. Only the visible rows are drawn.
-    fn past_fights(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
-        let rows = self.past_rows(model);
-        if rows.is_empty() {
-            let nothing = div().px_4().text_color(theme::muted());
-            return nothing
-                .flex_1()
-                .child(self.text().no_fight)
-                .into_any_element();
-        }
+    /// The groups of pages, then every fight by day, which scroll together. Only the
+    /// visible rows are drawn.
+    fn menu_list(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
+        let rows = self.menu_rows(model);
         let count = rows.len();
         let draw =
             move |this: &mut Self, range: Range<usize>, _: &mut Window, cx: &mut Context<Self>| {
@@ -972,34 +924,47 @@ impl Stats {
                 let today = Local::now().date_naive();
                 let shown = rows.get(range).unwrap_or_default().iter();
                 let shown = shown.map(|row| {
+                    let text = this.text();
                     let line = match *row {
-                        PastRow::Day(day) => h_flex()
+                        MenuRow::Account => this.account_heading(&model, cx).into_any_element(),
+                        MenuRow::Fights => this.fights_heading(cx).into_any_element(),
+                        MenuRow::Page(page) => this.page_row(page, &model, cx).into_any_element(),
+                        MenuRow::Day(day) => h_flex()
                             .size_full()
                             .px_2()
                             .text_size(px(11.))
                             .text_color(theme::muted())
-                            .child(this.text().day(day, today))
+                            .child(text.day(day, today))
                             .into_any_element(),
-                        PastRow::Fight(at) => this.past_row(at, &model, cx),
-                        PastRow::Space => div().into_any_element(),
+                        MenuRow::Fight(at) => this.past_row(at, &model, cx),
+                        MenuRow::NoFight => h_flex()
+                            .h(px(MENU_ROW))
+                            .px_2()
+                            .text_color(theme::muted())
+                            .child(text.no_fight)
+                            .into_any_element(),
+                        MenuRow::Space => div().into_any_element(),
                     };
-                    div().w_full().h(px(MENU_ROW + MENU_GAP)).px_2().child(line)
+                    menu_slot().child(line)
                 });
                 shown.collect::<Vec<_>>()
             };
+        // Above these rows are the ones that stay.
+        let above = Page::MENU[0].len() as f32 * MENU_PITCH;
         div()
             .relative()
             .flex_1()
             .min_h_0()
             .w_full()
+            .overflow_hidden()
+            .child(self.menu_marks(-above, Some(&self.menu)))
             .child(
-                uniform_list("past", count, cx.processor(draw))
+                uniform_list("menu-list", count, cx.processor(draw))
                     .size_full()
-                    .track_scroll(&self.past),
+                    .track_scroll(&self.menu),
             )
-            .child(fade_out(&self.past))
-            .vertical_scrollbar(&self.past)
-            .into_any_element()
+            .child(fade_out(&self.menu))
+            .vertical_scrollbar(&self.menu)
     }
 
     fn past_row(&self, at: i64, model: &Model, cx: &mut Context<Self>) -> AnyElement {
@@ -1018,7 +983,7 @@ impl Stats {
     }
 
     /// Worked out again only when a fight is added.
-    fn past_rows(&self, model: &Model) -> Rc<[PastRow]> {
+    fn menu_rows(&self, model: &Model) -> Rc<[MenuRow]> {
         let current = model.combat.fights.back().and_then(Fight::started);
         let last = model.history.last().map(|f| f.at);
         let key = (
@@ -1028,28 +993,36 @@ impl Stats {
             last,
             current,
         );
-        if let Some((known, rows)) = &*self.past_rows.borrow()
+        if let Some((known, rows)) = &*self.menu_rows.borrow()
             && *known == key
         {
             return rows.clone();
         }
-        let mut rows = Vec::new();
+        let pages = |group: usize| {
+            let shown = Page::MENU[group].iter().filter(|page| page.top().is_some());
+            shown.map(|page| MenuRow::Page(*page))
+        };
+        let mut rows = vec![MenuRow::Account];
+        rows.extend(pages(1));
+        rows.push(MenuRow::Fights);
+        rows.extend(pages(2));
         let mut before = None;
         for fight in model.recent() {
             let day = day_of(fight.at);
             if day != before {
-                rows.extend(day.map(PastRow::Day));
+                rows.extend(day.map(MenuRow::Day));
                 before = day;
             }
-            rows.push(PastRow::Fight(fight.at));
+            rows.push(MenuRow::Fight(fight.at));
+        }
+        if before.is_none() {
+            rows.push(MenuRow::NoFight);
         }
         // At the end of the list, the last fights rise above the settings row.
-        if !rows.is_empty() {
-            let height = SETTINGS_ROW / (MENU_ROW + MENU_GAP);
-            rows.extend((0..height.ceil() as usize).map(|_| PastRow::Space));
-        }
-        let rows: Rc<[PastRow]> = rows.into();
-        *self.past_rows.borrow_mut() = Some((key, rows.clone()));
+        let height = SETTINGS_ROW / MENU_PITCH;
+        rows.extend((0..height.ceil() as usize).map(|_| MenuRow::Space));
+        let rows: Rc<[MenuRow]> = rows.into();
+        *self.menu_rows.borrow_mut() = Some((key, rows.clone()));
         rows
     }
 
@@ -1198,7 +1171,7 @@ impl Stats {
             )
     }
 
-    fn search_box(&self) -> impl IntoElement {
+    fn search_box(&self) -> Div {
         h_flex()
             .h(px(44.))
             .flex_shrink_0()
@@ -1217,10 +1190,16 @@ impl Stats {
             )
     }
 
-    /// Left column of a page: search, filters, then list.
-    fn side_list(
+    /// Left column of a page: search, then list.
+    fn side_list(&self, rows: Vec<impl IntoElement>) -> impl IntoElement {
+        self.side_list_with(rows, None, None)
+    }
+
+    /// The same, with buttons beside the search and filters under it.
+    fn side_list_with(
         &self,
         rows: Vec<impl IntoElement>,
+        tools: Option<AnyElement>,
         filters: Option<AnyElement>,
     ) -> impl IntoElement {
         let blocks = self.blocks();
@@ -1232,7 +1211,7 @@ impl Stats {
             .flex_shrink_0()
             .border_r_1()
             .border_color(theme::border())
-            .child(self.search_box())
+            .child(self.search_box().children(tools))
             .children(filters)
             .child(
                 div().flex_1().min_h_0().child(
@@ -1828,16 +1807,49 @@ fn menu_line(id: impl Into<ElementId>, lead: impl IntoElement, active: bool) -> 
 /// Above a group of pages, in line with their icons.
 fn menu_heading(label: &'static str) -> Div {
     h_flex()
-        .h(px(MENU_HEADING))
+        .h(px(MENU_PITCH))
         .flex_shrink_0()
         .items_end()
         .px_2()
         .pb_1()
         .child(
             small(label)
-                .line_height(px(ALL_FIGHTS))
+                .line_height(px(HEADING_BUTTON))
                 .font_weight(FontWeight::MEDIUM),
         )
+}
+
+/// Where a row of the menu goes, whatever it is.
+fn menu_slot() -> Div {
+    div().w_full().flex_shrink_0().h(px(MENU_PITCH)).px_2()
+}
+
+/// At the end of such a heading, in line with the times of the fights below.
+fn heading_button(
+    id: &'static str,
+    icon: IconName,
+    active: bool,
+    tip: &'static str,
+) -> Stateful<Div> {
+    h_flex()
+        .id(id)
+        .size(px(HEADING_BUTTON))
+        .mr(px((HEADING_ICON - HEADING_BUTTON) / 2.))
+        .justify_center()
+        .rounded(px(5.))
+        .cursor_pointer()
+        .hover(|style| style.bg(theme::hover()))
+        .child(
+            // A background would look like the mouse was still there.
+            Icon::new(icon)
+                .size(px(HEADING_ICON))
+                .text_color(if active {
+                    theme::text()
+                } else {
+                    theme::muted()
+                }),
+        )
+        .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
 }
 
 fn page_header(title: String) -> Div {

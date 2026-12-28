@@ -95,6 +95,8 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
   supports the [UIGF](https://uigf.org) format (StarDB), to import and export. It also
   imports paimon.moe files, and exports CSV for spreadsheets.
 - **Inventory**: materials, weapons and currencies, with a search.
+- **Export** in the GOOD format, as a file or to the clipboard: the whole account from the
+  menu or the overview, or only the lists of a page.
 - **To do**: choose the characters and weapons to raise, and see what is missing from your
   bag.
 - **Exploration** of each area.
