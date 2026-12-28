@@ -141,14 +141,6 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
-        let updates = Switch::new("updates")
-            .checked(self.settings.updates)
-            .on_change(cx.listener(|this, on: &bool, _, cx| {
-                this.settings.updates = *on;
-                this.look_for_updates(cx);
-                this.save();
-                cx.notify();
-            }));
         let shields = Switch::new("count-shields")
             .checked(self.settings.count_shields)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
@@ -158,6 +150,14 @@ impl Stats {
                     model.count_shields = *on;
                     model.touch();
                 }
+                this.save();
+                cx.notify();
+            }));
+        let updates = Switch::new("updates")
+            .checked(self.settings.updates)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.updates = *on;
+                this.look_for_updates(cx);
                 this.save();
                 cx.notify();
             }));
