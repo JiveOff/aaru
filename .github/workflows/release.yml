@@ -21,6 +21,7 @@ on:
       - app/aaru.rc
       - app/Cargo.toml
       - src/updates.rs
+      - tools/ask_admin.ps1
 
 permissions:
   contents: read
@@ -75,6 +76,11 @@ jobs:
 
       - name: Build
         run: cargo build --release --locked -p aaru
+
+      # After the tests, which must run without a prompt.
+      - name: Ask for administrator rights
+        shell: pwsh
+        run: tools/ask_admin.ps1 target/release/aaru.exe
 
       # Windows does not come with the Visual C++ runtime: Aaru must not ask for it.
       - name: Check that nothing has to be installed

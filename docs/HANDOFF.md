@@ -98,8 +98,14 @@ COPYFILE_DISABLE=1 tar cf - .cargo Cargo.toml Cargo.lock CLAUDE.md .gitignore bu
 Test and build (204 tests):
 
 ```bash
-ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& cargo test --release --workspace && set AARU_COMMIT='"$(git rev-parse --short=7 HEAD)"'&& cargo build --release --workspace'
+ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& cargo test --release --workspace && set AARU_COMMIT='"$(git rev-parse --short=7 HEAD)"'&& cargo build --release --workspace && powershell -ExecutionPolicy Bypass -File tools\ask_admin.ps1 target\check\release\aaru.exe'
 ```
+
+`tools/ask_admin.ps1` makes `aaru.exe` ask for administrator rights when it is opened, as
+the published one does. Without it, start it as administrator. Never use it on a `driver`
+build: Windows starts a program that asks for rights in a new environment, without the
+`APPDATA` or the redirections given by a script that does not have those rights itself, so
+it would open the real data.
 
 `AARU_COMMIT` is the commit shown at the bottom left of the window: the PC has no Git
 folder to read it from.

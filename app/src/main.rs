@@ -1,6 +1,6 @@
 //! Aaru: combat statistics and Discord presence.
 //!
-//! `aaru`                          run as administrator, BEFORE the game;
+//! `aaru`                          with administrator rights, BEFORE the game;
 //! `aaru --replay <capture.jsonl>` shows a recorded capture.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 

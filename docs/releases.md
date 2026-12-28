@@ -69,6 +69,8 @@ field by field. The game's raw packets never leave it.
 2. Run the tests of the whole workspace with the default features, then build with
    the command above. `ci.yml` does not cover the app: this is the only place
    where its tests run outside the PC.
+   `tools/ask_admin.ps1` then makes `aaru.exe` ask for administrator rights when it is
+   opened: without them, it cannot read the network.
 3. Prepare a **draft** GitHub release with `aaru-<version>-windows-x64.zip` (the
    executable and the licenses), its SHA-256, and notes made from the pull requests.
    A person publishes it: CI cannot play the game.
