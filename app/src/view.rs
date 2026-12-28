@@ -53,6 +53,7 @@ use gpui_kit::*;
 use crate::assets::{LOGO_ICON, has_image, image};
 use crate::engine::{Engine, Model, Status};
 use crate::overlay;
+use crate::restart;
 use crate::settings::Settings;
 use crate::text::Text;
 use crate::theme;
@@ -181,6 +182,16 @@ enum Details {
     Missing,
 }
 
+/// Where the installation of an update is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Installing {
+    No,
+    Running,
+    /// Installed, but this is still the previous version running.
+    Done,
+    Failed,
+}
+
 pub struct Stats {
     engine: Arc<Engine>,
     names: Names,
@@ -252,6 +263,7 @@ pub struct Stats {
     overlay_open: bool,
     /// Newer version published on GitHub.
     update: Option<String>,
+    installing: Installing,
     /// Looks for it; dropping it stops the search.
     update_search: Option<Task<()>>,
     /// Whether the menu shows a fight going on.
@@ -386,6 +398,7 @@ impl Stats {
             exported: None,
             overlay_open: false,
             update: None,
+            installing: Installing::No,
             update_search: None,
             fighting: false,
             moving: None,
@@ -411,7 +424,11 @@ impl Stats {
 
     /// Follows the setting: looks now then once a day, or forgets about it.
     fn look_for_updates(&mut self, cx: &mut Context<Self>) {
-        self.update = None;
+        // An update being installed stays on display.
+        if matches!(self.installing, Installing::No | Installing::Failed) {
+            self.update = None;
+            self.installing = Installing::No;
+        }
         self.update_search = self.settings.updates.then(|| {
             cx.spawn(async move |this, cx| {
                 loop {
@@ -419,7 +436,7 @@ impl Stats {
                     let found = search.await;
                     let shown = this.update(cx, |this, cx| {
                         // No answer today does not undo yesterday's.
-                        if found.is_some() {
+                        if found.is_some() && this.installing == Installing::No {
                             this.update = found;
                             cx.notify();
                         }
@@ -795,7 +812,7 @@ impl Stats {
                             .tooltip(move |window, cx| Tooltip::new(hint).build(window, cx)),
                     ),
             )
-            .child(self.build_info())
+            .child(self.build_info(cx))
     }
 
     /// Alone at the bottom, with no background: the past fights go on under it, and
@@ -963,13 +980,71 @@ impl Stats {
         rows
     }
 
+    /// A click on the version at the bottom left, when there is a newer one.
+    fn click_update(&mut self, cx: &mut Context<Self>) {
+        match self.installing {
+            Installing::No => self.install_update(cx),
+            Installing::Running => {}
+            Installing::Done => restart::try_now(cx),
+            Installing::Failed => cx.open_url(updates::PAGE),
+        }
+    }
+
+    fn install_update(&mut self, cx: &mut Context<Self>) {
+        let Some(version) = self.update.clone() else {
+            return;
+        };
+        self.installing = Installing::Running;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let install = cx.background_executor().spawn(async move {
+                let program = updates::download(&version)?;
+                updates::install(restart::program()?, &program)
+            });
+            let installed = install.await;
+            let _ = this.update(cx, |this, cx| {
+                this.installing = match installed {
+                    Ok(()) => Installing::Done,
+                    Err(e) => {
+                        eprintln!("cannot update: {e:#}");
+                        Installing::Failed
+                    }
+                };
+                if this.installing == Installing::Done {
+                    restart::try_now(cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     /// Name, version and commit. With a newer version, an orange dot, and a click
-    /// opens its page.
-    fn build_info(&self) -> impl IntoElement {
-        let build = COMMIT.map_or_else(
-            || updates::VERSION.to_owned(),
-            |commit| format!("{} · {commit}", updates::VERSION),
+    /// installs it.
+    fn build_info(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let text = self.text();
+        let (label, tip) = match (self.installing, &self.update) {
+            (Installing::No, None) => (None, None),
+            (Installing::No, Some(version)) => {
+                (None, Some(format!("{} {version}", text.update_ready)))
+            }
+            (Installing::Running, _) => (Some(text.updating), Some(text.updating_detail.into())),
+            (Installing::Done, _) => (Some(text.update_done), Some(text.update_done_detail.into())),
+            (Installing::Failed, _) => (
+                Some(text.update_failed),
+                Some(text.update_failed_detail.into()),
+            ),
+        };
+        let build = label.map_or_else(
+            || {
+                COMMIT.map_or_else(
+                    || updates::VERSION.to_owned(),
+                    |commit| format!("{} · {commit}", updates::VERSION),
+                )
+            },
+            str::to_owned,
         );
+        let clickable = self.installing != Installing::Running;
         h_flex()
             .id("about")
             .h(px(36.))
@@ -983,13 +1058,14 @@ impl Stats {
             .child(Icon::empty().path(LOGO_ICON).size(px(14.)))
             .child(div().text_color(theme::secondary()).child("Aaru"))
             .child(div().flex_1().child(build))
-            .when_some(self.update.as_ref(), |this, version| {
-                let tip = format!("{} {version}", self.text().update_ready);
+            .when_some(tip, |this, tip| {
                 this.child(dot(theme::orange()))
-                    .cursor_pointer()
-                    .hover(|style| style.bg(theme::hover()))
                     .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
-                    .on_click(|_, _, cx| cx.open_url(updates::PAGE))
+                    .when(clickable, |this| {
+                        this.cursor_pointer()
+                            .hover(|style| style.bg(theme::hover()))
+                            .on_click(cx.listener(|this, _, _, cx| this.click_update(cx)))
+                    })
             })
     }
 

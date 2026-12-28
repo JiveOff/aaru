@@ -1,9 +1,8 @@
 # Publishing Aaru
 
 Started on 2026-12-27. Built: the version and commit shown in the application, the
-release workflow, the search for a new version, the `debug` feature, the images and
-the properties of the executable. Nothing is published yet, and installing updates
-is still a plan.
+release workflow, the search for a new version and its installation, the `debug`
+feature, the images and the properties of the executable. Nothing is published yet.
 
 ## Versions
 
@@ -21,8 +20,11 @@ To publish, with Antoine's agreement each time:
 1. Change the version in a pull request, run `cargo check` so that `Cargo.lock`
    follows, and merge it.
 2. Tag that commit of `main` with `v` and the version, and push the tag.
-3. Try the archive of the draft release on the PC, then publish the draft on GitHub.
-   Only then does the orange dot appear for others.
+3. Try the archive of the draft release on the PC.
+4. Antoine signs it, with the YubiKey plugged into the Mac: `tools/sign_release.sh v<version>`.
+   It checks that the archive comes from the release workflow, signs it and adds the
+   signature to the draft. Without it, installed versions refuse the update.
+5. Publish the draft on GitHub. Only then does the orange dot appear for others.
 
 ## What a published build must be
 
@@ -133,7 +135,7 @@ Two different things:
 
 Prices read on 2026-12-27. Antoine's decision that day: no certificate for now. The
 first versions are published unsigned, with their hash, and the question comes back
-once Aaru has some users. The signature of updates only matters once the updater exists.
+once Aaru has some users. The signature of updates is separate, see below.
 
 The properties of `aaru.exe` give its name, version, license and the HoYoverse notice:
 `app/aaru.rc`, filled in by `app/build.rs`.
@@ -160,41 +162,43 @@ weakness, since a workflow can use it. Only a key kept outside GitHub covers tha
 
 Asked for by Antoine: Aaru updates itself from GitHub's releases.
 
-Built, in `src/updates.rs` and `Stats::look_for_updates`: at launch, then once a day
-while it runs, Aaru asks `GET https://api.github.com/repos/<owner>/<repo>/releases/latest`.
-No account, no identifier, not even the version of this copy. With a higher version,
-an orange dot shows at the bottom left, and a click opens the release in the browser.
-Any failure is silent, including the "not found" that GitHub answers while the
-repository is private. A switch in the General settings turns it off.
+Built, in `src/updates.rs`, `Stats::look_for_updates` and `app/src/restart.rs`:
 
-Still to build, installing it:
+1. At launch, then once a day while it runs, Aaru asks
+   `GET https://api.github.com/repos/<owner>/<repo>/releases/latest`. No account, no
+   identifier, not even the version of this copy. Any failure is silent, including the
+   "not found" that GitHub answers while the repository is private. A switch in the
+   General settings turns it off.
+2. With a higher version, an orange dot shows at the bottom left. Nothing more happens
+   without a click.
+3. On click, Aaru downloads the archive and its signature, and checks it with the public
+   key built in (`keys/release-key.pgp`). The version is part of what is signed: the name
+   of the folder in the archive. An old archive cannot be passed off as a new one.
+4. The running `aaru.exe` becomes `aaru.old.exe` and the new one takes its place, since
+   Windows allows renaming a running program but not overwriting it. The old one is
+   deleted at the next launch.
+5. Aaru starts again by itself if Genshin is closed. Otherwise it says so, and the new
+   version is used from the next launch.
 
-1. On click, download to a temporary file and **check the signature** with a public
-   key built into Aaru. Refuse the file otherwise.
-2. Rename the running `aaru.exe` to `aaru.old.exe`, put the new one in its place,
-   restart, then delete the old one at the next launch. Windows does not allow
-   overwriting a running program, but allows renaming it.
+After any failure, a click opens the release in the browser instead.
 
-**Antoine's YubiKey as the signing key.** An idea of 2026-12-27, not tried: Antoine
-already has a GPG key on it, which never leaves the device and is unknown to GitHub.
+**The key is Antoine's GPG key**, the one that signs the commits, kept on a YubiKey. It
+never leaves the device and GitHub does not have it, so a stolen GitHub account cannot
+push a program to installed copies.
 
-- What to sign is the archive, or its `.sha256`, as a separate file added to the draft.
-  Aaru has the public key built in and refuses an archive without that signature.
-  Before signing, `gh attestation verify` tells that the archive comes from the CI.
-- A signed tag is a useful addition but not enough: it covers the sources, not the
-  executable. Signed commits do not stop a stolen account from publishing a release.
-- Build in the public key of a second device too, or losing the YubiKey ends the updates.
-- To check: a maintained Rust library that verifies this kind of signature (GPG or SSH).
+- The signature was checked against a real one of this key (a commit), and against
+  archives signed by a throwaway key (`tests/update/`).
+- **To do before Aaru has many users: a second key**, on another device, built in as well.
+  If the YubiKey is lost, installed copies can no longer be updated by themselves.
+- To change keys, publish a version signed with the old one that contains the new one.
 
 Constraints:
 
 - **Signature, not just HTTPS.** Aaru runs as administrator: whoever could replace
   a release would get administrator rights on every PC. The private key stays with
-  Antoine, never in GitHub's secrets, and signs the draft before it is published. Keep
-  a second copy: without it, installed versions can never be updated again.
+  Antoine, never in GitHub's secrets, and signs the draft before it is published.
 - **Never while Genshin is open.** The capture must start before the game logs in,
-  so restarting Aaru mid-session loses the session. Offer the update when the game
-  is closed.
+  so restarting Aaru mid-session loses the session.
 - **Never a downgrade**, and keep `%APPDATA%\Aaru` readable: a new version that
   changes the files must be able to read the old ones.
 
@@ -202,15 +206,10 @@ After a game update, `data/protocol.toml` is sometimes the only change. Aaru alr
 reads a newer copy from `%APPDATA%\Aaru\protocol.toml`: the updater could fetch that
 signed file alone, without replacing the program or waiting for a full release.
 
-To look at first: the [`self_update`](https://github.com/jaemk/self_update) crate. It
-reads GitHub releases, replaces the running program, and can check archives signed
-with zipsign. Not tried here. `ureq`, already used for the wishes, is enough to do
-it by hand otherwise.
-
 ## Order of work
 
 1. Ask KQM about the rotations.
 2. Check the history again, then make the repository public.
 3. A first release, from a draft tried on the PC.
-4. Installing updates, tested from one real release to the next.
+4. A second release soon after, to try the update from one real release to the next.
 5. Apply to SignPath, once Aaru is known.
