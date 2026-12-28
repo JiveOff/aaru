@@ -344,6 +344,33 @@ fn credits_the_ticks_of_a_reaction_to_its_last_owner() {
     assert_eq!(sources, expected);
 }
 
+/// As seen on 7.3: the enemy hurts itself, and only the number of the world's effect tells
+/// a Swirl from a tick of the same element.
+#[test]
+fn credits_a_swirl_to_who_made_it() {
+    let mut combat = combat();
+    let reaction = p().reaction.command;
+    let by_world = |number, stamp, element| {
+        let ability = [
+            int(p().hit.ability_caster, WORLD),
+            int(p().hit.ability_number, number),
+        ];
+        let extra = [
+            int(p().hit.element, element),
+            group(p().hit.ability, &ability),
+        ];
+        hit(SLIME, SLIME, 6966.0, stamp, &extra)
+    };
+    let [hydro, electro] = [2, 4];
+    combat.command(1000, reaction, &owned(ODETTE, SLIME, 18));
+    combat.command(1050, p().combat.command, &by_world(28, 1, hydro));
+    combat.command(1100, reaction, &owned(DANICA, SLIME, 12));
+    combat.command(1200, p().combat.command, &by_world(27, 2, electro));
+    combat.command(1300, p().combat.command, &by_world(18, 3, electro));
+    let owners = combat.fights[0].hits.iter().map(|h| h.owner);
+    assert_eq!(owners.collect::<Vec<_>>(), [ODETTE, ODETTE, DANICA]);
+}
+
 #[test]
 fn keeps_self_inflicted_damage_out_of_the_team_total() {
     let mut combat = combat();

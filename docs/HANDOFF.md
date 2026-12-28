@@ -279,6 +279,11 @@ issue forms ask for it.
   character, and the totals match to the unit. For Burning, 35 ticks in one fight: Nahida
   is exact, Xiangling is 2,514 too high out of 693,426, not explained. A burning enemy
   sometimes names itself as the owner (3 ticks): they go to the last character told.
+- A Swirl hurts the swirled enemy the same way, told apart by the number of the world's
+  effect (`swirls`). Seen on 2026-12-28, 59 Hydro Swirls on five enemies: each one names
+  its owner just before. It sends two reaction numbers, 22 then 18: only the second one
+  is counted. The hit on the enemies around names the character as the attacker. With
+  Hydro it deals no damage; the other elements were never seen.
 - Lunar-Charged and Lunar-Bloom hits already name their character: the totals of two
   fights are the game's.
 - The fight export has one `reaction` event for each trigger.

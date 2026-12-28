@@ -1652,10 +1652,14 @@ impl Combat {
         }
     }
 
-    /// The game names the enemy itself as the attacker when a reaction ticks.
-    fn tick_owner(&self, target: EntityId, element: Element) -> Option<(Source, EntityId)> {
-        let reaction = Reaction::ticking(element)?;
-        let owner = self.reaction_owners.get(&(target, reaction))?;
+    /// The game names the enemy itself as the attacker when a reaction ticks, and when it
+    /// is swirled.
+    fn reaction_owner(
+        &self,
+        target: EntityId,
+        reaction: Option<Reaction>,
+    ) -> Option<(Source, EntityId)> {
+        let owner = self.reaction_owners.get(&(target, reaction?))?;
         let (source, owner) = self.origin(*owner, target);
         matches!(source, Source::Avatar { .. }).then_some((source, owner))
     }
@@ -1805,9 +1809,15 @@ impl Combat {
             && matches!(self.kind(target), Some(Kind::Monster(_)));
         let element = Element::new(result.int(p.hit.element).unwrap_or_default());
         let ticks = attacker == target && !matches!(self.kind(target), Some(Kind::Avatar(_)));
+        let swirl = number.is_some_and(|number| p.reaction.swirls.contains(&number));
+        let reaction = if swirl {
+            Some(Reaction::Swirl)
+        } else {
+            Reaction::ticking(element)
+        };
         let (source, owner) = if self_inflicted {
             (Source::SelfInflicted, attacker)
-        } else if ticks && let Some(owner) = self.tick_owner(target, element) {
+        } else if ticks && let Some(owner) = self.reaction_owner(target, reaction) {
             owner
         } else {
             self.origin(attacker, target)

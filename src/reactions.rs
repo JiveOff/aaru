@@ -80,7 +80,8 @@ impl Reaction {
             8 => Self::Frozen,
             12 => Self::ElectroCharged,
             16 => Self::Superconduct,
-            17..=24 => Self::Swirl,
+            // 21 to 24 come just before, for the same one: not counted.
+            17..=20 => Self::Swirl,
             27..=30 => Self::Crystallize,
             31 => Self::Shatter,
             33 => Self::Quicken,
@@ -170,6 +171,13 @@ mod tests {
             assert_eq!(Reaction::new(applied, (0, 4)), None);
             assert!(Reaction::is_application(applied));
         }
+    }
+
+    #[test]
+    fn counts_a_swirl_once() {
+        let numbers = (17..=24).filter(|id| Reaction::new(*id, (2, 7)).is_some());
+        assert_eq!(numbers.collect::<Vec<_>>(), [17, 18, 19, 20]);
+        assert!((21..=24).all(|id| !Reaction::is_application(id)));
     }
 
     #[test]
