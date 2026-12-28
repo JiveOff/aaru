@@ -120,7 +120,7 @@ ssh "$PC" 'tar cf - -C Dev\Genshin\aaru Cargo.lock src tests app' | tar xf -
 the whole workspace, then clippy (for the Windows target, warnings are errors)
 and tests of `aaru-core`, on Linux. The application itself is not covered:
 still lint and test it on the PC. `release.yml` tests and builds it on Windows, for a
-`v*` tag or a change to the packaging.
+`v*` tag, a change to the packaging, or a push to `main`.
 
 ### Looking at the interface
 
