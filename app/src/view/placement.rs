@@ -93,16 +93,12 @@ pub(super) fn game_screen(width: Pixels) -> Div {
 }
 
 impl Stats {
-    pub(super) fn placement(
-        &self,
-        model: &Model,
-        cx: &mut Context<Self>,
-    ) -> Option<impl IntoElement> {
+    pub(super) fn placement(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let layout = self.settings.overlay_layout;
         let screen = SmallScreen {
             stats: cx.weak_entity(),
-            preview: Preview::new(model, &self.settings)?,
+            preview: Preview::new(model, &self.settings),
             layout,
             moving: self.moving.as_ref().map(|m| (m.part, m.lines)),
         };
@@ -119,7 +115,7 @@ impl Stats {
         // Always there, so that nothing jumps while dragging.
         let reset = div().when(!moved, |this| this.invisible()).child(reset);
         let title = settings::setting(text.placement, Some(text.placement_detail), reset);
-        Some(v_flex().gap_3().child(title).child(screen))
+        v_flex().gap_3().child(title).child(screen)
     }
 
     fn move_element(&mut self, to: Point<Pixels>, drag: Drag, free: bool, cx: &mut Context<Self>) {

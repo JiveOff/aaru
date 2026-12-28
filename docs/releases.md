@@ -34,12 +34,14 @@ field by field. The game's raw packets never leave it.
 | Command | `cargo build --release --locked -p aaru` | the same with `--features debug` |
 | Debug mode of the WebSocket | does not exist: no switch, `&packets=1` ignored, old settings ignored | can be turned on |
 | `state`, `fight`, `fight_end` | yes, if turned on in the settings | yes |
+| `training` feature | never, until KQM agrees | if `data/rotations.json` is there |
 | `driver` feature | never | only to check the interface |
 | `record`, `analyze`, `presence`, `listen` | not shipped | as needed |
 
 - `server::DEBUG` is the switch. The tests in `tests/server.rs` check that a normal
   build refuses packets even when they are asked for and turned on.
-- Never build a release with `--all-features`: it would bring `debug` and `driver`.
+- Never build a release with `--all-features`: it would bring `debug`, `driver` and
+  `training`.
 - A new message or field on the WebSocket must be documented in
   [websocket.md](websocket.md), without anything that identifies the player.
 - No capture, account data or key of the WebSocket in the archive or in CI logs.
@@ -67,8 +69,12 @@ Antoine's decisions, on 2026-12-27: the repository will be public, under the MIT
 license, and the images are downloaded instead of shipped.
 
 - **Rotations.** `data/rotations.json` holds about 6,000 rotations by KQM's
-  contributors, with no terms of reuse. Ask KQM first. Publishing the repository
-  publishes this file, and it stays in the history even once deleted.
+  contributors, with no terms of reuse, and KQM has not answered yet. The Training page
+  is off and the file is no longer in the repository ("Training" in
+  [HANDOFF.md](HANDOFF.md)), but **it is still in the history**: making this repository
+  public publishes it. Antoine has to choose what to do about that first.
+- **Pictures and video.** The README's pictures show Training in the menu, and the video
+  shows the page and the next action in the overlay, which published builds do not have.
 - **History.** Everything becomes readable: every commit, branch, pull request and CI
   log. Checked on 2026-12-27: no capture, UID, nickname, WebSocket key, wish key or
   address of the PC. The commits do carry Antoine's email addresses, and the
@@ -209,7 +215,8 @@ it by hand otherwise.
 
 ## Order of work
 
-1. Ask KQM about the rotations.
+1. Settle what to do about the rotations in the history. KQM's answer only decides when
+   Training comes back.
 2. Check the history again, then make the repository public.
 3. A first release, from a draft tried on the PC.
 4. Installing updates, tested from one real release to the next.

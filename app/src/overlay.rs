@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use aaru_core::combat::{Element as Affinity, Fight, Kind, Source};
 use aaru_core::gear;
-use aaru_core::training::{self, LATE_MS, Progress, Session, Step, Verdict, Wait};
+use aaru_core::training::{self, LATE_MS, Progress, Rotation, Session, Step, Verdict, Wait};
 use chrono::Local;
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -889,12 +889,15 @@ pub struct Preview {
 
 impl Preview {
     /// Made-up numbers, for the current team and the rotation chosen.
-    pub fn new(model: &Model, settings: &Settings) -> Option<Self> {
+    pub fn new(model: &Model, settings: &Settings) -> Self {
         let rotation = settings.rotation.as_deref().and_then(training::by_id);
-        let rotation = rotation.or_else(|| training::all().first())?;
+        let rotation = rotation.or_else(|| training::all().first());
         let mut team = model.combat.team_avatars();
         if team.is_empty() {
-            team.clone_from(&rotation.team);
+            team = match rotation {
+                Some(rotation) => rotation.team.clone(),
+                None => DEMO.map(|(avatar, ..)| avatar).to_vec(),
+            };
         }
         let team = team.iter().zip([61_200., 14_900., 11_800., 8_500.]);
         let team: Vec<_> = team
@@ -906,10 +909,11 @@ impl Preview {
             .collect();
         let mut motion = Motion::default();
         motion.bars.approach(&team, 1.);
-        let mut steps = rotation.steps().into_iter();
+        let steps = rotation.map(Rotation::steps).unwrap_or_default();
+        let mut steps = steps.into_iter();
         let past: Vec<_> = steps.by_ref().take(SHOWN_BEFORE).collect();
         let now = steps.next().filter(|_| settings.overlay_training);
-        Some(Self {
+        Self {
             text: Text::of(settings.language),
             damage: Damage {
                 live: true,
@@ -926,7 +930,7 @@ impl Preview {
                 next: steps.take(SHOWN_AFTER).collect(),
             }),
             motion,
-        })
+        }
     }
 
     /// A made-up fight that goes on, for someone who has not played yet.

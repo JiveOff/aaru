@@ -345,7 +345,9 @@ impl Page {
     ];
 
     pub(super) fn place(self) -> Option<usize> {
-        Self::MENU.iter().position(|page| *page == self)
+        let shown = |page: &&Self| TRAINING || **page != Self::Training;
+        let mut menu = Self::MENU.iter().filter(shown);
+        menu.position(|page| *page == self)
     }
 }
 
