@@ -351,8 +351,12 @@ under a hit once clicked (`app/src/view/buffs.rs`).
   `Summary::tally` for a figure on display. The history keeps both, so that the setting
   also applies to past fights. The export, the WebSocket and gcsim ignore the setting:
   they give the HP lost, and what shields took apart.
-- What a shield does to the boss when it breaks is in `Fight::self_inflicted`, never in
-  the DPS.
+- What an enemy does to itself is in `Fight::self_inflicted`, never in the DPS: what a
+  shield does to the boss when it breaks, and most likely the fall of enemies that were
+  lifted. Seen on 2026-12-28 in Miliastra, about 0.5 s after Kazuha's plunge: five hits
+  of 7.8 to 26.9 million, with no element. The server kept 20,000,000 at most, and the
+  stage's own total leaves them out. The game's data has such an ability for monsters,
+  `Unique_AbilityCrash` (attack tag `CrashDamage`), but the packets did not name it there.
 - Seen on a 7.3 capture of one boss only (25135207, 2026-12-27), with a shield that
   comes back: 98 hits in four phases, and never on the 1,167 hits that took HP.
   6 more hits, in the first 100 ms of these phases, had neither HP lost nor `absorbed`:
