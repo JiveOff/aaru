@@ -121,7 +121,7 @@ pub(super) struct Motion {
     /// The character's details.
     sheet: Entrance,
     /// Place in the menu of the row under the mouse.
-    pub(super) pointed: Option<usize>,
+    pub(super) pointed: Option<f32>,
     /// The menu's background, and the mark of the page on display.
     background: Marker,
     mark: Marker,
@@ -176,7 +176,7 @@ impl Motion {
 #[derive(Default)]
 struct Marker {
     /// Where it goes, if it is shown at all.
-    target: Option<usize>,
+    target: Option<f32>,
     /// Place and opacity at the start and at the end of the movement.
     from: (f32, f32),
     to: (f32, f32),
@@ -186,10 +186,10 @@ struct Marker {
 
 impl Marker {
     /// A new target takes over from wherever the marker is.
-    fn aim(&mut self, target: Option<usize>, animated: bool) {
+    fn aim(&mut self, target: Option<f32>, animated: bool) {
         if self.target != target {
             let (place, opacity) = self.now();
-            self.to = target.map_or((place, 0.), |to| (to as f32, 1.));
+            self.to = target.map_or((place, 0.), |to| (to, 1.));
             // Out of sight, it comes in where it is wanted.
             self.from = if opacity > 0. {
                 (place, opacity)
@@ -204,7 +204,7 @@ impl Marker {
         }
     }
 
-    /// Its place, in rows from the top, and its opacity.
+    /// Its distance from the top of the menu, and its opacity.
     fn now(&self) -> (f32, f32) {
         let done = self.time.map_or(1., |time| smooth(time, (0., SLIDE)));
         let between = |from: f32, to: f32| from + (to - from) * done;
@@ -330,24 +330,36 @@ impl Team {
 }
 
 impl Page {
-    /// The pages with a fixed place at the top of the menu.
-    const MENU: [Self; 10] = [
-        Self::Overview,
-        Self::Live,
-        Self::Training,
-        Self::Characters,
-        Self::Artifacts,
-        Self::Inventory,
-        Self::Goals,
-        Self::Achievements,
-        Self::Wishes,
-        Self::Exploration,
+    /// The pages with a fixed place at the top of the menu, by group. Every group but
+    /// the first has a heading.
+    const MENU: [&'static [Self]; 3] = [
+        &[Self::Overview, Self::Goals],
+        &[
+            Self::Characters,
+            Self::Artifacts,
+            Self::Inventory,
+            Self::Achievements,
+            Self::Wishes,
+            Self::Exploration,
+        ],
+        &[Self::Live, Self::Training],
     ];
 
-    pub(super) fn place(self) -> Option<usize> {
-        let shown = |page: &&Self| TRAINING || **page != Self::Training;
-        let mut menu = Self::MENU.iter().filter(shown);
-        menu.position(|page| *page == self)
+    /// Where its row starts, from the top of the menu.
+    pub(super) fn top(self) -> Option<f32> {
+        let mut top = 0.;
+        for (group, pages) in Self::MENU.iter().enumerate() {
+            if group > 0 {
+                top += MENU_HEADING + MENU_GAP;
+            }
+            for page in *pages {
+                if *page == self {
+                    return (TRAINING || self != Self::Training).then_some(top);
+                }
+                top += MENU_ROW + MENU_GAP;
+            }
+        }
+        None
     }
 }
 
@@ -358,7 +370,7 @@ impl Stats {
         let since = self.motion.frame.map(|frame| now.duration_since(frame));
         self.motion.advance(since.unwrap_or_default());
         self.follow_team(model, window, cx);
-        let (page, animated) = (self.page.place(), self.settings.animations);
+        let (page, animated) = (self.page.top(), self.settings.animations);
         let motion = &mut self.motion;
         motion.background.aim(motion.pointed.or(page), animated);
         motion.mark.aim(page, animated);
@@ -418,16 +430,15 @@ impl Stats {
             .opacity(FAINTEST + (1. - FAINTEST) * shown)
     }
 
-    /// What is drawn behind the menu, whose rows are `pitch` apart. The background
-    /// goes to the row under the mouse, and back to the page on display when the
+    /// What is drawn behind the menu. The background goes to the row under the mouse, and back to the page on display when the
     /// mouse leaves. The mark stays on that page.
-    pub(super) fn menu_marks(&self, pitch: f32) -> [Div; 2] {
+    pub(super) fn menu_marks(&self) -> [Div; 2] {
         let row = |marker: &Marker| {
             let (place, opacity) = marker.now();
             div()
                 .absolute()
                 .mt_2()
-                .top(px(place * pitch))
+                .top(px(place))
                 .left_2()
                 .h(px(MENU_ROW))
                 .opacity(opacity)
@@ -499,7 +510,8 @@ pub(super) fn rise(shown: f32, child: impl IntoElement) -> Div {
 mod tests {
     // Not everything: `gpui_kit::test` would replace the usual `#[test]`.
     use super::{
-        Duration, LAST_STEP, LENGTH, LONGEST_FRAME, Marker, Motion, SLIDE, STAGGER, Team, summary,
+        Duration, LAST_STEP, LENGTH, LONGEST_FRAME, MENU_GAP, MENU_HEADING, MENU_ROW, Marker,
+        Motion, Page, SLIDE, STAGGER, Team, summary,
     };
 
     #[test]
@@ -526,16 +538,16 @@ mod tests {
     fn the_menu_background_follows_the_mouse() {
         let mut marker = Marker::default();
         // It comes in on the page on display, without sliding there.
-        marker.aim(Some(2), true);
+        marker.aim(Some(2.), true);
         assert_eq!(marker.now(), (2., 0.));
         marker.advance(SLIDE);
         assert_eq!((marker.now(), marker.moving()), ((2., 1.), false));
         // Halfway, another row takes over: no jump.
-        marker.aim(Some(6), true);
+        marker.aim(Some(6.), true);
         marker.advance(SLIDE / 4.);
         let halfway = marker.now();
         assert!(halfway.0 > 2. && halfway.0 < 6.);
-        marker.aim(Some(1), true);
+        marker.aim(Some(1.), true);
         assert_eq!(marker.now(), halfway);
         marker.advance(SLIDE);
         assert_eq!(marker.now(), (1., 1.));
@@ -544,8 +556,19 @@ mod tests {
         marker.advance(SLIDE);
         assert_eq!(marker.now(), (1., 0.));
         // Without animations, it is there at once.
-        marker.aim(Some(4), false);
+        marker.aim(Some(4.), false);
         assert_eq!((marker.now(), marker.moving()), ((4., 1.), false));
+    }
+
+    #[test]
+    fn menu_headings_leave_room() {
+        let row = MENU_ROW + MENU_GAP;
+        assert_eq!(Page::Goals.top(), Some(row));
+        let account = row * 2. + MENU_HEADING + MENU_GAP;
+        assert_eq!(Page::Characters.top(), Some(account));
+        let fights = account + row * 6. + MENU_HEADING + MENU_GAP;
+        assert_eq!(Page::Live.top(), Some(fights));
+        assert_eq!(Page::Settings.top(), None);
     }
 
     #[test]
