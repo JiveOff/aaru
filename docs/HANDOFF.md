@@ -213,6 +213,13 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   the public data. `STANCES` does the same for shots, by the effect that fires
   them, and `N` alone counts the shots that look the same (Clorinde).
 - Aimed shots come from `Avatar_*_ShootArrow_Aiming`.
+- `hE`, a held skill: the press itself (`[cast]`) is the same as for a tap. What tells it
+  comes 0.1 to 0.4 s later, in the reports of effects (`[effect]` in `protocol.toml`):
+  some steps only follow a hold. `data/holds.toml` lists them, built by
+  `tools/build_holds.py` from their names in the game data. Seen on 2026-12-28 with one
+  hold each: Skirk, Yelan, Nahida and Mavuika. The others in the table are guessed from
+  names. Whoever is missing from it always shows as `E`. Yelan's release is sent as a
+  press of skill 10609, which is ignored.
 - Read in the game data but not checked in game (2026-12-27): Danica, Mualani,
   Wanderer, Clorinde, Chasca, Ifa and Kinich after their skill, and every aimed
   shot. Xilonen's `E` then `N2` was seen right in game by Antoine. If attacks are still missing, suspect shifted ranks first.
@@ -600,7 +607,8 @@ Never confirmed live:
 Known limits:
 
 - a melee attack that hits nothing is not seen; projectiles are;
-- a held `E` is written like a tapped one, except Skirk's before her burst (`hE`);
+- a held `E` is written like a tapped one for characters missing from
+  `data/holds.toml`;
 - fights from before 2026-12-28 or so have totals only: they cannot be exported;
 - plunges are only a comment in the gcsim config;
 - gcsim did not know Anastasya, Danica, Silverdawn or Torrents of Spring at
@@ -630,8 +638,8 @@ Escoffier's burst (160,088) and Skirk's (537,977). So gear, buffs and resistance
 are right. What is left:
 
 - Skirk had held her skill before that burst, exported as a tap, which gcsim then
-  skipped. Now exported as `skill[hold=1]` (`hold_skills`), only when her burst
-  follows and deals damage;
+  skipped. Now exported as `skill[hold=1]`. Fights recorded before
+  `Cast::held` only tell it when her burst follows and deals damage (`hold_skills`);
 - a fight that ends on a burst is unreliable: a third of a second of drift decides
   whether gcsim counts hits worth 500k each (214k with the exact duration, about
   264k if all of them land). Compare on fights that end otherwise;

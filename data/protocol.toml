@@ -165,6 +165,21 @@ entity = 12
 data = 14
 added = 2
 
+# In the same reports as `[reaction]` below, with this `kind`: a step of an effect
+# starts or ends. entry = { head = { step, number of the effect on its caster, caster },
+# data = { ended, effect = { hash }, caster } }. The caster is left out when it is the
+# target. The hash is only there for another target; otherwise, the number tells.
+[effect]
+kind = 1
+head = 1
+step = 1
+number = 7
+caster = 15
+ended = 3
+effect = 5
+effect_hash = 2
+data_caster = 8
+
 # What the player's client reports about effects: entry = { target, data, kind }.
 # With this `kind`, `data` is a reaction triggered on the target, or an element
 # applied to it: { trigger, reaction, both elements }. See `src/reactions.rs`.

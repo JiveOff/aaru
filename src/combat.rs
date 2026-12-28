@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::endgame::Endgame;
 use crate::gear;
+use crate::holds;
 use crate::origins::{self, Origin};
 use crate::protocol::{self, Command, PROP_HP, PROP_MAX_HP, PROP_RESISTS};
 use crate::reactions::Reaction;
@@ -33,6 +34,8 @@ const STRING_MS: i64 = 1_000;
 /// Shots in a string, for those that have to be counted: Clorinde's.
 const STRING_STEPS: u8 = 3;
 const KEPT_CASTS: usize = 128;
+/// What proves that a skill is held comes within this time.
+const HOLD_MS: i64 = 1_500;
 /// Beyond this, in metres, the character is far from the enemy.
 const FAR: f32 = 8.0;
 
@@ -177,6 +180,9 @@ pub struct Cast {
     pub paid: bool,
     /// The game's skill ID, for a button pressed.
     pub skill: Option<u64>,
+    /// A skill proved to be held. Otherwise it was tapped, or it cannot be told.
+    #[serde(default)]
+    pub held: bool,
 }
 
 /// A reaction triggered on an enemy.
@@ -885,9 +891,15 @@ impl Combat {
             }
             Command::Reaction => {
                 for entry in message.messages(p.reaction.entry) {
-                    if entry.int(p.reaction.kind) == Some(p.reaction.triggered)
-                        && let Some(target) = entry.int(p.reaction.target)
-                        && let Some(data) = entry.message(p.reaction.data)
+                    let Some(target) = entry.int(p.reaction.target) else {
+                        continue;
+                    };
+                    let data = entry.message(p.reaction.data);
+                    let kind = entry.int(p.reaction.kind);
+                    if kind == Some(p.effect.kind) {
+                        self.effect_step(at, target, entry, data);
+                    } else if kind == Some(p.reaction.triggered)
+                        && let Some(data) = data
                     {
                         self.reaction(at, target, data);
                     }
@@ -994,6 +1006,9 @@ impl Combat {
     fn press(&mut self, at: i64, message: Message) {
         let p = protocol::current();
         let skill = message.int(p.cast.skill);
+        if skill.is_some_and(holds::is_release) {
+            return;
+        }
         if let Some(cast) = skill.and_then(gear::cast) {
             let team = self.team_avatars();
             if let Some(avatar) = cast.avatars.iter().find(|a| team.contains(a)) {
@@ -1008,6 +1023,7 @@ impl Combat {
                     kind,
                     paid: kind == Move::Burst && skill.is_some_and(gear::is_main_burst),
                     skill,
+                    held: false,
                 });
             }
         }
@@ -1043,6 +1059,7 @@ impl Combat {
                 kind,
                 paid: false,
                 skill: None,
+                held: false,
             });
         }
     }
@@ -1122,6 +1139,42 @@ impl Combat {
         self.early_casts.push_back(cast);
         if self.early_casts.len() > KEPT_CASTS {
             self.early_casts.pop_front();
+        }
+    }
+
+    /// Some steps only follow a skill that is held.
+    fn effect_step(&mut self, at: i64, target: EntityId, entry: Message, data: Option<Message>) {
+        let p = &protocol::current().effect;
+        let int = |message: Option<Message>, field| message.and_then(|m| m.int(field));
+        let head = entry.message(p.head);
+        if int(data, p.ended) == Some(1) {
+            return;
+        }
+        let caster = int(head, p.caster).or_else(|| int(data, p.data_caster));
+        let caster = caster.unwrap_or(target);
+        let effect = int(data.and_then(|d| d.message(p.effect)), p.effect_hash);
+        let effect = effect.or_else(|| {
+            let number = int(head, p.number)?;
+            self.abilities.get(&(caster, number)).copied()
+        });
+        // The first step is left out.
+        let step = int(head, p.step).unwrap_or_default();
+        if !effect.is_some_and(|effect| holds::proves(effect, step)) || !self.team.contains(&caster)
+        {
+            return;
+        }
+        let Some(Kind::Avatar(avatar)) = self.kind(caster) else {
+            return;
+        };
+        let casts: &mut dyn Iterator<Item = &mut Cast> = match running(&mut self.fights, self.end) {
+            Some(fight) => &mut fight.casts.iter_mut().rev(),
+            None => &mut self.early_casts.iter_mut().rev(),
+        };
+        let press = casts
+            .take_while(|c| at - c.at <= HOLD_MS)
+            .find(|c| c.avatar == avatar && c.kind == Move::Skill);
+        if let Some(press) = press {
+            press.held = true;
         }
     }
 

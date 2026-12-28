@@ -277,6 +277,7 @@ mod tests {
             kind,
             paid: false,
             skill: Some(10_892),
+            held: false,
         };
         let triggered = |reaction| Triggered {
             at: 1_003_000,

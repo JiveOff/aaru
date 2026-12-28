@@ -135,6 +135,10 @@ fn actions(fight: &Fight, end: i64, now: i64) -> Vec<Action> {
                 let key = (cast.avatar, cast.kind == Move::Burst);
                 let before = pressed.insert(key, at);
                 if before.is_some_and(|before| at - before < SAME_MS) {
+                    let same = |a: &&mut Action| (a.avatar, a.kind) == (cast.avatar, cast.kind);
+                    if let Some(action) = actions.iter_mut().rev().find(same) {
+                        action.held |= cast.held;
+                    }
                     continue;
                 }
             }
@@ -183,7 +187,7 @@ fn actions(fight: &Fight, end: i64, now: i64) -> Vec<Action> {
             kind: cast.kind,
             at,
             until: at,
-            held: false,
+            held: cast.held,
         });
     }
     hold_skills(fight, start, &mut actions);
@@ -206,7 +210,7 @@ fn lands_late(actions: &[Action], avatar: u64, kind: Move, at: i64) -> bool {
         && at - cut.at < LATE_MS
 }
 
-/// Tapped, Skirk's skill opens her stance, whose burst deals no damage of its
+/// For fights recorded before `Cast::held`. Tapped, Skirk's skill opens her stance, whose burst deals no damage of its
 /// own. When the other one follows and hurts someone, the skill was held.
 fn hold_skills(fight: &Fight, start: i64, actions: &mut [Action]) {
     for i in 1..actions.len() {
@@ -223,7 +227,7 @@ fn hold_skills(fight: &Fight, start: i64, actions: &mut [Action]) {
         let end = next
             .map_or(i64::MAX, |a| a.at)
             .min(burst.at + BURST_LANDS_MS);
-        actions[i - 1].held = fight.hits.iter().any(|h| {
+        actions[i - 1].held |= fight.hits.iter().any(|h| {
             h.origin == Origin::Burst
                 && matches!(h.source, Source::Avatar { avatar: SKIRK, .. })
                 && (burst.at..end).contains(&(h.at - start))
@@ -551,11 +555,20 @@ mod tests {
             kind,
             paid: kind == Move::Burst,
             skill: None,
+            held: false,
         };
         Fight {
             casts: casts.iter().map(cast).collect(),
             ..Fight::default()
         }
+    }
+
+    #[test]
+    fn a_press_repeated_keeps_the_hold() {
+        let mut fight = fight(&[(0, FURINA, Move::Skill), (300, FURINA, Move::Skill)]);
+        fight.casts[1].held = true;
+        let turns = turns(&rotation(&fight));
+        assert_eq!(turns[0].words, ["hE"]);
     }
 
     #[test]

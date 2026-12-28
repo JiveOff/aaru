@@ -556,6 +556,7 @@ mod tests {
             kind,
             paid: false,
             skill: None,
+            held: false,
         };
         let fight = Fight {
             casts: vec![press(99_000, Move::Dash), press(100_000, Move::Skill)],
@@ -574,6 +575,7 @@ mod tests {
             kind: Move::Skill,
             paid: false,
             skill: None,
+            held: false,
         };
         let fight = |times: &[i64]| Fight {
             casts: times.iter().copied().map(press).collect(),
@@ -653,6 +655,7 @@ mod tests {
             kind,
             paid: false,
             skill: None,
+            held: false,
         };
         let fight = Fight {
             casts: vec![
