@@ -219,6 +219,24 @@ from someone who controls the GitHub account: that person can publish a new, mal
 version, and GitHub signs it like any other. A key kept in GitHub's secrets has the same
 weakness, since a workflow can use it. Only a key kept outside GitHub covers that case.
 
+## Announcements
+
+Asked for by Antoine: a line above the page, for example when a new version of the game is
+out and Aaru is not ready. Built in `src/announcements.rs` and `app/src/view/notice.rs`.
+
+- To publish one, open
+  [this form](https://github.com/JiveOff/aaru/issues/new?template=4-announcement.yml&labels=announcement):
+  the title is the text in English, and the label `announcement` must be there. To take it
+  down, close the issue. Aaru looks at launch, then every hour.
+- "Fixed in Aaru" hides it from those who have that version, while the others still see it.
+- Aaru only reads issues opened by Antoine's account, compared by its number. The label is
+  not proof: whoever can write to the repository can set it. The text is shown as plain
+  text, and "Read more" goes to an address that Aaru builds from the issue's number.
+- When GitHub does not answer, nothing changes on screen.
+- Without an announcement, Aaru still says so when the game is newer than the version in
+  `data/protocol.toml`. It reads the game's version from its login, recognised by its shape.
+  Tested on a made-up message only, not on a real login yet.
+
 ## Automatic update
 
 Asked for by Antoine: Aaru updates itself from GitHub's releases.

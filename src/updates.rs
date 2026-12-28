@@ -60,6 +60,12 @@ fn newer_than(version: &str, tag: &str) -> Option<String> {
     (numbers(latest)? > numbers(version)?).then(|| latest.to_owned())
 }
 
+/// Whether this version is `wanted`, such as "1.2.3" or "v1.2.3", or a later one.
+pub(crate) fn reached(version: &str, wanted: &str) -> bool {
+    let wanted = numbers(wanted.strip_prefix('v').unwrap_or(wanted));
+    wanted.is_some_and(|wanted| numbers(version) >= Some(wanted))
+}
+
 /// Exactly three numbers, as in "1.2.3".
 fn numbers(version: &str) -> Option<[u32; 3]> {
     let numbers: Result<Vec<u32>, _> = version.split('.').map(str::parse).collect();

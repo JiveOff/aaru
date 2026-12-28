@@ -57,6 +57,8 @@ user's history and settings.
 | `docs/releases.md` | Version numbers, how to publish, and the plan for installing updates. |
 | `src/updates.rs`, `.github/workflows/release.yml` | Finding, checking and installing a newer version, and the draft release made from a tag. |
 | `app/src/view/whats_new.rs` | What changed, shown after an update. It reads the release notes: their format is in `docs/releases.md`. |
+| `src/announcements.rs`, `app/src/view/notice.rs` | The line above the page, from Antoine's issues on GitHub. How to write one: `docs/releases.md`. |
+| `src/client.rs` | The version of the game, read when it logs in, and whether it is newer than `data/protocol.toml`. |
 | `app/src/restart.rs`, `tools/sign_release.sh` | Starting again after an update, and signing a release with Antoine's GPG key. |
 | `src/bin/` | `record` (capture to file), `analyze` (explore a capture), `presence` (command-line presence), `listen` (what the WebSocket sends). |
 | `app/src/engine.rs` | Capture, fights and Discord, off the UI thread. |

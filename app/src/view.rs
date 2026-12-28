@@ -12,6 +12,7 @@ mod inventory;
 mod loading;
 mod logo;
 pub(crate) mod motion;
+mod notice;
 mod onboarding;
 mod overview;
 mod placement;
@@ -65,6 +66,7 @@ use fights::{FightsKey, FightsPage, Filter};
 use inventory::Shelf;
 use loading::{Loader, Stage};
 use motion::{Motion, rise, slide};
+use notice::News;
 use onboarding::Onboarding;
 use overview::shown_team;
 use placement::Moving;
@@ -277,6 +279,7 @@ pub struct Stats {
     update_search: Option<Task<()>>,
     /// What the last update changed, until it is closed.
     whats_new: Option<WhatsNew>,
+    news: News,
     /// Whether the menu shows a fight going on.
     fighting: bool,
     /// Element of the overlay being moved in the settings.
@@ -412,6 +415,7 @@ impl Stats {
             installing: Installing::No,
             update_search: None,
             whats_new: None,
+            news: News::default(),
             fighting: false,
             moving: None,
             stage: match onboarding {
@@ -427,6 +431,7 @@ impl Stats {
         stats.open_overlay(cx);
         stats.look_for_updates(cx);
         stats.look_for_news(window, cx);
+        stats.look_for_announcements(cx);
         stats.look_for_upcoming(cx);
         stats
     }
@@ -1417,14 +1422,17 @@ impl Render for Stats {
         let engine = self.engine.clone();
         let model = engine.model();
         self.advance(&model, cx);
-        let title_bar = TitleBar::new().child(
-            h_flex()
-                .gap_2()
-                .text_size(px(12.))
-                .text_color(theme::muted())
-                .child(Icon::empty().path(LOGO_ICON).size(px(15.)))
-                .child("Aaru"),
-        );
+        let asking = matches!(self.stage, Stage::Onboarding);
+        let title_bar = TitleBar::new()
+            .child(
+                h_flex()
+                    .gap_2()
+                    .text_size(px(12.))
+                    .text_color(theme::muted())
+                    .child(Icon::empty().path(LOGO_ICON).size(px(15.)))
+                    .child("Aaru"),
+            )
+            .children((!asking).then(|| self.notice_sign(&model, cx)).flatten());
         let root = v_flex()
             .size_full()
             .bg(theme::background())
@@ -1432,12 +1440,14 @@ impl Render for Stats {
             .text_size(px(13.))
             .child(title_bar)
             .children(self.whats_new(cx));
-        if matches!(self.stage, Stage::Onboarding) {
+        if asking {
             let questions = self.onboarding(window, cx);
             return root.child(div().flex_1().min_h_0().w_full().children(questions));
         }
         if !matches!(self.stage, Stage::Open(_)) {
             let loading = self.loading(&model, window, cx);
+            // A game too recent to be read never gets past this screen.
+            let root = root.children(self.notice_line(&model, cx));
             return root.child(div().flex_1().min_h_0().w_full().child(loading));
         }
         self.animate(&model, window, cx);
@@ -1483,12 +1493,13 @@ impl Render for Stats {
                     .child(self.sidebar(&model, cx)),
             )
             .child(
-                div()
+                v_flex()
                     .flex_1()
                     .min_w_0()
                     .h_full()
                     .opacity(self.enter(0.05))
-                    .child(self.turn(content)),
+                    .children(self.notice_line(&model, cx))
+                    .child(div().flex_1().min_h_0().w_full().child(self.turn(content))),
             );
         root.child(
             div()
