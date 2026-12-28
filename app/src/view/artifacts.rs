@@ -4,7 +4,6 @@ use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
 use aaru_core::gear::{self, Stat};
-use aaru_core::good;
 use aaru_core::roster::{Artifact, Owned, Standing};
 
 use super::wishes::star_color;
@@ -155,7 +154,7 @@ impl Stats {
                     .child(small_text(count.to_string())),
             );
         }
-        self.side_list(rows, None)
+        self.side_list(rows)
     }
 
     fn artifacts_header(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -164,14 +163,9 @@ impl Stats {
             Some(set) => self.names.set(set),
             None => text.all_artifacts.to_owned(),
         };
-        let engine = self.engine.clone();
-        let export = move |_: &mut App| {
-            // This format requires the English names.
-            good::export(&engine.model().roster, &ENGLISH_NAMES)
-        };
         page_header(title)
             .child(div().flex_1())
-            .child(self.copy_button("good", text.copy_good, export, cx))
+            .child(self.good_buttons(export::ARTIFACTS, cx))
     }
 
     fn artifacts_summary(&self, list: &[Owned]) -> impl IntoElement {

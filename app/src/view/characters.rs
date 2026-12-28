@@ -200,7 +200,9 @@ impl Stats {
             .border_b_1()
             .border_color(theme::border())
             .children(filters);
-        self.side_list(content, Some(filters.into_any_element()))
+        let owned = !model.roster.characters.is_empty();
+        let tools = owned.then(|| self.good_icons(export::CHARACTERS, cx).into_any_element());
+        self.side_list_with(content, tools, Some(filters.into_any_element()))
     }
 
     /// A team member, larger than the others.

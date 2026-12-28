@@ -118,7 +118,7 @@ impl Stats {
                     ),
             );
         }
-        self.side_list(rows, None)
+        self.side_list(rows)
     }
 
     fn achievements_header(&self, cx: &mut Context<Self>) -> impl IntoElement {

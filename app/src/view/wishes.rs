@@ -183,7 +183,7 @@ impl Stats {
                     })),
             );
         }
-        self.side_list(rows, None)
+        self.side_list(rows)
     }
 
     fn wishes_header(

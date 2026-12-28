@@ -72,7 +72,7 @@ impl Stats {
                     .px(px(MARGIN))
                     .pt(px(top))
                     .pb_8()
-                    .child(slide(blocks.step(0), self.greeting(model)))
+                    .child(slide(blocks.step(0), self.greeting(model, cx)))
                     .map(|this| match model.combat.endgame {
                         // The lone character of the waiting room tells nothing.
                         Some(Endgame::Stygian(None)) => this.child(self.stygian_lobby(model)),
@@ -109,7 +109,7 @@ impl Stats {
             .into_any_element()
     }
 
-    fn greeting(&self, model: &Model) -> Div {
+    fn greeting(&self, model: &Model, cx: &mut Context<Self>) -> Div {
         let text = self.text();
         let place = model.place.as_ref();
         let welcome = self.welcome_text();
@@ -188,6 +188,10 @@ impl Stats {
                             .child(value),
                     )
             }))
+            // Fights can be there with no account read yet.
+            .when(!model.roster.characters.is_empty(), |this| {
+                this.child(self.export_menu(cx))
+            })
     }
 
     /// Abyss, Theater or Stygian: progress, the boss and its HP.
