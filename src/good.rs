@@ -94,13 +94,7 @@ fn substats(ids: &[u32]) -> Vec<Value> {
     gear::sub_stats(ids)
         .into_iter()
         .filter_map(|sub| {
-            let value = if sub.stat.is_flat() {
-                sub.value.round()
-            } else {
-                (sub.value * 1000.0).round() / 10.0
-            };
-            // A clean number: 3.9, not 3.9000000953674316.
-            let value: f64 = value.to_string().parse().ok()?;
+            let value = sub.stat.shown(sub.value);
             Some(json!({ "key": stat(sub.stat)?, "value": value }))
         })
         .collect()
