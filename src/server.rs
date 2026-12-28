@@ -339,9 +339,14 @@ impl Packets {
                 false
             }
             Decoded::Command { id, message, .. } => {
-                // The characters come once the server has let the player in.
-                self.logged_in |= protocol::current().identify(*id) == Some(Command::Avatars);
-                !self.logged_in || opens_web_page(message)
+                // The characters come once the server has let the player in. In a batch,
+                // the rest of the login may come with them.
+                let p = protocol::current();
+                let batch = p.identify(*id) == Some(Command::Union);
+                let login = !self.logged_in;
+                let mut inside = p.open(*id, message).into_iter();
+                self.logged_in |= inside.any(|(id, _)| p.identify(id) == Some(Command::Avatars));
+                !self.logged_in || (batch && login) || opens_web_page(message)
             }
             _ => false,
         }

@@ -228,6 +228,13 @@ impl Model {
     /// Everything about the player. Until one logs in, the account on display is
     /// left alone: it may be another one's.
     pub fn account_command(&mut self, at: i64, id: u16, message: &[u8]) {
+        // A login straight into the Wonderland comes in batches.
+        for (id, message) in protocol::current().open(id, message) {
+            self.single_command(at, id, message);
+        }
+    }
+
+    fn single_command(&mut self, at: i64, id: u16, message: &[u8]) {
         let command = protocol::current().identify(id);
         if command == Some(Command::Avatars) {
             self.log_in(at, id, message);
@@ -283,11 +290,16 @@ impl Model {
             return;
         }
         // The same player again, after a disconnection: everything stays.
-        if !self.uid.is_some_and(|uid| roster.is_of(uid)) {
+        let known = self.uid.filter(|uid| roster.is_of(*uid));
+        if known.is_none() {
             self.clear();
         }
         self.login.done = true;
         self.apply(at, id, message);
+        // The next profile may be that of someone else in the Wonderland's lobby.
+        if let Some(uid) = known {
+            self.account.recognize(uid);
+        }
         for (then, id, message) in std::mem::take(&mut self.login.early) {
             if at - then <= LOGIN_MS {
                 self.apply(at, id, &message);
@@ -503,6 +515,20 @@ mod tests {
         let (id, message) = profile(3, "Lumine");
         model.account_command(0, id, &message);
         assert_eq!(model.uid, Some(2));
+    }
+
+    #[test]
+    fn a_batch_is_read_like_the_commands_it_holds() {
+        let p = protocol::current();
+        let item = |(id, message): (u16, Vec<u8>)| {
+            let id = int(p.union.id, id.into());
+            bytes(p.union.item, &[bytes(p.union.body, &message), id].concat())
+        };
+        let batch = [item(achievement(80001)), item(profile(2, "Paimon"))].concat();
+        let mut model = logged_in();
+        model.account_command(0, p.union.command, &batch);
+        assert_eq!(model.uid, Some(2));
+        assert!(model.account.done(80001));
     }
 
     #[test]

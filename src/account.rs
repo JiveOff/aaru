@@ -112,6 +112,11 @@ impl Account {
         Some(area.ratio(points.copied().unwrap_or_default()))
     }
 
+    /// The player who has just logged in is known without their profile.
+    pub fn recognize(&mut self, uid: u64) {
+        self.uid = Some(uid);
+    }
+
     /// The logged-in player, once their profile has arrived.
     pub fn uid(&self) -> Option<u64> {
         self.uid
