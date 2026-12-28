@@ -17,7 +17,8 @@ SKILLS = "ExcelBinOutput/AvatarSkillExcelConfigData.json"
 GADGETS = "ExcelBinOutput/GadgetExcelConfigData.json"
 
 NAMES = [
-    ("burst", r"ElementalBurst"),
+    # Minazuki: Xingqiu's rain swords.
+    ("burst", r"ElementalBurst|Minazuki_Attack"),
     ("skill", r"ElementalArt"),
     ("passive", r"PermanentSkill|Constellation"),
     ("attack", r"NormalAttack|ExtraAttack|FallingAnthem|ShootArrow|PressShoot|_Attack_?\d|NyxState_Attack$"),

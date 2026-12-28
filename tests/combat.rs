@@ -286,6 +286,56 @@ fn counts_the_reactions_of_each_character() {
     );
 }
 
+fn owned(owner: u64, target: u64, id: u64) -> Vec<u8> {
+    let data = [
+        int(p().reaction.owner, owner),
+        int(p().reaction.owned_id, id),
+    ];
+    let entry = [
+        int(p().reaction.kind, p().reaction.owned),
+        int(p().reaction.target, target),
+        group(p().reaction.data, &data),
+    ];
+    group(p().reaction.entry, &entry)
+}
+
+/// As recorded: the owner may change in the same millisecond as a tick, and then the
+/// order of the packets decides.
+#[test]
+fn credits_the_ticks_of_a_reaction_to_its_last_owner() {
+    let mut combat = combat();
+    let reaction = p().reaction.command;
+    let tick = |damage, stamp, element| {
+        let world = group(p().hit.ability, &[int(p().hit.ability_caster, WORLD)]);
+        let extra = [int(p().hit.element, element), world];
+        hit(SLIME, SLIME, damage, stamp, &extra)
+    };
+    combat.command(1000, p().combat.command, &tick(1.0, 1, 4));
+    combat.command(2000, reaction, &owned(ODETTE, SLIME, 12));
+    combat.command(2000, p().combat.command, &tick(10.0, 2, 4));
+    combat.command(3000, p().combat.command, &tick(10.0, 3, 4));
+    combat.command(3000, reaction, &owned(DANICA, SLIME, 12));
+    // Another reaction, and another enemy.
+    combat.command(3500, reaction, &owned(ODETTE, SLIME, 43));
+    combat.command(3500, reaction, &owned(ODETTE, OTHER, 12));
+    combat.command(4000, p().combat.command, &tick(100.0, 4, 4));
+    combat.command(4000, p().combat.command, &tick(1000.0, 5, 5));
+    // Burning has its own owner, even when the enemy then names itself.
+    combat.command(4500, reaction, &owned(ODETTE, SLIME, 3));
+    combat.command(4600, reaction, &owned(SLIME, SLIME, 3));
+    combat.command(5000, p().combat.command, &tick(10.0, 6, 1));
+    combat.command(5000, p().combat.command, &tick(100.0, 7, 4));
+    let sources: Vec<_> = combat.fights[0].hits.iter().map(|h| h.source).collect();
+    let danica = Source::Avatar {
+        entity: DANICA,
+        avatar: 10000147,
+        team: true,
+    };
+    let nobody = Source::Unattributed;
+    let expected = [nobody, odette(), odette(), danica, nobody, odette(), danica];
+    assert_eq!(sources, expected);
+}
+
 #[test]
 fn keeps_self_inflicted_damage_out_of_the_team_total() {
     let mut combat = combat();

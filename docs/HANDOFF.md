@@ -98,7 +98,7 @@ Push, format and lint:
 COPYFILE_DISABLE=1 tar cf - .cargo Cargo.toml Cargo.lock CLAUDE.md .gitignore build.rs docs data keys src tests app tools vendor | ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& tar xf - && cargo fmt --all & cargo clippy --release --workspace --all-targets'
 ```
 
-Test and build (204 tests):
+Test and build (498 tests):
 
 ```bash
 ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& cargo test --release --workspace && set AARU_COMMIT='"$(git rev-parse --short=7 HEAD)"'&& cargo build --release --workspace && powershell -ExecutionPolicy Bypass -File tools\ask_admin.ps1 target\check\release\aaru.exe'
@@ -235,10 +235,22 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   count for each of the four characters.
 - Only triggers are counted, not the damage ticks that follow.
 - Elements merely applied to an enemy use the same message, with other numbers.
-- Never seen: Lunar reactions and Stellar Swirl. Their numbers are unknown, so they are
-  told by their two elements. Any other new number shows as "Unknown reaction".
-- Never seen either: Burgeon and Hyperbloom, assumed to be reported on the Dendro
-  core. Other players' reactions in co-op are not counted.
+- Lunar-Charged (40) and Lunar-Bloom (41) were checked the same way on 2026-12-28.
+- Never seen: Lunar-Crystallize and Stellar Swirl. Their numbers are unknown, so they
+  are told by their two elements. Any other new number shows as "Unknown reaction".
+- Burgeon and Hyperbloom were seen on 2026-12-28. Other players' reactions in co-op are
+  not counted.
+- Electro-Charged and Burning tick with the enemy itself as the attacker and the world
+  as the caster. The same message says who owns them (`owned` in `[reaction]`): the
+  last owner told for that reaction and that enemy, in the order of the packets, not by
+  timestamp. The last character who triggered the reaction is often the wrong one.
+- Checked against the damage per character of the same DPS test, on 2026-12-28. The 44
+  Electro-Charged ticks of a first fight and the 2 of a second go to the right
+  character, and the totals match to the unit. For Burning, 35 ticks in one fight: Nahida
+  is exact, Xiangling is 2,514 too high out of 693,426, not explained. A burning enemy
+  sometimes names itself as the owner (3 ticks): they go to the last character told.
+- Lunar-Charged and Lunar-Bloom hits already name their character: the totals of two
+  fights are the game's.
 - The fight export has one `reaction` event for each trigger.
 
 ## Shields of enemies
@@ -650,6 +662,27 @@ The second one (same boss and team, 44 s, no burst at the end) is the reference:
 Skirk lands 66 hits in game and 65 in gcsim, and her C1 blades deal 1.21M against
 1.19M. It also showed that a step landing twice, cut in half by a burst or a dash,
 was exported as a second string. Fixed (`lands_late`).
+
+Four more fights, on 2026-12-28, in the Miliastra Wonderland's DPS test. "Before" and
+"after" are the export without and with the fixes below:
+
+| Team | Game | gcsim before | gcsim after |
+|---|---|---|---|
+| Mavuika, Nicole, Xilonen, Citlali | 6.38M | 6.46M | 6.47M (+1%) |
+| the same, with a charged attack held | 5.94M | 5.12M | 6.07M (+2%) |
+| Flins, Ineffa, Columbina, Yelan | 9.47M | 8.21M | 9.16M (-3%) |
+| Yelan, Fischl, Kuki, Xingqiu | 2.80M | 2.37M | 2.47M (-12%) |
+
+- Mavuika spins on her bike as long as the attack is held. It was exported as one
+  charged attack; now as one per turn, counted from her hits (`spins`);
+- a skill used in the stance opened by another, as Flins does, was skipped because of
+  the cooldown of the first. The config now also asks gcsim if it is `ready`;
+- Xingqiu's rain swords were taken for his own normal attacks, in the rotation and in
+  the split of his damage. Fixed in `tools/build_steps.py` and `tools/build_origins.py`;
+- the gap left on the last team is mostly Yelan's burst: about 92 hits in gcsim, 115 in
+  game. Likely cause, not proven: attacks that hit nothing are not exported, and they
+  trigger her burst too;
+- gcsim (f9fe5f2) does not know Nefer either.
 
 If a gap comes back, compare hits, crits and best hit per character with
 `source_damage_instances` in the gcsim result: fewer hits, or weaker ones?

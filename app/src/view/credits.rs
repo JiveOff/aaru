@@ -40,17 +40,19 @@ impl Stats {
             }))
     }
 
-    /// Opens the project's page in the browser.
+    /// Opens the project's page in the browser, if it has one.
     fn credit(&self, credit: &'static Credit) -> Stateful<Div> {
         h_flex()
-            .id(credit.url.as_str())
+            .id(credit.url.as_ref().unwrap_or(&credit.name).as_str())
             .px_3()
             .py_2()
             .gap_4()
             .justify_between()
-            .cursor_pointer()
-            .hover(|style| style.bg(theme::hover()))
-            .on_click(|_, _, cx| cx.open_url(&credit.url))
+            .when_some(credit.url.as_deref(), |this, url| {
+                this.cursor_pointer()
+                    .hover(|style| style.bg(theme::hover()))
+                    .on_click(move |_, _, cx| cx.open_url(url))
+            })
             .child(
                 v_flex()
                     .flex_1()
@@ -63,7 +65,7 @@ impl Stats {
                                     .font_weight(FontWeight::MEDIUM)
                                     .child(credit.name.as_str()),
                             )
-                            .child(small(credit.by.as_str())),
+                            .children(credit.by.as_deref().map(small)),
                     )
                     .child(small(credit.role(self.settings.language))),
             )

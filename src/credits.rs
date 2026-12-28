@@ -25,8 +25,9 @@ pub struct Credits {
 #[serde(deny_unknown_fields)]
 pub struct Credit {
     pub name: String,
-    pub by: String,
-    pub url: String,
+    /// None for a person, and so is `url`.
+    pub by: Option<String>,
+    pub url: Option<String>,
     /// None: the project states none.
     pub license: Option<String>,
     /// What comes from it in the repository, for NOTICE.md.
@@ -65,14 +66,18 @@ mod tests {
         } = Credits::get();
         let mut table = String::from("| What | By | Where | License |\n|---|---|---|---|\n");
         for credit in [game, data, tools, libraries].into_iter().flatten() {
-            assert!(credit.url.starts_with("https://"), "{}", credit.url);
+            let (name, no_license) = match &credit.url {
+                Some(url) => {
+                    assert!(url.starts_with("https://"), "{url}");
+                    (format!("[{}]({url})", credit.name), "none found")
+                }
+                None => (credit.name.clone(), "-"),
+            };
             table += &format!(
-                "| [{}]({}) | {} | {} | {} |\n",
-                credit.name,
-                credit.url,
-                credit.by,
+                "| {name} | {} | {} | {} |\n",
+                credit.by.as_deref().unwrap_or("-"),
                 credit.files.as_deref().unwrap_or("thanks only"),
-                credit.license.as_deref().unwrap_or("none found"),
+                credit.license.as_deref().unwrap_or(no_license),
             );
         }
         // Git may have changed the line endings on Windows.

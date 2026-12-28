@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
-use crate::combat::{Cast, Element, Entity, Fight, Kind, Move, Source};
+use crate::combat::{Cast, Element, Entity, Fight, Hit, Kind, Move, Source};
 use crate::gear::{self, Stat};
 use crate::names::Names;
 use crate::origins::Origin;
@@ -24,6 +24,7 @@ const BURST_LANDS_MS: i64 = 5000;
 /// Start of the bow ID range.
 const BOW: u64 = 15;
 const SKIRK: u64 = 10000114;
+const MAVUIKA: u64 = 10000106;
 const TRAVELERS: [(u64, &str); 2] = [(10000005, "aether"), (10000007, "lumine")];
 
 /// Names gcsim accepts.
@@ -235,6 +236,40 @@ fn hold_skills(fight: &Fight, start: i64, actions: &mut [Action]) {
     }
 }
 
+/// Mavuika spins on her bike as long as the attack is held. The game only names the
+/// first turn and the hit that ends it: the others are told by their damage.
+fn spins(fight: &Fight, start: i64, actions: &[Action]) -> usize {
+    let [charge, rest @ ..] = actions else {
+        return 0;
+    };
+    if charge.avatar != MAVUIKA {
+        return 1;
+    }
+    let end = match rest.first() {
+        Some(next) if ends_spin(actions) => next.until,
+        Some(next) => next.at,
+        None => i64::MAX,
+    };
+    let turn = |h: &&Hit| {
+        h.origin == Origin::Attack
+            && matches!(
+                h.source,
+                Source::Avatar {
+                    avatar: MAVUIKA,
+                    ..
+                }
+            )
+            && (charge.at..end).contains(&(h.at - start))
+    };
+    fight.hits.iter().filter(turn).count()
+}
+
+/// The next action is the hit that ends the spin.
+fn ends_spin(actions: &[Action]) -> bool {
+    matches!(actions, [charge, next, ..]
+        if (charge.avatar, next.avatar) == (MAVUIKA, MAVUIKA) && next.kind == Move::Charged)
+}
+
 /// What a character does before another one takes over.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Turn {
@@ -359,7 +394,9 @@ pub fn config(fight: &Fight, roster: &Roster, names: &Names) -> Result<String, P
          fn wait_until(t) {{\n  if f() < t {{\n    sleep(t - f());\n  }}\n  return 0;\n}}\n\n",
         who(first.avatar)
     );
-    for action in &actions {
+    let start = rotation_start(fight, i64::MAX).unwrap_or_default();
+    let mut spun = false;
+    for (i, action) in actions.iter().enumerate() {
         let name = who(action.avatar);
         let at = frames(action.at);
         let bow = characters
@@ -370,10 +407,17 @@ pub fn config(fight: &Fight, roster: &Roster, names: &Names) -> Result<String, P
         let button = match action.kind {
             Move::Normal(steps) => format!("attack:{steps}"),
             Move::Charged if bow => "aim".into(),
-            Move::Charged => "charge".into(),
+            Move::Charged if std::mem::take(&mut spun) => continue,
+            Move::Charged => {
+                let turns = spins(fight, start, &actions[i..]);
+                spun = turns > 1 && ends_spin(&actions[i..]);
+                let last = if spun { ", charge[final=1]" } else { "" };
+                format!("charge{}{last}", ", charge".repeat(turns.max(1) - 1))
+            }
             Move::Dash => "dash".into(),
             Move::Jump => "jump".into(),
-            // It worked, whatever gcsim thinks of the cooldown: let it wait.
+            // It worked, whatever gcsim thinks of the cooldown: let it wait. Ready with
+            // the cooldown running: another skill, in the stance that the first one opens.
             Move::Skill if action.held => "skill[hold=1]".into(),
             Move::Skill | Move::Burst => {
                 let button = if action.kind == Move::Burst {
@@ -383,7 +427,7 @@ pub fn config(fight: &Fight, roster: &Roster, names: &Names) -> Result<String, P
                 };
                 let _ = writeln!(
                     out,
-                    "wait_until({at}); if .{name}.{button}.cd < 60 {{ {name} {button}; }}"
+                    "wait_until({at}); if .{name}.{button}.ready || .{name}.{button}.cd < 60 {{ {name} {button}; }}"
                 );
                 continue;
             }
@@ -543,7 +587,6 @@ fn stat_key(stat: Stat) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::combat::Hit;
     use crate::lang::Lang;
 
     const FURINA: u64 = 10000089;
@@ -650,6 +693,48 @@ mod tests {
         ];
         let names = Names::load(Lang::English).unwrap();
         assert_eq!(notation(&fight, &names), "Skirk E Q N1 hE Q");
+    }
+
+    #[test]
+    fn counts_the_turns_of_mavuika_on_her_bike() {
+        use Move::{Charged, Dash, Skill};
+        let mut fight = fight(&[
+            (0, MAVUIKA, Skill),
+            (1000, MAVUIKA, Charged),
+            // The hit that ends it.
+            (4000, MAVUIKA, Charged),
+            (6000, MAVUIKA, Charged),
+            (7500, MAVUIKA, Dash),
+            (9000, SKIRK, Charged),
+        ]);
+        let source = |avatar| Source::Avatar {
+            entity: 2,
+            avatar,
+            team: true,
+        };
+        let attack = |at, avatar| hit(at, source(avatar), Origin::Attack);
+        fight.hits = vec![
+            attack(1000, MAVUIKA),
+            attack(1700, MAVUIKA),
+            hit(1900, source(MAVUIKA), Origin::Skill),
+            attack(2000, SKIRK),
+            attack(2400, MAVUIKA),
+            attack(4000, MAVUIKA),
+            attack(6000, MAVUIKA),
+            attack(9000, SKIRK),
+            attack(9600, SKIRK),
+        ];
+        let actions = rotation(&fight);
+        let start = rotation_start(&fight, i64::MAX).unwrap();
+        let turns = |i: usize| {
+            (
+                spins(&fight, start, &actions[i..]),
+                ends_spin(&actions[i..]),
+            )
+        };
+        assert_eq!(turns(1), (3, true));
+        assert_eq!(turns(3), (1, false));
+        assert_eq!(turns(5), (1, false));
     }
 
     fn hit(at: i64, source: Source, origin: Origin) -> Hit {

@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::combat::Element;
+
 /// Numbers above this one are newer than the public lists.
 const LAST_LISTED: u64 = 37;
 
@@ -36,9 +38,9 @@ pub enum Reaction {
 impl Reaction {
     /// `None` when an element is only applied, which the game reports the same way.
     ///
-    /// Up to 37, the numbers are the game's own, from public lists. 43 was checked
-    /// against the game's counter. The other new ones have never been seen: they are
-    /// told by their two elements, numbered as in `Element`.
+    /// Up to 37, the numbers are the game's own, from public lists. 40, 41 and 43 were
+    /// checked against the game's counter. The other new ones have never been seen: they
+    /// are told by their two elements, numbered as in `Element`.
     pub fn new(id: u64, elements: (u64, u64)) -> Option<Self> {
         Some(match id {
             1 => Self::Overloaded,
@@ -57,6 +59,8 @@ impl Reaction {
             35 => Self::Spread,
             36 => Self::Burgeon,
             37 => Self::Hyperbloom,
+            40 => Self::LunarCharged,
+            41 => Self::LunarBloom,
             43 => Self::StellarConduct,
             0..=LAST_LISTED => return None,
             _ => match (elements.0.min(elements.1), elements.0.max(elements.1)) {
@@ -68,6 +72,16 @@ impl Reaction {
                 _ => Self::Unknown(id),
             },
         })
+    }
+
+    /// The reaction that keeps hurting an enemy with this element, one tick after
+    /// another.
+    pub fn ticking(element: Element) -> Option<Self> {
+        match element {
+            Element::Electro => Some(Self::ElectroCharged),
+            Element::Pyro => Some(Self::Burning),
+            _ => None,
+        }
     }
 
     /// "electro_charged", as in the fight format. `None` if it has no known name.
@@ -114,6 +128,8 @@ mod tests {
         let conduct = Some(Reaction::StellarConduct);
         assert_eq!(Reaction::new(43, (4, 5)), conduct);
         assert_eq!(Reaction::new(43, (5, 4)), conduct);
+        assert_eq!(Reaction::new(40, (4, 2)), Some(Reaction::LunarCharged));
+        assert_eq!(Reaction::new(41, (3, 2)), Some(Reaction::LunarBloom));
         assert_eq!(Reaction::new(8, (2, 5)), Some(Reaction::Frozen));
         assert_eq!(Reaction::new(31, (0, 4)), Some(Reaction::Shatter));
         for applied in [4, 5, 11, 13, 14, 15, 26] {

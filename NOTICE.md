@@ -24,6 +24,7 @@ both belong to HoYoverse.
 | [reliquary](https://github.com/IceDynamix/reliquary) | IceDynamix | where that dependency comes from | MIT |
 | [Irminsul](https://github.com/konkers/irminsul) | konkers | `keys/gi.json`, see `keys/LICENSE-irminsul` | MIT |
 | [pktmon](https://github.com/emmachase/pktmon) | emmachase | dependency | MIT |
+| Shizuka | - | thanks only | - |
 | [animegamedata2](https://gitlab.com/Dimbreath/animegamedata2) | Dimbreath | most of `data/` | © HoYoverse |
 | [Project Amber](https://gi.yatta.moe) | gi.yatta.moe | the game's images and the descriptions of talents, not in this repository | © HoYoverse |
 | [gcsim](https://github.com/genshinsim/gcsim) | genshinsim | `data/gcsim.json`: the names it knows | AGPL-3.0 |
