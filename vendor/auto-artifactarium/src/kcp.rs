@@ -169,6 +169,10 @@ impl KcpSniffer {
         // game uses special format which adds 4 bytes at index 4,
         // reprocess to discard bytes 4..8 of every segment
         let segments = reformat_kcp_segments(segments);
+        if segments.is_empty() {
+            // Nothing for the reassembler: often a datagram of ACKs only.
+            return Vec::new();
+        }
         let newest = highest_push_sn(&segments);
 
         match self.kcp.input(&segments) {
@@ -410,8 +414,17 @@ fn reformat_kcp_segments(data: &[u8]) -> Vec<u8> {
         let sn = u32::from_le_bytes(data[i + SN_OFFSET..i + SN_OFFSET + 4].try_into().unwrap());
         // Only an ACK's `ts` reaches `timediff`; a push's is stored and never
         // compared, so bounding it there would drop game data for nothing.
-        let ts_overflows = cmd == KCP_CMD_ACK && ts >= MAX_TIMEDIFF_OPERAND;
-        if frg > MAX_FRAGMENT_INDEX || sn >= MAX_TIMEDIFF_OPERAND || ts_overflows {
+        // Not worth a warning: with a clock past the bound, that is every ACK of
+        // the connection, and none of them holds game data.
+        if cmd == KCP_CMD_ACK && ts >= MAX_TIMEDIFF_OPERAND {
+            trace!(
+                offset = i,
+                ts, sn, "skipping a kcp ack with a large timestamp"
+            );
+            i = end;
+            continue;
+        }
+        if frg > MAX_FRAGMENT_INDEX || sn >= MAX_TIMEDIFF_OPERAND {
             warn!(
                 offset = i,
                 cmd, frg, ts, sn, "dropping a kcp segment the reassembler cannot process"
@@ -646,6 +659,30 @@ mod tests {
                 "ack ts {value:#x} was dropped"
             );
         }
+    }
+
+    /// Seen on 2026-12-28: 18,529 warnings in a few minutes, for nothing lost.
+    #[test]
+    fn large_ack_timestamps_are_skipped_without_a_warning() {
+        let mut sniffer = KcpSniffer::new(7);
+        let mut ack = game_segment(7, 0, &[]);
+        ack[CMD_OFFSET] = KCP_CMD_ACK;
+        ack[TS_OFFSET..TS_OFFSET + 4].copy_from_slice(&0xBE58_7D40u32.to_le_bytes());
+        let mut both = ack.clone();
+        both.extend(game_segment(7, 0, &[0xAA; 6]));
+
+        let mut received = Vec::new();
+        let logged = crate::test_support::warnings(|| {
+            assert!(sniffer.receive_segments(&ack).is_empty());
+            received = sniffer.receive_segments(&both);
+        });
+
+        assert_eq!(
+            received,
+            vec![vec![0xAA; 6]],
+            "the data beside an ACK is read"
+        );
+        assert!(logged.is_empty(), "{logged:#?}");
     }
 
     /// A push's `ts` is stored and never compared, so no value of it may cost
