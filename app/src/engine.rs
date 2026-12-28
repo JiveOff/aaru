@@ -41,7 +41,7 @@ pub enum Status {
     Starting,
     /// Capture ready, game closed.
     Waiting,
-    /// The game is open, but not connected yet.
+    /// The game is open, but not connected: on its login screen.
     Opened,
     /// The game is logging in, nothing decrypted yet.
     Connecting,
@@ -450,7 +450,7 @@ fn run(_: &Arc<Mutex<Model>>, _: &AtomicBool) -> Result<()> {
 
 #[cfg(windows)]
 fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
-    use aaru_core::decoder::Decoded;
+    use aaru_core::decoder::{Decoded, Direction};
     use aaru_core::discord::{self, Update};
     use aaru_core::live::{self, Event};
     use aaru_core::zones;
@@ -486,7 +486,10 @@ fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
                         Decoded::Command {
                             dir, id, message, ..
                         } => {
-                            model.set_status(Status::Playing);
+                            // On the login screen, the server still sends.
+                            if dir == Direction::Sent || model.status != Status::Opened {
+                                model.set_status(Status::Playing);
+                            }
                             model.tracker.command(dir, id, &message);
                             model.combat.endgame = model.tracker.endgame();
                             model.command(at, id, &message);
