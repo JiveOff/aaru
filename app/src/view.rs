@@ -1499,6 +1499,11 @@ fn small(label: &'static str) -> Div {
     small_text(label.to_owned())
 }
 
+/// A remark beside a label.
+fn faint(label: &'static str) -> Div {
+    small(label).opacity(0.6)
+}
+
 /// First row of a side list, which removes its filter.
 fn all_row(label: &'static str, count: String, active: bool) -> Stateful<Div> {
     h_flex()

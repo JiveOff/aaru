@@ -786,7 +786,6 @@ fn figures(fight: &Fight, tally: Tally, text: &Text) -> Vec<(&'static str, Strin
 fn tiles(tiles: Vec<(&'static str, String)>, text: &Text) -> impl IntoElement {
     let mut first_to_last = Some(text.first_to_last);
     h_flex()
-        .items_start()
         .flex_shrink_0()
         .border_b_1()
         .border_color(theme::border())
@@ -797,21 +796,17 @@ fn tiles(tiles: Vec<(&'static str, String)>, text: &Text) -> impl IntoElement {
                 .py_4()
                 .gap_1()
                 .child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(theme::muted())
-                        .child(label),
+                    h_flex()
+                        .gap(px(6.))
+                        .whitespace_nowrap()
+                        .child(small(label))
+                        .children(first_to_last.take().map(faint)),
                 )
                 .child(
                     div()
                         .text_size(px(20.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(value),
-                )
-                .children(
-                    first_to_last
-                        .take()
-                        .map(|how| small(how).whitespace_nowrap()),
                 )
         }))
 }

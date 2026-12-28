@@ -197,7 +197,7 @@ impl Stats {
             (
                 text.your_dps,
                 dps.map_or_else(none, |d| text.number(d)),
-                Some(text.first_to_last),
+                None,
             ),
             (
                 text.steps_played,
@@ -217,7 +217,13 @@ impl Stats {
                 .flex_1()
                 .px_5()
                 .py_3()
-                .child(small_text(label.into()))
+                .child(
+                    h_flex()
+                        .gap(px(6.))
+                        .whitespace_nowrap()
+                        .child(small_text(label.into()))
+                        .children((label == text.your_dps).then(|| faint(text.first_to_last))),
+                )
                 .child(big(value))
                 .children(detail.map(|d| small_text(d.into())))
         });

@@ -551,6 +551,8 @@ impl Stats {
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(text.number(tally.dps())),
                     )
+                    .child(div().text_color(theme::muted()).child(text.dps))
+                    .child(faint(text.first_to_last).text_size(px(13.)).flex_shrink_0())
                     .child(
                         div()
                             .flex_1()
@@ -558,9 +560,7 @@ impl Stats {
                             .truncate()
                             .text_color(theme::muted())
                             .child(format!(
-                                "{} {} · {} · {}",
-                                text.dps,
-                                text.first_to_last,
+                                "· {} · {}",
                                 self.enemy_names(fight),
                                 text.seconds(tally.seconds)
                             )),
