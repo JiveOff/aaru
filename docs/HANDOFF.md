@@ -369,7 +369,7 @@ An entrance and two questions (Discord, overlay) come before the waiting screen
 
 ## Overlay
 
-A second, transparent window placed over the game's: DPS and team, by default at
+A second, transparent window placed over the game's: DPS, damage and team, by default at
 the bottom left, and next action of the rotation during a training, by default
 under the character. Off by default. It has its own section in the settings, and the
 Training page has the same switch.
