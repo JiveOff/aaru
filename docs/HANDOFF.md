@@ -37,7 +37,7 @@ user's history and settings.
 | `data/protocol.toml`, `src/protocol.rs` | Every command ID and field number, and how they are loaded. Change on each patch. |
 | `src/live.rs`, `src/capture.rs` | Live capture loop (Windows and Linux). |
 | `src/capture_linux.rs`, `src/game_linux.rs`, `src/wish_log/wine.rs` | What is specific to Linux, see "Linux". |
-| `src/report.rs` | The diagnostic information that users copy from the settings into an issue. |
+| `src/report.rs` | The diagnostic information that users copy from the settings or the loading screen into an issue. |
 | `src/session.rs`, `src/game.rs` | When the game opens and closes, from its packets and the system's process list. |
 | `src/tracker.rs`, `src/zones.rs`, `src/endgame.rs` | Location and game mode. |
 | `src/combat.rs`, `src/origins.rs`, `src/steps.rs` | Fights, where damage comes from, which hit of a string. |
@@ -200,7 +200,8 @@ Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml
 ## Diagnostic information
 
 Settings > General > Diagnostic information, on every system: users copy it into an issue,
-which is public. `src/report.rs` keeps it in memory only. Never note anything of the
+which is public. The loading screen has the same button at the bottom, along with the version
+and the commit, since the settings cannot be reached from there. `src/report.rs` keeps it in memory only. Never note anything of the
 account there, nor a key, an address or a path that `without_user` would not clean. The
 issue forms ask for it.
 
