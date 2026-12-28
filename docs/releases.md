@@ -75,6 +75,9 @@ license, and the images are downloaded instead of shipped.
   commits and pull requests links to private Claude sessions, which only
   he can open. Check again just before, as other work is merged in the meantime.
   Do not rewrite the history without his agreement.
+- **Video.** The one in the README and `docs/HANDOFF.md` was attached on GitHub while the
+  repository was private. Once it is public, check that it plays when signed out, and attach
+  it again if it does not.
 - **Rights.** `LICENSE`, `NOTICE.md`, the README and the General settings say what
   belongs to whom. Keep `data/credits.toml` up to date when a source is
   added: the application shows it, and `NOTICE.md` must say the same. gcsim has been
