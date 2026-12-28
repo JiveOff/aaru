@@ -5,8 +5,13 @@
 <h1 align="center">Aaru</h1>
 
 <p align="center">
+  <b>Change your gear, hit something, see your DPS.</b><br>
+  Right in Teyvat, with no more trips to Miliastra Wonderland to test a build.
+</p>
+
+<p align="center">
   Your Genshin Impact fights, characters and wishes, live on your PC.<br>
-  Aaru reads the game's network traffic, and changes nothing in the game.
+  No OCR: the numbers come from the game's network traffic, and nothing in the game is changed.
 </p>
 
 <p align="center">
@@ -37,6 +42,9 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
   <img src="docs/images/fight.png" alt="A fight in Aaru: DPS over time, damage and share of each character, reactions" width="830">
 </p>
 
+- **Test a build anywhere**: Miliastra Wonderland has a DPS test, but you have to go back
+  to Teyvat each time you want to change your gear. With Aaru, swap an artifact and hit
+  the nearest enemy.
 - **Live DPS**, for the team and each character: damage, share, crit rate, best hit.
   It runs from the first hit to the last.
 - **Shields**: the damage absorbed by enemies' shields, and a switch to count it in the DPS
@@ -118,6 +126,9 @@ guarantee, and Aaru itself is new, so few people have used it.
 The game and its server exchange network packets. Aaru receives a copy of them from
 [Packet Monitor](https://learn.microsoft.com/en-us/windows-server/networking/technologies/pktmon/pktmon),
 a tool included in Windows, then decrypts and reads that copy on your PC.
+
+There is no OCR: Aaru never looks at your screen to guess a number. Damage, stats and
+artifacts are the exact values the game exchanges with its server.
 
 What Aaru **does not** do:
 
