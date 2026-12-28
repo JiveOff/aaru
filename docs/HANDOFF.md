@@ -278,8 +278,9 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   (`Text::counted`). Decided on 2026-12-28.
 - The Miliastra Wonderland's DPS test shows a lower DPS for the same damage: its timer
   starts before the first hit (75.25 s against 74.07 s in one test).
-  `Settings::wonderland_timer` (off by default) follows that timer instead. The history
-  keeps both figures. The export, the WebSocket and gcsim ignore the setting.
+  `Settings::wonderland_timer` follows that timer instead. Off by default up to 0.1.1,
+  on since: its new name in `settings.toml`, `stage_timer`, turns it on for everyone.
+  The history keeps both figures. The export, the WebSocket and gcsim ignore it.
 - Replayed on that test with a separate script following the same rules: 23,306,143
   damage in 75.253 s, against 23,305,979 in the game, which rounds each hit down.
 - A hit on an enemy already dead comes back with `[hit] refused` as its serial, and is
