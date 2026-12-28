@@ -108,7 +108,7 @@ network traffic. There is nothing else to install: Aaru is a single executable, 
 driver. So far it has only been tried on Windows 11.
 
 1. Unzip the file where you want to keep Aaru.
-2. Start `aaru.exe` **as administrator**.
+2. Open `aaru.exe` and accept when Windows asks for administrator rights.
 3. Then start Genshin Impact, let it load, and enter through the door on the title screen.
 4. That's it: your characters appear when the game connects, and your first fight with
    your first hit.
@@ -236,6 +236,13 @@ cargo build --release --locked -p aaru
 
 The application is then `target\release\aaru.exe`, and says "Unofficial build". The right
 version of Rust is installed by itself.
+
+This copy does not ask for administrator rights by itself: start it as administrator, or
+make it ask, like the published one:
+
+```
+powershell -ExecutionPolicy Bypass -File tools\ask_admin.ps1 target\release\aaru.exe
+```
 
 To work on Aaru, start with [docs/HANDOFF.md](docs/HANDOFF.md).
 
