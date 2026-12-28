@@ -1,12 +1,13 @@
 //! Artifacts page: sets on the left, inventory on the right.
 
 use std::cmp::Reverse;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use aaru_core::gear::{self, Stat};
 use aaru_core::good;
-use aaru_core::roster::{Artifact, Owned};
+use aaru_core::roster::{Artifact, Owned, Standing};
 
+use super::wishes::star_color;
 use super::*;
 
 const CARD: (f32, f32) = (178., 222.);
@@ -19,8 +20,27 @@ const AROUND: f32 = 232. + LIST_WIDTH + 48.;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Sort {
     CritValue,
-    Sub(Stat),
+    Stat(Stat),
 }
+
+/// Main stats to choose from. A flower and a plume only have one.
+const MAIN_STATS: [Stat; 15] = [
+    Stat::HpPercent,
+    Stat::AttackPercent,
+    Stat::DefensePercent,
+    Stat::ElementMastery,
+    Stat::ChargeEfficiency,
+    Stat::Critical,
+    Stat::CriticalHurt,
+    Stat::FireAddHurt,
+    Stat::WaterAddHurt,
+    Stat::GrassAddHurt,
+    Stat::ElecAddHurt,
+    Stat::IceAddHurt,
+    Stat::WindAddHurt,
+    Stat::RockAddHurt,
+    Stat::PhysicalAddHurt,
+];
 
 impl Stats {
     pub(super) fn artifacts(
@@ -38,15 +58,27 @@ impl Stats {
         if all.is_empty() {
             return self.nothing_yet(IconName::Gem, text.artifacts_empty);
         }
-        let list: Vec<Owned> = all
+        let mut rarities: Vec<u64> = all.iter().map(|(_, kind)| kind.stars).collect();
+        rarities.sort_unstable_by_key(|stars| Reverse(*stars));
+        rarities.dedup();
+        let mut list: Vec<Owned> = all
             .iter()
             .filter(|(owned, kind)| {
                 self.set.is_none_or(|set| kind.set == set)
                     && self.slot.is_none_or(|slot| kind.slot == slot)
+                    && self.stars.is_none_or(|stars| kind.stars == stars)
                     && !(self.unequipped && owned.owner.is_some())
             })
             .map(|(owned, _)| *owned)
             .collect();
+        // Only the main stats that lead somewhere, and the chosen one to remove it.
+        let found: HashSet<Stat> = list.iter().filter_map(|o| o.artifact.main_stat()).collect();
+        let mains = MAIN_STATS.into_iter();
+        let mains = mains.filter(|stat| found.contains(stat) || self.main == Some(*stat));
+        let mains: Vec<Stat> = mains.collect();
+        if self.main.is_some() {
+            list.retain(|o| o.artifact.main_stat() == self.main);
+        }
         h_flex()
             .size_full()
             .items_start()
@@ -58,6 +90,7 @@ impl Stats {
                     .h_full()
                     .child(self.artifacts_header(cx))
                     .child(self.artifacts_summary(&list))
+                    .child(self.artifacts_filters(&mains, &rarities, cx))
                     .child(self.artifacts_sorts(cx))
                     .child(self.artifacts_grid(list, window, cx)),
             )
@@ -131,34 +164,12 @@ impl Stats {
             Some(set) => self.names.set(set),
             None => text.all_artifacts.to_owned(),
         };
-        let mut slots = Vec::new();
-        for slot in 0..5 {
-            let active = self.slot == Some(slot);
-            // The Wanderer's Troupe pieces serve as icons.
-            slots.push(
-                h_flex()
-                    .id(("slot", slot))
-                    .size(px(28.))
-                    .justify_center()
-                    .rounded(px(5.))
-                    .cursor_pointer()
-                    .when(active, |this| this.bg(theme::selected()))
-                    .when(self.slot.is_some() && !active, |this| this.opacity(0.45))
-                    .hover(|style| style.bg(theme::hover()).opacity(1.))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.slot = (!active).then_some(slot);
-                        this.filtered(cx);
-                    }))
-                    .child(picture("artifacts", format!("15031_{slot}")).size(px(22.))),
-            );
-        }
         let engine = self.engine.clone();
         let export = move |_: &mut App| {
             // This format requires the English names.
             good::export(&engine.model().roster, &ENGLISH_NAMES)
         };
         page_header(title)
-            .children(slots)
             .child(div().flex_1())
             .child(self.copy_button("good", text.copy_good, export, cx))
     }
@@ -190,22 +201,92 @@ impl Stats {
             .children(facts.map(|(label, value)| v_flex().child(small(label)).child(big(value))))
     }
 
+    fn artifacts_filters(
+        &self,
+        mains: &[Stat],
+        rarities: &[u64],
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let text = self.text();
+        let mut stats = Vec::new();
+        for &stat in mains {
+            let active = self.main == Some(stat);
+            stats.push(chip(text.stat_label(stat), active).on_click(cx.listener(
+                move |this, _, _, cx| {
+                    this.main = (!active).then_some(stat);
+                    this.filtered(cx);
+                },
+            )));
+        }
+        let mut slots = Vec::new();
+        for slot in 0..5 {
+            let active = self.slot == Some(slot);
+            // The Wanderer's Troupe pieces serve as icons.
+            slots.push(
+                h_flex()
+                    .id(("slot", slot))
+                    .size(px(28.))
+                    .justify_center()
+                    .rounded(px(5.))
+                    .cursor_pointer()
+                    .when(active, |this| this.bg(theme::selected()))
+                    .when(self.slot.is_some() && !active, |this| this.opacity(0.45))
+                    .hover(|style| style.bg(theme::hover()).opacity(1.))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.slot = (!active).then_some(slot);
+                        // Another slot rarely has the same main stats.
+                        this.main = None;
+                        this.filtered(cx);
+                    }))
+                    .child(picture("artifacts", format!("15031_{slot}")).size(px(22.))),
+            );
+        }
+        for &stars in rarities {
+            let active = self.stars == Some(stars);
+            slots.push(
+                chip(format!("{stars}★"), active)
+                    .when(!active, |this| {
+                        this.text_color(star_color(stars as u8).opacity(0.8))
+                    })
+                    .when(active, |this| this.text_color(star_color(stars as u8)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.stars = (!active).then_some(stars);
+                        this.filtered(cx);
+                    })),
+            );
+        }
+        slots.push(chip(text.unequipped, self.unequipped).on_click(cx.listener(
+            |this, _, _, cx| {
+                this.unequipped = !this.unequipped;
+                this.filtered(cx);
+            },
+        )));
+        v_flex()
+            .flex_shrink_0()
+            .child(chip_row("artifact-filters", text.filter, slots))
+            .when(!stats.is_empty(), |this| {
+                this.child(chip_row("artifact-mains", text.main_stat, stats))
+            })
+    }
+
     fn artifacts_sorts(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let sorts = [
-            (Sort::CritValue, text.crit_value.to_owned()),
-            (Sort::Sub(Stat::Critical), text.crit_rate.to_owned()),
-            (Sort::Sub(Stat::CriticalHurt), text.crit_damage.to_owned()),
-            (
-                Sort::Sub(Stat::ChargeEfficiency),
-                text.recharge_short.into(),
-            ),
-            (Sort::Sub(Stat::ElementMastery), text.mastery_short.into()),
-            (Sort::Sub(Stat::HpPercent), format!("{} %", text.hp)),
-            (Sort::Sub(Stat::AttackPercent), format!("{} %", text.atk)),
+            Sort::CritValue,
+            Sort::Stat(Stat::Critical),
+            Sort::Stat(Stat::CriticalHurt),
+            Sort::Stat(Stat::ChargeEfficiency),
+            Sort::Stat(Stat::ElementMastery),
+            Sort::Stat(Stat::HpPercent),
+            Sort::Stat(Stat::AttackPercent),
+            Sort::Stat(Stat::DefensePercent),
         ];
         let mut chips = Vec::new();
-        for (sort, label) in sorts {
+        for sort in sorts {
+            let label = match sort {
+                Sort::CritValue => text.crit_value.to_owned(),
+                Sort::Stat(stat) => text.stat_label(stat),
+            };
             chips.push(chip(label, self.sort == sort).on_click(cx.listener(
                 move |this, _, _, cx| {
                     this.sort = sort;
@@ -213,19 +294,7 @@ impl Stats {
                 },
             )));
         }
-        h_flex()
-            .flex_shrink_0()
-            .px(px(16.))
-            .pb(px(12.))
-            .gap(px(2.))
-            .children(chips)
-            .child(div().flex_1())
-            .child(chip(text.unequipped, self.unequipped).on_click(cx.listener(
-                |this, _, _, cx| {
-                    this.unequipped = !this.unequipped;
-                    this.filtered(cx);
-                },
-            )))
+        chip_row("artifact-sorts", text.sort_by, chips).pb(px(12.))
     }
 
     fn artifacts_grid(
@@ -241,18 +310,18 @@ impl Stats {
                 .child(self.text().nothing_here)
                 .into_any_element();
         }
-        let rank = |a: &Artifact| match self.sort {
-            Sort::CritValue => gear::crit_value(&a.subs),
-            Sort::Sub(stat) => {
-                let subs = gear::sub_stats(&a.subs);
-                let found = subs.iter().find(|s| s.stat == stat);
-                found.map_or(0., |s| s.value)
-            }
-        };
         // Rounded: the order of tied artifacts stays stable.
+        let rounded = |value: f32| (value * 10_000.).round() as i64;
         list.sort_by_cached_key(|o| {
-            let rank = (rank(o.artifact) * 10_000.) as i64;
-            (Reverse((rank, o.artifact.level)), o.guid)
+            let crit = rounded(gear::crit_value(&o.artifact.subs));
+            let (standing, value) = match self.sort {
+                Sort::CritValue => (Standing::Active, crit),
+                Sort::Stat(stat) => {
+                    let (standing, value) = o.artifact.standing(stat);
+                    (standing, rounded(value))
+                }
+            };
+            (Reverse((standing, value, o.artifact.level, crit)), o.guid)
         });
         let items: Vec<(u64, Option<u64>)> = list.iter().map(|o| (o.guid, o.owner)).collect();
         let width = f32::from(window.viewport_size().width) - AROUND;
@@ -291,6 +360,15 @@ impl Stats {
         };
         let main = gear::main_stat(artifact.main, kind.stars, artifact.level);
         let crit = gear::crit_value(&artifact.subs);
+        let color = star_color(kind.stars as u8);
+        // The stat that the page is sorted by stands out.
+        let label = |stat: Stat| {
+            if self.sort == Sort::Stat(stat) {
+                theme::text()
+            } else {
+                theme::muted()
+            }
+        };
         let active = gear::sub_stats(&artifact.subs).into_iter();
         let active = active.map(|sub| (sub, None));
         let inactive = artifact.inactive();
@@ -306,7 +384,7 @@ impl Stats {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_color(theme::muted())
+                        .text_color(label(sub.stat))
                         .child(text.stat_name(sub.stat)),
                 )
                 .child(
@@ -343,17 +421,29 @@ impl Stats {
                     .h(px(58.))
                     .items_start()
                     .justify_between()
+                    .child(div().rounded(px(6.)).bg(color.opacity(0.16)).child(
+                        picture("artifacts", format!("{}_{}", kind.set, kind.slot)).size(px(54.)),
+                    ))
                     .child(
-                        picture("artifacts", format!("{}_{}", kind.set, kind.slot))
-                            .size(px(58.))
-                            .mt(px(-4.))
-                            .ml(px(-4.)),
-                    )
-                    .child(
-                        h_flex()
-                            .gap(px(7.))
-                            .child(small_text(format!("+{}", artifact.level.saturating_sub(1))))
-                            .children(owner.map(|avatar| portrait(avatar, 24.))),
+                        v_flex()
+                            .items_end()
+                            .gap(px(4.))
+                            .child(
+                                h_flex()
+                                    .h(px(24.))
+                                    .gap(px(7.))
+                                    .child(small_text(format!(
+                                        "+{}",
+                                        artifact.level.saturating_sub(1)
+                                    )))
+                                    .children(owner.map(|avatar| portrait(avatar, 24.))),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(color)
+                                    .child("★".repeat(kind.stars as usize)),
+                            ),
                     ),
             )
             .child(
@@ -388,7 +478,7 @@ impl Stats {
                 div()
                     .truncate()
                     .text_size(px(12.))
-                    .text_color(theme::muted())
+                    .text_color(main.map_or(theme::muted(), |(stat, _)| label(stat)))
                     .children(main.map(|(stat, _)| text.stat_name(stat))),
             )
             .child(
@@ -402,4 +492,25 @@ impl Stats {
             )
             .into_any_element()
     }
+}
+
+/// A line of choices, after what they are for.
+fn chip_row(id: &'static str, label: &'static str, chips: Vec<Stateful<Div>>) -> Stateful<Div> {
+    h_flex()
+        // The same stat can be on two lines.
+        .id(id)
+        .flex_shrink_0()
+        .items_start()
+        .pl_6()
+        .pr(px(16.))
+        .pb(px(4.))
+        .child(small(label).w(px(76.)).flex_shrink_0().pt(px(5.)))
+        .child(
+            h_flex()
+                .flex_1()
+                .min_w_0()
+                .flex_wrap()
+                .gap(px(2.))
+                .children(chips),
+        )
 }
