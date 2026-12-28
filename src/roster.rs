@@ -76,7 +76,7 @@ pub struct Roster {
 pub struct Character {
     pub avatar: u64,
     #[serde(default)]
-    guid: u64,
+    pub guid: u64,
     pub level: u32,
     /// Since that level.
     #[serde(default)]
