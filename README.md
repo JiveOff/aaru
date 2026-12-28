@@ -100,27 +100,55 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
 
 ## Getting started
 
+**[Download the latest version](https://github.com/JiveOff/aaru/releases/latest)**: the file
+ending in `windows-x64.zip`.
+
 You need Windows 10 or later, and administrator rights, which Windows requires to read
 network traffic. There is nothing else to install: Aaru is a single executable, with no
 driver. So far it has only been tried on Windows 11.
 
-No version is published yet. The first one will be on the
-[releases page](https://github.com/JiveOff/aaru/releases). Until then,
-[build it from source](#build-from-source).
-
-1. Start Aaru **as administrator**.
-2. Then start Genshin Impact, let it load, and enter through the door on the title screen.
-3. That's it: your characters appear when the game connects, and your first fight with
+1. Unzip the file where you want to keep Aaru.
+2. Start `aaru.exe` **as administrator**.
+3. Then start Genshin Impact, let it load, and enter through the door on the title screen.
+4. That's it: your characters appear when the game connects, and your first fight with
    your first hit.
 
 The order matters. The key that makes a session readable is only sent when you go through
 that door. If you were already in the world when you opened Aaru, close the game and start
 it again.
 
+Windows may say that the publisher is unknown: Aaru has no paid certificate. Only go on if
+the file comes from this repository, see [Check a download](#check-a-download).
+
 A game update can break Aaru until it is adapted to it.
 
 Something does not work, or a fight looks wrong?
 [Open an issue](https://github.com/JiveOff/aaru/issues/new/choose), with a screenshot.
+
+### Check a download
+
+Each version comes with two proofs that nobody else can make. Both are checked on the
+`.zip` file, before unzipping it:
+
+- **Signed by its author.** Download the `.zip.asc` file too, then, with
+  [GnuPG](https://gnupg.org):
+
+  ```
+  curl -L https://github.com/JiveOff.gpg | gpg --import
+  gpg --verify aaru-0.1.0-windows-x64.zip.asc aaru-0.1.0-windows-x64.zip
+  ```
+
+  It must say "Good signature", with the fingerprint
+  `5618 D814 2A9C 85A8 9BE0 072B 2AE3 B4CF A240 6B91`. A warning that the key is not
+  certified is normal: GnuPG does not know its owner.
+- **Built from this source code**, by GitHub, with [GitHub CLI](https://cli.github.com):
+
+  ```
+  gh attestation verify aaru-0.1.0-windows-x64.zip --repo JiveOff/aaru
+  ```
+
+An Aaru that shows "Unofficial build" at the bottom left was built by someone else, or by
+you. Its absence proves nothing, as anyone can change the code: only the checks above do.
 
 ## Is it safe?
 
@@ -206,8 +234,8 @@ cd aaru
 cargo build --release --locked -p aaru
 ```
 
-The application is then `target\release\aaru.exe`. The right version of Rust is installed
-by itself.
+The application is then `target\release\aaru.exe`, and says "Unofficial build". The right
+version of Rust is installed by itself.
 
 To work on Aaru, start with [docs/HANDOFF.md](docs/HANDOFF.md).
 

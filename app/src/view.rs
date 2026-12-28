@@ -78,6 +78,13 @@ pub static ENGLISH_NAMES: LazyLock<Names> =
 
 /// Commit this build comes from, when known.
 const COMMIT: Option<&str> = option_env!("AARU_COMMIT");
+
+/// Only the release workflow sets it: any other build says that it is unofficial. It avoids
+/// mix-ups, not lies, since anyone can change the code. The signature is the real proof.
+const OFFICIAL: bool = match option_env!("AARU_OFFICIAL") {
+    Some(value) => !value.is_empty(),
+    None => false,
+};
 const LOOK_FOR_UPDATES: Duration = Duration::from_secs(24 * 3600);
 
 const REFRESH: Duration = Duration::from_millis(200);
@@ -1049,7 +1056,7 @@ impl Stats {
         let clickable = self.installing != Installing::Running;
         h_flex()
             .id("about")
-            .h(px(36.))
+            .h(px(if OFFICIAL { 36. } else { 50. }))
             .flex_shrink_0()
             .px_4()
             .gap_2()
@@ -1058,8 +1065,17 @@ impl Stats {
             .text_size(px(12.))
             .text_color(theme::muted())
             .child(Icon::empty().path(LOGO_ICON).size(px(14.)))
-            .child(div().text_color(theme::secondary()).child("Aaru"))
-            .child(div().flex_1().child(build))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .child(div().text_color(theme::secondary()).child("Aaru"))
+                            .child(build),
+                    )
+                    .when(!OFFICIAL, |this| this.child(text.unofficial)),
+            )
             .when_some(tip, |this, tip| {
                 this.child(dot(theme::orange()))
                     .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))

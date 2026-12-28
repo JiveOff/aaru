@@ -230,6 +230,8 @@ pub struct Text {
     pub updates_detail: &'static str,
     /// Followed by a version.
     pub update_ready: &'static str,
+    /// A build that does not come from the release workflow.
+    pub unofficial: &'static str,
     pub updating: &'static str,
     pub updating_detail: &'static str,
     pub update_done: &'static str,
@@ -597,6 +599,7 @@ static ENGLISH: Text = Text {
     updates: "Look for updates",
     updates_detail: "Asks GitHub for the latest version, at launch then once a day. Installed only when you click the orange dot at the bottom left.",
     update_ready: "Click to install version",
+    unofficial: "Unofficial build",
     updating: "Updating…",
     updating_detail: "Downloads the new version and checks its signature.",
     update_done: "Restart to update",
@@ -964,6 +967,7 @@ static FRENCH: Text = Text {
     updates: "Chercher les mises à jour",
     updates_detail: "Demande à GitHub la dernière version, au lancement puis une fois par jour. Installée seulement si tu cliques sur le point orange en bas à gauche.",
     update_ready: "Clique pour installer la version",
+    unofficial: "Version non officielle",
     updating: "Mise à jour…",
     updating_detail: "Télécharge la nouvelle version et vérifie sa signature.",
     update_done: "Redémarrer Aaru",

@@ -2,7 +2,8 @@
 
 Started on 2026-12-27. Built: the version and commit shown in the application, the
 release workflow, the search for a new version and its installation, the `debug`
-feature, the images and the properties of the executable. Nothing is published yet.
+feature, the images and the properties of the executable. The repository has been public
+since 2026-12-28, and the first version is 0.1.0.
 
 ## Versions
 
@@ -14,17 +15,23 @@ feature, the images and the properties of the executable. Nothing is published y
 - The commit comes from Git when building (`app/build.rs`), or from `AARU_COMMIT` when
   the sources were copied without their Git folder, as on the PC. If neither is there,
   only the version is shown.
+- "Unofficial build" shows under it, unless `AARU_OFFICIAL` is set when building. Only the
+  release workflow sets it, for a tag of this repository. It avoids mix-ups, not lies: the
+  code is public. The signature and the attestation are the proof, see the README.
 
 To publish, with Antoine's agreement each time:
 
 1. Change the version in a pull request, run `cargo check` so that `Cargo.lock`
    follows, and merge it.
-2. Tag that commit of `main` with `v` and the version, and push the tag.
+2. Tag that commit of `main` with `v` and the version, and push the tag. The workflow
+   refuses a tag that is not the version in `Cargo.toml`.
 3. Try the archive of the draft release on the PC.
 4. Antoine signs it, with the YubiKey plugged into the Mac: `tools/sign_release.sh v<version>`.
    It checks that the archive comes from the release workflow, signs it and adds the
    signature to the draft. Without it, installed versions refuse the update.
 5. Publish the draft on GitHub. Only then does the orange dot appear for others.
+   Immutable releases are on: nothing can be added or changed afterwards, so the
+   signature must be there. The README links to the latest version by itself.
 
 ## What a published build must be
 
