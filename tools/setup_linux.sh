@@ -22,7 +22,6 @@ data=${XDG_DATA_HOME:-$HOME/.local/share}
 icons=$data/icons/hicolor/scalable/apps
 mkdir -p "$data/applications" "$icons"
 cp "$folder/aaru.svg" "$icons/aaru.svg"
-# The full path of the icon: found by name, some desktops only see it at the next login.
 # The name of the file is how Wayland finds the icon of the window: see `app_id`.
 cat > "$data/applications/aaru.desktop" <<EOF
 [Desktop Entry]
@@ -31,8 +30,12 @@ Name=Aaru
 Comment=Combat statistics for Genshin Impact
 Comment[fr]=Statistiques de combat pour Genshin Impact
 Exec="$folder/aaru"
-Icon=$icons/aaru.svg
+Icon=aaru
 Categories=Game;Utility;
 StartupWMClass=aaru
 EOF
+# Plasma does not see a new folder of icons until it restarts, unless it is told.
+if command -v dbus-send > /dev/null; then
+  dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0 || true
+fi
 echo "Done: open Aaru from the applications menu, before the game."
