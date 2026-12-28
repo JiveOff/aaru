@@ -271,6 +271,14 @@ impl Stats {
     fn overlay(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let shown = self.overlay_switch(cx);
+        #[cfg(target_os = "linux")]
+        let detail = if self.settings.overlay && overlay::linux::needs_restart() {
+            text.overlay_restart
+        } else {
+            text.overlay_detail
+        };
+        #[cfg(not(target_os = "linux"))]
+        let detail = text.overlay_detail;
         let training = Switch::new("overlay-training")
             .checked(self.settings.overlay_training)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
@@ -287,7 +295,7 @@ impl Stats {
             }));
         v_flex()
             .gap_6()
-            .child(setting(text.overlay, Some(text.overlay_detail), shown))
+            .child(setting(text.overlay, Some(detail), shown))
             .when(self.settings.overlay, |this| {
                 this.when(TRAINING, |this| {
                     this.child(setting(

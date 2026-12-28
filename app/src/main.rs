@@ -71,7 +71,7 @@ fn main() -> Result<()> {
     let zones = Zones::project(settings.language)?;
     let texts = Texts::load(settings.language)?;
 
-    gpui_kit::application()
+    overlay::application(&settings)
         .with_assets(assets::Files)
         .run(move |cx| {
             gpui_kit::init(cx);
@@ -84,8 +84,15 @@ fn main() -> Result<()> {
                 async {}
             })
             .detach();
-            // The overlay never closes by itself: this is the main window.
-            cx.on_window_closed(|cx, _| cx.quit()).detach();
+            // The overlay does not go on alone.
+            cx.on_window_closed(|cx, _| {
+                let windows = cx.windows();
+                let mut windows = windows.iter();
+                if windows.all(|window| window.downcast::<overlay::Overlay>().is_some()) {
+                    cx.quit();
+                }
+            })
+            .detach();
 
             let bounds = Bounds::centered(None, window_size(cx), cx);
             let options = WindowOptions {

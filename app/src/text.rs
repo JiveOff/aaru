@@ -324,6 +324,8 @@ pub struct Text {
     pub overlay_tab: &'static str,
     pub overlay: &'static str,
     pub overlay_detail: &'static str,
+    #[cfg(target_os = "linux")]
+    pub overlay_restart: &'static str,
     pub overlay_training: &'static str,
     pub overlay_training_detail: &'static str,
     pub overlay_log: &'static str,
@@ -755,6 +757,8 @@ static ENGLISH: Text = Text {
     overlay_tab: "Overlay",
     overlay: "Overlay on the game",
     overlay_detail: "DPS, damage and team. The game must be windowed or borderless.",
+    #[cfg(target_os = "linux")]
+    overlay_restart: "On this desktop, it shows once Aaru has been closed and opened again, before Genshin.",
     overlay_training: "Next action in the overlay",
     overlay_training_detail: "During a training, with the rotation's team.",
     overlay_log: "Last actions in the overlay",
@@ -1192,6 +1196,8 @@ static FRENCH: Text = Text {
     overlay_tab: "Overlay",
     overlay: "Overlay sur le jeu",
     overlay_detail: "DPS, dégâts et équipe. Le jeu doit être en fenêtré, avec ou sans bordure.",
+    #[cfg(target_os = "linux")]
+    overlay_restart: "Sur ce bureau, il s'affiche une fois Aaru fermé puis rouvert, avant Genshin.",
     overlay_training: "Prochaine action dans l'overlay",
     overlay_training_detail: "Pendant un entraînement, avec l'équipe de la rotation.",
     overlay_log: "Dernières actions dans l'overlay",

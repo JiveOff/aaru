@@ -70,6 +70,7 @@ user's history and settings.
 | `app/src/view/motion.rs` | Movements in the window: pages, blocks, menu highlight. |
 | `app/src/view/onboarding.rs`, `logo.rs` | First launch, and the logo drawn as shapes. |
 | `app/src/overlay.rs`, `app/src/overlay/system.rs` | What is drawn over the game, and its window on Windows. |
+| `app/src/overlay/linux.rs`, `app/src/overlay/x11.rs` | The same window on Linux, and where the game is. |
 | `app/src/overlay/layout.rs`, `app/src/view/placement.rs` | Where its elements go, and the small screen of the settings where they are dragged. |
 | `app/assets/logo/` | Aaru's logo: in colour, outlined, and as a small icon. `aaru.ico`, for the executable (`app/aaru.rc`), is made from `aaru.svg`: 16 to 256 px, transparent. |
 | `app/src/text.rs` | All interface text, English and French. |
@@ -165,7 +166,7 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
 
 ## Linux
 
-An experimental version without the overlay, for testers (`docs/linux.md`, which goes in
+An experimental version, for testers (`docs/linux.md`, which goes in
 the archive). Never tried with the real game: only with made-up packets. It does
 not look for updates. A release gets its x86-64 archive, made by `tools/pack_linux.sh` on
 Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml`.
@@ -177,8 +178,23 @@ Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml
   thread starts: `capture::prepare` must stay first in `main`.
 - The game's environment would tell its Wine prefix, but it is read from its memory: the
   known folders of launchers are searched instead.
-- The overlay is drawn in `driver` builds only. On X11, GPUI cannot let clicks through; on
-  Wayland it can, with layer-shell, which GNOME does not have.
+- The overlay (`app/src/overlay/linux.rs`) has two ways, chosen at launch. With layer-shell
+  (KDE, Hyprland, Sway…), it is a layer over the whole screen, with the game's place drawn
+  inside. On X11, it is a window over the game's, whose input shape is emptied from our own
+  connection, since GPUI cannot do it. GNOME has no layer-shell: all of Aaru becomes an X11
+  application there when the overlay is on at launch, hence the "closed and opened again" of
+  the settings.
+- `overlay/x11.rs` finds the game: Wine's windows are X11 ones, on Wayland too, and the X
+  server says which is in front, where, and which process opened it. It connects only while
+  the overlay is wanted and the game open. On Wayland, places are passed as shares of a
+  screen, found by its name, because Xwayland may count in other pixels than the desktop.
+- The window exists only while the game is in front: a layer cannot be hidden.
+- Not seen: a game that Wine shows with its Wayland driver, or inside gamescope.
+- Tried on 2026-12-28 in KWin 5.27, Sway 1.9 (two screens, scale 1.5, full screen), Mutter
+  46 and Openbox with picom, each nested in Xvfb, without a graphics card. Never over the
+  real game. Then
+  in a CachyOS virtual machine with Plasma 6 (KWin 6.8, scales 100 to 150 %): no defect,
+  except that the panel goes over the task bar when the game's window is partly behind it.
 
 ## Diagnostic information
 
@@ -534,8 +550,10 @@ Training page has the same switch.
   for the burst on AZERTY). Keys changed in the game are not known.
 - The countdown starts from the last step as it was played, not from the start of
   the rotation. "Late" uses the same threshold as the review.
-- Outside Windows, the window opens at the top left and follows nothing: enough to
-  look at it with `--replay` and a capture whose times are close to now.
+- To look at it on Linux without the game: `--replay` with a capture whose times are close
+  to now, and any X11 program that passes for the game, in front:
+  `(exec -a GenshinImpact.exe python3 some_window.py)`. Without a graphics card, KWin needs
+  `KWIN_COMPOSE=Q` and Sway `WLR_RENDERER=pixman`.
 
 ## When a fight ends
 
