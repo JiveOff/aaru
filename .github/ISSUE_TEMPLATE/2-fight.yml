@@ -1,0 +1,64 @@
+name: A fight is wrong
+description: Damage, DPS, a reaction, a rotation, an enemy or a mode that Aaru misreads.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Every character has their own mechanics, and we cannot test them all: a precise example helps a lot. You can write in English or in French.
+
+        **Issues are public.** Before sending, hide your UID and nickname on the pictures, and the other players' names in co-op.
+  - type: input
+    id: team
+    attributes:
+      label: Team
+      description: With constellations, if they matter.
+      placeholder: Skirk C0, Furina C2, Escoffier C0, Shenhe C0
+    validations:
+      required: true
+  - type: input
+    id: place
+    attributes:
+      label: Enemy and place
+      placeholder: Ruin Guard, open world
+    validations:
+      required: true
+  - type: textarea
+    id: shown
+    attributes:
+      label: What Aaru shows
+      placeholder: The hits of Furina's skill are counted as Skirk's.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What it should show
+      description: And how you know, for example a number read in the game.
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Drag your pictures here. The fight's page in Aaru, and the game when the number was on screen. A short video works too.
+    validations:
+      required: true
+  - type: textarea
+    id: export
+    attributes:
+      label: Exported fight
+      description: If you can, export the fight from its page and drag the file here, zipped if GitHub refuses it. It never holds your UID or nickname, and you can leave out the gear.
+  - type: input
+    id: version
+    attributes:
+      label: Aaru version
+      description: At the bottom left of the window, with the letters and digits that follow it.
+      placeholder: 0.1.0 · 1a2b3c4
+    validations:
+      required: true
+  - type: input
+    id: game
+    attributes:
+      label: Game version and server
+      placeholder: 7.3, Europe
