@@ -586,6 +586,10 @@ Training page has the same switch.
   within 60 s, because its acts cannot be told apart. A loading screen or another
   place ends it for good (`Combat::resume`). A resumed fight is written again in
   `history.jsonl`, and the last line counts.
+- It does not resume if the team changed since the enemies left, which the game only
+  allows out of combat, or if the enemy came back with full HP that it did not have
+  before: the player fled, for example to a nearby waypoint, which sends no loading
+  screen. Healing while the enemy is listed changes nothing.
 - Waves of the Abyss and Theater were only tested on rebuilt messages.
 - `analyze --ends all` shows when each recorded fight is declared over. That the
   list follows the combat music is a guess: captures do not tell.
