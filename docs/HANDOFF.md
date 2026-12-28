@@ -176,6 +176,10 @@ Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml
   of interface, so VPN tunnels need nothing special, and one socket hears them all.
 - `cap_net_raw`, given with `setcap`, is dropped once the socket is open, before any other
   thread starts: `capture::prepare` must stay first in `main`.
+- A right belongs to one file, and no archive can carry it: each version needs the password
+  once. `app/src/desktop.rs` asks for it with `pkexec`, which shows the desktop's own window,
+  then writes the menu entry and starts Aaru again. Without `pkexec` or a password window,
+  the screen shows the `setcap` command.
 - The game's environment would tell its Wine prefix, but it is read from its memory. Instead,
   `src/wish_log/wine.rs` looks at which folders Wine's own server (`wineserver`) has open,
   then in the known folders of launchers.

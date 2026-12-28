@@ -6,6 +6,8 @@
 
 mod accounts;
 mod assets;
+#[cfg(target_os = "linux")]
+mod desktop;
 mod engine;
 mod goals;
 mod overlay;
@@ -59,6 +61,10 @@ fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     restart::prepare();
+    #[cfg(target_os = "linux")]
+    if let Ok(program) = restart::program() {
+        desktop::follow_move(program);
+    }
     settings::adopt_old_folder()?;
     let settings = Settings::load();
     aaru_core::report::start(&view::build());
@@ -98,7 +104,7 @@ fn main() -> Result<()> {
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(SMALLEST),
-                // Linux: finds the icon, in the `aaru.desktop` that `setup.sh` writes.
+                // Linux: finds the icon, in the `aaru.desktop` that `desktop` writes.
                 app_id: Some("aaru".into()),
                 // Linux: Aaru draws its own title bar, a second one would go above it.
                 window_decorations: Some(WindowDecorations::Client),
