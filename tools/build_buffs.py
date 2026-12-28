@@ -24,6 +24,8 @@ PLACES = [
     "ConfigAbility_Team.json",
 ]
 TALENTS = "BinOutput/Talent/"
+GADGETS = "BinOutput/Gadget/"
+GADGET_IDS = "ExcelBinOutput/GadgetExcelConfigData.json"
 TABLES = {
     name: f"ExcelBinOutput/{name}ExcelConfigData.json"
     for name in (
@@ -241,6 +243,14 @@ def tags(ability):
             yield from tags(value)
 
 
+def gadget_attacks(gadget, made):
+    """The kinds of attacks a projectile or a summon makes, from its own effects: the
+    packets name the one that created it."""
+    abilities = gadget.get("abilities") or [] if isinstance(gadget, dict) else []
+    kinds = {kind for a in abilities for kind in made.get(a.get("abilityName"), [])}
+    return [kind for kind in ATTACKS if kind in kinds]
+
+
 def configs(place):
     for path in sorted(place.rglob("*.json")) if place.is_dir() else [place]:
         yield json.loads(path.read_text("utf-8"))
@@ -293,10 +303,13 @@ def sources(tables, english):
 
 def main():
     commit = sys.argv[1] if len(sys.argv) > 1 else None
-    paths = [ABILITIES + p for p in PLACES] + [TALENTS, *TABLES.values(), *text_files()]
+    paths = [ABILITIES + p for p in PLACES] + [TALENTS, GADGETS, GADGET_IDS]
+    paths += [*TABLES.values(), *text_files()]
     with source(commit, paths) as game:
         effects = [c for place in PLACES for c in configs(game.root / ABILITIES / place)]
         talents = [c for c in configs(game.root / TALENTS) if isinstance(c, dict)]
+        gadgets = {k: v for c in configs(game.root / GADGETS) if isinstance(c, dict) for k, v in c.items()}
+        gadget_ids = {row["id"]: row.get("jsonName") for row in game.read(GADGET_IDS)}
         tables = {name: game.read(path) for name, path in TABLES.items()}
         texts = {language: game.text(language) for language in LANGUAGES}
         commit = game.commit
@@ -351,10 +364,14 @@ def main():
                 # A parameter that is zero here is set by the game while playing.
                 params = {p: v for p, v in (ability.get("abilitySpecials") or {}).items() if p in used and v}
                 out[name] = {"params": params, "steps": steps}
-    write(out, made, names, texts, commit)
+    thrown = {}
+    for gadget, name in sorted(gadget_ids.items()):
+        if kinds := gadget_attacks(gadgets.get(name), made):
+            thrown[gadget] = kinds
+    write(out, made, thrown, names, texts, commit)
 
 
-def write(out, made, names, texts, commit):
+def write(out, made, thrown, names, texts, commit):
     def dump(path, value):
         text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
         path.write_text(text.replace("}},\"", "}},\n\"") + "\n", "utf-8")
@@ -362,7 +379,8 @@ def write(out, made, names, texts, commit):
     props = {p for effect in out.values() for s in effect["steps"].values() for p in s["props"]}
     stats = {prop: stat(prop) for prop in sorted(props)}
     game = {"commit": commit, "stats": stats, "effects": dict(sorted(out.items()))}
-    dump(DATA / "buffs.json", game | {"attacks": dict(sorted(made.items()))})
+    game |= {"attacks": dict(sorted(made.items())), "gadgets": thrown}
+    dump(DATA / "buffs.json", game)
     for language, text in texts.items():
         found = {str(h): text.get(str(h), "") for h in sorted(names)}
         dump(DATA / language / "buffs.json", {h: t for h, t in found.items() if t and "{" not in t})

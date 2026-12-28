@@ -127,7 +127,9 @@ impl Attack {
 
     /// What a hit can be: several when we cannot tell.
     fn bits(hit: &Hit) -> u8 {
-        let known = hit.ability.and_then(|ability| TABLE.attacks.get(&ability));
+        // For a projectile, the effect is the one that threw it.
+        let thrown = hit.gadget.and_then(|gadget| TABLE.gadgets.get(&gadget));
+        let known = thrown.or_else(|| TABLE.attacks.get(&hit.ability?));
         known.copied().unwrap_or_else(|| match hit.origin {
             origins::Origin::Attack => {
                 Self::Normal.bit() | Self::Charged.bit() | Self::Plunge.bit()
@@ -706,6 +708,8 @@ struct File {
     stats: HashMap<String, Stat>,
     effects: HashMap<String, Effect>,
     attacks: HashMap<String, Vec<Attack>>,
+    #[serde(deserialize_with = "by_id")]
+    gadgets: HashMap<u64, Vec<Attack>>,
 }
 
 #[derive(Deserialize)]
@@ -795,6 +799,8 @@ struct Table {
     effects: HashMap<u64, Effect>,
     /// The kinds of attacks each effect makes, as bits.
     attacks: HashMap<u64, u8>,
+    /// The same for projectiles and summons, by the game's type of object.
+    gadgets: HashMap<u64, u8>,
 }
 
 static TABLE: LazyLock<Table> = LazyLock::new(|| {
@@ -805,14 +811,15 @@ static TABLE: LazyLock<Table> = LazyLock::new(|| {
         let hash = hash(&name);
         (hash, Effect { name, ..effect })
     });
-    let attacks = file.attacks.iter().map(|(name, kinds)| {
-        let bits = kinds.iter().fold(0, |bits, kind| bits | kind.bit());
-        (hash(name), bits)
-    });
+    let bits = |kinds: &Vec<Attack>| kinds.iter().fold(0, |bits, kind| bits | kind.bit());
+    let attacks = file.attacks.iter();
+    let attacks = attacks.map(|(name, kinds)| (hash(name), bits(kinds)));
+    let gadgets = file.gadgets.iter().map(|(id, kinds)| (*id, bits(kinds)));
     Table {
         stats: stats.map(|(name, stat)| (hash(name), *stat)).collect(),
         effects: effects.collect(),
         attacks: attacks.collect(),
+        gadgets: gadgets.collect(),
     }
 });
 
