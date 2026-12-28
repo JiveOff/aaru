@@ -192,8 +192,9 @@ Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml
 - Not seen: a game that Wine shows with its Wayland driver, or inside gamescope.
 - Tried on 2026-12-28 in KWin 5.27, Sway 1.9 (two screens, scale 1.5, full screen), Mutter
   46 and Openbox with picom, each nested in Xvfb, without a graphics card. Never over the
-  real game. KWin 6.8 (Plasma 6) accepts the layer on the right screen, but in a container
-  without a graphics card it shows no window at all, Aaru or not: still to be seen there.
+  real game. Then
+  in a CachyOS virtual machine with Plasma 6 (KWin 6.8, scales 100 to 150 %): no defect,
+  except that the panel goes over the task bar when the game's window is partly behind it.
 
 ## Diagnostic information
 
