@@ -285,7 +285,8 @@ under a hit once clicked (`app/src/view/buffs.rs`).
 - Some effects are taken off and put back every second: gaps under 300 ms are ignored.
 - Limits: the buffs of a hit are those active when it lands, while the game sometimes
   keeps the stats of the cast; added flat damage and bonuses of some attacks only are
-  not seen. Bennett is in no capture yet.
+  not seen. Bennett's burst was seen in a real fight on 2026-12-28 (+897 ATK), not compared
+  with the amount the game shows.
 
 ## Shields of enemies
 

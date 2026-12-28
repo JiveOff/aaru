@@ -119,9 +119,12 @@ Reactions triggered by other players may be missing.
 
 `t` can be long before the fight. Percentages are ratios: `-0.2` is 20% less. The
 stats are `atk`, `hp`, `def` and `em` in points, and as ratios `atk%`, `hp%`, `def%`,
-`ignored_def`, `crit_rate`, `crit_damage`, `recharge`, `healing`, `attack_speed`,
-`damage`, `resist`, `<element>_damage`, `<element>_resist` and `<reaction>_reaction`,
-with the elements of `hit` and the reactions of `reaction`.
+`ignored_def`, `crit_rate`, `crit_damage`, `recharge`, `healing`, `healing_received`,
+`attack_speed`, `damage`, `resist`, `<element>_damage`, `<element>_resist` and
+`<reaction>_reaction`, with the elements of `hit` and the reactions of `reaction`.
+
+An amount that changes during an effect, as with Furina's burst, gives one event per
+amount.
 
 To find what was behind a hit, take the buffs on its `from` and `to` at that time. The
 game sometimes uses the stats of the moment when the attack was made instead.
