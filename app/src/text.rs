@@ -51,6 +51,9 @@ pub struct Text {
     pub name: &'static str,
     pub damage: &'static str,
     pub dps: &'static str,
+    /// How the DPS is counted.
+    first_to_last: &'static str,
+    on_timer: &'static str,
     pub share: &'static str,
     pub hits: &'static str,
     pub crits: &'static str,
@@ -229,6 +232,8 @@ pub struct Text {
     pub update_ready: &'static str,
     pub count_shields: &'static str,
     pub count_shields_detail: &'static str,
+    pub wonderland_timer: &'static str,
+    pub wonderland_timer_detail: &'static str,
     pub keep_fights: &'static str,
     pub keep_fights_detail: &'static str,
     pub rights: &'static str,
@@ -400,6 +405,8 @@ static ENGLISH: Text = Text {
     name: "Name",
     damage: "Damage",
     dps: "DPS",
+    first_to_last: "from first to last hit",
+    on_timer: "on the game's timer",
     share: "Share",
     hits: "Hits",
     crits: "Crit rate",
@@ -586,6 +593,8 @@ static ENGLISH: Text = Text {
     update_ready: "Click to get version",
     count_shields: "Count shields in DPS",
     count_shields_detail: "What enemies' shields absorb is added to the damage and the DPS everywhere. A shield breaking stays apart.",
+    wonderland_timer: "Follow the Miliastra's timer",
+    wonderland_timer_detail: "In the Miliastra Wonderland's DPS test, the DPS uses the timer shown in the game. Everywhere else, it goes from the first to the last hit.",
     keep_fights: "Keep fight details",
     keep_fights_detail: "Older details are deleted when Aaru starts, except for pinned fights. The totals always stay.",
     rights: "Aaru is a free fan project, not affiliated with HoYoverse. Genshin Impact, its images and its texts belong to HoYoverse. © All rights reserved by miHoYo. Other properties belong to their respective owners.",
@@ -757,6 +766,8 @@ static FRENCH: Text = Text {
     name: "Nom",
     damage: "Dégâts",
     dps: "DPS",
+    first_to_last: "du premier au dernier coup",
+    on_timer: "sur le chrono du jeu",
     share: "Part",
     hits: "Coups",
     crits: "Critiques",
@@ -943,6 +954,8 @@ static FRENCH: Text = Text {
     update_ready: "Clique pour récupérer la version",
     count_shields: "Compter les boucliers dans le DPS",
     count_shields_detail: "Ce que les boucliers des ennemis absorbent s'ajoute partout aux dégâts et au DPS. La rupture d'un bouclier reste à part.",
+    wonderland_timer: "Suivre le chrono du Miliastra",
+    wonderland_timer_detail: "Dans le test de DPS du Paradisia milliastral, le DPS suit le chrono affiché par le jeu. Partout ailleurs, il va du premier au dernier coup.",
     keep_fights: "Garder le détail des combats",
     keep_fights_detail: "Au-delà, le détail est supprimé au démarrage d'Aaru, sauf celui des combats épinglés. Les totaux restent toujours.",
     rights: "Aaru est un projet de fan gratuit, sans lien avec HoYoverse. Genshin Impact, ses images et ses textes appartiennent à HoYoverse. © All rights reserved by miHoYo. Other properties belong to their respective owners.",
@@ -1076,6 +1089,15 @@ static FRENCH: Text = Text {
 };
 
 impl Text {
+    /// How the DPS is counted.
+    pub fn counted(&self, timed: bool) -> &'static str {
+        if timed {
+            self.on_timer
+        } else {
+            self.first_to_last
+        }
+    }
+
     pub fn of(lang: Lang) -> &'static Self {
         match lang {
             Lang::English => &ENGLISH,

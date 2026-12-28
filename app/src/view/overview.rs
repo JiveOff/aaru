@@ -43,7 +43,7 @@ impl Stats {
         let last = last.as_deref();
         let earlier: Vec<_> = fights.take(EARLIER).collect();
         let blocks = self.blocks();
-        let recent = live.map(|f| f.tally(model.count_shields).recent_dps(now, RECENT_MS));
+        let recent = live.map(|f| f.tally(model.count).recent_dps(now, RECENT_MS));
         div()
             .relative()
             .size_full()
@@ -128,7 +128,7 @@ impl Stats {
             .combat
             .fights
             .iter()
-            .filter_map(|f| f.tally(model.count_shields).best());
+            .filter_map(|f| f.tally(model.count).best());
         let best = best.map(|h| h.damage).fold(0., f32::max);
         let count = fights.count();
         let facts = [
@@ -538,7 +538,7 @@ impl Stats {
             .on_click(cx.listener(move |this, _, window, cx| this.go(page, window, cx)))
             .child(text.open)
             .into_any_element();
-        let tally = fight.tally(model.count_shields);
+        let tally = fight.tally(model.count);
         let total = tally.total.max(1.);
         let color = |id| model.roster.character(id).map_or(theme::accent(), tint);
         let mix = tally.characters.iter().enumerate().map(|(i, part)| {
@@ -563,6 +563,12 @@ impl Stats {
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(text.number(tally.dps())),
                     )
+                    .child(div().text_color(theme::muted()).child(text.dps))
+                    .child(
+                        faint(text.counted(tally.timed))
+                            .text_size(px(13.))
+                            .flex_shrink_0(),
+                    )
                     .child(
                         div()
                             .flex_1()
@@ -570,8 +576,7 @@ impl Stats {
                             .truncate()
                             .text_color(theme::muted())
                             .child(format!(
-                                "{} · {} · {}",
-                                text.dps,
+                                "· {} · {}",
                                 self.enemy_names(fight),
                                 text.seconds(tally.seconds)
                             )),
@@ -728,7 +733,7 @@ impl Stats {
 
     /// The figures of a fight, with or without what shields took, as the player wants.
     pub(super) fn tally<'a>(&self, fight: &'a Summary) -> history::Tally<'a> {
-        fight.tally(self.settings.count_shields)
+        fight.tally(self.settings.count())
     }
 
     pub(super) fn enemy_names(&self, fight: &Summary) -> String {

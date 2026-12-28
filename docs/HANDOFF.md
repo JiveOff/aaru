@@ -229,6 +229,31 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   they are not counted, since nothing says where they went.
 - Shields of other enemies, and a hit that breaks one, were never seen.
 
+## Duration of a fight
+
+- From the first to the last hit dealt, and the interface says so beside the DPS
+  (`Text::counted`). Decided on 2026-12-28.
+- The Miliastra Wonderland's DPS test shows a lower DPS for the same damage: its timer
+  starts before the first hit (75.25 s against 74.07 s in one test).
+  `Settings::wonderland_timer` (off by default) follows that timer instead. The history
+  keeps both figures. The export, the WebSocket and gcsim ignore the setting.
+- Replayed on that test with a separate script following the same rules: 23,306,143
+  damage in 75.253 s, against 23,305,979 in the game, which rounds each hit down.
+- A hit on an enemy already dead comes back with `[hit] refused` as its serial, and is
+  taken out of the fight. Read 6 times in the same capture. Counting them twice, as
+  before, put the total 50,284 above the HP lost; without them, 72.
+- Stages are made by players, so this only works in those listed in `[stage] dps_tests`
+  (`protocol.toml`), and with one of their timers, `[stage_timer] dps`. To add a stage,
+  its ID is at the bottom right of the game, beside the UID; check its timer in a
+  capture first.
+- The start of the timer opens a new fight, whatever the setting. When it stops, the
+  game's figure only has the hits the server had confirmed by then
+  (`Stop::last_hit`).
+- Seen in one capture (2026-12-27) with one whole test. Never seen: a pause, which may
+  use state 2. If Aaru starts while the player is already in the stage, the stage stays
+  unknown until they enter it again.
+- `[stage]` also holds the player's ID, name and signature: never log it whole.
+
 ## Enemy resistances
 
 - The server describes each enemy with its resistances (`PROP_RESISTS` in

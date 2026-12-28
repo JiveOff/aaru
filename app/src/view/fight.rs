@@ -31,7 +31,7 @@ impl Stats {
         live: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let tally = fight.tally(self.settings.count_shields);
+        let tally = fight.tally(self.settings.count());
         let detail = fight.started().map(|at| self.when(at, fight.endgame));
         let title = self.title(&history::enemies(fight));
         let header = self
@@ -59,7 +59,10 @@ impl Stats {
                 div().flex_1().min_h_0().child(
                     v_flex()
                         .size_full()
-                        .child(tiles(figures(fight, tally, self.text())))
+                        .child(tiles(
+                            figures(fight, tally, self.text()),
+                            self.text().counted(tally.timed()),
+                        ))
                         .child(chart(tally, self.text()))
                         .child(self.shares(tally.shares(), tally.total(), tally.seconds(), cx))
                         .children(self.absorbed(fight))
@@ -112,7 +115,7 @@ impl Stats {
             div().flex_1().min_h_0().child(
                 v_flex()
                     .size_full()
-                    .child(tiles(figures))
+                    .child(tiles(figures, text.counted(tally.timed)))
                     .child(self.shares(shares, tally.total, tally.seconds, cx))
                     .child(small(text.totals_only).px_5().pt_4())
                     .overflow_y_scrollbar(),
@@ -782,22 +785,25 @@ fn figures(fight: &Fight, tally: Tally, text: &Text) -> Vec<(&'static str, Strin
     ]
 }
 
-fn tiles(tiles: Vec<(&'static str, String)>) -> impl IntoElement {
+/// `counted`: how the DPS, which comes first, is counted.
+fn tiles(tiles: Vec<(&'static str, String)>, counted: &'static str) -> impl IntoElement {
+    let mut counted = Some(counted);
     h_flex()
         .flex_shrink_0()
         .border_b_1()
         .border_color(theme::border())
-        .children(tiles.into_iter().map(|(label, value)| {
+        .children(tiles.into_iter().map(move |(label, value)| {
             v_flex()
                 .flex_1()
                 .px_5()
                 .py_4()
                 .gap_1()
                 .child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(theme::muted())
-                        .child(label),
+                    h_flex()
+                        .gap(px(6.))
+                        .whitespace_nowrap()
+                        .child(small(label))
+                        .children(counted.take().map(faint)),
                 )
                 .child(
                     div()

@@ -196,6 +196,33 @@ pub struct Distance {
     pub meters: f32,
 }
 
+/// The timer of a DPS test in the Miliastra Wonderland, which starts before the first
+/// hit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Timer {
+    /// Unix milliseconds.
+    pub start: i64,
+    /// `None` while it runs.
+    pub stop: Option<Stop>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Stop {
+    /// Time counted by the game, in milliseconds.
+    pub elapsed: i64,
+    /// Last hit the game counted.
+    pub last_hit: i64,
+}
+
+/// What the figures on display count, as chosen in the settings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Count {
+    /// What the enemies' shields took.
+    pub shields: bool,
+    /// The game's timer, for the fights that have one.
+    pub timer: bool,
+}
+
 /// A fight: hits dealt to enemies, then hits taken by the team.
 ///
 /// Written as it is by `fight_store`. A field added here is covered by
@@ -228,6 +255,7 @@ pub struct Fight {
     pub own: BTreeMap<EntityId, u64>,
     /// The team's gear when the fight started: it may change later.
     pub gear: Option<Roster>,
+    pub timer: Option<Timer>,
 }
 
 /// Totals for one source of damage.
@@ -279,7 +307,7 @@ impl Fight {
 
     /// Totals per character, highest damage first.
     pub fn shares(&self) -> Vec<Share> {
-        self.tally(false).shares()
+        self.tally(Count::default()).shares()
     }
 
     /// The same for what the enemies' shields took.
@@ -287,22 +315,25 @@ impl Fight {
         shares(self.absorbed.iter())
     }
 
-    /// The figures of the fight; `shields`: with what the enemies' shields took.
-    pub fn tally(&self, shields: bool) -> Tally<'_> {
-        let absorbed: &[Hit] = if shields { &self.absorbed } else { &[] };
+    pub fn tally(&self, count: Count) -> Tally<'_> {
+        let timer = self.timer.filter(|_| count.timer);
+        let last = timer.and_then(|t| t.stop).map_or(i64::MAX, |s| s.last_hit);
+        let counted = |hits: &'_ [Hit]| hits.partition_point(|h| h.at <= last);
+        let absorbed: &[Hit] = if count.shields { &self.absorbed } else { &[] };
         Tally {
-            hits: &self.hits,
-            absorbed,
+            hits: &self.hits[..counted(&self.hits)],
+            absorbed: &absorbed[..counted(absorbed)],
+            timer,
         }
     }
 
     /// From the first to the last hit that took HP, at least one second.
     pub fn seconds(&self) -> f64 {
-        self.tally(false).seconds()
+        self.tally(Count::default()).seconds()
     }
 
     pub fn dps(&self) -> f64 {
-        self.tally(false).dps()
+        self.tally(Count::default()).dps()
     }
 
     /// How many times each character triggered each reaction: team order, then the
@@ -375,6 +406,7 @@ pub struct Tally<'a> {
     hits: &'a [Hit],
     /// Empty when what shields took does not count.
     absorbed: &'a [Hit],
+    timer: Option<Timer>,
 }
 
 impl<'a> Tally<'a> {
@@ -393,17 +425,30 @@ impl<'a> Tally<'a> {
         firsts.into_iter().flatten().min()
     }
 
+    /// Counted on the game's timer rather than from the first to the last hit.
+    pub fn timed(self) -> bool {
+        self.timer.is_some()
+    }
+
+    fn start(self) -> Option<i64> {
+        self.timer.map(|t| t.start).or_else(|| self.first_at())
+    }
+
     fn last_at(self) -> Option<i64> {
         let last = |hits: &[Hit]| hits.last().map(|h| h.at);
         last(self.hits).max(last(self.absorbed))
     }
 
-    /// From the first to the last hit dealt, at least one second.
+    /// From the first to the last hit dealt, or on the game's timer; at least one
+    /// second.
     pub fn seconds(self) -> f64 {
-        match (self.first_at(), self.last_at()) {
-            (Some(first), Some(last)) => ((last - first) as f64 / 1000.0).max(1.0),
-            _ => 0.0,
-        }
+        let stop = self.timer.and_then(|t| t.stop);
+        let elapsed = match (stop, self.start(), self.last_at()) {
+            (Some(stop), ..) => stop.elapsed,
+            (None, Some(start), Some(last)) => last - start,
+            _ => return 0.0,
+        };
+        (elapsed as f64 / 1000.0).max(1.0)
     }
 
     pub fn dps(self) -> f64 {
@@ -419,7 +464,7 @@ impl<'a> Tally<'a> {
 
     /// Damage grouped into slices of `step` milliseconds.
     pub fn timeline(self, step: i64) -> Vec<f64> {
-        let Some(start) = self.first_at() else {
+        let Some(start) = self.start() else {
             return Vec::new();
         };
         let mut slices = Vec::new();
@@ -446,7 +491,7 @@ impl<'a> Tally<'a> {
         };
         let damage = recent(self.hits) + recent(self.absorbed);
         // At the very start, the window is not full yet.
-        let elapsed = self.first_at().map_or(window, |at| now - at);
+        let elapsed = self.start().map_or(window, |at| now - at);
         damage * 1000.0 / elapsed.clamp(1000, window) as f64
     }
 }
@@ -495,6 +540,10 @@ pub struct Combat {
     /// In the Wonderland's lobby, where the "team" is everyone around: the players'
     /// avatars, not their characters.
     lobby: bool,
+    /// In one of the Wonderland's DPS tests.
+    dps_test: bool,
+    /// Start of that test's timer, until the first hit.
+    timer: Option<i64>,
     /// Last entity to appear for each monster.
     latest: HashMap<u64, EntityId>,
     /// Every entity that has been in the team since login.
@@ -567,6 +616,8 @@ struct Seen {
     at: i64,
     damage: f32,
     absorbed: f32,
+    /// The server sent it back.
+    confirmed: bool,
 }
 
 impl Combat {
@@ -585,12 +636,14 @@ impl Combat {
                 self.places.clear();
                 self.mover = None;
                 self.lobby = false;
+                self.leave_stage();
                 return false;
             }
             Command::Wonderland => {
                 let wonderland = &protocol::current().wonderland;
                 let state = Message::new(message).and_then(|m| m.int(wonderland.state));
                 self.lobby = state == Some(wonderland.lobby);
+                self.leave_stage();
                 // The next team comes at the end of the loading screen.
                 self.team.clear();
                 self.on_field = None;
@@ -605,6 +658,8 @@ impl Combat {
             | Command::Reaction
             | Command::Team
             | Command::Props
+            | Command::Stage
+            | Command::StageTimer
             | Command::Cast => {}
             _ => return false,
         }
@@ -839,6 +894,13 @@ impl Combat {
                 }
             }
             Command::Cast => self.press(at, message),
+            Command::Stage => {
+                let id = message
+                    .message(p.stage.info)
+                    .and_then(|m| m.int(p.stage.id));
+                self.dps_test = id.is_some_and(|id| p.stage.dps_tests.contains(&id));
+            }
+            Command::StageTimer => self.stage_timer(at, message),
             Command::Team if self.lobby => {}
             Command::Team => {
                 let team: Vec<EntityId> = message
@@ -853,6 +915,43 @@ impl Combat {
             }
             Command::Props => self.changed_props(message),
             _ => {}
+        }
+    }
+
+    fn leave_stage(&mut self) {
+        self.dps_test = false;
+        self.timer = None;
+    }
+
+    /// Each start of a DPS test's timer opens a new fight.
+    fn stage_timer(&mut self, at: i64, message: Message) {
+        let p = &protocol::current().stage_timer;
+        let Some(timer) = message.message(p.timer).filter(|_| self.dps_test) else {
+            return;
+        };
+        let key = timer.message(p.key).and_then(|key| key.int(p.key_id));
+        if key != Some(p.dps) || message.int(p.owner) != Some(p.stage) {
+            return;
+        }
+        let state = timer.int(p.state);
+        let last = self.fights.back_mut().and_then(|f| f.timer.as_mut());
+        let running = last.filter(|t| t.stop.is_none());
+        if state == Some(p.started) {
+            // Otherwise it may only be the end of a pause, which was never seen.
+            if running.is_none() {
+                self.split();
+                self.timer = Some(at);
+            }
+        } else if state == Some(p.stopped) {
+            self.timer = None;
+            if let (Some(running), Some(elapsed)) = (running, timer.int(p.elapsed)) {
+                // The game only counts what the server confirmed before the stop.
+                let counted = self.seen.iter().rev().find(|seen| seen.confirmed);
+                running.stop = Some(Stop {
+                    elapsed: elapsed.cast_signed(),
+                    last_hit: counted.map_or(at, |seen| seen.at),
+                });
+            }
         }
     }
 
@@ -1130,10 +1229,21 @@ impl Combat {
             serial: result.int(p.hit.serial),
             damage: result.float(p.hit.sent_damage).unwrap_or(damage).to_bits(),
         };
+        if key.serial == Some(p.hit.refused) {
+            let sent = |seen: &&Seen| {
+                let serial = seen.key.serial;
+                seen.key == HitKey { serial, ..key }
+            };
+            if let Some(seen) = self.seen.iter().rev().find(sent).copied() {
+                self.remove(seen);
+            }
+            return;
+        }
         if let Some(seen) = self.seen.iter_mut().rev().find(|seen| seen.key == key) {
             // The copy holds what the enemy really lost, which the player's game
             // sometimes gets wrong.
             let before = *seen;
+            seen.confirmed = true;
             if damage > 0.0 {
                 seen.damage = damage;
             }
@@ -1149,6 +1259,7 @@ impl Combat {
             at,
             damage,
             absorbed,
+            confirmed: false,
         });
         if self.seen.len() > REMEMBERED_HITS {
             self.seen.pop_front();
@@ -1230,6 +1341,8 @@ impl Combat {
                 fight.own = own;
                 fight.endgame = self.endgame;
                 fight.team = team;
+                let start = self.timer.take();
+                fight.timer = start.map(|start| Timer { start, stop: None });
                 let mut early = std::mem::take(&mut self.early_casts);
                 early.retain(|c| at - c.at <= OPENING_MS);
                 fight.casts.extend(early);
@@ -1256,6 +1369,24 @@ impl Combat {
             }
         }
         self.measure(at);
+    }
+
+    /// Takes back a hit the server refused.
+    fn remove(&mut self, seen: Seen) {
+        let refused = |hit: &Hit| {
+            hit.at == seen.at
+                && hit.attacker == seen.key.attacker
+                && hit.target == seen.key.target
+                && (hit.damage == seen.damage || hit.damage == seen.absorbed)
+        };
+        for fight in self.fights.iter_mut().rev() {
+            for hits in [&mut fight.hits, &mut fight.absorbed] {
+                if let Some(index) = hits.iter().position(refused) {
+                    hits.remove(index);
+                    return;
+                }
+            }
+        }
     }
 
     /// Replaces the amounts of a hit already counted.
