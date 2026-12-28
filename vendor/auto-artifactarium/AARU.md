@@ -17,6 +17,7 @@ What differs from the original:
 | `lib.rs`, `MAX_BRUTEFORCE_ATTEMPTS` | 5 searches per login | 3 |
 | `lib.rs`, `MAX_KEY_SEARCH` | no limit | 60 s of key search every 10 min |
 | `unk_util.rs`, `MAX_ENCRYPTED_FIELDS` | no limit | 8 fields decrypted per message |
+| `kcp.rs`, ACKs with a large timestamp | a warning for each | skipped in silence: they hold no data |
 
 The command-line program is left out, and `Cargo.toml` stands on its own. `rustfmt.toml` is
 the one at the root of the original repository.
