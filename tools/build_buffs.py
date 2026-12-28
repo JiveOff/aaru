@@ -14,7 +14,7 @@ import sys
 from source import DATA, LANGUAGES, source, text_files
 
 ABILITIES = "BinOutput/Ability/Temp/"
-# Enemies' own effects are left out.
+# Of the enemies' effects, only those of DEBUFFS are kept.
 PLACES = [
     "AvatarAbilities/",
     "EquipAbilities/",
@@ -22,6 +22,8 @@ PLACES = [
     "GadgetAbilities/",
     "ConfigAbility_Element.json",
     "ConfigAbility_Team.json",
+    "MonsterAbilities/ConfigAbility_Monster_MagBeast_Debuff.json",
+    "MonsterAbilities/ConfigAbility_Monster_Magbeast_Gecko.json",
 ]
 TALENTS = "BinOutput/Talent/"
 GADGETS = "BinOutput/Gadget/"
@@ -127,6 +129,12 @@ SHARED = {
     "ElementAbility_Superconductor": ("reaction", "Superconduct"),
     "TeamAbility_StarSuperconductor": ("reaction", "Stellar-Conduct"),
     "TeamAbility_MoonPhase": ("moonsign", "Moonsign"),
+}
+# What enemies put on characters, and the English text that names the step. The game's data
+# does not link them: the text describes the same effect.
+DEBUFFS = {
+    "Monster_Magbeast_Common_MagDebuff": {"MagDebuff": "Radiant Cocoon"},
+    "Monster_Magbeast_Gecko_01_Stage01_MagnetAttack": {"MagDebuff": "Radiant Cocoon"},
 }
 
 
@@ -315,6 +323,8 @@ def main():
         commit = game.commit
 
     known = sources(tables, texts["en"])
+    debuffs = {text for steps in DEBUFFS.values() for text in steps.values()}
+    debuffs = {text: min(int(h) for h, t in texts["en"].items() if t == text) for text in debuffs}
     # Which talents set each parameter of an effect, or add the effect itself.
     setters = {}
     for config in talents:
@@ -336,7 +346,7 @@ def main():
                     made[name] = [kind for kind in ATTACKS if kind in kinds]
             steps, used = {}, set()
             # The game numbers these steps in alphabetical order.
-            for step, (_, modifier) in enumerate(sorted((ability.get("modifiers") or {}).items())):
+            for step, (title, modifier) in enumerate(sorted((ability.get("modifiers") or {}).items())):
                 properties = modifier.get("properties") or {}
                 props = {prop: formula(value) for prop, value in properties.items() if stat(prop)}
                 extra = bonuses(modifier)
@@ -347,7 +357,7 @@ def main():
                 groups = [group for p in params for group in setters.get((name, p), [])]
                 groups = groups or [name] * (name in known) or setters.get((name, None), [])
                 group = min(groups, key=lambda g: ORDER.index(known[g][0].split(":")[0]), default=None)
-                if not group and not re.match(OWN, name):
+                if not group and name not in DEBUFFS and not re.match(OWN, name):
                     continue
                 steps[step] = {"props": props}
                 if extra:
@@ -360,6 +370,9 @@ def main():
                     steps[step]["from"], text = known[group]
                     steps[step]["name"] = text
                     names[text] = None
+                elif text := DEBUFFS.get(name, {}).get(title):
+                    steps[step]["name"] = debuffs[text]
+                    names[debuffs[text]] = None
             if steps:
                 # A parameter that is zero here is set by the game while playing.
                 params = {p: v for p, v in (ability.get("abilitySpecials") or {}).items() if p in used and v}

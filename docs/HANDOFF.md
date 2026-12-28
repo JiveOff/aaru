@@ -306,6 +306,19 @@ issue forms ask for it.
   fights are the game's.
 - The fight export has one `reaction` event for each trigger.
 
+## DPS chart
+
+`app/src/view/curves.rs`. The team's curve, and one per character once ticked: kept from a
+fight to the next while Aaru is open, not saved. One curve always stays.
+
+- Colours are those of the elements, as for the buffs; a second character of the same
+  element gets a lighter shade.
+- Damage that belongs to nobody is only in the team's curve.
+- The dashed line snaps to the points of the chart: the middle of a slice, one second long
+  up to a minute of fight. The library's own does not show, so ours is drawn by hand.
+- To look at it without a capture: write a made-up `Fight` with `fight_store::save` and its
+  `Summary` with `history::append`, in the folder given by `APPDATA`.
+
 ## Buffs
 
 `src/buffs.rs`, in `Fight.buffs`. Shown below the DPS chart, on the same axis, and
@@ -316,6 +329,11 @@ under a hit once clicked (`app/src/view/buffs.rs`).
   caster is named: that is who gives the buff.
 - When the caster is not the target, the packet also gives the stats and their final
   amounts. A stat without an amount is zero: that part is not active.
+- That also covers what enemies put on characters, when it changes a stat. States without
+  a stat (frozen, burning, energy drained...) are not shown. The game's data does not name
+  these effects: `DEBUFFS` in `tools/build_buffs.py` does, one by one, and the others show
+  the enemy's name. Seen on 2026-12-28: the Radiant Moongecko's Radiant Cocoon, -100% CRIT
+  Rate and -40% healing received. Its -50% damage comes from the game's data.
 - When a character buffs itself, there is no amount. It is worked out from the formulas
   of `data/buffs.json` (`tools/build_buffs.py`, public game data) and the parameters sent
   with each ability (command 27029, then kinds 4, 6 and 7 of 6247). If one is missing,

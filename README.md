@@ -54,8 +54,9 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
 - **Shields**: the damage absorbed by enemies' shields, and a switch to count it in the DPS
   or not.
 - **Where the damage comes from**: each attack, skill, burst, passive and reaction.
-- **Buffs**: who buffs whom, when and by how much, on a timeline under the DPS chart. Click
-  a hit to see what was active when it landed, on your character and on the enemy.
+- **Buffs and debuffs**: who buffs whom, when and by how much, on a timeline under the
+  DPS chart. Click a hit to see what was active when it landed, on your character and on
+  the enemy.
 - **Your rotation**, written as it was played, for example
   `Furina E > Skirk E N2Q N5D N5C N5D N5`.
 - **Reactions** triggered by each character, and the **resistances** of enemies.
