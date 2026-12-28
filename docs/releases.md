@@ -71,8 +71,9 @@ license, and the images are downloaded instead of shipped.
 - **Rotations.** `data/rotations.json` holds about 6,000 rotations by KQM's
   contributors, with no terms of reuse, and KQM has not answered yet. The Training page
   is off and the file is no longer in the repository ("Training" in
-  [HANDOFF.md](HANDOFF.md)), but **it is still in the history**: making this repository
-  public publishes it. Antoine has to choose what to do about that first.
+  [HANDOFF.md](HANDOFF.md)), but it is still in the history. Antoine accepts that
+  (2026-12-28): what matters is that the executable does not have them. If KQM asks for
+  it, everything goes.
 - **Pictures and video.** The README's pictures show Training in the menu, and the video
   shows the page and the next action in the overlay, which published builds do not have.
 - **History.** Everything becomes readable: every commit, branch, pull request and CI
@@ -215,8 +216,7 @@ it by hand otherwise.
 
 ## Order of work
 
-1. Settle what to do about the rotations in the history. KQM's answer only decides when
-   Training comes back.
+1. Merge what turns Training off. KQM's answer only decides when it comes back.
 2. Check the history again, then make the repository public.
 3. A first release, from a draft tried on the PC.
 4. Installing updates, tested from one real release to the next.
