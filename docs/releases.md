@@ -83,8 +83,9 @@ license, and the images are downloaded instead of shipped.
   it, everything goes.
 - **Pictures and video.** The README's pictures show Training in the menu, and the video
   shows the page and the next action in the overlay, which published builds do not have.
+  Antoine keeps them (2026-12-28), and the README says that Training is turned off.
 - **History.** Everything becomes readable: every commit, branch, pull request and CI
-  log. Checked on 2026-12-27: no capture, UID, nickname, WebSocket key, wish key or
+  log. Checked on 2026-12-28: no capture, UID, nickname, WebSocket key, wish key or
   address of the PC. The commits do carry Antoine's email addresses, and the
   commits and pull requests links to private Claude sessions, which only
   he can open. Check again just before, as other work is merged in the meantime.
