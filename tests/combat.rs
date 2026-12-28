@@ -1667,6 +1667,15 @@ fn counts_the_hits_a_bonus_is_for() {
     let some = Some(3500.0);
     let expected = [some, None, some, None, some, None, some];
     assert_eq!(fight.hits.iter().map(flat).collect::<Vec<_>>(), expected);
+    // Each character only shows its own part, never the sum of both.
+    let shown = |who| {
+        let lines = fight.buff_lines(who, 3000).into_iter();
+        let lines = lines.map(|l| (l.stats[0].1, l.on_field, l.hits, l.spans));
+        lines.collect::<Vec<_>>()
+    };
+    let odette = (some, Some(true), Some(2), vec![(1000, 1370), (2000, 3000)]);
+    let danica = (some, Some(false), Some(1), vec![(1000, 1200), (2000, 3000)]);
+    assert_eq!([shown(ODETTE), shown(DANICA)], [[odette], [danica]]);
 }
 
 /// Yun Jin's second constellation is for normal attacks only.

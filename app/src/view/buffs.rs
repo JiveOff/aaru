@@ -254,6 +254,7 @@ impl Stats {
             line.buff.effect,
             line.buff.step,
             line.buff.target,
+            line.on_field,
         );
         div()
             .id(SharedString::from(format!("buff-{id:?}")))
@@ -321,6 +322,9 @@ impl Stats {
         }
         if let Some(hits) = line.hits {
             amounts = format!("{amounts} · {}", text.buff_hits(hits));
+        }
+        if line.on_field == Some(false) {
+            amounts = format!("{amounts} · {}", text.off_field);
         }
         amounts
     }

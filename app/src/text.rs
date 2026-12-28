@@ -140,6 +140,7 @@ pub struct Text {
     pub healing_received: &'static str,
     pub at_most: &'static str,
     pub flat_damage: &'static str,
+    pub off_field: &'static str,
     /// Normal, charged, plunging, skill, burst.
     pub attacks: [&'static str; 5],
     pub empty_slots: [&'static str; 5],
@@ -552,6 +553,7 @@ static ENGLISH: Text = Text {
     healing_received: "Healing received",
     at_most: "(max)",
     flat_damage: "Flat DMG",
+    off_field: "off field",
     attacks: ["Normal", "Charged", "Plunging", "Skill", "Burst"],
     empty_slots: [
         "No flower",
@@ -964,6 +966,7 @@ static FRENCH: Text = Text {
     healing_received: "Soins reçus",
     at_most: "(max.)",
     flat_damage: "Dégâts plats",
+    off_field: "hors terrain",
     attacks: [
         "Normales",
         "Chargées",

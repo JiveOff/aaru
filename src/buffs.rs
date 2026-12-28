@@ -497,6 +497,8 @@ pub struct Line<'a> {
     pub stats: Stats,
     /// It was lower at times, as with Furina's burst.
     pub varies: bool,
+    /// Only counts while its holder is on the field, or off it.
+    pub on_field: Option<bool>,
     /// How many hits it is for, if that is limited.
     pub hits: Option<u32>,
     /// Start and end, in order and apart from each other.
@@ -511,15 +513,26 @@ impl Fight {
         let on = self.buffs.iter().filter(|b| b.target == target);
         let on = on.filter(|b| b.at < end && b.end.is_none_or(|end| end > start));
         let mut lines = group(on, |b| {
-            let end = b.end.unwrap_or(i64::MAX);
-            self.used_up(b).map_or(end, |used| end.min(used))
+            let over = b.end.map_or(end, |over| over.min(end));
+            let over = self.used_up(b).map_or(over, |used| used.min(over));
+            self.presence(b, b.at.max(start), over)
         });
-        for line in &mut lines {
-            for (at, stop) in &mut line.spans {
-                (*at, *stop) = ((*at).max(start), (*stop).min(end));
-            }
-        }
+        // It may never have been on the field, or off it, when it had to.
+        lines.retain(|line| !line.spans.is_empty());
         lines
+    }
+
+    /// The parts of this time when a buff counts, for one that needs its holder to be on
+    /// the field or off it.
+    fn presence(&self, buff: &Buff, start: i64, end: i64) -> Vec<(i64, i64)> {
+        let Some(wanted) = buff.bonus.and_then(|b| b.on_field) else {
+            return vec![(start, end)];
+        };
+        let next = self.field.iter().skip(1).map(|(at, _)| *at);
+        let turns = self.field.iter().zip(next.chain([i64::MAX]));
+        let turns = turns.filter(|((_, active), _)| (*active == buff.target) == wanted);
+        let turns = turns.map(|((from, _), to)| (start.max(*from), end.min(to)));
+        turns.filter(|(from, to)| from < to).collect()
     }
 
     /// What was changing the attacker's stats, then the enemy's, when a hit landed. The
@@ -532,7 +545,7 @@ impl Fight {
                 Some(_) => b.target == target && self.gives(b, hit),
                 None => b.target == target && b.is_active(hit.at),
             });
-            let mut lines = group(active, |b| b.end.unwrap_or(i64::MAX));
+            let mut lines = group(active, |b| vec![(b.at, b.end.unwrap_or(i64::MAX))]);
             for line in &mut lines {
                 line.stats
                     .retain(|(stat, _)| matters(*stat) && stat.concerns(hit));
@@ -622,14 +635,18 @@ impl Fight {
     }
 }
 
-/// `end` tells when each one stops.
-fn group<'a>(buffs: impl Iterator<Item = &'a Buff>, end: impl Fn(&Buff) -> i64) -> Vec<Line<'a>> {
+/// `spans` tells when each one counts.
+fn group<'a>(
+    buffs: impl Iterator<Item = &'a Buff>,
+    spans: impl Fn(&Buff) -> Vec<(i64, i64)>,
+) -> Vec<Line<'a>> {
     let mut lines: Vec<Vec<&Buff>> = Vec::new();
     for buff in buffs {
         let key = |b: &Buff| {
             let step = b.known().filter(|step| step.name.is_some());
             let named = step.map(|step| (step.name, step.from.as_deref()));
-            (b.source, named.ok_or(b.effect))
+            let on_field = b.bonus.and_then(|b| b.on_field);
+            (b.source, named.ok_or(b.effect), on_field)
         };
         match lines.iter_mut().find(|line| key(line[0]) == key(buff)) {
             Some(line) => line.push(buff),
@@ -639,15 +656,18 @@ fn group<'a>(buffs: impl Iterator<Item = &'a Buff>, end: impl Fn(&Buff) -> i64) 
     let own = |line: &Vec<&Buff>| line[0].source.entity() == Some(line[0].target);
     lines.sort_by_key(|line| (own(line), line[0].at));
     let lines = lines.into_iter().map(|buffs| {
+        let mut parts: Vec<(i64, i64)> = buffs.iter().flat_map(|b| spans(b)).collect();
+        parts.sort_unstable();
         let mut spans: Vec<(i64, i64)> = Vec::new();
+        for (at, end) in parts {
+            match spans.last_mut() {
+                Some(last) if at - last.1 <= BLINK_MS => last.1 = last.1.max(end),
+                _ => spans.push((at, end)),
+            }
+        }
         let mut stats = Stats::new();
         let mut moments: Vec<(i64, Stats)> = Vec::new();
         for buff in &buffs {
-            let end = end(buff);
-            match spans.last_mut() {
-                Some(last) if buff.at - last.1 <= BLINK_MS => last.1 = last.1.max(end),
-                _ => spans.push((buff.at, end)),
-            }
             let together = buffs.iter().filter(|b| b.is_active(buff.at));
             let now = sum(together.flat_map(|b| &b.stats));
             for (stat, value) in &now {
@@ -684,6 +704,7 @@ fn group<'a>(buffs: impl Iterator<Item = &'a Buff>, end: impl Fn(&Buff) -> i64) 
             buff: buffs[0],
             stats,
             varies,
+            on_field: buffs[0].bonus.and_then(|b| b.on_field),
             hits: buffs.iter().filter_map(|b| b.stacks()?.count).max(),
             spans,
         }
