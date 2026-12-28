@@ -753,10 +753,10 @@ dependencies = [
 [[package]]
 name = "auto-artifactarium"
 version = "1.4.0"
-source = "git+https://github.com/tawan475/irminsul?rev=2be9ee3ea270f6a0c261b5635033f0d870962dbd#2be9ee3ea270f6a0c261b5635033f0d870962dbd"
 dependencies = [
  "base64 0.22.1",
  "etherparse",
+ "flate2",
  "kcp",
  "protobuf",
  "protobuf-codegen",

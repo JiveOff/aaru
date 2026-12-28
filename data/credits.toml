@@ -11,7 +11,7 @@ name = "auto-artifactarium"
 by = "tawan475"
 url = "https://github.com/tawan475/irminsul"
 license = "MIT"
-files = "dependency"
+files = "`vendor/auto-artifactarium`, with changes listed in its `AARU.md`"
 en = "Decrypts and reads the game's packets"
 fr = "Déchiffre et lit les paquets du jeu"
 

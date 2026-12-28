@@ -16,6 +16,10 @@ use crate::session::{Change, Session};
 
 const LOOK_EVERY: Duration = Duration::from_secs(1);
 
+/// Packets that can wait for the decoder; the next ones are dropped. The game takes
+/// minutes to send that many: only a flood fills it, and it must not fill the memory.
+const MAX_WAITING: usize = 16_384;
+
 pub enum Event {
     /// The capture is running: the game can be started.
     Ready,
@@ -40,10 +44,10 @@ pub fn run(stop: &AtomicBool, mut on_event: impl FnMut(Event)) -> Result<()> {
     let mut decoder = Decoder::new(health)?;
 
     thread::scope(|scope| {
-        let (tx, rx) = mpsc::channel();
+        let (tx, rx) = mpsc::sync_channel(MAX_WAITING);
         let capture = scope.spawn(move || {
             capture::run(stop, |event| {
-                let _ = tx.send(event);
+                let _ = tx.try_send(event);
             })
         });
 

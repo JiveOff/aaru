@@ -18,7 +18,7 @@ both belong to HoYoverse.
 
 | What | By | Where | License |
 |---|---|---|---|
-| [auto-artifactarium](https://github.com/tawan475/irminsul) | tawan475 | dependency | MIT |
+| [auto-artifactarium](https://github.com/tawan475/irminsul) | tawan475 | `vendor/auto-artifactarium`, with changes listed in its `AARU.md` | MIT |
 | [auto-artifactarium](https://github.com/konkers/auto-artifactarium) | konkers | where that dependency comes from | MIT |
 | [auto-artifactarium](https://github.com/hashblen/auto-artifactarium) | hashblen | where that dependency comes from | MIT |
 | [reliquary](https://github.com/IceDynamix/reliquary) | IceDynamix | where that dependency comes from | MIT |
