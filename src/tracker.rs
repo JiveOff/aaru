@@ -14,6 +14,8 @@ pub struct Shown {
     pub details: String,
     pub state: Option<String>,
     pub image: Option<Image>,
+    /// Area of the open world the player is in, a key for `Account::explored`.
+    pub area: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -212,6 +214,7 @@ impl Tracker {
                 details: name.to_owned(),
                 state: None,
                 image: None,
+                area: None,
             });
         }
         if let Some(at) = &p.endgame {
@@ -232,6 +235,7 @@ impl Tracker {
                     key,
                     text: texts.boss(boss).to_owned(),
                 }),
+                area: None,
             });
         }
         let zone = p.zone.map(|id| self.zones.zone(id));
@@ -240,6 +244,7 @@ impl Tracker {
                 details: self.zones.dungeon().to_owned(),
                 state: zone.flatten().map(|z| z.region.clone()),
                 image: zone.flatten().and_then(|z| self.image(&z.region)),
+                area: None,
             });
         }
         let subzone = p.subzone.and_then(|id| self.zones.subzone(id));
@@ -248,11 +253,13 @@ impl Tracker {
                 details: zone.region.clone(),
                 state: Some(subzone.unwrap_or(&zone.name).to_owned()),
                 image: self.image(&zone.region),
+                area: p.zone,
             },
             None => Shown {
                 details: UNKNOWN_REGION.to_owned(),
                 state: subzone.map(str::to_owned),
                 image: None,
+                area: None,
             },
         })
     }

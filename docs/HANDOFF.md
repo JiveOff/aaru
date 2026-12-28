@@ -94,7 +94,7 @@ Push, format and lint:
 COPYFILE_DISABLE=1 tar cf - Cargo.toml Cargo.lock CLAUDE.md .gitignore build.rs docs data keys src tests app tools | ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& tar xf - && cargo fmt --all & cargo clippy --release --workspace --all-targets'
 ```
 
-Test and build (202 tests):
+Test and build (204 tests):
 
 ```bash
 ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& cargo test --release --workspace && set AARU_COMMIT='"$(git rev-parse --short=7 HEAD)"'&& cargo build --release --workspace'
@@ -549,6 +549,10 @@ Never confirmed live:
 - the screens for a game that is already open, and its closing seen from the
   process list;
 - the customizable presence as displayed by Discord;
+- the exploration of an area going up while playing. The game asks for it again during
+  a session (command 4213, answered by 4480 in about 20 ms), 2 to 27 times per capture on
+  2026-12-27, with up to 23 minutes in between. No capture shows a change, nor what
+  makes it ask. It is given per area (`area_type` 1), not per subzone;
 - dashes and jumps (`D`, `J`) against what was really played;
 - the carry-over of the old "Genshin Helper" data, tested on sample files only;
 - Spiral Abyss and Imaginarium Theater on real traffic;

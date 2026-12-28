@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::exploration::AREAS;
 use crate::protocol::{self, Command};
 use crate::tree::{Message, Value};
 
@@ -98,6 +99,17 @@ impl Account {
                 changed || self.achievements.len() != before
             }
         }
+    }
+
+    /// How much of an area is explored, from 0 to 1. `None` before the game has said
+    /// it, or for an area without a progress of its own.
+    pub fn explored(&self, area: u64) -> Option<f64> {
+        if self.exploration.is_empty() {
+            return None;
+        }
+        let area = AREAS.iter().find(|a| a.id == area)?;
+        let points = self.exploration.get(&area.id);
+        Some(area.ratio(points.copied().unwrap_or_default()))
     }
 
     /// The logged-in player, once their profile has arrived.
@@ -289,6 +301,29 @@ mod tests {
         // The signature is erased.
         assert!(account.command(p.new_signature.command, &[]));
         assert_eq!(account.profile.unwrap().signature, "");
+    }
+
+    #[test]
+    fn tells_how_much_of_an_area_is_explored() {
+        let p = protocol::current();
+        let points = |points| {
+            [
+                bytes(p.exploration.areas, &[1, 2]),
+                bytes(p.exploration.points, &[points, 73]),
+            ]
+            .concat()
+        };
+        let mut account = Account::default();
+        assert_eq!(account.explored(1), None);
+        assert!(account.command(p.exploration.command, &points(27)));
+        assert_eq!(account.explored(1), Some(0.098));
+        assert_eq!(account.explored(2), Some(0.5));
+        assert_eq!(account.explored(3), Some(0.0));
+        // The Golden Apple Archipelago has no progress.
+        assert_eq!(account.explored(100), None);
+        // Sent again later on.
+        assert!(account.command(p.exploration.command, &points(100)));
+        assert_eq!(account.explored(1), Some(0.366));
     }
 
     #[test]

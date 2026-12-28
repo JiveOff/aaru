@@ -79,6 +79,25 @@ fn dungeon_and_back() {
 }
 
 #[test]
+fn only_the_open_world_has_an_area_to_explore() {
+    let mut game = Game::new();
+    let area = |game: &Game| game.0.shown().and_then(|s| s.area);
+    game.scene(3);
+    game.area(1, 5);
+    game.area(2, 501);
+    assert_eq!(area(&game), Some(5));
+    game.enter_dungeon();
+    game.scene(40783);
+    assert_eq!(area(&game), None);
+    game.scene(3);
+    assert_eq!(area(&game), Some(5));
+    game.scene(2002); // teapot
+    assert_eq!(area(&game), None);
+    game.scene(33920); // Abyss
+    assert_eq!(area(&game), None);
+}
+
+#[test]
 fn teapot_hides_the_zone_and_returns_to_it() {
     let mut game = Game::new();
     game.scene(3);

@@ -222,7 +222,8 @@ ability = 639
 command = 20286
 skill = 5
 
-# Exploration, at login: two lists of the same length.
+# Exploration, at login and whenever the game asks for it again while playing: two
+# lists of the same length, always with every area.
 [exploration]
 command = 4480
 areas = 15
