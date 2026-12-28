@@ -20,6 +20,7 @@ mod skills;
 mod tools;
 mod training;
 mod upcoming;
+mod whats_new;
 mod wishes;
 
 use std::cell::RefCell;
@@ -421,6 +422,7 @@ impl Stats {
         cx.set_reduce_motion(!stats.settings.animations);
         stats.open_overlay(cx);
         stats.look_for_updates(cx);
+        stats.look_for_news(window, cx);
         stats.look_for_upcoming(cx);
         stats
     }

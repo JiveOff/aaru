@@ -23,6 +23,8 @@ pub struct Settings {
     pub upcoming: bool,
     /// Look for a new version on GitHub.
     pub updates: bool,
+    /// Last version whose news were read, or the first one used. `None` before 0.1.2.
+    pub news_read: Option<String>,
     /// Days during which fights keep all their details; 0: forever.
     pub keep_fights: u32,
     /// Whether what the enemies' shields took counts in the damage and the DPS.
@@ -53,6 +55,7 @@ impl Default for Settings {
             images: true,
             upcoming: false,
             updates: true,
+            news_read: None,
             keep_fights: 30,
             count_shields: true,
             wonderland_timer: false,
@@ -136,6 +139,7 @@ mod tests {
             images: false,
             upcoming: true,
             updates: false,
+            news_read: Some("0.1.2".into()),
             keep_fights: 0,
             count_shields: false,
             wonderland_timer: true,

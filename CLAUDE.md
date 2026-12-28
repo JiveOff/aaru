@@ -18,7 +18,7 @@ documentation and commits. The only exceptions are the French game names in
   when the user clicks. Its key gives access to the account's wishes: never log
   it, save it or send it elsewhere. The game's images and the
   descriptions of talents are asked to gi.yatta.moe when they are shown, and GitHub
-  is asked for Aaru's latest version: no identifier in these requests, and a switch
+  is asked for Aaru's latest version, and for its release notes after an update: no identifier in these requests, and a switch
   to turn off each of the two. An update is only downloaded when the user clicks, and
   only installed if Antoine's key has signed it.
   A setting off by default also asks api.lunaris.moe, with no identifier either;
