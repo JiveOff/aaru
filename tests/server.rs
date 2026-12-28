@@ -278,4 +278,30 @@ fn what_opens_the_account_is_withheld() {
     };
     assert!(!withheld(&Decoded::KeyError("lost".into())));
     assert!(withheld(&command(1, b"token")));
+    // The characters come with the end of the login: all of it stays hidden.
+    let p = protocol::current();
+    let field = |number: u32, wire: u64| varint(u64::from(number) << 3 | wire);
+    let id = u64::from(p.avatars.command);
+    let item = [
+        field(p.union.id, 0),
+        varint(id),
+        field(p.union.body, 2),
+        vec![0],
+    ]
+    .concat();
+    let size = varint(item.len() as u64);
+    let batch = [field(p.union.item, 2), size, item].concat();
+    assert!(withheld(&command(p.union.command, &batch)));
+    assert!(!withheld(&command(p.union.command, &batch)));
+}
+
+#[cfg(feature = "debug")]
+fn varint(mut value: u64) -> Vec<u8> {
+    let mut out = Vec::new();
+    while value >= 0x80 {
+        out.push(value as u8 | 0x80);
+        value >>= 7;
+    }
+    out.push(value as u8);
+    out
 }

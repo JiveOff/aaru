@@ -72,6 +72,8 @@ impl Tracker {
         self.position.endgame
     }
 
+    /// Batches are left alone: in the Wonderland, they hold the scenes of its lobby and
+    /// stages, which would look like the way back.
     pub fn command(&mut self, dir: Direction, id: u16, message: &[u8]) {
         let p = protocol::current();
         let Some(command) = p.identify(id) else {
@@ -94,7 +96,11 @@ impl Tracker {
         if dir != Direction::Received
             || !matches!(
                 command,
-                Command::Area | Command::Scene | Command::Dungeon | Command::Wonderland
+                Command::Area
+                    | Command::Scene
+                    | Command::Dungeon
+                    | Command::Wonderland
+                    | Command::Loading
             )
         {
             return;
@@ -118,6 +124,11 @@ impl Tracker {
             Command::Wonderland => {
                 if let Some(state) = message.int(p.wonderland.state) {
                     self.wonderland(state != p.wonderland.left);
+                }
+            }
+            Command::Loading => {
+                if p.loading.stage(message).is_some() {
+                    self.wonderland(true);
                 }
             }
             // On refusal, the server normally returns no ID.
