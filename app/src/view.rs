@@ -38,8 +38,10 @@ use aaru_core::discord::Link;
 use aaru_core::gear::{self, Stat};
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
+use aaru_core::report;
 use aaru_core::training::{AVAILABLE as TRAINING, Session};
 use aaru_core::updates;
+use aaru_core::wish_log;
 use aaru_core::wishes::Banner;
 use aaru_core::zones::Zones;
 use chrono::{DateTime, Local, NaiveDate};
@@ -49,7 +51,9 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{Icon, Sizable as _, TITLE_BAR_HEIGHT, TitleBar, h_flex, v_flex};
+use gpui_kit::component::{
+    Icon, Sizable as _, TITLE_BAR_HEIGHT, TitleBar, h_flex, v_flex, window_paddings,
+};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -91,6 +95,14 @@ const OFFICIAL: bool = match option_env!("AARU_OFFICIAL") {
     Some(value) => !value.is_empty(),
     None => false,
 };
+
+/// Version and commit.
+pub fn build() -> String {
+    COMMIT.map_or_else(
+        || updates::VERSION.to_owned(),
+        |commit| format!("{} · {commit}", updates::VERSION),
+    )
+}
 const LOOK_FOR_UPDATES: Duration = Duration::from_secs(24 * 3600);
 
 const REFRESH: Duration = Duration::from_millis(200);
@@ -141,7 +153,7 @@ enum Page {
 
 /// Over the bottom of the past fights: they melt into the menu, slowly at both ends
 /// so that no edge shows. At the end of the list, only the settings row is covered.
-fn fade_out(list: &UniformListScrollHandle) -> impl IntoElement + use<> {
+fn fade_out(list: &UniformListScrollHandle) -> impl IntoElement {
     let scroll = list.0.borrow().base_handle.clone();
     // Painted after the list, which has just updated its position.
     let paint = move |bounds: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
@@ -496,7 +508,7 @@ impl Stats {
 
     /// Opens the overlay's window the first time it is wanted.
     fn open_overlay(&mut self, cx: &mut Context<Self>) {
-        if self.settings.overlay && !self.overlay_open {
+        if overlay::AVAILABLE && self.settings.overlay && !self.overlay_open {
             self.overlay_open = true;
             overlay::open(self.engine.clone(), cx.weak_entity(), cx);
         }
@@ -858,7 +870,7 @@ impl Stats {
 
     /// Alone at the bottom, with no background: the past fights go on under it, and
     /// one gradient hides them both above and behind it.
-    fn settings_row(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn settings_row(&self, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .absolute()
             .bottom_0()
@@ -880,7 +892,7 @@ impl Stats {
     }
 
     /// With the button that opens the page of all fights.
-    fn history_title(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn history_title(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let active = self.page == Page::Fights;
         // In line with the fights below: their pictures on the left, their times on
@@ -1076,15 +1088,7 @@ impl Stats {
                 Some(text.update_failed_detail.into()),
             ),
         };
-        let build = label.map_or_else(
-            || {
-                COMMIT.map_or_else(
-                    || updates::VERSION.to_owned(),
-                    |commit| format!("{} · {commit}", updates::VERSION),
-                )
-            },
-            str::to_owned,
-        );
+        let build = label.map_or_else(build, str::to_owned);
         let clickable = self.installing != Installing::Running;
         h_flex()
             .id("about")
@@ -1276,6 +1280,55 @@ impl Stats {
             }))
     }
 
+    /// Copies what helps to understand a problem, see `report`.
+    fn copy_diagnostics(
+        &self,
+        label: &'static str,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let graphics = window.gpu_specs().map(|gpu| {
+            let software = if gpu.is_software_emulated {
+                ", software"
+            } else {
+                ""
+            };
+            let GpuSpecs {
+                device_name,
+                driver_name,
+                driver_info,
+                ..
+            } = gpu;
+            format!("{device_name}, {driver_name} {driver_info}{software}")
+        });
+        let on = |on| if on { "on" } else { "off" };
+        let settings = &self.settings;
+        let mut chosen = format!(
+            "{}, Discord {}, tools {}, images {}",
+            settings.language.name(),
+            on(settings.discord),
+            on(settings.tools.on),
+            on(settings.images)
+        );
+        if overlay::AVAILABLE {
+            chosen += &format!(", overlay {}", on(settings.overlay));
+        }
+        let content = move |_: &mut App| {
+            if let Some(graphics) = &graphics {
+                report::note("Graphics", graphics);
+            }
+            report::note("Settings", &chosen);
+            let found = wish_log::finds_game();
+            report::note(
+                "Game folder found, for the wishes",
+                if found { "yes" } else { "no" },
+            );
+            report::text()
+        };
+        self.copy_button("copy-diagnostics", label, content, cx)
+            .into_any_element()
+    }
+
     /// Empty page until the game has sent something.
     fn nothing_yet(&self, icon: IconName, title: &'static str) -> AnyElement {
         self.nothing(icon, title, self.text().filled_by_game)
@@ -1438,6 +1491,12 @@ impl Stats {
     }
 }
 
+/// Size of the window without the shadow that Aaru draws around it on Linux.
+fn inner_size(window: &Window) -> Size<Pixels> {
+    let around = window_paddings(window);
+    window.viewport_size() - size(around.left + around.right, around.top + around.bottom)
+}
+
 impl Render for Stats {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let engine = self.engine.clone();
@@ -1490,7 +1549,7 @@ impl Render for Stats {
             Page::Training => self.training(&model, cx),
             Page::Exploration => self.exploration(&model, window),
             Page::Fights => self.fights(&model, cx),
-            Page::Settings => self.settings_page(&model, cx),
+            Page::Settings => self.settings_page(&model, window, cx),
             Page::Live => match last {
                 Some(fight) => self.fight(fight, &model, true, cx),
                 None => self.empty(&model.status),

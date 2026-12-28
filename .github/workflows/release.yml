@@ -111,10 +111,16 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  linux:
+    name: Linux
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/linux.yml
+
   draft:
     name: Prepare the draft release
-    if: github.ref_type == 'tag'
-    needs: build
+    # The Linux version is experimental: when it fails, the draft comes without it.
+    if: ${{ !cancelled() && github.ref_type == 'tag' && needs.build.result == 'success' }}
+    needs: [build, linux]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -127,15 +133,25 @@ jobs:
         with:
           name: aaru
 
+      - uses: actions/download-artifact@v8
+        if: needs.linux.result == 'success'
+        with:
+          name: aaru-linux-x64
+
       # GitHub signs which workflow and commit the archive comes from. Only offered to
       # public repositories on Antoine's plan.
       - uses: actions/attest@v4
         if: ${{ !github.event.repository.private }}
         with:
-          subject-path: "*.zip"
+          subject-path: |
+            *.zip
+            *.tar.gz
 
       - name: Create the draft
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Aaru ${GITHUB_REF_NAME#v}" --generate-notes ./*.zip ./*.sha256
+        run: |
+          shopt -s nullglob
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Aaru ${GITHUB_REF_NAME#v}" \
+            --generate-notes ./*.zip ./*.tar.gz ./*.sha256

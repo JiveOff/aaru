@@ -42,7 +42,7 @@ impl Stats {
             .or(list.first().copied());
         let upcoming = self.upcoming_sheet(model, cx);
         let selected = selected.filter(|_| upcoming.is_none());
-        let wide = window.viewport_size().width >= px(WIDE_WINDOW);
+        let wide = inner_size(window).width >= px(WIDE_WINDOW);
         h_flex()
             .size_full()
             .items_start()

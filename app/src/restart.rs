@@ -41,13 +41,13 @@ pub fn try_now(cx: &mut App) {
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn game_is_open() -> bool {
     // Without an answer, better wait than lose the session.
     aaru_core::game::is_open().unwrap_or(true)
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 fn game_is_open() -> bool {
     false
 }

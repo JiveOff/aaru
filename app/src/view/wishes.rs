@@ -24,7 +24,7 @@ impl Stats {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let narrow = window.viewport_size().width < px(NARROW);
+        let narrow = inner_size(window).width < px(NARROW);
         let history = &model.wishes;
         if history.wishes.is_empty() {
             return self.no_wishes(model, cx);

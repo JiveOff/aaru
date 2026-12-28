@@ -125,6 +125,9 @@ the file comes from this repository, see [Check a download](#check-a-download).
 
 A game update can break Aaru until it is adapted to it.
 
+**On Linux**, there is an experimental version without the overlay: the file ending in
+`linux-x64.tar.gz`, when the version has one. Its [guide](docs/linux.md) is inside.
+
 Something does not work, or a fight looks wrong?
 [Open an issue](https://github.com/JiveOff/aaru/issues/new/choose), with a screenshot.
 

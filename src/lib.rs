@@ -5,6 +5,9 @@ pub mod banners;
 pub mod buffs;
 #[cfg(windows)]
 pub mod capture;
+#[cfg(target_os = "linux")]
+#[path = "capture_linux.rs"]
+pub mod capture;
 pub mod client;
 pub mod combat;
 pub mod credits;
@@ -16,6 +19,9 @@ pub mod fight_file;
 pub mod fight_store;
 #[cfg(windows)]
 pub mod game;
+#[cfg(target_os = "linux")]
+#[path = "game_linux.rs"]
+pub mod game;
 pub mod gcsim;
 pub mod gear;
 pub mod good;
@@ -25,7 +31,7 @@ mod holds;
 mod ids;
 pub mod images;
 pub mod lang;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub mod live;
 pub mod marks;
 pub mod materials;
@@ -38,6 +44,7 @@ pub mod protocol;
 pub mod reactions;
 pub mod recorder;
 pub mod replay;
+pub mod report;
 pub mod roster;
 pub mod server;
 pub mod session;
