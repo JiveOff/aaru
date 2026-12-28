@@ -117,6 +117,12 @@ const INACTIVE: f32 = 0.6;
 const SIDEBAR_WIDTH: f32 = 232.;
 const MENU_ROW: f32 = 28.;
 const MENU_GAP: f32 = 2.;
+/// Name of a group of pages, with the space above it.
+const MENU_HEADING: f32 = 30.;
+/// Of the account at the top of the menu, in the lowest window and in a high enough one.
+const PROFILE_HEIGHTS: (f32, f32) = (60., 112.);
+/// What the menu needs besides the account, with a past fight in sight.
+const MENU_HEIGHT: f32 = 560.;
 /// Height of the settings row, over the bottom of the past fights.
 const SETTINGS_ROW: f32 = MENU_ROW + 16.;
 /// Bottom of that row where nothing shows through, behind its text.
@@ -129,7 +135,7 @@ const FADE_STEPS: u8 = 12;
 const ALL_FIGHTS: f32 = 22.;
 const ALL_FIGHTS_ICON: f32 = 12.;
 const COPIED_FOR: Duration = Duration::from_secs(2);
-/// Pictures at most in front of a fight in the history.
+/// Pictures at most in front of a fight, in the history and on its page.
 const ENEMY_ICONS: usize = 3;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -160,6 +166,8 @@ fn fade_out(list: &UniformListScrollHandle) -> impl IntoElement {
     let paint = move |bounds: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
         let below = scroll.max_offset().y + scroll.offset().y;
         let height = SETTINGS_ROW - SETTINGS_SOLID + below.as_f32().clamp(0., PAST_FADE);
+        // In a low window, it stops before the rows above the list.
+        let height = height.min((bounds.size.height.as_f32() - SETTINGS_SOLID).max(0.));
         let shade = |place: f32| {
             let eased = place * place * (3. - 2. * place);
             theme::sidebar().opacity(eased)
@@ -675,16 +683,16 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let active = self.page == page;
-        let row = match page.place() {
+        let row = match page.top() {
             // One background for the whole menu, drawn apart: it slides to the row
             // under the mouse.
-            Some(place) => menu_line(id, lead, active)
+            Some(top) => menu_line(id, lead, active)
                 .hover(|style| style.text_color(theme::text()))
                 .on_hover(cx.listener(move |this, over: &bool, _, cx| {
                     // The menu itself tells when the mouse leaves: going from one
                     // row to the next must not send the background back.
                     if *over {
-                        this.motion.pointed = Some(place);
+                        this.motion.pointed = Some(top);
                         cx.notify();
                     }
                 })),
@@ -702,7 +710,7 @@ impl Stats {
             })
     }
 
-    fn sidebar(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
+    fn sidebar(&self, model: &Model, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let (color, label) = status(&model.status, text);
         let (discord, hint) = match model.link {
@@ -711,6 +719,9 @@ impl Stats {
             Link::Connected => (theme::green(), text.discord_connected),
         };
         let count = |n: usize| (n > 0).then(|| text.number(n as f64));
+        // A low window takes from the namecard, not from the fights.
+        let (low, high) = PROFILE_HEIGHTS;
+        let height = (f32::from(inner_size(window).height) - MENU_HEIGHT).clamp(low, high);
 
         v_flex()
             .w(px(SIDEBAR_WIDTH))
@@ -721,7 +732,7 @@ impl Stats {
             .border_color(theme::border())
             .children(model.account.profile.as_ref().map(|p| {
                 let several = model.saved.len() > 1 && model.can_choose();
-                self.profile(p).id("profile").when(several, |this| {
+                self.profile(p, height).id("profile").when(several, |this| {
                     this.cursor_pointer()
                         .hover(|style| style.opacity(0.8))
                         .on_click(cx.listener(|this, _, _, cx| this.choose_account(cx)))
@@ -739,7 +750,7 @@ impl Stats {
                             cx.notify();
                         }
                     }))
-                    .children(self.menu_marks(MENU_ROW + MENU_GAP))
+                    .children(self.menu_marks())
                     .child(self.nav(
                         "overview",
                         IconName::House,
@@ -748,29 +759,15 @@ impl Stats {
                         Page::Overview,
                         cx,
                     ))
-                    .child(
-                        self.nav(
-                            "live",
-                            IconName::Activity,
-                            text.live.into(),
-                            None,
-                            Page::Live,
-                            cx,
-                        )
-                        .when(model.live_fight().is_some(), |this| {
-                            this.child(dot(theme::red()))
-                        }),
-                    )
-                    .when(TRAINING, |this| {
-                        this.child(self.nav(
-                            "training",
-                            IconName::Target,
-                            text.training.into(),
-                            None,
-                            Page::Training,
-                            cx,
-                        ))
-                    })
+                    .child(self.nav(
+                        "goals",
+                        IconName::ListTodo,
+                        text.to_do.into(),
+                        count(model.plans().len()),
+                        Page::Goals,
+                        cx,
+                    ))
+                    .child(menu_heading(text.account))
                     .child(
                         self.nav(
                             "characters",
@@ -796,14 +793,6 @@ impl Stats {
                         text.inventory.into(),
                         None,
                         Page::Inventory,
-                        cx,
-                    ))
-                    .child(self.nav(
-                        "goals",
-                        IconName::ListTodo,
-                        text.to_do.into(),
-                        count(model.plans().len()),
-                        Page::Goals,
                         cx,
                     ))
                     .child(
@@ -838,9 +827,32 @@ impl Stats {
                         exploration::explored(model).map(|ratio| text.explored(ratio)),
                         Page::Exploration,
                         cx,
-                    )),
+                    ))
+                    .child(self.fights_heading(cx))
+                    .child(
+                        self.nav(
+                            "live",
+                            IconName::Activity,
+                            text.live.into(),
+                            None,
+                            Page::Live,
+                            cx,
+                        )
+                        .when(model.live_fight().is_some(), |this| {
+                            this.child(dot(theme::red()))
+                        }),
+                    )
+                    .when(TRAINING, |this| {
+                        this.child(self.nav(
+                            "training",
+                            IconName::Target,
+                            text.training.into(),
+                            None,
+                            Page::Training,
+                            cx,
+                        ))
+                    }),
             )
-            .child(self.history_title(cx))
             .child(
                 v_flex()
                     .relative()
@@ -898,47 +910,36 @@ impl Stats {
             ))
     }
 
-    /// With the button that opens the page of all fights.
-    fn history_title(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    /// With the button that opens the page of all fights. The current fight comes
+    /// under it, then the past ones.
+    fn fights_heading(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let active = self.page == Page::Fights;
-        // In line with the fights below: their pictures on the left, their times on
-        // the right.
-        h_flex()
-            .flex_shrink_0()
-            .px_4()
-            .pt_3()
-            .pb_1()
-            .justify_between()
-            .child(
-                small(text.history)
-                    .line_height(px(ALL_FIGHTS))
-                    .font_weight(FontWeight::MEDIUM),
-            )
-            .child(
-                h_flex()
-                    .id("all-fights")
-                    .size(px(ALL_FIGHTS))
-                    .mr(px((ALL_FIGHTS_ICON - ALL_FIGHTS) / 2.))
-                    .justify_center()
-                    .rounded(px(5.))
-                    .cursor_pointer()
-                    .hover(|style| style.bg(theme::hover()))
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.go(Page::Fights, window, cx);
-                    }))
-                    .child(
-                        // A background would look like the mouse was still there.
-                        Icon::new(IconName::List)
-                            .size(px(ALL_FIGHTS_ICON))
-                            .text_color(if active {
-                                theme::text()
-                            } else {
-                                theme::muted()
-                            }),
-                    )
-                    .tooltip(move |window, cx| Tooltip::new(text.all_fights).build(window, cx)),
-            )
+        // The button is in line with the times of the fights below.
+        menu_heading(text.fights).justify_between().child(
+            h_flex()
+                .id("all-fights")
+                .size(px(ALL_FIGHTS))
+                .mr(px((ALL_FIGHTS_ICON - ALL_FIGHTS) / 2.))
+                .justify_center()
+                .rounded(px(5.))
+                .cursor_pointer()
+                .hover(|style| style.bg(theme::hover()))
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.go(Page::Fights, window, cx);
+                }))
+                .child(
+                    // A background would look like the mouse was still there.
+                    Icon::new(IconName::List)
+                        .size(px(ALL_FIGHTS_ICON))
+                        .text_color(if active {
+                            theme::text()
+                        } else {
+                            theme::muted()
+                        }),
+                )
+                .tooltip(move |window, cx| Tooltip::new(text.all_fights).build(window, cx)),
+        )
     }
 
     /// Every fight, by day. Only the visible rows are drawn.
@@ -1131,11 +1132,11 @@ impl Stats {
     }
 
     /// Background, picture and nickname chosen in game.
-    fn profile(&self, profile: &Profile) -> Div {
+    fn profile(&self, profile: &Profile, height: f32) -> Div {
         let shade = theme::sidebar();
         div()
             .relative()
-            .h(px(112.))
+            .h(px(height))
             .flex_shrink_0()
             .overflow_hidden()
             .child(
@@ -1393,7 +1394,7 @@ impl Stats {
         }
     }
 
-    fn header(&self, icon: IconName, title: String, detail: Option<String>) -> Div {
+    fn header(&self, icon: impl IntoElement, title: String, detail: Option<String>) -> Div {
         h_flex()
             .h(px(44.))
             .flex_shrink_0()
@@ -1401,7 +1402,7 @@ impl Stats {
             .gap_2()
             .border_b_1()
             .border_color(theme::border())
-            .child(Icon::new(icon).size(px(14.)).text_color(theme::muted()))
+            .child(icon)
             .child(
                 div()
                     .min_w_0()
@@ -1460,7 +1461,7 @@ impl Stats {
         let (icon, title, detail) = self.explain(status);
         v_flex()
             .size_full()
-            .child(self.header(IconName::Activity, text.live.into(), None))
+            .child(self.header(menu_icon(IconName::Activity), text.live.into(), None))
             .child(
                 v_flex()
                     .flex_1()
@@ -1577,7 +1578,7 @@ impl Render for Stats {
                     .flex_shrink_0()
                     .ml(px((menu - 1.) * SIDEBAR_WIDTH))
                     .opacity(menu)
-                    .child(self.sidebar(&model, cx)),
+                    .child(self.sidebar(&model, window, cx)),
             )
             .child(
                 v_flex()
@@ -1810,6 +1811,21 @@ fn menu_line(id: impl Into<ElementId>, lead: impl IntoElement, active: bool) -> 
             theme::secondary()
         })
         .child(lead)
+}
+
+/// Above a group of pages, in line with their icons.
+fn menu_heading(label: &'static str) -> Div {
+    h_flex()
+        .h(px(MENU_HEADING))
+        .flex_shrink_0()
+        .items_end()
+        .px_2()
+        .pb_1()
+        .child(
+            small(label)
+                .line_height(px(ALL_FIGHTS))
+                .font_weight(FontWeight::MEDIUM),
+        )
 }
 
 fn page_header(title: String) -> Div {

@@ -4,6 +4,7 @@ use aaru_core::combat::{Hit, Move, Share, Tally};
 use aaru_core::endgame::{self, Endgame};
 use aaru_core::gcsim::{self, Problem};
 use aaru_core::history::{self, Part, Summary};
+use aaru_core::reactions::Reaction;
 use aaru_core::{fight_file, fight_store};
 
 use super::*;
@@ -30,9 +31,10 @@ impl Stats {
     ) -> AnyElement {
         let tally = fight.tally(self.settings.count());
         let detail = fight.started().map(|at| self.when(at, fight.endgame));
-        let title = self.title(&history::enemies(fight));
+        let enemies = history::enemies(fight);
+        let title = self.title(&enemies);
         let header = self
-            .header(IconName::Swords, title, detail)
+            .header(enemy_icons(&enemies), title, detail)
             .when(live, |this| {
                 this.child(
                     Button::new("split")
@@ -61,10 +63,15 @@ impl Stats {
                             self.text().counted(tally.timed()),
                         ))
                         .child(self.timeline(fight, tally, model, cx))
-                        .child(self.shares(tally.shares(), tally.total(), tally.seconds(), cx))
+                        .child(self.shares(
+                            tally.shares(),
+                            fight.reaction_counts(),
+                            tally.total(),
+                            tally.seconds(),
+                            cx,
+                        ))
                         .children(self.absorbed(fight))
                         .children(self.self_inflicted(fight))
-                        .children(self.reactions(fight))
                         .child(self.enemies(fight))
                         .children(self.rotation(fight, model, cx))
                         .child(self.hits(fight, cx))
@@ -89,7 +96,7 @@ impl Stats {
         let title = self.title(&summary.enemies);
         let when = self.when(summary.at, summary.endgame);
         let page = v_flex().size_full().child(
-            self.header(IconName::Swords, title, Some(when))
+            self.header(enemy_icons(&summary.enemies), title, Some(when))
                 .child(self.back_button(cx)),
         );
         if !matches!(details, Some((_, Details::Missing))) {
@@ -113,7 +120,7 @@ impl Stats {
                 v_flex()
                     .size_full()
                     .child(tiles(figures, text.counted(tally.timed)))
-                    .child(self.shares(shares, tally.total, tally.seconds, cx))
+                    .child(self.shares(shares, Vec::new(), tally.total, tally.seconds, cx))
                     .child(small(text.totals_only).px_5().pt_4())
                     .overflow_y_scrollbar(),
             ),
@@ -346,9 +353,11 @@ impl Stats {
         )
     }
 
+    /// The damage of each character, with the reactions they triggered.
     fn shares(
         &self,
-        shares: Vec<Share>,
+        mut shares: Vec<Share>,
+        mut reactions: Vec<(Source, Vec<(Reaction, usize)>)>,
         total: f64,
         seconds: f64,
         cx: &mut Context<Self>,
@@ -357,6 +366,12 @@ impl Stats {
         let total = total.max(1.0);
         let seconds = seconds.max(1.0);
         let best = shares.first().map_or(1.0, |s| s.damage.max(1.0));
+        // Some only trigger reactions, without dealing any damage.
+        for (source, _) in &reactions {
+            if !shares.iter().any(|s| s.source == *source) {
+                shares.push(Share::new(*source));
+            }
+        }
         v_flex()
             .child(section(text.characters))
             .child(
@@ -390,16 +405,37 @@ impl Stats {
                         )
                         .child(text.percent(damage / share.damage.max(1.0)))
                 });
-                let origins = known.then(|| {
+                let origins = known.then_some(origins).into_iter().flatten();
+                let own = reactions.iter().position(|(s, _)| *s == share.source);
+                let own = own.map(|index| reactions.swap_remove(index).1);
+                // Always on a line of its own.
+                let triggered = own.map(|own| {
+                    h_flex()
+                        .w_full()
+                        .gap_x_4()
+                        .flex_wrap()
+                        .children(own.into_iter().map(|(reaction, count)| {
+                            h_flex()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .text_color(theme::reaction(reaction))
+                                        .child(text.reaction(reaction)),
+                                )
+                                .child(format!("×{count}"))
+                        }))
+                });
+                let details = (known || triggered.is_some()).then(|| {
                     h_flex()
                         .pl(px(56.))
                         .pr_5()
                         .pb_2()
-                        .gap_4()
+                        .gap_x_4()
                         .flex_wrap()
                         .text_size(px(12.))
                         .text_color(theme::muted())
                         .children(origins)
+                        .children(triggered)
                 });
                 let line = row()
                     .child(
@@ -452,7 +488,7 @@ impl Stats {
                     .flex_shrink_0()
                     .hover(|style| style.bg(theme::hover()))
                     .child(line)
-                    .children(origins)
+                    .children(details)
             }))
     }
 
@@ -539,59 +575,6 @@ impl Stats {
                 .child(cell(64.).child("–"))
                 .child(cell(72.).child("–"))
         })
-    }
-
-    /// Who triggered which reaction, and how many times.
-    fn reactions(&self, fight: &Fight) -> Option<impl IntoElement + use<>> {
-        let text = self.text();
-        let counts = fight.reaction_counts();
-        if counts.is_empty() {
-            return None;
-        }
-        Some(
-            v_flex()
-                .flex_shrink_0()
-                .child(section(text.triggered_reactions))
-                .children(counts.into_iter().map(|(source, reactions)| {
-                    let reactions = reactions.into_iter().map(|(reaction, count)| {
-                        h_flex()
-                            .gap_2()
-                            .child(dot(theme::reaction(reaction)))
-                            .child(text.reaction(reaction))
-                            .child(
-                                div()
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(theme::text())
-                                    .child(format!("×{count}")),
-                            )
-                    });
-                    h_flex()
-                        .min_h(px(32.))
-                        .px_5()
-                        .gap_3()
-                        .hover(|style| style.bg(theme::hover()))
-                        .child(match source {
-                            Source::Avatar { avatar, .. } => {
-                                portrait(avatar, 24.).into_any_element()
-                            }
-                            _ => Icon::new(IconName::Sparkles)
-                                .size(px(14.))
-                                .mx(px(5.))
-                                .text_color(theme::muted())
-                                .into_any_element(),
-                        })
-                        .child(div().w(px(190.)).truncate().child(self.source(source)))
-                        .child(
-                            h_flex()
-                                .flex_1()
-                                .min_w_0()
-                                .gap_x_4()
-                                .flex_wrap()
-                                .text_color(theme::secondary())
-                                .children(reactions),
-                        )
-                })),
-        )
     }
 
     fn enemies(&self, fight: &Fight) -> impl IntoElement {

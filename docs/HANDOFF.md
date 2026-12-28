@@ -516,6 +516,8 @@ training, it follows the rotation while they fight, then reviews the last fight.
 - The menu has one background (`Motion::background`), not one per row: rows only
   tell which one is under the mouse. It goes back to the page on display when the
   mouse leaves the whole menu, and the mark on the left never leaves that page.
+- The places of the menu rows come from `Page::MENU`, by group: keep it in the order of
+  `Stats::sidebar`. In a low window, the namecard shrinks to leave room for the fights.
 - `Settings::animations` turns all of them off, the ready-made components' too
   (`set_reduce_motion`). The welcome screen is then skipped.
 - At every launch, the logo of the welcome turns into its outline and goes to its
@@ -595,6 +597,16 @@ Training page has the same switch.
   within 60 s, because its acts cannot be told apart. A loading screen or another
   place ends it for good (`Combat::resume`). A resumed fight is written again in
   `history.jsonl`, and the last line counts.
+- It does not resume if the team changed since the enemies left, which the game only
+  allows out of combat, or if the enemy went back to full HP once no longer listed:
+  the player fled. Healing while an enemy is listed changes nothing (seen in the
+  Wonderland).
+- Damage left behind can land after a teleport to a nearby waypoint: the loading
+  screen ends the fight, then these hits open a small one, from 100 m away (seen on
+  a Radiant Moongecko, 10 hits in 10 s).
+- The client also sends 589 (7 = enemy, 14 = 7) when an enemy gives up, then 4972
+  (14 = enemy) when it is home, just before it heals. Not used: the list and the HP
+  are enough. Shizuka's definitions have no message for the start or end of a fight.
 - Waves of the Abyss and Theater were only tested on rebuilt messages.
 - `analyze --ends all` shows when each recorded fight is declared over. That the
   list follows the combat music is a guess: captures do not tell.
