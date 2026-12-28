@@ -1229,6 +1229,16 @@ impl Combat {
             serial: result.int(p.hit.serial),
             damage: result.float(p.hit.sent_damage).unwrap_or(damage).to_bits(),
         };
+        if key.serial == Some(p.hit.refused) {
+            let sent = |seen: &&Seen| {
+                let serial = seen.key.serial;
+                seen.key == HitKey { serial, ..key }
+            };
+            if let Some(seen) = self.seen.iter().rev().find(sent).copied() {
+                self.remove(seen);
+            }
+            return;
+        }
         if let Some(seen) = self.seen.iter_mut().rev().find(|seen| seen.key == key) {
             // The copy holds what the enemy really lost, which the player's game
             // sometimes gets wrong.
@@ -1359,6 +1369,24 @@ impl Combat {
             }
         }
         self.measure(at);
+    }
+
+    /// Takes back a hit the server refused.
+    fn remove(&mut self, seen: Seen) {
+        let refused = |hit: &Hit| {
+            hit.at == seen.at
+                && hit.attacker == seen.key.attacker
+                && hit.target == seen.key.target
+                && (hit.damage == seen.damage || hit.damage == seen.absorbed)
+        };
+        for fight in self.fights.iter_mut().rev() {
+            for hits in [&mut fight.hits, &mut fight.absorbed] {
+                if let Some(index) = hits.iter().position(refused) {
+                    hits.remove(index);
+                    return;
+                }
+            }
+        }
     }
 
     /// Replaces the amounts of a hit already counted.

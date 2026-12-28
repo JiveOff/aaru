@@ -109,6 +109,8 @@ sent_damage = 1687
 # (25135207): always equal to `sent_damage`.
 absorbed = 684
 serial = 838
+# `serial` in the copy of a hit the server refused, on an enemy already dead.
+refused = 4294967295
 stamp = 1799
 # Effect behind the hit: { caster, number on that caster, place }. The place tells
 # which step of the effect dealt the hit, see `steps::ability`.

@@ -237,6 +237,11 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   starts before the first hit (75.25 s against 74.07 s in one test).
   `Settings::wonderland_timer` (off by default) follows that timer instead. The history
   keeps both figures. The export, the WebSocket and gcsim ignore the setting.
+- Replayed on that test with a separate script following the same rules: 23,306,143
+  damage in 75.253 s, against 23,305,979 in the game, which rounds each hit down.
+- A hit on an enemy already dead comes back with `[hit] refused` as its serial, and is
+  taken out of the fight. Read 6 times in the same capture. Counting them twice, as
+  before, put the total 50,284 above the HP lost; without them, 72.
 - Stages are made by players, so this only works in those listed in `[stage] dps_tests`
   (`protocol.toml`), and with one of their timers, `[stage_timer] dps`. To add a stage,
   its ID is at the bottom right of the game, beside the UID; check its timer in a

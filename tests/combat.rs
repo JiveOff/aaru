@@ -610,6 +610,24 @@ fn the_wonderland_lobby_has_no_team() {
 }
 
 #[test]
+fn takes_back_a_hit_the_server_refused() {
+    let mut combat = combat();
+    let numbered = |stamp, serial| {
+        let serial = int(p().hit.serial, serial);
+        hit(ODETTE, SLIME, 100.0, stamp, &[serial])
+    };
+    combat.command(1000, p().combat.command, &numbered(1, 7));
+    combat.command(1040, p().combat.command, &numbered(1, 7));
+    combat.command(3000, p().combat.command, &numbered(2, 8));
+    assert_eq!(combat.fights[0].total(), 200.0);
+    combat.command(3040, p().combat.command, &numbered(2, p().hit.refused));
+    // Never sent by this player.
+    combat.command(3050, p().combat.command, &numbered(3, p().hit.refused));
+    assert_eq!(combat.fights[0].total(), 100.0);
+    assert_eq!(combat.fights[0].seconds(), 1.0);
+}
+
+#[test]
 fn follows_the_timer_of_a_dps_test() {
     let mut combat = combat();
     let stage = |id| group(p().stage.info, &[int(p().stage.id, id)]);
