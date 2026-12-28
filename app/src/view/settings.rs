@@ -13,6 +13,7 @@ const KEEP_FIGHTS: [u32; 5] = [7, 30, 90, 365, 0];
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Tab {
     General,
+    Fights,
     Overlay,
     Discord,
     Tools,
@@ -38,6 +39,7 @@ impl Stats {
         let text = self.text();
         let content = match self.tab {
             Tab::General => self.general(cx).into_any_element(),
+            Tab::Fights => self.fight_settings(cx).into_any_element(),
             Tab::Overlay => self.overlay(model, cx).into_any_element(),
             Tab::Discord => self.discord(model, cx).into_any_element(),
             Tab::Tools => self.tools(model, cx).into_any_element(),
@@ -64,6 +66,7 @@ impl Stats {
                             .p_2()
                             .gap(px(2.))
                             .child(self.tab(Tab::General, IconName::Settings, text.general, cx))
+                            .child(self.tab(Tab::Fights, IconName::Swords, text.fights, cx))
                             .child(self.tab(Tab::Overlay, IconName::Layers, text.overlay_tab, cx))
                             .child(self.tab(Tab::Discord, IconName::MapPin, text.presence, cx))
                             .child(self.tab(Tab::Tools, IconName::Link, text.tools, cx))
@@ -141,6 +144,39 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
+        let updates = Switch::new("updates")
+            .checked(self.settings.updates)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.updates = *on;
+                this.look_for_updates(cx);
+                this.save();
+                cx.notify();
+            }));
+        v_flex()
+            .gap_6()
+            .child(setting(
+                text.language,
+                Some(text.language_detail),
+                choices("languages", languages),
+            ))
+            .child(setting(
+                text.animations,
+                Some(text.animations_detail),
+                animations,
+            ))
+            .child(setting(text.images, Some(text.images_detail), images))
+            .child(setting(
+                text.unreleased,
+                Some(text.unreleased_detail),
+                upcoming,
+            ))
+            .child(setting(text.updates, Some(text.updates_detail), updates))
+            .child(small(text.rights))
+    }
+
+    /// What the figures count, and what is kept.
+    fn fight_settings(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let text = self.text();
         let shields = Switch::new("count-shields")
             .checked(self.settings.count_shields)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
@@ -165,14 +201,6 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
-        let updates = Switch::new("updates")
-            .checked(self.settings.updates)
-            .on_change(cx.listener(|this, on: &bool, _, cx| {
-                this.settings.updates = *on;
-                this.look_for_updates(cx);
-                this.save();
-                cx.notify();
-            }));
         let keep = KEEP_FIGHTS.map(|days| {
             let active = self.settings.keep_fights == days;
             chip(text.days(days), active).on_click(cx.listener(move |this, _, _, cx| {
@@ -183,23 +211,6 @@ impl Stats {
         });
         v_flex()
             .gap_6()
-            .child(setting(
-                text.language,
-                Some(text.language_detail),
-                choices("languages", languages),
-            ))
-            .child(setting(
-                text.animations,
-                Some(text.animations_detail),
-                animations,
-            ))
-            .child(setting(text.images, Some(text.images_detail), images))
-            .child(setting(
-                text.unreleased,
-                Some(text.unreleased_detail),
-                upcoming,
-            ))
-            .child(setting(text.updates, Some(text.updates_detail), updates))
             .child(setting(
                 text.count_shields,
                 Some(text.count_shields_detail),
@@ -216,7 +227,6 @@ impl Stats {
                     .child(block(text.keep_fights, choices("keep-fights", keep.into())))
                     .child(small(text.keep_fights_detail)),
             )
-            .child(small(text.rights))
     }
 
     fn overlay(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
