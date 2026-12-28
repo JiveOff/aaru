@@ -286,9 +286,20 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
   taken out of the fight. Read 6 times in the same capture. Counting them twice, as
   before, put the total 50,284 above the HP lost; without them, 72.
 - Stages are made by players, so this only works in those listed in `[stage] dps_tests`
-  (`protocol.toml`), and with one of their timers, `[stage_timer] dps`. To add a stage,
-  its ID is at the bottom right of the game, beside the UID; check its timer in a
-  capture first.
+  (`protocol.toml`), each with the key of one of its timers. To add a stage, its ID is
+  at the bottom right of the game, beside the UID; check its timer in a capture first.
+- 24801105423: the player starts the timer, and its stop gives the time elapsed.
+- 29090551272 (`on_hit`), read in one recorded test on 2026-12-28: the first hit starts
+  the timer and counts, though the start arrives 31 ms after the server's copy of it.
+  So the start takes that hit out of the fight going on. The player stops it, and the
+  stop has no time elapsed: Aaru takes the time between the two messages, 16.308 s
+  against 16.32 s in the game. The exact figure is in a stage variable (command 178,
+  key 10), not read. The start comes twice; a stop also comes on entering the stage.
+  Never seen: hits between two tests, a second start, more than 60 s (field 2 of the
+  timer is 60, perhaps a limit).
+- When the player logs back in straight into a stage, the game groups the login
+  messages in `[union]` batches, which only `combat` opens: the account's data is not
+  read until they return to Teyvat, and `listen --packets` withholds everything.
 - The start of the timer opens a new fight, whatever the setting. When it stops, the
   game's figure only has the hits the server had confirmed by then
   (`Stop::last_hit`).

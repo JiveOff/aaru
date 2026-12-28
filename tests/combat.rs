@@ -681,13 +681,14 @@ fn takes_back_a_hit_the_server_refused() {
 fn follows_the_timer_of_a_dps_test() {
     let mut combat = combat();
     let stage = |id| group(p().stage.info, &[int(p().stage.id, id)]);
+    let test = &p().stage.dps_tests[0];
     let timer = |state, elapsed| {
         let timer = [
             int(p().stage_timer.elapsed, elapsed),
             int(p().stage_timer.state, state),
             group(
                 p().stage_timer.key,
-                &[int(p().stage_timer.key_id, p().stage_timer.dps)],
+                &[int(p().stage_timer.key_id, test.timer)],
             ),
         ];
         let owner = int(p().stage_timer.owner, p().stage_timer.stage);
@@ -702,7 +703,7 @@ fn follows_the_timer_of_a_dps_test() {
     combat.command(1000, hits, &hit(ODETTE, SLIME, 500.0, 1, &[]));
     assert_eq!(combat.fights[0].timer, None);
 
-    combat.command(1500, p().stage.command, &stage(p().stage.dps_tests[0]));
+    combat.command(1500, p().stage.command, &stage(test.id));
     // On loading: it never started.
     combat.command(1600, clock, &timer(stopped, 29));
     combat.command(2000, clock, &timer(started, 0));
@@ -730,6 +731,65 @@ fn follows_the_timer_of_a_dps_test() {
     let summary = Summary::new(fight).unwrap();
     assert_eq!(summary.tally(count).dps(), 400.0);
     assert_eq!(summary.tally(Count::default()).total, 5000.0);
+}
+
+#[test]
+fn follows_a_timer_started_by_the_first_hit() {
+    let mut combat = combat();
+    let test = p().stage.dps_tests.iter().find(|t| t.on_hit).unwrap();
+    let stage = group(p().stage.info, &[int(p().stage.id, test.id)]);
+    let timer = |state| {
+        let key = group(
+            p().stage_timer.key,
+            &[int(p().stage_timer.key_id, test.timer)],
+        );
+        let owner = int(p().stage_timer.owner, p().stage_timer.stage);
+        let timer = [int(p().stage_timer.state, state), key];
+        [group(p().stage_timer.timer, &timer), owner].concat()
+    };
+    let (started, stopped) = (p().stage_timer.started, p().stage_timer.stopped);
+    let (hits, clock) = (p().combat.command, p().stage_timer.command);
+    let confirmed = |combat: &mut Combat, at, damage, stamp| {
+        let hit = hit(ODETTE, SLIME, damage, stamp, &[]);
+        combat.command(at, hits, &hit);
+        combat.command(at + 40, hits, &hit);
+    };
+
+    combat.command(0, p().stage.command, &stage);
+    // On loading: it never started.
+    combat.command(10, clock, &timer(stopped));
+    // Between two tests: the timer does not run.
+    confirmed(&mut combat, 1000, 500.0, 1);
+    confirmed(&mut combat, 5000, 500.0, 2);
+
+    confirmed(&mut combat, 20_000, 1000.0, 3);
+    combat.command(20_080, clock, &timer(started));
+    combat.command(20_080, clock, &timer(started));
+    confirmed(&mut combat, 26_000, 3000.0, 4);
+    combat.command(30_080, clock, &timer(stopped));
+
+    // Again, without a pause.
+    confirmed(&mut combat, 31_000, 100.0, 5);
+    confirmed(&mut combat, 32_000, 600.0, 6);
+    combat.command(32_080, clock, &timer(started));
+
+    let count = Count {
+        shields: false,
+        timer: true,
+    };
+    let figures = combat.fights.iter().map(|fight| {
+        let timed = fight.tally(count);
+        (fight.total(), timed.timed(), timed.total(), timed.seconds())
+    });
+    let figures: Vec<_> = figures.collect();
+    assert_eq!(
+        figures,
+        [
+            (1000.0, false, 1000.0, 4.0),
+            (4100.0, true, 4000.0, 10.0),
+            (600.0, true, 600.0, 1.0),
+        ]
+    );
 }
 
 #[test]

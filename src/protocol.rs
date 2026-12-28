@@ -218,7 +218,18 @@ pub struct Stage {
     pub command: u16,
     pub info: u32,
     pub id: u32,
-    pub dps_tests: Vec<u64>,
+    pub dps_tests: Vec<DpsTest>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DpsTest {
+    pub id: u64,
+    /// Key of the timer that measures the DPS.
+    pub timer: u64,
+    /// The first hit starts the timer, and counts.
+    #[serde(default)]
+    pub on_hit: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -230,7 +241,6 @@ pub struct StageTimer {
     pub state: u32,
     pub key: u32,
     pub key_id: u32,
-    pub dps: u64,
     pub owner: u32,
     pub stage: u64,
     pub started: u64,
