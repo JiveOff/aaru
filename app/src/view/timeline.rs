@@ -156,8 +156,10 @@ impl Stats {
     fn follow_mouse(&self, axis: Axis, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let shown = self.fight_view.under_mouse;
         let stats = cx.entity();
-        let under = move |mouse: Point<Pixels>, bounds: Bounds<Pixels>, visible: Bounds<Pixels>| {
-            if !visible.contains(&mouse) {
+        let under = move |mouse: Point<Pixels>, hitbox: &Hitbox, window: &Window| {
+            let bounds = hitbox.bounds;
+            // Not through a box open above.
+            if !hitbox.is_hovered(window) {
                 return None;
             }
             let x = (mouse.x - bounds.left()).as_f32();
@@ -167,7 +169,6 @@ impl Stats {
             |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
             move |bounds, hitbox, window, cx| {
                 zoom::listen(axis, &hitbox, &stats, window);
-                let visible = bounds.intersect(&window.content_mask().bounds);
                 let correct = move |now: Option<usize>, cx: &mut App| {
                     if now != shown {
                         stats.update(cx, |this, cx| {
@@ -177,14 +178,14 @@ impl Stats {
                     }
                 };
                 // The page may have moved under a mouse that did not.
-                let now = under(window.mouse_position(), bounds, visible);
+                let now = under(window.mouse_position(), &hitbox, window);
                 if now != shown {
                     let correct = correct.clone();
                     window.defer(cx, move |_, cx| correct(now, cx));
                 }
-                window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+                window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
                     if phase == DispatchPhase::Bubble {
-                        correct(under(event.position, bounds, visible), cx);
+                        correct(under(event.position, &hitbox, window), cx);
                     }
                 });
                 if let Some(index) = shown.filter(|index| *index < axis.points) {

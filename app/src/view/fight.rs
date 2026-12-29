@@ -35,6 +35,7 @@ pub(super) struct FightView {
     /// The part of the timeline shown, and the move under way.
     pub(super) zoom: Option<zoom::Zoom>,
     pub(super) drag: Option<zoom::Drag>,
+    pub(super) ends: Option<zoom::Ends>,
     /// The hit whose buffs are shown.
     pub(super) open_hit: Option<buffs::HitKey>,
     /// The fight last read from disk.
@@ -53,6 +54,7 @@ impl Default for FightView {
             under_mouse: None,
             zoom: None,
             drag: None,
+            ends: None,
             open_hit: None,
             opened: None,
             export_gear: true,

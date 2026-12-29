@@ -1,5 +1,8 @@
 //! Which part of the timeline is shown: chosen with the wheel, moved with the mouse.
 
+use gpui_kit::component::popover::Popover;
+use gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue};
+
 use super::buffs::Axis;
 use super::*;
 
@@ -9,8 +12,8 @@ const MAX_SLICES: i64 = 60;
 const LEAST: f64 = 10_000.;
 /// How far the wheel turns to halve what is shown.
 const HALVED: f32 = 180.;
-/// Length from which a fight is worth zooming into.
-const LONG: i64 = 60_000;
+/// Lengths offered, in seconds.
+const LENGTHS: [f64; 3] = [60., 30., 10.];
 
 /// Milliseconds since the start of the fight, not rounded: small moves add up.
 type Range = (f64, f64);
@@ -162,42 +165,167 @@ pub(super) fn listen(axis: Axis, hitbox: &Hitbox, stats: &Entity<Stats>, window:
     });
 }
 
+/// The two ends as they were set: the one that did not move wins under the least shown.
+fn between(before: Range, (from, to): Range, total: f64) -> Option<Range> {
+    let (from, to) = if to - from >= LEAST {
+        (from, to)
+    } else if to == before.1 {
+        ((to - LEAST).max(0.), to.max(LEAST))
+    } else {
+        let to = (from + LEAST).min(total);
+        (to - LEAST, to)
+    };
+    (to - from < total).then_some((from, to))
+}
+
+/// The slider of the two ends, while its box is open.
+pub(super) struct Ends {
+    slider: Entity<SliderState>,
+    _moved: Subscription,
+}
+
+/// On the slider, in whole seconds.
+fn ends((from, to): Range) -> (f32, f32) {
+    let seconds = |at: f64| (at / 1000.).round() as f32;
+    (seconds(from), seconds(to))
+}
+
 impl Stats {
-    /// What is shown, with a click to see the whole fight again; or how to zoom.
+    /// What the timeline shows, whole or not.
+    fn shown_range(&self, axis: Axis) -> Range {
+        let range = self.fight_view.range(axis.origin);
+        range.unwrap_or((0., axis.total as f64))
+    }
+
+    fn show(&mut self, axis: Axis, range: Option<Range>, cx: &mut Context<Self>) {
+        let Axis { origin, .. } = axis;
+        self.fight_view.zoom = range.map(|range| Zoom { origin, range });
+        cx.notify();
+    }
+
+    /// Beside the title: what is shown, to choose it with a click, then to go back.
     pub(super) fn zoom_state(&self, axis: Axis, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let text = self.text();
-        if self.fight_view.range(axis.origin).is_none() {
-            let hint = (axis.total > LONG).then(|| faint(text.fight.zoom));
-            return hint.map(IntoElement::into_any_element);
+        if axis.total as f64 <= LEAST {
+            return None;
         }
+        let text = self.text();
         let last = axis.seconds(axis.points);
         let shown = format!("{} – {last}", axis.seconds(0));
-        let chip = press("whole-fight", text.fight.whole)
-            .px_2()
-            .py(px(2.))
-            .gap(px(6.))
-            .rounded(px(5.))
+        let (opened, stats) = (cx.entity(), cx.entity());
+        let choose = Popover::new("choose-range")
+            .anchor(Anchor::TopLeft)
+            .trigger(
+                Button::new("range")
+                    .ghost()
+                    .small()
+                    .label(shown)
+                    .dropdown_caret(true),
+            )
+            .on_open_change(move |open, _, cx| {
+                opened.update(cx, |this, cx| {
+                    this.fight_view.ends = open.then(|| this.ends(axis, cx));
+                });
+            })
+            .content(move |_, window, cx| {
+                stats.update(cx, |this, cx| this.range_panel(axis, window, cx))
+            });
+        let zoomed = self.fight_view.range(axis.origin).is_some();
+        let whole = zoomed.then(|| {
+            press("whole-fight", text.fight.whole)
+                .p(px(5.))
+                .rounded(px(5.))
+                .hover(|style| style.bg(theme::hover()))
+                .tooltip(move |window, cx| Tooltip::new(text.fight.whole).build(window, cx))
+                .on_click(cx.listener(move |this, _, _, cx| this.show(axis, None, cx)))
+                .child(
+                    Icon::new(IconName::Close)
+                        .size(px(12.))
+                        .text_color(theme::muted()),
+                )
+        });
+        Some(h_flex().child(choose).children(whole).into_any_element())
+    }
+
+    fn ends(&self, axis: Axis, cx: &mut Context<Self>) -> Ends {
+        let value = ends(self.shown_range(axis));
+        let slider = cx.new(|_| {
+            let slider = SliderState::new().min(0.).max((axis.total / 1000) as f32);
+            slider.step(1.).default_value(value)
+        });
+        let _moved = cx.subscribe(&slider, move |this, _, event: &SliderEvent, cx| {
+            if let SliderEvent::Change(SliderValue::Range(from, to)) = event {
+                let set = (f64::from(*from) * 1000., f64::from(*to) * 1000.);
+                let range = between(this.shown_range(axis), set, axis.total as f64);
+                this.show(axis, range, cx);
+            }
+        });
+        Ends { slider, _moved }
+    }
+
+    fn range_panel(&self, axis: Axis, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let text = self.text();
+        let total = axis.total as f64;
+        let range = self.shown_range(axis);
+        let slider = self.fight_view.ends.as_ref().map(|ends| &ends.slider);
+        let slider = slider.map(|slider| {
+            // The wheel, a length below or the least shown may have moved the ends.
+            let (from, to) = ends(range);
+            let now = slider.read(cx).value();
+            if (now.start(), now.end()) != (from, to) {
+                slider.update(cx, |slider, cx| slider.set_value((from, to), window, cx));
+            }
+            Slider::new(slider).accessibility_label(text.fight.range)
+        });
+        let length = |id: usize, label: String, wanted: Option<f64>| {
+            let active = match wanted {
+                Some(wanted) => (range.1 - range.0 - wanted).abs() < 500.,
+                None => range.1 - range.0 >= total,
+            };
+            press(("length", id), label.clone())
+                .px_2()
+                .py(px(3.))
+                .rounded(px(5.))
+                .when(active, |this| this.bg(theme::selected()))
+                .hover(|style| style.bg(theme::hover()))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    // From where it started, unless the fight ends before.
+                    let range = wanted.map(|wanted| {
+                        let from = this.shown_range(axis).0.min(total - wanted);
+                        (from, from + wanted)
+                    });
+                    this.show(axis, range, cx);
+                }))
+                .child(label)
+        };
+        let lengths = LENGTHS.into_iter().filter(|s| s * 1000. < total);
+        let lengths = lengths.enumerate();
+        let lengths = lengths.map(|(i, s)| length(i + 1, format!("{s} s"), Some(s * 1000.)));
+        let lengths: Vec<_> = lengths.collect();
+        let last = axis.seconds(axis.points);
+        v_flex()
+            .w(px(300.))
+            .gap_3()
             .text_size(px(12.))
-            .bg(theme::selected())
-            .hover(|style| style.bg(theme::hover()))
-            .tooltip(move |window, cx| Tooltip::new(text.fight.whole).build(window, cx))
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.fight_view.zoom = None;
-                cx.notify();
-            }))
-            .child(shown)
             .child(
-                Icon::new(IconName::Close)
-                    .size(px(10.))
-                    .text_color(theme::muted()),
-            );
-        Some(chip.into_any_element())
+                h_flex()
+                    .justify_between()
+                    .child(axis.seconds(0))
+                    .child(last),
+            )
+            .child(div().px_2().children(slider))
+            .child(
+                h_flex()
+                    .gap_1()
+                    .child(length(0, text.fight.whole_short.into(), None))
+                    .children(lengths),
+            )
+            .child(faint(text.fight.zoom))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{cut, scale, slide};
+    use super::{between, cut, scale, slide};
 
     #[test]
     fn a_minute_shown_has_a_point_per_second() {
@@ -231,5 +359,15 @@ mod tests {
         assert_eq!(slide(range, 60_000., 0.5), (30_000., 50_000.));
         assert_eq!(slide(range, 60_000., 9.), (40_000., 60_000.));
         assert_eq!(slide(range, 60_000., -9.), (0., 20_000.));
+    }
+
+    #[test]
+    fn the_end_that_moves_stops_at_the_least() {
+        let before = (20_000., 40_000.);
+        let between = |from, to| between(before, (from, to), 60_000.);
+        assert_eq!(between(5_000., 40_000.), Some((5_000., 40_000.)));
+        assert_eq!(between(38_000., 40_000.), Some((30_000., 40_000.)));
+        assert_eq!(between(20_000., 21_000.), Some((20_000., 30_000.)));
+        assert_eq!(between(0., 60_000.), None);
     }
 }
