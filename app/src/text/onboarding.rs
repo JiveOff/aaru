@@ -16,6 +16,8 @@ pub struct Onboarding {
     pub ask_chests_detail: &'static str,
     /// In the order of `Shape::ALL`.
     chests_yes: [&'static str; 3],
+    /// Under their pictures, so that nobody looks for these chests there.
+    pub chests_example: &'static str,
     pub ask_startup: &'static str,
     pub ask_startup_detail: &'static str,
     pub startup_yes: &'static str,
@@ -45,6 +47,7 @@ pub(super) static ENGLISH: Onboarding = Onboarding {
         "Yes, with the circle",
         "Yes, with both",
     ],
+    chests_example: "Example: these chests are made up.",
     ask_startup: "Open Aaru with your computer?",
     ask_startup_detail: "Aaru has to be open before the game to read it. It waits for Genshin in the notification area, without showing its window.",
     startup_yes: "Yes, open it for me",
@@ -72,6 +75,7 @@ pub(super) static FRENCH: Onboarding = Onboarding {
         "Oui, avec le cercle",
         "Oui, avec les deux",
     ],
+    chests_example: "Exemple : ces coffres sont fictifs.",
     ask_startup: "Lancer Aaru avec ton ordinateur ?",
     ask_startup_detail: "Aaru doit être ouvert avant le jeu pour pouvoir le lire. Il attend Genshin dans la zone de notification, sans afficher sa fenêtre.",
     startup_yes: "Oui, lance-le tout seul",

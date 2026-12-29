@@ -90,9 +90,10 @@ In both cases:
   stay, and the answers replace the settings. The system keeps the one about the computer.
 - To see it as a new player does, start Aaru with `APPDATA` (`HOME`
   outside Windows) set to an empty folder. It does not come by itself with `--replay`.
-- What the questions show is made up. The overlay is the real one's drawing (`Preview`), over a
-  screenshot of the game by Antoine (`app/assets/onboarding/game.webp`): one file for all,
-  cut to what they show, without any identifier. The radar's map is the real one of that place,
+- What the questions show is made up. The overlay is the real one's drawing (`Preview`): the DPS
+  over a drawn screen, larger than it is in the game to be readable, the chests over a
+  screenshot of the game by Antoine (`app/assets/onboarding/game.webp`), cut to what they show,
+  without any identifier. A line under them says that the chests are an example. The radar's map is the real one of that place,
   downloaded like any other: HoYoverse's map never goes in the repository.
 
 ## Without its window
