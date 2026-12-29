@@ -30,6 +30,8 @@ pub(super) const AFFINITIES: [Affinity; 7] = [
 pub(super) struct CharacterView {
     /// Displayed character; otherwise the first in the list.
     pub(super) shown: Option<u64>,
+    /// The one lent by the game, and not the player's own.
+    pub(super) lent: bool,
     /// What the site says of the characters shown so far.
     pub(super) sheets: RefCell<Sheets>,
     /// Talent or constellation described.
@@ -52,7 +54,10 @@ impl Stats {
         let selected = self
             .character_view
             .shown
-            .and_then(|id| model.roster.character(id))
+            .and_then(|id| match self.character_view.lent {
+                true => model.roster.played(id),
+                false => model.roster.character(id),
+            })
             .or(list.first().copied());
         let upcoming = self.upcoming_sheet(model, cx);
         let selected = selected.filter(|_| upcoming.is_none());
@@ -74,15 +79,28 @@ impl Stats {
 
     /// Changes the character on display, the first in the list by default.
     pub(super) fn select(&mut self, character: Option<u64>, cx: &mut Context<Self>) {
-        if self.character_view.shown != character {
+        self.pick(character, false, cx);
+    }
+
+    fn pick(&mut self, character: Option<u64>, lent: bool, cx: &mut Context<Self>) {
+        if (self.character_view.shown, self.character_view.lent) != (character, lent) {
             self.character_view.shown = character;
+            self.character_view.lent = lent;
             self.character_view.talent = 0;
             self.change_sheet();
         }
         cx.notify();
     }
 
-    /// The current team, then the highest levels.
+    /// Opens the page of the character being played: the lent one, if there is one.
+    pub(super) fn open_played(&mut self, avatar: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let played = self.engine.model().roster.played(avatar).map(|c| c.lent);
+        self.character_view.shown = Some(avatar);
+        self.character_view.lent = played == Some(true);
+        self.go(Page::Characters, window, cx);
+    }
+
+    /// Those lent for now, then the current team, then the highest levels.
     pub(super) fn sorted<'a>(
         &self,
         model: &'a Model,
@@ -91,15 +109,15 @@ impl Stats {
     ) -> Vec<&'a Character> {
         let team = model.combat.team_avatars();
         let search = self.query(cx);
-        let mut list: Vec<&Character> = model
-            .roster
-            .characters
-            .iter()
+        let all = model.roster.lent().chain(&model.roster.characters);
+        let mut list: Vec<&Character> = all
             .filter(|c| only.is_none() || affinity(c) == only)
             .filter(|c| self.names.avatar(c.avatar).to_lowercase().contains(&search))
             .collect();
+        let lent: Vec<u64> = model.roster.lent().map(|c| c.avatar).collect();
         list.sort_by_key(|c| {
             let place = team.iter().position(|id| *id == c.avatar);
+            let place = place.filter(|_| c.lent || !lent.contains(&c.avatar));
             (
                 place.unwrap_or(usize::MAX),
                 std::cmp::Reverse((c.level, gear::avatar_stars(c.avatar), c.friendship)),
@@ -149,19 +167,16 @@ impl Stats {
         let (mut mates, mut rows) = (Vec::new(), Vec::new());
         for c in list {
             let avatar = c.avatar;
-            if team.contains(&avatar) {
+            let is_shown = selected.is_some_and(|s| std::ptr::eq(s, *c));
+            // The player's own waits while a lent one plays.
+            let plays = model.roster.played(avatar);
+            if team.contains(&avatar) && plays.is_some_and(|p| std::ptr::eq(p, *c)) {
                 let on_field = model.combat.on_field == Some(avatar);
-                mates.push(self.mate(
-                    c,
-                    selected.is_some_and(|s| s.avatar == avatar),
-                    on_field,
-                    cx,
-                ));
+                mates.push(self.mate(c, is_shown, on_field, cx));
                 continue;
             }
-            let active = selected.is_some_and(|s| s.avatar == avatar);
             rows.push(
-                character_row(avatar, self.names.avatar(avatar), active)
+                character_row(avatar, self.names.avatar(avatar), is_shown)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.select(Some(avatar), cx);
                     }))
@@ -225,7 +240,7 @@ impl Stats {
         on_field: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let avatar = c.avatar;
+        let (avatar, lent) = (c.avatar, c.lent);
         let color = tint(c);
         let text = self.text();
         press_column(("mate", avatar), self.names.avatar(avatar))
@@ -241,7 +256,7 @@ impl Stats {
             })
             .hover(|style| style.border_color(color))
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.select(Some(avatar), cx);
+                this.pick(Some(avatar), lent, cx);
             }))
             .child(
                 h_flex()
@@ -265,14 +280,19 @@ impl Stats {
                     .child(self.names.avatar(avatar)),
             )
             .child(
-                div()
-                    .text_size(px(12.))
-                    .text_color(if on_field { color } else { theme::muted() })
-                    .child(if on_field {
-                        text.on_field.to_owned()
-                    } else {
-                        format!("{} {}", text.level, c.level)
-                    }),
+                h_flex()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(if on_field { color } else { theme::muted() })
+                            .child(if on_field {
+                                text.on_field.to_owned()
+                            } else {
+                                format!("{} {}", text.level, c.level)
+                            }),
+                    )
+                    .when(lent, |this| this.child(trial_tag(text.characters.trial))),
             )
             .into_any_element()
     }
@@ -286,13 +306,17 @@ impl Stats {
     ) -> impl IntoElement {
         let blocks = self.sheet_blocks();
         // One scroll position per character: new details open at the top.
-        div().id(("sheet", c.avatar)).size_full().child(
+        let id = if c.lent { "lent-sheet" } else { "sheet" };
+        div().id((id, c.avatar)).size_full().child(
             v_flex()
                 .size_full()
                 .child(self.hero(c))
                 .child(rise(blocks.step(2), self.path(c)))
                 .child(rise(blocks.step(3), self.stats(c)))
-                .child(rise(blocks.step(4), self.goal_editor(model, c, cx)))
+                // Nothing to raise on a character that goes back.
+                .when(!c.lent, |this| {
+                    this.child(rise(blocks.step(4), self.goal_editor(model, c, cx)))
+                })
                 .child(self.equipment(&model.roster, c, wide))
                 .child(rise(blocks.step(7), self.recent_fights(model, c, cx)))
                 .children(
@@ -320,7 +344,11 @@ impl Stats {
             affinity(c),
             vec![
                 level,
-                format!("{} {}", text.characters.friendship, c.friendship),
+                if c.lent {
+                    text.characters.trial.to_owned()
+                } else {
+                    format!("{} {}", text.characters.friendship, c.friendship)
+                },
             ],
         )
     }
@@ -822,6 +850,20 @@ pub(super) fn list_title(label: String) -> Div {
         .pb(px(6.))
         .text_size(px(11.))
         .text_color(theme::muted())
+        .child(label)
+}
+
+/// On a character lent by a quest, a domain or a trial event.
+pub(super) fn trial_tag(label: &'static str) -> Div {
+    div()
+        .flex_shrink_0()
+        .px(px(7.))
+        .py(px(1.))
+        .rounded_full()
+        .border_1()
+        .border_color(theme::yellow().opacity(0.5))
+        .text_size(px(11.))
+        .text_color(theme::yellow())
         .child(label)
 }
 
