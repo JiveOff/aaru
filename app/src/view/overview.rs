@@ -568,7 +568,7 @@ impl Stats {
             model
                 .roster
                 .element(id)
-                .map_or(theme::accent(), theme::element)
+                .map_or(theme::muted(), theme::element)
         };
         let mix = tally.characters.iter().enumerate().map(|(i, part)| {
             div()
