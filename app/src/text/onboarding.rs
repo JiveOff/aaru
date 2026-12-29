@@ -83,7 +83,7 @@ pub(super) static ENGLISH: Onboarding = Onboarding {
     add_buffs_detail: "The buffs active on your character, with a ring that empties until they end. The rest is as you left it.",
     add_buffs_yes: "Yes, add the buffs",
     ask_pity: "Show your pity while you wish?",
-    ask_pity_detail: "How far you are for characters and weapons, and the 50/50s lost in a row for Radiance. First get your history on the Wishes page. After a wish, the count waits a little, so as not to spoil what you get.",
+    ask_pity_detail: "How far you are on each banner, and the 50/50s lost in a row for Radiance. First get your history on the Wishes page. After a wish, the count waits a little, so as not to spoil what you get.",
     pity_yes: ["Yes, show my pity", "Yes, show Radiance", "Yes, show both"],
     pity: "Pity",
     pity_example: "Example: these numbers are made up.",
@@ -135,7 +135,7 @@ pub(super) static FRENCH: Onboarding = Onboarding {
     add_buffs_detail: "Les buffs actifs sur ton perso, avec un anneau qui se vide jusqu'à leur fin. Le reste est comme tu l'as laissé.",
     add_buffs_yes: "Oui, ajoute les buffs",
     ask_pity: "Afficher ta pity pendant tes vœux ?",
-    ask_pity_detail: "Où tu en es pour les personnages et les armes, et tes 50/50 perdus de suite pour la brillance. Récupère d'abord ton historique dans la page Vœux. Après un vœu, le compte attend un peu, pour ne pas te spoiler.",
+    ask_pity_detail: "Où tu en es sur chaque bannière, et tes 50/50 perdus de suite pour la brillance. Récupère d'abord ton historique dans la page Vœux. Après un vœu, le compte attend un peu, pour ne pas te spoiler.",
     pity_yes: [
         "Oui, affiche ma pity",
         "Oui, affiche la brillance",
