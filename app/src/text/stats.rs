@@ -167,16 +167,29 @@ impl Text {
             let Some(value) = value else {
                 return label;
             };
-            let sign = if value < 0.0 { '−' } else { '+' };
-            let size = f64::from(value.abs());
-            let amount = if stats[0].is_flat() {
-                self.number(size)
-            } else {
-                self.short_percent(size)
-            };
-            format!("{label} {sign}{amount}")
+            format!("{label} {}", self.buff_amount(stats[0], value))
         });
         parts.collect::<Vec<_>>().join(" · ")
+    }
+
+    /// "+45%"
+    pub fn buff_amount(&self, stat: buffs::Stat, value: f32) -> String {
+        let sign = if value < 0.0 { '−' } else { '+' };
+        let size = f64::from(value.abs());
+        let amount = if stat.is_flat() {
+            self.number(size)
+        } else {
+            self.short_percent(size)
+        };
+        format!("{sign}{amount}")
+    }
+
+    /// What it changes, where the room is short: not for which attacks or reaction.
+    pub fn buff_label(&self, stat: buffs::Stat) -> String {
+        match stat.parts().0 {
+            buffs::Stat::ReactionDamage(_) => self.stats.bonus.into(),
+            stat => self.buff_stat(&[stat]),
+        }
     }
 
     /// Several stats only for elements.
