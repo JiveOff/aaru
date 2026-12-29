@@ -143,6 +143,10 @@ Training page has the same switch.
   faces: right while walking, wrong while looking around. The radar does not depend on it.
 - The position comes about twice a second (`glide.rs` fills the gaps), and the radar is drawn
   30 times a second at most while the player walks, not at all when they stand still.
+- The radar zooms by itself on the nearest target, from 40 m to 10 m away (asked by Antoine on
+  2026-12-29): down to 18 m from the middle to the edge. The span only depends on the distance,
+  so it cannot go back and forth, and it takes half a second when another target becomes the
+  nearest. What is further stays at the edge, dimmed. The ring keeps a round number of metres.
 - The whole overlay, over the game and for OBS, hides while the player only watches (asked by
   Antoine on 2026-12-29), see `World::watching`:
   - In scenes: the game tells the position about twice a second even when the player stands

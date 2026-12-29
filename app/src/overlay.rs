@@ -58,6 +58,8 @@ pub const SHORTEST_FRAME: Duration = Duration::from_millis(12);
 const APPEAR: f32 = 0.22;
 const DISAPPEAR: f32 = 0.25;
 const NEW_STEP: f32 = 0.18;
+/// Pace of the radar's zoom: most of it takes about half a second.
+const ZOOM: f32 = 5.;
 /// The mouse's pointer over the game counts after this long.
 const POINTER: Duration = Duration::from_millis(700);
 /// A finished fight stays this long, in milliseconds.
@@ -579,6 +581,8 @@ struct Board {
     motion: Motion,
     /// The player, between two of their positions.
     walk: Option<Glide>,
+    /// How far the radar shows, and when it last moved.
+    zoom: Option<(f32, Instant)>,
 }
 
 impl Default for Board {
@@ -591,6 +595,7 @@ impl Default for Board {
             animated: true,
             motion: Motion::default(),
             walk: None,
+            zoom: None,
         }
     }
 }
@@ -632,6 +637,10 @@ impl Board {
         if !shown {
             self.walk = None;
         }
+        // In place at once when it appears.
+        if !shown || self.scene.nearby.is_none() {
+            self.zoom = None;
+        }
         if let Some(player) = player
             && self.walk.is_none_or(|walk| walk.to != player)
         {
@@ -640,10 +649,44 @@ impl Board {
         }
     }
 
-    /// The player is between two positions. Drawn at `REFRESH`, not at every frame: it
+    /// The player is between two positions, or the radar zooms. Drawn at `REFRESH`, not at every frame: it
     /// lasts as long as the walk, and the game needs the graphics card.
     fn walking(&self) -> bool {
-        self.scene.nearby.is_some() && self.walk.is_some_and(|walk| walk.progress() < 1.)
+        let Some(nearby) = &self.scene.nearby else {
+            return false;
+        };
+        let target = nearby.span(self.player(nearby));
+        let zooms = self.zoom.is_some_and(|(span, _)| span != target);
+        zooms || self.walk.is_some_and(|walk| walk.progress() < 1.)
+    }
+
+    /// Where to draw the player now.
+    fn player(&self, nearby: &Nearby) -> Player {
+        self.walk.map_or(nearby.player, |walk| Player {
+            at: walk.at(),
+            facing: walk.facing(),
+            ..walk.to
+        })
+    }
+
+    /// Another target can be the nearest at once: the radar takes its time.
+    fn zoom(&mut self) {
+        let Some(nearby) = &self.scene.nearby else {
+            return;
+        };
+        let target = nearby.span(self.player(nearby));
+        let from = self.zoom.filter(|_| self.animated);
+        let span = from.map_or(target, |(span, at)| {
+            let share = 1. - (-at.elapsed().as_secs_f32().min(0.1) * ZOOM).exp();
+            let span = span * (target / span).powf(share);
+            // Less than half a pixel.
+            if (span / target - 1.).abs() < 0.003 {
+                target
+            } else {
+                span
+            }
+        });
+        self.zoom = Some((span, Instant::now()));
     }
 
     fn nearby(&self, drawing: &Drawing) -> Option<Node> {
@@ -653,16 +696,14 @@ impl Board {
             (None, Some((gone, at))) => (gone, 1. - progress(Some(*at), DISAPPEAR)),
             (None, None) => return None,
         };
-        let player = self.walk.map_or(nearby.player, |walk| Player {
-            at: walk.at(),
-            facing: walk.facing(),
-            ..walk.to
-        });
-        Some(drawing.nearby(nearby, player, shown))
+        let player = self.player(nearby);
+        let span = self.zoom.map_or(nearby.span(player), |(span, _)| span);
+        Some(drawing.nearby(nearby, player, span, shown))
     }
 
     /// Call before drawing. True as long as something moves.
     fn advance(&mut self) -> bool {
+        self.zoom();
         if let Some(damage) = &self.scene.damage {
             self.motion.bars.update(&damage.team, self.animated);
         } else {
@@ -1493,7 +1534,7 @@ impl Preview {
             .children(
                 self.nearby
                     .as_ref()
-                    .map(|n| drawing.nearby(n, n.player, 1.)),
+                    .map(|n| drawing.nearby(n, n.player, n.range, 1.)),
             )
             .child(drawing.damage(&self.damage, 1.))
             .children(self.log.as_ref().map(|log| drawing.log(log, 1.)))
@@ -1594,9 +1635,9 @@ fn key_cap(key: char, size: f32, ui: Ui) -> Node {
 mod tests {
     // Not everything: `gpui_kit::test` would replace the usual `#[test]`.
     use super::{
-        Bars, Board, CUT, DEMO, Duration, Instant, Keys, LOG, Log, Member, Model, Moment, Names,
-        Nearby, POINTER, Played, Pointer, Preview, Progress, SMALLEST, Scene, Settings, Step,
-        Talent, Training, Ui, Verdict, Wait, button, color, nearby::Shape, px, size, theme,
+        Bars, Board, CUT, DEMO, Duration, Glide, Instant, Keys, LOG, Log, Member, Model, Moment,
+        Names, Nearby, POINTER, Played, Pointer, Preview, Progress, SMALLEST, Scene, Settings,
+        Step, Talent, Training, Ui, Verdict, Wait, button, color, nearby::Shape, px, size, theme,
     };
     use aaru_core::lang::Lang;
 
@@ -1735,6 +1776,18 @@ mod tests {
         nearby.as_mut().unwrap().player.at = [4., 0., 0.];
         assert!(show(&mut board, nearby));
         assert!(board.walking() && board.walk.unwrap().at()[0] < 1.);
+        // Next to the nearest one, a chest: the radar goes there little by little.
+        let mut close = Nearby::example(&settings).unwrap();
+        close.player.at = [42., 0., -37.5];
+        assert!(show(&mut board, Some(close.clone())));
+        board.walk = Some(Glide::new(None, close.player));
+        board.zoom = Some((150., Instant::now()));
+        assert!(close.span(close.player) < 19. && board.walking());
+        while board.walking() {
+            std::thread::sleep(Duration::from_millis(2));
+            board.advance();
+        }
+        assert_eq!(board.zoom.unwrap().0, close.span(close.player));
         assert!(show(&mut board, None));
         assert!(!board.walking() && board.advance());
         // Out of sight, nothing is left of it.
