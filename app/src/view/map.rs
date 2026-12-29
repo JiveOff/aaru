@@ -1112,7 +1112,7 @@ impl Stats {
             .border_r_1()
             .border_color(theme::border())
             .child(self.search_box())
-            .children(self.in_game(cx))
+            .children(model.linked().then(|| self.in_game(cx)).flatten())
             .child(
                 div().flex_1().min_h_0().child(
                     v_flex()
@@ -1124,7 +1124,7 @@ impl Stats {
             )
     }
 
-    /// The switch of the overlay's radar.
+    /// The switch of the overlay's radar. Without the game, it is only in the settings.
     fn in_game(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let text = self.text();
         let detail = text.chests_here_detail(self.settings.overlay_chests.range);
