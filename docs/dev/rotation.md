@@ -28,7 +28,11 @@ How attacks become `N1`, `E` or `Q`, and how far the gcsim export is from the ga
   skill can be used again that fast (`Presses` in `src/gcsim.rs`, no list of characters):
   several charges, and a pause of 0.35 s before the press; another skill, with a cooldown
   and an icon of its own (`follows`), 0.4 s after the first, unless it was held; the same
-  number without a cooldown, once the effect named in the data has hurt, 0.5 s after.
+  number without a cooldown, once the effect named in the data has hurt, 0.5 s after. When
+  that effect is thrown, as Clorinde's lunges (skill 10983, 0.36 s apart at least), one use
+  for each thing thrown that hurt (`threw`): a lunge in the void among mashed presses is
+  not told. The game does send it (message 6247, effect 9 of Clorinde: steps 9, 11, 8 and
+  10 at each lunge), but saved fights do not keep these steps.
   Seen on fights: Yae Miko (as many as her totems), Nefer, Odette, Anastasya's three stages
   when the others thaw (skill 11498), Flins. Not told: several charges spent by mashing,
   charges given by a constellation, and a second press whose number has no cooldown, such

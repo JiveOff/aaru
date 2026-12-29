@@ -1,13 +1,13 @@
 //! A fight rewritten for gcsim: team, gear and the rotation played.
 //! Also on one line, the way rotations are written on KeqingMains.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::Write as _;
 use std::sync::LazyLock;
 
 use serde::Deserialize;
 
-use crate::combat::{Cast, Element, Entity, Fight, Gait, Hit, Kind, Move, Source};
+use crate::combat::{Cast, Element, Entity, EntityId, Fight, Gait, Hit, Kind, Move, Source};
 use crate::gear::{self, Stat};
 use crate::names::Names;
 use crate::origins::{Origin, hash};
@@ -31,6 +31,9 @@ const PAUSE_MS: i64 = 350;
 const NEXT_SKILL_MS: i64 = 400;
 /// No stage of a skill is over sooner. Seen in game: 684 ms at least for Anastasya.
 const STAGE_MS: i64 = 500;
+/// What a skill throws hurts this long after the press. Seen in game for Clorinde: 170 to
+/// 249 ms. Sooner, it was thrown by an earlier press.
+const THROWN_MS: std::ops::Range<i64> = 100..1000;
 /// Start of the bow ID range.
 const BOW: u64 = 15;
 const SKIRK: u64 = 10000114;
@@ -140,18 +143,47 @@ impl Presses<'_> {
         }
         // Another skill took its place, as Odette's second one. After Skirk's when held, it
         // comes by itself about 0.7 s later: likely the button let go.
-        if before != skill {
-            return button.follows && !self.used.held && after >= NEXT_SKILL_MS;
+        if button.follows && before != skill {
+            return !self.used.held && after >= NEXT_SKILL_MS;
         }
-        // Several stages with the same number, as Anastasya's when the others thaw. Pressed
-        // too early, nothing happens: the one before must have hurt someone.
+        // No cooldown: only what it hurt tells the uses.
         let Some(ability) = button.ability.as_deref().map(hash) else {
             return false;
         };
         let since = self.used.at..cast.at;
-        after >= STAGE_MS
-            && landed(fight).any(|h| h.ability == Some(ability) && since.contains(&h.at))
+        // Clorinde's lunges, 0.2 s apart when mashed: each throws something of its own.
+        let threw = threw(fight, cast, ability);
+        if threw.contains(&cast.at) {
+            return before != skill || threw.range(since).next().is_some();
+        }
+        // Several stages with the same number, as Anastasya's when the others thaw. Pressed
+        // too early, nothing happens: the one before must have hurt someone.
+        before == skill
+            && after >= STAGE_MS
+            && landed(fight)
+                .any(|h| h.ability == Some(ability) && !h.indirect && since.contains(&h.at))
     }
+}
+
+/// The presses of this skill that threw something which hurt: one for each thing thrown,
+/// however many times it hit.
+fn threw(fight: &Fight, cast: &Cast, ability: u64) -> BTreeSet<i64> {
+    let mut thrown: BTreeMap<EntityId, i64> = BTreeMap::new();
+    for hit in landed(fight).filter(|h| h.ability == Some(ability) && h.indirect) {
+        let first = thrown.entry(hit.attacker).or_insert(hit.at);
+        *first = hit.at.min(*first);
+    }
+    let mut hits: Vec<i64> = thrown.into_values().collect();
+    hits.sort_unstable();
+    let same = |c: &&Cast| (c.avatar, c.skill) == (cast.avatar, cast.skill);
+    let presses: BTreeSet<i64> = fight.casts.iter().filter(same).map(|c| c.at).collect();
+    let mut threw = BTreeSet::new();
+    for hit in hits {
+        let from = hit - THROWN_MS.end;
+        let mut before = presses.range(from..=hit - THROWN_MS.start).rev();
+        threw.extend(before.find(|at| !threw.contains(*at)));
+    }
+    threw
 }
 
 /// What was played, duplicate presses removed, from the start to the last hit.
@@ -901,13 +933,19 @@ mod tests {
         assert_eq!(turns_words(&without, true), ["N3", "N3DC"]);
     }
 
-    /// The skills of one character pressed at these times, and when they hurt.
-    fn skills(avatar: u64, presses: &[(i64, u64)], hits: &[i64]) -> String {
+    /// The skills of one character pressed at these times.
+    fn pressed(avatar: u64, presses: &[(i64, u64)]) -> Fight {
         let casts: Vec<_> = presses.iter().map(|p| (p.0, avatar, Move::Skill)).collect();
         let mut fight = fight(&casts);
         for (cast, (_, skill)) in fight.casts.iter_mut().zip(presses) {
             cast.skill = Some(*skill);
         }
+        fight
+    }
+
+    /// What is written for them, and when they hurt.
+    fn skills(avatar: u64, presses: &[(i64, u64)], hits: &[i64]) -> String {
+        let mut fight = pressed(avatar, presses);
         let source = Source::Avatar {
             entity: 1,
             avatar,
@@ -938,6 +976,50 @@ mod tests {
         // Pressed too early, then again. Seen in game, 2026-12-29.
         let hits = [22443, 22536, 22645, 22739, 22769, 22940, 25183];
         assert_eq!(doom(&[22334, 23954, 24765], &hits), "2E");
+    }
+
+    #[test]
+    fn counts_each_thing_thrown_by_a_skill() {
+        // Presses of Clorinde's lunge after her skill, then who hit and when.
+        let clorinde = |first: i64, lunges: &[i64], hits: &[(i64, EntityId)]| {
+            let lunges = lunges.iter().map(|at| (*at, 10983));
+            let presses: Vec<_> = std::iter::once((first, 10982)).chain(lunges).collect();
+            let mut fight = pressed(10000098, &presses);
+            let ability = Some(hash("Avatar_Clorinde_ElementalArt_Dodge"));
+            let source = Source::Avatar {
+                entity: 1,
+                avatar: 10000098,
+                team: true,
+            };
+            let hits = hits.iter().map(|(at, attacker)| Hit {
+                ability,
+                attacker: *attacker,
+                indirect: true,
+                ..hit(*at, source, Origin::Skill)
+            });
+            fight.hits = hits.collect();
+            turns_words(&rotation_so_far(&fight, i64::MAX), true).join(" ")
+        };
+        // Mashed against two enemies on 2026-12-29: four lunges hit. Two more were made in
+        // the void, at 3054 and 5072, which nothing in the fight tells.
+        let mashed = [
+            1092, 1795, 1997, 2153, 2339, 2494, 2774, 2976, 3194, 4008, 4242, 5071,
+        ];
+        let hits = [
+            (2168, 1517),
+            (2386, 1518),
+            (2820, 1519),
+            (4336, 1527),
+            (4336, 1527),
+        ];
+        assert_eq!(clorinde(733, &mashed, &hits), "5E");
+        // Against a boss, one at a time, each hitting several times.
+        let hits = [(4812, 1581), (6948, 1590), (7104, 1590), (8971, 1595)];
+        assert_eq!(clorinde(2586, &[4563, 6777, 8801], &hits), "4E");
+        // Pressed twice for one lunge, long after the skill.
+        assert_eq!(clorinde(0, &[2000, 2200], &[(2380, 7)]), "2E");
+        // Nothing hit: mashed, as far as can be told.
+        assert_eq!(clorinde(0, &[300, 500, 700], &[]), "E");
     }
 
     #[test]

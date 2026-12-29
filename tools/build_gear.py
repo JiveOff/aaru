@@ -82,7 +82,8 @@ def casts(avatars, depots, skills):
                         # Some characters list a skill of another one.
                         entry["follows"] = own and entry.get("follows", True)
                     elif kind == "skill" and skill.get("abilityName"):
-                        entry["ability"] = skill["abilityName"]
+                        # Clorinde's names the button: what hurts has the same name without "_Input".
+                        entry["ability"] = skill["abilityName"].removesuffix("_Input")
                     if (charges := skill.get("maxChargeNum", 1)) > 1:
                         entry["charges"] = charges
                     if a["id"] not in entry["avatars"]:
