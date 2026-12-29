@@ -209,8 +209,9 @@ impl Stats {
             return None;
         }
         let text = self.text();
-        let last = axis.seconds(axis.points);
-        let shown = format!("{} – {last}", axis.seconds(0));
+        // As chosen: the slices of the chart may start a little before.
+        let (from, to) = ends(self.shown_range(axis));
+        let shown = format!("{from} s – {to} s");
         let (opened, stats) = (cx.entity(), cx.entity());
         let choose = Popover::new("choose-range")
             .anchor(Anchor::TopLeft)
@@ -274,7 +275,9 @@ impl Stats {
             if (now.start(), now.end()) != (from, to) {
                 slider.update(cx, |slider, cx| slider.set_value((from, to), window, cx));
             }
-            Slider::new(slider).accessibility_label(text.fight.range)
+            Slider::new(slider)
+                .bg(theme::accent())
+                .accessibility_label(text.fight.range)
         });
         let length = |id: usize, label: String, wanted: Option<f64>| {
             let active = match wanted {
@@ -301,7 +304,7 @@ impl Stats {
         let lengths = lengths.enumerate();
         let lengths = lengths.map(|(i, s)| length(i + 1, format!("{s} s"), Some(s * 1000.)));
         let lengths: Vec<_> = lengths.collect();
-        let last = axis.seconds(axis.points);
+        let (from, to) = ends(range);
         v_flex()
             .w(px(300.))
             .gap_3()
@@ -309,8 +312,8 @@ impl Stats {
             .child(
                 h_flex()
                     .justify_between()
-                    .child(axis.seconds(0))
-                    .child(last),
+                    .child(format!("{from} s"))
+                    .child(format!("{to} s")),
             )
             .child(div().px_2().children(slider))
             .child(
