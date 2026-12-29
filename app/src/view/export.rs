@@ -1,6 +1,8 @@
 //! Exports: writing a file, and what the game sent about the account in the GOOD format.
 
 use aaru_core::good::{self, Part};
+use aaru_core::wish_files;
+use gpui_kit::component::Disableable as _;
 use gpui_kit::component::popover::Popover;
 
 use super::*;
@@ -40,6 +42,21 @@ pub(super) const INVENTORY: Export = Export {
     file: "aaru-inventory",
     parts: &[Part::Weapons, Part::Materials],
 };
+
+/// A format of the account's panel.
+struct Choice {
+    name: &'static str,
+    /// The tools that read it.
+    purpose: &'static str,
+    /// Of its buttons: none where these tools do not take a file, or a copy.
+    save: Option<&'static str>,
+    copy: Option<&'static str>,
+    /// Start of the file's name, and its extension.
+    file: (&'static str, &'static str),
+    /// Nothing to export yet.
+    empty: bool,
+    content: fn(&Engine) -> String,
+}
 
 impl Export {
     fn content(self, engine: &Engine) -> String {
@@ -215,9 +232,9 @@ impl Stats {
 
     fn export_panel(&self, cx: &mut Context<Self>) -> Div {
         let text = self.text();
-        let engine = self.engine.clone();
         let model = self.engine.model();
-        let rows = Part::ALL.map(|part| {
+        let number = |count: usize| text.number(count as f64);
+        let parts = Part::ALL.map(|part| {
             let label = match part {
                 Part::Characters => text.menu.characters,
                 Part::Artifacts => text.menu.artifacts,
@@ -225,34 +242,134 @@ impl Stats {
                 Part::Materials => text.export.materials,
             };
             let count = part.count(&model.roster, &ENGLISH_NAMES);
-            h_flex()
-                .h(px(26.))
-                .justify_between()
-                .child(div().text_color(theme::secondary()).child(label))
-                .child(text.number(count as f64))
+            format!("{label} {}", number(count))
         });
+        let achievements = model.account.achievements.values();
+        let achievements = achievements.filter(|p| p.done).count();
+        let wishes = model.wishes.wishes.iter();
+        let wishes = wishes.filter(|wish| wish_files::is_ready(wish)).count();
+        let rewards = model.account.knows_rewards();
+        drop(model);
+
+        let good = Choice {
+            name: "GOOD",
+            purpose: text.export.for_good,
+            save: Some(ACCOUNT.save),
+            copy: Some(ACCOUNT.copy),
+            file: (ACCOUNT.file, "json"),
+            empty: false,
+            content: |engine| ACCOUNT.content(engine),
+        };
+        let uiaf = Choice {
+            name: "UIAF",
+            purpose: text.export.for_uiaf,
+            save: Some("save-uiaf"),
+            copy: Some("copy-uiaf"),
+            file: ("aaru-achievements", "json"),
+            empty: achievements == 0,
+            content: |engine| engine.model().account.uiaf(Local::now().timestamp()),
+        };
+        let stardb = Choice {
+            name: "StarDB",
+            purpose: text.export.for_stardb,
+            // Its site only has a box to paste into.
+            save: None,
+            copy: Some("copy-stardb"),
+            file: ("aaru-stardb", "json"),
+            empty: achievements == 0,
+            content: |engine| engine.model().account.stardb(),
+        };
+        let uigf = Choice {
+            name: "UIGF",
+            purpose: text.export.for_uigf,
+            save: Some("save-uigf"),
+            copy: None,
+            file: ("aaru-wishes", "json"),
+            empty: wishes == 0,
+            content: |engine| {
+                let model = engine.model();
+                let now = Local::now().timestamp();
+                let file = model
+                    .uid
+                    .map(|uid| wish_files::uigf(uid, &model.wishes, now));
+                file.unwrap_or_default().0
+            },
+        };
+        let csv = Choice {
+            name: "CSV",
+            purpose: text.export.for_csv,
+            save: Some("save-csv"),
+            copy: None,
+            file: ("aaru-wishes", "csv"),
+            empty: wishes == 0,
+            content: |engine| wish_files::csv(&engine.model().wishes).0,
+        };
+        let group = |label, count: String| {
+            h_flex()
+                .mt(px(14.))
+                .justify_between()
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(label))
+                .child(small_text(count))
+        };
         v_flex()
-            .w(px(290.))
-            .child(
-                div()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(text.export.export_account),
-            )
-            .child(small(text.export.export_detail))
-            .child(v_flex().my(px(10.)).children(rows))
-            .child(
-                h_flex()
-                    .justify_between()
-                    .child(
-                        self.save_button(ACCOUNT.save, text.export.save_as_file)
-                            .on_click(cx.listener(|this, _, _, cx| this.save_good(ACCOUNT, cx))),
-                    )
-                    .child(self.copy_button(
-                        ACCOUNT.copy,
-                        text.tools.copy_address,
-                        move |_| ACCOUNT.content(&engine),
-                        cx,
-                    )),
-            )
+            .w(px(400.))
+            .child(group(text.export.gear, String::new()).mt_0())
+            .child(small_text(parts.join(" · ")))
+            .child(self.export_choice(good, cx))
+            .child(group(text.menu.achievements, number(achievements)))
+            .child(self.export_choice(uiaf, cx))
+            .children((!rewards).then(|| small(text.achievements.rewards_unknown)))
+            .child(self.export_choice(stardb, cx))
+            .child(group(text.menu.wishes, number(wishes)))
+            .child(self.export_choice(uigf, cx))
+            .child(self.export_choice(csv, cx))
+    }
+
+    fn export_choice(&self, choice: Choice, cx: &mut Context<Self>) -> Div {
+        let text = self.text();
+        let Choice {
+            file: (file, extension),
+            empty,
+            content,
+            ..
+        } = choice;
+        let button = |id, icon, tip| {
+            Button::new(id)
+                .ghost()
+                .small()
+                .icon(Icon::new(icon))
+                .tooltip(tip)
+                .disabled(empty)
+        };
+        let save = choice.save.map(|id| {
+            let (icon, tip) = self.save_state(id, text.export.save_as_file);
+            button(id, icon, tip).on_click(cx.listener(move |this, _, _, cx| {
+                let day = Local::now().format("%Y-%m-%d");
+                let content = content(&this.engine);
+                this.save_file(id, &format!("{file}-{day}.{extension}"), Some(content), cx);
+            }))
+        });
+        let copy = choice.copy.map(|id| {
+            let copied = self.copied.is_some_and(|(button, _)| button == id);
+            let (icon, tip) = if copied {
+                (IconName::Check, text.export.copied)
+            } else {
+                (IconName::Copy, text.tools.copy_address)
+            };
+            button(id, icon, tip).on_click(cx.listener(move |this, _, _, cx| {
+                let content = content(&this.engine);
+                cx.write_to_clipboard(ClipboardItem::new_string(content));
+                this.copied = Some((id, Instant::now()));
+                cx.notify();
+            }))
+        });
+        // One column for each button, even where one is missing.
+        let slot = || h_flex().w(px(28.)).flex_shrink_0().justify_center();
+        h_flex()
+            .h(px(30.))
+            .child(div().w(px(64.)).flex_shrink_0().child(choice.name))
+            .child(small(choice.purpose).flex_1().min_w_0().truncate())
+            .child(slot().children(save))
+            .child(slot().children(copy))
     }
 }
