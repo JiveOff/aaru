@@ -233,7 +233,7 @@ impl Stats {
                     this.right(relative(1. - place)).mr(px(12.))
                 }
             })
-            .w(px(270.))
+            .w(px(290.))
             .px_3()
             .py_2()
             .gap(px(5.))
