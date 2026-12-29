@@ -102,7 +102,14 @@ impl Stats {
             .dialog_panel(WIDTH, text.updates.whats_new, Self::close_news, cx)
             .child(list)
             .child(h_flex().justify_end().gap_2().child(notes).child(close));
-        Some(self.dialog("whats-new", focus, Self::close_news, panel, cx))
+        Some(self.dialog(
+            "whats-new",
+            focus,
+            Self::close_news,
+            |_, _, _| {},
+            panel,
+            cx,
+        ))
     }
 }
 

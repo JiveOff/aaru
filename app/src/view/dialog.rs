@@ -8,6 +8,8 @@ const APPEARS: Duration = Duration::from_millis(200);
 
 /// What closes it.
 type Close = fn(&mut Stats, &mut Context<Stats>);
+/// What the other keys do.
+type Keys = fn(&mut Stats, &KeyDownEvent, &mut Context<Stats>);
 
 impl Stats {
     /// Its frame, with the title and the cross.
@@ -52,6 +54,7 @@ impl Stats {
         id: &'static str,
         focus: &FocusHandle,
         close: Close,
+        keys: Keys,
         panel: Div,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
@@ -71,6 +74,8 @@ impl Stats {
             .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
                 if event.keystroke.key == "escape" {
                     close(this, cx);
+                } else {
+                    keys(this, event, cx);
                 }
             }))
             .child(panel.occlude())

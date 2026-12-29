@@ -306,6 +306,25 @@ impl Stats {
         }
     }
 
+    /// The arrows go from one format to the next that has something to export.
+    fn export_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+        let Some(open) = &self.export_window else {
+            return;
+        };
+        let at = Kind::ALL.iter().position(|kind| *kind == open.kind);
+        let (before, after) = Kind::ALL.split_at(at.unwrap_or_default());
+        let held = self.held(&self.engine.model());
+        let usable = |kind: &&Kind| held.has(**kind);
+        let next = match event.keystroke.key.as_str() {
+            "up" => before.iter().rev().find(usable),
+            "down" => after.iter().skip(1).find(usable),
+            _ => None,
+        };
+        if let Some(next) = next {
+            self.choose_export(*next, cx);
+        }
+    }
+
     fn held(&self, model: &Model) -> Held {
         let text = self.text();
         let parts = Part::ALL.map(|part| {
@@ -328,7 +347,11 @@ impl Stats {
     }
 
     /// A format to choose, then to save or copy it.
-    pub(super) fn export_window(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+    pub(super) fn export_window(
+        &self,
+        model: &Model,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
         let ExportWindow { kind, focus } = self.export_window.as_ref()?;
         let kind = *kind;
         let text = self.text();
@@ -371,23 +394,17 @@ impl Stats {
         let unknown = kind == Kind::Uiaf && !model.account.knows_rewards();
         let panel = self
             .dialog_panel(460., text.export.export_account, Self::close_export, cx)
-            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
-                let usable = Kind::ALL.into_iter().filter(|kind| held.has(*kind));
-                let usable: Vec<_> = usable.collect();
-                let at = usable.iter().position(|choice| *choice == kind);
-                let next = at.and_then(|at| match event.keystroke.key.as_str() {
-                    "up" => at.checked_sub(1),
-                    "down" => Some(at + 1),
-                    _ => None,
-                });
-                if let Some(next) = next.and_then(|at| usable.get(at)) {
-                    this.choose_export(*next, cx);
-                }
-            }))
             .child(formats)
             .children(unknown.then(|| small(text.achievements.rewards_unknown)))
             .child(h_flex().justify_end().gap_2().child(copy).child(save));
-        Some(self.dialog("export-window", focus, Self::close_export, panel, cx))
+        Some(self.dialog(
+            "export-window",
+            focus,
+            Self::close_export,
+            Self::export_key,
+            panel,
+            cx,
+        ))
     }
 
     fn export_row(
@@ -436,7 +453,7 @@ impl Stats {
             .child(dot)
             .child(
                 v_flex()
-                    .gap(px(3.))
+                    .line_height(px(18.))
                     .child(div().font_weight(FontWeight::MEDIUM).child(kind.name()))
                     .child(small(purpose)),
             )
