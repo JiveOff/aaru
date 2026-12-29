@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::combat::{Count, Fight, Kind, Share, Source};
 use crate::endgame::Endgame;
+use crate::gear;
 use crate::origins::Origin;
 use crate::roster::Roster;
 
@@ -113,6 +114,12 @@ impl Summary {
                 timed,
             },
         }
+    }
+
+    /// Against nothing but birds and the like. Such fights are no longer recorded, but the
+    /// history has some from before.
+    pub fn only_animals(&self) -> bool {
+        !self.enemies.is_empty() && self.enemies.iter().all(|(id, _)| gear::is_harmless(*id))
     }
 
     pub fn part(&self, avatar: u64) -> Option<&Part> {

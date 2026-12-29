@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use super::{Combat, End, Entity, EntityId, Kind, Made, Source, running};
+use crate::gear;
 use crate::origins;
 use crate::protocol::{self, PROP_HP, PROP_MAX_HP, PROP_RESISTS};
 use crate::steps;
@@ -224,6 +225,11 @@ impl Combat {
 
     pub fn kind(&self, id: EntityId) -> Option<Kind> {
         self.entities.get(&id).map(|e| e.kind)
+    }
+
+    /// An animal that never fights back.
+    pub(super) fn is_harmless(&self, id: EntityId) -> bool {
+        matches!(self.kind(id), Some(Kind::Monster(monster)) if gear::is_harmless(monster))
     }
 
     /// Goes from a summon back to its owner.

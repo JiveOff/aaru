@@ -215,10 +215,13 @@ impl Model {
         (self.status == Status::Playing && !self.combat.over()).then_some(fight)
     }
 
-    /// Finished fights without the deleted ones, oldest to newest.
+    /// Finished fights without the deleted ones, oldest to newest. Nor those against
+    /// harmless animals only, unless they are pinned.
     pub fn kept(&self) -> impl DoubleEndedIterator<Item = &Summary> + Clone {
         let fights = self.history.iter();
-        fights.filter(|f| !self.marks.is_deleted(f.at))
+        fights.filter(|f| {
+            !self.marks.is_deleted(f.at) && (!f.only_animals() || self.marks.pinned.contains(&f.at))
+        })
     }
 
     /// Number of attempts at the same place and best DPS.
@@ -663,6 +666,36 @@ fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_fights_against_birds_are_hidden() {
+        let fight = |at, enemies: &[u64]| Summary {
+            at,
+            seconds: 1.0,
+            total: 368.0,
+            enemies: enemies.iter().map(|id| (*id, 1)).collect(),
+            characters: Vec::new(),
+            lent: Vec::new(),
+            endgame: None,
+            shields: None,
+            timed: None,
+            timed_shields: None,
+        };
+        const FINCH: u64 = 28030401;
+        const SLIME: u64 = 20011001;
+        let mut model = Model::new(&Settings::default()).unwrap();
+        model.history = vec![
+            fight(1, &[FINCH]),
+            fight(2, &[FINCH, SLIME]),
+            fight(3, &[FINCH]),
+            // Enemies that appeared before Aaru started are unknown.
+            fight(4, &[]),
+        ];
+        model.marks.pinned.insert(3);
+        let kept: Vec<i64> = model.kept().map(|f| f.at).collect();
+        assert_eq!(kept, [2, 3, 4]);
+        assert_eq!(model.history.len(), 4);
+    }
 
     #[test]
     fn saved_data_is_not_the_game() {
