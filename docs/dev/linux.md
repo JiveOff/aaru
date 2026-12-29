@@ -4,7 +4,7 @@ The experimental version. For testers: [docs/linux.md](../linux.md).
 
 An experimental version, for testers (`docs/linux.md`, which goes in
 the archive). On 2026-12-28, its first tester read real fights, Discord and wishes with 0.1.2
-(CachyOS, Plasma, Proton-CachyOS). It does not look for updates. A release gets its x86-64 archive, made by `tools/pack_linux.sh` on
+(CachyOS, Plasma, Proton-CachyOS). A release gets its x86-64 archive, made by `tools/pack_linux.sh` on
 Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml`.
 
 - The capture is a packet socket (`AF_PACKET`) rather than libpcap, whose file name differs
@@ -17,6 +17,12 @@ Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml
   once. `app/src/desktop.rs` asks for it with `pkexec`, which shows the desktop's own window,
   then writes the menu entry and starts Aaru again. Without `pkexec` or a password window,
   the screen shows the `setcap` command.
+- An update takes the program's place in one move (`updates::install`): Linux keeps the
+  running one until it closes, so there is no `aaru.old`. The new file has lost the right
+  to capture, on purpose. A version without a Linux archive is not offered here.
+  Tried on 2026-12-29 in Xvfb: a build marked 0.1.2 installed the published 0.1.3 with its
+  real signature, started again on it, and showed what is new. Then with a stand-in for the
+  game open: it waits. Not tried: the password after a real update.
 - The game's environment would tell its Wine prefix, but it is read from its memory. Instead,
   `src/wish_log/wine.rs` looks at which folders Wine's own server (`wineserver`) has open,
   then in the known folders of launchers.

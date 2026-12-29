@@ -245,8 +245,7 @@ Done and checked on recordings: everything listed under "What Aaru is".
 
 Never confirmed live:
 
-- updating from one release to the next: tried on Linux with a made-up release, no real
-  one exists yet;
+- updating on Linux by a player: tried in the cloud only (`docs/dev/linux.md`);
 - the page of all fights: tested on made-up fights only;
 - fights written to disk during a real session, and opened again after a restart;
 - the overlay when the game's window is moved or resized, its AZERTY keys, and its
