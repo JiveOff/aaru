@@ -1,0 +1,94 @@
+# Rotation and gcsim
+
+How attacks become `N1`, `E` or `Q`, and how far the gcsim export is from the game.
+
+## How the rotation is read
+
+- `N1`–`N9` hits of a string, `C` charged or aimed, `P` plunge, `D` dash, `J`
+  jump, `E` skill, `Q` burst. `2N5` is N5 twice; `N5CD` sticks together; ` > `
+  separates characters.
+- A melee hit carries the hash of its animation event (`HIT_EVENT`). A hit from an
+  ability carries a "place" (`HIT_ABILITY_PLACE`): the low 3 bits give the type
+  (3 = modifier), the next 6 the modifier's rank in ASCII order. Projectiles are
+  named by gadget type.
+- `FORMS` in `tools/build_steps.py` lists forms whose attacks live in the skill
+  file. Anastasya's ranks are shifted by 2, because two entries are missing from
+  the public data. `STANCES` does the same for shots, by the effect that fires
+  them, and `N` alone counts the shots that look the same (Clorinde).
+- Aimed shots come from `Avatar_*_ShootArrow_Aiming`.
+- `hE`, a held skill: the press itself (`[cast]`) is the same as for a tap. What tells it
+  comes 0.1 to 0.4 s later, in the reports of effects (`[effect]` in `protocol.toml`):
+  some steps only follow a hold. `data/holds.toml` lists them, built by
+  `tools/build_holds.py` from their names in the game data. Seen on 2026-12-28 with one
+  hold each: Skirk, Yelan, Nahida and Mavuika. The others in the table are guessed from
+  names. Whoever is missing from it always shows as `E`. Yelan's release is sent as a
+  press of skill 10609, which is ignored.
+- Read in the game data but not checked in game (2026-12-27): Danica, Mualani,
+  Wanderer, Clorinde, Chasca, Ifa and Kinich after their skill, and every aimed
+  shot. Xilonen's `E` then `N2` was seen right in game by Antoine. If attacks are still missing, suspect shifted ranks first.
+- Kinich circles faster than the 1 s (`SAME_MS` in `src/gcsim.rs`) that separates
+  two identical attacks: several loops count as one.
+- Time away from enemies counts beyond 8 m (`FAR` in `src/combat.rs`).
+
+## The gcsim gap
+
+The export used to give far more DPS than the game (217k against
+174k, 239k against 140k). With the fixes below, a clean real fight is within 4%
+(246k against 236k), which crit luck alone can explain. The old fights cannot be
+replayed, so how much each error weighed there is unknown. What was found, on
+2026-12-27, against gcsim itself:
+
+- the export is faithful: a fight simulated by gcsim, fed to `gcsim::config` as
+  if it had been recorded, then simulated again, gives the same DPS within 0.2%;
+- bosses used to be exported as freezable, worth 2 to 8% too much with
+  cryo teams. Fixed with `freeze_resist`;
+- `CAST` is sent on every press, and the export ignores energy, so a burst
+  pressed without energy was simulated for free. Antoine does mash it. Such
+  presses are now left out when the character's burst dealt damage elsewhere in
+  the fight but not after that press (`failed_bursts` in `src/gcsim.rs`). Bursts
+  that never deal damage are kept as before, and so are variants such as the one
+  Skirk uses in her stance (skill 11147, not 11145).
+
+A first real fight with these fixes (2026-12-27, Stygian Onslaught, Chimeric
+Shellspinner, 47 s, Skirk, Furina, Escoffier and Vodyanitsa) gave 226k in game
+and 207k in gcsim. Furina and Vodyanitsa match, and two best hits match exactly:
+Escoffier's burst (160,088) and Skirk's (537,977). So gear, buffs and resistances
+are right. What is left:
+
+- Skirk had held her skill before that burst, exported as a tap, which gcsim then
+  skipped. Now exported as `skill[hold=1]`. Fights recorded before
+  `Cast::held` only tell it when her burst follows and deals damage (`hold_skills`);
+- a fight that ends on a burst is unreliable: a third of a second of drift decides
+  whether gcsim counts hits worth 500k each (214k with the exact duration, about
+  264k if all of them land). Compare on fights that end otherwise;
+- on that fight gcsim gave Skirk stronger normal attacks and more C1 blades. The
+  second fight does not show it.
+
+The second one (same boss and team, 44 s, no burst at the end) is the reference:
+Skirk lands 66 hits in game and 65 in gcsim, and her C1 blades deal 1.21M against
+1.19M. It also showed that a step landing twice, cut in half by a burst or a dash,
+was exported as a second string. Fixed (`lands_late`).
+
+Four more fights, on 2026-12-28, in the Miliastra Wonderland's DPS test. "Before" and
+"after" are the export without and with the fixes below:
+
+| Team | Game | gcsim before | gcsim after |
+|---|---|---|---|
+| Mavuika, Nicole, Xilonen, Citlali | 6.38M | 6.46M | 6.47M (+1%) |
+| the same, with a charged attack held | 5.94M | 5.12M | 6.07M (+2%) |
+| Flins, Ineffa, Columbina, Yelan | 9.47M | 8.21M | 9.16M (-3%) |
+| Yelan, Fischl, Kuki, Xingqiu | 2.80M | 2.37M | 2.47M (-12%) |
+
+- Mavuika spins on her bike as long as the attack is held. It was exported as one
+  charged attack; now as one per turn, counted from her hits (`spins`);
+- a skill used in the stance opened by another, as Flins does, was skipped because of
+  the cooldown of the first. The config now also asks gcsim if it is `ready`;
+- Xingqiu's rain swords were taken for his own normal attacks, in the rotation and in
+  the split of his damage. Fixed in `tools/build_steps.py` and `tools/build_origins.py`;
+- the gap left on the last team is mostly Yelan's burst: about 92 hits in gcsim, 115 in
+  game. Likely cause, not proven: attacks that hit nothing are not exported, and they
+  trigger her burst too;
+- gcsim (f9fe5f2) does not know Nefer either.
+
+If a gap comes back, compare hits, crits and best hit per character with
+`source_damage_instances` in the gcsim result: fewer hits, or weaker ones?

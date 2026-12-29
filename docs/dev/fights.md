@@ -1,0 +1,149 @@
+# Fights
+
+How long a fight lasts, when it ends, what counts, and how past fights are kept.
+
+## Duration of a fight
+
+- From the first to the last hit dealt, and the interface says so beside the DPS
+  (`Text::counted`). Decided on 2026-12-28.
+- The Miliastra Wonderland's DPS test shows a lower DPS for the same damage: its timer
+  starts before the first hit (75.25 s against 74.07 s in one test).
+  `Settings::wonderland_timer` follows that timer instead. Off by default up to 0.1.1,
+  on since: its new name in `settings.toml`, `stage_timer`, turns it on for everyone.
+  The history keeps both figures. The export, the WebSocket and gcsim ignore it.
+- Replayed on that test with a separate script following the same rules: 23,306,143
+  damage in 75.253 s, against 23,305,979 in the game, which rounds each hit down.
+- A hit on an enemy already dead comes back with `[hit] refused` as its serial, and is
+  taken out of the fight. Read 6 times in the same capture. Counting them twice, as
+  before, put the total 50,284 above the HP lost; without them, 72.
+- Stages are made by players, so this only works in those listed in `[stage] dps_tests`
+  (`protocol.toml`), each with the key of one of its timers. To add a stage, its ID is
+  at the bottom right of the game, beside the UID; check its timer in a capture first.
+- 24801105423: the player starts the timer, and its stop gives the time elapsed.
+- 29090551272 (`on_hit`), read in one recorded test on 2026-12-28: the first hit starts
+  the timer and counts, though the start arrives 31 ms after the server's copy of it.
+  So the start takes that hit out of the fight going on. In a second one, the start came
+  1.5 s before the first hit: something else starts it too. The player stops it, and the
+  stop has no time elapsed: Aaru takes the time between the two messages, 16.308 s
+  against 16.32 s in the game. The exact figure is in a stage variable (command 178,
+  key 10), not read. The start comes twice; a stop also comes on entering the stage.
+  Never seen: hits between two tests, a second start, more than 60 s (field 2 of the
+  timer is 60, perhaps a limit).
+- While the timer runs, the time goes on without any hit and the DPS goes down, as in
+  the game (asked by Antoine), and the fight does not end (`Combat::settle`).
+- A login straight into a stage has neither `[wonderland]` nor `[stage]`: only the
+  loading message (`[loading]`) gives the stage. Seen with its ID on 3 entries out of 3,
+  and never elsewhere in 13 others.
+- When the player logs back in straight into a stage, the game groups the login
+  messages in `[union]` batches: `Protocol::open` reads them, except for the location,
+  since the Wonderland's own scenes come in batches too (6 entries out of 6, never at
+  top level) and would hide it. Such a login was read well in the game on 2026-12-28.
+  `listen --packets` withholds the batch that holds the characters too.
+- The start of the timer opens a new fight, whatever the setting. When it stops, the
+  game's figure only has the hits the server had confirmed by then
+  (`Stop::last_hit`).
+- Seen in one capture (2026-12-27) with one whole test. Never seen: a pause, which may
+  use state 2. If Aaru starts while the player is already in the stage, it stays
+  unknown until they enter it again.
+- `[stage]` also holds the player's ID, name and signature: never log it whole.
+
+## When a fight ends
+
+- The game sends the list of enemies fighting the player about every second
+  (`[engaged]`), then once an empty list when the last one dies or gives up. The
+  fight is over 5 s after that empty list, because it sometimes comes mid-fight.
+- While enemies are listed, up to 60 s without a hit stay in the same fight.
+- The list stops during a pause or a victory screen (command 830, field 9 = 1),
+  and the empty one then comes about 10 s late: if every enemy hit is dead, the
+  fight is over 5 s after the last list. A restart can skip the empty list.
+- Without any list, the old rule applies: 10 s without a hit. A loading screen
+  always ends the fight. All of it is in `Combat::settle`.
+- A fight that is over resumes, up to 60 s after its last hit, if the same enemy
+  comes back alive (listed or hit). In the Abyss, any enemy in the same chamber
+  with the same team is the next wave, without a time limit; in the Theater,
+  within 60 s, because its acts cannot be told apart. A loading screen or another
+  place ends it for good (`Combat::resume`). A resumed fight is written again in
+  `history.jsonl`, and the last line counts.
+- It does not resume if the team changed since the enemies left, which the game only
+  allows out of combat, or if the enemy went back to full HP once no longer listed:
+  the player fled. Healing while an enemy is listed changes nothing (seen in the
+  Wonderland).
+- Damage left behind can land after a teleport to a nearby waypoint: the loading
+  screen ends the fight, then these hits open a small one, from 100 m away (seen on
+  a Radiant Moongecko, 10 hits in 10 s).
+- The client also sends 589 (7 = enemy, 14 = 7) when an enemy gives up, then 4972
+  (14 = enemy) when it is home, just before it heals. Not used: the list and the HP
+  are enough. Shizuka's definitions have no message for the start or end of a fight.
+- Waves of the Abyss and Theater were only tested on rebuilt messages.
+- `analyze --ends all` shows when each recorded fight is declared over. That the
+  list follows the combat music is a guess: captures do not tell.
+
+## Past fights
+
+- `history.jsonl` has one line of totals per fight, never deleted: records and the
+  menu are made from it. `fights/<time of the first hit>.json.gz` is the whole fight,
+  read only when it is opened. `Settings::keep_fights` (30 days; 0: forever) deletes
+  these files when Aaru starts, not when the setting is changed: a wrong click can
+  be undone.
+- The file is `combat::Fight` as it is, not the open format: that one leaves out what
+  the page needs. A new field in `Fight` needs nothing. One in `Hit`, `Cast`, `Entity`
+  or `Distance` needs `#[serde(default)]`, and no variant may be renamed: the test
+  `a_saved_fight_stays_readable` fails otherwise. Never change its
+  sample.
+- A fight without a file (older, deleted) opens on its totals.
+- Cost on a made-up fight of 3 minutes and 3,600 hits: 160 KB, 5 ms to write and 4 ms
+  to read on Linux. Written every 5 s at most, without holding the model.
+- `app/src/view/fights.rs` lists them all, with filters. A fight without a mode falls
+  under "Open world and others": also domains, and fights from before the mode was noted.
+- `marks.json` tells which fights are pinned or deleted. Pinned: never cleaned up. If
+  the file cannot be read, nothing is cleaned up at all.
+- Deleting only marks the fight: it leaves every list, record and best, and can be
+  restored for 30 days. After that its details are erased at launch, but its line stays
+  in `history.jsonl`, which is never rewritten. Use `Model::kept` or `Model::recent`,
+  not `history`, for anything shown. A deleted fight that goes on comes back.
+- An old fight is exported to gcsim with the gear it was played with.
+
+## DPS chart
+
+`app/src/view/curves.rs`. The team's curve, and one per character once ticked: kept from a
+fight to the next while Aaru is open, not saved. One curve always stays.
+
+- Colours are those of the elements, as for the buffs; a second character of the same
+  element gets a lighter shade.
+- Damage that belongs to nobody is only in the team's curve.
+- The dashed line snaps to the points of the chart: the middle of a slice, one second long
+  up to a minute of fight. The library's own does not show, so ours is drawn by hand.
+- To look at it without a capture: write a made-up `Fight` with `fight_store::save` and its
+  `Summary` with `history::append`, in the folder given by `APPDATA`.
+
+## Shields of enemies
+
+- A hit on an enemy's shield takes no HP: `damage` is missing, and `[hit] absorbed`
+  holds the amount. `Fight::absorbed` keeps these hits apart, and they keep the fight
+  going.
+- `Settings::count_shields` (on by default) adds them to the damage, the DPS and the
+  duration wherever Aaru shows them. Always go through `Fight::tally` or
+  `Summary::tally` for a figure on display. The history keeps both, so that the setting
+  also applies to past fights. The export, the WebSocket and gcsim ignore the setting:
+  they give the HP lost, and what shields took apart.
+- What an enemy does to itself is in `Fight::self_inflicted`, never in the DPS: what a
+  shield does to the boss when it breaks, and most likely the fall of enemies that were
+  lifted. Seen on 2026-12-28 in Miliastra, about 0.5 s after Kazuha's plunge: five hits
+  of 7.8 to 26.9 million, with no element. The server kept 20,000,000 at most, and the
+  stage's own total leaves them out. The game's data has such an ability for monsters,
+  `Unique_AbilityCrash` (attack tag `CrashDamage`), but the packets did not name it there.
+- Seen on a 7.3 capture of one boss only (25135207, 2026-12-27), with a shield that
+  comes back: 98 hits in four phases, and never on the 1,167 hits that took HP.
+  6 more hits, in the first 100 ms of these phases, had neither HP lost nor `absorbed`:
+  they are not counted, since nothing says where they went.
+- Shields of other enemies, and a hit that breaks one, were never seen.
+
+## Enemy resistances
+
+- The server describes each enemy with its resistances (`PROP_RESISTS` in
+  `src/protocol.rs`), so a boss of a new version needs no table. The table in
+  `data/gear.json` is only for the gcsim export of fights that lack them.
+- They are the enemy's own values. In every capture up to 7.3, no packet ever
+  changed them during a fight: what Viridescent Venerer, Xilonen or Superconduct
+  take away is worked out by the game itself. If the server ever sends a change
+  through `[props]`, it is read.

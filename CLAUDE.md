@@ -3,7 +3,8 @@
 Show the current Genshin Impact region/zone on Discord by reading the game's
 packets. Native Windows, Rust, small command-line binary.
 
-To pick up the work, read `docs/HANDOFF.md`: current state, commands and traps.
+To pick up the work, read `docs/HANDOFF.md`: current state, commands and
+traps. It points to one file per subject in `docs/dev/`: open only those you need.
 
 Everything in this repository is written in English: code, comments, messages,
 documentation and commits. The only exceptions are the French game names in
@@ -29,8 +30,6 @@ documentation and commits. The only exceptions are the French game names in
 - Claude Code runs in a **normal** terminal. Capturing requires administrator
   rights: Antoine runs the binary in a separate administrator terminal. Claude
   then reads the files in `captures/`.
-- One step at a time: do not write the Discord part before the zone packet has
-  been identified in a real capture.
 
 ## Technical basis
 
@@ -59,59 +58,6 @@ Integration example: https://github.com/konkers/irminsul (MIT), mainly
 - Irminsul's "Log raw packets" option writes `proto_data` without `header_len`.
   Our own log is a better choice.
 - `GamePacket::Commands` does not give the direction (client/server).
-
-## What we are looking for
-
-Names taken from a private server implementation, **to be confirmed on official
-traffic**. Its command IDs do not apply to 7.3: do not reuse them.
-
-| Message | Expected content | Use |
-|---|---|---|
-| `EnterWorldAreaReq` / `Rsp` | `area_type` (1 or 2 = zone level), `area_id` | Region and subzone |
-| `PlayerEnterSceneNotify` | scene, position | Domain, Serenitea Pot, etc. |
-| `CombatInvocationsNotify` | entity movements | Plan B only |
-
-Command IDs and field numbers change between versions.
-Heuristic to try: in that server, `Rsp` returns the same `area_type` and
-`area_id` as `Req`. So, when crossing a border, look for two small messages
-close together, with different IDs, carrying the same two varints.
-
-## Steps
-
-### 1. Recorder
-`record` binary: captures, decrypts, and writes one JSON line per command to
-`captures/<date>.jsonl`: timestamp, `command_id`, `header_len`, size, message in
-base64 (without the header). Enter key = "marker" line.
-
-Done when: a session, from login to a few minutes of play, is decrypted without
-a key error.
-
-### 2. Identification
-Scenario played by Antoine, with a marker at each action:
-1. start `record` as administrator, then the game, then log in;
-2. stand still for 30 s (background noise);
-3. walk across a Mondstadt ↔ Liyue border, back and forth, three times;
-4. teleport to another region;
-5. enter a domain and leave it.
-
-`analyze` binary or script: decode the protobufs without a schema and rank the
-commands present around the markers but absent from the background noise.
-
-Done when: the same zone ID comes back on every crossing from the same side.
-
-### 3. Zone table
-Map `area_id` → name in an editable data file. An unknown zone is shown as
-"Teyvat" and its ID is logged.
-
-### 4. Discord
-Local RPC client (crate to be chosen after checking that it is maintained).
-Create the application on the Discord developer portal: Antoine does this and
-provides the Client ID. Only send an update when the zone changes, and clear the
-activity when the game closes.
-
-### 5. Resilience to patches
-Move command IDs and field numbers to a config file.
-Automate the heuristic of step 2 if it has proved reliable.
 
 ## Upstream contributions
 

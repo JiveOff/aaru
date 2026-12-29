@@ -1,0 +1,38 @@
+# Linux version
+
+The experimental version. For testers: [docs/linux.md](../linux.md).
+
+An experimental version, for testers (`docs/linux.md`, which goes in
+the archive). On 2026-12-28, its first tester read real fights, Discord and wishes with 0.1.2
+(CachyOS, Plasma, Proton-CachyOS). It does not look for updates. A release gets its x86-64 archive, made by `tools/pack_linux.sh` on
+Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml`.
+
+- The capture is a packet socket (`AF_PACKET`) rather than libpcap, whose file name differs
+  between distributions. In `SOCK_DGRAM` mode, the kernel removes the header of every kind
+  of interface, so VPN tunnels need nothing special, and one socket hears them all.
+- `cap_net_raw`, given with `setcap`, is dropped once the socket is open, before any other
+  thread starts: `capture::prepare` must stay first in `main`.
+- A right belongs to one file, and no archive can carry it: each version needs the password
+  once. `app/src/desktop.rs` asks for it with `pkexec`, which shows the desktop's own window,
+  then writes the menu entry and starts Aaru again. Without `pkexec` or a password window,
+  the screen shows the `setcap` command.
+- The game's environment would tell its Wine prefix, but it is read from its memory. Instead,
+  `src/wish_log/wine.rs` looks at which folders Wine's own server (`wineserver`) has open,
+  then in the known folders of launchers.
+- The overlay (`app/src/overlay/linux.rs`) has two ways, chosen at launch. With layer-shell
+  (KDE, Hyprland, Sway…), it is a layer over the whole screen, with the game's place drawn
+  inside. On X11, it is a window over the game's, whose input shape is emptied from our own
+  connection, since GPUI cannot do it. GNOME has no layer-shell: all of Aaru becomes an X11
+  application there when the overlay is on at launch, hence the "closed and opened again" of
+  the settings.
+- `overlay/x11.rs` finds the game: Wine's windows are X11 ones, on Wayland too, and the X
+  server says which is in front, where, and which process opened it. It connects only while
+  the overlay is wanted and the game open. On Wayland, places are passed as shares of a
+  screen, found by its name, because Xwayland may count in other pixels than the desktop.
+- The window exists only while the game is in front: a layer cannot be hidden.
+- Not seen: a game that Wine shows with its Wayland driver, or inside gamescope.
+- Tried on 2026-12-28 in KWin 5.27, Sway 1.9 (two screens, scale 1.5, full screen), Mutter
+  46 and Openbox with picom, each nested in Xvfb, without a graphics card. Never over the
+  real game. Then
+  in a CachyOS virtual machine with Plasma 6 (KWin 6.8, scales 100 to 150 %): no defect,
+  except that the panel goes over the task bar when the game's window is partly behind it.

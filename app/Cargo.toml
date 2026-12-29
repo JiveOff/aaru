@@ -35,7 +35,7 @@ embed-resource = "3"
 [features]
 # Debug mode of the WebSocket, for builds that stay on our own computers.
 debug = ["aaru-core/debug"]
-# The Training page. Needs data/rotations.json, see "Training" in docs/HANDOFF.md.
+# The Training page. Needs data/rotations.json, see docs/dev/training.md.
 training = ["aaru-core/training"]
 # Drives the window from standard input, to check what it shows.
 # No effect in a normal build (see gpui_kit::driver).
