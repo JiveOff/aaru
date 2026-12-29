@@ -4,6 +4,7 @@ use aaru_core::combat::Tally;
 use gpui_kit::component::chart::AreaChart;
 
 use super::buffs::Axis;
+use super::fight::choice;
 use super::*;
 
 pub(super) const HEIGHT: f32 = 160.;
@@ -26,6 +27,10 @@ impl Curves {
     pub(super) fn color(&self, avatar: u64) -> Hsla {
         let known = self.colors.iter().find(|(a, _)| *a == avatar);
         known.map_or(theme::secondary(), |(_, color)| *color)
+    }
+
+    pub(super) fn place(&self, player: Player) -> Option<usize> {
+        self.characters.iter().position(|c| c.player == player)
     }
 }
 
@@ -135,7 +140,7 @@ impl Stats {
         }
     }
 
-    fn shown(&self, curves: &Curves) -> (bool, Vec<bool>) {
+    pub(super) fn shown(&self, curves: &Curves) -> (bool, Vec<bool>) {
         let players: Vec<Player> = curves.characters.iter().map(|c| c.player).collect();
         shown(
             self.fight_view.team_curve_hidden,
@@ -144,7 +149,23 @@ impl Stats {
         )
     }
 
-    /// The title, and a box to tick per curve.
+    /// The curves, or each hit.
+    fn chart_button(
+        &self,
+        label: &'static str,
+        each_hit: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let active = self.fight_view.each_hit == each_hit;
+        choice(("chart", usize::from(each_hit)), label, active).on_click(cx.listener(
+            move |this, _, _, cx| {
+                this.fight_view.each_hit = each_hit;
+                cx.notify();
+            },
+        ))
+    }
+
+    /// The title, what to draw, and a box to tick per curve.
     pub(super) fn curves_header(
         &self,
         curves: &Curves,
@@ -154,6 +175,8 @@ impl Stats {
         let (team, shown) = self.shown(curves);
         let alone = !shown.contains(&true);
         let zoom = curves.axis.and_then(|axis| self.zoom_state(axis, cx));
+        let kinds = [(text.dps, false), (text.fight.hits, true)];
+        let kinds = kinds.map(|(label, each_hit)| self.chart_button(label, each_hit, cx));
         let characters = curves.characters.iter().zip(shown);
         let characters = characters.enumerate().map(|(i, (curve, on))| {
             let player = curve.player;
@@ -180,6 +203,7 @@ impl Stats {
                     .font_weight(FontWeight::MEDIUM),
             )
             .children(zoom)
+            .children(kinds)
             .child(div().flex_1())
             .child(
                 tick(0, text.team.into(), team, theme::accent())
@@ -238,12 +262,7 @@ pub(super) fn chart(drawn: &[Drawn], points: usize, top: f64) -> impl IntoElemen
 }
 
 /// The top of the chart, and the round values worth a line across it.
-pub(super) fn levels(drawn: &[Drawn]) -> (f64, Vec<f64>) {
-    let values = drawn.iter().flat_map(|curve| &curve.dps);
-    scale(values.copied().fold(0.0, f64::max))
-}
-
-fn scale(highest: f64) -> (f64, Vec<f64>) {
+pub(super) fn scale(highest: f64) -> (f64, Vec<f64>) {
     let top = highest.max(1.0) * 1.08;
     let unit = 10f64.powf((top / LEVELS as f64).log10().floor());
     let steps = [1.0, 2.0, 2.5, 5.0, 10.0].map(|step| step * unit);

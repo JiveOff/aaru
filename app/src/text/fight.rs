@@ -192,6 +192,15 @@ impl Text {
         }
     }
 
+    /// Those left out of a list.
+    pub fn more_hits(&self, count: usize) -> String {
+        let s = if count > 1 { "s" } else { "" };
+        match self.lang {
+            Lang::English => format!("+ {count} more hit{s}"),
+            Lang::French => format!("+ {count} autre{s} coup{s}"),
+        }
+    }
+
     /// Particles and orbs that a full gauge could not take.
     pub fn wasted(&self, count: usize) -> String {
         let s = if count > 1 { "s" } else { "" };

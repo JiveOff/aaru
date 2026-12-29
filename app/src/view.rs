@@ -28,6 +28,7 @@ mod settings;
 pub mod setup;
 mod skills;
 mod streaming;
+mod strikes;
 mod timeline;
 mod tools;
 mod training;
