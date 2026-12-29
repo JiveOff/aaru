@@ -54,7 +54,7 @@ const LOG_AROUND: f32 = 768.;
 const FIGHT_SHAPE: f32 = 0.62;
 const LOG_SHAPE: f32 = 0.142;
 /// The same for the pity, over the wish screen.
-const WISHES_AROUND: f32 = 480.;
+const WISHES_AROUND: f32 = 640.;
 const WISHES_SHAPE: f32 = 0.56;
 /// Rounding of these examples.
 const CORNER: f32 = 8.;
