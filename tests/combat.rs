@@ -1868,6 +1868,121 @@ fn tells_what_is_left_of_the_buffs_on_the_field() {
 }
 
 #[test]
+fn a_menu_stops_the_buffs() {
+    let mut combat = combat();
+    enter_field(&mut combat, 100, DANICA, 10000147);
+    let give = |combat: &mut Combat, at, instance| {
+        let effect = "Avatar_Citlali_ElementalArt_Handler";
+        let data = changes(effect, &[("Actor_FireAddHurtDelta", 0.2)]);
+        let start = buff(DANICA, instance, ODETTE, 3, 15, &data);
+        combat.command(at, p().reaction.command, &start);
+    };
+    let menu = |combat: &mut Combat, at, open: bool| {
+        let body = if open {
+            int(p().menu.open, 1)
+        } else {
+            Vec::new()
+        };
+        combat.command(at, p().menu.command, &body);
+    };
+    let left = |combat: &Combat, at| combat.active_buffs(at)[0].left.unwrap();
+    let list = |combat: &mut Combat, at| {
+        combat.command(at, p().engaged.command, &engaged(&[SLIME]));
+    };
+    give(&mut combat, 1000, 7);
+    menu(&mut combat, 6000, true);
+    // Sent just before.
+    list(&mut combat, 6200);
+    menu(&mut combat, 7000, true);
+    let before = left(&combat, 6000);
+    assert_eq!((before.share, before.ms), (0.75, Some(15_000)));
+    assert_eq!(left(&combat, 40_000), before);
+    // It goes on from the same point.
+    menu(&mut combat, 46_000, false);
+    assert_eq!(left(&combat, 46_000), before);
+    assert_eq!(left(&combat, 51_000).ms, Some(10_000));
+    // A second one adds up.
+    menu(&mut combat, 51_000, true);
+    menu(&mut combat, 52_000, false);
+    assert_eq!(left(&combat, 52_000).ms, Some(10_000));
+    // With other players, the enemies go on, and so do the buffs.
+    menu(&mut combat, 53_000, true);
+    list(&mut combat, 54_000);
+    assert_eq!(left(&combat, 54_000).ms, Some(8_000));
+    menu(&mut combat, 55_000, false);
+    assert_eq!(left(&combat, 55_000).ms, Some(7_000));
+    // The game still has the last word.
+    menu(&mut combat, 56_000, true);
+    combat.command(56_100, p().reaction.command, &buff_end(DANICA, 7));
+    assert_eq!(combat.active_buffs(57_000), []);
+}
+
+/// A hit at 0 s and at 1 s, the pause from 2 s to 12 s, then a hit at 13 s.
+fn paused_fight(listed_at: Option<i64>, during: impl Fn(&mut Combat)) -> Combat {
+    let mut combat = combat();
+    let list = |combat: &mut Combat, at| {
+        combat.command(at, p().engaged.command, &engaged(&[SLIME]));
+    };
+    let menu = |combat: &mut Combat, at, body: &[u8]| {
+        combat.command(at, p().menu.command, body);
+    };
+    for at in [0, 1000] {
+        hit_another(&mut combat, at, ODETTE);
+    }
+    if let Some(at) = listed_at {
+        list(&mut combat, at);
+    }
+    menu(&mut combat, 2000, &int(p().menu.open, 1));
+    during(&mut combat);
+    menu(&mut combat, 12_000, &[]);
+    list(&mut combat, 12_500);
+    hit_another(&mut combat, 13_000, ODETTE);
+    combat
+}
+
+#[test]
+fn a_pause_does_not_lower_the_dps() {
+    let combat = paused_fight(Some(1500), |_| {});
+    let [fight] = &combat.fights.iter().collect::<Vec<_>>()[..] else {
+        panic!("{:?}", combat.fights);
+    };
+    assert_eq!(fight.pauses, [(2000, 12_000)]);
+    assert_eq!(fight.seconds(), 3.0);
+    // The same with every time moved, and nothing taken out twice.
+    let played = fight.played();
+    let times: Vec<_> = played.hits.iter().map(|h| h.at).collect();
+    assert_eq!(times, [0, 1000, 3000]);
+    assert_eq!((played.seconds(), played.dps()), (3.0, fight.dps()));
+    assert_eq!(played.started(), fight.started());
+    assert_eq!(*played.played(), *played);
+    // One that comes after the last hit changes nothing.
+    let mut after = combat.clone();
+    after.command(14_000, p().menu.command, &int(p().menu.open, 1));
+    after.command(20_000, p().menu.command, &[]);
+    assert_eq!(after.fights[0].seconds(), 3.0);
+}
+
+#[test]
+fn in_doubt_a_pause_still_counts() {
+    let seconds = |combat: &Combat| combat.fights[0].seconds();
+    // No enemy listed before it: nothing can prove that the game stopped.
+    assert_eq!(seconds(&paused_fight(None, |_| {})), 13.0);
+    // Other players: enemies go on.
+    let others = |combat: &mut Combat| {
+        combat.command(3000, p().engaged.command, &engaged(&[SLIME]));
+    };
+    assert_eq!(seconds(&paused_fight(Some(1500), others)), 13.0);
+    // Its end was missed: the player attacks.
+    let attack = |combat: &mut Combat| hit_another(combat, 8000, ODETTE);
+    assert_eq!(seconds(&paused_fight(Some(1500), attack)), 13.0);
+    // Too short to be sure.
+    let short = |combat: &mut Combat| {
+        combat.command(3500, p().menu.command, &[]);
+    };
+    assert_eq!(seconds(&paused_fight(Some(1500), short)), 13.0);
+}
+
+#[test]
 fn shows_a_second_part_that_comes_later() {
     const SKILL: &str = "Avatar_Nicole_ElementalArt";
     let mut combat = combat();

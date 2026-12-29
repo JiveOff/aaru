@@ -70,6 +70,7 @@ impl Combat {
 
     fn together(&self, group: &[&Buff], now: i64) -> Active {
         let fight = self.fights.back().filter(|_| !self.over());
+        let now = self.stopped.map_or(now, |since| now.min(since));
         // The part that lasts the longest.
         let mut best: (&Buff, Option<Left>) = (group[0], None);
         for buff in group {
