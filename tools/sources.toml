@@ -1,0 +1,15 @@
+# The exact version of each source of data/. Changed by `python3 tools/update.py --latest`:
+# the same commits always give the same data, here, on GitHub and in a release.
+
+[game]
+url = "https://gitlab.com/Dimbreath/animegamedata2.git"
+commit = "660786898272e87b5c80560aa4b1e0f6b7cd908c"
+title = "CNRELWin7.3.0_R50170760_S50181778_D50196918"
+
+[banners]
+url = "https://github.com/MadeBaruna/paimon-moe.git"
+commit = "cfbce3b75a76aff4f2084f6da7c6e1a5dd5cd02a"
+
+[gcsim]
+url = "https://github.com/genshinsim/gcsim.git"
+commit = "f9fe5f2da083fcf4f6af957a79c309483349f3ca"

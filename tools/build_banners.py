@@ -4,8 +4,8 @@
     python3 tools/build_banners.py
 
 Source: github.com/MadeBaruna/paimon-moe (MIT). The game data does not list
-banners. The site adds them by hand, sometimes days after an update: run this
-again when the 50/50s of recent wishes are not shown.
+banners. The site adds them by hand, sometimes days after an update: change its
+commit in sources.toml when the 50/50s of recent wishes are not shown.
 """
 
 import json
@@ -13,9 +13,9 @@ import re
 import tomllib
 from urllib.request import urlopen
 
-from source import DATA
+from source import DATA, sources
 
-URL = "https://raw.githubusercontent.com/MadeBaruna/paimon-moe/main/src/data/banners.js"
+URL = "https://raw.githubusercontent.com/MadeBaruna/paimon-moe/{}/src/data/banners.js"
 KINDS = {"character": "characters", "weapon": "weapons"}
 
 
@@ -33,7 +33,7 @@ def main():
             # Test copies share the name of the real one, which comes first.
             ids[key] = min(int(id_), ids.get(key, int(id_)))
 
-    with urlopen(URL, timeout=60) as response:
+    with urlopen(URL.format(sources()["banners"]["commit"]), timeout=60) as response:
         script = response.read().decode()
     table = {}
     for kind, key in KINDS.items():

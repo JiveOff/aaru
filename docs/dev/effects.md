@@ -39,7 +39,7 @@ Who triggered a reaction, and who buffs whom.
 `src/buffs.rs`, in `Fight.buffs`. Shown below the DPS chart, on the same axis, and
 under a hit once clicked (`app/src/view/buffs.rs`).
 
-- `[effect]` in `data/protocol.toml` (command 6247, kind 1) reports each step of an
+- `[effect]` in `config/protocol.toml` (command 6247, kind 1) reports each step of an
   effect put on someone or taken off. The two are paired by target and `instance`. The
   caster is named: that is who gives the buff.
 - When the caster is not the target, the packet also gives the stats and their final

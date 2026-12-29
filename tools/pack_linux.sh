@@ -25,7 +25,7 @@ rm -rf "dist/$name"
 mkdir -p "dist/$name"
 install -m 755 "$target/release/aaru" "dist/$name/aaru"
 strip "dist/$name/aaru"
-cp LICENSE NOTICE.md keys/LICENSE-* data/LICENSE-* docs/LICENSE-MIT "$target/THIRD-PARTY.txt" \
+cp LICENSE NOTICE.md keys/LICENSE-* config/LICENSE-* docs/LICENSE-MIT "$target/THIRD-PARTY.txt" \
   "dist/$name/"
 cp docs/linux.md "dist/$name/README.md"
 tar -C dist --owner=0 --group=0 -czf "dist/$name.tar.gz" "$name"

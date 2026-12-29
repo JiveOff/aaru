@@ -8,6 +8,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/linux.yml
+      - .github/workflows/data.yml
       - tools/pack_linux.sh
       - app/src/desktop.rs
       - app/src/overlay/linux.rs
@@ -30,8 +31,15 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  data:
+    name: Game data
+    uses: ./.github/workflows/data.yml
+    with:
+      artifact: game-data-linux
+
   build:
     name: Check and build for Linux (${{ matrix.arch }})
+    needs: data
     strategy:
       fail-fast: false
       matrix:
@@ -66,6 +74,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: game-data-linux
+          path: data
 
       # The folder belongs to another user than the container's.
       - name: Install Rust

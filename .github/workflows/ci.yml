@@ -16,14 +16,24 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  data:
+    name: Game data
+    uses: ./.github/workflows/data.yml
+
   core:
     name: Format, clippy, core tests
+    needs: data
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: game-data
+          path: data
 
       # gpui's build script compiles a Windows resource, with llvm-rc.
       - name: Install llvm-rc
@@ -59,12 +69,18 @@ jobs:
 
   app:
     name: App tests
+    needs: data
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: game-data
+          path: data
 
       - name: Install what the window needs
         run: |
