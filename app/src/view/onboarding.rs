@@ -999,7 +999,7 @@ impl Stats {
             .px(px(22.))
             .gap(px(16.))
             .justify_end()
-            .bg(rgba(0x0b0e15d9))
+            .bg(rgba(0x0c0c0cd9))
             .child(
                 h_flex()
                     .justify_center()
@@ -1044,11 +1044,7 @@ impl Stats {
             .h(px(width * 0.56))
             .rounded(px(8.))
             .overflow_hidden()
-            .bg(linear_gradient(
-                180.,
-                linear_color_stop(rgb(0x2b3a55), 0.),
-                linear_color_stop(rgb(0x1a2130), 1.),
-            ))
+            .bg(theme::scenery())
             .child(bar)
             .child(bubble)
     }
@@ -1156,7 +1152,7 @@ fn piece(
         .h(px(size[1]))
         .rounded(px(CORNER))
         .overflow_hidden()
-        .bg(rgb(0x1a2130))
+        .bg(theme::scenery())
         .children(behind)
         .child(screen)
         .child(rounding())
@@ -1196,7 +1192,7 @@ fn in_game(size: [f32; 2], middle: [f32; 2], scale: f32, overlay: &Preview) -> D
         .h(px(size[1]))
         .rounded(px(CORNER))
         .overflow_hidden()
-        .bg(rgb(0x1a2130))
+        .bg(theme::scenery())
         .child(game)
         .child(overlay)
         .child(rounding())
