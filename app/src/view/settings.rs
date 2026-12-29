@@ -496,8 +496,8 @@ impl Stats {
             )
     }
 
-    /// Over the game, the DPS, the buffs and the chests have one switch each. OBS has the DPS,
-    /// and the two others if they are on. The choices of the DPS are the same for both: they
+    /// Over the game, the DPS, the buffs, the chests and the pity have one switch each. OBS has
+    /// the DPS, and the others if they are on. The choices of the DPS are the same for both: they
     /// go under OBS when it is the only one.
     fn overlay(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
@@ -526,6 +526,7 @@ impl Stats {
             .when(others, |this| {
                 this.child(self.active_buffs(cx))
                     .child(self.nearby_chests(cx))
+                    .child(self.pity_switch(cx))
             })
             .child(self.streaming(!over_game, cx));
         // Only the small screen takes the whole width.
@@ -612,6 +613,18 @@ impl Stats {
             buffs.row(text.overlay.buffs, Some(text.overlay.buffs_detail)),
             rows,
         )
+    }
+
+    fn pity_switch(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let text = self.text().overlay;
+        let pity = Toggle::new("overlay-pity")
+            .checked(self.settings.shows_pity())
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.overlay_pity = Some(*on);
+                this.save();
+                cx.notify();
+            }));
+        pity.row(text.pity, Some(text.pity_detail))
     }
 
     /// Behind the radar and the guide of a route.

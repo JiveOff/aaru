@@ -1422,6 +1422,7 @@ impl Stats {
         if overlay::AVAILABLE {
             chosen += &format!(", overlay {}", on(settings.overlay));
             chosen += &format!(", buffs {}", on(settings.shows_buffs()));
+            chosen += &format!(", pity {}", on(settings.shows_pity()));
         }
         chosen += &format!(", OBS {}", on(settings.streaming.on));
         let content = move |_: &mut App| {
