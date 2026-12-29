@@ -187,13 +187,13 @@ fn highlights(code: &str, language: Language) -> Vec<(Range<usize>, HighlightSty
 }
 
 pub(super) fn address_box(address: String) -> Div {
-    div()
+    h_flex()
+        .h(px(CONTROL))
         .px_3()
-        .py(px(5.))
-        .rounded(px(6.))
+        .rounded(px(CORNER))
         .bg(theme::raised())
         .border_1()
-        .border_color(theme::border())
+        .border_color(theme::edge())
         .child(address)
 }
 
@@ -270,7 +270,7 @@ impl Stats {
                             move |_| address.clone(),
                             cx,
                         )
-                        .solid(),
+                        .framed(),
                     ),
             )
             .child(small(text.tools.address_detail))
@@ -356,7 +356,7 @@ impl Stats {
                 .icon(Icon::new(IconName::Pause))
                 .label(text.tools.pause)
         };
-        let pause = pause.solid().on_click(cx.listener(|this, _, _, cx| {
+        let pause = pause.framed().on_click(cx.listener(|this, _, _, cx| {
             let events = this.watched.events();
             this.watched.paused = match this.watched.paused.take() {
                 Some(_) => None,
@@ -576,7 +576,7 @@ impl Stats {
                                     move |_| real.clone(),
                                     cx,
                                 )
-                                .solid(),
+                                .framed(),
                             ),
                     ),
             )
@@ -599,7 +599,7 @@ impl Stats {
         let text = self.text();
         let link = |icon, label: &'static str, page: &'static str| {
             Button::new(page)
-                .solid()
+                .framed()
                 .icon(Icon::new(icon))
                 .label(label)
                 .on_click(move |_, _, cx| cx.open_url(&document(page)))
@@ -631,7 +631,7 @@ impl Stats {
                     this.edit_tools(|tools| tools.key.clear(), cx);
                 }));
             let cancel = Button::new("keep-key")
-                .solid()
+                .framed()
                 .label(text.tools.cancel)
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.watched.changing_key = false;
@@ -645,7 +645,7 @@ impl Stats {
                 .child(cancel)
         } else {
             let ask = Button::new("new-key")
-                .solid()
+                .framed()
                 .icon(Icon::new(IconName::RefreshCw))
                 .label(text.tools.new_key)
                 .on_click(cx.listener(|this, _, _, cx| {

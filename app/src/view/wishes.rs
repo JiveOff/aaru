@@ -232,7 +232,7 @@ impl Stats {
     fn read_button(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let reading = is_reading(model);
         Button::new("read-wishes")
-            .main()
+            .quiet()
             .icon(Icon::new(IconName::RefreshCw))
             .label(self.text().wishes.read_wishes)
             .loading(reading)

@@ -582,7 +582,7 @@ impl Stats {
                     .child(self.need_tiles(model, &plan))
             });
             let button = Button::new("set-goal")
-                .solid()
+                .framed()
                 .icon(Icon::new(IconName::Target))
                 .label(text.goals.set_goal)
                 .on_click(cx.listener(move |this, _, _, cx| this.set_goal(new.clone(), cx)));

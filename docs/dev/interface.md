@@ -18,11 +18,17 @@ Keyboard, animations, first launch, overlay, and Aaru without its window.
 A `Button` takes one of four looks, from `app/src/view/look.rs`, and never another variant or
 size of the library (asked by Antoine on 2026-12-29: the settings had three kinds side by side):
 
-- `quiet()`: no background, small. The bar at the top of a page, the heading of a list, a
-  notice, and every icon without words.
-- `solid()`: filled. In the settings, a dialog or the middle of a page.
-- `main()`: yellow, what the page is for. Never two at once.
-- `risky()`: red, only to confirm what cannot be undone. The button that asks for it is `solid()`.
+- `quiet()`: no background until the mouse is over it. The bar at the top of a page, the heading
+  of a list, a notice, and every icon without words.
+- `framed()`: a thin border on a grey barely above the background, for the window to stay black
+  and sober, like Linear. In the settings, a dialog or the middle of a page.
+- `main()`: yellow, only for what a screen waits for: starting a training, allowing the capture.
+  Never in a bar, never two at once.
+- `risky()`: red, only to confirm what cannot be undone. The button that asks for it is `framed()`.
+
+All have the same size, icons alone included: Antoine found the small ones hard to click
+(2026-12-29). Never `.small()` nor `.xsmall()`. What can stand beside a button (an address,
+`choices`, a `chip`) has the same height and corners, `CONTROL` and `CORNER`: a pixel more is seen.
 
 In the settings, a button also has an icon, unless it only answers a question. A choice among
 several is a `chip`, inside `choices`. The installer and the first launch have their own buttons.

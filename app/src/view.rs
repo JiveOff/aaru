@@ -91,7 +91,7 @@ use fights::FightsView;
 use goals::GoalView;
 use inventory::Shelf;
 use loading::{Loader, Stage};
-use look::Look as _;
+use look::{CONTROL, CORNER, Look as _};
 use map::MapView;
 use motion::{Motion, rise, slide};
 use notice::News;
@@ -139,7 +139,7 @@ const LIST_WIDTH: f32 = 256.;
 const INACTIVE: f32 = 0.6;
 /// Width of the menu and history.
 const SIDEBAR_WIDTH: f32 = 232.;
-const MENU_ROW: f32 = 28.;
+const MENU_ROW: f32 = CONTROL;
 const MENU_GAP: f32 = 2.;
 /// From one row of the menu to the next.
 const MENU_PITCH: f32 = MENU_ROW + MENU_GAP;
@@ -160,7 +160,7 @@ const TOP_FADE: f32 = 20.;
 /// GPUI's gradients have two colours: a curve takes several, one above the other.
 const FADE_STEPS: u8 = 12;
 /// The button beside the title of a group, and its icon.
-const HEADING_BUTTON: f32 = 22.;
+const HEADING_BUTTON: f32 = CONTROL;
 const HEADING_ICON: f32 = 12.;
 const COPIED_FOR: Duration = Duration::from_secs(2);
 /// Pictures at most in front of a fight, in the history and on its page.
@@ -1906,9 +1906,9 @@ fn chip(label: impl Into<SharedString>, active: bool) -> Press {
     press(label.clone(), label.clone())
         .selected(active)
         .flex_shrink_0()
+        .h(px(CONTROL))
         .px(px(9.))
-        .py(px(3.))
-        .rounded(px(5.))
+        .rounded(px(CORNER))
         .text_color(if active {
             theme::text()
         } else {

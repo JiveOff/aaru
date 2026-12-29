@@ -157,7 +157,7 @@ impl Stats {
         let button = Button::new("session").flex_shrink_0();
         let button = match self.session() {
             Some(_) => button
-                .solid()
+                .framed()
                 .icon(Icon::new(IconName::Square))
                 .label(text.training.stop),
             None => button

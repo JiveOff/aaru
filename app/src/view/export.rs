@@ -216,7 +216,7 @@ impl Stats {
                 .anchor(Anchor::TopRight)
                 .trigger(
                     Button::new("open-export")
-                        .solid()
+                        .framed()
                         .icon(Icon::new(IconName::Download))
                         .label(self.text().wishes.export),
                 )
@@ -256,7 +256,7 @@ impl Stats {
                     .justify_between()
                     .child(
                         self.save_button(ACCOUNT.save, text.export.save_as_file)
-                            .solid()
+                            .framed()
                             .on_click(cx.listener(|this, _, _, cx| this.save_good(ACCOUNT, cx))),
                     )
                     .child(
@@ -266,7 +266,7 @@ impl Stats {
                             move |_| ACCOUNT.content(&engine),
                             cx,
                         )
-                        .solid(),
+                        .framed(),
                     ),
             )
     }

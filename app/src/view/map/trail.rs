@@ -438,7 +438,7 @@ impl Stats {
                 .children(view.failed.then(|| small(text.not_erased)));
         }
         // Not under the mouse, for a double click to change nothing.
-        let keep = button("keep-trail", self.text().tools.cancel).solid();
+        let keep = button("keep-trail", self.text().tools.cancel).framed();
         let erase = button("erase-trail-now", text.erase_now).risky();
         row.child(keep.on_click(cx.listener(|this, _, _, cx| {
             this.map_view.trail.erasing = false;

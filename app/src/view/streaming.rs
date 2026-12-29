@@ -55,7 +55,7 @@ impl Stats {
         let address = self.settings.streaming.address();
         let (copied, opened) = (address.clone(), address.clone());
         let open = Button::new("stream-open")
-            .solid()
+            .framed()
             .icon(Icon::new(IconName::AppWindow))
             .label(text.streaming.open)
             .on_click(move |_, _, cx| cx.open_url(&opened));
@@ -72,7 +72,7 @@ impl Stats {
                             move |_| copied.clone(),
                             cx,
                         )
-                        .solid(),
+                        .framed(),
                     )
                     .child(open),
             )

@@ -421,7 +421,7 @@ impl Stats {
             .children(command.map(|command| {
                 let copy = move |_: &mut App| command.clone();
                 self.copy_button("copy-command", text.status.copy_command, copy, cx)
-                    .solid()
+                    .framed()
             }));
         let browse = welcome.is_none() && model.status != Status::Replay && !model.saved.is_empty();
         if browse && self.loader.choosing {
