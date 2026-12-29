@@ -1,14 +1,15 @@
 //! What the desktop knows of an installed Aaru: its entry in the applications menu, which
 //! also tells where it is and its version.
 
-use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
+use std::{fs, process, thread};
 
 use aaru_core::updates;
 use anyhow::{Context as _, Result};
 
 use super::{FOLDER, Installed, PROGRAM, same};
-use crate::{desktop, instance, startup};
+use crate::{desktop, startup};
 
 pub fn installed() -> Option<Installed> {
     let in_menu = desktop::installed().map(|(program, version)| Installed { program, version });
@@ -27,9 +28,46 @@ pub fn programs() -> PathBuf {
     desktop::data_folder().unwrap_or_else(|_| "/".into())
 }
 
-/// It also shows its window.
 pub fn another_is_open() -> bool {
-    instance::is_open()
+    !others().is_empty()
+}
+
+/// The processes that run this very program, apart from this one.
+pub fn running(program: &Path) -> Vec<u32> {
+    let mut all = others();
+    all.retain(|(_, other)| same(other, program));
+    all.into_iter().map(|(id, _)| id).collect()
+}
+
+/// The other Aaru of this user, and their programs.
+fn others() -> Vec<(u32, PathBuf)> {
+    let Ok(all) = fs::read_dir("/proc") else {
+        return Vec::new();
+    };
+    all.flatten()
+        .filter_map(|process| {
+            let id = process.file_name().to_str()?.parse().ok()?;
+            let program = fs::read_link(process.path().join("exe")).ok()?;
+            // Said of a program that an update has replaced since.
+            let program = program.to_str()?.trim_end_matches(" (deleted)");
+            let program = PathBuf::from(program);
+            let is_aaru = program.file_name()? == PROGRAM && id != process::id();
+            is_aaru.then_some((id, program))
+        })
+        .collect()
+}
+
+/// Without letting it save anything. Waits for its end, for a while.
+pub fn stop(id: u32) {
+    // SAFETY: a plain system call.
+    unsafe { libc::kill(id.cast_signed(), libc::SIGTERM) };
+    let program = format!("/proc/{id}/exe");
+    for _ in 0..30 {
+        if fs::read_link(&program).is_err() {
+            return;
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
 }
 
 pub fn create_folder(folder: &Path) -> Result<()> {

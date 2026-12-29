@@ -18,17 +18,11 @@ pub fn is_open() -> Option<bool> {
 
 /// The game's process, if it is open. `None` when the system does not answer.
 pub fn find() -> Option<Option<u32>> {
-    first(|entry| is_named(entry, &NAMES))
+    all(&NAMES).map(|ids| ids.first().copied())
 }
 
-/// Whether a program of this name is open, other than the process `own`. `None` when the
-/// system does not answer.
-pub fn another(name: &str, own: u32) -> Option<bool> {
-    first(|entry| entry.th32ProcessID != own && is_named(entry, &[name])).map(|id| id.is_some())
-}
-
-/// The first process of the list that is `wanted`.
-fn first(wanted: impl Fn(&PROCESSENTRY32W) -> bool) -> Option<Option<u32>> {
+/// The processes with one of these names. `None` when the system does not answer.
+pub fn all(names: &[&str]) -> Option<Vec<u32>> {
     // SAFETY: plain system calls. `entry` outlives them and `dwSize` holds its
     // size, as they require; the handle is valid, and closed once.
     unsafe {
@@ -42,9 +36,11 @@ fn first(wanted: impl Fn(&PROCESSENTRY32W) -> bool) -> Option<Option<u32>> {
         };
         let mut more = Process32FirstW(snapshot, &mut entry);
         let answered = more != 0;
-        let mut found = None;
-        while more != 0 && found.is_none() {
-            found = wanted(&entry).then_some(entry.th32ProcessID);
+        let mut found = Vec::new();
+        while more != 0 {
+            if is_named(&entry, names) {
+                found.push(entry.th32ProcessID);
+            }
             more = Process32NextW(snapshot, &mut entry);
         }
         CloseHandle(snapshot);

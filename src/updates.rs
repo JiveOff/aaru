@@ -19,6 +19,9 @@ use zip::ZipArchive;
 /// The version of this build.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// The source code.
+pub const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
+
 /// Page of the latest release, for the user's browser.
 pub const PAGE: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest");
 

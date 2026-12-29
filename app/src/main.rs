@@ -77,6 +77,8 @@ fn main() -> Result<()> {
     if args.is_empty() && !instance::claim() {
         return Ok(());
     }
+    // Before any image is looked for.
+    setup::follow_images();
     if let Ok(program) = restart::program() {
         #[cfg(target_os = "linux")]
         desktop::follow_move(program);

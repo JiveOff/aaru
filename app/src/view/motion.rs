@@ -334,7 +334,7 @@ impl Team {
 impl Page {
     /// The pages with a fixed place in the menu, by group. The first one never scrolls,
     /// the others have a heading.
-    pub(super) const MENU: [&'static [Self]; 3] = [
+    pub(super) const MENU: [&'static [Self]; 4] = [
         &[Self::Overview, Self::Goals],
         &[
             Self::Characters,
@@ -342,9 +342,8 @@ impl Page {
             Self::Inventory,
             Self::Achievements,
             Self::Wishes,
-            Self::Exploration,
-            Self::Map,
         ],
+        &[Self::Exploration, Self::Map],
         &[Self::Live, Self::Training],
     ];
 
@@ -599,7 +598,8 @@ mod tests {
         let row = |n: f32| Some(n * MENU_PITCH);
         assert_eq!(Page::Goals.top(), row(1.));
         assert_eq!(Page::Characters.top(), row(3.));
-        assert_eq!(Page::Live.top(), row(11.));
+        assert_eq!(Page::Exploration.top(), row(9.));
+        assert_eq!(Page::Live.top(), row(12.));
         assert_eq!(Page::Settings.top(), None);
     }
 

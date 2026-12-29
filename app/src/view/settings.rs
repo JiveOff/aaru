@@ -264,7 +264,8 @@ impl Stats {
                 Some(text.settings.diagnostics_detail),
                 diagnostics,
             ))
-            .child(small(text.settings.license))
+            .children(self.install_setting(cx))
+            .child(self.license())
             .child(small(text.settings.rights))
     }
 
@@ -300,35 +301,58 @@ impl Stats {
                     switch,
                 ))
             })
-            .when(cfg!(any(windows, target_os = "linux")), |this| {
-                this.children(self.install_setting(cx))
-            })
+            .when(
+                !startup::available() && setup::place() == Place::Chosen,
+                |this| {
+                    let off = Switch::new("startup")
+                        .accessibility_label(text.startup)
+                        .disabled(true);
+                    let detail = Some(self.text().setup.startup_elsewhere);
+                    this.child(setting(text.startup, detail, off))
+                },
+            )
     }
 
-    /// To install Aaru, which Windows wants before opening it with the computer. To remove it,
-    /// Windows has its own list of apps.
+    /// Whose Aaru is, and where its source code can be read.
+    pub(super) fn license(&self) -> impl IntoElement {
+        let text = self.text().settings;
+        let address = updates::REPOSITORY.trim_start_matches("https://");
+        v_flex().gap_1().child(small(text.license)).child(
+            h_flex()
+                .gap_1()
+                .flex_wrap()
+                .child(small(text.source))
+                .child(
+                    press("source", address)
+                        .text_sm()
+                        .text_color(theme::accent())
+                        .hover(|style| style.underline())
+                        .on_click(|_, _, cx| cx.open_url(updates::REPOSITORY))
+                        .child(address),
+                ),
+        )
+    }
+
+    /// To install Aaru. To remove it, Windows has its own list of apps.
     fn install_setting(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let text = self.text();
-        match setup::place() {
-            Place::Usual | Place::Chosen if cfg!(target_os = "linux") => {
-                let remove = set_up_button(setup::UNINSTALL, text.setup.remove_action, cx);
-                let detail = Some(text.setup.remove_setting_detail);
-                Some(setting(text.setup.remove_setting, detail, remove).into_any_element())
-            }
-            Place::Usual => None,
-            Place::Chosen => {
-                let off = Switch::new("startup")
-                    .accessibility_label(text.tray.startup)
-                    .disabled(true);
-                let detail = Some(text.setup.startup_elsewhere);
-                Some(setting(text.tray.startup, detail, off).into_any_element())
-            }
-            Place::Anywhere => {
-                let install = set_up_button(setup::INSTALL, text.setup.install, cx);
-                let detail = Some(text.setup.setting_detail);
-                Some(setting(text.setup.setting, detail, install).into_any_element())
-            }
+        if !cfg!(any(windows, target_os = "linux")) {
+            return None;
         }
+        let text = self.text().setup;
+        let row = if setup::place() == Place::Anywhere {
+            let install = set_up_button(setup::INSTALL, text.install, cx);
+            setting(text.setting, Some(text.setting_detail), install)
+        } else if cfg!(target_os = "linux") {
+            let remove = set_up_button(setup::UNINSTALL, text.remove_action, cx);
+            setting(
+                text.remove_setting,
+                Some(text.remove_setting_detail),
+                remove,
+            )
+        } else {
+            return None;
+        };
+        Some(row.into_any_element())
     }
 
     /// Whether Aaru opens with the computer: the system knows, not our settings.
