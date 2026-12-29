@@ -16,6 +16,7 @@ FILES = {
     name: f"ExcelBinOutput/{name}ExcelConfigData.json"
     for name in (
         "Avatar",
+        "AvatarCodex",
         "Monster",
         "MonsterDescribe",
         "AnimalDescribe",
@@ -101,8 +102,11 @@ def harmless(monsters, animals):
     return [m["id"] for m in monsters if m.get("describeId") in known and ordinary(m)]
 
 
-def avatar(a):
+def avatar(a, releases):
     entry = {"stars": STARS[a["qualityType"]], "icon": a["iconName"]}
+    # Missing for the Traveler, who has no page in the archive.
+    if a["id"] in releases:
+        entry["release"] = releases[a["id"]]
     # The Traveler of the shooter mode: a separate character, with a crossbow.
     if a["weaponType"] == "WEAPON_CROSSBOW":
         entry["shooter"] = True
@@ -132,6 +136,8 @@ def main():
                 "groups": [groups.get(i, 0) for i in ids],
             }
 
+    # Grows with every release, also between characters of the same day, unlike the IDs.
+    releases = {c["avatarId"]: c["sortFactor"] for c in t["AvatarCodex"]}
     promotions = {}
     for p in t["WeaponPromote"]:
         bonus = next((a.get("value", 0) for a in p["addProps"] if a.get("propType") == "FIGHT_PROP_BASE_ATTACK"), 0)
@@ -165,7 +171,7 @@ def main():
 
     table = {
         "commit": game.commit,
-        "avatars": {a["id"]: avatar(a) for a in t["Avatar"] if real(a)},
+        "avatars": {a["id"]: avatar(a, releases) for a in t["Avatar"] if real(a)},
         "depots": depots,
         "casts": casts(
             t["Avatar"], {d["id"]: d for d in t["AvatarSkillDepot"]}, {s["id"]: s for s in t["AvatarSkill"]}

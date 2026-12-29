@@ -13,6 +13,13 @@ Keyboard, animations, first launch, overlay, and Aaru without its window.
 - Escape closes what is open over a page: `Stats::step_back`. Menus and the search box
   close by themselves first.
 
+## Order of the characters
+
+Characters page and To do: the lent ones in the team and the team first, then the order chosen
+next to "Everyone else" (`characters_by` in the settings, `Character::sort_key`). By default the
+newest first, as on the game's Characters screen. The releases come from `sortFactor`, in the game's archive: the
+IDs do not follow them. The Traveler has none, and counts as the oldest.
+
 ## Animations
 
 - GPUI already draws with the graphics card, but places everything on whole
