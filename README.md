@@ -73,16 +73,18 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
 - **Where the damage comes from**: each attack, skill, burst, passive and reaction.
 - **A timeline of the fight** under the DPS chart: who is on the field and what they play,
   the energy of each character, when their burst was ready, their HP, and the particles
-  wasted on a full gauge. Zoom in with Ctrl and the mouse wheel.
+  wasted on a full gauge. Swaps and buffs from just before the first hit are there too. Zoom
+  in with Ctrl and the mouse wheel, or switch from the DPS to **each hit**, one by one.
 - **Buffs and debuffs** on the same timeline: who buffs whom, when and by how much. Click a
   hit to see what was active when it landed, on your character and on the enemy.
 - **Your rotation**, written as it was played, for example
-  `Furina E > Skirk E N2Q N5D N5C N5D N5`.
+  `Furina E > Skirk E N2Q N5D N5C N5D N5`. It can show walk cancels too, such as `N3W`: this
+  is a first try, and can miss some.
 - **Reactions** triggered by each character, and the **resistances** of enemies.
 - **Endgame modes** are recognized: Spiral Abyss, Imaginarium Theater, Stygian Onslaught
   and Miliastra Wonderland. In some DPS test worlds, Aaru can follow the world's own timer.
-- **History**: find any past fight by enemy, character or mode, and pin the ones that
-  matter. Full details are kept for 30 days by default, or forever if you prefer.
+- **History**: find any past fight by enemy, character, mode or duration, and pin the ones
+  that matter. Full details are kept for 30 days by default, or forever if you prefer.
 - **Export** to [gcsim](https://gcsim.app), to compare a fight with its simulation, or to
   an [open file format](docs/fight-format.md).
 
@@ -93,6 +95,10 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
 - **Overlay** with your DPS, your team and the last actions you played, off by default.
   Drag its elements where you want them. It hides in scenes and dialogues. The game has to
   be windowed or borderless.
+- **Active buffs** on the character you play: where each one comes from, who gives it, and a
+  ring that empties with the time left. The amounts can show too.
+- **Pity on the wish screen**: your count on each banner, and the 50/50s lost in a row for
+  Capturing Radiance. A new wish only counts a little later, so that a 5-star is not spoiled.
 - **Nearby chests**, off by default: the chests, oculi and challenges left around you, on a
   radar, in a circle around your character, or both.
 - **In your stream**: OBS's Game Capture only takes the game, not the overlay, which is
@@ -121,12 +127,12 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
   similar tools.
 - **Achievements**: what is left to do, what is almost done, and an export for StarDB
   or in the [UIAF](https://uigf.org/en/standards/uiaf.html) format.
-- **Wishes**: pity, 50/50s and averages. New wishes appear as you make them. Aaru
+- **Wishes**: pity, 50/50s, averages, and how close Capturing Radiance is. New wishes appear as you make them. Aaru
   supports the [UIGF](https://uigf.org) format (StarDB), to import and export. It also
   imports paimon.moe files, and exports CSV for spreadsheets.
 - **Inventory**: materials, weapons and currencies, with a search.
-- **Export** in the GOOD format, as a file or to the clipboard: the whole account from the
-  menu or the overview, or only the lists of a page.
+- **Export the account** from the overview, in any of these formats, as a file or to the
+  clipboard. Each page also exports its own list.
 - **To do**: choose the characters and weapons to raise, and see what is missing from your
   bag.
 - Several accounts, each with its own data: switch from the top of the menu.
