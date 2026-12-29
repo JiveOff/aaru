@@ -14,7 +14,7 @@ use rust_embed::RustEmbed;
 use crate::engine::{Model, lock};
 use crate::setup;
 
-/// Aaru's logo, and the game behind the first questions. The .ico is made from aaru.svg.
+/// Aaru's logo, and the game behind the question about the chests. The .ico is made from aaru.svg.
 #[derive(RustEmbed)]
 #[folder = "assets"]
 #[include = "logo/*.svg"]
@@ -28,8 +28,8 @@ pub const LOGO: &str = "logo/aaru.svg";
 /// at this size its edges would be jagged.
 pub const TRAY: &str = "logo/tray.png";
 pub const TRAY_FIGHT: &str = "logo/tray-fight.png";
-/// A screenshot by Antoine, beside Starfell Lake, cut to what the first questions show: no
-/// identifier on it. The only image of the game in the program.
+/// A screenshot by Antoine, beside Starfell Lake, cut to what the question about
+/// the chests shows: no identifier on it. The only image of the game in the program.
 pub const GAME: &str = "onboarding/game.webp";
 /// Outlined, for large sizes. Takes the colour of the text.
 pub const LOGO_LINE: &str = "logo/aaru-line.svg";

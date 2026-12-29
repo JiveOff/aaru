@@ -12,6 +12,7 @@ use crate::{startup, tray};
 use super::loading::colored;
 use super::logo::{Place, doors};
 use super::motion::{glide, smooth};
+use super::placement::game_screen;
 use super::settings::activity;
 use super::*;
 
@@ -45,8 +46,8 @@ const EXAMPLE: (f32, f32) = (400., 592.);
 /// Where the picture of the game is on a screen of `FULL_SIZE`: left, top, width and height.
 /// It only has what the examples show.
 const GAME_PLACE: [f32; 4] = [0., 140., 1360., 940.];
-/// How much of that screen goes with the DPS: up to the character, and large enough to read.
-const OVERLAY_AROUND: f32 = 1160.;
+/// The numbers have to be readable: larger than on the small screen they are on.
+const OVERLAY_SCALE: f32 = 0.62;
 /// Rounding of these examples.
 const CORNER: f32 = 8.;
 /// The two ways to show the chests, and how much of the screen each one shows.
@@ -756,14 +757,19 @@ impl Stats {
         )
     }
 
-    /// The real overlay, in the corner of the game.
+    /// The real overlay, on a rough copy of the game.
     fn overlay_example(&self, time: f32, width: f32) -> Div {
         let time = if self.animated { time } else { 0. };
         let preview = Preview::fighting(self.text(), time);
-        let height = width * 0.56;
-        let scale = width / OVERLAY_AROUND;
-        let middle = [OVERLAY_AROUND / 2., FULL_SIZE.1 - height / scale / 2.];
-        in_game([width, height], middle, scale, &preview)
+        game_screen(px(width)).child(
+            div()
+                .absolute()
+                .left_0()
+                .bottom_0()
+                .w(px(FULL_SIZE.0 * OVERLAY_SCALE))
+                .h(px(FULL_SIZE.1 * OVERLAY_SCALE))
+                .child(preview.draw(Layout::default(), OVERLAY_SCALE)),
+        )
     }
 
     /// The real radar and the real circle, side by side over the game. Each one can be ticked.
@@ -808,11 +814,12 @@ impl Stats {
                 .child(picture)
                 .child(h_flex().gap(px(8.)).child(tick).child(name))
         });
-        h_flex()
+        let cards = h_flex()
             .w(px(width))
             .items_start()
             .gap(px(CARDS_GAP))
-            .children(cards)
+            .children(cards);
+        made_up(cards, self.text().onboarding.chests_example)
     }
 
     /// The corner of a desktop, with Aaru waiting there. Its crystal turns red from time to
@@ -894,6 +901,16 @@ impl Stats {
             .child(bar)
             .child(bubble)
     }
+}
+
+/// `note`: says that what is on the picture is not real.
+fn made_up(picture: Div, note: &'static str) -> Div {
+    let note = div().text_size(px(12.)).text_color(dim_sand()).child(note);
+    v_flex()
+        .items_center()
+        .gap(px(12.))
+        .child(picture)
+        .child(note)
 }
 
 /// A piece of the game with the overlay on it. `middle`: what is there on a screen of
