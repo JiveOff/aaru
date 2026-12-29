@@ -477,6 +477,7 @@ impl MapView {
                 points: BTreeSet::new(),
                 gates_off: self.labels_on().map(|(_, label)| label.id).collect(),
                 hidden: ChestKind::ALL.into_iter().chain(oculi).collect(),
+                ..filters
             };
         }
         for layer in self.moves.leaving() {
