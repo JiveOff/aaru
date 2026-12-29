@@ -85,6 +85,11 @@ pub struct Settings {
     /// The pity over the wish screen. It follows the DPS too, until it is used: see
     /// `shows_pity`.
     pub overlay_pity: Option<bool>,
+    /// The count of Capturing Radiance, there too. It follows the pity until it is used: see
+    /// `shows_radiance`.
+    pub overlay_radiance: Option<bool>,
+    /// Size of the game's picture when the overlay was last over it, for the preview.
+    pub game_size: Option<[u32; 2]>,
     /// Whether the official map is behind the radar and the guide of a route.
     pub overlay_map: bool,
     /// Where its elements go. Tables come last in TOML: from this one on.
@@ -134,6 +139,8 @@ impl Default for Settings {
             overlay_buff_amounts: false,
             overlay_buff_ring: Ring::Element,
             overlay_pity: None,
+            overlay_radiance: None,
+            game_size: None,
             overlay_map: true,
             overlay_layout: Layout::default(),
             overlay_chests: Chests::default(),
@@ -224,7 +231,11 @@ impl MapFilters {
 impl Settings {
     /// Whether something chosen here goes over the game.
     pub fn over_game(&self) -> bool {
-        self.overlay || self.shows_buffs() || self.shows_pity() || self.overlay_chests.on
+        self.overlay
+            || self.shows_buffs()
+            || self.shows_pity()
+            || self.shows_radiance()
+            || self.overlay_chests.on
     }
 
     pub fn shows_buffs(&self) -> bool {
@@ -233,6 +244,24 @@ impl Settings {
 
     pub fn shows_pity(&self) -> bool {
         self.overlay_pity.unwrap_or(self.overlay)
+    }
+
+    pub fn shows_radiance(&self) -> bool {
+        self.overlay_radiance.unwrap_or_else(|| self.shows_pity())
+    }
+
+    /// The same choices, with every element of the overlay on.
+    pub fn with_all_elements(&self) -> Self {
+        let mut settings = self.clone();
+        settings.overlay = true;
+        settings.overlay_training = true;
+        settings.overlay_log = true;
+        settings.overlay_buffs = Some(true);
+        settings.overlay_pity = Some(true);
+        settings.overlay_radiance = Some(true);
+        settings.overlay_chests.on = true;
+        settings.overlay_chests.in_fights = true;
+        settings
     }
 
     pub fn count(&self) -> Count {
@@ -335,9 +364,12 @@ mod tests {
             overlay_buff_amounts: true,
             overlay_buff_ring: Ring::Time,
             overlay_pity: Some(false),
+            overlay_radiance: Some(true),
+            game_size: Some([3440, 1440]),
             overlay_map: false,
             overlay_layout: Layout {
                 action: Layout::default().damage,
+                fight_radar: Some(Layout::default().log),
                 ..Layout::default()
             },
             overlay_chests: Chests {

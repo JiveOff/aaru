@@ -45,7 +45,7 @@ use crate::view::motion::smooth;
 
 use buffs::{Buffs, Ring};
 use guide::Lead;
-use layout::{Edge, Element as Part, Layout};
+use layout::{Edge, Element as Part, Layout, Scene};
 use nearby::{Chests, Nearby, Shape};
 use node::{Child, Node, div, h_flex, v_flex};
 use pity::Pity;
@@ -148,6 +148,8 @@ struct Display {
     nearby: Option<Nearby>,
     lead: Option<Lead>,
     pity: Option<Pity>,
+    /// The chests or the guide are there during a fight, where they have another place.
+    in_fight: bool,
 }
 
 /// The last actions, oldest first.
@@ -244,6 +246,7 @@ impl Display {
             training: session.and_then(|session| Training::new(model, session, now)),
             nearby: None,
             lead: None,
+            in_fight: false,
         }
     }
 
@@ -253,6 +256,18 @@ impl Display {
             lead,
             ..self
         }
+    }
+
+    /// Where its elements go. The buffs make room for the next action.
+    fn arranged(&self, layout: Layout) -> Layout {
+        let mut layout = match self.training {
+            Some(_) => layout.above_action(),
+            None => layout,
+        };
+        if self.in_fight {
+            layout.radar = layout.place(Part::FightRadar);
+        }
+        layout
     }
 
     fn player(&self) -> Option<Player> {
@@ -829,7 +844,7 @@ impl Board {
             text: self.text,
             keys: self.keys,
             motion: &self.motion,
-            layout: arranged(self.layout, self.display.training.is_some()),
+            layout: self.display.arranged(self.layout),
             ui,
             screen: [game.width, game.height].map(|l| l / ui.px(1.)),
         };
@@ -844,15 +859,6 @@ impl Board {
                 self.player(),
                 self.zoom.map(|(span, _)| span),
             ))
-    }
-}
-
-/// The buffs make room for the next action.
-fn arranged(layout: Layout, training: bool) -> Layout {
-    if training {
-        layout.above_action()
-    } else {
-        layout
     }
 }
 
@@ -931,7 +937,12 @@ fn on_display(engine: &Engine, stats: &Stats, fights: bool, pointer: bool) -> Di
                 pity,
                 ..display
             };
-            display.with(nearby.flatten(), lead)
+            let nearby = nearby.flatten();
+            let guided = nearby.is_some() || lead.is_some();
+            Display {
+                in_fight: guided && fighting(&model),
+                ..display.with(nearby, lead)
+            }
         }
         _ => Display::default(),
     }
@@ -944,6 +955,8 @@ pub struct Overlay {
     board: Board,
     /// Where the game is in this window: left, top, width and height, in shares of it.
     area: [f32; 4],
+    /// Size of the game's picture, once told to `stats`.
+    game: Option<[u32; 2]>,
 }
 
 /// On Linux, it depends on what the overlay needs.
@@ -1028,6 +1041,7 @@ impl Overlay {
             stats,
             board: Board::default(),
             area: WHOLE,
+            game: None,
         }
     }
 
@@ -1037,6 +1051,18 @@ impl Overlay {
             self.area = area;
             cx.notify();
         }
+    }
+
+    /// The preview of the settings has the shape of the game's picture.
+    fn tell_size(&mut self, game: Size<Pixels>, density: f32, cx: &mut Context<Self>) {
+        let size = [game.width, game.height].map(|side| (side / px(1.) * density).round() as u32);
+        if self.game.replace(size) == Some(size) {
+            return;
+        }
+        let stats = self.stats.clone();
+        cx.defer(move |cx| {
+            let _ = stats.update(cx, |stats, cx| stats.saw_game(size, cx));
+        });
     }
 
     /// Tells whether the overlay is wanted, and whether it changes all the time.
@@ -1551,6 +1577,9 @@ impl Render for Overlay {
         let [left, top, width, height] = self.area;
         let game = size(viewport.width * width, viewport.height * height);
         self.board.density = window.scale_factor();
+        if self.board.display != Display::default() {
+            self.tell_size(game, window.scale_factor(), cx);
+        }
         if self.board.advance() {
             window.request_animation_frame();
         }
@@ -1660,14 +1689,27 @@ impl Preview {
                     None => Nearby::example(settings),
                 },
                 lead,
-                pity: settings.shows_pity().then(Pity::example),
+                pity: Pity::example().wanted(settings),
+                in_fight: false,
             },
             motion,
         }
     }
 
+    /// The elements of a scene of the settings.
+    pub fn of_scene(scene: Scene, model: &Model, settings: &Settings, names: &Names) -> Self {
+        let in_fights = settings.overlay_chests.in_fights;
+        let preview = Self::new(model, settings, names);
+        let mut preview = preview.keep(|part| match part {
+            Part::Radar if scene == Scene::Fight => in_fights,
+            part => scene.elements().contains(&part),
+        });
+        preview.display.in_fight = scene == Scene::Fight;
+        preview
+    }
+
     /// A made-up fight that goes on, for someone who has not played yet.
-    pub fn fighting(text: &'static Text, time: f32) -> Self {
+    pub fn fighting(text: &'static Text, names: &Names, time: f32) -> Self {
         let team = |time: f32| {
             let members = DEMO.into_iter().enumerate();
             let members = members.map(|(i, (avatar, element, dps))| {
@@ -1685,6 +1727,15 @@ impl Preview {
         let mut motion = Motion::default();
         motion.bars.approach(&team(time), 1.);
         let team = team((time * 3.).floor() / 3.);
+        let turns = DEMO.into_iter().zip(DEMO_WORDS).enumerate();
+        let turns = turns.map(|(index, ((avatar, element, _), words))| Played {
+            avatar,
+            name: names.avatar(avatar),
+            color: theme::element(element),
+            words: words.iter().map(|word| (*word).into()).collect(),
+            index,
+            current: index + 1 == DEMO.len(),
+        });
         Self {
             text,
             display: Display {
@@ -1696,6 +1747,7 @@ impl Preview {
                     enemy: None,
                     team,
                 }),
+                log: Some(Log::fitting(turns.collect())),
                 buffs: Some(Buffs::example(text, false, Ring::Element).after(time)),
                 ..Display::default()
             },
@@ -1705,16 +1757,22 @@ impl Preview {
 
     /// Without its other elements.
     pub fn only(self, part: Part) -> Self {
+        self.keep(|other| other == part)
+    }
+
+    /// The nearby chests and the guide count as `Part::Radar`.
+    fn keep(self, wanted: impl Fn(Part) -> bool) -> Self {
         let all = self.display;
         Self {
             display: Display {
-                damage: all.damage.filter(|_| part == Part::Damage),
-                log: all.log.filter(|_| part == Part::Log),
-                buffs: all.buffs.filter(|_| part == Part::Buffs),
-                training: all.training.filter(|_| part == Part::Action),
-                nearby: all.nearby.filter(|_| part == Part::Radar),
-                lead: all.lead.filter(|_| part == Part::Radar),
-                pity: all.pity.filter(|_| part == Part::Pity),
+                damage: all.damage.filter(|_| wanted(Part::Damage)),
+                log: all.log.filter(|_| wanted(Part::Log)),
+                buffs: all.buffs.filter(|_| wanted(Part::Buffs)),
+                training: all.training.filter(|_| wanted(Part::Action)),
+                nearby: all.nearby.filter(|_| wanted(Part::Radar)),
+                lead: all.lead.filter(|_| wanted(Part::Radar)),
+                pity: all.pity.filter(|_| wanted(Part::Pity)),
+                in_fight: all.in_fight,
             },
             ..self
         }
@@ -1751,7 +1809,7 @@ impl Preview {
             Part::Log => display.log.is_some().then_some(LOG),
             Part::Buffs => display.buffs.as_ref().map(Buffs::size),
             Part::Pity => display.pity.as_ref().map(Pity::size),
-            Part::Radar => {
+            Part::Radar | Part::FightRadar => {
                 if let Some(lead) = &display.lead {
                     return Some(lead.size());
                 }
@@ -1763,11 +1821,11 @@ impl Preview {
 
     /// Where its elements go.
     pub fn arranged(&self, layout: Layout) -> Layout {
-        arranged(layout, self.display.training.is_some())
+        self.display.arranged(layout)
     }
 
-    /// `scale`: of a screen of `FULL_SIZE`.
-    pub fn draw(&self, layout: Layout, scale: f32) -> Node {
+    /// `layout`: as from `arranged`. `scale`: of a screen of this size, usually `FULL_SIZE`.
+    pub fn draw(&self, layout: Layout, screen: [f32; 2], scale: f32) -> Node {
         let ui = Ui { scale, density: 1. };
         let drawing = Drawing {
             text: self.text,
@@ -1775,7 +1833,7 @@ impl Preview {
             motion: &self.motion,
             layout,
             ui,
-            screen: FULL_SIZE.into(),
+            screen,
         };
         // As far as chosen, without the zoom.
         let span = self.display.nearby.as_ref().map(|nearby| nearby.range);
@@ -1890,9 +1948,10 @@ fn key_cap(key: char, size: f32, ui: Ui) -> Node {
 mod tests {
     // Not everything: `gpui_kit::test` would replace the usual `#[test]`.
     use super::{
-        Bars, Board, CUT, Chests, DEMO, Display, Duration, Glide, Instant, Keys, LOG, Log, Member,
-        Model, Moment, Names, Nearby, POINTER, Part, Played, Pointer, Preview, Progress, SMALLEST,
-        Settings, Shape, Step, Talent, Training, Ui, Verdict, Wait, button, color, px, size, theme,
+        Bars, Board, CUT, Chests, DEMO, Display, Duration, Glide, Instant, Keys, LOG, Layout, Log,
+        Member, Model, Moment, Names, Nearby, POINTER, Part, Played, Pointer, Preview, Progress,
+        SMALLEST, Scene, Settings, Shape, Step, Talent, Training, Ui, Verdict, Wait, button, color,
+        px, size, theme,
     };
     use aaru_core::lang::Lang;
 
@@ -1949,7 +2008,8 @@ mod tests {
             };
             let pity = area(Part::Pity).unwrap();
             assert_eq!([width - pity[2], pity[1]], [28., 92.]);
-            for part in Part::ALL.into_iter().filter(|part| *part != Part::Pity) {
+            let others = [Scene::Exploration, Scene::Fight].map(Scene::elements);
+            for part in others.concat() {
                 let Some(other) = area(part) else { continue };
                 let apart = (0..2).any(|i| pity[i] >= other[i + 2] || other[i] >= pity[i + 2]);
                 assert!(apart, "{part:?} at {width}");
@@ -2101,6 +2161,47 @@ mod tests {
         assert_eq!(parts(true, false, false), ([true; 2], false));
         assert_eq!(parts(false, true, false), ([false; 2], true));
         assert_eq!(parts(false, true, true), ([true; 2], true));
+    }
+
+    #[test]
+    fn a_scene_of_the_settings_has_its_own_elements() {
+        let names = Names::load(Lang::English).unwrap();
+        let settings = Settings::default().with_all_elements();
+        let model = Model::new(&settings).unwrap();
+        let scene = |scene, settings: &Settings| {
+            let preview = Preview::of_scene(scene, &model, settings, &names);
+            let parts = [
+                Part::Damage,
+                Part::Log,
+                Part::Buffs,
+                Part::Radar,
+                Part::Pity,
+            ];
+            parts.map(|part| preview.size(part).is_some())
+        };
+        let exploration = scene(Scene::Exploration, &settings);
+        assert_eq!(exploration, [false, false, false, true, false]);
+        let fight = scene(Scene::Fight, &settings);
+        assert_eq!(fight, [true, true, true, true, false]);
+        let wishes = scene(Scene::Wishes, &settings);
+        assert_eq!(wishes, [false, false, false, false, true]);
+        let mut settings = settings;
+        settings.overlay_chests.in_fights = false;
+        assert!(!scene(Scene::Fight, &settings)[3] && scene(Scene::Exploration, &settings)[3]);
+    }
+
+    #[test]
+    fn the_chests_change_place_during_a_fight() {
+        let mut layout = Layout::default();
+        layout.place_mut(Part::FightRadar).x.gap = 500;
+        let place = |in_fight| {
+            let display = Display {
+                in_fight,
+                ..Display::default()
+            };
+            display.arranged(layout).radar.x.gap
+        };
+        assert_eq!([place(false), place(true)], [60, 500]);
     }
 
     #[test]

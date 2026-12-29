@@ -19,21 +19,21 @@ const PIP_GAP: f32 = 6.;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Pity {
-    /// Wishes since the last 5-star, and those after which one is certain.
-    character: [u32; 2],
-    weapon: [u32; 2],
-    /// `None`: the history does not tell.
+    /// Wishes since the last 5-star, and those after which one is certain: characters, then
+    /// weapons. `None`: not wanted.
+    counts: Option<[[u32; 2]; 2]>,
+    /// `None`: not wanted, or the history does not tell.
     radiance: Option<Radiance>,
 }
 
 impl Pity {
     /// While the wish screen is open, with a history.
     pub(super) fn new(model: &Model, settings: &Settings, now: i64) -> Option<Self> {
-        if !settings.shows_pity() || model.wishes.wishes.is_empty() {
+        if model.wishes.wishes.is_empty() {
             return None;
         }
         let opened = model.world.wish_screen(now)?;
-        Some(Self::of(&model.wishes.revealed(opened, now)))
+        Self::of(&model.wishes.revealed(opened, now)).wanted(settings)
     }
 
     fn of(history: &History) -> Self {
@@ -42,17 +42,28 @@ impl Pity {
             [history.pulls(banner).since_five, certain]
         };
         Self {
-            character: since(Banner::Character),
-            weapon: since(Banner::Weapon),
+            counts: Some([Banner::Character, Banner::Weapon].map(since)),
             radiance: history.radiance(),
         }
+    }
+
+    /// What the settings ask for. `None`: nothing.
+    pub(super) fn wanted(self, settings: &Settings) -> Option<Self> {
+        let pity = Self {
+            counts: self.counts.filter(|_| settings.shows_pity()),
+            radiance: self.radiance.filter(|_| settings.shows_radiance()),
+        };
+        (pity.rows() > 0).then_some(pity)
+    }
+
+    fn rows(&self) -> usize {
+        self.counts.map_or(0, |counts| counts.len()) + usize::from(self.radiance.is_some())
     }
 
     /// Made up, for the settings.
     pub(super) fn example() -> Self {
         Self {
-            character: [41, 90],
-            weapon: [12, 80],
+            counts: Some([[41, 90], [12, 80]]),
             radiance: Some(Radiance {
                 losses: 2,
                 at_least: false,
@@ -61,7 +72,7 @@ impl Pity {
     }
 
     pub(super) fn size(&self) -> [f32; 2] {
-        let rows = if self.radiance.is_some() { 3. } else { 2. };
+        let rows = self.rows() as f32;
         let row = ROW.iter().sum::<f32>();
         [WIDTH, rows * (row + ROW_GAP) - ROW_GAP + PADDING[1] * 2.]
     }
@@ -78,6 +89,13 @@ impl Drawing<'_> {
             let bar = self.bar(theme::green(), share.min(1.)).w_full();
             self.pity_row(name, since.to_string(), certain, bar)
         };
+        let names = [text.overlay.pity_character, text.overlay.pity_weapon];
+        let counts = pity.counts.into_iter().flatten();
+        let counts: Vec<_> = names
+            .into_iter()
+            .zip(counts)
+            .map(|(name, counts)| count(name, counts))
+            .collect();
         let radiance = pity.radiance.map(|radiance| {
             let sign = if radiance.at_least { "≥ " } else { "" };
             let pips = (0..Radiance::CERTAIN).map(|pip| {
@@ -99,8 +117,7 @@ impl Drawing<'_> {
                 v_flex()
                     .w(ui.px(width - PADDING[0] * 2.))
                     .gap(ui.px(ROW_GAP))
-                    .child(count(text.overlay.pity_character, pity.character))
-                    .child(count(text.overlay.pity_weapon, pity.weapon))
+                    .children(counts)
                     .children(radiance),
             )
     }
@@ -160,9 +177,19 @@ mod tests {
         assert_eq!(Pity::new(&model, &settings, 1_000), None, "no history");
         model.wishes = serde_json::from_str(wishes).unwrap();
         let pity = Pity::new(&model, &settings, 1_000).unwrap();
-        assert_eq!((pity.character, pity.weapon), ([0, 90], [1, 80]));
+        assert_eq!(pity.counts, Some([[0, 90], [1, 80]]));
         assert!(pity.radiance.is_none() && pity.size()[1] < Pity::example().size()[1]);
         assert_eq!(Pity::new(&model, &Settings::default(), 1_000), None);
+        // Radiance alone. This history does not tell it.
+        let alone = Settings {
+            overlay_pity: Some(false),
+            overlay_radiance: Some(true),
+            ..Settings::default()
+        };
+        assert_eq!(Pity::new(&model, &alone, 1_000), None);
+        let example = Pity::example().wanted(&alone).unwrap();
+        assert!(example.counts.is_none() && example.radiance.is_some() && alone.over_game());
+        assert!(example.size()[1] < pity.size()[1]);
         model.world.leave();
         assert_eq!(Pity::new(&model, &settings, 1_000), None);
     }

@@ -4,7 +4,7 @@
 
 use crate::accounts;
 use crate::assets::{GAME, LOGO_ICON, TRAY, TRAY_FIGHT};
-use crate::overlay::layout::{Element as Part, Layout};
+use crate::overlay::layout::{Element as Part, Layout, Scene};
 use crate::overlay::nearby::Shape;
 use crate::overlay::{self, DEMO, FULL_SIZE, Preview};
 use crate::{startup, tray};
@@ -784,7 +784,7 @@ impl Stats {
             (Part::Buffs, text.onboarding.buffs),
         ];
         let cards = parts.into_iter().enumerate().map(|(i, (part, name))| {
-            let preview = Preview::fighting(text, time).only(part);
+            let preview = Preview::fighting(text, &self.names, time).only(part);
             let layout = Layout::default();
             let size = preview.size(part).unwrap_or_default();
             let place = layout.place(part).position(size, FULL_SIZE.into());
@@ -793,11 +793,11 @@ impl Stats {
                 let left = place[axis] + (size[axis] - FIGHT_AROUND) / 2.;
                 px(-left.clamp(0., screen - FIGHT_AROUND) * scale)
             };
-            let screen = game_screen(px(FULL_SIZE.0 * scale))
+            let screen = game_screen(Scene::Fight, FULL_SIZE.into(), scale)
                 .absolute()
                 .left(left(0, FULL_SIZE.0))
                 .top(left(1, FULL_SIZE.1))
-                .child(preview.draw(layout, scale));
+                .child(preview.draw(layout, FULL_SIZE.into(), scale));
             let picture = div()
                 .relative()
                 .size(px(side))
@@ -990,7 +990,7 @@ fn in_game(size: [f32; 2], middle: [f32; 2], scale: f32, overlay: &Preview) -> D
         .top(px(top))
         .w(px(FULL_SIZE.0 * scale))
         .h(px(FULL_SIZE.1 * scale))
-        .child(overlay.draw(Layout::default(), scale));
+        .child(overlay.draw(Layout::default(), FULL_SIZE.into(), scale));
     div()
         .relative()
         .w(px(size[0]))
