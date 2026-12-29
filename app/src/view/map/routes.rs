@@ -12,6 +12,7 @@ use aaru_core::water::{self, Water};
 use super::*;
 use crate::assets::get_image;
 use crate::view::settings::choices;
+use moves::unfold;
 
 /// Of the site: other plants, food and wood.
 const OTHERS: [u64; 2] = [60, 173];
@@ -121,6 +122,12 @@ impl RouteView {
         self.aim = true;
     }
 
+    /// The kind of points whose route is drawn.
+    pub(super) fn on_display(&self) -> Option<u64> {
+        self.chosen
+            .filter(|_| self.open && self.made.as_ref().is_some_and(|made| made.1.is_some()))
+    }
+
     fn atlas(&self, scene: u64) -> Option<&Arc<Atlas>> {
         self.atlases.get(&scene)?.found()
     }
@@ -185,7 +192,7 @@ impl MapView {
         open.filter(move |id| searching || self.is_unfolded(*id))
     }
 
-    fn is_unfolded(&self, group: u64) -> bool {
+    pub(super) fn is_unfolded(&self, group: u64) -> bool {
         OTHERS.contains(&group) == self.routes.turned.contains(&group)
     }
 
@@ -216,7 +223,7 @@ impl MapView {
         self.routes.locked = Some((reach, locked));
     }
 
-    fn has_places(&self, (group, label): (u64, &Label)) -> bool {
+    pub(super) fn has_places(&self, (group, label): (u64, &Label)) -> bool {
         !self.found(group, label.id).is_empty()
     }
 
@@ -288,7 +295,7 @@ impl MapView {
     }
 
     /// Shows these places whole.
-    fn aim(&mut self, places: impl Iterator<Item = [f32; 2]>) {
+    fn aim(&mut self, places: impl Iterator<Item = [f32; 2]>, animated: bool) {
         let mut corners = [[f32::MAX; 2], [f32::MIN; 2]];
         for at in places {
             for axis in [0, 1] {
@@ -302,17 +309,19 @@ impl MapView {
         if corners[0][0] > corners[1][0] {
             return;
         }
-        self.camera = Some(Camera {
+        let to = Camera {
             map: self.map,
             centre: [0, 1].map(|axis| f32::midpoint(corners[0][axis], corners[1][axis])),
             zoom: zoom[0].min(zoom[1]).clamp(farthest(self.map), NEAREST),
-        });
+        };
+        self.go(to, moves::FLIGHT, animated);
         self.follow = false;
     }
 
-    fn aim_at_step(&mut self, step: &Step) {
+    fn aim_at_step(&mut self, step: &Step, animated: bool) {
         let start = step.start.iter().map(|gate| gate.at);
-        self.aim(start.chain(step.stops.iter().map(|stop| stop.at)));
+        let stops = step.stops.iter().map(|stop| stop.at);
+        self.aim(start.chain(stops), animated);
     }
 }
 
@@ -363,7 +372,8 @@ impl Stats {
                 start.chain(step.stops.iter().map(|stop| stop.at))
             });
             let places: Vec<_> = places.collect();
-            self.map_view.aim(places.into_iter());
+            let animated = self.animated();
+            self.map_view.aim(places.into_iter(), animated);
             self.map_view.routes.aim = false;
         }
     }
@@ -491,6 +501,8 @@ impl Stats {
                 }
                 *waiting = Some(steps.into());
                 routes.step = None;
+                drop(model);
+                this.change_blocks();
             }
         });
     }
@@ -523,6 +535,7 @@ impl Stats {
                     this.map_view.routes.open = routes;
                     this.map_view.chosen = None;
                     this.map_view.routes.aim = routes;
+                    this.change_blocks();
                     this.reset_search(window, cx);
                     cx.notify();
                 }))
@@ -588,14 +601,19 @@ impl Stats {
             let Some(group) = groups.iter().find(|group| group.id == id) else {
                 continue;
             };
-            let unfolded = view.is_unfolded(id);
-            rows.push(self.fold_row(id, group.name.clone().into(), unfolded, cx));
-            if unfolded {
+            let light = view.light(Toggle::Materials(id));
+            rows.push(self.fold_row(id, group.name.clone().into(), light, cx));
+            if light.on > 0. || light.moves() {
                 let labels = group.labels.iter().filter(|label| label.count > 0);
                 let mut labels: Vec<_> = labels.collect();
                 labels.sort_by_key(|label| view.is_locked(label.id));
-                let labels = labels.into_iter();
-                rows.extend(labels.map(|label| self.material_row(model, label, None, cx)));
+                let full = labels.len() as f32 * ROW;
+                let labels = labels.into_iter().enumerate();
+                let lines = labels.map(|(i, label)| {
+                    slide(light.line(i), self.material_row(model, label, None, cx))
+                });
+                let block = v_flex().flex_shrink_0().children(lines);
+                rows.push(unfold(light, block, (full, view.room())));
             }
         }
         rows
@@ -605,29 +623,23 @@ impl Stats {
         &self,
         id: u64,
         name: SharedString,
-        unfolded: bool,
+        light: Light,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let icon = if unfolded {
-            IconName::ChevronDown
-        } else {
-            IconName::ChevronRight
-        };
-        let lead = h_flex()
-            .size(px(20.))
-            .justify_center()
-            .child(menu_icon(icon));
+        let lead = site::chevron(light);
         menu_row(format!("route-group-{id}"), name.clone(), lead, false)
             .flex_shrink_0()
             .child(div().flex_1().min_w_0().truncate().child(name))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                let turned = &mut this.map_view.routes.turned;
-                if !turned.remove(&id) {
-                    turned.insert(id);
-                }
-                cx.notify();
-            }))
+            .on_click(cx.listener(move |this, _, _, cx| this.switch(Toggle::Materials(id), cx)))
             .into_any_element()
+    }
+
+    pub(super) fn unfold_materials(&mut self, id: u64, cx: &mut Context<Self>) {
+        let turned = &mut self.map_view.routes.turned;
+        if !turned.remove(&id) {
+            turned.insert(id);
+        }
+        cx.notify();
     }
 
     /// `missing`: how many a goal still needs.
@@ -677,6 +689,7 @@ impl Stats {
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.map_view.routes.forget_failures();
                 this.map_view.routes.choose(id);
+                this.change_blocks();
                 cx.notify();
             }))
             .into_any_element()
@@ -718,6 +731,7 @@ impl Stats {
             .child(text.routes.all)
             .on_click(cx.listener(|this, _, _, cx| {
                 this.map_view.routes.leave();
+                this.change_blocks();
                 cx.notify();
             }));
         let count = match open.guide.map(Guide::progress) {
@@ -737,7 +751,11 @@ impl Stats {
             .child(label_picture(open.label.image.as_deref(), 38.))
             .child(two_lines(open.label.name.clone(), small_text(count)));
         let steps = open.steps.iter().enumerate();
-        let rows = steps.map(|(i, step)| self.step_row(&open, i, step, cx).into_any_element());
+        let blocks = self.blocks();
+        let rows = steps.map(|(i, step)| {
+            let row = self.step_row(&open, i, step, cx);
+            slide(blocks.step(i), row).into_any_element()
+        });
         let rows: Vec<_> = rows.collect();
         let waiting = rows.is_empty().then(|| self.waiting());
         Some(
@@ -994,7 +1012,8 @@ impl Stats {
             let step = this.map_view.open_route(&model);
             let step = step.and_then(|open| open.steps.get(index).cloned());
             if let Some(step) = step {
-                this.map_view.aim_at_step(&step);
+                let animated = this.animated();
+                this.map_view.aim_at_step(&step, animated);
             }
         }))
     }
