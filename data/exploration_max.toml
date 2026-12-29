@@ -1,0 +1,74 @@
+# Highest exploration known for each area, in thousandths of what the game counts as
+# 100%: 1021 is 102.1%. Written by hand, from the table of genshin-anomaly
+# (https://github.com/JoLoZ/genshin-anomaly, src/lib/data.ts, Apache-2.0), read on
+# 2026-12-29.
+#
+# Changed from the original: numbers of areas instead of names, thousandths, nothing for
+# past events. License: `data/LICENSE-genshin-anomaly`.
+#
+# The game does not say it: these were seen on players, and some may be too low. They
+# leave out what past events added. An area missing here has no known maximum: HoYoLAB,
+# where that table comes from, stops the special areas (Enkanomiya, The Chasm...) at 100%.
+
+1 = 1021 # Starfell Valley
+2 = 1239 # Galesong Hill
+3 = 1091 # Windwail Highland
+4 = 1085 # Brightcrown Mountains
+5 = 1057 # Bishui Plain
+6 = 1099 # Minlin
+7 = 1080 # Sea of Clouds
+8 = 1091 # Lisha
+9 = 1073 # Qiongji Estuary
+11 = 1117 # Narukami Island
+12 = 1153 # Kannazuka
+13 = 1185 # Yashiori Island
+14 = 1100 # Seirai Island
+17 = 1096 # Watatsumi Island
+18 = 1100 # Tsurumi Island
+20 = 1204 # Lokapala Jungle
+21 = 1125 # Ardravi Valley
+22 = 1145 # Vissudha Field
+23 = 1154 # Ashavan Realm
+24 = 1164 # Avidya Forest
+25 = 1080 # Lost Nursery
+26 = 1145 # Land of Lower Setekh
+27 = 1191 # Hypostyle Desert
+28 = 1128 # Land of Upper Setekh
+29 = 1138 # Vanarana
+30 = 1188 # Gavireh Lajavard
+31 = 1178 # Realm of Farakhkert
+32 = 1134 # Desert of Hadramaveth
+33 = 1124 # Belleau Region
+34 = 1106 # Beryl Region
+35 = 1102 # Court of Fontaine
+36 = 1121 # Liffey Region
+37 = 1118 # Fontaine Research Institute of Kinetic Energy Engineering Region
+38 = 1069 # Erinnyes Forest
+39 = 1141 # Morte Region
+42 = 1099 # Nostoi Region
+43 = 1098 # Tequemecan Valley
+44 = 1130 # Basin of Unnumbered Flames
+45 = 1129 # Toyac Springs
+46 = 1114 # Coatepec Mountain
+48 = 1114 # Tezcatepetonco Range
+49 = 1097 # Ochkanatlan
+51 = 1100 # Atocpan
+52 = 1103 # Easybreeze Holiday Resort
+53 = 1085 # Quahuacan Cliff
+55 = 1089 # Volkodlak Tundra
+56 = 1081 # Everfrozen Earth
+57 = 1108 # Fellfrost Peak
+58 = 1106 # Flamefeather Valley
+59 = 1093 # White Birch Snowgrave
+60 = 1081 # Novokitezhgrad
+61 = 1087 # Wingspan Peak
+70 = 1102 # Paha Isle
+71 = 1094 # Lempo Isle
+72 = 1063 # Hiisi Island
+73 = 1103 # Voidsea Outlook
+74 = 1089 # Wavechaser Plain
+75 = 1134 # Ashveil Peak
+76 = 1071 # Dunanna Pit
+900 = 1084 # Lunar Highlands
+910 = 1183 # Moontide Sea
+920 = 1095 # Dark Side of the Moon

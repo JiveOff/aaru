@@ -274,6 +274,8 @@ mod tests {
             (en.explored(0.29), en.explored(0.999)),
             ("29%".into(), "99%".into())
         );
+        assert_eq!(en.explored_of(1.014, 1.021), "101.4 / 102.1%");
+        assert_eq!(fr.explored_of(1.014, 1.1), "101,4 / 110,0 %");
         assert_eq!(en.area_explored(0.876), "87% explored");
         assert_eq!(fr.area_explored(1.0), "100 % d’exploration");
         assert_eq!(en.long_duration(725), "12 min");

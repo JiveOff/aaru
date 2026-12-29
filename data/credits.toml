@@ -102,6 +102,15 @@ files = "`data/banners.json`: past banners"
 en = "Past banners, to tell a 50/50 won from one lost"
 fr = "Les anciennes bannières, pour savoir si un 50/50 est gagné"
 
+[[data]]
+name = "genshin-anomaly"
+by = "JoLoZ"
+url = "https://github.com/JoLoZ/genshin-anomaly"
+license = "Apache-2.0"
+files = "`data/exploration_max.toml`: the highest exploration known per area"
+en = "How far the exploration of each area really goes"
+fr = "Jusqu'où va vraiment l'exploration de chaque zone"
+
 [[tools]]
 name = "StarDB"
 by = "juliuskreutz"

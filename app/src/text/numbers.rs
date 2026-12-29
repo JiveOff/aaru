@@ -105,6 +105,15 @@ impl Text {
         self.percent(((ratio * 1000.0).round() / 10.0).floor() / 100.0)
     }
 
+    /// The same above 100%, with the highest known: "101.4 / 113.4%".
+    pub fn explored_of(&self, ratio: f64, max: f64) -> String {
+        let figure = |ratio: f64| format!("{:.1}", ratio * 100.0);
+        match self.lang {
+            Lang::English => format!("{} / {}%", figure(ratio), figure(max)),
+            Lang::French => format!("{} / {} %", figure(ratio), figure(max)).replace('.', ","),
+        }
+    }
+
     /// The same, where nothing around says what the number is.
     pub fn area_explored(&self, ratio: f64) -> String {
         let percent = self.explored(ratio);

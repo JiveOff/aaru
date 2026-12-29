@@ -1535,7 +1535,7 @@ impl Render for Stats {
             Page::Achievements => self.achievements(&model, cx),
             Page::Wishes => self.wishes(&model, window, cx),
             Page::Training => self.training(&model, cx),
-            Page::Exploration => self.exploration(&model, window),
+            Page::Exploration => self.exploration(&model, window, cx),
             Page::Fights => self.fights(&model, cx),
             Page::Settings => self.settings_page(&model, window, cx),
             Page::Live => match last {

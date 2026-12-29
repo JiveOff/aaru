@@ -22,6 +22,8 @@ pub struct Settings {
     pub images: bool,
     /// Show the characters of the next version, asked to another site.
     pub upcoming: bool,
+    /// Exploration above 100%, on its page.
+    pub true_exploration: bool,
     /// Look for a new version on GitHub.
     pub updates: bool,
     /// Last version whose news were read, or the first one used. `None` before 0.1.2.
@@ -65,6 +67,7 @@ impl Default for Settings {
             discord: true,
             images: true,
             upcoming: false,
+            true_exploration: false,
             updates: true,
             news_read: None,
             announcements: true,
@@ -160,6 +163,7 @@ mod tests {
             discord: false,
             images: false,
             upcoming: true,
+            true_exploration: true,
             updates: false,
             news_read: Some("0.1.2".into()),
             announcements: false,
