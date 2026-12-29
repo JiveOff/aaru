@@ -112,6 +112,7 @@ pub struct Protocol {
     pub entity: Entity,
     pub object_state: ObjectState,
     pub challenge: Challenge,
+    pub seelie: Seelie,
     pub chest_opened: ChestOpened,
     pub ability: Ability,
     pub abilities: Abilities,
@@ -412,6 +413,15 @@ pub struct Challenge {
     pub group: u32,
     pub starters: Vec<u64>,
     pub running: u64,
+    pub done: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Seelie {
+    pub guide: u64,
+    pub court: u64,
+    pub arrived: u64,
     pub done: u64,
 }
 

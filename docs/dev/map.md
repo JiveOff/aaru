@@ -17,6 +17,9 @@
   may not have been earned yet. What starts a challenge (`challenge.starters`) is sent before:
   state 0 to do, 201 running, 202 done, still sent when the player comes back the same day;
   the map shows it (`World::challenges`). Command 8557 ends one; its field 7 is 1 on success.
+- A Seelie (`seelie`) waits away from its court, which is in the same group: 0 empty, 201 when
+  it arrives, 203 2 s later, with the chest. The map shows it where it was first seen, then its
+  court. Seen once: a group with several Seelies was not.
 - State 103 was seen on 3 chests without anything else in their group: another lock, unknown.
 - `scene.place` above 1 is taken as someone else's world, whose chests are ignored. Guess:
   seen in the Wonderland's lobby, never in co-op.

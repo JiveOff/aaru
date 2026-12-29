@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 
 use aaru_core::images::{self, CHESTS};
 use aaru_core::map::{self as maps, Kind as ChestKind, MAPS, Map, Spot};
-use aaru_core::world::{Challenge, Chest, Player, Progress, State};
+use aaru_core::world::{Challenge, Chest, Player, Progress, State, Task};
 
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 
@@ -421,8 +421,8 @@ impl MapView {
         let challenges = challenges
             .filter(|c| self.shows_challenge(c))
             .map(|c| Mark {
-                at: self.map.place(c.at),
-                what: What::Challenge,
+                at: self.map.place(c.place()),
+                what: What::Task(c.task),
                 state: Some(state_of(c)),
                 which: Chosen::Challenge(c.group, c.config),
                 chosen: chosen == Some(Chosen::Challenge(c.group, c.config)),
@@ -857,13 +857,20 @@ impl Stats {
             return None;
         }
         let text = self.text().map;
-        let at = self.map_view.map.place(challenge.at);
-        let detail = (challenge.progress != Progress::Done)
-            .then(|| div().text_color(theme::secondary()).child(text.reward));
-        let facts = self.facts(at, Some((challenge.at[1], None, challenge.seen)));
+        let at = self.map_view.map.place(challenge.place());
+        let detail = (challenge.progress != Progress::Done).then(|| {
+            div()
+                .text_color(theme::secondary())
+                .child(text.reward(challenge.task))
+        });
+        let facts = self.facts(at, Some((challenge.place()[1], None, challenge.seen)));
         let body = detail.into_iter().chain(facts.map(small_text));
         let color = draw::color(Some(state_of(challenge)));
-        let head = (text.a_challenge, text.progress(challenge.progress), color);
+        let head = (
+            text.task(challenge.task),
+            text.progress(challenge.progress),
+            color,
+        );
         Some(self.card(
             camera.place(at, self.map_view.bounds.get(), scale),
             at,
@@ -1007,7 +1014,7 @@ impl Stats {
                     .child(menu_heading(text.states))
                     .child(filter_row(
                         "map-challenges",
-                        menu_icon(draw::CHALLENGE),
+                        menu_icon(draw::icon(Task::Challenge)),
                         text.challenges,
                         self.challenges_left(model),
                         self.map_view.challenges,

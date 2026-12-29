@@ -214,6 +214,14 @@ starters = [70350082, 70350083, 70350084]
 running = 201
 done = 202
 
+# A Seelie to follow to its court. Its chest comes there, in the same group, 2 s after it.
+# Objects of the game, and states of the court. Seen once.
+[seelie]
+guide = 70710010
+court = 70710006
+arrived = 201
+done = 203
+
 # The player has just opened a chest. Seen three times, never for anything else.
 [chest_opened]
 command = 6884
