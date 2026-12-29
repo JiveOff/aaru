@@ -427,6 +427,7 @@ impl Stats {
             names,
             zones,
             achievement_texts,
+            map_view: MapView::new(settings.map.clone()),
             settings,
             animated: true,
             tab: Tab::General,
@@ -442,7 +443,6 @@ impl Stats {
             wish_view: WishView::default(),
             fights_view: FightsView::default(),
             training_view: TrainingView::default(),
-            map_view: MapView::default(),
             search: None,
             listening: Vec::new(),
             startup: None,
@@ -693,6 +693,7 @@ impl Stats {
             Page::Achievements => text.achievements.search_achievements,
             Page::Wishes => text.wishes.search_wishes,
             Page::Training => text.training.search_rotations,
+            Page::Map => text.map.search,
             Page::Fights | Page::Past(_) => text.fights.search_fights,
             _ => text.search,
         };

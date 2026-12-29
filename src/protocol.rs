@@ -70,6 +70,7 @@ pub enum Command {
     ObjectState,
     Challenge,
     ChestOpened,
+    Disappear,
     Abilities,
     Reaction,
     Avatars,
@@ -114,6 +115,8 @@ pub struct Protocol {
     pub object_state: ObjectState,
     pub challenge: Challenge,
     pub seelie: Seelie,
+    pub rocks: Rocks,
+    pub disappear: Disappear,
     pub chest_opened: ChestOpened,
     pub ability: Ability,
     pub abilities: Abilities,
@@ -173,7 +176,7 @@ impl Protocol {
         items.filter(|(id, _)| *id != self.union.command).collect()
     }
 
-    fn commands(&self) -> [(u16, Command); 34] {
+    fn commands(&self) -> [(u16, Command); 35] {
         [
             (self.area.command, Command::Area),
             (self.scene.command, Command::Scene),
@@ -189,6 +192,7 @@ impl Protocol {
             (self.object_state.command, Command::ObjectState),
             (self.challenge.command, Command::Challenge),
             (self.chest_opened.command, Command::ChestOpened),
+            (self.disappear.command, Command::Disappear),
             (self.abilities.command, Command::Abilities),
             (self.reaction.command, Command::Reaction),
             (self.avatars.command, Command::Avatars),
@@ -407,6 +411,9 @@ pub struct ObjectState {
     pub entity: u32,
     pub state: u32,
     pub opened: u64,
+    pub brambles: u64,
+    pub frozen: u64,
+    pub rock: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -417,6 +424,21 @@ pub struct Challenge {
     pub starters: Vec<u64>,
     pub running: u64,
     pub done: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rocks {
+    pub gadget: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Disappear {
+    pub command: u16,
+    pub entities: u32,
+    pub reason: u32,
+    pub taken: u64,
 }
 
 #[derive(Debug, Deserialize)]

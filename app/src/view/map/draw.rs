@@ -18,7 +18,17 @@ pub(super) fn icon(task: Task) -> IconName {
 pub(super) enum What {
     Chest(ChestKind),
     Task(Task),
+    Puzzle,
+    /// Its group on the official map.
+    Place(u64),
 }
+
+/// What the player turned on: it must show, unlike what they may have taken.
+fn is_faint(mark: &Mark) -> bool {
+    mark.state.is_none() && !matches!(mark.what, What::Place(_))
+}
+
+pub(super) const PUZZLE: IconName = IconName::Puzzle;
 
 pub(super) struct Mark {
     pub at: [f32; 2],
@@ -42,6 +52,8 @@ pub(super) struct Scene {
     pub tiles: Vec<(Tile, Picture)>,
     pub icons: HashMap<ChestKind, Picture>,
     pub trail: Drawn,
+    /// By group of the official map.
+    pub labels: HashMap<u64, Picture>,
     pub marks: Vec<Mark>,
     pub player: Option<Sign>,
 }
@@ -150,21 +162,30 @@ impl Scene {
         window.paint_quad(
             disc(middle, radius, theme::background().opacity(0.88))
                 .border_widths(px(if left { 2. } else { 1.5 }))
-                .border_color(color.opacity(if mark.state.is_none() { 0.55 } else { 1. })),
+                .border_color(color.opacity(if is_faint(mark) { 0.55 } else { 1. })),
         );
-        let grey = mark.state.is_none();
+        let grey = is_faint(mark);
+        let picture = match &mark.what {
+            What::Chest(kind) => self.icons.get(kind),
+            What::Place(label) => self.labels.get(label),
+            _ => None,
+        };
         match &mark.what {
-            What::Chest(kind) => {
-                if let Some(icon) = self.icons.get(kind) {
+            What::Chest(_) | What::Place(_) => {
+                if let Some(icon) = picture {
                     let place = around(middle, radius * 0.68);
                     let corners = Corners::default();
                     let _ = window.paint_image(place, place, corners, icon.clone(), 0, grey);
                 }
             }
-            What::Task(task) => {
+            What::Task(_) | What::Puzzle => {
+                let icon = match &mark.what {
+                    What::Task(task) => icon(*task),
+                    _ => PUZZLE,
+                };
                 let place = around(middle, radius * 0.55);
                 let turn = TransformationMatrix::unit();
-                let _ = window.paint_svg(place, icon(*task).path(), None, turn, color, cx);
+                let _ = window.paint_svg(place, icon.path(), None, turn, color, cx);
             }
         }
         if mark.state == Some(State::Opened) {
@@ -177,7 +198,8 @@ fn paint_dot(mark: &Mark, middle: Point<Pixels>, zoom: f32, window: &mut Window)
     // Thousands of them: from afar, they must let the land show.
     let near = (zoom / PICTURES_FROM).min(1.).sqrt();
     let radius = match mark.state {
-        None => (DOT - 1.) * (0.4 + 0.6 * near),
+        None if is_faint(mark) => (DOT - 1.) * (0.4 + 0.6 * near),
+        None => DOT,
         Some(State::Opened) => DOT,
         Some(_) => DOT + 1.5,
     };
@@ -186,8 +208,8 @@ fn paint_dot(mark: &Mark, middle: Point<Pixels>, zoom: f32, window: &mut Window)
     }
     let color = color(mark.state);
     let color = match mark.state {
-        None => color.opacity(0.25 + 0.6 * near),
-        Some(_) => color,
+        None if is_faint(mark) => color.opacity(0.25 + 0.6 * near),
+        _ => color,
     };
     window.paint_quad(disc(middle, radius, color));
 }

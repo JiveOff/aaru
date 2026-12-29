@@ -1,5 +1,6 @@
 //! Settings, kept between launches in the user's folder.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -13,6 +14,7 @@ use crate::overlay::layout::Layout;
 use crate::overlay::web::Streaming;
 use crate::presence::Presence;
 use crate::tools::Tools;
+use aaru_core::map::Kind;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -66,6 +68,8 @@ pub struct Settings {
     pub streaming: Streaming,
     /// What Discord shows.
     pub presence: Presence,
+    /// What the Map page shows.
+    pub map: MapFilters,
     /// The WebSocket for other tools.
     pub tools: Tools,
 }
@@ -98,7 +102,34 @@ impl Default for Settings {
             overlay_layout: Layout::default(),
             streaming: Streaming::default(),
             presence: Presence::default(),
+            map: MapFilters::default(),
             tools: Tools::default(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MapFilters {
+    pub opened: bool,
+    pub unseen: bool,
+    pub challenges: bool,
+    pub puzzles: bool,
+    /// Kinds of points of the official map, by their number there.
+    pub points: BTreeSet<u64>,
+    /// Kinds of chests and oculi left out.
+    pub hidden: BTreeSet<Kind>,
+}
+
+impl Default for MapFilters {
+    fn default() -> Self {
+        Self {
+            opened: true,
+            unseen: true,
+            challenges: true,
+            puzzles: true,
+            points: BTreeSet::new(),
+            hidden: BTreeSet::new(),
         }
     }
 }
@@ -209,6 +240,12 @@ mod tests {
                 second: Vec::new(),
                 favorite: Some(10000114),
                 ..Presence::default()
+            },
+            map: MapFilters {
+                opened: false,
+                points: [141, 29].into(),
+                hidden: [Kind::Mora, Kind::Oculus(107001)].into(),
+                ..MapFilters::default()
             },
             tools: Tools {
                 on: true,
