@@ -1868,6 +1868,56 @@ fn tells_what_is_left_of_the_buffs_on_the_field() {
 }
 
 #[test]
+fn a_menu_stops_the_buffs() {
+    let mut combat = combat();
+    enter_field(&mut combat, 100, DANICA, 10000147);
+    let give = |combat: &mut Combat, at, instance| {
+        let effect = "Avatar_Citlali_ElementalArt_Handler";
+        let data = changes(effect, &[("Actor_FireAddHurtDelta", 0.2)]);
+        let start = buff(DANICA, instance, ODETTE, 3, 15, &data);
+        combat.command(at, p().reaction.command, &start);
+    };
+    let menu = |combat: &mut Combat, at, open: bool| {
+        let body = if open {
+            int(p().menu.open, 1)
+        } else {
+            Vec::new()
+        };
+        combat.command(at, p().menu.command, &body);
+    };
+    let left = |combat: &Combat, at| combat.active_buffs(at)[0].left.unwrap();
+    let list = |combat: &mut Combat, at| {
+        combat.command(at, p().engaged.command, &engaged(&[SLIME]));
+    };
+    give(&mut combat, 1000, 7);
+    menu(&mut combat, 6000, true);
+    // Sent just before.
+    list(&mut combat, 6200);
+    menu(&mut combat, 7000, true);
+    let before = left(&combat, 6000);
+    assert_eq!((before.share, before.ms), (0.75, Some(15_000)));
+    assert_eq!(left(&combat, 40_000), before);
+    // It goes on from the same point.
+    menu(&mut combat, 46_000, false);
+    assert_eq!(left(&combat, 46_000), before);
+    assert_eq!(left(&combat, 51_000).ms, Some(10_000));
+    // A second one adds up.
+    menu(&mut combat, 51_000, true);
+    menu(&mut combat, 52_000, false);
+    assert_eq!(left(&combat, 52_000).ms, Some(10_000));
+    // With other players, the enemies go on, and so do the buffs.
+    menu(&mut combat, 53_000, true);
+    list(&mut combat, 54_000);
+    assert_eq!(left(&combat, 54_000).ms, Some(8_000));
+    menu(&mut combat, 55_000, false);
+    assert_eq!(left(&combat, 55_000).ms, Some(7_000));
+    // The game still has the last word.
+    menu(&mut combat, 56_000, true);
+    combat.command(56_100, p().reaction.command, &buff_end(DANICA, 7));
+    assert_eq!(combat.active_buffs(57_000), []);
+}
+
+#[test]
 fn shows_a_second_part_that_comes_later() {
     const SKILL: &str = "Avatar_Nicole_ElementalArt";
     let mut combat = combat();

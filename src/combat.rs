@@ -68,6 +68,8 @@ pub struct Combat {
     buffs: Vec<Buff>,
     /// When each step of an effect was last put on someone, by caster and effect.
     started: HashMap<(EntityId, u64, u64), i64>,
+    /// Since when a menu stops the game.
+    stopped: Option<i64>,
     /// Those that have just ended.
     ended: Vec<Buff>,
     /// Those of these effects that add something to the hits themselves.
@@ -181,6 +183,7 @@ impl Combat {
         };
         match command {
             Command::Scene => {
+                self.play_on(at);
                 // Entering, leaving or restarting: the next hit opens a fight.
                 self.end = End::Final;
                 self.engaged = Engaged::Unknown;
@@ -207,6 +210,10 @@ impl Combat {
                     self.stats = characters.iter().map(stats).collect();
                 }
                 return false;
+            }
+            Command::Menu => {
+                self.menu(at, message);
+                return true;
             }
             Command::Wonderland => {
                 let wonderland = &protocol::current().wonderland;
@@ -476,6 +483,9 @@ impl Combat {
         let monsters = message.ints(protocol::current().engaged.monster);
         self.resume(at, &monsters, None);
         let any = !monsters.is_empty();
+        if any {
+            self.never_stopped(at);
+        }
         self.engaged = match self.engaged {
             _ if any => Engaged::Yes { at },
             Engaged::No { since } => Engaged::No { since },

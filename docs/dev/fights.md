@@ -56,6 +56,8 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
 - The list stops during a pause or a victory screen (command 830, field 9 = 1),
   and the empty one then comes about 10 s late: if every enemy hit is dead, the
   fight is over 5 s after the last list. A restart can skip the empty list.
+- The time spent in a pause between two hits still counts in the length of the fight, so
+  in its DPS. Only the rings of the overlay's buffs leave it out.
 - Without any list, the old rule applies: 10 s without a hit. A loading screen
   always ends the fight. All of it is in `Combat::settle`.
 - A fight that is over resumes, up to 60 s after its last hit, if the same enemy

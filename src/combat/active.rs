@@ -1,11 +1,15 @@
 //! The buffs on the character played, now, for the overlay.
 
 use super::{Combat, Engaged, EntityId, Source};
-use crate::buffs::{self, Buff, Origin};
+use crate::buffs::{self, Buff, Lasts, Origin};
+use crate::protocol;
+use crate::tree::Message;
 
 /// Zones take their buffs off and put them back every second or so: one that has just ended
 /// stays this long, or it would blink.
 pub(super) const LINGER_MS: i64 = 300;
+/// A list of enemies sent just before the game stopped can still come this long after.
+const LATE_MS: i64 = 500;
 
 /// What one talent, weapon or set gives to the character played.
 #[derive(Clone, Debug, PartialEq)]
@@ -68,8 +72,42 @@ impl Combat {
         matches!(self.engaged, Engaged::Yes { .. })
     }
 
+    /// The game stops while a menu or the pause is open, and its buffs with it.
+    pub(super) fn menu(&mut self, at: i64, message: &[u8]) {
+        let open = Message::new(message).and_then(|m| m.int(protocol::current().menu.open));
+        if open == Some(1) {
+            self.stopped = self.stopped.or(Some(at));
+        } else {
+            self.play_on(at);
+        }
+    }
+
+    /// Enemies are still fighting: with other players, a menu stops nothing.
+    pub(super) fn never_stopped(&mut self, at: i64) {
+        self.stopped = self.stopped.filter(|since| at - since <= LATE_MS);
+    }
+
+    /// The buffs last longer, by the time spent in the menu.
+    pub(super) fn play_on(&mut self, at: i64) {
+        let Some(since) = self.stopped.take() else {
+            return;
+        };
+        let missed = |from: i64| (at - from.max(since)).max(0);
+        let buffs = self.buffs.iter_mut().map(|b| &mut b.lasts);
+        let givers = self.givers.iter_mut().map(|g| &mut g.lasts);
+        for Lasts { from, until } in buffs.chain(givers).flatten() {
+            let missed = missed(*from);
+            *from += missed;
+            *until += missed;
+        }
+        for started in self.started.values_mut() {
+            *started += missed(*started);
+        }
+    }
+
     fn together(&self, group: &[&Buff], now: i64) -> Active {
         let fight = self.fights.back().filter(|_| !self.over());
+        let now = self.stopped.map_or(now, |since| now.min(since));
         // The part that lasts the longest.
         let mut best: (&Buff, Option<Left>) = (group[0], None);
         for buff in group {
