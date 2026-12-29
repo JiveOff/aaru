@@ -131,7 +131,7 @@ impl Stats {
                         h_flex()
                             .gap_2()
                             .child(small_text(text.exploration.beyond.into()))
-                            .child(self.beyond_switch(cx)),
+                            .child(self.beyond_switch(cx).alone(text.exploration.beyond)),
                     ),
             )
             .child(
@@ -168,9 +168,8 @@ impl Stats {
     }
 
     /// The same on the Exploration page and in the settings.
-    pub(super) fn beyond_switch(&self, cx: &mut Context<Self>) -> Switch {
-        Switch::new("true-exploration")
-            .accessibility_label(self.text().exploration.beyond)
+    pub(super) fn beyond_switch(&self, cx: &mut Context<Self>) -> Toggle {
+        Toggle::new("true-exploration")
             .checked(self.settings.true_exploration)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.true_exploration = *on;

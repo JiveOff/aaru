@@ -104,11 +104,18 @@ position = 1
 # Where it faces: degrees around the vertical, in the second number.
 rotation = 2
 state = 4
-# Values of `state`. A dash is only its start; the sprint that follows is 6.
+# Values of `state`, sent as soon as it changes. A dash is only its start.
 jump = 11
 dash = 41
 # Standing still.
 still = 2
+# Walking slowly: never seen, taken from the order of the others.
+walk = 4
+# What the movement keys alone give, even for a few hundredths of a second.
+run = 5
+sprint = 6
+# Attacks, skills and idle animations: `busy` first, then `paused` every second.
+busy = 10
 # After this one, the position can stop for a while in ordinary play. Its cause is not known.
 paused = 37
 

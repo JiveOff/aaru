@@ -91,6 +91,8 @@ pub struct Combat {
     pub fights: VecDeque<Fight>,
     /// Actions performed outside a fight, for the next one.
     early_casts: VecDeque<Cast>,
+    /// The same for how characters move.
+    early_motions: VecDeque<Motion>,
     /// Last known position and state of each entity.
     places: HashMap<EntityId, ([f32; 3], u64)>,
     /// Last team character to have moved.
@@ -184,6 +186,7 @@ impl Combat {
                 self.engaged = Engaged::Unknown;
                 self.early_casts.clear();
                 self.played.drain(..self.played.len().saturating_sub(1));
+                self.early_motions.clear();
                 self.places.clear();
                 // Enemies stay behind. The team's go when it is sent again.
                 self.forget_buffs(|_, kind| matches!(kind, Some(Kind::Monster(_))));
@@ -351,9 +354,11 @@ impl Combat {
             // What the game said before is about the pause that just ended.
             self.engaged = Engaged::Unknown;
             let casts = std::mem::take(&mut self.early_casts);
+            let motions = std::mem::take(&mut self.early_motions);
             let buffs = self.concerning_buffs();
             if let Some(fight) = self.fights.back_mut() {
                 fight.casts.extend(casts);
+                fight.motions.extend(motions);
                 let known = fight.field.last().map_or(i64::MIN, |(since, _)| *since);
                 let missed = self.played.iter().filter(|(since, _)| *since > known);
                 fight.field.extend(missed);
@@ -379,14 +384,15 @@ impl Combat {
         if let Some(fight) = last.filter(|f| !self.over() && f.last_at().is_some()) {
             return Some(Cow::Borrowed(fight));
         }
-        let early = self.early_casts.iter();
-        let casts: Vec<Cast> = early
-            .filter(|c| now - c.at <= OPENING_MS)
-            .copied()
-            .collect();
+        let recent = |at: i64| now - at <= OPENING_MS;
+        let early = self.early_casts.iter().filter(|c| recent(c.at));
+        let casts: Vec<Cast> = early.copied().collect();
+        let early = self.early_motions.iter().filter(|m| recent(m.at));
+        let motions = early.copied().collect();
         (!casts.is_empty()).then(|| {
             Cow::Owned(Fight {
                 casts,
+                motions,
                 ..Fight::default()
             })
         })
