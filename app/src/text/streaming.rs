@@ -13,7 +13,7 @@ pub struct Streaming {
 
 pub(super) static ENGLISH: Streaming = Streaming {
     name: "Overlay for OBS",
-    detail: "The same overlay as a web page, for those who capture only the game. It always shows the DPS, and the nearby chests if they are on.",
+    detail: "The same overlay as a web page, for those who capture only the game. It always shows the DPS, and the buffs and nearby chests if they are on.",
     address: "Address for OBS",
     address_detail: "In OBS, add a Browser source with this address, and the size of your scene, such as 1920 × 1080. If OBS was opened before Aaru, refresh the source.",
     open: "Open in the browser",
@@ -24,7 +24,7 @@ pub(super) static ENGLISH: Streaming = Streaming {
 
 pub(super) static FRENCH: Streaming = Streaming {
     name: "Overlay pour OBS",
-    detail: "Le même overlay en page web, pour ceux qui ne capturent que le jeu. Il montre toujours le DPS, et les coffres proches s'ils sont activés.",
+    detail: "Le même overlay en page web, pour ceux qui ne capturent que le jeu. Il montre toujours le DPS, et les buffs et coffres proches s'ils sont activés.",
     address: "Adresse pour OBS",
     address_detail: "Dans OBS, ajoute une source Navigateur avec cette adresse et la taille de ta scène, par exemple 1920 × 1080. Si OBS était ouvert avant Aaru, actualise la source.",
     open: "Ouvrir dans le navigateur",

@@ -14,6 +14,7 @@ mod fights;
 mod gauges;
 mod goals;
 mod inventory;
+mod lengths;
 mod loading;
 mod logo;
 mod map;
@@ -28,6 +29,7 @@ pub mod setup;
 mod skills;
 mod streaming;
 mod timeline;
+mod toggle;
 mod tools;
 mod training;
 mod upcoming;
@@ -45,6 +47,7 @@ use aaru_core::achievements::Texts;
 use aaru_core::combat::{Element as Affinity, Entity as Fighter, Fight, Kind, Source};
 use aaru_core::discord::Link;
 use aaru_core::gear;
+use aaru_core::github::Schedule;
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
 use aaru_core::report;
@@ -95,6 +98,7 @@ use placement::Moving;
 use press::{press, press_column, press_if};
 use settings::Tab;
 use skills::Sheets;
+use toggle::Toggle;
 use tools::Watched;
 use training::TrainingView;
 use upcoming::Soon;
@@ -122,7 +126,6 @@ pub fn build() -> String {
         |commit| format!("{} · {commit}", updates::VERSION),
     )
 }
-const LOOK_FOR_UPDATES: Duration = Duration::from_secs(24 * 3600);
 
 const REFRESH: Duration = Duration::from_millis(200);
 /// The button to press next cannot wait that long.
@@ -556,7 +559,7 @@ impl Stats {
         &self.names
     }
 
-    /// Follows the setting: looks now then once a day, or forgets about it.
+    /// Follows the setting: looks now then every few minutes, or forgets about it.
     fn look_for_updates(&mut self, cx: &mut Context<Self>) {
         // An update being installed stays on display.
         if !matches!(self.installing, Installing::Running | Installing::Done) {
@@ -565,11 +568,14 @@ impl Stats {
         }
         self.update_search = self.settings.updates.then(|| {
             cx.spawn(async move |this, cx| {
+                let mut schedule = Schedule::updates();
                 loop {
                     let search = cx.background_executor().spawn(async { updates::newer() });
-                    let found = search.await;
+                    let answer = search.await;
+                    let wait = schedule.next(answer.is_ok());
+                    let found = answer.ok().flatten();
                     let shown = this.update(cx, |this, cx| {
-                        // No answer today does not undo yesterday's.
+                        // No answer does not undo an earlier one.
                         if found.is_some() && this.installing == Installing::No {
                             this.update = found;
                             cx.notify();
@@ -578,7 +584,7 @@ impl Stats {
                     if shown.is_err() {
                         break;
                     }
-                    cx.background_executor().timer(LOOK_FOR_UPDATES).await;
+                    cx.background_executor().timer(wait).await;
                 }
             })
         });
@@ -611,9 +617,8 @@ impl Stats {
     }
 
     /// The same setting on the Training page and in the settings.
-    fn overlay_switch(&self, cx: &mut Context<Self>) -> Switch {
-        Switch::new("overlay")
-            .accessibility_label(self.text().overlay.name)
+    fn overlay_switch(&self, cx: &mut Context<Self>) -> Toggle {
+        Toggle::new("overlay")
             .checked(self.settings.overlay)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.overlay = *on;
@@ -625,9 +630,8 @@ impl Stats {
 
     /// On the Map page and in the settings. The guide of a route needs it too. Whether the DPS
     /// shows changes nothing to it.
-    fn chests_switch(&self, cx: &mut Context<Self>) -> Switch {
-        Switch::new("overlay-chests")
-            .accessibility_label(self.text().overlay.chests)
+    fn chests_switch(&self, cx: &mut Context<Self>) -> Toggle {
+        Toggle::new("overlay-chests")
             .checked(self.settings.overlay_chests.on)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.overlay_chests.on = *on;
@@ -1422,6 +1426,7 @@ impl Stats {
         );
         if overlay::AVAILABLE {
             chosen += &format!(", overlay {}", on(settings.overlay));
+            chosen += &format!(", buffs {}", on(settings.shows_buffs()));
         }
         chosen += &format!(", OBS {}", on(settings.streaming.on));
         let content = move |_: &mut App| {

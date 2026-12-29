@@ -11,6 +11,7 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::accounts;
+use crate::overlay::buffs::Ring;
 use crate::overlay::layout::Layout;
 use crate::overlay::nearby::Chests;
 use crate::overlay::web::Streaming;
@@ -50,6 +51,8 @@ pub struct Settings {
     pub count_shields: bool,
     /// Buffs below the chart: thin lines, without their names.
     pub compact_buffs: bool,
+    /// Walk cancels in the rotation, the timeline and the overlay. The exports always have them.
+    pub show_walks: bool,
     /// Sections of a fight's timeline that are unfolded.
     pub show_energy: bool,
     pub show_health: bool,
@@ -72,6 +75,13 @@ pub struct Settings {
     pub overlay_training: bool,
     /// Whether the overlay also shows the last actions played.
     pub overlay_log: bool,
+    /// The buffs on the character played, over the game. Another switch than that of the DPS,
+    /// which they follow until it is used: see `shows_buffs`.
+    pub overlay_buffs: Option<bool>,
+    /// With their amounts.
+    pub overlay_buff_amounts: bool,
+    /// Colour of their rings.
+    pub overlay_buff_ring: Ring,
     /// Whether the official map is behind the radar and the guide of a route.
     pub overlay_map: bool,
     /// Where its elements go. Tables come last in TOML: from this one on.
@@ -106,6 +116,7 @@ impl Default for Settings {
             trails: true,
             count_shields: true,
             compact_buffs: false,
+            show_walks: false,
             show_energy: true,
             show_health: false,
             wonderland_timer: true,
@@ -116,6 +127,9 @@ impl Default for Settings {
             overlay: false,
             overlay_training: true,
             overlay_log: true,
+            overlay_buffs: None,
+            overlay_buff_amounts: false,
+            overlay_buff_ring: Ring::Element,
             overlay_map: true,
             overlay_layout: Layout::default(),
             overlay_chests: Chests::default(),
@@ -206,7 +220,11 @@ impl MapFilters {
 impl Settings {
     /// Whether something chosen here goes over the game.
     pub fn over_game(&self) -> bool {
-        self.overlay || self.overlay_chests.on
+        self.overlay || self.shows_buffs() || self.overlay_chests.on
+    }
+
+    pub fn shows_buffs(&self) -> bool {
+        self.overlay_buffs.unwrap_or(self.overlay)
     }
 
     pub fn count(&self) -> Count {
@@ -294,6 +312,7 @@ mod tests {
             trails: false,
             count_shields: false,
             compact_buffs: true,
+            show_walks: true,
             show_energy: false,
             show_health: true,
             wonderland_timer: false,
@@ -304,6 +323,9 @@ mod tests {
             overlay: true,
             overlay_training: false,
             overlay_log: false,
+            overlay_buffs: Some(false),
+            overlay_buff_amounts: true,
+            overlay_buff_ring: Ring::Time,
             overlay_map: false,
             overlay_layout: Layout {
                 action: Layout::default().damage,

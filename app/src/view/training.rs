@@ -262,7 +262,7 @@ impl Stats {
             .child(div().flex_1())
             .child(div().mr_4().child(self.session_button(rotation, cx)))
             .child(small_text(text.overlay.name.into()).flex_shrink_0().mr_2())
-            .child(self.overlay_switch(cx));
+            .child(self.overlay_switch(cx).alone(text.overlay.name));
 
         v_flex().size_full().child(header).child(
             div().flex_1().min_h_0().child(
