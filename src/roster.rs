@@ -89,6 +89,22 @@ pub struct Roster {
     team: Vec<u64>,
 }
 
+/// What a list of characters is sorted by.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Sort {
+    /// The newest first, as in the game.
+    #[default]
+    Release,
+    Level,
+    Rarity,
+    Friendship,
+}
+
+impl Sort {
+    pub const ALL: [Self; 4] = [Self::Release, Self::Level, Self::Rarity, Self::Friendship];
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Character {
     pub avatar: u64,
@@ -848,29 +864,18 @@ impl Character {
         gear::depot(self.depot).and_then(gear::Depot::element)
     }
 
-    /// Sort key giving the order of the game's own list, sorted by level: then come the
-    /// stars, the element and the newest.
-    pub fn game_order(&self) -> impl Ord + use<> {
-        // The game's own numbers for the elements, from the last to the first.
-        const ELEMENTS: [Element; 7] = [
-            Element::Geo,
-            Element::Anemo,
-            Element::Cryo,
-            Element::Electro,
-            Element::Dendro,
-            Element::Hydro,
-            Element::Pyro,
-        ];
-        let element = self.element();
-        (
-            Reverse((self.level, gear::avatar_stars(self.avatar))),
-            ELEMENTS
-                .iter()
-                .position(|e| Some(*e) == element)
-                .unwrap_or(ELEMENTS.len()),
-            Reverse(gear::avatar_release(self.avatar)),
-            self.avatar,
-        )
+    /// Sort key: the highest first, then the best and the newest.
+    pub fn sort_key(&self, sort: Sort) -> impl Ord + use<> {
+        let level = u64::from(self.level);
+        let stars = gear::avatar_stars(self.avatar).unwrap_or_default();
+        let release = gear::avatar_release(self.avatar);
+        let first = match sort {
+            Sort::Release => release,
+            Sort::Level => level,
+            Sort::Rarity => stars,
+            Sort::Friendship => u64::from(self.friendship),
+        };
+        (Reverse((first, level, stars, release)), self.avatar)
     }
 
     pub fn stat(&self, id: u32) -> f32 {
@@ -1026,37 +1031,31 @@ mod tests {
     }
 
     #[test]
-    fn sorts_characters_like_the_game() {
-        let sorted = |mut list: Vec<Character>| -> Vec<u64> {
-            list.sort_by_key(Character::game_order);
-            list.iter().map(|c| c.avatar).collect()
-        };
-        let at = |level, avatar| Character {
+    fn sorts_characters() {
+        // Yelan is newer than Ayato, whose ID is higher.
+        let (amber, hu_tao, yelan, ayato) = (10000021, 10000046, 10000060, 10000066);
+        let traveler = 10000005;
+        let one = |avatar, level, friendship| Character {
             level,
+            friendship,
             ..Character::newcomer(avatar)
         };
-        // Noelle before Ningguang, Sara before Fischl and Beidou: seen by players.
-        let (noelle, ningguang) = (10000034, 10000027);
-        let (sara, fischl, beidou) = (10000056, 10000031, 10000024);
-        let electro = [beidou, fischl, sara].map(|c| at(80, c));
-        let geo = [ningguang, noelle].map(|c| at(80, c));
-        assert_eq!(
-            sorted([&electro[..], &geo[..]].concat()),
-            [noelle, ningguang, sara, fischl, beidou]
-        );
-        // The level first, then the stars. Yelan is newer than Ayato, whose ID is higher.
-        let (hu_tao, xiangling, yelan, ayato) = (10000046, 10000023, 10000060, 10000066);
-        let list = [
-            at(80, noelle),
-            at(90, xiangling),
-            at(90, hu_tao),
-            at(90, ayato),
-            at(90, yelan),
+        let mut list = [
+            one(traveler, 90, 1),
+            one(ayato, 80, 10),
+            one(amber, 90, 10),
+            one(yelan, 80, 3),
+            one(hu_tao, 90, 8),
         ];
-        assert_eq!(
-            sorted(list.to_vec()),
-            [yelan, ayato, hu_tao, xiangling, noelle]
-        );
+        for (sort, expected) in [
+            (Sort::Release, [yelan, ayato, hu_tao, amber, traveler]),
+            (Sort::Level, [hu_tao, traveler, amber, yelan, ayato]),
+            (Sort::Rarity, [hu_tao, traveler, yelan, ayato, amber]),
+            (Sort::Friendship, [amber, ayato, hu_tao, yelan, traveler]),
+        ] {
+            list.sort_by_key(|c| c.sort_key(sort));
+            assert_eq!(list.each_ref().map(|c| c.avatar), expected, "{sort:?}");
+        }
     }
 
     #[test]

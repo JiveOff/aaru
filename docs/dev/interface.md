@@ -15,12 +15,10 @@ Keyboard, animations, first launch, overlay, and Aaru without its window.
 
 ## Order of the characters
 
-Characters page and To do: the lent ones and the team first, then the order of the game's
-list sorted by level (`Character::game_order`): level, stars, element (Geo, Anemo, Cryo, Electro,
-Dendro, Hydro, Pyro), then the newest. The releases come from `sortFactor`, in the game's
-archive. The game's data does not say how its list is sorted: this comes from
-[a player's notes](https://www.hoyolab.com/article/1119374), older than Dendro, whose place is
-deduced from the game's numbers for the elements.
+Characters page and To do: the lent ones in the team and the team first, then the order chosen
+next to "Everyone else" (`characters_by` in the settings, `Character::sort_key`). By default the
+newest first, as on the game's Characters screen. The releases come from `sortFactor`, in the game's archive: the
+IDs do not follow them. The Traveler has none, and counts as the oldest.
 
 ## Animations
 

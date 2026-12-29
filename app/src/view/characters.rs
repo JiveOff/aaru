@@ -2,7 +2,8 @@
 
 use aaru_core::gear::{self, Stat};
 use aaru_core::origins::Origin;
-use aaru_core::roster::{self, Artifact, Character, Roster};
+use aaru_core::roster::{self, Artifact, Character, Roster, Sort};
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 
 use super::*;
 
@@ -100,7 +101,7 @@ impl Stats {
         self.go(Page::Characters, window, cx);
     }
 
-    /// Those lent for now, then the current team, then as in the game.
+    /// Those lent for now, then the current team, then the order chosen.
     pub(super) fn sorted<'a>(
         &self,
         model: &'a Model,
@@ -118,7 +119,10 @@ impl Stats {
         list.sort_by_key(|c| {
             let place = team.iter().position(|id| *id == c.avatar);
             let place = place.filter(|_| c.lent || !lent.contains(&c.avatar));
-            (place.unwrap_or(usize::MAX), c.game_order())
+            (
+                place.unwrap_or(usize::MAX),
+                c.sort_key(self.settings.characters_by),
+            )
         });
         list
     }
@@ -200,14 +204,13 @@ impl Stats {
         let text = self.text();
         let title = |label: &'static str| list_title(label.to_owned()).into_any_element();
         let mut content = self.upcoming_rows(model, cx);
-        let upcoming = !content.is_empty();
         if !mates.is_empty() {
             content.push(title(text.characters.current_team));
             let grid = div().grid().grid_cols(2).gap(px(6.)).children(mates);
             content.push(grid.flex_shrink_0().into_any_element());
         }
-        if !rows.is_empty() && (upcoming || !content.is_empty()) {
-            content.push(title(text.characters.everyone_else));
+        if !rows.is_empty() {
+            content.push(self.others_title(content.is_empty(), cx).into_any_element());
         }
         // The filters above already leave room for a title.
         if !content.is_empty() {
@@ -226,6 +229,58 @@ impl Stats {
         let owned = !model.roster.characters.is_empty();
         let tools = owned.then(|| self.good_icons(export::CHARACTERS, cx).into_any_element());
         self.side_list_with(content, tools, Some(filters.into_any_element()))
+    }
+
+    /// Above those who are not in the team, or above everyone when there is no team.
+    fn others_title(&self, everyone: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let text = self.text();
+        let label = if everyone {
+            text.menu.characters
+        } else {
+            text.characters.everyone_else
+        };
+        h_flex()
+            .flex_shrink_0()
+            .justify_between()
+            // Clear of the scroll bar.
+            .pr(px(12.))
+            .child(list_title(label.to_owned()))
+            .child(self.order_button(cx))
+    }
+
+    /// Chooses the order of the characters who are not in the team.
+    fn order_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let text = &self.text().characters;
+        let current = self.settings.characters_by;
+        let choices = Sort::ALL.map(|sort| {
+            let label = match sort {
+                Sort::Release => text.by_release,
+                Sort::Level => text.by_level,
+                Sort::Rarity => text.by_rarity,
+                Sort::Friendship => text.by_friendship,
+            };
+            (sort, label)
+        });
+        let stats = cx.entity();
+        Button::new("sort-characters")
+            .ghost()
+            .xsmall()
+            .icon(Icon::new(IconName::ArrowDownWideNarrow))
+            .tooltip(text.sort)
+            .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
+                choices.iter().fold(menu, |menu, &(sort, label)| {
+                    let stats = stats.clone();
+                    menu.item(PopupMenuItem::new(label).checked(sort == current).on_click(
+                        move |_, _, cx| {
+                            stats.update(cx, |this, cx| {
+                                this.settings.characters_by = sort;
+                                this.save();
+                                cx.notify();
+                            });
+                        },
+                    ))
+                })
+            })
     }
 
     /// A team member, larger than the others.

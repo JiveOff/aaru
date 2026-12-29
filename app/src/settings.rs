@@ -18,6 +18,7 @@ use crate::presence::Presence;
 use crate::setup;
 use crate::tools::Tools;
 use aaru_core::map::Kind;
+use aaru_core::roster::Sort;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -56,6 +57,8 @@ pub struct Settings {
     /// Another name in the file: up to 0.1.1 it was off by default, and saved as such.
     #[serde(rename = "stage_timer")]
     pub wonderland_timer: bool,
+    /// How the characters are listed, below the team.
+    pub characters_by: Sort,
     /// Rotation chosen on the Training page.
     pub rotation: Option<String>,
     /// Movements in the window.
@@ -106,6 +109,7 @@ impl Default for Settings {
             show_energy: true,
             show_health: false,
             wonderland_timer: true,
+            characters_by: Sort::default(),
             rotation: None,
             animations: true,
             tray: false,
@@ -290,6 +294,7 @@ mod tests {
             show_energy: false,
             show_health: true,
             wonderland_timer: false,
+            characters_by: Sort::Friendship,
             rotation: Some("abc".into()),
             animations: false,
             tray: true,
