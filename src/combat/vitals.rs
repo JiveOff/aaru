@@ -61,7 +61,7 @@ impl Combat {
             let same = matches!(kind, Some(Kind::Monster(_)))
                 && fight.enemies.get(&id).map(|e| e.kind) == kind
                 && hp.is_none_or(|hp| hp.value > 0.0);
-            if team || same {
+            if team && fight.fielded(id) || same {
                 fight.note(at, id, &self.gauges);
             }
         }
@@ -97,6 +97,9 @@ impl Combat {
         let Some(fight) = running(&mut self.fights, self.end) else {
             return;
         };
+        if !fight.fielded(id) {
+            return;
+        }
         let mut vitals = fight.vitals.iter_mut().rev();
         let Some(last) = vitals.find(|v| (v.entity, v.gauge) == (id, gauge)) else {
             return;
@@ -118,6 +121,13 @@ impl Combat {
 }
 
 impl Fight {
+    /// Whether this is one of the player's characters in this fight. On leaving a stage,
+    /// the usual team is back before the fight is declared over.
+    pub fn fielded(&self, id: EntityId) -> bool {
+        let avatar = self.own.get(&id);
+        avatar.is_some_and(|avatar| self.team.is_empty() || self.team.contains(avatar))
+    }
+
     /// Keeps what changed for this entity.
     pub(super) fn note(&mut self, at: i64, id: EntityId, gauges: &Gauges) {
         let Some(known) = gauges.get(&id) else {

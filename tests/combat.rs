@@ -2055,6 +2055,15 @@ fn tells_where_energy_and_hp_come_from() {
         &why(DANICA, PROP_HP, -10.0, &[int(c.hp_reason, 77)]),
     );
     // Not of the team.
+    let usual = [group(p().team.entity, &avatar(OTHER, 10000007))];
+    let usual = group(p().team.member, &usual);
+    let mut back = combat.clone();
+    back.command(1550, p().team.command, &usual);
+    back.command(1560, values, &set(OTHER, 72, 60.0));
+    back.command(1560, values, &set(OTHER, 1002, 5.0));
+    back.command(1560, reasons, &why(OTHER, 1002, 5.0, &picked(2018)));
+    let other = |v: &&aaru_core::combat::Vital| v.entity == OTHER;
+    assert_eq!(back.fights[0].vitals.iter().find(other), None);
     combat.command(1600, reasons, &why(SLIME, PROP_HP, -10.0, &healed));
 
     let names = Names::load(Lang::English).unwrap();

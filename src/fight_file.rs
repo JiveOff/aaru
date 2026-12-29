@@ -407,7 +407,11 @@ fn state_events(
     add: &mut impl FnMut(i64, Event),
 ) {
     let mut last = None;
-    for (at, entity) in fight.field.iter().filter(|(at, _)| *at <= end) {
+    for (at, entity) in fight
+        .field
+        .iter()
+        .filter(|(at, id)| *at <= end && fight.fielded(*id))
+    {
         // The character also appears again after a loading screen.
         if let Some(avatar) = fight.own.get(entity).copied()
             && last.replace(avatar) != Some(avatar)
@@ -420,6 +424,9 @@ fn state_events(
     let round = |value: f32| (f64::from(value) * 100.0).round() / 100.0;
     // The HP left come after the last hit, which can be what killed the enemy.
     for vital in fight.vitals.iter().filter(|v| v.at <= end + LAST_HP_MS) {
+        if fight.own.contains_key(&vital.entity) && !fight.fielded(vital.entity) {
+            continue;
+        }
         let Some(of) = refs.target(vital.entity) else {
             continue;
         };

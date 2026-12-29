@@ -379,7 +379,12 @@ fn fights(path: &str) -> Result<()> {
             fight.absorbed.len()
         );
         let mut boosts: HashMap<_, usize> = HashMap::new();
-        for reaction in fight.hits.iter().filter_map(|h| h.boost) {
+        for reaction in fight
+            .hits
+            .iter()
+            .chain(&fight.absorbed)
+            .filter_map(|h| h.boost)
+        {
             *boosts.entry(reaction).or_default() += 1;
         }
         println!("   hits raised by a reaction: {boosts:?}");

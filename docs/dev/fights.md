@@ -152,9 +152,12 @@ fight to the next while Aaru is open, not saved. One curve always stays.
   Escoffier, Vodyanitsa): on all 140 changes, the value before plus the amount gives the
   value after. The numbers of particles and orbs match the game's data, elements included.
 - Mavuika and Skirk have a resource of their own (property 1007, maximum 77), the only
-  two in the data of 7.3. Skirk was replayed, Mavuika only seen in a list of her stats.
-- Not known: who healed, who made a particle, other reasons than those listed. The game
-  gives energy without a particle to others than Skirk; that was not in the capture.
+  two in the data of 7.3. Both read right in real fights: Mavuika on 2026-12-29 in two
+  Stygians, 0 to 200, then 0 on her burst (268 of 268 changes add up, everyone at 0).
+- On leaving a stage, the usual team is back before the fight is over: `Fight::fielded`
+  keeps its HP, energy and swaps out.
+- Not known: who healed, who made a particle, other reasons than those listed. Mavuika
+  once got 112.5 at a stroke from a talent, not explained.
 - `Hit.boost`, the reaction that raised a hit (`amplified` and `added` in `[hit]`):
   replayed on three captures with Vaporize, Melt, Aggravate and Spread. Fights without
   any of them have no such hit, and there are never more than the reactions counted.

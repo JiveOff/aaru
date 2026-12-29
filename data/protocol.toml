@@ -271,7 +271,7 @@ hp_reason = 2
 drained = 8
 healed = 101
 # Why the energy changed: spent by a burst, a particle or an orb picked up, or given by
-# a talent (only seen on Skirk's own energy).
+# a talent.
 energy_reason = 9
 burst = 1
 picked = 2
