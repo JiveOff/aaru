@@ -452,6 +452,10 @@ impl Stats {
             this.follow_animations(cx);
         })
         .detach();
+        // What had the focus is gone, with its page for example: without this, Tab would
+        // look for it and stay stuck.
+        cx.on_focus_lost(window, |_, window, cx| window.blur(cx))
+            .detach();
         cx.observe_keystrokes(|this, event, window, cx| {
             // With an action, it closed something else, such as a menu.
             if event.keystroke.key == "escape" && event.action.is_none() {

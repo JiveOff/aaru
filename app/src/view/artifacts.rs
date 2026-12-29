@@ -242,11 +242,11 @@ impl Stats {
             )));
         }
         let mut slots = Vec::new();
-        for slot in 0..5 {
+        for (slot, name) in text.artifacts.slots.into_iter().enumerate() {
             let active = self.artifact_view.slot == Some(slot);
             // The Wanderer's Troupe pieces serve as icons.
             slots.push(
-                press(("slot", slot), text.artifacts.slots[slot])
+                press(("slot", slot), name)
                     .size(px(28.))
                     .justify_center()
                     .rounded(px(5.))

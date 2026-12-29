@@ -278,7 +278,7 @@ impl Stats {
                     let (stats, act) = (stats.clone(), *act);
                     menu.item(
                         PopupMenuItem::new(label.clone())
-                            .icon(Icon::new(icon.clone()))
+                            .icon(Icon::new(*icon))
                             .on_click(move |_, _, cx| stats.update(cx, act)),
                     )
                 })

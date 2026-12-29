@@ -809,7 +809,6 @@ impl Stats {
         model.fight(at).or(opened)
     }
 
-    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn hit_line(
         &self,
         fight: &Fight,
