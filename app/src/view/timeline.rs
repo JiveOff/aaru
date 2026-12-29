@@ -530,6 +530,7 @@ mod tests {
         let axis = Axis {
             origin: 0,
             total: 5000,
+            lead: 0,
             start: 0,
             step: 1000,
             points: 5,
