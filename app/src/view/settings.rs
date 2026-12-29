@@ -33,7 +33,7 @@ pub(super) enum Tab {
 
 impl Tab {
     /// In the order of the menu.
-    const MENU: [Self; 9] = [
+    pub(super) const MENU: [Self; 9] = [
         Self::General,
         Self::Fights,
         Self::World,
@@ -137,9 +137,20 @@ impl Stats {
                     .child(page_header(text.menu.settings.into()).pl_4())
                     .child(
                         v_flex()
+                            .id("tabs")
                             .p_2()
-                            .gap(px(2.))
-                            .children(Tab::MENU.map(|tab| self.tab(tab, cx))),
+                            .on_hover(cx.listener(|this, over: &bool, _, cx| {
+                                if !over {
+                                    this.point_at_tab(None, cx);
+                                }
+                            }))
+                            .child(
+                                v_flex()
+                                    .relative()
+                                    .gap(px(MENU_GAP))
+                                    .child(self.tab_marks())
+                                    .children(Tab::MENU.map(|tab| self.tab(tab, cx))),
+                            ),
                     ),
             )
             .child(div().relative().flex_1().min_w_0().h_full().map(|this| {
@@ -159,9 +170,23 @@ impl Stats {
     fn tab(&self, tab: Tab, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let active = self.tab == tab;
         let label = tab.label(self.text());
-        menu_row(label, label, menu_icon(tab.icon()), active)
+        menu_line(label, label, menu_icon(tab.icon()), active)
+            .hover(|style| style.text_color(theme::text()))
+            .on_hover(cx.listener(move |this, over: &bool, _, cx| {
+                if *over {
+                    this.point_at_tab(Some(tab), cx);
+                }
+            }))
             .on_click(cx.listener(move |this, _, _, cx| this.turn_to(tab, cx)))
             .child(label)
+    }
+
+    fn point_at_tab(&mut self, tab: Option<Tab>, cx: &mut Context<Self>) {
+        let spot = tab.map(Spot::Tab);
+        if self.motion.tabs.pointed != spot {
+            self.motion.tabs.pointed = spot;
+            cx.notify();
+        }
     }
 
     fn turn_to(&mut self, tab: Tab, cx: &mut Context<Self>) {

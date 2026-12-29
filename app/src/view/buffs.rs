@@ -43,10 +43,14 @@ impl Axis {
         !before && !after
     }
 
-    /// When a slice starts, since the start of the fight: negative in the opening.
-    pub(super) fn seconds(self, slice: usize) -> String {
-        let at = self.start - self.origin + slice as i64 * self.step;
-        format!("{} s", at.min(self.total) / 1000)
+    /// The same span cut into shorter slices, for what has an exact time: `place` leaves
+    /// out half a slice at both ends.
+    pub(super) fn exact(self) -> Self {
+        Self {
+            step: self.step / 50,
+            points: self.points * 50,
+            ..self
+        }
     }
 }
 
