@@ -223,6 +223,17 @@ impl Model {
         }
     }
 
+    /// Whether the game is telling what happens in it, or a recording is. Otherwise, only
+    /// saved data can be shown.
+    pub fn linked(&self) -> bool {
+        match self.status {
+            Status::Playing | Status::Replay => true,
+            // It has only gone quiet: the session is not over yet.
+            Status::Opened => self.since.is_some(),
+            _ => false,
+        }
+    }
+
     /// The current fight, until it is over.
     pub fn live_fight(&self) -> Option<&Fight> {
         let fight = self.combat.fights.back()?;
@@ -673,4 +684,27 @@ fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
     drop(updates);
     let _ = discord_thread.join();
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saved_data_is_not_the_game() {
+        let mut model = Model::new(&Settings::default()).unwrap();
+        assert!(!model.linked());
+        // On the title screen, then playing.
+        model.set_status(Status::Opened);
+        assert!(!model.linked());
+        model.since = Some(0);
+        model.set_status(Status::Playing);
+        assert!(model.linked());
+        // A silence may only be a slow loading screen.
+        model.set_status(Status::Opened);
+        assert!(model.linked());
+        model.since = None;
+        model.set_status(Status::Waiting);
+        assert!(!model.linked());
+    }
 }

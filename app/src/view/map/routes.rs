@@ -599,7 +599,7 @@ impl Stats {
                 .child(back)
                 .child(head)
                 .children(self.sources(&open, cx))
-                .children(self.guide_switch(&open, cx))
+                .children(self.guide_switch(&open, model.linked(), cx))
                 .child(
                     div().flex_1().min_h_0().child(
                         v_flex()
@@ -672,8 +672,12 @@ impl Stats {
         )
     }
 
-    fn guide_switch(&self, open: &Open, cx: &mut Context<Self>) -> Option<Div> {
+    fn guide_switch(&self, open: &Open, linked: bool, cx: &mut Context<Self>) -> Option<Div> {
         if open.steps.is_empty() || !(overlay::AVAILABLE || self.settings.streaming.on) {
+            return None;
+        }
+        // Without the game, there is nobody to guide.
+        if open.guide.is_none() && !linked {
             return None;
         }
         let text = self.text().routes;
