@@ -1,4 +1,4 @@
-//! Command IDs and field numbers, from `data/protocol.toml`, where each one is
+//! Command IDs and field numbers, from `config/protocol.toml`, where each one is
 //! described. They change with every game version.
 
 use std::fs;
@@ -29,7 +29,7 @@ pub fn current() -> &'static Protocol {
 pub fn load_project() -> Result<()> {
     load(Path::new(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/data/protocol.toml"
+        "/config/protocol.toml"
     )))
 }
 
@@ -50,7 +50,7 @@ pub fn load(path: &Path) -> Result<()> {
 }
 
 fn embedded() -> Protocol {
-    Protocol::parse(include_str!("../data/protocol.toml")).expect("data/protocol.toml")
+    Protocol::parse(include_str!("../config/protocol.toml")).expect("config/protocol.toml")
 }
 
 /// A command Aaru knows how to read.
@@ -610,7 +610,7 @@ pub struct Achievement {
 mod tests {
     use super::*;
 
-    const TEXT: &str = include_str!("../data/protocol.toml");
+    const TEXT: &str = include_str!("../config/protocol.toml");
 
     #[test]
     fn identifies_the_embedded_commands() {

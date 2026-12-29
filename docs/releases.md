@@ -146,7 +146,7 @@ license, and the images are downloaded instead of shipped.
   repository was private. Once it is public, check that it plays when signed out, and attach
   it again if it does not.
 - **Rights.** `LICENSE`, `NOTICE.md`, the README and the General settings say what
-  belongs to whom. Keep `data/credits.toml` up to date when a source is
+  belongs to whom. Keep `config/credits.toml` up to date when a source is
   added: the application shows it, and `NOTICE.md` must say the same. gcsim has been
   under AGPL-3.0 since 2026-09-19: do not copy its code into Aaru, which is MIT.
 - **HoYoverse.** Its [fan rules](https://www.hoyolab.com/article/143098) tolerate
@@ -238,7 +238,7 @@ out and Aaru is not ready. Built in `src/announcements.rs` and `app/src/view/not
   text, and "Read more" goes to an address that Aaru builds from the issue's number.
 - When GitHub does not answer, nothing changes on screen.
 - Without an announcement, Aaru still says so when the game is newer than the version in
-  `data/protocol.toml`. It reads the game's version from its login, recognised by its shape.
+  `config/protocol.toml`. It reads the game's version from its login, recognised by its shape.
   Tested on a made-up message only, not on a real login yet.
 
 ## Automatic update
@@ -292,7 +292,7 @@ Constraints:
 - **Never a downgrade**, and keep `%APPDATA%\Aaru` readable: a new version that
   changes the files must be able to read the old ones.
 
-After a game update, `data/protocol.toml` is sometimes the only change. Aaru already
+After a game update, `config/protocol.toml` is sometimes the only change. Aaru already
 reads a newer copy from `%APPDATA%\Aaru\protocol.toml`: the updater could fetch that
 signed file alone, without replacing the program or waiting for a full release.
 

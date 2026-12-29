@@ -71,7 +71,7 @@ name = "animegamedata2"
 by = "Dimbreath"
 url = "https://gitlab.com/Dimbreath/animegamedata2"
 license = "© HoYoverse"
-files = "most of `data/`"
+files = "most of `data/`, made when building, not in this repository"
 en = "The game's names, texts and figures"
 fr = "Les noms, les textes et les chiffres du jeu"
 

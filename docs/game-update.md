@@ -5,40 +5,43 @@ The public data of 7.1, 7.2 and 7.3 came out on the Monday before.
 
 **This repository is public, and the data describes characters that are not out yet.
 Until the patch is out, push nothing made from it: no commit, no branch, no pull
-request, and no name of what is new.** Try everything locally, and rebuild on the day.
+request, no name of what is new, and no newer
+`tools/sources.toml`: every build would take the new data.** Try everything locally, and rebuild on the day.
 
 ## What needs whom
 
 | What | How | When |
 |---|---|---|
-| Names, zones, gear, materials, enemies, achievements, exploration, endgame, costs, where damage comes from, hits of a string, list of images | `tools/update.py` | As soon as the data is public |
-| Banners (50/50 won or lost) | `tools/build_banners.py`, run by `update.py` | Filled in by hand on paimon.moe, sometimes days later: run it again |
-| Characters known to gcsim | `tools/build_gcsim.py`, run by `update.py` | When gcsim adds them: run it again |
+| Names, zones, gear, materials, enemies, achievements, exploration, endgame, costs, where damage comes from, hits of a string, list of images | `tools/update.py --latest` | As soon as the data is public |
+| Banners (50/50 won or lost) | The commit of `[banners]` in `tools/sources.toml`, changed by `--latest` | Filled in by hand on paimon.moe, sometimes days later: change it again |
+| Characters known to gcsim | The commit of `[gcsim]`, likewise | When gcsim adds them: change it again |
 | Picture of a new region | `IMAGES` in `tools/build_zones.py` | By hand, if there is one |
 | Characters whose skill replaces their attacks | `FORMS` and `STANCES` in `tools/build_steps.py` | By hand, for each new character, then checked in a fight |
-| Packet numbers | `data/protocol.toml` | **Needs a recording made on the PC**, once the patch is out |
+| Packet numbers | `config/protocol.toml` | **Needs a recording made on the PC**, once the patch is out |
 | Key of the login | `keys/gi.json` | Only if `record` asks for it |
 | Publishing | `docs/releases.md` | Only Antoine can push the tag and sign |
 
 ## 1. Before the patch: try the data
 
 ```bash
+cp -r data /tmp/data-before
 python3 tools/update.py --check
-python3 tools/update.py
+python3 tools/update.py --latest
 cargo test -p aaru-core --locked
 ```
 
-- `git diff --stat data/` should mostly show additions. Whole tables that disappear
+- `git diff --no-index --stat /tmp/data-before data` should mostly show additions. Whole tables that disappear
   mean that a field was renamed: some names are obfuscated and change with every
   version. Fix the script, never the data.
 - A script that finds nothing stops, and so does `update.py`. A fix to a script can be
   pushed before the patch, as long as neither the code nor the message names anything new.
-- Put `data/` back afterwards: `git checkout -- data`.
+- Go back afterwards: `git checkout -- tools/sources.toml`, then `python3 tools/update.py`.
 
 ## 2. On the day: the data
 
-Run `update.py` again, since the data often changes with the patch, then open a pull
-request. Everything is compiled into `aaru.exe`, so players only get it with a new
+Run `update.py --latest` again, since the data often changes with the patch, then open a
+pull request with `tools/sources.toml`: `data/` itself is not in Git, so describe there what
+changed in it. Everything is compiled into `aaru.exe`, so players only get it with a new
 version of Aaru.
 
 The names can be published without waiting for the packet numbers, but Aaru may not
@@ -85,7 +88,7 @@ The recording holds account data: it stays on the PC and is read there, with `an
    same zone on each side.
 2. For a fight, `--find` looks for the damage numbers read on screen; `--fights x`
    then replays everything and compares it with the HP lost.
-3. Change `data/protocol.toml`, `game` included. `analyze --fights` and `presence` read
+3. Change `config/protocol.toml`, `game` included. `analyze --fights` and `presence` read
    it from the project folder: no rebuild is needed to try a number.
 4. Copied to `%APPDATA%\Aaru\protocol.toml`, the same file fixes an installed Aaru,
    until a version built for a newer game replaces it.

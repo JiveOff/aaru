@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
-"""Rebuilds all data after a game update: see docs/game-update.md.
+"""Makes data/, which is not in Git: see docs/game-update.md.
 
-    python3 tools/update.py [commit]
+    python3 tools/update.py
+    python3 tools/update.py --latest
     python3 tools/update.py --check
 
-Latest public data by default. Review `git diff data/` afterwards, then
-rebuild. Packet numbers (data/protocol.toml) also change with every game
-version, but are not part of this data. The rotations of the Training page are
-left out: they do not come from the game, see tools/build_rotations.py.
+Needed once before the first build, then when the compiler says that data/ is not up to
+date. Always gives the same result: the commits are in tools/sources.toml.
 
-`--check` only says which game version is public, and which one data/ is for.
+`--latest` first changes these commits to the newest ones. Packet numbers
+(config/protocol.toml) also change with every game version, but are not part of this
+data. The rotations of the Training page are left out: they do not come from the game,
+see tools/build_rotations.py.
+
+`--check` only says which game version is public, and which one tools/sources.toml has.
 """
 
 import re
@@ -18,7 +22,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from source import DATA, REPO
+from source import SOURCES, STAMP, sources, stamp
 
 TOOLS = Path(__file__).resolve().parent
 APART = {"build_rotations.py"}
@@ -43,7 +47,7 @@ def latest():
             return done.stdout.decode()
 
         git("init", "-q")
-        git("fetch", "-q", "--depth", "20", "--filter=tree:0", REPO, "HEAD")
+        git("fetch", "-q", "--depth", "20", "--filter=tree:0", sources()["game"]["url"], "HEAD")
         for line in git("log", "--format=%H %cs %s", "FETCH_HEAD").splitlines():
             commit, day, title = line.split(" ", 2)
             if version(title):
@@ -54,28 +58,47 @@ def latest():
 def check():
     _, day, title = latest()
     public = version(title)
-    # Written by build_zones.py.
-    ours = version((DATA / "en" / "zones.toml").read_text("utf-8"))
-    if not ours:
-        raise SystemExit("no game version in data/en/zones.toml")
+    ours = version(sources()["game"]["title"])
     dotted = lambda v: ".".join(map(str, v))
     print(f"public data: {dotted(public)}, last changed on {day} ({title})")
     print(f"data/: {dotted(ours)}")
     print("NEW VERSION" if public > ours else "up to date")
 
 
+def newest():
+    """Writes the newest commits in sources.toml."""
+    text = SOURCES.read_text("utf-8")
+    commit, _, title = latest()
+    old = sources()
+    changes = {old["game"]["commit"]: commit, old["game"]["title"]: title}
+    for name in ("banners", "gcsim"):
+        listed = subprocess.run(
+            ["git", "ls-remote", old[name]["url"], "HEAD"], check=True, stdout=subprocess.PIPE
+        )
+        changes[old[name]["commit"]] = listed.stdout.decode().split()[0]
+    for before, after in changes.items():
+        text = text.replace(f'"{before}"', f'"{after}"')
+    SOURCES.write_text(text, "utf-8")
+    print(text)
+
+
 def main():
-    if sys.argv[1:] == ["--check"]:
-        return check()
-    # The same commit for all, even if the repository changes meanwhile.
-    commit = sys.argv[1] if len(sys.argv) > 1 else None
-    if not commit:
-        commit, _, title = latest()
-        print(title, commit, flush=True)
+    match sys.argv[1:]:
+        case ["--check"]:
+            return check()
+        case ["--latest"]:
+            newest()
+        case []:
+            pass
+        case _:
+            raise SystemExit(__doc__)
+    # Until everything is there, data/ is not up to date.
+    STAMP.unlink(missing_ok=True)
     scripts = sorted(s for s in TOOLS.glob("build_*.py") if s.name not in APART)
     for script in [*(s for s in scripts if s not in LAST), *LAST]:
         print(f"\n== {script.name}", flush=True)
-        subprocess.run([sys.executable, "-B", script, commit], check=True)
+        subprocess.run([sys.executable, "-B", script], check=True)
+    STAMP.write_text(stamp(), "utf-8")
 
 
 if __name__ == "__main__":

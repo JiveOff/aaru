@@ -6,10 +6,11 @@ Aaru is a free fan project, not affiliated with or endorsed by HoYoverse.
 
 © All rights reserved by miHoYo. Other properties belong to their respective owners.
 
-The game's images belong to HoYoverse, and so do the names, texts and figures taken from
-it in `data/`. The MIT license gives no right to them. The application downloads the images
-from gi.yatta.moe when they are shown: this repository only has those visible in the
-screenshots of `docs/images/`, and the executable has none.
+The game's images belong to HoYoverse, and so do the names, texts and figures taken from it.
+The MIT license gives no right to them. Those names, texts and figures are not in this
+repository: `tools/update.py` makes them into `data/`, and they end up in the executable.
+The application downloads the images from gi.yatta.moe when they are shown: this repository
+only has those visible in the screenshots of `docs/images/`, and the executable has none.
 
 The video in the README shows the game, and its music is "Nephrite of Deshret" by HOYO-MiX:
 both belong to HoYoverse.
@@ -25,7 +26,7 @@ both belong to HoYoverse.
 | [Irminsul](https://github.com/konkers/irminsul) | konkers | `keys/gi.json`, see `keys/LICENSE-irminsul` | MIT |
 | [pktmon](https://github.com/emmachase/pktmon) | emmachase | dependency | MIT |
 | Shizuka | - | thanks only | - |
-| [animegamedata2](https://gitlab.com/Dimbreath/animegamedata2) | Dimbreath | most of `data/` | © HoYoverse |
+| [animegamedata2](https://gitlab.com/Dimbreath/animegamedata2) | Dimbreath | most of `data/`, made when building, not in this repository | © HoYoverse |
 | [Project Amber](https://gi.yatta.moe) | gi.yatta.moe | the game's images and the descriptions of talents, not in this repository | © HoYoverse |
 | [gcsim](https://github.com/genshinsim/gcsim) | genshinsim | `data/gcsim.json`: the names it knows | AGPL-3.0 |
 | [paimon.moe](https://github.com/MadeBaruna/paimon-moe) | Made Baruna | `data/banners.json`: past banners | MIT |
@@ -42,7 +43,7 @@ both belong to HoYoverse.
 | [Serde](https://github.com/serde-rs/serde) | serde-rs | dependency | MIT OR Apache-2.0 |
 | [Rust](https://github.com/rust-lang/rust) | The Rust Project | language | MIT OR Apache-2.0 |
 
-This table comes from `data/credits.toml`, also shown in the application's settings.
+This table comes from `config/credits.toml`, also shown in the application's settings.
 
 The license of paimon.moe covers the banners: Copyright (c) 2021 Made Baruna. gcsim has
 been under AGPL-3.0 since 2026-09-19.

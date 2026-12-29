@@ -80,4 +80,5 @@ unwrap_used = "warn"
 workspace = true
 
 [build-dependencies]
+flate2 = "1.1"
 protox = "0.10"
