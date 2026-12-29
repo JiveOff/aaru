@@ -72,8 +72,8 @@ jobs:
           [U]::SetCursorPos($r.L + 700, $r.T + 400) | Out-Null
           1..60 | ForEach-Object { [U]::mouse_event(0x800, 0, 0, [uint32]4294967176, [IntPtr]::Zero); Start-Sleep -Milliseconds 20 }
           Start-Sleep 1; Shot 'bottom'
-          Click $a ([Math]::Min(1061, $w - 75)) ($h - 175); Start-Sleep 5; Shot 'asked'; Files 'asked'
-          $p = Get-Process aaru | Where-Object Id -ne $a.Id
+          Click $a ($w - 212) ($h - 183); Start-Sleep 5; Shot 'asked'; Files 'asked'
+          $p = Get-Process aaru | Where-Object Id -ne $a.Id; if (-not $p) { $p = $a }
           Click $p 230 404
           $t = [Diagnostics.Stopwatch]::StartNew()
           while ($t.Elapsed.TotalSeconds -lt 15 -and -not $a.HasExited) { Start-Sleep -Milliseconds 50 }
