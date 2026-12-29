@@ -14,7 +14,6 @@ use std::collections::{HashMap, HashSet};
 use aaru_core::images;
 use aaru_core::lang::Lang;
 use aaru_core::map::{self as maps, Kind as ChestKind, MAPS, Map, Official, Puzzle, Spot};
-use aaru_core::trail::JUMP;
 use aaru_core::world::{Challenge, Chest, Cover, Player, Progress, State, Task};
 
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
