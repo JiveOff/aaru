@@ -426,10 +426,10 @@ impl Stats {
     fn erase_row(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let text = self.text().map;
         let view = &self.map_view.trail;
-        let button = |id, label| Button::new(id).small().label(label);
-        let row = h_flex().px_1().pt_1().gap_2();
+        let button = |id, label| Button::new(id).label(label);
+        let row = h_flex().px_1().py_1().gap_2();
         if !view.erasing {
-            let ask = button("erase-trail", text.erase).ghost();
+            let ask = button("erase-trail", text.erase).framed();
             return row
                 .child(ask.on_click(cx.listener(|this, _, _, cx| {
                     this.map_view.trail.erasing = true;
@@ -438,8 +438,8 @@ impl Stats {
                 .children(view.failed.then(|| small(text.not_erased)));
         }
         // Not under the mouse, for a double click to change nothing.
-        let keep = button("keep-trail", self.text().tools.cancel).ghost();
-        let erase = button("erase-trail-now", text.erase_now).danger();
+        let keep = button("keep-trail", self.text().tools.cancel).framed();
+        let erase = button("erase-trail-now", text.erase_now).risky();
         row.child(keep.on_click(cx.listener(|this, _, _, cx| {
             this.map_view.trail.erasing = false;
             cx.notify();

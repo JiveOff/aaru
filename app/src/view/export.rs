@@ -43,19 +43,85 @@ pub(super) const INVENTORY: Export = Export {
     parts: &[Part::Weapons, Part::Materials],
 };
 
-/// A format of the account's panel.
-struct Choice {
-    name: &'static str,
-    /// The tools that read it.
-    purpose: &'static str,
-    /// Of its buttons: none where these tools do not take a file, or a copy.
-    save: Option<&'static str>,
-    copy: Option<&'static str>,
-    /// Start of the file's name, and its extension.
-    file: (&'static str, &'static str),
-    /// Nothing to export yet.
-    empty: bool,
-    content: fn(&Engine) -> String,
+/// The formats of the account's window, in its order.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Good,
+    Uiaf,
+    Stardb,
+    Uigf,
+    Csv,
+}
+
+impl Kind {
+    const ALL: [Self; 5] = [Self::Good, Self::Uiaf, Self::Stardb, Self::Uigf, Self::Csv];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Good => "GOOD",
+            Self::Uiaf => "UIAF",
+            Self::Stardb => "StarDB",
+            Self::Uigf => "UIGF",
+            Self::Csv => "CSV",
+        }
+    }
+
+    /// StarDB only has a box to paste achievements into, and the wish trackers only take files.
+    fn can_save(self) -> bool {
+        self != Self::Stardb
+    }
+
+    fn can_copy(self) -> bool {
+        matches!(self, Self::Good | Self::Uiaf | Self::Stardb)
+    }
+
+    fn file(self) -> String {
+        let (name, extension) = match self {
+            Self::Good => (ACCOUNT.file, "json"),
+            Self::Uiaf | Self::Stardb => ("aaru-achievements", "json"),
+            Self::Uigf => ("aaru-wishes", "json"),
+            Self::Csv => ("aaru-wishes", "csv"),
+        };
+        format!("{name}-{}.{extension}", Local::now().format("%Y-%m-%d"))
+    }
+
+    fn content(self, engine: &Engine) -> Option<String> {
+        if self == Self::Good {
+            return Some(ACCOUNT.content(engine));
+        }
+        let now = Local::now().timestamp();
+        let model = engine.model();
+        Some(match self {
+            Self::Good => return None,
+            Self::Uiaf => model.account.uiaf(now),
+            Self::Stardb => model.account.stardb(),
+            Self::Uigf => wish_files::uigf(model.uid?, &model.wishes, now).0,
+            Self::Csv => wish_files::csv(&model.wishes).0,
+        })
+    }
+}
+
+/// The window that exports the account, when it is open.
+pub(super) struct ExportWindow {
+    kind: Kind,
+    focus: FocusHandle,
+}
+
+/// What there is to export.
+struct Held {
+    parts: String,
+    achievements: usize,
+    wishes: usize,
+}
+
+impl Held {
+    fn has(&self, kind: Kind) -> bool {
+        match kind {
+            Kind::Good => true,
+            Kind::Uiaf | Kind::Stardb => self.achievements > 0,
+            Kind::Uigf | Kind::Csv => self.wishes > 0,
+        }
+    }
 }
 
 impl Export {
@@ -78,14 +144,10 @@ impl Stats {
         }
     }
 
-    /// Its click should end in `save_file`, with the same `id`.
+    /// To complete with its look. Its click should end in `save_file`, with the same `id`.
     pub(super) fn save_button(&self, id: &'static str, label: &'static str) -> Button {
         let (icon, label) = self.save_state(id, label);
-        Button::new(id)
-            .ghost()
-            .small()
-            .icon(Icon::new(icon))
-            .label(label)
+        Button::new(id).icon(Icon::new(icon)).label(label)
     }
 
     /// Asks where to save, then writes the file. No content counts as a failure.
@@ -156,7 +218,7 @@ impl Stats {
             (IconName::Copy, text.export.copy_good)
         };
         let button = |id: &'static str, (icon, label)| {
-            let button = Button::new(id).ghost().small().icon(Icon::new(icon));
+            let button = Button::new(id).quiet().icon(Icon::new(icon));
             name(button, label)
         };
         h_flex()
@@ -215,25 +277,37 @@ impl Stats {
             })
     }
 
-    /// On the overview: what the export holds, then to save or copy it.
-    pub(super) fn export_menu(&self, cx: &mut Context<Self>) -> Div {
-        let stats = cx.entity();
-        div().flex_shrink_0().child(
-            Popover::new("export-account")
-                .anchor(Anchor::TopRight)
-                .trigger(
-                    Button::new("open-export")
-                        .icon(Icon::new(IconName::Download))
-                        .label(self.text().export.export_account),
-                )
-                .content(move |_, _, cx| stats.update(cx, |this, cx| this.export_panel(cx))),
-        )
+    /// On the overview, to open the window of the exports.
+    pub(super) fn export_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        Button::new("open-export")
+            .framed()
+            .flex_shrink_0()
+            .icon(Icon::new(IconName::Download))
+            .label(self.text().export.export_account)
+            .on_click(cx.listener(|this, _, window, cx| {
+                let focus = cx.focus_handle();
+                // For the keys.
+                focus.focus(window, cx);
+                let kind = Kind::Good;
+                this.export_window = Some(ExportWindow { kind, focus });
+                cx.notify();
+            }))
     }
 
-    fn export_panel(&self, cx: &mut Context<Self>) -> Div {
+    fn close_export(&mut self, cx: &mut Context<Self>) {
+        self.export_window = None;
+        cx.notify();
+    }
+
+    fn choose_export(&mut self, kind: Kind, cx: &mut Context<Self>) {
+        if let Some(open) = &mut self.export_window {
+            open.kind = kind;
+            cx.notify();
+        }
+    }
+
+    fn held(&self, model: &Model) -> Held {
         let text = self.text();
-        let model = self.engine.model();
-        let number = |count: usize| text.number(count as f64);
         let parts = Part::ALL.map(|part| {
             let label = match part {
                 Part::Characters => text.menu.characters,
@@ -242,134 +316,129 @@ impl Stats {
                 Part::Materials => text.export.materials,
             };
             let count = part.count(&model.roster, &ENGLISH_NAMES);
-            format!("{label} {}", number(count))
+            format!("{label} {}", text.number(count as f64))
         });
         let achievements = model.account.achievements.values();
-        let achievements = achievements.filter(|p| p.done).count();
         let wishes = model.wishes.wishes.iter();
-        let wishes = wishes.filter(|wish| wish_files::is_ready(wish)).count();
-        let rewards = model.account.knows_rewards();
-        drop(model);
+        Held {
+            parts: parts.join(" · "),
+            achievements: achievements.filter(|p| p.done).count(),
+            wishes: wishes.filter(|wish| wish_files::is_ready(wish)).count(),
+        }
+    }
 
-        let good = Choice {
-            name: "GOOD",
-            purpose: text.export.for_good,
-            save: Some(ACCOUNT.save),
-            copy: Some(ACCOUNT.copy),
-            file: (ACCOUNT.file, "json"),
-            empty: false,
-            content: |engine| ACCOUNT.content(engine),
-        };
-        let uiaf = Choice {
-            name: "UIAF",
-            purpose: text.export.for_uiaf,
-            save: Some("save-uiaf"),
-            copy: Some("copy-uiaf"),
-            file: ("aaru-achievements", "json"),
-            empty: achievements == 0,
-            content: |engine| engine.model().account.uiaf(Local::now().timestamp()),
-        };
-        let stardb = Choice {
-            name: "StarDB",
-            purpose: text.export.for_stardb,
-            // Its site only has a box to paste into.
-            save: None,
-            copy: Some("copy-stardb"),
-            file: ("aaru-stardb", "json"),
-            empty: achievements == 0,
-            content: |engine| engine.model().account.stardb(),
-        };
-        let uigf = Choice {
-            name: "UIGF",
-            purpose: text.export.for_uigf,
-            save: Some("save-uigf"),
-            copy: None,
-            file: ("aaru-wishes", "json"),
-            empty: wishes == 0,
-            content: |engine| {
-                let model = engine.model();
-                let now = Local::now().timestamp();
-                let file = model
-                    .uid
-                    .map(|uid| wish_files::uigf(uid, &model.wishes, now));
-                file.unwrap_or_default().0
-            },
-        };
-        let csv = Choice {
-            name: "CSV",
-            purpose: text.export.for_csv,
-            save: Some("save-csv"),
-            copy: None,
-            file: ("aaru-wishes", "csv"),
-            empty: wishes == 0,
-            content: |engine| wish_files::csv(&engine.model().wishes).0,
-        };
-        let group = |label, count: String| {
+    /// A format to choose, then to save or copy it.
+    pub(super) fn export_window(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let ExportWindow { kind, focus } = self.export_window.as_ref()?;
+        let kind = *kind;
+        let text = self.text();
+        let held = self.held(model);
+        let number = |count: usize| text.number(count as f64);
+        let group = |label, count| {
             h_flex()
-                .mt(px(14.))
-                .justify_between()
+                .gap_2()
+                .items_baseline()
+                .pb(px(4.))
                 .child(div().font_weight(FontWeight::SEMIBOLD).child(label))
                 .child(small_text(count))
         };
-        v_flex()
-            .w(px(400.))
-            .child(group(text.export.gear, String::new()).mt_0())
-            .child(small_text(parts.join(" · ")))
-            .child(self.export_choice(good, cx))
-            .child(group(text.menu.achievements, number(achievements)))
-            .child(self.export_choice(uiaf, cx))
-            .children((!rewards).then(|| small(text.achievements.rewards_unknown)))
-            .child(self.export_choice(stardb, cx))
-            .child(group(text.menu.wishes, number(wishes)))
-            .child(self.export_choice(uigf, cx))
-            .child(self.export_choice(csv, cx))
+        let mut row = |choice| self.export_row(choice, choice == kind, held.has(choice), cx);
+        let formats = v_flex()
+            .child(group(text.export.gear, String::new()).pb_0())
+            .child(small_text(held.parts.clone()).pb(px(4.)))
+            .child(row(Kind::Good))
+            .child(group(text.menu.achievements, number(held.achievements)).mt(px(12.)))
+            .child(row(Kind::Uiaf))
+            .child(row(Kind::Stardb))
+            .child(group(text.menu.wishes, number(held.wishes)).mt(px(12.)))
+            .child(row(Kind::Uigf))
+            .child(row(Kind::Csv));
+
+        let engine = self.engine.clone();
+        let content = move |_: &mut App| kind.content(&engine).unwrap_or_default();
+        let copy = self
+            .copy_button("copy-export", text.tools.copy_address, content, cx)
+            .framed()
+            .disabled(!kind.can_copy());
+        let save = self
+            .save_button("save-export", text.export.save_as_file)
+            .framed()
+            .disabled(!kind.can_save())
+            .on_click(cx.listener(move |this, _, _, cx| {
+                let content = kind.content(&this.engine);
+                this.save_file("save-export", &kind.file(), content, cx);
+            }));
+        let unknown = kind == Kind::Uiaf && !model.account.knows_rewards();
+        let panel = self
+            .dialog_panel(460., text.export.export_account, Self::close_export, cx)
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+                let usable = Kind::ALL.into_iter().filter(|kind| held.has(*kind));
+                let usable: Vec<_> = usable.collect();
+                let at = usable.iter().position(|choice| *choice == kind);
+                let next = at.and_then(|at| match event.keystroke.key.as_str() {
+                    "up" => at.checked_sub(1),
+                    "down" => Some(at + 1),
+                    _ => None,
+                });
+                if let Some(next) = next.and_then(|at| usable.get(at)) {
+                    this.choose_export(*next, cx);
+                }
+            }))
+            .child(formats)
+            .children(unknown.then(|| small(text.achievements.rewards_unknown)))
+            .child(h_flex().justify_end().gap_2().child(copy).child(save));
+        Some(self.dialog("export-window", focus, Self::close_export, panel, cx))
     }
 
-    fn export_choice(&self, choice: Choice, cx: &mut Context<Self>) -> Div {
+    fn export_row(
+        &self,
+        kind: Kind,
+        chosen: bool,
+        usable: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let text = self.text();
-        let Choice {
-            file: (file, extension),
-            empty,
-            content,
-            ..
-        } = choice;
-        let button = |id, icon, tip| {
-            Button::new(id)
-                .ghost()
-                .small()
-                .icon(Icon::new(icon))
-                .tooltip(tip)
-                .disabled(empty)
+        let purpose = match kind {
+            Kind::Good => text.export.for_good,
+            Kind::Uiaf => text.export.for_uiaf,
+            Kind::Stardb => text.export.for_stardb,
+            Kind::Uigf => text.export.for_uigf,
+            Kind::Csv => text.export.for_csv,
         };
-        let save = choice.save.map(|id| {
-            let (icon, tip) = self.save_state(id, text.export.save_as_file);
-            button(id, icon, tip).on_click(cx.listener(move |this, _, _, cx| {
-                let day = Local::now().format("%Y-%m-%d");
-                let content = content(&this.engine);
-                this.save_file(id, &format!("{file}-{day}.{extension}"), Some(content), cx);
-            }))
-        });
-        let copy = choice.copy.map(|id| {
-            let copied = self.copied.is_some_and(|(button, _)| button == id);
-            let (icon, tip) = if copied {
-                (IconName::Check, text.export.copied)
+        let dot = h_flex()
+            .size(px(14.))
+            .flex_shrink_0()
+            .justify_center()
+            .rounded_full()
+            .border_1()
+            .border_color(if chosen {
+                theme::accent()
             } else {
-                (IconName::Copy, text.tools.copy_address)
-            };
-            button(id, icon, tip).on_click(cx.listener(move |this, _, _, cx| {
-                let content = content(&this.engine);
-                cx.write_to_clipboard(ClipboardItem::new_string(content));
-                this.copied = Some((id, Instant::now()));
-                cx.notify();
-            }))
-        });
-        // One column for each button, even where one is missing.
-        let slot = || h_flex().w(px(28.)).flex_shrink_0().justify_center();
-        h_flex()
-            .h(px(30.))
-            .child(div().w(px(64.)).flex_shrink_0().child(choice.name))
-            .child(small(choice.purpose).flex_1().min_w_0().truncate())
-            .child(slot().children(save))
-            .child(slot().children(copy))
+                theme::muted()
+            })
+            .when(chosen, |this| {
+                this.child(div().size(px(6.)).rounded_full().bg(theme::accent()))
+            });
+        press_if(usable, kind.name(), kind.name())
+            .w_full()
+            .h(px(46.))
+            .px(px(10.))
+            .gap(px(12.))
+            .rounded(px(CORNER))
+            .when(chosen, |this| this.bg(theme::selected()))
+            .when(usable && !chosen, |this| {
+                this.hover(|style| style.bg(theme::hover()))
+            })
+            .when(!usable, |this| this.opacity(0.5))
+            .when(usable, |this| {
+                this.on_click(cx.listener(move |this, _, _, cx| this.choose_export(kind, cx)))
+            })
+            .child(dot)
+            .child(
+                v_flex()
+                    .gap(px(3.))
+                    .child(div().font_weight(FontWeight::MEDIUM).child(kind.name()))
+                    .child(small(purpose)),
+            )
     }
 }
