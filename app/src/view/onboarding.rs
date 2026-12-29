@@ -812,11 +812,12 @@ impl Stats {
                 cx.notify();
             }))
         });
-        h_flex()
+        let cards = h_flex()
             .w(px(width))
             .items_start()
             .gap(px(CARDS_GAP))
-            .children(cards)
+            .children(cards);
+        made_up(cards, text.onboarding.overlay_example)
     }
 
     /// The real radar and the real circle, side by side over the game. Each one can be ticked.
