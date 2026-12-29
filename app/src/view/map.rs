@@ -1143,7 +1143,9 @@ impl Stats {
         let text = self.text().map;
         let from = self.map_view.on_map().map(|p| spot(&p.to));
         let left = self.map_view.map.to_take(&model.world.chests, from);
-        let left = left.into_iter().take(LISTED);
+        let left = left.into_iter();
+        let left = left.filter(|(c, _)| self.map_view.shows(c.kind, Some(c.state)));
+        let left = left.take(LISTED);
         let left = left.map(|(c, away)| self.chest_row(c, away, cx).into_any_element());
         let left: Vec<_> = left.collect();
         let mut rows = vec![menu_heading(text.nearest).into_any_element()];
