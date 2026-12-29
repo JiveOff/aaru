@@ -66,10 +66,12 @@ impl MapView {
         }
     }
 
-    /// What the official map has beside a chest that is still to take.
+    /// What the official map has beside a chest that something unknown locks. Beside another one, a puzzle gives
+    /// another chest: seen on 2026-12-29 with a Mora chest.
     pub(super) fn beside(&self, chest: &Chest) -> Option<&Puzzle> {
-        let left = chest.state != State::Opened;
-        self.official().filter(|_| left)?.beside(self.map, chest)
+        let known = chest.challenge || chest.cover.is_some() || !chest.guards().is_empty();
+        let unknown = chest.state == State::Locked && !known;
+        self.official().filter(|_| unknown)?.beside(self.map, chest)
     }
 
     /// The point of the site that tells the most about what is chosen.
