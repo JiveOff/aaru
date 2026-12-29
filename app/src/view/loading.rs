@@ -247,7 +247,7 @@ impl Stats {
         self.allowing = Allowing::Running;
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let ask = async { crate::desktop::allow(crate::restart::program()?) };
+            let ask = async { crate::desktop::allow_this_one(crate::restart::program()?) };
             let allowed = cx.background_executor().spawn(ask).await;
             let _ = this.update(cx, |this, cx| {
                 match allowed {

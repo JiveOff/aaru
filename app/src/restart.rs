@@ -18,8 +18,8 @@ use crate::tools::Tools;
 /// Read at launch: an update renames or deletes the running program.
 static PROGRAM: OnceLock<PathBuf> = OnceLock::new();
 static WANTED: AtomicBool = AtomicBool::new(false);
-/// Starts again to install itself.
-static TO_INSTALL: AtomicBool = AtomicBool::new(false);
+/// Starts again to install or remove itself: the argument for it.
+static TO_SET_UP: OnceLock<&str> = OnceLock::new();
 
 /// Call first, at launch.
 pub fn prepare() {
@@ -52,13 +52,13 @@ pub fn now(cx: &mut App) {
     cx.quit();
 }
 
-/// Closes Aaru to open the window that installs it. `false`, and nothing happens, while
-/// Genshin is open: its session would be lost.
-pub fn to_install(cx: &mut App) -> bool {
+/// Closes Aaru to open the window that installs or removes it, as `what` says. `false`, and
+/// nothing happens, while Genshin is open: its session would be lost.
+pub fn to_set_up(what: &'static str, cx: &mut App) -> bool {
     if game_is_open() {
         return false;
     }
-    TO_INSTALL.store(true, Ordering::Relaxed);
+    let _ = TO_SET_UP.set(what);
     now(cx);
     true
 }
@@ -85,8 +85,8 @@ pub fn start_if_wanted(engine: &Engine) {
     if let Ok(program) = program() {
         let mut args: Vec<OsString> = env::args_os().skip(1).collect();
         args.retain(|arg| arg != HIDDEN && arg != INSTALL);
-        if TO_INSTALL.load(Ordering::Relaxed) {
-            args = vec![INSTALL.into()];
+        if let Some(what) = TO_SET_UP.get() {
+            args = vec![what.into()];
         }
         // Windows: as administrator too, it takes over the rights of this one.
         let _ = Command::new(program).args(args).spawn();

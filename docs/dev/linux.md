@@ -17,6 +17,14 @@ Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml
   once. `app/src/desktop.rs` asks for it with `pkexec`, which shows the desktop's own window,
   then writes the menu entry and starts Aaru again. Without `pkexec` or a password window,
   the screen shows the `setcap` command.
+- Installing (`app/src/setup/linux.rs`, see [releases.md](../releases.md#installer)): a copy in
+  the user's own folders, so without any right, then `pkexec` from the same window, since a
+  copy loses the right to capture. The menu entry says that Aaru is installed, where and which
+  version (`X-Aaru-Version`); an Aaru used from its archive writes the same entry without it.
+  If the entry is lost, the usual folder is looked at, and the entry written again.
+  Opening with the computer follows to the installed one.
+  Tried on 2026-12-29 in Xvfb as an ordinary user, by clicking: install, first start,
+  uninstall. The password window was a stand-in, so not tried on a real desktop.
 - An update takes the program's place in one move (`updates::install`): Linux keeps the
   running one until it closes, so there is no `aaru.old`. The new file has lost the right
   to capture, on purpose. A version without a Linux archive is not offered here.

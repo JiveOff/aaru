@@ -56,12 +56,12 @@ use crate::desktop::startup as system;
 mod system;
 
 /// This program is going away.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub fn forget(program: &Path) -> Result<()> {
     system::forget(program)
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn forget(_: &Path) -> Result<()> {
     Ok(())
 }

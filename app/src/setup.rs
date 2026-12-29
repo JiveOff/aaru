@@ -1,5 +1,5 @@
-//! Installing Aaru on Windows, and removing it. There is no other program for that:
-//! `aaru.exe`, opened from anywhere else, offers to copy itself to its own folder.
+//! Installing Aaru, and removing it. There is no other program for that: Aaru, opened from
+//! anywhere else, offers to copy itself to its own folder.
 //! What the player sees is in `view/setup.rs`.
 
 use std::fmt;
@@ -15,7 +15,10 @@ use anyhow::{Context as _, Result, ensure};
 use crate::view::OFFICIAL;
 use crate::{accounts, restart, settings};
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+#[path = "setup/linux.rs"]
+mod system;
+#[cfg(not(any(windows, target_os = "linux")))]
 #[path = "setup/none.rs"]
 mod system;
 #[cfg(windows)]
@@ -24,22 +27,26 @@ pub mod system;
 
 /// Offers to install Aaru, even to someone who chose to use it as it is.
 pub const INSTALL: &str = "--install";
-/// Given by the installed apps of Windows.
+/// Given by the installed apps of Windows, or by the menu entry on Linux.
 pub const UNINSTALL: &str = "--uninstall";
 
 /// The name of its folder, wherever it is.
 const FOLDER: &str = "Aaru";
-const PROGRAM: &str = "aaru.exe";
+const PROGRAM: &str = if cfg!(windows) { "aaru.exe" } else { "aaru" };
 const LICENSES: &str = "licenses.txt";
-/// All that Aaru writes in its folder. The two others: during and after an update.
-const FILES: [&str; 4] = [PROGRAM, LICENSES, "aaru.old.exe", "aaru.new.exe"];
+/// All that Aaru writes in its folder. The others: during and after an update.
+const FILES: &[&str] = if cfg!(windows) {
+    &[PROGRAM, LICENSES, "aaru.old.exe", "aaru.new.exe"]
+} else {
+    &[PROGRAM, LICENSES, "aaru.new"]
+};
 /// Where the program is that the player chose to use without installing it.
 const KEPT_AS_IS: &str = "not-installed.txt";
 
 /// Those of Aaru and of the libraries inside it: they go with the program.
 const LICENSES_TEXT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/licenses.txt"));
 
-/// The Aaru that Windows knows.
+/// The Aaru that the system knows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Installed {
     pub program: PathBuf,
@@ -98,7 +105,7 @@ pub fn task(args: &[&str]) -> Option<Task> {
     if cfg!(feature = "driver") {
         return pretended(args);
     }
-    if !cfg!(windows) || cfg!(debug_assertions) {
+    if !cfg!(any(windows, target_os = "linux")) || cfg!(debug_assertions) {
         return None;
     }
     let program = restart::program().ok()?;
@@ -144,7 +151,7 @@ fn pretended(args: &[&str]) -> Option<Task> {
 
 /// Where Aaru goes, unless the player chooses another folder.
 pub fn usual_folder() -> PathBuf {
-    system::program_files().join(FOLDER)
+    system::programs().join(FOLDER)
 }
 
 /// Aaru always has a folder of its own, inside the one that was chosen.
@@ -203,7 +210,7 @@ pub fn language() -> Option<Lang> {
     Lang::ALL.into_iter().find(|lang| lang.code() == chosen)
 }
 
-/// Copies this program to `folder`, and tells Windows. Returns the new one.
+/// Copies this program to `folder`, and tells the system. Returns the new one.
 pub fn install(folder: &Path, desktop: bool) -> Result<PathBuf> {
     if cfg!(feature = "driver") {
         return Ok(folder.join(PROGRAM));
@@ -215,16 +222,23 @@ pub fn install(folder: &Path, desktop: bool) -> Result<PathBuf> {
     let written = write(folder, &this).and_then(|()| system::declare(&program, desktop));
     if let Err(e) = written {
         system::forget();
-        let _ = remove_files(folder, &FILES);
+        let _ = remove_files(folder, FILES);
         let _ = fs::remove_dir(folder);
         return Err(e);
     }
+    system::allow(&program);
     Ok(program)
 }
 
 /// Written rather than copied: a copy would keep the mark of what comes from the Internet.
 fn write(folder: &Path, program: &[u8]) -> Result<()> {
-    fs::write(folder.join(PROGRAM), program).context("cannot write the program")?;
+    let file = folder.join(PROGRAM);
+    fs::write(&file, program).context("cannot write the program")?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o755))?;
+    }
     write_licenses(folder)
 }
 
@@ -240,15 +254,16 @@ pub fn replace(installed: &Installed) -> Result<PathBuf> {
     ensure!(!system::another_is_open(), Problem::StillOpen);
     let this = fs::read(restart::program()?).context("cannot read this program")?;
     updates::install(&installed.program, &this)?;
+    system::allow(&installed.program);
     Ok(installed.program.clone())
 }
 
-/// A new folder, that only an administrator can change. An existing one must hold nothing
+/// A new folder, that only an administrator can change on Windows. An existing one must hold nothing
 /// else than what an unfinished removal left.
 fn make_folder(folder: &Path) -> Result<()> {
     if folder.exists() {
         ensure!(only_ours(folder)?, Problem::NotEmpty);
-        remove_files(folder, &FILES)?;
+        remove_files(folder, FILES)?;
         fs::remove_dir(folder).context("cannot replace the folder")?;
     }
     system::create_folder(folder).with_context(|| format!("cannot create {}", folder.display()))
@@ -284,7 +299,7 @@ fn remove_files(folder: &Path, files: &[&str]) -> Result<()> {
     Ok(())
 }
 
-/// Removes this Aaru from Windows. Its data only when asked: nothing can bring it back.
+/// Removes this Aaru from the computer. Its data only when asked: nothing can bring it back.
 /// The program itself goes once it has closed.
 pub fn uninstall(data: bool) -> Result<()> {
     if cfg!(feature = "driver") {
@@ -306,18 +321,20 @@ fn remove(program: &Path, data: Option<&Path>) -> Result<()> {
     system::delete_once_closed(program)
 }
 
-/// At launch: Windows shows the version of the installed apps, which an update changed.
+/// At launch: the system knows the version of this Aaru, which an update changed.
 pub fn follow_update() {
     if place() == Place::Anywhere {
         return;
     }
-    let followed =
-        system::follow_version().and_then(|changed| match restart::program()?.parent() {
+    let followed = restart::program().and_then(|program| {
+        let changed = system::follow_version(program)?;
+        match program.parent() {
             Some(folder) if changed => write_licenses(folder),
             _ => Ok(()),
-        });
+        }
+    });
     if let Err(e) = followed {
-        eprintln!("cannot update the list of installed apps: {e:#}");
+        eprintln!("cannot tell the system the new version: {e:#}");
     }
 }
 
@@ -367,7 +384,7 @@ mod tests {
         assert_eq!(refused.downcast_ref(), Some(&Problem::NotEmpty));
         // Refused before anything was deleted.
         assert!(folder.join(PROGRAM).exists());
-        remove_files(&folder, &FILES).unwrap();
+        remove_files(&folder, FILES).unwrap();
         assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
         fs::remove_dir_all(&folder).unwrap();
     }
@@ -403,7 +420,7 @@ mod tests {
         assert_eq!(installed.program, program);
         assert_eq!(installed.version, updates::VERSION);
         assert!(fs::metadata(folder.join(LICENSES)).unwrap().len() > 30_000);
-        assert!(!system::follow_version().unwrap());
+        assert!(!system::follow_version(&program).unwrap());
         // Only administrators may write there.
         let rights = Command::new("icacls").arg(&folder).output().unwrap();
         let rights = String::from_utf8_lossy(&rights.stdout).into_owned();
@@ -438,6 +455,50 @@ mod tests {
         panic!("{:?}", fs::read_dir(&folder).unwrap().collect::<Vec<_>>());
     }
 
+    /// In the folders given by `XDG_DATA_HOME` and `XDG_CONFIG_HOME`.
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "installs Aaru, run by linux.yml"]
+    fn linux_installs_and_removes_it() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        use crate::{desktop, startup};
+
+        restart::prepare();
+        let folder = usual_folder();
+        assert!(!folder.exists(), "Aaru is installed on this computer");
+        assert_eq!(system::installed(), None);
+        // One used from its archive until then, and opened with the computer.
+        desktop::add_to_menu(Path::new("/usr/bin/env"), None).unwrap();
+        desktop::startup::add(Path::new("/usr/bin/env")).unwrap();
+        assert_eq!(system::installed(), None);
+
+        let program = install(&folder, false).unwrap();
+        let installed = system::installed().unwrap();
+        assert_eq!(installed.program, program);
+        assert_eq!(installed.version, updates::VERSION);
+        let mode = fs::metadata(&program).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o755);
+        assert_eq!(startup::is_on().ok(), Some(true));
+        assert_eq!(desktop::startup::program().unwrap(), Some(program.clone()));
+        assert!(!system::follow_version(&program).unwrap());
+        replace(&installed).unwrap();
+
+        // Its entry was deleted: it is still found, then written again.
+        desktop::remove_from_menu();
+        assert_eq!(system::installed().unwrap().program, program);
+        assert!(system::follow_version(&program).unwrap());
+
+        fs::write(folder.join("notes.txt"), "").unwrap();
+        remove(&program, None).unwrap();
+        assert_eq!(system::installed(), None);
+        assert_eq!(startup::is_on().ok(), Some(false));
+        let left: Vec<_> = fs::read_dir(&folder).unwrap().flatten().collect();
+        assert_eq!(left.len(), 1, "{left:?}");
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[cfg(windows)]
     #[test]
     #[ignore = "started by the test above"]
     fn runs_for_a_moment() {

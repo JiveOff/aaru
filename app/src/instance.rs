@@ -20,6 +20,12 @@ pub fn claim() -> bool {
     true
 }
 
+/// Whether another one is running. It shows itself too.
+#[cfg(target_os = "linux")]
+pub fn is_open() -> bool {
+    system::is_open()
+}
+
 /// Whether Aaru was opened again since the last call.
 pub fn asked() -> bool {
     CLAIM.with_borrow(|claim| claim.as_ref().is_some_and(Claim::asked))
@@ -103,6 +109,11 @@ mod system {
     pub struct Claim {
         socket: UnixListener,
         path: PathBuf,
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn is_open() -> bool {
+        settings::file("aaru.sock").is_some_and(|path| UnixStream::connect(path).is_ok())
     }
 
     pub fn claim() -> Result<Option<Claim>> {
