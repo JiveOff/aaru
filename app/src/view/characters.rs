@@ -261,8 +261,7 @@ impl Stats {
         });
         let stats = cx.entity();
         Button::new("sort-characters")
-            .ghost()
-            .xsmall()
+            .quiet()
             .icon(Icon::new(IconName::ArrowDownWideNarrow))
             .tooltip(text.sort)
             .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {

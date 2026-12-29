@@ -263,12 +263,15 @@ impl Stats {
                 h_flex()
                     .gap_2()
                     .child(address_box(self.hidden_address()))
-                    .child(self.copy_button(
-                        "address",
-                        text.tools.copy_address,
-                        move |_| address.clone(),
-                        cx,
-                    )),
+                    .child(
+                        self.copy_button(
+                            "address",
+                            text.tools.copy_address,
+                            move |_| address.clone(),
+                            cx,
+                        )
+                        .solid(),
+                    ),
             )
             .child(small(text.tools.address_detail))
     }
@@ -353,21 +356,18 @@ impl Stats {
                 .icon(Icon::new(IconName::Pause))
                 .label(text.tools.pause)
         };
-        let pause = pause
-            .ghost()
-            .small()
-            .on_click(cx.listener(|this, _, _, cx| {
-                let events = this.watched.events();
-                this.watched.paused = match this.watched.paused.take() {
-                    Some(_) => None,
-                    None => {
-                        let model = this.engine.model();
-                        let passed = model.tools.passed(&events);
-                        Some(passed.into_iter().cloned().collect())
-                    }
-                };
-                cx.notify();
-            }));
+        let pause = pause.solid().on_click(cx.listener(|this, _, _, cx| {
+            let events = this.watched.events();
+            this.watched.paused = match this.watched.paused.take() {
+                Some(_) => None,
+                None => {
+                    let model = this.engine.model();
+                    let passed = model.tools.passed(&events);
+                    Some(passed.into_iter().cloned().collect())
+                }
+            };
+            cx.notify();
+        }));
         let dot = if clients > 0 {
             theme::green()
         } else {
@@ -569,12 +569,15 @@ impl Stats {
                             .gap_2()
                             .text_size(px(12.))
                             .child(choices("example-language", chips.into()))
-                            .child(self.copy_button(
-                                "example",
-                                text.tools.copy_address,
-                                move |_| real.clone(),
-                                cx,
-                            )),
+                            .child(
+                                self.copy_button(
+                                    "example",
+                                    text.tools.copy_address,
+                                    move |_| real.clone(),
+                                    cx,
+                                )
+                                .solid(),
+                            ),
                     ),
             )
             .child(
@@ -596,8 +599,7 @@ impl Stats {
         let text = self.text();
         let link = |icon, label: &'static str, page: &'static str| {
             Button::new(page)
-                .ghost()
-                .small()
+                .solid()
                 .icon(Icon::new(icon))
                 .label(label)
                 .on_click(move |_, _, cx| cx.open_url(&document(page)))
@@ -622,16 +624,14 @@ impl Stats {
         let text = self.text();
         let new_key = if self.watched.changing_key {
             let confirm = Button::new("confirm-key")
-                .danger()
-                .small()
+                .risky()
                 .label(text.tools.confirm_key)
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.watched.changing_key = false;
                     this.edit_tools(|tools| tools.key.clear(), cx);
                 }));
             let cancel = Button::new("keep-key")
-                .ghost()
-                .small()
+                .solid()
                 .label(text.tools.cancel)
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.watched.changing_key = false;
@@ -645,9 +645,8 @@ impl Stats {
                 .child(cancel)
         } else {
             let ask = Button::new("new-key")
-                .danger()
-                .outline()
-                .small()
+                .solid()
+                .icon(Icon::new(IconName::RefreshCw))
                 .label(text.tools.new_key)
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.watched.changing_key = true;

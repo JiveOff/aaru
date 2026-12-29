@@ -259,7 +259,7 @@ impl Stats {
         };
         div().my_2().child(
             Button::new("allow")
-                .primary()
+                .main()
                 .label(label)
                 .disabled(running)
                 .on_click(cx.listener(|this, _, _, cx| this.allow(cx))),
@@ -421,6 +421,7 @@ impl Stats {
             .children(command.map(|command| {
                 let copy = move |_: &mut App| command.clone();
                 self.copy_button("copy-command", text.status.copy_command, copy, cx)
+                    .solid()
             }));
         let browse = welcome.is_none() && model.status != Status::Replay && !model.saved.is_empty();
         if browse && self.loader.choosing {
@@ -462,8 +463,7 @@ impl Stats {
                 this.child(
                     div().absolute().bottom(px(12.)).child(
                         Button::new("browse")
-                            .ghost()
-                            .small()
+                            .quiet()
                             .label(text.status.browse_saved)
                             .on_click(cx.listener(|this, _, _, cx| this.browse(cx))),
                     ),
@@ -493,7 +493,10 @@ impl Stats {
                         this.child("·").child(text.status.unofficial)
                     }),
             )
-            .child(self.copy_diagnostics(text.status.copy_diagnostics, window, cx))
+            .child(
+                self.copy_diagnostics(text.status.copy_diagnostics, window, cx)
+                    .quiet(),
+            )
     }
 
     fn browse(&mut self, cx: &mut Context<Self>) {
@@ -558,8 +561,7 @@ impl Stats {
                     .child(small_text(status.into()))
                     .child(
                         Button::new("back")
-                            .ghost()
-                            .small()
+                            .quiet()
                             .label(text.back)
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.loader.choosing = false;

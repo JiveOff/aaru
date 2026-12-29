@@ -13,6 +13,20 @@ Keyboard, animations, first launch, overlay, and Aaru without its window.
 - Escape closes what is open over a page: `Stats::step_back`. Menus and the search box
   close by themselves first.
 
+## Buttons
+
+A `Button` takes one of four looks, from `app/src/view/look.rs`, and never another variant or
+size of the library (asked by Antoine on 2026-12-29: the settings had three kinds side by side):
+
+- `quiet()`: no background, small. The bar at the top of a page, the heading of a list, a
+  notice, and every icon without words.
+- `solid()`: filled. In the settings, a dialog or the middle of a page.
+- `main()`: yellow, what the page is for. Never two at once.
+- `risky()`: red, only to confirm what cannot be undone. The button that asks for it is `solid()`.
+
+In the settings, a button also has an icon, unless it only answers a question. A choice among
+several is a `chip`, inside `choices`. The installer and the first launch have their own buttons.
+
 ## Order of the characters
 
 Characters page and To do: the lent ones in the team and the team first, then the order chosen

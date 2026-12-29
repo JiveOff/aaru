@@ -166,8 +166,7 @@ impl Stats {
             .child(div().flex_1())
             .child(
                 Button::new("close-notice")
-                    .ghost()
-                    .small()
+                    .quiet()
                     .icon(Icon::new(IconName::X))
                     .tooltip(text.updates.hide_notice)
                     .on_click(

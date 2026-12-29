@@ -79,8 +79,7 @@ impl Stats {
             .when(live, |this| {
                 this.child(
                     Button::new("split")
-                        .ghost()
-                        .small()
+                        .quiet()
                         .icon(Icon::new(IconName::Scissors))
                         .label(self.text().fight.new_fight)
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -175,8 +174,7 @@ impl Stats {
 
     fn back_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         Button::new("back-to-fights")
-            .ghost()
-            .small()
+            .quiet()
             .icon(Icon::new(IconName::List))
             .label(self.text().fights.all_fights)
             .on_click(cx.listener(|this, _, window, cx| {
@@ -261,6 +259,7 @@ impl Stats {
                 )
                 .child(
                     self.save_button("export", text.fight.export_fight)
+                        .quiet()
                         .on_click(cx.listener(move |this, _, _, cx| this.export(at, cx))),
                 ),
         )
@@ -300,6 +299,7 @@ impl Stats {
         let export = match gcsim::config(fight, gear, english) {
             Ok(config) => self
                 .copy_button("gcsim", text.fight.copy_gcsim, move |_| config.clone(), cx)
+                .quiet()
                 .into_any_element(),
             Err(Problem::Unknown(names)) => {
                 small_text(format!("{} {}", text.fight.gcsim_unknown, names.join(", ")))
@@ -318,12 +318,15 @@ impl Stats {
                         .child(section(text.fight.rotation))
                         .child(div().flex_1())
                         .child(export)
-                        .child(self.copy_button(
-                            "rotation",
-                            text.fight.copy_rotation,
-                            move |_| line.clone(),
-                            cx,
-                        )),
+                        .child(
+                            self.copy_button(
+                                "rotation",
+                                text.fight.copy_rotation,
+                                move |_| line.clone(),
+                                cx,
+                            )
+                            .quiet(),
+                        ),
                 )
                 .child(
                     div()

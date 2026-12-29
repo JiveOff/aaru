@@ -227,8 +227,7 @@ impl Stats {
     fn read_button(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let reading = is_reading(model);
         Button::new("read-wishes")
-            .primary()
-            .small()
+            .main()
             .icon(Icon::new(IconName::RefreshCw))
             .label(self.text().wishes.read_wishes)
             .loading(reading)
@@ -267,8 +266,7 @@ impl Stats {
         ];
         let stats = cx.entity();
         Button::new("wish-transfer")
-            .ghost()
-            .small()
+            .quiet()
             .icon(Icon::new(icon))
             .label(label)
             .dropdown_caret(true)
@@ -296,8 +294,7 @@ impl Stats {
             (IconName::Link, self.text().wishes.copy_link)
         };
         Button::new(LINK)
-            .ghost()
-            .small()
+            .quiet()
             .icon(Icon::new(icon))
             .label(label)
             .disabled(is_reading(model))
@@ -325,8 +322,7 @@ impl Stats {
 
     fn import_button(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         Button::new("import-wishes")
-            .ghost()
-            .small()
+            .quiet()
             .icon(Icon::new(IconName::Download))
             .label(self.text().wishes.import)
             .disabled(is_reading(model))
