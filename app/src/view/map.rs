@@ -4,12 +4,15 @@
 //! those in sight and drops the others: Teyvat whole would take gigabytes.
 
 mod draw;
+mod ink;
+mod trail;
 
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 
 use aaru_core::images::{self, CHESTS};
 use aaru_core::map::{self as maps, Kind as ChestKind, MAPS, Map, Spot};
+use aaru_core::trail::JUMP;
 use aaru_core::world::{Challenge, Chest, Player, Progress, State, Task};
 
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
@@ -17,6 +20,7 @@ use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use super::*;
 use crate::assets::read_image;
 use draw::{Mark, Picture, Scene, Sign, What};
+use trail::{Drawn, TrailView};
 
 /// Pixels of the screen for one of the map: the longest side of the smallest view, and the
 /// largest zoom.
@@ -30,8 +34,6 @@ const PICTURES_FROM: f32 = 0.3;
 /// a little longer than the usual gap, to be still moving when the next position comes.
 const GLIDE: f32 = 1.25;
 const GAPS: (f32, f32) = (0.3, 1.);
-/// Further than this, it is a teleport.
-const JUMP: f32 = 60.;
 /// A press that moves less than this is a click.
 const STILL: f32 = 4.;
 const LISTED: usize = 6;
@@ -224,6 +226,7 @@ pub(super) struct MapView {
     opened: bool,
     unseen: bool,
     challenges: bool,
+    trail: TrailView,
     /// By scene.
     spots: HashMap<u64, Spots>,
     left: Option<Left>,
@@ -247,6 +250,7 @@ impl Default for MapView {
             opened: true,
             unseen: true,
             challenges: true,
+            trail: TrailView::default(),
             spots: HashMap::new(),
             left: None,
             player: None,
@@ -456,7 +460,8 @@ impl Stats {
         }
         let marks = view.marks(model);
         self.ask_spots(cx);
-        let scene = self.scene(camera, marks, window, cx);
+        let trail = self.trail(&camera, model, window, cx);
+        let scene = self.scene(camera, marks, trail, window, cx);
         h_flex()
             .size_full()
             .items_start()
@@ -497,6 +502,7 @@ impl Stats {
         &mut self,
         camera: Camera,
         marks: Vec<Mark>,
+        trail: Drawn,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Scene {
@@ -535,6 +541,7 @@ impl Stats {
             scale: window.scale_factor(),
             tiles,
             icons,
+            trail,
             marks,
             player: player.map(|p| Sign {
                 at: p.at(),
@@ -580,6 +587,7 @@ impl Stats {
         for picture in self.map_view.pictures.drain() {
             forget(picture.1, cx);
         }
+        self.map_view.trail.close(cx);
     }
 
     fn map_area(&self, scene: Scene, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1004,6 +1012,7 @@ impl Stats {
                     .child(menu_heading(text.nearest))
                     .children(nothing)
                     .children(left)
+                    .child(self.trail_rows(cx))
                     .child(menu_heading(text.kinds))
                     .children(
                         ChestKind::ALL

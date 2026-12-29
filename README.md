@@ -102,7 +102,8 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
   bag.
 - **Exploration** of each area.
 - **Map**: where you are, live, on the game's official map, with the chests around you: to
-  take, locked or opened. It changes world with you.
+  take, locked or opened. It changes world with you, and draws where you went: this session,
+  this week or always. This stays on your PC, and can be erased or turned off.
 - Several accounts, each with its own data: switch from the top of the menu.
 
 ### Beyond Aaru

@@ -27,6 +27,23 @@
   objects of type `Chest` are not chests: investigation spots, junk.
 - Chests are saved per account, in `chests.json`, challenges in `challenges.json`. Positions are the game's.
 
+## Where the player went
+
+- `src/trail.rs` keeps the position in `trail.jsonl`, one file per account: a stretch per
+  line, ended by a teleport, a loading screen or two minutes. Only the points that change
+  the line stay, 1.5 m at most from the walk. A setting turns it off, and the page erases it.
+- 17 KB for an hour, measured on a made-up walk (runs and fights, nearly no pause), not on a
+  real session: about 17 MB for 1,000 hours.
+- `Trail` only holds what was walked since Aaru was opened. The page reads the rest from the
+  file when it is opened, and lets it go when it is left.
+- A cut without a loading screen is a jump of more than 60 m between two positions. A boat or
+  a saurian that sends no position leaves a gap, or a straight line under 60 m.
+- In someone else's world, the walk is recorded too: it is still the player's.
+- Drawn in advance on transparent images laid over the map, away from the window's thread
+  (`app/src/view/map/ink.rs`): as shapes, 1,000 hours took a second for each frame. What
+  was walked since they were made is drawn as shapes. `app/src/view/map/trail.rs` decides
+  which images to show: the ones before stay until those of the new zoom are all there.
+
 ## The official map
 
 - One map per world (`MAPS` in `src/map.rs`), found from the scene number of the game. The page
