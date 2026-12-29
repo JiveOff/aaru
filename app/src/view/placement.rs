@@ -96,10 +96,11 @@ impl Stats {
     pub(super) fn placement(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let layout = self.settings.overlay_layout;
+        let preview = Preview::new(model, &self.settings, &self.names);
         let screen = SmallScreen {
             stats: cx.weak_entity(),
-            preview: Preview::new(model, &self.settings, &self.names),
-            layout,
+            layout: preview.arranged(layout),
+            preview,
             moving: self.moving.as_ref().map(|m| (m.part, m.lines)),
         };
         let reset = Button::new("placement-reset")
@@ -172,6 +173,7 @@ impl SmallScreen {
                 Part::Action => "place-action",
                 Part::Log => "place-log",
                 Part::Radar => "place-radar",
+                Part::Buffs => "place-buffs",
             })
             .absolute()
             .left(px(left * scale))
