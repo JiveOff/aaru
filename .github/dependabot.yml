@@ -9,10 +9,9 @@ updates:
     # A trapped version is usually found and removed within days.
     cooldown:
       default-days: 7
-    # One pull request for all the small ones.
-    groups:
-      cargo:
-        update-types: [minor, patch]
+    # One pull request for each crate: grouped, Dependabot loses the root Cargo.toml, which
+    # is both a package and the workspace. To be grouped again once it is fixed:
+    # https://github.com/dependabot/dependabot-core/issues/17352
     commit-message:
       prefix: "Dependencies:"
 
