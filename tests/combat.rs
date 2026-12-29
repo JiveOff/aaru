@@ -1217,13 +1217,15 @@ fn hit_monster(combat: &mut Combat, at: i64, attacker: u64, monster: u64) {
 }
 
 #[test]
-fn animals_that_cannot_fight_do_not_count() {
+fn ordinary_animals_do_not_count() {
     const PIGEON: u64 = 28030301;
     const BOAR: u64 = 28020301;
+    const BOAR_KING: u64 = 28020304;
     let mut alone = combat();
     hit_monster(&mut alone, 1000, ODETTE, PIGEON);
+    hit_monster(&mut alone, 1500, ODETTE, BOAR);
     assert!(alone.fights.is_empty());
-    hit_monster(&mut alone, 2000, ODETTE, BOAR);
+    hit_monster(&mut alone, 2000, ODETTE, BOAR_KING);
     assert_eq!(alone.fights[0].total(), 100.0);
 
     // It neither adds to a fight going on, nor makes it last.

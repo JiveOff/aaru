@@ -87,13 +87,18 @@ def monster_icons(monsters, descriptions):
 
 
 def harmless(monsters, animals):
-    """Animals that cannot fight back: birds, squirrels, crabs, fish, pets...
+    """Animals not worth a fight: birds, squirrels, fish, pets, but also boars, wolves, crabs...
 
-    They all have this same base attack. Boars, wolves and others that fight have a real one.
-    A few enemies have it too, such as a slime of the tutorial, but are not animals.
+    Those that cannot attack all have the same base attack, 0.51, whatever their HP. The
+    others have few HP and no battle music, unlike the Great Snowboar King and the animals
+    of challenges. A few enemies have an attack of 0.51 too, but are not animals.
     """
     known = {a["id"] for a in animals}
-    return [m["id"] for m in monsters if m.get("describeId") in known and m["attackBase"] == 0.51]
+
+    def ordinary(m):
+        return m["attackBase"] == 0.51 or (m["hpBase"] < 100 and not m.get("combatBGMLevel"))
+
+    return [m["id"] for m in monsters if m.get("describeId") in known and ordinary(m)]
 
 
 def avatar(a):

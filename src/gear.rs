@@ -203,7 +203,7 @@ pub fn is_boss(monster: u64) -> bool {
     TABLE.bosses.contains(&monster)
 }
 
-/// An animal that never fights back, such as a bird or a squirrel.
+/// An ordinary animal, such as a bird or a boar: hitting it is not a fight.
 pub fn is_harmless(monster: u64) -> bool {
     TABLE.harmless.contains(&monster)
 }
@@ -374,14 +374,18 @@ mod tests {
     }
 
     #[test]
-    fn animals_that_fight_are_not_harmless() {
-        // White Pigeon, Squirrel, Ocean Crab, Crimson Fox, Shiba.
-        for id in [28030301, 28020201, 28010103, 28020102, 28020403] {
+    fn ordinary_animals_are_harmless() {
+        // White Pigeon, Squirrel, Ocean Crab, Crimson Fox, Shiba, then those that bite:
+        // Forest Boar, Snowboar, Pale-Furred Wolf, Rishboland Tiger, Rock Crab.
+        for id in [
+            28030301, 28020201, 28010103, 28020102, 28020403, 28020301, 28020303, 28023002,
+            28060201, 28010601,
+        ] {
             assert!(is_harmless(id), "{id}");
         }
-        // Forest Boar, Great Snowboar King, Pale-Furred Wolf, Rishboland Tiger, Rock
-        // Crab, then a slime.
-        for id in [28020301, 28020304, 28023001, 28060201, 28010601, 20011001] {
+        // Great Snowboar King, Ancient Ironquill, the Tent Tortoise of a challenge, then a
+        // slime.
+        for id in [28020304, 28021801, 28021301, 20011001] {
             assert!(!is_harmless(id), "{id}");
         }
     }

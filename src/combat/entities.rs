@@ -227,7 +227,7 @@ impl Combat {
         self.entities.get(&id).map(|e| e.kind)
     }
 
-    /// An animal that never fights back.
+    /// An ordinary animal: hitting it is not a fight.
     pub(super) fn is_harmless(&self, id: EntityId) -> bool {
         matches!(self.kind(id), Some(Kind::Monster(monster)) if gear::is_harmless(monster))
     }
