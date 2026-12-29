@@ -32,7 +32,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "discord-rich-presence",
- "etherparse",
+ "etherparse 0.21.1",
  "flate2",
  "getrandom 0.4.4",
  "image",
@@ -762,7 +762,7 @@ name = "auto-artifactarium"
 version = "1.4.0"
 dependencies = [
  "base64 0.22.1",
- "etherparse",
+ "etherparse 0.16.2",
  "flate2",
  "kcp",
  "protobuf",
@@ -2407,6 +2407,15 @@ name = "etherparse"
 version = "0.16.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b8a93e5c0427d1be4e263faf231fb7e1355de5e8037c064a0192852bffbbff5d"
+dependencies = [
+ "arrayvec",
+]
+
+[[package]]
+name = "etherparse"
+version = "0.21.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c78ea1640fbca18d7d2c7459be6db63705ca8cce8a18be4045f4ad7a1e7c4311"
 dependencies = [
  "arrayvec",
 ]
@@ -7841,7 +7850,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

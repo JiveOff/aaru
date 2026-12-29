@@ -22,7 +22,7 @@ auto-artifactarium = { path = "vendor/auto-artifactarium" }
 base64 = "0.22"
 chrono = { version = "0.4", features = ["serde"] }
 discord-rich-presence = "1.2"
-etherparse = "0.16"
+etherparse = "0.21"
 flate2 = "1.1"
 getrandom = "0.4"
 image = { version = "0.25", default-features = false, features = ["png", "webp"] }
