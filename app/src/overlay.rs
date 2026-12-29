@@ -716,9 +716,13 @@ fn scene(engine: &Engine, stats: &Stats) -> Scene {
     let model = engine.model();
     match model.status {
         Status::Playing | Status::Replay => {
-            let scene = Scene::new(&model, session, names, Local::now().timestamp_millis());
+            let now = Local::now().timestamp_millis();
+            let scene = Scene::new(&model, session, names, now);
+            // A recording is read at once, long after.
+            let playing = model.status == Status::Replay || !model.world.silent(now);
+            let nearby = playing.then(|| Nearby::new(&model, stats.names(), settings));
             Scene {
-                nearby: Nearby::new(&model, stats.names(), settings),
+                nearby: nearby.flatten(),
                 ..scene
             }
         }

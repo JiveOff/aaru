@@ -140,6 +140,9 @@ Training page has the same switch.
   faces: right while walking, wrong while looking around. The radar does not depend on it.
 - The position comes about twice a second (`glide.rs` fills the gaps), and the radar is drawn
   30 times a second at most while the player walks, not at all when they stand still.
+- It hides during scenes (asked by Antoine on 2026-12-29): the game tells the position about
+  twice a second even when the player stands still, and stops while a scene plays. On a scene
+  recorded live, nothing for 31.6 s. The position goes on in dialogues: the radar stays there.
 - It hides during fights, in domains and in someone else's world. Seen over the game by Antoine on
   2026-12-29 (the radar).
 - Keys are the game's default ones, named after the player's keyboard layout (`A`
