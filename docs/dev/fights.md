@@ -155,9 +155,11 @@ fight to the next while Aaru is open, not saved. One curve always stays.
   two in the data of 7.3. Skirk was replayed, Mavuika only seen in a list of her stats.
 - Not known: who healed, who made a particle, other reasons than those listed. The game
   gives energy without a particle to others than Skirk; that was not in the capture.
-- `Hit.boost`, the reaction that raised a hit (`amplified` and `added` in `[hit]`): these
-  fields were seen filled on 7.3 for Vaporize, Aggravate and Spread, but the export was
-  not replayed on such a hit.
+- `Hit.boost`, the reaction that raised a hit (`amplified` and `added` in `[hit]`):
+  replayed on three captures with Vaporize, Melt, Aggravate and Spread. Fights without
+  any of them have no such hit, and there are never more than the reactions counted.
+  Some have none: in the longest fight, 18 hits for 26 Vaporizes and 15 for 16
+  Aggravates. Not explained; the 26 Burnings of that fight may play a part.
 - `analyze <capture> --export <n>` prints a fight in the open format.
 
 ## Enemy resistances
