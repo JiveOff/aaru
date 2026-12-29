@@ -65,7 +65,7 @@ puts a marker in the recording. `q` and Enter stops it. About ten minutes:
 | `A` / `B` | Cross the border between two regions on foot, three times each way, one marker after each crossing | `area` |
 | `teleport` | Teleport to another region | `scene` |
 | `domain` | Enter a domain, then leave it | `dungeon` |
-| `fight` | Fight one enemy with a lot of HP, using every character's attack, skill and burst. Note two or three damage numbers and the time | `union`, `combat`, `hit`, `entity`, `ability`, `cast`, `reaction`, `engaged`, `props` |
+| `fight` | Fight one enemy with a lot of HP, using every character's attack, skill and burst. Note two or three damage numbers and the time | `union`, `combat`, `hit`, `entity`, `ability`, `cast`, `reaction`, `engaged`, `props`, `stats` |
 | `shield` | Hit an enemy that has a shield, if one is close by | `absorbed` in `[hit]` |
 | `equip` | Swap a weapon or an artifact between two characters | `equip`, `stats` |
 | `profile` | Change the picture, the namecard and the signature | `new_picture`, `new_card`, `new_signature` |

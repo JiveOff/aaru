@@ -9,7 +9,9 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::buffs;
-use crate::combat::{Element, EntityId, Fight, Hit, Kind, Move, Source};
+use crate::combat::{
+    Cause, Element, EntityId, Fight, Gauge, Hit, Kind, Move, OPENING_MS, Source, Special, Timer,
+};
 use crate::endgame::Endgame;
 use crate::gear;
 use crate::good;
@@ -21,6 +23,8 @@ use crate::reactions::Reaction;
 const VERSION: u32 = 1;
 /// Another player's character.
 const ALLY: &str = "ally";
+/// The server tells the HP left this soon after a hit.
+const LAST_HP_MS: i64 = 1_000;
 
 #[derive(Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
@@ -61,6 +65,8 @@ enum Event {
         action: &'static str,
         #[serde(skip_serializing_if = "Option::is_none")]
         skill: Option<u64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        held: Option<bool>,
     },
     Move {
         by: String,
@@ -72,6 +78,36 @@ enum Event {
         by: String,
         meters: f64,
     },
+    /// An element put on an enemy without a reaction.
+    Application {
+        from: Option<String>,
+        to: String,
+        element: &'static str,
+    },
+    /// Someone comes onto the field.
+    Swap {
+        to: String,
+    },
+    Hp(Level),
+    Energy(Level),
+    #[serde(rename = "special_energy")]
+    SpecialEnergy(Level),
+}
+
+/// An amount and its maximum.
+#[derive(Serialize)]
+struct Level {
+    of: String,
+    value: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    change: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cause: Option<&'static str>,
+    /// Of a particle or an orb.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    element: Option<&'static str>,
 }
 
 #[derive(Serialize)]
@@ -101,6 +137,9 @@ struct Blow {
     ability_hash: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     gadget: Option<u64>,
+    /// The reaction that raised the damage.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reaction: Option<&'static str>,
 }
 
 #[derive(Serialize)]
@@ -186,6 +225,7 @@ impl<'a> Refs<'a> {
             ability,
             ability_hash: hit.ability.filter(|_| ability.is_none()),
             gadget: hit.gadget,
+            reaction: hit.boost.and_then(Reaction::key),
         })
     }
 }
@@ -210,6 +250,8 @@ pub fn export(fight: &Fight, names: &Names, with_build: bool) -> Result<Option<S
             by: by.clone(),
             action,
             skill: cast.skill,
+            // Otherwise it may be a tap, or a hold that cannot be told.
+            held: cast.held.then_some(true),
         };
         let step = |action, step| Event::Move {
             by: by.clone(),
@@ -261,6 +303,7 @@ pub fn export(fight: &Fight, names: &Names, with_build: bool) -> Result<Option<S
         };
         add(triggered.at, event);
     }
+    state_events(fight, &mut refs, start, end, &mut add);
     for buff in fight.buffs.iter().filter(|b| b.at <= end) {
         let Some(to) = refs.target(buff.target) else {
             continue;
@@ -285,11 +328,15 @@ pub fn export(fight: &Fight, names: &Names, with_build: bool) -> Result<Option<S
     events.sort_by_key(|e| e.t);
 
     let team = refs.team.iter().enumerate().map(|(i, avatar)| {
-        json!({
+        let mut member = json!({
             "ref": format!("c{}", i + 1),
             "id": avatar,
             "key": good::character(*avatar, names),
-        })
+        });
+        if let Some(special) = Special::of(*avatar) {
+            member["special_energy"] = json!({ "name": special.key, "burst": special.needed });
+        }
+        member
     });
     let enemies = refs.enemies.iter().enumerate().map(|(i, (entity, id))| {
         let mut enemy = json!({ "ref": format!("e{}", i + 1), "id": id });
@@ -327,6 +374,9 @@ pub fn export(fight: &Fight, names: &Names, with_build: bool) -> Result<Option<S
     if let Some(mode) = fight.endgame.map(mode) {
         head.push(("mode", mode));
     }
+    if let Some(timer) = fight.timer.and_then(|timer| timer_field(timer, start)) {
+        head.push(("timer", timer));
+    }
     head.push(("team", team.collect()));
     head.push(("enemies", enemies.collect()));
     if let Some(gear) = fight.gear.as_ref().filter(|_| with_build)
@@ -346,6 +396,87 @@ pub fn export(fight: &Fight, names: &Names, with_build: bool) -> Result<Option<S
         .collect::<Result<_>>()?;
     out += &format!("  \"events\": [\n{}\n  ]\n}}\n", lines.join(",\n"));
     Ok(Some(out))
+}
+
+/// Who is on the field, HP, energy, and the elements applied.
+fn state_events(
+    fight: &Fight,
+    refs: &mut Refs,
+    start: i64,
+    end: i64,
+    add: &mut impl FnMut(i64, Event),
+) {
+    let mut last = None;
+    for (at, entity) in fight
+        .field
+        .iter()
+        .filter(|(at, id)| *at <= end && fight.fielded(*id))
+    {
+        // The character also appears again after a loading screen.
+        if let Some(avatar) = fight.own.get(entity).copied()
+            && last.replace(avatar) != Some(avatar)
+        {
+            let to = refs.avatar(avatar);
+            // Whoever was already there may have been for hours.
+            add((*at).max(start - OPENING_MS), Event::Swap { to });
+        }
+    }
+    let round = |value: f32| (f64::from(value) * 100.0).round() / 100.0;
+    // The HP left come after the last hit, which can be what killed the enemy.
+    for vital in fight.vitals.iter().filter(|v| v.at <= end + LAST_HP_MS) {
+        if fight.own.contains_key(&vital.entity) && !fight.fielded(vital.entity) {
+            continue;
+        }
+        let Some(of) = refs.target(vital.entity) else {
+            continue;
+        };
+        let cause = vital.cause.map(cause_fields);
+        let level = Level {
+            of,
+            value: round(vital.value),
+            max: vital.max.map(round),
+            change: vital.change.map(round),
+            cause: cause.map(|(cause, _)| cause),
+            element: cause.and_then(|(_, element)| element),
+        };
+        let event = match vital.gauge {
+            Gauge::Hp => Event::Hp(level),
+            Gauge::Energy => Event::Energy(level),
+            Gauge::Special => Event::SpecialEnergy(level),
+        };
+        add(vital.at, event);
+    }
+    for applied in &fight.applications {
+        if let Some(to) = refs.target(applied.target)
+            && let Some(element) = element(applied.element)
+        {
+            let from = refs.character(applied.source);
+            add(applied.at, Event::Application { from, to, element });
+        }
+    }
+}
+
+/// The `cause` field, and the `element` of what was picked up.
+fn cause_fields(cause: Cause) -> (&'static str, Option<&'static str>) {
+    let name = |of: Option<Element>| Some(of.map_or("clear", |e| element(e).unwrap_or("clear")));
+    match cause {
+        Cause::Burst => ("burst", None),
+        Cause::Talent => ("talent", None),
+        Cause::Particle(of) => ("particle", name(of)),
+        Cause::Orb(of) => ("orb", name(of)),
+        Cause::Healing => ("healing", None),
+        Cause::Drain => ("drain", None),
+    }
+}
+
+/// The `timer` field: `None` while it runs, or if it was left without a stop.
+fn timer_field(timer: Timer, start: i64) -> Option<Value> {
+    let stop = timer.stop?;
+    Some(json!({
+        "start": timer.start - start,
+        "duration": stop.elapsed,
+        "last_hit": stop.last_hit - start,
+    }))
 }
 
 /// A file name that says what the fight was, such as

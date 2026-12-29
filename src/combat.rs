@@ -6,6 +6,7 @@ mod fight;
 mod hits;
 mod moves;
 mod stage;
+mod vitals;
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -31,7 +32,7 @@ const RELEASE_MS: i64 = 5_000;
 const LISTED_MS: i64 = 3_000;
 const KEPT_FIGHTS: usize = 20;
 /// An action this shortly before the first hit belongs to the fight.
-const OPENING_MS: i64 = 8_000;
+pub(crate) const OPENING_MS: i64 = 8_000;
 
 #[derive(Clone, Debug, Default)]
 pub struct Combat {
@@ -67,6 +68,8 @@ pub struct Combat {
     characters: HashMap<u64, u64>,
     /// Latest stats of these characters, buffs included, by the game's number.
     stats: HashMap<u64, HashMap<u64, f32>>,
+    /// Latest HP and energy of each entity.
+    gauges: vitals::Gauges,
     /// The entity played, and since when.
     active: Option<(i64, EntityId)>,
     /// For `analyze`, when set: effect, step, then what the packets say it changes and what
@@ -212,6 +215,7 @@ impl Combat {
             | Command::Team
             | Command::Props
             | Command::Stats
+            | Command::Change
             | Command::Stage
             | Command::Loading
             | Command::StageTimer
@@ -420,9 +424,10 @@ impl Combat {
             }
             Command::StageTimer => self.stage_timer(at, message),
             Command::Team if self.lobby => {}
-            Command::Team => self.new_team(message),
-            Command::Props => self.changed_props(message),
-            Command::Stats => self.changed_stats(message),
+            Command::Team => self.new_team(at, message),
+            Command::Props => self.changed_props(at, message),
+            Command::Stats => self.changed_stats(at, message),
+            Command::Change => self.explain(at, message),
             _ => {}
         }
     }

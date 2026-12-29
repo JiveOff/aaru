@@ -73,6 +73,7 @@ pub enum Command {
     Items,
     Equip,
     Stats,
+    Change,
     LocalGadget,
     Cast,
     Exploration,
@@ -114,6 +115,7 @@ pub struct Protocol {
     pub items: Items,
     pub equip: Equip,
     pub stats: Stats,
+    pub change: Change,
     pub local_gadget: LocalGadget,
     pub cast: Cast,
     pub exploration: Exploration,
@@ -162,7 +164,7 @@ impl Protocol {
         items.filter(|(id, _)| *id != self.union.command).collect()
     }
 
-    fn commands(&self) -> [(u16, Command); 29] {
+    fn commands(&self) -> [(u16, Command); 30] {
         [
             (self.area.command, Command::Area),
             (self.scene.command, Command::Scene),
@@ -181,6 +183,7 @@ impl Protocol {
             (self.items.command, Command::Items),
             (self.equip.command, Command::Equip),
             (self.stats.command, Command::Stats),
+            (self.change.command, Command::Change),
             (self.local_gadget.command, Command::LocalGadget),
             (self.cast.command, Command::Cast),
             (self.exploration.command, Command::Exploration),
@@ -343,6 +346,8 @@ pub struct Hit {
     pub ability_caster: u32,
     pub ability_number: u32,
     pub ability_place: u32,
+    pub amplified: u32,
+    pub added: u32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -468,6 +473,23 @@ pub struct Stats {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct Change {
+    pub command: u16,
+    pub entity: u32,
+    pub prop: u32,
+    pub amount: u32,
+    pub hp_reason: u32,
+    pub drained: u64,
+    pub healed: u64,
+    pub energy_reason: u32,
+    pub burst: u64,
+    pub picked: u64,
+    pub talent: u64,
+    pub items: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct LocalGadget {
     pub command: u16,
     pub id: u32,
@@ -497,6 +519,7 @@ pub struct Team {
     pub command: u16,
     pub member: u32,
     pub entity: u32,
+    pub avatar_guid: u32,
 }
 
 #[derive(Debug, Deserialize)]

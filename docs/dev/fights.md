@@ -138,6 +138,33 @@ fight to the next while Aaru is open, not saved. One curve always stays.
   they are not counted, since nothing says where they went.
 - Shields of other enemies, and a hit that breaks one, were never seen.
 
+## HP and energy
+
+`src/combat/vitals.rs`, in `Fight.vitals`, exported as `hp`, `energy` and `special_energy`.
+
+- The character on the field and the enemies are told by `[props]`, the rest of the team
+  by `[stats]`, with the account's number for the character: `avatar_guid` in `[team]`
+  links it to its entity, also after a login straight into a stage.
+- `[change]` comes right after the new value, in the same batch, and says why: how much,
+  and which particle or orb. Every particle gives one message per character, without an
+  amount when the energy was already full.
+- Checked on 2026-12-28 on a recorded DPS test of the Miliastra (Skirk, Furina,
+  Escoffier, Vodyanitsa): on all 140 changes, the value before plus the amount gives the
+  value after. The numbers of particles and orbs match the game's data, elements included.
+- Mavuika and Skirk have a resource of their own (property 1007, maximum 77), the only
+  two in the data of 7.3. Both read right in real fights: Mavuika on 2026-12-29 in two
+  Stygians, 0 to 200, then 0 on her burst (268 of 268 changes add up, everyone at 0).
+- On leaving a stage, the usual team is back before the fight is over: `Fight::fielded`
+  keeps its HP, energy and swaps out.
+- Not known: who healed, who made a particle, other reasons than those listed. Mavuika
+  once got 112.5 at a stroke from a talent, not explained.
+- `Hit.boost`, the reaction that raised a hit (`amplified` and `added` in `[hit]`):
+  replayed on three captures with Vaporize, Melt, Aggravate and Spread. Fights without
+  any of them have no such hit, and there are never more than the reactions counted.
+  Some have none: in the longest fight, 18 hits for 26 Vaporizes and 15 for 16
+  Aggravates. Not explained; the 26 Burnings of that fight may play a part.
+- `analyze <capture> --export <n>` prints a fight in the open format.
+
 ## Enemy resistances
 
 - The server describes each enemy with its resistances (`PROP_RESISTS` in

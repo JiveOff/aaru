@@ -1890,3 +1890,199 @@ fn steps_of_one_talent_add_up() {
     assert!((value - 0.4).abs() < 1e-6);
     assert_eq!(line.spans, [(1100, 5000)]);
 }
+
+fn props(field: u32, values: &[(u64, f32)]) -> Vec<Vec<u8>> {
+    let prop = |(id, value): &(u64, f32)| {
+        group(
+            field,
+            &[int(p().prop.id, *id), float(p().prop.value, *value)],
+        )
+    };
+    values.iter().map(prop).collect()
+}
+
+/// The character on the field and the enemies are told one way, the rest of the team
+/// another, as seen on 7.3.
+#[test]
+fn follows_hp_and_energy() {
+    let member = |entity, id, values: &[(u64, f32)]| {
+        let mut entity = avatar(entity, id);
+        entity.extend(props(p().entity.prop, values));
+        group(p().team.member, &[group(p().team.entity, &entity)])
+    };
+    let changed = |entity, values: &[(u64, f32)]| {
+        let mut message = props(p().props.prop, values);
+        message.push(int(p().props.entity, entity));
+        message.concat()
+    };
+    let mut combat = combat();
+    let team = [
+        // Skirk's own, and an energy she does not use.
+        member(DANICA, 10000147, &[(1005, 0.0), (1007, 45.0), (77, 100.0)]),
+        member(
+            ODETTE,
+            10000150,
+            &[(1010, 9000.0), (2000, 9000.0), (1002, 60.0), (72, 60.0)],
+        ),
+    ];
+    combat.command(0, p().team.command, &team.concat());
+    let on_field = |entity, id| group(p().appear.entity, &avatar(entity, id));
+    let here = |values: &[(u64, f32)]| {
+        let mut entity = avatar(ODETTE, 10000150);
+        entity.extend(props(p().entity.prop, values));
+        group(p().appear.entity, &entity)
+    };
+    let odette = [(1010, 9000.0), (2000, 9000.0), (1002, 60.0), (72, 60.0)];
+    combat.command(500, p().appear.command, &here(&odette));
+    combat.command(
+        1000,
+        p().combat.command,
+        &hit(ODETTE, SLIME, 106.85, 1, &[]),
+    );
+    let left = changed(SLIME, &[(PROP_HP, 30000.0)]);
+    combat.command(1030, p().props.command, &left);
+    combat.command(1040, p().props.command, &changed(ODETTE, &[(1002, 0.0)]));
+    // Told again, unchanged.
+    combat.command(1050, p().props.command, &changed(ODETTE, &[(1002, 0.0)]));
+    combat.command(1500, p().appear.command, &on_field(DANICA, 10000147));
+    let boosted = [int(p().hit.amplified, 2)];
+    let body = hit(DANICA, SLIME, 30000.0, 2, &boosted);
+    combat.command(2000, p().combat.command, &body);
+    combat.command(2030, p().props.command, &changed(SLIME, &[(PROP_HP, 0.0)]));
+    // The next enemy has the same number.
+    combat.command(
+        2100,
+        p().props.command,
+        &changed(SLIME, &[(PROP_HP, 500.0)]),
+    );
+
+    let names = Names::load(Lang::English).unwrap();
+    let text = fight_file::export(&combat.fights[0], &names, false);
+    let file: serde_json::Value = serde_json::from_str(&text.unwrap().unwrap()).unwrap();
+    let events = file["events"].as_array().unwrap();
+    let levels: Vec<_> = events
+        .iter()
+        .filter(|e| {
+            ["hp", "energy", "special_energy", "swap"].contains(&e["type"].as_str().unwrap())
+        })
+        .cloned()
+        .collect();
+    let level = |t: i64, kind: &str, of: &str, value: f64, max: Option<f64>| {
+        let mut event = serde_json::json!({ "t": t, "type": kind, "of": of, "value": value });
+        if let Some(max) = max {
+            event["max"] = max.into();
+        }
+        event
+    };
+    let swap = |t: i64, to: &str| serde_json::json!({ "t": t, "type": "swap", "to": to });
+    let expected = [
+        swap(-500, "c2"),
+        swap(500, "c1"),
+        level(0, "special_energy", "c1", 45.0, Some(100.0)),
+        level(0, "hp", "c2", 9000.0, Some(9000.0)),
+        level(0, "energy", "c2", 60.0, Some(60.0)),
+        level(0, "hp", "e1", 30106.85, None),
+        level(30, "hp", "e1", 30000.0, None),
+        level(40, "energy", "c2", 0.0, Some(60.0)),
+        level(1030, "hp", "e1", 0.0, None),
+    ];
+    assert_eq!(levels.len(), expected.len(), "{levels:#?}");
+    for event in &expected {
+        assert!(levels.contains(event), "{event} not in {levels:#?}");
+    }
+    let raised: Vec<_> = events.iter().filter(|e| !e["reaction"].is_null()).collect();
+    assert_eq!(raised.len(), 1);
+    assert_eq!(
+        (&raised[0]["type"], &raised[0]["reaction"]),
+        (&"hit".into(), &"vaporize".into())
+    );
+}
+
+/// Each particle reaches the whole team, one message each, as seen on 7.3.
+#[test]
+fn tells_where_energy_and_hp_come_from() {
+    const GUID: u64 = 3_600_000_000_001;
+    let mut combat = combat();
+    let member = [
+        group(p().team.entity, &avatar(DANICA, 10000147)),
+        int(p().team.avatar_guid, GUID),
+    ];
+    let odette = [group(p().team.entity, &avatar(ODETTE, 10000150))];
+    let team = [member.as_slice(), &odette].map(|m| group(p().team.member, m));
+    combat.command(0, p().team.command, &team.concat());
+    let set = |entity, prop, value| {
+        let mut message = props(p().props.prop, &[(prop, value)]);
+        message.push(int(p().props.entity, entity));
+        message.concat()
+    };
+    let why = |entity, prop, amount: f32, reason: &[Vec<u8>]| {
+        let c = &p().change;
+        let mut message = vec![int(c.prop, prop), int(c.entity, entity)];
+        if amount != 0.0 {
+            message.push(float(c.amount, amount));
+        }
+        message.extend_from_slice(reason);
+        message.concat()
+    };
+    let c = &p().change;
+    let picked = |item| [int(c.energy_reason, c.picked), int(c.items, item)];
+    let (values, reasons) = (p().props.command, c.command);
+    for id in [DANICA, ODETTE] {
+        combat.command(0, values, &set(id, 72, 60.0));
+        combat.command(0, values, &set(id, 1002, 58.0));
+    }
+    combat.command(1000, p().combat.command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
+    // A Hydro particle that fills one, then one without an element, too late.
+    combat.command(1100, values, &set(ODETTE, 1002, 60.0));
+    combat.command(1100, reasons, &why(ODETTE, 1002, 2.0, &picked(2018)));
+    combat.command(1200, reasons, &why(ODETTE, 1002, 0.0, &picked(2024)));
+    combat.command(1300, values, &set(ODETTE, 1002, 0.0));
+    let burst = [int(c.energy_reason, c.burst)];
+    combat.command(1300, reasons, &why(ODETTE, 1002, -60.0, &burst));
+    combat.command(1400, values, &set(DANICA, PROP_HP, 900.0));
+    let healed = [int(c.hp_reason, c.healed)];
+    combat.command(1400, reasons, &why(DANICA, PROP_HP, 90.0, &healed));
+    // Off the field, by the account's own number for the character.
+    let stat = props(p().stats.entry, &[(1002, 1.5)]);
+    let stat = [stat.concat(), int(p().stats.avatar_guid, GUID)].concat();
+    combat.command(1450, p().stats.command, &stat);
+    combat.command(1450, reasons, &why(DANICA, 1002, 1.5, &picked(2006)));
+    // An unknown reason keeps the amount.
+    combat.command(1500, values, &set(DANICA, PROP_HP, 890.0));
+    combat.command(
+        1500,
+        reasons,
+        &why(DANICA, PROP_HP, -10.0, &[int(c.hp_reason, 77)]),
+    );
+    // Not of the team.
+    let usual = [group(p().team.entity, &avatar(OTHER, 10000007))];
+    let usual = group(p().team.member, &usual);
+    let mut back = combat.clone();
+    back.command(1550, p().team.command, &usual);
+    back.command(1560, values, &set(OTHER, 72, 60.0));
+    back.command(1560, values, &set(OTHER, 1002, 5.0));
+    back.command(1560, reasons, &why(OTHER, 1002, 5.0, &picked(2018)));
+    let other = |v: &&aaru_core::combat::Vital| v.entity == OTHER;
+    assert_eq!(back.fights[0].vitals.iter().find(other), None);
+    combat.command(1600, reasons, &why(SLIME, PROP_HP, -10.0, &healed));
+
+    let names = Names::load(Lang::English).unwrap();
+    let text = fight_file::export(&combat.fights[0], &names, false);
+    let file: serde_json::Value = serde_json::from_str(&text.unwrap().unwrap()).unwrap();
+    let events = file["events"].as_array().unwrap().iter();
+    let told: Vec<_> = events.filter(|e| !e["change"].is_null()).cloned().collect();
+    let expected = serde_json::json!([
+        { "t": 100, "type": "energy", "of": "c2", "value": 60.0, "max": 60.0,
+          "change": 2.0, "cause": "particle", "element": "hydro" },
+        { "t": 200, "type": "energy", "of": "c2", "value": 60.0, "max": 60.0,
+          "change": 0.0, "cause": "particle", "element": "clear" },
+        { "t": 300, "type": "energy", "of": "c2", "value": 0.0, "max": 60.0,
+          "change": -60.0, "cause": "burst" },
+        { "t": 400, "type": "hp", "of": "c1", "value": 900.0,
+          "change": 90.0, "cause": "healing" },
+        { "t": 450, "type": "energy", "of": "c1", "value": 1.5, "max": 60.0,
+          "change": 1.5, "cause": "orb", "element": "cryo" },
+        { "t": 500, "type": "hp", "of": "c1", "value": 890.0, "change": -10.0 },
+    ]);
+    assert_eq!(serde_json::Value::from(told), expected);
+}

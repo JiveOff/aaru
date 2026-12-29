@@ -104,6 +104,12 @@ impl Reaction {
         })
     }
 
+    /// The reactions that raise the damage of the hit that triggers them.
+    pub fn boosting(id: u64) -> Option<Self> {
+        let raises = [Self::Vaporize, Self::Melt, Self::Aggravate, Self::Spread];
+        Self::new(id, (0, 0)).filter(|reaction| raises.contains(reaction))
+    }
+
     /// Whether this number only says that an element was applied.
     pub fn is_application(id: u64) -> bool {
         matches!(id, 4 | 5 | 11 | 13 | 14 | 15 | 26)

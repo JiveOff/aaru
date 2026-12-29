@@ -751,6 +751,7 @@ mod tests {
             origin,
             ability: None,
             gadget: None,
+            boost: None,
         }
     }
 
