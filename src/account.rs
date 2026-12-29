@@ -44,6 +44,37 @@ pub struct Progress {
     pub current: u64,
 }
 
+/// Where an account plays. The game's own word is "server".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Realm {
+    America,
+    Europe,
+    Asia,
+    /// Taiwan, Hong Kong and Macao.
+    TwHkMo,
+    China,
+}
+
+impl Realm {
+    /// Told by how the UID starts. `None` for a start not known yet.
+    pub fn of(uid: u64) -> Option<Self> {
+        let uid = uid.to_string();
+        // Asia ran out of numbers of nine digits: these have ten.
+        if uid.len() == 10 {
+            return uid.starts_with("18").then_some(Self::Asia);
+        }
+        match uid.as_bytes()[0] {
+            _ if uid.len() != 9 => None,
+            b'6' => Some(Self::America),
+            b'7' => Some(Self::Europe),
+            b'8' => Some(Self::Asia),
+            b'9' => Some(Self::TwHkMo),
+            b'1' | b'2' | b'3' | b'5' => Some(Self::China),
+            _ => None,
+        }
+    }
+}
+
 impl Account {
     /// True if anything changed.
     pub fn command(&mut self, id: u16, message: &[u8]) -> bool {
@@ -311,6 +342,24 @@ mod tests {
             bytes(p.profile.picture, &int(p.profile.picture_id, 7101)),
         ];
         bytes(p.profile.detail, &detail.concat())
+    }
+
+    #[test]
+    fn the_uid_tells_the_server() {
+        for (uid, realm) in [
+            (100_000_001, Some(Realm::China)),
+            (500_000_001, Some(Realm::China)),
+            (600_000_001, Some(Realm::America)),
+            (700_000_001, Some(Realm::Europe)),
+            (800_000_001, Some(Realm::Asia)),
+            (1_800_000_001, Some(Realm::Asia)),
+            (900_000_001, Some(Realm::TwHkMo)),
+            (400_000_001, None),
+            (1_700_000_001, None),
+            (7, None),
+        ] {
+            assert_eq!(Realm::of(uid), realm, "{uid}");
+        }
     }
 
     #[test]

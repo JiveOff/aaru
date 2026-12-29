@@ -125,6 +125,13 @@ Antoine on 2026-12-29, from a mockup.
 - The dashed line snaps to the points of the chart: the middle of a slice, one second long
   up to a minute of fight. The box beside it adds up what happened during that slice.
   Both are drawn by hand, from `FightView::under_mouse`: the library's only know the chart.
+- Zoom (`zoom.rs`): Ctrl + wheel around the mouse, down to 10 s, then Shift + wheel or
+  dragging to move. The wheel alone still scrolls the page. The curves and every line
+  below share the `Axis`, so they zoom together, and a minute or less shown is cut into
+  slices of one second whatever the length of the fight. `Axis::place` brings back to the
+  edges what is outside: check `Axis::shows` before drawing anything that has a time.
+  The zoom belongs to one fight and is not saved. The range beside the title is a button:
+  a slider for both ends and ready-made lengths, for those without a wheel.
 - Several changes on the same pixel are drawn as one (`gauges::steps_seen`): Furina alone
   changes the HP of the team several times per second.
 - Everything runs to `Fight::dealt`, the last hit on an enemy or on its shield. With

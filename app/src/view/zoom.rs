@@ -1,0 +1,376 @@
+//! Which part of the timeline is shown: chosen with the wheel, moved with the mouse.
+
+use gpui_kit::component::popover::Popover;
+use gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue};
+
+use super::buffs::Axis;
+use super::*;
+
+/// Beyond this, the timeline switches to longer slices.
+const MAX_SLICES: i64 = 60;
+/// The least shown, in milliseconds.
+const LEAST: f64 = 10_000.;
+/// How far the wheel turns to halve what is shown.
+const HALVED: f32 = 180.;
+/// Lengths offered, in seconds.
+const LENGTHS: [f64; 3] = [60., 30., 10.];
+
+/// Milliseconds since the start of the fight, not rounded: small moves add up.
+type Range = (f64, f64);
+
+/// What the timeline shows, when it is not the whole fight.
+#[derive(Clone, Copy)]
+pub(super) struct Zoom {
+    /// Start of the fight it was chosen for: any other one is shown whole.
+    origin: i64,
+    range: Range,
+}
+
+/// The timeline being moved: where the mouse was pressed, and what was shown.
+#[derive(Clone, Copy)]
+pub(super) struct Drag {
+    from: Pixels,
+    zoom: Zoom,
+}
+
+/// Cut into slices of a whole number of seconds: a second each up to a minute shown.
+fn cut(origin: i64, total: i64, range: Option<Range>) -> Axis {
+    let (from, to) = range.unwrap_or((0., (total - 1) as f64));
+    let span = to - from;
+    let step = (span as i64 / 1000 / MAX_SLICES + 1) * 1000;
+    let slices = |length: f64| (length / step as f64).ceil() as i64;
+    // A single point draws nothing.
+    let all = slices(total as f64).max(2);
+    let points = slices(span).clamp(2, all);
+    let first = ((from / step as f64).round() as i64).clamp(0, all - points);
+    Axis {
+        origin,
+        total,
+        start: origin + first * step,
+        step,
+        points: points as usize,
+    }
+}
+
+/// Shows less or more around a place of the timeline, which stays under the mouse.
+fn scale(range: Option<Range>, total: f64, by: f64, at: f64) -> Option<Range> {
+    let (from, to) = range.unwrap_or((0., total));
+    let wanted = ((to - from) * by).max(LEAST);
+    if wanted >= total {
+        return None;
+    }
+    let from = from + at * (to - from - wanted);
+    let from = from.clamp(0., total - wanted);
+    Some((from, from + wanted))
+}
+
+/// Moves by a part of what is shown.
+fn slide((from, to): Range, total: f64, by: f64) -> Range {
+    let span = to - from;
+    let from = (from + by * span).clamp(0., (total - span).max(0.));
+    (from, from + span)
+}
+
+impl FightView {
+    /// `length` is the fight's, in milliseconds.
+    pub(super) fn axis(&self, origin: i64, length: i64) -> Axis {
+        cut(origin, (length / 1000 + 1) * 1000, self.range(origin))
+    }
+
+    fn range(&self, origin: i64) -> Option<Range> {
+        let zoom = self.zoom.filter(|zoom| zoom.origin == origin);
+        zoom.map(|zoom| zoom.range)
+    }
+
+    /// Whether the wheel was for the timeline, rather than for the page.
+    fn wheel(&mut self, axis: Axis, event: &ScrollEvent, bounds: Bounds<Pixels>) -> bool {
+        let Axis { origin, total, .. } = axis;
+        let total = total as f64;
+        let turned = event.delta.pixel_delta(px(20.));
+        let (x, y) = (turned.x.as_f32(), turned.y.as_f32());
+        let width = bounds.size.width.as_f32().max(1.);
+        let range = self.range(origin);
+        let range = if event.modifiers.control {
+            let at = (event.position.x - bounds.left()).as_f32() / width;
+            let by = 0.5f32.powf(y / HALVED);
+            scale(range, total, by.into(), at.clamp(0., 1.).into())
+        } else {
+            // Some systems turn the wheel sideways themselves while Shift is held.
+            let by = match event.modifiers.shift && x == 0. {
+                true => y,
+                false => x,
+            };
+            let sideways = event.modifiers.shift || x.abs() > y.abs();
+            let Some(range) = range.filter(|_| sideways) else {
+                return false;
+            };
+            Some(slide(range, total, f64::from(-by / width)))
+        };
+        self.zoom = range.map(|range| Zoom { origin, range });
+        true
+    }
+
+    fn press(&mut self, axis: Axis, mouse: Pixels) {
+        let zoom = self.zoom.filter(|zoom| zoom.origin == axis.origin);
+        self.drag = zoom.map(|zoom| Drag { from: mouse, zoom });
+    }
+
+    /// Whether the timeline moved.
+    fn drag(&mut self, axis: Axis, event: &MouseMoveEvent, width: Pixels) -> bool {
+        // The button may have been released outside the window.
+        let held = event.pressed_button == Some(MouseButton::Left);
+        self.drag = self.drag.filter(|_| held);
+        let Some(Drag { from, zoom }) = self.drag else {
+            return false;
+        };
+        let by = (from - event.position.x).as_f32() / width.as_f32().max(1.);
+        let range = slide(zoom.range, axis.total as f64, by.into());
+        self.zoom = Some(Zoom { range, ..zoom });
+        true
+    }
+}
+
+/// Listens to the wheel and to the mouse over the timeline.
+pub(super) fn listen(axis: Axis, hitbox: &Hitbox, stats: &Entity<Stats>, window: &mut Window) {
+    let bounds = hitbox.bounds;
+    let (over, view) = (hitbox.clone(), stats.clone());
+    window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+        // Before the page, which would scroll.
+        if phase != DispatchPhase::Capture || !over.should_handle_scroll(window) {
+            return;
+        }
+        view.update(cx, |this, cx| {
+            if this.fight_view.wheel(axis, event, bounds) {
+                cx.stop_propagation();
+                cx.notify();
+            }
+        });
+    });
+    let (over, view) = (hitbox.clone(), stats.clone());
+    window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+        let left = event.button == MouseButton::Left;
+        if phase == DispatchPhase::Capture && left && over.is_hovered(window) {
+            view.update(cx, |this, _| this.fight_view.press(axis, event.position.x));
+        }
+    });
+    let view = stats.clone();
+    window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+        if phase == DispatchPhase::Capture && view.read(cx).fight_view.drag.is_some() {
+            view.update(cx, |this, cx| {
+                if this.fight_view.drag(axis, event, bounds.size.width) {
+                    cx.notify();
+                }
+            });
+        }
+    });
+}
+
+/// The two ends as they were set: the one that did not move wins under the least shown.
+fn between(before: Range, (from, to): Range, total: f64) -> Option<Range> {
+    let (from, to) = if to - from >= LEAST {
+        (from, to)
+    } else if to == before.1 {
+        ((to - LEAST).max(0.), to.max(LEAST))
+    } else {
+        let to = (from + LEAST).min(total);
+        (to - LEAST, to)
+    };
+    (to - from < total).then_some((from, to))
+}
+
+/// The slider of the two ends, while its box is open.
+pub(super) struct Ends {
+    slider: Entity<SliderState>,
+    _moved: Subscription,
+}
+
+/// On the slider, in whole seconds.
+fn ends((from, to): Range) -> (f32, f32) {
+    let seconds = |at: f64| (at / 1000.).round() as f32;
+    (seconds(from), seconds(to))
+}
+
+impl Stats {
+    /// What the timeline shows, whole or not.
+    fn shown_range(&self, axis: Axis) -> Range {
+        let range = self.fight_view.range(axis.origin);
+        range.unwrap_or((0., axis.total as f64))
+    }
+
+    fn show(&mut self, axis: Axis, range: Option<Range>, cx: &mut Context<Self>) {
+        let Axis { origin, .. } = axis;
+        self.fight_view.zoom = range.map(|range| Zoom { origin, range });
+        cx.notify();
+    }
+
+    /// Beside the title: what is shown, to choose it with a click, then to go back.
+    pub(super) fn zoom_state(&self, axis: Axis, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if axis.total as f64 <= LEAST {
+            return None;
+        }
+        let text = self.text();
+        // As chosen: the slices of the chart may start a little before.
+        let (from, to) = ends(self.shown_range(axis));
+        let shown = format!("{from} s – {to} s");
+        let (opened, stats) = (cx.entity(), cx.entity());
+        let choose = Popover::new("choose-range")
+            .anchor(Anchor::TopLeft)
+            .trigger(
+                Button::new("range")
+                    .ghost()
+                    .small()
+                    .label(shown)
+                    .dropdown_caret(true),
+            )
+            .on_open_change(move |open, _, cx| {
+                opened.update(cx, |this, cx| {
+                    this.fight_view.ends = open.then(|| this.ends(axis, cx));
+                });
+            })
+            .content(move |_, window, cx| {
+                stats.update(cx, |this, cx| this.range_panel(axis, window, cx))
+            });
+        let zoomed = self.fight_view.range(axis.origin).is_some();
+        let whole = zoomed.then(|| {
+            press("whole-fight", text.fight.whole)
+                .p(px(5.))
+                .rounded(px(5.))
+                .hover(|style| style.bg(theme::hover()))
+                .tooltip(move |window, cx| Tooltip::new(text.fight.whole).build(window, cx))
+                .on_click(cx.listener(move |this, _, _, cx| this.show(axis, None, cx)))
+                .child(
+                    Icon::new(IconName::Close)
+                        .size(px(12.))
+                        .text_color(theme::muted()),
+                )
+        });
+        Some(h_flex().child(choose).children(whole).into_any_element())
+    }
+
+    fn ends(&self, axis: Axis, cx: &mut Context<Self>) -> Ends {
+        let value = ends(self.shown_range(axis));
+        let slider = cx.new(|_| {
+            let slider = SliderState::new().min(0.).max((axis.total / 1000) as f32);
+            slider.step(1.).default_value(value)
+        });
+        let _moved = cx.subscribe(&slider, move |this, _, event: &SliderEvent, cx| {
+            if let SliderEvent::Change(SliderValue::Range(from, to)) = event {
+                let set = (f64::from(*from) * 1000., f64::from(*to) * 1000.);
+                let range = between(this.shown_range(axis), set, axis.total as f64);
+                this.show(axis, range, cx);
+            }
+        });
+        Ends { slider, _moved }
+    }
+
+    fn range_panel(&self, axis: Axis, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let text = self.text();
+        let total = axis.total as f64;
+        let range = self.shown_range(axis);
+        let slider = self.fight_view.ends.as_ref().map(|ends| &ends.slider);
+        let slider = slider.map(|slider| {
+            // The wheel, a length below or the least shown may have moved the ends.
+            let (from, to) = ends(range);
+            let now = slider.read(cx).value();
+            if (now.start(), now.end()) != (from, to) {
+                slider.update(cx, |slider, cx| slider.set_value((from, to), window, cx));
+            }
+            Slider::new(slider)
+                .bg(theme::accent())
+                .accessibility_label(text.fight.range)
+        });
+        let length = |id: usize, label: String, wanted: Option<f64>| {
+            let active = match wanted {
+                Some(wanted) => (range.1 - range.0 - wanted).abs() < 500.,
+                None => range.1 - range.0 >= total,
+            };
+            press(("length", id), label.clone())
+                .px_2()
+                .py(px(3.))
+                .rounded(px(5.))
+                .when(active, |this| this.bg(theme::selected()))
+                .hover(|style| style.bg(theme::hover()))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    // From where it started, unless the fight ends before.
+                    let range = wanted.map(|wanted| {
+                        let from = this.shown_range(axis).0.min(total - wanted);
+                        (from, from + wanted)
+                    });
+                    this.show(axis, range, cx);
+                }))
+                .child(label)
+        };
+        let lengths = LENGTHS.into_iter().filter(|s| s * 1000. < total);
+        let lengths = lengths.enumerate();
+        let lengths = lengths.map(|(i, s)| length(i + 1, format!("{s} s"), Some(s * 1000.)));
+        let lengths: Vec<_> = lengths.collect();
+        let (from, to) = ends(range);
+        v_flex()
+            .w(px(300.))
+            .gap_3()
+            .text_size(px(12.))
+            .child(
+                h_flex()
+                    .justify_between()
+                    .child(format!("{from} s"))
+                    .child(format!("{to} s")),
+            )
+            .child(div().px_2().children(slider))
+            .child(
+                h_flex()
+                    .gap_1()
+                    .child(length(0, text.fight.whole_short.into(), None))
+                    .children(lengths),
+            )
+            .child(faint(text.fight.zoom))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{between, cut, scale, slide};
+
+    #[test]
+    fn a_minute_shown_has_a_point_per_second() {
+        let whole = cut(500, 180_000, None);
+        assert_eq!((whole.start, whole.step, whole.points), (500, 3000, 60));
+        let part = cut(500, 180_000, Some((30_400., 70_400.)));
+        assert_eq!((part.start, part.step, part.points), (30_500, 1000, 40));
+        // Up to the end of the fight, never past it.
+        let end = cut(500, 180_000, Some((169_999., 180_000.)));
+        assert_eq!(end.start + end.step * end.points as i64, 180_500);
+        assert_eq!(cut(0, 1000, None).points, 2);
+    }
+
+    #[test]
+    fn the_place_under_the_mouse_stays_there() {
+        let (from, to) = scale(None, 180_000., 0.5, 0.25).unwrap();
+        assert_eq!((from, to), (22_500., 112_500.));
+        assert_eq!(from + 0.25 * (to - from), 45_000.);
+        // At the least, then back to the whole fight.
+        let least = scale(Some((20_000., 32_000.)), 180_000., 0.1, 0.5);
+        assert_eq!(least, Some((21_000., 31_000.)));
+        assert_eq!(scale(least, 180_000., 0.5, 0.0), least);
+        assert_eq!(scale(least, 180_000., 20., 0.5), None);
+        // A short fight is always whole.
+        assert_eq!(scale(None, 8_000., 0.5, 0.5), None);
+    }
+
+    #[test]
+    fn moves_within_the_fight() {
+        let range = (20_000., 40_000.);
+        assert_eq!(slide(range, 60_000., 0.5), (30_000., 50_000.));
+        assert_eq!(slide(range, 60_000., 9.), (40_000., 60_000.));
+        assert_eq!(slide(range, 60_000., -9.), (0., 20_000.));
+    }
+
+    #[test]
+    fn the_end_that_moves_stops_at_the_least() {
+        let before = (20_000., 40_000.);
+        let between = |from, to| between(before, (from, to), 60_000.);
+        assert_eq!(between(5_000., 40_000.), Some((5_000., 40_000.)));
+        assert_eq!(between(38_000., 40_000.), Some((30_000., 40_000.)));
+        assert_eq!(between(20_000., 21_000.), Some((20_000., 30_000.)));
+        assert_eq!(between(0., 60_000.), None);
+    }
+}
