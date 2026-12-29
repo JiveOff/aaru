@@ -156,7 +156,8 @@ Training page has the same switch.
     `config/protocol.toml`. Twelve starts seen, each with its end 5 to 115 s later, a choice of
     answers included. Two are known to hold the player. Some dialogues that hold them
     too have no start, and look like standing still (one of 3 minutes): the overlay stays there.
-  - No message was found for a video, and none was recorded live.
+  - Not in a video: in the only one recorded live, the position went on and no message was its
+    own. The game told a menu was open (`[menu]`) all along, so the nearby chests hide.
 - The nearby chests hide in menus and in the pause (`[menu]`), and as soon as Windows shows the
   mouse's pointer over the game for 0.7 s: it does in every dialogue and menu, not while
   exploring, unless Alt is held (told by Antoine on 2026-12-29). This covers the dialogues
