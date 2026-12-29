@@ -25,6 +25,12 @@ jobs:
         with:
           persist-credentials: false
 
+      # gpui's build script compiles a Windows resource, with llvm-rc.
+      - name: Install llvm-rc
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang llvm
+
       # The toolchain and its components come from rust-toolchain.toml.
       - name: Install Rust
         run: |
