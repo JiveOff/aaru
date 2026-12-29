@@ -264,7 +264,11 @@ impl Stats {
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(if done { theme::green() } else { theme::text() })
-                            .child(self.average(average)),
+                            .child(if alone {
+                                self.beyond(region.areas[0].1)
+                            } else {
+                                self.average(average)
+                            }),
                     ),
             )
             .when(!alone, |this| this.children(lines))
@@ -298,9 +302,9 @@ mod tests {
 
     #[test]
     fn an_area_without_a_known_highest_is_never_done() {
-        // Enkanomiya.
-        let area = AREAS.iter().find(|a| a.id == 200).unwrap();
-        let progress = Progress::new(area, 316, true);
+        // Dragonspine.
+        let area = AREAS.iter().find(|a| a.id == 10).unwrap();
+        let progress = Progress::new(area, area.total + 1, true);
         assert_eq!((progress.max, progress.done), (None, false));
         assert_eq!(progress.filled(), 1.);
     }
