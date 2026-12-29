@@ -24,6 +24,7 @@ mod overview;
 mod placement;
 mod press;
 mod settings;
+pub mod setup;
 mod skills;
 mod streaming;
 mod timeline;
@@ -109,7 +110,7 @@ const COMMIT: Option<&str> = option_env!("AARU_COMMIT");
 
 /// Only the release workflow sets it: any other build says that it is unofficial. It avoids
 /// mix-ups, not lies, since anyone can change the code. The signature is the real proof.
-const OFFICIAL: bool = match option_env!("AARU_OFFICIAL") {
+pub const OFFICIAL: bool = match option_env!("AARU_OFFICIAL") {
     Some(value) => !value.is_empty(),
     None => false,
 };

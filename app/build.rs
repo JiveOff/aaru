@@ -4,6 +4,7 @@
 #![expect(clippy::unwrap_used, reason = "stopping the build is what is wanted")]
 
 use std::env::var;
+use std::fs;
 use std::path::Path;
 use std::process::Command;
 
@@ -11,6 +12,7 @@ fn main() {
     if let Some(commit) = commit() {
         println!("cargo::rustc-env=AARU_COMMIT={commit}");
     }
+    licenses();
     println!("cargo::rerun-if-changed=aaru.rc");
     println!("cargo::rerun-if-changed=assets/logo/aaru.ico");
     println!("cargo::rerun-if-changed=assets/logo/aaru-fight.ico");
@@ -32,6 +34,25 @@ fn main() {
         ],
     )
     .manifest_optional()
+    .unwrap();
+}
+
+/// The licenses that an installed Aaru keeps beside it. `AARU_LICENSES`: a file with those of
+/// the libraries, that the release workflow gathers.
+fn licenses() {
+    println!("cargo::rerun-if-env-changed=AARU_LICENSES");
+    let ours = ["../LICENSE", "../NOTICE.md"].map(String::from);
+    let theirs = var("AARU_LICENSES").ok().filter(|file| !file.is_empty());
+    let mut all = String::new();
+    for file in ours.into_iter().chain(theirs) {
+        println!("cargo::rerun-if-changed={file}");
+        all += &fs::read_to_string(&file).unwrap();
+        all += "\n\n";
+    }
+    fs::write(
+        Path::new(&var("OUT_DIR").unwrap()).join("licenses.txt"),
+        all,
+    )
     .unwrap();
 }
 
