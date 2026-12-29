@@ -403,7 +403,12 @@ impl Stats {
     }
 
     pub(super) fn look_for_gates(&mut self, cx: &mut Context<Self>) {
-        for kind in GateKind::ALL {
+        // The special ones are only asked where the player has some.
+        let special = self.map_view.site.special().map(GateKind::Special);
+        for kind in GateKind::COMMON
+            .into_iter()
+            .chain(special.collect::<Vec<_>>())
+        {
             if self.map_view.routes.gates.contains_key(&kind) {
                 continue;
             }

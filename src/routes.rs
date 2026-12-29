@@ -49,16 +49,132 @@ const TRIED: usize = 4;
 /// The closest ones can all be across the water.
 const LOOKED: usize = 24;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
     Statue,
     Waypoint,
     Domain,
+    /// One of `SPECIALS`, by its number on the site.
+    Special(u64),
 }
 
+/// The other places to teleport to that the site knows, by its number for them, with their icon.
+/// They come with a quest: nothing must show them before.
+const SPECIALS: [(u64, &str); 18] = [
+    // Nod-Krai Meeting Point.
+    (
+        693,
+        "labels/w-20260715-999b164dfe2839f138df178fb5327423_4211484202869230753",
+    ),
+    // The Alcor.
+    (
+        319,
+        "labels/w-20240726-4a0f9e1667273d98ebe66fdfb99b331d_4041655545632778907",
+    ),
+    // Jade Chamber.
+    (
+        338,
+        "labels/w-20240726-5f447e0aa6631d19cddaa725ac504871_8968142801522331020",
+    ),
+    // Fortress of Meropide.
+    (
+        761,
+        "labels/w-20250908-b46f02fac298898fddb44a5f9852ea58_1420051285049065026",
+    ),
+    // Palais Mermonia.
+    (
+        517,
+        "labels/w-20241017-fab55fb8ec3cca5cc6341d7cc4cf0377_4822961574418951602",
+    ),
+    // Tonatiuh.
+    (
+        658,
+        "labels/w-20241122-34a1f0dae64d2cf3da9d4a0e299eafe0_7164719585206860417",
+    ),
+    // Obsidian Totem Pole.
+    (
+        659,
+        "labels/w-20241122-bf19b26f8ab7d68d46cb3410088ac88b_2431260076850028149",
+    ),
+    // Canotila.
+    (
+        685,
+        "labels/w-20250421-434886db91cc8ae7cb5f203e26355fb9_6564090287739206640",
+    ),
+    // Narzissenkreuz Ordo.
+    (
+        686,
+        "labels/w-20250425-434886db91cc8ae7cb5f203e26355fb9_8807361944943701473",
+    ),
+    // Memory Core.
+    (
+        790,
+        "labels/w-20260309-b3064cd8fb67848222d8db10406cc199_1500099385836242654",
+    ),
+    // Snezhnaya Meeting Point.
+    (
+        518,
+        "labels/w-20260715-b66cc814ca8ad14429821888a4494d32_1961356929106993092",
+    ),
+    // High-Speed Transit Station.
+    (
+        821,
+        "labels/w-20260602-8c9123c2d9f6f72527325f0564890161_7126515557255377979",
+    ),
+    // Space Lifeform Capture Station.
+    (
+        822,
+        "labels/w-20260602-ff32dd4ac0045be44c9eff42290c9282_7993926288901368598",
+    ),
+    // Hidden Dwelling.
+    (
+        831,
+        "labels/w-20260707-589ba4b65bf2c554863a8b012ea5f180_3004371925445343510",
+    ),
+    // Special Recruitment Project.
+    (
+        192,
+        "labels/w-20260715-bb6b48a4636228e836995740bfc773b1_138319309918598142",
+    ),
+    // Zapolyarny Palace.
+    (
+        830,
+        "labels/w-20261009-2446e7e7eca735a183ecee5b1207d969_1208059173427126120",
+    ),
+    // Novokitezhgrad.
+    (
+        832,
+        "labels/w-20261105-c7b7396e22852977fe1cd06a6b3e8237_2146215123755941050",
+    ),
+    // Palace of Glacial Reflections.
+    (
+        887,
+        "labels/w-20261105-04923ce94c6dfa1c8bebbbb190389dc2_138827448140308918",
+    ),
+];
+
+/// Domains that the site leaves out, by their number in the game: the Spiral Abyss, the Imaginarium
+/// Theater and the Stygian Onslaught.
+pub const ENDGAME: [u64; 3] = [45, 1218, 1628];
+/// Added to these numbers to name them among the points of the site, whose own are smaller.
+const OURS: u64 = 1 << 40;
+const TEYVAT: u64 = 3;
+
+/// Those inside something, or high above the ground: no route starts from there. The Jade Chamber,
+/// the Fortress of Meropide, and the two palaces of Snezhnaya.
+const SHUT_IN: [u64; 4] = [338, 761, 830, 887];
+
+/// Points that the site draws far from their place, and their numbers in the game: under the ice of
+/// Snezhnaya, everything is about 430 m away.
+const DRAWN_ELSEWHERE: [(u64, u64); 4] = [
+    (107_300, 2378),
+    (106_213, 2231),
+    (105_949, 2311),
+    (96_380, 19),
+];
+
 impl Kind {
-    pub const ALL: [Self; 3] = [Self::Statue, Self::Waypoint, Self::Domain];
+    pub const COMMON: [Self; 3] = [Self::Statue, Self::Waypoint, Self::Domain];
 
     /// Its icon on the official map, for `images`.
     pub fn image(self) -> &'static str {
@@ -70,6 +186,10 @@ impl Kind {
             Self::Domain => {
                 "labels/w-20240726-3a8e4a03a49bae0a6cbab041c69fa282_5293688420901461881"
             }
+            Self::Special(label) => {
+                let special = SPECIALS.iter().find(|(known, _)| *known == label);
+                special.map_or(Self::Waypoint.image(), |(_, image)| image)
+            }
         }
     }
 
@@ -79,8 +199,13 @@ impl Kind {
             2 => Self::Statue,
             3 => Self::Waypoint,
             154 => Self::Domain,
+            _ if SPECIALS.iter().any(|(known, _)| *known == label) => Self::Special(label),
             _ => return None,
         })
+    }
+
+    pub fn is_special(self) -> bool {
+        matches!(self, Self::Special(_))
     }
 }
 
@@ -98,8 +223,17 @@ pub struct Gate {
     pub height: Option<f32>,
 }
 
+#[derive(Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Sort {
+    Statue,
+    Waypoint,
+    Domain,
+    Special,
+}
+
 /// Its number, kind and position in the game.
-type Known = (u64, Kind, f32, f32, f32);
+type Known = (u64, Sort, f32, f32, f32);
 
 static KNOWN: LazyLock<HashMap<u64, Vec<Known>>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../data/teleports.json")).expect("data/teleports.json")
@@ -110,21 +244,63 @@ impl Gate {
     pub fn among(map: &Map, places: &HashMap<u64, Vec<Place>>) -> Vec<Self> {
         let kinds = places.iter();
         let kinds = kinds.filter_map(|(label, places)| Some((Kind::of_label(*label)?, places)));
-        kinds
+        let mut gates: Vec<_> = kinds
             .flat_map(|(kind, all)| all.iter().map(move |place| Self::new(map, kind, *place)))
-            .collect()
+            .collect();
+        if !gates.is_empty() && map.scene == TEYVAT {
+            gates.extend(Self::endgame(map));
+        }
+        gates
+    }
+
+    fn endgame(map: &Map) -> impl Iterator<Item = Self> {
+        let known = KNOWN.get(&map.scene).into_iter().flatten();
+        let known = known.filter(|known| ENDGAME.contains(&known.0));
+        known.map(|&(id, _, x, y, z)| Self {
+            id: OURS + id,
+            kind: Kind::Domain,
+            at: map.place([x, y, z]),
+            floor: 0,
+            numbers: vec![id],
+            height: Some(y),
+        })
+    }
+
+    /// Which one of `ENDGAME` a point is. The site has nothing about it.
+    pub fn endgame_number(point: u64) -> Option<u64> {
+        point.checked_sub(OURS)
     }
 
     fn new(map: &Map, kind: Kind, place: Place) -> Self {
         let known = KNOWN.get(&map.scene).into_iter().flatten();
-        let near = known
-            .filter(|known| known.1 == kind)
-            .map(|&(id, _, x, y, z)| {
+        let near = |sort| {
+            let near = known.clone().filter(move |known| known.1 == sort);
+            let near = near.map(|&(id, _, x, y, z)| {
                 let away = map.distance(map.place([x, y, z]), place.at);
                 (away, id, y)
             });
-        let mut near: Vec<_> = near.filter(|(away, ..)| *away <= REACH).collect();
-        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let mut near: Vec<_> = near.filter(|(away, ..)| *away <= REACH).collect();
+            near.sort_by(|a, b| a.0.total_cmp(&b.0));
+            near
+        };
+        let elsewhere = DRAWN_ELSEWHERE.iter().find(|(id, _)| *id == place.id);
+        let known = elsewhere.and_then(|(_, id)| known.clone().find(|known| known.0 == *id));
+        let near = match (known, kind) {
+            (Some(&(id, _, _, y, _)), _) => vec![(0., id, y)],
+            (_, Kind::Statue) => near(Sort::Statue),
+            (_, Kind::Waypoint) => near(Sort::Waypoint),
+            (_, Kind::Domain) => near(Sort::Domain),
+            (_, Kind::Special(_)) => {
+                // Those of an event can be next to it. Some are ordinary ones for the game.
+                let mut near = [near(Sort::Special), near(Sort::Waypoint)]
+                    .into_iter()
+                    .find(|near| !near.is_empty())
+                    .unwrap_or_default();
+                let closest = near.first().map_or(0., |(away, ..)| *away);
+                near.retain(|(away, ..)| *away <= closest + 3.);
+                near
+            }
+        };
         Self {
             id: place.id,
             kind,
@@ -139,6 +315,16 @@ impl Gate {
     pub fn is_open(&self, unlocked: Option<&BTreeSet<u64>>) -> Option<bool> {
         let unlocked = unlocked.filter(|_| !self.numbers.is_empty())?;
         Some(self.numbers.iter().any(|id| unlocked.contains(id)))
+    }
+
+    /// Whether to show it at all: a special one is a surprise until the player has it.
+    pub fn is_known(&self, unlocked: Option<&BTreeSet<u64>>) -> bool {
+        let quiet = self.kind.is_special() || Self::endgame_number(self.id).is_some();
+        !quiet || self.is_open(unlocked) == Some(true)
+    }
+
+    fn is_start(&self) -> bool {
+        !matches!(self.kind, Kind::Special(label) if SHUT_IN.contains(&label))
     }
 }
 
@@ -247,13 +433,15 @@ impl<'a> Gates<'a> {
     /// `unlocked`: `None` when nothing was ever read, and all of them count as open. Else, one
     /// that Aaru knows nothing of is left out: it could be in a region that is still closed.
     fn new(all: &'a [Gate], unlocked: Option<&BTreeSet<u64>>) -> Self {
+        let all = all.iter();
+        let all = all.filter(|gate| gate.is_start() && gate.is_known(unlocked));
         let state = |wanted| {
-            let gates = all.iter();
+            let gates = all.clone();
             let gates = gates.filter(move |gate| gate.is_open(unlocked) == Some(wanted));
             gates.collect()
         };
         Self {
-            open: unlocked.map_or_else(|| all.iter().collect(), |_| state(true)),
+            open: unlocked.map_or_else(|| all.clone().collect(), |_| state(true)),
             locked: state(false),
         }
     }
@@ -1120,5 +1308,42 @@ mod tests {
         let below = places.map(|place| Place { floor: 78, ..place });
         let steps = compute(map, &below, &gates, open, Some(&water));
         assert!(steps.iter().all(|step| !step.is_locked()));
+    }
+
+    #[test]
+    fn special_teleport_points_stay_quiet_until_the_player_has_them() {
+        let map = &MAPS[0];
+        let place = |id, at| Place {
+            id,
+            at: map.place(at),
+            floor: 0,
+        };
+        let jade = place(1, [-834., 466., 450.]);
+        let palace = Place {
+            at: [0., 0.],
+            ..place(107_300, [0.; 3])
+        };
+        let landing = place(2, [9295., 423., 6448.]);
+        let places = HashMap::from([(338, vec![jade]), (887, vec![palace]), (518, vec![landing])]);
+        let gates = Gate::among(map, &places);
+        let known = |unlocked: Option<&BTreeSet<u64>>| {
+            let known = gates.iter().filter(|gate| gate.is_known(unlocked));
+            let mut known: Vec<_> = known.map(|gate| gate.id).collect();
+            known.sort_unstable();
+            known
+        };
+        // Neither before the first login, nor in gray.
+        assert!(known(None).is_empty() && known(Some(&[10].into())).is_empty());
+        let all = [468, 2378, 2131, 45].into();
+        assert_eq!(known(Some(&all)), [1, 2, 107_300, OURS + 45]);
+        assert_eq!(Gate::endgame_number(OURS + 45), Some(45));
+        assert_eq!(Gate::endgame_number(107_300), None);
+        // Nobody walks out of the Jade Chamber.
+        let starts = Gates::new(&gates, Some(&all));
+        let mut starts: Vec<_> = starts.open.iter().map(|gate| gate.id).collect();
+        starts.sort_unstable();
+        assert_eq!(starts, [2, OURS + 45]);
+        assert!(Gates::new(&gates, None).open.is_empty());
+        assert!(Gates::new(&gates, Some(&[10].into())).locked.is_empty());
     }
 }

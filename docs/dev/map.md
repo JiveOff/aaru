@@ -77,7 +77,15 @@
 - The teleport points (labels 2, 3 and 154) are the exception, asked by Antoine on 2026-12-29: on
   until turned off (`MapFilters::gates_off`), with their own icon, gray when the account does not
   have them, and never gray before Aaru has seen a login. Below half a pixel for a metre, one
-  stands for each square of 18 pixels at least, a statue first (`spread`).
+  stands for each square of 18 pixels at least, a statue or a special one first (`spread`).
+- The other kinds of that group are the special points: Jade Chamber, palaces, meeting points...
+  (`SPECIALS` in `src/routes.rs`, with their icons: a new kind of the site must be added there).
+  They show only when the account has them, asked by Antoine the same day, and so does their kind
+  in the list. The site leaves out the Spiral Abyss, the Imaginarium Theater and the Stygian
+  Onslaught: these come from the game's data (`ENDGAME`), when unlocked too.
+- Checked against field 15 of 5429 for a full account, 942 numbers in Teyvat: all 28 special ones
+  are shown. The rest that is not on the map is boats, shops, doors and one point without an icon.
+  Field 3 lists ended events and places of quests: not read.
 - `v1/map/point/info` gives what a player wrote about a point, often nothing: asked when the
   point is chosen. For a chest locked by something unknown, it is the one of the nearest puzzle, 25 m at most, which also says
   what may lock it when the game does not: "Sealed Chest" at 6 m from the one under brambles.

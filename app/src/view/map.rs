@@ -657,6 +657,7 @@ impl Stats {
         }
         self.ask_spots(cx);
         self.ask_places(cx);
+        self.map_view.look_at_gates(model);
         self.look_for_gates(cx);
         self.prepare_route(model, cx);
         let camera = self.map_view.look();
@@ -928,6 +929,7 @@ impl Stats {
             .child(canvas(measure, |_, (), _, _| ()).absolute().size_full())
             .child(parts)
             .child(self.where_am_i(model, cx))
+            .child(self.beta())
             .children(warning.map(|warning| {
                 floating()
                     .left_4()
@@ -1139,6 +1141,33 @@ impl Stats {
                 .child(dot(color))
                 .child(label)
                 .children(detail.map(|zone| div().text_color(theme::muted()).child(zone))),
+        )
+    }
+
+    /// The points of the map come from several places, and can be wrong.
+    fn beta(&self) -> impl IntoElement {
+        let text = self.text().map;
+        let page = format!("{}/issues/new/choose", updates::REPOSITORY);
+        floating().top_4().right_4().px_3().py_1().child(
+            h_flex()
+                .gap_2()
+                .text_size(px(12.))
+                .child(
+                    div()
+                        .px(px(6.))
+                        .rounded(px(4.))
+                        .text_size(px(11.))
+                        .text_color(theme::accent())
+                        .bg(theme::accent().opacity(0.14))
+                        .child(text.beta),
+                )
+                .child(
+                    press("map-report", text.report)
+                        .text_color(theme::secondary())
+                        .hover(|style| style.underline())
+                        .on_click(move |_, _, cx| cx.open_url(&page))
+                        .child(text.report),
+                ),
         )
     }
 
