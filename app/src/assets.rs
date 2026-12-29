@@ -18,12 +18,15 @@ use crate::setup;
 #[derive(RustEmbed)]
 #[folder = "assets"]
 #[include = "logo/*.svg"]
+#[include = "logo/tray*.png"]
 struct Logo;
 
 /// In colour.
 pub const LOGO: &str = "logo/aaru.svg";
-/// The same during a fight.
-pub const LOGO_FIGHT: &str = "logo/aaru-fight.svg";
+/// Small ones, as in the notification area. The vector one is drawn large, then shrunk:
+/// at this size its edges would be jagged.
+pub const TRAY: &str = "logo/tray.png";
+pub const TRAY_FIGHT: &str = "logo/tray-fight.png";
 /// Outlined, for large sizes. Takes the colour of the text.
 pub const LOGO_LINE: &str = "logo/aaru-line.svg";
 /// Outlined and simplified, drawn on the same grid as the other icons.
@@ -100,9 +103,16 @@ mod tests {
 
     #[test]
     fn the_logo_is_inside_the_program() {
-        for path in [LOGO, LOGO_FIGHT, LOGO_LINE, LOGO_ICON] {
+        for path in [LOGO, LOGO_LINE, LOGO_ICON] {
             let file = Files.load(path).unwrap();
             assert!(file.is_some_and(|data| data.starts_with(b"<svg")), "{path}");
+        }
+        for path in [TRAY, TRAY_FIGHT] {
+            let file = Files.load(path).unwrap();
+            assert!(
+                file.is_some_and(|data| data.starts_with(b"\x89PNG")),
+                "{path}"
+            );
         }
     }
 }

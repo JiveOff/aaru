@@ -31,16 +31,20 @@ With an NVIDIA card, its own driver brings Vulkan.
 
 ## Start it
 
-1. Extract the archive in a folder of yours. Only take it from
+1. Extract the archive anywhere. Only take it from
    [the releases](https://github.com/JiveOff/aaru/releases): the README tells how to
    [check a download](https://github.com/JiveOff/aaru#check-a-download).
 2. **Close Genshin**, then open `aaru`. Never with `sudo`.
 
-3. Click **Allow**, and give your password to the window of your desktop. Aaru opens again,
-   and is now in the applications menu. After each update, it asks for it once more.
+3. Click **Install**, and give your password to the window of your desktop. Aaru goes in
+   `~/.local/share/Aaru`, or in the folder that you choose, and in the applications menu. You
+   can then delete what you extracted. After each update, Aaru asks for the password once
+   more, with the **Allow** button.
 
-   If your desktop has no such window, Aaru shows a command to run in a terminal instead:
-   `sudo setcap cap_net_raw=ep ./aaru`. Aaru is then not added to the menu.
+   To leave Aaru where it is, click **Open without installing**, then **Allow**.
+
+   If your desktop has no window for the password, Aaru shows a command to run in a terminal
+   instead: `sudo setcap cap_net_raw=ep`, followed by the path of the program.
 
    On some systems, such as CachyOS, closing the password window counts as a wrong password:
    after three, even the right one is refused for a few minutes.
@@ -49,7 +53,7 @@ With an NVIDIA card, its own driver brings Vulkan.
 
 This right only lets a program read the computer's network traffic. Aaru uses it to open
 one capture, limited to the two ports of Genshin, then gives it up. To take it back:
-`sudo setcap -r ./aaru`, or delete the file.
+`sudo setcap -r` with the path of the program, or uninstall Aaru.
 
 ## What to try
 
@@ -114,5 +118,8 @@ they hold your characters and wishes.
   there. Aaru changes nothing to that. It only listens to the network: it never touches the
   game, its files or its memory.
 - With a VPN or not, Aaru reads the traffic of every network connection of the computer.
-- To remove it: delete its folder, `~/.config/Aaru`, `~/.config/autostart/aaru.desktop`, and in `~/.local/share` the files
+- To remove it: **Uninstall**, in Settings > General, or with a right click on Aaru in the
+  applications menu. It keeps your data, in `~/.config/Aaru`, unless you tick the box. If you
+  did not install it, delete its folder, `~/.config/Aaru`,
+  `~/.config/autostart/aaru.desktop`, and in `~/.local/share` the files
   `applications/aaru.desktop` and `icons/hicolor/scalable/apps/aaru.svg`.

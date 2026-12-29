@@ -1,4 +1,4 @@
-//! The window that installs Aaru on Windows, or removes it: the logo, whose crystal fills
+//! The window that installs Aaru, or removes it: the logo, whose crystal fills
 //! up, then the door that leads to Aaru. The work itself is in `crate::setup`.
 
 use std::path::PathBuf;
@@ -29,11 +29,14 @@ const CONTENT: f32 = -14.;
 /// Above it, the doors fade away on this height.
 const FADE: f32 = 70.;
 const WIDTH: f32 = 316.;
+const LINUX: bool = cfg!(target_os = "linux");
 
 /// Moments, in seconds. Installing takes less time than filling the crystal, which is
 /// there to be seen.
 const ENTRANCE: (f32, f32) = (0.05, 0.4);
 const FILL: (f32, f32) = (0.1, 1.2);
+/// Until the work is done, the crystal stops halfway.
+const HALF: f32 = FILL.0 + FILL.1 / 2.;
 const PAUSE: f32 = 0.3;
 const DOOR_OPENS: f32 = 0.8;
 /// The time that the new window takes to come, at least.
@@ -151,6 +154,10 @@ impl Setup {
             let outcome = work.await;
             let _ = this.update(cx, |this, cx| {
                 this.outcome = Some(outcome);
+                // The other half, however long it took.
+                if let Some(half) = Instant::now().checked_sub(Duration::from_secs_f32(HALF)) {
+                    this.since = this.since.max(half);
+                }
                 cx.notify();
             });
         })
@@ -228,8 +235,11 @@ impl Setup {
         let moved = match self.step {
             Step::Ask | Step::Sure => 0.,
             Step::Working if animated => ((self.time() - FILL.0) / FILL.1).clamp(0., 1.),
+            Step::Working if self.outcome.is_none() => 0.5,
             Step::Working | Step::Leaving | Step::Removed => 1.,
         };
+        let waiting = self.step == Step::Working && self.outcome.is_none();
+        let moved = if waiting { moved.min(0.5) } else { moved };
         // Gentle at both ends.
         let moved = moved * moved * (3. - 2. * moved);
         match self.task {
@@ -293,7 +303,15 @@ impl Setup {
             (Step::Leaving, _) => content,
             (Step::Working, Task::Uninstall) => content.child(title(text.removing)),
             (Step::Working, Task::Open(_)) => content.child(title("Aaru")),
-            (Step::Working, _) => content.child(title("Aaru")).child(detail(text.installing)),
+            (Step::Working, _) => {
+                let asking = LINUX && self.outcome.is_none() && self.time() > HALF;
+                let doing = if asking {
+                    text.asking_password
+                } else {
+                    text.installing
+                };
+                content.child(title("Aaru")).child(detail(doing))
+            }
             (Step::Removed, _) => content.child(title(text.removed)).child(
                 pill("close", self.text().close, false)
                     .mt(px(24.))
@@ -323,7 +341,7 @@ impl Setup {
 
     fn ask_install(&self, content: Div, known: bool, cx: &mut Context<Self>) -> Div {
         let text = self.text().setup;
-        let elsewhere = self.folder != setup::usual_folder();
+        let elsewhere = cfg!(windows) && self.folder != setup::usual_folder();
         let megabytes = setup::size() / 1_000_000;
         let note = elsewhere.then(|| note(text.other_folder, dim_sand()));
         content
@@ -337,13 +355,16 @@ impl Setup {
             .child(self.folder_row(cx))
             .children(self.problem().or(note))
             .child(self.go_button(text.install, cx))
-            .child(
-                self.checkbox("desktop", text.desktop, self.desktop)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.desktop = !this.desktop;
-                        cx.notify();
-                    })),
-            )
+            .children(password(text.password))
+            .when(!LINUX, |this| {
+                this.child(
+                    self.checkbox("desktop", text.desktop, self.desktop)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.desktop = !this.desktop;
+                            cx.notify();
+                        })),
+                )
+            })
     }
 
     /// The same version again: a damaged one, or another build. Never an older one.
@@ -365,8 +386,11 @@ impl Setup {
         let text = self.text().setup;
         content
             .child(title(format!("Aaru {}", updates::VERSION)))
-            .child(detail(format!("{} {}", text.replace, installed.version)))
+            .when(!installed.version.is_empty(), |this| {
+                this.child(detail(format!("{} {}", text.replace, installed.version)))
+            })
             .child(self.go_button(text.replace_action, cx))
+            .children(password(text.password))
             .children(self.problem())
     }
 
@@ -573,7 +597,9 @@ impl Render for Setup {
         };
         // Only the words change from one step to the next.
         let first = self.step == Step::Ask && self.error.is_none();
-        let moving = matches!(self.step, Step::Working | Step::Leaving) || shown < 1.;
+        let held = self.outcome.is_none() && self.time() > HALF + 0.1;
+        let moving =
+            shown < 1. || self.step == Step::Leaving || (self.step == Step::Working && !held);
         if moving {
             window.request_animation_frame();
         }
@@ -620,6 +646,11 @@ fn note(text: impl Into<SharedString>, color: Hsla) -> Div {
         .line_height(px(16.))
         .text_color(color)
         .child(text.into())
+}
+
+/// Said before the desktop asks for it.
+fn password(text: &'static str) -> Option<Div> {
+    LINUX.then(|| note(text, dim_sand()).max_w(px(WIDTH)).mt(px(14.)))
 }
 
 /// Like the answers to the first questions. `strong`: what the window is for.
