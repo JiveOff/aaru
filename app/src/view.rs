@@ -7,6 +7,7 @@ mod buffs;
 mod characters;
 mod credits;
 mod curves;
+mod dialog;
 mod exploration;
 mod export;
 mod fight;
@@ -86,6 +87,7 @@ use crate::tray::Summary;
 use achievements::AchievementView;
 use artifacts::ArtifactView;
 use characters::CharacterView;
+use export::ExportWindow;
 use fight::FightView;
 use fights::FightsView;
 use goals::GoalView;
@@ -331,6 +333,7 @@ pub struct Stats {
     update_search: Option<Task<()>>,
     /// What the last update changed, until it is closed.
     whats_new: Option<WhatsNew>,
+    export_window: Option<ExportWindow>,
     /// Whether the window has opened since Aaru started.
     opened_once: bool,
     news: News,
@@ -467,6 +470,7 @@ impl Stats {
             allowing: Allowing::No,
             update_search: None,
             whats_new: None,
+            export_window: None,
             opened_once: false,
             news: News::default(),
             fighting: false,
@@ -1665,6 +1669,7 @@ impl Render for Stats {
             .text_color(theme::text())
             .text_size(px(13.))
             .child(title_bar)
+            .children(self.export_window(&model, cx))
             .children(self.whats_new(cx));
         if asking {
             let questions = self.onboarding(window, cx);

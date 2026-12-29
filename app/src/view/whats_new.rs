@@ -1,7 +1,6 @@
 //! After an update: what changed since the version used before.
 
 use aaru_core::updates::News;
-use gpui_kit::component::FocusTrapElement as _;
 use gpui_kit::component::text::TextView;
 
 use super::*;
@@ -12,7 +11,6 @@ const BEFORE_NEWS: &str = "0.1.1";
 const WIDTH: f32 = 520.;
 /// The rest scrolls.
 const MAX_HEIGHT: f32 = 420.;
-const APPEARS: Duration = Duration::from_millis(200);
 
 /// The window on display.
 pub(super) struct WhatsNew {
@@ -73,8 +71,6 @@ impl Stats {
         cx.notify();
     }
 
-    /// Over everything but the title bar. The library's own dialog covers that too, and
-    /// Windows then takes its buttons for an empty part of the bar.
     pub(super) fn whats_new(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let WhatsNew {
             news,
@@ -82,10 +78,6 @@ impl Stats {
             scroll,
         } = self.whats_new.as_ref()?;
         let text = self.text();
-        let cross = Button::new("news-cross")
-            .quiet()
-            .icon(IconName::Close)
-            .on_click(cx.listener(|this, _, _, cx| this.close_news(cx)));
         let notes = Button::new("release-notes")
             .framed()
             .label(text.updates.release_notes)
@@ -106,59 +98,18 @@ impl Stats {
                     .child(v_flex().gap_5().children(news.iter().map(version_news))),
             )
             .vertical_scrollbar(scroll);
-        let panel = v_flex()
-            .w(px(WIDTH))
-            .p_4()
-            .gap_4()
-            .rounded(px(8.))
-            .border_1()
-            .border_color(theme::border())
-            .bg(theme::raised())
-            .shadow_lg()
-            .occlude()
-            .child(
-                h_flex()
-                    .justify_between()
-                    .child(
-                        div()
-                            .text_size(px(16.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(text.updates.whats_new),
-                    )
-                    .child(cross),
-            )
+        let panel = self
+            .dialog_panel(WIDTH, text.updates.whats_new, Self::close_news, cx)
             .child(list)
             .child(h_flex().justify_end().gap_2().child(notes).child(close));
-        let layer = h_flex()
-            .absolute()
-            .top(TITLE_BAR_HEIGHT)
-            .bottom_0()
-            .left_0()
-            .right_0()
-            .justify_center()
-            .bg(black().opacity(0.5))
-            .occlude()
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _, _, cx| this.close_news(cx)),
-            )
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                if event.keystroke.key == "escape" {
-                    this.close_news(cx);
-                }
-            }))
-            .child(panel)
-            .focus_trap("whats-new", focus);
-        let layer = if self.animated {
-            let appears = Animation::new(APPEARS).with_easing(ease_out_quint());
-            layer
-                .with_animation("news-appear", appears, |layer, done| layer.opacity(done))
-                .into_any_element()
-        } else {
-            layer.into_any_element()
-        };
-        // Drawn last, wherever it is in the window.
-        Some(deferred(layer))
+        Some(self.dialog(
+            "whats-new",
+            focus,
+            Self::close_news,
+            |_, _, _| {},
+            panel,
+            cx,
+        ))
     }
 }
 
