@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::accounts;
 use crate::overlay::layout::Layout;
+use crate::overlay::web::Streaming;
 use crate::presence::Presence;
 use crate::tools::Tools;
 
@@ -22,6 +23,8 @@ pub struct Settings {
     pub images: bool,
     /// Show the characters of the next version, asked to another site.
     pub upcoming: bool,
+    /// Exploration above 100%, on its page.
+    pub true_exploration: bool,
     /// Look for a new version on GitHub.
     pub updates: bool,
     /// Last version whose news were read, or the first one used. `None` before 0.1.2.
@@ -36,6 +39,9 @@ pub struct Settings {
     pub count_shields: bool,
     /// Buffs below the chart: thin lines, without their names.
     pub compact_buffs: bool,
+    /// Sections of a fight's timeline that are unfolded.
+    pub show_energy: bool,
+    pub show_health: bool,
     /// Whether a DPS test of the Miliastra Wonderland is counted on its own timer.
     /// Another name in the file: up to 0.1.1 it was off by default, and saved as such.
     #[serde(rename = "stage_timer")]
@@ -44,6 +50,8 @@ pub struct Settings {
     pub rotation: Option<String>,
     /// Movements in the window.
     pub animations: bool,
+    /// Closing the window leaves Aaru running, in the notification area.
+    pub tray: bool,
     /// Drawn over the game.
     pub overlay: bool,
     /// Whether the overlay also shows the next action of `rotation`.
@@ -52,6 +60,8 @@ pub struct Settings {
     pub overlay_log: bool,
     /// Where its elements go. Tables come last in TOML: from this one on.
     pub overlay_layout: Layout,
+    /// The overlay as a web page, for OBS.
+    pub streaming: Streaming,
     /// What Discord shows.
     pub presence: Presence,
     /// The WebSocket for other tools.
@@ -65,6 +75,7 @@ impl Default for Settings {
             discord: true,
             images: true,
             upcoming: false,
+            true_exploration: false,
             updates: true,
             news_read: None,
             announcements: true,
@@ -72,13 +83,17 @@ impl Default for Settings {
             keep_fights: 30,
             count_shields: true,
             compact_buffs: false,
+            show_energy: true,
+            show_health: false,
             wonderland_timer: true,
             rotation: None,
             animations: true,
+            tray: false,
             overlay: false,
             overlay_training: true,
             overlay_log: true,
             overlay_layout: Layout::default(),
+            streaming: Streaming::default(),
             presence: Presence::default(),
             tools: Tools::default(),
         }
@@ -160,6 +175,7 @@ mod tests {
             discord: false,
             images: false,
             upcoming: true,
+            true_exploration: true,
             updates: false,
             news_read: Some("0.1.2".into()),
             announcements: false,
@@ -167,15 +183,22 @@ mod tests {
             keep_fights: 0,
             count_shields: false,
             compact_buffs: true,
+            show_energy: false,
+            show_health: true,
             wonderland_timer: false,
             rotation: Some("abc".into()),
             animations: false,
+            tray: true,
             overlay: true,
             overlay_training: false,
             overlay_log: false,
             overlay_layout: Layout {
                 action: Layout::default().damage,
                 ..Layout::default()
+            },
+            streaming: Streaming {
+                on: true,
+                port: 1234,
             },
             presence: Presence {
                 first: vec![Piece::Team, Piece::Dps],

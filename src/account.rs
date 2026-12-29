@@ -112,8 +112,12 @@ impl Account {
             return None;
         }
         let area = AREAS.iter().find(|a| a.id == area)?;
-        let points = self.exploration.get(&area.id);
-        Some(area.ratio(points.copied().unwrap_or_default()))
+        Some(area.ratio(self.points(area.id)))
+    }
+
+    /// Exploration points earned in an area.
+    pub fn points(&self, area: u64) -> u64 {
+        self.exploration.get(&area).copied().unwrap_or_default()
     }
 
     /// The player who has just logged in is known without their profile.

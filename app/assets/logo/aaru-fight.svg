@@ -1,0 +1,17 @@
+<svg width="170" height="170" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
+<title>Aaru, during a fight</title>
+<defs>
+<linearGradient id="face-l" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#ffd9c9"/>
+<stop offset="1" stop-color="#f8452f"/>
+</linearGradient>
+<linearGradient id="face-r" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#fb7a5c"/>
+<stop offset="1" stop-color="#c3122b"/>
+</linearGradient>
+</defs>
+<path d="M128 20L128 70L62 180L78 180L54 222L8 222Z" fill="#f2e2ba"/>
+<path d="M128 20L128 70L194 180L178 180L202 222L248 222Z" fill="#b48a47"/>
+<path d="M128 122L128 218L86 194Z" fill="url(#face-l)"/>
+<path d="M128 122L128 218L170 194Z" fill="url(#face-r)"/>
+</svg>

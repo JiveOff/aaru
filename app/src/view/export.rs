@@ -184,12 +184,10 @@ impl Stats {
             .content(move |_, _, cx| {
                 v_flex().children(choices.map(|(what, label)| {
                     let stats = stats.clone();
-                    h_flex()
-                        .id(what.file)
+                    press(what.file, label)
                         .h(px(30.))
                         .px(px(10.))
                         .rounded(px(5.))
-                        .cursor_pointer()
                         .hover(|style| style.bg(theme::hover()))
                         .on_click(cx.listener(move |menu, _, window, cx| {
                             menu.dismiss(window, cx);

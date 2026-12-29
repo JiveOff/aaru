@@ -31,6 +31,28 @@ impl Text {
         }
     }
 
+    /// A round value, as beside a chart: "250k", "1M", "2.5M".
+    pub fn round(&self, value: f64) -> String {
+        let (value, unit) = match value {
+            1e6.. => (value / 1e6, "M"),
+            1e3.. => (value / 1e3, "k"),
+            _ => (value, ""),
+        };
+        match self.lang {
+            Lang::English => format!("{value}{unit}"),
+            Lang::French => format!("{value}{unit}").replace('.', ","),
+        }
+    }
+
+    /// "4.7"
+    pub fn one_decimal(&self, value: f32) -> String {
+        let value = format!("{value:.1}");
+        match self.lang {
+            Lang::English => value,
+            Lang::French => value.replace('.', ","),
+        }
+    }
+
     /// Three digits, to follow damage at a glance: "1.53M", "48.2k".
     pub fn brief(&self, value: f64) -> String {
         // From where rounding would give "1000k".
@@ -103,6 +125,15 @@ impl Text {
     pub fn explored(&self, ratio: f64) -> String {
         // Without the thousandths first, 0.29 would give 28%.
         self.percent(((ratio * 1000.0).round() / 10.0).floor() / 100.0)
+    }
+
+    /// The same above 100%, with the highest known: "101.4 / 113.4%".
+    pub fn explored_of(&self, ratio: f64, max: f64) -> String {
+        let figure = |ratio: f64| format!("{:.1}", ratio * 100.0);
+        match self.lang {
+            Lang::English => format!("{} / {}%", figure(ratio), figure(max)),
+            Lang::French => format!("{} / {} %", figure(ratio), figure(max)).replace('.', ","),
+        }
     }
 
     /// The same, where nothing around says what the number is.

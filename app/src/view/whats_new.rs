@@ -144,7 +144,7 @@ impl Stats {
             }))
             .child(panel)
             .focus_trap("whats-new", focus);
-        let layer = if self.settings.animations {
+        let layer = if self.animated {
             let appears = Animation::new(APPEARS).with_easing(ease_out_quint());
             layer
                 .with_animation("news-appear", appears, |layer, done| layer.opacity(done))

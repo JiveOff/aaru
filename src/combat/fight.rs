@@ -406,7 +406,7 @@ impl Fight {
     /// Milliseconds spent far from every enemy, between the first and last hit.
     /// `None` if positions were not recorded.
     pub fn away(&self) -> Option<i64> {
-        let (start, end) = (self.hits.first()?.at, self.hits.last()?.at);
+        let (start, end) = self.dealt()?;
         self.distances.first()?;
         let next = self.distances.iter().skip(1).map(|d| d.at);
         let spans = self.distances.iter().zip(next.chain([end]));
@@ -541,8 +541,10 @@ impl Fight {
 
     /// Enemies hit, most recent first.
     pub fn targets(&self) -> Vec<EntityId> {
+        let mut hits: Vec<&Hit> = self.hits.iter().chain(&self.absorbed).collect();
+        hits.sort_by_key(|h| h.at);
         let mut targets = Vec::new();
-        for hit in self.hits.iter().rev() {
+        for hit in hits.into_iter().rev() {
             if !targets.contains(&hit.target) {
                 targets.push(hit.target);
             }
@@ -563,6 +565,14 @@ impl Fight {
 
     pub(super) fn all_dead(&self) -> bool {
         !self.enemies.is_empty() && self.enemies.values().all(|e| e.hp == Some(0.0))
+    }
+
+    /// First and last hits dealt, whether the enemy or its shield took them: a shield can
+    /// take nearly all of a fight.
+    pub fn dealt(&self) -> Option<(i64, i64)> {
+        let lists = [&self.hits, &self.absorbed].into_iter();
+        let ends = lists.filter_map(|hits| Some((hits.first()?.at, hits.last()?.at)));
+        ends.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
     }
 
     pub fn last_at(&self) -> Option<i64> {
@@ -641,14 +651,12 @@ impl<'a> Tally<'a> {
 
     /// Damage grouped into slices of `step` milliseconds.
     pub fn timeline(self, step: i64) -> Vec<f64> {
-        self.timeline_where(step, |_| true)
+        let start = self.start().unwrap_or_default();
+        self.timeline_where(start, step, |_| true)
     }
 
-    /// The same slices, with only the damage of some sources.
-    pub fn timeline_where(self, step: i64, keep: impl Fn(Source) -> bool) -> Vec<f64> {
-        let Some(start) = self.start() else {
-            return Vec::new();
-        };
+    /// The same slices, from a given time and with only the damage of some sources.
+    pub fn timeline_where(self, start: i64, step: i64, keep: impl Fn(Source) -> bool) -> Vec<f64> {
         let mut slices = Vec::new();
         for hit in self.hits() {
             let slice = ((hit.at - start).max(0) / step.max(1)) as usize;
