@@ -3,7 +3,7 @@
 //! Each step goes through a door in the shape of the logo.
 
 use crate::accounts;
-use crate::assets::{LOGO_ICON, TRAY, TRAY_FIGHT};
+use crate::assets::{GAME, LOGO_ICON, TRAY, TRAY_FIGHT};
 use crate::overlay::layout::{Element as Part, Layout};
 use crate::overlay::nearby::Shape;
 use crate::overlay::{self, DEMO, FULL_SIZE, Preview};
@@ -12,7 +12,6 @@ use crate::{startup, tray};
 use super::loading::colored;
 use super::logo::{Place, doors};
 use super::motion::{glide, smooth};
-use super::placement::game_screen;
 use super::settings::activity;
 use super::*;
 
@@ -43,8 +42,13 @@ const QUESTION: f32 = 416.;
 const GAP: f32 = 80.;
 /// Width of what shows on the right.
 const EXAMPLE: (f32, f32) = (400., 592.);
-/// The numbers have to be readable: larger than on the small screen they are on.
-const OVERLAY_SCALE: f32 = 0.62;
+/// Where the picture of the game is on a screen of `FULL_SIZE`: left, top, width and height.
+/// It only has what the examples show.
+const GAME_PLACE: [f32; 4] = [0., 140., 1360., 940.];
+/// How much of that screen goes with the DPS: up to the character, and large enough to read.
+const OVERLAY_AROUND: f32 = 1160.;
+/// Rounding of these examples.
+const CORNER: f32 = 8.;
 /// The two ways to show the chests, and how much of the screen each one shows.
 const CARDS_GAP: f32 = 16.;
 const RADAR_AROUND: f32 = 350.;
@@ -286,8 +290,8 @@ impl Stats {
     ) -> Option<AnyElement> {
         let onboarding = self.onboarding.as_ref()?;
         let (step, time) = (onboarding.step, onboarding.time());
-        // Discord's example only changes each second, see `ticking`.
-        if !onboarding.still && (step != Step::Discord || time < SETTLED) {
+        // The chests' example is still. Discord's only changes each second, see `ticking`.
+        if !onboarding.still && (!matches!(step, Step::Discord | Step::Chests) || time < SETTLED) {
             window.request_animation_frame();
         }
         let logo = match (step, onboarding.before) {
@@ -470,7 +474,7 @@ impl Stats {
                 let yes = text
                     .onboarding
                     .chests_yes(self.settings.overlay_chests.shape);
-                let example = self.chests_example(time, example, cx);
+                let example = self.chests_example(example, cx);
                 self.question(step, texts, yes, time, example, cx)
             }
             Step::Startup => {
@@ -752,74 +756,33 @@ impl Stats {
         )
     }
 
-    /// The real overlay, on a rough copy of the game.
+    /// The real overlay, in the corner of the game.
     fn overlay_example(&self, time: f32, width: f32) -> Div {
         let time = if self.animated { time } else { 0. };
         let preview = Preview::fighting(self.text(), time);
-        game_screen(px(width)).child(
-            div()
-                .absolute()
-                .left_0()
-                .bottom_0()
-                .w(px(FULL_SIZE.0 * OVERLAY_SCALE))
-                .h(px(FULL_SIZE.1 * OVERLAY_SCALE))
-                .child(preview.draw(Layout::default(), OVERLAY_SCALE)),
-        )
+        let height = width * 0.56;
+        let scale = width / OVERLAY_AROUND;
+        let middle = [OVERLAY_AROUND / 2., FULL_SIZE.1 - height / scale / 2.];
+        in_game([width, height], middle, scale, &preview)
     }
 
-    /// The real radar and the real circle, side by side, around someone who walks. Each
-    /// one can be ticked.
-    fn chests_example(&self, time: f32, width: f32, cx: &mut Context<Self>) -> Div {
-        let time = if self.animated { time } else { 0. };
+    /// The real radar and the real circle, side by side over the game. Each one can be ticked.
+    fn chests_example(&self, width: f32, cx: &mut Context<Self>) -> Div {
         let side = (width - CARDS_GAP) / 2.;
         let cards = [Shape::Radar, Shape::Circle].map(|shape| {
-            let preview = Preview::exploring(&self.settings, shape, time);
-            let layout = Layout::default();
-            // What to show of the screen: its middle, and how much around.
-            let ([x, y], around) = match preview.size(Part::Radar) {
+            let preview = Preview::exploring(&self.settings, shape);
+            let (middle, around) = match preview.size(Part::Radar) {
                 Some(size) => {
-                    let [left, top] = layout.radar.position(size, FULL_SIZE.into());
+                    let [left, top] = Layout::default().radar.position(size, FULL_SIZE.into());
                     ([left + size[0] / 2., top + size[1] / 2.], RADAR_AROUND)
                 }
                 None => ([FULL_SIZE.0 / 2., FULL_SIZE.1 / 2.], CIRCLE_AROUND),
             };
-            let scale = side / around;
-            let screen = div()
-                .absolute()
-                .left(px(side / 2. - x * scale))
-                .top(px(side / 2. - y * scale))
-                .w(px(FULL_SIZE.0 * scale))
-                .h(px(FULL_SIZE.1 * scale))
-                .child(preview.draw(layout, scale));
-            // Someone, for the circle to be around.
-            let body = |width: f32, height: f32, top: f32| {
-                div()
-                    .absolute()
-                    .left(px(side / 2. - width / 2.))
-                    .top(px(side / 2. + top))
-                    .w(px(width))
-                    .h(px(height))
-                    .rounded(px(width / 2.))
-                    .bg(rgba(0xffffff30))
-            };
             let name = self.text().overlay.shape(shape);
             let chosen = self.settings.overlay_chests.shape;
             let ticked = chosen == shape || chosen == Shape::Both;
-            let picture = div()
-                .relative()
-                .size(px(side))
-                .rounded(px(8.))
-                .overflow_hidden()
-                .bg(linear_gradient(
-                    180.,
-                    linear_color_stop(rgb(0x2b3a55), 0.),
-                    linear_color_stop(rgb(0x1a2130), 1.),
-                ))
-                .when(!ticked, |this| this.opacity(0.45))
-                .when(shape == Shape::Circle, |this| {
-                    this.child(body(14., 14., -26.)).child(body(24., 40., -9.))
-                })
-                .child(screen);
+            let picture = in_game([side; 2], middle, side / around, &preview)
+                .when(!ticked, |this| this.opacity(0.45));
             let tick = h_flex()
                 .justify_center()
                 .size(px(18.))
@@ -931,6 +894,44 @@ impl Stats {
             .child(bar)
             .child(bubble)
     }
+}
+
+/// A piece of the game with the overlay on it. `middle`: what is there on a screen of
+/// `FULL_SIZE`, drawn at `scale`.
+fn in_game(size: [f32; 2], middle: [f32; 2], scale: f32, overlay: &Preview) -> Div {
+    let [left, top] = [0, 1].map(|axis| size[axis] / 2. - middle[axis] * scale);
+    let [x, y, width, height] = GAME_PLACE;
+    let game = img(GAME)
+        .absolute()
+        .left(px(left + x * scale))
+        .top(px(top + y * scale))
+        .w(px(width * scale))
+        .h(px(height * scale));
+    let overlay = div()
+        .absolute()
+        .left(px(left))
+        .top(px(top))
+        .w(px(FULL_SIZE.0 * scale))
+        .h(px(FULL_SIZE.1 * scale))
+        .child(overlay.draw(Layout::default(), scale));
+    div()
+        .relative()
+        .w(px(size[0]))
+        .h(px(size[1]))
+        .rounded(px(CORNER))
+        .overflow_hidden()
+        .bg(rgb(0x1a2130))
+        .child(game)
+        .child(overlay)
+        // An image is only cut straight: this frame, outside but for its corners, rounds it.
+        .child(
+            div()
+                .absolute()
+                .inset(px(-CORNER))
+                .rounded(px(CORNER * 2.))
+                .border(px(CORNER))
+                .border_color(theme::sidebar()),
+        )
 }
 
 /// How red the crystal of the example is: a fight of 3 s, every 7 s.

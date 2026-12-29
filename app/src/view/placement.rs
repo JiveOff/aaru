@@ -66,7 +66,7 @@ const GAME: [[f32; 5]; 21] = [
 ];
 
 /// A small screen with the game on it.
-pub(super) fn game_screen(width: Pixels) -> Div {
+fn game_screen(width: Pixels) -> Div {
     let scale = width / px(FULL_SIZE.0);
     let game = GAME.map(|[left, top, width, height, radius]| {
         div()

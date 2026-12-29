@@ -260,14 +260,12 @@ impl Nearby {
         self.range * (CLOSEST / self.range).min(1.).powf(close)
     }
 
-    /// Made up, for the settings and the first launch. After `time` seconds of a walk in a
-    /// circle.
-    pub fn example(settings: &Settings, time: f32) -> Option<Self> {
-        const FACING: f32 = 338.;
-        /// Windrise, in Mondstadt: what the map shows behind the radar.
-        const HERE: [f32; 3] = [1928., 196., -1226.];
-        /// Radius in metres, and degrees per second.
-        const WALK: (f32, f32) = (14., 17.);
+    /// Made up, for the settings and the first launch.
+    pub fn example(settings: &Settings) -> Option<Self> {
+        /// Starfell Lake, in Mondstadt, and where the character faces: as on the picture of
+        /// the first launch.
+        const HERE: [f32; 3] = [2566., 214., -1331.];
+        const FACING: f32 = 33.;
         let chosen = settings.overlay_chests;
         let map = Text::of(settings.language).map;
         let chest = |kind, at| Found {
@@ -291,14 +289,10 @@ impl Nearby {
                 state: map.progress(Progress::ToDo),
             },
         ];
-        let facing = FACING + time * WALK.1;
-        let ((sin, cos), (sin_first, cos_first)) =
-            (facing.to_radians().sin_cos(), FACING.to_radians().sin_cos());
-        let (north, east) = (sin - sin_first, cos_first - cos);
         let player = Player {
             scene: 3,
-            at: [HERE[0] + north * WALK.0, HERE[1], HERE[2] - east * WALK.0],
-            facing: facing.rem_euclid(360.),
+            at: HERE,
+            facing: FACING,
         };
         let nearby = Self::around(player, found, chosen).filter(|_| chosen.on);
         nearby.map(|nearby| nearby.over(settings))
@@ -836,7 +830,7 @@ mod tests {
                     overlay_chests,
                     ..Settings::default()
                 };
-                Nearby::example(&settings, 0.)
+                Nearby::example(&settings)
             };
             assert!(example(Chests::default()).is_none());
             let chosen = Chests {

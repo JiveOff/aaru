@@ -14,11 +14,12 @@ use rust_embed::RustEmbed;
 use crate::engine::{Model, lock};
 use crate::setup;
 
-/// Aaru's logo. The .ico is made from aaru.svg.
+/// Aaru's logo, and the game behind the first questions. The .ico is made from aaru.svg.
 #[derive(RustEmbed)]
 #[folder = "assets"]
 #[include = "logo/*.svg"]
 #[include = "logo/tray*.png"]
+#[include = "onboarding/*.webp"]
 struct Logo;
 
 /// In colour.
@@ -27,6 +28,9 @@ pub const LOGO: &str = "logo/aaru.svg";
 /// at this size its edges would be jagged.
 pub const TRAY: &str = "logo/tray.png";
 pub const TRAY_FIGHT: &str = "logo/tray-fight.png";
+/// A screenshot by Antoine, beside Starfell Lake, cut to what the first questions show: no
+/// identifier on it. The only image of the game in the program.
+pub const GAME: &str = "onboarding/game.webp";
 /// Outlined, for large sizes. Takes the colour of the text.
 pub const LOGO_LINE: &str = "logo/aaru-line.svg";
 /// Outlined and simplified, drawn on the same grid as the other icons.
@@ -113,6 +117,8 @@ mod tests {
             let file = Files.load(path).unwrap();
             assert!(file.is_some_and(|data| data.starts_with(b"<svg")), "{path}");
         }
+        let game = Files.load(GAME).unwrap().unwrap();
+        assert!(images::decode(&game, false).is_some());
         for path in [TRAY, TRAY_FIGHT] {
             let file = Files.load(path).unwrap();
             assert!(

@@ -30,7 +30,9 @@ up in the executable.
 
 The application downloads the images from gi.yatta.moe when they are shown, and the official
 map with its lists of points from HoYoverse's own sites: this repository only has the images
-visible in the screenshots of `docs/images/`, and the executable has none.
+visible in the screenshots of `docs/images/`, and one screenshot of the game,
+`app/assets/onboarding/game.webp`, which is also in the executable: it is behind the overlay in
+the questions of the first launch.
 
 The video in the README shows the game, and its music is "Nephrite of Deshret" by HOYO-MiX:
 both belong to HoYoverse.

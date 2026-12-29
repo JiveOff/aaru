@@ -1558,7 +1558,7 @@ impl Preview {
             }),
             nearby: match &lead {
                 Some(_) => Nearby::of_route(model, settings),
-                None => Nearby::example(settings, 0.),
+                None => Nearby::example(settings),
             },
             lead,
             motion,
@@ -1602,8 +1602,8 @@ impl Preview {
         }
     }
 
-    /// The nearby chests alone, around a made-up player who walks.
-    pub fn exploring(settings: &Settings, shape: Shape, time: f32) -> Self {
+    /// The nearby chests alone, around a made-up player.
+    pub fn exploring(settings: &Settings, shape: Shape) -> Self {
         let settings = Settings {
             language: settings.language,
             images: settings.images,
@@ -1619,7 +1619,7 @@ impl Preview {
             damage: None,
             log: None,
             training: None,
-            nearby: Nearby::example(&settings, time),
+            nearby: Nearby::example(&settings),
             lead: None,
             motion: Motion::default(),
         }
@@ -1907,7 +1907,7 @@ mod tests {
     fn the_radar_follows_the_player_then_fades() {
         let mut settings = Settings::default();
         settings.overlay_chests.on = true;
-        let mut nearby = Nearby::example(&settings, 0.);
+        let mut nearby = Nearby::example(&settings);
         let mut board = Board::default();
         let show = |board: &mut Board, nearby| {
             let scene = Scene {
@@ -1925,7 +1925,7 @@ mod tests {
         assert!(show(&mut board, nearby));
         assert!(board.walking() && board.walk.unwrap().at()[0] < north + 1.);
         // Next to the nearest one, a chest: the radar goes there little by little.
-        let mut close = Nearby::example(&settings, 0.).unwrap();
+        let mut close = Nearby::example(&settings).unwrap();
         close.player.at = [north + 42., up, west - 37.5];
         assert!(show(&mut board, Some(close.clone())));
         board.walk = Some(Glide::new(None, close.player));
