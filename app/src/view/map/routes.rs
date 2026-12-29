@@ -79,7 +79,12 @@ pub(super) struct RouteView {
     step: Option<usize>,
     /// The map has to move to the route.
     aim: bool,
+    /// The kinds of points that the player has no teleport point for yet.
+    locked: Option<(Reach, HashSet<u64>)>,
 }
+
+/// What `RouteView::locked` depends on: scene, teleport points and groups known.
+type Reach = (u64, usize, Vec<u64>);
 
 impl RouteView {
     /// Another world: its materials are not the same.
@@ -138,6 +143,47 @@ impl MapView {
             .filter_map(|id| groups.iter().find(|group| group.id == *id));
         let labels = groups.flat_map(|group| group.labels.iter().map(|label| (group.id, label)));
         labels.filter(|(_, label)| label.count > 0)
+    }
+
+    /// The groups whose places are needed to tell what is locked.
+    pub(super) fn listed_groups(&self) -> impl Iterator<Item = u64> {
+        let open = GROUPS.into_iter().filter(|_| self.routes.open);
+        open.filter(|id| self.is_unfolded(*id))
+    }
+
+    fn is_unfolded(&self, group: u64) -> bool {
+        OTHERS.contains(&group) == self.routes.turned.contains(&group)
+    }
+
+    fn is_locked(&self, label: u64) -> bool {
+        let locked = self.routes.locked.as_ref();
+        locked.is_some_and(|(reach, all)| reach.0 == self.map.scene && all.contains(&label))
+    }
+
+    /// Looks again at what is locked, once something has changed.
+    fn look_at_locks(&mut self, model: &Model) {
+        let map = self.map;
+        let unlocked = model.account.unlocked(map.scene);
+        let (Some(atlas), Some(points)) = (self.routes.atlas(map.scene), unlocked) else {
+            self.routes.locked = None;
+            return;
+        };
+        let known = |id: &u64| self.materials().any(|m| m.0 == *id && self.has_places(m));
+        let groups = GROUPS.into_iter().filter(known).collect();
+        let reach = (map.scene, points.len(), groups);
+        if self.routes.locked.as_ref().is_some_and(|l| l.0 == reach) {
+            return;
+        }
+        let locked = self.materials().filter(|m| self.has_places(*m));
+        let locked = locked.filter(|(group, label)| {
+            !core::is_near(map, self.found(*group, label.id), &atlas.gates, unlocked)
+        });
+        let locked = locked.map(|(_, label)| label.id).collect();
+        self.routes.locked = Some((reach, locked));
+    }
+
+    fn has_places(&self, (group, label): (u64, &Label)) -> bool {
+        !self.found(group, label.id).is_empty()
     }
 
     pub(super) fn chosen_material(&self) -> Option<(u64, &Label)> {
@@ -259,6 +305,7 @@ impl Stats {
                 }
             });
         }
+        self.map_view.look_at_locks(model);
         self.make_route(model, cx);
         if self.map_view.routes.aim
             && self.map_view.bounds.get().size.width > px(0.)
@@ -270,7 +317,11 @@ impl Stats {
             let guided = open.guide.map(|guide| guide.step);
             let steps = match guided {
                 Some(step) => &open.steps[step..=step],
-                None => open.steps,
+                // Those that wait for a teleport point can be at the other end of the world.
+                None => {
+                    let ready = open.steps.iter().filter(|step| !step.is_locked()).count();
+                    &open.steps[..if ready == 0 { open.steps.len() } else { ready }]
+                }
             };
             let places = steps.iter().flat_map(|step| {
                 let start = step.start.iter().map(|gate| gate.at);
@@ -313,7 +364,7 @@ impl Stats {
             return;
         }
         let official = official.filter(|_| wanted).and_then(Answer::found).cloned();
-        let unlocked = model.account.unlocked.get(&map.scene);
+        let unlocked = model.account.unlocked(map.scene);
         let key = Key {
             scene: map.scene,
             label,
@@ -448,10 +499,13 @@ impl Stats {
             let Some(group) = groups.iter().find(|group| group.id == id) else {
                 continue;
             };
-            let unfolded = OTHERS.contains(&id) == view.routes.turned.contains(&id);
+            let unfolded = view.is_unfolded(id);
             rows.push(self.fold_row(id, group.name.clone().into(), unfolded, cx));
             if unfolded {
                 let labels = group.labels.iter().filter(|label| label.count > 0);
+                let mut labels: Vec<_> = labels.collect();
+                labels.sort_by_key(|label| view.is_locked(label.id));
+                let labels = labels.into_iter();
                 rows.extend(labels.map(|label| self.material_row(model, label, None, cx)));
             }
         }
@@ -523,6 +577,14 @@ impl Stats {
             .hover(|style| style.bg(theme::hover()))
             .child(label_picture(label.image.as_deref(), 30.))
             .child(two_lines(label.name.clone(), detail))
+            .children(self.map_view.is_locked(id).then(|| {
+                let tip = text.routes.to_unlock;
+                div()
+                    .id(format!("route-{kind}-{id}-locked"))
+                    .flex_shrink_0()
+                    .child(menu_icon(IconName::Lock))
+                    .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
+            }))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.map_view.routes.forget_failures();
                 this.map_view.routes.choose(id);
@@ -769,8 +831,11 @@ impl Stats {
         let floor = self.map_view.routes.atlas(self.map_view.map.scene);
         let floor = floor.map_or("", |atlas| atlas.floor(step.stops[0].floor));
         let start = step.start.as_ref();
-        let start = start.map_or(text.routes.no_start, |gate| text.routes.gate(gate.kind));
-        let detail = if floor.is_empty() { start } else { floor };
+        let detail = match start {
+            Some(gate) => text.routes.gate(gate.kind),
+            None if step.is_locked() => text.routes.to_unlock,
+            None => text.routes.no_start,
+        };
         let number = h_flex()
             .size(px(NUMBER))
             .flex_shrink_0()
@@ -798,9 +863,16 @@ impl Stats {
             open.guide
                 .is_none_or(|guide| over || guide.is_left(stop.id))
         });
-        let title = text.to_gather(left.count());
+        let mut title = text.to_gather(left.count());
+        if !floor.is_empty() {
+            title = format!("{title} · {floor}");
+        }
         let locked = step.locked.is_some().then(|| {
-            let tip = text.routes.locked;
+            let tip = if step.is_locked() {
+                text.routes.too_far
+            } else {
+                text.routes.locked
+            };
             div()
                 .id(("route-locked", index))
                 .flex_shrink_0()
@@ -818,7 +890,7 @@ impl Stats {
         .gap(px(10.))
         .rounded(px(6.))
         .when(current, |this| this.bg(theme::selected()))
-        .when(over, |this| this.opacity(0.55))
+        .when(over || step.is_locked(), |this| this.opacity(0.55))
         .hover(|style| style.bg(theme::hover()))
         .child(number)
         .child(two_lines(title, small_text(detail.to_owned())))

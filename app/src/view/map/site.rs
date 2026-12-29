@@ -188,6 +188,7 @@ impl Stats {
         let on = self.map_view.labels_on().chain(route);
         let missing = on
             .map(|(group, _)| group)
+            .chain(self.map_view.listed_groups())
             .filter(|id| !self.map_view.site.places.contains_key(&(map.scene, *id)));
         for id in missing.collect::<HashSet<_>>() {
             let key = (map.scene, id);
