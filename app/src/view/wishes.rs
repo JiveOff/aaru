@@ -142,7 +142,7 @@ impl Stats {
                 h_flex()
                     .pt_2()
                     .gap_2()
-                    .child(self.read_button(model, cx))
+                    .child(self.read_button(model, cx).framed())
                     .child(self.link_button(model, cx))
                     .child(self.import_button(model, cx)),
             )
@@ -226,13 +226,12 @@ impl Stats {
         .children(chips)
         .child(div().flex_1())
         .child(self.transfer_menu(model, cx))
-        .child(self.read_button(model, cx))
+        .child(self.read_button(model, cx).quiet())
     }
 
-    fn read_button(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
+    fn read_button(&self, model: &Model, cx: &mut Context<Self>) -> Button {
         let reading = is_reading(model);
         Button::new("read-wishes")
-            .quiet()
             .icon(Icon::new(IconName::RefreshCw))
             .label(self.text().wishes.read_wishes)
             .loading(reading)
@@ -299,7 +298,7 @@ impl Stats {
             (IconName::Link, self.text().wishes.copy_link)
         };
         Button::new(LINK)
-            .quiet()
+            .framed()
             .icon(Icon::new(icon))
             .label(label)
             .disabled(is_reading(model))
@@ -327,7 +326,7 @@ impl Stats {
 
     fn import_button(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         Button::new("import-wishes")
-            .quiet()
+            .framed()
             .icon(Icon::new(IconName::Download))
             .label(self.text().wishes.import)
             .disabled(is_reading(model))

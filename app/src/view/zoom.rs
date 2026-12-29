@@ -235,7 +235,7 @@ impl Stats {
             .anchor(Anchor::TopLeft)
             .trigger(
                 Button::new("range")
-                    .quiet()
+                    .framed()
                     .label(shown)
                     .dropdown_caret(true),
             )

@@ -16,12 +16,14 @@ Keyboard, animations, first launch, overlay, and Aaru without its window.
 ## Buttons
 
 A `Button` takes one of four looks, from `app/src/view/look.rs`, and never another variant or
-size of the library (asked by Antoine on 2026-12-29: the settings had three kinds side by side):
+size of the library (rule of Antoine, 2026-12-29: the settings had three kinds side by side):
 
-- `quiet()`: no background until the mouse is over it. The bar at the top of a page, the heading
-  of a list, a notice, and every icon without words.
-- `framed()`: a thin border on a grey barely above the background, for the window to stay black
-  and sober, like Linear. In the settings, a dialog or the middle of a page.
+- `quiet()`, **in a bar at the top of a page**: very subtle, no border, no background until the
+  mouse is over it, like "Save as GOOD". Also a line at the edge of the window (a notice, the
+  bottom of the loading screen) and every icon without words.
+- `framed()`, **everywhere else in a page**, the settings and dialogs included: the normal button,
+  a thin border on a grey barely above the background, for the window to stay black and sober,
+  like Linear.
 - `main()`: yellow, only for what a screen waits for: starting a training, allowing the capture.
   Never in a bar, never two at once.
 - `risky()`: red, only to confirm what cannot be undone. The button that asks for it is `framed()`.

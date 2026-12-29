@@ -553,7 +553,7 @@ impl Stats {
                         .child(small(text.fights.fight_deleted_detail))
                         .child(
                             Button::new("undo")
-                                .quiet()
+                                .framed()
                                 .icon(Icon::new(IconName::Undo2))
                                 .label(text.fights.undo)
                                 .on_click(cx.listener(move |this, _, _, cx| {

@@ -427,9 +427,9 @@ impl Stats {
         let text = self.text().map;
         let view = &self.map_view.trail;
         let button = |id, label| Button::new(id).label(label);
-        let row = h_flex().px_1().pt_1().gap_2();
+        let row = h_flex().px_1().py_1().gap_2();
         if !view.erasing {
-            let ask = button("erase-trail", text.erase).quiet();
+            let ask = button("erase-trail", text.erase).framed();
             return row
                 .child(ask.on_click(cx.listener(|this, _, _, cx| {
                     this.map_view.trail.erasing = true;
