@@ -1,5 +1,6 @@
 //! Follows fights: who hits, who gets hit, how hard.
 
+mod active;
 mod effects;
 mod entities;
 mod fight;
@@ -11,9 +12,10 @@ mod vitals;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
 
+pub use active::{Active, Left};
 pub use fight::*;
 
-use crate::buffs::{Buff, Stats};
+use crate::buffs::{Buff, Lasts, Stats};
 use crate::endgame::Endgame;
 use crate::origins::Origin;
 use crate::protocol::{self, Command, DpsTest};
@@ -62,6 +64,10 @@ pub struct Combat {
     shared_params: HashMap<(EntityId, u64), (f32, i64)>,
     /// What is on characters and enemies now, in a fight or not.
     buffs: Vec<Buff>,
+    /// When each step of an effect was last put on someone, by caster and effect.
+    started: HashMap<(EntityId, u64, u64), i64>,
+    /// Those that have just ended.
+    ended: Vec<Buff>,
     /// Those of these effects that add something to the hits themselves.
     givers: Vec<Giver>,
     /// The account's characters, by the game's number for each one it owns.
@@ -83,6 +89,8 @@ pub struct Combat {
     pub fights: VecDeque<Fight>,
     /// Actions performed outside a fight, for the next one.
     early_casts: VecDeque<Cast>,
+    /// The same for how characters move.
+    early_motions: VecDeque<Motion>,
     /// Last known position and state of each entity.
     places: HashMap<EntityId, ([f32; 3], u64)>,
     /// Last team character to have moved.
@@ -104,6 +112,7 @@ struct Giver {
     source: Source,
     effect: u64,
     step: u64,
+    lasts: Option<Lasts>,
 }
 
 /// What created a projectile or a summon.
@@ -174,6 +183,7 @@ impl Combat {
                 self.end = End::Final;
                 self.engaged = Engaged::Unknown;
                 self.early_casts.clear();
+                self.early_motions.clear();
                 self.places.clear();
                 // Enemies stay behind. The team's go when it is sent again.
                 self.forget_buffs(|_, kind| matches!(kind, Some(Kind::Monster(_))));
@@ -341,8 +351,10 @@ impl Combat {
             // What the game said before is about the pause that just ended.
             self.engaged = Engaged::Unknown;
             let casts = std::mem::take(&mut self.early_casts);
+            let motions = std::mem::take(&mut self.early_motions);
             if let Some(fight) = self.fights.back_mut() {
                 fight.casts.extend(casts);
+                fight.motions.extend(motions);
             }
         } else if new_try {
             self.end = End::Final;
@@ -364,14 +376,15 @@ impl Combat {
         if let Some(fight) = last.filter(|f| !self.over() && f.last_at().is_some()) {
             return Some(Cow::Borrowed(fight));
         }
-        let early = self.early_casts.iter();
-        let casts: Vec<Cast> = early
-            .filter(|c| now - c.at <= OPENING_MS)
-            .copied()
-            .collect();
+        let recent = |at: i64| now - at <= OPENING_MS;
+        let early = self.early_casts.iter().filter(|c| recent(c.at));
+        let casts: Vec<Cast> = early.copied().collect();
+        let early = self.early_motions.iter().filter(|m| recent(m.at));
+        let motions = early.copied().collect();
         (!casts.is_empty()).then(|| {
             Cow::Owned(Fight {
                 casts,
+                motions,
                 ..Fight::default()
             })
         })

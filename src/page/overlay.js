@@ -40,11 +40,8 @@ function follow(now, next) {
     } else if (child.nodeType === Node.TEXT_NODE) {
       if (current.data !== child.data) current.data = child.data;
     } else {
-      for (const name of ["style", "src"]) {
-        const value = child.getAttribute(name);
-        if (value !== null && current.getAttribute(name) !== value) {
-          current.setAttribute(name, value);
-        }
+      for (const { name, value } of child.attributes) {
+        if (current.getAttribute(name) !== value) current.setAttribute(name, value);
       }
       follow(current, child);
     }

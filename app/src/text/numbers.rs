@@ -186,6 +186,32 @@ impl Text {
         }
     }
 
+    /// A whole number of seconds: "45 s", "2 min", "1 min 05".
+    pub fn length(&self, seconds: u32) -> String {
+        match (seconds / 60, seconds % 60) {
+            (0, seconds) => format!("{seconds} s"),
+            (minutes, 0) => format!("{minutes} min"),
+            (minutes, seconds) => format!("{minutes} min {seconds:02}"),
+        }
+    }
+
+    /// "2 min+"
+    pub fn at_least(&self, seconds: u32) -> String {
+        let length = self.length(seconds);
+        match self.lang {
+            Lang::English => format!("{length}+"),
+            Lang::French => format!("{length} et plus"),
+        }
+    }
+
+    pub fn at_most(&self, seconds: u32) -> String {
+        let length = self.length(seconds);
+        match self.lang {
+            Lang::English => format!("Up to {length}"),
+            Lang::French => format!("Jusqu'à {length}"),
+        }
+    }
+
     pub fn seconds(&self, seconds: f64) -> String {
         match self.lang {
             Lang::English => format!("{seconds:.1} s"),

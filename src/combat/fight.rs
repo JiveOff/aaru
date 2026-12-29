@@ -277,6 +277,30 @@ pub struct Distance {
     pub meters: f32,
 }
 
+/// How a character moves, as the game tells it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Gait {
+    Still,
+    Walk,
+    Run,
+    Sprint,
+    /// Only its start: another one follows.
+    Dash,
+    Jump,
+    /// In an animation: an attack, a skill, or what they do when left alone.
+    Busy,
+    /// Falling, swimming, arriving on the field…
+    Other,
+}
+
+/// The way a character moves from this moment on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Motion {
+    pub at: i64,
+    pub avatar: u64,
+    pub gait: Gait,
+}
+
 /// The timer of a DPS test in the Miliastra Wonderland, which starts before the first
 /// hit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -343,6 +367,9 @@ pub struct Fight {
     /// Distance from the active character to the nearest enemy, each time it
     /// changes.
     pub distances: Vec<Distance>,
+    /// How the characters move, each time it changes, including just before the first hit.
+    /// Empty for the fights saved before this was kept.
+    pub motions: Vec<Motion>,
     /// Reactions, as told by the player's client: without those of other players.
     pub reactions: Vec<Triggered>,
     /// Elements applied, told the same way.
@@ -431,6 +458,7 @@ impl Fight {
             team: self.team.clone(),
             casts: self.casts.clone(),
             distances: self.distances.clone(),
+            motions: self.motions.clone(),
             reactions: self.reactions.clone(),
             applications: self.applications.clone(),
             buffs: self.buffs.clone(),
@@ -441,6 +469,7 @@ impl Fight {
             timer: None,
         };
         next.casts.retain(|c| at - c.at <= OPENING_MS);
+        next.motions.retain(|m| at - m.at <= OPENING_MS);
         // The last distance before still holds.
         let known = next.distances.partition_point(|d| d.at <= at);
         next.distances.drain(..known.saturating_sub(1));
@@ -467,6 +496,7 @@ impl Fight {
             .retain(|v| hit.contains(&v.entity) || next.own.contains_key(&v.entity));
         self.vitals.retain(|v| v.at < at);
         self.casts.retain(|c| c.at < at);
+        self.motions.retain(|m| m.at < at);
         self.distances.retain(|d| d.at < at);
         self.reactions.retain(|r| r.at < at);
         self.applications.retain(|a| a.at < at);

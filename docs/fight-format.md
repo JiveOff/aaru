@@ -210,6 +210,21 @@ fight.
 
 `by`, and `meters`, height ignored. It holds until the next `distance` event.
 
+### `motion`: how a character moves
+
+`by`, and `state`: `still`, `walk`, `run`, `sprint`, `dash`, `jump`, `busy` or `other`. It
+holds until the next `motion` event, whoever it is about.
+
+`run` is what the movement keys give, and `walk` the slow pace. `dash` is only the start of
+one: another state follows. `busy` is any animation, such as an attack or a skill, and
+`other` anything else, such as a fall. The states are the game's: a movement key held during
+an attack does not show until the attack lets the character go.
+
+This is what tells a walk cancel (`W`) from a string played without one: `run` between two
+`busy`, for a moment. After a `dash`, it is a dash walk (`DW`). Aaru takes up to 0.6 s for
+such a moment. The game does not say whether it was meant. A file without any `motion` may
+come from a writer that does not record them: nothing can be said of its walk cancels.
+
 ## Computing DPS
 
 Two tools should find the same number. Add up the `damage` of hits whose `to` is an
