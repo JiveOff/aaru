@@ -1033,6 +1033,7 @@ fn follows_the_attacks_of_a_stance() {
 
 /// A fight with a bit of everything, read back from its exported file.
 #[test]
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 fn exports_a_fight_without_anything_personal() {
     const FRIEND: u64 = 134226999;
     const FRIEND_GUID: u64 = 987654321012;

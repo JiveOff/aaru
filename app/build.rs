@@ -1,6 +1,8 @@
 //! Gives `aaru.exe` its icon, the properties shown by the Windows file explorer, and
 //! the commit it was built from.
 
+#![expect(clippy::unwrap_used, reason = "stopping the build is what is wanted")]
+
 use std::env::var;
 use std::path::Path;
 use std::process::Command;

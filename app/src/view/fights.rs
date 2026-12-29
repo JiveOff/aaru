@@ -99,11 +99,21 @@ pub(super) struct FightsPage {
     rows: Rc<[Row]>,
 }
 
+/// Filters of the page of all fights, and what they give.
+#[derive(Default)]
+pub(super) struct FightsView {
+    pub(super) filter: Filter,
+    /// That page as last worked out, and from what.
+    pub(super) page: RefCell<Option<(FightsKey, Rc<FightsPage>)>>,
+    /// The fight just deleted, and when.
+    pub(super) deleted: Option<(i64, Instant)>,
+}
+
 impl Stats {
     pub(super) fn fights(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
         let page = self.fights_page(model, cx);
         let nothing = page.shown == 0 && page.deleted == 0;
-        if nothing && self.filter == Filter::default() && self.query(cx).is_empty() {
+        if nothing && self.fights_view.filter == Filter::default() && self.query(cx).is_empty() {
             let (icon, _, detail) = self.explain(&model.status);
             return self.nothing(icon, self.text().no_fight, detail);
         }
@@ -131,10 +141,10 @@ impl Stats {
         let key = FightsKey {
             version: model.version,
             language: self.settings.language,
-            filter: self.filter.clone(),
+            filter: self.fights_view.filter.clone(),
             search: self.query(cx),
         };
-        let mut kept = self.fights_page.borrow_mut();
+        let mut kept = self.fights_view.page.borrow_mut();
         match &*kept {
             Some((known, page)) if *known == key => page.clone(),
             _ => {
@@ -152,7 +162,7 @@ impl Stats {
             let fights = model.history.iter().rev();
             fights.filter(|f| marks.is_restorable(f.at, now))
         };
-        let fights: Vec<Cow<Summary>> = if self.filter.deleted {
+        let fights: Vec<Cow<Summary>> = if self.fights_view.filter.deleted {
             deleted().map(Cow::Borrowed).collect()
         } else {
             model.recent().collect()
@@ -160,12 +170,17 @@ impl Stats {
         let shown: Vec<&Summary> = fights
             .iter()
             .map(|fight| &**fight)
-            .filter(|fight| self.filter.holds(fight) && self.found(fight, search))
+            .filter(|fight| self.fights_view.filter.holds(fight) && self.found(fight, search))
             .collect();
 
         // Those chosen can always be removed, even when nothing is left.
-        let mut characters: HashMap<u64, usize> =
-            self.filter.characters.iter().map(|id| (*id, 0)).collect();
+        let mut characters: HashMap<u64, usize> = self
+            .fights_view
+            .filter
+            .characters
+            .iter()
+            .map(|id| (*id, 0))
+            .collect();
         for part in shown.iter().flat_map(|fight| &fight.characters) {
             *characters.entry(part.avatar).or_default() += 1;
         }
@@ -217,15 +232,15 @@ impl Stats {
     fn fighters(&self, page: &FightsPage, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let count = text.number(page.shown as f64);
-        let none = self.filter.characters.is_empty();
+        let none = self.fights_view.filter.characters.is_empty();
         let mut rows = vec![
             all_row(text.all_characters, count, none).on_click(cx.listener(|this, _, _, cx| {
-                this.filter.characters.clear();
+                this.fights_view.filter.characters.clear();
                 this.filtered(cx);
             })),
         ];
         for &(id, count) in &page.characters {
-            let active = self.filter.characters.contains(&id);
+            let active = self.fights_view.filter.characters.contains(&id);
             rows.push(
                 h_flex()
                     .id(("fighter", id))
@@ -238,7 +253,7 @@ impl Stats {
                     .hover(|style| style.bg(theme::hover()))
                     .when(active, |this| this.bg(theme::selected()))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.filter.toggle(id);
+                        this.fights_view.filter.toggle(id);
                         this.filtered(cx);
                     }))
                     .child(portrait(id, 28.))
@@ -258,14 +273,14 @@ impl Stats {
 
     fn fights_header(&self, page: &FightsPage, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let text = self.text();
-        let deleted = self.filter.deleted;
+        let deleted = self.fights_view.filter.deleted;
         let label = format!("{} ({})", text.deleted_fights, page.deleted);
         page_header(text.all_fights.into())
             .child(small_text(text.number(page.shown as f64)))
             .child(div().flex_1())
             .when(deleted || page.deleted > 0, |this| {
                 this.child(chip(label, deleted).on_click(cx.listener(|this, _, _, cx| {
-                    this.filter.deleted = !this.filter.deleted;
+                    this.fights_view.filter.deleted = !this.fights_view.filter.deleted;
                     this.filtered(cx);
                 })))
             })
@@ -281,10 +296,10 @@ impl Stats {
                 Some(Place::Elsewhere) => text.elsewhere.to_owned(),
                 Some(Place::Mode(mode)) => modes.title(&mode),
             };
-            let active = self.filter.place == place;
+            let active = self.fights_view.filter.place == place;
             chips.push(
                 chip(label, active).on_click(cx.listener(move |this, _, _, cx| {
-                    this.filter.place = place;
+                    this.fights_view.filter.place = place;
                     this.filtered(cx);
                 })),
             );
@@ -459,7 +474,7 @@ impl Stats {
                 this.engine.model().mark(|marks| {
                     marks.deleted.insert(at, now);
                 });
-                this.deleted = Some((at, Instant::now()));
+                this.fights_view.deleted = Some((at, Instant::now()));
                 cx.notify();
             }))
         });
@@ -475,22 +490,28 @@ impl Stats {
         self.engine.model().mark(|marks| {
             marks.deleted.remove(&at);
         });
-        self.deleted = self.deleted.filter(|(deleted, _)| *deleted != at);
+        self.fights_view.deleted = self
+            .fights_view
+            .deleted
+            .filter(|(deleted, _)| *deleted != at);
         cx.notify();
     }
 
     /// Whether the offer to undo has just expired.
     pub(super) fn forget_deleted(&mut self) -> bool {
-        let over = self.deleted.is_some_and(|(_, at)| at.elapsed() > UNDO_FOR);
+        let over = self
+            .fights_view
+            .deleted
+            .is_some_and(|(_, at)| at.elapsed() > UNDO_FOR);
         if over {
-            self.deleted = None;
+            self.fights_view.deleted = None;
         }
         over
     }
 
     /// Takes back the last deletion.
     fn undo(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
-        let (at, _) = self.deleted?;
+        let (at, _) = self.fights_view.deleted?;
         let text = self.text();
         Some(
             h_flex()

@@ -466,6 +466,7 @@ fn flatten(message: Message, prefix: &str, out: &mut Event) {
 }
 
 /// Looks for what ends a fight, besides hits stopping.
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 fn ends(path: &str, wanted: Option<usize>) -> Result<()> {
     protocol::load_project()?;
     let mut combat = Combat::default();
@@ -1262,6 +1263,7 @@ fn effects(path: &str) -> Result<()> {
 
 /// Amounts are compared for effects whose caster is not the target: only then do the
 /// packets give them.
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 fn buffs(path: &str) -> Result<()> {
     protocol::load_project()?;
     let mut combat = Combat::default();

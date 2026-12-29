@@ -1,0 +1,109 @@
+# Account data
+
+Wishes, achievements, inventory, goals, and one folder per account.
+
+## Accounts
+
+- `%APPDATA%\Aaru\<UID>\` holds one account's `characters.json`,
+  `account.json`, `history.jsonl`, `marks.json`, `wishes.json` and the `fights` folder.
+  Settings and `protocol.toml` stay in `Aaru\` and are shared.
+- The UID is only known with the profile, which may come after the characters
+  and the inventory. Until the character list arrives, messages about the player
+  are set aside and the account on display does not change; then the previous
+  one is saved and cleared.
+- `Roster::is_of` assumes the upper half of a character's GUID is the UID. This
+  is not confirmed. If wrong, a reconnection only reloads the account from disk.
+- Files from before this split go to the account with the same nickname and a
+  character in common. Fights of several accounts already mixed in one history
+  stay together.
+- Fights are not saved if the profile never arrives.
+- The game does not send the profile again when the player edits it. The new picture,
+  namecard and signature each come in their own message, seen on a 7.3 capture. The
+  nickname was not tried: a change only shows at the next login.
+
+## Wishes
+
+- The in-game history is a web page. Its address, with a key valid for a day, is
+  in the cache of the game's browser: `webCaches/<version>/Cache/Cache_Data/data_2`
+  in the game folder, itself found in `output_log.txt`. This is how StarDB's own
+  tools do it. `Link` hides the key from `Debug`; keep it out of errors too.
+- The game forgets old wishes, so `wishes.json` cannot be rebuilt.
+- Records without the game's ID (paimon.moe, some StarDB exports) cannot be
+  matched one by one: they only fill periods that nothing else covers.
+- 50/50s compare each 5-star with `data/banners.json`, made from paimon-moe
+  (MIT): nothing in the game says what was featured. The first 5-star of a
+  history says nothing when featured, since it may have been guaranteed.
+  Capturing Radiance counts as won: the history does not tell it apart.
+- A wish appears as soon as it is made (`[wish]` in `protocol.toml`), marked
+  `live` with a made-up ID. **Update** replaces it with the game's own record,
+  which comes up to about two hours late. Exports leave live wishes out: another
+  tool would count them twice. The page says so on each of them, and above the
+  figures how many there are and what to do. An item unknown to Aaru leaves the
+  whole result out until the next update.
+- UIGF: compared with v4.2 on 2026-12-28. Its Genshin part has the same fields as
+  v4.1. The standard asks the application to link to https://uigf.org: the link is in
+  the settings (`data/credits.toml`). Wishes imported without the game's ID leave with
+  a made-up one.
+- Achievements are copied in UIAF v1.1 (`Account::uiaf`), read by Snap Hutao and
+  TeyvatGuide from the clipboard. Its standard only lets an application declare
+  support for it if it also imports it, and Aaru does not: write "export", not
+  "supports UIAF". Pasting into one of these tools was never tried.
+- The game sends the whole list of achievements when entering Teyvat or the Miliastra's
+  lobby (19 times out of 19), never when entering one of its stages (0 out of 7), nor,
+  judging by the sizes, at a login straight into a stage (14 captures, 2026-12-28).
+  Whether rewards were claimed is unknown until then (`Progress::rewarded`).
+- paimon.moe does not read UIGF, and the JSON import of its settings erases its data.
+  It reads our CSV (Wish > Import from Excel), unless there are chronicled wishes. Read
+  in its code, never tried on the site.
+- Seen in a capture: a single wish and a ten-pull on the character banner, with
+  3-star weapons and a 4-star character. Never seen: a 4-star weapon, a 5-star, a
+  character the player did not have, other banners.
+
+## Inventory
+
+- Materials, weapons and artifacts come with the whole inventory at login (`[items]`).
+  `Roster::change` then follows what is won, spent, raised or destroyed, and the
+  currencies. These messages have no number in `protocol.toml`: the library
+  recognizes them by their shape. An item only counts if the upper half of its GUID is
+  the player's. `analyze --bag x` counts them in a capture, by command. On 5 real
+  captures of 7.3 (2026-12-27): items change with 21789 (57 materials, 9 pieces of
+  gear), are deleted with 24623, currencies come with 28404 at login then 6427. Antoine
+  saw an amount go up live when picking something up.
+- An artifact's substats not unlocked yet come in a list of their own (field 8 of
+  `Reliquary`, `Artifact::inactive_subs`). They are shown greyed out and exported as
+  `unactivatedSubstats` (GOOD version 3), and count in no stat, crit value or gcsim
+  export. `analyze <capture.jsonl> --bag x` counts them.
+- Sorting artifacts by a stat (`Artifact::standing`): main stat first, then substat, then
+  substat not unlocked yet, each by value; those without it come last.
+- The currencies are properties of the player, sent before the characters at login:
+  `accounts.rs` sets them aside like the inventory. Resin is left out, since it grows
+  with nothing sent.
+- `data/materials.json` gives each item its kind. What the bag never shows (cards,
+  outfits, furnishing blueprints) is not in it, and neither are furnishings.
+- GOOD keys are checked against Genshin Optimizer's own list of materials: all there
+  on 2026-12-27. Its import ignores `materials`; other tools read them. Quest items are
+  not exported, because some are named like a real material.
+- A page exports whole lists, whatever its filters (`good::Part`). Read in Genshin
+  Optimizer's code on 2026-12-29: a list missing from the file changes nothing there, but
+  by default the import deletes the artifacts and weapons missing from a list it has.
+
+## Raising characters
+
+- `src/planner.rs` turns goals into what is missing. The goals share the bag in the
+  order the player chose: what the first one takes, crafting included, is gone for the
+  next. Prices are in `data/raising.json`; checked on 2026-12-27 against paimon.moe's
+  own tables, for 122 characters and 256 weapons: the few differences are names, two
+  mistakes there, and unreleased weapons that share a name.
+- Experience is counted in the largest books or ores, all sizes put together. What a
+  level cap wastes is not counted.
+- A goal is set on the character's page or on the "To do" page, which can also add a
+  character: both show and change the same one.
+- Goals are in `goals.json`, one file per account, written on each change. One that is
+  reached is no longer shown, and is forgotten when another is added or moved.
+- `Roster::raise` follows levels, ascensions and talents raised while playing, again by
+  shape: a character's GUID with their properties, or with a talent, its former level
+  and the new one. **Not seen yet in a real capture**: `analyze --bag x` counts them
+  under "levels". Without them, a goal keeps asking for what was just spent, until the
+  next login.
+- Not done: levels 95 and 100, the domains of the day, an estimate of the resin. The
+  Manekins and the Exaiphanes Blade have no price in the game data.

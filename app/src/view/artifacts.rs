@@ -41,6 +41,38 @@ const MAIN_STATS: [Stat; 15] = [
     Stat::PhysicalAddHurt,
 ];
 
+/// Filters and order of the Artifacts page.
+pub(super) struct ArtifactView {
+    pub(super) set: Option<u64>,
+    pub(super) slot: Option<usize>,
+    pub(super) stars: Option<u64>,
+    pub(super) main: Option<Stat>,
+    pub(super) unequipped: bool,
+    pub(super) sort: Sort,
+}
+
+impl ArtifactView {
+    fn holds(&self, owned: &Owned, kind: &gear::Artifact) -> bool {
+        self.set.is_none_or(|set| kind.set == set)
+            && self.slot.is_none_or(|slot| kind.slot == slot)
+            && self.stars.is_none_or(|stars| kind.stars == stars)
+            && !(self.unequipped && owned.owner.is_some())
+    }
+}
+
+impl Default for ArtifactView {
+    fn default() -> Self {
+        Self {
+            set: None,
+            slot: None,
+            stars: None,
+            main: None,
+            unequipped: false,
+            sort: Sort::CritValue,
+        }
+    }
+}
+
 impl Stats {
     pub(super) fn artifacts(
         &self,
@@ -62,21 +94,17 @@ impl Stats {
         rarities.dedup();
         let mut list: Vec<Owned> = all
             .iter()
-            .filter(|(owned, kind)| {
-                self.set.is_none_or(|set| kind.set == set)
-                    && self.slot.is_none_or(|slot| kind.slot == slot)
-                    && self.stars.is_none_or(|stars| kind.stars == stars)
-                    && !(self.unequipped && owned.owner.is_some())
-            })
+            .filter(|(owned, kind)| self.artifact_view.holds(owned, kind))
             .map(|(owned, _)| *owned)
             .collect();
         // Only the main stats that lead somewhere, and the chosen one to remove it.
         let found: HashSet<Stat> = list.iter().filter_map(|o| o.artifact.main_stat()).collect();
         let mains = MAIN_STATS.into_iter();
-        let mains = mains.filter(|stat| found.contains(stat) || self.main == Some(*stat));
+        let mains =
+            mains.filter(|stat| found.contains(stat) || self.artifact_view.main == Some(*stat));
         let mains: Vec<Stat> = mains.collect();
-        if self.main.is_some() {
-            list.retain(|o| o.artifact.main_stat() == self.main);
+        if self.artifact_view.main.is_some() {
+            list.retain(|o| o.artifact.main_stat() == self.artifact_view.main);
         }
         h_flex()
             .size_full()
@@ -114,15 +142,15 @@ impl Stats {
         let text = self.text();
         let count = text.number(all.len() as f64);
         let mut rows = vec![
-            all_row(text.all_artifacts, count, self.set.is_none()).on_click(cx.listener(
-                |this, _, _, cx| {
-                    this.set = None;
+            all_row(text.all_artifacts, count, self.artifact_view.set.is_none()).on_click(
+                cx.listener(|this, _, _, cx| {
+                    this.artifact_view.set = None;
                     this.filtered(cx);
-                },
-            )),
+                }),
+            ),
         ];
         for (set, count, slot, name) in sets {
-            let active = self.set == Some(set);
+            let active = self.artifact_view.set == Some(set);
             rows.push(
                 h_flex()
                     .id(("set", set))
@@ -135,7 +163,7 @@ impl Stats {
                     .hover(|style| style.bg(theme::hover()))
                     .when(active, |this| this.bg(theme::selected()))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.set = (!active).then_some(set);
+                        this.artifact_view.set = (!active).then_some(set);
                         this.filtered(cx);
                     }))
                     .child(
@@ -159,7 +187,7 @@ impl Stats {
 
     fn artifacts_header(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
-        let title = match self.set {
+        let title = match self.artifact_view.set {
             Some(set) => self.names.set(set),
             None => text.all_artifacts.to_owned(),
         };
@@ -204,17 +232,17 @@ impl Stats {
         let text = self.text();
         let mut stats = Vec::new();
         for &stat in mains {
-            let active = self.main == Some(stat);
+            let active = self.artifact_view.main == Some(stat);
             stats.push(chip(text.stat_label(stat), active).on_click(cx.listener(
                 move |this, _, _, cx| {
-                    this.main = (!active).then_some(stat);
+                    this.artifact_view.main = (!active).then_some(stat);
                     this.filtered(cx);
                 },
             )));
         }
         let mut slots = Vec::new();
         for slot in 0..5 {
-            let active = self.slot == Some(slot);
+            let active = self.artifact_view.slot == Some(slot);
             // The Wanderer's Troupe pieces serve as icons.
             slots.push(
                 h_flex()
@@ -224,19 +252,21 @@ impl Stats {
                     .rounded(px(5.))
                     .cursor_pointer()
                     .when(active, |this| this.bg(theme::selected()))
-                    .when(self.slot.is_some() && !active, |this| this.opacity(0.45))
+                    .when(self.artifact_view.slot.is_some() && !active, |this| {
+                        this.opacity(0.45)
+                    })
                     .hover(|style| style.bg(theme::hover()).opacity(1.))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.slot = (!active).then_some(slot);
+                        this.artifact_view.slot = (!active).then_some(slot);
                         // Another slot rarely has the same main stats.
-                        this.main = None;
+                        this.artifact_view.main = None;
                         this.filtered(cx);
                     }))
                     .child(picture("artifacts", format!("15031_{slot}")).size(px(22.))),
             );
         }
         for &stars in rarities {
-            let active = self.stars == Some(stars);
+            let active = self.artifact_view.stars == Some(stars);
             slots.push(
                 chip(format!("{stars}★"), active)
                     .when(!active, |this| {
@@ -244,17 +274,19 @@ impl Stats {
                     })
                     .when(active, |this| this.text_color(star_color(stars as u8)))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.stars = (!active).then_some(stars);
+                        this.artifact_view.stars = (!active).then_some(stars);
                         this.filtered(cx);
                     })),
             );
         }
-        slots.push(chip(text.unequipped, self.unequipped).on_click(cx.listener(
-            |this, _, _, cx| {
-                this.unequipped = !this.unequipped;
-                this.filtered(cx);
-            },
-        )));
+        slots.push(
+            chip(text.unequipped, self.artifact_view.unequipped).on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.artifact_view.unequipped = !this.artifact_view.unequipped;
+                    this.filtered(cx);
+                },
+            )),
+        );
         v_flex()
             .flex_shrink_0()
             .child(chip_row("artifact-filters", text.filter, slots))
@@ -281,12 +313,14 @@ impl Stats {
                 Sort::CritValue => text.crit_value.to_owned(),
                 Sort::Stat(stat) => text.stat_label(stat),
             };
-            chips.push(chip(label, self.sort == sort).on_click(cx.listener(
-                move |this, _, _, cx| {
-                    this.sort = sort;
-                    this.filtered(cx);
-                },
-            )));
+            chips.push(
+                chip(label, self.artifact_view.sort == sort).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.artifact_view.sort = sort;
+                        this.filtered(cx);
+                    },
+                )),
+            );
         }
         chip_row("artifact-sorts", text.sort_by, chips).pb(px(12.))
     }
@@ -308,7 +342,7 @@ impl Stats {
         let rounded = |value: f32| (value * 10_000.).round() as i64;
         list.sort_by_cached_key(|o| {
             let crit = rounded(gear::crit_value(&o.artifact.subs));
-            let (standing, value) = match self.sort {
+            let (standing, value) = match self.artifact_view.sort {
                 Sort::CritValue => (Standing::Active, crit),
                 Sort::Stat(stat) => {
                     let (standing, value) = o.artifact.standing(stat);
@@ -347,6 +381,7 @@ impl Stats {
         self.long_list("artifacts", count, rows)
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn artifact_card(&self, artifact: &Artifact, owner: Option<u64>) -> AnyElement {
         let text = self.text();
         let Some(kind) = gear::artifact(artifact.id) else {
@@ -357,7 +392,7 @@ impl Stats {
         let color = star_color(kind.stars as u8);
         // The stat that the page is sorted by stands out.
         let label = |stat: Stat| {
-            if self.sort == Sort::Stat(stat) {
+            if self.artifact_view.sort == Sort::Stat(stat) {
                 theme::text()
             } else {
                 theme::muted()

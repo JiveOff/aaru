@@ -1,0 +1,92 @@
+# Reactions and buffs
+
+Who triggered a reaction, and who buffs whom.
+
+## Reactions
+
+- The player's client reports each one (`[reaction]` in `protocol.toml`), with the
+  character who triggered it. Checked against the game's own counter in the
+  Miliastra Wonderland's DPS test, on 2026-12-27: 48 Stellar-Conducts, with the same
+  count for each of the four characters.
+- Only triggers are counted, not the damage ticks that follow.
+- Elements merely applied to an enemy use the same message, with other numbers.
+- Lunar-Charged (40) and Lunar-Bloom (41) were checked the same way on 2026-12-28.
+- Never seen: Lunar-Crystallize and Stellar Swirl. Their numbers are unknown, so they
+  are told by their two elements. Any other new number shows as "Unknown reaction".
+- Burgeon and Hyperbloom were seen on 2026-12-28. Other players' reactions in co-op are
+  not counted.
+- Electro-Charged and Burning tick with the enemy itself as the attacker and the world
+  as the caster. The same message says who owns them (`owned` in `[reaction]`): the
+  last owner told for that reaction and that enemy, in the order of the packets, not by
+  timestamp. The last character who triggered the reaction is often the wrong one.
+- Checked against the damage per character of the same DPS test, on 2026-12-28. The 44
+  Electro-Charged ticks of a first fight and the 2 of a second go to the right
+  character, and the totals match to the unit. For Burning, 35 ticks in one fight: Nahida
+  is exact, Xiangling is 2,514 too high out of 693,426, not explained. A burning enemy
+  sometimes names itself as the owner (3 ticks): they go to the last character told.
+- A Swirl hurts the swirled enemy the same way, told apart by the number of the world's
+  effect (`swirls`). Seen on 2026-12-28, 59 Hydro Swirls on five enemies: each one names
+  its owner just before. It sends two reaction numbers, 22 then 18: only the second one
+  is counted. The hit on the enemies around names the character as the attacker: with
+  Hydro it deals no damage. In a log of Sucrose's Cryo Swirls shared by Shizuka, it does,
+  and the attacker on the swirled enemy is the world: both forms are handled.
+- Lunar-Charged and Lunar-Bloom hits already name their character: the totals of two
+  fights are the game's.
+- The fight export has one `reaction` event for each trigger.
+
+## Buffs
+
+`src/buffs.rs`, in `Fight.buffs`. Shown below the DPS chart, on the same axis, and
+under a hit once clicked (`app/src/view/buffs.rs`).
+
+- `[effect]` in `data/protocol.toml` (command 6247, kind 1) reports each step of an
+  effect put on someone or taken off. The two are paired by target and `instance`. The
+  caster is named: that is who gives the buff.
+- When the caster is not the target, the packet also gives the stats and their final
+  amounts. A stat without an amount is zero: that part is not active.
+- That also covers what enemies put on characters, when it changes a stat. States without
+  a stat (frozen, burning, energy drained...) are not shown. The game's data does not name
+  these effects: `DEBUFFS` in `tools/build_buffs.py` does, one by one, and the others show
+  the enemy's name. Seen on 2026-12-28: the Radiant Moongecko's Radiant Cocoon, -100% CRIT
+  Rate and -40% healing received. Its -50% damage comes from the game's data.
+- When a character buffs itself, there is no amount. It is worked out from the formulas
+  of `data/buffs.json` (`tools/build_buffs.py`, public game data) and the parameters sent
+  with each ability (command 27029, then kinds 4, 6 and 7 of 6247). If one is missing,
+  the buff shows without a number, never with a guess.
+- `analyze <capture> --buffs x` compares both ways on effects where the packets give the
+  amounts. On the 8 captures of 2026-12-27 and 28 that had some: none wrong, 0 to 30%
+  per capture could not be worked out.
+- Some effects raise the damage themselves, without touching a stat (`ModifyDamageMixin`
+  in the game data: Furina's burst, Mavuika's passive, Yelan's, the Geo resonance...).
+  The packets never tell that part, even when they give the stats: it is always worked
+  out, from `bonuses` in `data/buffs.json`, and kept in `Buff`s of its own (`bonus`).
+- These bonuses can be for some attacks, some elements, on or off the field only
+  (`Scope`, `Limits`). The kind of each attack comes from `attacks` and `gadgets`
+  (projectiles) in the same file. When
+  a hit can be of several kinds and not all count, the bonus is not shown on it. Bonuses
+  with a condition we cannot check (reactions, HP of the enemy...) are left out.
+- Some are for a number of hits: Shenhe's quills, Vodyanitsa's skill (25 for the character
+  on the field, 10 for the others). The packets give the number at the start and never
+  what is left, so `Fight::takers` counts the hits since it was given. Vodyanitsa's skill
+  confirms it on 11 reserves emptied in two captures: the game takes the effect off when
+  the count says so, up to 93 ms before it tells the last hit (`LAST_HIT_MS`). It can
+  also be up to 0.5 s late. Shenhe and Yun Jin are in no capture.
+- Vodyanitsa's skill goes to Stellar Swirl instead for some characters
+  (`_ABILITY_Vodyanitsa_StarSwirl_AlterMark`): that part, 6,500, is not shown.
+- Amounts that depend on a character's stats (`FIGHT_PROP_*`) use the latest `[stats]`.
+- Furina's burst: each time the count changes, kind 4 gives it, then the effect is taken
+  off and put back on everyone. A line whose amount changed shows the highest, marked
+  "(max)"; a hit shows the amount of its moment.
+- Reactions and team effects (Superconduct, Moonsign) name nobody.
+- When the team is sent again (loading screen, restarted challenge), the game puts the
+  effects back on it without ending the old ones: those are forgotten.
+- The name's hash comes with each start, also when a projectile or a summon is the
+  caster (1,844 of 1,844 in five captures); the ability's number is only a fallback. Some
+  gadgets are said to have `Unique_AbilityCrash` (collision damage, no stat) in place of
+  the real effect: never seen as the effect of a buff. If it happens, the buff keeps its
+  amounts and its character, without a name.
+- Some effects are taken off and put back every second: gaps under 300 ms are ignored.
+- Limits: the buffs of a hit are those active when it lands, while the game sometimes
+  keeps the stats of the cast. The damage of a reaction counts as the attack that made
+  it when both come from the same effect. Bennett's burst was seen in a real fight on
+  2026-12-28 (+897 ATK), not compared with the amount the game shows.

@@ -395,6 +395,7 @@ impl Stats {
             .children((0..missing).map(|_| div().flex_1()))
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn member(&self, model: &Model, id: u64, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let text = self.text();
         let c = model.roster.character(id)?;
@@ -430,7 +431,7 @@ impl Stats {
                 .cursor_pointer()
                 .hover(|style| style.border_color(color))
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.character = Some(id);
+                    this.character_view.shown = Some(id);
                     this.go(Page::Characters, window, cx);
                 }))
                 .child(
@@ -520,6 +521,7 @@ impl Stats {
         )
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn last_fight(
         &self,
         model: &Model,

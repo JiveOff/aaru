@@ -708,6 +708,7 @@ struct Drawing<'a> {
 
 impl Drawing<'_> {
     /// `shown`: how much of it has come into place, from 0 to 1.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn damage(&self, damage: &Damage, shown: f32) -> Div {
         let (text, ui) = (self.text, self.ui);
         let place = self.layout.damage;

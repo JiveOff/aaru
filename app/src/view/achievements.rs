@@ -13,6 +13,21 @@ pub(super) enum Show {
     Done,
 }
 
+/// Filters of the Achievements page.
+pub(super) struct AchievementView {
+    pub(super) goal: Option<u64>,
+    pub(super) show: Show,
+}
+
+impl Default for AchievementView {
+    fn default() -> Self {
+        Self {
+            goal: None,
+            show: Show::All,
+        }
+    }
+}
+
 impl Stats {
     pub(super) fn achievements(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
         let text = self.text();
@@ -47,7 +62,7 @@ impl Stats {
     }
 
     fn in_goal(&self) -> impl Iterator<Item = &'static Achievement> {
-        let goal = self.goal;
+        let goal = self.achievement_view.goal;
         TABLE
             .achievements
             .iter()
@@ -60,12 +75,15 @@ impl Stats {
         let done = all.iter().filter(|a| model.account.done(a.id)).count();
         let count = format!("{done}/{}", all.len());
         let mut rows = vec![
-            all_row(text.all_achievements, count, self.goal.is_none()).on_click(cx.listener(
-                |this, _, _, cx| {
-                    this.goal = None;
-                    this.filtered(cx);
-                },
-            )),
+            all_row(
+                text.all_achievements,
+                count,
+                self.achievement_view.goal.is_none(),
+            )
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.achievement_view.goal = None;
+                this.filtered(cx);
+            })),
         ];
         for goal in &TABLE.goals {
             let id = goal.id;
@@ -73,7 +91,7 @@ impl Stats {
             let (count, done) = all.fold((0, 0), |(count, done), a| {
                 (count + 1, done + usize::from(model.account.done(a.id)))
             });
-            let active = self.goal == Some(id);
+            let active = self.achievement_view.goal == Some(id);
             let color = if done == count {
                 theme::green()
             } else {
@@ -91,7 +109,7 @@ impl Stats {
                     .hover(|style| style.bg(theme::hover()))
                     .when(active, |this| this.bg(theme::selected()))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.goal = (!active).then_some(id);
+                        this.achievement_view.goal = (!active).then_some(id);
                         this.filtered(cx);
                     }))
                     .child(picture("achievements", id).size(px(30.)).flex_shrink_0())
@@ -123,7 +141,7 @@ impl Stats {
 
     fn achievements_header(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
-        let title = match self.goal {
+        let title = match self.achievement_view.goal {
             Some(goal) => self.achievement_texts.goal(goal).to_owned(),
             None => text.all_achievements.to_owned(),
         };
@@ -134,12 +152,14 @@ impl Stats {
         ];
         let mut chips = Vec::new();
         for (show, label) in choices {
-            chips.push(chip(label, self.show == show).on_click(cx.listener(
-                move |this, _, _, cx| {
-                    this.show = show;
-                    this.filtered(cx);
-                },
-            )));
+            chips.push(
+                chip(label, self.achievement_view.show == show).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.achievement_view.show = show;
+                        this.filtered(cx);
+                    },
+                )),
+            );
         }
         let engine = self.engine.clone();
         let stardb = move |_: &mut App| engine.model().account.stardb();
@@ -212,7 +232,7 @@ impl Stats {
                 || texts.title(a.id).to_lowercase().contains(&search)
                 || texts.description(a.id).to_lowercase().contains(&search)
         };
-        let shown = |a: &&Achievement| match self.show {
+        let shown = |a: &&Achievement| match self.achievement_view.show {
             Show::All => true,
             Show::Todo => !model.account.done(a.id),
             Show::Done => model.account.done(a.id),

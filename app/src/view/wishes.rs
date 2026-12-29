@@ -17,6 +17,24 @@ const NARROW: f32 = 1360.;
 /// The odds of a 5-star rise from here on, by share of the hard pity.
 const SOFT_PITY: f32 = 0.8;
 
+/// Filters of the Wishes page, and what they give.
+pub(super) struct WishView {
+    pub(super) banner: Option<Banner>,
+    pub(super) least_stars: u8,
+    /// The Wishes page as last worked out, and from what.
+    pub(super) page: RefCell<Option<(WishKey, Rc<WishPage>)>>,
+}
+
+impl Default for WishView {
+    fn default() -> Self {
+        Self {
+            banner: None,
+            least_stars: 4,
+            page: RefCell::default(),
+        }
+    }
+}
+
 impl Stats {
     pub(super) fn wishes(
         &self,
@@ -54,11 +72,11 @@ impl Stats {
         let key = WishKey {
             version: model.version,
             language: self.settings.language,
-            banner: self.banner,
-            least_stars: self.least_stars,
+            banner: self.wish_view.banner,
+            least_stars: self.wish_view.least_stars,
             search: self.query(cx),
         };
-        let mut kept = self.wish_page.borrow_mut();
+        let mut kept = self.wish_view.page.borrow_mut();
         match &*kept {
             Some((known, page)) if *known == key => page.clone(),
             _ => {
@@ -74,7 +92,7 @@ impl Stats {
             let pulls = history.pulls(banner);
             (banner, pulls.all.len(), pulls.since_five)
         });
-        let pulls = match self.banner {
+        let pulls = match self.wish_view.banner {
             Some(banner) => history.pulls(banner),
             None => history.all_pulls(),
         };
@@ -88,7 +106,7 @@ impl Stats {
             since_five: pulls.since_five,
             since_four: pulls.since_four,
             average: pulls.average(),
-            odds: match self.banner {
+            odds: match self.wish_view.banner {
                 Some(_) => pulls.odds(),
                 None => history.pulls(Banner::Character).odds(),
             },
@@ -136,15 +154,15 @@ impl Stats {
         let text = self.text();
         let count = text.number(page.count as f64);
         let mut rows = vec![
-            all_row(text.all_wishes, count, self.banner.is_none()).on_click(cx.listener(
+            all_row(text.all_wishes, count, self.wish_view.banner.is_none()).on_click(cx.listener(
                 |this, _, _, cx| {
-                    this.banner = None;
+                    this.wish_view.banner = None;
                     this.filtered(cx);
                 },
             )),
         ];
         for &(banner, count, since_five) in &page.banners {
-            let active = self.banner == Some(banner);
+            let active = self.wish_view.banner == Some(banner);
             if count == 0 && !active {
                 continue;
             }
@@ -161,7 +179,7 @@ impl Stats {
                     .hover(|style| style.bg(theme::hover()))
                     .when(active, |this| this.bg(theme::selected()))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.banner = (!active).then_some(banner);
+                        this.wish_view.banner = (!active).then_some(banner);
                         this.filtered(cx);
                     }))
                     .child(
@@ -195,16 +213,17 @@ impl Stats {
         let text = self.text();
         let mut chips = Vec::new();
         for (stars, label) in [(5, "5★"), (4, "4★ +"), (0, text.all)] {
-            let active = self.least_stars == stars;
+            let active = self.wish_view.least_stars == stars;
             chips.push(
                 chip(label, active).on_click(cx.listener(move |this, _, _, cx| {
-                    this.least_stars = stars;
+                    this.wish_view.least_stars = stars;
                     this.filtered(cx);
                 })),
             );
         }
         page_header(
-            self.banner
+            self.wish_view
+                .banner
                 .map_or(text.all_wishes, |b| text.banner(b))
                 .into(),
         )
@@ -410,9 +429,9 @@ impl Stats {
         let of = |count: u32, most: Option<u32>| {
             most.map_or(count.to_string(), |most| format!("{count} / {most}"))
         };
-        let pity = self.banner.and_then(Banner::hard_pity);
+        let pity = self.wish_view.banner.and_then(Banner::hard_pity);
         // The weapon banner has other odds: never mixed with the 50/50s.
-        let odds = match self.banner {
+        let odds = match self.wish_view.banner {
             Some(Banner::Weapon) => "75/25",
             _ => "50/50",
         };
@@ -429,7 +448,7 @@ impl Stats {
             .pt(px(22.))
             .pb(px(16.))
             .gap(px(40.))
-            .when(self.banner.is_some(), |this| {
+            .when(self.wish_view.banner.is_some(), |this| {
                 this.child(figure(text.since_five.into(), of(page.since_five, pity)))
                     .child(figure(
                         text.since_four.into(),
@@ -457,7 +476,7 @@ impl Stats {
         let mut list = Vec::new();
         for pull in pulls.all.iter().rev() {
             let wish = pull.wish;
-            if wish.stars < self.least_stars {
+            if wish.stars < self.wish_view.least_stars {
                 continue;
             }
             let name = match (wish.item, wish.name.as_str()) {
@@ -477,7 +496,7 @@ impl Stats {
                     Luck::Guaranteed => (text.luck_guaranteed, theme::muted()),
                 });
                 // Without a banner chosen, each wish says which one it is from.
-                let banner = match self.banner {
+                let banner = match self.wish_view.banner {
                     None => wish.banner().map(|b| text.banner(b)),
                     Some(_) => None,
                 };

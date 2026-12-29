@@ -25,6 +25,12 @@ jobs:
         with:
           persist-credentials: false
 
+      # gpui's build script compiles a Windows resource, with llvm-rc.
+      - name: Install llvm-rc
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang llvm
+
       # The toolchain and its components come from rust-toolchain.toml.
       - name: Install Rust
         run: |
@@ -37,10 +43,10 @@ jobs:
         run: cargo fmt --all --check
 
       # Linted for Windows: the capture code is cfg(windows), and a Linux build
-      # would skip it. The app is left out: it is linted and tested on the PC.
+      # would skip it.
       - name: Clippy
         if: ${{ !cancelled() }}
-        run: cargo clippy -p aaru-core --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings
 
       - name: Core tests
         if: ${{ !cancelled() }}
@@ -50,3 +56,26 @@ jobs:
       - name: WebSocket tests, debug build
         if: ${{ !cancelled() }}
         run: cargo test -p aaru-core --locked --features debug --test server
+
+  app:
+    name: App tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install what the window needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libfontconfig-dev \
+            libwayland-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev
+
+      - name: Install Rust
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Test
+        run: cargo test -p aaru --locked
