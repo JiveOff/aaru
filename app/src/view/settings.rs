@@ -19,10 +19,56 @@ const KEEP_FIGHTS: [u32; 5] = [7, 30, 90, 365, 0];
 pub(super) enum Tab {
     General,
     Fights,
+    World,
     Overlay,
     Discord,
+    ThirdParty,
     Tools,
+    Help,
     Credits,
+}
+
+impl Tab {
+    /// In the order of the menu.
+    const MENU: [Self; 9] = [
+        Self::General,
+        Self::Fights,
+        Self::World,
+        Self::Overlay,
+        Self::Discord,
+        Self::ThirdParty,
+        Self::Tools,
+        Self::Help,
+        Self::Credits,
+    ];
+
+    const fn icon(self) -> IconName {
+        match self {
+            Self::General => IconName::Settings,
+            Self::Fights => IconName::Swords,
+            Self::World => IconName::Map,
+            Self::Overlay => IconName::Layers,
+            Self::Discord => IconName::MapPin,
+            Self::ThirdParty => IconName::Globe,
+            Self::Tools => IconName::Link,
+            Self::Help => IconName::LifeBuoy,
+            Self::Credits => IconName::Heart,
+        }
+    }
+
+    const fn label(self, text: &Text) -> &'static str {
+        match self {
+            Self::General => text.settings.general,
+            Self::Fights => text.menu.fights,
+            Self::World => text.menu.world,
+            Self::Overlay => text.overlay.tab,
+            Self::Discord => text.discord.presence,
+            Self::ThirdParty => text.settings.third_party,
+            Self::Tools => text.settings.tools,
+            Self::Help => text.settings.help,
+            Self::Credits => text.settings.credits,
+        }
+    }
 }
 
 /// A piece being dragged, also what is drawn under the mouse.
@@ -48,11 +94,14 @@ impl Stats {
     ) -> AnyElement {
         let text = self.text();
         let content = match self.tab {
-            Tab::General => self.general(window, cx).into_any_element(),
+            Tab::General => self.general(cx).into_any_element(),
             Tab::Fights => self.fight_settings(cx).into_any_element(),
+            Tab::World => self.world_settings(cx).into_any_element(),
             Tab::Overlay => self.overlay(model, cx).into_any_element(),
             Tab::Discord => self.discord(model, cx).into_any_element(),
+            Tab::ThirdParty => self.third_party(cx).into_any_element(),
             Tab::Tools => self.tools(model, cx).into_any_element(),
+            Tab::Help => self.help(window, cx).into_any_element(),
             Tab::Credits => self.credits().into_any_element(),
         };
         // The small screen and the two columns deserve the room.
@@ -75,27 +124,7 @@ impl Stats {
                         v_flex()
                             .p_2()
                             .gap(px(2.))
-                            .child(self.tab(
-                                Tab::General,
-                                IconName::Settings,
-                                text.settings.general,
-                                cx,
-                            ))
-                            .child(self.tab(Tab::Fights, IconName::Swords, text.menu.fights, cx))
-                            .child(self.tab(Tab::Overlay, IconName::Layers, text.overlay.tab, cx))
-                            .child(self.tab(
-                                Tab::Discord,
-                                IconName::MapPin,
-                                text.discord.presence,
-                                cx,
-                            ))
-                            .child(self.tab(Tab::Tools, IconName::Link, text.settings.tools, cx))
-                            .child(self.tab(
-                                Tab::Credits,
-                                IconName::Heart,
-                                text.settings.credits,
-                                cx,
-                            )),
+                            .children(Tab::MENU.map(|tab| self.tab(tab, cx))),
                     ),
             )
             .child(
@@ -122,15 +151,10 @@ impl Stats {
             .into_any_element()
     }
 
-    fn tab(
-        &self,
-        tab: Tab,
-        icon: IconName,
-        label: &'static str,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    fn tab(&self, tab: Tab, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let active = self.tab == tab;
-        menu_row(label, label, menu_icon(icon), active)
+        let label = tab.label(self.text());
+        menu_row(label, label, menu_icon(tab.icon()), active)
             .on_click(cx.listener(move |this, _, _, cx| {
                 if this.tab != tab {
                     this.tab = tab;
@@ -167,7 +191,7 @@ impl Stats {
         setting(text.trails, Some(text.trails_detail), switch)
     }
 
-    fn general(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn general(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let mut languages = Vec::new();
         for lang in Lang::ALL {
@@ -180,6 +204,35 @@ impl Stats {
             .accessibility_label(text.settings.animations)
             .checked(self.settings.animations)
             .on_change(cx.listener(|this, on: &bool, _, cx| this.set_animations(*on, cx)));
+        v_flex()
+            .gap_6()
+            .child(setting(
+                text.settings.language,
+                Some(text.settings.language_detail),
+                choices("languages", languages),
+            ))
+            .child(setting(
+                text.settings.animations,
+                Some(text.settings.animations_detail),
+                animations,
+            ))
+            .when(tray::AVAILABLE, |this| this.child(self.background(cx)))
+            .children(self.install_setting(cx))
+    }
+
+    /// Where the player goes and what they explored. What the Map page shows is chosen there.
+    fn world_settings(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let text = self.text().exploration;
+        v_flex().gap_6().child(self.trails(cx)).child(setting(
+            text.beyond_setting,
+            Some(text.beyond_detail),
+            self.beyond_switch(cx),
+        ))
+    }
+
+    /// All that Aaru asks to websites by itself.
+    fn third_party(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let text = self.text();
         let images = Switch::new("images")
             .accessibility_label(text.settings.images)
             .checked(self.settings.images)
@@ -216,31 +269,12 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
-        let introduction = self.play_again(cx);
-        let diagnostics = self.copy_diagnostics(text.tools.copy_address, window, cx);
         v_flex()
             .gap_6()
-            .child(setting(
-                text.settings.language,
-                Some(text.settings.language_detail),
-                choices("languages", languages),
-            ))
-            .child(setting(
-                text.settings.animations,
-                Some(text.settings.animations_detail),
-                animations,
-            ))
-            .when(tray::AVAILABLE, |this| this.child(self.background(cx)))
-            .child(self.trails(cx))
             .child(setting(
                 text.settings.images,
                 Some(text.settings.images_detail),
                 images,
-            ))
-            .child(setting(
-                text.settings.unreleased,
-                Some(text.settings.unreleased_detail),
-                upcoming,
             ))
             .when(updates::AVAILABLE, |this| {
                 this.child(setting(
@@ -255,18 +289,37 @@ impl Stats {
                 announcements,
             ))
             .child(setting(
-                text.settings.introduction,
-                Some(text.settings.introduction_detail),
-                introduction,
+                text.settings.unreleased,
+                Some(text.settings.unreleased_detail),
+                upcoming,
+            ))
+    }
+
+    /// When something does not work.
+    fn help(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let text = self.text();
+        let report = Button::new("report")
+            .outline()
+            .label(text.settings.report_action)
+            .on_click(|_, _, cx| open_report(cx));
+        let diagnostics = self.copy_diagnostics(text.tools.copy_address, window, cx);
+        v_flex()
+            .gap_6()
+            .child(setting(
+                text.map.report,
+                Some(text.settings.report_detail),
+                report,
             ))
             .child(setting(
                 text.settings.diagnostics,
                 Some(text.settings.diagnostics_detail),
                 diagnostics,
             ))
-            .children(self.install_setting(cx))
-            .child(self.license())
-            .child(small(text.settings.rights))
+            .child(setting(
+                text.settings.introduction,
+                Some(text.settings.introduction_detail),
+                self.play_again(cx),
+            ))
     }
 
     /// Aaru without its window.
@@ -866,6 +919,11 @@ pub(super) fn activity(
                         .child(format!("{}:{:02}", elapsed / 60, elapsed % 60))
                 })),
         )
+}
+
+/// The forms to report a problem, in the browser. Nothing is sent: the user fills them in.
+pub(super) fn open_report(cx: &App) {
+    cx.open_url(&format!("{}/issues/new/choose", updates::REPOSITORY));
 }
 
 /// A setting and its control, on one row.

@@ -127,7 +127,12 @@ impl Stats {
             .child(
                 page_header(text.menu.exploration.into())
                     .child(div().flex_1())
-                    .child(self.beyond_switch(cx)),
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .child(small_text(text.exploration.beyond.into()))
+                            .child(self.beyond_switch(cx)),
+                    ),
             )
             .child(
                 div().flex_1().min_h_0().child(
@@ -162,18 +167,16 @@ impl Stats {
             .into_any_element()
     }
 
-    fn beyond_switch(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let name = self.text().exploration.beyond;
-        h_flex().gap_2().child(small_text(name.into())).child(
-            Switch::new("true-exploration")
-                .accessibility_label(name)
-                .checked(self.settings.true_exploration)
-                .on_change(cx.listener(|this, on: &bool, _, cx| {
-                    this.settings.true_exploration = *on;
-                    this.save();
-                    cx.notify();
-                })),
-        )
+    /// The same on the Exploration page and in the settings.
+    pub(super) fn beyond_switch(&self, cx: &mut Context<Self>) -> Switch {
+        Switch::new("true-exploration")
+            .accessibility_label(self.text().exploration.beyond)
+            .checked(self.settings.true_exploration)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.true_exploration = *on;
+                this.save();
+                cx.notify();
+            }))
     }
 
     /// A maximum that the player exceeds is not one: it is left out.

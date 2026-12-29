@@ -104,7 +104,7 @@ After an update, Aaru opens its window at login to ask for its right again.
 
 Use Aaru as you like. If something is wrong, or if it all works, tell us on
 [GitHub](https://github.com/JiveOff/aaru/issues/new/choose). Before closing Aaru, open
-Settings > General and click Copy next to "Diagnostic information", at the bottom, then
+Settings > Help and click Copy next to "Diagnostic information", then
 paste it in the form. If Aaru does not open, start it in a terminal and give what it says.
 
 That text holds the versions of Aaru and of your system, your graphics card, and counts
