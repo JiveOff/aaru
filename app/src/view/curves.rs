@@ -156,7 +156,7 @@ impl Stats {
             .gap_1()
             .flex_wrap()
             .child(
-                small(text.damage_per_second)
+                small(text.fight.damage_per_second)
                     .px_1()
                     .font_weight(FontWeight::MEDIUM),
             )

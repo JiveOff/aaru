@@ -70,14 +70,14 @@ impl Stats {
             .child(
                 div()
                     .font_weight(FontWeight::MEDIUM)
-                    .child(text.training_pick),
+                    .child(text.training.pick),
             )
             .child(
                 div()
                     .max_w(px(420.))
                     .text_center()
                     .text_color(theme::muted())
-                    .child(text.training_how),
+                    .child(text.training.how),
             )
     }
 
@@ -153,11 +153,11 @@ impl Stats {
         let button = match self.session() {
             Some(_) => button
                 .icon(Icon::new(IconName::Square))
-                .label(text.training_stop),
+                .label(text.training.stop),
             None => button
                 .primary()
                 .icon(Icon::new(IconName::Play))
-                .label(text.training_start),
+                .label(text.training.start),
         };
         button.on_click(cx.listener(move |this, _, _, cx| {
             let now = Local::now().timestamp_millis();
@@ -209,26 +209,29 @@ impl Stats {
         let none = || "–".to_owned();
         let tiles = [
             (
-                text.simulated_dps,
+                text.training.simulated_dps,
                 text.number(rotation.dps),
-                Some(text.simulated_gear),
+                Some(text.training.simulated_gear),
             ),
             (
-                text.your_dps,
+                text.training.your_dps,
                 dps.map_or_else(none, |d| text.number(d)),
                 None,
             ),
             (
-                text.steps_played,
+                text.training.steps_played,
                 score.map_or_else(none, |(done, all)| format!("{done} / {all}")),
                 None,
             ),
             (
-                text.loop_time,
+                text.training.loop_time,
                 rotation
                     .loop_time()
                     .map_or_else(none, |t| text.seconds(t as f64 / 1000.)),
-                rotation.loop_time().is_none().then_some(text.no_loop),
+                rotation
+                    .loop_time()
+                    .is_none()
+                    .then_some(text.training.no_loop),
             ),
         ];
         let tiles = tiles.into_iter().map(|(label, value, detail)| {
@@ -241,7 +244,9 @@ impl Stats {
                         .gap(px(6.))
                         .whitespace_nowrap()
                         .child(small_text(label.into()))
-                        .children((label == text.your_dps).then(|| faint(text.counted(timed)))),
+                        .children(
+                            (label == text.training.your_dps).then(|| faint(text.counted(timed))),
+                        ),
                 )
                 .child(big(value))
                 .children(detail.map(|d| small_text(d.into())))
@@ -251,7 +256,7 @@ impl Stats {
         let header = page_header(title)
             .child(div().flex_1())
             .child(div().mr_4().child(self.session_button(rotation, cx)))
-            .child(small_text(text.overlay.into()).flex_shrink_0().mr_2())
+            .child(small_text(text.overlay.name.into()).flex_shrink_0().mr_2())
             .child(self.overlay_switch(cx));
 
         v_flex().size_full().child(header).child(
@@ -273,7 +278,7 @@ impl Stats {
                                 .px_5()
                                 .pt_4()
                                 .text_color(theme::yellow())
-                                .child(text.other_team),
+                                .child(text.training.other_team),
                         )
                     })
                     .map(|this| match started {
@@ -283,13 +288,13 @@ impl Stats {
                         false => this.child(self.whole(rotation)),
                     })
                     .child(self.about(rotation))
-                    .child(section(text.training_review))
+                    .child(section(text.training.review))
                     .child(match &review {
                         Some((_, review)) => self.review(review).into_any_element(),
                         None => {
                             let hint = match started {
-                                true => text.training_none,
-                                false => text.training_idle,
+                                true => text.training.none,
+                                false => text.training.idle,
                             };
                             small_text(hint.into()).px_5().pb_5().into_any_element()
                         }
@@ -365,7 +370,7 @@ impl Stats {
             .border_color(theme::border())
             .bg(theme::raised());
         let Some(now) = progress.next.first() else {
-            return card.child(text.rotation_done);
+            return card.child(text.training.rotation_done);
         };
         let name = |step: &Step| format!("{} {}", self.names.avatar(step.avatar), step.word);
         let then = progress.next.iter().skip(1).take(SHOWN_THEN).map(|step| {
@@ -380,14 +385,14 @@ impl Stats {
                 v_flex()
                     .flex_1()
                     .min_w_0()
-                    .child(small_text(text.now.into()))
+                    .child(small_text(text.training.now.into()))
                     .child(big(name(now))),
             )
             .when(progress.next.len() > 1, |this| {
                 this.child(
                     v_flex()
                         .gap_1()
-                        .child(small_text(text.then.into()))
+                        .child(small_text(text.training.then.into()))
                         .child(h_flex().gap_4().children(then)),
                 )
             })
@@ -396,13 +401,13 @@ impl Stats {
     fn about(&self, rotation: &Rotation) -> impl IntoElement {
         let text = self.text();
         let author = (!rotation.author.is_empty())
-            .then(|| format!("{} {}", text.rotation_by, rotation.author));
+            .then(|| format!("{} {}", text.training.rotation_by, rotation.author));
         v_flex()
             .flex_shrink_0()
             .px_5()
             .pt_3()
             .gap_1()
-            .child(small_text(text.notation.into()))
+            .child(small_text(text.training.notation.into()))
             .child(small_text(rotation.note.clone()))
             .children(author.map(small_text))
     }
@@ -429,22 +434,22 @@ impl Stats {
                         .text_size(px(11.))
                         .text_color(theme::muted())
                         .child(div().w(px(200.)).child(text.name))
-                        .child(cell(72.).child(text.step))
-                        .child(cell(72.).child(text.expected))
-                        .child(cell(72.).child(text.played)),
+                        .child(cell(72.).child(text.training.step))
+                        .child(cell(72.).child(text.training.expected))
+                        .child(cell(72.).child(text.training.played)),
                 )
             })
             .children(wrong.into_iter().map(|past| {
                 let played = past.played.as_ref();
                 let what = match past.verdict {
                     Verdict::Good => String::new(),
-                    Verdict::Late(by) => format!("{} {}", text.late_by, seconds(by)),
+                    Verdict::Late(by) => format!("{} {}", text.training.late_by, seconds(by)),
                     Verdict::Short => {
                         let word = played.map_or("", |p| &p.word);
-                        format!("{} {word}", text.short_string)
+                        format!("{} {word}", text.training.short_string)
                     }
-                    Verdict::Skipped => text.skipped.into(),
-                    Verdict::Unseen => text.unseen_attack.into(),
+                    Verdict::Skipped => text.training.skipped.into(),
+                    Verdict::Unseen => text.training.unseen_attack.into(),
                 };
                 row()
                     .child(
@@ -478,9 +483,13 @@ impl Stats {
             }))
             .when(!extra.is_empty(), |this| {
                 this.child(
-                    small_text(format!("{} {}", text.extra_steps, extra.join(", ")))
-                        .px_5()
-                        .pt_2(),
+                    small_text(format!(
+                        "{} {}",
+                        text.training.extra_steps,
+                        extra.join(", ")
+                    ))
+                    .px_5()
+                    .pt_2(),
                 )
             })
             .when(perfect, |this| {
@@ -488,7 +497,7 @@ impl Stats {
                     div()
                         .px_5()
                         .text_color(theme::green())
-                        .child(text.training_perfect),
+                        .child(text.training.perfect),
                 )
             })
     }

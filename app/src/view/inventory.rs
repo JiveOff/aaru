@@ -59,7 +59,7 @@ impl Stats {
         let text = self.text();
         let all = self.items(model);
         if all.is_empty() {
-            return self.nothing_yet(IconName::Backpack, text.inventory_empty);
+            return self.nothing_yet(IconName::Backpack, text.inventory.empty);
         }
         let search = self.query(cx);
         let shelves = self.shelves(&all, cx);
@@ -128,7 +128,7 @@ impl Stats {
         }
         let total = text.number(all.len() as f64);
         let mut rows = vec![
-            all_row(text.all_items, total, self.shelf.is_none())
+            all_row(text.inventory.all_items, total, self.shelf.is_none())
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.shelf = None;
                     this.filtered(cx);
@@ -138,8 +138,11 @@ impl Stats {
         let ascension = Kind::ASCENSION.map(Shelf::Ascension);
         let others = Kind::OTHERS.map(Shelf::Other);
         let groups = [
-            (text.ascension, ascension.to_vec()),
-            (text.bag, [&[Shelf::Weapons], &others[..]].concat()),
+            (text.inventory.ascension, ascension.to_vec()),
+            (
+                text.inventory.bag,
+                [&[Shelf::Weapons], &others[..]].concat(),
+            ),
         ];
         for (title, shelves) in groups {
             let shelves = shelves.into_iter();
@@ -170,7 +173,9 @@ impl Stats {
 
     fn inventory_header(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
-        let title = self.shelf.map_or(text.all_items, |shelf| shelf.label(text));
+        let title = self
+            .shelf
+            .map_or(text.inventory.all_items, |shelf| shelf.label(text));
         page_header(title.to_owned())
             .child(div().flex_1())
             .child(self.good_buttons(export::INVENTORY, cx))

@@ -87,7 +87,7 @@ impl Stats {
             .filter_map(|owned| Some((owned, gear::artifact(owned.artifact.id)?)))
             .collect();
         if all.is_empty() {
-            return self.nothing_yet(IconName::Gem, text.artifacts_empty);
+            return self.nothing_yet(IconName::Gem, text.artifacts.empty);
         }
         let mut rarities: Vec<u64> = all.iter().map(|(_, kind)| kind.stars).collect();
         rarities.sort_unstable_by_key(|stars| Reverse(*stars));
@@ -142,12 +142,15 @@ impl Stats {
         let text = self.text();
         let count = text.number(all.len() as f64);
         let mut rows = vec![
-            all_row(text.all_artifacts, count, self.artifact_view.set.is_none()).on_click(
-                cx.listener(|this, _, _, cx| {
-                    this.artifact_view.set = None;
-                    this.filtered(cx);
-                }),
-            ),
+            all_row(
+                text.artifacts.all_artifacts,
+                count,
+                self.artifact_view.set.is_none(),
+            )
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.artifact_view.set = None;
+                this.filtered(cx);
+            })),
         ];
         for (set, count, slot, name) in sets {
             let active = self.artifact_view.set == Some(set);
@@ -189,7 +192,7 @@ impl Stats {
         let text = self.text();
         let title = match self.artifact_view.set {
             Some(set) => self.names.set(set),
-            None => text.all_artifacts.to_owned(),
+            None => text.artifacts.all_artifacts.to_owned(),
         };
         page_header(title)
             .child(div().flex_1())
@@ -203,16 +206,16 @@ impl Stats {
             (best.max(value), good + usize::from(value >= GOOD_CRIT))
         });
         let facts = [
-            (text.artifacts, text.number(list.len() as f64)),
+            (text.menu.artifacts, text.number(list.len() as f64)),
             (
-                text.equipped,
+                text.artifacts.equipped,
                 list.iter()
                     .filter(|o| o.owner.is_some())
                     .count()
                     .to_string(),
             ),
-            (text.best_crit_value, text.decimal(best)),
-            (text.over_30, good.to_string()),
+            (text.artifacts.best_crit_value, text.decimal(best)),
+            (text.artifacts.over_30, good.to_string()),
         ];
         h_flex()
             .flex_shrink_0()
@@ -280,7 +283,7 @@ impl Stats {
             );
         }
         slots.push(
-            chip(text.unequipped, self.artifact_view.unequipped).on_click(cx.listener(
+            chip(text.artifacts.unequipped, self.artifact_view.unequipped).on_click(cx.listener(
                 |this, _, _, cx| {
                     this.artifact_view.unequipped = !this.artifact_view.unequipped;
                     this.filtered(cx);
@@ -289,9 +292,9 @@ impl Stats {
         );
         v_flex()
             .flex_shrink_0()
-            .child(chip_row("artifact-filters", text.filter, slots))
+            .child(chip_row("artifact-filters", text.artifacts.filter, slots))
             .when(!stats.is_empty(), |this| {
-                this.child(chip_row("artifact-mains", text.main_stat, stats))
+                this.child(chip_row("artifact-mains", text.artifacts.main_stat, stats))
             })
     }
 
@@ -310,7 +313,7 @@ impl Stats {
         let mut chips = Vec::new();
         for sort in sorts {
             let label = match sort {
-                Sort::CritValue => text.crit_value.to_owned(),
+                Sort::CritValue => text.artifacts.crit_value.to_owned(),
                 Sort::Stat(stat) => text.stat_label(stat),
             };
             chips.push(
@@ -322,7 +325,7 @@ impl Stats {
                 )),
             );
         }
-        chip_row("artifact-sorts", text.sort_by, chips).pb(px(12.))
+        chip_row("artifact-sorts", text.artifacts.sort_by, chips).pb(px(12.))
     }
 
     fn artifacts_grid(

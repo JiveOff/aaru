@@ -32,7 +32,7 @@ impl Stats {
     pub(super) fn achievements(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
         let text = self.text();
         if model.account.achievements.is_empty() {
-            return self.nothing_yet(IconName::Trophy, text.achievements_empty);
+            return self.nothing_yet(IconName::Trophy, text.achievements.empty);
         }
         h_flex()
             .size_full()
@@ -52,7 +52,7 @@ impl Stats {
                                 .pt(px(12.))
                                 .text_size(px(12.))
                                 .text_color(theme::muted())
-                                .child(text.rewards_unknown),
+                                .child(text.achievements.rewards_unknown),
                         )
                     })
                     .child(self.achievements_summary(model))
@@ -76,7 +76,7 @@ impl Stats {
         let count = format!("{done}/{}", all.len());
         let mut rows = vec![
             all_row(
-                text.all_achievements,
+                text.achievements.all_achievements,
                 count,
                 self.achievement_view.goal.is_none(),
             )
@@ -143,12 +143,12 @@ impl Stats {
         let text = self.text();
         let title = match self.achievement_view.goal {
             Some(goal) => self.achievement_texts.goal(goal).to_owned(),
-            None => text.all_achievements.to_owned(),
+            None => text.achievements.all_achievements.to_owned(),
         };
         let choices = [
             (Show::All, text.all),
-            (Show::Todo, text.todo),
-            (Show::Done, text.done),
+            (Show::Todo, text.achievements.todo),
+            (Show::Done, text.achievements.done),
         ];
         let mut chips = Vec::new();
         for (show, label) in choices {
@@ -168,8 +168,8 @@ impl Stats {
         page_header(title)
             .children(chips)
             .child(div().flex_1())
-            .child(self.copy_button("stardb", text.copy_stardb, stardb, cx))
-            .child(self.copy_button("uiaf", text.copy_uiaf, uiaf, cx))
+            .child(self.copy_button("stardb", text.achievements.copy_stardb, stardb, cx))
+            .child(self.copy_button("uiaf", text.achievements.copy_uiaf, uiaf, cx))
     }
 
     fn achievements_summary(&self, model: &Model) -> impl IntoElement {
@@ -220,8 +220,8 @@ impl Stats {
                             ))),
                     ),
             )
-            .child(gems(text.primogems_left, left))
-            .child(gems(text.primogems_earned, earned))
+            .child(gems(text.achievements.primogems_left, left))
+            .child(gems(text.achievements.primogems_earned, earned))
     }
 
     fn achievements_list(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {

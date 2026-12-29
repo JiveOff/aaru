@@ -129,14 +129,14 @@ impl Stats {
             .child(
                 div()
                     .font_weight(FontWeight::MEDIUM)
-                    .child(text.wishes_empty),
+                    .child(text.wishes.empty),
             )
             .child(
                 div()
                     .max_w(px(420.))
                     .text_center()
                     .text_color(theme::muted())
-                    .child(text.wishes_how),
+                    .child(text.wishes.how),
             )
             .child(
                 h_flex()
@@ -154,12 +154,15 @@ impl Stats {
         let text = self.text();
         let count = text.number(page.count as f64);
         let mut rows = vec![
-            all_row(text.all_wishes, count, self.wish_view.banner.is_none()).on_click(cx.listener(
-                |this, _, _, cx| {
-                    this.wish_view.banner = None;
-                    this.filtered(cx);
-                },
-            )),
+            all_row(
+                text.wishes.all_wishes,
+                count,
+                self.wish_view.banner.is_none(),
+            )
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.wish_view.banner = None;
+                this.filtered(cx);
+            })),
         ];
         for &(banner, count, since_five) in &page.banners {
             let active = self.wish_view.banner == Some(banner);
@@ -224,7 +227,7 @@ impl Stats {
         page_header(
             self.wish_view
                 .banner
-                .map_or(text.all_wishes, |b| text.banner(b))
+                .map_or(text.wishes.all_wishes, |b| text.banner(b))
                 .into(),
         )
         .children(chips)
@@ -242,7 +245,7 @@ impl Stats {
             .primary()
             .small()
             .icon(Icon::new(IconName::RefreshCw))
-            .label(self.text().read_wishes)
+            .label(self.text().wishes.read_wishes)
             .loading(reading)
             .disabled(reading)
             .on_click(cx.listener(|this, _, _, cx| {
@@ -258,9 +261,9 @@ impl Stats {
         const ID: &str = "wish-link";
         let copied = self.copied.is_some_and(|(button, _)| button == ID);
         let (icon, label) = if copied {
-            (IconName::Check, self.text().copied)
+            (IconName::Check, self.text().export.copied)
         } else {
-            (IconName::Link, self.text().copy_link)
+            (IconName::Link, self.text().wishes.copy_link)
         };
         Button::new(ID)
             .ghost()
@@ -291,7 +294,7 @@ impl Stats {
             .ghost()
             .small()
             .icon(Icon::new(IconName::Download))
-            .label(self.text().import)
+            .label(self.text().wishes.import)
             .disabled(is_reading(model))
             .on_click(cx.listener(|this, _, _, cx| {
                 let engine = this.engine.clone();
@@ -331,7 +334,7 @@ impl Stats {
             .label(if narrow {
                 name.to_owned()
             } else {
-                format!("{} {name}", self.text().export)
+                format!("{} {name}", self.text().wishes.export)
             })
             .disabled(is_reading(model))
             .on_click(cx.listener(move |this, _, _, cx| {
@@ -362,45 +365,45 @@ impl Stats {
             Outcome::Nothing => return None,
             Outcome::Reading(n) => (
                 theme::muted(),
-                format!("{} {}", text.reading_wishes, count(*n)),
+                format!("{} {}", text.wishes.reading_wishes, count(*n)),
             ),
-            Outcome::Added(0) => (theme::muted(), text.no_new_wish.into()),
+            Outcome::Added(0) => (theme::muted(), text.wishes.no_new_wish.into()),
             Outcome::Added(n) => (
                 theme::green(),
-                format!("{} {}", text.wishes_added, count(*n)),
+                format!("{} {}", text.wishes.added, count(*n)),
             ),
             Outcome::Shared(accounts) => {
                 let each = accounts
                     .iter()
                     .map(|(uid, n)| format!("UID {uid} : {}", count(*n)));
                 let each = each.collect::<Vec<_>>().join(", ");
-                (theme::green(), format!("{} {each}", text.wishes_added))
+                (theme::green(), format!("{} {each}", text.wishes.added))
             }
-            Outcome::Exported(0) => (theme::green(), text.wishes_exported.into()),
+            Outcome::Exported(0) => (theme::green(), text.wishes.exported.into()),
             Outcome::Exported(n) => (
                 theme::yellow(),
                 format!(
                     "{} {} {}",
-                    text.wishes_exported,
-                    text.wishes_left_out,
+                    text.wishes.exported,
+                    text.wishes.left_out,
                     count(*n)
                 ),
             ),
             Outcome::Failed(problem) => (
                 theme::red(),
                 match problem {
-                    Problem::NoGame => text.wishes_no_game.into(),
-                    Problem::NoLink => text.wishes_no_link.into(),
-                    Problem::Expired => text.wishes_expired.into(),
-                    Problem::Offline => text.wishes_offline.into(),
-                    Problem::TooFast => text.wishes_too_fast.into(),
-                    Problem::Empty => text.wishes_none.into(),
-                    Problem::Refused(None) => text.wishes_refused.into(),
-                    Problem::Refused(Some(code)) => format!("{} ({code})", text.wishes_refused),
+                    Problem::NoGame => text.wishes.no_game.into(),
+                    Problem::NoLink => text.wishes.no_link.into(),
+                    Problem::Expired => text.wishes.expired.into(),
+                    Problem::Offline => text.wishes.offline.into(),
+                    Problem::TooFast => text.wishes.too_fast.into(),
+                    Problem::Empty => text.wishes.none.into(),
+                    Problem::Refused(None) => text.wishes.refused.into(),
+                    Problem::Refused(Some(code)) => format!("{} ({code})", text.wishes.refused),
                 },
             ),
-            Outcome::Unreadable => (theme::red(), text.wishes_unreadable.into()),
-            Outcome::NotSaved => (theme::red(), text.wishes_not_saved.into()),
+            Outcome::Unreadable => (theme::red(), text.wishes.unreadable.into()),
+            Outcome::NotSaved => (theme::red(), text.wishes.not_saved.into()),
         };
         Some(
             div()
@@ -449,26 +452,32 @@ impl Stats {
             .pb(px(16.))
             .gap(px(40.))
             .when(self.wish_view.banner.is_some(), |this| {
-                this.child(figure(text.since_five.into(), of(page.since_five, pity)))
-                    .child(figure(
-                        text.since_four.into(),
-                        of(page.since_four, pity.map(|_| 10)),
-                    ))
+                this.child(figure(
+                    text.wishes.since_five.into(),
+                    of(page.since_five, pity),
+                ))
+                .child(figure(
+                    text.wishes.since_four.into(),
+                    of(page.since_four, pity.map(|_| 10)),
+                ))
             })
             .child(figure(
-                text.average_pity.into(),
+                text.wishes.average_pity.into(),
                 page.average
                     .map_or("–".into(), |average| text.decimal(average)),
             ))
             .when(played > 0, |this| {
                 this.child(figure(
-                    format!("{odds} {}", text.odds_won),
+                    format!("{odds} {}", text.wishes.odds_won),
                     format!("{won} / {played}"),
                 ))
             })
             .child(figure("5★".into(), text.number(page.fives as f64)))
             .child(figure("4★".into(), text.number(page.fours as f64)))
-            .child(figure(text.total.into(), text.number(page.shown as f64)))
+            .child(figure(
+                text.wishes.total.into(),
+                text.number(page.shown as f64),
+            ))
     }
 
     fn wish_rows(&self, pulls: &Pulls, search: &str) -> Vec<Row> {
@@ -480,7 +489,7 @@ impl Stats {
                 continue;
             }
             let name = match (wish.item, wish.name.as_str()) {
-                (0, "") => self.text().unknown_item.to_owned(),
+                (0, "") => self.text().wishes.unknown_item.to_owned(),
                 (0, name) => name.to_owned(),
                 (item, _) => self.names.item(item),
             };
@@ -491,9 +500,9 @@ impl Stats {
                     _ => 10,
                 };
                 let luck = pull.luck.map(|luck| match luck {
-                    Luck::Won => (text.luck_won, theme::green()),
-                    Luck::Lost => (text.luck_lost, theme::red()),
-                    Luck::Guaranteed => (text.luck_guaranteed, theme::muted()),
+                    Luck::Won => (text.wishes.luck_won, theme::green()),
+                    Luck::Lost => (text.wishes.luck_lost, theme::red()),
+                    Luck::Guaranteed => (text.wishes.luck_guaranteed, theme::muted()),
                 });
                 // Without a banner chosen, each wish says which one it is from.
                 let banner = match self.wish_view.banner {
@@ -508,7 +517,7 @@ impl Stats {
                     ratio: pull.pity as f32 / hard as f32,
                     luck,
                     banner,
-                    not_ready: wish.live.then_some(text.wish_not_ready),
+                    not_ready: wish.live.then_some(text.wishes.wish_not_ready),
                     time,
                 });
             }

@@ -29,7 +29,7 @@ impl Stats {
     pub(super) fn exploration(&self, model: &Model, window: &Window) -> AnyElement {
         let text = self.text();
         let Some(all) = explored(model) else {
-            return self.nothing_yet(IconName::Compass, text.exploration_empty);
+            return self.nothing_yet(IconName::Compass, text.exploration.empty);
         };
         let mut regions: Vec<Region> = Vec::new();
         for area in AREAS.iter() {
@@ -59,7 +59,7 @@ impl Stats {
         }
         v_flex()
             .size_full()
-            .child(page_header(text.exploration.into()))
+            .child(page_header(text.menu.exploration.into()))
             .child(
                 div().flex_1().min_h_0().child(
                     v_flex()
@@ -80,7 +80,7 @@ impl Stats {
                                             "{done} {} {} {}",
                                             text.of,
                                             AREAS.len(),
-                                            text.areas_done
+                                            text.exploration.areas_done
                                         ))),
                                 ),
                         )

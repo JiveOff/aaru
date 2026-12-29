@@ -1,0 +1,130 @@
+//! One fight.
+
+use super::Text;
+
+pub struct Fight {
+    pub name: &'static str,
+    pub new_fight: &'static str,
+    pub coop: &'static str,
+    pub totals_only: &'static str,
+    /// How the DPS is counted.
+    pub first_to_last: &'static str,
+    pub on_timer: &'static str,
+    pub buffs: &'static str,
+    pub unknown_buff: &'static str,
+    /// About a hit.
+    pub no_buff: &'static str,
+    pub at_most: &'static str,
+    pub off_field: &'static str,
+    pub resistances: &'static str,
+    pub self_inflicted: &'static str,
+    pub absorbed: &'static str,
+    pub on_shield: &'static str,
+    pub in_dps: &'static str,
+    pub not_in_dps: &'static str,
+    pub reactions: &'static str,
+    pub unknown_target: &'static str,
+    pub hits: &'static str,
+    pub recent: &'static str,
+    pub biggest: &'static str,
+    pub crit: &'static str,
+    pub best_hit: &'static str,
+    pub taken: &'static str,
+    pub damage_per_second: &'static str,
+    pub rotation: &'static str,
+    pub copy_gcsim: &'static str,
+    pub copy_rotation: &'static str,
+    pub export_fight: &'static str,
+    pub with_gear: &'static str,
+    pub gcsim_unknown: &'static str,
+    pub dodges: &'static str,
+    pub away: &'static str,
+    pub no_hits_detail: &'static str,
+}
+
+pub(super) static ENGLISH: Fight = Fight {
+    name: "Fight",
+    new_fight: "New fight",
+    coop: "co-op",
+    totals_only: "Only the totals of this fight are left: its details were deleted, or it dates from before Aaru kept them.",
+    first_to_last: "from first to last hit",
+    on_timer: "on the stage's timer",
+    buffs: "Buffs and debuffs",
+    unknown_buff: "Unknown effect",
+    no_buff: "Nothing active",
+    at_most: "(max)",
+    off_field: "off field",
+    resistances: "Resistances",
+    self_inflicted: "Self-inflicted",
+    absorbed: "Absorbed by shields",
+    on_shield: "shield",
+    in_dps: "included in DPS",
+    not_in_dps: "not in DPS",
+    reactions: "Reactions and environment",
+    unknown_target: "Unknown target",
+    hits: "Hits",
+    recent: "Recent",
+    biggest: "Biggest",
+    crit: "Crit",
+    best_hit: "Best hit",
+    taken: "Damage taken",
+    damage_per_second: "Damage per second",
+    rotation: "Rotation",
+    copy_gcsim: "Copy for gcsim",
+    copy_rotation: "Copy rotation",
+    export_fight: "Export",
+    with_gear: "With gear",
+    gcsim_unknown: "gcsim does not know yet:",
+    dodges: "Dashes",
+    away: "Away from enemies",
+    no_hits_detail: "Statistics appear with your first hit.",
+};
+
+pub(super) static FRENCH: Fight = Fight {
+    name: "Combat",
+    new_fight: "Nouveau combat",
+    coop: "coop",
+    totals_only: "Il ne reste que les totaux de ce combat : son détail a été supprimé, ou il date d'avant qu'Aaru ne le garde.",
+    first_to_last: "du premier au dernier coup",
+    on_timer: "sur le chrono du stage",
+    buffs: "Buffs et debuffs",
+    unknown_buff: "Effet inconnu",
+    no_buff: "Rien d'actif",
+    at_most: "(max.)",
+    off_field: "hors terrain",
+    resistances: "Résistances",
+    self_inflicted: "Auto-infligés",
+    absorbed: "Absorbés par les boucliers",
+    on_shield: "bouclier",
+    in_dps: "comptés dans le DPS",
+    not_in_dps: "hors DPS",
+    reactions: "Réactions et environnement",
+    unknown_target: "Cible inconnue",
+    hits: "Coups",
+    recent: "Récents",
+    biggest: "Plus gros",
+    crit: "Critique",
+    best_hit: "Meilleur coup",
+    taken: "Dégâts subis",
+    damage_per_second: "Dégâts par seconde",
+    rotation: "Rotation",
+    copy_gcsim: "Copier pour gcsim",
+    copy_rotation: "Copier la rotation",
+    export_fight: "Exporter",
+    with_gear: "Avec le stuff",
+    gcsim_unknown: "gcsim ne connaît pas encore :",
+    dodges: "Esquives",
+    away: "Loin des ennemis",
+    no_hits_detail: "Les statistiques arrivent au premier coup porté.",
+};
+
+impl Text {
+    /// How the DPS is counted.
+    pub fn counted(&self, timed: bool) -> &'static str {
+        if timed {
+            self.fight.on_timer
+        } else {
+            self.fight.first_to_last
+        }
+    }
+}

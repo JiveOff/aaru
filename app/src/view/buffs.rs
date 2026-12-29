@@ -145,7 +145,7 @@ impl Stats {
                 .size(px(12.))
                 .text_color(theme::muted()),
             )
-            .child(small(text.buffs).font_weight(FontWeight::MEDIUM));
+            .child(small(text.fight.buffs).font_weight(FontWeight::MEDIUM));
         let header = h_flex()
             .px_2()
             .py_2()
@@ -302,7 +302,7 @@ impl Stats {
         match (line.buff.name(self.settings.language), line.buff.source) {
             (Some(name), _) => name.into(),
             (None, Source::Monster(id)) => self.names.monster(id),
-            (None, _) => self.text().unknown_buff.into(),
+            (None, _) => self.text().fight.unknown_buff.into(),
         }
     }
 
@@ -342,13 +342,13 @@ impl Stats {
         let text = self.text();
         let mut amounts = text.buff_stats(&line.stats);
         if line.varies {
-            amounts = format!("{amounts} {}", text.at_most);
+            amounts = format!("{amounts} {}", text.fight.at_most);
         }
         if let Some(hits) = line.hits {
             amounts = format!("{amounts} · {}", text.buff_hits(hits));
         }
         if line.on_field == Some(false) {
-            amounts = format!("{amounts} · {}", text.off_field);
+            amounts = format!("{amounts} · {}", text.fight.off_field);
         }
         amounts
     }
@@ -391,7 +391,7 @@ impl Stats {
                         .pb_1()
                         .when(!empty, |this| this.font_weight(FontWeight::SEMIBOLD))
                         .child(if empty {
-                            text.no_buff.into()
+                            text.fight.no_buff.into()
                         } else {
                             self.text().buff_stats(&total)
                         }),

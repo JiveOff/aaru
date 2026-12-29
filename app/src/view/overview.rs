@@ -34,7 +34,7 @@ pub(super) fn nothing_to_show(model: &Model) -> bool {
 impl Stats {
     pub(super) fn overview(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
         if nothing_to_show(model) {
-            return self.nothing_yet(IconName::House, self.text().characters_empty);
+            return self.nothing_yet(IconName::House, self.text().characters.empty);
         }
         let now = Local::now().timestamp_millis();
         let live = model.live_fight();
@@ -138,9 +138,9 @@ impl Stats {
             (count + 1, hits.fold(best, f32::max))
         });
         let facts = [
-            played.map(|s| (text.session, text.long_duration(s))),
-            (count > 0).then(|| (text.fights_today, count.to_string())),
-            (best > 0.).then(|| (text.best_hit_today, text.number(best.into()))),
+            played.map(|s| (text.overview.session, text.long_duration(s))),
+            (count > 0).then(|| (text.overview.fights_today, count.to_string())),
+            (best > 0.).then(|| (text.overview.best_hit_today, text.number(best.into()))),
         ];
         h_flex()
             .flex_shrink_0()
@@ -173,7 +173,7 @@ impl Stats {
                             div()
                                 .truncate()
                                 .text_color(theme::muted())
-                                .child(place_name.unwrap_or(text.unknown_place.into())),
+                                .child(place_name.unwrap_or(text.overview.unknown_place.into())),
                         )
                     }),
             )
@@ -286,14 +286,14 @@ impl Stats {
                     .pl_4()
                     .flex_shrink_0()
                     .items_end()
-                    .child(small(text.best_here))
+                    .child(small(text.overview.best_here))
                     .child(
                         div()
                             .text_size(px(17.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(format!("{} {}", text.number(dps), text.dps)),
                     )
-                    .child(small_text(format!("{tries} {}", text.tries)))
+                    .child(small_text(format!("{tries} {}", text.overview.tries)))
             }))
     }
 
@@ -337,11 +337,11 @@ impl Stats {
                                 )))
                                 .child(small_text(match names.difficulty(&at) {
                                     Some(difficulty) => {
-                                        format!("{difficulty} · {tries} {}", text.tries)
+                                        format!("{difficulty} · {tries} {}", text.overview.tries)
                                     }
-                                    None => format!("{tries} {}", text.tries),
+                                    None => format!("{tries} {}", text.overview.tries),
                                 })),
-                            None => this.child(small(text.no_try)),
+                            None => this.child(small(text.overview.no_try)),
                         }),
                 );
             slide(self.blocks().step(1 + i), card).flex_1().min_w_0()
@@ -514,7 +514,10 @@ impl Stats {
                                 .justify_between()
                                 .border_t_1()
                                 .border_color(theme::selected())
-                                .child(fact(text.hp, text.number(c.stat(roster::MAX_HP).into())))
+                                .child(fact(
+                                    text.stats.hp,
+                                    text.number(c.stat(roster::MAX_HP).into()),
+                                ))
                                 .child(fact("CRIT", crit)),
                         ),
                 ),
@@ -531,11 +534,19 @@ impl Stats {
     ) -> AnyElement {
         let text = self.text();
         let live = recent.is_some();
-        let title = if live { text.live } else { text.last_fight };
+        let title = if live {
+            text.menu.live
+        } else {
+            text.overview.last_fight
+        };
         let Some(fight) = fight else {
             return v_flex()
                 .child(title_row(title, None))
-                .child(div().text_color(theme::muted()).child(text.no_hits_detail))
+                .child(
+                    div()
+                        .text_color(theme::muted())
+                        .child(text.fight.no_hits_detail),
+                )
                 .into_any_element();
         };
         let page = if live {
@@ -549,7 +560,7 @@ impl Stats {
             .text_color(theme::muted())
             .hover(|style| style.text_color(theme::text()))
             .on_click(cx.listener(move |this, _, window, cx| this.go(page, window, cx)))
-            .child(text.open)
+            .child(text.overview.open)
             .into_any_element();
         let tally = fight.tally(model.count);
         let total = tally.total.max(1.);
@@ -606,7 +617,7 @@ impl Stats {
                                     .text_color(theme::green())
                                     .child(text.number(dps)),
                             )
-                            .child(small(text.last_seconds))
+                            .child(small(text.overview.last_seconds))
                     })),
             )
             .child(
@@ -672,7 +683,7 @@ impl Stats {
             );
         }
         v_flex()
-            .child(title_row(text.earlier_fights, None))
+            .child(title_row(text.overview.earlier_fights, None))
             .when(rows.is_empty(), |this| {
                 this.child(div().text_color(theme::muted()).child(text.no_fight))
             })
@@ -712,7 +723,7 @@ impl Stats {
             ))
             .into_any_element();
         v_flex().when(!started.is_empty(), |this| {
-            this.child(title_row(text.almost_there, Some(all)))
+            this.child(title_row(text.overview.almost_there, Some(all)))
                 .children(started.into_iter().map(|(a, current, _)| {
                     h_flex()
                         .py(px(7.))
@@ -759,7 +770,7 @@ impl Stats {
             })
             .collect();
         if names.is_empty() {
-            return self.text().unknown_target.into();
+            return self.text().fight.unknown_target.into();
         }
         names.join(", ")
     }
