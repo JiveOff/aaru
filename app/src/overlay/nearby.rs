@@ -131,7 +131,7 @@ impl Nearby {
     pub fn new(model: &Model, names: &Names, settings: &Settings) -> Option<Self> {
         let chosen = settings.overlay_chests;
         let fighting = !model.combat.over();
-        if !chosen.on || fighting && !chosen.in_fights {
+        if !chosen.on || model.world.menu || fighting && !chosen.in_fights {
             return None;
         }
         // Neither in a domain nor in someone else's world.
