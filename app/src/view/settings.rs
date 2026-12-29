@@ -563,6 +563,7 @@ impl Stats {
             rows.push(with_choices(switch, under).into_any_element());
         }
         rows.extend(choices);
+        rows.push(self.last_actions(cx));
         rows.push(self.active_buffs(cx).into_any_element());
         rows.push(self.chests_in_fights(cx));
         rows
@@ -578,21 +579,26 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
-        let log = Toggle::new("overlay-log")
-            .checked(self.settings.overlay_log)
-            .on_change(cx.listener(|this, on: &bool, _, cx| {
-                this.settings.overlay_log = *on;
-                this.save();
-                cx.notify();
-            }));
         let training = training.row(text.overlay.training, Some(text.overlay.training_detail));
-        let log = log.row(text.overlay.log, Some(text.overlay.log_detail));
         let mut rows = Vec::new();
-        rows.push(self.lit_row(Part::Log, log, cx));
         if TRAINING {
             rows.push(self.lit_row(Part::Action, training, cx));
         }
         rows
+    }
+
+    fn last_actions(&self, cx: &mut Context<Self>) -> AnyElement {
+        let text = self.text();
+        let log = Toggle::new("overlay-log")
+            .checked(self.settings.shows_actions(self.shows_fights()))
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.overlay_actions = Some(*on);
+                this.open_overlay(cx);
+                this.save();
+                cx.notify();
+            }));
+        let log = log.row(text.overlay.log, Some(text.overlay.log_detail));
+        self.lit_row(Part::Log, log, cx)
     }
 
     fn active_buffs(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -601,6 +607,7 @@ impl Stats {
             .checked(self.settings.shows_buffs())
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.overlay_buffs = Some(*on);
+                this.open_overlay(cx);
                 this.save();
                 cx.notify();
             }));
@@ -650,6 +657,7 @@ impl Stats {
             .checked(self.settings.shows_pity())
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.overlay_pity = Some(*on);
+                this.open_overlay(cx);
                 this.save();
                 cx.notify();
             }));
@@ -657,6 +665,7 @@ impl Stats {
             .checked(self.settings.shows_radiance())
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.overlay_radiance = Some(*on);
+                this.open_overlay(cx);
                 this.save();
                 cx.notify();
             }));

@@ -75,6 +75,9 @@ pub struct Settings {
     pub overlay_training: bool,
     /// Whether the overlay also shows the last actions played.
     pub overlay_log: bool,
+    /// The same, once chosen apart from the DPS: see `shows_actions`. Up to 0.1.3, `overlay_log`
+    /// was on for everyone, and only counted with the DPS.
+    pub overlay_actions: Option<bool>,
     /// The buffs on the character played, over the game. Another switch than that of the DPS,
     /// which they follow until it is used: see `shows_buffs`.
     pub overlay_buffs: Option<bool>,
@@ -135,6 +138,7 @@ impl Default for Settings {
             overlay: false,
             overlay_training: true,
             overlay_log: true,
+            overlay_actions: None,
             overlay_buffs: None,
             overlay_buff_amounts: false,
             overlay_buff_ring: Ring::Element,
@@ -232,10 +236,16 @@ impl Settings {
     /// Whether something chosen here goes over the game.
     pub fn over_game(&self) -> bool {
         self.overlay
+            || self.shows_actions(self.overlay)
             || self.shows_buffs()
             || self.shows_pity()
             || self.shows_radiance()
             || self.overlay_chests.on
+    }
+
+    /// The last actions. `fights`: whether the DPS is there, which it always is for OBS.
+    pub fn shows_actions(&self, fights: bool) -> bool {
+        self.overlay_actions.unwrap_or(fights && self.overlay_log)
     }
 
     pub fn shows_buffs(&self) -> bool {
@@ -255,7 +265,7 @@ impl Settings {
         let mut settings = self.clone();
         settings.overlay = true;
         settings.overlay_training = true;
-        settings.overlay_log = true;
+        settings.overlay_actions = Some(true);
         settings.overlay_buffs = Some(true);
         settings.overlay_pity = Some(true);
         settings.overlay_radiance = Some(true);
@@ -360,6 +370,7 @@ mod tests {
             overlay: true,
             overlay_training: false,
             overlay_log: false,
+            overlay_actions: Some(true),
             overlay_buffs: Some(false),
             overlay_buff_amounts: true,
             overlay_buff_ring: Ring::Time,
@@ -453,5 +464,18 @@ mod tests {
         assert!(![3, 32].iter().any(|id| filters.shows_point(*id)));
         filters.turn_point(3);
         assert!(filters.shows_point(3));
+    }
+
+    #[test]
+    fn the_last_actions_do_not_appear_by_themselves() {
+        // As 0.1.3 left it for someone who never wanted the overlay.
+        let mut settings: Settings = toml::from_str("overlay = false\noverlay_log = true").unwrap();
+        assert!(!settings.shows_actions(settings.overlay) && !settings.over_game());
+        assert!(settings.shows_actions(true));
+        settings.overlay_actions = Some(true);
+        assert!(settings.shows_actions(settings.overlay) && settings.over_game());
+        // Turned off back then, with the DPS on.
+        let settings: Settings = toml::from_str("overlay = true\noverlay_log = false").unwrap();
+        assert!(!settings.shows_actions(settings.overlay));
     }
 }

@@ -385,9 +385,9 @@ impl Stats {
 
     /// To the setting of an element, which lights up.
     fn go_to_setting(&mut self, part: Part, cx: &mut Context<Self>) {
-        // They only have a setting along with the DPS.
+        // It only has a setting along with the DPS.
         let part = match part {
-            Part::Log | Part::Action if !self.shows_fights() => Part::Damage,
+            Part::Action if !self.shows_fights() => Part::Damage,
             part => part,
         };
         self.placement.enlarged = false;

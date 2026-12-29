@@ -903,8 +903,9 @@ impl Pointer {
 /// and what goes along. `pointer`: see [`Pointer`].
 fn on_display(engine: &Engine, stats: &Stats, fights: bool, pointer: bool) -> Display {
     let settings = stats.settings();
-    let session = stats.session().filter(|_| settings.overlay_training);
-    let log = settings.overlay_log;
+    let session = stats.session();
+    let session = session.filter(|_| fights && settings.overlay_training);
+    let log = settings.shows_actions(fights);
     let log = log.then(|| (stats.names(), settings.show_walks));
     let model = engine.model();
     match model.status {
@@ -926,13 +927,10 @@ fn on_display(engine: &Engine, stats: &Stats, fights: bool, pointer: bool) -> Di
                 Some(_) => Nearby::of_route(&model, settings),
                 None => Nearby::new(&model, stats.names(), settings),
             });
-            let display = if fights {
-                Display::new(&model, session, log, now)
-            } else {
-                Display::default()
-            };
             let buffs = Buffs::new(&model, settings, now);
+            let display = Display::new(&model, session, log, now);
             let display = Display {
+                damage: display.damage.filter(|_| fights),
                 buffs,
                 pity,
                 ..display
@@ -1669,7 +1667,7 @@ impl Preview {
                     enemy: model.combat.fights.back().and_then(toughest),
                     team,
                 }),
-                log: (fights && settings.overlay_log).then_some(log),
+                log: settings.shows_actions(fights).then_some(log),
                 buffs: settings.shows_buffs().then(|| {
                     Buffs::example(
                         text,
@@ -1794,6 +1792,23 @@ impl Preview {
             text: Text::of(settings.language),
             display: Display {
                 nearby: Nearby::example(&settings),
+                ..Display::default()
+            },
+            motion: Motion::default(),
+        }
+    }
+
+    /// The pity and the count of Radiance, or one of them, over a wish screen.
+    pub fn wishing(text: &'static Text, [pity, radiance]: [bool; 2]) -> Self {
+        let settings = Settings {
+            overlay_pity: Some(pity),
+            overlay_radiance: Some(radiance),
+            ..Settings::default()
+        };
+        Self {
+            text,
+            display: Display {
+                pity: Pity::example().wanted(&settings),
                 ..Display::default()
             },
             motion: Motion::default(),
