@@ -367,20 +367,27 @@ pub struct Stay {
     pub words: Vec<String>,
 }
 
-/// Who was on the field, in order. Fights saved before `Fight::field` only have the
-/// actions to tell. The last stay never ends.
+/// Who was on the field, in order. The last stay never ends.
 pub fn stays(fight: &Fight, walks: bool) -> Vec<Stay> {
-    let actions = rotation(fight);
     let start = rotation_start(fight, i64::MAX).unwrap_or_default();
-    let mut turns: Vec<(i64, Option<u64>)> = Vec::new();
-    if fight.field.is_empty() {
-        let first = actions.chunk_by(|a, b| a.avatar == b.avatar);
-        turns.extend(first.map(|turn| (start + turn[0].at, Some(turn[0].avatar))));
-    } else {
-        let avatars = fight.field.iter();
-        let played = |id| fight.own.get(id).copied().filter(|_| fight.fielded(*id));
-        turns.extend(avatars.map(|(at, id)| (*at, played(id))));
-    }
+    on_field(fight, start, rotation(fight), walks)
+}
+
+/// The same while the fight goes on, as `rotation_so_far`.
+pub fn stays_so_far(fight: &Fight, walks: bool, now: i64) -> Vec<Stay> {
+    let start = rotation_start(fight, now).unwrap_or_default();
+    on_field(fight, start, rotation_so_far(fight, now), walks)
+}
+
+fn on_field(fight: &Fight, start: i64, actions: Vec<Action>, walks: bool) -> Vec<Stay> {
+    // Only the actions tell what came before the first character known: everything, in the
+    // fights saved before `Fight::field`.
+    let known = fight.field.first().map_or(i64::MAX, |(at, _)| *at);
+    let before = actions.chunk_by(|a, b| a.avatar == b.avatar);
+    let before = before.map(|turn| (start + turn[0].at, Some(turn[0].avatar)));
+    let mut turns: Vec<(i64, Option<u64>)> = before.filter(|(at, _)| *at < known).collect();
+    let played = |id| fight.own.get(id).copied().filter(|_| fight.fielded(*id));
+    turns.extend(fight.field.iter().map(|(at, id)| (*at, played(id))));
     turns.dedup_by_key(|(_, avatar)| *avatar);
     let ends = turns.iter().skip(1).map(|(at, _)| *at).chain([i64::MAX]);
     let mut stays: Vec<(Stay, Vec<Action>)> = turns
@@ -925,6 +932,13 @@ mod tests {
             (5000, never, FURINA, String::new()),
         ];
         assert_eq!(told(&fight), known);
+        // Saved without who was there before the first hit: only the actions tell.
+        fight.field = vec![(3000, 2)];
+        let late = [
+            (1000, 2950, FURINA, "E".into()),
+            (2950, never, SKIRK, "E N1".into()),
+        ];
+        assert_eq!(told(&fight), late);
     }
 
     #[test]

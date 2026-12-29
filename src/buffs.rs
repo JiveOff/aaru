@@ -512,6 +512,16 @@ pub(crate) fn start(buffs: &mut Vec<Buff>, buff: Buff) {
     }
 }
 
+/// Adds what was put on someone while a fight was thought to be over, and still is there.
+pub(crate) fn catch_up(buffs: &mut Vec<Buff>, now: Vec<Buff>) {
+    for buff in now {
+        let known = |b: &Buff| b.end.is_none() && b.number == buff.number && b.same(&buff);
+        if !buffs.iter().any(known) {
+            start(buffs, buff);
+        }
+    }
+}
+
 /// An effect can be there several times: what it changes, and each of its bonuses.
 pub(crate) fn end(buffs: &mut [Buff], target: EntityId, number: u64, at: i64) {
     for buff in running(buffs, target, number) {
@@ -557,10 +567,10 @@ impl Line<'_> {
 }
 
 impl Fight {
-    /// Everything put on `target`, up to `end`: first what others gave, then its own.
-    /// Amounts are the highest reached.
+    /// Everything put on `target`, from the opening up to `end`: first what others gave,
+    /// then its own. Amounts are the highest reached.
     pub fn buff_lines(&self, target: EntityId, end: i64) -> Vec<Line<'_>> {
-        let start = self.started().unwrap_or_default();
+        let start = self.opening().unwrap_or_default();
         let on = self.buffs.iter().filter(|b| b.target == target);
         let on = on.filter(|b| b.at < end && b.end.is_none_or(|end| end > start));
         let mut lines = group(on, |b| {
