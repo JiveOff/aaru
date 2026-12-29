@@ -14,9 +14,11 @@ const NAMED: f32 = 0.3;
 /// Time on the chart, from its first point to its last.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Axis {
-    /// When the fight starts, and how long it lasts, in whole seconds.
+    /// When the fight starts, how long it lasts, and what is shown of the opening before
+    /// it, in whole seconds.
     pub origin: i64,
     pub total: i64,
+    pub lead: i64,
     /// Start of the first slice shown: the fight's, unless zoomed.
     pub start: i64,
     /// Milliseconds between two points.
@@ -36,12 +38,12 @@ impl Axis {
     pub(super) fn shows(self, from: i64, to: i64) -> bool {
         let half = self.step / 2;
         let end = self.start + self.step * self.points as i64;
-        let before = self.start > self.origin && to <= self.start + half;
+        let before = self.start > self.origin - self.lead && to <= self.start + half;
         let after = end < self.origin + self.total && from >= end - half;
         !before && !after
     }
 
-    /// When a slice starts, since the start of the fight.
+    /// When a slice starts, since the start of the fight: negative in the opening.
     pub(super) fn seconds(self, slice: usize) -> String {
         let at = self.start - self.origin + slice as i64 * self.step;
         format!("{} s", at.min(self.total) / 1000)
