@@ -13,6 +13,7 @@ use crate::map::Kind;
 use crate::protocol::{self, Command};
 use crate::routes;
 use crate::tree::Message;
+use crate::wishes::{self, Banner};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -208,6 +209,8 @@ pub struct World {
     menu_closed: Option<i64>,
     /// When the wish screen opened, or last changed banner. It may be closed since then: see `wish_screen`.
     wish_screen: Option<i64>,
+    /// The banners on offer, once that screen has been opened. `None` too if not understood.
+    pub banners: Option<Vec<Banner>>,
     /// When the game last told where the player is, or that they attack: some attacks stop
     /// their position for 6.8 s.
     told: Option<i64>,
@@ -295,6 +298,7 @@ impl World {
                         | Command::Cast
                         | Command::Menu
                         | Command::WishScreen
+                        | Command::WishList
                         | Command::Combat
                         | Command::ObjectState
                         | Command::Challenge
@@ -336,9 +340,8 @@ impl World {
                     self.turn_menu(at, message.int(p.menu.open) == Some(1));
                     false
                 }
-                (Direction::Sent, Some(Command::WishScreen)) => {
-                    self.wish_screen = Some(at);
-                    self.menu_closed = None;
+                (_, Some(Command::WishScreen | Command::WishList)) => {
+                    self.wish(at, dir, message);
                     false
                 }
                 (_, Some(Command::Cast)) => {
@@ -391,6 +394,16 @@ impl World {
             self.menu_closed = None;
         } else {
             self.menu_closed = self.menu_closed.or(Some(at));
+        }
+    }
+
+    /// The game opens the wish screen, or its server answers with the banners on offer.
+    fn wish(&mut self, at: i64, dir: Direction, message: Message) {
+        if dir == Direction::Received {
+            self.banners = wishes::offered(message);
+        } else {
+            self.wish_screen = Some(at);
+            self.menu_closed = None;
         }
     }
 

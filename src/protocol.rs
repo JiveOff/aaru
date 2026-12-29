@@ -98,6 +98,7 @@ pub enum Command {
     AchievementsUpdate,
     Wish,
     WishScreen,
+    WishList,
 }
 
 #[derive(Debug, Deserialize)]
@@ -187,7 +188,7 @@ impl Protocol {
         items.filter(|(id, _)| *id != self.union.command).collect()
     }
 
-    fn commands(&self) -> [(u16, Command); 42] {
+    fn commands(&self) -> [(u16, Command); 43] {
         [
             (self.area.command, Command::Area),
             (self.scene.command, Command::Scene),
@@ -234,6 +235,7 @@ impl Protocol {
             ),
             (self.wish.command, Command::Wish),
             (self.wish.screen, Command::WishScreen),
+            (self.wish.list, Command::WishList),
         ]
     }
 }
@@ -720,6 +722,7 @@ pub struct NewSignature {
 pub struct Wish {
     pub command: u16,
     pub screen: u16,
+    pub list: u16,
     pub banner: u32,
     pub entry: u32,
     pub item: u32,

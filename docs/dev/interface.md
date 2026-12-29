@@ -246,8 +246,11 @@ OBS always has the DPS, and the three others with their switch.
   gives itself without a known end, as most of it never stops (Mavuika's passive too), the
   resonances and Moonsign.
 - Pity (`overlay/pity.rs`, asked by Antoine on 2026-12-29), by default at the top right, under the
-  primogems of the wish screen: characters, weapons and Radiance, from the wish history. Nothing
-  without a history. The game sends `[wish] screen` when that screen opens and at
+  primogems of the wish screen: one count for each banner, with Radiance beside the characters, from the wish history. Nothing
+  without a history. The Chronicled Wish only shows while it is on offer: from the list that
+  the game sends (`[wish] list`, `wishes::offered`), or from `banners.json` if that list is not
+  understood. The code of its kind is found by its values, never seen in the game: the WebSocket
+  withholds that message, which holds the history's key. The game sends `[wish] screen` when that screen opens and at
   each change of banner, always empty: which banner is on display cannot be known. It goes when
   the menu closes for 0.5 s (`World::wish_screen`), as nothing else tells the closing. Seen in the
   game on 2026-12-30, but not with a wish. The result of a

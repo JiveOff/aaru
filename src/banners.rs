@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use chrono::{NaiveDateTime, TimeDelta};
 use serde::Deserialize;
 
-use crate::wishes::Banner;
+use crate::wishes::{self, Banner};
 
 /// Banner dates are given for the Asian server.
 const TABLE_TIMEZONE: i32 = 8;
@@ -18,6 +18,7 @@ static TABLE: LazyLock<Table> = LazyLock::new(|| {
 struct Table {
     character: Vec<Period>,
     weapon: Vec<Period>,
+    chronicled: Vec<Period>,
 }
 
 #[derive(Deserialize)]
@@ -29,6 +30,15 @@ struct Period {
     end_together: bool,
     /// Its 5-stars.
     featured: Vec<u64>,
+}
+
+impl Period {
+    /// `time` is the server's, `timezone` its hours from UTC.
+    fn covers(&self, time: NaiveDateTime, timezone: i32) -> bool {
+        let shift = TimeDelta::hours(i64::from(TABLE_TIMEZONE - timezone));
+        let local = |time: NaiveDateTime, together| if together { time - shift } else { time };
+        local(self.start, self.start_together) <= time && time <= local(self.end, self.end_together)
+    }
 }
 
 /// Outcome of a 5-star on a banner that features some.
@@ -48,16 +58,17 @@ pub fn featured(banner: Banner, item: u64, time: NaiveDateTime, timezone: i32) -
         Banner::Weapon => &TABLE.weapon,
         _ => return None,
     };
-    let shift = TimeDelta::hours(i64::from(TABLE_TIMEZONE - timezone));
-    let local = |time: NaiveDateTime, together| if together { time - shift } else { time };
-    let mut current = periods
-        .iter()
-        .filter(|p| {
-            local(p.start, p.start_together) <= time && time <= local(p.end, p.end_together)
-        })
-        .peekable();
+    let current = periods.iter().filter(|p| p.covers(time, timezone));
+    let mut current = current.peekable();
     current.peek()?;
     Some(current.any(|p| p.featured.contains(&item)))
+}
+
+/// Whether the Chronicled Wish, which comes and goes, is there. `at`: Unix milliseconds. The table
+/// can be late: the game's own list comes first, see `wishes::offered`.
+pub fn has_chronicled(at: i64, timezone: i32) -> bool {
+    let time = wishes::server_time(at, timezone);
+    time.is_some_and(|time| TABLE.chronicled.iter().any(|p| p.covers(time, timezone)))
 }
 
 #[cfg(test)]
@@ -86,8 +97,17 @@ mod tests {
     }
 
     #[test]
+    fn knows_when_the_chronicled_wish_is_there() {
+        let there = |time| has_chronicled(at(time).and_utc().timestamp_millis(), 8);
+        assert!(there("2024-03-20T12:00:00") && !there("2024-04-20T12:00:00"));
+    }
+
+    #[test]
     fn periods_are_complete() {
-        for period in TABLE.character.iter().chain(&TABLE.weapon) {
+        for period in [&TABLE.character, &TABLE.weapon, &TABLE.chronicled]
+            .into_iter()
+            .flatten()
+        {
             assert!(period.start < period.end);
             assert!(!period.featured.is_empty());
         }
