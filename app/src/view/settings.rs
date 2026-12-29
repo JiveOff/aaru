@@ -152,7 +152,7 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
-        let updates = Switch::new("updates")
+        let look_for_updates = Switch::new("updates")
             .checked(self.settings.updates)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.updates = *on;
@@ -191,9 +191,12 @@ impl Stats {
                 Some(text.unreleased_detail),
                 upcoming,
             ))
-            // Only the Windows version installs them.
-            .when(cfg!(windows), |this| {
-                this.child(setting(text.updates, Some(text.updates_detail), updates))
+            .when(updates::AVAILABLE, |this| {
+                this.child(setting(
+                    text.updates,
+                    Some(text.updates_detail),
+                    look_for_updates,
+                ))
             })
             .child(setting(
                 text.announcements,
