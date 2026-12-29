@@ -1,5 +1,7 @@
 //! First launch.
 
+use crate::overlay::nearby::Shape;
+
 pub struct Onboarding {
     pub hello: &'static str,
     pub hello_detail: &'static str,
@@ -12,8 +14,8 @@ pub struct Onboarding {
     pub overlay_yes: &'static str,
     pub ask_chests: &'static str,
     pub ask_chests_detail: &'static str,
-    pub chests_radar: &'static str,
-    pub chests_circle: &'static str,
+    /// In the order of `Shape::ALL`.
+    chests_yes: [&'static str; 3],
     pub ask_startup: &'static str,
     pub ask_startup_detail: &'static str,
     pub startup_yes: &'static str,
@@ -38,8 +40,11 @@ pub(super) static ENGLISH: Onboarding = Onboarding {
     overlay_yes: "Yes, show my DPS",
     ask_chests: "Show nearby chests over the game?",
     ask_chests_detail: "Chests, oculi and challenges you have left around you, hidden during fights. The directions follow your character, not the camera. The game must be windowed or borderless.",
-    chests_radar: "Yes, with the radar",
-    chests_circle: "Yes, with the circle",
+    chests_yes: [
+        "Yes, with the radar",
+        "Yes, with the circle",
+        "Yes, with both",
+    ],
     ask_startup: "Open Aaru with your computer?",
     ask_startup_detail: "Aaru has to be open before the game to read it. It waits for Genshin in the notification area, without showing its window.",
     startup_yes: "Yes, open it for me",
@@ -62,8 +67,11 @@ pub(super) static FRENCH: Onboarding = Onboarding {
     overlay_yes: "Oui, affiche mon DPS",
     ask_chests: "Afficher les coffres proches sur le jeu ?",
     ask_chests_detail: "Les coffres, oculus et défis qu'il te reste autour de toi, cachés pendant les combats. Les directions suivent ton perso, pas la caméra. Le jeu doit être en fenêtré, avec ou sans bordure.",
-    chests_radar: "Oui, avec le radar",
-    chests_circle: "Oui, avec le cercle",
+    chests_yes: [
+        "Oui, avec le radar",
+        "Oui, avec le cercle",
+        "Oui, avec les deux",
+    ],
     ask_startup: "Lancer Aaru avec ton ordinateur ?",
     ask_startup_detail: "Aaru doit être ouvert avant le jeu pour pouvoir le lire. Il attend Genshin dans la zone de notification, sans afficher sa fenêtre.",
     startup_yes: "Oui, lance-le tout seul",
@@ -73,3 +81,10 @@ pub(super) static FRENCH: Onboarding = Onboarding {
     discord_playing: "Joue à",
     traveler: "Voyageur",
 };
+
+impl Onboarding {
+    pub fn chests_yes(&self, shape: Shape) -> &'static str {
+        let place = Shape::ALL.iter().position(|s| *s == shape);
+        place.map_or("", |place| self.chests_yes[place])
+    }
+}

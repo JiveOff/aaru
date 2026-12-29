@@ -24,7 +24,6 @@ use std::time::{Duration, Instant};
 use aaru_core::combat::{Element as Affinity, Fight, Kind, Source};
 use aaru_core::gcsim::{self, Turn};
 use aaru_core::gear;
-use aaru_core::lang::Lang;
 use aaru_core::names::Names;
 use aaru_core::training::{self, LATE_MS, Progress, Rotation, Session, Step, Verdict, Wait};
 use aaru_core::world::Player;
@@ -1604,11 +1603,10 @@ impl Preview {
     }
 
     /// The nearby chests alone, around a made-up player who walks.
-    pub fn exploring(language: Lang, shape: Shape, time: f32) -> Self {
+    pub fn exploring(settings: &Settings, shape: Shape, time: f32) -> Self {
         let settings = Settings {
-            language,
-            // Nothing is asked to a site for this.
-            overlay_map: false,
+            language: settings.language,
+            images: settings.images,
             overlay_chests: Chests {
                 on: true,
                 shape,
@@ -1617,7 +1615,7 @@ impl Preview {
             ..Settings::default()
         };
         Self {
-            text: Text::of(language),
+            text: Text::of(settings.language),
             damage: None,
             log: None,
             training: None,
@@ -1921,13 +1919,14 @@ mod tests {
         assert!(show(&mut board, nearby.clone()));
         // In place at once.
         assert!(!show(&mut board, nearby.clone()));
-        assert_eq!(board.walk.unwrap().at(), [0.; 3]);
-        nearby.as_mut().unwrap().player.at = [4., 0., 0.];
+        let [north, up, west] = nearby.as_ref().unwrap().player.at;
+        assert_eq!(board.walk.unwrap().at(), [north, up, west]);
+        nearby.as_mut().unwrap().player.at = [north + 4., up, west];
         assert!(show(&mut board, nearby));
-        assert!(board.walking() && board.walk.unwrap().at()[0] < 1.);
+        assert!(board.walking() && board.walk.unwrap().at()[0] < north + 1.);
         // Next to the nearest one, a chest: the radar goes there little by little.
         let mut close = Nearby::example(&settings, 0.).unwrap();
-        close.player.at = [42., 0., -37.5];
+        close.player.at = [north + 42., up, west - 37.5];
         assert!(show(&mut board, Some(close.clone())));
         board.walk = Some(Glide::new(None, close.player));
         board.zoom = Some((150., Instant::now()));

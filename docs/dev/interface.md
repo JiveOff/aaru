@@ -80,7 +80,7 @@ After an update, only the questions that it brought are asked, once, without the
   area. Everything else goes on behind, Discord and the overlay included.
 - The news of the update (`whats_new.rs`) wait for the end of the questions.
 - The question about the chests shows the radar and the circle, drawn for real
-  (`Preview::exploring`): the answer chooses one of them.
+  (`Preview::exploring`): one or both can be ticked.
 
 In both cases:
 

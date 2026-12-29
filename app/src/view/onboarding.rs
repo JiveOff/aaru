@@ -71,13 +71,6 @@ pub(super) fn dim_sand() -> Hsla {
     rgb(0x928d81).into()
 }
 
-#[derive(Clone, Copy)]
-enum Reply {
-    Yes,
-    NotNow,
-    Chests(Shape),
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Step {
     Entrance,
@@ -404,20 +397,16 @@ impl Stats {
         cx.notify();
     }
 
-    fn answer(&mut self, reply: Reply, window: &mut Window, cx: &mut Context<Self>) {
+    fn answer(&mut self, yes: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(onboarding) = &mut self.onboarding else {
             return;
         };
         let next = onboarding.next();
-        let yes = !matches!(reply, Reply::NotNow);
         match onboarding.step {
             Step::Discord => self.settings.discord = yes,
             Step::Overlay => self.settings.overlay = yes,
             Step::Chests => {
                 self.settings.overlay_chests.on = yes;
-                if let Reply::Chests(shape) = reply {
-                    self.settings.overlay_chests.shape = shape;
-                }
             }
             Step::Startup => onboarding.startup = Some(yes),
             Step::Entrance | Step::Done => return,
@@ -460,30 +449,29 @@ impl Stats {
                     text.onboarding.ask_discord,
                     text.onboarding.ask_discord_detail,
                 ];
-                let answers = vec![(text.onboarding.discord_yes, Reply::Yes)];
+                let yes = text.onboarding.discord_yes;
                 let example = self.discord_example(time, example);
-                self.question(step, texts, answers, time, example, cx)
+                self.question(step, texts, yes, time, example, cx)
             }
             Step::Overlay => {
                 let texts = [
                     text.onboarding.ask_overlay,
                     text.onboarding.ask_overlay_detail,
                 ];
-                let answers = vec![(text.onboarding.overlay_yes, Reply::Yes)];
+                let yes = text.onboarding.overlay_yes;
                 let example = self.overlay_example(time, example);
-                self.question(step, texts, answers, time, example, cx)
+                self.question(step, texts, yes, time, example, cx)
             }
             Step::Chests => {
                 let texts = [
                     text.onboarding.ask_chests,
                     text.onboarding.ask_chests_detail,
                 ];
-                let answers = vec![
-                    (text.onboarding.chests_radar, Reply::Chests(Shape::Radar)),
-                    (text.onboarding.chests_circle, Reply::Chests(Shape::Circle)),
-                ];
+                let yes = text
+                    .onboarding
+                    .chests_yes(self.settings.overlay_chests.shape);
                 let example = self.chests_example(time, example, cx);
-                self.question(step, texts, answers, time, example, cx)
+                self.question(step, texts, yes, time, example, cx)
             }
             Step::Startup => {
                 let detail = if tray::present() {
@@ -492,9 +480,9 @@ impl Stats {
                     text.tray.startup_without
                 };
                 let texts = [text.onboarding.ask_startup, detail];
-                let answers = vec![(text.onboarding.startup_yes, Reply::Yes)];
+                let yes = text.onboarding.startup_yes;
                 let example = self.startup_example(time, example);
-                self.question(step, texts, answers, time, example, cx)
+                self.question(step, texts, yes, time, example, cx)
             }
             // Never on display: the doors give way to the waiting screen.
             Step::Done => div().into_any_element(),
@@ -574,12 +562,12 @@ impl Stats {
             )
     }
 
-    /// `answers`: all but the refusal.
+    /// `yes`: the positive answer.
     fn question(
         &self,
         step: Step,
         [title, detail]: [&'static str; 2],
-        mut answers: Vec<(&'static str, Reply)>,
+        yes: &'static str,
         time: f32,
         example: Div,
         cx: &mut Context<Self>,
@@ -589,10 +577,10 @@ impl Stats {
         let onboarding = self.onboarding.as_ref();
         let update = onboarding.is_some_and(|o| o.update);
         let place = onboarding.and_then(|o| o.place(step));
-        answers.push((text.onboarding.not_now, Reply::NotNow));
-        let answers = answers.into_iter().map(|(label, reply)| {
-            answer(label).on_click(cx.listener(move |this, _, window, cx| {
-                this.answer(reply, window, cx);
+        let answers = [("yes", yes, true), ("no", text.onboarding.not_now, false)];
+        let answers = answers.map(|(id, label, yes)| {
+            answer(id, label).on_click(cx.listener(move |this, _, window, cx| {
+                this.answer(yes, window, cx);
             }))
         });
         let question = v_flex()
@@ -779,14 +767,13 @@ impl Stats {
         )
     }
 
-    /// The real radar and the real circle, side by side, around someone who walks. A click on
-    /// one of them chooses it.
+    /// The real radar and the real circle, side by side, around someone who walks. Each
+    /// one can be ticked.
     fn chests_example(&self, time: f32, width: f32, cx: &mut Context<Self>) -> Div {
         let time = if self.animated { time } else { 0. };
-        let language = self.settings.language;
         let side = (width - CARDS_GAP) / 2.;
         let cards = [Shape::Radar, Shape::Circle].map(|shape| {
-            let preview = Preview::exploring(language, shape, time);
+            let preview = Preview::exploring(&self.settings, shape, time);
             let layout = Layout::default();
             // What to show of the screen: its middle, and how much around.
             let ([x, y], around) = match preview.size(Part::Radar) {
@@ -816,6 +803,8 @@ impl Stats {
                     .bg(rgba(0xffffff30))
             };
             let name = self.text().overlay.shape(shape);
+            let chosen = self.settings.overlay_chests.shape;
+            let ticked = chosen == shape || chosen == Shape::Both;
             let picture = div()
                 .relative()
                 .size(px(side))
@@ -826,20 +815,35 @@ impl Stats {
                     linear_color_stop(rgb(0x2b3a55), 0.),
                     linear_color_stop(rgb(0x1a2130), 1.),
                 ))
+                .when(!ticked, |this| this.opacity(0.45))
                 .when(shape == Shape::Circle, |this| {
                     this.child(body(14., 14., -26.)).child(body(24., 40., -9.))
                 })
                 .child(screen);
+            let tick = h_flex()
+                .justify_center()
+                .size(px(18.))
+                .rounded(px(5.))
+                .border_1()
+                .border_color(if ticked { sand() } else { dim_sand() })
+                .when(ticked, |this| {
+                    let mark = Icon::new(IconName::Check).size(px(13.));
+                    this.bg(sand()).text_color(rgb(0x1d1a12)).child(mark)
+                });
             press(name, name)
+                .role(Role::CheckBox)
+                .aria_toggled(ticked.into())
                 .flex_col()
                 .gap(px(10.))
                 .text_color(pale_sand())
                 .hover(|style| style.text_color(sand()))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.answer(Reply::Chests(shape), window, cx);
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let chosen = &mut this.settings.overlay_chests.shape;
+                    *chosen = chosen.ticking(shape);
+                    cx.notify();
                 }))
                 .child(picture)
-                .child(name)
+                .child(h_flex().gap(px(8.)).child(tick).child(name))
         });
         h_flex()
             .w(px(width))
@@ -936,9 +940,9 @@ fn fight(time: f32) -> f32 {
 }
 
 /// Looks like an answer in the game's dialogues.
-fn answer(label: &'static str) -> Press {
+fn answer(id: &'static str, label: &'static str) -> Press {
     let dark = rgb(0x1d1a12);
-    press(label, label)
+    press(id, label)
         .h(px(48.))
         .px(px(20.))
         .gap(px(13.))

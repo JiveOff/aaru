@@ -75,6 +75,16 @@ impl Shape {
         self != Self::Circle
     }
 
+    /// Once `part`, the radar or the circle, is ticked or no longer is. There is always one.
+    pub fn ticking(self, part: Self) -> Self {
+        match (self, part) {
+            (Self::Both, Self::Radar) => Self::Circle,
+            (Self::Both, Self::Circle) => Self::Radar,
+            (chosen, part) if chosen == part => chosen,
+            _ => Self::Both,
+        }
+    }
+
     pub(super) fn has_circle(self) -> bool {
         self != Self::Radar
     }
@@ -254,6 +264,8 @@ impl Nearby {
     /// circle.
     pub fn example(settings: &Settings, time: f32) -> Option<Self> {
         const FACING: f32 = 338.;
+        /// Windrise, in Mondstadt: what the map shows behind the radar.
+        const HERE: [f32; 3] = [1928., 196., -1226.];
         /// Radius in metres, and degrees per second.
         const WALK: (f32, f32) = (14., 17.);
         let chosen = settings.overlay_chests;
@@ -265,7 +277,9 @@ impl Nearby {
             state: map.to_take,
         };
         let part = chosen.range as f32 / 100.;
-        let place = |north: f32, west: f32, up| [north * part, up, west * part];
+        let place = |north: f32, west: f32, up: f32| {
+            [HERE[0] + north * part, HERE[1] + up, HERE[2] + west * part]
+        };
         let found = vec![
             chest(Kind::Exquisite, place(28., -25., 12.)),
             chest(Kind::Common, place(29., 60., 0.)),
@@ -283,7 +297,7 @@ impl Nearby {
         let (north, east) = (sin - sin_first, cos_first - cos);
         let player = Player {
             scene: 3,
-            at: [north * WALK.0, 0., -east * WALK.0],
+            at: [HERE[0] + north * WALK.0, HERE[1], HERE[2] - east * WALK.0],
             facing: facing.rem_euclid(360.),
         };
         let nearby = Self::around(player, found, chosen).filter(|_| chosen.on);
@@ -804,6 +818,14 @@ mod tests {
                 assert!(super::ring(near) <= near / 2.);
             }
         }
+    }
+
+    #[test]
+    fn one_way_to_show_them_is_always_ticked() {
+        let (radar, circle, both) = (Shape::Radar, Shape::Circle, Shape::Both);
+        assert!(radar.ticking(circle) == both && circle.ticking(radar) == both);
+        assert!(both.ticking(circle) == radar && both.ticking(radar) == circle);
+        assert!(radar.ticking(radar) == radar && circle.ticking(circle) == circle);
     }
 
     #[test]
