@@ -1155,8 +1155,12 @@ impl Stats {
         let left = left.take(LISTED);
         let left = left.map(|(c, away)| self.chest_row(c, away, cx).into_any_element());
         let left: Vec<_> = left.collect();
-        let mut rows = vec![menu_heading(text.nearest).into_any_element()];
-        if left.is_empty() {
+        let mut rows = Vec::new();
+        // They are seen while playing: without the game, only those already saved.
+        if model.linked() || !left.is_empty() {
+            rows.push(menu_heading(text.nearest).into_any_element());
+        }
+        if model.linked() && left.is_empty() {
             let nothing = v_flex()
                 .px_2()
                 .gap_1()
