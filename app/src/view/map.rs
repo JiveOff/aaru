@@ -432,10 +432,11 @@ impl MapView {
             .chain(challenges)
             .collect();
         marks.sort_by_key(|mark| {
-            let rank = match mark.state {
-                None => 0,
-                Some(State::Opened) => 1,
-                Some(_) => 2,
+            let rank = match (mark.state, &mark.what) {
+                (None, What::Place(..)) => 2,
+                (None, _) => 0,
+                (Some(State::Opened), _) => 1,
+                (Some(_), _) => 3,
             };
             (mark.chosen, rank)
         });
@@ -717,10 +718,24 @@ impl Stats {
         let under = marks.iter().rev().filter_map(|mark| {
             let away = camera.place(mark.at, bounds, scale) - event.position;
             let away = away.x.as_f32().hypot(away.y.as_f32());
-            (away <= reach).then_some((mark.which, away))
+            // Shown with its picture from any height.
+            let reach = match mark.what {
+                What::Place(..) => draw::reach(PICTURES_FROM),
+                _ => reach,
+            };
+            (away <= reach).then_some((mark, away))
         });
         let nearest = under.min_by(|a, b| a.1.total_cmp(&b.1));
-        self.map_view.chosen = nearest.map(|(which, _)| which);
+        let chosen = nearest.map(|(mark, _)| (mark.which, mark.at, &mark.what));
+        if let Some((_, at, What::Place(_, 2..))) = chosen
+            && let Some(camera) = &mut self.map_view.camera
+        {
+            camera.centre = at;
+            camera.zoom *= 2.;
+            self.map_view.follow = false;
+            return;
+        }
+        self.map_view.chosen = chosen.map(|(which, ..)| which);
     }
 
     /// `None`: around the middle, as with the buttons.
