@@ -103,12 +103,12 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
 - **Exploration** of each area.
 - **Map**: where you are, live, on the game's official map, with the chests around you: to
   take, locked or opened. It changes world with you.
-- Several accounts, each with its own data.
+- Several accounts, each with its own data: switch from the top of the menu.
 
 ### Beyond Aaru
 
-- **Discord presence**: show where you are, how much of it you explored, who you play
-  and even your DPS. You choose what goes on each line, or turn it all off. Aaru
+- **Discord presence**: show where you are, how much of it you explored, who you play,
+  your server and even your DPS. You choose what goes on each line, or turn it all off. Aaru
   reconnects by itself when Discord restarts.
 - **In the background**: Aaru can stay in the notification area once its window is closed.
   Its icon turns red during a fight. On Linux, it can also open there with the computer, to

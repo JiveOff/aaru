@@ -1,5 +1,6 @@
 //! What Discord shows, composed in the settings.
 
+use aaru_core::account::Realm;
 use aaru_core::discord::Status;
 use aaru_core::endgame::Endgame;
 use aaru_core::gear;
@@ -27,10 +28,12 @@ pub enum Piece {
     /// Only during a fight.
     Dps,
     Rank,
+    /// Where the account plays: Europe, Asia…
+    Server,
 }
 
 impl Piece {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Place,
         Self::Area,
         Self::Exploration,
@@ -38,6 +41,7 @@ impl Piece {
         Self::Team,
         Self::Dps,
         Self::Rank,
+        Self::Server,
     ];
 }
 
@@ -76,7 +80,7 @@ impl Default for Presence {
     fn default() -> Self {
         Self {
             first: vec![Piece::Place],
-            second: vec![Piece::Area],
+            second: vec![Piece::Area, Piece::Rank, Piece::Server],
             large: Picture::Place,
             small: Picture::Character,
             favorite: None,
@@ -210,6 +214,7 @@ fn describe(piece: Piece, model: &Model, text: &Text) -> Option<String> {
             let rank = model.account.profile.as_ref()?.rank;
             Some(format!("{} {rank}", text.adventure_rank))
         }
+        Piece::Server => Some(text.realm(Realm::of(model.uid?)?).to_owned()),
     }
 }
 
@@ -263,6 +268,27 @@ mod tests {
         let mut presence = presence();
         presence.move_piece(piece, from, to, target);
         [presence.first, presence.second]
+    }
+
+    #[test]
+    fn the_server_follows_the_rank_unless_the_lines_were_chosen() {
+        use crate::settings::Settings;
+        let mut model = Model::new(&Settings::default()).unwrap();
+        model.uid = Some(700_000_001);
+        model.account = serde_json::from_value(serde_json::json!({
+            "profile": { "nickname": "", "rank": 60, "signature": "", "card": 1, "picture": 1 },
+            "achievements": {},
+        }))
+        .unwrap();
+        let text = Text::of(aaru_core::lang::Lang::English);
+        let shown = |model: &Model| Card::new(model, text).first;
+        assert_eq!(shown(&model).unwrap(), "Adventure Rank 60 · Europe");
+        model.uid = None;
+        assert_eq!(shown(&model).unwrap(), "Adventure Rank 60");
+        // Kept from before the server existed.
+        let saved = r#"{"first":["place"],"second":["area"]}"#;
+        let saved: Presence = serde_json::from_str(saved).unwrap();
+        assert_eq!(saved.second, [Area]);
     }
 
     #[test]
