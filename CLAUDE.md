@@ -33,7 +33,7 @@ documentation and commits. The only exceptions are the French game names in
 
 ## License
 
-Aaru is under GPL-3.0-or-later (MIT up to 0.1.3). Do not add code or a library whose license
+Aaru is under GPL-3.0-only (MIT up to 0.1.3). Do not add code or a library whose license
 is not compatible with it. `NOTICE.md` lists the files that stay under MIT.
 
 ## Technical basis

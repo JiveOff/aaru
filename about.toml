@@ -1,7 +1,7 @@
 # The texts of the dependencies' licenses, that go with each published build: made by
 # `cargo about` in release.yml and tools/pack_linux.sh. It stops on a license that is not listed here.
 #
-# Aaru is under GPL-3.0-or-later: only add a license that is compatible with it. For
+# Aaru is under GPL-3.0-only: only add a license that is compatible with it. For
 # instance GPL-2.0-only, CDDL and "non-commercial" ones are not. The FSF's list:
 # https://www.gnu.org/licenses/license-list.html
 # Same list in deny.toml, which checks it on each pull request.
@@ -9,6 +9,7 @@ accepted = [
     "MIT",
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",
+    "GPL-3.0-only",
     "GPL-3.0-or-later",
     "BSD-2-Clause",
     "BSD-3-Clause",

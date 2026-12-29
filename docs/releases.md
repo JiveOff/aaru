@@ -126,8 +126,8 @@ with a new one, the cache is worth nothing and the next run compiles everything 
 ## Before the repository becomes public
 
 Antoine's decisions, on 2026-12-27: the repository will be public, under the MIT
-license, and the images are downloaded instead of shipped. On 2026-12-29 he chose the GPL
-for the versions after 0.1.3: a closed copy of those is not allowed.
+license, and the images are downloaded instead of shipped. On 2026-12-29 he chose the GPL,
+version 3 only, for the versions after 0.1.3: a closed copy of those is not allowed.
 
 - **Rotations.** `data/rotations.json` holds about 6,000 rotations by KQM's
   contributors, with no terms of reuse, and KQM has not answered yet. The Training page
