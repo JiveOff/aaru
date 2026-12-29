@@ -12,12 +12,12 @@ const LEAVE: f32 = 0.16;
 /// Between the first point, in the middle of the window, and the last one, at its edge.
 const SPREAD: f32 = 0.24;
 /// A row of the list that lights up, or a group that unfolds.
-const TURN: f32 = 0.24;
+const TURN: f32 = 0.3;
 /// Between two lines of a group that unfolds.
-const LINE: f32 = 0.03;
+const LINE: f32 = 0.045;
 /// Lines further down arrive with this one.
 const LAST_LINE: usize = 8;
-const ARRIVE: f32 = 0.2;
+const ARRIVE: f32 = 0.24;
 /// The camera: a zoom answers the hand, a flight to a place takes its time.
 pub(super) const ZOOM: f32 = 0.2;
 pub(super) const FLIGHT: f32 = 0.5;
@@ -41,6 +41,8 @@ pub(super) enum Layer {
 pub(super) enum Toggle {
     Layer(Layer),
     Trail,
+    /// What the official map adds to the list, once it is there.
+    Official,
     /// Groups that unfold: of points, and of materials.
     Group(u64),
     Materials(u64),

@@ -408,6 +408,7 @@ impl MapView {
         let filters = &self.filters;
         match toggle {
             Toggle::Trail => filters.trail,
+            Toggle::Official => self.official().is_some(),
             Toggle::Group(id) => self.site.unfolded.contains(&id),
             Toggle::Materials(id) => self.is_unfolded(id),
             Toggle::Layer(layer) => match layer {
@@ -688,6 +689,8 @@ impl Stats {
         match toggle {
             Toggle::Group(id) => return self.unfold_group(id, cx),
             Toggle::Materials(id) => return self.unfold_materials(id, cx),
+            // It comes by itself.
+            Toggle::Official => return,
             Toggle::Trail => filters.trail ^= true,
             Toggle::Layer(layer) => match layer {
                 Layer::Chests(kind) => {
@@ -734,7 +737,11 @@ impl Stats {
             let _ = this.update(cx, |this, cx| {
                 this.map_view.left = None;
                 let spots = match found {
-                    Ok(spots) => Spots::Found(spots.into()),
+                    Ok(spots) => {
+                        let animated = this.animated();
+                        this.map_view.moves.turn(Toggle::Official, true, animated);
+                        Spots::Found(spots.into())
+                    }
                     Err(e) => {
                         eprintln!("no chests for the map: {e:#}");
                         Spots::Failed
@@ -1386,7 +1393,7 @@ impl Stats {
             self.material_rows(model, &query, cx)
         } else if query.is_empty() {
             let mut rows = self.kept_rows(model, cx);
-            let site = self.site_rows("", cx);
+            let site = self.arriving(self.site_rows("", cx));
             if !site.is_empty() {
                 rows.push(menu_heading(text.official).into_any_element());
                 rows.extend(site);
@@ -1484,7 +1491,7 @@ impl Stats {
         let oculi = ChestKind::OCULI.into_iter();
         let oculi =
             oculi.filter_map(|(item, ..)| self.kind_row(ChestKind::Oculus(item), model, cx));
-        let oculi: Vec<_> = oculi.collect();
+        let oculi = self.arriving(oculi.collect());
         if !oculi.is_empty() {
             rows.push(menu_heading(text.oculi).into_any_element());
             rows.extend(oculi);
@@ -1492,6 +1499,14 @@ impl Stats {
         rows.push(menu_heading(text.states).into_any_element());
         rows.extend(self.state_rows(model, cx));
         rows
+    }
+
+    /// Rows that come with the official map.
+    fn arriving(&self, rows: Vec<AnyElement>) -> Vec<AnyElement> {
+        let light = self.map_view.light(Toggle::Official);
+        let rows = rows.into_iter().enumerate();
+        rows.map(|(i, row)| slide(light.line(i), row).into_any_element())
+            .collect()
     }
 
     fn state_rows(&self, model: &Model, cx: &mut Context<Self>) -> [AnyElement; 4] {
