@@ -333,24 +333,39 @@ impl Stats {
         )
     }
 
-    /// To install Aaru. To remove it, Windows has its own list of apps.
+    /// To install Aaru, or to remove it.
     fn install_setting(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !cfg!(any(windows, target_os = "linux")) {
+        if !setup::AVAILABLE {
             return None;
         }
         let text = self.text().setup;
         let row = if setup::place() == Place::Anywhere {
-            let install = set_up_button(setup::INSTALL, text.install, cx);
+            let install = Button::new("install")
+                .outline()
+                .label(text.install)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if !restart::to_install(cx) {
+                        this.error = Some(this.text().setup.game_open.into());
+                        cx.notify();
+                    }
+                }));
             setting(text.setting, Some(text.setting_detail), install)
-        } else if cfg!(target_os = "linux") {
-            let remove = set_up_button(setup::UNINSTALL, text.remove_action, cx);
+        } else {
+            let remove = Button::new("uninstall")
+                .outline()
+                .label(text.remove_action)
+                // Aaru stays open until the answer: the player may change their mind.
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if let Err(e) = setup::ask_to_uninstall() {
+                        this.error = Some(format!("{} {e:#}", this.text().setup.failed));
+                        cx.notify();
+                    }
+                }));
             setting(
                 text.remove_setting,
                 Some(text.remove_setting_detail),
                 remove,
             )
-        } else {
-            return None;
         };
         Some(row.into_any_element())
     }
@@ -870,17 +885,4 @@ pub(super) fn choices(id: &'static str, chips: Vec<Press>) -> Stateful<Div> {
         .border_1()
         .border_color(theme::border())
         .children(chips)
-}
-
-/// Closes Aaru, and opens the window that does `what`.
-fn set_up_button(what: &'static str, label: &'static str, cx: &mut Context<Stats>) -> Button {
-    Button::new(what)
-        .outline()
-        .label(label)
-        .on_click(cx.listener(move |this, _, _, cx| {
-            if !restart::to_set_up(what, cx) {
-                this.error = Some(this.text().setup.game_open.into());
-                cx.notify();
-            }
-        }))
 }
