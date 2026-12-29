@@ -12,6 +12,11 @@ updates:
     # One pull request for each crate: grouped, Dependabot loses the root Cargo.toml, which
     # is both a package and the workspace. To be grouped again once it is fixed:
     # https://github.com/dependabot/dependabot-core/issues/17352
+    # Breaking versions are taken by hand, when there is something to gain. 0.22 to 0.23 is
+    # one of them.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "Dependencies:"
 
