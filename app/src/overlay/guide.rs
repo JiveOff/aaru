@@ -11,8 +11,8 @@ use super::*;
 
 const HEAD: f32 = 34.;
 const BAR: f32 = 4.;
-/// Around the player, in metres: the first one with the next stop inside.
-const RANGES: [f32; 3] = [100., 200., 400.];
+/// Around the player, in metres, at least and at most while the next stop is not close.
+const RANGE: [f32; 2] = [100., 400.];
 /// Around the teleport point.
 const AROUND: f32 = 320.;
 /// How far from its place on the map the next thing can be, in metres.
@@ -308,9 +308,7 @@ impl Drawing<'_> {
         let middle = DISC / 2.;
         let from = player.map_or(next[0], |player| lead.map.place(player.at));
         let far = lead.map.distance(from, next[0]);
-        let range = RANGES.into_iter().find(|range| far <= *range);
-        let range = range.unwrap_or(RANGES[RANGES.len() - 1]);
-        let zoom = REACH / range / lead.map.detail();
+        let zoom = REACH / span(far) / lead.map.detail();
         let spot = |at: &[f32; 2]| [0, 1].map(|axis| (at[axis] - from[axis]) * zoom);
         let inside = |spot: Spot| away([0.; 2], spot) <= REACH;
         let disc = div()
@@ -438,6 +436,16 @@ fn dots(from: Spot, to: Spot) -> impl Iterator<Item = Spot> {
     })
 }
 
+/// How far the disc shows, in metres, with the next stop at `far`. It only depends on this
+/// distance: no limit to go back and forth across. The zoom is the one of the chests' radar.
+fn span(far: f32) -> f32 {
+    const ZOOM: [f32; 2] = [10., 40.];
+    const CLOSEST: f32 = 18.;
+    let range = (far * 1.25).clamp(RANGE[0], RANGE[1]);
+    let close = 1. - ((far - ZOOM[0]) / (ZOOM[1] - ZOOM[0])).clamp(0., 1.);
+    range * (CLOSEST / range).powf(close)
+}
+
 /// The map under what is drawn on the disc, darkened: that must stand out.
 pub(super) fn behind(map: &'static Map, centre: [f32; 2], zoom: f32, ui: Ui) -> Node {
     let land = Land {
@@ -487,11 +495,23 @@ mod tests {
     // Not everything: `gpui_kit::test` would replace the usual `#[test]`.
     use super::{
         Board, Goal, Guide, Keys, Lead, Model, OVER_MS, Player, Scene, Settings, dots, piles, px,
-        size,
+        size, span,
     };
     use aaru_core::lang::Lang;
     use aaru_core::map::{MAPS, Place};
     use aaru_core::routes::Step;
+
+    #[test]
+    fn the_disc_zooms_little_by_little() {
+        assert_eq!([5., 60., 200., 900.].map(span), [18., 100., 250., 400.]);
+        for far in 1..320 {
+            let (near, next) = (span(far as f32), span(far as f32 + 1.));
+            assert!(
+                near <= next && next - near < 6.5 && near > far as f32,
+                "{far}"
+            );
+        }
+    }
 
     fn settings() -> Settings {
         Settings {
