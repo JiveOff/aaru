@@ -1,5 +1,6 @@
-# Refuses a dependency with a known flaw, or from somewhere else than expected: see
-# deny.toml. Every week too, since flaws are found in code that has not changed.
+# Refuses a dependency with a known flaw, under a license that does not go with Aaru's, or
+# from somewhere else than expected: see deny.toml. Every week too, since flaws are found in
+# code that has not changed.
 name: Dependencies
 
 on:
@@ -18,7 +19,7 @@ permissions:
 
 jobs:
   deny:
-    name: Known flaws and sources
+    name: Known flaws, licenses and sources
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -30,4 +31,4 @@ jobs:
         with:
           # Without `--workspace`, only the core is checked, not the app.
           arguments: --all-features --workspace
-          command: check advisories bans sources
+          command: check advisories bans licenses sources

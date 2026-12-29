@@ -69,7 +69,8 @@ Read only the one your work touches, and write what you learn there rather than 
 | `src/wish_files.rs` | UIGF (StarDB), paimon.moe and CSV files. |
 | `src/server.rs`, `app/src/tools.rs`, `app/src/tools/` | WebSocket for other tools: the server, and what it sends. Documented in `docs/websocket.md`. |
 | `docs/aaru.proto`, `build.rs`, `src/protobuf.rs` | The same messages in protobuf, made from the JSON by following the `.proto`. A new field must be added there: a test of the app fails otherwise. |
-| `LICENSE`, `NOTICE.md` | MIT for the code, and what it does not cover. |
+| `LICENSE`, `NOTICE.md` | GPL-3.0-only for the code after 0.1.3, and what it does not cover. |
+| `about.toml`, `about.hbs`, `deny.toml` | Licenses a dependency may have, and the file of their texts that goes with a published build. |
 | `config/credits.toml`, `src/credits.rs` | What Aaru uses and who to thank: the acknowledgements in the settings and the table of `NOTICE.md`. |
 | `docs/game-update.md` | What to do when the game is updated, about every six weeks. |
 | `docs/releases.md` | Version numbers, how to publish, and the plan for installing updates. |

@@ -101,13 +101,22 @@ jobs:
             exit 1
           fi
 
+      # Their licenses ask for their texts to go with the program.
+      - name: Gather the licenses of the libraries
+        run: |
+          cargo install --locked --features cli cargo-about@0.9.3
+          cargo about generate --locked --workspace --fail --target x86_64-pc-windows-msvc \
+            -o THIRD-PARTY.txt about.hbs
+
       - name: Pack
         env:
           NAME: aaru-${{ steps.version.outputs.version }}-windows-x64
         run: |
           mkdir -p "dist/$NAME"
           cp target/release/aaru.exe LICENSE NOTICE.md README.md "dist/$NAME/"
-          cp keys/LICENSE-irminsul "dist/$NAME/"
+          cp keys/LICENSE-* config/LICENSE-* "dist/$NAME/"
+          cp docs/LICENSE-MIT "dist/$NAME/"
+          cp THIRD-PARTY.txt "dist/$NAME/"
           cd dist
           7z a "$NAME.zip" "$NAME"
           sha256sum "$NAME.zip" | tee "$NAME.zip.sha256"

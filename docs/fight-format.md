@@ -234,3 +234,8 @@ A file is made to be shared. Writers:
 
 Who healed whom, who made a particle, and the shields of the team. These can be added
 without changing `version`.
+
+## License
+
+This document and its example are under the [MIT license](LICENSE-MIT), so that any tool can
+use this format. The rest of Aaru is under the GPL.

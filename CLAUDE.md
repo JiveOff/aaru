@@ -31,6 +31,11 @@ documentation and commits. The only exceptions are the French game names in
   rights: Antoine runs the binary in a separate administrator terminal. Claude
   then reads the files in `captures/`.
 
+## License
+
+Aaru is under GPL-3.0-only (MIT up to 0.1.3). Do not add code or a library whose license
+is not compatible with it. `NOTICE.md` lists the files that stay under MIT.
+
 ## Technical basis
 
 Decoding library: `auto-artifactarium` from https://github.com/tawan475/irminsul
