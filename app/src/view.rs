@@ -226,8 +226,9 @@ fn fade_out(list: &UniformListScrollHandle) -> impl IntoElement {
     canvas(|_, _, _| (), paint).absolute().inset_0()
 }
 
-/// Account, number of fights saved and deleted, the last one, and the one in progress.
-type PastKey = (Option<u64>, usize, usize, Option<i64>, Option<i64>);
+/// Account, number of fights saved and deleted, the last one, the one in progress, and
+/// whether the pages that need the game are there.
+type PastKey = (Option<u64>, usize, usize, Option<i64>, Option<i64>, bool);
 
 /// A row of the part of the menu that scrolls. They all have the same height.
 enum MenuRow {
@@ -1071,16 +1072,41 @@ impl Stats {
         .into_any_element()
     }
 
-    /// Worked out again only when a fight is added.
+    /// Whether the menu has the pages that need the game. The one on display keeps its row.
+    fn shows_live(&self, model: &Model) -> bool {
+        model.linked() || self.page.needs_game()
+    }
+
+    /// Once the game is gone, its last fight stays on display, as a past one.
+    fn follow_link(&mut self, model: &Model, window: &mut Window, cx: &mut Context<Self>) {
+        if self.page == Page::Live && !model.linked() {
+            let mut fights = model.combat.fights.iter().rev();
+            let last = fights.find(|f| f.last_at().is_some());
+            let last = last.and_then(Fight::started);
+            if let Some(at) = last.filter(|at| !model.marks.is_deleted(*at)) {
+                self.page = Page::Past(at);
+                self.reset_search(window, cx);
+            }
+        }
+        if !self.shows_live(model) {
+            // The mouse may have been over a row that is gone.
+            let gone = |top| Page::Live.top().is_some_and(|live| top >= live);
+            self.motion.pointed = self.motion.pointed.filter(|top| !gone(*top));
+        }
+    }
+
+    /// Worked out again only when a fight is added, or when the game comes or goes.
     fn menu_rows(&self, model: &Model) -> Rc<[MenuRow]> {
         let current = model.combat.fights.back().and_then(Fight::started);
         let last = model.history.last().map(|f| f.at);
+        let live = self.shows_live(model);
         let key = (
             model.uid,
             model.history.len(),
             model.marks.deleted.len(),
             last,
             current,
+            live,
         );
         if let Some((known, rows)) = &*self.menu_rows.borrow()
             && *known == key
@@ -1088,7 +1114,8 @@ impl Stats {
             return rows.clone();
         }
         let pages = |group: usize| {
-            let shown = Page::MENU[group].iter().filter(|page| page.top().is_some());
+            let shown = Page::MENU[group].iter();
+            let shown = shown.filter(|page| page.top().is_some() && (live || !page.needs_game()));
             shown.map(|page| MenuRow::Page(*page))
         };
         let mut rows = vec![MenuRow::Account];
@@ -1600,6 +1627,7 @@ impl Render for Stats {
             let root = root.children(self.notice_line(&model, cx));
             return root.child(div().flex_1().min_h_0().w_full().child(loading));
         }
+        self.follow_link(&model, window, cx);
         self.animate(&model, window, cx);
         self.ask_prices(&model, cx);
         if let Page::Past(at) = self.page {
