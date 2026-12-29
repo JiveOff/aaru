@@ -58,6 +58,8 @@ pub const SHORTEST_FRAME: Duration = Duration::from_millis(12);
 const APPEAR: f32 = 0.22;
 const DISAPPEAR: f32 = 0.25;
 const NEW_STEP: f32 = 0.18;
+/// The mouse's pointer over the game counts after this long.
+const POINTER: Duration = Duration::from_millis(700);
 /// A finished fight stays this long, in milliseconds.
 const KEPT_MS: i64 = 15_000;
 /// Window size for which the game draws its interface at full size.
@@ -708,8 +710,46 @@ impl Board {
     }
 }
 
-/// What the game shows now, with the elements chosen in the settings.
-fn scene(engine: &Engine, stats: &Stats) -> Scene {
+/// The mouse's pointer over the game: the player is in a dialogue or a menu.
+#[derive(Default)]
+struct Pointer {
+    since: Option<Instant>,
+    /// It was seen hidden: showing means something.
+    hides: bool,
+    looked: Option<Instant>,
+    stays: bool,
+    #[cfg(target_os = "linux")]
+    follower: x11::Follower,
+}
+
+impl Pointer {
+    /// Whether it has been there long enough: Alt shows it too, often for a moment.
+    /// `visible`: `None` when the game is not in front, or when the system does not tell.
+    fn stays(&mut self, visible: Option<bool>, now: Instant) -> bool {
+        self.hides |= visible == Some(false);
+        let shows = self.hides && visible == Some(true);
+        self.since = shows.then(|| self.since.unwrap_or(now));
+        self.since.is_some_and(|since| now - since >= POINTER)
+    }
+
+    fn look(&mut self) -> bool {
+        if self.looked.is_none_or(|at| at.elapsed() >= REFRESH_IDLE) {
+            self.looked = Some(Instant::now());
+            #[cfg(windows)]
+            let visible = system::pointer();
+            #[cfg(target_os = "linux")]
+            let visible = self.follower.place().and_then(|_| self.follower.pointer());
+            #[cfg(not(any(windows, target_os = "linux")))]
+            let visible = None;
+            self.stays = self.stays(visible, Instant::now());
+        }
+        self.stays
+    }
+}
+
+/// What the game shows now, with the elements chosen in the settings. `pointer`: see
+/// [`Pointer`].
+fn scene(engine: &Engine, stats: &Stats, pointer: bool) -> Scene {
     let settings = stats.settings();
     let session = stats.session().filter(|_| settings.overlay_training);
     let names = settings.overlay_log.then(|| stats.names());
@@ -721,8 +761,11 @@ fn scene(engine: &Engine, stats: &Stats) -> Scene {
             if model.status == Status::Playing && model.world.watching(now) {
                 return Scene::default();
             }
+            // What guides the player on their way. The figures are also read in menus.
+            let guided = model.status == Status::Replay || !pointer;
+            let nearby = guided.then(|| Nearby::new(&model, stats.names(), settings));
             Scene {
-                nearby: Nearby::new(&model, stats.names(), settings),
+                nearby: nearby.flatten(),
                 ..Scene::new(&model, session, names, now)
             }
         }
@@ -788,6 +831,7 @@ impl Overlay {
         let mut follower = system::Follower::new(window);
         cx.spawn(async move |this, cx| {
             let mut wanted = false;
+            let mut pointer = Pointer::default();
             loop {
                 // Between two updates, as `follow` requires.
                 #[cfg(windows)]
@@ -797,8 +841,9 @@ impl Overlay {
                 });
                 #[cfg(not(windows))]
                 let (shown, keys) = (wanted, Keys::default());
-                let Ok((on, moving)) = this.update(cx, |this, cx| this.refresh(shown, keys, cx))
-                else {
+                let pointer = pointer.look();
+                let refreshed = this.update(cx, |this, cx| this.refresh(shown, keys, pointer, cx));
+                let Ok((on, moving)) = refreshed else {
                     break;
                 };
                 wanted = on;
@@ -831,13 +876,19 @@ impl Overlay {
     }
 
     /// Tells whether the overlay is wanted, and whether it changes all the time.
-    fn refresh(&mut self, shown: bool, keys: Keys, cx: &mut Context<Self>) -> (bool, bool) {
+    fn refresh(
+        &mut self,
+        shown: bool,
+        keys: Keys,
+        pointer: bool,
+        cx: &mut Context<Self>,
+    ) -> (bool, bool) {
         let Some(stats) = self.stats.upgrade() else {
             return (false, false);
         };
         let stats = stats.read(cx);
         let settings = stats.settings();
-        let scene = shown.then(|| scene(&self.engine, stats));
+        let scene = shown.then(|| scene(&self.engine, stats, pointer));
         let wanted = settings.overlay;
         let changed = self.board.update(scene, keys, settings, stats.animated());
         let walking = self.board.walking();
@@ -1543,9 +1594,9 @@ fn key_cap(key: char, size: f32, ui: Ui) -> Node {
 mod tests {
     // Not everything: `gpui_kit::test` would replace the usual `#[test]`.
     use super::{
-        Bars, Board, CUT, DEMO, Keys, LOG, Log, Member, Model, Moment, Names, Nearby, Played,
-        Preview, Progress, SMALLEST, Scene, Settings, Step, Talent, Training, Ui, Verdict, Wait,
-        button, color, nearby::Shape, px, size, theme,
+        Bars, Board, CUT, DEMO, Duration, Instant, Keys, LOG, Log, Member, Model, Moment, Names,
+        Nearby, POINTER, Played, Pointer, Preview, Progress, SMALLEST, Scene, Settings, Step,
+        Talent, Training, Ui, Verdict, Wait, button, color, nearby::Shape, px, size, theme,
     };
     use aaru_core::lang::Lang;
 
@@ -1558,6 +1609,25 @@ mod tests {
             index,
             current: false,
         }
+    }
+
+    #[test]
+    fn waits_for_the_pointer_to_stay() {
+        let (mut pointer, start) = (Pointer::default(), Instant::now());
+        let short = Duration::from_millis(1);
+        // Never seen hidden: the system may not tell the truth.
+        assert!(!pointer.stays(Some(true), start));
+        assert!(!pointer.stays(Some(true), start + POINTER));
+        let start = start + POINTER * 2;
+        assert!(!pointer.stays(Some(false), start));
+        assert!(!pointer.stays(Some(true), start));
+        assert!(!pointer.stays(Some(true), start + POINTER - short));
+        assert!(pointer.stays(Some(true), start + POINTER));
+        // Back at once.
+        assert!(!pointer.stays(Some(false), start + POINTER + short));
+        assert!(!pointer.stays(Some(true), start + POINTER * 2));
+        // The game is no longer in front.
+        assert!(!pointer.stays(None, start + POINTER * 4));
     }
 
     #[test]
