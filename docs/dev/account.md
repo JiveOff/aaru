@@ -40,6 +40,7 @@ Wishes, achievements, inventory, goals, and one folder per account.
   Their gear is in that field, not in the bag. `Roster::lent` has those of the current
   team, shown with a "Trial" tag; they are never saved nor counted with the player's.
   `Roster::played` gives the one on the field: use it, and not `character`, for a fight.
+  Their fights are not among the recent ones of the player's own (`Summary::lent`).
   The game also tells when they leave (command 21107), but the team sent just before is
   enough. Seen on a recording of a banner trial, on 7.3.
 

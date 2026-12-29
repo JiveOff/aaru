@@ -305,6 +305,11 @@ impl Roster {
         self.lent.iter().filter(|c| self.team.contains(&c.guid))
     }
 
+    /// In the gear kept with a fight: who was lent.
+    pub fn lent_avatars(&self) -> impl Iterator<Item = u64> + use<'_> {
+        self.characters.iter().filter(|c| c.lent).map(|c| c.avatar)
+    }
+
     /// The one being played: lent if the team has it so, otherwise the player's.
     pub fn played(&self, avatar: u64) -> Option<&Character> {
         let lent = self.lent().find(|c| c.avatar == avatar);
@@ -1145,7 +1150,7 @@ mod tests {
         // A fight keeps what was played, and reads it again.
         let fight = roster.only(&[NEUVILLETTE.into()]);
         let fight: Roster = serde_json::from_value(serde_json::to_value(&fight).unwrap()).unwrap();
-        assert!(fight.characters[0].lent);
+        assert_eq!(fight.lent_avatars().next(), Some(u64::from(NEUVILLETTE)));
         assert!(fight.weapon(&fight.characters[0]).is_some());
         // Neither counted nor saved.
         assert_eq!(roster.characters.len(), 1);
