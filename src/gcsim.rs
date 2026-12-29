@@ -10,7 +10,7 @@ use serde::Deserialize;
 use crate::combat::{Cast, Element, Entity, Fight, Gait, Hit, Kind, Move, Source};
 use crate::gear::{self, Stat};
 use crate::names::Names;
-use crate::origins::Origin;
+use crate::origins::{Origin, hash};
 use crate::roster::{Character, Roster};
 
 /// Repeated presses of the same button, or hits of the same attack: one action.
@@ -24,6 +24,17 @@ const BURST_LANDS_MS: i64 = 5000;
 /// Running for less than this between two actions cuts the first one short. For longer, it
 /// is going somewhere.
 const WALK_MS: i64 = 600;
+/// Skills made of several stages, all sent as the same press, with the effect that deals
+/// their damage. Anastasya's, when the others thaw.
+const STAGED: [(u64, &str); 1] = [(11498, "Avatar_Anastasya_Breaking_Descender")];
+/// Skills that follow another at once, each sent as its own. Odette's second one. Not any
+/// number that changes: Kazuha's skill sends up to three in 0.3 s, too close for three uses.
+const FOLLOW_UPS: [u64; 1] = [11503];
+/// Skills that can be used several times in a row, and how many. Yae Miko's.
+const CHARGES: [(u64, usize); 1] = [(10582, 3)];
+/// None of them comes out again sooner. Seen in game: 575 ms at least for Yae Miko, 716 ms
+/// for Anastasya. A button mashed is sent about every 200 ms.
+const AGAIN_MS: i64 = 500;
 /// Start of the bow ID range.
 const BOW: u64 = 15;
 const SKIRK: u64 = 10000114;
@@ -102,6 +113,39 @@ fn failed_bursts(fight: &Fight, now: i64) -> HashSet<(u64, i64)> {
     failed
 }
 
+/// A skill or burst button, pressed again and again without a pause.
+struct Presses<'a> {
+    last: i64,
+    /// The last press that counted, and how many did.
+    used: &'a Cast,
+    uses: usize,
+}
+
+impl Presses<'_> {
+    /// Whether one more press is one more use, rather than the same button mashed.
+    fn used_again(&self, fight: &Fight, cast: &Cast) -> bool {
+        let (Some(before), Some(skill)) = (self.used.skill, cast.skill) else {
+            return false;
+        };
+        if before != skill {
+            return FOLLOW_UPS.contains(&skill);
+        }
+        if cast.at - self.used.at < AGAIN_MS {
+            return false;
+        }
+        if let Some((_, most)) = CHARGES.iter().find(|(id, _)| *id == skill) {
+            return self.uses < *most;
+        }
+        let staged = STAGED.iter().find(|(id, _)| *id == skill);
+        staged.is_some_and(|(_, effect)| {
+            // Pressed too early, nothing happens: the stage before must have hurt someone.
+            let effect = hash(effect);
+            let since = self.used.at..cast.at;
+            landed(fight).any(|h| h.ability == Some(effect) && since.contains(&h.at))
+        })
+    }
+}
+
 /// What was played, duplicate presses removed, from the start to the last hit.
 pub fn rotation(fight: &Fight) -> Vec<Action> {
     let end = fight.dealt().map_or(i64::MAX, |(_, last)| last);
@@ -136,7 +180,7 @@ fn actions(fight: &Fight, end: i64, now: i64) -> Vec<Action> {
     let start = casts.first().map_or(0, |c| c.at);
 
     let mut actions: Vec<Action> = Vec::new();
-    let mut pressed: BTreeMap<(u64, bool), i64> = BTreeMap::new();
+    let mut pressed: BTreeMap<(u64, bool), Presses> = BTreeMap::new();
     // First attack press since the last action.
     let mut press: Option<(u64, i64)> = None;
     for cast in casts {
@@ -150,14 +194,24 @@ fn actions(fight: &Fight, end: i64, now: i64) -> Vec<Action> {
             }
             Move::Skill | Move::Burst => {
                 let key = (cast.avatar, cast.kind == Move::Burst);
-                let before = pressed.insert(key, at);
-                if before.is_some_and(|before| at - before < SAME_MS) {
+                let going = pressed.get_mut(&key).filter(|p| cast.at - p.last < SAME_MS);
+                let uses = going.as_ref().map_or(0, |p| p.uses);
+                if let Some(presses) = going
+                    && !presses.used_again(fight, cast)
+                {
+                    presses.last = cast.at;
                     let same = |a: &&mut Action| (a.avatar, a.kind) == (cast.avatar, cast.kind);
                     if let Some(action) = actions.iter_mut().rev().find(same) {
                         action.held |= cast.held;
                     }
                     continue;
                 }
+                let presses = Presses {
+                    last: cast.at,
+                    used: cast,
+                    uses: uses + 1,
+                };
+                pressed.insert(key, presses);
             }
             Move::Normal(_) | Move::Charged | Move::Plunge => {
                 if lands_late(&actions, cast.avatar, cast.kind, at) {
@@ -837,6 +891,81 @@ mod tests {
         let without = actions.map(|a| Action { walk: None, ..a });
         assert_eq!(turns_words(&actions, false), ["N3", "N3DC"]);
         assert_eq!(turns_words(&without, true), ["N3", "N3DC"]);
+    }
+
+    /// The skills of one character pressed at these times, and when an effect hurt.
+    fn skills(avatar: u64, presses: &[(i64, u64)], effect: &str, hits: &[i64]) -> String {
+        let casts: Vec<_> = presses.iter().map(|p| (p.0, avatar, Move::Skill)).collect();
+        let mut fight = fight(&casts);
+        for (cast, (_, skill)) in fight.casts.iter_mut().zip(presses) {
+            cast.skill = Some(*skill);
+        }
+        let source = Source::Avatar {
+            entity: 1,
+            avatar,
+            team: true,
+        };
+        let hits = hits.iter().map(|at| Hit {
+            ability: Some(hash(effect)),
+            ..hit(*at, source, Origin::Skill)
+        });
+        // Taken by a shield: it counts too.
+        fight.absorbed = hits.collect();
+        turns_words(&rotation_so_far(&fight, i64::MAX), true).join(" ")
+    }
+
+    #[test]
+    fn counts_each_stage_of_a_skill() {
+        let doom = |presses: &[i64], hits: &[i64]| {
+            let presses: Vec<_> = presses.iter().map(|at| (*at, 11498)).collect();
+            let effect = "Avatar_Anastasya_Breaking_Descender";
+            skills(10000149, &presses, effect, hits)
+        };
+        // A tester's fight, 2026-12-29: "EEE".
+        let hits = [14725, 14834, 14958, 15052, 15147, 15239, 15816, 17428];
+        assert_eq!(doom(&[14695, 15411, 16177], &hits), "3E");
+        // Mashed all along: during the first stage, which hits at once, then the others.
+        let mashed: Vec<i64> = (14695..16400).step_by(150).collect();
+        assert_eq!(doom(&mashed, &hits), "3E");
+        // Pressed too early, then again. Seen in game, 2026-12-29.
+        let hits = [22443, 22536, 22645, 22739, 22769, 22940, 25183];
+        assert_eq!(doom(&[22334, 23954, 24765], &hits), "2E");
+    }
+
+    #[test]
+    fn counts_each_charge_of_a_skill() {
+        let yae = |presses: &[i64]| {
+            let presses: Vec<_> = presses.iter().map(|at| (*at, 10582)).collect();
+            skills(10000058, &presses, "", &[])
+        };
+        // Seen in game on 2026-12-27, with as many totems.
+        assert_eq!(yae(&[0, 592, 1290]), "3E");
+        assert_eq!(yae(&[0, 575]), "2E");
+        assert_eq!(yae(&[0, 188, 892, 1516]), "3E");
+        // No charge left.
+        let mashed: Vec<i64> = (0..4000).step_by(150).collect();
+        assert_eq!(yae(&mashed), "3E");
+        // A skill with one charge is never used twice in a second.
+        assert_eq!(skills(FURINA, &[(0, 1), (600, 1)], "", &[]), "E");
+    }
+
+    #[test]
+    fn a_skill_that_follows_another_counts() {
+        let odette = |presses: &[(i64, u64)]| skills(10000150, presses, "", &[]);
+        // The same fight: "EE".
+        assert_eq!(odette(&[(-406, 11502), (316, 11503)]), "2E");
+        // Mashed, until after the end.
+        let mashed = [
+            (0, 11502),
+            (200, 11502),
+            (700, 11503),
+            (900, 11503),
+            (1100, 11502),
+        ];
+        assert_eq!(odette(&mashed), "2E");
+        // Kazuha, in a saved fight: too close to be three uses.
+        let kazuha = [(0, 10472), (170, 10473), (295, 10474)];
+        assert_eq!(skills(10000047, &kazuha, "", &[]), "E");
     }
 
     #[test]

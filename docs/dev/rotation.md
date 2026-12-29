@@ -23,6 +23,15 @@ How attacks become `N1`, `E` or `Q`, and how far the gcsim export is from the ga
   hold each: Skirk, Yelan, Nahida and Mavuika. The others in the table are guessed from
   names. Whoever is missing from it always shows as `E`. Yelan's release is sent as a
   press of skill 10609, which is ignored.
+- Presses of one skill less than 1 s apart count once: the game sends a mashed button too.
+  Three skills are really used faster, and listed in `src/gcsim.rs`. Yae Miko's (`CHARGES`): one
+  press more every 0.5 s, 3 at most, right for the 29 runs checked against her totems.
+  Anastasya's when the others thaw (`STAGED`, skill 11498, three stages): the stage before
+  must have hurt. Odette's second one (`FOLLOW_UPS`) has a number of its own. A number that
+  changes proves nothing alone: Kazuha's skill sends up to three in 0.3 s. For Anastasya,
+  each stage also starts a step of its effect (4, 9 and 13, seen on 41 of 41), not read yet.
+  Not covered, for want of a fight to check: Xiao, Klee, Navia, Varesa, Nefer and Varka,
+  whose skills have two charges.
 - `W`, a walk cancel, and `DW`, a dash walk: `run` in the game's own state of the
   character (`[motion]`, kept in `Fight::motions`) for less than 0.6 s (`WALK_MS` in
   `src/gcsim.rs`), right after an attack or a dash and right before the next action. A run
