@@ -213,6 +213,7 @@ impl Stats {
                 Some(text.diagnostics_detail),
                 diagnostics,
             ))
+            .child(small(text.license))
             .child(small(text.rights))
     }
 

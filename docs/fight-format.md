@@ -176,3 +176,8 @@ A file is made to be shared. Writers:
 
 Held or tapped skills, energy, character swaps, healing, and enemy HP over
 time. These can be added without changing `version`.
+
+## License
+
+This document and its example are under the [MIT license](LICENSE-MIT), so that any tool can
+use this format. The rest of Aaru is under the GPL.

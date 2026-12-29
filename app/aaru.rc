@@ -18,7 +18,7 @@ BEGIN
             VALUE "FileVersion", VERSION_TEXT
             VALUE "ProductVersion", VERSION_TEXT
             VALUE "OriginalFilename", "aaru.exe"
-            VALUE "LegalCopyright", "Code © 2026 Antoine (JiveOff), MIT license. Genshin Impact © All rights reserved by miHoYo. Other properties belong to their respective owners."
+            VALUE "LegalCopyright", "Code © 2026 Antoine (JiveOff), GNU GPL v3 or later. Genshin Impact © All rights reserved by miHoYo. Other properties belong to their respective owners."
             VALUE "LegalTrademarks", "Free fan project, not affiliated with HoYoverse. Genshin Impact, its images, names and texts belong to HoYoverse."
         END
     END

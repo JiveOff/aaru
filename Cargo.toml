@@ -2,7 +2,7 @@
 name = "aaru-core"
 version.workspace = true
 edition = "2024"
-license = "MIT"
+license = "GPL-3.0-or-later"
 repository.workspace = true
 publish = false
 

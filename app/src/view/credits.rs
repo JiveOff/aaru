@@ -29,6 +29,7 @@ impl Stats {
             )
             .children(groups.map(|(title, credits)| block(title, self.credit_list(credits))))
             .child(small(text.credits_more))
+            .child(small(text.license))
             .child(small(text.rights))
     }
 
