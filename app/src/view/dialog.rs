@@ -4,12 +4,38 @@ use gpui_kit::component::FocusTrapElement as _;
 
 use super::*;
 
+/// Between the edge of the window and all it holds.
+const MARGIN: f32 = 24.;
+/// Between its title, its content and its buttons.
+const GAP: f32 = 18.;
 const APPEARS: Duration = Duration::from_millis(200);
 
 /// What closes it.
 type Close = fn(&mut Stats, &mut Context<Stats>);
 /// What the other keys do.
 type Keys = fn(&mut Stats, &KeyDownEvent, &mut Context<Stats>);
+
+/// A long content, which scrolls: its bar goes in the margin, for the text to end where the
+/// buttons do.
+pub(super) fn dialog_scroll(
+    id: &'static str,
+    max_height: f32,
+    scroll: &ScrollHandle,
+    content: impl IntoElement,
+) -> Div {
+    let content = div()
+        .id(id)
+        .max_h(px(max_height))
+        .pr(px(MARGIN))
+        .overflow_y_scroll()
+        .track_scroll(scroll)
+        .child(content);
+    div()
+        .relative()
+        .mr(px(-MARGIN))
+        .child(content)
+        .vertical_scrollbar(scroll)
+}
 
 impl Stats {
     /// Its frame, with the title and the cross.
@@ -23,11 +49,13 @@ impl Stats {
         let cross = Button::new("dialog-cross")
             .quiet()
             .icon(IconName::Close)
+            // Its icon, not its square, ends where the rest does.
+            .mr(px(-10.))
             .on_click(cx.listener(move |this, _, _, cx| close(this, cx)));
         v_flex()
             .w(px(width))
-            .p_4()
-            .gap_4()
+            .p(px(MARGIN))
+            .gap(px(GAP))
             .rounded(px(8.))
             .border_1()
             .border_color(theme::border())

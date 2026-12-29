@@ -35,6 +35,13 @@ All have the same size, icons alone included: Antoine found the small ones hard 
 In the settings, a button also has an icon, unless it only answers a question. A choice among
 several is a `chip`, inside `choices`. The installer and the first launch have their own buttons.
 
+## Windows over the page
+
+The export of the account and the news of an update use `app/src/view/dialog.rs`, and so should
+any other. One margin all around, 24 px (Antoine found them too narrow on the sides,
+2026-12-29): title, text, highlighted rows and buttons start and end on the same two lines. The
+bar of what scrolls goes in the margin, see `dialog_scroll`.
+
 ## Order of the characters
 
 Characters page and To do: the lent ones in the team and the team first, then the order chosen
