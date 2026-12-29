@@ -1,6 +1,9 @@
 //! A game already connected when the capture starts. Synthetic frames only.
 
-use aaru_core::decoder::{Decoded, Decoder, load_keys};
+use std::thread;
+use std::time::Duration;
+
+use aaru_core::decoder::{Decoded, Decoder, Direction, load_keys};
 use aaru_core::health::Health;
 use etherparse::PacketBuilder;
 
@@ -19,6 +22,11 @@ fn frame(from: u16, payload: &[u8]) -> Vec<u8> {
 
 /// KCP "push" segment carrying a command, as in `tests/recorder.rs`.
 fn segment(from: u16, conversation: u32, sn: u32) -> Vec<u8> {
+    acknowledging(from, conversation, sn, 0)
+}
+
+/// The same, from a side that has everything the other one sent before `una`.
+fn acknowledging(from: u16, conversation: u32, sn: u32, una: u32) -> Vec<u8> {
     let key = load_keys().unwrap().into_values().max().unwrap();
     let mut command = vec![0x45, 0x67, 0, 111, 0, 0, 0, 0, 0, 2, 0x08, 0x01, 0x89, 0xab];
     for (i, b) in command.iter_mut().enumerate() {
@@ -31,7 +39,7 @@ fn segment(from: u16, conversation: u32, sn: u32) -> Vec<u8> {
     bytes.extend(1024u16.to_le_bytes());
     bytes.extend(0u32.to_le_bytes());
     bytes.extend(sn.to_le_bytes());
-    bytes.extend(0u32.to_le_bytes());
+    bytes.extend(una.to_le_bytes());
     bytes.extend((command.len() as u32).to_le_bytes());
     bytes.extend([0; 4]);
     bytes.extend(command);
@@ -51,6 +59,8 @@ fn kinds(decoder: &mut Decoder, bytes: Vec<u8>) -> Vec<&'static str> {
         Decoded::Connection(event) => event,
         Decoded::KeyError(_) => "key_error",
         Decoded::LoginMissed => "login_missed",
+        Decoded::Incomplete(true) => "incomplete",
+        Decoded::Incomplete(false) => "whole",
     };
     decoded.iter().map(kind).collect()
 }
@@ -90,4 +100,26 @@ fn a_server_still_sending_to_a_closed_game_is_not_a_missed_login() {
         kinds(&mut decoder, segment(GAME, 1, 3000)),
         ["login_missed"]
     );
+}
+
+#[test]
+fn a_packet_the_capture_missed_does_not_stop_the_reading() {
+    let mut decoder = Decoder::new(Health::default()).unwrap();
+    kinds(&mut decoder, handshake());
+    assert_eq!(kinds(&mut decoder, segment(SERVER, 2, 0)), ["command"]);
+    // The server's second one never came.
+    assert!(kinds(&mut decoder, segment(SERVER, 2, 2)).is_empty());
+    assert_eq!(
+        kinds(&mut decoder, acknowledging(GAME, 2, 0, 3)),
+        ["command"]
+    );
+    thread::sleep(Duration::from_millis(2_100));
+    let decoded = decoder.packet("ethernet", acknowledging(GAME, 2, 1, 3));
+    let dirs = decoded.iter().map(|decoded| match decoded {
+        Decoded::Command { dir, .. } => *dir,
+        _ => panic!("only commands"),
+    });
+    let dirs: Vec<_> = dirs.collect();
+    assert_eq!(dirs, [Direction::Sent, Direction::Received]);
+    assert_eq!(kinds(&mut decoder, segment(SERVER, 2, 3)), ["command"]);
 }
