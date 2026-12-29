@@ -21,6 +21,10 @@ Wishes, achievements, inventory, goals, and one folder per account.
   namecard and signature each come in their own message, seen on a 7.3 capture. The
   nickname was not tried: a change only shows at the next login.
 
+- The character list only comes at login. Someone obtained since comes alone, in the
+  same form (command 6704, field 11, on a 7.3 recording of Amber joining), recognized
+  by its shape. Whether a wish sends the same message was not seen.
+
 ## Wishes
 
 - The in-game history is a web page. Its address, with a key valid for a day, is
