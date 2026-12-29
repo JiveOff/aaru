@@ -84,4 +84,6 @@ gather from there, in order.
   server: some can be there before Aaru says so.
 - What was gathered before the route, or is empty, stays in gray with a check, on the disc and on
   the page. It counts in the total. What is gathered along the route is green.
-- The route itself is not saved: it is to be chosen again when Aaru is opened.
+- The route itself is not saved: it is to be chosen again when Aaru is opened. The choice between the
+  official routes and the complete ones is (`MapFilters::complete_routes`): one for all materials. A
+  material without an official route shows the complete one, and leaves the choice as it is.

@@ -132,6 +132,8 @@ pub struct MapFilters {
     pub puzzles: bool,
     /// Where the player went.
     pub trail: bool,
+    /// Aaru's own route is wanted even when the site has one, whatever the material.
+    pub complete_routes: bool,
     /// Kinds of points of the official map, by their number there.
     pub points: BTreeSet<u64>,
     /// Among them, the teleport points left out: they are on by default.
@@ -150,6 +152,7 @@ impl Default for MapFilters {
             challenges: true,
             puzzles: true,
             trail: true,
+            complete_routes: false,
             points: BTreeSet::new(),
             gates_off: BTreeSet::new(),
             hidden: BTreeSet::new(),
@@ -320,6 +323,7 @@ mod tests {
             map: MapFilters {
                 opened: false,
                 trail: false,
+                complete_routes: true,
                 points: [141, 29].into(),
                 gates_off: [3].into(),
                 hidden: [Kind::Common, Kind::Oculus(107001)].into(),
