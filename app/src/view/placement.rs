@@ -104,8 +104,8 @@ impl Stats {
             moving: self.moving.as_ref().map(|m| (m.part, m.lines)),
         };
         let reset = Button::new("placement-reset")
-            .ghost()
-            .small()
+            .solid()
+            .icon(Icon::new(IconName::Undo2))
             .label(text.overlay.placement_reset)
             .on_click(cx.listener(|this, _, _, cx| {
                 this.settings.overlay_layout = Layout::default();
@@ -120,7 +120,10 @@ impl Stats {
             Some(text.overlay.placement_detail),
             reset,
         );
-        v_flex().gap_3().child(title).child(screen)
+        v_flex()
+            .gap_3()
+            .child(div().max_w(px(settings::CONTENT_WIDTH)).child(title))
+            .child(screen)
     }
 
     fn move_element(&mut self, to: Point<Pixels>, drag: Drag, free: bool, cx: &mut Context<Self>) {

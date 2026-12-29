@@ -17,6 +17,7 @@ mod inventory;
 mod lengths;
 mod loading;
 mod logo;
+mod look;
 mod map;
 pub(crate) mod motion;
 mod notice;
@@ -59,7 +60,7 @@ use aaru_core::zones::Zones;
 use chrono::{DateTime, Local, NaiveDate};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{Button as Press, apply_system_reduce_motion};
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::switch::Switch;
@@ -90,6 +91,7 @@ use fights::FightsView;
 use goals::GoalView;
 use inventory::Shelf;
 use loading::{Loader, Stage};
+use look::Look as _;
 use map::MapView;
 use motion::{Motion, rise, slide};
 use notice::News;
@@ -1364,13 +1366,14 @@ impl Stats {
             .into_any_element()
     }
 
+    /// To complete with its look.
     fn copy_button(
         &self,
         id: &'static str,
         label: &'static str,
         content: impl Fn(&mut App) -> String + 'static,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> Button {
         let copied = self.copied.is_some_and(|(button, _)| button == id);
         let (icon, label) = if copied {
             (IconName::Check, self.text().export.copied)
@@ -1378,8 +1381,6 @@ impl Stats {
             (IconName::Copy, label)
         };
         Button::new(id)
-            .ghost()
-            .small()
             .icon(Icon::new(icon))
             .label(label)
             .on_click(cx.listener(move |this, _, _, cx| {
@@ -1390,13 +1391,13 @@ impl Stats {
             }))
     }
 
-    /// Copies what helps to understand a problem, see `report`.
+    /// To complete with its look. Copies what helps to understand a problem, see `report`.
     fn copy_diagnostics(
         &self,
         label: &'static str,
         window: &Window,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> Button {
         let graphics = window.gpu_specs().map(|gpu| {
             let software = if gpu.is_software_emulated {
                 ", software"
@@ -1438,7 +1439,6 @@ impl Stats {
             report::text()
         };
         self.copy_button("copy-diagnostics", label, content, cx)
-            .into_any_element()
     }
 
     /// Empty page until the game has sent something.
