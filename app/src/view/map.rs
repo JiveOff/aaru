@@ -1126,7 +1126,8 @@ impl Stats {
 
     /// The switch of the overlay's radar.
     fn in_game(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
-        let text = self.text().overlay;
+        let text = self.text();
+        let detail = text.chests_here_detail(self.settings.overlay_chests.range);
         let row = h_flex()
             .px_4()
             .py_2()
@@ -1137,10 +1138,10 @@ impl Stats {
             .child(
                 v_flex()
                     .min_w_0()
-                    .child(div().child(text.chests_here))
-                    .child(small(text.chests_here_detail)),
+                    .child(div().child(text.overlay.chests_here))
+                    .child(small_text(detail)),
             )
-            .child(self.chests_switch(cx));
+            .child(self.chests_switch(true, cx));
         (overlay::AVAILABLE || self.settings.streaming.on).then_some(row)
     }
 

@@ -509,7 +509,7 @@ impl Stats {
                 let on = *on;
                 this.edit_chests(|chests| chests.in_fights = on, cx);
             }));
-        let switch = self.chests_switch(cx);
+        let switch = self.chests_switch(false, cx);
         let choice = |title, detail, control| {
             setting(title, Some(detail), div().flex_shrink_0().child(control))
         };
