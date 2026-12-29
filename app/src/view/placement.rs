@@ -427,7 +427,7 @@ impl Stats {
             .rounded(px(9.))
             .border_1()
             .border_color(theme::accent().opacity(0.6))
-            .bg(theme::accent().opacity(0.07));
+            .bg(theme::text().opacity(0.05));
         let light = if self.animated {
             let id = SharedString::from(format!("lit-{:?}", lit.since));
             let fades = move |light: Div, done: f32| {
@@ -582,7 +582,8 @@ impl SmallScreen {
                     .text_center()
                     .text_size(px((22. * scale).max(SMALLEST_NAME)))
                     .line_height(relative(1.25))
-                    .child(self.text.overlay.off(part))
+                    // On several lines if needed.
+                    .child(div().w_full().child(self.text.overlay.off(part)))
             })
             .when(held, |this| this.bg(color.opacity(0.12)))
             .hover(|style| style.border_color(color).bg(color.opacity(0.12)))
