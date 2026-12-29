@@ -126,6 +126,13 @@ Antoine on 2026-12-29, from a mockup.
 
 - The team's curve, and one per character once ticked: kept from a fight to the next while
   Aaru is open, not saved. One curve always stays.
+- The curve is already the damage of each second, not an average since the start. Above a
+  minute shown, a point covers several seconds and gives their average.
+- "Hits", beside the title, draws each hit in the place of the curves (`strikes.rs`): a
+  line as high as its damage, for players who want the numbers themselves (a tester's
+  request, 2026-12-29). Off by default, not saved. The boxes stay the same: with the
+  team's ticked, a character once ticked stands out and the others fade. The first and
+  last half slice of a fight are drawn at the edges, as `Axis::place` does for the rest.
 - Colours are those of the elements, as for the buffs; a second character of the same
   element gets a lighter shade.
 - Damage that belongs to nobody is only in the team's curve.

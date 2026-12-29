@@ -4,9 +4,29 @@ use aaru_core::combat::Tally;
 use aaru_core::gcsim::{self, Stay};
 
 use super::buffs::Axis;
-use super::curves::{Curves, Drawn, HEIGHT, chart, levels, nearest};
+use super::curves::{Curves, Drawn, HEIGHT, nearest, scale};
 use super::gauges::{Row, Section, rows};
+use super::strikes::Strike;
 use super::*;
+
+/// What the chart is made of.
+pub(super) enum Plot {
+    Curves(Vec<Drawn>),
+    Hits(Vec<Strike>),
+}
+
+impl Plot {
+    fn highest(&self) -> f64 {
+        match self {
+            Self::Curves(drawn) => {
+                let values = drawn.iter().flat_map(|curve| &curve.dps);
+                values.copied().fold(0.0, f64::max)
+            }
+            // Biggest first.
+            Self::Hits(strikes) => strikes.first().map_or(0.0, |s| s.damage),
+        }
+    }
+}
 
 /// Left of everything, for the values of the chart and the portraits.
 pub(super) const GUTTER: f32 = 48.;
@@ -34,30 +54,42 @@ impl Stats {
             let energy = rows(fight, Section::Energy, &curves);
             let health = rows(fight, Section::Health, &curves);
             let buffs = self.buffs(fight, model, axis, cx);
-            let drawn = self.drawn(curves);
-            let (top, levels) = levels(&drawn);
+            let plot = if self.fight_view.each_hit {
+                Plot::Hits(self.strikes(tally, axis, &curves))
+            } else {
+                Plot::Curves(self.drawn(curves))
+            };
+            let (top, levels) = scale(plot.highest());
             let under = self.fight_view.under_mouse.filter(|i| *i < axis.points);
             let swaps: Vec<f32> = stays.iter().skip(1).map(|s| axis.place(s.from)).collect();
-            let plot = div()
+            let chart = match &plot {
+                Plot::Curves(drawn) => curves::chart(drawn, axis.points, top).into_any_element(),
+                Plot::Hits(strikes) => strikes::chart(strikes, axis, top).into_any_element(),
+            };
+            let dots = match &plot {
+                Plot::Curves(drawn) => under.map(|i| dots(drawn, i, axis, top)),
+                Plot::Hits(_) => None,
+            };
+            let above = div()
                 .relative()
                 .h(px(HEIGHT))
                 .children(levels.iter().map(|level| self.level(*level, top)))
                 .child(
                     across()
                         .child(backdrop(levels.iter().map(|l| l / top).collect(), swaps))
-                        .child(chart(&drawn, axis.points, top))
-                        .children(under.map(|i| dots(&drawn, i, axis, top))),
+                        .child(chart)
+                        .children(dots),
                 );
             v_flex()
                 .relative()
-                .child(plot)
+                .child(above)
                 .child(field)
                 .children(self.gauges(Section::Energy, &energy, axis, cx))
                 .children(buffs)
                 .children(self.gauges(Section::Health, &health, axis, cx))
                 .child(across().child(self.follow_mouse(axis, cx)))
                 .children(under.map(|i| {
-                    across().child(self.at_mouse(i, axis, &stays, &drawn, [&energy, &health]))
+                    across().child(self.at_mouse(i, axis, &stays, &plot, [&energy, &health]))
                 }))
         });
         div().flex_shrink_0().px_5().pt_4().child(
@@ -205,7 +237,7 @@ impl Stats {
         index: usize,
         axis: Axis,
         stays: &[Stay],
-        drawn: &[Drawn],
+        plot: &Plot,
         [energy, health]: [&[Row]; 2],
     ) -> impl IntoElement + use<> {
         let text = self.text();
@@ -214,13 +246,19 @@ impl Stats {
         let on = stays.iter().rfind(|s| (s.from..s.to).contains(&at));
         let played = on.map(|s| s.words.join(" ")).filter(|p| !p.is_empty());
         let on = on.map(|s| format!("· {} {}", self.names.avatar(s.avatar), text.fight.on_field));
-        let curves = drawn.iter().map(|curve| {
-            h_flex()
-                .gap_2()
-                .child(dot(curve.color))
-                .child(div().flex_1().child(curve.name.clone()))
-                .child(text.number(curve.dps[index]))
-        });
+        let values = match plot {
+            Plot::Curves(drawn) => {
+                let lines = drawn.iter().map(|curve| {
+                    h_flex()
+                        .gap_2()
+                        .child(dot(curve.color))
+                        .child(div().flex_1().child(curve.name.clone()))
+                        .child(text.number(curve.dps[index]))
+                });
+                v_flex().gap(px(5.)).children(lines).into_any_element()
+            }
+            Plot::Hits(strikes) => self.strikes_during(strikes, from..to).into_any_element(),
+        };
         let place = index as f32 / (axis.points.max(2) - 1) as f32;
         v_flex()
             .absolute()
@@ -254,7 +292,7 @@ impl Stats {
             )
             // In a long fight, there is no room for it under the chart.
             .children(played.map(small_text))
-            .children(curves)
+            .child(values)
             .children(self.gauge_news(Section::Energy, energy, from, to))
             .children(self.gauge_news(Section::Health, health, from, to))
     }
