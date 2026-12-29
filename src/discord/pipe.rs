@@ -136,8 +136,14 @@ fn waiting(stream: &Stream) -> io::Result<usize> {
 /// Discord takes the first free number from 0 to 9.
 #[cfg(windows)]
 pub fn open() -> io::Result<Stream> {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    use windows_sys::Win32::Storage::FileSystem::SECURITY_IDENTIFICATION;
+
     let mut options = std::fs::OpenOptions::new();
     options.read(true).write(true);
+    // Whoever holds the pipe may learn who Aaru runs as, not act with its rights.
+    options.security_qos_flags(SECURITY_IDENTIFICATION);
     first((0..10).map(|n| options.open(format!(r"\\.\pipe\discord-ipc-{n}"))))
 }
 
