@@ -357,7 +357,7 @@ impl Stats {
                 // Aaru stays open until the answer: the player may change their mind.
                 .on_click(cx.listener(|this, _, _, cx| {
                     if let Err(e) = setup::ask_to_uninstall() {
-                        this.error = Some(format!("{} {e:#}", this.text().setup.failed).into());
+                        this.error = Some(format!("{} {e:#}", this.text().setup.failed));
                         cx.notify();
                     }
                 }));
