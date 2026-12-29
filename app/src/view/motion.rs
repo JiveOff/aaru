@@ -322,6 +322,12 @@ impl Page {
         &[Self::Live, Self::Training],
     ];
 
+    /// Nothing to see there without the game: its row is hidden until then. These pages
+    /// come last in the menu, so that no other row moves.
+    pub(super) fn needs_game(self) -> bool {
+        matches!(self, Self::Live | Self::Training)
+    }
+
     /// Where its row starts, from the first one, when nothing has scrolled.
     pub(super) fn top(self) -> Option<f32> {
         let mut top = 0.;
@@ -564,6 +570,13 @@ mod tests {
         assert_eq!(Page::Exploration.top(), row(9.));
         assert_eq!(Page::Live.top(), row(12.));
         assert_eq!(Page::Settings.top(), None);
+    }
+
+    #[test]
+    fn hidden_rows_come_last() {
+        let pages = Page::MENU.concat();
+        let first = pages.iter().position(|page| page.needs_game());
+        assert!(pages[first.unwrap()..].iter().all(|page| page.needs_game()));
     }
 
     #[test]

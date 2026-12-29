@@ -47,6 +47,11 @@ Keyboard, animations, first launch, overlay, and Aaru without its window.
 - The rows of the menu come from `Page::MENU`, by group. The first group stays in sight, the
   others scroll with the past fights in one `uniform_list`: every row has the same height
   (`MENU_PITCH`). In a low window, the namecard shrinks to leave room for them.
+- `Model::linked` tells whether the game is connected, or a recording is played. Without it,
+  what only the game can fill is hidden: the pages of `Page::needs_game` (they come last in
+  `Page::MENU`, so that no other row moves), the location on the overview, and on the map the
+  radar's switch and the empty list of chests. Do the same for anything new of that kind. When
+  the game closes, `Stats::follow_link` turns the current fight on display into a past one.
 - `Settings::animations` turns all of them off, the ready-made components' too
   (`follow_animations`). The welcome screen is then skipped. The system's own choice
   counts too, "Animation effects" on Windows: in the code, test `Stats::animated`, not
