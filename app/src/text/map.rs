@@ -67,6 +67,8 @@ pub struct MapText {
     pub no_images: &'static str,
     pub failed: &'static str,
     pub rights: &'static str,
+    pub beta: &'static str,
+    pub report: &'static str,
     /// In the order of `Kind::ALL`.
     chests: [&'static str; 7],
     /// In the order of `MAPS`.
@@ -130,6 +132,8 @@ pub static ENGLISH: MapText = MapText {
     no_images: "The map is drawn with images from HoYoverse's site. Turn on the images in the settings to see it.",
     failed: "HoYoverse's site did not give its lists.",
     rights: "Map © HoYoverse",
+    beta: "Beta",
+    report: "Report a problem",
     chests: [
         "Common Chest",
         "Exquisite Chest",
@@ -207,6 +211,8 @@ pub static FRENCH: MapText = MapText {
     no_images: "La carte est dessinée avec les images du site d'HoYoverse. Active les images dans les réglages pour la voir.",
     failed: "Le site d'HoYoverse n'a pas donné ses listes.",
     rights: "Carte © HoYoverse",
+    beta: "Bêta",
+    report: "Signaler un problème",
     chests: [
         "Coffre ordinaire",
         "Coffre délicat",

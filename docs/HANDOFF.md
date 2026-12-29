@@ -44,6 +44,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | [account.md](dev/account.md) | Wishes, achievements, inventory, goals, and one folder per account. |
 | [listening.md](dev/listening.md) | The WebSocket's debug mode, and what it withholds. |
 | [map.md](dev/map.md) | The Map page: chests, position, where the player went, and the official map. |
+| [routes.md](dev/routes.md) | Farming routes: where they come from, the teleport points, and the guide over the game. |
 
 ## Layout
 
@@ -57,6 +58,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `src/session.rs`, `src/game.rs` | When the game opens and closes, from its packets and the system's process list. |
 | `src/tracker.rs`, `src/zones.rs`, `src/endgame.rs` | Location and game mode. |
 | `src/trail.rs`, `app/src/view/map/trail.rs` | Where the player went: the file, and its lines on the map. |
+| `src/routes.rs`, `src/water.rs`, `src/guide.rs` | Farming routes, the water that they avoid, and the player along one of them. |
 | `src/combat.rs`, `src/origins.rs`, `src/steps.rs` | Fights, where damage comes from, which hit of a string. `combat/` has a file for each kind of news: hits, effects, moves, entities, DPS tests, and `fight.rs` for the fight as kept. |
 | `src/history.rs`, `src/fight_store.rs` | Past fights: totals of all of them, and the recent ones whole. |
 | `src/marks.rs` | Past fights pinned or deleted by the player. |

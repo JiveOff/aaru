@@ -50,7 +50,7 @@ Keyboard, animations, first launch, overlay, and Aaru without its window.
 - `Model::linked` tells whether the game is connected, or a recording is played. Without it,
   what only the game can fill is hidden: the pages of `Page::needs_game` (they come last in
   `Page::MENU`, so that no other row moves), the location on the overview, and on the map the
-  radar's switch and the empty list of chests. Do the same for anything new of that kind. When
+  radar's switch, a route's and the empty list of chests. Do the same for anything new of that kind. When
   the game closes, `Stats::follow_link` turns the current fight on display into a past one.
 - `Settings::animations` turns all of them off, the ready-made components' too
   (`follow_animations`). The welcome screen is then skipped. The system's own choice
@@ -146,6 +146,11 @@ Training page has the same switch.
   after a chest at 108 m that a range of 100 left out). It shows what the game has announced and that is not taken, with the
   Map page's filters for chests, oculi and challenges. Not the other points of the official map:
   this close, a chest that the game does not announce is most likely opened already.
+- The official map is behind the radar and the guide of a farming route (`overlay/land.rs`), with
+  a switch of its own. Over the game, nine images make one that slides under the disc: GPUI
+  cannot cut several of them in a circle. The guide takes the place of the radar. The
+  circle around the character, when it is on, shows the stops of the step instead of the chests:
+  the next one stands out, even when another is closer.
 - No packet known gives the camera's direction. The top of the circle is where the character
   faces: right while walking, wrong while looking around. The radar does not depend on it.
 - The position comes about twice a second (`glide.rs` fills the gaps: a steady pace from one

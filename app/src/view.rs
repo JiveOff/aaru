@@ -719,6 +719,7 @@ impl Stats {
             Page::Achievements => text.achievements.search_achievements,
             Page::Wishes => text.wishes.search_wishes,
             Page::Training => text.training.search_rotations,
+            Page::Map if self.map_view.routes_open() => text.routes.search,
             Page::Map => text.map.search,
             Page::Fights | Page::Past(_) => text.fights.search_fights,
             _ => text.search,

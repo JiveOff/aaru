@@ -4,22 +4,25 @@
 //! Only what the game itself has announced. The other points of the official map stay on
 //! the Map page: this close, the game would have announced them, so most are already taken.
 
-use aaru_core::map::Kind;
+use aaru_core::guide::Now;
+use aaru_core::images::LABELS;
+use aaru_core::map::{self, Kind, Map};
 use aaru_core::world::{Player, Progress, State, Task};
 use gpui_kit::assets::IconName;
 use serde::{Deserialize, Serialize};
 
 use crate::settings::MapFilters;
 
+use super::guide::{behind, label_file, seen};
 use super::node::Polygon;
 use super::*;
 
 /// Choices for `Chests::range`, in metres.
 pub const RANGES: [u32; 3] = [50, 100, 150];
-const DISC: f32 = 222.;
-const PADDING: f32 = 13.;
-const LINE: f32 = 34.;
-const LINE_GAP: f32 = 10.;
+pub(super) const DISC: f32 = 222.;
+pub(super) const PADDING: f32 = 13.;
+pub(super) const LINE: f32 = 34.;
+pub(super) const LINE_GAP: f32 = 10.;
 /// Its border is part of it.
 pub(super) const RADAR: [f32; 2] = [
     DISC + 2. * (PADDING + 1.),
@@ -29,7 +32,7 @@ const BADGE: f32 = 28.;
 /// The nearest one, named under the disc.
 const NEAREST: f32 = 36.;
 /// From the middle of the disc to a badge at the end of the range.
-const REACH: f32 = DISC / 2. - 17.;
+pub(super) const REACH: f32 = DISC / 2. - 17.;
 /// The radar zooms while the nearest one is between these distances, in metres.
 const ZOOM: [f32; 2] = [10., 40.];
 /// What it shows then, in metres, from the middle to a badge at the end.
@@ -46,12 +49,16 @@ const NEAR: [f32; 2] = [46., 1.];
 const FAR: [f32; 2] = [32., 0.5];
 /// The least difference, in metres, between the nearest one and one shown as the furthest.
 const DEPTH: f32 = 60.;
+/// How far the stops of a route after the next one are, at least, between both.
+const AFTER: f32 = 0.5;
+/// Stops of a route closer than this are one mark, in metres.
+const ONE: f32 = 10.;
 /// Between two marks, in degrees: the width of a label at this distance.
 const APART: f32 = 13.5;
 /// Further away, they would hide each other.
 const AROUND: usize = 6;
 /// Under this difference, in metres, it is at the same height.
-const LEVEL: f32 = 4.;
+pub(super) const LEVEL: f32 = 4.;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -98,11 +105,14 @@ impl Default for Chests {
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Nearby {
     pub player: Player,
-    /// The nearest first.
+    /// The nearest first. Of a route: its next stop first.
     found: Vec<Found>,
+    of_route: bool,
     /// In metres.
     pub range: f32,
     pub shape: Shape,
+    /// The map to show behind the radar.
+    land: Option<&'static Map>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -113,10 +123,12 @@ struct Found {
     state: &'static str,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 enum What {
     Chest(Kind),
     Task(Task),
+    /// What a route is for, with its icon on the official map.
+    Material(Option<String>),
 }
 
 /// Where something is from the player.
@@ -146,8 +158,7 @@ impl Nearby {
     /// `None` when nothing is left to take in the range.
     pub fn new(model: &Model, names: &Names, settings: &Settings) -> Option<Self> {
         let chosen = settings.overlay_chests;
-        let fighting = !model.combat.over();
-        if !chosen.on || model.world.menu || fighting && !chosen.in_fights {
+        if !chosen.on || model.world.menu || fighting(model) && !chosen.in_fights {
             return None;
         }
         // Neither in a domain nor in someone else's world.
@@ -160,7 +171,59 @@ impl Nearby {
             Text::of(settings.language),
             scene,
         );
-        Self::around(player, found, chosen)
+        Self::around(player, found, chosen).map(|nearby| nearby.over(settings))
+    }
+
+    /// During a route: what it gathers, around the character, if that was wanted. The guide
+    /// takes the place of the radar.
+    pub fn of_route(model: &Model, settings: &Settings) -> Option<Self> {
+        let chosen = settings.overlay_chests;
+        let guide = model.guide.as_ref()?;
+        let wanted = chosen.on && chosen.shape.has_circle() && !model.world.menu;
+        if !wanted || !matches!(guide.now(), Now::Walk(_)) {
+            return None;
+        }
+        let player = model.world.player?;
+        let range = chosen.range as f32;
+        let mut found: Vec<Found> = Vec::new();
+        for stop in guide.next() {
+            // The site does not know the height.
+            let at = seen(guide, model, stop.at).unwrap_or_else(|| {
+                let [x, _, z] = guide.map.ground(stop.at);
+                [x, player.at[1], z]
+            });
+            let close = |other: &Found| Way::new(other.at, at).away < ONE;
+            let far = Way::new(player.at, at).away > range;
+            if !found.is_empty() && far || found.iter().any(close) {
+                continue;
+            }
+            let image = guide.image.as_deref().and_then(label_file);
+            found.push(Found {
+                what: What::Material(image.map(str::to_owned)),
+                at,
+                name: guide.name.clone(),
+                state: "",
+            });
+        }
+        let away = |f: &Found| Way::new(player.at, f.at).away;
+        let after = found.get_mut(1..).unwrap_or_default();
+        after.sort_by(|a, b| away(a).total_cmp(&away(b)));
+        Some(Self {
+            player,
+            found,
+            of_route: true,
+            range,
+            shape: Shape::Circle,
+            land: None,
+        })
+    }
+
+    fn over(self, settings: &Settings) -> Self {
+        let on = settings.overlay_map && settings.images;
+        Self {
+            land: map::of(self.player.scene).filter(|_| on),
+            ..self
+        }
     }
 
     fn around(player: Player, mut found: Vec<Found>, chosen: Chests) -> Option<Self> {
@@ -171,8 +234,10 @@ impl Nearby {
         (!found.is_empty()).then_some(Self {
             player,
             found,
+            of_route: false,
             range,
             shape: chosen.shape,
+            land: None,
         })
     }
 
@@ -213,7 +278,8 @@ impl Nearby {
             facing: 338.,
         };
         let chosen = settings.overlay_chests;
-        Self::around(player, found, chosen).filter(|_| chosen.on)
+        let nearby = Self::around(player, found, chosen).filter(|_| chosen.on);
+        nearby.map(|nearby| nearby.over(settings))
     }
 }
 
@@ -265,14 +331,22 @@ impl Drawing<'_> {
         let ways = nearby.found.iter();
         let ways: Vec<_> = ways.map(|f| (f, Way::new(player.at, f.at))).collect();
         let shape = nearby.shape;
-        let radar = shape.has_radar().then(|| self.radar(span, player, &ways));
+        let radar = shape
+            .has_radar()
+            .then(|| self.radar(nearby.land, span, player, &ways));
         let circle = shape
             .has_circle()
-            .then(|| self.circle(nearby.range, player, &ways, taken));
+            .then(|| self.circle(nearby, player, &ways, taken));
         div().absolute().inset_0().children(circle).children(radar)
     }
 
-    fn radar(&self, span: f32, player: Player, ways: &[(&Found, Way)]) -> Node {
+    fn radar(
+        &self,
+        land: Option<&'static Map>,
+        span: f32,
+        player: Player,
+        ways: &[(&Found, Way)],
+    ) -> Node {
         let ui = self.ui;
         let [left, top] = self.layout.radar.position(RADAR, self.screen);
         let metres_away = ring(span);
@@ -324,6 +398,10 @@ impl Drawing<'_> {
             .size(ui.px(DISC))
             .rounded_full()
             .bg(rgba(0xffffff0c))
+            .children(land.map(|map| {
+                let zoom = REACH / span / map.detail();
+                behind(map, map.place(player.at), zoom, ui)
+            }))
             .child(circle)
             .child(north)
             .children(badges)
@@ -390,7 +468,7 @@ impl Drawing<'_> {
     /// looks: this is right while walking, not while looking around.
     fn circle(
         &self,
-        range: f32,
+        nearby: &Nearby,
         player: Player,
         ways: &[(&Found, Way)],
         taken: &[[f32; 4]],
@@ -408,7 +486,8 @@ impl Drawing<'_> {
         let ways = &ways[..ways.len().min(AROUND)];
         let places = spread(&ways.iter().map(|(_, way)| way.toward).collect::<Vec<_>>());
         let nearest = ways.first().map_or(0., |(_, way)| way.away);
-        let marks = ways.iter().zip(places).rev().map(|((found, way), place)| {
+        let marks = ways.iter().zip(places).enumerate().rev();
+        let marks = marks.map(|(i, ((found, way), place))| {
             let turn = way.toward - player.facing;
             // The tip shows the way, even when the badge had to make room.
             let on = |out: f32, axis: usize| {
@@ -438,7 +517,8 @@ impl Drawing<'_> {
                         .font_weight(FontWeight::BOLD)
                         .child(metres(way.away)),
                 );
-            let [size, clear] = prominence(way.away, nearest, range);
+            let least = if nearby.of_route && i > 0 { AFTER } else { 0. };
+            let [size, clear] = prominence(way.away, nearest, nearby.range, least);
             let badge = badge(found, *way, size, ui)
                 .absolute()
                 .left(ui.whole(on(BADGES, 0) - size / 2.))
@@ -458,9 +538,9 @@ impl Drawing<'_> {
 }
 
 /// Size and opacity on the circle. Counted from the nearest one: it always stands out, and
-/// nothing jumps when another one takes its place.
-fn prominence(away: f32, nearest: f32, range: f32) -> [f32; 2] {
-    let far = ((away - nearest) / (range - nearest).max(DEPTH)).clamp(0., 1.);
+/// nothing jumps when another one takes its place. `least`: 0 to be as clear as it, up to 1.
+fn prominence(away: f32, nearest: f32, range: f32, least: f32) -> [f32; 2] {
+    let far = ((away - nearest) / (range - nearest).max(DEPTH)).clamp(least, 1.);
     [0, 1].map(|i| NEAR[i] + (FAR[i] - NEAR[i]) * far)
 }
 
@@ -514,7 +594,7 @@ fn ring(span: f32) -> f32 {
     rings.find(|ring| *ring <= span / 2.).unwrap_or(span / 2.)
 }
 
-fn metres(length: f32) -> String {
+pub(super) fn metres(length: f32) -> String {
     format!("{length:.0} m")
 }
 
@@ -545,7 +625,7 @@ fn badge(found: &Found, way: Way, size: f32, ui: Ui) -> Node {
 
 fn drawn(found: &Found, size: f32, ui: Ui) -> Node {
     let size = ui.px(size);
-    let child = match found.what {
+    let child = match &found.what {
         What::Chest(kind) => {
             let (folder, name) = kind.image();
             Child::Whole { folder, name, size }
@@ -558,6 +638,16 @@ fn drawn(found: &Found, size: f32, ui: Ui) -> Node {
             color: theme::yellow(),
             size: size * 0.8,
         },
+        What::Material(Some(name)) => Child::Whole {
+            folder: LABELS,
+            name: name.clone(),
+            size,
+        },
+        What::Material(None) => Child::Icon {
+            icon: IconName::MapPin,
+            color: theme::yellow(),
+            size: size * 0.8,
+        },
     };
     h_flex()
         .justify_center()
@@ -567,7 +657,7 @@ fn drawn(found: &Found, size: f32, ui: Ui) -> Node {
 }
 
 /// The same as on the Map page.
-fn arrow(facing: f32, middle: f32, ui: Ui) -> Node {
+pub(super) fn arrow(facing: f32, middle: f32, ui: Ui) -> Node {
     let corners = [[0., -10.], [7.5, 8.], [0., 4.], [-7.5, 8.]];
     let part = |grow: f32, color| {
         let corners = corners.map(|corner| corner.map(|v| v * grow));
@@ -581,7 +671,7 @@ fn arrow(facing: f32, middle: f32, ui: Ui) -> Node {
 }
 
 /// In a square of this size. `corners` are counted from its middle, then turned clockwise.
-fn polygon(corners: &[[f32; 2]], turn: f32, size: f32, color: Hsla, ui: Ui) -> Node {
+pub(super) fn polygon(corners: &[[f32; 2]], turn: f32, size: f32, color: Hsla, ui: Ui) -> Node {
     let (sin, cos) = turn.to_radians().sin_cos();
     let corners = corners.iter().map(|[x, y]| {
         let (x, y) = (x * cos - y * sin, x * sin + y * cos);
@@ -663,11 +753,14 @@ mod tests {
 
     #[test]
     fn the_nearest_mark_stands_out() {
-        let of = |away| super::prominence(away, 24., 150.);
+        let of = |away| super::prominence(away, 24., 150., 0.);
         assert_eq!((of(24.), of(150.)), (super::NEAR, super::FAR));
         assert!(of(50.)[1] > of(100.)[1] && of(50.)[0] > of(100.)[0]);
         // At the end of the range, the only ones around are nearly as clear.
-        assert!(super::prominence(148., 140., 150.)[1] > 0.9);
+        assert!(super::prominence(148., 140., 150., 0.)[1] > 0.9);
+        // The next stop of a route is not always the nearest one.
+        let after = super::prominence(5., 40., 150., super::AFTER);
+        assert!(after[0] < super::NEAR[0] && after[1] < super::NEAR[1]);
     }
 
     #[test]

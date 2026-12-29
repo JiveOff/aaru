@@ -1,8 +1,9 @@
 //! Everything else that the official map has, by group: off until the player turns it on.
 
 use aaru_core::map::{Group, Label, Official, Place, Puzzle};
+use aaru_core::routes::{Gate, Kind as GateKind};
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::*;
 
@@ -13,6 +14,9 @@ const TILE_WIDTH: f32 = 76.;
 const PILE: f32 = 48.;
 /// From this zoom, no more piles.
 const APART: f32 = 1.;
+/// The same for the teleport points: from afar, one for each square of this side at least.
+const GATE: f32 = 18.;
+const GATES_APART: f32 = 0.5;
 
 enum Places {
     Asked,
@@ -28,12 +32,26 @@ pub(super) struct Site {
     unfolded: HashSet<u64>,
     /// By scene and group.
     places: HashMap<(u64, u64), Places>,
+    /// Where one can teleport to, by scene.
+    gates: HashMap<u64, Vec<Gate>>,
+    /// The special kinds of teleport points that the player has something of here.
+    special: BTreeSet<u64>,
     /// What players wrote about the points chosen so far, in this language. Empty until it
     /// is there.
     pub(super) notes: HashMap<u64, String>,
 }
 
 impl Site {
+    pub(super) fn special(&self) -> impl Iterator<Item = u64> {
+        self.special.iter().copied()
+    }
+
+    /// Whether the list can name this kind: not a place that the player has yet to discover.
+    fn can_tell(&self, label: u64) -> bool {
+        let special = GateKind::of_label(label).is_some_and(GateKind::is_special);
+        !special || self.special.contains(&label)
+    }
+
     pub(super) fn forget_failures(&mut self) {
         self.places
             .retain(|_, places| !matches!(places, Places::Failed));
@@ -41,6 +59,19 @@ impl Site {
 }
 
 impl MapView {
+    /// Looks at which special teleport points the player has.
+    pub(super) fn look_at_gates(&mut self, model: &Model) {
+        let scene = self.map.scene;
+        let unlocked = model.account.unlocked(scene);
+        let gates = self.site.gates.get(&scene).into_iter().flatten();
+        let special = gates.filter(|gate| gate.is_known(unlocked));
+        let special = special.filter_map(|gate| match gate.kind {
+            GateKind::Special(label) => Some(label),
+            _ => None,
+        });
+        self.site.special = special.collect();
+    }
+
     pub(super) fn official(&self) -> Option<&Official> {
         match self.spots.get(&self.map.scene) {
             Some(Spots::Found(official)) => Some(official),
@@ -56,14 +87,19 @@ impl MapView {
     fn labels_on(&self) -> impl Iterator<Item = (u64, &Label)> {
         let groups = self.groups().iter();
         let labels = groups.flat_map(|group| group.labels.iter().map(|label| (group.id, label)));
-        labels.filter(|(_, label)| self.filters.points.contains(&label.id))
+        labels.filter(|(_, label)| self.filters.shows_point(label.id))
     }
 
-    fn found(&self, group: u64, label: u64) -> &[Place] {
+    pub(super) fn found(&self, group: u64, label: u64) -> &[Place] {
         match self.site.places.get(&(self.map.scene, group)) {
             Some(Places::Found(places)) => places.get(&label).map_or(&[], Vec::as_slice),
             _ => &[],
         }
+    }
+
+    pub(super) fn has_failed(&self, group: u64) -> bool {
+        let places = self.site.places.get(&(self.map.scene, group));
+        matches!(places, Some(Places::Failed))
     }
 
     /// What the official map has beside a chest that something unknown locks. Beside another one, a puzzle gives
@@ -77,7 +113,9 @@ impl MapView {
     /// The point of the site that tells the most about what is chosen.
     fn point(&self, model: &Model) -> Option<u64> {
         match self.chosen? {
-            Chosen::Spot(id) | Chosen::Puzzle(id) | Chosen::Place(_, id) => Some(id),
+            Chosen::Spot(id) | Chosen::Puzzle(id) | Chosen::Place(_, id) => {
+                Gate::endgame_number(id).is_none().then_some(id)
+            }
             Chosen::Challenge(..) => None,
             Chosen::Chest(group, config) => {
                 let mut chests = model.world.chests.iter();
@@ -97,7 +135,9 @@ impl MapView {
     /// other make a pile.
     pub(super) fn places(&self) -> impl Iterator<Item = Mark> {
         let zoom = self.camera.map_or(1., |camera| camera.zoom);
-        self.labels_on().flat_map(move |(group, label)| {
+        let labels = self.labels_on();
+        let labels = labels.filter(|(_, label)| GateKind::of_label(label.id).is_none());
+        labels.flat_map(move |(group, label)| {
             let is_chosen = |id| self.chosen == Some(Chosen::Place(label.id, id));
             let places = self.found(group, label.id).iter();
             let (chosen, places): (Vec<&Place>, Vec<&Place>) =
@@ -116,6 +156,63 @@ impl MapView {
             })
         })
     }
+
+    /// The teleport points turned on. `locked` is only known once Aaru has seen a login.
+    pub(super) fn gates(&self, model: &Model) -> impl Iterator<Item = Mark> {
+        let zoom = self.camera.map_or(1., |camera| camera.zoom);
+        let unlocked = model.account.unlocked(self.map.scene);
+        let on: Vec<_> = self.labels_on().map(|(_, label)| label.id).collect();
+        let on = |kind| {
+            on.iter()
+                .find(move |id| GateKind::of_label(**id) == Some(kind))
+        };
+        let gates = self.site.gates.get(&self.map.scene).into_iter().flatten();
+        let gates = gates.filter(|gate| on(gate.kind).is_some() && gate.is_known(unlocked));
+        let gates = gates.map(|gate| (gate, gate.is_open(unlocked) == Some(false)));
+        let mut shown = spread(gates.clone().collect(), zoom);
+        // The one chosen stays when the map moves away.
+        if let Some(Chosen::Place(_, id)) = self.chosen
+            && shown.iter().all(|(gate, _)| gate.id != id)
+        {
+            shown.extend(gates.filter(|(gate, _)| gate.id == id));
+        }
+        let marks = shown.into_iter().filter_map(|(gate, locked)| {
+            let which = Chosen::Place(*on(gate.kind)?, gate.id);
+            Some(Mark {
+                at: gate.at,
+                what: What::Gate(gate.kind, locked),
+                state: None,
+                which,
+                chosen: self.chosen == Some(which),
+            })
+        });
+        marks.collect::<Vec<_>>().into_iter()
+    }
+
+    fn is_locked_gate(&self, model: &Model, id: u64) -> bool {
+        let unlocked = model.account.unlocked(self.map.scene);
+        let mut gates = self.site.gates.get(&self.map.scene).into_iter().flatten();
+        gates.any(|gate| gate.id == id && gate.is_open(unlocked) == Some(false))
+    }
+}
+
+/// From afar, only one teleport point for each square of the map: a statue or a special one if
+/// there is one, then what the player has. The others come when the map gets closer.
+fn spread(mut gates: Vec<(&Gate, bool)>, zoom: f32) -> Vec<(&Gate, bool)> {
+    if zoom < GATES_APART {
+        let side = GATE / 2f32.powf(zoom.log2().floor());
+        let square = |gate: &Gate| gate.at.map(|v| (v / side).floor() as i32);
+        gates.sort_by_key(|(gate, locked)| {
+            (
+                square(gate),
+                gate.kind != GateKind::Statue && !gate.kind.is_special(),
+                *locked,
+                gate.id,
+            )
+        });
+        gates.dedup_by_key(|(gate, _)| square(gate));
+    }
+    gates
 }
 
 /// The points of each square of the map, and where to show them. A square covers `PILE` to
@@ -179,8 +276,13 @@ impl Stats {
             return;
         }
         let map = self.map_view.map;
-        let on = self.map_view.labels_on().map(|(group, _)| group);
-        let missing = on.filter(|id| !self.map_view.site.places.contains_key(&(map.scene, *id)));
+        let searching = !self.query(cx).is_empty();
+        let route = self.map_view.chosen_material();
+        let on = self.map_view.labels_on().chain(route);
+        let missing = on
+            .map(|(group, _)| group)
+            .chain(self.map_view.listed_groups(searching))
+            .filter(|id| !self.map_view.site.places.contains_key(&(map.scene, *id)));
         for id in missing.collect::<HashSet<_>>() {
             let key = (map.scene, id);
             self.map_view.site.places.insert(key, Places::Asked);
@@ -193,6 +295,10 @@ impl Stats {
                     let site = &mut this.map_view.site;
                     match found {
                         Ok(places) => {
+                            let gates = Gate::among(map, &places);
+                            if !gates.is_empty() {
+                                site.gates.insert(map.scene, gates);
+                            }
                             site.places.insert(key, Places::Found(places));
                         }
                         Err(e) => {
@@ -212,7 +318,10 @@ impl Stats {
         now: Instant,
         cx: &mut Context<Self>,
     ) -> HashMap<u64, Picture> {
-        let on = self.map_view.labels_on();
+        let route = self.map_view.chosen_material();
+        let on = self.map_view.labels_on().chain(route);
+        // The teleport points have their own.
+        let on = on.filter(|(_, label)| GateKind::of_label(label.id).is_none());
         let on = on.filter_map(|(_, label)| Some((label.id, label.image.clone()?)));
         let mut pictures = HashMap::new();
         for (id, name) in on.collect::<Vec<_>>() {
@@ -226,6 +335,7 @@ impl Stats {
 
     pub(super) fn place_card(
         &self,
+        model: &Model,
         camera: &Camera,
         scale: f32,
         label: u64,
@@ -234,18 +344,25 @@ impl Stats {
     ) -> Option<AnyElement> {
         let view = &self.map_view;
         let (group, label) = view.labels_on().find(|(_, known)| known.id == label)?;
-        let place = view
-            .found(group, label.id)
-            .iter()
-            .find(|place| place.id == id)?;
+        let mut gates = view.site.gates.get(&view.map.scene).into_iter().flatten();
+        let mut places = view.found(group, label.id).iter();
+        let at = match gates.find(|gate| gate.id == id) {
+            Some(gate) => gate.at,
+            None => places.find(|place| place.id == id)?.at,
+        };
         let rows = note_rows(note.is_some());
-        let body = note
-            .into_iter()
-            .chain(self.facts(place.at, None).map(small_text));
-        let badge = self.text().map.official;
-        let head = (label.name.clone().into(), badge, draw::color(None));
-        let on_screen = camera.place(place.at, view.bounds.get(), scale);
-        Some(self.card(on_screen, place.at, head, rows, body))
+        let body = note.into_iter().chain(self.facts(at, None).map(small_text));
+        let text = self.text();
+        let badge = if view.is_locked_gate(model, id) {
+            text.map.is_locked
+        } else {
+            text.map.official
+        };
+        let name = Gate::endgame_number(id).and_then(|number| text.routes.endgame(number));
+        let name = name.map_or_else(|| label.name.clone().into(), SharedString::from);
+        let head = (name, badge, draw::color(None));
+        let on_screen = camera.place(at, view.bounds.get(), scale);
+        Some(self.card(on_screen, at, head, rows, body))
     }
 
     /// The groups to unfold, or the kinds that the search finds.
@@ -253,6 +370,7 @@ impl Stats {
         let groups = self.map_view.groups().iter();
         if !query.is_empty() {
             let labels = groups.flat_map(|group| &group.labels);
+            let labels = labels.filter(|label| self.map_view.site.can_tell(label.id));
             let found = labels.filter(|label| label.name.to_lowercase().contains(query));
             let found: Vec<&Label> = found.collect();
             return self.tiles(&found, cx).into_iter().collect();
@@ -262,7 +380,9 @@ impl Stats {
             let unfolded = self.map_view.site.unfolded.contains(&group.id);
             rows.push(self.group_row(group, unfolded, cx));
             if unfolded {
-                rows.extend(self.tiles(&group.labels.iter().collect::<Vec<_>>(), cx));
+                let labels = group.labels.iter();
+                let labels = labels.filter(|label| self.map_view.site.can_tell(label.id));
+                rows.extend(self.tiles(&labels.collect::<Vec<_>>(), cx));
             }
         }
         rows
@@ -271,8 +391,11 @@ impl Stats {
     fn group_row(&self, group: &Group, unfolded: bool, cx: &mut Context<Self>) -> AnyElement {
         let id = group.id;
         let name = SharedString::from(group.name.clone());
-        let points = &self.map_view.filters.points;
-        let on = group.labels.iter().filter(|l| points.contains(&l.id));
+        let filters = &self.map_view.filters;
+        let on = group
+            .labels
+            .iter()
+            .filter(|l| filters.shows_point(l.id) && self.map_view.site.can_tell(l.id));
         let on = on.count();
         let icon = if unfolded {
             IconName::ChevronDown
@@ -321,7 +444,7 @@ impl Stats {
 
     fn tile(&self, label: &Label, cx: &mut Context<Self>) -> AnyElement {
         let id = label.id;
-        let on = self.map_view.filters.points.contains(&id);
+        let on = self.map_view.filters.shows_point(id);
         let image = label.image.as_ref().and_then(|name| name.split_once('/'));
         let image = image.map_or_else(
             || menu_icon(IconName::MapPin).size(px(18.)).into_any_element(),
@@ -363,10 +486,7 @@ impl Stats {
             )
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.map_view.site.forget_failures();
-                let points = &mut this.map_view.filters.points;
-                if !points.remove(&id) {
-                    points.insert(id);
-                }
+                this.map_view.filters.turn_point(id);
                 this.keep_filters(cx);
             }))
             .into_any_element()
@@ -375,11 +495,17 @@ impl Stats {
 
 #[cfg(test)]
 mod tests {
-    use super::{APART, Place, piles};
+    use super::{APART, Gate, GateKind, Place, piles, spread};
+    use aaru_core::map::MAPS;
+    use std::collections::HashMap;
 
     #[test]
     fn close_points_make_a_pile_until_the_map_is_near() {
-        let place = |id, x| Place { id, at: [x, 10.] };
+        let place = |id, x| Place {
+            id,
+            at: [x, 10.],
+            floor: 0,
+        };
         let places = [place(1, 10.), place(2, 30.), place(3, 900.)];
         let places: Vec<&Place> = places.iter().collect();
         let count = |zoom| {
@@ -391,5 +517,39 @@ mod tests {
         assert_eq!(count(APART), [1, 1, 1]);
         // Alone, a point is where it is.
         assert_eq!(piles(&places, 0.5)[1].0, [900., 10.]);
+    }
+
+    #[test]
+    fn from_afar_one_teleport_point_stands_for_its_neighbours() {
+        let place = |id, x| Place {
+            id,
+            at: [x, 10.],
+            floor: 0,
+        };
+        let places = HashMap::from([
+            (3, vec![place(1, 10.), place(2, 20.), place(4, 9000.)]),
+            (2, vec![place(3, 30.)]),
+            (32, vec![place(5, 40.)]),
+        ]);
+        let mut gates = Gate::among(&MAPS[0], &places);
+        gates.retain(|gate| Gate::endgame_number(gate.id).is_none());
+        let shown = |locked: &[u64], zoom| {
+            let gates = gates.iter().map(|gate| (gate, locked.contains(&gate.id)));
+            let shown = spread(gates.collect(), zoom);
+            let mut shown: Vec<_> = shown.iter().map(|(gate, _)| gate.id).collect();
+            shown.sort_unstable();
+            shown
+        };
+        // Not the plant.
+        assert_eq!(shown(&[], 1.), [1, 2, 3, 4]);
+        // The statue, even locked.
+        assert_eq!(shown(&[3], 0.05), [3, 4]);
+        let gates: Vec<_> = gates
+            .iter()
+            .filter(|g| g.kind != GateKind::Statue)
+            .collect();
+        let first = spread(vec![(gates[0], true), (gates[1], false)], 0.05);
+        assert_eq!(first.len(), 1);
+        assert!(!first[0].1);
     }
 }

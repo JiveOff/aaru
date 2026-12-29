@@ -2,6 +2,8 @@
 //! next action of a rotation.
 //! The player chooses where, see `layout`.
 
+mod guide;
+mod land;
 pub mod layout;
 #[cfg(target_os = "linux")]
 pub mod linux;
@@ -39,6 +41,7 @@ use crate::theme;
 use crate::view::Stats;
 use crate::view::motion::smooth;
 
+use guide::Lead;
 use layout::{Edge, Element as Part, Layout};
 use nearby::{Nearby, Shape};
 use node::{Child, Node, div, h_flex, v_flex};
@@ -138,6 +141,7 @@ struct Scene {
     log: Option<Log>,
     training: Option<Training>,
     nearby: Option<Nearby>,
+    lead: Option<Lead>,
 }
 
 /// The last actions, oldest first.
@@ -226,13 +230,32 @@ impl Scene {
             log: names.and_then(|names| Log::new(model, names, now)),
             training: session.and_then(|session| Training::new(model, session, now)),
             nearby: None,
+            lead: None,
         }
+    }
+
+    fn with(self, nearby: Option<Nearby>, lead: Option<Lead>) -> Self {
+        Self {
+            nearby,
+            lead,
+            ..self
+        }
+    }
+
+    fn player(&self) -> Option<Player> {
+        let lead = self.lead.as_ref().and_then(|lead| lead.player);
+        lead.or(self.nearby.as_ref().map(|nearby| nearby.player))
     }
 
     /// Whether it changes all the time.
     fn moving(&self) -> bool {
         self.training.is_some() || self.damage.as_ref().is_some_and(|d| d.live)
     }
+}
+
+/// Not before the first fight either, which nothing says is over.
+fn fighting(model: &Model) -> bool {
+    !model.combat.fights.is_empty() && !model.combat.over()
 }
 
 /// The fight on display, and whether it goes on.
@@ -473,6 +496,7 @@ struct Motion {
     /// Another action to play.
     step: Option<Instant>,
     nearby: Option<Instant>,
+    lead: Option<Instant>,
     /// Nothing is left to take, or a fight begins: it fades out.
     nearby_gone: Option<(Nearby, Instant)>,
     bars: Bars,
@@ -507,6 +531,9 @@ impl Motion {
             (Some(gone), None) => self.nearby_gone = Some((gone.clone(), now)),
             _ => {}
         }
+        if before.lead.is_none() && after.lead.is_some() {
+            self.lead = Some(now);
+        }
         match (&before.training, &after.training) {
             (None, Some(_)) => self.training = Some(now),
             (Some(a), Some(b)) if (&a.now, &a.next) != (&b.now, &b.next) => self.step = Some(now),
@@ -524,6 +551,7 @@ impl Motion {
         self.turn.take_if(|at| over(*at, NEW_STEP));
         self.training.take_if(|at| over(*at, APPEAR));
         self.step.take_if(|at| over(*at, NEW_STEP));
+        self.lead.take_if(|at| over(*at, APPEAR));
         self.nearby.take_if(|at| over(*at, APPEAR));
         self.nearby_gone.take_if(|(_, at)| over(*at, DISAPPEAR));
         self.damage.is_some()
@@ -534,6 +562,7 @@ impl Motion {
             || self.training.is_some()
             || self.step.is_some()
             || self.nearby.is_some()
+            || self.lead.is_some()
             || self.nearby_gone.is_some()
             || self.bars.moved.is_some()
     }
@@ -629,7 +658,7 @@ impl Board {
         } else if scene != self.scene {
             self.motion.change(&self.scene, &scene);
         }
-        self.follow(scene.nearby.as_ref().map(|n| n.player), shown);
+        self.follow(scene.player(), shown);
         let changed = scene != self.scene
             || keys != self.keys
             || layout != self.layout
@@ -658,23 +687,22 @@ impl Board {
         }
     }
 
-    /// The player is between two positions, or the radar zooms. Drawn at `REFRESH`, not at every frame: it
-    /// lasts as long as the walk, and the game needs the graphics card.
+    /// The player is between two positions, or the radar zooms. Drawn at `REFRESH`, not at
+    /// every frame: it lasts as long as the walk, and the game needs the graphics card.
     fn walking(&self) -> bool {
-        let Some(nearby) = &self.scene.nearby else {
-            return false;
-        };
-        let target = nearby.span(self.player(nearby));
-        let zooms = self.zoom.is_some_and(|(span, _)| span != target);
-        zooms
-            || self
-                .walk
-                .is_some_and(|walk| walk.progress() < 1. || walk.turns())
+        let zooms = self.scene.nearby.as_ref().is_some_and(|nearby| {
+            let target = nearby.span(self.player().unwrap_or(nearby.player));
+            self.zoom.is_some_and(|(span, _)| span != target)
+        });
+        let walks = self
+            .walk
+            .is_some_and(|walk| walk.progress() < 1. || walk.turns());
+        zooms || walks && self.scene.player().is_some()
     }
 
     /// Where to draw the player now.
-    fn player(&self, nearby: &Nearby) -> Player {
-        self.walk.map_or(nearby.player, |walk| Player {
+    fn player(&self) -> Option<Player> {
+        self.walk.map(|walk| Player {
             at: walk.at(),
             facing: walk.facing(),
             ..walk.to
@@ -686,7 +714,7 @@ impl Board {
         let Some(nearby) = &self.scene.nearby else {
             return;
         };
-        let target = nearby.span(self.player(nearby));
+        let target = nearby.span(self.player().unwrap_or(nearby.player));
         let from = self.zoom.filter(|_| self.animated);
         let span = from.map_or(target, |(span, at)| {
             let share = 1. - (-at.elapsed().as_secs_f32().min(0.1) * ZOOM).exp();
@@ -708,12 +736,13 @@ impl Board {
             (None, Some((gone, at))) => (gone, 1. - progress(Some(*at), DISAPPEAR)),
             (None, None) => return None,
         };
-        let player = self.player(nearby);
+        let player = self.player().unwrap_or(nearby.player);
         let span = self.zoom.map_or(nearby.span(player), |(span, _)| span);
         let log = self.scene.log.as_ref();
         let log = log.or(self.motion.log_gone.as_ref().map(|(log, _)| log));
         let acting = self.scene.training.is_some();
-        let taken = drawing.taken(self.scene.damage.as_ref(), log, acting, nearby);
+        let lead = self.scene.lead.as_ref();
+        let taken = drawing.taken(self.scene.damage.as_ref(), log, acting, nearby, lead);
         Some(drawing.nearby(nearby, player, span, &taken).opacity(shown))
     }
 
@@ -769,6 +798,10 @@ impl Board {
             .text_size(ui.px(13.))
             // Under the others, which matter more in a fight.
             .children(self.nearby(&drawing))
+            .children(self.scene.lead.as_ref().map(|lead| {
+                let player = lead.player.and_then(|_| self.player());
+                drawing.lead(lead, player, progress(self.motion.lead, APPEAR))
+            }))
             .children(damage.or(gone_damage))
             .children(log.or(gone_log))
             .children(training.map(|t| drawing.training(t)))
@@ -828,11 +861,12 @@ fn scene(engine: &Engine, stats: &Stats, pointer: bool) -> Scene {
             }
             // What guides the player on their way. The figures are also read in menus.
             let guided = model.status == Status::Replay || !pointer;
-            let nearby = guided.then(|| Nearby::new(&model, stats.names(), settings));
-            Scene {
-                nearby: nearby.flatten(),
-                ..Scene::new(&model, session, names, now)
-            }
+            let lead = guided.then(|| Lead::new(&model, settings, now)).flatten();
+            let nearby = guided.then(|| match &lead {
+                Some(_) => Nearby::of_route(&model, settings),
+                None => Nearby::new(&model, stats.names(), settings),
+            });
+            Scene::new(&model, session, names, now).with(nearby.flatten(), lead)
         }
         _ => Scene::default(),
     }
@@ -983,6 +1017,7 @@ impl Drawing<'_> {
         log: Option<&Log>,
         acting: bool,
         nearby: &Nearby,
+        lead: Option<&Lead>,
     ) -> Vec<[f32; 4]> {
         let area = |place: layout::Place, size: [f32; 2]| {
             let [left, top] = place.position(size, self.screen);
@@ -1002,7 +1037,11 @@ impl Drawing<'_> {
         let action = acting.then(|| area(self.layout.action, ACTION));
         let radar = nearby.shape.has_radar();
         let radar = radar.then(|| area(self.layout.radar, nearby::RADAR));
-        [damage, log, action, radar].into_iter().flatten().collect()
+        let lead = lead.map(|lead| area(self.layout.radar, lead.size()));
+        [damage, log, action, radar, lead]
+            .into_iter()
+            .flatten()
+            .collect()
     }
 
     /// `shown`: how much of it has come into place, from 0 to 1.
@@ -1448,6 +1487,8 @@ pub struct Preview {
     log: Option<Log>,
     training: Option<Training>,
     nearby: Option<Nearby>,
+    /// The real one, when the player follows a route.
+    lead: Option<Lead>,
     motion: Motion,
 }
 
@@ -1485,6 +1526,7 @@ impl Preview {
         let mut motion = Motion::default();
         motion.bars.approach(&team, 1.);
         let steps = rotation.map(Rotation::steps).unwrap_or_default();
+        let lead = Lead::new(model, settings, Local::now().timestamp_millis());
         let mut steps = steps.into_iter();
         let past: Vec<_> = steps.by_ref().take(SHOWN_BEFORE).collect();
         let now = steps.next().filter(|_| settings.overlay_training);
@@ -1506,7 +1548,11 @@ impl Preview {
                 switch: None,
                 next: steps.take(SHOWN_AFTER).collect(),
             }),
-            nearby: Nearby::example(settings),
+            nearby: match &lead {
+                Some(_) => Nearby::of_route(model, settings),
+                None => Nearby::example(settings),
+            },
+            lead,
             motion,
         }
     }
@@ -1543,17 +1589,19 @@ impl Preview {
             log: None,
             training: None,
             nearby: None,
+            lead: None,
             motion,
         }
     }
 
     fn scene(self) -> Scene {
-        Scene {
+        let scene = Scene {
             damage: Some(self.damage),
             log: self.log,
             training: self.training,
-            nearby: self.nearby,
-        }
+            ..Scene::default()
+        };
+        scene.with(self.nearby, self.lead)
     }
 
     /// Its size, if it is on display.
@@ -1563,6 +1611,9 @@ impl Preview {
             Part::Action => self.training.is_some().then_some(ACTION),
             Part::Log => self.log.is_some().then_some(LOG),
             Part::Radar => {
+                if let Some(lead) = &self.lead {
+                    return Some(lead.size());
+                }
                 let radar = self.nearby.as_ref().filter(|n| n.shape.has_radar());
                 radar.is_some().then_some(nearby::RADAR)
             }
@@ -1586,9 +1637,10 @@ impl Preview {
             .inset_0()
             .text_color(theme::text())
             .text_size(ui.px(13.))
+            .children(self.lead.as_ref().map(|l| drawing.lead(l, l.player, 1.)))
             .children(self.nearby.as_ref().map(|n| {
                 let (damage, log) = (Some(&self.damage), self.log.as_ref());
-                let taken = drawing.taken(damage, log, training.is_some(), n);
+                let taken = drawing.taken(damage, log, training.is_some(), n, self.lead.as_ref());
                 drawing.nearby(n, n.player, n.range, &taken)
             }))
             .child(drawing.damage(&self.damage, 1.))

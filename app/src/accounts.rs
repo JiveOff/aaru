@@ -12,6 +12,7 @@ use std::time::SystemTime;
 use aaru_core::account::{Account, Profile};
 use aaru_core::combat::Fight;
 use aaru_core::fight_store;
+use aaru_core::harvest::Harvest;
 use aaru_core::history;
 use aaru_core::marks::Marks;
 use aaru_core::protocol::{self, Command};
@@ -35,6 +36,8 @@ pub const WISHES: &str = "wishes.json";
 /// Those the player has been near, taken or not.
 pub const CHESTS: &str = "chests.json";
 pub const CHALLENGES: &str = "challenges.json";
+/// What they gathered, until it grows back.
+pub const HARVEST: &str = "gathered.json";
 /// Where the player went.
 pub const TRAIL: &str = "trail.jsonl";
 /// A folder: the fights with all their details.
@@ -209,6 +212,8 @@ impl Model {
         self.account = read(file(uid, ACCOUNT));
         self.world
             .complete(read(file(uid, CHESTS)), read(file(uid, CHALLENGES)));
+        let now = Local::now().timestamp_millis();
+        self.harvest.complete(read(file(uid, HARVEST)), now);
         self.goals = read(file(uid, GOALS));
         if let Some(path) = file(uid, HISTORY) {
             self.history = history::load(&path, KEPT_HISTORY);
@@ -230,6 +235,8 @@ impl Model {
         self.roster = Roster::default();
         self.account = Account::default();
         self.world.forget();
+        self.harvest = Harvest::default();
+        self.guide = None;
         self.goals.clear();
         self.wishes = History::default();
         self.uid = None;
@@ -256,7 +263,9 @@ impl Model {
                 Command::Items
                 | Command::Achievements
                 | Command::AchievementsUpdate
-                | Command::Exploration,
+                | Command::Exploration
+                | Command::Unlocked
+                | Command::NewlyUnlocked,
             ) => true,
             // Later on, it may be another player's.
             Some(Command::Profile) => !self.login.done,
@@ -321,6 +330,8 @@ impl Model {
     fn apply(&mut self, at: i64, id: u16, message: &[u8]) {
         if self.roster.command(at, id, message) {
             self.unsaved.roster = true;
+            let (player, bag) = (self.world.player, self.roster.materials());
+            self.unsaved.harvest |= self.harvest.count(at, player, bag);
             self.touch();
         }
         if self.account.command(id, message) {
@@ -338,7 +349,7 @@ impl Model {
         if self.uid.is_some() {
             let (roster, account) = (self.roster.clone(), self.account.clone());
             (self.unsaved.roster, self.unsaved.account) = (false, false);
-            self.unsaved.chests = false;
+            (self.unsaved.chests, self.unsaved.harvest) = (false, false);
             self.trail.forget();
             self.clear();
             (self.roster, self.account) = (roster, account);
@@ -356,6 +367,8 @@ impl Model {
             let saved = |name| file(Some(uid), name);
             self.world
                 .complete(read(saved(CHESTS)), read(saved(CHALLENGES)));
+            let now = Local::now().timestamp_millis();
+            self.harvest.complete(read(saved(HARVEST)), now);
             self.goals = read(file(Some(uid), GOALS));
             if let Some(path) = file(Some(uid), HISTORY) {
                 self.history = history::load(&path, KEPT_HISTORY);
@@ -364,7 +377,7 @@ impl Model {
         }
         self.uid = Some(uid);
         self.wishes = saved_wishes(uid);
-        self.unsaved.roster = true;
+        (self.unsaved.roster, self.unsaved.harvest) = (true, true);
         self.unsaved.account = true;
         self.keep(early);
         if marks != Marks::default() {

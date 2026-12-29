@@ -260,6 +260,14 @@ impl Store {
         false
     }
 
+    /// The image, downloaded now if it is not there, without waiting for the others.
+    pub fn get(&self, name: &str, ask: impl Fn(&str) -> Answer) -> Option<Vec<u8>> {
+        if !self.is_ready(name) {
+            self.fetch(name, ask);
+        }
+        self.load(name)
+    }
+
     /// Whether this image, asked for by `has`, will soon be there. Not when the site does
     /// not answer: nobody knows how long that lasts.
     pub fn is_coming(&self, name: &str) -> bool {
