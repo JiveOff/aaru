@@ -1,0 +1,542 @@
+//! What is left to take around the player: a small radar with the north at the top, or
+//! marks in a circle around the character.
+//!
+//! Only what the game itself has announced. The other points of the official map stay on
+//! the Map page: this close, the game would have announced them, so most are already taken.
+
+use aaru_core::map::Kind;
+use aaru_core::world::{Player, Progress, State, Task};
+use gpui_kit::assets::IconName;
+use serde::{Deserialize, Serialize};
+
+use crate::settings::MapFilters;
+
+use super::node::Polygon;
+use super::*;
+
+/// Choices for `Chests::range`, in metres.
+pub const RANGES: [u32; 3] = [50, 100, 150];
+const DISC: f32 = 222.;
+const PADDING: f32 = 13.;
+const LINE: f32 = 34.;
+const LINE_GAP: f32 = 10.;
+/// Its border is part of it.
+pub(super) const RADAR: [f32; 2] = [
+    DISC + 2. * (PADDING + 1.),
+    DISC + LINE_GAP + LINE + 2. * (PADDING + 1.),
+];
+const BADGE: f32 = 28.;
+/// The nearest one, named under the disc.
+const NEAREST: f32 = 36.;
+/// From the middle of the disc to a badge at the end of the range.
+const REACH: f32 = DISC / 2. - 17.;
+/// Radius of the circle around the character, and of the badges outside it.
+const CIRCLE: f32 = 300.;
+const BADGES: f32 = 344.;
+/// Further away, they would hide each other.
+const AROUND: usize = 6;
+/// Under this difference, in metres, it is at the same height.
+const LEVEL: f32 = 4.;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Shape {
+    Radar,
+    Circle,
+    Both,
+}
+
+impl Shape {
+    pub const ALL: [Self; 3] = [Self::Radar, Self::Circle, Self::Both];
+
+    pub(super) fn has_radar(self) -> bool {
+        self != Self::Circle
+    }
+
+    fn has_circle(self) -> bool {
+        self != Self::Radar
+    }
+}
+
+/// What the player chose.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Chests {
+    pub on: bool,
+    pub shape: Shape,
+    /// In metres.
+    pub range: u32,
+    pub in_fights: bool,
+}
+
+impl Default for Chests {
+    fn default() -> Self {
+        Self {
+            on: false,
+            shape: Shape::Radar,
+            range: 150,
+            in_fights: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Nearby {
+    pub player: Player,
+    /// The nearest first.
+    found: Vec<Found>,
+    range: f32,
+    pub shape: Shape,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Found {
+    what: What,
+    at: [f32; 3],
+    name: String,
+    state: &'static str,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum What {
+    Chest(Kind),
+    Task(Task),
+}
+
+/// Where something is from the player.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Way {
+    /// In metres, without the height.
+    away: f32,
+    /// Clockwise from the north, in degrees.
+    toward: f32,
+    /// How much higher.
+    up: f32,
+}
+
+impl Way {
+    /// In the game, `x` goes north and `z` west.
+    fn new(from: [f32; 3], to: [f32; 3]) -> Self {
+        let (north, east) = (to[0] - from[0], from[2] - to[2]);
+        Self {
+            away: north.hypot(east),
+            toward: east.atan2(north).to_degrees(),
+            up: to[1] - from[1],
+        }
+    }
+}
+
+impl Nearby {
+    /// `None` when nothing is left to take in the range.
+    pub fn new(model: &Model, names: &Names, settings: &Settings) -> Option<Self> {
+        let chosen = settings.overlay_chests;
+        let fighting = !model.combat.over();
+        if !chosen.on || fighting && !chosen.in_fights {
+            return None;
+        }
+        // Neither in a domain nor in someone else's world.
+        let scene = model.world.world()?;
+        let player = model.world.player.filter(|p| p.scene == scene)?;
+        let found = left(
+            model,
+            &settings.map,
+            names,
+            Text::of(settings.language),
+            scene,
+        );
+        Self::around(player, found, chosen)
+    }
+
+    fn around(player: Player, mut found: Vec<Found>, chosen: Chests) -> Option<Self> {
+        let range = chosen.range as f32;
+        let away = |f: &Found| Way::new(player.at, f.at).away;
+        found.retain(|f| away(f) <= range);
+        found.sort_by(|a, b| away(a).total_cmp(&away(b)));
+        (!found.is_empty()).then_some(Self {
+            player,
+            found,
+            range,
+            shape: chosen.shape,
+        })
+    }
+
+    /// Made up, for the settings.
+    pub fn example(settings: &Settings) -> Option<Self> {
+        let map = Text::of(settings.language).map;
+        let chest = |kind, at| Found {
+            what: What::Chest(kind),
+            at,
+            name: map.chest(kind).to_owned(),
+            state: map.to_take,
+        };
+        let part = settings.overlay_chests.range as f32 / 100.;
+        let place = |north: f32, west: f32, up| [north * part, up, west * part];
+        let found = vec![
+            chest(Kind::Exquisite, place(28., -25., 12.)),
+            chest(Kind::Common, place(29., 60., 0.)),
+            chest(Kind::Precious, place(-78., 24., -9.)),
+            Found {
+                what: What::Task(Task::Challenge),
+                at: place(-37., -68., 0.),
+                name: map.task(Task::Challenge).to_owned(),
+                state: map.progress(Progress::ToDo),
+            },
+        ];
+        let player = Player {
+            scene: 3,
+            at: [0.; 3],
+            facing: 338.,
+        };
+        let chosen = settings.overlay_chests;
+        Self::around(player, found, chosen).filter(|_| chosen.on)
+    }
+}
+
+/// Everything known and not taken in this world, with the filters of the Map page.
+fn left(
+    model: &Model,
+    filters: &MapFilters,
+    names: &Names,
+    text: &'static Text,
+    scene: u64,
+) -> Vec<Found> {
+    let map = text.map;
+    let chests = model.world.chests.iter().filter(|c| {
+        c.scene == scene && c.state != State::Opened && !filters.hidden.contains(&c.kind)
+    });
+    let chests = chests.map(|c| Found {
+        what: What::Chest(c.kind),
+        at: c.at,
+        name: match c.kind {
+            Kind::Oculus(item) => names.material(item).unwrap_or_default().to_owned(),
+            kind => map.chest(kind).to_owned(),
+        },
+        state: map.state(c.kind, Some(c.state)),
+    });
+    let challenges = model
+        .world
+        .challenges
+        .iter()
+        .filter(|c| filters.challenges && c.scene == scene && c.progress != Progress::Done);
+    let challenges = challenges.map(|c| Found {
+        what: What::Task(c.task),
+        at: c.place(),
+        name: map.task(c.task).to_owned(),
+        state: map.progress(c.progress),
+    });
+    chests.chain(challenges).collect()
+}
+
+impl Drawing<'_> {
+    /// `player`: on their way to the last position known.
+    pub(super) fn nearby(&self, nearby: &Nearby, player: Player, shown: f32) -> Node {
+        let ways = nearby.found.iter();
+        let ways: Vec<_> = ways.map(|f| (f, Way::new(player.at, f.at))).collect();
+        let shape = nearby.shape;
+        let radar = shape.has_radar().then(|| self.radar(nearby, player, &ways));
+        let circle = shape.has_circle().then(|| self.circle(player, &ways));
+        div()
+            .absolute()
+            .inset_0()
+            .opacity(shown)
+            .children(circle)
+            .children(radar)
+    }
+
+    fn radar(&self, nearby: &Nearby, player: Player, ways: &[(&Found, Way)]) -> Node {
+        let ui = self.ui;
+        let [left, top] = self.layout.radar.position(RADAR, self.screen);
+        let half = REACH / 2.;
+        let middle = DISC / 2.;
+        let ring = div()
+            .absolute()
+            .left(ui.px(middle - half))
+            .top(ui.px(middle - half))
+            .size(ui.px(half * 2.))
+            .rounded_full()
+            .border_1()
+            .border_color(rgba(0xffffff1c));
+        let label = |top: f32| {
+            h_flex()
+                .absolute()
+                .left_0()
+                .right_0()
+                .top(ui.px(top))
+                .justify_center()
+                .text_size(ui.px(11.))
+                .line_height(ui.px(14.))
+        };
+        let north = label(3.)
+            .font_weight(FontWeight::BOLD)
+            .text_color(theme::secondary())
+            .child(self.text.map.north);
+        let scale = label(middle + half - 7.).text_color(faint()).child(
+            div()
+                .px(ui.px(4.))
+                .bg(rgb(0x15171a))
+                .child(metres(nearby.range / 2.)),
+        );
+        // The nearest one is above the others.
+        let badges = ways.iter().enumerate().rev().map(|(i, (found, way))| {
+            let out = (way.away / nearby.range).min(1.) * REACH;
+            let (sin, cos) = way.toward.to_radians().sin_cos();
+            let size = if i == 0 { NEAREST } else { BADGE };
+            badge(found, *way, size, ui)
+                .absolute()
+                .left(ui.px(middle + sin * out - size / 2.))
+                .top(ui.px(middle - cos * out - size / 2.))
+        });
+        let disc = div()
+            .relative()
+            .flex_shrink_0()
+            .size(ui.px(DISC))
+            .rounded_full()
+            .bg(rgba(0xffffff0c))
+            .child(ring)
+            .child(north)
+            .child(scale)
+            .children(badges)
+            .child(arrow(player.facing, middle, ui));
+        panel(ui, 0.8)
+            .flex_col()
+            .items_stretch()
+            .absolute()
+            .left(ui.px(left))
+            .top(ui.px(top))
+            .w(ui.px(RADAR[0]))
+            .h(ui.px(RADAR[1]))
+            .p(ui.px(PADDING))
+            .gap(ui.px(LINE_GAP))
+            .child(disc)
+            .children(ways.first().map(|(found, way)| self.nearest(found, *way)))
+    }
+
+    /// The nearest one in words.
+    fn nearest(&self, found: &Found, way: Way) -> Node {
+        let (map, ui) = (self.text.map, self.ui);
+        let detail = if way.up.abs() < LEVEL {
+            found.state.to_owned()
+        } else {
+            let word = if way.up > 0. { map.higher } else { map.lower };
+            format!("{} {word}", metres(way.up.abs()))
+        };
+        h_flex()
+            .h(ui.px(LINE))
+            .gap(ui.px(9.))
+            .child(drawn(found, 26., ui))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .child(
+                        div()
+                            .line_height(ui.px(17.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(found.name.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_size(ui.px(12.))
+                            .line_height(ui.px(16.))
+                            .text_color(faint())
+                            .child(detail),
+                    ),
+            )
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .text_size(ui.px(18.))
+                    .font_weight(FontWeight::BOLD)
+                    .child(metres(way.away)),
+            )
+    }
+
+    /// What is ahead of the character is at the top. The game never tells where the camera
+    /// looks: this is right while walking, not while looking around.
+    fn circle(&self, player: Player, ways: &[(&Found, Way)]) -> Node {
+        let ui = self.ui;
+        let middle = self.screen.map(|side| side / 2.);
+        let circle = div()
+            .absolute()
+            .left(ui.px(middle[0] - CIRCLE))
+            .top(ui.px(middle[1] - CIRCLE))
+            .size(ui.px(CIRCLE * 2.))
+            .rounded_full()
+            .border_1()
+            .border_color(rgba(0xffffff30));
+        let marks = ways.iter().take(AROUND).rev().map(|(found, way)| {
+            let turn = way.toward - player.facing;
+            let (sin, cos) = turn.to_radians().sin_cos();
+            let on = |out: f32, axis: usize| middle[axis] + [sin, -cos][axis] * out;
+            let tip = [[0., -9.], [6., 6.], [0., 3.], [-6., 6.]];
+            let tip = polygon(&tip, turn, 20., theme::yellow(), ui)
+                .left(ui.px(on(CIRCLE, 0) - 10.))
+                .top(ui.px(on(CIRCLE, 1) - 10.));
+            let label = h_flex()
+                .absolute()
+                .left(ui.px(on(BADGES, 0) - 40.))
+                .top(ui.px(on(BADGES, 1) + 22.))
+                .w(ui.px(80.))
+                .justify_center()
+                .child(
+                    div()
+                        .px(ui.px(6.))
+                        .rounded(ui.px(5.))
+                        .bg(rgba(0x0c0d0ecc))
+                        .font_weight(FontWeight::BOLD)
+                        .child(metres(way.away)),
+                );
+            let badge = badge(found, *way, 42., ui)
+                .absolute()
+                .left(ui.px(on(BADGES, 0) - 21.))
+                .top(ui.px(on(BADGES, 1) - 21.));
+            div().child(tip).child(badge).child(label)
+        });
+        div().child(circle).children(marks)
+    }
+}
+
+fn metres(length: f32) -> String {
+    format!("{length:.0} m")
+}
+
+/// Its picture in a disc, with a sign when it is higher or lower.
+fn badge(found: &Found, way: Way, size: f32, ui: Ui) -> Node {
+    let height = (way.up.abs() >= LEVEL).then(|| {
+        let turn = if way.up > 0. { 0. } else { 180. };
+        let tip = [[0., -3.5], [4., 2.5], [-4., 2.5]];
+        div()
+            .absolute()
+            .right(ui.px(-5.))
+            .top(ui.px(-5.))
+            .size(ui.px(14.))
+            .rounded_full()
+            .bg(theme::yellow())
+            .child(polygon(&tip, turn, 14., rgb(0x111315).into(), ui))
+    });
+    h_flex()
+        .justify_center()
+        .size(ui.px(size))
+        .rounded_full()
+        .border(ui.px(1.5))
+        .border_color(theme::yellow())
+        .bg(rgb(0x161718))
+        .child(drawn(found, size * 0.66, ui))
+        .children(height)
+}
+
+fn drawn(found: &Found, size: f32, ui: Ui) -> Node {
+    let size = ui.px(size);
+    let child = match found.what {
+        What::Chest(kind) => {
+            let (folder, name) = kind.image();
+            Child::Whole { folder, name, size }
+        }
+        What::Task(task) => Child::Icon {
+            icon: match task {
+                Task::Challenge => IconName::Trophy,
+                Task::Seelie => IconName::Sparkles,
+            },
+            color: theme::yellow(),
+            size: size * 0.8,
+        },
+    };
+    h_flex()
+        .justify_center()
+        .flex_shrink_0()
+        .size(size)
+        .child(child)
+}
+
+/// The same as on the Map page.
+fn arrow(facing: f32, middle: f32, ui: Ui) -> Node {
+    let corners = [[0., -10.], [7.5, 8.], [0., 4.], [-7.5, 8.]];
+    let part = |grow: f32, color| {
+        let corners = corners.map(|corner| corner.map(|v| v * grow));
+        polygon(&corners, facing, 30., color, ui)
+            .left(ui.px(middle - 15.))
+            .top(ui.px(middle - 15.))
+    };
+    div()
+        .child(part(1.35, gpui_kit::white()))
+        .child(part(1., rgb(0x4cc2ff).into()))
+}
+
+/// In a square of this size. `corners` are counted from its middle, then turned clockwise.
+fn polygon(corners: &[[f32; 2]], turn: f32, size: f32, color: Hsla, ui: Ui) -> Node {
+    let (sin, cos) = turn.to_radians().sin_cos();
+    let corners = corners.iter().map(|[x, y]| {
+        let (x, y) = (x * cos - y * sin, x * sin + y * cos);
+        [x, y].map(|v| ui.px(v + size / 2.))
+    });
+    div().absolute().size(ui.px(size)).child(Polygon {
+        corners: corners.collect(),
+        color,
+        size: ui.px(size),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Chests, Found, Kind, Nearby, Player, Settings, Shape, Way, What};
+
+    fn chest(at: [f32; 3]) -> Found {
+        Found {
+            what: What::Chest(Kind::Common),
+            at,
+            name: String::new(),
+            state: "",
+        }
+    }
+
+    #[test]
+    fn points_towards_the_chest() {
+        let from = [100., 200., -50.];
+        let toward =
+            |north: f32, west: f32| Way::new(from, [100. + north, 200., -50. + west]).toward;
+        assert_eq!(toward(10., 0.), 0.);
+        // `z` goes west.
+        assert_eq!(toward(0., -10.), 90.);
+        assert_eq!(toward(0., 10.), -90.);
+        assert_eq!(toward(-10., 0.).abs(), 180.);
+        let way = Way::new(from, [130., 212., -90.]);
+        assert_eq!((way.away, way.up), (50., 12.));
+    }
+
+    #[test]
+    fn keeps_what_is_in_the_range_the_nearest_first() {
+        let player = Player {
+            scene: 3,
+            at: [0.; 3],
+            facing: 0.,
+        };
+        let chosen = Chests {
+            range: 100,
+            ..Chests::default()
+        };
+        let places = [[90., 0., 0.], [0., 500., -20.], [101., 0., 0.]];
+        let found = places.map(chest).to_vec();
+        let nearby = Nearby::around(player, found, chosen).unwrap();
+        let places: Vec<_> = nearby.found.iter().map(|f| f.at).collect();
+        assert_eq!(places, [[0., 500., -20.], [90., 0., 0.]]);
+        // Nothing left: the radar goes away.
+        assert!(Nearby::around(player, vec![chest([0., 0., 150.])], chosen).is_none());
+    }
+
+    #[test]
+    fn the_example_fits_every_range() {
+        for range in super::RANGES {
+            let mut settings = Settings::default();
+            assert!(Nearby::example(&settings).is_none());
+            settings.overlay_chests = Chests {
+                on: true,
+                range,
+                shape: Shape::Both,
+                ..Chests::default()
+            };
+            assert_eq!(Nearby::example(&settings).unwrap().found.len(), 4);
+        }
+    }
+}

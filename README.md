@@ -72,7 +72,7 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
 
 ### On top of the game
 
-- **Overlay** with your DPS, your team and the last actions you played, off by default.
+- **Overlay** with your DPS, your team and the last actions you played, off by default. It can also show the chests left around you.
   Drag its elements where you want them. The game has to be windowed or borderless.
 - **Training** is turned off for now. It follows a rotation with you and shows the next
   action in the overlay, as in the video. Its rotations come from the

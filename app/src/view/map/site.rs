@@ -2,11 +2,17 @@
 
 use aaru_core::map::{Group, Label, Official, Place, Puzzle};
 
+use std::collections::BTreeMap;
+
 use super::*;
 
 /// Squares side by side in the list.
 const ACROSS: usize = 3;
 const TILE_WIDTH: f32 = 76.;
+/// Side of the squares whose points make a pile, in pixels of the screen, at least.
+const PILE: f32 = 48.;
+/// From this zoom, no more piles.
+const APART: f32 = 1.;
 
 enum Places {
     Asked,
@@ -60,10 +66,12 @@ impl MapView {
         }
     }
 
-    /// What the official map has beside a chest that is still to take.
+    /// What the official map has beside a chest that something unknown locks. Beside another one, a puzzle gives
+    /// another chest: seen on 2026-12-29 with a Mora chest.
     pub(super) fn beside(&self, chest: &Chest) -> Option<&Puzzle> {
-        let left = chest.state != State::Opened;
-        self.official().filter(|_| left)?.beside(self.map, chest)
+        let known = chest.challenge || chest.cover.is_some() || !chest.guards().is_empty();
+        let unknown = chest.state == State::Locked && !known;
+        self.official().filter(|_| unknown)?.beside(self.map, chest)
     }
 
     /// The point of the site that tells the most about what is chosen.
@@ -85,20 +93,57 @@ impl MapView {
         (!note.is_empty()).then(|| note.clone())
     }
 
+    /// The points of the kinds turned on. From afar, those of a kind that are close to each
+    /// other make a pile.
     pub(super) fn places(&self) -> impl Iterator<Item = Mark> {
-        self.labels_on().flat_map(|(group, label)| {
-            self.found(group, label.id).iter().map(|place| {
-                let which = Chosen::Place(label.id, place.id);
+        let zoom = self.camera.map_or(1., |camera| camera.zoom);
+        self.labels_on().flat_map(move |(group, label)| {
+            let is_chosen = |id| self.chosen == Some(Chosen::Place(label.id, id));
+            let places = self.found(group, label.id).iter();
+            let (chosen, places): (Vec<&Place>, Vec<&Place>) =
+                places.partition(|p| is_chosen(p.id));
+            let piles = piles(&places, zoom).into_iter();
+            let chosen = chosen.into_iter().map(|p| (p.at, vec![p.id]));
+            piles.chain(chosen).map(move |(at, ids)| {
+                let which = Chosen::Place(label.id, ids[0]);
                 Mark {
-                    at: place.at,
-                    what: What::Place(label.id),
+                    at,
+                    what: What::Place(label.id, ids.len()),
                     state: None,
                     which,
-                    chosen: self.chosen == Some(which),
+                    chosen: is_chosen(ids[0]),
                 }
             })
         })
     }
+}
+
+/// The points of each square of the map, and where to show them. A square covers `PILE` to
+/// twice that on the screen: the same ones when the map moves.
+fn piles(places: &[&Place], zoom: f32) -> Vec<([f32; 2], Vec<u64>)> {
+    if zoom >= APART {
+        return places.iter().map(|p| (p.at, vec![p.id])).collect();
+    }
+    let side = PILE / 2f32.powf(zoom.log2().floor());
+    let mut squares: BTreeMap<[i32; 2], Vec<&Place>> = BTreeMap::new();
+    for place in places {
+        let square = place.at.map(|v| (v / side).floor() as i32);
+        squares.entry(square).or_default().push(place);
+    }
+    let pile = |(square, places): ([i32; 2], Vec<&Place>)| {
+        let at = [0, 1].map(|axis| {
+            let sum: f32 = places.iter().map(|p| p.at[axis]).sum();
+            let middle = sum / places.len() as f32;
+            if places.len() == 1 {
+                return middle;
+            }
+            // Not over the pile of the next square.
+            let start = square[axis] as f32 * side;
+            middle.clamp(start + side * 0.3, start + side * 0.7)
+        });
+        (at, places.iter().map(|p| p.id).collect())
+    };
+    squares.into_iter().map(pile).collect()
 }
 
 impl Stats {
@@ -325,5 +370,26 @@ impl Stats {
                 this.keep_filters(cx);
             }))
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{APART, Place, piles};
+
+    #[test]
+    fn close_points_make_a_pile_until_the_map_is_near() {
+        let place = |id, x| Place { id, at: [x, 10.] };
+        let places = [place(1, 10.), place(2, 30.), place(3, 900.)];
+        let places: Vec<&Place> = places.iter().collect();
+        let count = |zoom| {
+            let piles = piles(&places, zoom);
+            piles.iter().map(|(_, ids)| ids.len()).collect::<Vec<_>>()
+        };
+        assert_eq!(count(0.02), [3]);
+        assert_eq!(count(0.5), [2, 1]);
+        assert_eq!(count(APART), [1, 1, 1]);
+        // Alone, a point is where it is.
+        assert_eq!(piles(&places, 0.5)[1].0, [900., 10.]);
     }
 }

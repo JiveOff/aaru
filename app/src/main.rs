@@ -10,6 +10,7 @@ mod assets;
 #[cfg(target_os = "linux")]
 mod desktop;
 mod engine;
+mod glide;
 mod goals;
 mod home;
 mod instance;

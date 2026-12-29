@@ -308,6 +308,7 @@ impl Stats {
                             .gap(px(12.))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.character_view.shown = Some(avatar);
+                                this.character_view.lent = false;
                                 this.go(Page::Characters, window, cx);
                             }))
                             .child(self.face(avatar, 44.))

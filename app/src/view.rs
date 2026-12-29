@@ -610,6 +610,27 @@ impl Stats {
             }))
     }
 
+    /// On the Map page and in the settings. `in_game`: speaks of the overlay over the game
+    /// only, not of the one for OBS, which is enough in the settings.
+    fn chests_switch(&self, in_game: bool, cx: &mut Context<Self>) -> Switch {
+        let settings = &self.settings;
+        let over_game = in_game && overlay::AVAILABLE;
+        let elsewhere = settings.streaming.on && !over_game;
+        let on = settings.overlay_chests.on && (settings.overlay || elsewhere);
+        Switch::new("overlay-chests")
+            .accessibility_label(self.text().overlay.chests)
+            .checked(on)
+            .on_change(cx.listener(move |this, on: &bool, _, cx| {
+                this.settings.overlay_chests.on = *on;
+                if *on && !elsewhere {
+                    this.settings.overlay = true;
+                    this.open_overlay(cx);
+                }
+                this.save();
+                cx.notify();
+            }))
+    }
+
     fn text(&self) -> &'static Text {
         Text::of(self.settings.language)
     }
