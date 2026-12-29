@@ -18,6 +18,8 @@ pub struct Active {
     pub stats: buffs::Stats,
     /// It only lowers stats.
     pub lowers: bool,
+    /// Nothing tells its end, even at its start.
+    endless: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -29,7 +31,8 @@ pub struct Left {
 }
 
 impl Combat {
-    /// What gives something to the character played, those with a known end first. Left out: what
+    /// What gives something to the character played, those with a known end first. Only the game
+    /// takes one off: what is left of it changes nothing to that. Left out: what
     /// they give themselves without a known end, most of which never stops, and what comes from
     /// the elements of the team.
     pub fn active_buffs(&self, now: i64) -> Vec<Active> {
@@ -56,10 +59,8 @@ impl Combat {
             let first = group.iter().map(|b| (b.effect, b.step)).min();
             (endless, giver(group[0].source), first)
         });
-        let active = groups.iter().filter_map(|group| self.together(group, now));
-        active
-            .filter(|a| a.left.is_some() || !a.is_constant(holder))
-            .collect()
+        let active = groups.iter().map(|group| self.together(group, now));
+        active.filter(|a| !a.is_constant(holder)).collect()
     }
 
     /// Whether enemies are fighting the player, before the first hit too.
@@ -67,16 +68,12 @@ impl Combat {
         matches!(self.engaged, Engaged::Yes { .. })
     }
 
-    /// `None` once every hit it was for is used.
-    fn together(&self, group: &[&Buff], now: i64) -> Option<Active> {
+    fn together(&self, group: &[&Buff], now: i64) -> Active {
         let fight = self.fights.back().filter(|_| !self.over());
-        // The part that lasts the longest, and stays once its hits are used.
-        let mut best: Option<(&Buff, Option<Left>)> = None;
+        // The part that lasts the longest.
+        let mut best: (&Buff, Option<Left>) = (group[0], None);
         for buff in group {
             let hits = fight.and_then(|fight| fight.hits_left(buff));
-            if hits.is_some_and(|share| share <= 0.) {
-                continue;
-            }
             let time = buff.time_left(now);
             let shares = [time.map(|(share, _)| share), hits];
             let left = shares.into_iter().flatten().reduce(f32::min);
@@ -85,31 +82,34 @@ impl Combat {
                 ms: time.map(|(_, ms)| ms),
             });
             let ms = |left: Option<Left>| left.map(|left| left.ms.unwrap_or_default());
-            if best.is_none_or(|(_, before)| ms(left) > ms(before)) {
-                best = Some((buff, left));
+            if ms(left) > ms(best.1) {
+                best = (buff, left);
             }
         }
-        let (buff, left) = best?;
+        let (buff, left) = best;
         // One that was put back with another amount is not counted twice.
         let all_ended = group.iter().all(|b| b.end.is_some());
         let live = group.iter().filter(|b| all_ended || b.end.is_none());
         let stats = buffs::sum(live.flat_map(|b| &b.stats));
         let lowers = stats.iter().all(|(_, v)| v.is_some_and(|v| v < 0.));
-        Some(Active {
+        Active {
             buff: buff.clone(),
             left,
             stats,
             lowers,
-        })
+            endless: group
+                .iter()
+                .all(|b| b.lasts.is_none() && b.stacks().is_none()),
+        }
     }
 }
 
 impl Active {
     fn is_constant(&self, holder: EntityId) -> bool {
-        self.buff.source.entity() == Some(holder)
-            || matches!(
-                self.buff.origin(),
-                Some(Origin::Resonance | Origin::Moonsign)
-            )
+        let shared = matches!(
+            self.buff.origin(),
+            Some(Origin::Resonance | Origin::Moonsign)
+        );
+        self.endless && (shared || self.buff.source.entity() == Some(holder))
     }
 }

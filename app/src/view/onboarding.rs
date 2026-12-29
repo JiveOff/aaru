@@ -4,7 +4,7 @@
 
 use crate::accounts;
 use crate::assets::{GAME, LOGO_ICON, TRAY, TRAY_FIGHT};
-use crate::overlay::layout::{Edge, Element as Part, Layout, Spot};
+use crate::overlay::layout::{Element as Part, Layout};
 use crate::overlay::nearby::Shape;
 use crate::overlay::{self, DEMO, FULL_SIZE, Preview};
 use crate::{startup, tray};
@@ -46,8 +46,8 @@ const EXAMPLE: (f32, f32) = (400., 592.);
 /// Where the picture of the game is on a screen of `FULL_SIZE`: left, top, width and height.
 /// It only has what the examples show.
 const GAME_PLACE: [f32; 4] = [0., 140., 1360., 940.];
-/// The numbers have to be readable: larger than on the small screen they are on.
-const OVERLAY_SCALE: f32 = 0.62;
+/// How much of the screen the DPS and the buffs show: their numbers have to be readable.
+const FIGHT_AROUND: f32 = 420.;
 /// Rounding of these examples.
 const CORNER: f32 = 8.;
 /// The two ways to show the chests, and how much of the screen each one shows.
@@ -115,7 +115,7 @@ impl Step {
     fn is_on(self, settings: &Settings) -> bool {
         match self {
             Self::Discord => settings.discord,
-            Self::Overlay => settings.overlay,
+            Self::Overlay => settings.overlay || settings.shows_buffs(),
             Self::Chests => settings.overlay_chests.on,
             // Without an answer from the system, nothing to offer. In a thread: Windows wants
             // its own way to be asked, other than the window's.
@@ -142,6 +142,8 @@ pub(super) struct Onboarding {
     from: f32,
     /// Whether Aaru has to open with the computer. The system keeps it, not the settings.
     startup: Option<bool>,
+    /// Whether the DPS and the buffs are ticked.
+    over_fights: [bool; 2],
     /// Without animations, everything is in place at once.
     still: bool,
 }
@@ -184,6 +186,7 @@ impl Onboarding {
             before: None,
             from: 0.,
             startup: None,
+            over_fights: [true; 2],
             still,
         }
     }
@@ -409,7 +412,11 @@ impl Stats {
         let next = onboarding.next();
         match onboarding.step {
             Step::Discord => self.settings.discord = yes,
-            Step::Overlay => self.settings.overlay = yes,
+            Step::Overlay => {
+                let [damage, buffs] = onboarding.over_fights.map(|ticked| yes && ticked);
+                self.settings.overlay = damage;
+                self.settings.overlay_buffs = Some(buffs);
+            }
             Step::Chests => {
                 self.settings.overlay_chests.on = yes;
             }
@@ -463,8 +470,12 @@ impl Stats {
                     text.onboarding.ask_overlay,
                     text.onboarding.ask_overlay_detail,
                 ];
-                let yes = text.onboarding.overlay_yes;
-                let example = self.overlay_example(time, example);
+                let chosen = self
+                    .onboarding
+                    .as_ref()
+                    .map_or([true; 2], |o| o.over_fights);
+                let yes = text.onboarding.overlay_yes(chosen);
+                let example = self.overlay_example(time, example, cx);
                 self.question(step, texts, yes, time, example, cx)
             }
             Step::Chests => {
@@ -757,28 +768,55 @@ impl Stats {
         )
     }
 
-    /// The real overlay, on a rough copy of the game.
-    fn overlay_example(&self, time: f32, width: f32) -> Div {
+    /// The real DPS and the real buffs, side by side over a rough copy of the game. Each one
+    /// can be ticked.
+    fn overlay_example(&self, time: f32, width: f32, cx: &mut Context<Self>) -> Div {
         let time = if self.animated { time } else { 0. };
-        let preview = Preview::fighting(self.text(), time);
-        // Only a corner of the screen shows: the buffs come to its middle, over the DPS.
-        let size = |part| preview.size(part).unwrap_or_default();
-        let ([buffs, _], [_, damage]) = (size(Part::Buffs), size(Part::Damage));
-        let mut layout = Layout::default();
-        layout.buffs.x = Spot {
-            from: Edge::Start,
-            gap: ((width / OVERLAY_SCALE - buffs) / 2.) as i32,
-        };
-        layout.buffs.y.gap = layout.damage.y.gap + damage as i32 + 50;
-        game_screen(px(width)).child(
-            div()
+        let side = (width - CARDS_GAP) / 2.;
+        let scale = side / FIGHT_AROUND;
+        let text = self.text();
+        let chosen = self
+            .onboarding
+            .as_ref()
+            .map_or([true; 2], |o| o.over_fights);
+        let parts = [
+            (Part::Damage, text.onboarding.damage),
+            (Part::Buffs, text.onboarding.buffs),
+        ];
+        let cards = parts.into_iter().enumerate().map(|(i, (part, name))| {
+            let preview = Preview::fighting(text, time).only(part);
+            let layout = Layout::default();
+            let size = preview.size(part).unwrap_or_default();
+            let place = layout.place(part).position(size, FULL_SIZE.into());
+            // Nothing from outside the screen.
+            let left = |axis: usize, screen: f32| {
+                let left = place[axis] + (size[axis] - FIGHT_AROUND) / 2.;
+                px(-left.clamp(0., screen - FIGHT_AROUND) * scale)
+            };
+            let screen = game_screen(px(FULL_SIZE.0 * scale))
                 .absolute()
-                .left_0()
-                .bottom_0()
-                .w(px(FULL_SIZE.0 * OVERLAY_SCALE))
-                .h(px(FULL_SIZE.1 * OVERLAY_SCALE))
-                .child(preview.draw(layout, OVERLAY_SCALE)),
-        )
+                .left(left(0, FULL_SIZE.0))
+                .top(left(1, FULL_SIZE.1))
+                .child(preview.draw(layout, scale));
+            let picture = div()
+                .relative()
+                .size(px(side))
+                .rounded(px(CORNER))
+                .overflow_hidden()
+                .child(screen)
+                .child(rounding());
+            card(name, chosen[i], picture).on_click(cx.listener(move |this, _, _, cx| {
+                if let Some(onboarding) = &mut this.onboarding {
+                    onboarding.over_fights = ticking(onboarding.over_fights, i);
+                }
+                cx.notify();
+            }))
+        });
+        h_flex()
+            .w(px(width))
+            .items_start()
+            .gap(px(CARDS_GAP))
+            .children(cards)
     }
 
     /// The real radar and the real circle, side by side over the game. Each one can be ticked.
@@ -796,32 +834,12 @@ impl Stats {
             let name = self.text().overlay.shape(shape);
             let chosen = self.settings.overlay_chests.shape;
             let ticked = chosen == shape || chosen == Shape::Both;
-            let picture = in_game([side; 2], middle, side / around, &preview)
-                .when(!ticked, |this| this.opacity(0.45));
-            let tick = h_flex()
-                .justify_center()
-                .size(px(18.))
-                .rounded(px(5.))
-                .border_1()
-                .border_color(if ticked { sand() } else { dim_sand() })
-                .when(ticked, |this| {
-                    let mark = Icon::new(IconName::Check).size(px(13.));
-                    this.bg(sand()).text_color(rgb(0x1d1a12)).child(mark)
-                });
-            press(name, name)
-                .role(Role::CheckBox)
-                .aria_toggled(ticked.into())
-                .flex_col()
-                .gap(px(10.))
-                .text_color(pale_sand())
-                .hover(|style| style.text_color(sand()))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    let chosen = &mut this.settings.overlay_chests.shape;
-                    *chosen = chosen.ticking(shape);
-                    cx.notify();
-                }))
-                .child(picture)
-                .child(h_flex().gap(px(8.)).child(tick).child(name))
+            let picture = in_game([side; 2], middle, side / around, &preview);
+            card(name, ticked, picture).on_click(cx.listener(move |this, _, _, cx| {
+                let chosen = &mut this.settings.overlay_chests.shape;
+                *chosen = chosen.ticking(shape);
+                cx.notify();
+            }))
         });
         let cards = h_flex()
             .w(px(width))
@@ -912,6 +930,38 @@ impl Stats {
     }
 }
 
+/// A picture to tick, with its name.
+fn card(name: &'static str, ticked: bool, picture: Div) -> Press {
+    let tick = h_flex()
+        .justify_center()
+        .size(px(18.))
+        .rounded(px(5.))
+        .border_1()
+        .border_color(if ticked { sand() } else { dim_sand() })
+        .when(ticked, |this| {
+            let mark = Icon::new(IconName::Check).size(px(13.));
+            this.bg(sand()).text_color(rgb(0x1d1a12)).child(mark)
+        });
+    press(name, name)
+        .role(Role::CheckBox)
+        .aria_toggled(ticked.into())
+        .flex_col()
+        .gap(px(10.))
+        .text_color(pale_sand())
+        .hover(|style| style.text_color(sand()))
+        .child(picture.when(!ticked, |this| this.opacity(0.45)))
+        .child(h_flex().gap(px(8.)).child(tick).child(name))
+}
+
+/// Once one of the two is ticked, or no longer is. There is always one.
+fn ticking(mut chosen: [bool; 2], one: usize) -> [bool; 2] {
+    chosen[one] = !chosen[one];
+    if chosen == [false; 2] {
+        chosen[one] = true;
+    }
+    chosen
+}
+
 /// `note`: says that what is on the picture is not real.
 fn made_up(picture: Div, note: &'static str) -> Div {
     let note = div().text_size(px(12.)).text_color(dim_sand()).child(note);
@@ -949,15 +999,18 @@ fn in_game(size: [f32; 2], middle: [f32; 2], scale: f32, overlay: &Preview) -> D
         .bg(rgb(0x1a2130))
         .child(game)
         .child(overlay)
-        // An image is only cut straight: this frame, outside but for its corners, rounds it.
-        .child(
-            div()
-                .absolute()
-                .inset(px(-CORNER))
-                .rounded(px(CORNER * 2.))
-                .border(px(CORNER))
-                .border_color(theme::sidebar()),
-        )
+        .child(rounding())
+}
+
+/// What a picture holds is only cut straight: this frame, outside but for its corners, rounds
+/// it.
+fn rounding() -> Div {
+    div()
+        .absolute()
+        .inset(px(-CORNER))
+        .rounded(px(CORNER * 2.))
+        .border(px(CORNER))
+        .border_color(theme::sidebar())
 }
 
 /// How red the crystal of the example is: a fight of 3 s, every 7 s.
