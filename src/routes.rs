@@ -31,9 +31,12 @@ const FLOORS: &str =
 const APART: f32 = 130.;
 /// A teleport takes as long as this walk: opening the map, choosing, loading.
 const TELEPORT: f32 = 60.;
+/// About three minutes of running. Farther than this from every teleport point that the
+/// player has, what is beside a locked one waits for it.
+const FAR: f32 = 1000.;
 /// How far the site's teleport points, placed by hand, can be from the game's. The farthest
-/// of 91 was at 17 m.
-const REACH: f32 = 25.;
+/// is at 28 m.
+const REACH: f32 = 35.;
 /// The iron of Teyvat would take hundreds of steps: only the best ones.
 const MOST_STEPS: usize = 60;
 const TRIED: usize = 4;
@@ -109,9 +112,9 @@ impl Gate {
 /// One walk without a teleport.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Step {
-    /// `None` when the player has not unlocked any.
+    /// `None` when the player has none near enough.
     pub start: Option<Gate>,
-    /// A closer one, still locked.
+    /// A closer one, still locked. Without a start, the one to unlock first.
     pub locked: Option<Gate>,
     pub stops: Vec<Place>,
     /// In metres, in a straight line from one stop to the next.
@@ -136,6 +139,21 @@ impl Step {
         }
     }
 
+    /// What is only worth going to once this teleport point is unlocked.
+    fn later(map: &Map, gate: &Gate, stops: Vec<Place>) -> Self {
+        Self {
+            start: None,
+            locked: Some(gate.clone()),
+            length: length(map, gate.at, &stops),
+            stops,
+        }
+    }
+
+    /// The player has to unlock a teleport point first.
+    pub fn is_locked(&self) -> bool {
+        self.start.is_none() && self.locked.is_some()
+    }
+
     /// Metres for each thing to gather.
     fn price(&self) -> f32 {
         (self.length + TELEPORT) / self.stops.len() as f32
@@ -148,23 +166,41 @@ struct Gates<'a> {
 }
 
 impl<'a> Gates<'a> {
-    /// One that Aaru knows nothing of counts as open.
+    /// `unlocked`: `None` when nothing was ever read, and all of them count as open. Else, one
+    /// that Aaru knows nothing of is left out: it could be in a region that is still closed.
     fn new(all: &'a [Gate], unlocked: Option<&BTreeSet<u64>>) -> Self {
-        let (open, locked) = all
-            .iter()
-            .partition(|gate| gate.is_open(unlocked) != Some(false));
-        Self { open, locked }
+        let state = |wanted| {
+            let gates = all.iter();
+            let gates = gates.filter(move |gate| gate.is_open(unlocked) == Some(wanted));
+            gates.collect()
+        };
+        Self {
+            open: unlocked.map_or_else(|| all.iter().collect(), |_| state(true)),
+            locked: state(false),
+        }
     }
 
-    /// On this floor. Else on any: the way down is not known.
-    fn on(&self, floor: u64) -> Vec<&'a Gate> {
-        let same = self.open.iter().filter(|gate| gate.floor == floor);
-        let same: Vec<_> = same.copied().collect();
-        if same.is_empty() {
-            self.open.clone()
-        } else {
-            same
+    /// The one to unlock before going there.
+    fn before(&self, map: &Map, place: &Place) -> Option<&'a Gate> {
+        let open = nearest(map, &on(&self.open, place.floor), place.at);
+        let open = open.map_or(f32::MAX, |(away, _)| away);
+        if open <= FAR {
+            return None;
         }
+        let locked = nearest(map, &on(&self.locked, place.floor), place.at);
+        let closer = locked.filter(|(away, _)| away + TELEPORT < open);
+        closer.map(|(_, gate)| gate)
+    }
+}
+
+/// On this floor. Else on any: the way down is not known.
+fn on<'a>(gates: &[&'a Gate], floor: u64) -> Vec<&'a Gate> {
+    let same = gates.iter().filter(|gate| gate.floor == floor);
+    let same: Vec<_> = same.copied().collect();
+    if same.is_empty() {
+        gates.to_vec()
+    } else {
+        same
     }
 }
 
@@ -173,7 +209,20 @@ fn nearest<'a>(map: &Map, gates: &[&'a Gate], at: [f32; 2]) -> Option<(f32, &'a 
     gates.min_by(|a, b| a.0.total_cmp(&b.0))
 }
 
-/// Aaru's own, the most worthwhile steps first. A step never goes to another floor.
+/// Whether the player can go to one of these places from a teleport point that they have.
+pub fn is_near(
+    map: &Map,
+    places: &[Place],
+    gates: &[Gate],
+    unlocked: Option<&BTreeSet<u64>>,
+) -> bool {
+    let gates = Gates::new(gates, unlocked);
+    let mut places = places.iter();
+    places.any(|place| gates.before(map, place).is_none())
+}
+
+/// Aaru's own, the most worthwhile steps first, then those that wait for a teleport point.
+/// A step never goes to another floor.
 pub fn compute(
     map: &Map,
     places: &[Place],
@@ -181,23 +230,31 @@ pub fn compute(
     unlocked: Option<&BTreeSet<u64>>,
 ) -> Vec<Step> {
     let gates = Gates::new(gates, unlocked);
-    let mut floors: BTreeMap<u64, Vec<Place>> = BTreeMap::new();
+    let mut floors: BTreeMap<(bool, u64), Vec<Place>> = BTreeMap::new();
     for place in places {
-        floors.entry(place.floor).or_default().push(*place);
+        let later = gates.before(map, place).is_some();
+        floors.entry((later, place.floor)).or_default().push(*place);
     }
     let mut steps = Vec::new();
-    for (floor, places) in floors {
-        let open = gates.on(floor);
+    for ((later, floor), places) in floors {
+        let starts = on(if later { &gates.locked } else { &gates.open }, floor);
         for group in groups(map, places) {
-            let (_, stops) = tour(map, group, &open);
-            for stops in cut(map, stops, &open) {
+            let (_, stops) = tour(map, group, &starts);
+            for stops in cut(map, stops, &starts) {
                 // Alone, a part can have a better order, and a better start.
-                let (start, stops) = tour(map, stops, &open);
-                steps.push(Step::new(map, start, stops, &gates));
+                let (start, stops) = tour(map, stops, &starts);
+                steps.push(match start.filter(|_| later) {
+                    Some(gate) => Step::later(map, gate, stops),
+                    None => Step::new(map, start, stops, &gates),
+                });
             }
         }
     }
-    steps.sort_by(|a, b| a.price().total_cmp(&b.price()));
+    let order = |step: &Step| (step.is_locked(), step.price());
+    steps.sort_by(|a, b| {
+        let (a, b) = (order(a), order(b));
+        a.0.cmp(&b.0).then(a.1.total_cmp(&b.1))
+    });
     steps.truncate(MOST_STEPS);
     steps
 }
@@ -366,7 +423,7 @@ impl Atlas {
         Ok(steps)
     }
 
-    /// With a start that the player has.
+    /// With a start that the player has. Those without one come last.
     pub fn start(
         &self,
         map: &Map,
@@ -375,10 +432,15 @@ impl Atlas {
     ) -> Vec<Step> {
         let gates = Gates::new(&self.gates, unlocked);
         let step = |stops: &Vec<Place>| {
-            let start = nearest(map, &gates.on(stops[0].floor), stops[0].at);
+            if let Some(gate) = gates.before(map, &stops[0]) {
+                return Step::later(map, gate, stops.clone());
+            }
+            let start = nearest(map, &on(&gates.open, stops[0].floor), stops[0].at);
             Step::new(map, start.map(|(_, gate)| gate), stops.clone(), &gates)
         };
-        steps.iter().map(step).collect()
+        let mut steps: Vec<_> = steps.iter().map(step).collect();
+        steps.sort_by_key(Step::is_locked);
+        steps
     }
 }
 
@@ -627,13 +689,45 @@ mod tests {
         assert_eq!(far.start.as_ref().map(|gate| gate.id), Some(11));
         assert_eq!(far.locked.as_ref().map(|gate| gate.id), Some(10));
         let none = &open(&[1])[0];
-        assert!(none.start.is_none() && none.length == 0.);
-        // Aaru's data does not have this one yet: the player knows better.
+        assert!(none.is_locked());
+        assert_eq!(none.locked.as_ref().map(|gate| gate.id), Some(10));
+        // Seen in Snezhnaya on 2026-12-29: Aaru's data does not have this one, and every route
+        // of an account that had nothing there started from it.
         let unknown = Gate {
             numbers: Vec::new(),
             ..gate(12, 0., 0.)
         };
-        assert_eq!(unknown.is_open(Some(&BTreeSet::new())), None);
+        let gates = [unknown, gate(11, 700., 0.)];
+        let start = |unlocked: Option<&BTreeSet<u64>>| {
+            let steps = compute(&MAPS[0], &places, &gates, unlocked);
+            steps[0].start.as_ref().map(|gate| gate.id)
+        };
+        assert_eq!(start(Some(&[11].into())), Some(11));
+        assert_eq!(start(Some(&[1].into())), None);
+        assert_eq!(start(None), Some(12));
+    }
+
+    #[test]
+    fn what_is_beside_a_locked_point_waits_for_it() {
+        // Seven of them far away, and only one close.
+        let mut places: Vec<_> = (2..9).map(|id| place(id, 5000. + id as f32, 0.)).collect();
+        places.push(place(1, 100., 0.));
+        let gates = [gate(10, 0., 0.), gate(11, 5000., 0.)];
+        let (map, open) = (&MAPS[0], Some(&[10].into()));
+        let steps = compute(map, &places, &gates, open);
+        assert_eq!(steps.len(), 2);
+        assert!(!steps[0].is_locked() && steps[1].is_locked());
+        assert_eq!((steps[1].stops.len(), steps[1].length.round()), (7, 8.));
+        assert!(is_near(map, &places, &gates, open) && !is_near(map, &places[..7], &gates, open));
+        // Nothing to unlock closer: it is a long walk.
+        assert!(!compute(map, &places, &gates[..1], open)[1].is_locked());
+        let atlas = Atlas {
+            gates: gates.into(),
+            ..Atlas::default()
+        };
+        let steps = atlas.start(map, &[places[..7].to_vec(), places[7..].to_vec()], open);
+        assert_eq!(steps[0].stops[0].id, 1);
+        assert!(steps[1].is_locked());
     }
 
     #[test]

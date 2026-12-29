@@ -63,7 +63,7 @@ enum Sign {
 /// What the player has to do now.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Now<'a> {
-    /// `None`: nothing unlocked, they have to walk to the first stop.
+    /// `None`: nothing unlocked near enough, they have to walk to the first stop.
     Teleport(Option<&'a Gate>),
     Walk(Place),
     Finished,
@@ -273,8 +273,10 @@ impl Guide {
         }
         if self.is_over(self.step) {
             let count = self.steps.len();
-            let after = (1..count).map(|by| (self.step + by) % count);
-            if let Some(next) = after.into_iter().find(|step| !self.is_over(*step)) {
+            let mut after = (1..count).map(|by| (self.step + by) % count);
+            // Only the player knows when they unlock a teleport point for the others.
+            let next = after.find(|step| !self.is_over(*step) && !self.steps[*step].is_locked());
+            if let Some(next) = next {
                 self.begin(next);
             }
         }

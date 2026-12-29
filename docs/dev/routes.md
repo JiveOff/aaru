@@ -28,13 +28,16 @@ gather from there, in order.
 
 - `tools/build_teleports.py` makes `data/teleports.json` from the game's `scene<N>_point.json`:
   waypoints, statues, domains, with the number that the game uses.
-- The site's points are matched to them: same kind, 25 m at most (all of 91 looked at, the
-  farthest at 17 m). One that is not matched counts as unlocked.
+- The site's points are matched to them: same kind, 35 m at most (the farthest is
+  at 28 m). Two of about 1,000 match nothing, 106213 in Snezhnaya and 96380: they are never
+  used as a start. The first one was, for an account with nothing there.
 - `unlocked` (5429) lists those that the account has, for each scene, at login. `newly_unlocked`
   (8687) comes when some are unlocked. Checked on recordings of two accounts, 942 points and
   7. Saved with the account.
 - A route only starts from points that the player has. The padlock says that a closer one is
-  locked. Before the first login with this version, all of them count as unlocked, and
+  locked. What is more than 1,000 m away from all of them, with a locked one closer, comes
+  last, and the guide leaves it out: `Step::is_locked`. The list of materials puts those
+  with nothing else at the end of their group. Before the first login with this version, all of them count as unlocked, and
   the page says so.
 
 ## What counts as gathered

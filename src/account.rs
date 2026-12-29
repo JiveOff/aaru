@@ -156,6 +156,14 @@ impl Account {
         }
     }
 
+    /// The teleport points unlocked there. `None` before the game has said any.
+    pub fn unlocked(&self, scene: u64) -> Option<&BTreeSet<u64>> {
+        static NONE: BTreeSet<u64> = BTreeSet::new();
+        // The game does not mention a world where there is none.
+        let known = !self.unlocked.is_empty();
+        known.then(|| self.unlocked.get(&scene).unwrap_or(&NONE))
+    }
+
     /// How much of an area is explored, from 0 to 1. `None` before the game has said
     /// it, or for an area without a progress of its own.
     pub fn explored(&self, area: u64) -> Option<f64> {
@@ -469,6 +477,8 @@ mod tests {
         again.complete(account);
         assert_eq!(again.unlocked[&3], [4, 6, 7].into());
         assert_eq!(again.unlocked.len(), 1);
+        assert!(again.unlocked(5).is_some_and(BTreeSet::is_empty));
+        assert!(Account::default().unlocked(3).is_none());
     }
 
     #[test]

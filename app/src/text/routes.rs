@@ -28,6 +28,9 @@ pub struct RouteText {
     pub not_known: &'static str,
     pub locked: &'static str,
     pub no_start: &'static str,
+    /// All that is there waits for a teleport point.
+    pub to_unlock: &'static str,
+    pub too_far: &'static str,
     pub rights: &'static str,
     /// Over the game.
     pub teleport: &'static str,
@@ -61,6 +64,8 @@ pub static ENGLISH: RouteText = RouteText {
     not_known: "Log into the game while Aaru is open: it will know which teleport points you have, and leave out the others.",
     locked: "A closer teleport point is still locked",
     no_start: "No teleport point",
+    to_unlock: "Teleport point to unlock",
+    too_far: "Every teleport point that you have is more than 1,000 m away",
     rights: "Map and route © HoYoverse",
     teleport: "Teleport here",
     walk: "Go there",
@@ -93,6 +98,8 @@ pub static FRENCH: RouteText = RouteText {
     not_known: "Connecte-toi au jeu avec Aaru ouvert : il saura quels points de téléportation tu as, et évitera les autres.",
     locked: "Un point de téléportation plus proche n'est pas débloqué",
     no_start: "Aucun point de téléportation",
+    to_unlock: "Point de téléportation à débloquer",
+    too_far: "Tous tes points de téléportation sont à plus de 1000 m",
     rights: "Carte et route © HoYoverse",
     teleport: "Téléporte-toi ici",
     walk: "Va à cet endroit",
