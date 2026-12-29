@@ -8,6 +8,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod accounts;
+mod arrival;
 mod assets;
 #[cfg(target_os = "linux")]
 mod desktop;

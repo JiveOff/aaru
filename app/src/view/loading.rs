@@ -722,7 +722,10 @@ pub(super) fn halo(place: Place, light: f32) -> Div {
 fn glyph(element: Affinity, light: f32) -> impl IntoElement {
     let color = theme::element(element);
     let name = element.key().unwrap_or_default();
-    let layer = || picture("glyphs", name).absolute().size(px(GLYPH));
+    let layer = || {
+        let glyph = picture("glyphs", name).without_shape();
+        glyph.absolute().size(px(GLYPH))
+    };
     div()
         .relative()
         .size(px(GLYPH))
