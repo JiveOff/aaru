@@ -26,6 +26,7 @@ jobs:
           public static class U {
             public struct R { public int L, T, Rt, B; }
             [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
+            [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int t, bool p);
             [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
             [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, IntPtr e);
           }
@@ -72,7 +73,8 @@ jobs:
           [U]::SetCursorPos($r.L + 700, $r.T + 400) | Out-Null
           1..60 | ForEach-Object { [U]::mouse_event(0x800, 0, 0, [uint32]4294967176, [IntPtr]::Zero); Start-Sleep -Milliseconds 20 }
           Start-Sleep 1; Shot 'bottom'
-          Click $a ($w - 212) ($h - 183); Start-Sleep 5; Shot 'asked'; Files 'asked'
+          [U]::MoveWindow($a.MainWindowHandle, -258, -4, $w, $h, $true) | Out-Null; Start-Sleep 1
+          Click $a 1065 564; Start-Sleep 5; Shot 'asked'; Files 'asked'
           $p = Get-Process aaru | Where-Object Id -ne $a.Id; if (-not $p) { $p = $a }
           Click $p 230 404
           $t = [Diagnostics.Stopwatch]::StartNew()
