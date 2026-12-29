@@ -55,6 +55,9 @@ dps_tests = [
 # straight into a stage has this one, and neither `wonderland` nor `stage`.
 [loading]
 command = 28255
+# Sent by the game once it is ready, shortly before its picture is back: 65 of 65 times,
+# teleports included, never elsewhere.
+end = 21559
 stage = 119
 info = 10
 id = 1

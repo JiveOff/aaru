@@ -180,6 +180,11 @@ const BACK_MS: i64 = 2500;
 const TALKED_MS: i64 = 3500;
 /// The end of a dialogue also puts characters in place: it does not start another.
 const PLACED_MS: i64 = 4000;
+/// From the end of a loading screen to the game's picture, seen by Antoine to be late by 1
+/// to 2 s. The player walks 2 to 4 s after it.
+const LOADED_MS: i64 = 1500;
+/// The longest one seen took 5.6 s. Its end may have been missed.
+const LOADING_MS: i64 = 30_000;
 
 #[derive(Default)]
 pub struct World {
@@ -195,6 +200,8 @@ pub struct World {
     paused: bool,
     /// When it did again, after a silence.
     back: Option<i64>,
+    /// When the loading screen goes away, at the latest.
+    loading: Option<i64>,
     /// In a dialogue that holds the player.
     talking: bool,
     /// The last end of a dialogue, or of a step of a quest.
@@ -260,6 +267,8 @@ impl World {
                         | Command::Wonderland
                         | Command::Appear
                         | Command::Team
+                        | Command::Loading
+                        | Command::LoadingEnd
                         | Command::Cast
                         | Command::Menu
                         | Command::Combat
@@ -285,6 +294,15 @@ impl World {
                     self.stop_watching(at);
                     false
                 }
+                (Direction::Received, Some(Command::Loading)) => {
+                    self.loading = Some(at + LOADING_MS);
+                    self.told = None;
+                    false
+                }
+                (Direction::Sent, Some(Command::LoadingEnd)) => {
+                    self.loading = Some(at + LOADED_MS);
+                    false
+                }
                 (Direction::Received, Some(Command::Team)) => {
                     self.join(message);
                     false
@@ -296,6 +314,7 @@ impl World {
                 (_, Some(Command::Cast)) => {
                     self.told = self.told.map(|_| at);
                     // A fight can follow a dialogue at once.
+                    self.loading = None;
                     self.talking = false;
                     self.released = None;
                     false
@@ -347,7 +366,7 @@ impl World {
     /// A loading screen. Until the game tells where the player is, nothing is known.
     fn stop_watching(&mut self, at: i64) {
         // It can come between a scene and the next.
-        self.back = self.watching(at).then_some(at);
+        self.back = self.held(at).then_some(at);
         self.told = None;
         self.menu = false;
         self.talking = false;
@@ -582,8 +601,16 @@ impl World {
         !self.paused && self.told.is_some_and(|told| now - told > SILENCE_MS)
     }
 
-    /// The player only watches: a scene, or a dialogue that holds them.
+    fn loading(&self, now: i64) -> bool {
+        self.loading.is_some_and(|end| now < end)
+    }
+
+    /// The player only watches: a loading screen, a scene, or a dialogue that holds them.
     pub fn watching(&self, now: i64) -> bool {
+        self.loading(now) || self.held(now)
+    }
+
+    fn held(&self, now: i64) -> bool {
         self.talking
             || self.silent(now)
             || self.back.is_some_and(|back| now - back < BACK_MS)
@@ -618,7 +645,8 @@ impl World {
             if self.silent(now) {
                 self.back = Some(now);
             }
-            self.told = Some(now);
+            // A teleport starts with a few positions, then none for up to 2 s: not a scene.
+            self.told = (!self.loading(now)).then_some(now);
             let state = info.int(p.motion.state);
             self.paused = state == Some(p.motion.paused);
             // They walk: nothing holds them, even if the end of the dialogue was missed.
@@ -956,9 +984,20 @@ mod tests {
         assert!(world.menu && !world.watching(60_100));
         world.command(60_200, Direction::Sent, 830, &[]);
         assert!(!world.menu);
+        // A teleport, without the end of a scene after it.
+        received(&mut world, 60_300, 28255, &[]);
+        stand(&mut world, 60_400, 2);
+        assert!(world.watching(60_400) && world.watching(63_000));
+        world.command(63_000, Direction::Sent, 21559, &[]);
+        assert!(world.watching(62_999 + LOADED_MS) && !world.watching(63_000 + LOADED_MS));
+        stand(&mut world, 64_600, 2);
+        assert!(!world.watching(64_600));
+        // Its end was missed.
+        received(&mut world, 65_000, 28255, &[]);
+        assert!(world.watching(65_000) && !world.watching(65_000 + LOADING_MS));
         // The Wonderland does not tell it.
-        received(&mut world, 60_500, 3661, &int(9, 1));
-        assert!(!world.watching(90_000));
+        received(&mut world, 96_000, 3661, &int(9, 1));
+        assert!(!world.watching(99_000));
     }
 
     #[test]

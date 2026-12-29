@@ -160,6 +160,10 @@ Training page has the same switch.
     `config/protocol.toml`. Twelve starts seen, each with its end 5 to 115 s later, a choice of
     answers included. Two are known to hold the player. Some dialogues that hold them
     too have no start, and look like standing still (one of 3 minutes): the overlay stays there.
+  - In loading screens, teleports included, from `[loading]`: one start and one end each, in 65
+    of 65. The end comes before the game's picture, so the overlay waits 1.5 s more: tuned by eye,
+    as no message tells when the picture is back. In 13 of the 65, the player stayed at the same
+    place, for a reason not known: it hides then too, for a few seconds.
   - Not in a video: in the only one recorded live, the position went on and no message was its
     own. The game told a menu was open (`[menu]`) all along, so the nearby chests hide.
 - The nearby chests hide in menus and in the pause (`[menu]`), and as soon as Windows shows the

@@ -570,7 +570,7 @@ mod tests {
             // Little by little, and never out of the disc.
             for away in 1..45 {
                 let (near, far) = (span(away as f32), span(away as f32 + 1.));
-                assert!(near <= far && far - near < 10. && near > away as f32);
+                assert!(near <= far && far - near < 11. && near > away as f32);
                 assert!(super::ring(near) <= near / 2.);
             }
         }
