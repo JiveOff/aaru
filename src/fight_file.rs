@@ -10,7 +10,8 @@ use serde_json::{Value, json};
 
 use crate::buffs;
 use crate::combat::{
-    Cause, Element, EntityId, Fight, Gauge, Hit, Kind, Move, OPENING_MS, Source, Special, Timer,
+    Cause, Element, EntityId, Fight, Gait, Gauge, Hit, Kind, Move, OPENING_MS, Source, Special,
+    Timer,
 };
 use crate::endgame::Endgame;
 use crate::gear;
@@ -77,6 +78,11 @@ enum Event {
     Distance {
         by: String,
         meters: f64,
+    },
+    /// The way a character moves from now on.
+    Motion {
+        by: String,
+        state: &'static str,
     },
     /// An element put on an enemy without a reaction.
     Application {
@@ -279,6 +285,11 @@ pub fn export(fight: &Fight, names: &Names, with_build: bool) -> Result<Option<S
             let meters = decimetres / 10.0;
             add(distance.at, Event::Distance { by, meters });
         }
+    }
+    for motion in fight.motions.iter().filter(|m| m.at <= end) {
+        let by = refs.avatar(motion.avatar);
+        let state = motion_state(motion.gait);
+        add(motion.at, Event::Motion { by, state });
     }
     let hits = fight.hits.iter().chain(&fight.self_inflicted);
     for hit in hits.chain(&fight.taken) {
@@ -523,6 +534,20 @@ pub fn change((stat, value): &(buffs::Stat, Option<f32>)) -> Change {
         attacks: scope.attacks().filter_map(buffs::Attack::key).collect(),
         elements: scope.elements().map(buffs::element_key).collect(),
         value: value.map(round),
+    }
+}
+
+/// The `state` field of a motion.
+fn motion_state(gait: Gait) -> &'static str {
+    match gait {
+        Gait::Still => "still",
+        Gait::Walk => "walk",
+        Gait::Run => "run",
+        Gait::Sprint => "sprint",
+        Gait::Dash => "dash",
+        Gait::Jump => "jump",
+        Gait::Busy => "busy",
+        Gait::Other => "other",
     }
 }
 

@@ -29,7 +29,7 @@ impl Stats {
         let curves = self.curves(fight, tally, model);
         let header = self.curves_header(&curves, cx);
         let body = curves.axis.map(|axis| {
-            let stays = shown(gcsim::stays(fight), axis);
+            let stays = shown(gcsim::stays(fight, self.settings.show_walks), axis);
             let field = self.field(&stays, axis, &curves);
             let energy = rows(fight, Section::Energy, &curves);
             let health = rows(fight, Section::Health, &curves);

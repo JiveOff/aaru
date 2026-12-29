@@ -269,7 +269,7 @@ out and Aaru is not ready. Built in `src/announcements.rs` and `app/src/view/not
 - To publish one, open
   [this form](https://github.com/JiveOff/aaru/issues/new?template=4-announcement.yml&labels=announcement):
   the title is the text in English, and the label `announcement` must be there. To take it
-  down, close the issue. Aaru looks at launch, then every hour.
+  down, close the issue. Aaru looks at launch, then every 10 minutes.
 - "Fixed in Aaru" hides it from those who have that version, while the others still see it.
 - Aaru only reads issues opened by Antoine's account, compared by its number. The label is
   not proof: whoever can write to the repository can set it. The text is shown as plain
@@ -285,11 +285,16 @@ Asked for by Antoine: Aaru updates itself from GitHub's releases.
 
 Built, in `src/updates.rs`, `Stats::look_for_updates` and `app/src/restart.rs`:
 
-1. At launch, then once a day while it runs, Aaru asks
+1. At launch, then every 5 minutes while it runs, Aaru asks
    `GET https://api.github.com/repos/<owner>/<repo>/releases/latest`. No account, no
-   identifier, not even the version of this copy. Any failure is silent, including the
-   "not found" that GitHub answers while the repository is private. A switch in the
-   Third-party services settings turns it off.
+   identifier, not even the version of this copy. Any failure is silent. A
+   switch in the Third-party services settings turns it off.
+   How often is in `src/github.rs`, shared with the announcements (every 10 minutes).
+   Without an account, GitHub answers 60 requests an hour to one address: a running Aaru
+   makes 18. The wait doubles after a failure, up to an hour. A refusal (403 or 429) stops
+   both for an hour, and with fewer than 20 answers left the announcements slow down to
+   one an hour. An `ETag` would not help: GitHub only leaves unchanged answers out of the
+   count for requests with an account.
 2. With a higher version, an orange dot shows at the bottom left. Nothing more happens
    without a click. The release must hold the archive of this system: one that came
    without its Linux version is not offered on Linux.

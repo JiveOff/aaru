@@ -23,6 +23,18 @@ How attacks become `N1`, `E` or `Q`, and how far the gcsim export is from the ga
   hold each: Skirk, Yelan, Nahida and Mavuika. The others in the table are guessed from
   names. Whoever is missing from it always shows as `E`. Yelan's release is sent as a
   press of skill 10609, which is ignored.
+- `W`, a walk cancel, and `DW`, a dash walk: `run` in the game's own state of the
+  character (`[motion]`, kept in `Fight::motions`) for less than 0.6 s (`WALK_MS` in
+  `src/gcsim.rs`), right after an attack or a dash and right before the next action. A run
+  that does not start the string again (N4, run, N5, seen once with Skirk) is not one. The
+  state changes even for a few hundredths of a second, but a key held during an attack
+  only shows once the attack lets go: whoever always holds it gets a `W` at the end of a
+  string cut that way, which the packets cannot tell from one that was meant. **Never
+  checked against a run whose walks are known**, neither rule nor 0.6 s. The run to check is
+  a tester's, 2026-12-29, but its export has no motion: `N2Q 2N2DW N3W 2N2DW N3W N2DW N2CDW
+  N2DW N3W N2DW N2CDW N3`. To look at one: `analyze <file> --walks x`. Hidden by
+  default (Antoine): a switch beside "Copy for gcsim" shows them in the rotation, the
+  timeline and the overlay (`Settings::show_walks`). The exports always have them.
 - Read in the game data but not checked in game (2026-12-27): Danica, Mualani,
   Wanderer, Clorinde, Chasca, Ifa and Kinich after their skill, and every aimed
   shot. Xilonen's `E` then `N2` was seen right in game by Antoine. If attacks are still missing, suspect shifted ranks first.
