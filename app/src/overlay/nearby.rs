@@ -308,9 +308,11 @@ fn left(
     scene: u64,
 ) -> Vec<Found> {
     let map = text.map;
-    let chests = model.world.chests.iter().filter(|c| {
-        c.scene == scene && c.state != State::Opened && !filters.hidden.contains(&c.kind)
-    });
+    let chests = model
+        .world
+        .chests
+        .iter()
+        .filter(|c| c.scene == scene && c.state != State::Opened && filters.shows_kind(c.kind));
     let chests = chests.map(|c| Found {
         what: What::Chest(c.kind),
         at: c.at,

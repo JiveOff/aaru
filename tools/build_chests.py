@@ -16,7 +16,9 @@ GADGETS = "ExcelBinOutput/GadgetExcelConfigData.json"
 # The level in the name. A level 3 is only found on old chests.
 LEVELS = {"1": "common", "2": "exquisite", "3": "precious", "4": "precious", "5": "luxurious"}
 CHEST = re.compile(r"SceneObj_(?:Essence)?Chest_(?!Test|Drop).*Lv(\d)")
-MORA = re.compile(r"CrudeChest_\d+$")
+# One by region. The junk ones are the wood and the stone pile: five of the latter, seen in Sumeru,
+# are 2 to 7 m from a "Stone Pile Mora Chest" of the official map.
+MORA = re.compile(r"(?:Crude|Junk)Chest_\d+$")
 # What their kind is on the map is not known.
 OTHER = re.compile(r"SceneObj_Chest_(Relic\d*|Hero\w*|Calibur\w*|Carlibur\w*|TreasureMap)$")
 
