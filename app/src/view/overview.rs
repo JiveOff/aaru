@@ -11,6 +11,7 @@ use aaru_core::roster;
 use crate::assets::LOGO_LINE;
 
 use super::characters::tint;
+use super::characters::trial_tag;
 use super::*;
 
 const MARGIN: f32 = 32.;
@@ -398,7 +399,7 @@ impl Stats {
     #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn member(&self, model: &Model, id: u64, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let text = self.text();
-        let c = model.roster.character(id)?;
+        let c = model.roster.played(id)?;
         let color = tint(c);
         let light = self.motion.team.light(id);
         let glow = self.motion.team.glow(id);
@@ -429,8 +430,7 @@ impl Stats {
                 .overflow_hidden()
                 .hover(|style| style.border_color(color))
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.character_view.shown = Some(id);
-                    this.go(Page::Characters, window, cx);
+                    this.open_played(id, window, cx);
                 }))
                 .child(
                     picture("splash", id)
@@ -479,6 +479,10 @@ impl Stats {
                             .text_color(theme::background())
                             .child(text.on_field),
                     )
+                })
+                .when(c.lent, |this| {
+                    let tag = trial_tag(text.characters.trial).bg(theme::raised());
+                    this.child(tag.absolute().top(px(12.)).right(px(12.)))
                 })
                 .child(
                     v_flex()
@@ -560,7 +564,12 @@ impl Stats {
             .into_any_element();
         let tally = fight.tally(model.count);
         let total = tally.total.max(1.);
-        let color = |id| model.roster.character(id).map_or(theme::accent(), tint);
+        let color = |id| {
+            model
+                .roster
+                .element(id)
+                .map_or(theme::accent(), theme::element)
+        };
         let mix = tally.characters.iter().enumerate().map(|(i, part)| {
             div()
                 .h_full()
