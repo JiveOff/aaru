@@ -72,6 +72,7 @@ puts a marker in the recording. `q` and Enter stops it. About ten minutes:
 | `fight` | Fight one enemy with a lot of HP, using every character's attack, skill and burst. Note two or three damage numbers and the time | `union`, `combat`, `hit`, `entity`, `ability`, `cast`, `reaction`, `engaged`, `props`, `stats` |
 | `shield` | Hit an enemy that has a shield, if one is close by | `absorbed` in `[hit]` |
 | `equip` | Swap a weapon or an artifact between two characters | `equip`, `stats` |
+| `talent_set` | Resonate with another element at a Statue of The Seven, with the Traveler | `gear.json` for the numbers of the sets |
 | `profile` | Change the picture, the namecard and the signature | `new_picture`, `new_card`, `new_signature` |
 | `wonderland` | Enter the Miliastra Wonderland and do the DPS test | `wonderland`, `stage`, `stage_timer` |
 | `wish` | Only if a wish was going to be made anyway | `wish` |

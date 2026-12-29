@@ -200,6 +200,7 @@ impl Roster {
             }
             Some(Command::Team) => Message::new(message).is_some_and(|m| self.team(m)),
             Some(Command::Equip) => Message::new(message).is_some_and(|m| self.equip(at, m)),
+            Some(Command::TalentSet) => Message::new(message).is_some_and(|m| self.talent_set(m)),
             Some(Command::Stats) => Message::new(message).is_some_and(|m| self.stats(at, m)),
             Some(_) => false,
             None => self.change(id, message),
@@ -298,6 +299,32 @@ impl Roster {
         equipped.sort_unstable();
         self.changed.insert(guid, at);
         true
+    }
+
+    /// The Traveler resonated with another element.
+    fn talent_set(&mut self, message: Message) -> bool {
+        let p = &protocol::current().talent_set;
+        let guid = message.int(p.avatar_guid).filter(|guid| *guid != 0);
+        let (Some(guid), Some(depot)) = (guid, message.int(p.id)) else {
+            return false;
+        };
+        let Some(character) = self.characters.iter_mut().find(|c| c.guid == guid) else {
+            return false;
+        };
+        let before = character.clone();
+        let find = |map, key: u32| {
+            let mut entries = message.messages(map);
+            let entry = entries.find(|e| e.int(p.key) == Some(key.into()))?;
+            u32::try_from(entry.int(p.value)?).ok()
+        };
+        character.depot = depot;
+        (character.base_talents, character.talents) = talents(
+            depot,
+            |skill| find(p.level, skill),
+            |group| find(p.extra_level, group),
+        );
+        character.constellations = message.ints(p.constellation).len();
+        *character != before
     }
 
     /// Only just after a change: in combat, buffs are added to it.
@@ -538,6 +565,21 @@ pub fn has_wallet(id: u16, message: &[u8]) -> bool {
     unnamed(id, message).is_some_and(|command| wallet(&command).is_some())
 }
 
+/// Levels of the three talents of a set, without the bonus of the constellations, then
+/// with it.
+fn talents(
+    depot: u64,
+    level: impl Fn(u32) -> Option<u32>,
+    extra: impl Fn(u32) -> Option<u32>,
+) -> ([u32; 3], [u32; 3]) {
+    let Some(depot) = gear::depot(depot) else {
+        return ([0; 3], [0; 3]);
+    };
+    let base = depot.skills.map(|skill| level(skill).unwrap_or(1));
+    let all = std::array::from_fn(|i| base[i] + extra(depot.groups[i]).unwrap_or(0));
+    (base, all)
+}
+
 impl Stack {
     /// `None` for a weapon or an artifact.
     fn new(item: &protos::Item) -> Option<Self> {
@@ -573,17 +615,11 @@ impl Character {
             value.and_then(|v| u32::try_from(v).ok()).unwrap_or(0)
         };
         let depot = u64::from(info.skill_depot_id);
-        let base_talents = gear::depot(depot).map_or([0; 3], |depot| {
-            depot
-                .skills
-                .map(|skill| info.skill_level_map.get(&skill).copied().unwrap_or(1))
-        });
-        let talents = gear::depot(depot).map_or([0; 3], |depot| {
-            std::array::from_fn(|i| {
-                let extra = info.proud_skill_extra_level_map.get(&depot.groups[i]);
-                base_talents[i] + extra.copied().unwrap_or(0)
-            })
-        });
+        let (base_talents, talents) = talents(
+            depot,
+            |skill| info.skill_level_map.get(&skill).copied(),
+            |group| info.proud_skill_extra_level_map.get(&group).copied(),
+        );
         let mut equipped = info.equip_guid_list.clone();
         equipped.sort_unstable();
         Some(Self {
@@ -1129,6 +1165,48 @@ mod tests {
         assert!(!roster.command(0, UNNAMED, &answer));
         let c = &roster.characters[0];
         assert_eq!((c.base_talents, c.talents), ([10, 10, 1], [13, 10, 1]));
+    }
+
+    #[test]
+    fn follows_the_element_of_the_traveler() {
+        let id = protocol::current().talent_set.command;
+        let bytes = |field: u8, content: Vec<u8>| {
+            [vec![field << 3 | 2, content.len() as u8], content].concat()
+        };
+        let entry = |field, key, value| bytes(field, [int(1, key), int(2, value)].concat());
+        let change = |guid, rest: Vec<u8>| {
+            let levels = [(10068, 1), (100_553, 6), (10067, 8)];
+            let levels = levels.map(|(skill, level)| entry(1, skill, level)).concat();
+            [levels, int(3, 9), int(6, 704), rest, int(13, guid)].concat()
+        };
+        let lumine = AvatarInfo {
+            avatar_id: 10000007,
+            skill_depot_id: 701,
+            talent_id_list: Vec::new(),
+            ..info(1)
+        };
+        let mut roster = Roster {
+            characters: vec![Character::new(&lumine).unwrap()],
+            ..Roster::default()
+        };
+        assert!(gear::depot(roster.characters[0].depot).is_none());
+
+        // Someone else's, then the player's, then the same again.
+        assert!(!roster.command(0, id, &change(501, Vec::new())));
+        assert!(roster.command(0, id, &change(500, Vec::new())));
+        assert!(!roster.command(0, id, &change(500, Vec::new())));
+        let c = &roster.characters[0];
+        let element = gear::depot(c.depot).and_then(gear::Depot::element);
+        assert_eq!(element, Some(Element::Anemo));
+        assert_eq!((c.base_talents, c.talents), ([6, 8, 1], [6, 8, 1]));
+        assert_eq!(c.constellations, 0);
+
+        // With constellations, one of which raises the burst.
+        let raised = [entry(4, 739, 3), bytes(11, vec![71, 72, 73])].concat();
+        assert!(roster.command(0, id, &change(500, raised)));
+        let c = &roster.characters[0];
+        assert_eq!((c.base_talents, c.talents), ([6, 8, 1], [6, 8, 4]));
+        assert_eq!(c.constellations, 3);
     }
 
     #[test]
