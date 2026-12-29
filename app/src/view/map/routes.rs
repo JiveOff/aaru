@@ -77,8 +77,6 @@ pub(super) struct RouteView {
     official: HashMap<(u64, u64), Answer<Official>>,
     /// The kind of points whose route is open.
     chosen: Option<u64>,
-    /// Aaru's own route is wanted even when the site has one.
-    complete: bool,
     /// Of Teyvat. `None` until a route needs it.
     water: Option<Answer<Arc<Water>>>,
     /// `None` while it is being made.
@@ -440,7 +438,7 @@ impl Stats {
         }
         let water = water.and_then(Answer::found).cloned();
         let which = (map.scene, label);
-        let wanted = !view.routes.complete && atlas.has_official(label);
+        let wanted = !view.filters.complete_routes && atlas.has_official(label);
         let official = view.routes.official.get(&which);
         if wanted && official.is_none() {
             let places = places.to_vec();
@@ -810,13 +808,13 @@ impl Stats {
                 .flex_1()
                 .justify_center()
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    let routes = &mut this.map_view.routes;
-                    routes.forget_failures();
-                    if routes.complete != complete {
-                        routes.complete = complete;
-                        routes.aim = true;
+                    let view = &mut this.map_view;
+                    view.routes.forget_failures();
+                    if view.filters.complete_routes != complete {
+                        view.filters.complete_routes = complete;
+                        view.routes.aim = true;
                     }
-                    cx.notify();
+                    this.keep_filters(cx);
                 }))
         };
         let both = atlas.has_official(open.label.id).then(|| {

@@ -478,6 +478,7 @@ impl MapView {
                 gates_off: self.labels_on().map(|(_, label)| label.id).collect(),
                 hidden: ChestKind::ALL.into_iter().chain(oculi).collect(),
                 mora: false,
+                ..filters
             };
         }
         for layer in self.moves.leaving() {
