@@ -24,6 +24,9 @@ Wishes, achievements, inventory, goals, and one folder per account.
 - The character list only comes at login. Someone obtained since comes alone, in the
   same form (command 6704, field 11, on a 7.3 recording of Amber joining), recognized
   by its shape. Whether a wish sends the same message was not seen.
+- Characters lent by a quest, a domain or a trial event come through the same messages,
+  with a GUID that also holds the player's UID. What sets them apart: `avatar_type` is 3
+  instead of 1, `trial_avatar_info` (field 9) is there, and there is no friendship.
 
 ## Wishes
 

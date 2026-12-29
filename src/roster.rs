@@ -54,6 +54,9 @@ pub const DAMAGE_BONUSES: [(Element, u32); 8] = [
     (Element::Cryo, 46),
 ];
 
+/// `AvatarInfo.avatar_type` of the player's own characters. Lent ones have 3.
+const OWNED: u32 = 1;
+
 const FIRST_AVATAR: u64 = 10000000;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -344,10 +347,10 @@ impl Roster {
     fn team(&mut self, message: Message) -> bool {
         let p = protocol::current();
         let mut changed = false;
-        for entity in message
-            .messages(p.team.member)
-            .filter_map(|m| m.message(p.team.entity))
-        {
+        for member in message.messages(p.team.member) {
+            let Some(entity) = member.message(p.team.entity) else {
+                continue;
+            };
             let Some(avatar) = entity.message(p.entity.avatar) else {
                 continue;
             };
@@ -355,6 +358,11 @@ impl Roster {
             let Some(character) = self.characters.iter_mut().find(|c| Some(c.avatar) == id) else {
                 continue;
             };
+            // The same one, lent to the player or played by someone else.
+            let guid = member.int(p.team.avatar_guid);
+            if character.guid != 0 && guid.is_some_and(|guid| guid != character.guid) {
+                continue;
+            }
             let weapon = avatar
                 .message(p.entity.weapon)
                 .and_then(|w| w.int(p.entity.weapon_guid));
@@ -578,7 +586,11 @@ impl Character {
         if gear::is_shooter(avatar) {
             return None;
         }
-        // A trial character has no friendship level.
+        // Lent by a quest, a domain or a trial event: with a GUID of this player too, but
+        // another type, and no friendship level. No type: its field may have moved.
+        if !matches!(info.avatar_type, 0 | OWNED) {
+            return None;
+        }
         let friendship = info.fetter_info.as_ref().map_or(0, |f| f.exp_level);
         if friendship == 0 {
             return None;
@@ -901,6 +913,48 @@ mod tests {
     #[test]
     fn a_trial_character_is_not_owned() {
         assert!(Character::new(&info(0)).is_none());
+        let of_type = |avatar_type| AvatarInfo {
+            avatar_type,
+            ..info(10)
+        };
+        assert!(Character::new(&of_type(OWNED)).is_some());
+        assert!(Character::new(&of_type(3)).is_none());
+    }
+
+    /// A lent character has the ID of the player's own one, not its GUID.
+    #[test]
+    fn a_lent_character_does_not_dress_the_real_one() {
+        let p = protocol::current();
+        let weapon = Weapon {
+            id: 15101,
+            level: 90,
+            experience: 0,
+            ascension: 6,
+            refinement: 1,
+            locked: false,
+        };
+        let mut owner = Character::new(&info(10)).unwrap();
+        owner.equipped = vec![1];
+        let mut roster = Roster {
+            characters: vec![owner],
+            items: HashMap::from([(1, Item::Weapon(weapon.clone())), (2, Item::Weapon(weapon))]),
+            ..Roster::default()
+        };
+        let team = |guid| {
+            let nested = |field: u32, content: Vec<u8>| {
+                let length = u8::try_from(content.len()).unwrap();
+                [vec![(field << 3 | 2) as u8, length], content].concat()
+            };
+            let bow = nested(p.entity.weapon, int(p.entity.weapon_guid, 2));
+            let avatar = [int(p.entity.avatar_id, NEUVILLETTE.into()), bow].concat();
+            let entity = nested(p.team.entity, nested(p.entity.avatar, avatar));
+            let member = [entity, int(p.team.avatar_guid, guid)].concat();
+            nested(p.team.member, member)
+        };
+        assert!(!roster.command(0, p.team.command, &team(900)));
+        assert_eq!(roster.characters[0].equipped, [1]);
+        assert!(roster.command(0, p.team.command, &team(500)));
+        assert_eq!(roster.characters[0].equipped, [2]);
     }
 
     #[test]
