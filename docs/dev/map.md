@@ -17,7 +17,8 @@
 - The chest of a challenge is in its group (seen on three, 2026-12-29). One came locked when the
   challenge started, the others only at the success, ready to open: a chest that is not there
   may not have been earned yet. What starts a challenge (`challenge.starters`) is sent before:
-  state 0 to do, 201 running, 202 done, still sent after a teleport and a new login;
+  state 0 to do, 201 running, 202 done, still sent after a teleport and a new login,
+  and for the challenges done long before Aaru (six of them, 2026-12-29);
   the map shows it (`World::challenges`). Command 8557 ends one; its field 7 is 1 on success.
 - A Seelie (`seelie`) waits away from its court, which is in the same group: 0 empty, 201 when
   it arrives, 203 2 s later, with the chest. The map shows it where it was first seen, then its
@@ -71,8 +72,10 @@
   a kind are asked when it is turned on, once per map, and never saved. The site only gives the
   points of whole groups: asked for a kind alone, it answers nothing. The heaviest one, the
   materials of Teyvat, makes 6 MB.
+- Below one pixel for a metre, the points of a kind that are close to each other are drawn as a
+  pile with their number (`piles` in `site.rs`); a click on it zooms in.
 - `v1/map/point/info` gives what a player wrote about a point, often nothing: asked when the
-  point is chosen. For a chest, it is the one of the nearest puzzle, 25 m at most, which also says
+  point is chosen. For a chest locked by something unknown, it is the one of the nearest puzzle, 25 m at most, which also says
   what may lock it when the game does not: "Sealed Chest" at 6 m from the one under brambles.
 - The puzzles are the group 186 of the site, whose names are asked too, in the player's language.
   The game does not say whether most are solved: the map only shows where they are. A challenge

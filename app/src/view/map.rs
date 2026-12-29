@@ -236,6 +236,8 @@ pub(super) struct MapView {
     drag: Option<(Point<Pixels>, f32)>,
     bounds: Rc<Cell<Bounds<Pixels>>>,
     chosen: Option<Chosen>,
+    /// Whose map it is.
+    account: Option<u64>,
     /// As in the settings.
     filters: MapFilters,
     trail: TrailView,
@@ -260,6 +262,7 @@ impl Default for MapView {
             drag: None,
             bounds: Rc::default(),
             chosen: None,
+            account: None,
             filters: MapFilters::default(),
             trail: TrailView::default(),
             spots: HashMap::new(),
@@ -477,10 +480,11 @@ impl MapView {
             .chain(challenges)
             .collect();
         marks.sort_by_key(|mark| {
-            let rank = match mark.state {
-                None => 0,
-                Some(State::Opened) => 1,
-                Some(_) => 2,
+            let rank = match (mark.state, &mark.what) {
+                (None, What::Place(..)) => 2,
+                (None, _) => 0,
+                (Some(State::Opened), _) => 1,
+                (Some(_), _) => 3,
             };
             (mark.chosen, rank)
         });
@@ -497,6 +501,10 @@ impl Stats {
     ) -> AnyElement {
         let animated = self.animated();
         let view = &mut self.map_view;
+        if view.account != model.uid {
+            view.account = model.uid;
+            view.chosen = None;
+        }
         view.follow_player(model.world.player, animated);
         let camera = view.look();
         if view.player.is_some_and(|glide| glide.progress() < 1.) {
@@ -762,10 +770,24 @@ impl Stats {
         let under = marks.iter().rev().filter_map(|mark| {
             let away = camera.place(mark.at, bounds, scale) - event.position;
             let away = away.x.as_f32().hypot(away.y.as_f32());
-            (away <= reach).then_some((mark.which, away))
+            // Shown with its picture from any height.
+            let reach = match mark.what {
+                What::Place(..) => draw::reach(PICTURES_FROM),
+                _ => reach,
+            };
+            (away <= reach).then_some((mark, away))
         });
         let nearest = under.min_by(|a, b| a.1.total_cmp(&b.1));
-        self.map_view.chosen = nearest.map(|(which, _)| which);
+        let chosen = nearest.map(|(mark, _)| (mark.which, mark.at, &mark.what));
+        if let Some((_, at, What::Place(_, 2..))) = chosen
+            && let Some(camera) = &mut self.map_view.camera
+        {
+            camera.centre = at;
+            camera.zoom *= 2.;
+            self.map_view.follow = false;
+            return;
+        }
+        self.map_view.chosen = chosen.map(|(which, ..)| which);
     }
 
     /// `None`: around the middle, as with the buttons.
