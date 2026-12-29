@@ -171,7 +171,7 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
-        let updates = Switch::new("updates")
+        let look_for_updates = Switch::new("updates")
             .accessibility_label(text.settings.updates)
             .checked(self.settings.updates)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
@@ -216,12 +216,11 @@ impl Stats {
                 Some(text.settings.unreleased_detail),
                 upcoming,
             ))
-            // Only the Windows version installs them.
-            .when(cfg!(windows), |this| {
+            .when(updates::AVAILABLE, |this| {
                 this.child(setting(
                     text.settings.updates,
                     Some(text.settings.updates_detail),
-                    updates,
+                    look_for_updates,
                 ))
             })
             .child(setting(

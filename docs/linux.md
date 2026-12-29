@@ -5,7 +5,9 @@ This version is **experimental**. A first player used it with the real game on C
 overlay and a second session of the game all worked. On Ubuntu 22.04, Debian 13, Fedora 45 and Arch, it
 was only tried with made-up packets.
 
-Everything is there, but this version does not update itself.
+Everything is there, updates included: an orange dot at the bottom left tells that a newer
+version is out, and a click installs it. Versions up to 0.1.3 do not have it: replace them
+by hand once, with the archive of a later one.
 
 ## What you need
 
@@ -35,7 +37,7 @@ With an NVIDIA card, its own driver brings Vulkan.
 2. **Close Genshin**, then open `aaru`. Never with `sudo`.
 
 3. Click **Allow**, and give your password to the window of your desktop. Aaru opens again,
-   and is now in the applications menu. Each newer version asks for it once.
+   and is now in the applications menu. After each update, it asks for it once more.
 
    If your desktop has no such window, Aaru shows a command to run in a terminal instead:
    `sudo setcap cap_net_raw=ep ./aaru`. Aaru is then not added to the menu.

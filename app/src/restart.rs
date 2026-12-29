@@ -5,24 +5,25 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::thread;
 
-use aaru_core::updates;
 use anyhow::{Context, Result};
 use gpui_kit::App;
 
 use crate::engine::Engine;
 use crate::tools::Tools;
 
-/// Read at launch: an update renames the running program.
+/// Read at launch: an update renames or deletes the running program.
 static PROGRAM: OnceLock<PathBuf> = OnceLock::new();
 static WANTED: AtomicBool = AtomicBool::new(false);
 
 /// Call first, at launch.
 pub fn prepare() {
     if let Ok(program) = env::current_exe() {
-        let program = PROGRAM.get_or_init(|| program);
-        thread::spawn(|| updates::clean(program));
+        let _ = PROGRAM.set(program);
+    }
+    #[cfg(windows)]
+    if let Some(program) = PROGRAM.get() {
+        std::thread::spawn(|| aaru_core::updates::clean(program));
     }
 }
 
@@ -65,7 +66,7 @@ pub fn start_if_wanted(engine: &Engine) {
     // The new one needs the port of the WebSocket.
     engine.set_tools(&Tools::default());
     if let Ok(program) = program() {
-        // As administrator too: it takes over the rights of this one.
+        // Windows: as administrator too, it takes over the rights of this one.
         let _ = Command::new(program).args(env::args_os().skip(1)).spawn();
     }
 }

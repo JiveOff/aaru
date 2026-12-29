@@ -1,16 +1,16 @@
 //! Newer versions of Aaru, published on GitHub: finding, checking and installing them.
 //!
-//! Aaru runs as administrator, so whoever chooses its program owns the computer. An
-//! update must therefore be signed by Antoine's own key, which GitHub does not have.
+//! Aaru runs as administrator on Windows, so whoever chooses its program owns the
+//! computer. An update must therefore be signed by Antoine's own key, which GitHub does
+//! not have.
 
 use std::fmt;
 use std::fs;
 use std::io::{Cursor, Read};
-use std::path::{Path, PathBuf};
-use std::thread;
-use std::time::Duration;
+use std::path::Path;
 
 use anyhow::{Context, Result, bail, ensure};
+use flate2::read::GzDecoder;
 use pgp::composed::{Deserializable, DetachedSignature};
 use pgp::packet::{Packet, PacketParser};
 use serde::Deserialize;
@@ -28,34 +28,88 @@ pub const ALL_PAGE: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases");
 /// Where the documents of `docs/` can be read, followed by their name.
 pub const DOCS: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/blob/main/docs/");
 
+/// A system that Aaru is published for.
+struct System {
+    /// Last part of the name of its archives.
+    name: &'static str,
+    extension: &'static str,
+    /// Name of the program inside.
+    program: &'static str,
+}
+
+/// Made by `release.yml`.
+const WINDOWS: System = System {
+    name: "windows-x64",
+    extension: "zip",
+    program: "aaru.exe",
+};
+
+/// Made by `linux.yml`. Experimental: some versions may come without it.
+const LINUX: System = System {
+    name: "linux-x64",
+    extension: "tar.gz",
+    program: "aaru",
+};
+
+/// The system of this build, if it is one that Aaru is published for.
+const SYSTEM: Option<System> = if cfg!(windows) {
+    Some(WINDOWS)
+} else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+    Some(LINUX)
+} else {
+    None
+};
+
+/// Whether this build can find newer versions of itself.
+pub const AVAILABLE: bool = SYSTEM.is_some();
+
+impl System {
+    /// The only folder of the archive, also its name without the extension.
+    fn folder(&self, version: &str) -> String {
+        format!("aaru-{version}-{}", self.name)
+    }
+
+    fn archive(&self, version: &str) -> String {
+        format!("{}.{}", self.folder(version), self.extension)
+    }
+}
+
 /// The latest published version, if it is newer than this build. `None` too when
-/// GitHub does not answer, or has no release to show.
+/// GitHub does not answer, or has nothing to show for this system.
 pub fn newer() -> Option<String> {
-    newer_than(VERSION, &latest_tag()?)
+    let system = SYSTEM?;
+    newer_in(VERSION, &latest_release()?, &system)
 }
 
 /// Drafts and pre-releases are left out by GitHub. The request holds nothing about
 /// the user, not even the version they have.
-#[cfg(windows)]
-fn latest_tag() -> Option<String> {
+fn latest_release() -> Option<Vec<u8>> {
     let repository = env!("CARGO_PKG_REPOSITORY").strip_prefix("https://github.com/")?;
     let url = format!("https://api.github.com/repos/{repository}/releases/latest");
     let agent = crate::web::agent(std::time::Duration::from_secs(20));
     let mut answer = agent.get(url).call().ok()?;
     let body = answer.body_mut().with_config().limit(1024 * 1024);
-    tag(&body.read_to_vec().ok()?)
+    body.read_to_vec().ok()
 }
 
-/// Only the Windows version is published: there is nothing to look for elsewhere.
-#[cfg(not(windows))]
-fn latest_tag() -> Option<String> {
-    None
+#[derive(Deserialize)]
+struct Latest {
+    tag_name: String,
+    assets: Vec<Asset>,
 }
 
-#[cfg(any(windows, test))]
-fn tag(release: &[u8]) -> Option<String> {
-    let release: serde_json::Value = serde_json::from_slice(release).ok()?;
-    Some(release.get("tag_name")?.as_str()?.to_owned())
+#[derive(Deserialize)]
+struct Asset {
+    name: String,
+}
+
+/// The version of this release, if it is higher and has an archive for `system`.
+fn newer_in(version: &str, release: &[u8], system: &System) -> Option<String> {
+    let release: Latest = serde_json::from_slice(release).ok()?;
+    let latest = newer_than(version, &release.tag_name)?;
+    let archive = system.archive(&latest);
+    let has_it = release.assets.iter().any(|asset| asset.name == archive);
+    has_it.then_some(latest)
 }
 
 /// `tag` without its "v", if it is a higher version.
@@ -156,14 +210,9 @@ fn is_whats_new(title: &str) -> bool {
 /// Who may sign an update, see `keys/README.md`.
 const RELEASE_KEY: &[u8] = include_bytes!("../keys/release-key.pgp");
 
-/// About 14 MB and 42 MB today.
+/// About 25 MB and 65 MB at most today.
 const MAX_ARCHIVE: u64 = 200 * 1024 * 1024;
 const MAX_PROGRAM: u64 = 500 * 1024 * 1024;
-
-/// Name of the archive made by `release.yml`, without its extension.
-fn archive_name(version: &str) -> String {
-    format!("aaru-{version}-windows-x64")
-}
 
 /// Among the causes of an error of `download`: what was published is not what Antoine's
 /// key signed. It must not be installed by hand either.
@@ -178,15 +227,16 @@ impl fmt::Display for Refused {
 
 /// Downloads this version and checks its signature. Returns the new program.
 pub fn download(version: &str) -> Result<Vec<u8>> {
+    let system = SYSTEM.context("no version is published for this system")?;
     let folder = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/download");
-    let archive = format!("{folder}/v{version}/{}.zip", archive_name(version));
+    let archive = format!("{folder}/v{version}/{}", system.archive(version));
     // Small, and an unsigned release stops here.
     let signature = published(&format!("{archive}.asc"), 64 * 1024)?;
     let archive = published(&archive, MAX_ARCHIVE)?;
-    open(version, &archive, &signature, RELEASE_KEY).context(Refused)
+    open(&system, version, &archive, &signature, RELEASE_KEY).context(Refused)
 }
 
-/// A file that every release has.
+/// A file that every release offered here has.
 fn published(address: &str, max: u64) -> Result<Vec<u8>> {
     crate::web::download_file(address, max).map_err(|e| {
         if is_missing(&e) {
@@ -202,64 +252,114 @@ fn is_missing(error: &anyhow::Error) -> bool {
 }
 
 /// The program inside an archive signed by `key`.
-fn open(version: &str, archive: &[u8], signature: &[u8], key: &[u8]) -> Result<Vec<u8>> {
+fn open(
+    system: &System,
+    version: &str,
+    archive: &[u8],
+    signature: &[u8],
+    key: &[u8],
+) -> Result<Vec<u8>> {
     let Some(Ok(Packet::PublicKey(key))) = PacketParser::new(key).next() else {
         bail!("unreadable public key");
     };
     let (signature, _) = DetachedSignature::from_armor_single(signature)?;
     signature.verify(&key, archive)?;
     // The version is in the signed part: an old archive cannot pass for a new one.
-    let path = format!("{}/aaru.exe", archive_name(version));
-    let mut archive = ZipArchive::new(Cursor::new(archive))?;
-    let mut program = Vec::new();
-    let file = archive.by_name(&path).context(path)?;
-    file.take(MAX_PROGRAM + 1).read_to_end(&mut program)?;
+    let path = format!("{}/{}", system.folder(version), system.program);
+    let program = match system.extension {
+        "zip" => unzip(archive, &path),
+        _ => untar(archive, &path),
+    };
+    let program = program.with_context(|| path)?;
     ensure!(!program.is_empty(), "empty program");
     ensure!(program.len() as u64 <= MAX_PROGRAM, "program too large");
     Ok(program)
 }
 
-/// Where the replaced program waits to be deleted.
-fn old(program: &Path) -> PathBuf {
-    program.with_extension("old.exe")
+/// One file of the archive, cut just above the largest size accepted.
+fn unzip(archive: &[u8], path: &str) -> Result<Vec<u8>> {
+    let mut archive = ZipArchive::new(Cursor::new(archive))?;
+    let mut program = Vec::new();
+    let file = archive.by_name(path)?;
+    file.take(MAX_PROGRAM + 1).read_to_end(&mut program)?;
+    Ok(program)
 }
 
-/// Puts a new program in the place of the running one, which Windows allows to rename
-/// but not to overwrite. It is used from the next launch on.
-pub fn install(program: &Path, new: &[u8]) -> Result<()> {
-    let (old, part) = (old(program), program.with_extension("new.exe"));
-    // Written whole beside it first: a full disk changes nothing.
-    let written = fs::write(&part, new).and_then(|()| {
-        if old.exists() {
-            fs::remove_file(&old)?;
+/// The same for a `.tar.gz`.
+fn untar(archive: &[u8], path: &str) -> Result<Vec<u8>> {
+    let mut archive = tar::Archive::new(GzDecoder::new(archive));
+    for file in archive.entries()? {
+        let file = file?;
+        if file.header().entry_type().is_file() && *file.path_bytes() == *path.as_bytes() {
+            let mut program = Vec::new();
+            file.take(MAX_PROGRAM + 1).read_to_end(&mut program)?;
+            return Ok(program);
         }
-        fs::rename(program, &old)
-    });
-    if let Err(e) = written {
-        let _ = fs::remove_file(&part);
-        return Err(e).context("cannot replace the program");
     }
-    if let Err(e) = fs::rename(&part, program) {
-        fs::rename(&old, program).context("cannot put the program back")?;
+    bail!("not in the archive")
+}
+
+/// Puts a new program in the place of the running one. It is used from the next launch on.
+pub fn install(program: &Path, new: &[u8]) -> Result<()> {
+    let part = program.with_extension(if cfg!(windows) { "new.exe" } else { "new" });
+    // Written whole beside it first: a full disk changes nothing.
+    let installed = fs::write(&part, new)
+        .context("cannot write the new program")
+        .and_then(|()| replace(program, &part));
+    if installed.is_err() {
         let _ = fs::remove_file(&part);
+    }
+    installed
+}
+
+/// The running program keeps its file, which has no name any more. The new file does not
+/// have the right to read the network: Aaru asks for it when it opens.
+#[cfg(not(windows))]
+fn replace(program: &Path, new: &Path) -> Result<()> {
+    // Above all, the right to be started.
+    fs::metadata(program)
+        .and_then(|old| fs::set_permissions(new, old.permissions()))
+        .and_then(|()| fs::rename(new, program))
+        .context("cannot replace the program")
+}
+
+/// Windows allows to rename a running program, but not to overwrite it.
+#[cfg(windows)]
+fn replace(program: &Path, new: &Path) -> Result<()> {
+    let old = old(program);
+    if old.exists() {
+        fs::remove_file(&old).context("cannot delete the program before this one")?;
+    }
+    fs::rename(program, &old).context("cannot replace the program")?;
+    if let Err(e) = fs::rename(new, program) {
+        fs::rename(&old, program).context("cannot put the program back")?;
         return Err(e).context("cannot replace the program");
     }
     Ok(())
 }
 
+/// Where the replaced program waits to be deleted.
+#[cfg(windows)]
+fn old(program: &Path) -> std::path::PathBuf {
+    program.with_extension("old.exe")
+}
+
 /// Deletes what the last update replaced, once it has finished closing.
+#[cfg(windows)]
 pub fn clean(program: &Path) {
     let old = old(program);
     for _ in 0..20 {
         if !old.exists() || fs::remove_file(&old).is_ok() {
             return;
         }
-        thread::sleep(Duration::from_millis(500));
+        std::thread::sleep(std::time::Duration::from_millis(500));
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     #[test]
@@ -285,23 +385,45 @@ mod tests {
         assert!(numbers(VERSION).is_some());
     }
 
+    fn latest(tag: &str, files: &[&str]) -> Vec<u8> {
+        let assets: Vec<_> = files.iter().map(|name| json!({"name": name})).collect();
+        serde_json::to_vec(&json!({"tag_name": tag, "draft": false, "assets": assets})).unwrap()
+    }
+
+    #[test]
+    fn only_an_archive_for_this_system_is_an_update() {
+        let zip = "aaru-0.2.0-windows-x64.zip";
+        let tar = "aaru-0.2.0-linux-x64.tar.gz";
+        let find = |files: &[&str], system| newer_in("0.1.3", &latest("v0.2.0", files), system);
+        let all = [zip, tar];
+        assert_eq!(find(&all, &WINDOWS).as_deref(), Some("0.2.0"));
+        assert_eq!(find(&all, &LINUX).as_deref(), Some("0.2.0"));
+        // The Linux archive could not be built.
+        assert_eq!(find(&[zip], &WINDOWS).as_deref(), Some("0.2.0"));
+        assert_eq!(find(&[zip], &LINUX), None);
+        assert_eq!(newer_in("0.2.0", &latest("v0.2.0", &all), &LINUX), None);
+    }
+
     #[test]
     fn an_unexpected_answer_is_no_update() {
-        let release = br#"{"tag_name":"v0.2.0","draft":false}"#;
-        assert_eq!(tag(release).as_deref(), Some("v0.2.0"));
         for other in [
             "",
             "<html>",
             "[]",
             r#"{"message":"Not Found"}"#,
-            r#"{"tag_name":2}"#,
+            r#"{"tag_name":2,"assets":[]}"#,
+            r#"{"tag_name":"v9.0.0"}"#,
         ] {
-            assert_eq!(tag(other.as_bytes()), None, "{other}");
+            assert_eq!(
+                newer_in("0.1.3", other.as_bytes(), &WINDOWS),
+                None,
+                "{other}"
+            );
         }
     }
 
     fn release(tag: &str, body: &str) -> serde_json::Value {
-        serde_json::json!({"tag_name": tag, "body": body})
+        json!({"tag_name": tag, "body": body})
     }
 
     fn between(before: &str, now: &str, releases: &[serde_json::Value]) -> Option<Vec<String>> {
@@ -369,26 +491,35 @@ mod tests {
         }
     }
 
-    const ARCHIVE: &[u8] = include_bytes!("../tests/update/aaru-0.2.0-windows-x64.zip");
-    const SIGNATURE: &[u8] = include_bytes!("../tests/update/aaru-0.2.0-windows-x64.zip.asc");
+    const ZIP: &[u8] = include_bytes!("../tests/update/aaru-0.2.0-windows-x64.zip");
+    const ZIP_SIGNATURE: &[u8] = include_bytes!("../tests/update/aaru-0.2.0-windows-x64.zip.asc");
+    const TAR: &[u8] = include_bytes!("../tests/update/aaru-0.2.0-linux-x64.tar.gz");
+    const TAR_SIGNATURE: &[u8] = include_bytes!("../tests/update/aaru-0.2.0-linux-x64.tar.gz.asc");
     /// Made with GPG for these files, then thrown away.
     const TEST_KEY: &[u8] = include_bytes!("../tests/update/key.pgp");
 
+    const ARCHIVES: [(System, &[u8], &[u8]); 2] =
+        [(WINDOWS, ZIP, ZIP_SIGNATURE), (LINUX, TAR, TAR_SIGNATURE)];
+
     #[test]
     fn a_signed_archive_gives_its_program() {
-        let program = open("0.2.0", ARCHIVE, SIGNATURE, TEST_KEY).unwrap();
-        assert_eq!(program, b"the new program");
+        for (system, archive, signature) in &ARCHIVES {
+            let program = open(system, "0.2.0", archive, signature, TEST_KEY).unwrap();
+            assert_eq!(program, b"the new program");
+        }
     }
 
     #[test]
     fn refuses_what_the_key_has_not_signed() {
-        assert!(open("0.2.0", ARCHIVE, SIGNATURE, RELEASE_KEY).is_err());
-        assert!(open("0.2.0", ARCHIVE, b"", TEST_KEY).is_err());
-        let mut changed = ARCHIVE.to_vec();
-        for i in [0, ARCHIVE.len() / 2, ARCHIVE.len() - 1] {
-            changed[i] ^= 1;
-            assert!(open("0.2.0", &changed, SIGNATURE, TEST_KEY).is_err());
-            changed[i] ^= 1;
+        for (system, archive, signature) in &ARCHIVES {
+            assert!(open(system, "0.2.0", archive, signature, RELEASE_KEY).is_err());
+            assert!(open(system, "0.2.0", archive, b"", TEST_KEY).is_err());
+            let mut changed = archive.to_vec();
+            for i in [0, archive.len() / 2, archive.len() - 1] {
+                changed[i] ^= 1;
+                assert!(open(system, "0.2.0", &changed, signature, TEST_KEY).is_err());
+                changed[i] ^= 1;
+            }
         }
     }
 
@@ -398,13 +529,21 @@ mod tests {
         assert!(!is_missing(&ureq::Error::StatusCode(503).into()));
         assert!(!is_missing(&ureq::Error::HostNotFound.into()));
         // How the app tells them apart.
-        let error = open("0.2.0", ARCHIVE, b"", TEST_KEY).context(Refused);
+        let error = open(&WINDOWS, "0.2.0", ZIP, b"", TEST_KEY).context(Refused);
         assert!(error.unwrap_err().is::<Refused>());
     }
 
     #[test]
     fn an_old_archive_cannot_pass_for_a_new_one() {
-        assert!(open("0.3.0", ARCHIVE, SIGNATURE, TEST_KEY).is_err());
+        for (system, archive, signature) in &ARCHIVES {
+            assert!(open(system, "0.3.0", archive, signature, TEST_KEY).is_err());
+        }
+    }
+
+    #[test]
+    fn an_archive_cannot_pass_for_the_one_of_another_system() {
+        assert!(open(&LINUX, "0.2.0", ZIP, ZIP_SIGNATURE, TEST_KEY).is_err());
+        assert!(open(&WINDOWS, "0.2.0", TAR, TAR_SIGNATURE, TEST_KEY).is_err());
     }
 
     #[test]
@@ -414,15 +553,13 @@ mod tests {
     }
 
     /// Not a test: a program that lasts, for the next one.
-    #[cfg(windows)]
     #[test]
     #[ignore]
     fn sleep() {
-        thread::sleep(Duration::from_secs(60));
+        std::thread::sleep(std::time::Duration::from_secs(60));
     }
 
-    /// Windows does not let a running program be overwritten.
-    #[cfg(windows)]
+    /// Neither system lets a running program be overwritten.
     #[test]
     fn replaces_a_program_that_is_running() {
         let folder = std::env::temp_dir().join(format!("aaru-running-{}", std::process::id()));
@@ -433,20 +570,37 @@ mod tests {
             .args(["--ignored", "--exact", "updates::tests::sleep"])
             .spawn()
             .unwrap();
-        thread::sleep(Duration::from_secs(1));
+        std::thread::sleep(std::time::Duration::from_secs(1));
         assert!(fs::write(&program, b"2").is_err(), "not running");
         install(&program, b"2").unwrap();
         assert_eq!(fs::read(&program).unwrap(), b"2");
         assert!(running.try_wait().unwrap().is_none());
         running.kill().unwrap();
         running.wait().unwrap();
+        #[cfg(windows)]
         clean(&program);
-        assert!(!old(&program).exists());
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
         fs::remove_dir_all(&folder).unwrap();
     }
 
+    #[cfg(unix)]
     #[test]
-    fn replaces_the_program_then_deletes_the_old_one() {
+    fn the_new_program_can_be_started() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let folder = std::env::temp_dir().join(format!("aaru-mode-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let program = folder.join("aaru");
+        fs::write(&program, "1").unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        install(&program, b"2").unwrap();
+        let mode = fs::metadata(&program).unwrap().permissions().mode();
+        fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(mode & 0o777, 0o755);
+    }
+
+    #[test]
+    fn replaces_the_program_and_leaves_nothing_else() {
         let folder = std::env::temp_dir().join(format!("aaru-update-{}", std::process::id()));
         fs::create_dir_all(&folder).unwrap();
         let program = folder.join("aaru.exe");
@@ -455,8 +609,11 @@ mod tests {
         // Without a restart in between.
         install(&program, b"3").unwrap();
         assert_eq!(fs::read(&program).unwrap(), b"3");
-        assert_eq!(fs::read(old(&program)).unwrap(), b"2");
-        clean(&program);
+        #[cfg(windows)]
+        {
+            assert_eq!(fs::read(old(&program)).unwrap(), b"2");
+            clean(&program);
+        }
         assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
         // The program is gone: nothing is left half done.
         fs::remove_file(&program).unwrap();

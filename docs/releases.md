@@ -253,13 +253,15 @@ Built, in `src/updates.rs`, `Stats::look_for_updates` and `app/src/restart.rs`:
    "not found" that GitHub answers while the repository is private. A switch in the
    General settings turns it off.
 2. With a higher version, an orange dot shows at the bottom left. Nothing more happens
-   without a click.
+   without a click. The release must hold the archive of this system: one that came
+   without its Linux version is not offered on Linux.
 3. On click, Aaru downloads the archive and its signature, and checks it with the public
    key built in (`keys/release-key.pgp`). The version is part of what is signed: the name
    of the folder in the archive. An old archive cannot be passed off as a new one.
 4. The running `aaru.exe` becomes `aaru.old.exe` and the new one takes its place, since
    Windows allows renaming a running program but not overwriting it. The old one is
-   deleted at the next launch.
+   deleted at the next launch. On Linux, the new `aaru` takes the place of the other at
+   once, then asks for the right to capture, which belongs to one file.
 5. Aaru starts again by itself if Genshin is closed. Otherwise it says so, and the new
    version is used from the next launch.
 
