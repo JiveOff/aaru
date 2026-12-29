@@ -119,7 +119,7 @@ fn newer_than(version: &str, tag: &str) -> Option<String> {
 }
 
 /// Whether this version is `wanted`, such as "1.2.3" or "v1.2.3", or a later one.
-pub(crate) fn reached(version: &str, wanted: &str) -> bool {
+pub fn reached(version: &str, wanted: &str) -> bool {
     let wanted = numbers(wanted.strip_prefix('v').unwrap_or(wanted));
     wanted.is_some_and(|wanted| numbers(version) >= Some(wanted))
 }

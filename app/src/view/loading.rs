@@ -681,6 +681,11 @@ fn light_at(t: f32) -> f32 {
 
 /// The logo in colour, with a blue halo around its pyramid.
 pub(super) fn colored(place: Place, light: f32) -> Div {
+    halo(place, light).child(img(LOGO).size_full().opacity(light))
+}
+
+/// What the crystal lights up around it.
+pub(super) fn halo(place: Place, light: f32) -> Div {
     let halo = theme::element(Affinity::Hydro).opacity(0.22 * light);
     place
         .apply(div())
@@ -692,7 +697,6 @@ pub(super) fn colored(place: Place, light: f32) -> Div {
                         .blur_radius(px(70.))
                         .spread_radius(px(45.)),
                 ]))
-        .child(img(LOGO).size_full().opacity(light))
 }
 
 /// An element: grey when off, coloured with a halo when lit.
