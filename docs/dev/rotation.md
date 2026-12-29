@@ -23,16 +23,16 @@ How attacks become `N1`, `E` or `Q`, and how far the gcsim export is from the ga
   hold each: Skirk, Yelan, Nahida and Mavuika. The others in the table are guessed from
   names. Whoever is missing from it always shows as `E`. Yelan's release is sent as a
   press of skill 10609, which is ignored.
-- Presses of one skill less than 1 s apart count once: the game sends a mashed button too.
-  Unless the game's data (`casts` in `data/gear.json`) says that the skill can be used again
-  that fast, and 0.4 s have passed (`Presses` in `src/gcsim.rs`, no list of characters):
-  several charges (Yae Miko: right for the 29 runs checked against her totems); another
-  number with a cooldown and an icon of its own (`follows`: Odette's second one, not
-  Kazuha's skill when held); the same number without a
-  cooldown, once it has hurt (Anastasya's three stages when the others thaw, skill 11498).
-  Not told: charges given by a constellation, and a second press whose number has no
-  cooldown, such as Keqing's: Kazuha's plunge looks the same. Only these three characters
-  were checked against known fights.
+- Presses of one skill less than 1 s apart count once: the game sends a mashed button too,
+  every 140 to 325 ms. Unless the game's data (`casts` in `data/gear.json`) says that the
+  skill can be used again that fast (`Presses` in `src/gcsim.rs`, no list of characters):
+  several charges, and a pause of 0.35 s before the press; another skill, with a cooldown
+  and an icon of its own (`follows`), 0.4 s after the first, unless it was held; the same
+  number without a cooldown, once the effect named in the data has hurt, 0.5 s after.
+  Seen on fights: Yae Miko (as many as her totems), Nefer, Odette, Anastasya's three stages
+  when the others thaw (skill 11498), Flins. Not told: several charges spent by mashing,
+  charges given by a constellation, and a second press whose number has no cooldown, such
+  as Keqing's: Kazuha's plunge looks the same.
 - `W`, a walk cancel, and `DW`, a dash walk: `run` in the game's own state of the
   character (`[motion]`, kept in `Fight::motions`) for less than 0.6 s (`WALK_MS` in
   `src/gcsim.rs`), right after an attack or a dash and right before the next action. A run

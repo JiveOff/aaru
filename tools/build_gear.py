@@ -75,13 +75,14 @@ def casts(avatars, depots, skills):
                         continue
                 if kind:
                     entry = found.setdefault(id_, {"kind": kind, "avatars": []})
-                    if cooldown := skill.get("cdTime"):
-                        entry["cooldown"] = cooldown
+                    if skill.get("cdTime", 0) >= 1:
                         # Same icon: the first skill under another number, such as a hold.
                         first = skills.get((d.get("skills") or [0, 0])[1], {})
                         own = kind == "skill" and skill["skillIcon"] != first.get("skillIcon")
                         # Some characters list a skill of another one.
                         entry["follows"] = own and entry.get("follows", True)
+                    elif kind == "skill" and skill.get("abilityName"):
+                        entry["ability"] = skill["abilityName"]
                     if (charges := skill.get("maxChargeNum", 1)) > 1:
                         entry["charges"] = charges
                     if a["id"] not in entry["avatars"]:

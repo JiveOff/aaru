@@ -10,7 +10,7 @@ use serde::Deserialize;
 use crate::combat::{Cast, Element, Entity, Fight, Gait, Hit, Kind, Move, Source};
 use crate::gear::{self, Stat};
 use crate::names::Names;
-use crate::origins::Origin;
+use crate::origins::{Origin, hash};
 use crate::roster::{Character, Roster};
 
 /// Repeated presses of the same button, or hits of the same attack: one action.
@@ -24,11 +24,12 @@ const BURST_LANDS_MS: i64 = 5000;
 /// Running for less than this between two actions cuts the first one short. For longer, it
 /// is going somewhere.
 const WALK_MS: i64 = 600;
-/// No skill comes out again sooner. Seen in game: 436 ms at least for Flins, 575 ms for Yae
-/// Miko, 652 ms for Odette. A button mashed is sent about every 200 ms.
-const AGAIN_MS: i64 = 400;
-/// The same, for a skill made of several stages: the first one may go on hurting. Seen in
-/// game: 716 ms at least for Anastasya.
+/// A button mashed is sent every 140 to 325 ms: a press after a longer pause is meant.
+const PAUSE_MS: i64 = 350;
+/// No other skill takes the place of the first one sooner. Seen in game: 436 ms at least
+/// for Flins, 652 ms for Odette.
+const NEXT_SKILL_MS: i64 = 400;
+/// No stage of a skill is over sooner. Seen in game: 684 ms at least for Anastasya.
 const STAGE_MS: i64 = 500;
 /// Start of the bow ID range.
 const BOW: u64 = 15;
@@ -126,31 +127,30 @@ impl Presses<'_> {
         let Some(button) = gear::cast(skill) else {
             return false;
         };
-        if cast.kind != Move::Skill || cast.at - self.used.at < AGAIN_MS {
+        if cast.kind != Move::Skill {
             return false;
         }
+        let after = cast.at - self.used.at;
         if button.charges > 1 && before == skill {
-            return self.uses < button.charges;
+            return self.uses < button.charges && cast.at - self.last >= PAUSE_MS;
         }
         // Back to the first one, the button is mashed while it cools down.
         if gear::is_main_skill(skill) {
             return false;
         }
-        // Another skill took its place, as Odette's second one.
+        // Another skill took its place, as Odette's second one. After Skirk's when held, it
+        // comes by itself about 0.7 s later: likely the button let go.
         if before != skill {
-            return button.follows;
+            return button.follows && !self.used.held && after >= NEXT_SKILL_MS;
         }
         // Several stages with the same number, as Anastasya's when the others thaw. Pressed
         // too early, nothing happens: the one before must have hurt someone.
+        let Some(ability) = button.ability.as_deref().map(hash) else {
+            return false;
+        };
         let since = self.used.at..cast.at;
-        cast.at - self.used.at >= STAGE_MS
-            && button.cooldown * 1000.0 < SAME_MS as f32
-            && landed(fight).any(|h| {
-                h.origin == Origin::Skill
-                    && !h.indirect
-                    && matches!(h.source, Source::Avatar { avatar, .. } if avatar == cast.avatar)
-                    && since.contains(&h.at)
-            })
+        after >= STAGE_MS
+            && landed(fight).any(|h| h.ability == Some(ability) && since.contains(&h.at))
     }
 }
 
@@ -913,7 +913,11 @@ mod tests {
             avatar,
             team: true,
         };
-        let hits = hits.iter().map(|at| hit(*at, source, Origin::Skill));
+        let ability = gear::cast(presses[0].1).and_then(|c| c.ability.as_deref());
+        let hits = hits.iter().map(|at| Hit {
+            ability: ability.map(hash),
+            ..hit(*at, source, Origin::Skill)
+        });
         // Taken by a shield: it counts too.
         fight.absorbed = hits.collect();
         turns_words(&rotation_so_far(&fight, i64::MAX), true).join(" ")
@@ -947,13 +951,17 @@ mod tests {
         assert_eq!(yae(&[0, 575]), "2E");
         assert_eq!(yae(&[0, 188, 892, 1516]), "3E");
         // No charge left.
-        let mashed: Vec<i64> = (0..4000).step_by(150).collect();
-        assert_eq!(yae(&mashed), "3E");
+        assert_eq!(yae(&[0, 600, 1200, 1800, 2400]), "3E");
+        // Nefer, mashed: one hit each time, seen in game on 2026-12-28.
+        for last in [528, 481] {
+            let nefer = [0, 155, 310, last].map(|at| (at, 11222));
+            assert_eq!(skills(10000122, &nefer, &[]), "E");
+        }
         // One charge, even when it hurts.
         let furina = [(0, 10892), (600, 10892)];
         assert_eq!(skills(FURINA, &furina, &[300]), "E");
         // Two for Xiao.
-        let xiao: Vec<_> = (0..12).map(|i| (i * 200, 10262)).collect();
+        let xiao = [0, 400, 800].map(|at| (at, 10262));
         assert_eq!(skills(10000026, &xiao, &[]), "2E");
     }
 

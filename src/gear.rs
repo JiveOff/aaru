@@ -114,9 +114,8 @@ pub struct Cast {
     pub kind: Origin,
     /// Several for the two Travelers.
     pub avatars: Vec<u64>,
-    /// In seconds.
-    #[serde(default)]
-    pub cooldown: f32,
+    /// Name of the effect, for a skill that can be used again at once.
+    pub ability: Option<String>,
     /// A skill of its own, which takes the place of the first one on the button.
     #[serde(default)]
     pub follows: bool,
