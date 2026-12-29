@@ -153,7 +153,8 @@ impl Motion {
     /// A frame is about to be drawn, this long after the previous one. A slow
     /// frame delays the movement instead of cutting it short: the first one of
     /// a page, with new pictures and text, is the slowest.
-    fn advance(&mut self, since: Duration) {
+    /// Returns the time that everything goes through.
+    fn advance(&mut self, since: Duration) -> f32 {
         let by = since.min(LONGEST_FRAME).as_secs_f32();
         let own = [&mut self.page, &mut self.blocks, &mut self.sheet];
         for entrance in own.into_iter().chain(self.team.entrances()) {
@@ -161,6 +162,7 @@ impl Motion {
         }
         self.background.advance(by);
         self.mark.advance(by);
+        by
     }
 
     fn moving(&self) -> bool {
@@ -351,13 +353,14 @@ impl Stats {
     pub(super) fn animate(&mut self, model: &Model, window: &mut Window) {
         let now = Instant::now();
         let since = self.motion.frame.map(|frame| now.duration_since(frame));
-        self.motion.advance(since.unwrap_or_default());
+        let by = self.motion.advance(since.unwrap_or_default());
+        self.map_view.moves.advance(by);
         self.follow_team(model);
         let (page, animated) = (self.page.top(), self.animated);
         let motion = &mut self.motion;
         motion.background.aim(motion.pointed.or(page), animated);
         motion.mark.aim(page, animated);
-        let moving = self.motion.moving();
+        let moving = self.motion.moving() || self.map_view.moves.moving();
         if let Some(measure) = &mut self.motion.measure {
             measure.gaps.extend(since);
             if !moving {

@@ -5,12 +5,13 @@
 
 mod draw;
 mod ink;
+mod moves;
 mod routes;
 mod site;
 mod trail;
 
 use std::cell::Cell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use aaru_core::images;
 use aaru_core::lang::Lang;
@@ -21,10 +22,12 @@ use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 
 use crate::settings::MapFilters;
 
+use super::motion::slide;
 use super::*;
 use crate::assets::read_image;
 use crate::glide::Glide;
 use draw::{Mark, Picture, Scene, Sign, What};
+use moves::{Layer, Light, Moves, Toggle};
 use routes::RouteView;
 use site::Site;
 use trail::{Drawn, TrailView};
@@ -39,6 +42,8 @@ const AROUND: f32 = 0.6;
 const PICTURES_FROM: f32 = 0.3;
 /// A press that moves less than this is a click.
 const STILL: f32 = 4.;
+/// A zoom smaller than this, in powers of two, is done at once.
+const SMALL_STEP: f32 = 0.15;
 const LISTED: usize = 6;
 const CARD: f32 = 270.;
 const GUARD_ROW: f32 = 24.;
@@ -90,6 +95,15 @@ impl Camera {
         for ((centre, by), size) in self.centre.iter_mut().zip(by).zip(self.map.size) {
             *centre = (*centre + by).clamp(0., size);
         }
+    }
+
+    /// The part of the map in sight, `margin` pixels of the screen wider.
+    fn sight(&self, bounds: Bounds<Pixels>, margin: f32) -> [[f32; 2]; 2] {
+        let bounds = bounds.dilate(px(margin));
+        [
+            self.under(bounds.origin, bounds),
+            self.under(bounds.bottom_right(), bounds),
+        ]
     }
 
     /// The level whose images are the closest to the pixels of the screen.
@@ -216,6 +230,7 @@ pub(super) struct MapView {
     routes: RouteView,
     left: Option<Left>,
     player: Option<Glide>,
+    pub(super) moves: Moves,
     /// By name.
     pictures: HashMap<String, Decoded>,
 }
@@ -240,6 +255,7 @@ impl Default for MapView {
             routes: RouteView::default(),
             left: None,
             player: None,
+            moves: Moves::default(),
             pictures: HashMap::new(),
         }
     }
@@ -289,18 +305,36 @@ impl MapView {
         self.chosen = None;
         self.left = None;
         self.routes.leave();
+        self.moves.leave();
     }
 
     pub(super) fn routes_open(&self) -> bool {
         self.routes.open
     }
 
+    /// Moves the camera there, or puts it there at once.
+    fn go(&mut self, to: Camera, length: f32, animated: bool) {
+        match self.camera {
+            Some(from) if animated => {
+                let window = self.bounds.get().size;
+                self.moves.fly(from, to, length, window);
+            }
+            _ => self.moves.land(),
+        }
+        if self.moves.aim().is_none() {
+            self.camera = Some(to);
+        }
+    }
+
     /// Back to the player, in whatever world they are.
-    fn go_to_player(&mut self) {
+    fn go_to_player(&mut self, animated: bool) {
         if let Some(map) = self.player.and_then(|p| maps::of(p.to.scene)) {
             self.show(map);
         }
         self.follow = true;
+        if let (Some(camera), Some(centre)) = (self.camera, self.marker()) {
+            self.go(Camera { centre, ..camera }, moves::FLIGHT, animated);
+        }
     }
 
     fn follow_player(&mut self, player: Option<Player>, animated: bool) {
@@ -347,7 +381,13 @@ impl MapView {
         let arrives = player.is_some() && !self.found && self.follow;
         self.found |= player.is_some();
         let mut camera = self.camera.filter(|_| !arrives).unwrap_or(start);
-        if let Some(player) = player.filter(|_| self.follow) {
+        let followed = player.filter(|_| self.follow);
+        if arrives {
+            self.moves.land();
+        }
+        if let Some(flying) = self.moves.camera(followed) {
+            camera = flying;
+        } else if let Some(player) = followed {
             camera.centre = player;
         }
         self.camera = Some(camera);
@@ -356,16 +396,106 @@ impl MapView {
 
     /// Whether this chest is among those to show.
     fn shows(&self, kind: ChestKind, state: Option<State>) -> bool {
-        let state = match state {
-            Some(State::Opened) => self.filters.opened,
-            Some(_) => true,
-            None => self.filters.unseen,
-        };
-        state && !self.filters.hidden.contains(&kind)
+        shows(&self.filters, kind, state)
     }
 
     fn shows_challenge(&self, challenge: &Challenge) -> bool {
-        self.filters.challenges && (self.filters.opened || challenge.progress != Progress::Done)
+        shows_challenge(&self.filters, challenge)
+    }
+
+    /// Whether this is on in the list.
+    fn is_on(&self, toggle: Toggle) -> bool {
+        let filters = &self.filters;
+        match toggle {
+            Toggle::Trail => filters.trail,
+            Toggle::Official => self.official().is_some(),
+            Toggle::Group(id) => self.site.unfolded.contains(&id),
+            Toggle::Materials(id) => self.is_unfolded(id),
+            Toggle::Layer(layer) => match layer {
+                Layer::Chests(kind) => !filters.hidden.contains(&kind),
+                Layer::Points(id) => filters.shows_point(id),
+                Layer::Challenges => filters.challenges,
+                Layer::Puzzles => filters.puzzles,
+                Layer::Opened => filters.opened,
+                Layer::Unseen => filters.unseen,
+            },
+        }
+    }
+
+    /// The same, little by little when it has just changed.
+    fn light(&self, toggle: Toggle) -> Light {
+        self.moves.light(toggle, self.is_on(toggle))
+    }
+
+    /// What has something to show on the map, for its points to come in once they are known.
+    fn layers(&self) -> HashSet<Layer> {
+        if self.routes.open {
+            return HashSet::new();
+        }
+        let chests = ChestKind::ALL.into_iter();
+        let oculi = ChestKind::OCULI.map(|(item, ..)| ChestKind::Oculus(item));
+        let kinds = chests.chain(oculi).map(Layer::Chests);
+        let official = [Layer::Puzzles, Layer::Unseen];
+        let official = official.into_iter().filter(|_| self.official().is_some());
+        let points = self.labels_on().filter(|m| self.has_places(*m));
+        let points = points.map(|(_, label)| Layer::Points(label.id));
+        kinds
+            .chain([Layer::Challenges, Layer::Opened])
+            .chain(official)
+            .filter(|layer| self.is_on(Toggle::Layer(*layer)))
+            .chain(points)
+            .collect()
+    }
+
+    /// Height of the window, for what unfolds in the list.
+    fn room(&self) -> f32 {
+        self.bounds.get().size.height.as_f32()
+    }
+
+    /// Starts what moves since the last frame.
+    fn follow_changes(&mut self, camera: &Camera, animated: bool) {
+        let size = self.bounds.get().size;
+        let corner = size.width.as_f32().hypot(size.height.as_f32()) / 2.;
+        let from = (camera.centre, corner / camera.zoom);
+        self.moves.follow(self.layers(), from, animated);
+        self.moves.follow_card(self.chosen, animated);
+        let route = self.routes.on_display();
+        self.moves.follow_route(route, animated);
+    }
+
+    /// The filters, with what is still leaving the map.
+    fn filters_drawn(&self) -> MapFilters {
+        let mut filters = self.filters.clone();
+        if self.routes.open {
+            let oculi = ChestKind::OCULI.map(|(item, ..)| ChestKind::Oculus(item));
+            filters = MapFilters {
+                opened: false,
+                unseen: false,
+                challenges: false,
+                puzzles: false,
+                trail: false,
+                points: BTreeSet::new(),
+                gates_off: self.labels_on().map(|(_, label)| label.id).collect(),
+                hidden: ChestKind::ALL.into_iter().chain(oculi).collect(),
+            };
+        }
+        for layer in self.moves.leaving() {
+            match layer {
+                Layer::Chests(kind) => {
+                    filters.hidden.remove(&kind);
+                }
+                Layer::Points(id) => {
+                    if !filters.shows_point(id) {
+                        filters.turn_point(id);
+                    }
+                }
+                Layer::Challenges => filters.challenges = true,
+                Layer::Puzzles => filters.puzzles = true,
+                Layer::Opened => filters.opened = true,
+                Layer::Unseen => filters.unseen = true,
+            }
+        }
+        filters
     }
 
     /// Spots of the official map that the game has not shown.
@@ -391,61 +521,91 @@ impl MapView {
         left
     }
 
-    /// Everything to draw on the background, the most useful last: on top.
+    /// Everything in sight to draw on the background, the most useful last: on top.
     fn marks(&mut self, model: &Model) -> Vec<Mark> {
-        if self.routes.open {
-            return Vec::new();
-        }
         let left = self.left(model);
         let chosen = self.chosen;
+        let filters = self.filters_drawn();
         // Thousands of them: only from near.
         let near = self.camera.is_some_and(|c| c.zoom >= PICTURES_FROM);
+        let bounds = self.bounds.get();
+        // Nothing is known of the window before the first frame.
+        let camera = self.camera.filter(|_| bounds.size.width > px(0.));
+        let sight = camera.map(|camera| camera.sight(bounds, draw::OUTSIDE));
+        let seen = |at: [f32; 2]| {
+            sight.is_none_or(|[first, last]| {
+                [0, 1]
+                    .iter()
+                    .all(|i| (first[*i]..=last[*i]).contains(&at[*i]))
+            })
+        };
+        let moves = &self.moves;
         let puzzles = left
             .puzzles
             .iter()
-            .filter(|p| self.filters.puzzles && (near || chosen == Some(Chosen::Puzzle(p.id))));
-        let puzzles = puzzles.map(|p| Mark {
+            .filter(|p| filters.puzzles && (near || chosen == Some(Chosen::Puzzle(p.id))));
+        let puzzles = puzzles.filter(|p| seen(p.at)).map(|p| Mark {
             at: p.at,
             what: What::Puzzle,
             state: None,
             which: Chosen::Puzzle(p.id),
             chosen: chosen == Some(Chosen::Puzzle(p.id)),
+            size: moves.size(&[Some(Layer::Puzzles)], p.at),
         });
-        let spots = left.spots.iter().filter(|s| self.shows(s.kind, None));
-        let spots = spots.map(|s| Mark {
+        let spots = left.spots.iter().filter(|s| shows(&filters, s.kind, None));
+        let spots = spots.filter(|s| seen(s.at)).map(|s| Mark {
             at: s.at,
             what: What::Chest(s.kind),
             state: None,
             which: Chosen::Spot(s.id),
             chosen: chosen == Some(Chosen::Spot(s.id)),
+            size: moves.size(&[Some(Layer::Chests(s.kind)), Some(Layer::Unseen)], s.at),
         });
+        let opened = |opened: bool| opened.then_some(Layer::Opened);
         let chests = model.world.chests.iter();
         let chests =
-            chests.filter(|c| c.scene == self.map.scene && self.shows(c.kind, Some(c.state)));
-        let chests = chests.map(|c| Mark {
-            at: self.map.place(c.at),
-            what: What::Chest(c.kind),
-            state: Some(c.state),
-            which: Chosen::Chest(c.group, c.config),
-            chosen: chosen == Some(Chosen::Chest(c.group, c.config)),
+            chests.filter(|c| c.scene == self.map.scene && shows(&filters, c.kind, Some(c.state)));
+        let chests = chests.map(|c| (c, self.map.place(c.at)));
+        let chests = chests.filter(|(_, at)| seen(*at)).map(|(c, at)| {
+            let layers = [
+                Some(Layer::Chests(c.kind)),
+                opened(c.state == State::Opened),
+            ];
+            Mark {
+                at,
+                what: What::Chest(c.kind),
+                state: Some(c.state),
+                which: Chosen::Chest(c.group, c.config),
+                chosen: chosen == Some(Chosen::Chest(c.group, c.config)),
+                size: moves.size(&layers, at),
+            }
         });
         let challenges = model.world.challenges.iter();
         let challenges = challenges.filter(|c| c.scene == self.map.scene);
         let challenges = challenges
-            .filter(|c| self.shows_challenge(c))
-            .map(|c| Mark {
-                at: self.map.place(c.place()),
+            .filter(|c| shows_challenge(&filters, c))
+            .map(|c| (c, self.map.place(c.place())));
+        let challenges = challenges.filter(|(_, at)| seen(*at)).map(|(c, at)| {
+            let layers = [
+                Some(Layer::Challenges),
+                opened(c.progress == Progress::Done),
+            ];
+            Mark {
+                at,
                 what: What::Task(c.task),
                 state: Some(state_of(c)),
                 which: Chosen::Challenge(c.group, c.config),
                 chosen: chosen == Some(Chosen::Challenge(c.group, c.config)),
-            });
+                size: moves.size(&layers, at),
+            }
+        });
         let mut marks: Vec<Mark> = puzzles
-            .chain(self.places())
-            .chain(self.gates(model))
+            .chain(self.places(&filters, seen))
+            .chain(self.gates(model, &filters, seen))
             .chain(spots)
             .chain(chests)
             .chain(challenges)
+            .filter(|mark| mark.size > 0.)
             .collect();
         marks.sort_by_key(|mark| {
             let rank = match (mark.state, &mark.what) {
@@ -459,6 +619,19 @@ impl MapView {
         });
         marks
     }
+}
+
+fn shows(filters: &MapFilters, kind: ChestKind, state: Option<State>) -> bool {
+    let state = match state {
+        Some(State::Opened) => filters.opened,
+        Some(_) => true,
+        None => filters.unseen,
+    };
+    state && !filters.hidden.contains(&kind)
+}
+
+fn shows_challenge(filters: &MapFilters, challenge: &Challenge) -> bool {
+    filters.challenges && (filters.opened || challenge.progress != Progress::Done)
 }
 
 impl Stats {
@@ -488,6 +661,10 @@ impl Stats {
         self.look_for_gates(cx);
         self.prepare_route(model, cx);
         let camera = self.map_view.look();
+        self.map_view.follow_changes(&camera, animated);
+        if self.map_view.moves.moving() {
+            window.request_animation_frame();
+        }
         let marks = self.map_view.marks(model);
         self.ask_note(model, cx);
         let trail = self.trail(&camera, model, window, cx);
@@ -502,6 +679,37 @@ impl Stats {
             })
             .child(self.map_area(scene, model, cx))
             .into_any_element()
+    }
+
+    /// A click on something of the list that is on or off.
+    fn switch(&mut self, toggle: Toggle, cx: &mut Context<Self>) {
+        let animated = self.animated();
+        let view = &mut self.map_view;
+        view.moves.turn(toggle, !view.is_on(toggle), animated);
+        let filters = &mut view.filters;
+        match toggle {
+            Toggle::Group(id) => return self.unfold_group(id, cx),
+            Toggle::Materials(id) => return self.unfold_materials(id, cx),
+            // It comes by itself.
+            Toggle::Official => return,
+            Toggle::Trail => filters.trail ^= true,
+            Toggle::Layer(layer) => match layer {
+                Layer::Chests(kind) => {
+                    if !filters.hidden.remove(&kind) {
+                        filters.hidden.insert(kind);
+                    }
+                }
+                Layer::Points(id) => {
+                    filters.turn_point(id);
+                    view.site.forget_failures();
+                }
+                Layer::Challenges => filters.challenges ^= true,
+                Layer::Puzzles => filters.puzzles ^= true,
+                Layer::Opened => filters.opened ^= true,
+                Layer::Unseen => filters.unseen ^= true,
+            },
+        }
+        self.keep_filters(cx);
     }
 
     fn keep_filters(&mut self, cx: &mut Context<Self>) {
@@ -530,7 +738,11 @@ impl Stats {
             let _ = this.update(cx, |this, cx| {
                 this.map_view.left = None;
                 let spots = match found {
-                    Ok(spots) => Spots::Found(spots.into()),
+                    Ok(spots) => {
+                        let animated = this.animated();
+                        this.map_view.moves.turn(Toggle::Official, true, animated);
+                        Spots::Found(spots.into())
+                    }
                     Err(e) => {
                         eprintln!("no chests for the map: {e:#}");
                         Spots::Failed
@@ -559,14 +771,19 @@ impl Stats {
         // Nothing is known of the window before the first frame.
         if bounds.size.width > px(0.) {
             let level = camera.level(window.scale_factor());
+            // Not those that a flight only goes over.
+            let end = self.map_view.moves.aim().unwrap_or(camera);
+            for level in [camera.map.coarsest, end.level(window.scale_factor())] {
+                for tile in end.tiles(level, bounds) {
+                    let name = tile.name();
+                    self.want(&name, cx);
+                    self.map_view.picture(&name, now);
+                }
+            }
             // The coarser levels are under the others: they show until those are there.
             for under in (level..=camera.map.coarsest).rev() {
-                let needed = under == level || under == camera.map.coarsest;
                 for tile in camera.tiles(under, bounds) {
                     let name = tile.name();
-                    if needed {
-                        self.want(&name, cx);
-                    }
                     if let Some(picture) = self.map_view.picture(&name, now) {
                         tiles.push((tile, picture));
                     }
@@ -596,6 +813,7 @@ impl Stats {
             trail,
             route,
             marks,
+            chosen: self.map_view.moves.card(),
             player: player.map(|p| Sign {
                 at: camera.map.place(p.at()),
                 facing: p.facing(),
@@ -643,6 +861,7 @@ impl Stats {
             forget(picture.1, cx);
         }
         self.map_view.trail.close(cx);
+        self.map_view.moves.leave();
     }
 
     fn map_area(&self, scene: Scene, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
@@ -663,8 +882,24 @@ impl Stats {
                 });
             }
         };
-        let paint =
-            move |bounds, (), window: &mut Window, cx: &mut App| scene.paint(bounds, window, cx);
+        // Apart, for each to have its opacity.
+        let scene = Rc::new(scene);
+        let part = |part: fn(&Scene, Bounds<Pixels>, &mut Window, &mut App)| {
+            let scene = scene.clone();
+            let paint = move |bounds, (), window: &mut Window, cx: &mut App| {
+                part(&scene, bounds, window, cx)
+            };
+            canvas(|_, _, _| (), paint).absolute().size_full()
+        };
+        let trail = self.map_view.light(Toggle::Trail).on;
+        let parts = div()
+            .absolute()
+            .size_full()
+            .child(part(Scene::paint_ground))
+            .child(part(Scene::paint_trail).opacity(trail))
+            .child(part(Scene::paint_marks))
+            .child(part(Scene::paint_route).opacity(self.map_view.moves.path()))
+            .child(part(Scene::paint_player));
         let warning = match self.map_view.spots.get(&self.map_view.map.scene) {
             _ if !self.settings.images => Some(text.no_images),
             Some(Spots::Failed) => Some(text.failed),
@@ -691,7 +926,8 @@ impl Stats {
                 this.zoom_map(2f32.powf(by / 120.), Some(event.position), cx);
                 cx.stop_propagation();
             }))
-            .child(canvas(measure, paint).absolute().size_full())
+            .child(canvas(measure, |_, (), _, _| ()).absolute().size_full())
+            .child(parts)
             .child(self.where_am_i(model, cx))
             .child(self.beta())
             .children(warning.map(|warning| {
@@ -738,6 +974,7 @@ impl Stats {
         {
             camera.shift([-x / camera.zoom, -y / camera.zoom]);
             self.map_view.follow = false;
+            self.map_view.moves.land();
             cx.notify();
         }
     }
@@ -782,12 +1019,16 @@ impl Stats {
         });
         let nearest = under.min_by(|a, b| a.1.total_cmp(&b.1));
         let chosen = nearest.map(|(mark, _)| (mark.which, mark.at, &mark.what));
-        if let Some((_, at, What::Place(_, 2..))) = chosen
-            && let Some(camera) = &mut self.map_view.camera
-        {
-            camera.centre = at;
-            camera.zoom *= 2.;
+        if let Some((_, at, What::Place(_, 2..))) = chosen {
+            let zoom = (camera.zoom * 2.).min(CLOSEST);
             self.map_view.follow = false;
+            let to = Camera {
+                centre: at,
+                zoom,
+                ..camera
+            };
+            let animated = self.animated();
+            self.map_view.go(to, moves::FLIGHT, animated);
             return;
         }
         self.map_view.chosen = chosen.map(|(which, ..)| which);
@@ -798,10 +1039,19 @@ impl Stats {
         let bounds = self.map_view.bounds.get();
         // The player stays in the middle when the map follows them.
         let at = at.filter(|_| !self.map_view.follow || self.map_view.on_map().is_none());
-        if let Some(camera) = &mut self.map_view.camera {
-            camera.zoom(factor, at.unwrap_or(bounds.center()), bounds);
-            cx.notify();
-        }
+        let animated = self.animated();
+        let view = &mut self.map_view;
+        let Some(camera) = view.camera else {
+            return;
+        };
+        // From where the last turn of the wheel leads.
+        let end = view.moves.aim();
+        let mut to = end.unwrap_or(camera);
+        to.zoom(factor, at.unwrap_or(bounds.center()), bounds);
+        // A touchpad already sends small steps.
+        let small = end.is_none() && factor.log2().abs() < SMALL_STEP;
+        view.go(to, moves::ZOOM, animated && !small);
+        cx.notify();
     }
 
     fn map_buttons(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -831,7 +1081,8 @@ impl Stats {
                 this.child(
                     button("map-follow", IconName::LocateFixed, text.follow, following).on_click(
                         cx.listener(|this, _, _, cx| {
-                            this.map_view.go_to_player();
+                            let animated = this.animated();
+                            this.map_view.go_to_player(animated);
                             cx.notify();
                         }),
                     ),
@@ -866,6 +1117,7 @@ impl Stats {
                             .on_click(move |_, _, cx| {
                                 stats.update(cx, |this, cx| {
                                     this.map_view.show(map);
+                                    this.change_blocks();
                                     cx.notify();
                                 });
                             }),
@@ -896,14 +1148,19 @@ impl Stats {
     fn beta(&self) -> impl IntoElement {
         let text = self.text().map;
         let page = format!("{}/issues/new/choose", updates::REPOSITORY);
-        floating().top_4().right_4().px_3().py_1().child(
+        // The label is as far from the left as from the top, in corners with the same centre.
+        const AROUND: f32 = 4.;
+        const ROUND: f32 = 4.;
+        let frame = floating().top_4().right_4().p(px(AROUND)).pr(px(10.));
+        frame.rounded(px(ROUND + AROUND + 1.)).child(
             h_flex()
                 .gap_2()
                 .text_size(px(12.))
                 .child(
-                    div()
+                    h_flex()
+                        .h(px(20.))
                         .px(px(6.))
-                        .rounded(px(4.))
+                        .rounded(px(ROUND))
                         .text_size(px(11.))
                         .text_color(theme::accent())
                         .bg(theme::accent().opacity(0.14))
@@ -1077,8 +1334,12 @@ impl Stats {
         let right = beside && place.x + px(24. + CARD) < bounds.size.width;
         let x = place.x + px(if right { 24. } else { -24. - CARD });
         let lowest = (bounds.size.height - px(130. + GUARD_ROW * rows as f32)).max(px(0.));
+        let shown = self.map_view.moves.card();
+        // From the point that was clicked.
+        let away = (1. - shown) * if right { -12. } else { 12. };
         floating()
-            .left(x)
+            .opacity(shown)
+            .left(x + px(away))
             .top((place.y - px(30.)).clamp(px(0.), lowest))
             .w(px(CARD))
             .p_3()
@@ -1166,7 +1427,7 @@ impl Stats {
             self.material_rows(model, &query, cx)
         } else if query.is_empty() {
             let mut rows = self.kept_rows(model, cx);
-            let site = self.site_rows("", cx);
+            let site = self.arriving(self.site_rows("", cx));
             if !site.is_empty() {
                 rows.push(menu_heading(text.official).into_any_element());
                 rows.extend(site);
@@ -1185,6 +1446,9 @@ impl Stats {
                 found
             }
         };
+        let blocks = self.blocks();
+        let rows = rows.into_iter().enumerate();
+        let rows = rows.map(|(i, row)| slide(blocks.step(i), row));
         v_flex()
             .w(px(LIST_WIDTH))
             .h_full()
@@ -1261,7 +1525,7 @@ impl Stats {
         let oculi = ChestKind::OCULI.into_iter();
         let oculi =
             oculi.filter_map(|(item, ..)| self.kind_row(ChestKind::Oculus(item), model, cx));
-        let oculi: Vec<_> = oculi.collect();
+        let oculi = self.arriving(oculi.collect());
         if !oculi.is_empty() {
             rows.push(menu_heading(text.oculi).into_any_element());
             rows.extend(oculi);
@@ -1271,59 +1535,51 @@ impl Stats {
         rows
     }
 
+    /// Rows that come with the official map.
+    fn arriving(&self, rows: Vec<AnyElement>) -> Vec<AnyElement> {
+        let light = self.map_view.light(Toggle::Official);
+        let rows = rows.into_iter().enumerate();
+        rows.map(|(i, row)| slide(light.line(i), row).into_any_element())
+            .collect()
+    }
+
     fn state_rows(&self, model: &Model, cx: &mut Context<Self>) -> [AnyElement; 4] {
         let text = self.text().map;
         let view = &self.map_view;
         let puzzles = view.left.as_ref().map(|left| left.puzzles.len() as f64);
         [
-            filter_row(
+            self.filter_row(
                 "map-challenges",
+                Toggle::Layer(Layer::Challenges),
                 menu_icon(draw::icon(Task::Challenge)),
                 text.challenges,
                 self.challenges_left(model),
-                view.filters.challenges,
-                cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.map_view.filters.challenges ^= true;
-                    this.keep_filters(cx);
-                }),
-            )
-            .into_any_element(),
-            filter_row(
+                cx,
+            ),
+            self.filter_row(
                 "map-puzzles",
+                Toggle::Layer(Layer::Puzzles),
                 menu_icon(draw::PUZZLE),
                 text.puzzles,
                 puzzles.map(|left| self.text().number(left)),
-                view.filters.puzzles,
-                cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.map_view.filters.puzzles ^= true;
-                    this.keep_filters(cx);
-                }),
-            )
-            .into_any_element(),
-            filter_row(
+                cx,
+            ),
+            self.filter_row(
                 "map-opened",
+                Toggle::Layer(Layer::Opened),
                 dot(draw::color(Some(State::Opened))),
                 text.opened,
                 None,
-                view.filters.opened,
-                cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.map_view.filters.opened ^= true;
-                    this.keep_filters(cx);
-                }),
-            )
-            .into_any_element(),
-            filter_row(
+                cx,
+            ),
+            self.filter_row(
                 "map-unseen",
+                Toggle::Layer(Layer::Unseen),
                 dot(draw::color(None)),
                 text.unseen,
                 None,
-                view.filters.unseen,
-                cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.map_view.filters.unseen ^= true;
-                    this.keep_filters(cx);
-                }),
-            )
-            .into_any_element(),
+                cx,
+            ),
         ]
     }
 
@@ -1354,20 +1610,45 @@ impl Stats {
         if matches!(kind, ChestKind::Other | ChestKind::Oculus(_)) && count == 0 {
             return None;
         }
-        let row = filter_row(
+        Some(self.filter_row(
             format!("map-{kind:?}"),
+            Toggle::Layer(Layer::Chests(kind)),
             kind_picture(kind),
             self.kind_name(kind),
             Some(self.text().number(count as f64)),
-            !self.map_view.filters.hidden.contains(&kind),
-            cx.listener(move |this, _: &ClickEvent, _, cx| {
-                if !this.map_view.filters.hidden.remove(&kind) {
-                    this.map_view.filters.hidden.insert(kind);
-                }
-                this.keep_filters(cx);
-            }),
-        );
-        Some(row.into_any_element())
+            cx,
+        ))
+    }
+
+    fn filter_row(
+        &self,
+        id: impl Into<SharedString>,
+        toggle: Toggle,
+        lead: impl IntoElement,
+        label: impl Into<SharedString>,
+        count: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let on = self.map_view.light(toggle).on;
+        let lead = h_flex().size(px(20.)).justify_center().child(lead);
+        let label = label.into();
+        // One eye goes away, then the other one comes.
+        let (icon, seen) = if on > 0.5 {
+            (IconName::Eye, 2. * on - 1.)
+        } else {
+            (IconName::EyeOff, 1. - 2. * on)
+        };
+        menu_row(id.into(), label.clone(), lead, false)
+            .opacity(0.45 + 0.55 * on)
+            .child(div().flex_1().min_w_0().truncate().child(label))
+            .children(count.map(small_text))
+            .child(
+                Icon::new(icon)
+                    .size(px(14.))
+                    .text_color(theme::muted().opacity(0.3 + 0.7 * seen)),
+            )
+            .on_click(cx.listener(move |this, _, _, cx| this.switch(toggle, cx)))
+            .into_any_element()
     }
 
     /// A chest left to take. A click goes to it.
@@ -1398,9 +1679,14 @@ impl Stats {
         .on_click(cx.listener(move |this, _, _, cx| {
             this.map_view.chosen = Some(which);
             this.map_view.follow = false;
-            if let Some(camera) = &mut this.map_view.camera {
-                camera.centre = at;
-                camera.zoom = camera.zoom.max(AROUND);
+            if let Some(camera) = this.map_view.camera {
+                let to = Camera {
+                    centre: at,
+                    zoom: camera.zoom.max(AROUND),
+                    ..camera
+                };
+                let animated = this.animated();
+                this.map_view.go(to, moves::FLIGHT, animated);
             }
             cx.notify();
         }))
@@ -1428,28 +1714,6 @@ fn floating() -> Div {
 fn kind_picture(kind: ChestKind) -> Arriving {
     let (folder, name) = kind.image();
     picture(folder, name).size(px(20.))
-}
-
-fn filter_row(
-    id: impl Into<SharedString>,
-    lead: impl IntoElement,
-    label: impl Into<SharedString>,
-    count: Option<String>,
-    on: bool,
-    click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> impl IntoElement {
-    let lead = h_flex().size(px(20.)).justify_center().child(lead);
-    let label = label.into();
-    menu_row(id.into(), label.clone(), lead, false)
-        .when(!on, |this| this.opacity(0.45))
-        .child(div().flex_1().min_w_0().truncate().child(label))
-        .children(count.map(small_text))
-        .child(
-            Icon::new(if on { IconName::Eye } else { IconName::EyeOff })
-                .size(px(14.))
-                .text_color(theme::muted()),
-        )
-        .on_click(click)
 }
 
 #[cfg(test)]
