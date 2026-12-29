@@ -4,7 +4,7 @@ use aaru_core::combat::Tally;
 use aaru_core::gcsim::{self, Stay};
 
 use super::buffs::Axis;
-use super::curves::{Curves, Drawn, HEIGHT, chart, levels, nearest, seconds};
+use super::curves::{Curves, Drawn, HEIGHT, chart, levels, nearest};
 use super::gauges::{Row, Section, rows};
 use super::*;
 
@@ -122,12 +122,13 @@ impl Stats {
                 .child(bar)
         });
         let every = tick(axis);
-        let ticks = (0..).map(|i| i * every);
-        let ticks = ticks.take_while(|t| *t < axis.step * axis.points as i64);
+        let first = axis.start - axis.origin;
+        let ticks = (0..).map(|i| i * every).skip_while(|t| *t < first);
+        let ticks = ticks.take_while(|t| *t < first + axis.step * axis.points as i64);
         let ticks = ticks.map(|t| {
             div()
                 .absolute()
-                .left(relative(axis.place(axis.start + t)))
+                .left(relative(axis.place(axis.origin + t)))
                 .ml(px(-20.))
                 .w(px(40.))
                 .text_center()
@@ -163,8 +164,9 @@ impl Stats {
             nearest(x, bounds.size.width.as_f32(), axis.points)
         };
         canvas(
-            |_, _, _| (),
-            move |bounds, (), window, cx| {
+            |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+            move |bounds, hitbox, window, cx| {
+                zoom::listen(axis, &hitbox, &stats, window);
                 let visible = bounds.intersect(&window.content_mask().bounds);
                 let correct = move |now: Option<usize>, cx: &mut App| {
                     if now != shown {
@@ -185,7 +187,7 @@ impl Stats {
                         correct(under(event.position, bounds, visible), cx);
                     }
                 });
-                if let Some(index) = shown {
+                if let Some(index) = shown.filter(|index| *index < axis.points) {
                     let last = (axis.points.max(2) - 1) as f32;
                     let x = bounds.left() + bounds.size.width * (index as f32 / last);
                     dashes(x, bounds.top(), bounds.bottom(), window);
@@ -245,7 +247,7 @@ impl Stats {
                     .child(
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(seconds(index, axis.step)),
+                            .child(axis.seconds(index)),
                     )
                     .children(on.map(small_text)),
             )
@@ -261,7 +263,9 @@ impl Stats {
 fn shown(stays: Vec<Stay>, axis: Axis) -> Vec<Stay> {
     let end = axis.start + axis.step * axis.points as i64;
     let seen = stays.into_iter();
-    seen.filter(|s| s.from < end && s.to > axis.start).collect()
+    seen.filter(|s| s.from < end && s.to > axis.start)
+        .filter(|s| axis.shows(s.from, s.to))
+        .collect()
 }
 
 /// Round seconds between two labels of the axis.
@@ -419,6 +423,8 @@ mod tests {
     #[test]
     fn keeps_few_labels_on_the_axis() {
         let axis = |points, step| Axis {
+            origin: 0,
+            total: step * points as i64,
             start: 0,
             step,
             points,

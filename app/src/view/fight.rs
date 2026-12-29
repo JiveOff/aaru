@@ -32,6 +32,9 @@ pub(super) struct FightView {
     pub(super) buffs_of: Option<buffs::Holder>,
     /// The point of the timeline under the mouse.
     pub(super) under_mouse: Option<usize>,
+    /// The part of the timeline shown, and the move under way.
+    pub(super) zoom: Option<zoom::Zoom>,
+    pub(super) drag: Option<zoom::Drag>,
     /// The hit whose buffs are shown.
     pub(super) open_hit: Option<buffs::HitKey>,
     /// The fight last read from disk.
@@ -48,6 +51,8 @@ impl Default for FightView {
             team_curve_hidden: false,
             buffs_of: None,
             under_mouse: None,
+            zoom: None,
+            drag: None,
             open_hit: None,
             opened: None,
             export_gear: true,
