@@ -5,6 +5,7 @@
 //! socket is all that this right is for: it is given up as soon as it is open.
 
 use std::io::{ErrorKind, Read};
+use std::os::fd::AsRawFd;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
@@ -86,6 +87,7 @@ fn open() -> Result<Socket> {
     socket
         .attach_filter(&filter(PORTS))
         .context("filtering the capture")?;
+    lock_filter(&socket).context("locking the filter")?;
     let _ = socket.set_recv_buffer_size(BUFFER);
     socket.set_read_timeout(Some(LOOK_AT_STOP))?;
     // Between its opening and its filter, the socket took everything.
@@ -94,6 +96,26 @@ fn open() -> Result<Socket> {
     while (&socket).read(&mut before).is_ok() {}
     socket.set_nonblocking(false)?;
     Ok(socket)
+}
+
+/// From then on, the kernel refuses to change or remove the filter of this socket.
+fn lock_filter(socket: &Socket) -> std::io::Result<()> {
+    let on: libc::c_int = 1;
+    // SAFETY: the socket is open, and `on` outlives the call, which is given its size.
+    let done = unsafe {
+        libc::setsockopt(
+            socket.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_LOCK_FILTER,
+            (&raw const on).cast(),
+            size_of_val(&on) as libc::socklen_t,
+        )
+    };
+    if done == 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error())
+    }
 }
 
 fn missing_right() -> anyhow::Error {
@@ -244,6 +266,16 @@ mod tests {
         options[0] = 0x46;
         options.splice(20..20, [0; 4]);
         assert!(passes(&options));
+    }
+
+    #[test]
+    fn a_locked_filter_stays() {
+        let (_sender, receiver) = UnixDatagram::pair().unwrap();
+        let receiver = Socket::from(std::os::fd::OwnedFd::from(receiver));
+        receiver.attach_filter(&filter(PORTS)).unwrap();
+        lock_filter(&receiver).unwrap();
+        assert!(receiver.detach_filter().is_err());
+        assert!(receiver.attach_filter(&filter(PORTS)).is_err());
     }
 
     #[test]

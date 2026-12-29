@@ -16,6 +16,10 @@ fn main() {
     if var("CARGO_CFG_WINDOWS").is_err() {
         return;
     }
+    // The libraries that `aaru.exe` needs come with Windows: its own folder is not searched.
+    if var("CARGO_CFG_TARGET_ENV").is_ok_and(|env| env == "msvc") {
+        println!("cargo::rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
+    }
     let part = |name| var(format!("CARGO_PKG_VERSION_{name}")).unwrap();
     let numbers = ["MAJOR", "MINOR", "PATCH"].map(part).join(",");
     let version = var("CARGO_PKG_VERSION").unwrap();
