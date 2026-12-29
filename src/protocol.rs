@@ -1,4 +1,4 @@
-//! Command IDs and field numbers, from `data/protocol.toml`, where each one is
+//! Command IDs and field numbers, from `config/protocol.toml`, where each one is
 //! described. They change with every game version.
 
 use std::fs;
@@ -29,7 +29,7 @@ pub fn current() -> &'static Protocol {
 pub fn load_project() -> Result<()> {
     load(Path::new(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/data/protocol.toml"
+        "/config/protocol.toml"
     )))
 }
 
@@ -50,7 +50,7 @@ pub fn load(path: &Path) -> Result<()> {
 }
 
 fn embedded() -> Protocol {
-    Protocol::parse(include_str!("../data/protocol.toml")).expect("data/protocol.toml")
+    Protocol::parse(include_str!("../config/protocol.toml")).expect("config/protocol.toml")
 }
 
 /// A command Aaru knows how to read.
@@ -67,6 +67,9 @@ pub enum Command {
     Combat,
     Engaged,
     Appear,
+    ObjectState,
+    Challenge,
+    ChestOpened,
     Abilities,
     Reaction,
     Avatars,
@@ -108,6 +111,10 @@ pub struct Protocol {
     pub hit: Hit,
     pub appear: Appear,
     pub entity: Entity,
+    pub object_state: ObjectState,
+    pub challenge: Challenge,
+    pub seelie: Seelie,
+    pub chest_opened: ChestOpened,
     pub ability: Ability,
     pub abilities: Abilities,
     pub effect: Effect,
@@ -166,7 +173,7 @@ impl Protocol {
         items.filter(|(id, _)| *id != self.union.command).collect()
     }
 
-    fn commands(&self) -> [(u16, Command); 31] {
+    fn commands(&self) -> [(u16, Command); 34] {
         [
             (self.area.command, Command::Area),
             (self.scene.command, Command::Scene),
@@ -179,6 +186,9 @@ impl Protocol {
             (self.combat.command, Command::Combat),
             (self.engaged.command, Command::Engaged),
             (self.appear.command, Command::Appear),
+            (self.object_state.command, Command::ObjectState),
+            (self.challenge.command, Command::Challenge),
+            (self.chest_opened.command, Command::ChestOpened),
             (self.abilities.command, Command::Abilities),
             (self.reaction.command, Command::Reaction),
             (self.avatars.command, Command::Avatars),
@@ -219,6 +229,7 @@ pub struct Area {
 pub struct Scene {
     pub command: u16,
     pub id: u32,
+    pub place: u32,
     pub world: Vec<u64>,
 }
 
@@ -325,6 +336,7 @@ pub struct Motion {
     pub entity: u32,
     pub info: u32,
     pub position: u32,
+    pub rotation: u32,
     pub state: u32,
     pub jump: u64,
     pub dash: u64,
@@ -364,6 +376,7 @@ pub struct Appear {
 #[serde(deny_unknown_fields)]
 pub struct Entity {
     pub id: u32,
+    pub motion: u32,
     pub prop: u32,
     pub level: u32,
     pub avatar: u32,
@@ -374,11 +387,53 @@ pub struct Entity {
     pub artifact_guid: u32,
     pub monster: u32,
     pub monster_id: u32,
+    pub monster_group: u32,
+    pub monster_config: u32,
     pub gadget: u32,
     pub gadget_owner: u32,
+    pub gadget_kind: u32,
+    pub gadget_group: u32,
+    pub gadget_config: u32,
+    pub gadget_state: u32,
     pub abilities: u32,
     pub abilities_state: u32,
     pub ability: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ObjectState {
+    pub command: u16,
+    pub entity: u32,
+    pub state: u32,
+    pub opened: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Challenge {
+    pub command: u16,
+    pub group: u32,
+    pub starters: Vec<u64>,
+    pub running: u64,
+    pub done: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Seelie {
+    pub guide: u64,
+    pub court: u64,
+    pub arrived: u64,
+    pub done: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChestOpened {
+    pub command: u16,
+    pub group: u32,
+    pub config: u32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -626,7 +681,7 @@ pub struct Achievement {
 mod tests {
     use super::*;
 
-    const TEXT: &str = include_str!("../data/protocol.toml");
+    const TEXT: &str = include_str!("../config/protocol.toml");
 
     #[test]
     fn identifies_the_embedded_commands() {

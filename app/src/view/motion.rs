@@ -8,6 +8,8 @@ use std::collections::HashMap;
 use std::io::Write as _;
 
 use super::overview::shown_team;
+use gpui_kit::base::{ReduceMotionPreference, set_reduce_motion_preference};
+
 use super::*;
 
 /// Length of a movement, in seconds.
@@ -341,6 +343,7 @@ impl Page {
             Self::Achievements,
             Self::Wishes,
             Self::Exploration,
+            Self::Map,
         ],
         &[Self::Live, Self::Training],
     ];
@@ -370,7 +373,7 @@ impl Stats {
         let since = self.motion.frame.map(|frame| now.duration_since(frame));
         self.motion.advance(since.unwrap_or_default());
         self.follow_team(model, window, cx);
-        let (page, animated) = (self.page.top(), self.settings.animations);
+        let (page, animated) = (self.page.top(), self.animated);
         let motion = &mut self.motion;
         motion.background.aim(motion.pointed.or(page), animated);
         motion.mark.aim(page, animated);
@@ -398,15 +401,11 @@ impl Stats {
         let ready: Vec<u64> = team
             .iter()
             .copied()
-            .filter(|id| {
-                let art = Resource::Embedded(image("splash", id).into());
-                let art = window.use_asset::<ImgResourceLoader>(&art, cx);
-                art.is_some_and(|art| art.is_ok())
-            })
+            .filter(|id| pictures::is_ready("splash", id, window, cx))
             .collect();
         let team_motion = &mut self.motion.team;
         team_motion.follow(&team, model.combat.on_field, |id| ready.contains(&id));
-        if !self.settings.animations {
+        if !self.animated {
             team_motion.entrances().for_each(|e| *e = Entrance::OVER);
         }
     }
@@ -479,23 +478,38 @@ impl Stats {
 
     /// The same, in that many seconds.
     pub(super) fn bring_blocks(&mut self, delay: f32) {
-        if self.settings.animations {
+        if self.animated {
             self.motion.blocks = Entrance::after(delay);
         }
     }
 
     /// Another character is on display.
     pub(super) fn change_sheet(&mut self) {
-        if self.settings.animations {
+        if self.animated {
             self.motion.sheet = Entrance::STARTS;
         }
+    }
+
+    /// Whether things move: the setting allows it, and so does the system.
+    pub fn animated(&self) -> bool {
+        self.animated
+    }
+
+    /// The ready-made components follow the same choice.
+    pub(super) fn follow_animations(&mut self, cx: &mut App) {
+        let preference = if self.settings.animations {
+            ReduceMotionPreference::System
+        } else {
+            ReduceMotionPreference::Reduce
+        };
+        set_reduce_motion_preference(preference, cx);
+        self.animated = !cx.reduce_motion();
     }
 
     pub(super) fn set_animations(&mut self, on: bool, cx: &mut Context<Self>) {
         self.settings.animations = on;
         self.motion = Motion::new();
-        // The ready-made components follow this one.
-        cx.set_reduce_motion(!on);
+        self.follow_animations(cx);
         self.save();
         cx.notify();
     }
@@ -580,7 +594,7 @@ mod tests {
         let row = |n: f32| Some(n * MENU_PITCH);
         assert_eq!(Page::Goals.top(), row(1.));
         assert_eq!(Page::Characters.top(), row(3.));
-        assert_eq!(Page::Live.top(), row(10.));
+        assert_eq!(Page::Live.top(), row(11.));
         assert_eq!(Page::Settings.top(), None);
     }
 

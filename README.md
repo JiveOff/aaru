@@ -101,6 +101,8 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
 - **To do**: choose the characters and weapons to raise, and see what is missing from your
   bag.
 - **Exploration** of each area.
+- **Map**: where you are, live, on the game's official map, with the chests around you: to
+  take, locked or opened. It changes world with you.
 - Several accounts, each with its own data.
 
 ### Beyond Aaru
@@ -108,10 +110,15 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
 - **Discord presence**: show where you are, how much of it you explored, who you play
   and even your DPS. You choose what goes on each line, or turn it all off. Aaru
   reconnects by itself when Discord restarts.
+- **In the background**: Aaru can stay in the notification area once its window is closed.
+  Its icon turns red during a fight. On Linux, it can also open there with the computer, to
+  be ready before the game. Both are off by default.
 - **New versions**: a dot at the bottom left tells you when one is out, and a click
   installs it. Aaru checks that it is signed by its author first, then shows what is new.
 - **Announcements**: a line at the top of the window when something is wrong, for example
   after a game update.
+- **The overlay in OBS**, off by default: the same one as a web page, for a Browser source,
+  when you capture only the game.
 - **A local WebSocket**, off by default, for your own overlays, web pages and scripts:
   each hit, reaction, buff, wish or achievement as it happens. See
   [its documentation](docs/websocket.md).
@@ -233,6 +240,7 @@ Aaru has no server, no account and no telemetry. What it knows about you is stor
 | The activity you chose to show | Discord, through the application on your PC | While you play. Can be turned off |
 | Your wish history request, with the key the game created for it | HoYoverse's own service | Only when you click Update. Aaru never saves the key |
 | Requests for the game's images and the descriptions of talents | [gi.yatta.moe](https://gi.yatta.moe), a fan site | When they are shown. Can be turned off |
+| Requests for the images of the official map and its list of chests | HoYoverse's sites | When you open the Map page. Turned off with the previous one |
 | A request for Aaru's latest version | GitHub | At launch, then once a day. Can be turned off |
 | A request for the notes of Aaru's versions | GitHub | At launch after an update, until you close the window that shows them. Turned off with the previous one |
 | A request for the announcements about Aaru | GitHub | At launch, then every hour. Can be turned off |
@@ -241,21 +249,26 @@ Aaru has no server, no account and no telemetry. What it knows about you is stor
 Some settings, off by default, ask another site: each one names it.
 
 Like any site you visit, these see your IP address and what is asked for, which often
-tells gi.yatta.moe which characters you have.
+tells gi.yatta.moe which characters you have, and HoYoverse which part of the map you
+look at.
 
 With the WebSocket on, programs on your PC that have its key can follow your game: fights,
 place, wishes, items. Only give it to tools you trust.
 
 ## Build from source
 
-On Windows, with [Rust](https://rustup.rs) and the Windows SDK, which has the shader
-compiler `fxc.exe`:
+On Windows, with [Rust](https://rustup.rs), [Python](https://www.python.org) 3.11 or later,
+Git, and the Windows SDK, which has the shader compiler `fxc.exe`:
 
 ```
 git clone https://github.com/JiveOff/aaru
 cd aaru
+python tools/update.py
 cargo build --release --locked -p aaru
 ```
+
+The second to last command gathers the names and figures of the game, which are not in this
+repository: it takes about 90 seconds, and is only needed again when the compiler says so.
 
 The application is then `target\release\aaru.exe`, and says "Unofficial build". The right
 version of Rust is installed by itself.

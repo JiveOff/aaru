@@ -10,17 +10,22 @@ mod exploration;
 mod export;
 mod fight;
 mod fights;
+mod gauges;
 mod goals;
 mod inventory;
 mod loading;
 mod logo;
+mod map;
 pub(crate) mod motion;
 mod notice;
 mod onboarding;
 mod overview;
 mod placement;
+mod press;
 mod settings;
 mod skills;
+mod streaming;
+mod timeline;
 mod tools;
 mod training;
 mod upcoming;
@@ -47,6 +52,7 @@ use aaru_core::wish_log;
 use aaru_core::zones::Zones;
 use chrono::{DateTime, Local, NaiveDate};
 use gpui_kit::assets::IconName;
+use gpui_kit::base::{Button as Press, apply_system_reduce_motion};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::scroll::ScrollableElement as _;
@@ -58,13 +64,16 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::assets::{LOGO_ICON, has_image, image};
+use crate::assets::{LOGO_ICON, has_image};
 use crate::engine::{Engine, Model, Status};
 use crate::overlay;
+use crate::overlay::web::Stream;
+use crate::pictures::{self, picture};
 use crate::restart;
 use crate::settings::Settings;
 use crate::text::Text;
 use crate::theme;
+use crate::tray::Summary;
 
 use achievements::AchievementView;
 use artifacts::ArtifactView;
@@ -74,11 +83,13 @@ use fights::FightsView;
 use goals::GoalView;
 use inventory::Shelf;
 use loading::{Loader, Stage};
+use map::MapView;
 use motion::{Motion, rise, slide};
 use notice::News;
 use onboarding::Onboarding;
 use overview::shown_team;
 use placement::Moving;
+use press::{press, press_column, press_if};
 use settings::Tab;
 use skills::Sheets;
 use tools::Watched;
@@ -128,7 +139,7 @@ const MENU_MARGIN: f32 = 6.;
 /// Of the account at the top of the menu, in the lowest window and in a high enough one.
 const PROFILE_HEIGHTS: (f32, f32) = (60., 112.);
 /// What the menu needs besides the account, with a past fight in sight.
-const MENU_HEIGHT: f32 = 560.;
+const MENU_HEIGHT: f32 = 590.;
 /// Height of the settings row, over the bottom of the past fights.
 const SETTINGS_ROW: f32 = MENU_ROW + 16.;
 /// Bottom of that row where nothing shows through, behind its text.
@@ -163,6 +174,7 @@ enum Page {
     Training,
     Wishes,
     Exploration,
+    Map,
     Settings,
 }
 
@@ -265,6 +277,8 @@ pub struct Stats {
     zones: Zones,
     achievement_texts: Texts,
     settings: Settings,
+    /// See `follow_animations`: brought up to date before each frame.
+    animated: bool,
     /// Section open in the settings.
     tab: Tab,
     /// Last failure, shown in the settings.
@@ -281,8 +295,13 @@ pub struct Stats {
     wish_view: WishView,
     fights_view: FightsView,
     training_view: TrainingView,
-    /// Search on the displayed page.
-    search: Entity<InputState>,
+    map_view: MapView,
+    /// Search on the displayed page. Belongs to the window: `None` without one.
+    search: Option<Entity<InputState>>,
+    /// What listens to the window.
+    listening: Vec<Subscription>,
+    /// Whether Aaru opens with the computer, once the system has answered.
+    startup: Option<bool>,
     /// Scroll position of the long list on display.
     rows: UniformListScrollHandle,
     /// The same for the fights in the menu.
@@ -302,11 +321,15 @@ pub struct Stats {
     update_search: Option<Task<()>>,
     /// What the last update changed, until it is closed.
     whats_new: Option<WhatsNew>,
+    /// Whether that was looked for since Aaru started.
+    asked_whats_new: bool,
     news: News,
     /// Whether the menu shows a fight going on.
     fighting: bool,
     /// Element of the overlay being moved in the settings.
     moving: Option<Moving>,
+    /// The overlay as a web page.
+    stream: Stream,
     /// On the settings page of the WebSocket.
     watched: Watched,
     stage: Stage,
@@ -325,13 +348,8 @@ impl Stats {
         zones: Zones,
         achievement_texts: Texts,
         settings: Settings,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let placeholder = Text::of(settings.language).search;
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
-        cx.subscribe(&search, |_, _, _: &InputEvent, cx| cx.notify())
-            .detach();
         cx.spawn(async move |this, cx| {
             let mut wait = REFRESH;
             let mut drawn = Instant::now();
@@ -342,8 +360,17 @@ impl Stats {
                     if training && this.new_attempt() {
                         cx.notify();
                     }
+                    // The player's marker must not wait: it would stop, then catch up.
+                    let on_map = this.page == Page::Map && this.search.is_some();
+                    if on_map {
+                        let player = this.engine.model().world.player;
+                        if this.map_view.is_behind(player) {
+                            cx.notify();
+                        }
+                    }
+                    let quick = training || on_map;
                     // Everything else keeps its usual pace.
-                    if training && drawn.elapsed() < REFRESH {
+                    if quick && drawn.elapsed() < REFRESH {
                         return REFRESH_TRAINING;
                     }
                     drawn = Instant::now();
@@ -379,7 +406,7 @@ impl Stats {
                         this.version = version;
                         cx.notify();
                     }
-                    if training { REFRESH_TRAINING } else { REFRESH }
+                    if quick { REFRESH_TRAINING } else { REFRESH }
                 });
                 match refreshed {
                     Ok(next) => wait = next,
@@ -401,6 +428,7 @@ impl Stats {
             zones,
             achievement_texts,
             settings,
+            animated: true,
             tab: Tab::General,
             error: None,
             page: Page::Overview,
@@ -414,7 +442,10 @@ impl Stats {
             wish_view: WishView::default(),
             fights_view: FightsView::default(),
             training_view: TrainingView::default(),
-            search,
+            map_view: MapView::default(),
+            search: None,
+            listening: Vec::new(),
+            startup: None,
             rows: UniformListScrollHandle::new(),
             menu: UniformListScrollHandle::new(),
             menu_rows: RefCell::default(),
@@ -426,9 +457,11 @@ impl Stats {
             allowing: Allowing::No,
             update_search: None,
             whats_new: None,
+            asked_whats_new: false,
             news: News::default(),
             fighting: false,
             moving: None,
+            stream: Stream::default(),
             watched: Watched::default(),
             stage: match onboarding {
                 Some(_) => Stage::Onboarding,
@@ -439,17 +472,76 @@ impl Stats {
             motion: Motion::new(),
             version: 0,
         };
-        cx.set_reduce_motion(!stats.settings.animations);
+        stats.follow_animations(cx);
+        cx.observe_keystrokes(|this, event, window, cx| {
+            // With an action, it closed something else, such as a menu.
+            if event.keystroke.key == "escape" && event.action.is_none() {
+                this.step_back(window, cx);
+            }
+        })
+        .detach();
         stats.open_overlay(cx);
+        stats.open_stream(cx);
         stats.look_for_updates(cx);
-        stats.look_for_news(window, cx);
         stats.look_for_announcements(cx);
         stats.look_for_upcoming(cx);
+        stats.look_at_startup(cx);
         stats
+    }
+
+    /// Call when the window opens: at launch, then each time it comes back from the
+    /// notification area. Everything else goes on without it.
+    pub fn enter_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let search = cx.new(|cx| InputState::new(window, cx));
+        self.listening = vec![
+            cx.subscribe(&search, |_, _, _: &InputEvent, cx| cx.notify()),
+            // Windows does not tell when its own choice changes.
+            cx.observe_window_activation(window, |this, _, cx| {
+                apply_system_reduce_motion(cx);
+                this.follow_animations(cx);
+            }),
+            // What had the focus is gone, with its page for example: without this, Tab
+            // would look for it and stay stuck.
+            cx.on_focus_lost(window, |_, window, cx| window.blur(cx)),
+        ];
+        self.search = Some(search);
+        self.reset_search(window, cx);
+        if matches!(self.stage, Stage::Loading) {
+            self.loader = Loader::new();
+        }
+        if !self.asked_whats_new {
+            self.asked_whats_new = true;
+            self.look_for_news(window, cx);
+        }
+    }
+
+    /// The window is closed, and Aaru goes on in the notification area.
+    pub fn leave_window(&mut self, cx: &mut App) {
+        self.search = None;
+        self.close_map(cx);
+    }
+
+    /// For the notification area and the taskbar.
+    pub fn summary(&self) -> Summary {
+        let model = self.engine.model();
+        let text = self.text();
+        let fighting = model.live_fight().is_some();
+        let (_, label) = status(&model.status, text);
+        Summary {
+            fighting,
+            failed: matches!(model.status, Status::Failed(_)),
+            tip: if fighting { text.tray.fighting } else { label },
+            open: text.tray.open,
+            quit: text.tray.quit,
+        }
     }
 
     pub fn settings(&self) -> &Settings {
         &self.settings
+    }
+
+    pub fn stream(&self) -> &Stream {
+        &self.stream
     }
 
     pub fn names(&self) -> &Names {
@@ -492,6 +584,11 @@ impl Stats {
             .filter(|s| s.end.is_none())
     }
 
+    /// Opens or closes the web page of the overlay, as the settings say.
+    fn open_stream(&mut self, cx: &mut Context<Self>) {
+        self.stream = Stream::new(&self.settings.streaming, &self.engine, cx);
+    }
+
     /// Opens the overlay's window the first time it is wanted.
     fn open_overlay(&mut self, cx: &mut Context<Self>) {
         if overlay::AVAILABLE && self.settings.overlay && !self.overlay_open {
@@ -503,6 +600,7 @@ impl Stats {
     /// The same setting on the Training page and in the settings.
     fn overlay_switch(&self, cx: &mut Context<Self>) -> Switch {
         Switch::new("overlay")
+            .accessibility_label(self.text().overlay.name)
             .checked(self.settings.overlay)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.overlay = *on;
@@ -546,10 +644,26 @@ impl Stats {
         cx.notify();
     }
 
+    /// Escape: closes what was opened over the page, without choosing.
+    fn step_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.loader.choosing {
+            self.loader.choosing = false;
+        } else if self.goal_view.adding {
+            self.choose_character(window, cx);
+        } else if self.goal_view.editing.is_some() {
+            self.goal_view.editing = None;
+        } else if self.watched.changing_key {
+            self.watched.changing_key = false;
+        } else {
+            return;
+        }
+        cx.notify();
+    }
+
     /// Opens a page, with an empty search.
     fn go(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         if self.page != page {
-            if self.settings.animations {
+            if self.animated {
                 self.motion.change_page();
             }
             // Back from a fight, the list is where it was left.
@@ -557,8 +671,12 @@ impl Stats {
                 (self.page, page),
                 (Page::Fights, Page::Past(_)) | (Page::Past(_), Page::Fights)
             );
+            if self.page == Page::Map {
+                self.close_map(cx);
+            }
             self.page = page;
             (self.goal_view.adding, self.goal_view.editing) = (false, None);
+            self.watched.changing_key = false;
             if !same_list {
                 self.reset_search(window, cx);
                 self.rows.scroll_to_item(0, ScrollStrategy::Top);
@@ -578,7 +696,8 @@ impl Stats {
             Page::Fights | Page::Past(_) => text.fights.search_fights,
             _ => text.search,
         };
-        self.search.update(cx, |search, cx| {
+        let Some(search) = &self.search else { return };
+        search.update(cx, |search, cx| {
             search.set_placeholder(placeholder, window, cx);
             search.set_value("", window, cx);
         });
@@ -591,17 +710,15 @@ impl Stats {
         // The last one asked for is downloaded first: the large ones.
         for folder in ["avatars", "splash"] {
             for id in &team {
-                if has_image(&format!("{folder}/{id}")) {
-                    let path = Resource::Embedded(image(folder, id).into());
-                    let _ = cx.fetch_asset::<ImgResourceLoader>(&path);
-                }
+                pictures::prepare(folder, id, cx);
             }
         }
     }
 
     /// The search, ready to compare with lowercase names.
     fn query(&self, cx: &App) -> String {
-        self.search.read(cx).value().trim().to_lowercase()
+        let search = self.search.as_ref();
+        search.map_or_else(String::new, |s| s.read(cx).value().trim().to_lowercase())
     }
 
     /// After a change of filter, the long list starts again from the top.
@@ -640,7 +757,7 @@ impl Stats {
         detail: Option<String>,
         page: Page,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    ) -> Press {
         self.nav_with(id, menu_icon(icon), label, detail, page, cx)
     }
 
@@ -652,12 +769,12 @@ impl Stats {
         detail: Option<String>,
         page: Page,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    ) -> Press {
         let active = self.page == page;
         let row = match page.top() {
             // One background for the whole menu, drawn apart: it slides to the row
             // under the mouse.
-            Some(top) => menu_line(id, lead, active)
+            Some(top) => menu_line(id, label.clone(), lead, active)
                 .hover(|style| style.text_color(theme::text()))
                 .on_hover(cx.listener(move |this, over: &bool, _, cx| {
                     // The menu itself tells when the mouse leaves: going from one
@@ -667,11 +784,13 @@ impl Stats {
                     }
                 })),
             // It has its own background.
-            None => menu_row(id, lead, active).on_hover(cx.listener(|this, over: &bool, _, cx| {
-                if *over {
-                    this.point_at(None, cx);
-                }
-            })),
+            None => menu_row(id, label.clone(), lead, active).on_hover(cx.listener(
+                |this, over: &bool, _, cx| {
+                    if *over {
+                        this.point_at(None, cx);
+                    }
+                },
+            )),
         };
         row.on_click(cx.listener(move |this, _, window, cx| this.go(page, window, cx)))
             .child(div().flex_1().min_w_0().truncate().child(label))
@@ -706,9 +825,8 @@ impl Stats {
             .border_color(theme::border())
             .children(model.account.profile.as_ref().map(|p| {
                 let several = model.saved.len() > 1 && model.can_choose();
-                self.profile(p, height).id("profile").when(several, |this| {
-                    this.cursor_pointer()
-                        .hover(|style| style.opacity(0.8))
+                self.profile(p, height, several).when(several, |this| {
+                    this.hover(|style| style.opacity(0.8))
                         .on_click(cx.listener(|this, _, _, cx| this.choose_account(cx)))
                 })
             }))
@@ -778,7 +896,7 @@ impl Stats {
     }
 
     /// One of the pages of `Page::MENU`.
-    fn page_row(&self, page: Page, model: &Model, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn page_row(&self, page: Page, model: &Model, cx: &mut Context<Self>) -> Press {
         let text = self.text();
         let count = |n: usize| (n > 0).then(|| text.number(n as f64));
         let (icon, label, detail) = match page {
@@ -817,6 +935,7 @@ impl Stats {
                 let detail = ratio.map(|ratio| text.explored(ratio));
                 (IconName::Compass, text.menu.exploration, detail)
             }
+            Page::Map => (IconName::Map, text.map.title, None),
             Page::Live => (IconName::Activity, text.menu.live, None),
             Page::Training => (IconName::Target, text.menu.training, None),
             Page::Past(_) | Page::Fights | Page::Settings => unreachable!("not in the menu"),
@@ -1048,8 +1167,7 @@ impl Stats {
         };
         let build = label.map_or_else(build, str::to_owned);
         let clickable = !matches!(self.installing, Installing::Running | Installing::Refused);
-        h_flex()
-            .id("about")
+        press_if(tip.is_some() && clickable, "about", format!("Aaru {build}"))
             .h(px(if OFFICIAL { 36. } else { 50. }))
             .flex_shrink_0()
             .px_4()
@@ -1074,18 +1192,20 @@ impl Stats {
                 this.child(dot(theme::orange()))
                     .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                     .when(clickable, |this| {
-                        this.cursor_pointer()
-                            .hover(|style| style.bg(theme::hover()))
+                        this.hover(|style| style.bg(theme::hover()))
                             .on_click(cx.listener(|this, _, _, cx| this.click_update(cx)))
                     })
             })
     }
 
     /// Background, picture and nickname chosen in game.
-    fn profile(&self, profile: &Profile, height: f32) -> Div {
+    fn profile(&self, profile: &Profile, height: f32, several: bool) -> Press {
         let shade = theme::sidebar();
-        div()
+        press_if(several, "profile", profile.nickname.clone())
             .relative()
+            // For the focus: the picture covers the rest.
+            .border_1()
+            .border_color(transparent_black())
             .h(px(height))
             .flex_shrink_0()
             .overflow_hidden()
@@ -1143,16 +1263,13 @@ impl Stats {
             .px_2()
             .border_b_1()
             .border_color(theme::border())
-            .child(
-                Input::new(&self.search)
-                    .appearance(false)
-                    .cleanable(true)
-                    .prefix(
-                        Icon::new(IconName::Search)
-                            .size(px(14.))
-                            .text_color(theme::muted()),
-                    ),
-            )
+            .children(self.search.as_ref().map(|search| {
+                Input::new(search).appearance(false).cleanable(true).prefix(
+                    Icon::new(IconName::Search)
+                        .size(px(14.))
+                        .text_color(theme::muted()),
+                )
+            }))
     }
 
     /// Left column of a page: search, then list.
@@ -1277,6 +1394,7 @@ impl Stats {
         if overlay::AVAILABLE {
             chosen += &format!(", overlay {}", on(settings.overlay));
         }
+        chosen += &format!(", OBS {}", on(settings.streaming.on));
         let content = move |_: &mut App| {
             if let Some(graphics) = &graphics {
                 report::note("Graphics", graphics);
@@ -1489,6 +1607,7 @@ impl Render for Stats {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let engine = self.engine.clone();
         let model = engine.model();
+        self.animated = !cx.reduce_motion();
         self.advance(&model, cx);
         let asking = matches!(self.stage, Stage::Onboarding);
         let title_bar = TitleBar::new()
@@ -1533,9 +1652,10 @@ impl Render for Stats {
             Page::Inventory => self.inventory(&model, window, cx),
             Page::Goals => self.to_do(&model, window, cx),
             Page::Achievements => self.achievements(&model, cx),
-            Page::Wishes => self.wishes(&model, window, cx),
+            Page::Wishes => self.wishes(&model, cx),
             Page::Training => self.training(&model, cx),
-            Page::Exploration => self.exploration(&model, window),
+            Page::Exploration => self.exploration(&model, window, cx),
+            Page::Map => self.map(&model, window, cx),
             Page::Fights => self.fights(&model, cx),
             Page::Settings => self.settings_page(&model, window, cx),
             Page::Live => match last {
@@ -1592,11 +1712,6 @@ fn status(status: &Status, text: &'static Text) -> (Hsla, &'static str) {
         Status::Replay => (theme::muted(), text.status.replay),
         Status::Failed(_) => (theme::red(), text.status.failed),
     }
-}
-
-/// One of the game's images, or nothing until it is downloaded.
-fn picture(folder: &str, name: impl std::fmt::Display) -> Img {
-    img(image(folder, name))
 }
 
 /// Groups what is identical, largest groups first.
@@ -1711,19 +1826,18 @@ fn small(label: &'static str) -> Div {
 
 /// A remark beside a label.
 fn faint(label: &'static str) -> Div {
-    small(label).opacity(0.6)
+    // Any fainter cannot be read by everyone: 4.5 to 1 at least.
+    small(label).opacity(0.88)
 }
 
 /// First row of a side list, which removes its filter.
-fn all_row(label: &'static str, count: String, active: bool) -> Stateful<Div> {
-    h_flex()
-        .id("all-rows")
+fn all_row(label: &'static str, count: String, active: bool) -> Press {
+    press("all-rows", label)
         .min_h(px(36.))
         .flex_shrink_0()
         .px_2()
         .gap(px(10.))
         .rounded(px(6.))
-        .cursor_pointer()
         .hover(|style| style.bg(theme::hover()))
         .when(active, |this| this.bg(theme::selected()))
         .child(div().flex_1().font_weight(FontWeight::MEDIUM).child(label))
@@ -1746,15 +1860,14 @@ fn big(value: String) -> impl IntoElement {
 }
 
 /// One choice in a row, to complete with `on_click`.
-fn chip(label: impl Into<SharedString>, active: bool) -> Stateful<Div> {
+fn chip(label: impl Into<SharedString>, active: bool) -> Press {
     let label = label.into();
-    div()
-        .id(label.clone())
+    press(label.clone(), label.clone())
+        .selected(active)
         .flex_shrink_0()
         .px(px(9.))
         .py(px(3.))
         .rounded(px(5.))
-        .cursor_pointer()
         .text_color(if active {
             theme::text()
         } else {
@@ -1770,21 +1883,30 @@ fn menu_icon(icon: IconName) -> Icon {
 }
 
 /// A row of the menu or of the settings, to complete with `on_click`.
-fn menu_row(id: impl Into<ElementId>, lead: impl IntoElement, active: bool) -> Stateful<Div> {
-    menu_line(id, lead, active)
+fn menu_row(
+    id: impl Into<ElementId>,
+    name: impl Into<SharedString>,
+    lead: impl IntoElement,
+    active: bool,
+) -> Press {
+    menu_line(id, name, lead, active)
         .when(active, |this| this.bg(theme::selected()))
         .hover(|style| style.bg(theme::hover()))
 }
 
 /// The same without a background.
-fn menu_line(id: impl Into<ElementId>, lead: impl IntoElement, active: bool) -> Stateful<Div> {
-    h_flex()
-        .id(id)
+fn menu_line(
+    id: impl Into<ElementId>,
+    name: impl Into<SharedString>,
+    lead: impl IntoElement,
+    active: bool,
+) -> Press {
+    press(id, name)
+        .selected(active)
         .h(px(MENU_ROW))
         .px_2()
         .gap_2()
         .rounded(px(6.))
-        .cursor_pointer()
         .text_color(if active {
             theme::text()
         } else {
@@ -1814,19 +1936,12 @@ fn menu_slot() -> Div {
 }
 
 /// At the end of such a heading, in line with the times of the fights below.
-fn heading_button(
-    id: &'static str,
-    icon: IconName,
-    active: bool,
-    tip: &'static str,
-) -> Stateful<Div> {
-    h_flex()
-        .id(id)
+fn heading_button(id: &'static str, icon: IconName, active: bool, tip: &'static str) -> Press {
+    press(id, tip)
         .size(px(HEADING_BUTTON))
         .mr(px((HEADING_ICON - HEADING_BUTTON) / 2.))
         .justify_center()
         .rounded(px(5.))
-        .cursor_pointer()
         .hover(|style| style.bg(theme::hover()))
         .child(
             // A background would look like the mouse was still there.
@@ -1876,7 +1991,11 @@ fn section(title: &'static str) -> impl IntoElement {
 const ROW: f32 = 32.;
 
 fn row() -> Div {
-    h_flex().h(px(ROW)).flex_shrink_0().px_5().gap_3()
+    as_row(h_flex())
+}
+
+fn as_row<T: Styled>(row: T) -> T {
+    row.h(px(ROW)).flex_shrink_0().px_5().gap_3()
 }
 
 /// Column of figures, right-aligned.

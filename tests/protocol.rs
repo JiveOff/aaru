@@ -7,7 +7,7 @@ use aaru_core::protocol::{self, Command};
 #[test]
 fn uses_a_file_unless_it_is_missing_or_outdated() {
     let path = std::env::temp_dir().join(format!("protocol-{}.toml", std::process::id()));
-    let text = include_str!("../data/protocol.toml").replace("command = 9390", "command = 1");
+    let text = include_str!("../config/protocol.toml").replace("command = 9390", "command = 1");
     let write = |game: &str| {
         let line = text.lines().find(|l| l.starts_with("game = ")).unwrap();
         fs::write(&path, text.replace(line, &format!("game = {game}"))).unwrap();

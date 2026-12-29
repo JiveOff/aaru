@@ -21,7 +21,7 @@ pub struct Overlay {
 
 pub(super) static ENGLISH: Overlay = Overlay {
     name: "Overlay on the game",
-    tab: "Overlay",
+    tab: "Overlay and streaming",
     detail: "DPS, damage and team. The game must be windowed or borderless.",
     #[cfg(target_os = "linux")]
     restart: "On this desktop, it shows once Aaru has been closed and opened again, before Genshin.",
@@ -40,7 +40,7 @@ pub(super) static ENGLISH: Overlay = Overlay {
 
 pub(super) static FRENCH: Overlay = Overlay {
     name: "Overlay sur le jeu",
-    tab: "Overlay",
+    tab: "Overlay et streaming",
     detail: "DPS, dégâts et équipe. Le jeu doit être en fenêtré, avec ou sans bordure.",
     #[cfg(target_os = "linux")]
     restart: "Sur ce bureau, il s'affiche une fois Aaru fermé puis rouvert, avant Genshin.",

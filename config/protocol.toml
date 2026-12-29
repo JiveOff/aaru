@@ -1,0 +1,444 @@
+# Command IDs and field numbers, found with `analyze`. They change with every
+# game version, and are known by observation, not by documentation.
+#
+# To fix the application after a patch without rebuilding it, put a complete copy
+# of this file in %APPDATA%\Aaru\protocol.toml and restart. It is ignored once the
+# application knows a newer game version than the copy.
+
+# Game version these numbers were found on: 7.3.
+game = [7, 3]
+
+# Server reply to a zone change (presumably `EnterWorldAreaRsp`).
+[area]
+command = 20808
+# 1 = zone, 2 = subzone.
+kind = 12
+id = 3
+
+# Received on every loading screen, with the destination scene.
+[scene]
+command = 9390
+id = 8
+# The player's place in this world: 1 in their own. Guess, never seen in co-op.
+place = 13
+# Open-world scenes, where the zone is reliable.
+world = [3, 4, 5, 6, 7, 9, 10, 11, 100, 101, 102, 103]
+
+# Server reply to entering a domain, just before `scene`.
+[dungeon]
+command = 24530
+id = 2
+
+# Received on every loading screen of the Miliastra Wonderland, never elsewhere. No
+# `scene` nor `area` comes until the player is back in Teyvat.
+[wonderland]
+command = 3661
+# 1 = stage, 3 = lobby, 6 = back to Teyvat.
+state = 9
+lobby = 3
+left = 6
+
+# Which stage of the Wonderland the player enters: info = { id }.
+[stage]
+command = 28876
+info = 3
+id = 1
+# Stages whose timer measures the DPS. Their ID is shown at the bottom right of the
+# game, beside the UID. `timer` is the key of that timer, `on_hit` tells that the
+# first hit starts it.
+dps_tests = [
+    { id = 24801105423, timer = 119 },
+    { id = 29090551272, timer = 31, on_hit = true },
+]
+
+# Received on every loading screen. In a stage only: stage = { info = { id } }. A login
+# straight into a stage has this one, and neither `wonderland` nor `stage`.
+[loading]
+command = 28255
+stage = 119
+info = 10
+id = 1
+
+# A stage's timer: timer = { elapsed, state, key = { id } }, owner. Read in the stage
+# stages above only.
+[stage_timer]
+command = 26198
+timer = 6
+# In milliseconds, when it stops. Not every stage has it.
+elapsed = 3
+state = 6
+key = 8
+key_id = 2
+owner = 14
+# Value of `owner`: the stage itself, and not a player.
+stage = 1
+# Values of `state`. 2 comes just before 3.
+started = 1
+stopped = 3
+
+# Batch of commands grouped by the game: item = { body, id }.
+[union]
+command = 4746
+item = 10
+body = 1
+id = 10
+
+# Combat actions (presumably `CombatInvocationsNotify`): entry = { data, kind }.
+[combat]
+command = 4369
+entry = 11
+data = 4
+kind = 5
+# Values of `kind`.
+hit = 1
+motion = 7
+
+# Movement data: { entity, info = { position, state } }.
+[motion]
+entity = 1
+info = 2
+position = 1
+# Where it faces: degrees around the vertical, in the second number.
+rotation = 2
+state = 4
+# Values of `state`. A dash is only its start; the sprint that follows is 6.
+jump = 11
+dash = 41
+
+# Hit data: { result = { … } }.
+[hit]
+result = 10
+element = 2
+crit = 6
+target = 9
+attacker = 12
+damage = 14
+# Hash of the animation name, for a hit dealt by the weapon itself.
+event = 948
+# The server sends each hit back with `damage` recomputed: often off by the last
+# digit, sometimes by far more, and then it is what the enemy really loses. These
+# three fields stay identical in both copies.
+sent_damage = 1687
+# What an enemy's shield took. Such a hit has no `damage`. Seen on one boss of 7.3
+# (25135207): always equal to `sent_damage`.
+absorbed = 684
+serial = 838
+# `serial` in the copy of a hit the server refused, on an enemy already dead.
+refused = 4294967295
+stamp = 1799
+# Effect behind the hit: { caster, number on that caster, place }. The place tells
+# which step of the effect dealt the hit, see `steps::ability`.
+ability = 10
+ability_caster = 5
+ability_number = 9
+ability_place = 15
+# The reaction that raised the damage, numbered as in `[reaction] id`: `amplified` for
+# Vaporize and Melt, `added` for Aggravate and Spread.
+amplified = 393
+added = 50
+
+# Enemies currently fighting the player, sent about every second. Sent once
+# without any when the last one dies or gives up. Not sent while paused.
+[engaged]
+command = 20522
+monster = 11
+
+# Entities appearing within range.
+[appear]
+command = 23648
+entity = 7
+
+# Description of an entity.
+[entity]
+id = 2
+# motion = { position }, as in `[motion]`.
+motion = 4
+prop = 6
+level = 5
+avatar = 10
+avatar_id = 2
+# Visible gear, in `avatar`: weapon = { guid }, artifact = { guid }.
+weapon = 8
+weapon_guid = 4
+artifact = 9
+artifact_guid = 2
+monster = 11
+monster_id = 1
+# The same group as the chest it guards.
+monster_group = 2
+monster_config = 3
+gadget = 13
+gadget_owner = 4
+gadget_kind = 1
+# These two together are the same for everyone, and never change.
+gadget_group = 2
+gadget_config = 3
+# As in `[object_state]`.
+gadget_state = 6
+# Effects already in place: abilities = { state = { ability, repeated } }.
+abilities = 21
+abilities_state = 1
+ability = 3
+
+# An effect: { name = { hash }, number on its caster }.
+[ability]
+name = 1
+name_hash = 2
+number = 4
+# What the effect's amounts are for its caster: { name = { hash }, value }.
+param = 3
+param_name = 1
+param_value = 3
+# In the same reports as `[reaction]` below: one of these amounts, sent again when it
+# changes, all of them, or an amount shared by the effects of an entity.
+changed_param = 4
+all_params = 6
+all_params_list = 15
+shared_param = 7
+
+# Something in the world changes: a chest whose guards are dead, or that is opened.
+[object_state]
+command = 20205
+entity = 8
+# Missing when it is ready, 101 when locked.
+state = 14
+opened = 102
+
+# A challenge starts. Its chest comes then, locked, or only at the success. Seen four times.
+[challenge]
+command = 5228
+group = 13
+# Objects of the game that start one.
+starters = [70350082, 70350083, 70350084]
+# State of a starter, as in `[object_state]`. Missing when it is to do, or failed.
+running = 201
+done = 202
+
+# A Seelie to follow to its court. Its chest comes there, in the same group, 2 s after it.
+# Objects of the game, and states of the court. Seen twice.
+[seelie]
+guide = 70710010
+court = 70710006
+arrived = 201
+done = 203
+
+# The player has just opened a chest. Seen three times, never for anything else.
+[chest_opened]
+command = 6884
+group = 7
+config = 13
+
+# Effects added during play: entry = { entity, data = { added = ability } }.
+[abilities]
+command = 27029
+entry = 1
+entity = 12
+data = 14
+added = 2
+
+# In the same reports as `[reaction]` below, with this `kind`: a step of an effect
+# starts or ends. entry = { head = { step, number of the effect on its caster, caster },
+# data = { ended, effect = { hash }, caster } }. The caster is left out when it is the
+# target. The hash is only there for another target; otherwise, the number tells.
+# `instance` pairs the end of a step with its start, on the same target. The stats that
+# change, only given for another target: property = { value, name = { hash } }.
+[effect]
+kind = 1
+head = 1
+step = 1
+instance = 5
+number = 7
+caster = 15
+ended = 3
+effect = 5
+effect_hash = 2
+data_caster = 8
+property = 11
+property_value = 1
+property_name = 9
+
+# What the player's client reports about effects: entry = { target, data, kind }.
+# With this `kind`, `data` is a reaction triggered on the target, or an element
+# applied to it: { trigger, reaction, both elements }. See `src/reactions.rs`.
+[reaction]
+command = 6247
+entry = 12
+target = 12
+data = 14
+kind = 7
+triggered = 20
+trigger = 10
+id = 9
+# The element already there, missing when there was none, and the new one.
+before = 2
+after = 7
+# With this other `kind`, `data` says who owns the damage that the reaction deals from
+# now on: { owner, reaction }.
+owned = 19
+owner = 2
+owned_id = 6
+# The numbers of the world's effects that swirl an element, for hits: their place in the
+# game's own list, `levelElementAbilities`.
+swirls = [26, 27, 28, 29]
+
+# All characters, received at login. The content is decoded by auto-artifactarium.
+[avatars]
+command = 3249
+
+# The whole inventory, received at login. Decoded by auto-artifactarium too.
+[items]
+command = 28546
+
+# A piece of gear changes; without an item GUID, it is removed.
+[equip]
+command = 29234
+item_guid = 5
+avatar_guid = 14
+# 1 to 5: flower to circlet; 6: weapon.
+slot = 15
+
+# The Traveler resonates with another element: their new talent set, by its number in
+# `depots` of `data/gear.json`. Nothing else tells it before the next login.
+[talent_set]
+command = 21759
+avatar_guid = 13
+id = 6
+# { key, value }: the level of each talent.
+level = 1
+# The levels added by constellations, by talent group, and the constellations of that
+# element. Left out when there are none.
+extra_level = 4
+constellation = 11
+# In both maps.
+key = 1
+value = 2
+
+# A character's recomputed stats, combat buffs included: entry = { id, value }.
+[stats]
+command = 2799
+avatar_guid = 10
+entry = 12
+id = 1
+value = 2
+
+# Why the HP or the energy of an entity changed, just after the new value (`stats` or
+# `props`), in the same batch: { entity, property, amount }. The amount is left out when
+# nothing was gained, as at full energy.
+[change]
+command = 28590
+entity = 10
+prop = 1
+amount = 6
+# Why the HP changed. Other values were seen, not understood.
+hp_reason = 2
+drained = 8
+healed = 101
+# Why the energy changed: spent by a burst, a particle or an orb picked up, or given by
+# a talent.
+energy_reason = 9
+burst = 1
+picked = 2
+talent = 4
+# The particle, by its number in the game's list of materials.
+items = 15
+
+# Object created by the game itself (projectile, summon): the server does not
+# announce it in `appear`.
+[local_gadget]
+command = 20129
+id = 11
+# Entity that created it, sometimes another object.
+owner = 2
+# Object type, see `[gadgets]` in `data/origins.toml`.
+kind = 12
+# Effect that created it: { hash }, as in `ability.name`.
+ability = 639
+
+# Attack, skill or burst used by the player, on every press.
+[cast]
+command = 20286
+skill = 5
+
+# Exploration, at login and whenever the game asks for it again while playing: two
+# lists of the same length, always with every area.
+[exploration]
+command = 4480
+areas = 15
+points = 13
+
+# Team: member = { entity = entity description, avatar_guid }.
+[team]
+command = 6295
+member = 10
+entity = 5
+# The number that `stats` gives to the character.
+avatar_guid = 13
+
+# Entity properties that change.
+[props]
+command = 6587
+entity = 10
+prop = 6
+
+# A property, wherever it appears.
+[prop]
+id = 1
+value = 2
+
+# The player's profile, at login; also that of another player being viewed. Not sent
+# again when the player edits it: see the three commands below.
+[profile]
+command = 2548
+detail = 4
+uid = 1
+nickname = 2
+rank = 3
+card = 9
+signature = 11
+# picture = { id }
+picture = 12
+picture_id = 3
+
+# Server reply when the player picks another profile picture: picture = { id }.
+[new_picture]
+command = 26005
+picture = 1
+id = 3
+
+# Server reply when the player picks another namecard.
+[new_card]
+command = 6216
+id = 1
+
+# Received when the player's signature changes. The reply to the request, 24765, still
+# holds the previous text.
+[new_signature]
+command = 2251
+text = 11
+
+# Result of one or ten wishes. `banner` is the same code as in the history.
+# entry = { item = { id } }, in the order drawn.
+[wish]
+command = 24736
+banner = 15
+entry = 13
+item = 15
+id = 1
+
+# All achievements, at login.
+[achievements]
+command = 23781
+entry = 10
+
+# Those that progress during play.
+[achievements_update]
+command = 24189
+entry = 4
+
+# An achievement, in both.
+[achievement]
+id = 11
+# 1 = to do, 2 = done, 3 = done and reward claimed.
+status = 6
+date = 8
+progress = 12

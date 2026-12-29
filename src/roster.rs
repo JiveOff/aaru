@@ -593,6 +593,11 @@ impl Stack {
     }
 }
 
+/// Talent set of every character but the Traveler, who has one per element.
+pub fn first_depot(avatar: u64) -> u64 {
+    avatar.saturating_sub(FIRST_AVATAR) * 100 + 1
+}
+
 impl Character {
     fn new(info: &AvatarInfo) -> Option<Self> {
         let avatar = u64::from(info.avatar_id);
@@ -698,8 +703,7 @@ impl Character {
             ascension: 0,
             constellations: 0,
             friendship: 1,
-            // As for every character but the Traveler.
-            depot: avatar.saturating_sub(FIRST_AVATAR) * 100 + 1,
+            depot: first_depot(avatar),
             talents: [1; 3],
             base_talents: [1; 3],
             stats: BTreeMap::new(),

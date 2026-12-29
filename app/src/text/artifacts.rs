@@ -11,6 +11,7 @@ pub struct Artifacts {
     pub filter: &'static str,
     pub main_stat: &'static str,
     pub sort_by: &'static str,
+    pub slots: [&'static str; 5],
     pub empty: &'static str,
 }
 
@@ -25,6 +26,7 @@ pub(super) static ENGLISH: Artifacts = Artifacts {
     filter: "Show",
     main_stat: "Main stat",
     sort_by: "Sort by",
+    slots: ["Flower", "Plume", "Sands", "Goblet", "Circlet"],
     empty: "No artifacts yet",
 };
 
@@ -39,5 +41,6 @@ pub(super) static FRENCH: Artifacts = Artifacts {
     filter: "Afficher",
     main_stat: "Stat princ.",
     sort_by: "Trier par",
+    slots: ["Fleur", "Plume", "Sablier", "Coupe", "Couronne"],
     empty: "Aucun artéfact pour l'instant",
 };

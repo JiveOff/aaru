@@ -31,6 +31,9 @@ pub const GOALS: &str = "goals.json";
 /// Fights pinned or deleted.
 pub const MARKS: &str = "marks.json";
 pub const WISHES: &str = "wishes.json";
+/// Those the player has been near, taken or not.
+pub const CHESTS: &str = "chests.json";
+pub const CHALLENGES: &str = "challenges.json";
 /// A folder: the fights with all their details.
 pub const FIGHTS: &str = "fights";
 
@@ -201,6 +204,8 @@ impl Model {
         self.uid = uid;
         self.roster = read(file(uid, ROSTER));
         self.account = read(file(uid, ACCOUNT));
+        self.world
+            .complete(read(file(uid, CHESTS)), read(file(uid, CHALLENGES)));
         self.goals = read(file(uid, GOALS));
         if let Some(path) = file(uid, HISTORY) {
             self.history = history::load(&path, KEPT_HISTORY);
@@ -219,6 +224,7 @@ impl Model {
         self.unsaved = Default::default();
         self.roster = Roster::default();
         self.account = Account::default();
+        self.world.forget();
         self.goals.clear();
         self.wishes = History::default();
         self.uid = None;
@@ -327,6 +333,7 @@ impl Model {
         if self.uid.is_some() {
             let (roster, account) = (self.roster.clone(), self.account.clone());
             (self.unsaved.roster, self.unsaved.account) = (false, false);
+            self.unsaved.chests = false;
             self.clear();
             (self.roster, self.account) = (roster, account);
         }
@@ -340,6 +347,9 @@ impl Model {
             }
             self.roster.complete(read(file(Some(uid), ROSTER)));
             self.account.complete(read(file(Some(uid), ACCOUNT)));
+            let saved = |name| file(Some(uid), name);
+            self.world
+                .complete(read(saved(CHESTS)), read(saved(CHALLENGES)));
             self.goals = read(file(Some(uid), GOALS));
             if let Some(path) = file(Some(uid), HISTORY) {
                 self.history = history::load(&path, KEPT_HISTORY);

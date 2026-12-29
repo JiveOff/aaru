@@ -57,8 +57,8 @@ one capture, limited to the two ports of Genshin, then gives it up. To take it b
   login.
 - A fight appears, with its damage.
 - Your zone appears on Discord, if you use it.
-- The overlay, once turned on in Settings > Overlay: it follows the game's window, clicks go
-  through it, and it leaves when another window is in front.
+- The overlay, once turned on in Settings > Overlay and streaming: it follows the game's
+  window, clicks go through it, and it leaves when another window is in front.
 - The wishes, after opening the wish history in game. Update them while the game is open:
   Aaru then finds its folder, wherever your launcher put it. If it still does not, start
   Aaru with the folder of your prefix: `WINEPREFIX=/path/to/prefix ./aaru`.
@@ -86,6 +86,16 @@ The game must be an X11 window, as Wine and Proton make by default. With Wine's 
 driver (`PROTON_ENABLE_WAYLAND=1`) or inside gamescope, Aaru cannot tell where the game is,
 and shows no overlay.
 
+## In the background
+
+Two settings, in Settings > General, leave Aaru in the notification area once its window is
+closed, and open it there when you log in. They work as they are on KDE Plasma. GNOME has no
+such area without the AppIndicator extension (Ubuntu comes with it): closing the window then
+quits Aaru, and its window shows when you log in. A bare window manager may ignore the file
+that opens Aaru, `~/.config/autostart/aaru.desktop`.
+
+After an update, Aaru opens its window at login to ask for its right again.
+
 ## Tell us
 
 Use Aaru as you like. If something is wrong, or if it all works, tell us on
@@ -104,5 +114,5 @@ they hold your characters and wishes.
   there. Aaru changes nothing to that. It only listens to the network: it never touches the
   game, its files or its memory.
 - With a VPN or not, Aaru reads the traffic of every network connection of the computer.
-- To remove it: delete its folder, `~/.config/Aaru`, and in `~/.local/share` the files
+- To remove it: delete its folder, `~/.config/Aaru`, `~/.config/autostart/aaru.desktop`, and in `~/.local/share` the files
   `applications/aaru.desktop` and `icons/hicolor/scalable/apps/aaru.svg`.

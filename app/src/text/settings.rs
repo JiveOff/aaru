@@ -46,7 +46,7 @@ pub(super) static ENGLISH: Settings = Settings {
     unreleased_detail: "Characters of the next version, asked to api.lunaris.moe, another fan site. Everything may change before release, and nothing is kept.",
     general: "General",
     images: "Game images and descriptions",
-    images_detail: "Asked to gi.yatta.moe, a fan site, when they are shown. Images are kept, descriptions are not.",
+    images_detail: "Asked to gi.yatta.moe, a fan site, when they are shown, and to HoYoverse's site for the map. Images are kept, descriptions are not.",
     updates: "Look for updates",
     updates_detail: "Asks GitHub for the latest version, at launch then once a day, and for what is new after an update. Installed only when you click the orange dot at the bottom left.",
     announcements: "Show announcements",
@@ -62,19 +62,15 @@ pub(super) static ENGLISH: Settings = Settings {
     tools: "Tools",
     credits: "Acknowledgements",
     introduction: "Introduction",
-    introduction_detail: if AVAILABLE {
-        "The first screens and their two questions. Your data stays, your answers replace these two settings."
-    } else {
-        "The first screens and their question. Your data stays, your answer replaces this setting."
-    },
+    introduction_detail: "The first screens and their questions. Your data stays, your answers replace these settings.",
     introduction_again: "Play again",
     diagnostics: "Diagnostic information",
     diagnostics_detail: "For a GitHub issue: versions, system, graphics card, and counts of what was read. Nothing about your account.",
     animations: "Animations",
     animations_detail: if AVAILABLE {
-        "When opening Aaru, when changing pages and in the overlay."
+        "When opening Aaru, when changing pages and in the overlay. None while your system turns its own off."
     } else {
-        "When opening Aaru and when changing pages."
+        "When opening Aaru and when changing pages. None while your system turns its own off."
     },
 };
 
@@ -88,7 +84,7 @@ pub(super) static FRENCH: Settings = Settings {
     unreleased_detail: "Les persos de la prochaine version, demandés à api.lunaris.moe, un autre site de fans. Tout peut changer avant la sortie, et rien n'est gardé.",
     general: "Général",
     images: "Images et descriptions du jeu",
-    images_detail: "Demandées à gi.yatta.moe, un site de fans, quand elles s'affichent. Les images sont gardées, pas les descriptions.",
+    images_detail: "Demandées à gi.yatta.moe, un site de fans, quand elles s'affichent, et au site d'HoYoverse pour la carte. Les images sont gardées, pas les descriptions.",
     updates: "Chercher les mises à jour",
     updates_detail: "Demande à GitHub la dernière version, au lancement puis une fois par jour, et les nouveautés après une mise à jour. Installée seulement si tu cliques sur le point orange en bas à gauche.",
     announcements: "Afficher les annonces",
@@ -104,18 +100,14 @@ pub(super) static FRENCH: Settings = Settings {
     tools: "Outils",
     credits: "Remerciements",
     introduction: "Introduction",
-    introduction_detail: if AVAILABLE {
-        "Les premiers écrans et leurs deux questions. Tes données restent, tes réponses remplacent ces deux réglages."
-    } else {
-        "Les premiers écrans et leur question. Tes données restent, ta réponse remplace ce réglage."
-    },
+    introduction_detail: "Les premiers écrans et leurs questions. Tes données restent, tes réponses remplacent ces réglages.",
     introduction_again: "Revoir",
     diagnostics: "Informations de diagnostic",
     diagnostics_detail: "Pour une issue GitHub : versions, système, carte graphique et nombre de messages lus. Rien sur ton compte.",
     animations: "Animations",
     animations_detail: if AVAILABLE {
-        "À l'ouverture, entre les pages et dans l'overlay."
+        "À l'ouverture, entre les pages et dans l'overlay. Aucune si ton système coupe les siennes."
     } else {
-        "À l'ouverture et entre les pages."
+        "À l'ouverture et entre les pages. Aucune si ton système coupe les siennes."
     },
 };

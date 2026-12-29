@@ -69,7 +69,7 @@ pub(super) struct Loader {
     /// Number of elements lit, from 0 to 7.
     lit: f32,
     /// The list of saved accounts is on display.
-    choosing: bool,
+    pub(super) choosing: bool,
     /// Where the logo left from when the application opened, if it was shown.
     left: Option<Place>,
 }
@@ -96,7 +96,7 @@ impl Stats {
             None => delay,
         };
         match self.stage {
-            Stage::Open(_) if !self.settings.animations => 1.,
+            Stage::Open(_) if !self.animated => 1.,
             Stage::Open(at) => smooth(at.elapsed().as_secs_f32(), (delay, MENU.1)),
             _ => 0.,
         }
@@ -125,7 +125,7 @@ impl Stats {
 
     /// Leaves the loading screen. `from`: where the logo is, if it is shown.
     fn open_app(&mut self, from: Option<Place>) {
-        self.loader.left = from.filter(|_| self.settings.animations);
+        self.loader.left = from.filter(|_| self.animated);
         self.stage = Stage::Open(Instant::now());
         self.bring_blocks(self.loader.left.map_or(0., |_| BLOCKS_IN));
     }
@@ -198,7 +198,7 @@ impl Stats {
                 let arriving = self.onboarding.as_ref().is_some_and(Onboarding::fading);
                 if ready && !arriving {
                     self.preload(model, cx);
-                    if self.settings.animations {
+                    if self.animated {
                         self.stage = Stage::Welcome(now);
                     } else {
                         self.open_app(None);
@@ -215,14 +215,12 @@ impl Stats {
     /// Decodes the large pictures of the first page during the welcome, so that
     /// they do not appear in the middle of its entrance.
     fn preload(&self, model: &Model, cx: &mut Context<Self>) {
-        let team = shown_team(model).into_iter();
-        let mut paths: Vec<String> = team.map(|id| image("splash", id)).collect();
-        if let Some(profile) = &model.account.profile {
-            paths.push(image("namecards", profile.card));
-            paths.push(image("pictures", profile.picture));
+        for id in shown_team(model) {
+            pictures::prepare("splash", id, cx);
         }
-        for path in paths {
-            let _ = cx.fetch_asset::<ImgResourceLoader>(&Resource::Embedded(path.into()));
+        if let Some(profile) = &model.account.profile {
+            pictures::prepare("namecards", profile.card, cx);
+            pictures::prepare("pictures", profile.picture, cx);
         }
     }
 
@@ -290,7 +288,7 @@ impl Stats {
             _ => 0.,
         };
         let speed = if welcome.is_some() { 9. } else { 1.6 };
-        let animated = self.settings.animations;
+        let animated = self.animated;
         self.loader.lit += (target - self.loader.lit) * (1. - (-step * speed).exp());
         if !animated || (target - self.loader.lit).abs() < SETTLED {
             self.loader.lit = target;
@@ -557,7 +555,7 @@ impl Stats {
             .into_any_element()
     }
 
-    fn account_card(&self, saved: &Saved) -> Stateful<Div> {
+    fn account_card(&self, saved: &Saved) -> Press {
         let text = self.text();
         let shade = theme::sidebar();
         let profile = saved.profile.as_ref();
@@ -572,59 +570,61 @@ impl Stats {
         if saved.uid.is_none() {
             details.push(text.status.older_data.into());
         }
-        div()
-            .id(("account", saved.uid.unwrap_or_default()))
-            .relative()
-            .w(px(CHOICE.0))
-            .h(px(CHOICE.1))
-            .flex_shrink_0()
-            .overflow_hidden()
-            .rounded(px(12.))
-            .border_1()
-            .border_color(theme::border())
-            .bg(theme::raised())
-            .cursor_pointer()
-            .hover(|style| style.border_color(theme::accent()))
-            .children(profile.map(|p| {
-                picture("namecards", p.card)
-                    .absolute()
-                    .size_full()
-                    .object_fit(ObjectFit::Cover)
-            }))
-            .child(div().absolute().size_full().bg(linear_gradient(
-                0.,
-                linear_color_stop(shade, 0.05),
-                linear_color_stop(shade.opacity(0.), 1.),
-            )))
-            .child(
-                h_flex()
-                    .absolute()
-                    .left(px(14.))
-                    .right(px(14.))
-                    .bottom(px(12.))
-                    .gap(px(12.))
-                    .children(profile.map(|p| avatar_picture(p.picture, 52.)))
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_size(px(16.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .children(name),
-                            )
-                            .children(details.into_iter().map(|line| {
-                                div()
-                                    .truncate()
-                                    .text_size(px(12.))
-                                    .line_height(px(17.))
-                                    .text_color(theme::secondary())
-                                    .child(line)
-                            })),
-                    ),
-            )
+        press(
+            ("account", saved.uid.unwrap_or_default()),
+            name.clone()
+                .unwrap_or_else(|| text.status.older_data.into()),
+        )
+        .relative()
+        .w(px(CHOICE.0))
+        .h(px(CHOICE.1))
+        .flex_shrink_0()
+        .overflow_hidden()
+        .rounded(px(12.))
+        .border_1()
+        .border_color(theme::border())
+        .bg(theme::raised())
+        .hover(|style| style.border_color(theme::accent()))
+        .children(profile.map(|p| {
+            picture("namecards", p.card)
+                .absolute()
+                .size_full()
+                .object_fit(ObjectFit::Cover)
+        }))
+        .child(div().absolute().size_full().bg(linear_gradient(
+            0.,
+            linear_color_stop(shade, 0.05),
+            linear_color_stop(shade.opacity(0.), 1.),
+        )))
+        .child(
+            h_flex()
+                .absolute()
+                .left(px(14.))
+                .right(px(14.))
+                .bottom(px(12.))
+                .gap(px(12.))
+                .children(profile.map(|p| avatar_picture(p.picture, 52.)))
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(16.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .children(name),
+                        )
+                        .children(details.into_iter().map(|line| {
+                            div()
+                                .truncate()
+                                .text_size(px(12.))
+                                .line_height(px(17.))
+                                .text_color(theme::secondary())
+                                .child(line)
+                        })),
+                ),
+        )
     }
 
     /// The welcome, under the logo.

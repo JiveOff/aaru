@@ -1,8 +1,9 @@
 # Session and account data: never commit
 /captures/
 
-# Rotations of the KQM Sim Database, not ours to publish: tools/build_rotations.py
-/data/rotations.json
+# The game's data, made by tools/update.py. Also here: rotations.json, from the KQM Sim
+# Database, not ours to publish (tools/build_rotations.py)
+/data/
 
 /target/
 /dist/

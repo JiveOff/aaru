@@ -98,14 +98,12 @@ impl Stats {
                 theme::accent()
             };
             rows.push(
-                h_flex()
-                    .id(("goal", id))
+                press(("goal", id), self.achievement_texts.goal(id).to_owned())
                     .flex_shrink_0()
                     .px_2()
                     .py(px(7.))
                     .gap(px(10.))
                     .rounded(px(6.))
-                    .cursor_pointer()
                     .hover(|style| style.bg(theme::hover()))
                     .when(active, |this| this.bg(theme::selected()))
                     .on_click(cx.listener(move |this, _, _, cx| {

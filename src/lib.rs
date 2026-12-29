@@ -33,10 +33,12 @@ pub mod images;
 pub mod lang;
 #[cfg(any(windows, target_os = "linux"))]
 pub mod live;
+pub mod map;
 pub mod marks;
 pub mod materials;
 pub mod names;
 pub mod origins;
+pub mod page;
 pub mod planner;
 pub mod proto;
 pub mod protobuf;
@@ -59,4 +61,5 @@ pub mod wiki;
 pub mod wish_files;
 pub mod wish_log;
 pub mod wishes;
+pub mod world;
 pub mod zones;

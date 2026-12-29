@@ -30,6 +30,8 @@ pub(super) struct FightView {
     pub(super) team_curve_hidden: bool,
     /// Whose buffs the fight page shows; otherwise whoever deals the most.
     pub(super) buffs_of: Option<buffs::Holder>,
+    /// The point of the timeline under the mouse.
+    pub(super) under_mouse: Option<usize>,
     /// The hit whose buffs are shown.
     pub(super) open_hit: Option<buffs::HitKey>,
     /// The fight last read from disk.
@@ -45,6 +47,7 @@ impl Default for FightView {
             curves: Vec::new(),
             team_curve_hidden: false,
             buffs_of: None,
+            under_mouse: None,
             open_hit: None,
             opened: None,
             export_gear: true,
@@ -242,6 +245,7 @@ impl Stats {
                 .child(small_text(text.fight.with_gear.into()))
                 .child(
                     Switch::new("export-gear")
+                        .accessibility_label(text.fight.with_gear)
                         .checked(self.fight_view.export_gear)
                         .on_change(cx.listener(|this, on: &bool, _, cx| {
                             this.fight_view.export_gear = *on;
@@ -333,42 +337,6 @@ impl Stats {
                     .px_5()
                     .pt_1()
                 })),
-        )
-    }
-
-    /// The chart, and the buffs below it.
-    fn timeline(
-        &self,
-        fight: &Fight,
-        tally: Tally,
-        model: &Model,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        let text = self.text();
-        let curves = self.curves(fight, tally, model);
-        let axis = curves.axis;
-        let buffs = axis.and_then(|axis| self.buffs(fight, model, axis, cx));
-        let header = self.curves_header(&curves, cx);
-        let drawn = self.drawn(curves);
-        let chart = curves::chart(&drawn, axis, text);
-        let below = axis.map(|axis| curves::time_line(axis, None, text));
-        let above = axis.filter(|_| buffs.is_some());
-        let above = above.map(|axis| curves::time_line(axis, Some(drawn), text));
-        div().flex_shrink_0().px_5().pt_4().child(
-            v_flex()
-                .rounded(px(8.))
-                .border_1()
-                .border_color(theme::border())
-                .overflow_hidden()
-                .child(header)
-                .child(
-                    v_flex()
-                        .relative()
-                        .children(below)
-                        .child(chart)
-                        .children(buffs)
-                        .children(above),
-                ),
         )
     }
 
@@ -496,14 +464,15 @@ impl Stats {
                     } => Some(avatar),
                     _ => None,
                 };
-                v_flex()
-                    .id(("share", share.source.entity().unwrap_or_default()))
+                let id = ("share", share.source.entity().unwrap_or_default());
+                press_if(owned.is_some(), id, self.source(share.source))
+                    .flex_col()
+                    .items_stretch()
                     .when_some(owned, |this, avatar| {
-                        this.cursor_pointer()
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.character_view.shown = Some(avatar);
-                                this.go(Page::Characters, window, cx);
-                            }))
+                        this.on_click(cx.listener(move |this, _, window, cx| {
+                            this.character_view.shown = Some(avatar);
+                            this.go(Page::Characters, window, cx);
+                        }))
                     })
                     .flex_shrink_0()
                     .hover(|style| style.bg(theme::hover()))
@@ -666,12 +635,10 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let active = self.fight_view.biggest_first == biggest_first;
-        div()
-            .id(label)
+        press(label, label)
             .px_2()
             .py(px(2.))
             .rounded(px(5.))
-            .cursor_pointer()
             .text_size(px(12.))
             .text_color(if active {
                 theme::text()
@@ -809,7 +776,6 @@ impl Stats {
         model.fight(at).or(opened)
     }
 
-    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn hit_line(
         &self,
         fight: &Fight,
@@ -830,18 +796,16 @@ impl Stats {
         let buffed = has_buffs(hit, outcome);
         let key = buffs::key(hit);
         let open = self.is_open(hit, outcome);
-        row()
+        as_row(press_if(buffed, ("hit", place), self.source(hit.source)))
             .w_full()
-            .id(("hit", place))
             .hover(|style| style.bg(theme::hover()))
             .when(open, |this| this.bg(theme::selected()))
             .when(buffed, |this| {
-                this.cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.fight_view.open_hit =
-                            (this.fight_view.open_hit != Some(key)).then_some(key);
-                        cx.notify();
-                    }))
+                this.on_click(cx.listener(move |this, _, _, cx| {
+                    this.fight_view.open_hit =
+                        (this.fight_view.open_hit != Some(key)).then_some(key);
+                    cx.notify();
+                }))
             })
             .child(
                 div()

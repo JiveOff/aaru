@@ -3,7 +3,7 @@
 
     python3 tools/build_zones.py [commit]
 
-Source: see source.py (latest commit by default).
+Source: see source.py (the commit of sources.toml by default).
 Overwrites these files: review the diff afterwards if they were edited by hand.
 Downloads about 180 MB.
 """

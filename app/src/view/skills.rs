@@ -135,13 +135,11 @@ impl Stats {
         for (i, (talent, kind)) in all.iter().enumerate() {
             let locked = i >= first_constellation + c.constellations;
             rows.push(
-                h_flex()
-                    .id(("talent-row", i))
+                press(("talent-row", i), talent.name.clone())
                     .h(px(ROW))
                     .px_2()
                     .gap(px(10.))
                     .rounded(px(6.))
-                    .cursor_pointer()
                     .hover(|style| style.bg(theme::hover()))
                     .when(i == chosen, |this| this.bg(theme::selected()))
                     .on_click(cx.listener(move |this, _, _, cx| {
