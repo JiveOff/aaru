@@ -170,8 +170,8 @@ async fn watch(cx: &mut AsyncApp) {
         if let Some(window) = window {
             tray::follow_window(window, summary.fighting, cx);
         }
-        let asked = tray::follow(wanted.then_some(&summary));
-        let opened_again = instance::asked();
+        let clicked = tray::follow(wanted.then_some(&summary));
+        let asked = clicked.or(instance::asked());
         // Only what is new: the player may have closed the window on that message.
         let just_failed = summary.failed && !std::mem::replace(&mut failed, summary.failed);
         if window.is_some() || tray::present() {
@@ -181,7 +181,7 @@ async fn watch(cx: &mut AsyncApp) {
         match asked {
             Some(Asked::Quit) => cx.update(|cx| cx.quit()),
             Some(Asked::Open) => cx.update(show),
-            None if opened_again || (just_failed && window.is_none()) || lost => cx.update(show),
+            None if (just_failed && window.is_none()) || lost => cx.update(show),
             None => {}
         }
     }

@@ -12,7 +12,7 @@ use gpui_kit::{AssetSource, SharedString};
 use rust_embed::RustEmbed;
 
 use crate::engine::{Model, lock};
-use crate::settings;
+use crate::setup;
 
 /// Aaru's logo. The .ico is made from aaru.svg.
 #[derive(RustEmbed)]
@@ -34,7 +34,7 @@ pub const LOGO_ICON: &str = "logo/aaru-icon.svg";
 const NOTHING: &str = "images/none";
 
 static STORE: LazyLock<Option<Store>> =
-    LazyLock::new(|| settings::file("images").map(|folder| Store::open(&folder)));
+    LazyLock::new(|| setup::images().map(|folder| Store::open(&folder)));
 
 /// Whether this image is there, such as "avatars/10000087". Otherwise, it is
 /// downloaded and will be soon.

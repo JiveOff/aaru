@@ -7,13 +7,15 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use aaru_core::lang::Lang;
 use aaru_core::updates;
 use anyhow::{Context as _, Result, ensure};
 
 use crate::view::OFFICIAL;
-use crate::{accounts, restart, settings};
+use crate::{accounts, instance, restart, settings};
 
 #[cfg(not(windows))]
 #[path = "setup/none.rs"]
@@ -33,6 +35,9 @@ const PROGRAM: &str = "aaru.exe";
 const LICENSES: &str = "licenses.txt";
 /// All that Aaru writes in its folder. The two others: during and after an update.
 const FILES: [&str; 4] = [PROGRAM, LICENSES, "aaru.old.exe", "aaru.new.exe"];
+/// The game's images, in the same folder: Aaru downloads them, so they are not data of the
+/// player. An Aaru that is not installed keeps them with the data.
+const IMAGES: &str = "images";
 /// Where the program is that the player chose to use without installing it.
 const KEPT_AS_IS: &str = "not-installed.txt";
 
@@ -70,6 +75,9 @@ pub enum Place {
     /// In a folder chosen by the player.
     Chosen,
 }
+
+/// What an open Aaru has to save itself and quit, before it is closed anyway.
+const TO_QUIT: Duration = Duration::from_secs(10);
 
 /// From the window that installs Aaru to the one it opens.
 const LANGUAGE: &str = "AARU_LANGUAGE";
@@ -219,7 +227,57 @@ pub fn install(folder: &Path, desktop: bool) -> Result<PathBuf> {
         let _ = fs::remove_dir(folder);
         return Err(e);
     }
+    take_images(folder);
     Ok(program)
+}
+
+/// Where the game's images are kept.
+pub fn images() -> Option<PathBuf> {
+    if place() == Place::Anywhere {
+        return settings::file(IMAGES);
+    }
+    Some(restart::program().ok()?.parent()?.join(IMAGES))
+}
+
+/// At launch, once installed: those of an Aaru used before without being installed.
+pub fn follow_images() {
+    if place() != Place::Anywhere
+        && let Some(folder) = restart::program().ok().and_then(Path::parent)
+    {
+        take_images(folder);
+    }
+}
+
+/// Nothing is lost if it fails: images are downloaded again.
+fn take_images(folder: &Path) {
+    let Some(before) = settings::file(IMAGES).filter(|before| before.is_dir()) else {
+        return;
+    };
+    if let Err(e) = move_images(&before, &folder.join(IMAGES)) {
+        eprintln!("cannot move the images: {e:#}");
+    }
+}
+
+/// Copied, then deleted: moved, they would keep the rights of the user's folder on Windows.
+fn move_images(from: &Path, to: &Path) -> Result<()> {
+    copy_images(from, to)?;
+    fs::remove_dir_all(from)?;
+    Ok(())
+}
+
+/// Only true files and folders, never what leads elsewhere.
+fn copy_images(from: &Path, to: &Path) -> Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let (kind, to) = (entry.file_type()?, to.join(entry.file_name()));
+        if kind.is_dir() {
+            copy_images(&entry.path(), &to)?;
+        } else if kind.is_file() && !to.exists() {
+            fs::copy(entry.path(), to)?;
+        }
+    }
+    Ok(())
 }
 
 /// Written rather than copied: a copy would keep the mark of what comes from the Internet.
@@ -248,6 +306,7 @@ pub fn replace(installed: &Installed) -> Result<PathBuf> {
 fn make_folder(folder: &Path) -> Result<()> {
     if folder.exists() {
         ensure!(only_ours(folder)?, Problem::NotEmpty);
+        remove_images(folder)?;
         remove_files(folder, &FILES)?;
         fs::remove_dir(folder).context("cannot replace the folder")?;
     }
@@ -262,12 +321,25 @@ fn only_ours(folder: &Path) -> Result<bool> {
     for entry in fs::read_dir(folder)? {
         let entry = entry?;
         let name = entry.file_name();
+        // Beside our licenses only: alone, this name could be anyone's.
+        if name == IMAGES && entry.file_type()?.is_dir() && folder.join(LICENSES).is_file() {
+            continue;
+        }
         let ours = FILES.iter().any(|file| name.eq_ignore_ascii_case(file));
         if !ours || !entry.file_type()?.is_file() {
             return Ok(false);
         }
     }
     Ok(true)
+}
+
+fn remove_images(folder: &Path) -> Result<()> {
+    match fs::remove_dir_all(folder.join(IMAGES)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(e).context("cannot delete the images")
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Never the whole folder: the player may have put something there.
@@ -290,9 +362,31 @@ pub fn uninstall(data: bool) -> Result<()> {
     if cfg!(feature = "driver") {
         return Ok(());
     }
-    ensure!(!system::another_is_open(), Problem::StillOpen);
+    let program = restart::program()?;
     let data = settings::file("").filter(|folder| data && folder.exists());
-    remove(restart::program()?, data.as_deref())
+    close(program, data.is_some())?;
+    remove(program, data.as_deref())
+}
+
+/// Closes the Aaru that runs this program: it is asked to quit, as with its own button, then
+/// stopped if it does not. `any`: also asks one that is elsewhere, which uses the same data.
+fn close(program: &Path, any: bool) -> Result<()> {
+    let open = || !system::running(program).is_empty() || (any && system::another_is_open());
+    if !open() {
+        return Ok(());
+    }
+    if instance::ask_to_quit() {
+        let asked = Instant::now();
+        while open() && asked.elapsed() < TO_QUIT {
+            thread::sleep(Duration::from_millis(100));
+        }
+    }
+    for id in system::running(program) {
+        eprintln!("Aaru did not quit: stopped");
+        system::stop(id);
+    }
+    ensure!(!open(), Problem::StillOpen);
+    Ok(())
 }
 
 fn remove(program: &Path, data: Option<&Path>) -> Result<()> {
@@ -301,6 +395,7 @@ fn remove(program: &Path, data: Option<&Path>) -> Result<()> {
     if let Some(data) = data {
         fs::remove_dir_all(data).context("cannot delete the data")?;
     }
+    remove_images(folder)?;
     remove_files(folder, &FILES[1..])?;
     system::forget();
     system::delete_once_closed(program)
@@ -363,12 +458,39 @@ mod tests {
         assert!(only_ours(&folder).unwrap());
         fs::write(folder.join("notes.txt"), "").unwrap();
         assert!(!only_ours(&folder).unwrap());
+        let pictures = folder.join(IMAGES);
+        fs::create_dir(&pictures).unwrap();
         let refused = make_folder(&folder).unwrap_err();
         assert_eq!(refused.downcast_ref(), Some(&Problem::NotEmpty));
         // Refused before anything was deleted.
         assert!(folder.join(PROGRAM).exists());
+        fs::remove_file(folder.join("notes.txt")).unwrap();
+        assert!(only_ours(&folder).unwrap());
         remove_files(&folder, &FILES).unwrap();
-        assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+        // Without our files, this folder may be the player's.
+        assert!(!only_ours(&folder).unwrap());
+        assert!(pictures.exists());
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn images_follow_the_program() {
+        let folder = std::env::temp_dir().join(format!("aaru-images-{}", std::process::id()));
+        let (from, to) = (folder.join("data"), folder.join("program"));
+        for (place, file) in [
+            (&from, "avatars/1.png"),
+            (&from, "2"),
+            (&to, "avatars/3.png"),
+        ] {
+            let file = place.join(file);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "image").unwrap();
+        }
+        move_images(&from, &to).unwrap();
+        assert!(!from.exists());
+        for file in ["avatars/1.png", "2", "avatars/3.png"] {
+            assert_eq!(fs::read(to.join(file)).unwrap(), b"image");
+        }
         fs::remove_dir_all(&folder).unwrap();
     }
 
@@ -393,8 +515,6 @@ mod tests {
     #[test]
     #[ignore = "installs Aaru, run by release.yml"]
     fn windows_installs_and_removes_it() {
-        use std::time::Duration;
-
         restart::prepare();
         let folder = usual_folder();
         assert!(!folder.exists(), "Aaru is installed on this computer");
@@ -413,11 +533,20 @@ mod tests {
         replace(&installed).unwrap();
         assert!(program.exists());
 
+        let run = || {
+            Command::new(&program)
+                .args(["--ignored", "--exact", "setup::tests::runs_for_a_moment"])
+                .spawn()
+                .unwrap()
+        };
+        // Nothing there answers when asked to quit.
+        let mut stopped = run();
+        assert_eq!(system::running(&program), [stopped.id()]);
+        close(&program, false).unwrap();
+        assert!(!stopped.wait().unwrap().success());
+
         // It goes even while it runs, as when it removes itself.
-        let mut running = Command::new(&program)
-            .args(["--ignored", "--exact", "setup::tests::runs_for_a_moment"])
-            .spawn()
-            .unwrap();
+        let mut running = run();
         assert!(system::another_is_open());
         let refused = replace(&installed).unwrap_err();
         assert_eq!(refused.downcast_ref(), Some(&Problem::StillOpen));
@@ -441,6 +570,6 @@ mod tests {
     #[test]
     #[ignore = "started by the test above"]
     fn runs_for_a_moment() {
-        std::thread::sleep(std::time::Duration::from_secs(4));
+        std::thread::sleep(Duration::from_secs(4));
     }
 }

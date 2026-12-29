@@ -9,7 +9,7 @@ use std::{env, fs, process, thread};
 
 use aaru_core::{game, updates};
 use anyhow::{Context as _, Result, anyhow};
-use windows::Win32::Foundation::{HLOCAL, LocalFree};
+use windows::Win32::Foundation::{CloseHandle, HLOCAL, LocalFree};
 use windows::Win32::Security::Authorization::{
     ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
 };
@@ -22,15 +22,19 @@ use windows::Win32::System::Com::{
     CoUninitialize, IPersistFile,
 };
 use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
-use windows::Win32::System::Threading::CREATE_NO_WINDOW;
+use windows::Win32::System::Threading::{
+    CREATE_NO_WINDOW, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, QueryFullProcessImageNameW, TerminateProcess,
+    WaitForSingleObject,
+};
 use windows::Win32::UI::Shell::{
     FOLDERID_CommonPrograms, FOLDERID_ProgramFiles, FOLDERID_PublicDesktop, IShellLinkW,
     KF_FLAG_DEFAULT, SHGetKnownFolderPath, ShellLink,
 };
-use windows::core::{GUID, HSTRING, Interface as _, PCWSTR, w};
+use windows::core::{GUID, HSTRING, Interface as _, PCWSTR, PWSTR, w};
 use windows_registry::LOCAL_MACHINE;
 
-use super::{Installed, PROGRAM, UNINSTALL};
+use super::{Installed, PROGRAM, UNINSTALL, same};
 
 /// The line of Aaru among the installed apps.
 const APP: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Aaru";
@@ -63,7 +67,47 @@ fn known_folder(id: &GUID) -> Result<PathBuf> {
 
 /// Without an answer, better go on: Windows refuses by itself to delete what is in use.
 pub fn another_is_open() -> bool {
-    game::another(PROGRAM, process::id()).unwrap_or(false)
+    !others().is_empty()
+}
+
+fn others() -> Vec<u32> {
+    let mut all = game::all(&[PROGRAM]).unwrap_or_default();
+    all.retain(|id| *id != process::id());
+    all
+}
+
+/// The processes that run this very program, apart from this one.
+pub fn running(program: &Path) -> Vec<u32> {
+    let mut all = others();
+    all.retain(|id| program_of(*id).is_some_and(|other| same(&other, program)));
+    all
+}
+
+fn program_of(id: u32) -> Option<PathBuf> {
+    let mut path = vec![0; 32_768];
+    let mut length = path.len() as u32;
+    // SAFETY: the process is closed once, and Windows writes at most `length` in `path`.
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, id).ok()?;
+        let path = PWSTR(path.as_mut_ptr());
+        let found = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, path, &mut length);
+        let _ = CloseHandle(process);
+        found.ok()?;
+    }
+    let path = path.get(..length as usize)?;
+    Some(std::ffi::OsString::from_wide(path).into())
+}
+
+/// Without letting it save anything. Waits for its end, for a while.
+pub fn stop(id: u32) {
+    // SAFETY: the process is closed once, after its last use.
+    unsafe {
+        if let Ok(process) = OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, id) {
+            let _ = TerminateProcess(process, 1);
+            WaitForSingleObject(process, 3000);
+            let _ = CloseHandle(process);
+        }
+    }
 }
 
 /// Everyone can open what is inside, only administrators and Windows can change it.
