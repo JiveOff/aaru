@@ -82,6 +82,9 @@ pub struct Settings {
     pub overlay_buff_amounts: bool,
     /// Colour of their rings.
     pub overlay_buff_ring: Ring,
+    /// The pity over the wish screen. It follows the DPS too, until it is used: see
+    /// `shows_pity`.
+    pub overlay_pity: Option<bool>,
     /// Whether the official map is behind the radar and the guide of a route.
     pub overlay_map: bool,
     /// Where its elements go. Tables come last in TOML: from this one on.
@@ -130,6 +133,7 @@ impl Default for Settings {
             overlay_buffs: None,
             overlay_buff_amounts: false,
             overlay_buff_ring: Ring::Element,
+            overlay_pity: None,
             overlay_map: true,
             overlay_layout: Layout::default(),
             overlay_chests: Chests::default(),
@@ -220,11 +224,15 @@ impl MapFilters {
 impl Settings {
     /// Whether something chosen here goes over the game.
     pub fn over_game(&self) -> bool {
-        self.overlay || self.shows_buffs() || self.overlay_chests.on
+        self.overlay || self.shows_buffs() || self.shows_pity() || self.overlay_chests.on
     }
 
     pub fn shows_buffs(&self) -> bool {
         self.overlay_buffs.unwrap_or(self.overlay)
+    }
+
+    pub fn shows_pity(&self) -> bool {
+        self.overlay_pity.unwrap_or(self.overlay)
     }
 
     pub fn count(&self) -> Count {
@@ -326,6 +334,7 @@ mod tests {
             overlay_buffs: Some(false),
             overlay_buff_amounts: true,
             overlay_buff_ring: Ring::Time,
+            overlay_pity: Some(false),
             overlay_map: false,
             overlay_layout: Layout {
                 action: Layout::default().damage,

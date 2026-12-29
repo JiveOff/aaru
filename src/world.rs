@@ -13,6 +13,7 @@ use crate::map::Kind;
 use crate::protocol::{self, Command};
 use crate::routes;
 use crate::tree::Message;
+use crate::wishes::{self, Banner};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -193,6 +194,9 @@ const PLACED_MS: i64 = 4000;
 const LOADED_MS: i64 = 1500;
 /// The longest one seen took 5.6 s. Its end may have been missed.
 const LOADING_MS: i64 = 30_000;
+/// Between two screens of the wishes, the game says that the menu closed, then opens it again
+/// within 0.1 s.
+const REOPENED_MS: i64 = 500;
 
 #[derive(Default)]
 pub struct World {
@@ -201,6 +205,12 @@ pub struct World {
     pub player: Option<Player>,
     /// The bag, the map or the pause is open.
     pub menu: bool,
+    /// Since when it is closed, once it has been open.
+    menu_closed: Option<i64>,
+    /// When the wish screen opened, or last changed banner. It may be closed since then: see `wish_screen`.
+    wish_screen: Option<i64>,
+    /// The banners on offer, once that screen has been opened. `None` too if not understood.
+    pub banners: Option<Vec<Banner>>,
     /// When the game last told where the player is, or that they attack: some attacks stop
     /// their position for 6.8 s.
     told: Option<i64>,
@@ -287,6 +297,8 @@ impl World {
                         | Command::LoadingEnd
                         | Command::Cast
                         | Command::Menu
+                        | Command::WishScreen
+                        | Command::WishList
                         | Command::Combat
                         | Command::ObjectState
                         | Command::Challenge
@@ -312,6 +324,7 @@ impl World {
                 }
                 (Direction::Received, Some(Command::Loading)) => {
                     self.loading = Some(at + LOADING_MS);
+                    self.wish_screen = None;
                     self.told = None;
                     false
                 }
@@ -324,7 +337,11 @@ impl World {
                     false
                 }
                 (Direction::Sent, Some(Command::Menu)) => {
-                    self.menu = message.int(p.menu.open) == Some(1);
+                    self.turn_menu(at, message.int(p.menu.open) == Some(1));
+                    false
+                }
+                (_, Some(Command::WishScreen | Command::WishList)) => {
+                    self.wish(at, dir, message);
                     false
                 }
                 (_, Some(Command::Cast)) => {
@@ -369,6 +386,34 @@ impl World {
         changed
     }
 
+    fn turn_menu(&mut self, at: i64, open: bool) {
+        self.menu = open;
+        if open {
+            // Another menu than the wish screen, maybe.
+            self.wish_screen = self.wish_screen(at);
+            self.menu_closed = None;
+        } else {
+            self.menu_closed = self.menu_closed.or(Some(at));
+        }
+    }
+
+    /// The game opens the wish screen, or its server answers with the banners on offer.
+    fn wish(&mut self, at: i64, dir: Direction, message: Message) {
+        if dir == Direction::Received {
+            self.banners = wishes::offered(message);
+        } else {
+            self.wish_screen = Some(at);
+            self.menu_closed = None;
+        }
+    }
+
+    /// When the wish screen opened or last changed banner, if it is still there: it is a menu like the others.
+    pub fn wish_screen(&self, now: i64) -> Option<i64> {
+        let closed = self.menu_closed;
+        self.wish_screen
+            .filter(|_| closed.is_none_or(|closed| now - closed < REOPENED_MS))
+    }
+
     fn enter(&mut self, at: i64, scene: Option<u64>) {
         self.scene = scene;
         self.player = None;
@@ -386,6 +431,7 @@ impl World {
         self.back = self.held(at).then_some(at);
         self.told = None;
         self.menu = false;
+        self.wish_screen = None;
         self.talking = false;
         self.released = None;
     }
@@ -1103,5 +1149,45 @@ mod tests {
         assert_eq!(world.chests[0].cover, Some(Cover::Brambles));
         received(&mut world, 2, 20205, &int(8, 77));
         assert_eq!(world.chests[0].state, State::Ready);
+    }
+
+    #[test]
+    fn follows_the_wish_screen_until_its_menu_closes() {
+        let mut world = World::default();
+        let menu = |world: &mut World, at, open: bool| {
+            let message = if open { int(9, 1) } else { Vec::new() };
+            world.command(at, Direction::Sent, 830, &message);
+        };
+        // The pause is not the wish screen.
+        menu(&mut world, 1_000, true);
+        assert_eq!(world.wish_screen(1_000), None);
+        menu(&mut world, 2_000, false);
+        // Whichever of the two comes first.
+        for (at, screen_first) in [(10_000, true), (30_000, false)] {
+            if !screen_first {
+                menu(&mut world, at, true);
+            }
+            world.command(at, Direction::Sent, 27996, &[]);
+            if screen_first {
+                menu(&mut world, at, true);
+            }
+            assert_eq!(world.wish_screen(at + 5_000), Some(at));
+            // A wish, as recorded.
+            menu(&mut world, at + 5_000, false);
+            menu(&mut world, at + 5_110, true);
+            menu(&mut world, at + 7_622, false);
+            menu(&mut world, at + 7_622, true);
+            assert_eq!(world.wish_screen(at + 9_000), Some(at));
+            menu(&mut world, at + 10_000, false);
+            assert_eq!(world.wish_screen(at + 10_100), Some(at));
+            assert_eq!(world.wish_screen(at + 10_000 + REOPENED_MS), None);
+            // The bag, later.
+            menu(&mut world, at + 15_000, true);
+            assert_eq!(world.wish_screen(at + 15_000), None);
+        }
+        // A loading screen, without the end of the menu.
+        world.command(50_000, Direction::Sent, 27996, &[]);
+        received(&mut world, 51_000, 28255, &[]);
+        assert_eq!(world.wish_screen(51_000), None);
     }
 }

@@ -1,0 +1,216 @@
+//! The pity over the wish screen, with the count of Capturing Radiance (place and look chosen by
+//! Antoine on 2026-12-29). The game never tells which banner is on display: all of them are there,
+//! side by side (Antoine chose this form among two on 2026-12-30).
+
+use aaru_core::banners;
+use aaru_core::wishes::{Banner, History, Radiance};
+use gpui_kit::{FontWeight, Styled as _, px, rgba};
+
+use super::node::{Node, div, h_flex, v_flex};
+use super::{Drawing, Model, faint, panel, theme};
+use crate::settings::Settings;
+use crate::text::Text;
+
+/// Of a name, then of a count.
+const LINES: [f32; 2] = [15., 21.];
+/// Around the cells. The border is part of it.
+const PADDING: [f32; 2] = [4., 7.];
+/// The marks of Radiance, side by side.
+const MARK: [f32; 2] = [8., 5.];
+const MARK_GAP: f32 = 3.;
+/// On the left of a cell.
+const CELL_PADDING: f32 = 11.;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Pity {
+    /// Wishes since the last 5-star of each banner on offer.
+    since: Vec<(Banner, u32)>,
+    /// `None`: the history does not tell.
+    radiance: Option<Radiance>,
+}
+
+impl Pity {
+    /// While the wish screen is open, with a history.
+    pub(super) fn new(model: &Model, settings: &Settings, now: i64) -> Option<Self> {
+        if !settings.shows_pity() || model.wishes.wishes.is_empty() {
+            return None;
+        }
+        let opened = model.world.wish_screen(now)?;
+        let chronicled = match &model.world.banners {
+            Some(banners) => banners.contains(&Banner::Chronicled),
+            None => banners::has_chronicled(now, model.wishes.timezone),
+        };
+        Some(Self::of(&model.wishes.revealed(opened, now), chronicled))
+    }
+
+    fn of(history: &History, chronicled: bool) -> Self {
+        let usual = [Banner::Character, Banner::Weapon, Banner::Standard];
+        let banners = usual
+            .into_iter()
+            .chain(chronicled.then_some(Banner::Chronicled));
+        Self {
+            since: banners
+                .map(|banner| (banner, history.pulls(banner).since_five))
+                .collect(),
+            radiance: history.radiance(),
+        }
+    }
+
+    /// Made up, for the settings.
+    pub(super) fn example() -> Self {
+        Self {
+            since: vec![
+                (Banner::Character, 41),
+                (Banner::Weapon, 12),
+                (Banner::Standard, 27),
+            ],
+            radiance: Some(Radiance {
+                losses: 2,
+                at_least: false,
+            }),
+        }
+    }
+
+    pub(super) fn size(&self) -> [f32; 2] {
+        let cells: f32 = self.since.iter().map(|(banner, _)| width(*banner)).sum();
+        let height = LINES.iter().sum::<f32>();
+        [cells + PADDING[0] * 2., height + PADDING[1] * 2.]
+    }
+}
+
+/// Of its cell, with room for its name in any language. GPUI only knows the width of a text once
+/// drawn.
+fn width(banner: Banner) -> f32 {
+    match banner {
+        // With Radiance.
+        Banner::Character => 86.,
+        Banner::Weapon => 64.,
+        _ => 79.,
+    }
+}
+
+fn name(banner: Banner, text: &Text) -> &'static str {
+    match banner {
+        Banner::Character => text.overlay.pity_character,
+        Banner::Weapon => text.overlay.pity_weapon,
+        Banner::Chronicled => text.overlay.pity_chronicled,
+        Banner::Standard | Banner::Beginner => text.overlay.pity_standard,
+    }
+}
+
+impl Drawing<'_> {
+    pub(super) fn pity(&self, pity: &Pity) -> Node {
+        let ui = self.ui;
+        let [left, top] = self.layout.pity.position(pity.size(), self.screen);
+        let [width, height] = pity.size();
+        let cells = pity.since.iter().enumerate().map(|(i, (banner, since))| {
+            // About the characters only.
+            let radiance = pity.radiance.filter(|_| *banner == Banner::Character);
+            let cell = self.pity_cell(*banner, *since, radiance);
+            if i > 0 {
+                let line = div().absolute().left_0().top_0().bottom_0();
+                cell.child(line.w(px(1.)).bg(rgba(0xffffff1c)))
+            } else {
+                cell
+            }
+        });
+        panel(ui, 0.88)
+            .absolute()
+            .left(ui.px(left))
+            .top(ui.px(top))
+            .w(ui.px(width))
+            .h(ui.px(height))
+            .justify_center()
+            .children(cells)
+    }
+
+    fn pity_cell(&self, banner: Banner, since: u32, radiance: Option<Radiance>) -> Node {
+        let ui = self.ui;
+        let line = |height: f32| {
+            h_flex()
+                .whitespace_nowrap()
+                .h(ui.px(height))
+                .line_height(ui.px(height))
+        };
+        let name = line(LINES[0])
+            .text_size(ui.px(11.))
+            .text_color(faint())
+            .child(name(banner, self.text));
+        let count = line(LINES[1])
+            .gap(ui.px(6.))
+            .text_size(ui.px(17.))
+            .font_weight(FontWeight::BOLD)
+            .child(since.to_string())
+            .children(radiance.map(|radiance| self.radiance(radiance)));
+        v_flex()
+            .relative()
+            .flex_shrink_0()
+            .w(ui.px(width(banner)))
+            .pl(ui.px(CELL_PADDING))
+            .child(name)
+            .child(count)
+    }
+
+    /// One mark for each 50/50 lost.
+    fn radiance(&self, radiance: Radiance) -> Node {
+        let ui = self.ui;
+        let marks = (0..Radiance::CERTAIN).map(|mark| {
+            let lost = mark < radiance.losses;
+            let color = if lost {
+                theme::yellow()
+            } else {
+                rgba(0xffffff33).into()
+            };
+            div()
+                .w(ui.px(MARK[0]))
+                .h(ui.px(MARK[1]))
+                .rounded_full()
+                .bg(color)
+        });
+        let more = radiance
+            .at_least
+            .then(|| div().text_size(ui.px(11.)).text_color(faint()).child("≥"));
+        h_flex().gap(ui.px(MARK_GAP)).children(more).children(marks)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use aaru_core::decoder::Direction;
+
+    use super::*;
+
+    #[test]
+    fn shows_only_over_the_wish_screen() {
+        let settings = Settings {
+            overlay_pity: Some(true),
+            ..Settings::default()
+        };
+        let mut model = Model::new(&settings).unwrap();
+        let wishes = r#"{"timezone": 1, "wishes": [
+            {"id": 1, "gacha": 302, "time": "2026-12-01T12:00:00", "stars": 3, "item": 0}
+        ]}"#;
+        let open = |model: &mut Model| {
+            model.world.command(1_000, Direction::Sent, 27996, &[]);
+        };
+        open(&mut model);
+        assert_eq!(Pity::new(&model, &settings, 1_000), None, "no history");
+        model.wishes = serde_json::from_str(wishes).unwrap();
+        let pity = Pity::new(&model, &settings, 1_000).unwrap();
+        let usual = [
+            (Banner::Character, 0),
+            (Banner::Weapon, 1),
+            (Banner::Standard, 0),
+        ];
+        // Long before the first Chronicled Wish.
+        assert_eq!(pity.since, usual);
+        assert!(pity.radiance.is_none());
+        model.world.banners = Some(vec![Banner::Chronicled]);
+        let more = Pity::new(&model, &settings, 1_000).unwrap();
+        assert_eq!(more.since.last(), Some(&(Banner::Chronicled, 0)));
+        assert!(more.size()[0] > pity.size()[0]);
+        assert_eq!(Pity::new(&model, &Settings::default(), 1_000), None);
+        model.world.leave();
+        assert_eq!(Pity::new(&model, &settings, 1_000), None);
+    }
+}

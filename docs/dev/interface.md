@@ -208,13 +208,14 @@ the bottom left, last actions played, by default at the top under a boss's life 
 timer, and next action of the rotation during a training, by default under the character. Off by default. It has its own section in the settings, and the
 Training page has the same switch.
 
-What is over the game has three switches, which ignore each other (asked by Antoine on
+What is over the game has four switches, which ignore each other (asked by Antoine on
 2026-12-29): `Settings::overlay` for the DPS and all that goes with it, up to the rotation,
-`overlay_buffs` for the active buffs (never used, it follows the DPS: `shows_buffs`), and
+`overlay_buffs` for the active buffs (never used, it follows the DPS: `shows_buffs`),
+`overlay_pity` for the pity over the wish screen (it follows the DPS too: `shows_pity`), and
 `overlay_chests.on` for the nearby chests and the guide of a farming route ("Show in game" on the
 Map page). Off, the guide is hidden and its switch is disabled, but the route goes on: it comes back
 as it was. While a route is followed, the lists of the Map page have a line to stop it. The window is there for any switch (`Stats::wants_overlay`).
-OBS always has the DPS, and the buffs and the chests with their switch.
+OBS always has the DPS, and the three others with their switch.
 
 - Nothing is injected. `Follower` finds the game's window (Unity's window class,
   owned by the process seen in the system's list), reads its position, and covers
@@ -250,6 +251,17 @@ OBS always has the DPS, and the buffs and the chests with their switch.
   an option, off by default: the amount that matters most to damage, live. Left out: what a character
   gives itself without a known end, as most of it never stops (Mavuika's passive too), the
   resonances and Moonsign.
+- Pity (`overlay/pity.rs`, asked by Antoine on 2026-12-29), by default at the top right, under the
+  primogems of the wish screen: one count for each banner, with Radiance beside the characters, from the wish history. Nothing
+  without a history. The Chronicled Wish only shows while it is on offer: from the list that
+  the game sends (`[wish] list`, `wishes::offered`), or from `banners.json` if that list is not
+  understood. The code of its kind is found by its values, never seen in the game: the WebSocket
+  withholds that message, which holds the history's key. The game sends `[wish] screen` when that screen opens and at
+  each change of banner, always empty: which banner is on display cannot be known. It goes when
+  the menu closes for 0.5 s (`World::wish_screen`), as nothing else tells the closing. Seen in the
+  game on 2026-12-30, but not with a wish. The result of a
+  wish comes before its animation, so a new wish only counts after 60 s, with the next wish, or
+  once the screen is opened again (`History::revealed`), not to spoil a 5-star.
 - Nearby chests (`overlay/nearby.rs`, asked by Antoine on 2026-12-29), off by default: a radar
   with the north at the top, by default in the middle of the left edge, or marks in a circle
   around the center of the screen. The settings and the Map page have the same switch.
