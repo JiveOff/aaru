@@ -13,7 +13,8 @@ gather from there, in order.
 - Aaru makes its own from all the points: groups of those less than 130 m apart, the closest of
   the nearest teleport points, the nearest stop each time, then 2-opt. A step is cut where a
   teleport is shorter, counted as 60 m of walk. The most worthwhile steps come first, 60 at
-  most. On the 50 routes compared on 2026-12-29, for the same number of points it is about as
+  most. Two steps become one when walking between them is shorter than teleporting again
+  (`join`): Valberry went from 8 steps to 6, and 2,492 m to 2,267. On the 50 routes compared on 2026-12-29, for the same number of points it is about as
   long as the official one. Lengths are straight lines: cliffs are not known.
   The dark lines of the map do not tell them: over 413 pairs of teleport points of Mondstadt and
   Liyue, 40 to 500 m apart, the number of lines between two has next to nothing to do with their
@@ -65,9 +66,10 @@ gather from there, in order.
 - The disc shows more or less around the player with the distance of the next stop, with the
   zoom of the chests' radar in the last 40 m.
 - The game announces what grows in a square around the player: always within 80 m on both axes,
-  never beyond 100 m (4,352 announcements on 13 recordings). So a stop within 60 m for 5 s with
-  nothing announced is empty, and the guide goes past it (`Guide::look_around`); if it is
-  announced later, it comes back. Only for the items known to be announced
+  never beyond 100 m (4,352 announcements on 13 recordings). So a stop of any step within 70 m on
+  both axes, with nothing announced, is empty: after 1.5 s, or 5 s after a teleport. The guide
+  goes past all of them at once and says how many (`Guide::look_around`); if one is announced
+  later, it comes back. Only for the items known to be announced
   (`Harvest::is_announced`), and never for Withering Purpurbloom.
 - `src/harvest.rs` keeps what is gathered or mined, even without a route, in `gathered.json` of
   the account. A route leaves it out until it grows back. Without a route, an ore counts when it
@@ -78,4 +80,6 @@ gather from there, in order.
   [page on specialties](https://genshin-impact.fandom.com/wiki/Local_Specialty) for the 46. Since 2.0,
   players [report](https://www.hoyolab.com/article/709626) that ores come back at midnight of the
   server: some can be there before Aaru says so.
+- What was gathered before the route, or is empty, stays in gray with a check, on the disc and on
+  the page. It counts in the total. What is gathered along the route is green.
 - The route itself is not saved: it is to be chosen again when Aaru is opened.

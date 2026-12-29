@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use aaru_core::combat::Count;
 use aaru_core::lang::Lang;
+use aaru_core::routes::Kind as Gate;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
@@ -127,6 +128,8 @@ pub struct MapFilters {
     pub trail: bool,
     /// Kinds of points of the official map, by their number there.
     pub points: BTreeSet<u64>,
+    /// Among them, the teleport points left out: they are on by default.
+    pub gates_off: BTreeSet<u64>,
     /// Kinds of chests and oculi left out.
     pub hidden: BTreeSet<Kind>,
 }
@@ -140,7 +143,29 @@ impl Default for MapFilters {
             puzzles: true,
             trail: true,
             points: BTreeSet::new(),
+            gates_off: BTreeSet::new(),
             hidden: BTreeSet::new(),
+        }
+    }
+}
+
+impl MapFilters {
+    /// Whether a kind of points of the official map is on.
+    pub fn shows_point(&self, label: u64) -> bool {
+        match Gate::of_label(label) {
+            Some(_) => !self.gates_off.contains(&label),
+            None => self.points.contains(&label),
+        }
+    }
+
+    /// Turns it on, or off.
+    pub fn turn_point(&mut self, label: u64) {
+        let turned = match Gate::of_label(label) {
+            Some(_) => &mut self.gates_off,
+            None => &mut self.points,
+        };
+        if !turned.remove(&label) {
+            turned.insert(label);
         }
     }
 }
@@ -264,6 +289,7 @@ mod tests {
                 opened: false,
                 trail: false,
                 points: [141, 29].into(),
+                gates_off: [3].into(),
                 hidden: [Kind::Mora, Kind::Oculus(107001)].into(),
                 ..MapFilters::default()
             },
@@ -298,5 +324,17 @@ mod tests {
         adopt(&user).unwrap();
         assert_eq!(read(), "old");
         fs::remove_dir_all(&user).unwrap();
+    }
+
+    #[test]
+    fn teleport_points_are_on_until_turned_off() {
+        let mut filters: MapFilters = toml::from_str("points = [32]").unwrap();
+        assert!([2, 3, 154, 32].iter().all(|id| filters.shows_point(*id)));
+        assert!(!filters.shows_point(33));
+        filters.turn_point(3);
+        filters.turn_point(32);
+        assert!(![3, 32].iter().any(|id| filters.shows_point(*id)));
+        filters.turn_point(3);
+        assert!(filters.shows_point(3));
     }
 }
