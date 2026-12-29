@@ -442,16 +442,18 @@ impl MapView {
             });
         let mut marks: Vec<Mark> = puzzles
             .chain(self.places())
+            .chain(self.gates(model))
             .chain(spots)
             .chain(chests)
             .chain(challenges)
             .collect();
         marks.sort_by_key(|mark| {
             let rank = match (mark.state, &mark.what) {
-                (None, What::Place(..)) => 2,
+                (None, What::Gate(..)) => 1,
+                (None, What::Place(..)) => 3,
                 (None, _) => 0,
-                (Some(State::Opened), _) => 1,
-                (Some(_), _) => 3,
+                (Some(State::Opened), _) => 2,
+                (Some(_), _) => 4,
             };
             (mark.chosen, rank)
         });
@@ -482,6 +484,7 @@ impl Stats {
         }
         self.ask_spots(cx);
         self.ask_places(cx);
+        self.look_for_gates(cx);
         self.prepare_route(model, cx);
         let camera = self.map_view.look();
         let marks = self.map_view.marks(model);
@@ -588,6 +591,7 @@ impl Stats {
             tiles,
             icons,
             labels,
+            gates: self.map_view.routes.gates.clone(),
             trail,
             route,
             marks,
@@ -769,6 +773,7 @@ impl Stats {
             // Shown with its picture from any height.
             let reach = match mark.what {
                 What::Place(..) => draw::reach(PICTURES_FROM),
+                What::Gate(..) => draw::gate_radius(camera.zoom),
                 _ => reach,
             };
             (away <= reach).then_some((mark, away))
@@ -902,7 +907,9 @@ impl Stats {
                 (self.map_view.map.place(chest.at), chest.kind, Some(chest))
             }
             Chosen::Puzzle(id) => return self.puzzle_card(camera, scale, id, note),
-            Chosen::Place(label, id) => return self.place_card(camera, scale, label, id, note),
+            Chosen::Place(label, id) => {
+                return self.place_card(model, camera, scale, label, id, note);
+            }
             Chosen::Spot(id) => {
                 let left = self.map_view.left.as_ref()?;
                 let spot = left.spots.iter().find(|s| s.id == id)?;

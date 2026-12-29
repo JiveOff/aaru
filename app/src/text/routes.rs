@@ -153,6 +153,15 @@ impl Text {
         }
     }
 
+    /// Left out of the route all at once.
+    pub fn already_gathered(&self, count: usize) -> String {
+        match (self.lang, count) {
+            (Lang::English, _) => format!("{count} already gathered"),
+            (Lang::French, 1) => "1 déjà cueilli".into(),
+            (Lang::French, _) => format!("{count} déjà cueillis"),
+        }
+    }
+
     pub fn steps(&self, count: usize) -> String {
         match (self.lang, count) {
             (Lang::English, 1) => "1 step".into(),
