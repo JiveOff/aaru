@@ -27,6 +27,11 @@ Wishes, achievements, inventory, goals, and one folder per account.
 - Characters lent by a quest, a domain or a trial event come through the same messages,
   with a GUID that also holds the player's UID. What sets them apart: `avatar_type` is 3
   instead of 1, `trial_avatar_info` (field 9) is there, and there is no friendship.
+  Their gear is in that field, not in the bag. `Roster::lent` has those of the current
+  team, shown with a "Trial" tag; they are never saved nor counted with the player's.
+  `Roster::played` gives the one on the field: use it, and not `character`, for a fight.
+  The game also tells when they leave (command 21107), but the team sent just before is
+  enough. Seen on a recording of a banner trial, on 7.3.
 
 ## Wishes
 
