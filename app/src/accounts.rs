@@ -5,6 +5,7 @@
 //! account it belongs to logs in.
 
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -34,6 +35,8 @@ pub const WISHES: &str = "wishes.json";
 /// Those the player has been near, taken or not.
 pub const CHESTS: &str = "chests.json";
 pub const CHALLENGES: &str = "challenges.json";
+/// Where the player went.
+pub const TRAIL: &str = "trail.jsonl";
 /// A folder: the fights with all their details.
 pub const FIGHTS: &str = "fights";
 
@@ -217,7 +220,9 @@ impl Model {
     /// Saves what the account on display still has to, then forgets it.
     fn clear(&mut self) {
         self.archive(0, true);
+        self.trail.cut();
         write(self.take_unsaved());
+        self.trail.forget();
         self.combat.fights.clear();
         self.history.clear();
         self.marks = Marks::default();
@@ -334,6 +339,7 @@ impl Model {
             let (roster, account) = (self.roster.clone(), self.account.clone());
             (self.unsaved.roster, self.unsaved.account) = (false, false);
             self.unsaved.chests = false;
+            self.trail.forget();
             self.clear();
             (self.roster, self.account) = (roster, account);
         }
@@ -383,6 +389,20 @@ impl Model {
         {
             let _ = self.marks.save(&path);
         }
+    }
+
+    /// Forgets where the player went, on the disk as well.
+    pub fn erase_trail(&mut self) -> io::Result<()> {
+        if self.persistent
+            && let Some(path) = file(self.uid, TRAIL)
+            && let Err(e) = fs::remove_file(path)
+            && e.kind() != io::ErrorKind::NotFound
+        {
+            return Err(e);
+        }
+        self.trail.forget();
+        self.touch();
+        Ok(())
     }
 
     /// The game was closed. Its last account stays on display.

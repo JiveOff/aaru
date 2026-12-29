@@ -37,6 +37,8 @@ pub struct Settings {
     pub closed_announcement: Option<u64>,
     /// Days during which fights keep all their details; 0: forever.
     pub keep_fights: u32,
+    /// Keep where the player goes, for the map.
+    pub trails: bool,
     /// Whether what the enemies' shields took counts in the damage and the DPS.
     pub count_shields: bool,
     /// Buffs below the chart: thin lines, without their names.
@@ -85,6 +87,7 @@ impl Default for Settings {
             announcements: true,
             closed_announcement: None,
             keep_fights: 30,
+            trails: true,
             count_shields: true,
             compact_buffs: false,
             show_energy: true,
@@ -112,6 +115,8 @@ pub struct MapFilters {
     pub unseen: bool,
     pub challenges: bool,
     pub puzzles: bool,
+    /// Where the player went.
+    pub trail: bool,
     /// Kinds of points of the official map, by their number there.
     pub points: BTreeSet<u64>,
     /// Kinds of chests and oculi left out.
@@ -125,6 +130,7 @@ impl Default for MapFilters {
             unseen: true,
             challenges: true,
             puzzles: true,
+            trail: true,
             points: BTreeSet::new(),
             hidden: BTreeSet::new(),
         }
@@ -212,6 +218,7 @@ mod tests {
             announcements: false,
             closed_announcement: Some(71),
             keep_fights: 0,
+            trails: false,
             count_shields: false,
             compact_buffs: true,
             show_energy: false,
@@ -239,6 +246,7 @@ mod tests {
             },
             map: MapFilters {
                 opened: false,
+                trail: false,
                 points: [141, 29].into(),
                 hidden: [Kind::Mora, Kind::Oculus(107001)].into(),
                 ..MapFilters::default()

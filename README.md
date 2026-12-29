@@ -103,7 +103,8 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
 - **Exploration** of each area.
 - **Map**: where you are, live, on the game's official map, with the chests, oculi, challenges
   and Seelies around you, and everything else that the official map has, from its puzzles to the
-  ores, with a search. It changes world with you.
+  ores, with a search. It changes world with you, and draws where you went: this session,
+  this week or always. This stays on your PC, and can be erased or turned off.
 - Several accounts, each with its own data.
 
 ### Beyond Aaru

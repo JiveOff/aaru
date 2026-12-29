@@ -417,6 +417,11 @@ pub fn decode(bytes: &[u8], edge: bool) -> Option<Frame> {
     Some(Frame::new(image))
 }
 
+/// A square image made here: four bytes for each pixel, blue first, then how opaque it is.
+pub fn drawn(side: u32, pixels: Vec<u8>) -> Option<Frame> {
+    RgbaImage::from_raw(side, side, pixels).map(Frame::new)
+}
+
 /// Asks the site: the address of the image, and nothing else about the player.
 pub fn online() -> impl Fn(&str) -> Answer + Sync {
     let agent = crate::web::agent(Duration::from_secs(60));
