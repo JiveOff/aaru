@@ -217,8 +217,9 @@ the bottom left, last actions played, by default at the top under a boss's life 
 timer, and next action of the rotation during a training, by default under the character. Off by default. It has its own section in the settings, and the
 Training page has the same switch.
 
-What is over the game has five switches, which ignore each other (asked by Antoine on
+What is over the game has six switches, which ignore each other (asked by Antoine on
 2026-12-29): `Settings::overlay` for the DPS and all that goes with it, up to the rotation,
+`overlay_actions` for the last actions (never used, it follows the DPS: `shows_actions`),
 `overlay_buffs` for the active buffs (never used, it follows the DPS: `shows_buffs`),
 `overlay_pity` for the pity over the wish screen (it follows the DPS too: `shows_pity`),
 `overlay_radiance` for the count of Capturing Radiance there (it follows the pity:
