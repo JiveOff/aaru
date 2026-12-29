@@ -150,8 +150,8 @@ Training page has the same switch.
   too. No message was found
   for a video, and none was recorded live.
 - It hides too in the dialogues that hold the player, where the position goes on: `[talk]` in
-  `config/protocol.toml`. Eleven starts seen, each with its end 5 to 66 s later. Only one is known
-  to hold the player. Some dialogues have no start: the radar stays there.
+  `config/protocol.toml`. Twelve starts seen, each with its end 5 to 115 s later, a choice
+  of answers included. Two are known to hold the player. Some dialogues have no start: the radar stays there.
 - It hides during fights, in domains and in someone else's world. Seen over the game by Antoine on
   2026-12-29 (the radar).
 - Keys are the game's default ones, named after the player's keyboard layout (`A`

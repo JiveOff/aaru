@@ -174,8 +174,10 @@ pub struct Player {
 /// The game tells where the player is about twice a second, even when they stand still. It
 /// stops while a scene plays, and probably in menus. In milliseconds.
 const SILENCE_MS: i64 = 1500;
-/// A dialogue can follow a scene at once.
-const BACK_MS: i64 = 1000;
+/// A dialogue or a loading screen can follow a scene: seen 1.8 s after it.
+const BACK_MS: i64 = 2000;
+/// A scene can follow a dialogue: seen 2.3 s before the silence was noticed.
+const TALKED_MS: i64 = 3000;
 /// The end of a dialogue also puts characters in place: it does not start another.
 const PLACED_MS: i64 = 2500;
 
@@ -190,7 +192,10 @@ pub struct World {
     back: Option<i64>,
     /// In a dialogue that holds the player.
     talking: bool,
+    /// The last end of a dialogue, or of a step of a quest.
     talked: Option<i64>,
+    /// The end of a dialogue, until they walk.
+    released: Option<i64>,
     scene: Option<u64>,
     /// In someone else's world, whose chests are not the player's.
     guest: bool,
@@ -284,7 +289,9 @@ impl World {
                     false
                 }
                 (Direction::Sent, Some(Command::TalkEnd)) => {
-                    self.talking = false;
+                    if std::mem::take(&mut self.talking) {
+                        self.released = Some(at);
+                    }
                     self.talked = Some(at);
                     false
                 }
@@ -302,6 +309,7 @@ impl World {
         self.scene = scene;
         self.player = None;
         self.talking = false;
+        self.released = None;
         self.around.clear();
         self.monsters.clear();
         self.rocks.clear();
@@ -527,6 +535,7 @@ impl World {
         self.talking
             || self.told.is_none_or(|told| now - told > SILENCE_MS)
             || self.back.is_some_and(|back| now - back < BACK_MS)
+            || self.released.is_some_and(|end| now - end < TALKED_MS)
     }
 
     fn follow(&mut self, now: i64, message: Message) {
@@ -558,8 +567,11 @@ impl World {
                 self.back = Some(now);
             }
             self.told = Some(now);
-            // They walk: the end of the dialogue was missed.
-            self.talking &= info.int(p.motion.state) == Some(p.motion.still);
+            // They walk: nothing holds them, even if the end of the dialogue was missed.
+            if info.int(p.motion.state) != Some(p.motion.still) {
+                self.talking = false;
+                self.released = None;
+            }
         }
     }
 }
@@ -845,8 +857,10 @@ mod tests {
         assert!(!world.watching(1000 + SILENCE_MS) && world.watching(1001 + SILENCE_MS));
         // Back after a scene, which a dialogue may follow.
         stand(&mut world, 30_000, 2);
-        assert!(world.watching(30_300));
-        stand(&mut world, 30_000 + BACK_MS, 2);
+        assert!(world.watching(31_400));
+        for now in [31_000, 30_000 + BACK_MS] {
+            stand(&mut world, now, 2);
+        }
         assert!(!world.watching(30_000 + BACK_MS));
 
         world.command(40_000, Direction::Sent, 25063, &[]);
@@ -855,14 +869,21 @@ mod tests {
         assert!(world.watching(41_500));
         world.command(41_600, Direction::Sent, 26297, &[]);
         world.command(42_600, Direction::Sent, 25063, &[]);
-        assert!(!world.watching(42_600));
+        // A scene may follow, unless they walk.
+        stand(&mut world, 42_700, 2);
+        assert!(world.watching(42_700));
+        stand(&mut world, 43_000, 4);
+        assert!(!world.watching(43_000));
+        // A step of a quest without dialogue.
+        world.command(43_500, Direction::Sent, 26297, &[]);
+        assert!(!world.watching(43_500));
         // The end was missed.
         world.command(50_000, Direction::Sent, 25063, &[]);
         assert!(world.watching(50_000));
-        for now in [50_100, 51_200] {
+        for now in [50_100, 51_100, 52_200] {
             stand(&mut world, now, 4);
         }
-        assert!(!world.watching(51_200));
+        assert!(!world.watching(52_200));
     }
 
     #[test]
