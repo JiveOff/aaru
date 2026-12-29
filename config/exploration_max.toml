@@ -10,9 +10,9 @@
 # leave out what past events added. An area missing here has no known maximum: HoYoLAB,
 # where that table comes from, stops the special areas (Dragonspine, The Chasm...) at 100%.
 #
-# Not from that table: 200, 300, 600, 800 and 1000. The points the game sends were read on
-# another player's account on 2026-12-29, then divided by the area's total and rounded
-# down. On the same account, 900, 910 and 920 give exactly the figures below.
+# Not from that table: 200, 300, 600, 800 and 1000. They are the highest points known on
+# 2026-12-29, divided by the area's total and rounded down. The points known the same way
+# for 900, 910 and 920 give exactly the figures below.
 
 1 = 1021 # Starfell Valley
 2 = 1239 # Galesong Hill
