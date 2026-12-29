@@ -338,6 +338,8 @@ mod tests {
             state: State::Ready,
             seen: 0,
             opened: None,
+            guards: Vec::new(),
+            challenge: false,
         }
     }
 

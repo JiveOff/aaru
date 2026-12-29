@@ -10,13 +10,13 @@ use std::collections::{HashMap, HashSet};
 
 use aaru_core::images::{self, CHESTS};
 use aaru_core::map::{self as maps, Kind as ChestKind, MAPS, Map, Spot};
-use aaru_core::world::{Chest, Player, State};
+use aaru_core::world::{Challenge, Chest, Player, Progress, State};
 
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 
 use super::*;
 use crate::assets::read_image;
-use draw::{Mark, Picture, Scene, Sign};
+use draw::{Mark, Picture, Scene, Sign, What};
 
 /// Pixels of the screen for one of the map: the longest side of the smallest view, and the
 /// largest zoom.
@@ -36,6 +36,7 @@ const JUMP: f32 = 60.;
 const STILL: f32 = 4.;
 const LISTED: usize = 6;
 const CARD: f32 = 270.;
+const GUARD_ROW: f32 = 24.;
 
 /// What the middle of the window shows.
 #[derive(Clone, Copy, PartialEq)]
@@ -177,6 +178,15 @@ enum Chosen {
     /// Its group and number in the game.
     Chest(u64, u64),
     Spot(u64),
+    Challenge(u64, u64),
+}
+
+/// A challenge won is like a chest opened: nothing is left to do there.
+fn state_of(challenge: &Challenge) -> State {
+    match challenge.progress {
+        Progress::Done => State::Opened,
+        Progress::ToDo | Progress::Running => State::Ready,
+    }
 }
 
 /// Account, world and number of chests known, then the spots without them.
@@ -213,6 +223,7 @@ pub(super) struct MapView {
     hidden: HashSet<ChestKind>,
     opened: bool,
     unseen: bool,
+    challenges: bool,
     /// By scene.
     spots: HashMap<u64, Spots>,
     left: Option<Left>,
@@ -235,6 +246,7 @@ impl Default for MapView {
             hidden: HashSet::new(),
             opened: true,
             unseen: true,
+            challenges: true,
             spots: HashMap::new(),
             left: None,
             player: None,
@@ -361,6 +373,10 @@ impl MapView {
         state && !self.hidden.contains(&kind)
     }
 
+    fn shows_challenge(&self, challenge: &Challenge) -> bool {
+        self.challenges && (self.opened || challenge.progress != Progress::Done)
+    }
+
     /// Spots of the official map that the game has not shown.
     fn left(&mut self, model: &Model) -> Rc<[Spot]> {
         let Some(Spots::Found(spots)) = self.spots.get(&self.map.scene) else {
@@ -385,7 +401,7 @@ impl MapView {
         let spots = left.iter().filter(|s| self.shows(s.kind, None));
         let spots = spots.map(|s| Mark {
             at: s.at,
-            kind: s.kind,
+            what: What::Chest(s.kind),
             state: None,
             which: Chosen::Spot(s.id),
             chosen: chosen == Some(Chosen::Spot(s.id)),
@@ -395,12 +411,23 @@ impl MapView {
             chests.filter(|c| c.scene == self.map.scene && self.shows(c.kind, Some(c.state)));
         let chests = chests.map(|c| Mark {
             at: self.map.place(c.at),
-            kind: c.kind,
+            what: What::Chest(c.kind),
             state: Some(c.state),
             which: Chosen::Chest(c.group, c.config),
             chosen: chosen == Some(Chosen::Chest(c.group, c.config)),
         });
-        let mut marks: Vec<Mark> = spots.chain(chests).collect();
+        let challenges = model.world.challenges.iter();
+        let challenges = challenges.filter(|c| c.scene == self.map.scene);
+        let challenges = challenges
+            .filter(|c| self.shows_challenge(c))
+            .map(|c| Mark {
+                at: self.map.place(c.at),
+                what: What::Challenge,
+                state: Some(state_of(c)),
+                which: Chosen::Challenge(c.group, c.config),
+                chosen: chosen == Some(Chosen::Challenge(c.group, c.config)),
+            });
+        let mut marks: Vec<Mark> = spots.chain(chests).chain(challenges).collect();
         marks.sort_by_key(|mark| {
             let rank = match mark.state {
                 None => 0,
@@ -569,7 +596,8 @@ impl Stats {
                 });
             }
         };
-        let paint = move |bounds, (), window: &mut Window, _: &mut App| scene.paint(bounds, window);
+        let paint =
+            move |bounds, (), window: &mut Window, cx: &mut App| scene.paint(bounds, window, cx);
         let warning = match self.map_view.spots.get(&self.map_view.map.scene) {
             _ if !self.settings.images => Some(text.no_images),
             Some(Spots::Failed) => Some(text.failed),
@@ -773,6 +801,11 @@ impl Stats {
     fn chosen_card(&self, camera: &Camera, scale: f32, model: &Model) -> Option<AnyElement> {
         let text = self.text().map;
         let (at, kind, chest) = match self.map_view.chosen? {
+            Chosen::Challenge(group, config) => {
+                let mut challenges = model.world.challenges.iter();
+                let found = challenges.find(|c| (c.group, c.config) == (group, config))?;
+                return self.challenge_card(camera, scale, found);
+            }
             Chosen::Chest(group, config) => {
                 let mut chests = model.world.chests.iter();
                 let chest = chests.find(|c| (c.group, c.config) == (group, config))?;
@@ -788,72 +821,148 @@ impl Stats {
         if !self.map_view.shows(kind, state) {
             return None;
         }
-        let color = draw::color(state);
+        let guards = self.guards(chest);
+        let challenge = chest.is_some_and(|c| c.challenge);
         let detail = match state {
-            Some(State::Locked) => Some(text.locked),
+            Some(State::Locked) if challenge => Some(text.challenge),
+            Some(State::Locked) if guards.is_empty() => Some(text.locked),
+            Some(State::Locked) => Some(text.guarded),
             None => Some(text.unseen_detail),
             _ => None,
         };
+        let facts = self.facts(at, chest.map(|c| (c.at[1], c.opened, c.seen)));
+        let detail = detail.map(|d| div().text_color(theme::secondary()).child(d));
+        let rows = guards.len();
+        let body = detail
+            .into_iter()
+            .chain(guards)
+            .chain(facts.map(small_text));
+        let head = (text.chest(kind), text.state(state), draw::color(state));
+        Some(self.card(
+            camera.place(at, self.map_view.bounds.get(), scale),
+            at,
+            head,
+            rows,
+            body,
+        ))
+    }
+
+    fn challenge_card(
+        &self,
+        camera: &Camera,
+        scale: f32,
+        challenge: &Challenge,
+    ) -> Option<AnyElement> {
+        if !self.map_view.shows_challenge(challenge) {
+            return None;
+        }
+        let text = self.text().map;
+        let at = self.map_view.map.place(challenge.at);
+        let detail = (challenge.progress != Progress::Done)
+            .then(|| div().text_color(theme::secondary()).child(text.reward));
+        let facts = self.facts(at, Some((challenge.at[1], None, challenge.seen)));
+        let body = detail.into_iter().chain(facts.map(small_text));
+        let color = draw::color(Some(state_of(challenge)));
+        let head = (text.a_challenge, text.progress(challenge.progress), color);
+        Some(self.card(
+            camera.place(at, self.map_view.bounds.get(), scale),
+            at,
+            head,
+            0,
+            body,
+        ))
+    }
+
+    /// Beside `place`, which is `at` on the map. `head`: its title, then its badge.
+    fn card(
+        &self,
+        place: Point<Pixels>,
+        at: [f32; 2],
+        (title, badge, color): (&'static str, &'static str, Hsla),
+        rows: usize,
+        body: impl Iterator<Item = Div>,
+    ) -> AnyElement {
         let bounds = self.map_view.bounds.get();
-        let place = camera.place(at, bounds, scale) - bounds.origin;
+        let place = place - bounds.origin;
         // On the side with room, and rather not over the player.
         let player = self.map_view.on_map().map(Glide::at);
         let beside = player.is_none_or(|p| p[0] < at[0]) || place.x < px(24. + CARD);
         let right = beside && place.x + px(24. + CARD) < bounds.size.width;
         let x = place.x + px(if right { 24. } else { -24. - CARD });
-        let lowest = (bounds.size.height - px(130.)).max(px(0.));
-        Some(
-            floating()
-                .left(x)
-                .top((place.y - px(30.)).clamp(px(0.), lowest))
-                .w(px(CARD))
-                .p_3()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .child(
-                    h_flex()
-                        .justify_between()
-                        .gap_2()
-                        .child(
-                            div()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(text.chest(kind)),
-                        )
-                        .child(
-                            div()
-                                .flex_shrink_0()
-                                .px(px(6.))
-                                .rounded(px(4.))
-                                .text_size(px(11.))
-                                .text_color(color)
-                                .bg(color.opacity(0.14))
-                                .child(text.state(state)),
-                        ),
-                )
-                .children(detail.map(|d| div().text_color(theme::secondary()).child(d)))
-                .children(self.chest_facts(at, chest).map(small_text))
-                .into_any_element(),
-        )
+        let lowest = (bounds.size.height - px(130. + GUARD_ROW * rows as f32)).max(px(0.));
+        floating()
+            .left(x)
+            .top((place.y - px(30.)).clamp(px(0.), lowest))
+            .w(px(CARD))
+            .p_3()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(
+                h_flex()
+                    .justify_between()
+                    .gap_2()
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .px(px(6.))
+                            .rounded(px(4.))
+                            .text_size(px(11.))
+                            .text_color(color)
+                            .bg(color.opacity(0.14))
+                            .child(badge),
+                    ),
+            )
+            .children(body)
+            .into_any_element()
+    }
+
+    /// A row for each kind of monster around a locked chest.
+    fn guards(&self, chest: Option<&Chest>) -> Vec<Div> {
+        let guards = chest.map(Chest::guards).unwrap_or_default().into_iter();
+        // Several numbers can be the same monster, for the player.
+        let kinds = guards.map(|(id, n)| ((self.names.monster(id), gear::monster_icon(id)), n));
+        let row = |((name, icon), count): ((String, Option<&'static str>), usize)| {
+            let icon = icon.filter(|icon| has_image(&format!("monsters/{icon}")));
+            let icon = icon.map_or_else(
+                || menu_icon(IconName::Swords).into_any_element(),
+                |icon| {
+                    picture("monsters", icon)
+                        .size(px(20.))
+                        .rounded_full()
+                        .into_any_element()
+                },
+            );
+            let count = (count > 1).then(|| small_text(format!("× {count}")));
+            h_flex()
+                .h(px(GUARD_ROW))
+                .gap_2()
+                .child(h_flex().size(px(20.)).justify_center().child(icon))
+                .child(div().min_w_0().truncate().child(name))
+                .children(count)
+        };
+        most_numerous(kinds).into_iter().map(row).collect()
     }
 
     /// Such as "103 m · 12 m higher · seen 01:27".
-    fn chest_facts(&self, at: [f32; 2], chest: Option<&Chest>) -> Option<String> {
+    /// `known`: its height, then when it was opened and seen.
+    fn facts(&self, at: [f32; 2], known: Option<(f32, Option<i64>, i64)>) -> Option<String> {
         let text = self.text().map;
         let mut facts = Vec::new();
         if let Some(player) = self.map_view.on_map() {
             let away = self.map_view.map.distance(spot(&player.to), at);
             facts.push(format!("{away:.0} m"));
-            let climb = chest.map_or(0., |c| c.at[1] - player.to.at[1]);
+            let climb = known.map_or(0., |(height, ..)| height - player.to.at[1]);
             if climb.abs() >= 10. {
                 let way = if climb > 0. { text.higher } else { text.lower };
                 facts.push(format!("{:.0} m {way}", climb.abs()));
             }
         }
-        if let Some(chest) = chest {
-            let (label, at) = match chest.opened {
+        if let Some((_, opened, seen)) = known {
+            let (label, at) = match opened {
                 Some(at) => (text.opened_at, at),
-                None => (text.seen_at, chest.seen),
+                None => (text.seen_at, seen),
             };
             let today = day_of(at) == Some(Local::now().date_naive());
             let format = if today { "%H:%M" } else { "%d/%m %H:%M" };
@@ -897,6 +1006,17 @@ impl Stats {
                     )
                     .child(menu_heading(text.states))
                     .child(filter_row(
+                        "map-challenges",
+                        menu_icon(draw::CHALLENGE),
+                        text.challenges,
+                        self.challenges_left(model),
+                        self.map_view.challenges,
+                        cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.map_view.challenges ^= true;
+                            cx.notify();
+                        }),
+                    ))
+                    .child(filter_row(
                         "map-opened",
                         dot(draw::color(Some(State::Opened))),
                         text.opened,
@@ -920,6 +1040,15 @@ impl Stats {
                     ))
                     .overflow_y_scrollbar(),
             )
+    }
+
+    fn challenges_left(&self, model: &Model) -> Option<String> {
+        let left = model
+            .world
+            .challenges
+            .iter()
+            .filter(|c| c.scene == self.map_view.map.scene && c.progress != Progress::Done);
+        Some(self.text().number(left.count() as f64))
     }
 
     fn kind_row(

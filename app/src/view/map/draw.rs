@@ -1,4 +1,4 @@
-//! What the Map page paints: background, chests, player.
+//! What the Map page paints: background, chests, challenges, player.
 
 use super::*;
 
@@ -7,10 +7,17 @@ pub(super) type Picture = Arc<RenderImage>;
 /// Half the size of a chest's badge, and of a dot.
 const BADGE: f32 = 14.;
 const DOT: f32 = 3.;
+/// Of a challenge.
+pub(super) const CHALLENGE: IconName = IconName::Trophy;
+
+pub(super) enum What {
+    Chest(ChestKind),
+    Challenge,
+}
 
 pub(super) struct Mark {
     pub at: [f32; 2],
-    pub kind: ChestKind,
+    pub what: What,
     /// `None`: only the official map knows it.
     pub state: Option<State>,
     pub which: Chosen,
@@ -72,7 +79,7 @@ fn disc(middle: Point<Pixels>, radius: f32, color: Hsla) -> PaintQuad {
 }
 
 impl Scene {
-    pub(super) fn paint(self, bounds: Bounds<Pixels>, window: &mut Window) {
+    pub(super) fn paint(self, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) {
         let mask = ContentMask { bounds };
         window.with_content_mask(Some(mask), |window| {
             window.paint_quad(fill(bounds, sea()));
@@ -88,7 +95,7 @@ impl Scene {
                     continue;
                 }
                 if badges || mark.chosen {
-                    self.paint_badge(mark, middle, window);
+                    self.paint_badge(mark, middle, window, cx);
                 } else {
                     paint_dot(mark, middle, self.camera.zoom, window);
                 }
@@ -122,7 +129,7 @@ impl Scene {
         let _ = window.paint_image(place, whole, Corners::default(), picture, 0, false);
     }
 
-    fn paint_badge(&self, mark: &Mark, middle: Point<Pixels>, window: &mut Window) {
+    fn paint_badge(&self, mark: &Mark, middle: Point<Pixels>, window: &mut Window, cx: &App) {
         let color = color(mark.state);
         let left = matches!(mark.state, Some(State::Locked | State::Ready));
         let radius = if left || mark.chosen {
@@ -138,10 +145,20 @@ impl Scene {
                 .border_widths(px(if left { 2. } else { 1.5 }))
                 .border_color(color.opacity(if mark.state.is_none() { 0.55 } else { 1. })),
         );
-        if let Some(icon) = self.icons.get(&mark.kind) {
-            let place = around(middle, radius * 0.68);
-            let grey = mark.state.is_none();
-            let _ = window.paint_image(place, place, Corners::default(), icon.clone(), 0, grey);
+        let grey = mark.state.is_none();
+        match &mark.what {
+            What::Chest(kind) => {
+                if let Some(icon) = self.icons.get(kind) {
+                    let place = around(middle, radius * 0.68);
+                    let corners = Corners::default();
+                    let _ = window.paint_image(place, place, corners, icon.clone(), 0, grey);
+                }
+            }
+            What::Challenge => {
+                let place = around(middle, radius * 0.55);
+                let turn = TransformationMatrix::unit();
+                let _ = window.paint_svg(place, CHALLENGE.path(), None, turn, color, cx);
+            }
         }
         if mark.state == Some(State::Opened) {
             paint_check(middle + point(px(radius * 0.7), px(radius * 0.7)), window);

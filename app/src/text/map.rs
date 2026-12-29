@@ -1,7 +1,7 @@
 //! The texts of the Map page.
 
 use aaru_core::map::{Kind, MAPS, Map};
-use aaru_core::world::State;
+use aaru_core::world::{Progress, State};
 
 pub struct MapText {
     pub title: &'static str,
@@ -14,7 +14,17 @@ pub struct MapText {
     pub opened: &'static str,
     pub unseen: &'static str,
     pub unseen_detail: &'static str,
+    pub is_locked: &'static str,
     pub locked: &'static str,
+    pub challenge: &'static str,
+    pub challenges: &'static str,
+    pub a_challenge: &'static str,
+    pub reward: &'static str,
+    to_do: &'static str,
+    running: &'static str,
+    won: &'static str,
+    /// Followed by the monsters.
+    pub guarded: &'static str,
     /// Followed by a time.
     pub seen_at: &'static str,
     pub opened_at: &'static str,
@@ -46,7 +56,16 @@ pub static ENGLISH: MapText = MapText {
     opened: "Opened",
     unseen: "Not checked yet",
     unseen_detail: "On the official map, but the game has not shown it to Aaru yet. You may have opened it already.",
-    locked: "Locked: enemies or a puzzle guard it.",
+    is_locked: "Locked",
+    locked: "By enemies, a puzzle or a challenge. Enemies show here once you are close.",
+    challenge: "The reward of a challenge.",
+    challenges: "Challenges",
+    a_challenge: "Challenge",
+    reward: "Its chest shows up once it is started or won.",
+    to_do: "To do",
+    running: "Running",
+    won: "Won",
+    guarded: "Guarded by:",
     seen_at: "seen",
     opened_at: "opened",
     higher: "higher",
@@ -91,7 +110,16 @@ pub static FRENCH: MapText = MapText {
     opened: "Ouverts",
     unseen: "Pas encore vérifiés",
     unseen_detail: "Sur la carte officielle, mais le jeu ne l'a pas encore montré à Aaru. Tu l'as peut-être déjà ouvert.",
-    locked: "Verrouillé : des monstres ou une énigme le gardent.",
+    is_locked: "Verrouillé",
+    locked: "Par des ennemis, une énigme ou un défi. Les ennemis s'affichent ici quand tu es tout près.",
+    challenge: "La récompense d'un défi.",
+    challenges: "Défis",
+    a_challenge: "Défi",
+    reward: "Son coffre apparaît une fois le défi lancé ou réussi.",
+    to_do: "À faire",
+    running: "En cours",
+    won: "Réussi",
+    guarded: "Gardé par :",
     seen_at: "vu",
     opened_at: "ouvert",
     higher: "plus haut",
@@ -131,6 +159,14 @@ impl MapText {
         place.map_or("", |place| self.worlds[place])
     }
 
+    pub fn progress(&self, progress: Progress) -> &'static str {
+        match progress {
+            Progress::ToDo => self.to_do,
+            Progress::Running => self.running,
+            Progress::Done => self.won,
+        }
+    }
+
     pub fn chest(&self, kind: Kind) -> &'static str {
         let place = Kind::ALL.iter().position(|k| *k == kind);
         place.map_or("", |place| self.chests[place])
@@ -139,7 +175,8 @@ impl MapText {
     /// One chest, unlike the names of the filters.
     pub fn state(&self, state: Option<State>) -> &'static str {
         match state {
-            Some(State::Locked | State::Ready) => self.to_take,
+            Some(State::Locked) => self.is_locked,
+            Some(State::Ready) => self.to_take,
             Some(State::Opened) => self.opened.trim_end_matches('s'),
             None => self.unseen.trim_end_matches('s'),
         }
