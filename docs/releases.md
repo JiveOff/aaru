@@ -28,8 +28,8 @@ To publish, with Antoine's agreement each time:
 3. Try the archive of the draft release on the PC, and replace its automatic notes with
    `gh release edit v<version> --notes-file <file>`.
 4. Antoine signs it, with the YubiKey plugged into the Mac: `tools/sign_release.sh v<version>`.
-   It checks that the archives come from the release workflow, signs them (one signature
-   each, Windows then Linux) and adds the signatures to the draft. Without it, installed versions refuse the update.
+   It checks that the files come from the release workflow, signs them (one signature
+   each: the Windows archive, the installer, then Linux) and adds the signatures to the draft. Without it, installed versions refuse the update.
 5. Replace the notes that GitHub made from the pull requests with ours, in the format
    below, and keep them for `gh release edit v<version> --notes-file <file>`.
 6. Publish the draft on GitHub. Only then does the orange dot appear for others.
@@ -164,7 +164,7 @@ Done. The executable is lighter, and Aaru does not distribute HoYoverse's artwor
 This gives no right to the images: it remains tolerated use.
 
 - Each image is downloaded from gi.yatta.moe the first time it is shown, then kept in
-  `%APPDATA%\Aaru\images`. Antoine's choice: nobody downloads the 310 MB of the full set,
+  the folder where Aaru is installed, or in `%APPDATA%\Aaru\images`. Antoine's choice: nobody downloads the 310 MB of the full set,
   and the site sees about the same as for a visit.
 - The requests carry no identifier. The site sees an IP address and which images are
   asked for, which often means the player's characters: the README says so, and a
@@ -176,6 +176,40 @@ This gives no right to the images: it remains tolerated use.
   each time the site replaces a file.
 - The game's own files also hold these images. Set aside by Antoine: reading that folder
   could look suspicious to the anti-cheat.
+
+## Installer
+
+Asked for by Antoine: light, and nothing like the usual assistants. There is no other
+program: `aaru-<version>-setup.exe` is `aaru.exe` itself, as in the archive.
+`app/src/setup.rs` decides and does, `app/src/view/setup.rs` is the window.
+
+- An official build opened outside its folder offers to copy itself to
+  `C:\Program Files\Aaru`, or to an `Aaru` folder inside the one that is chosen. Other builds
+  only offer it with `--install`, or from the General settings.
+- **Open without installing** is remembered for that very file, in
+  `%APPDATA%\Aaru\not-installed.txt`.
+- Installing adds a shortcut to the Start menu, one to the desktop when asked, and a line in
+  Windows' installed apps, which starts `aaru.exe --uninstall`, as does the button at the end
+  of the General settings. The `licenses.txt` beside the program comes from `AARU_LICENSES`, given by the workflow when building.
+- If an older Aaru is installed, it is replaced; if it is as recent, it opens.
+  With the same version, another button replaces it, for our trial builds.
+- **Updates** did not change: Aaru runs as administrator, so it can replace itself there too.
+  It still takes them from the archive, so its name must not change.
+- **Data** stays in `%APPDATA%\Aaru`, installed or not. Uninstalling only deletes it when the
+  box is ticked, after a second question. The game's images are not data: they are in the
+  folder of the program (`setup::images`), which takes those of an Aaru used before without
+  being installed, and they go with it.
+- **Uninstalling closes Aaru**: it is asked to quit as with its own button, through
+  `app/src/instance.rs`, then stopped if it is still there after 10 s. Installing or
+  replacing only says that Aaru is open: closing it could lose a session of the game.
+- **After an update** of an Aaru that is not installed, its next launch offers to install it,
+  unless "Open without installing" was already clicked there.
+- Only the files that Aaru wrote are removed, never a whole folder. Windows does not delete a
+  running program: `aaru.exe` changes its name, and a command deletes it once closed.
+- On Windows, opening Aaru with the computer is only offered from `Program Files`.
+- `release.yml` installs and removes it for real on its own Windows. To see the window
+  anywhere, with nothing done: a `driver` build with `--install`, `--install known`,
+  `--install replace`, `--install open` or `--uninstall`.
 
 ## Contributors
 

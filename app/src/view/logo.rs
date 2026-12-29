@@ -33,6 +33,19 @@ const ARCH: [(Shape, u32, f32); 2] = [
         0.5,
     ),
 ];
+/// The two faces of the crystal, and their colours from top to bottom.
+const CRYSTAL: [(Shape, [u32; 2]); 2] = [
+    (
+        &[[128., 122.], [128., 218.], [86., 194.]],
+        [0xc4fbff, 0x2ca9f5],
+    ),
+    (
+        &[[128., 122.], [128., 218.], [170., 194.]],
+        [0x4fc6fb, 0x2356e2],
+    ),
+];
+/// Where the crystal starts and ends in the drawing.
+const CRYSTAL_HEIGHT: (f32, f32) = (122., 218.);
 /// The same lines as `aaru-line.svg`, and whether they come back to their start.
 const LINES: [(Shape, bool); 4] = [
     (
@@ -137,6 +150,43 @@ pub(super) fn outline(place: Place, light: f32) -> impl IntoElement {
                 window.paint_path(path, theme::text().opacity(light));
             }
         }
+    })
+}
+
+/// The logo in colour, whose crystal is filled from the bottom up to `share`, from 0 to 1.
+pub(super) fn filling(place: Place, share: f32, light: f32) -> impl IntoElement {
+    layer(move |bounds, window| {
+        for (shape, color, _) in ARCH {
+            if let Some(path) = place.draw(shape, true, PathBuilder::fill(), bounds) {
+                window.paint_path(path, Hsla::from(rgb(color)).opacity(light));
+            }
+        }
+        let empty: Hsla = rgb(0x0d1a24).into();
+        let edge: Hsla = rgb(0x2ca9f5).into();
+        for (shape, _) in CRYSTAL {
+            if let Some(path) = place.draw(shape, true, PathBuilder::fill(), bounds) {
+                window.paint_path(path, empty.opacity(light));
+            }
+            if let Some(path) = place.draw(shape, true, PathBuilder::stroke(px(1.)), bounds) {
+                window.paint_path(path, edge.opacity(0.4 * light));
+            }
+        }
+        let (top, bottom) = CRYSTAL_HEIGHT;
+        let level = place.at([0., bottom - (bottom - top) * share], bounds).y;
+        let full = Bounds::from_corners(point(bounds.left(), level), bounds.bottom_right());
+        window.with_content_mask(Some(ContentMask { bounds: full }), |window| {
+            for (shape, [top, bottom]) in CRYSTAL {
+                let color = |color: u32| Hsla::from(rgb(color)).opacity(light);
+                let colors = linear_gradient(
+                    180.,
+                    linear_color_stop(color(top), 0.),
+                    linear_color_stop(color(bottom), 1.),
+                );
+                if let Some(path) = place.draw(shape, true, PathBuilder::fill(), bounds) {
+                    window.paint_path(path, colors);
+                }
+            }
+        });
     })
 }
 

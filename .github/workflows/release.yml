@@ -22,6 +22,10 @@ on:
       - app/aaru.rc
       - app/Cargo.toml
       - app/src/instance.rs
+      - app/src/setup.rs
+      - app/src/setup/windows.rs
+      - app/src/startup.rs
+      - app/src/startup/windows.rs
       - app/src/tray.rs
       - src/updates.rs
       - tools/ask_admin.ps1
@@ -87,6 +91,23 @@ jobs:
       - name: Test
         run: cargo test --release --locked --workspace
 
+      # For real, since the runner is an administrator: installing and removing Aaru, and the
+      # task that opens it with the computer.
+      - name: Test what changes Windows
+        run: |
+          cargo test --release --locked -p aaru -- --ignored --test-threads 1 \
+            windows_installs_and_removes_it the_scheduler_takes_the_task
+
+      # Their licenses ask for their texts to go with the program: beside it in the
+      # archive, and inside it for the one that installs itself.
+      - name: Gather the licenses of the libraries
+        run: |
+          cargo install --locked --features cli cargo-about@0.9.3
+          cargo about generate --locked --workspace --fail --target x86_64-pc-windows-msvc \
+            -o THIRD-PARTY.txt about.hbs
+          cat keys/LICENSE-* config/LICENSE-* docs/LICENSE-MIT THIRD-PARTY.txt > licenses.txt
+          echo "AARU_LICENSES=$(cygpath -m "$PWD/licenses.txt")" >> "$GITHUB_ENV"
+
       - name: Build
         run: cargo build --release --locked -p aaru
 
@@ -103,16 +124,10 @@ jobs:
             exit 1
           fi
 
-      # Their licenses ask for their texts to go with the program.
-      - name: Gather the licenses of the libraries
-        run: |
-          cargo install --locked --features cli cargo-about@0.9.3
-          cargo about generate --locked --workspace --fail --target x86_64-pc-windows-msvc \
-            -o THIRD-PARTY.txt about.hbs
-
       - name: Pack
         env:
           NAME: aaru-${{ steps.version.outputs.version }}-windows-x64
+          SETUP: aaru-${{ steps.version.outputs.version }}-setup.exe
         run: |
           mkdir -p "dist/$NAME"
           cp target/release/aaru.exe LICENSE NOTICE.md README.md "dist/$NAME/"
@@ -122,6 +137,9 @@ jobs:
           cd dist
           7z a "$NAME.zip" "$NAME"
           sha256sum "$NAME.zip" | tee "$NAME.zip.sha256"
+          # The same program, which installs itself when it is opened.
+          cp "$NAME/aaru.exe" "$SETUP"
+          sha256sum "$SETUP" | tee "$SETUP.sha256"
 
       - uses: actions/upload-artifact@v7
         if: github.ref != 'refs/heads/main'
@@ -129,6 +147,7 @@ jobs:
           name: aaru
           path: |
             dist/*.zip
+            dist/*-setup.exe
             dist/*.sha256
           if-no-files-found: error
           retention-days: 7
@@ -167,6 +186,7 @@ jobs:
         with:
           subject-path: |
             *.zip
+            *-setup.exe
             *.tar.gz
 
       - name: Create the draft
@@ -176,4 +196,4 @@ jobs:
         run: |
           shopt -s nullglob
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Aaru ${GITHUB_REF_NAME#v}" \
-            --generate-notes ./*.zip ./*.tar.gz ./*.sha256
+            --generate-notes ./*.zip ./*-setup.exe ./*.tar.gz ./*.sha256
