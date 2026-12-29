@@ -4,7 +4,7 @@
 use std::os::windows::ffi::OsStringExt as _;
 use std::os::windows::process::CommandExt as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::{env, fs, process, thread};
 
 use aaru_core::{game, updates};
@@ -186,7 +186,7 @@ pub fn delete_once_closed(program: &Path) -> Result<()> {
     }
     let system = system_folder()?;
     // The paths go through variables: nothing in them can be taken for a command.
-    let command = r#"/d /c "for /l %i in (1,1,60) do @(del /f /q "%AARU_FILE%" 2>nul & if not exist "%AARU_FILE%" (rd "%AARU_FOLDER%" 2>nul & exit) & ping.exe -n 2 127.0.0.1 >nul)""#;
+    let command = r#"/d /c "for /l %i in (1,1,60) do @(del /f /q "%AARU_FILE%" 2>nul & if exist "%AARU_FILE%" (ping.exe -n 2 127.0.0.1 >nul) else (rd "%AARU_FOLDER%" 2>nul & exit))""#;
     let spawned = Command::new(system.join("cmd.exe"))
         .raw_arg(command)
         .env_clear()
@@ -195,6 +195,9 @@ pub fn delete_once_closed(program: &Path) -> Result<()> {
         .env("AARU_FILE", &gone)
         .env("AARU_FOLDER", folder)
         .current_dir(&system)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .creation_flags(CREATE_NO_WINDOW.0)
         .spawn();
     if let Err(e) = spawned {
