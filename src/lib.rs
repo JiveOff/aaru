@@ -26,6 +26,7 @@ pub mod gcsim;
 pub mod gear;
 pub mod good;
 pub mod guide;
+pub mod harvest;
 pub mod health;
 pub mod history;
 mod holds;

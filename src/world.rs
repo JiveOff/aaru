@@ -200,6 +200,10 @@ pub struct World {
     gathers: HashMap<u64, Gather>,
     /// Picked up since `take_picked`, by someone in this world.
     picked: Vec<Gather>,
+    /// Out of sight since `take_vanished`, or destroyed.
+    vanished: Vec<Gather>,
+    /// Came into sight since `take_appeared`.
+    appeared: Vec<Gather>,
 }
 
 impl World {
@@ -310,6 +314,14 @@ impl World {
         std::mem::take(&mut self.picked)
     }
 
+    pub fn take_vanished(&mut self) -> Vec<Gather> {
+        std::mem::take(&mut self.vanished)
+    }
+
+    pub fn take_appeared(&mut self) -> Vec<Gather> {
+        std::mem::take(&mut self.appeared)
+    }
+
     /// Something to gather, if it is.
     fn grow(&mut self, id: u64, gadget: Message, place: [f32; 3]) {
         let p = &protocol::current().entity;
@@ -317,7 +329,9 @@ impl World {
         let item = gather.and_then(|gather| gather.int(p.gather_item));
         let of_kind = || routes::gathered_from(gadget.int(p.gadget_kind)?);
         if let Some(item) = item.or_else(of_kind) {
-            self.gathers.insert(id, Gather { item, at: place });
+            let gather = Gather { item, at: place };
+            self.gathers.insert(id, gather);
+            self.appeared.push(gather);
         }
     }
 
@@ -499,8 +513,14 @@ impl World {
         let taken = message.int(p.reason) == Some(p.taken);
         let mut changed = false;
         for id in message.ints(p.entities) {
-            self.picked
-                .extend(self.gathers.remove(&id).filter(|_| taken));
+            if let Some(gather) = self.gathers.remove(&id) {
+                let away = if taken {
+                    &mut self.picked
+                } else {
+                    &mut self.vanished
+                };
+                away.push(gather);
+            }
             let known = self.around.remove(&id).filter(|_| taken);
             let oculus = known.and_then(|(group, config)| self.find(group, config));
             let oculus = oculus.filter(|c| matches!(c.kind, Kind::Oculus(_)));

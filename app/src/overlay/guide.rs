@@ -81,10 +81,11 @@ impl Lead {
             map: guide.map,
             player: player.filter(|player| player.scene == guide.map.scene),
             name: guide.name.clone(),
-            image: guide.image.as_ref().and_then(|image| {
-                let name = image.strip_prefix(LABELS)?.strip_prefix('/')?;
-                Some(name.to_owned())
-            }),
+            image: guide
+                .image
+                .as_deref()
+                .and_then(label_file)
+                .map(str::to_owned),
             step: (guide.step + 1, guide.steps.len()),
             progress: guide.progress(),
             goal,
@@ -126,6 +127,11 @@ impl Goal {
             floor,
         }
     }
+}
+
+/// Its name in the folder of the site's icons.
+fn label_file(image: &str) -> Option<&str> {
+    image.strip_prefix(LABELS)?.strip_prefix('/')
 }
 
 /// On the disc, from its middle.
@@ -279,9 +285,8 @@ impl Drawing<'_> {
                 .size(ui.px(2. * radius))
                 .rounded_full()
         };
-        let sign = match kind {
-            Some(Kind::Statue) => ring(6.5).bg(rgb(0x4cc2ff)),
-            Some(_) => diamond(middle, ui),
+        let sign = match kind.and_then(|kind| label_file(kind.image())) {
+            Some(icon) => ring(18.).child(self.label(icon, 36.)),
             None => ring(5.).bg(theme::yellow()),
         };
         div()
@@ -293,7 +298,6 @@ impl Drawing<'_> {
             .child(div().opacity(0.75).child(land))
             .child(ring(28.).bg(rgba(0x0000006b)))
             .child(ring(26.).border(ui.px(2.5)).border_color(theme::yellow()))
-            .child(ring(11.).bg(gpui_kit::white()))
             .child(sign)
     }
 
@@ -456,13 +460,6 @@ pub(super) fn behind(map: &'static Map, centre: [f32; 2], zoom: f32, ui: Ui) -> 
         radius: ui.px(DISC / 2.),
     };
     div().absolute().left_0().top_0().opacity(0.5).child(land)
-}
-
-fn diamond(middle: f32, ui: Ui) -> Node {
-    let corners = [[0., -7.5], [5., 0.], [0., 7.5], [-5., 0.]];
-    polygon(&corners, 0., 20., rgb(0x2f8fd0).into(), ui)
-        .left(ui.px(middle - 10.))
-        .top(ui.px(middle - 10.))
 }
 
 fn line(ui: Ui) -> Node {
