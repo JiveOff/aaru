@@ -19,6 +19,12 @@ pub fn another_is_open() -> bool {
     false
 }
 
+pub fn running(_: &Path) -> Vec<u32> {
+    Vec::new()
+}
+
+pub fn stop(_: u32) {}
+
 pub fn create_folder(folder: &Path) -> Result<()> {
     Ok(std::fs::create_dir(folder)?)
 }

@@ -164,7 +164,7 @@ Done. The executable is lighter, and Aaru does not distribute HoYoverse's artwor
 This gives no right to the images: it remains tolerated use.
 
 - Each image is downloaded from gi.yatta.moe the first time it is shown, then kept in
-  `%APPDATA%\Aaru\images`. Antoine's choice: nobody downloads the 310 MB of the full set,
+  the folder where Aaru is installed, or in `%APPDATA%\Aaru\images`. Antoine's choice: nobody downloads the 310 MB of the full set,
   and the site sees about the same as for a visit.
 - The requests carry no identifier. The site sees an IP address and which images are
   asked for, which often means the player's characters: the README says so, and a
@@ -192,10 +192,18 @@ program: `aaru-<version>-setup.exe` is `aaru.exe` itself, as in the archive.
   Windows' installed apps, which starts `aaru.exe --uninstall`. The `licenses.txt` beside the
   program comes from `AARU_LICENSES`, given by the workflow when building.
 - If an older Aaru is installed, it is replaced; if it is as recent, it opens.
+  With the same version, another button replaces it, for our trial builds.
 - **Updates** did not change: Aaru runs as administrator, so it can replace itself there too.
   It still takes them from the archive, so its name must not change.
 - **Data** stays in `%APPDATA%\Aaru`, installed or not. Uninstalling only deletes it when the
-  box is ticked, after a second question.
+  box is ticked, after a second question. The game's images are not data: they are in the
+  folder of the program (`setup::images`), which takes those of an Aaru used before without
+  being installed, and they go with it.
+- **Uninstalling closes Aaru**: it is asked to quit as with its own button, through
+  `app/src/instance.rs`, then stopped if it is still there after 10 s. Installing or
+  replacing only says that Aaru is open: closing it could lose a session of the game.
+- **After an update** of an Aaru that is not installed, its next launch offers to install it,
+  unless "Open without installing" was already clicked there.
 - Only the files that Aaru wrote are removed, never a whole folder. Windows does not delete a
   running program: `aaru.exe` changes its name, and a command deletes it once closed.
 - On Windows, opening Aaru with the computer is only offered from `Program Files`.

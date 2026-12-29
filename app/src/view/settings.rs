@@ -264,7 +264,8 @@ impl Stats {
                 Some(text.settings.diagnostics_detail),
                 diagnostics,
             ))
-            .child(small(text.settings.license))
+            .children(self.install_setting(cx))
+            .child(self.license())
             .child(small(text.settings.rights))
     }
 
@@ -300,37 +301,52 @@ impl Stats {
                     switch,
                 ))
             })
-            .when(cfg!(windows), |this| {
-                this.children(self.install_setting(cx))
+            .when(setup::place() == Place::Chosen, |this| {
+                let off = Switch::new("startup")
+                    .accessibility_label(text.startup)
+                    .disabled(true);
+                let detail = Some(self.text().setup.startup_elsewhere);
+                this.child(setting(text.startup, detail, off))
             })
     }
 
-    /// On Windows, what has to be done before Aaru can open with the computer.
+    /// Whose Aaru is, and where its source code can be read.
+    pub(super) fn license(&self) -> impl IntoElement {
+        let text = self.text().settings;
+        let address = updates::REPOSITORY.trim_start_matches("https://");
+        v_flex().gap_1().child(small(text.license)).child(
+            h_flex()
+                .gap_1()
+                .flex_wrap()
+                .child(small(text.source))
+                .child(
+                    press("source", address)
+                        .text_sm()
+                        .text_color(theme::accent())
+                        .hover(|style| style.underline())
+                        .on_click(|_, _, cx| cx.open_url(updates::REPOSITORY))
+                        .child(address),
+                ),
+        )
+    }
+
+    /// For an Aaru that is not installed yet.
     fn install_setting(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let text = self.text();
-        match setup::place() {
-            Place::Usual => None,
-            Place::Chosen => {
-                let off = Switch::new("startup")
-                    .accessibility_label(text.tray.startup)
-                    .disabled(true);
-                let detail = Some(text.setup.startup_elsewhere);
-                Some(setting(text.tray.startup, detail, off).into_any_element())
-            }
-            Place::Anywhere => {
-                let install = Button::new("install")
-                    .outline()
-                    .label(text.setup.install)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        if !restart::to_install(cx) {
-                            this.error = Some(this.text().setup.game_open.into());
-                            cx.notify();
-                        }
-                    }));
-                let detail = Some(text.setup.setting_detail);
-                Some(setting(text.setup.setting, detail, install).into_any_element())
-            }
+        if !cfg!(windows) || setup::place() != Place::Anywhere {
+            return None;
         }
+        let install = Button::new("install")
+            .outline()
+            .label(text.setup.install)
+            .on_click(cx.listener(|this, _, _, cx| {
+                if !restart::to_install(cx) {
+                    this.error = Some(this.text().setup.game_open.into());
+                    cx.notify();
+                }
+            }));
+        let detail = Some(text.setup.setting_detail);
+        Some(setting(text.setup.setting, detail, install).into_any_element())
     }
 
     /// Whether Aaru opens with the computer: the system knows, not our settings.
