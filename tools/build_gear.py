@@ -86,6 +86,16 @@ def monster_icons(monsters, descriptions):
     return {id_: icon for id_, icon in found.items() if icon.startswith(("UI_MonsterIcon_", "UI_AnimalIcon_"))}
 
 
+def harmless(monsters, animals):
+    """Animals that cannot fight back: birds, squirrels, crabs, fish, pets...
+
+    They all have this same base attack. Boars, wolves and others that fight have a real one.
+    A few enemies have it too, such as a slime of the tutorial, but are not animals.
+    """
+    known = {a["id"] for a in animals}
+    return [m["id"] for m in monsters if m.get("describeId") in known and m["attackBase"] == 0.51]
+
+
 def avatar(a):
     entry = {"stars": STARS[a["qualityType"]], "icon": a["iconName"]}
     # The Traveler of the shooter mode: a separate character, with a crossbow.
@@ -163,6 +173,7 @@ def main():
         },
         # Same rule as gcsim: bosses are never frozen.
         "bosses": [m["id"] for m in t["Monster"] if m.get("type") == "MONSTER_BOSS"],
+        "harmless": harmless(t["Monster"], t["AnimalDescribe"]),
         "monster_icons": monster_icons(t["Monster"], [*t["AnimalDescribe"], *t["MonsterDescribe"]]),
         "weapons": weapons,
         "weapon_curves": curves,

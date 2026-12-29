@@ -1199,16 +1199,39 @@ fn kill(combat: &mut Combat, at: i64) {
 
 /// Another slime, hit by this character.
 fn hit_another(combat: &mut Combat, at: i64, attacker: u64) {
-    let slime = group(
+    hit_monster(combat, at, attacker, 20011001);
+}
+
+fn hit_monster(combat: &mut Combat, at: i64, attacker: u64, monster: u64) {
+    let monster = group(
         p().appear.entity,
         &[
             int(p().entity.id, OTHER),
-            group(p().entity.monster, &[int(p().entity.monster_id, 20011001)]),
+            group(p().entity.monster, &[int(p().entity.monster_id, monster)]),
         ],
     );
-    combat.command(at, p().appear.command, &slime);
-    let next = hit(attacker, OTHER, 100.0, 3, &[]);
+    combat.command(at, p().appear.command, &monster);
+    // Each has its own stamp, or it would be taken for a copy of the last one.
+    let next = hit(attacker, OTHER, 100.0, at as u64, &[]);
     combat.command(at, p().combat.command, &next);
+}
+
+#[test]
+fn animals_that_cannot_fight_do_not_count() {
+    const PIGEON: u64 = 28030301;
+    const BOAR: u64 = 28020301;
+    let mut alone = combat();
+    hit_monster(&mut alone, 1000, ODETTE, PIGEON);
+    assert!(alone.fights.is_empty());
+    hit_monster(&mut alone, 2000, ODETTE, BOAR);
+    assert_eq!(alone.fights[0].total(), 100.0);
+
+    // It neither adds to a fight going on, nor makes it last.
+    let mut fight = after_a_hit(&[]);
+    hit_monster(&mut fight, 9000, ODETTE, PIGEON);
+    assert_eq!(fight.fights[0].total(), 100.0);
+    assert_eq!(fight.fights[0].enemies.len(), 1);
+    assert!(over(&fight, 10_500));
 }
 
 #[test]
