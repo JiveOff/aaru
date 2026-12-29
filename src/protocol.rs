@@ -176,7 +176,7 @@ impl Protocol {
         items.filter(|(id, _)| *id != self.union.command).collect()
     }
 
-    fn commands(&self) -> [(u16, Command); 34] {
+    fn commands(&self) -> [(u16, Command); 35] {
         [
             (self.area.command, Command::Area),
             (self.scene.command, Command::Scene),
