@@ -330,10 +330,11 @@ impl Setup {
             (Step::Ask, Task::Uninstall) => self.ask_uninstall(content, cx),
             (Step::Ask, Task::Install { known }) => self.ask_install(content, *known, cx),
             (Step::Ask, Task::Replace(installed)) => self.ask_replace(content, installed, cx),
-            (Step::Ask, Task::Open(_)) => content
+            (Step::Ask, Task::Open(installed)) => content
                 .child(title(text.installed))
                 .child(detail(text.installed_detail))
                 .child(self.go_button(text.open, cx))
+                .children(self.put_back(installed, cx))
                 .children(self.problem()),
         }
     }
@@ -364,6 +365,21 @@ impl Setup {
                         })),
                 )
             })
+    }
+
+    /// The same version again: a damaged one, or another build. Never an older one.
+    fn put_back(&self, installed: &Installed, cx: &mut Context<Self>) -> Option<Press> {
+        if installed.version != updates::VERSION {
+            return None;
+        }
+        let replace = Task::Replace(installed.clone());
+        let button = pill("put-back", self.text().setup.put_back, false)
+            .mt(px(10.))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.task = replace.clone();
+                this.work(cx);
+            }));
+        Some(button)
     }
 
     fn ask_replace(&self, content: Div, installed: &Installed, cx: &mut Context<Self>) -> Div {

@@ -194,6 +194,7 @@ program: `aaru-<version>-setup.exe` is `aaru.exe` itself, as in the archive.
   Windows' installed apps, which starts `aaru.exe --uninstall`. The `licenses.txt` beside the
   program comes from `AARU_LICENSES`, given by the workflow when building.
 - If an older Aaru is installed, it is replaced; if it is as recent, it opens.
+  With the same version, another button replaces it, for our trial builds.
 - **Updates** did not change: Aaru runs as administrator, so it can replace itself there too.
   It still takes them from the archive, so its name must not change.
 - **Data** stays in `%APPDATA%\Aaru`, installed or not. Uninstalling only deletes it when the
