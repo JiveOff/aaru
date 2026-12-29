@@ -35,13 +35,22 @@ pub fn follow(name: &'static str, state: &str) {
 
 /// Called about once a second by the capture.
 #[cfg_attr(not(any(windows, target_os = "linux")), expect(dead_code))]
-pub(crate) fn capture(decoder: &Decoder, game: Option<bool>) {
-    if game == Some(true) {
+pub(crate) fn game(open: Option<bool>) {
+    if open == Some(true) {
         note("Game seen among the programs", "yes");
     }
+}
+
+/// `dropped`: packets left out because too many were waiting. Called about once a second by
+/// the capture.
+#[cfg_attr(not(any(windows, target_os = "linux")), expect(dead_code))]
+pub(crate) fn capture(decoder: &Decoder, dropped: u64) {
     let stats = &decoder.stats;
     let ignored: u64 = stats.ignored.values().sum();
     note("Game packets received", stats.packets);
+    if dropped > 0 {
+        note("Game packets left out", dropped);
+    }
     note("Messages read", stats.commands);
     note("Unreadable for lack of a key", stats.key_errors);
     note("Unreadable packets", ignored);

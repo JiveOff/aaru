@@ -264,6 +264,7 @@ fn state(model: &Model) -> Value {
         Status::Playing => "playing",
         Status::LoginMissed => "login_missed",
         Status::KeyLost => "key_lost",
+        Status::Incomplete => "incomplete",
         Status::Replay => "replay",
         Status::Failed(_) => "failed",
     };

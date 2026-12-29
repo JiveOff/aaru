@@ -1550,6 +1550,11 @@ impl Stats {
                 text.status.key_lost,
                 text.status.key_lost_detail,
             ),
+            Status::Incomplete => (
+                IconName::TriangleAlert,
+                text.status.incomplete,
+                text.status.incomplete_detail,
+            ),
             Status::Failed(_) => (
                 IconName::TriangleAlert,
                 text.status.failed,
@@ -1563,8 +1568,12 @@ impl Stats {
 
     /// What to do when the session cannot be read.
     fn restart_steps(&self, status: &Status) -> Option<AnyElement> {
-        let steps = matches!(status, Status::LoginMissed | Status::KeyLost)
-            .then(|| self.text().status.restart_steps)?;
+        let text = &self.text().status;
+        let steps = match status {
+            Status::LoginMissed | Status::KeyLost => text.restart_steps,
+            Status::Incomplete => text.login_steps,
+            _ => return None,
+        };
         let steps = steps.iter().enumerate().map(|(i, step)| {
             h_flex()
                 .gap_2()
@@ -1741,6 +1750,7 @@ fn status(status: &Status, text: &'static Text) -> (Hsla, &'static str) {
         Status::Connecting => (theme::yellow(), text.status.connecting),
         Status::Playing => (theme::green(), text.status.playing),
         Status::LoginMissed | Status::KeyLost => (theme::red(), text.status.restart_game),
+        Status::Incomplete => (theme::red(), text.status.login_again),
         Status::Replay => (theme::muted(), text.status.replay),
         Status::Failed(_) => (theme::red(), text.status.failed),
     }

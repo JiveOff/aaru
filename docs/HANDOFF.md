@@ -250,6 +250,13 @@ issue forms ask for it.
 - That library is copied in `vendor/auto-artifactarium`, with limits against forged
   packets: its `AARU.md` lists what differs. Keep them when taking a newer version. Its
   own tests: `cargo test -p auto-artifactarium`.
+- The capture can miss a packet (seen on 2026-12-29, reason unknown): the game never sends
+  it again, and that library then waited for it for the rest of the session, saying nothing
+  of teams or places while the hits still came. Now, once the other side has said for 2 s
+  that it has what is missing, `KcpSniffer::acknowledged` reads on without it. If a
+  compressed message was in the gap, the next ones cannot be read until a new connection:
+  `Decoded::Incomplete`, and the app asks to log in again. The diagnostic information
+  counts the gaps, what PktMon says it missed, and what `src/live.rs` left out.
 - `record` does not keep `PacketHead`, so a capture does not show field 8.
 - No keyboard hook: ruled out for anti-cheat and privacy reasons. Dashes and
   jumps come from the packets.
