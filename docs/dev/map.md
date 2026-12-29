@@ -8,11 +8,21 @@
 - An opened chest is no longer announced (seen after two returns, 2026-12-29). The absence of
   a chest proves nothing alone: a puzzle may hide it. So the map says "not checked yet".
 - States seen: 0 ready, 101 locked by a camp, 102 opened. Any other one counts as locked.
+- The guards of a locked chest are the monsters of its group, 40 m around at most: seen for 13
+  camps on 2026-12-29, the farthest guard at 17 m. A chest is unlocked with the death of the
+  last one. An ambush only comes out when the player is 2 m away: no monster does not prove a
+  puzzle. A group can hold several chests.
+- The chest of a challenge is in its group (seen on two, 2026-12-29). One came locked when the
+  challenge started, the other only at the success, ready to open: a chest that is not there
+  may not have been earned yet. What starts a challenge (`challenge.starters`) is sent before:
+  state 0 to do, 201 running, 202 done, still sent when the player comes back the same day;
+  the map shows it (`World::challenges`). Command 8557 ends one; its field 7 is 1 on success.
+- State 103 was seen on 3 chests without anything else in their group: another lock, unknown.
 - `scene.place` above 1 is taken as someone else's world, whose chests are ignored. Guess:
   seen in the Wonderland's lobby, never in co-op.
 - `data/chests.json` (`tools/build_chests.py`) gives the kind of each object of the game. Many
   objects of type `Chest` are not chests: investigation spots, junk.
-- Chests are saved per account, in `chests.json`. Positions are the game's.
+- Chests are saved per account, in `chests.json`, challenges in `challenges.json`. Positions are the game's.
 
 ## The official map
 

@@ -243,6 +243,8 @@ impl Model {
         }
         if unsaved.chests {
             add(accounts::CHESTS, serde_json::to_vec(&self.world.chests));
+            let challenges = serde_json::to_vec(&self.world.challenges);
+            add(accounts::CHALLENGES, challenges);
         }
         let folder = accounts::file(Some(uid), accounts::FIGHTS);
         Files {

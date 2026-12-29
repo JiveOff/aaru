@@ -68,6 +68,7 @@ pub enum Command {
     Engaged,
     Appear,
     ObjectState,
+    Challenge,
     ChestOpened,
     Abilities,
     Reaction,
@@ -111,6 +112,7 @@ pub struct Protocol {
     pub appear: Appear,
     pub entity: Entity,
     pub object_state: ObjectState,
+    pub challenge: Challenge,
     pub chest_opened: ChestOpened,
     pub ability: Ability,
     pub abilities: Abilities,
@@ -184,6 +186,7 @@ impl Protocol {
             (self.engaged.command, Command::Engaged),
             (self.appear.command, Command::Appear),
             (self.object_state.command, Command::ObjectState),
+            (self.challenge.command, Command::Challenge),
             (self.chest_opened.command, Command::ChestOpened),
             (self.abilities.command, Command::Abilities),
             (self.reaction.command, Command::Reaction),
@@ -383,6 +386,8 @@ pub struct Entity {
     pub artifact_guid: u32,
     pub monster: u32,
     pub monster_id: u32,
+    pub monster_group: u32,
+    pub monster_config: u32,
     pub gadget: u32,
     pub gadget_owner: u32,
     pub gadget_kind: u32,
@@ -401,6 +406,16 @@ pub struct ObjectState {
     pub entity: u32,
     pub state: u32,
     pub opened: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Challenge {
+    pub command: u16,
+    pub group: u32,
+    pub starters: Vec<u64>,
+    pub running: u64,
+    pub done: u64,
 }
 
 #[derive(Debug, Deserialize)]
