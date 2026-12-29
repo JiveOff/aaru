@@ -84,6 +84,7 @@ struct Table {
     casts: HashMap<u64, Cast>,
     resists: HashMap<u64, [f32; 8]>,
     bosses: HashSet<u64>,
+    harmless: HashSet<u64>,
     monster_icons: HashMap<u64, String>,
     depots: HashMap<u64, Depot>,
     weapons: HashMap<u64, Weapon>,
@@ -200,6 +201,11 @@ pub fn resists(monster: u64) -> [f32; 8] {
 /// Bosses are never frozen.
 pub fn is_boss(monster: u64) -> bool {
     TABLE.bosses.contains(&monster)
+}
+
+/// An ordinary animal, such as a bird or a boar: hitting it is not a fight.
+pub fn is_harmless(monster: u64) -> bool {
+    TABLE.harmless.contains(&monster)
 }
 
 /// Name of an enemy's icon. Enemies that look alike share it.
@@ -365,6 +371,23 @@ mod tests {
             monster_icon(20011001),
             Some("UI_MonsterIcon_Slime_Water_02")
         );
+    }
+
+    #[test]
+    fn ordinary_animals_are_harmless() {
+        // White Pigeon, Squirrel, Ocean Crab, Crimson Fox, Shiba, then those that bite:
+        // Forest Boar, Snowboar, Pale-Furred Wolf, Rishboland Tiger, Rock Crab.
+        for id in [
+            28030301, 28020201, 28010103, 28020102, 28020403, 28020301, 28020303, 28023002,
+            28060201, 28010601,
+        ] {
+            assert!(is_harmless(id), "{id}");
+        }
+        // Great Snowboar King, Ancient Ironquill, the Tent Tortoise of a challenge, then a
+        // slime.
+        for id in [28020304, 28021801, 28021301, 20011001] {
+            assert!(!is_harmless(id), "{id}");
+        }
     }
 
     #[test]

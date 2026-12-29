@@ -78,6 +78,21 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
 - `analyze --ends all` shows when each recorded fight is declared over. That the
   list follows the combat music is a guess: captures do not tell.
 
+## What does not count
+
+- Hits on objects, and on ordinary animals: birds, squirrels, fish and pets, but also those
+  that bite, such as boars, wolves, tigers and Rock Crabs. They open no fight, and change
+  nothing in the one going on. Asked by Antoine on 2026-12-29.
+- `harmless` in `data/gear.json` lists them: the animals of the game's archive whose base
+  attack is 0.51, the value given to those without any attack, or with less than 100 base
+  HP and no battle music. The game's type `MONSTER_ENV_ANIMAL` leaves out most of them.
+- Still counted: the Great Snowboar King, the Ancient Ironquill, the few animals with many
+  HP made for challenges, and anything that is not an animal, even if it never hits back:
+  the targets of DPS tests.
+- Fights recorded before that, against these animals only, are hidden by `Model::kept`
+  unless pinned. Nothing is erased: `history.jsonl` and their details stay.
+- An animal that appeared before Aaru started is unknown, so it counts.
+
 ## Past fights
 
 - `history.jsonl` has one line of totals per fight, never deleted: records and the

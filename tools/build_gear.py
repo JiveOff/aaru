@@ -86,6 +86,21 @@ def monster_icons(monsters, descriptions):
     return {id_: icon for id_, icon in found.items() if icon.startswith(("UI_MonsterIcon_", "UI_AnimalIcon_"))}
 
 
+def harmless(monsters, animals):
+    """Animals not worth a fight: birds, squirrels, fish, pets, but also boars, wolves, crabs...
+
+    Those that cannot attack all have the same base attack, 0.51, whatever their HP. The
+    others have few HP and no battle music, unlike the Great Snowboar King and the animals
+    of challenges. A few enemies have an attack of 0.51 too, but are not animals.
+    """
+    known = {a["id"] for a in animals}
+
+    def ordinary(m):
+        return m["attackBase"] == 0.51 or (m["hpBase"] < 100 and not m.get("combatBGMLevel"))
+
+    return [m["id"] for m in monsters if m.get("describeId") in known and ordinary(m)]
+
+
 def avatar(a):
     entry = {"stars": STARS[a["qualityType"]], "icon": a["iconName"]}
     # The Traveler of the shooter mode: a separate character, with a crossbow.
@@ -163,6 +178,7 @@ def main():
         },
         # Same rule as gcsim: bosses are never frozen.
         "bosses": [m["id"] for m in t["Monster"] if m.get("type") == "MONSTER_BOSS"],
+        "harmless": harmless(t["Monster"], t["AnimalDescribe"]),
         "monster_icons": monster_icons(t["Monster"], [*t["AnimalDescribe"], *t["MonsterDescribe"]]),
         "weapons": weapons,
         "weapon_curves": curves,
