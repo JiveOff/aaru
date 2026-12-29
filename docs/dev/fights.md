@@ -138,6 +138,28 @@ fight to the next while Aaru is open, not saved. One curve always stays.
   they are not counted, since nothing says where they went.
 - Shields of other enemies, and a hit that breaks one, were never seen.
 
+## HP and energy
+
+`src/combat/vitals.rs`, in `Fight.vitals`, exported as `hp`, `energy` and `special_energy`.
+
+- The character on the field and the enemies are told by `[props]`, the rest of the team
+  by `[stats]`, with the account's number for the character: `avatar_guid` in `[team]`
+  links it to its entity, also after a login straight into a stage.
+- `[change]` comes right after the new value, in the same batch, and says why: how much,
+  and which particle or orb. Every particle gives one message per character, without an
+  amount when the energy was already full.
+- Checked on 2026-12-28 on a recorded DPS test of the Miliastra (Skirk, Furina,
+  Escoffier, Vodyanitsa): on all 140 changes, the value before plus the amount gives the
+  value after. The numbers of particles and orbs match the game's data, elements included.
+- Mavuika and Skirk have a resource of their own (property 1007, maximum 77), the only
+  two in the data of 7.3. Skirk was replayed, Mavuika only seen in a list of her stats.
+- Not known: who healed, who made a particle, other reasons than those listed. The game
+  gives energy without a particle to others than Skirk; that was not in the capture.
+- `Hit.boost`, the reaction that raised a hit (`amplified` and `added` in `[hit]`): these
+  fields were seen filled on 7.3 for Vaporize, Aggravate and Spread, but the export was
+  not replayed on such a hit.
+- `analyze <capture> --export <n>` prints a fight in the open format.
+
 ## Enemy resistances
 
 - The server describes each enemy with its resistances (`PROP_RESISTS` in

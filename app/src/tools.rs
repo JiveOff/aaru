@@ -409,7 +409,7 @@ pub mod tests {
             kind,
             paid: false,
             skill: Some(10_892),
-            held: true,
+            held: false,
         };
         let vital = |entity, gauge, value| Vital {
             at: 1_000_000,
