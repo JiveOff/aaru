@@ -2,15 +2,18 @@
 //! opens it with the computer.
 
 use std::env;
-use std::fs;
+use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::SystemTime;
 
 use anyhow::{Context, Result, bail};
 
 use crate::setup::UNINSTALL;
 
 const ICON: &[u8] = include_bytes!("../assets/logo/aaru.svg");
+/// The theme that all the others fall back on, in the data folder.
+const ICONS: &str = "icons/hicolor";
 /// What `pkexec` answers when its password window is closed, according to its manual.
 const CLOSED: i32 = 126;
 /// What it says instead with Plasma's window, under the same code as when no window can open.
@@ -171,6 +174,8 @@ fn write(data: &Path, program: &Path, version: Option<&str>) -> Result<()> {
     let icon = icon_file(data);
     fs::create_dir_all(icon.parent().context("no folder")?)?;
     fs::write(icon, ICON)?;
+    // GNOME only looks at the date of the theme itself: else, no icon until the next login.
+    File::open(data.join(ICONS))?.set_modified(SystemTime::now())?;
     let file = entry_file(data);
     fs::create_dir_all(data.join("applications"))?;
     // Plasma looks at the date of the folder: written in place, a new entry would go unseen.
@@ -201,7 +206,7 @@ fn entry_file(data: &Path) -> PathBuf {
 }
 
 fn icon_file(data: &Path) -> PathBuf {
-    data.join("icons/hicolor/scalable/apps/aaru.svg")
+    data.join(ICONS).join("scalable/apps/aaru.svg")
 }
 
 fn entry(program: &Path, args: &[&str], version: Option<&str>) -> Result<String> {
@@ -243,8 +248,9 @@ Comment[fr]=Statistiques de combat pour Genshin Impact
 TryExec={value}
 Exec=\"{command}\"{args}
 Icon=aaru
-Categories=Game;Utility;
+Categories=Game;
 StartupWMClass=aaru
+SingleMainWindow=true
 {removal}"
     ))
 }
@@ -295,7 +301,11 @@ mod tests {
     fn writes_the_entry_and_its_icon() {
         let data = env::temp_dir().join(format!("aaru-menu-{}", std::process::id()));
         write(&data, Path::new("/opt/older/aaru"), Some("0.1.0")).unwrap();
+        let theme = data.join(ICONS);
+        let old = SystemTime::UNIX_EPOCH;
+        File::open(&theme).unwrap().set_modified(old).unwrap();
         write(&data, Path::new("/opt/aaru"), None).unwrap();
+        assert!(fs::metadata(&theme).unwrap().modified().unwrap() > old);
         let files = fs::read_dir(data.join("applications")).unwrap().count();
         let entry = fs::read_to_string(entry_file(&data)).unwrap();
         let icon = fs::read(data.join("icons/hicolor/scalable/apps/aaru.svg")).unwrap();

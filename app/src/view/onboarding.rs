@@ -2,7 +2,7 @@
 //! Each step goes through a door in the shape of the logo.
 
 use crate::accounts;
-use crate::assets::{LOGO, LOGO_FIGHT, LOGO_ICON};
+use crate::assets::{LOGO_ICON, TRAY, TRAY_FIGHT};
 use crate::overlay::layout::Layout;
 use crate::overlay::{self, DEMO, FULL_SIZE, Preview};
 use crate::{startup, tray};
@@ -651,8 +651,8 @@ impl Stats {
         let icon = div()
             .relative()
             .size(px(34.))
-            .child(logo(LOGO))
-            .when(red > 0., |this| this.child(logo(LOGO_FIGHT).opacity(red)));
+            .child(logo(TRAY))
+            .when(red > 0., |this| this.child(logo(TRAY_FIGHT).opacity(red)));
         // Other programs, that nobody has to recognise.
         let other = || div().size(px(22.)).rounded(px(6.)).bg(rgba(0xffffff1f));
         let bar = h_flex()
