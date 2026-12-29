@@ -395,6 +395,7 @@ impl Stats {
             .children((0..missing).map(|_| div().flex_1()))
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn member(&self, model: &Model, id: u64, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let text = self.text();
         let c = model.roster.character(id)?;
@@ -520,6 +521,7 @@ impl Stats {
         )
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn last_fight(
         &self,
         model: &Model,

@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Debug;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use tracing::field::{Field, Visit};
 use tracing::{Event, Subscriber};
@@ -43,8 +43,12 @@ impl Health {
             .init();
     }
 
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn add(&self, message: String) {
-        let mut inner = self.0.lock().unwrap();
+        let mut inner = self.lock();
         if KEY_ERRORS.contains(&message.as_str()) {
             inner.new_key_errors.push(message.clone());
         }
@@ -53,11 +57,11 @@ impl Health {
 
     /// Key errors since the last call.
     pub fn take_key_errors(&self) -> Vec<String> {
-        std::mem::take(&mut self.0.lock().unwrap().new_key_errors)
+        std::mem::take(&mut self.lock().new_key_errors)
     }
 
     pub fn counts(&self) -> BTreeMap<String, u64> {
-        self.0.lock().unwrap().counts.clone()
+        self.lock().counts.clone()
     }
 }
 

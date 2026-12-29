@@ -259,6 +259,10 @@ fn run(
 }
 
 #[cfg(all(test, unix))]
+#[expect(
+    clippy::unwrap_used,
+    reason = "clippy does not see that these are tests"
+)]
 mod tests {
     use std::io::{Read, Write};
     use std::sync::{Arc, Mutex};

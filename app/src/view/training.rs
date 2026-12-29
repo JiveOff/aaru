@@ -160,6 +160,7 @@ impl Stats {
         }))
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn practice(
         &self,
         rotation: &'static Rotation,

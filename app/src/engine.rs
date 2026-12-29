@@ -493,6 +493,7 @@ fn run(_: &Arc<Mutex<Model>>, _: &AtomicBool) -> Result<()> {
 }
 
 #[cfg(any(windows, target_os = "linux"))]
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
     use aaru_core::decoder::Decoded;
     use aaru_core::discord::{self, Update};

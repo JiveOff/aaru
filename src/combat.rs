@@ -999,6 +999,7 @@ impl Combat {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn dispatch(&mut self, at: i64, command: Command, message: Message) {
         let p = protocol::current();
         match command {
@@ -1764,6 +1765,11 @@ impl Combat {
         Some(id)
     }
 
+    #[expect(
+        clippy::cognitive_complexity,
+        clippy::too_many_lines,
+        reason = "older than the limit"
+    )]
     fn hit(&mut self, at: i64, result: Message) {
         let p = protocol::current();
         let (Some(attacker), Some(target)) = (result.int(p.hit.attacker), result.int(p.hit.target))

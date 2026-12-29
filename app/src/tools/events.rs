@@ -110,6 +110,7 @@ impl Follower {
         events
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn follow(
         &mut self,
         fight: &Fight,

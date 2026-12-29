@@ -51,6 +51,7 @@ pub(super) fn affinity(fight: &Fight, model: &Model, avatar: u64) -> Option<Affi
 
 impl Stats {
     /// Below the chart, on the same axis: one tab per character, then the enemies.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn buffs(
         &self,
         fight: &Fight,

@@ -347,6 +347,7 @@ impl Stats {
         self.long_list("artifacts", count, rows)
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn artifact_card(&self, artifact: &Artifact, owner: Option<u64>) -> AnyElement {
         let text = self.text();
         let Some(kind) = gear::artifact(artifact.id) else {

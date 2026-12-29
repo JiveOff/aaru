@@ -266,6 +266,7 @@ impl Stats {
     #[cfg(not(target_os = "linux"))]
     fn allow(&mut self, _: &mut Context<Self>) {}
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn loading(
         &mut self,
         model: &Model,

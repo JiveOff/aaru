@@ -94,6 +94,7 @@ impl Stats {
 
     /// The list on the left, the one chosen on the right. `look`: folder of the images,
     /// and colour.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn talents(
         &self,
         sheet: &Sheet,

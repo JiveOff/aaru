@@ -357,6 +357,7 @@ pub struct Stats {
 }
 
 impl Stats {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub fn new(
         engine: Arc<Engine>,
         names: Names,

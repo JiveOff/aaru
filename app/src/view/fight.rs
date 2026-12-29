@@ -329,6 +329,7 @@ impl Stats {
     }
 
     /// The damage of each character, with the reactions they triggered.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn shares(
         &self,
         mut shares: Vec<Share>,
@@ -764,6 +765,7 @@ impl Stats {
         model.fight(at).or(opened)
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn hit_line(
         &self,
         fight: &Fight,
