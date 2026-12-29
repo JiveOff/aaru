@@ -266,6 +266,7 @@ Built, in `src/updates.rs`, `Stats::look_for_updates` and `app/src/restart.rs`:
    version is used from the next launch.
 
 After any failure, a click opens the release in the browser instead.
+When the signature is missing or wrong, Aaru says so, and opens nothing.
 
 **The key is Antoine's GPG key**, the one that signs the commits, kept on a YubiKey. It
 never leaves the device and GitHub does not have it, so a stolen GitHub account cannot

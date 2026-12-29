@@ -4,6 +4,7 @@
 //! computer. An update must therefore be signed by Antoine's own key, which GitHub does
 //! not have.
 
+use std::fmt;
 use std::fs;
 use std::io::{Cursor, Read};
 use std::path::Path;
@@ -213,15 +214,41 @@ const RELEASE_KEY: &[u8] = include_bytes!("../keys/release-key.pgp");
 const MAX_ARCHIVE: u64 = 200 * 1024 * 1024;
 const MAX_PROGRAM: u64 = 500 * 1024 * 1024;
 
+/// Among the causes of an error of `download`: what was published is not what Antoine's
+/// key signed. It must not be installed by hand either.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Refused;
+
+impl fmt::Display for Refused {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("not the signed version")
+    }
+}
+
 /// Downloads this version and checks its signature. Returns the new program.
 pub fn download(version: &str) -> Result<Vec<u8>> {
     let system = SYSTEM.context("no version is published for this system")?;
     let folder = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/download");
     let archive = format!("{folder}/v{version}/{}", system.archive(version));
     // Small, and an unsigned release stops here.
-    let signature = crate::web::download_file(&format!("{archive}.asc"), 64 * 1024)?;
-    let archive = crate::web::download_file(&archive, MAX_ARCHIVE)?;
-    open(&system, version, &archive, &signature, RELEASE_KEY)
+    let signature = published(&format!("{archive}.asc"), 64 * 1024)?;
+    let archive = published(&archive, MAX_ARCHIVE)?;
+    open(&system, version, &archive, &signature, RELEASE_KEY).context(Refused)
+}
+
+/// A file that every release offered here has.
+fn published(address: &str, max: u64) -> Result<Vec<u8>> {
+    crate::web::download_file(address, max).map_err(|e| {
+        if is_missing(&e) {
+            e.context(Refused)
+        } else {
+            e
+        }
+    })
+}
+
+fn is_missing(error: &anyhow::Error) -> bool {
+    matches!(error.downcast_ref(), Some(ureq::Error::StatusCode(404)))
 }
 
 /// The program inside an archive signed by `key`.
@@ -494,6 +521,16 @@ mod tests {
                 changed[i] ^= 1;
             }
         }
+    }
+
+    #[test]
+    fn a_missing_file_is_not_a_failed_download() {
+        assert!(is_missing(&ureq::Error::StatusCode(404).into()));
+        assert!(!is_missing(&ureq::Error::StatusCode(503).into()));
+        assert!(!is_missing(&ureq::Error::HostNotFound.into()));
+        // How the app tells them apart.
+        let error = open(&WINDOWS, "0.2.0", ZIP, b"", TEST_KEY).context(Refused);
+        assert!(error.unwrap_err().is::<Refused>());
     }
 
     #[test]
