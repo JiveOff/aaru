@@ -122,6 +122,9 @@ impl Stats {
             Some(state) => format!("{} · {state}", p.details),
             None => p.details.clone(),
         });
+        // Without the game, there is no location to look for.
+        let unknown = || text.overview.unknown_place.to_owned();
+        let place_name = place_name.or_else(|| model.linked().then(unknown));
         // The image link ends with the name of the embedded file.
         let region = place
             .and_then(|p| p.image.as_ref())
@@ -169,14 +172,11 @@ impl Stats {
                             .child(title),
                     )
                     // The banner already says where we are.
-                    .when(model.combat.endgame.is_none(), |this| {
-                        this.child(
-                            div()
-                                .truncate()
-                                .text_color(theme::muted())
-                                .child(place_name.unwrap_or(text.overview.unknown_place.into())),
-                        )
-                    }),
+                    .children(
+                        place_name
+                            .filter(|_| model.combat.endgame.is_none())
+                            .map(|name| div().truncate().text_color(theme::muted()).child(name)),
+                    ),
             )
             // Fights can be there with no account read yet.
             .when(!model.roster.characters.is_empty(), |this| {
