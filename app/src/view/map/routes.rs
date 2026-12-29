@@ -8,6 +8,7 @@ use aaru_core::images::LABELS;
 use aaru_core::map::{Label, Place};
 use aaru_core::routes::{self as core, Atlas, Kind as GateKind, ORES, SPECIALTIES, Step};
 use aaru_core::water::{self, Water};
+use gpui_kit::component::Disableable as _;
 
 use super::*;
 use crate::assets::get_image;
@@ -848,27 +849,44 @@ impl Stats {
             return None;
         }
         let text = self.text().routes;
+        // Off, nothing shows in game: the guide comes back with it.
+        let shown = self.settings.overlay_chests.on;
+        let detail = if shown {
+            text.guide_detail
+        } else {
+            text.guide_off
+        };
         let switch = Switch::new("route-guide")
             .accessibility_label(text.guide)
-            .checked(open.guide.is_some())
+            .checked(shown && open.guide.is_some())
+            .disabled(!shown)
             .on_change(cx.listener(|this, on: &bool, _, cx| this.set_guide(*on, cx)));
+        let guide = h_flex()
+            .flex_shrink_0()
+            .px_4()
+            .py_2()
+            .gap_2()
+            .justify_between()
+            .border_b_1()
+            .border_color(theme::border())
+            .child(
+                v_flex()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .when(!shown, |this| this.opacity(0.5))
+                            .child(text.guide),
+                    )
+                    .child(small(detail)),
+            )
+            .child(switch);
         Some(
-            h_flex()
+            v_flex()
                 .flex_shrink_0()
-                .px_4()
-                .py_2()
-                .gap_2()
-                .justify_between()
                 .border_t_1()
-                .border_b_1()
                 .border_color(theme::border())
-                .child(
-                    v_flex()
-                        .min_w_0()
-                        .child(div().child(text.guide))
-                        .child(small(text.guide_detail)),
-                )
-                .child(switch),
+                .children(self.in_game(cx))
+                .child(guide),
         )
     }
 
@@ -899,11 +917,42 @@ impl Stats {
             model.touch();
             drop(model);
             self.open_overlay(cx);
-        } else {
-            self.map_view.routes.step = model.guide.take().map(|guide| guide.step);
+        } else if let Some(guide) = model.guide.take() {
+            // Stopped from the list, it may not be the route on display.
+            let chosen = (view.map.scene, view.routes.chosen);
+            if chosen == (guide.map.scene, Some(guide.label)) {
+                self.map_view.routes.step = Some(guide.step);
+            }
             model.touch();
         }
         cx.notify();
+    }
+
+    /// Above the list: the route followed in game, to stop it without looking for it.
+    pub(super) fn guide_row(&self, model: &Model, cx: &mut Context<Self>) -> Option<Div> {
+        let guide = model.guide.as_ref();
+        let shown = self.settings.overlay_chests.on;
+        let guide = guide.filter(|guide| shown && guide.over.is_none())?;
+        let text = self.text().routes;
+        let step = self.text().step_of(guide.step + 1, guide.steps.len());
+        let stop = Button::new("stop-guide")
+            .outline()
+            .small()
+            .label(text.stop)
+            .tooltip(text.stop_guide)
+            .on_click(cx.listener(|this, _, _, cx| this.set_guide(false, cx)));
+        Some(
+            h_flex()
+                .flex_shrink_0()
+                .px_4()
+                .py_2()
+                .gap_2()
+                .border_b_1()
+                .border_color(theme::border())
+                .child(label_picture(guide.image.as_deref(), 28.))
+                .child(two_lines(guide.name.clone(), small_text(step)))
+                .child(stop),
+        )
     }
 
     /// The step on display, which is also the one of the guide.

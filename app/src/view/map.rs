@@ -1147,7 +1147,6 @@ impl Stats {
     /// The points of the map come from several places, and can be wrong.
     fn beta(&self) -> impl IntoElement {
         let text = self.text().map;
-        let page = format!("{}/issues/new/choose", updates::REPOSITORY);
         // The label is as far from the left as from the top, in corners with the same centre.
         const AROUND: f32 = 4.;
         const ROUND: f32 = 4.;
@@ -1170,7 +1169,7 @@ impl Stats {
                     press("map-report", text.report)
                         .text_color(theme::secondary())
                         .hover(|style| style.underline())
-                        .on_click(move |_, _, cx| cx.open_url(&page))
+                        .on_click(|_, _, cx| settings::open_report(cx))
                         .child(text.report),
                 ),
         )
@@ -1457,11 +1456,8 @@ impl Stats {
             .border_color(theme::border())
             .child(self.search_box())
             .child(self.map_tabs(cx))
-            .children(
-                (!routes && model.linked())
-                    .then(|| self.in_game(cx))
-                    .flatten(),
-            )
+            .children(model.linked().then(|| self.in_game(cx)).flatten())
+            .children(self.guide_row(model, cx))
             .child(
                 div().flex_1().min_h_0().child(
                     v_flex()
@@ -1473,7 +1469,8 @@ impl Stats {
             )
     }
 
-    /// The switch of the overlay's radar. Without the game, it is only in the settings.
+    /// The switch of what guides over the game: the chests and the routes. Without the game, it
+    /// is only in the settings.
     fn in_game(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let text = self.text();
         let detail = text.chests_here_detail(self.settings.overlay_chests.range);

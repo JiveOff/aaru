@@ -47,8 +47,8 @@ pub(super) static ENGLISH: Overlay = Overlay {
     training_detail: "During a training, with the rotation's team.",
     log: "Last actions in the overlay",
     log_detail: "Written as on KeqingMains: E, hE when held, Q, N3C…",
-    chests: "Nearby chests over the game",
-    chests_detail: "Chests, oculi and challenges left around you, with the filters of the Map page.",
+    chests: "Nearby chests and routes over the game",
+    chests_detail: "Chests, oculi and challenges left around you, with the filters of the Map page, and the guide of the farming route you follow.",
     chests_here: "Show in game",
     chests_shape: "Display",
     chests_shape_detail: "The circle is around the center of the screen. Its top is where your character faces, not the camera.",
@@ -77,8 +77,8 @@ pub(super) static FRENCH: Overlay = Overlay {
     training_detail: "Pendant un entraînement, avec l'équipe de la rotation.",
     log: "Dernières actions dans l'overlay",
     log_detail: "Avec la notation de KeqingMains : E, hE si maintenu, Q, N3C…",
-    chests: "Coffres proches sur le jeu",
-    chests_detail: "Coffres, oculus et défis qu'il te reste autour de toi, avec les filtres de la page Carte.",
+    chests: "Coffres proches et routes sur le jeu",
+    chests_detail: "Coffres, oculus et défis qu'il te reste autour de toi, avec les filtres de la page Carte, et le guide de la route de farm que tu suis.",
     chests_here: "Afficher en jeu",
     chests_shape: "Affichage",
     chests_shape_detail: "Le cercle entoure le centre de l'écran. Son haut suit la direction de ton perso, pas celle de la caméra.",
@@ -108,8 +108,8 @@ impl Text {
     /// Why the radar can be empty beside a chest of the map. `range`: in metres.
     pub fn chests_here_detail(&self, range: u32) -> String {
         match self.lang {
-            Lang::English => format!("Within {range}\u{a0}m, in the overlay"),
-            Lang::French => format!("À moins de {range}\u{a0}m, dans l'overlay"),
+            Lang::English => format!("Chests ({range}\u{a0}m) and routes"),
+            Lang::French => format!("Coffres ({range}\u{a0}m) et routes"),
         }
     }
 }

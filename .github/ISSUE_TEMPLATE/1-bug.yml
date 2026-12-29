@@ -37,7 +37,7 @@ body:
     attributes:
       label: Diagnostic information
       description: |
-        In Aaru, open Settings > General. At the bottom, next to "Diagnostic information", click Copy, then paste here. When something does not work, do it before closing Aaru. It holds no UID, nickname or key.
+        In Aaru, open Settings > Help (up to 0.1.3: Settings > General, at the bottom). Next to "Diagnostic information", click Copy, then paste here. When something does not work, do it before closing Aaru. It holds no UID, nickname or key.
 
         If Aaru does not open or has no such button (before 0.1.2), write its version, your system, and any message it shows.
       render: text

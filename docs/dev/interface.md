@@ -103,7 +103,7 @@ In both cases:
 
 - Nothing is saved before the last answer, and on a real first launch, Discord shows nothing
   either. Left before the end, the questions come back at the next launch.
-- A button in the general settings plays it again, with `--replay` too. Accounts
+- A button in the Help settings plays it again, with `--replay` too. Accounts
   stay, and the answers replace the settings. The system keeps the one about the computer.
 - To see it as a new player does, start Aaru with `APPDATA` (`HOME`
   outside Windows) set to an empty folder. It does not come by itself with `--replay`.
@@ -112,6 +112,21 @@ In both cases:
   screenshot of the game by Antoine (`app/assets/onboarding/game.webp`), cut to what they show,
   without any identifier. A line under them says that the chests are an example. The radar's map is the real one of that place,
   downloaded like any other: HoYoverse's map never goes in the repository.
+
+## Settings
+
+One section for each subject (`Tab::MENU` in `app/src/view/settings.rs`), asked by Antoine on
+2026-12-29 so that General does not collect everything. A new setting goes with its subject:
+
+- General: the application itself (language, animations, background, installation).
+- World: what is recorded and counted about the world. What the Map page shows is chosen there.
+- Third-party services: every switch for what Aaru asks to websites by itself.
+- Help: reporting a problem, diagnostic information, the introduction.
+- The license and the rights are in Acknowledgements.
+- The buoy beside Settings, at the bottom of the menu, opens Help. Settings opens the other
+  section last shown, never Help.
+
+"Report a problem" only opens GitHub's forms in the browser: nothing is sent.
 
 ## Without its window
 
@@ -153,8 +168,9 @@ Training page has the same switch.
 
 What is over the game has two switches, which ignore each other (asked by Antoine on
 2026-12-29): `Settings::overlay` for the DPS and all that goes with it, up to the rotation, and
-`overlay_chests.on` for the nearby chests. The guide of a farming route shows as long as it is
-followed, whatever they say. The window is there for any of the three (`Stats::wants_overlay`).
+`overlay_chests.on` for the nearby chests and the guide of a farming route ("Show in game" on the
+Map page). Off, the guide is hidden and its switch is disabled, but the route goes on: it comes back
+as it was. While a route is followed, the lists of the Map page have a line to stop it. The window is there for either switch (`Stats::wants_overlay`).
 OBS always has the DPS, and the chests with their switch.
 
 - Nothing is injected. `Follower` finds the game's window (Unity's window class,
