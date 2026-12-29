@@ -156,7 +156,6 @@ impl Layer {
 }
 
 pub(super) struct TrailView {
-    pub on: bool,
     pub period: Period,
     /// The user asked to erase it all, and has not confirmed yet.
     pub erasing: bool,
@@ -178,7 +177,6 @@ pub(super) struct TrailView {
 impl Default for TrailView {
     fn default() -> Self {
         Self {
-            on: true,
             period: Period::Session,
             erasing: false,
             failed: false,
@@ -200,7 +198,6 @@ impl TrailView {
             forget(image, cx);
         }
         *self = Self {
-            on: self.on,
             period: self.period,
             batches: self.batches,
             ..Self::default()
@@ -237,8 +234,9 @@ impl Stats {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Drawn {
+        let on = self.map_view.filters.trail;
         let view = &mut self.map_view.trail;
-        if !view.on {
+        if !on {
             if view.saved.is_some() {
                 view.close(cx);
             }
@@ -388,7 +386,8 @@ impl Stats {
     pub(super) fn trail_rows(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let text = self.text().map;
         let view = &self.map_view.trail;
-        let far = (view.on && view.length > 0.).then(|| self.text().distance(view.length));
+        let on = self.map_view.filters.trail;
+        let far = (on && view.length > 0.).then(|| self.text().distance(view.length));
         let periods = Period::ALL.map(|period| {
             chip(text.period(period as usize), view.period == period).on_click(cx.listener(
                 move |this, _, _, cx| {
@@ -405,13 +404,13 @@ impl Stats {
                 menu_icon(IconName::Route),
                 text.trail,
                 far,
-                view.on,
+                on,
                 cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.map_view.trail.on ^= true;
-                    cx.notify();
+                    this.map_view.filters.trail ^= true;
+                    this.keep_filters(cx);
                 }),
             ))
-            .when(view.on, |this| {
+            .when(on, |this| {
                 this.child(h_flex().flex_wrap().px_1().children(periods))
                     .child(self.erase_row(cx))
             })

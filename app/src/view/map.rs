@@ -236,9 +236,9 @@ pub(super) struct MapView {
     drag: Option<(Point<Pixels>, f32)>,
     bounds: Rc<Cell<Bounds<Pixels>>>,
     chosen: Option<Chosen>,
-    trail: TrailView,
     /// As in the settings.
     filters: MapFilters,
+    trail: TrailView,
     /// By scene, with the names of the puzzles in this language.
     spots: HashMap<u64, Spots>,
     lang: Option<Lang>,
@@ -260,8 +260,8 @@ impl Default for MapView {
             drag: None,
             bounds: Rc::default(),
             chosen: None,
-            trail: TrailView::default(),
             filters: MapFilters::default(),
+            trail: TrailView::default(),
             spots: HashMap::new(),
             lang: None,
             site: Site::default(),
@@ -601,8 +601,8 @@ impl Stats {
             scale: window.scale_factor(),
             tiles,
             icons,
-            trail,
             labels,
+            trail,
             marks,
             player: player.map(|p| Sign {
                 at: p.at(),

@@ -51,9 +51,9 @@ pub(super) struct Scene {
     pub scale: f32,
     pub tiles: Vec<(Tile, Picture)>,
     pub icons: HashMap<ChestKind, Picture>,
-    pub trail: Drawn,
     /// By group of the official map.
     pub labels: HashMap<u64, Picture>,
+    pub trail: Drawn,
     pub marks: Vec<Mark>,
     pub player: Option<Sign>,
 }

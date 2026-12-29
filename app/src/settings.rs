@@ -115,6 +115,8 @@ pub struct MapFilters {
     pub unseen: bool,
     pub challenges: bool,
     pub puzzles: bool,
+    /// Where the player went.
+    pub trail: bool,
     /// Kinds of points of the official map, by their number there.
     pub points: BTreeSet<u64>,
     /// Kinds of chests and oculi left out.
@@ -128,6 +130,7 @@ impl Default for MapFilters {
             unseen: true,
             challenges: true,
             puzzles: true,
+            trail: true,
             points: BTreeSet::new(),
             hidden: BTreeSet::new(),
         }
@@ -243,6 +246,7 @@ mod tests {
             },
             map: MapFilters {
                 opened: false,
+                trail: false,
                 points: [141, 29].into(),
                 hidden: [Kind::Mora, Kind::Oculus(107001)].into(),
                 ..MapFilters::default()
