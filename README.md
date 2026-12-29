@@ -5,12 +5,11 @@
 <h1 align="center">Aaru</h1>
 
 <p align="center">
-  <b>Change your gear, hit something, see your DPS.</b><br>
-  Right in Teyvat, with no more trips to Miliastra Wonderland to test a build.
+  <b>You play, Aaru keeps track.</b><br>
+  A companion for your fights, your DPS, your wishes and your exploration in Genshin Impact.
 </p>
 
 <p align="center">
-  Aaru shows your Genshin Impact fights, characters and wishes.<br>
   No OCR: the numbers come from the game's network traffic, and nothing in the game is changed.
 </p>
 
