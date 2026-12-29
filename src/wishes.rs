@@ -1,5 +1,6 @@
 //! Wish history: what was drawn, kept on disk per account, and pity.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::Path;
@@ -11,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::account::Realm;
 use crate::banners::{self, Luck};
 use crate::protocol::{self, Command};
-use crate::tree::Message;
+use crate::tree::{Message, Value};
 use crate::wish_files;
 
 /// The game's own record IDs have 19 digits. Records typed in by hand or
@@ -21,6 +22,10 @@ const FIRST_REAL_ID: u64 = 1_000_000_000_000_000_000;
 /// Furthest apart a wish seen live and its record can be: the PC's clock may be
 /// off, and the game waits for its server.
 const SAME_WISH: TimeDelta = TimeDelta::minutes(5);
+
+/// The result of a wish comes before its animation, whose end nothing tells: long enough for ten
+/// wishes watched one by one, in milliseconds.
+const ANIMATION_MS: i64 = 60_000;
 
 /// In the game's messages, a character comes as an item: 1074 for 10000074.
 const CHARACTER_ITEMS: std::ops::Range<u64> = 1002..2000;
@@ -135,6 +140,12 @@ pub fn timezone(uid: u64) -> i32 {
     }
 }
 
+/// On the server's clock, from Unix milliseconds. To the second, as the game shows it.
+pub(crate) fn server_time(at: i64, timezone: i32) -> Option<NaiveDateTime> {
+    let time = DateTime::from_timestamp_millis(at)?.naive_utc();
+    (time + TimeDelta::hours(timezone.into())).with_nanosecond(0)
+}
+
 /// Wishes just made by this account, if the message is their result. `at`: Unix
 /// milliseconds. Nothing if one of the items is unknown to Aaru: the pity would
 /// be wrong until the next reading.
@@ -147,8 +158,7 @@ pub fn made(at: i64, id: u16, message: &[u8], uid: u64) -> Vec<Wish> {
         let message = Message::new(message)?;
         let gacha = u16::try_from(message.int(p.wish.banner)?).ok()?;
         Banner::of(gacha)?;
-        let time = DateTime::from_timestamp_millis(at)?.naive_utc();
-        let time = (time + TimeDelta::hours(timezone(uid).into())).with_nanosecond(0)?;
+        let time = server_time(at, timezone(uid))?;
         let mut wishes = message
             .messages(p.wish.entry)
             .map(|entry| {
@@ -170,6 +180,30 @@ pub fn made(at: i64, id: u16, message: &[u8], uid: u64) -> Vec<Wish> {
         Some(wishes)
     };
     read().unwrap_or_default()
+}
+
+/// The banners on offer, from the game's own list. No field number is needed: only the kind of
+/// banner can be that of the characters for one entry and the standard one for another. Nothing
+/// else is read, as the history's key is in there.
+pub fn offered(list: Message) -> Option<Vec<Banner>> {
+    let mut entries: BTreeMap<u32, Vec<Message>> = BTreeMap::new();
+    for (field, value) in list.fields() {
+        if let Value::Bytes(bytes) = value
+            && let Some(entry) = Message::new(bytes)
+        {
+            entries.entry(field).or_default().push(entry);
+        }
+    }
+    entries.values().find_map(|entries| {
+        let fields = entries.first()?.fields().map(|(field, _)| field);
+        fields.into_iter().find_map(|field| {
+            let codes = entries.iter().filter_map(|entry| entry.int(field));
+            let banners = codes.filter_map(|code| Banner::of(u16::try_from(code).ok()?));
+            let banners: Vec<_> = banners.collect();
+            let usual = [Banner::Character, Banner::Standard];
+            usual.iter().all(|b| banners.contains(b)).then_some(banners)
+        })
+    })
 }
 
 /// One account's wishes.
@@ -277,6 +311,26 @@ impl History {
         // No more than the most there can be.
         radiance.at_least &= !radiance.is_certain();
         Some(radiance)
+    }
+
+    /// Without the wishes just made, while the game may still be playing their animation: the
+    /// pity would tell what they give. Another wish, or the wish screen opened again, means that
+    /// it is over. `opened`: when that screen opened. In Unix milliseconds.
+    pub fn revealed(&self, opened: i64, now: i64) -> Cow<'_, Self> {
+        let clock = |at| server_time(at, self.timezone);
+        let live = self.wishes.iter().filter(|w| w.live).map(|w| w.time);
+        let playing = live.max().filter(|last| {
+            clock(opened).is_some_and(|opened| *last >= opened)
+                && clock(now - ANIMATION_MS).is_some_and(|over| *last > over)
+        });
+        let Some(last) = playing else {
+            return Cow::Borrowed(self);
+        };
+        let shown = self.wishes.iter().filter(|w| !w.live || w.time != last);
+        Cow::Owned(Self {
+            timezone: self.timezone,
+            wishes: shown.cloned().collect(),
+        })
     }
 
     pub fn pulls(&self, banner: Banner) -> Pulls<'_> {
@@ -738,6 +792,59 @@ mod tests {
         }
         imported.merge(records);
         assert_eq!(items(&imported), seen);
+    }
+
+    #[test]
+    fn reads_the_banners_on_offer() {
+        // Always on two bytes.
+        let int = |field: u8, value: u16| [field << 3, value as u8 | 0x80, (value >> 7) as u8];
+        let list = |codes: &[u16]| {
+            let entries = codes.iter().zip(1..).flat_map(|(code, order)| {
+                let entry = [&int(4, order)[..], &int(11, *code), b"\x4a\x04http"].concat();
+                [vec![6 << 3 | 2, entry.len() as u8], entry].concat()
+            });
+            int(2, 301).into_iter().chain(entries).collect::<Vec<_>>()
+        };
+        let read = |list: &[u8]| offered(Message::new(list).unwrap());
+        assert_eq!(read(&[]), None);
+        assert_eq!(read(&list(&[301, 302])), None, "not understood");
+        let usual = read(&list(&[301, 400, 302, 200])).unwrap();
+        assert!(!usual.contains(&Banner::Chronicled));
+        // With one that Aaru does not know.
+        let more = read(&list(&[301, 500, 302, 999, 200])).unwrap();
+        assert!(more.contains(&Banner::Chronicled) && more.len() == 4);
+    }
+
+    #[test]
+    fn keeps_a_wish_secret_during_its_animation() {
+        let mut history = History {
+            timezone: 1,
+            ..History::default()
+        };
+        let opened = 1_700_000_000_000;
+        let wish = |history: &mut History, at, item| {
+            history.add_live(made(at, RESULT, &result(&[item]), 700_000_001));
+        };
+        let seen = |history: &History, opened, now| {
+            let shown = history.revealed(opened, now);
+            (
+                shown.wishes.len(),
+                shown.pulls(Banner::Character).since_five,
+            )
+        };
+        wish(&mut history, opened - 10_000, 11301);
+        assert_eq!(seen(&history, opened, opened), (1, 1));
+        // A 5-star.
+        let made = opened + 20_000;
+        wish(&mut history, made, 1002);
+        assert_eq!(seen(&history, opened, made + 1_000), (1, 1));
+        assert_eq!(seen(&history, opened, made + ANIMATION_MS), (2, 0));
+        // The screen was opened again.
+        assert_eq!(seen(&history, made + 5_000, made + 6_000), (2, 0));
+        // Another wish: the first one is known.
+        wish(&mut history, made + 10_000, 11301);
+        assert_eq!(seen(&history, opened, made + 11_000), (2, 0));
+        assert_eq!(seen(&history, opened, made + 10_000 + ANIMATION_MS), (3, 1));
     }
 
     #[test]

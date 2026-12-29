@@ -239,6 +239,7 @@ impl<'a> Refs<'a> {
 /// `None` if the fight has no hit on an enemy. `names` must be in English.
 #[expect(clippy::too_many_lines, reason = "older than the limit")]
 pub fn export(fight: &Fight, names: &Names, with_build: bool) -> Result<Option<String>> {
+    let fight = &*fight.played();
     let (Some(start), Some(end)) = (fight.started(), fight.last_at()) else {
         return Ok(None);
     };

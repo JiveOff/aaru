@@ -936,8 +936,7 @@ impl Stats {
         let text = self.text().routes;
         let step = self.text().step_of(guide.step + 1, guide.steps.len());
         let stop = Button::new("stop-guide")
-            .outline()
-            .small()
+            .framed()
             .label(text.stop)
             .tooltip(text.stop_guide)
             .on_click(cx.listener(|this, _, _, cx| this.set_guide(false, cx)));

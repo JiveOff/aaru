@@ -1,6 +1,8 @@
 //! Exports: writing a file, and what the game sent about the account in the GOOD format.
 
 use aaru_core::good::{self, Part};
+use aaru_core::wish_files;
+use gpui_kit::component::Disableable as _;
 use gpui_kit::component::popover::Popover;
 
 use super::*;
@@ -41,6 +43,87 @@ pub(super) const INVENTORY: Export = Export {
     parts: &[Part::Weapons, Part::Materials],
 };
 
+/// The formats of the account's window, in its order.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Good,
+    Uiaf,
+    Stardb,
+    Uigf,
+    Csv,
+}
+
+impl Kind {
+    const ALL: [Self; 5] = [Self::Good, Self::Uiaf, Self::Stardb, Self::Uigf, Self::Csv];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Good => "GOOD",
+            Self::Uiaf => "UIAF",
+            Self::Stardb => "StarDB",
+            Self::Uigf => "UIGF",
+            Self::Csv => "CSV",
+        }
+    }
+
+    /// StarDB only has a box to paste achievements into, and the wish trackers only take files.
+    fn can_save(self) -> bool {
+        self != Self::Stardb
+    }
+
+    fn can_copy(self) -> bool {
+        matches!(self, Self::Good | Self::Uiaf | Self::Stardb)
+    }
+
+    fn file(self) -> String {
+        let (name, extension) = match self {
+            Self::Good => (ACCOUNT.file, "json"),
+            Self::Uiaf | Self::Stardb => ("aaru-achievements", "json"),
+            Self::Uigf => ("aaru-wishes", "json"),
+            Self::Csv => ("aaru-wishes", "csv"),
+        };
+        format!("{name}-{}.{extension}", Local::now().format("%Y-%m-%d"))
+    }
+
+    fn content(self, engine: &Engine) -> Option<String> {
+        if self == Self::Good {
+            return Some(ACCOUNT.content(engine));
+        }
+        let now = Local::now().timestamp();
+        let model = engine.model();
+        Some(match self {
+            Self::Good => return None,
+            Self::Uiaf => model.account.uiaf(now),
+            Self::Stardb => model.account.stardb(),
+            Self::Uigf => wish_files::uigf(model.uid?, &model.wishes, now).0,
+            Self::Csv => wish_files::csv(&model.wishes).0,
+        })
+    }
+}
+
+/// The window that exports the account, when it is open.
+pub(super) struct ExportWindow {
+    kind: Kind,
+    focus: FocusHandle,
+}
+
+/// What there is to export.
+struct Held {
+    parts: String,
+    achievements: usize,
+    wishes: usize,
+}
+
+impl Held {
+    fn has(&self, kind: Kind) -> bool {
+        match kind {
+            Kind::Good => true,
+            Kind::Uiaf | Kind::Stardb => self.achievements > 0,
+            Kind::Uigf | Kind::Csv => self.wishes > 0,
+        }
+    }
+}
+
 impl Export {
     fn content(self, engine: &Engine) -> String {
         // This format requires the English names.
@@ -61,14 +144,10 @@ impl Stats {
         }
     }
 
-    /// Its click should end in `save_file`, with the same `id`.
+    /// To complete with its look. Its click should end in `save_file`, with the same `id`.
     pub(super) fn save_button(&self, id: &'static str, label: &'static str) -> Button {
         let (icon, label) = self.save_state(id, label);
-        Button::new(id)
-            .ghost()
-            .small()
-            .icon(Icon::new(icon))
-            .label(label)
+        Button::new(id).icon(Icon::new(icon)).label(label)
     }
 
     /// Asks where to save, then writes the file. No content counts as a failure.
@@ -139,7 +218,7 @@ impl Stats {
             (IconName::Copy, text.export.copy_good)
         };
         let button = |id: &'static str, (icon, label)| {
-            let button = Button::new(id).ghost().small().icon(Icon::new(icon));
+            let button = Button::new(id).quiet().icon(Icon::new(icon));
             name(button, label)
         };
         h_flex()
@@ -198,40 +277,57 @@ impl Stats {
             })
     }
 
-    /// In the menu, to save the whole account.
-    pub(super) fn account_heading(&self, model: &Model, cx: &mut Context<Self>) -> Div {
-        let text = self.text();
-        let heading = menu_heading(text.export.account);
-        if model.roster.characters.is_empty() {
-            return heading;
+    /// On the overview, to open the window of the exports.
+    pub(super) fn export_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        Button::new("open-export")
+            .framed()
+            .flex_shrink_0()
+            .icon(Icon::new(IconName::Download))
+            .label(self.text().export.export_account)
+            .on_click(cx.listener(|this, _, window, cx| {
+                let focus = cx.focus_handle();
+                // For the keys.
+                focus.focus(window, cx);
+                let kind = Kind::Good;
+                this.export_window = Some(ExportWindow { kind, focus });
+                cx.notify();
+            }))
+    }
+
+    fn close_export(&mut self, cx: &mut Context<Self>) {
+        self.export_window = None;
+        cx.notify();
+    }
+
+    fn choose_export(&mut self, kind: Kind, cx: &mut Context<Self>) {
+        if let Some(open) = &mut self.export_window {
+            open.kind = kind;
+            cx.notify();
         }
-        let (icon, tip) = self.save_state(ACCOUNT.save, text.export.export_account);
-        heading.justify_between().child(
-            heading_button("export-all", icon, false, tip)
-                .on_click(cx.listener(|this, _, _, cx| this.save_good(ACCOUNT, cx))),
-        )
     }
 
-    /// On the overview: what the export holds, then to save or copy it.
-    pub(super) fn export_menu(&self, cx: &mut Context<Self>) -> Div {
-        let stats = cx.entity();
-        div().flex_shrink_0().child(
-            Popover::new("export-account")
-                .anchor(Anchor::TopRight)
-                .trigger(
-                    Button::new("open-export")
-                        .icon(Icon::new(IconName::Download))
-                        .label(self.text().wishes.export),
-                )
-                .content(move |_, _, cx| stats.update(cx, |this, cx| this.export_panel(cx))),
-        )
+    /// The arrows go from one format to the next that has something to export.
+    fn export_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+        let Some(open) = &self.export_window else {
+            return;
+        };
+        let at = Kind::ALL.iter().position(|kind| *kind == open.kind);
+        let (before, after) = Kind::ALL.split_at(at.unwrap_or_default());
+        let held = self.held(&self.engine.model());
+        let usable = |kind: &&Kind| held.has(**kind);
+        let next = match event.keystroke.key.as_str() {
+            "up" => before.iter().rev().find(usable),
+            "down" => after.iter().skip(1).find(usable),
+            _ => None,
+        };
+        if let Some(next) = next {
+            self.choose_export(*next, cx);
+        }
     }
 
-    fn export_panel(&self, cx: &mut Context<Self>) -> Div {
+    fn held(&self, model: &Model) -> Held {
         let text = self.text();
-        let engine = self.engine.clone();
-        let model = self.engine.model();
-        let rows = Part::ALL.map(|part| {
+        let parts = Part::ALL.map(|part| {
             let label = match part {
                 Part::Characters => text.menu.characters,
                 Part::Artifacts => text.menu.artifacts,
@@ -239,34 +335,127 @@ impl Stats {
                 Part::Materials => text.export.materials,
             };
             let count = part.count(&model.roster, &ENGLISH_NAMES);
-            h_flex()
-                .h(px(26.))
-                .justify_between()
-                .child(div().text_color(theme::secondary()).child(label))
-                .child(text.number(count as f64))
+            format!("{label} {}", text.number(count as f64))
         });
-        v_flex()
-            .w(px(290.))
+        let achievements = model.account.achievements.values();
+        let wishes = model.wishes.wishes.iter();
+        Held {
+            parts: parts.join(" · "),
+            achievements: achievements.filter(|p| p.done).count(),
+            wishes: wishes.filter(|wish| wish_files::is_ready(wish)).count(),
+        }
+    }
+
+    /// A format to choose, then to save or copy it.
+    pub(super) fn export_window(
+        &self,
+        model: &Model,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        let ExportWindow { kind, focus } = self.export_window.as_ref()?;
+        let kind = *kind;
+        let text = self.text();
+        let held = self.held(model);
+        let number = |count: usize| text.number(count as f64);
+        let group = |label, count| {
+            h_flex()
+                .gap_2()
+                .items_baseline()
+                .pb(px(4.))
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(label))
+                .child(small_text(count))
+        };
+        let mut row = |choice| self.export_row(choice, choice == kind, held.has(choice), cx);
+        let formats = v_flex()
+            .child(group(text.export.gear, String::new()).pb_0())
+            .child(small_text(held.parts.clone()).pb(px(4.)))
+            .child(row(Kind::Good))
+            .child(group(text.menu.achievements, number(held.achievements)).mt(px(12.)))
+            .child(row(Kind::Uiaf))
+            .child(row(Kind::Stardb))
+            .child(group(text.menu.wishes, number(held.wishes)).mt(px(12.)))
+            .child(row(Kind::Uigf))
+            .child(row(Kind::Csv));
+
+        let engine = self.engine.clone();
+        let content = move |_: &mut App| kind.content(&engine).unwrap_or_default();
+        let copy = self
+            .copy_button("copy-export", text.tools.copy_address, content, cx)
+            .framed()
+            .disabled(!kind.can_copy());
+        let save = self
+            .save_button("save-export", text.export.save_as_file)
+            .framed()
+            .disabled(!kind.can_save())
+            .on_click(cx.listener(move |this, _, _, cx| {
+                let content = kind.content(&this.engine);
+                this.save_file("save-export", &kind.file(), content, cx);
+            }));
+        let unknown = kind == Kind::Uiaf && !model.account.knows_rewards();
+        let panel = self
+            .dialog_panel(480., text.export.export_account, Self::close_export, cx)
+            .child(formats)
+            .children(unknown.then(|| small(text.achievements.rewards_unknown)))
+            .child(h_flex().justify_end().gap_2().child(copy).child(save));
+        Some(self.dialog(
+            "export-window",
+            focus,
+            Self::close_export,
+            Self::export_key,
+            panel,
+            cx,
+        ))
+    }
+
+    fn export_row(
+        &self,
+        kind: Kind,
+        chosen: bool,
+        usable: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let text = self.text();
+        let purpose = match kind {
+            Kind::Good => text.export.for_good,
+            Kind::Uiaf => text.export.for_uiaf,
+            Kind::Stardb => text.export.for_stardb,
+            Kind::Uigf => text.export.for_uigf,
+            Kind::Csv => text.export.for_csv,
+        };
+        let dot = h_flex()
+            .size(px(14.))
+            .flex_shrink_0()
+            .justify_center()
+            .rounded_full()
+            .border_1()
+            .border_color(if chosen {
+                theme::accent()
+            } else {
+                theme::muted()
+            })
+            .when(chosen, |this| {
+                this.child(div().size(px(6.)).rounded_full().bg(theme::accent()))
+            });
+        press_if(usable, kind.name(), kind.name())
+            .w_full()
+            .h(px(46.))
+            .px(px(10.))
+            .gap(px(12.))
+            .rounded(px(CORNER))
+            .when(chosen, |this| this.bg(theme::selected()))
+            .when(usable && !chosen, |this| {
+                this.hover(|style| style.bg(theme::hover()))
+            })
+            .when(!usable, |this| this.opacity(0.5))
+            .when(usable, |this| {
+                this.on_click(cx.listener(move |this, _, _, cx| this.choose_export(kind, cx)))
+            })
+            .child(dot)
             .child(
-                div()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(text.export.export_account),
-            )
-            .child(small(text.export.export_detail))
-            .child(v_flex().my(px(10.)).children(rows))
-            .child(
-                h_flex()
-                    .justify_between()
-                    .child(
-                        self.save_button(ACCOUNT.save, text.export.save_as_file)
-                            .on_click(cx.listener(|this, _, _, cx| this.save_good(ACCOUNT, cx))),
-                    )
-                    .child(self.copy_button(
-                        ACCOUNT.copy,
-                        text.tools.copy_address,
-                        move |_| ACCOUNT.content(&engine),
-                        cx,
-                    )),
+                v_flex()
+                    .line_height(px(18.))
+                    .child(div().font_weight(FontWeight::MEDIUM).child(kind.name()))
+                    .child(small(purpose)),
             )
     }
 }

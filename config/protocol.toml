@@ -478,9 +478,14 @@ command = 2251
 text = 11
 
 # Result of one or ten wishes. `banner` is the same code as in the history.
-# entry = { item = { id } }, in the order drawn.
+# entry = { item = { id } }, in the order drawn. It comes before the animation.
+# `screen`: sent, empty, when the wish screen opens and each time another banner is chosen, so
+# the game never says which one is on display. Seen on 2026-12-27 and 2026-12-30.
+# `list`: its answer, the banners on offer. The history's key is in there: never write it down.
 [wish]
 command = 24736
+screen = 27996
+list = 5734
 banner = 15
 entry = 13
 item = 15

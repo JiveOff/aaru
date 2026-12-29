@@ -151,7 +151,7 @@ impl Stats {
                     .child(small(text.characters.no_upcoming).min_w_0())
                     .child(
                         Button::new("ask-upcoming")
-                            .small()
+                            .framed()
                             .label(text.characters.try_again)
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.look_for_upcoming(cx);
@@ -229,7 +229,7 @@ impl Stats {
                 .child(small(text.characters.no_upcoming))
                 .child(
                     Button::new("ask-again")
-                        .small()
+                        .framed()
                         .label(text.characters.try_again)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.soon.pages.borrow_mut().remove(&avatar);

@@ -210,6 +210,7 @@ impl Combat {
 
     /// Adds a hit to the fight going on, or to the one it opens.
     fn count(&mut self, hit: Hit, absorbed: f32) {
+        self.never_stopped(hit.at);
         let taken = matches!(self.kind(hit.target), Some(Kind::Avatar(_)));
         let avatar = match hit.source {
             Source::Avatar { avatar, .. } => Some(avatar),
@@ -256,6 +257,7 @@ impl Combat {
     fn open_fight(&mut self, at: i64) {
         let team = self.team_avatars();
         let own = self.own_avatars();
+        let buffs = self.concerning_buffs();
         let Some(fight) = self.fights.back_mut().filter(|f| f.last_at().is_none()) else {
             return;
         };
@@ -269,16 +271,20 @@ impl Combat {
         let mut early = std::mem::take(&mut self.early_motions);
         early.retain(|m| at - m.at <= OPENING_MS);
         fight.motions.extend(early);
-        let entities = &self.entities;
-        let concerned = |b: &&Buff| {
-            let kind = entities.get(&b.target).map(|e| e.kind);
-            self.team.contains(&b.target) || matches!(kind, Some(Kind::Monster(_)))
-        };
-        fight.buffs = self.buffs.iter().filter(concerned).cloned().collect();
-        fight.field.extend(self.active);
+        fight.buffs = buffs;
+        fight.field.extend(&self.played);
+        fight.keep_opening_field(at);
         for id in &self.team {
             fight.note(at, *id, &self.gauges);
         }
+    }
+
+    /// What is on the team and the enemies now.
+    pub(super) fn concerning_buffs(&self) -> Vec<Buff> {
+        let concerned = |b: &&Buff| {
+            self.team.contains(&b.target) || matches!(self.kind(b.target), Some(Kind::Monster(_)))
+        };
+        self.buffs.iter().filter(concerned).cloned().collect()
     }
 
     /// Takes back a hit the server refused.

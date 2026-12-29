@@ -28,9 +28,11 @@ pub(super) struct FightView {
     pub(super) curves: Vec<curves::Player>,
     /// Whether the team's curve is left out, as long as there is another one.
     pub(super) team_curve_hidden: bool,
+    /// Whether the timeline draws each hit rather than the curves.
+    pub(super) each_hit: bool,
     /// Whose buffs the fight page shows; otherwise whoever deals the most.
     pub(super) buffs_of: Option<buffs::Holder>,
-    /// The point of the timeline under the mouse.
+    /// What the mouse points at on the timeline: a slice, or a group of hits.
     pub(super) under_mouse: Option<usize>,
     /// The part of the timeline shown, and the move under way.
     pub(super) zoom: Option<zoom::Zoom>,
@@ -50,6 +52,7 @@ impl Default for FightView {
             biggest_first: false,
             curves: Vec::new(),
             team_curve_hidden: false,
+            each_hit: false,
             buffs_of: None,
             under_mouse: None,
             zoom: None,
@@ -62,6 +65,24 @@ impl Default for FightView {
     }
 }
 
+/// One of a few ways to show something. To complete with `on_click`.
+pub(super) fn choice(id: impl Into<ElementId>, label: &'static str, active: bool) -> Press {
+    press(id, label)
+        .selected(active)
+        .px_2()
+        .py(px(2.))
+        .rounded(px(5.))
+        .text_size(px(12.))
+        .text_color(if active {
+            theme::text()
+        } else {
+            theme::muted()
+        })
+        .when(active, |this| this.bg(theme::selected()))
+        .hover(|style| style.bg(theme::hover()))
+        .child(label)
+}
+
 impl Stats {
     pub(super) fn fight(
         &self,
@@ -70,6 +91,7 @@ impl Stats {
         live: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let fight = &*fight.played();
         let tally = fight.tally(self.settings.count());
         let detail = fight.started().map(|at| self.when(at, fight.endgame));
         let enemies = history::enemies(fight);
@@ -79,8 +101,7 @@ impl Stats {
             .when(live, |this| {
                 this.child(
                     Button::new("split")
-                        .ghost()
-                        .small()
+                        .quiet()
                         .icon(Icon::new(IconName::Scissors))
                         .label(self.text().fight.new_fight)
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -175,8 +196,7 @@ impl Stats {
 
     fn back_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         Button::new("back-to-fights")
-            .ghost()
-            .small()
+            .quiet()
             .icon(Icon::new(IconName::List))
             .label(self.text().fights.all_fights)
             .on_click(cx.listener(|this, _, window, cx| {
@@ -261,6 +281,7 @@ impl Stats {
                 )
                 .child(
                     self.save_button("export", text.fight.export_fight)
+                        .quiet()
                         .on_click(cx.listener(move |this, _, _, cx| this.export(at, cx))),
                 ),
         )
@@ -320,6 +341,7 @@ impl Stats {
         let export = match gcsim::config(fight, gear, english) {
             Ok(config) => self
                 .copy_button("gcsim", text.fight.copy_gcsim, move |_| config.clone(), cx)
+                .framed()
                 .into_any_element(),
             Err(Problem::Unknown(names)) => {
                 small_text(format!("{} {}", text.fight.gcsim_unknown, names.join(", ")))
@@ -340,12 +362,15 @@ impl Stats {
                         // Nothing to show in the fights saved without how characters move.
                         .children((!fight.motions.is_empty()).then(|| self.walks_switch(cx)))
                         .child(export)
-                        .child(self.copy_button(
-                            "rotation",
-                            text.fight.copy_rotation,
-                            move |_| line.clone(),
-                            cx,
-                        )),
+                        .child(
+                            self.copy_button(
+                                "rotation",
+                                text.fight.copy_rotation,
+                                move |_| line.clone(),
+                                cx,
+                            )
+                            .framed(),
+                        ),
                 )
                 .child(
                     div()
@@ -663,23 +688,10 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let active = self.fight_view.biggest_first == biggest_first;
-        press(label, label)
-            .px_2()
-            .py(px(2.))
-            .rounded(px(5.))
-            .text_size(px(12.))
-            .text_color(if active {
-                theme::text()
-            } else {
-                theme::muted()
-            })
-            .when(active, |this| this.bg(theme::selected()))
-            .hover(|style| style.bg(theme::hover()))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.fight_view.biggest_first = biggest_first;
-                cx.notify();
-            }))
-            .child(label)
+        choice(label, label, active).on_click(cx.listener(move |this, _, _, cx| {
+            this.fight_view.biggest_first = biggest_first;
+            cx.notify();
+        }))
     }
 
     /// Only the lines in sight are built: drawing them all took most of the time of a

@@ -30,7 +30,7 @@ pub(super) enum Tab {
 
 impl Tab {
     /// In the order of the menu.
-    const MENU: [Self; 9] = [
+    pub(super) const MENU: [Self; 9] = [
         Self::General,
         Self::Fights,
         Self::World,
@@ -122,9 +122,20 @@ impl Stats {
                     .child(page_header(text.menu.settings.into()).pl_4())
                     .child(
                         v_flex()
+                            .id("tabs")
                             .p_2()
-                            .gap(px(2.))
-                            .children(Tab::MENU.map(|tab| self.tab(tab, cx))),
+                            .on_hover(cx.listener(|this, over: &bool, _, cx| {
+                                if !over {
+                                    this.point_at_tab(None, cx);
+                                }
+                            }))
+                            .child(
+                                v_flex()
+                                    .relative()
+                                    .gap(px(MENU_GAP))
+                                    .child(self.tab_marks())
+                                    .children(Tab::MENU.map(|tab| self.tab(tab, cx))),
+                            ),
                     ),
             )
             .child(
@@ -154,9 +165,23 @@ impl Stats {
     fn tab(&self, tab: Tab, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let active = self.tab == tab;
         let label = tab.label(self.text());
-        menu_row(label, label, menu_icon(tab.icon()), active)
+        menu_line(label, label, menu_icon(tab.icon()), active)
+            .hover(|style| style.text_color(theme::text()))
+            .on_hover(cx.listener(move |this, over: &bool, _, cx| {
+                if *over {
+                    this.point_at_tab(Some(tab), cx);
+                }
+            }))
             .on_click(cx.listener(move |this, _, _, cx| this.turn_to(tab, cx)))
             .child(label)
+    }
+
+    fn point_at_tab(&mut self, tab: Option<Tab>, cx: &mut Context<Self>) {
+        let spot = tab.map(Spot::Tab);
+        if self.motion.tabs.pointed != spot {
+            self.motion.tabs.pointed = spot;
+            cx.notify();
+        }
     }
 
     fn turn_to(&mut self, tab: Tab, cx: &mut Context<Self>) {
@@ -176,7 +201,8 @@ impl Stats {
 
     fn play_again(&self, cx: &mut Context<Self>) -> Button {
         Button::new("introduction")
-            .small()
+            .framed()
+            .icon(Icon::new(IconName::Play))
             .label(self.text().settings.introduction_again)
             .on_click(cx.listener(|this, _, window, cx| this.play_onboarding(window, cx)))
     }
@@ -291,7 +317,8 @@ impl Stats {
     fn help(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let report = Button::new("report")
-            .outline()
+            .framed()
+            .icon(Icon::new(IconName::ExternalLink))
             .label(text.settings.report_action)
             .on_click(|_, _, cx| open_report(cx));
         let diagnostics = self.copy_diagnostics(text.tools.copy_address, window, cx);
@@ -305,7 +332,7 @@ impl Stats {
             .child(setting(
                 text.settings.diagnostics,
                 Some(text.settings.diagnostics_detail),
-                diagnostics,
+                diagnostics.framed(),
             ))
             .child(setting(
                 text.settings.introduction,
@@ -377,7 +404,8 @@ impl Stats {
         let text = self.text().setup;
         let row = if setup::place() == Place::Anywhere {
             let install = Button::new("install")
-                .outline()
+                .framed()
+                .icon(Icon::new(IconName::Download))
                 .label(text.install)
                 .on_click(cx.listener(|this, _, _, cx| {
                     if !restart::to_install(cx) {
@@ -388,7 +416,8 @@ impl Stats {
             setting(text.setting, Some(text.setting_detail), install)
         } else {
             let remove = Button::new("uninstall")
-                .outline()
+                .framed()
+                .icon(Icon::new(IconName::Trash))
                 .label(text.remove_action)
                 // Aaru stays open until the answer: the player may change their mind.
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -496,8 +525,8 @@ impl Stats {
             )
     }
 
-    /// Over the game, the DPS, the buffs and the chests have one switch each. OBS has the DPS,
-    /// and the two others if they are on. The choices of the DPS are the same for both: they
+    /// Over the game, the DPS, the buffs, the chests and the pity have one switch each. OBS has
+    /// the DPS, and the others if they are on. The choices of the DPS are the same for both: they
     /// go under OBS when it is the only one.
     fn overlay(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
@@ -526,6 +555,7 @@ impl Stats {
             .when(others, |this| {
                 this.child(self.active_buffs(cx))
                     .child(self.nearby_chests(cx))
+                    .child(self.pity_switch(cx))
             })
             .child(self.streaming(!over_game, cx));
         // Only the small screen takes the whole width.
@@ -612,6 +642,18 @@ impl Stats {
             buffs.row(text.overlay.buffs, Some(text.overlay.buffs_detail)),
             rows,
         )
+    }
+
+    fn pity_switch(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let text = self.text().overlay;
+        let pity = Toggle::new("overlay-pity")
+            .checked(self.settings.shows_pity())
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.overlay_pity = Some(*on);
+                this.save();
+                cx.notify();
+            }));
+        pity.row(text.pity, Some(text.pity_detail))
     }
 
     /// Behind the radar and the guide of a route.
@@ -997,10 +1039,15 @@ pub(super) fn choices(id: &'static str, chips: Vec<Press>) -> Stateful<Div> {
     h_flex()
         .id(id)
         .flex_wrap()
-        .p(px(2.))
+        // As high as a button once the padding and the border are added.
+        .p(px(1.))
         .gap(px(2.))
-        .rounded(px(7.))
+        .rounded(px(CORNER))
         .border_1()
-        .border_color(theme::border())
-        .children(chips)
+        .border_color(theme::edge())
+        .children(
+            chips
+                .into_iter()
+                .map(|chip| chip.h(px(CONTROL - 4.)).rounded(px(CORNER - 1.))),
+        )
 }

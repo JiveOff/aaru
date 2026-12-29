@@ -36,7 +36,7 @@ impl Combat {
     /// they give themselves without a known end, most of which never stops, and what comes from
     /// the elements of the team.
     pub fn active_buffs(&self, now: i64) -> Vec<Active> {
-        let Some((_, holder)) = self.active else {
+        let Some(&(_, holder)) = self.played.back() else {
             return Vec::new();
         };
         let lingers = |b: &&Buff| b.end.is_none_or(|end| now - end < LINGER_MS);
@@ -70,6 +70,7 @@ impl Combat {
 
     fn together(&self, group: &[&Buff], now: i64) -> Active {
         let fight = self.fights.back().filter(|_| !self.over());
+        let now = self.stopped.map_or(now, |since| now.min(since));
         // The part that lasts the longest.
         let mut best: (&Buff, Option<Left>) = (group[0], None);
         for buff in group {

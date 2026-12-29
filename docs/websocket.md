@@ -108,7 +108,7 @@ connection gets, and `packets`: whether it gets the game's packets.
 
 | Field | Content |
 |---|---|
-| `status` | `starting`, `waiting` (game closed), `opened`, `connecting`, `playing`, `login_missed` (the game was already logged in: restart it), `key_lost` (unreadable session), `replay`, `failed` |
+| `status` | `starting`, `waiting` (game closed), `opened`, `connecting`, `playing`, `login_missed` (the game was already logged in: restart it), `key_lost` (unreadable session), `incomplete` (a part of the game's data was missed, log in again), `replay`, `failed` |
 | `since` | Start of the play session, in Unix seconds |
 | `place` | `name` and `area`, in Aaru's language |
 | `mode` | Endgame mode, as in [fight-format.md](fight-format.md) |
@@ -144,7 +144,7 @@ hit on an enemy: the actions just before it come at the same time. All of them h
 |---|---|
 | `fight` | `started` of the fight |
 | `id` | Tells the event apart from the others of this fight |
-| `t` | Milliseconds since the first hit, negative before it |
+| `t` | Milliseconds since the first hit, negative before it. Pauses of the game count here, unlike in `seconds` |
 | `cancelled` | `true` if it did not happen after all |
 
 **An event may be sent again with the same `id`: it replaces the previous one.** The
@@ -218,7 +218,7 @@ also gets every decrypted packet, in JSON only, as the lines that `record` write
 
 - `command`: `time`, `dir` (`sent` or `received`), `command_id`, `header_len`,
   `size`, `data` (the message in base64, without its header);
-- `connection`, `key_error`, `login_missed`: how reading the session goes.
+- `connection`, `key_error`, `login_missed`, `incomplete`: how reading the session goes.
 
 They hold the account's data, such as the UID and nickname, other players' too, and
 change with every game version: do not build a tool on them.

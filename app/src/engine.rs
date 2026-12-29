@@ -56,6 +56,8 @@ pub enum Status {
     /// The game had logged in before the capture.
     LoginMissed,
     KeyLost,
+    /// Playing, but a part of the game's data is missing until the next login.
+    Incomplete,
     Replay,
     Failed(String),
 }
@@ -114,6 +116,10 @@ pub struct Model {
     pub newer: Option<Newer>,
     /// Its version was read since it logged in.
     version_read: bool,
+    /// The game's largest messages can no longer be read: see [`Decoded::Incomplete`].
+    ///
+    /// [`Decoded::Incomplete`]: aaru_core::decoder::Decoded::Incomplete
+    incomplete: bool,
     pub discord: bool,
     /// The connection to Discord.
     pub link: Link,
@@ -157,6 +163,7 @@ impl Model {
             place: None,
             newer: None,
             version_read: false,
+            incomplete: false,
             discord: settings.discord,
             link: Link::default(),
             presence: settings.presence.clone(),
@@ -190,6 +197,10 @@ impl Model {
     /// A command from the game, for everything but the location.
     fn command(&mut self, at: i64, dir: Direction, id: u16, message: &[u8]) {
         self.account_command(at, id, message);
+        // The team and the place would be those of before.
+        if self.incomplete {
+            return;
+        }
         let before = self.world.player;
         // Where the player goes does not count: only the map shows it, and looks itself.
         if self.world.command(at, dir, id, message) {
@@ -205,6 +216,31 @@ impl Model {
             self.touch();
         }
         self.combat.keep_gear(&self.roster);
+    }
+
+    /// A part of the game's data is missing from now on, or no longer.
+    #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+    fn set_incomplete(&mut self, incomplete: bool) {
+        if incomplete && !self.incomplete {
+            self.archive(0, true);
+            self.combat.reset();
+            self.tracker.reset();
+            self.world.leave();
+            self.trail.cut();
+            self.place = None;
+        }
+        self.incomplete = incomplete;
+        self.touch();
+    }
+
+    /// The game is sending what happens in it.
+    #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+    fn set_playing(&mut self) {
+        self.set_status(if self.incomplete {
+            Status::Incomplete
+        } else {
+            Status::Playing
+        });
     }
 
     /// Follows the player along their route.
@@ -639,12 +675,14 @@ fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
                         } => {
                             // On the login screen, the server still sends.
                             if dir == Direction::Sent || model.status != Status::Opened {
-                                model.set_status(Status::Playing);
+                                model.set_playing();
                             }
                             if dir == Direction::Sent {
                                 model.read_version(&message);
                             }
-                            model.tracker.command(dir, id, &message);
+                            if !model.incomplete {
+                                model.tracker.command(dir, id, &message);
+                            }
                             model.combat.endgame = model.tracker.endgame();
                             model.command(at, dir, id, &message);
                         }
@@ -655,6 +693,7 @@ fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
                             model.set_status(Status::KeyLost);
                         }
                         Decoded::LoginMissed => model.set_status(Status::LoginMissed),
+                        Decoded::Incomplete(incomplete) => model.set_incomplete(incomplete),
                         Decoded::Connection("handshake_requested") => {
                             model.version_read = false;
                             if model.status != Status::Playing {
@@ -684,6 +723,7 @@ fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
                 model.harvest.leave();
                 model.trail.cut();
                 model.logout();
+                model.incomplete = false;
                 model.since = None;
                 model.place = None;
                 model.set_status(Status::Waiting);
@@ -756,6 +796,22 @@ mod tests {
         let kept: Vec<i64> = model.kept().map(|f| f.at).collect();
         assert_eq!(kept, [2, 3, 4]);
         assert_eq!(model.history.len(), 4);
+    }
+
+    #[test]
+    fn a_part_that_is_missing_forgets_the_place_until_the_next_login() {
+        let mut model = Model::new(&Settings::default()).unwrap();
+        model.set_playing();
+        assert_eq!(model.status, Status::Playing);
+        model.combat.on_field = Some(10000002);
+        model.set_incomplete(true);
+        model.set_playing();
+        assert_eq!(model.status, Status::Incomplete);
+        assert_eq!(model.combat.on_field, None);
+        assert!(!model.linked());
+        model.set_incomplete(false);
+        model.set_playing();
+        assert_eq!(model.status, Status::Playing);
     }
 
     #[test]

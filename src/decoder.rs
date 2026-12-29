@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use anyhow::Result;
-use auto_artifactarium::{ConnectionPacket, GamePacket, GameSniffer};
+use auto_artifactarium::{ConnectionPacket, GameCommand, GamePacket, GameSniffer, PacketDirection};
 use base64::prelude::*;
 use etherparse::{SlicedPacket, TransportSlice};
 use serde::{Deserialize, Serialize};
@@ -33,6 +33,10 @@ pub enum Decoded {
     /// The game sent data, but its login was not seen: it cannot be decrypted. The
     /// library says nothing about it, as it waits for the first segments.
     LoginMissed,
+    /// The server's largest messages can no longer be read, because the capture missed a part
+    /// of what came before: teams, places and many others are among them. `false`: a new
+    /// connection can be read again. Only said when it changes.
+    Incomplete(bool),
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -52,6 +56,8 @@ pub struct Decoder {
     followed: bool,
     /// Last key error, while nothing could be decrypted since.
     stuck: Option<String>,
+    /// What [`Decoded::Incomplete`] last said.
+    incomplete: bool,
     pub stats: Stats,
 }
 
@@ -62,6 +68,7 @@ impl Decoder {
             health,
             followed: false,
             stuck: None,
+            incomplete: false,
             stats: Stats::default(),
         })
     }
@@ -85,12 +92,7 @@ impl Decoder {
                     self.stuck = None;
                 }
                 segment = true;
-                out.extend(commands.into_iter().map(|c| Decoded::Command {
-                    dir,
-                    id: c.command_id,
-                    header_len: c.header_len,
-                    message: c.proto_data,
-                }));
+                out.extend(commands.into_iter().map(|c| command(dir, c)));
             }
             Ok(Some(GamePacket::Connection(event))) => match event {
                 ConnectionPacket::HandshakeRequested => {
@@ -106,6 +108,17 @@ impl Decoder {
             },
             Ok(None) => {}
             Err(_) => self.stats.decoder_panics += 1,
+        }
+        let late = self.sniffer.take_late();
+        self.stats.commands += late.len() as u64;
+        out.extend(late.into_iter().map(|(dir, c)| match dir {
+            PacketDirection::Sent => command(Direction::Sent, c),
+            PacketDirection::Received => command(Direction::Received, c),
+        }));
+        let incomplete = self.sniffer.stream_lost();
+        if incomplete != self.incomplete {
+            self.incomplete = incomplete;
+            out.push(Decoded::Incomplete(incomplete));
         }
 
         if let Some(message) = self.health.take_key_errors().pop() {
@@ -125,6 +138,15 @@ impl Decoder {
 
     pub fn warnings(&self) -> BTreeMap<String, u64> {
         self.health.counts()
+    }
+}
+
+fn command(dir: Direction, command: GameCommand) -> Decoded {
+    Decoded::Command {
+        dir,
+        id: command.command_id,
+        header_len: command.header_len,
+        message: command.proto_data,
     }
 }
 

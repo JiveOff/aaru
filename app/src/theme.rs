@@ -25,6 +25,11 @@ pub fn selected() -> Hsla {
 pub fn border() -> Hsla {
     rgb(0x23252a).into()
 }
+/// Around a control: a button, an address, a row of choices. The library gives the same to
+/// its own fields.
+pub fn edge() -> Hsla {
+    rgb(0x2f2f2f).into()
+}
 pub fn text() -> Hsla {
     rgb(0xf7f8f8).into()
 }
@@ -119,6 +124,11 @@ pub fn apply(cx: &mut App) {
         theme.button_primary = accent();
         theme.button_primary_hover = accent().blend(gpui_kit::white().opacity(0.2));
         theme.button_primary_active = accent().blend(gpui_kit::black().opacity(0.15));
+        // Barely above the background: Antoine wants the window to stay black.
+        theme.input = edge();
+        theme.button = raised();
+        theme.button_hover = rgb(0x202123).into();
+        theme.button_active = rgb(0x28292c).into();
         theme.selection = accent().opacity(0.3);
         theme.title_bar = sidebar();
         theme.title_bar_border = border();

@@ -4,6 +4,7 @@ use aaru_core::combat::Tally;
 use gpui_kit::component::chart::AreaChart;
 
 use super::buffs::Axis;
+use super::fight::choice;
 use super::*;
 
 pub(super) const HEIGHT: f32 = 160.;
@@ -26,6 +27,10 @@ impl Curves {
     pub(super) fn color(&self, avatar: u64) -> Hsla {
         let known = self.colors.iter().find(|(a, _)| *a == avatar);
         known.map_or(theme::secondary(), |(_, color)| *color)
+    }
+
+    pub(super) fn place(&self, player: Player) -> Option<usize> {
+        self.characters.iter().position(|c| c.player == player)
     }
 }
 
@@ -71,13 +76,18 @@ impl Stats {
         // The whole fight, even when what the shields took is not counted.
         let (first, last) = fight.dealt().unwrap_or_default();
         let start = tally.start().filter(|_| tally.timed()).unwrap_or(first);
-        let axis = self.fight_view.axis(start, (last - start).max(0));
+        // What was prepared shows too, without counting: the time starts at 0 on the first hit.
+        let lead = start - fight.opening().unwrap_or(start);
+        let axis = self.fight_view.axis(start, lead, (last - start).max(0));
         let Axis { step, points, .. } = axis;
-        let before = ((axis.start - start) / step) as usize;
+        // Slices left out before the first one shown, or empty ones of the opening.
+        let before = (axis.start - start) / step;
+        let (skipped, empty) = (before.max(0) as usize, (-before).max(0) as usize);
         let per_second = |keep: &dyn Fn(Source) -> bool| {
             let mut slices = tally.timeline_where(start, step, keep);
-            slices.resize(before + points, 0.0);
-            slices.drain(..before);
+            slices.splice(..0, std::iter::repeat_n(0.0, empty));
+            slices.resize(skipped + points, 0.0);
+            slices.drain(..skipped);
             for slice in &mut slices {
                 *slice *= 1000.0 / step as f64;
             }
@@ -135,7 +145,7 @@ impl Stats {
         }
     }
 
-    fn shown(&self, curves: &Curves) -> (bool, Vec<bool>) {
+    pub(super) fn shown(&self, curves: &Curves) -> (bool, Vec<bool>) {
         let players: Vec<Player> = curves.characters.iter().map(|c| c.player).collect();
         shown(
             self.fight_view.team_curve_hidden,
@@ -144,7 +154,24 @@ impl Stats {
         )
     }
 
-    /// The title, and a box to tick per curve.
+    /// The curves, or each hit.
+    fn chart_button(
+        &self,
+        label: &'static str,
+        each_hit: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let active = self.fight_view.each_hit == each_hit;
+        choice(("chart", usize::from(each_hit)), label, active).on_click(cx.listener(
+            move |this, _, _, cx| {
+                this.fight_view.each_hit = each_hit;
+                this.fight_view.under_mouse = None;
+                cx.notify();
+            },
+        ))
+    }
+
+    /// The title, what to draw, and a box to tick per curve.
     pub(super) fn curves_header(
         &self,
         curves: &Curves,
@@ -154,6 +181,8 @@ impl Stats {
         let (team, shown) = self.shown(curves);
         let alone = !shown.contains(&true);
         let zoom = curves.axis.and_then(|axis| self.zoom_state(axis, cx));
+        let kinds = [(text.dps, false), (text.fight.hits, true)];
+        let kinds = kinds.map(|(label, each_hit)| self.chart_button(label, each_hit, cx));
         let characters = curves.characters.iter().zip(shown);
         let characters = characters.enumerate().map(|(i, (curve, on))| {
             let player = curve.player;
@@ -180,6 +209,7 @@ impl Stats {
                     .font_weight(FontWeight::MEDIUM),
             )
             .children(zoom)
+            .children(kinds)
             .child(div().flex_1())
             .child(
                 tick(0, text.team.into(), team, theme::accent())
@@ -238,12 +268,7 @@ pub(super) fn chart(drawn: &[Drawn], points: usize, top: f64) -> impl IntoElemen
 }
 
 /// The top of the chart, and the round values worth a line across it.
-pub(super) fn levels(drawn: &[Drawn]) -> (f64, Vec<f64>) {
-    let values = drawn.iter().flat_map(|curve| &curve.dps);
-    scale(values.copied().fold(0.0, f64::max))
-}
-
-fn scale(highest: f64) -> (f64, Vec<f64>) {
+pub(super) fn scale(highest: f64) -> (f64, Vec<f64>) {
     let top = highest.max(1.0) * 1.08;
     let unit = 10f64.powf((top / LEVELS as f64).log10().floor());
     let steps = [1.0, 2.0, 2.5, 5.0, 10.0].map(|step| step * unit);
@@ -282,15 +307,9 @@ fn tick(id: usize, name: SharedString, on: bool, color: Hsla) -> Press {
         )
 }
 
-/// The point of the chart nearest to the mouse.
-pub(super) fn nearest(x: f32, width: f32, points: usize) -> Option<usize> {
-    let last = points.checked_sub(1).filter(|last| *last > 0)? as f32;
-    Some((x / width * last).round().clamp(0.0, last) as usize)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{nearest, scale, shown};
+    use super::{scale, shown};
 
     #[test]
     fn always_draws_a_curve() {
@@ -301,14 +320,6 @@ mod tests {
         assert_eq!(shown(true, &chosen, &players), (false, vec![false, true]));
         // Chosen in another fight: absent from this one.
         assert!(shown(true, &[(3, true)], &players).0);
-    }
-
-    #[test]
-    fn follows_the_points_of_the_chart() {
-        assert_eq!(nearest(0.0, 100.0, 5), Some(0));
-        assert_eq!(nearest(40.0, 100.0, 5), Some(2));
-        assert_eq!(nearest(100.0, 100.0, 5), Some(4));
-        assert_eq!(nearest(10.0, 100.0, 1), None);
     }
 
     #[test]

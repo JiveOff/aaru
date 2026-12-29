@@ -243,7 +243,7 @@ impl Stats {
             .flex_shrink_0()
             .justify_between()
             .child(list_title(label.to_owned()))
-            .child(over_scrollbar(self.order_button(cx), px(16.)))
+            .child(over_scrollbar(self.order_button(cx), px(CONTROL)))
     }
 
     /// Chooses the order of the characters who are not in the team.
@@ -261,8 +261,7 @@ impl Stats {
         });
         let stats = cx.entity();
         Button::new("sort-characters")
-            .ghost()
-            .xsmall()
+            .quiet()
             .icon(Icon::new(IconName::ArrowDownWideNarrow))
             .tooltip(text.sort)
             .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {

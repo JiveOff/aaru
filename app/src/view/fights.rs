@@ -553,8 +553,7 @@ impl Stats {
                         .child(small(text.fights.fight_deleted_detail))
                         .child(
                             Button::new("undo")
-                                .ghost()
-                                .small()
+                                .framed()
                                 .icon(Icon::new(IconName::Undo2))
                                 .label(text.fights.undo)
                                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -591,10 +590,10 @@ fn mark_button(
     active: bool,
 ) -> Press {
     press(id, label)
-        .size(px(28.))
+        .size(px(CONTROL))
         .flex_shrink_0()
         .justify_center()
-        .rounded(px(5.))
+        .rounded(px(CORNER))
         .hover(|style| style.bg(theme::selected()))
         .child(Icon::new(icon).size(px(14.)).text_color(if active {
             theme::accent()

@@ -13,6 +13,35 @@ Keyboard, animations, first launch, overlay, and Aaru without its window.
 - Escape closes what is open over a page: `Stats::step_back`. Menus and the search box
   close by themselves first.
 
+## Buttons
+
+A `Button` takes one of four looks, from `app/src/view/look.rs`, and never another variant or
+size of the library (rule of Antoine, 2026-12-29: the settings had three kinds side by side):
+
+- `quiet()`, **in a bar at the top of a page**: very subtle, no border, no background until the
+  mouse is over it, like "Save as GOOD". Also a line at the edge of the window (a notice, the
+  bottom of the loading screen) and every icon without words.
+- `framed()`, **everywhere else in a page**, the settings and dialogs included: the normal button,
+  a thin border on a grey barely above the background, for the window to stay black and sober,
+  like Linear.
+- `main()`: yellow, only for what a screen waits for: starting a training, allowing the capture.
+  Never in a bar, never two at once.
+- `risky()`: red, only to confirm what cannot be undone. The button that asks for it is `framed()`.
+
+All have the same size, icons alone included: Antoine found the small ones hard to click
+(2026-12-29). Never `.small()` nor `.xsmall()`. What can stand beside a button (an address,
+`choices`, a `chip`) has the same height and corners, `CONTROL` and `CORNER`: a pixel more is seen.
+
+In the settings, a button also has an icon, unless it only answers a question. A choice among
+several is a `chip`, inside `choices`. The installer and the first launch have their own buttons.
+
+## Windows over the page
+
+The export of the account and the news of an update use `app/src/view/dialog.rs`, and so should
+any other. One margin all around, 24 px (Antoine found them too narrow on the sides,
+2026-12-29): title, text, highlighted rows and buttons start and end on the same two lines. The
+bar of what scrolls goes in the margin, see `dialog_scroll`.
+
 ## Order of the characters
 
 Characters page and To do: the lent ones in the team and the team first, then the order chosen
@@ -26,6 +55,9 @@ IDs do not follow them. The Traveler has none, and counts as the oldest.
   pixels. A slow movement therefore goes in visible steps, at any frame rate: this
   is what made the loading screen look slow. Move fast and briefly
   (`app/src/view/motion.rs`), and use light or opacity for anything slow.
+- One background and one yellow mark for all the rows of the menu, past fights, Settings and
+  Help included, and the same for the list of the settings (`motion::Marks`). A row gives its
+  place, not its position on the screen, so that they follow the wheel and the window's size.
 - Ask for a frame only while something moves (`Stats::animate`): the game is
   running at the same time.
 - GPUI limits a window without the focus to 30 frames per second, so the overlay
@@ -176,13 +208,14 @@ the bottom left, last actions played, by default at the top under a boss's life 
 timer, and next action of the rotation during a training, by default under the character. Off by default. It has its own section in the settings, and the
 Training page has the same switch.
 
-What is over the game has three switches, which ignore each other (asked by Antoine on
+What is over the game has four switches, which ignore each other (asked by Antoine on
 2026-12-29): `Settings::overlay` for the DPS and all that goes with it, up to the rotation,
-`overlay_buffs` for the active buffs (never used, it follows the DPS: `shows_buffs`), and
+`overlay_buffs` for the active buffs (never used, it follows the DPS: `shows_buffs`),
+`overlay_pity` for the pity over the wish screen (it follows the DPS too: `shows_pity`), and
 `overlay_chests.on` for the nearby chests and the guide of a farming route ("Show in game" on the
 Map page). Off, the guide is hidden and its switch is disabled, but the route goes on: it comes back
 as it was. While a route is followed, the lists of the Map page have a line to stop it. The window is there for any switch (`Stats::wants_overlay`).
-OBS always has the DPS, and the buffs and the chests with their switch.
+OBS always has the DPS, and the three others with their switch.
 
 - Nothing is injected. `Follower` finds the game's window (Unity's window class,
   owned by the process seen in the system's list), reads its position, and covers
@@ -211,10 +244,24 @@ OBS always has the DPS, and the buffs and the chests with their switch.
   tile for each talent, weapon or set (`Combat::active_buffs`), with the giver's face and a ring
   that empties, in the colour of the giver's element, or from green to red with the time left (`Ring`). Always
   red for what weakens. The ring is only
-  there to be seen: a buff goes when the game takes it off. They get smaller over 6, then make rows. No text, but for
+  there to be seen: a buff goes when the game takes it off. It stops while a menu or the pause is
+  open (`[menu]`), as the game does (told by Antoine on 2026-12-29), and goes on from there
+  (`Combat::play_on`). With other players nothing stops: an enemy listed over 0.5 s after the
+  menu opened (`[engaged]`) tells it, and the ring catches up. Not seen over the game yet. They get smaller over 6, then make rows. No text, but for
   an option, off by default: the amount that matters most to damage, live. Left out: what a character
   gives itself without a known end, as most of it never stops (Mavuika's passive too), the
   resonances and Moonsign.
+- Pity (`overlay/pity.rs`, asked by Antoine on 2026-12-29), by default at the top right, under the
+  primogems of the wish screen: one count for each banner, with Radiance beside the characters, from the wish history. Nothing
+  without a history. The Chronicled Wish only shows while it is on offer: from the list that
+  the game sends (`[wish] list`, `wishes::offered`), or from `banners.json` if that list is not
+  understood. The code of its kind is found by its values, never seen in the game: the WebSocket
+  withholds that message, which holds the history's key. The game sends `[wish] screen` when that screen opens and at
+  each change of banner, always empty: which banner is on display cannot be known. It goes when
+  the menu closes for 0.5 s (`World::wish_screen`), as nothing else tells the closing. Seen in the
+  game on 2026-12-30, but not with a wish. The result of a
+  wish comes before its animation, so a new wish only counts after 60 s, with the next wish, or
+  once the screen is opened again (`History::revealed`), not to spoil a 5-star.
 - Nearby chests (`overlay/nearby.rs`, asked by Antoine on 2026-12-29), off by default: a radar
   with the north at the top, by default in the middle of the left edge, or marks in a circle
   around the center of the screen. The settings and the Map page have the same switch.

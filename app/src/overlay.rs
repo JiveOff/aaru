@@ -10,6 +10,7 @@ pub mod layout;
 pub mod linux;
 pub mod nearby;
 mod node;
+mod pity;
 #[cfg(windows)]
 mod system;
 pub mod web;
@@ -23,7 +24,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use aaru_core::combat::{Element as Affinity, Fight, Kind, Source};
-use aaru_core::gcsim::{self, Turn};
+use aaru_core::gcsim::{self, Stay};
 use aaru_core::gear;
 use aaru_core::names::Names;
 use aaru_core::training::{self, LATE_MS, Progress, Rotation, Session, Step, Verdict, Wait};
@@ -47,6 +48,7 @@ use guide::Lead;
 use layout::{Edge, Element as Part, Layout};
 use nearby::{Chests, Nearby, Shape};
 use node::{Child, Node, div, h_flex, v_flex};
+use pity::Pity;
 
 /// Elsewhere, it is drawn in checking builds, over nothing.
 pub const AVAILABLE: bool = cfg!(any(windows, target_os = "linux", feature = "driver"));
@@ -145,6 +147,7 @@ struct Scene {
     training: Option<Training>,
     nearby: Option<Nearby>,
     lead: Option<Lead>,
+    pity: Option<Pity>,
 }
 
 /// The last actions, oldest first.
@@ -237,6 +240,7 @@ impl Scene {
             damage: Damage::new(model, now),
             log: log.and_then(|(names, walks)| Log::new(model, names, walks, now)),
             buffs: None,
+            pity: None,
             training: session.and_then(|session| Training::new(model, session, now)),
             nearby: None,
             lead: None,
@@ -280,14 +284,15 @@ fn shown_fight(model: &Model, now: i64, kept_ms: i64) -> Option<(&Fight, bool)> 
 impl Log {
     fn new(model: &Model, names: &Names, walks: bool, now: i64) -> Option<Self> {
         let (fight, live) = shown_fight(model, now, LOG_KEPT_MS)?;
-        let turns = gcsim::turns(&gcsim::rotation_so_far(fight, now), walks);
+        // Also who did nothing, as when only passing a buff on.
+        let turns = gcsim::stays_so_far(fight, walks, now);
         let on_field = model.combat.on_field.filter(|_| live);
         let last = turns.len().checked_sub(1)?;
         let turns = turns
             .into_iter()
             .enumerate()
             .skip((last + 1).saturating_sub(LOG_TURNS));
-        let turns = turns.map(|(index, Turn { avatar, words })| Played {
+        let turns = turns.map(|(index, Stay { avatar, words, .. })| Played {
             avatar,
             name: names.avatar(avatar),
             color: color(model, avatar),
@@ -512,6 +517,8 @@ struct Motion {
     lead: Option<Instant>,
     /// Nothing is left to take, or a fight begins: it fades out.
     nearby_gone: Option<(Nearby, Instant)>,
+    pity: Option<Instant>,
+    pity_gone: Option<(Pity, Instant)>,
     bars: Bars,
 }
 
@@ -544,6 +551,14 @@ impl Motion {
             (Some(gone), None) => self.buffs_gone = Some((gone.clone(), now)),
             _ => {}
         }
+        match (&before.pity, &after.pity) {
+            (None, Some(_)) => {
+                self.pity = Some(now);
+                self.pity_gone = None;
+            }
+            (Some(gone), None) => self.pity_gone = Some((gone.clone(), now)),
+            _ => {}
+        }
         match (&before.nearby, &after.nearby) {
             (None, Some(_)) => {
                 self.nearby = Some(now);
@@ -571,6 +586,8 @@ impl Motion {
         self.log_gone.take_if(|(_, at)| over(*at, DISAPPEAR));
         self.buffs.take_if(|at| over(*at, APPEAR));
         self.buffs_gone.take_if(|(_, at)| over(*at, DISAPPEAR));
+        self.pity.take_if(|at| over(*at, APPEAR));
+        self.pity_gone.take_if(|(_, at)| over(*at, DISAPPEAR));
         self.turn.take_if(|at| over(*at, NEW_STEP));
         self.training.take_if(|at| over(*at, APPEAR));
         self.step.take_if(|at| over(*at, NEW_STEP));
@@ -583,6 +600,8 @@ impl Motion {
             || self.log_gone.is_some()
             || self.buffs.is_some()
             || self.buffs_gone.is_some()
+            || self.pity.is_some()
+            || self.pity_gone.is_some()
             || self.turn.is_some()
             || self.training.is_some()
             || self.step.is_some()
@@ -823,6 +842,11 @@ impl Board {
         let buffs = buffs.map(|b| drawing.buffs(b).opacity(shown));
         let gone_buffs = self.motion.buffs_gone.as_ref();
         let gone_buffs = gone_buffs.map(|(b, at)| drawing.buffs(b).opacity(left(*at)));
+        let shown = progress(self.motion.pity, APPEAR);
+        let pity = self.scene.pity.as_ref();
+        let pity = pity.map(|p| drawing.pity(p).opacity(shown));
+        let gone_pity = self.motion.pity_gone.as_ref();
+        let gone_pity = gone_pity.map(|(p, at)| drawing.pity(p).opacity(left(*at)));
         let training = self.scene.training.as_ref();
         div()
             .absolute()
@@ -839,6 +863,7 @@ impl Board {
             .children(damage.or(gone_damage))
             .children(log.or(gone_log))
             .children(buffs.or(gone_buffs))
+            .children(pity.or(gone_pity))
             .children(training.map(|t| drawing.training(t)))
     }
 }
@@ -900,9 +925,14 @@ fn scene(engine: &Engine, stats: &Stats, fights: bool, pointer: bool) -> Scene {
     match model.status {
         Status::Playing | Status::Replay => {
             let now = Local::now().timestamp_millis();
+            // Before the rest: the animation of a wish can look like a scene.
+            let pity = Pity::new(&model, settings, now);
             // A recording is read at once, long after.
             if model.status == Status::Playing && model.world.watching(now) {
-                return Scene::default();
+                return Scene {
+                    pity,
+                    ..Scene::default()
+                };
             }
             // What guides the player on their way. The figures are also read in menus.
             let guided = model.status == Status::Replay || !pointer;
@@ -917,7 +947,11 @@ fn scene(engine: &Engine, stats: &Stats, fights: bool, pointer: bool) -> Scene {
                 Scene::default()
             };
             let buffs = Buffs::new(&model, settings, now);
-            let scene = Scene { buffs, ..scene };
+            let scene = Scene {
+                buffs,
+                pity,
+                ..scene
+            };
             scene.with(nearby.flatten(), lead)
         }
         _ => Scene::default(),
@@ -1295,15 +1329,16 @@ impl Drawing<'_> {
                             .text_color(turn.color)
                             .child(turn.name.clone()),
                     )
-                    .child(
+                    // Without any, the name alone, in the middle.
+                    .children((!turn.words.is_empty()).then(|| {
                         h_flex()
                             .h(ui.px(25.))
                             .gap(ui.px(WORD_GAP))
                             .text_size(ui.px(17.))
                             .line_height(ui.px(23.))
                             .font_weight(FontWeight::BOLD)
-                            .children(words),
-                    ),
+                            .children(words)
+                    })),
             )
     }
 
@@ -1544,6 +1579,7 @@ pub struct Preview {
     nearby: Option<Nearby>,
     /// The real one, when the player follows a route.
     lead: Option<Lead>,
+    pity: Option<Pity>,
     motion: Motion,
 }
 
@@ -1618,6 +1654,7 @@ impl Preview {
                 None => Nearby::example(settings),
             },
             lead,
+            pity: settings.shows_pity().then(Pity::example),
             motion,
         }
     }
@@ -1656,6 +1693,7 @@ impl Preview {
             training: None,
             nearby: None,
             lead: None,
+            pity: None,
             motion,
         }
     }
@@ -1669,6 +1707,7 @@ impl Preview {
             training: self.training.filter(|_| part == Part::Action),
             nearby: self.nearby.filter(|_| part == Part::Radar),
             lead: self.lead.filter(|_| part == Part::Radar),
+            pity: self.pity.filter(|_| part == Part::Pity),
             ..self
         }
     }
@@ -1693,6 +1732,7 @@ impl Preview {
             training: None,
             nearby: Nearby::example(&settings),
             lead: None,
+            pity: None,
             motion: Motion::default(),
         }
     }
@@ -1703,6 +1743,7 @@ impl Preview {
             log: self.log,
             buffs: self.buffs,
             training: self.training,
+            pity: self.pity,
             ..Scene::default()
         };
         scene.with(self.nearby, self.lead)
@@ -1715,6 +1756,7 @@ impl Preview {
             Part::Action => self.training.is_some().then_some(ACTION),
             Part::Log => self.log.is_some().then_some(LOG),
             Part::Buffs => self.buffs.as_ref().map(Buffs::size),
+            Part::Pity => self.pity.as_ref().map(Pity::size),
             Part::Radar => {
                 if let Some(lead) = &self.lead {
                     return Some(lead.size());
@@ -1757,6 +1799,7 @@ impl Preview {
             .children(self.damage.as_ref().map(|d| drawing.damage(d, 1.)))
             .children(self.log.as_ref().map(|log| drawing.log(log, 1.)))
             .children(self.buffs.as_ref().map(|buffs| drawing.buffs(buffs)))
+            .children(self.pity.as_ref().map(|pity| drawing.pity(pity)))
             .children(training.map(|t| drawing.training(t)))
     }
 }
@@ -1863,9 +1906,9 @@ fn key_cap(key: char, size: f32, ui: Ui) -> Node {
 mod tests {
     // Not everything: `gpui_kit::test` would replace the usual `#[test]`.
     use super::{
-        Bars, Board, CUT, DEMO, Duration, Glide, Instant, Keys, LOG, Log, Member, Model, Moment,
-        Names, Nearby, POINTER, Played, Pointer, Preview, Progress, SMALLEST, Scene, Settings,
-        Shape, Step, Talent, Training, Ui, Verdict, Wait, button, color, px, size, theme,
+        Bars, Board, CUT, Chests, DEMO, Duration, Glide, Instant, Keys, LOG, Log, Member, Model,
+        Moment, Names, Nearby, POINTER, Part, Played, Pointer, Preview, Progress, SMALLEST, Scene,
+        Settings, Shape, Step, Talent, Training, Ui, Verdict, Wait, button, color, px, size, theme,
     };
     use aaru_core::lang::Lang;
 
@@ -1897,6 +1940,37 @@ mod tests {
         assert!(!pointer.stays(Some(true), start + POINTER * 2));
         // The game is no longer in front.
         assert!(!pointer.stays(None, start + POINTER * 4));
+    }
+
+    #[test]
+    fn by_default_no_element_hides_the_pity() {
+        let settings = Settings {
+            overlay: true,
+            overlay_buff_amounts: true,
+            overlay_chests: Chests {
+                on: true,
+                ..Chests::default()
+            },
+            ..Settings::default()
+        };
+        let model = Model::new(&settings).unwrap();
+        let preview = Preview::new(&model, &settings, &Names::load(Lang::English).unwrap());
+        let layout = preview.arranged(settings.overlay_layout);
+        // 16:10, 16:9, 21:9 and 32:9.
+        for width in [1728., 1920., 2520., 2580., 3840.] {
+            let area = |part| {
+                let size = preview.size(part)?;
+                let [left, top] = layout.place(part).position(size, [width, 1080.]);
+                Some([left, top, left + size[0], top + size[1]])
+            };
+            let pity = area(Part::Pity).unwrap();
+            assert_eq!([width - pity[2], pity[1]], [28., 92.]);
+            for part in Part::ALL.into_iter().filter(|part| *part != Part::Pity) {
+                let Some(other) = area(part) else { continue };
+                let apart = (0..2).any(|i| pity[i] >= other[i + 2] || other[i] >= pity[i + 2]);
+                assert!(apart, "{part:?} at {width}");
+            }
+        }
     }
 
     #[test]
