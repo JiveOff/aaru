@@ -393,7 +393,7 @@ impl Stats {
             }));
         let unknown = kind == Kind::Uiaf && !model.account.knows_rewards();
         let panel = self
-            .dialog_panel(460., text.export.export_account, Self::close_export, cx)
+            .dialog_panel(480., text.export.export_account, Self::close_export, cx)
             .child(formats)
             .children(unknown.then(|| small(text.achievements.rewards_unknown)))
             .child(h_flex().justify_end().gap_2().child(copy).child(save));

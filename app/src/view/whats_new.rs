@@ -3,12 +3,13 @@
 use aaru_core::updates::News;
 use gpui_kit::component::text::TextView;
 
+use super::dialog::dialog_scroll;
 use super::*;
 use crate::accounts;
 
 /// The last version that did not write down which news were read.
 const BEFORE_NEWS: &str = "0.1.1";
-const WIDTH: f32 = 520.;
+const WIDTH: f32 = 540.;
 /// The rest scrolls.
 const MAX_HEIGHT: f32 = 420.;
 
@@ -86,18 +87,8 @@ impl Stats {
             .framed()
             .label(text.close)
             .on_click(cx.listener(|this, _, _, cx| this.close_news(cx)));
-        let list = div()
-            .relative()
-            .child(
-                div()
-                    .id("news")
-                    .max_h(px(MAX_HEIGHT))
-                    .pr_3()
-                    .overflow_y_scroll()
-                    .track_scroll(scroll)
-                    .child(v_flex().gap_5().children(news.iter().map(version_news))),
-            )
-            .vertical_scrollbar(scroll);
+        let versions = v_flex().gap_5().children(news.iter().map(version_news));
+        let list = dialog_scroll("news", MAX_HEIGHT, scroll, versions);
         let panel = self
             .dialog_panel(WIDTH, text.updates.whats_new, Self::close_news, cx)
             .child(list)
