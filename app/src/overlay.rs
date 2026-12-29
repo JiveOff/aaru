@@ -43,7 +43,7 @@ use crate::view::motion::smooth;
 
 use guide::Lead;
 use layout::{Edge, Element as Part, Layout};
-use nearby::Nearby;
+use nearby::{Nearby, Shape};
 use node::{Child, Node, div, h_flex, v_flex};
 
 /// Elsewhere, it is drawn in checking builds, over nothing.
@@ -65,8 +65,10 @@ const NEW_STEP: f32 = 0.18;
 const ZOOM: f32 = 5.;
 /// The mouse's pointer over the game counts after this long.
 const POINTER: Duration = Duration::from_millis(700);
-/// A finished fight stays this long, in milliseconds.
-const KEPT_MS: i64 = 15_000;
+/// A finished fight stays this long after its last hit, and its last actions less, in
+/// milliseconds: Antoine found 15 s too long.
+const KEPT_MS: i64 = 6_000;
+const LOG_KEPT_MS: i64 = 2_000;
 /// Window size for which the game draws its interface at full size.
 pub const FULL_SIZE: (f32, f32) = (1920., 1080.);
 /// Below this, nothing could be read.
@@ -261,16 +263,16 @@ fn fighting(model: &Model) -> bool {
 }
 
 /// The fight on display, and whether it goes on.
-fn shown_fight(model: &Model, now: i64) -> Option<(&Fight, bool)> {
+fn shown_fight(model: &Model, now: i64, kept_ms: i64) -> Option<(&Fight, bool)> {
     let fight = model.combat.fights.back().filter(|f| !f.hits.is_empty())?;
     let live = !model.combat.over();
-    let kept = live || now - fight.last_at()? <= KEPT_MS;
+    let kept = live || now - fight.last_at()? <= kept_ms;
     kept.then_some((fight, live))
 }
 
 impl Log {
     fn new(model: &Model, names: &Names, now: i64) -> Option<Self> {
-        let (fight, live) = shown_fight(model, now)?;
+        let (fight, live) = shown_fight(model, now, LOG_KEPT_MS)?;
         let turns = gcsim::turns(&gcsim::rotation_so_far(fight, now));
         let on_field = model.combat.on_field.filter(|_| live);
         let last = turns.len().checked_sub(1)?;
@@ -303,6 +305,10 @@ impl Log {
             }
         }
         Self { turns }
+    }
+
+    fn width(&self) -> f32 {
+        self.turns.iter().map(Played::width).sum::<f32>() + LOG_PADDING * 2. + 2.
     }
 
     fn newest(&self) -> Option<usize> {
@@ -353,7 +359,7 @@ impl Damage {
     }
 
     fn new(model: &Model, now: i64) -> Option<Self> {
-        let (fight, live) = shown_fight(model, now)?;
+        let (fight, live) = shown_fight(model, now, KEPT_MS)?;
         let tally = fight.tally(model.count);
         let seconds = tally.seconds();
         let mut team: Vec<Member> = Vec::new();
@@ -485,8 +491,9 @@ impl Bars {
 struct Motion {
     damage: Option<Instant>,
     /// The finished fight that is fading out.
-    gone: Option<(Scene, Instant)>,
+    gone: Option<(Damage, Instant)>,
     log: Option<Instant>,
+    log_gone: Option<(Log, Instant)>,
     /// Another character's turn.
     turn: Option<Instant>,
     training: Option<Instant>,
@@ -508,19 +515,15 @@ impl Motion {
                 self.gone = None;
                 self.bars = Bars::default();
             }
-            (Some(_), None) => {
-                let gone = Scene {
-                    training: None,
-                    nearby: None,
-                    lead: None,
-                    ..before.clone()
-                };
-                self.gone = Some((gone, now));
-            }
+            (Some(gone), None) => self.gone = Some((gone.clone(), now)),
             _ => {}
         }
         match (&before.log, &after.log) {
-            (None, Some(_)) => self.log = Some(now),
+            (None, Some(_)) => {
+                self.log = Some(now);
+                self.log_gone = None;
+            }
+            (Some(gone), None) => self.log_gone = Some((gone.clone(), now)),
             (Some(a), Some(b)) if a.newest() < b.newest() => self.turn = Some(now),
             _ => {}
         }
@@ -548,6 +551,7 @@ impl Motion {
         self.damage.take_if(|at| over(*at, APPEAR));
         self.gone.take_if(|(_, at)| over(*at, DISAPPEAR));
         self.log.take_if(|at| over(*at, APPEAR));
+        self.log_gone.take_if(|(_, at)| over(*at, DISAPPEAR));
         self.turn.take_if(|at| over(*at, NEW_STEP));
         self.training.take_if(|at| over(*at, APPEAR));
         self.step.take_if(|at| over(*at, NEW_STEP));
@@ -557,6 +561,7 @@ impl Motion {
         self.damage.is_some()
             || self.gone.is_some()
             || self.log.is_some()
+            || self.log_gone.is_some()
             || self.turn.is_some()
             || self.training.is_some()
             || self.step.is_some()
@@ -617,6 +622,8 @@ struct Board {
     walk: Option<Glide>,
     /// How far the radar shows, and when it last moved.
     zoom: Option<(f32, Instant)>,
+    /// See [`Ui`].
+    density: f32,
 }
 
 impl Default for Board {
@@ -630,6 +637,7 @@ impl Default for Board {
             motion: Motion::default(),
             walk: None,
             zoom: None,
+            density: 1.,
         }
     }
 }
@@ -690,7 +698,9 @@ impl Board {
             let target = nearby.span(self.player().unwrap_or(nearby.player));
             self.zoom.is_some_and(|(span, _)| span != target)
         });
-        let walks = self.walk.is_some_and(|walk| walk.progress() < 1.);
+        let walks = self
+            .walk
+            .is_some_and(|walk| walk.progress() < 1. || walk.turns());
         zooms || walks && self.scene.player().is_some()
     }
 
@@ -732,7 +742,12 @@ impl Board {
         };
         let player = self.player().unwrap_or(nearby.player);
         let span = self.zoom.map_or(nearby.span(player), |(span, _)| span);
-        Some(drawing.nearby(nearby, player, span, shown))
+        let log = self.scene.log.as_ref();
+        let log = log.or(self.motion.log_gone.as_ref().map(|(log, _)| log));
+        let acting = self.scene.training.is_some();
+        let lead = self.scene.lead.as_ref();
+        let taken = drawing.taken(self.scene.damage.as_ref(), log, acting, nearby, lead);
+        Some(drawing.nearby(nearby, player, span, &taken).opacity(shown))
     }
 
     /// Call before drawing. True as long as something moves.
@@ -743,12 +758,22 @@ impl Board {
         } else {
             self.motion.bars.moved = None;
         }
-        self.motion.settle()
+        let settling = self.motion.settle();
+        settling || self.circles()
+    }
+
+    /// The circle around the character is wide: it turns at every frame.
+    fn circles(&self) -> bool {
+        let shape = self.scene.nearby.as_ref().map(|nearby| nearby.shape);
+        shape.is_some_and(Shape::has_circle) && self.walk.is_some_and(|walk| walk.turns())
     }
 
     /// `game`: size of the game's picture.
     fn draw(&self, game: Size<Pixels>) -> Node {
-        let ui = Ui::new(game);
+        let ui = Ui {
+            density: self.density,
+            ..Ui::new(game)
+        };
         let drawing = Drawing {
             text: self.text,
             keys: self.keys,
@@ -762,14 +787,12 @@ impl Board {
         let damage = damage.map(|d| drawing.damage(d, shown));
         let shown = progress(self.motion.log, APPEAR);
         let log = self.scene.log.as_ref().map(|log| drawing.log(log, shown));
-        let gone = self.motion.gone.as_ref();
-        let faded = progress(gone.map(|(_, at)| *at), DISAPPEAR);
-        let gone = gone.map(|(scene, _)| scene);
-        // Fades where it is.
-        let gone_damage = gone.and_then(|scene| scene.damage.as_ref());
-        let gone_damage = gone_damage.map(|d| drawing.damage(d, 1.).opacity(1. - faded));
-        let gone_log = gone.and_then(|scene| scene.log.as_ref());
-        let gone_log = gone_log.map(|log| drawing.log(log, 1.).opacity(1. - faded));
+        // They fade where they are.
+        let left = |since: Instant| 1. - progress(Some(since), DISAPPEAR);
+        let gone_damage = self.motion.gone.as_ref();
+        let gone_damage = gone_damage.map(|(d, at)| drawing.damage(d, 1.).opacity(left(*at)));
+        let gone_log = self.motion.log_gone.as_ref();
+        let gone_log = gone_log.map(|(log, at)| drawing.log(log, 1.).opacity(left(*at)));
         let training = self.scene.training.as_ref();
         div()
             .absolute()
@@ -987,6 +1010,41 @@ struct Drawing<'a> {
 }
 
 impl Drawing<'_> {
+    /// Where the other elements are: left, top, width and height. The marks of the circle
+    /// stay away from them.
+    fn taken(
+        &self,
+        damage: Option<&Damage>,
+        log: Option<&Log>,
+        acting: bool,
+        nearby: &Nearby,
+        lead: Option<&Lead>,
+    ) -> Vec<[f32; 4]> {
+        let area = |place: layout::Place, size: [f32; 2]| {
+            let [left, top] = place.position(size, self.screen);
+            [left, top, size[0], size[1]]
+        };
+        let log = log.map(|log| {
+            let [left, top, room, height] = area(self.layout.log, LOG);
+            let width = log.width().min(room);
+            let left = match self.layout.log.x.from {
+                Edge::Start => left,
+                Edge::Middle => left + (room - width) / 2.,
+                Edge::End => left + room - width,
+            };
+            [left, top, width, height]
+        });
+        let damage = damage.map(|d| area(self.layout.damage, d.size()));
+        let action = acting.then(|| area(self.layout.action, ACTION));
+        let radar = nearby.shape.has_radar();
+        let radar = radar.then(|| area(self.layout.radar, nearby::RADAR));
+        let lead = lead.map(|lead| area(self.layout.radar, lead.size()));
+        [damage, log, action, radar, lead]
+            .into_iter()
+            .flatten()
+            .collect()
+    }
+
     /// `shown`: how much of it has come into place, from 0 to 1.
     #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn damage(&self, damage: &Damage, shown: f32) -> Node {
@@ -1392,6 +1450,7 @@ impl Render for Overlay {
         let viewport = window.viewport_size();
         let [left, top, width, height] = self.area;
         let game = size(viewport.width * width, viewport.height * height);
+        self.board.density = window.scale_factor();
         if self.board.advance() {
             window.request_animation_frame();
         }
@@ -1560,7 +1619,7 @@ impl Preview {
 
     /// `scale`: of a screen of `FULL_SIZE`.
     pub fn draw(&self, layout: Layout, scale: f32) -> Node {
-        let ui = Ui { scale };
+        let ui = Ui { scale, density: 1. };
         let drawing = Drawing {
             text: self.text,
             keys: Keys::default(),
@@ -1580,7 +1639,11 @@ impl Preview {
                 self.nearby
                     .as_ref()
                     .filter(|_| self.lead.is_none())
-                    .map(|n| drawing.nearby(n, n.player, n.range, 1.)),
+                    .map(|n| {
+                        let (damage, log) = (Some(&self.damage), self.log.as_ref());
+                        let taken = drawing.taken(damage, log, training.is_some(), n, None);
+                        drawing.nearby(n, n.player, n.range, &taken)
+                    }),
             )
             .child(drawing.damage(&self.damage, 1.))
             .children(self.log.as_ref().map(|log| drawing.log(log, 1.)))
@@ -1592,6 +1655,8 @@ impl Preview {
 #[derive(Clone, Copy)]
 struct Ui {
     scale: f32,
+    /// The screen's pixels in one of GPUI's.
+    density: f32,
 }
 
 impl Ui {
@@ -1599,11 +1664,18 @@ impl Ui {
         let scale = (window.width / px(FULL_SIZE.0)).min(window.height / px(FULL_SIZE.1));
         Self {
             scale: scale.max(SMALLEST),
+            density: 1.,
         }
     }
 
     fn px(self, size: f32) -> Pixels {
         px(size * self.scale)
+    }
+
+    /// On a whole pixel, for what moves: GPUI rounds each part of a drawing on its own, and a
+    /// picture would shake in its frame.
+    fn whole(self, place: f32) -> Pixels {
+        px((place * self.scale * self.density).round() / self.density)
     }
 
     fn face(self, avatar: u64, size: f32) -> Node {
@@ -1683,7 +1755,7 @@ mod tests {
     use super::{
         Bars, Board, CUT, DEMO, Duration, Glide, Instant, Keys, LOG, Log, Member, Model, Moment,
         Names, Nearby, POINTER, Played, Pointer, Preview, Progress, SMALLEST, Scene, Settings,
-        Step, Talent, Training, Ui, Verdict, Wait, button, color, nearby::Shape, px, size, theme,
+        Shape, Step, Talent, Training, Ui, Verdict, Wait, button, color, px, size, theme,
     };
     use aaru_core::lang::Lang;
 

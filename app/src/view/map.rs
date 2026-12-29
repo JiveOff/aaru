@@ -474,7 +474,10 @@ impl Stats {
         }
         view.follow_player(model.world.player, animated);
         view.look();
-        if view.player.is_some_and(|glide| glide.progress() < 1.) {
+        if view
+            .player
+            .is_some_and(|glide| glide.progress() < 1. || glide.turns())
+        {
             window.request_animation_frame();
         }
         self.ask_spots(cx);
