@@ -247,9 +247,10 @@ OBS always has the DPS, and the three others with their switch.
   resonances and Moonsign.
 - Pity (`overlay/pity.rs`, asked by Antoine on 2026-12-29), by default at the top right, under the
   primogems of the wish screen: characters, weapons and Radiance, from the wish history. Nothing
-  without a history. The game sends `[wish] screen` when that screen opens, seen once in a
-  recording. No message known tells that it closes nor which banner is on display: it goes when
-  the menu closes for 0.5 s (`World::wish_screen`), a deduction not seen live. The result of a
+  without a history. The game sends `[wish] screen` when that screen opens and at
+  each change of banner, always empty: which banner is on display cannot be known. It goes when
+  the menu closes for 0.5 s (`World::wish_screen`), as nothing else tells the closing. Seen in the
+  game on 2026-12-30, but not with a wish. The result of a
   wish comes before its animation, so a new wish only counts after 60 s, with the next wish, or
   once the screen is opened again (`History::revealed`), not to spoil a 5-star.
 - Nearby chests (`overlay/nearby.rs`, asked by Antoine on 2026-12-29), off by default: a radar

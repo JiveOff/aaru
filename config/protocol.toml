@@ -479,8 +479,8 @@ text = 11
 
 # Result of one or ten wishes. `banner` is the same code as in the history.
 # entry = { item = { id } }, in the order drawn. It comes before the animation.
-# `screen`: sent, empty, when the wish screen opens. Seen once, on 2026-12-27. Nothing known tells
-# that it closes, or which banner is on display.
+# `screen`: sent, empty, when the wish screen opens and each time another banner is chosen, so
+# the game never says which one is on display. Seen on 2026-12-27 and 2026-12-30.
 [wish]
 command = 24736
 screen = 27996
