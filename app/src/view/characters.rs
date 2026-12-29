@@ -100,7 +100,7 @@ impl Stats {
         self.go(Page::Characters, window, cx);
     }
 
-    /// Those lent for now, then the current team, then the highest levels.
+    /// Those lent for now, then the current team, then as in the game.
     pub(super) fn sorted<'a>(
         &self,
         model: &'a Model,
@@ -118,11 +118,7 @@ impl Stats {
         list.sort_by_key(|c| {
             let place = team.iter().position(|id| *id == c.avatar);
             let place = place.filter(|_| c.lent || !lent.contains(&c.avatar));
-            (
-                place.unwrap_or(usize::MAX),
-                std::cmp::Reverse((c.level, gear::avatar_stars(c.avatar), c.friendship)),
-                c.avatar,
-            )
+            (place.unwrap_or(usize::MAX), c.game_order())
         });
         list
     }

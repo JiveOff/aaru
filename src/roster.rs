@@ -1,5 +1,6 @@
 //! Owned characters and their gear, received at login.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
 
 use auto_artifactarium::r#gen::protos::{self, AvatarInfo, equip, item};
@@ -847,6 +848,31 @@ impl Character {
         gear::depot(self.depot).and_then(gear::Depot::element)
     }
 
+    /// Sort key giving the order of the game's own list, sorted by level: then come the
+    /// stars, the element and the newest.
+    pub fn game_order(&self) -> impl Ord + use<> {
+        // The game's own numbers for the elements, from the last to the first.
+        const ELEMENTS: [Element; 7] = [
+            Element::Geo,
+            Element::Anemo,
+            Element::Cryo,
+            Element::Electro,
+            Element::Dendro,
+            Element::Hydro,
+            Element::Pyro,
+        ];
+        let element = self.element();
+        (
+            Reverse((self.level, gear::avatar_stars(self.avatar))),
+            ELEMENTS
+                .iter()
+                .position(|e| Some(*e) == element)
+                .unwrap_or(ELEMENTS.len()),
+            Reverse(gear::avatar_release(self.avatar)),
+            self.avatar,
+        )
+    }
+
     pub fn stat(&self, id: u32) -> f32 {
         self.stats.get(&id).copied().unwrap_or_default()
     }
@@ -997,6 +1023,40 @@ mod tests {
         assert_eq!(c.base_talents, [10, 9, 1]);
         assert_eq!(c.stat(MAX_HP), 47533.0);
         assert_eq!(c.stat(ATTACK), 0.0);
+    }
+
+    #[test]
+    fn sorts_characters_like_the_game() {
+        let sorted = |mut list: Vec<Character>| -> Vec<u64> {
+            list.sort_by_key(Character::game_order);
+            list.iter().map(|c| c.avatar).collect()
+        };
+        let at = |level, avatar| Character {
+            level,
+            ..Character::newcomer(avatar)
+        };
+        // Noelle before Ningguang, Sara before Fischl and Beidou: seen by players.
+        let (noelle, ningguang) = (10000034, 10000027);
+        let (sara, fischl, beidou) = (10000056, 10000031, 10000024);
+        let electro = [beidou, fischl, sara].map(|c| at(80, c));
+        let geo = [ningguang, noelle].map(|c| at(80, c));
+        assert_eq!(
+            sorted([&electro[..], &geo[..]].concat()),
+            [noelle, ningguang, sara, fischl, beidou]
+        );
+        // The level first, then the stars. Yelan is newer than Ayato, whose ID is higher.
+        let (hu_tao, xiangling, yelan, ayato) = (10000046, 10000023, 10000060, 10000066);
+        let list = [
+            at(80, noelle),
+            at(90, xiangling),
+            at(90, hu_tao),
+            at(90, ayato),
+            at(90, yelan),
+        ];
+        assert_eq!(
+            sorted(list.to_vec()),
+            [yelan, ayato, hu_tao, xiangling, noelle]
+        );
     }
 
     #[test]
