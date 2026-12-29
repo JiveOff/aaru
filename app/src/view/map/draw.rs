@@ -9,6 +9,8 @@ pub(super) type Picture = Arc<RenderImage>;
 /// Half the size of a chest's badge, and of a dot.
 const BADGE: f32 = 14.;
 const DOT: f32 = 3.;
+/// How far outside the window a mark can still show, in pixels of the screen.
+pub(super) const OUTSIDE: f32 = 2. * BADGE;
 /// Of a challenge or a Seelie.
 pub(super) fn icon(task: Task) -> IconName {
     match task {
@@ -39,6 +41,8 @@ pub(super) struct Mark {
     pub state: Option<State>,
     pub which: Chosen,
     pub chosen: bool,
+    /// From 0 to 1, while it comes or leaves.
+    pub size: f32,
 }
 
 /// The player.
@@ -58,6 +62,8 @@ pub(super) struct Scene {
     pub trail: Drawn,
     pub route: Option<Route>,
     pub marks: Vec<Mark>,
+    /// The mark that was clicked grows, from 0 to 1.
+    pub chosen: f32,
     pub player: Option<Sign>,
 }
 
@@ -121,23 +127,33 @@ fn disc(middle: Point<Pixels>, radius: f32, color: Hsla) -> PaintQuad {
     fill(around(middle, radius), color).corner_radii(px(radius))
 }
 
+fn inside(bounds: Bounds<Pixels>, window: &mut Window, paint: impl FnOnce(&mut Window)) {
+    window.with_content_mask(Some(ContentMask { bounds }), paint);
+}
+
 impl Scene {
-    pub(super) fn paint(self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
-        let mask = ContentMask { bounds };
-        window.with_content_mask(Some(mask), |window| {
+    pub(super) fn paint_ground(&self, bounds: Bounds<Pixels>, window: &mut Window, _: &mut App) {
+        inside(bounds, window, |window| {
             window.paint_quad(fill(bounds, sea()));
             for (tile, picture) in &self.tiles {
                 self.paint_tile(*tile, picture, bounds, window);
             }
             // The chests must stand out.
             window.paint_quad(fill(bounds, black().opacity(0.18)));
+        });
+    }
+
+    pub(super) fn paint_trail(&self, bounds: Bounds<Pixels>, window: &mut Window, _: &mut App) {
+        inside(bounds, window, |window| {
             self.trail.paint(&self.camera, self.scale, bounds, window);
-            let badges = self.camera.zoom >= PICTURES_FROM;
+        });
+    }
+
+    pub(super) fn paint_marks(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+        let badges = self.camera.zoom >= PICTURES_FROM;
+        inside(bounds, window, |window| {
             for mark in &self.marks {
                 let middle = self.camera.place(mark.at, bounds, self.scale);
-                if !bounds.dilate(px(2. * BADGE)).contains(&middle) {
-                    continue;
-                }
                 if badges || mark.chosen || matches!(mark.what, What::Place(..)) {
                     self.paint_badge(mark, middle, window, cx);
                 } else {
@@ -150,17 +166,22 @@ impl Scene {
                     );
                 }
             }
-            if let Some(route) = &self.route {
-                route.paint(&self.camera, self.scale, bounds, window, cx);
-            }
-            if let Some(player) = &self.player {
-                paint_player(
-                    player,
-                    self.camera.place(player.at, bounds, self.scale),
-                    window,
-                );
-            }
         });
+    }
+
+    pub(super) fn paint_route(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+        if let Some(route) = &self.route {
+            inside(bounds, window, |window| {
+                route.paint(&self.camera, self.scale, bounds, window, cx);
+            });
+        }
+    }
+
+    pub(super) fn paint_player(&self, bounds: Bounds<Pixels>, window: &mut Window, _: &mut App) {
+        if let Some(player) = &self.player {
+            let at = self.camera.place(player.at, bounds, self.scale);
+            inside(bounds, window, |window| paint_player(player, at, window));
+        }
     }
 
     fn paint_tile(
@@ -185,13 +206,15 @@ impl Scene {
     fn paint_badge(&self, mark: &Mark, middle: Point<Pixels>, window: &mut Window, cx: &mut App) {
         let color = color(mark.state);
         let left = matches!(mark.state, Some(State::Locked | State::Ready));
-        let radius = if left || mark.chosen {
-            BADGE
-        } else {
-            BADGE - 3.
+        let lit = match mark.chosen {
+            true => self.chosen,
+            false => 0.,
         };
-        if left || mark.chosen {
-            window.paint_quad(disc(middle, radius + 5., color.opacity(0.28)));
+        let lit = if left { 1. } else { lit };
+        let radius = (BADGE - 3. + 3. * lit) * mark.size;
+        if lit > 0. {
+            let around = radius + 5. * lit * mark.size;
+            window.paint_quad(disc(middle, around, color.opacity(0.28)));
         }
         window.paint_quad(
             disc(middle, radius, theme::background().opacity(0.88))
@@ -222,6 +245,10 @@ impl Scene {
                 let _ = window.paint_svg(place, icon.path(), None, turn, color, cx);
             }
         }
+        // The rest comes once there is room for it.
+        if mark.size < 0.8 {
+            return;
+        }
         if let What::Place(_, count @ 2..) = mark.what {
             paint_count(count, middle + point(px(0.), px(radius)), window, cx);
         }
@@ -240,7 +267,7 @@ fn paint_dot(mark: &Mark, middle: Point<Pixels>, zoom: f32, behind: bool, window
         None => DOT,
         Some(State::Opened) => DOT,
         Some(_) => DOT + 1.5,
-    };
+    } * mark.size;
     if mark.state.is_some() {
         window.paint_quad(disc(middle, radius + 1., black().opacity(0.7)));
     }

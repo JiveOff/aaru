@@ -234,7 +234,10 @@ impl Stats {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Drawn {
-        let on = self.map_view.filters.trail && !self.map_view.routes.open;
+        // Until it has faded.
+        let on = self.map_view.light(Toggle::Trail).on > 0. && !self.map_view.routes.open;
+        // Where the camera goes: the images of the levels on its way would never be seen.
+        let camera = &self.map_view.moves.aim().unwrap_or(*camera);
         let view = &mut self.map_view.trail;
         if !on {
             if view.saved.is_some() {
@@ -366,7 +369,11 @@ impl Stats {
                 kept.extend(front.in_sight(camera, bounds));
             }
         }
-        let old = view.images.extract_if(|square, _| !kept.contains(square));
+        // Those that a flight leaves are still in sight.
+        let flying = self.map_view.moves.aim().is_some();
+        let old = view
+            .images
+            .extract_if(|square, _| !flying && !kept.contains(square));
         for (_, image) in old {
             forget(image, cx);
         }
@@ -399,16 +406,13 @@ impl Stats {
         v_flex()
             .flex_shrink_0()
             .child(menu_heading(text.trails))
-            .child(filter_row(
+            .child(self.filter_row(
                 "map-trail",
+                Toggle::Trail,
                 menu_icon(IconName::Route),
                 text.trail,
                 far,
-                on,
-                cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.map_view.filters.trail ^= true;
-                    this.keep_filters(cx);
-                }),
+                cx,
             ))
             .when(on, |this| {
                 this.child(h_flex().flex_wrap().px_1().children(periods))
