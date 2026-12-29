@@ -296,7 +296,7 @@ impl Combat {
         // Characters get frozen too, and grass burns. As for hits, a target never
         // announced counts: Aaru may have started after it appeared.
         let counts = match self.kind(target) {
-            Some(Kind::Monster(_)) | None => true,
+            Some(Kind::Monster(_)) | None => !self.is_harmless(target),
             Some(Kind::Gadget { .. }) => reaction.is_some_and(Reaction::on_core),
             Some(Kind::Avatar(_)) => false,
         };

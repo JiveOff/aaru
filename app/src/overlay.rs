@@ -43,7 +43,7 @@ use crate::view::motion::smooth;
 
 use guide::Lead;
 use layout::{Edge, Element as Part, Layout};
-use nearby::{Nearby, Shape};
+use nearby::{Chests, Nearby, Shape};
 use node::{Child, Node, div, h_flex, v_flex};
 
 /// Elsewhere, it is drawn in checking builds, over nothing.
@@ -845,9 +845,9 @@ impl Pointer {
     }
 }
 
-/// What the game shows now, with the elements chosen in the settings. `pointer`: see
-/// [`Pointer`].
-fn scene(engine: &Engine, stats: &Stats, pointer: bool) -> Scene {
+/// What the game shows now, with the elements chosen in the settings. `fights`: with the DPS
+/// and what goes along. `pointer`: see [`Pointer`].
+fn scene(engine: &Engine, stats: &Stats, fights: bool, pointer: bool) -> Scene {
     let settings = stats.settings();
     let session = stats.session().filter(|_| settings.overlay_training);
     let names = settings.overlay_log.then(|| stats.names());
@@ -866,7 +866,12 @@ fn scene(engine: &Engine, stats: &Stats, pointer: bool) -> Scene {
                 Some(_) => Nearby::of_route(&model, settings),
                 None => Nearby::new(&model, stats.names(), settings),
             });
-            Scene::new(&model, session, names, now).with(nearby.flatten(), lead)
+            let scene = if fights {
+                Scene::new(&model, session, names, now)
+            } else {
+                Scene::default()
+            };
+            scene.with(nearby.flatten(), lead)
         }
         _ => Scene::default(),
     }
@@ -987,8 +992,8 @@ impl Overlay {
         };
         let stats = stats.read(cx);
         let settings = stats.settings();
-        let scene = shown.then(|| scene(&self.engine, stats, pointer));
-        let wanted = settings.overlay;
+        let scene = shown.then(|| scene(&self.engine, stats, settings.overlay, pointer));
+        let wanted = stats.wants_overlay();
         let changed = self.board.update(scene, keys, settings, stats.animated());
         let walking = self.board.walking();
         if changed || walking {
@@ -1483,7 +1488,7 @@ const DEMO_WORDS: [&[&str]; 4] = [
 /// The overlay as the settings show it, on a small screen.
 pub struct Preview {
     text: &'static Text,
-    damage: Damage,
+    damage: Option<Damage>,
     log: Option<Log>,
     training: Option<Training>,
     nearby: Option<Nearby>,
@@ -1495,6 +1500,7 @@ pub struct Preview {
 impl Preview {
     /// Made-up numbers, for the current team and the rotation chosen.
     pub fn new(model: &Model, settings: &Settings, names: &Names) -> Self {
+        let text = Text::of(settings.language);
         let rotation = settings.rotation.as_deref().and_then(training::by_id);
         let rotation = rotation.or_else(|| training::all().first());
         let mut team = model.combat.team_avatars();
@@ -1525,22 +1531,24 @@ impl Preview {
             .collect();
         let mut motion = Motion::default();
         motion.bars.approach(&team, 1.);
+        // On the page for OBS, they are always there.
+        let fights = settings.overlay || settings.streaming.on;
         let steps = rotation.map(Rotation::steps).unwrap_or_default();
         let lead = Lead::new(model, settings, Local::now().timestamp_millis());
         let mut steps = steps.into_iter();
         let past: Vec<_> = steps.by_ref().take(SHOWN_BEFORE).collect();
-        let now = steps.next().filter(|_| settings.overlay_training);
+        let now = steps.next().filter(|_| fights && settings.overlay_training);
         Self {
-            text: Text::of(settings.language),
-            damage: Damage {
+            text,
+            damage: fights.then(|| Damage {
                 live: true,
                 seconds: DEMO_SECONDS,
                 dps: team.iter().map(|m| m.dps).sum(),
                 total: team.iter().map(|m| m.damage).sum(),
                 enemy: model.combat.fights.back().and_then(toughest),
                 team,
-            },
-            log: settings.overlay_log.then_some(log),
+            }),
+            log: (fights && settings.overlay_log).then_some(log),
             training: now.map(|now| Training {
                 past: past.into_iter().map(|s| (s, Verdict::Good)).collect(),
                 now,
@@ -1578,14 +1586,14 @@ impl Preview {
         let team = team((time * 3.).floor() / 3.);
         Self {
             text,
-            damage: Damage {
+            damage: Some(Damage {
                 live: true,
                 seconds: DEMO_SECONDS + time as i64,
                 dps: team.iter().map(|m| m.dps).sum(),
                 total: team.iter().map(|m| m.damage).sum(),
                 enemy: None,
                 team,
-            },
+            }),
             log: None,
             training: None,
             nearby: None,
@@ -1594,9 +1602,32 @@ impl Preview {
         }
     }
 
+    /// The nearby chests alone, around a made-up player.
+    pub fn exploring(settings: &Settings, shape: Shape) -> Self {
+        let settings = Settings {
+            language: settings.language,
+            images: settings.images,
+            overlay_chests: Chests {
+                on: true,
+                shape,
+                ..Chests::default()
+            },
+            ..Settings::default()
+        };
+        Self {
+            text: Text::of(settings.language),
+            damage: None,
+            log: None,
+            training: None,
+            nearby: Nearby::example(&settings),
+            lead: None,
+            motion: Motion::default(),
+        }
+    }
+
     fn scene(self) -> Scene {
         let scene = Scene {
-            damage: Some(self.damage),
+            damage: self.damage,
             log: self.log,
             training: self.training,
             ..Scene::default()
@@ -1607,7 +1638,7 @@ impl Preview {
     /// Its size, if it is on display.
     pub fn size(&self, part: Part) -> Option<[f32; 2]> {
         match part {
-            Part::Damage => Some(self.damage.size()),
+            Part::Damage => self.damage.as_ref().map(Damage::size),
             Part::Action => self.training.is_some().then_some(ACTION),
             Part::Log => self.log.is_some().then_some(LOG),
             Part::Radar => {
@@ -1639,11 +1670,11 @@ impl Preview {
             .text_size(ui.px(13.))
             .children(self.lead.as_ref().map(|l| drawing.lead(l, l.player, 1.)))
             .children(self.nearby.as_ref().map(|n| {
-                let (damage, log) = (Some(&self.damage), self.log.as_ref());
+                let (damage, log) = (self.damage.as_ref(), self.log.as_ref());
                 let taken = drawing.taken(damage, log, training.is_some(), n, self.lead.as_ref());
                 drawing.nearby(n, n.player, n.range, &taken)
             }))
-            .child(drawing.damage(&self.damage, 1.))
+            .children(self.damage.as_ref().map(|d| drawing.damage(d, 1.)))
             .children(self.log.as_ref().map(|log| drawing.log(log, 1.)))
             .children(training.map(|t| drawing.training(t)))
     }
@@ -1888,13 +1919,14 @@ mod tests {
         assert!(show(&mut board, nearby.clone()));
         // In place at once.
         assert!(!show(&mut board, nearby.clone()));
-        assert_eq!(board.walk.unwrap().at(), [0.; 3]);
-        nearby.as_mut().unwrap().player.at = [4., 0., 0.];
+        let [north, up, west] = nearby.as_ref().unwrap().player.at;
+        assert_eq!(board.walk.unwrap().at(), [north, up, west]);
+        nearby.as_mut().unwrap().player.at = [north + 4., up, west];
         assert!(show(&mut board, nearby));
-        assert!(board.walking() && board.walk.unwrap().at()[0] < 1.);
+        assert!(board.walking() && board.walk.unwrap().at()[0] < north + 1.);
         // Next to the nearest one, a chest: the radar goes there little by little.
         let mut close = Nearby::example(&settings).unwrap();
-        close.player.at = [42., 0., -37.5];
+        close.player.at = [north + 42., up, west - 37.5];
         assert!(show(&mut board, Some(close.clone())));
         board.walk = Some(Glide::new(None, close.player));
         board.zoom = Some((150., Instant::now()));
@@ -1911,11 +1943,33 @@ mod tests {
         assert!(!board.advance() && board.walk.is_none());
     }
 
+    #[test]
+    fn the_chests_do_without_the_dps_and_the_dps_without_them() {
+        let parts = |overlay: bool, chests: bool, obs: bool| {
+            let mut settings = Settings {
+                overlay,
+                ..Settings::default()
+            };
+            settings.overlay_chests.on = chests;
+            settings.streaming.on = obs;
+            let model = Model::new(&settings).unwrap();
+            let names = Names::load(settings.language).unwrap();
+            let scene = Preview::new(&model, &settings, &names).scene();
+            let fight = [scene.damage.is_some(), scene.log.is_some()];
+            assert_eq!(settings.over_game(), overlay || chests);
+            (fight, scene.nearby.is_some())
+        };
+        assert_eq!(parts(true, false, false), ([true; 2], false));
+        assert_eq!(parts(false, true, false), ([false; 2], true));
+        assert_eq!(parts(false, true, true), ([true; 2], true));
+    }
+
     /// Fails if the drawing uses a style that `node` does not write in HTML.
     #[test]
     fn the_whole_drawing_exists_in_html() {
         let mut settings = Settings {
             language: Lang::French,
+            overlay: true,
             ..Settings::default()
         };
         settings.overlay_chests.on = true;

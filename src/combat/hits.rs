@@ -36,8 +36,10 @@ impl Combat {
         if strike.damage == 0.0 && strike.absorbed == 0.0 {
             return;
         }
-        // Crates, barrels and other props do not count.
-        if matches!(self.kind(strike.target), Some(Kind::Gadget { .. })) {
+        // Crates, barrels and other props do not count, nor do birds and the like.
+        if matches!(self.kind(strike.target), Some(Kind::Gadget { .. }))
+            || self.is_harmless(strike.target)
+        {
             return;
         }
         let hit = self.credited(at, &strike, result);

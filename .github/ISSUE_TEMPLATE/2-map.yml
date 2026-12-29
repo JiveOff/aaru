@@ -1,0 +1,66 @@
+name: Something on the map is wrong
+description: A point, a chest, a farming route or its guide, the radar, or an exploration percentage.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The map and the exploration are in beta, and we cannot walk everywhere: tell us even about a small thing. You can write in English or in French.
+
+        **Issues are public.** Before sending, hide your UID and nickname on the pictures, and the other players' names in co-op.
+  - type: dropdown
+    id: what
+    attributes:
+      label: What is it about?
+      options:
+        - A chest, an oculus, a challenge or a Seelie
+        - Another point of the map
+        - A farming route or its guide
+        - The radar or the circle over the game
+        - Where I am, or where I went
+        - An exploration percentage
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: place
+    attributes:
+      label: Where
+      description: The region and the area, and the nearest teleport point if it is about a precise place.
+      placeholder: Liyue, Bishui Plain, north of Wangshu Inn
+    validations:
+      required: true
+  - type: textarea
+    id: shown
+    attributes:
+      label: What Aaru shows
+      placeholder: A chest is still "To take", but I opened it yesterday.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What it should show
+      description: And how you know, for example what you see in the game at that place.
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Drag your pictures here. The page in Aaru, zoomed in on the place, with the card of the point open if there is one, and the game's own map or screen.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostic information
+      description: In Aaru, open Settings > General. At the bottom, next to "Diagnostic information", click Copy, then paste here, before closing Aaru if you can. It holds no UID, nickname or key.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: game
+    attributes:
+      label: Game version and server
+      placeholder: 7.3, Europe

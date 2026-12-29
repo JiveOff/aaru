@@ -75,6 +75,16 @@ impl Shape {
         self != Self::Circle
     }
 
+    /// Once `part`, the radar or the circle, is ticked or no longer is. There is always one.
+    pub fn ticking(self, part: Self) -> Self {
+        match (self, part) {
+            (Self::Both, Self::Radar) => Self::Circle,
+            (Self::Both, Self::Circle) => Self::Radar,
+            (chosen, part) if chosen == part => chosen,
+            _ => Self::Both,
+        }
+    }
+
     pub(super) fn has_circle(self) -> bool {
         self != Self::Radar
     }
@@ -250,8 +260,13 @@ impl Nearby {
         self.range * (CLOSEST / self.range).min(1.).powf(close)
     }
 
-    /// Made up, for the settings.
+    /// Made up, for the settings and the first launch.
     pub fn example(settings: &Settings) -> Option<Self> {
+        /// Starfell Lake, in Mondstadt, and where the character faces: as on the picture of
+        /// the first launch.
+        const HERE: [f32; 3] = [2566., 214., -1331.];
+        const FACING: f32 = 33.;
+        let chosen = settings.overlay_chests;
         let map = Text::of(settings.language).map;
         let chest = |kind, at| Found {
             what: What::Chest(kind),
@@ -259,8 +274,10 @@ impl Nearby {
             name: map.chest(kind).to_owned(),
             state: map.to_take,
         };
-        let part = settings.overlay_chests.range as f32 / 100.;
-        let place = |north: f32, west: f32, up| [north * part, up, west * part];
+        let part = chosen.range as f32 / 100.;
+        let place = |north: f32, west: f32, up: f32| {
+            [HERE[0] + north * part, HERE[1] + up, HERE[2] + west * part]
+        };
         let found = vec![
             chest(Kind::Exquisite, place(28., -25., 12.)),
             chest(Kind::Common, place(29., 60., 0.)),
@@ -274,10 +291,9 @@ impl Nearby {
         ];
         let player = Player {
             scene: 3,
-            at: [0.; 3],
-            facing: 338.,
+            at: HERE,
+            facing: FACING,
         };
-        let chosen = settings.overlay_chests;
         let nearby = Self::around(player, found, chosen).filter(|_| chosen.on);
         nearby.map(|nearby| nearby.over(settings))
     }
@@ -686,7 +702,8 @@ pub(super) fn polygon(corners: &[[f32; 2]], turn: f32, size: f32, color: Hsla, u
 
 #[cfg(test)]
 mod tests {
-    use super::{Chests, Found, Kind, Nearby, Player, Settings, Shape, Way, What};
+    use super::{Chests, Found, Kind, Nearby, Player, Shape, Way, What};
+    use crate::settings::Settings;
 
     fn chest(at: [f32; 3]) -> Found {
         Found {
@@ -798,17 +815,31 @@ mod tests {
     }
 
     #[test]
+    fn one_way_to_show_them_is_always_ticked() {
+        let (radar, circle, both) = (Shape::Radar, Shape::Circle, Shape::Both);
+        assert!(radar.ticking(circle) == both && circle.ticking(radar) == both);
+        assert!(both.ticking(circle) == radar && both.ticking(radar) == circle);
+        assert!(radar.ticking(radar) == radar && circle.ticking(circle) == circle);
+    }
+
+    #[test]
     fn the_example_fits_every_range() {
         for range in super::RANGES {
-            let mut settings = Settings::default();
-            assert!(Nearby::example(&settings).is_none());
-            settings.overlay_chests = Chests {
+            let example = |overlay_chests| {
+                let settings = Settings {
+                    overlay_chests,
+                    ..Settings::default()
+                };
+                Nearby::example(&settings)
+            };
+            assert!(example(Chests::default()).is_none());
+            let chosen = Chests {
                 on: true,
                 range,
                 shape: Shape::Both,
                 ..Chests::default()
             };
-            assert_eq!(Nearby::example(&settings).unwrap().found.len(), 4);
+            assert_eq!(example(chosen).unwrap().found.len(), 4);
         }
     }
 }

@@ -80,7 +80,7 @@ fn draw(page: Page, engine: Arc<Engine>, cx: &mut Context<Stats>) -> Task<()> {
             } else {
                 let pointer = pointer.look();
                 let updated = stats.read_with(cx, |stats, _| {
-                    let mut scene = scene(&engine, stats, pointer);
+                    let mut scene = scene(&engine, stats, true, pointer);
                     if scene == Scene::default() && stats.stream().example {
                         let model = engine.model();
                         scene = Preview::new(&model, stats.settings(), stats.names()).scene();

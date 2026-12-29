@@ -326,8 +326,8 @@ pub struct Stats {
     update_search: Option<Task<()>>,
     /// What the last update changed, until it is closed.
     whats_new: Option<WhatsNew>,
-    /// Whether that was looked for since Aaru started.
-    asked_whats_new: bool,
+    /// Whether the window has opened since Aaru started.
+    opened_once: bool,
     news: News,
     /// Whether the menu shows a fight going on.
     fighting: bool,
@@ -462,7 +462,7 @@ impl Stats {
             allowing: Allowing::No,
             update_search: None,
             whats_new: None,
-            asked_whats_new: false,
+            opened_once: false,
             news: News::default(),
             fighting: false,
             moving: None,
@@ -514,9 +514,12 @@ impl Stats {
         if matches!(self.stage, Stage::Loading) {
             self.loader = Loader::new();
         }
-        if !self.asked_whats_new {
-            self.asked_whats_new = true;
-            self.look_for_news(window, cx);
+        if !self.opened_once {
+            self.opened_once = true;
+            // One after the other: the news come after the questions.
+            if !self.ask_new_questions(cx) {
+                self.look_for_news(Duration::ZERO, window, cx);
+            }
         }
     }
 
@@ -594,9 +597,14 @@ impl Stats {
         self.stream = Stream::new(&self.settings.streaming, &self.engine, cx);
     }
 
+    /// Whether something is to be drawn over the game.
+    pub fn wants_overlay(&self) -> bool {
+        self.settings.over_game() || self.engine.model().guide.is_some()
+    }
+
     /// Opens the overlay's window the first time it is wanted.
     fn open_overlay(&mut self, cx: &mut Context<Self>) {
-        if overlay::AVAILABLE && self.settings.overlay && !self.overlay_open {
+        if overlay::AVAILABLE && !self.overlay_open && self.wants_overlay() {
             self.overlay_open = true;
             overlay::open(self.engine.clone(), cx.weak_entity(), cx);
         }
@@ -615,22 +623,14 @@ impl Stats {
             }))
     }
 
-    /// On the Map page and in the settings. `in_game`: speaks of the overlay over the game
-    /// only, not of the one for OBS, which is enough in the settings.
-    fn chests_switch(&self, in_game: bool, cx: &mut Context<Self>) -> Switch {
-        let settings = &self.settings;
-        let over_game = in_game && overlay::AVAILABLE;
-        let elsewhere = settings.streaming.on && !over_game;
-        let on = settings.overlay_chests.on && (settings.overlay || elsewhere);
+    /// On the Map page and in the settings. Whether the DPS shows changes nothing to it.
+    fn chests_switch(&self, cx: &mut Context<Self>) -> Switch {
         Switch::new("overlay-chests")
             .accessibility_label(self.text().overlay.chests)
-            .checked(on)
-            .on_change(cx.listener(move |this, on: &bool, _, cx| {
+            .checked(self.settings.overlay_chests.on)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.overlay_chests.on = *on;
-                if *on && !elsewhere {
-                    this.settings.overlay = true;
-                    this.open_overlay(cx);
-                }
+                this.open_overlay(cx);
                 this.save();
                 cx.notify();
             }))
