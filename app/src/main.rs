@@ -3,7 +3,7 @@
 //! `aaru`                          with administrator rights, BEFORE the game;
 //! `aaru --hidden`                 the same, only in the notification area;
 //! `aaru --replay <capture.jsonl>` shows a recorded capture;
-//! `aaru --install`                offers to install this Aaru, on Windows;
+//! `aaru --install`                offers to install this Aaru;
 //! `aaru --uninstall`              offers to remove it, once installed.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 

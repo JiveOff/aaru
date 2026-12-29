@@ -11,6 +11,8 @@ on:
       - .github/workflows/data.yml
       - tools/pack_linux.sh
       - app/src/desktop.rs
+      - app/src/setup.rs
+      - app/src/setup/linux.rs
       - app/src/overlay/linux.rs
       - app/src/overlay/x11.rs
       - src/capture_linux.rs
@@ -97,6 +99,11 @@ jobs:
       # As root, so with the right to capture. The other tests are run by ci.yml.
       - name: Capture on a real network
         run: cargo test --release -p aaru-core --lib --locked capture -- --include-ignored
+
+      - name: Install Aaru, and remove it
+        run: |
+          XDG_DATA_HOME=$(mktemp -d) XDG_CONFIG_HOME=$(mktemp -d) \
+            cargo test --release -p aaru --locked linux_installs -- --ignored
 
       - name: Build and pack
         run: tools/pack_linux.sh
