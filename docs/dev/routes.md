@@ -45,4 +45,6 @@ gather from there, in order.
   seen on a recording.
 - Going within 10 m of a stop, then 25 m away without gathering: it was not there, and the
   guide goes on. For what has no known item (group 60 and wood), that counts as gathered.
+- The disc shows more or less around the player with the distance of the next stop, with the
+  zoom of the chests' radar in the last 40 m.
 - Nothing is saved: a route starts again when Aaru is opened.
