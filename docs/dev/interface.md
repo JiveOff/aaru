@@ -94,8 +94,9 @@ Training page has the same switch.
 ### For OBS
 
 The same overlay as a web page (`Settings::streaming`, off by default, port 22781), for
-streams that capture only the game. It has its own section in the settings, and shares
-its elements, places and animations with the one over the game.
+streams that capture only the game. Each of the two has its switch in the same section
+of the settings, and everything else there is for both: what is shown, its places and
+animations.
 
 - It is drawn once: `Drawing` makes `Node`s (`app/src/overlay/node.rs`) with GPUI's
   own style methods. A `Node` becomes a GPUI `Div`, or HTML for the page. A style that

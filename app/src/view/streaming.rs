@@ -1,11 +1,11 @@
-//! Settings of the overlay for OBS.
+//! The overlay for OBS, in the settings of the overlay.
 
 use super::settings::{block, setting};
 use super::tools::address_box;
 use super::*;
 
 impl Stats {
-    pub(super) fn streaming(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn streaming(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let text = self.text();
         let on = Switch::new("streaming")
             .checked(self.settings.streaming.on)
@@ -40,7 +40,6 @@ impl Stats {
                         Some(text.streaming.example_detail),
                         example,
                     ))
-                    .child(self.overlay_elements(model, cx))
             })
     }
 

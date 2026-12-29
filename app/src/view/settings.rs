@@ -15,7 +15,6 @@ pub(super) enum Tab {
     General,
     Fights,
     Overlay,
-    Streaming,
     Discord,
     Tools,
     Credits,
@@ -47,14 +46,13 @@ impl Stats {
             Tab::General => self.general(window, cx).into_any_element(),
             Tab::Fights => self.fight_settings(cx).into_any_element(),
             Tab::Overlay => self.overlay(model, cx).into_any_element(),
-            Tab::Streaming => self.streaming(model, cx).into_any_element(),
             Tab::Discord => self.discord(model, cx).into_any_element(),
             Tab::Tools => self.tools(model, cx).into_any_element(),
             Tab::Credits => self.credits().into_any_element(),
         };
         // The small screen and the two columns deserve the room.
         let width = match self.tab {
-            Tab::Overlay | Tab::Streaming | Tab::Tools => placement::WIDTH,
+            Tab::Overlay | Tab::Tools => placement::WIDTH,
             _ => CONTENT_WIDTH,
         };
         h_flex()
@@ -79,16 +77,7 @@ impl Stats {
                                 cx,
                             ))
                             .child(self.tab(Tab::Fights, IconName::Swords, text.menu.fights, cx))
-                            .when(overlay::AVAILABLE, |this| {
-                                let icon = IconName::Layers;
-                                this.child(self.tab(Tab::Overlay, icon, text.overlay.tab, cx))
-                            })
-                            .child(self.tab(
-                                Tab::Streaming,
-                                IconName::Radio,
-                                text.streaming.tab,
-                                cx,
-                            ))
+                            .child(self.tab(Tab::Overlay, IconName::Layers, text.overlay.tab, cx))
                             .child(self.tab(
                                 Tab::Discord,
                                 IconName::MapPin,
@@ -301,8 +290,10 @@ impl Stats {
             )
     }
 
+    /// Over the game and in OBS: one switch each, the rest is the same for both.
     fn overlay(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
+        let in_game = overlay::AVAILABLE && self.settings.overlay;
         let shown = self.overlay_switch(cx);
         #[cfg(target_os = "linux")]
         let detail = if self.settings.overlay && overlay::linux::needs_restart() {
@@ -314,18 +305,18 @@ impl Stats {
         let detail = text.overlay.detail;
         v_flex()
             .gap_6()
-            .child(setting(text.overlay.name, Some(detail), shown))
-            .when(self.settings.overlay, |this| {
-                this.child(self.overlay_elements(model, cx))
+            .when(overlay::AVAILABLE, |this| {
+                this.child(setting(text.overlay.name, Some(detail), shown))
+            })
+            .child(self.streaming(cx))
+            .when(in_game || self.settings.streaming.on, |this| {
+                this.child(div().h(px(1.)).bg(theme::border()))
+                    .child(self.overlay_elements(model, cx))
             })
     }
 
     /// What the overlay shows and where, over the game as in OBS.
-    pub(super) fn overlay_elements(
-        &self,
-        model: &Model,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
+    fn overlay_elements(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let training = Switch::new("overlay-training")
             .checked(self.settings.overlay_training)

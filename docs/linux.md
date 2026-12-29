@@ -57,8 +57,8 @@ one capture, limited to the two ports of Genshin, then gives it up. To take it b
   login.
 - A fight appears, with its damage.
 - Your zone appears on Discord, if you use it.
-- The overlay, once turned on in Settings > Overlay: it follows the game's window, clicks go
-  through it, and it leaves when another window is in front.
+- The overlay, once turned on in Settings > Overlay and streaming: it follows the game's
+  window, clicks go through it, and it leaves when another window is in front.
 - The wishes, after opening the wish history in game. Update them while the game is open:
   Aaru then finds its folder, wherever your launcher put it. If it still does not, start
   Aaru with the folder of your prefix: `WINEPREFIX=/path/to/prefix ./aaru`.

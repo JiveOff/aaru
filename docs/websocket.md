@@ -5,7 +5,7 @@ overlay in OBS, a web page, a script. Turn it on under Settings, Tools, then cop
 the address shown there. That page also shows the events going through, live, and an
 example to copy in JavaScript or in Python.
 
-To show Aaru's own overlay in OBS, no tool is needed: see Settings, Streaming.
+To show Aaru's own overlay in OBS, no tool is needed: see Settings, Overlay and streaming.
 
 ```
 ws://127.0.0.1:22780/?key=<key>
