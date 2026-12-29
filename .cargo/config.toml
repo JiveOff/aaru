@@ -2,3 +2,9 @@
 # Windows does not come with it. The release workflow checks this.
 [target.x86_64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]
+
+# `cargo update` leaves out the versions published less than a week ago: a trapped one is
+# usually found within days. Those already in Cargo.lock stay. For an urgent fix, set
+# CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow for one `cargo update -p <crate>`.
+[registry]
+global-min-publish-age = "7 days"

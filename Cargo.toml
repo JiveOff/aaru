@@ -65,7 +65,7 @@ members = ["app"]
 
 [workspace.package]
 # Aaru's version, everywhere it is shown. A release's tag is this number after a "v".
-version = "0.1.2"
+version = "0.1.3"
 # Where published versions are looked for.
 repository = "https://github.com/JiveOff/aaru"
 
