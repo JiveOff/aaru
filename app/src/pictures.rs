@@ -89,7 +89,7 @@ fn forget_old_ones(cx: &mut App) {
 }
 
 /// Which images to forget, the ones not shown for the longest time first.
-fn too_many<T>(mut known: Vec<(T, Instant, usize)>) -> Vec<T> {
+pub fn too_many<T>(mut known: Vec<(T, Instant, usize)>) -> Vec<T> {
     let mut total: usize = known.iter().map(|(.., bytes)| bytes).sum();
     known.sort_by_key(|(_, used, _)| *used);
     let Some((_, last, _)) = known.last() else {

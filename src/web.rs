@@ -1,5 +1,5 @@
 //! Requests to the Internet. Only these parts of Aaru make any: the wish history, the
-//! images, the descriptions of talents, the upcoming characters, the announcements,
+//! images, the map, the descriptions of talents, the upcoming characters, the announcements,
 //! and the search for a new version with its download and its news.
 
 use std::time::Duration;
@@ -8,7 +8,7 @@ use anyhow::Result;
 use ureq::Agent;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
-/// The heaviest answers are about 100 KB.
+/// The heaviest answers are about 1 MB: the chests of the map.
 const MAX_BYTES: u64 = 4 * 1024 * 1024;
 
 /// A page of data. The request holds the address, and nothing else about the player.

@@ -1,0 +1,147 @@
+//! The texts of the Map page.
+
+use aaru_core::map::{Kind, MAPS, Map};
+use aaru_core::world::State;
+
+pub struct MapText {
+    pub title: &'static str,
+    pub nearest: &'static str,
+    pub none_left: &'static str,
+    pub none_left_detail: &'static str,
+    pub kinds: &'static str,
+    pub states: &'static str,
+    pub to_take: &'static str,
+    pub opened: &'static str,
+    pub unseen: &'static str,
+    pub unseen_detail: &'static str,
+    pub locked: &'static str,
+    /// Followed by a time.
+    pub seen_at: &'static str,
+    pub opened_at: &'static str,
+    pub higher: &'static str,
+    pub lower: &'static str,
+    pub here: &'static str,
+    pub not_playing: &'static str,
+    pub elsewhere: &'static str,
+    pub follow: &'static str,
+    pub zoom_in: &'static str,
+    pub zoom_out: &'static str,
+    pub no_images: &'static str,
+    pub failed: &'static str,
+    pub rights: &'static str,
+    /// In the order of `Kind::ALL`.
+    chests: [&'static str; 7],
+    /// In the order of `MAPS`.
+    worlds: [&'static str; 7],
+}
+
+pub static ENGLISH: MapText = MapText {
+    title: "Map",
+    nearest: "Left to take",
+    none_left: "No chest in sight",
+    none_left_detail: "The chests around you show up here while you play.",
+    kinds: "Chests",
+    states: "Show",
+    to_take: "To take",
+    opened: "Opened",
+    unseen: "Not checked yet",
+    unseen_detail: "On the official map, but the game has not shown it to Aaru yet. You may have opened it already.",
+    locked: "Locked: enemies or a puzzle guard it.",
+    seen_at: "seen",
+    opened_at: "opened",
+    higher: "higher",
+    lower: "lower",
+    here: "You are here",
+    not_playing: "Launch the game to see where you are",
+    elsewhere: "You are outside this map",
+    follow: "Follow me",
+    zoom_in: "Zoom in",
+    zoom_out: "Zoom out",
+    no_images: "The map is drawn with images from HoYoverse's site. Turn on the images in the settings to see it.",
+    failed: "HoYoverse's site did not give its list of chests.",
+    rights: "Map © HoYoverse",
+    chests: [
+        "Common Chest",
+        "Exquisite Chest",
+        "Precious Chest",
+        "Luxurious Chest",
+        "Remarkable Chest",
+        "Mora Chest",
+        "Other chest",
+    ],
+    worlds: [
+        "Teyvat",
+        "Enkanomiya",
+        "The Chasm: Underground Mines",
+        "Sea of Bygone Eras",
+        "Ancient Sacred Mountain",
+        "Frost Moon",
+        "Temple of Space",
+    ],
+};
+
+pub static FRENCH: MapText = MapText {
+    title: "Carte",
+    nearest: "Reste à prendre",
+    none_left: "Aucun coffre en vue",
+    none_left_detail: "Les coffres autour de toi s'affichent ici pendant que tu joues.",
+    kinds: "Coffres",
+    states: "Afficher",
+    to_take: "À prendre",
+    opened: "Ouverts",
+    unseen: "Pas encore vérifiés",
+    unseen_detail: "Sur la carte officielle, mais le jeu ne l'a pas encore montré à Aaru. Tu l'as peut-être déjà ouvert.",
+    locked: "Verrouillé : des monstres ou une énigme le gardent.",
+    seen_at: "vu",
+    opened_at: "ouvert",
+    higher: "plus haut",
+    lower: "plus bas",
+    here: "Tu es ici",
+    not_playing: "Lance le jeu pour voir où tu es",
+    elsewhere: "Tu es en dehors de cette carte",
+    follow: "Me suivre",
+    zoom_in: "Zoomer",
+    zoom_out: "Dézoomer",
+    no_images: "La carte est dessinée avec les images du site d'HoYoverse. Active les images dans les réglages pour la voir.",
+    failed: "Le site d'HoYoverse n'a pas donné sa liste de coffres.",
+    rights: "Carte © HoYoverse",
+    chests: [
+        "Coffre ordinaire",
+        "Coffre délicat",
+        "Coffre précieux",
+        "Coffre luxueux",
+        "Coffre étrange",
+        "Coffre à moras",
+        "Autre coffre",
+    ],
+    worlds: [
+        "Teyvat",
+        "Enkanomiya",
+        "Mines souterraines du Gouffre",
+        "Mer d'antan",
+        "Montagne sacrée ancienne",
+        "Lune de givre",
+        "Temple de l'espace",
+    ],
+};
+
+impl MapText {
+    pub fn world(&self, map: &Map) -> &'static str {
+        let place = MAPS.iter().position(|m| m == map);
+        place.map_or("", |place| self.worlds[place])
+    }
+
+    pub fn chest(&self, kind: Kind) -> &'static str {
+        let place = Kind::ALL.iter().position(|k| *k == kind);
+        place.map_or("", |place| self.chests[place])
+    }
+
+    /// One chest, unlike the names of the filters.
+    pub fn state(&self, state: Option<State>) -> &'static str {
+        match state {
+            Some(State::Locked | State::Ready) => self.to_take,
+            Some(State::Opened) => self.opened.trim_end_matches('s'),
+            None => self.unseen.trim_end_matches('s'),
+        }
+    }
+}

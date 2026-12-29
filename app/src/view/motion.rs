@@ -343,6 +343,7 @@ impl Page {
             Self::Achievements,
             Self::Wishes,
             Self::Exploration,
+            Self::Map,
         ],
         &[Self::Live, Self::Training],
     ];
@@ -593,7 +594,7 @@ mod tests {
         let row = |n: f32| Some(n * MENU_PITCH);
         assert_eq!(Page::Goals.top(), row(1.));
         assert_eq!(Page::Characters.top(), row(3.));
-        assert_eq!(Page::Live.top(), row(10.));
+        assert_eq!(Page::Live.top(), row(11.));
         assert_eq!(Page::Settings.top(), None);
     }
 

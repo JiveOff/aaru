@@ -52,6 +52,11 @@ pub fn image(folder: &str, name: impl std::fmt::Display) -> String {
     }
 }
 
+/// The file of an image that is there.
+pub fn read_image(name: &str) -> Option<Vec<u8>> {
+    STORE.as_ref().and_then(|store| store.load(name))
+}
+
 /// Downloads what is shown, in the background, until `stop` becomes true.
 pub fn download(model: &Arc<Mutex<Model>>, stop: &Arc<AtomicBool>) {
     let (model, stop) = (model.clone(), stop.clone());

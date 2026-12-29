@@ -12,8 +12,10 @@ use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context, Result};
 use image::imageops::FilterType;
-use image::{ImageFormat, ImageReader, Limits};
+use image::{Frame, ImageFormat, ImageReader, Limits, RgbaImage};
 use serde::Deserialize;
+
+use crate::map::{self, MAPS};
 
 /// Enough to go fast without weighing on the site.
 const WORKERS: usize = 3;
@@ -63,6 +65,37 @@ pub const UPCOMING_AVATARS: &str = "upcoming-avatars";
 pub const UPCOMING_SPLASH: &str = "upcoming-splash";
 pub const UPCOMING_TALENTS: &str = "upcoming-talents";
 
+/// Folder of the images of the chests, and where they are.
+pub const CHESTS: &str = "chests";
+const CHESTS_SITE: &str = "https://act-webstatic.hoyoverse.com/map_manage";
+const CHEST_WIDTH: u32 = 72;
+const CHEST_FILES: [(&str, &str); 6] = [
+    (
+        "common",
+        "20240726/35cf41aad7620ce6d5dc516defb967f7_7806440070871726330",
+    ),
+    (
+        "exquisite",
+        "20240726/8cd1c9d66f0adf4b34a7dfcf7715c99f_1064467135939485371",
+    ),
+    (
+        "precious",
+        "20240726/1556afa613e0cb0e8c8f93222ad504da_4646723101390558864",
+    ),
+    (
+        "luxurious",
+        "20240726/3c110f9d0de63330f592ba922952d776_784803524970068534",
+    ),
+    (
+        "remarkable",
+        "20240726/a883a243fe84f9f7be605b713ece1273_7582172183824672745",
+    ),
+    (
+        "mora",
+        "20250424/176228ac2c228aa5f920d26c730d9e5d_8043728017195891852",
+    ),
+];
+
 fn upcoming(folder: &str) -> Option<&'static (&'static str, &'static str, u32, &'static str)> {
     UPCOMING.iter().find(|(name, ..)| *name == folder)
 }
@@ -88,6 +121,13 @@ fn find(name: &str) -> Option<(String, u32)> {
     if folder == TALENTS {
         let url = format!("{}/{file}.png", CATALOG.site);
         return is_talent(file).then_some((url, TALENT_WIDTH));
+    }
+    if let Some(map) = MAPS.iter().find(|map| map.folder == folder) {
+        return Some((map.tile(file)?, map::TILE as u32));
+    }
+    if folder == CHESTS {
+        let (_, path) = CHEST_FILES.iter().find(|(name, _)| *name == file)?;
+        return Some((format!("{CHESTS_SITE}/{path}.png"), CHEST_WIDTH));
     }
     if let Some((_, place, width, start)) = upcoming(folder) {
         let known =
@@ -136,7 +176,13 @@ impl Store {
     pub fn open(folder: &Path) -> Self {
         let mut ready = HashSet::new();
         let mut wanted = Wanted::default();
-        for name in CATALOG.folders.keys().map(String::as_str).chain([TALENTS]) {
+        for name in CATALOG
+            .folders
+            .keys()
+            .map(String::as_str)
+            .chain([TALENTS, CHESTS])
+            .chain(MAPS.iter().map(|map| map.folder))
+        {
             let files = fs::read_dir(folder.join(name)).into_iter().flatten();
             for file in files.flatten() {
                 let name = format!("{name}/{}", file.file_name().to_string_lossy());
@@ -319,6 +365,25 @@ fn shrink(bytes: &[u8], width: u32) -> Result<Vec<u8>> {
     Ok(out.into_inner())
 }
 
+/// An image kept here, ready to be drawn: its colours are in the order that the
+/// graphics card expects, blue first. `edge`: with a border of one pixel that repeats
+/// its sides, to put images side by side without a line between them.
+pub fn decode(bytes: &[u8], edge: bool) -> Option<Frame> {
+    let image = image::load_from_memory_with_format(bytes, ImageFormat::WebP).ok()?;
+    let mut image = image.into_rgba8();
+    if edge {
+        let (width, height) = image.dimensions();
+        image = RgbaImage::from_fn(width + 2, height + 2, |x, y| {
+            let inside = |at: u32, size: u32| at.saturating_sub(1).min(size - 1);
+            *image.get_pixel(inside(x, width), inside(y, height))
+        });
+    }
+    for pixel in image.pixels_mut() {
+        pixel.0.swap(0, 2);
+    }
+    Some(Frame::new(image))
+}
+
 /// Asks the site: the address of the image, and nothing else about the player.
 pub fn online() -> impl Fn(&str) -> Answer + Sync {
     let agent = crate::web::agent(Duration::from_secs(60));
@@ -335,8 +400,6 @@ pub fn online() -> impl Fn(&str) -> Answer + Sync {
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::AtomicUsize;
-
-    use image::RgbaImage;
 
     use super::*;
 
@@ -387,6 +450,39 @@ mod tests {
         ] {
             assert!(find(&format!("talents/{name}")).is_none(), "{name}");
         }
+    }
+
+    #[test]
+    fn the_map_is_asked_by_level_column_and_row() {
+        let teyvat = MAPS[0].folder;
+        let url = |name: &str| find(&format!("{teyvat}/{name}")).map(|(url, _)| url);
+        assert!(url("0-67-66").unwrap().ends_with("/67_66_P0.webp"));
+        assert!(url("4-8-7").unwrap().ends_with("/8_7_N4.webp"));
+        for name in [
+            "", "4-9-0", "4-0-8", "5-0-0", "0-1", "0-1-1-1", "0-../a-1", "0--1-1",
+        ] {
+            assert!(url(name).is_none(), "{name}");
+        }
+        // The other worlds are smaller.
+        let temple = map::of(103).unwrap().folder;
+        assert!(find(&format!("{temple}/2-2-2")).is_some());
+        assert!(find(&format!("{temple}/2-3-0")).is_none());
+        assert!(find("chests/mora").is_some() && find("chests/../a").is_none());
+    }
+
+    #[test]
+    fn an_edge_repeats_the_sides() {
+        let mut image = RgbaImage::new(2, 1);
+        image.put_pixel(0, 0, image::Rgba([1, 2, 3, 255]));
+        let mut bytes = Cursor::new(Vec::new());
+        image.write_to(&mut bytes, ImageFormat::WebP).unwrap();
+        let bytes = bytes.into_inner();
+        let plain = decode(&bytes, false).unwrap();
+        assert_eq!(plain.buffer().get_pixel(0, 0).0, [3, 2, 1, 255]);
+        let edged = decode(&bytes, true).unwrap();
+        assert_eq!(edged.buffer().dimensions(), (4, 3));
+        assert_eq!(edged.buffer().get_pixel(0, 2).0, [3, 2, 1, 255]);
+        assert!(decode(b"nothing", false).is_none());
     }
 
     #[test]
