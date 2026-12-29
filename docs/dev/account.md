@@ -11,6 +11,16 @@ Wishes, achievements, inventory, goals, and one folder per account.
   and the inventory. Until the character list arrives, messages about the player
   are set aside and the account on display does not change; then the previous
   one is saved and cleared.
+- The list under the player's name (`view/accounts.rs`) shows another account. While the
+  game provides one, the others are greyed out: what it sends would go to the wrong one.
+- When a login starts while saved data is on display, the window goes back to the loading
+  screen until the profile arrives (`Stats::advance`), once per login: the pages would
+  change piece by piece. It then opens on the same page.
+- `Realm::of` tells the server from the start of the UID: 1, 2, 3 and 5 are China, 6
+  America, 7 Europe, 8 and 18 (ten digits) Asia, 9 TW, HK, MO. An unknown start shows no
+  server. Checked on 2026-12-29 against the Chinese wiki (wiki.biligame.com/ys).
+- On Discord, the rank and the server are on the second line for new installations only:
+  the lines already saved in the settings are the player's choice, and stay.
 - `Roster::is_of` assumes the upper half of a character's GUID is the UID. This
   is not confirmed. If wrong, a reconnection only reloads the account from disk.
 - Files from before this split go to the account with the same nickname and a

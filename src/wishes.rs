@@ -8,6 +8,7 @@ use anyhow::{Context, Result};
 use chrono::{DateTime, NaiveDateTime, TimeDelta, Timelike};
 use serde::{Deserialize, Serialize};
 
+use crate::account::Realm;
 use crate::banners::{self, Luck};
 use crate::protocol::{self, Command};
 use crate::tree::Message;
@@ -121,9 +122,9 @@ pub fn item_id(id: u64) -> u64 {
 
 /// Hours from UTC of the server an account plays on. No daylight saving.
 pub fn timezone(uid: u64) -> i32 {
-    match uid.to_string().as_bytes()[0] {
-        b'6' => -5,
-        b'7' => 1,
+    match Realm::of(uid) {
+        Some(Realm::America) => -5,
+        Some(Realm::Europe) => 1,
         _ => 8,
     }
 }

@@ -1,5 +1,10 @@
 //! Connection to the game, and the screen shown until it is there.
 
+use aaru_core::account::Realm;
+use aaru_core::lang::Lang;
+
+use super::Text;
+
 pub struct Status {
     pub starting: &'static str,
     pub starting_detail: &'static str,
@@ -23,6 +28,7 @@ pub struct Status {
     pub browse_saved: &'static str,
     pub which_account: &'static str,
     pub older_data: &'static str,
+    pub other_accounts: &'static str,
     pub loading_profile: &'static str,
     pub copy_command: &'static str,
     pub missing_right: &'static str,
@@ -68,6 +74,7 @@ pub(super) static ENGLISH: Status = Status {
     browse_saved: "Browse saved data",
     which_account: "Which account?",
     older_data: "Saved before accounts were separate",
+    other_accounts: "Close the game to see another account.",
     loading_profile: "Loading your profile",
     copy_command: "Copy the command",
     missing_right: "Your system could not ask for the password. Run this in a terminal, then open Aaru again:",
@@ -112,6 +119,7 @@ pub(super) static FRENCH: Status = Status {
     browse_saved: "Voir mes données enregistrées",
     which_account: "Quel compte ?",
     older_data: "D'avant la séparation par compte",
+    other_accounts: "Ferme le jeu pour voir un autre compte.",
     loading_profile: "Chargement de ton profil",
     copy_command: "Copier la commande",
     missing_right: "Ton système n'a pas pu demander le mot de passe. Lance ceci dans un terminal, puis rouvre Aaru :",
@@ -124,3 +132,20 @@ pub(super) static FRENCH: Status = Status {
     welcome: "Bon retour",
     first_welcome: "Bienvenue",
 };
+
+impl Text {
+    /// The server, as the game names it.
+    pub fn realm(&self, realm: Realm) -> &'static str {
+        let french = self.lang == Lang::French;
+        match realm {
+            Realm::America if french => "Amérique",
+            Realm::America => "America",
+            Realm::Europe => "Europe",
+            Realm::Asia if french => "Asie",
+            Realm::Asia => "Asia",
+            Realm::TwHkMo => "TW, HK, MO",
+            Realm::China if french => "Chine",
+            Realm::China => "China",
+        }
+    }
+}

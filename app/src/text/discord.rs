@@ -73,6 +73,7 @@ impl Text {
             Piece::Team => self.team,
             Piece::Dps => self.dps,
             Piece::Rank => self.adventure_rank,
+            Piece::Server => self.server,
         }
     }
 

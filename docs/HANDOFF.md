@@ -87,6 +87,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `app/src/engine.rs` | Capture, fights and Discord, off the UI thread. |
 | `app/src/accounts.rs` | One folder per account, and the one on display. |
 | `app/src/view.rs`, `app/src/view/` | The window, one file per page. What a page alone remembers goes in a struct of its own there (`FightView`, `WishView`…), not in `Stats`. |
+| `app/src/view/accounts.rs` | The account at the top of the menu, and the list to switch. |
 | `app/src/view/motion.rs` | Movements in the window: pages, blocks, menu highlight. |
 | `app/src/view/onboarding.rs`, `logo.rs` | First launch, and the logo drawn as shapes. |
 | `app/src/overlay.rs`, `app/src/overlay/system.rs` | What is drawn over the game, and its window on Windows. |
