@@ -696,9 +696,15 @@ impl Stats {
             }));
         let radiance = radiance.row(self.text().wishes.radiance, Some(text.radiance_detail));
         let pity = pity.row(text.pity, Some(text.pity_detail));
+        let open = Button::new("open-wishes")
+            .framed()
+            .label(text.open_wishes)
+            .on_click(cx.listener(|this, _, window, cx| this.go(Page::Wishes, window, cx)));
+        let history = setting(text.wish_history, Some(text.wish_history_detail), open);
         vec![
             self.lit_row(Part::Pity, pity, cx),
             radiance.into_any_element(),
+            history.into_any_element(),
         ]
     }
 
