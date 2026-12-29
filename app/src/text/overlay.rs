@@ -1,5 +1,7 @@
 //! The overlay and its settings.
 
+use crate::overlay::nearby::Shape;
+
 pub struct Overlay {
     pub name: &'static str,
     pub tab: &'static str,
@@ -10,6 +12,18 @@ pub struct Overlay {
     pub training_detail: &'static str,
     pub log: &'static str,
     pub log_detail: &'static str,
+    pub chests: &'static str,
+    pub chests_detail: &'static str,
+    /// On the Map page, where the room is short.
+    pub chests_here: &'static str,
+    pub chests_here_detail: &'static str,
+    pub chests_shape: &'static str,
+    pub chests_shape_detail: &'static str,
+    /// In the order of `Shape::ALL`.
+    shapes: [&'static str; 3],
+    pub chests_range: &'static str,
+    pub chests_range_detail: &'static str,
+    pub chests_in_fights: &'static str,
     pub placement: &'static str,
     pub placement_detail: &'static str,
     pub placement_reset: &'static str,
@@ -29,6 +43,16 @@ pub(super) static ENGLISH: Overlay = Overlay {
     training_detail: "During a training, with the rotation's team.",
     log: "Last actions in the overlay",
     log_detail: "Written as on KeqingMains: E, hE when held, Q, N3C…",
+    chests: "Nearby chests in the overlay",
+    chests_detail: "Chests, oculi and challenges left around you, with the filters of the Map page.",
+    chests_here: "Show in game",
+    chests_here_detail: "Nearby chests, in the overlay",
+    chests_shape: "Display",
+    chests_shape_detail: "The circle is around the center of the screen. Its top is where your character faces, not the camera.",
+    shapes: ["Radar", "Circle", "Both"],
+    chests_range: "Distance",
+    chests_range_detail: "It goes away when nothing is left within this distance.",
+    chests_in_fights: "Keep during fights",
     placement: "Position on the screen",
     placement_detail: "Drag an element: it snaps to the edges, the center and the other ones. Hold Shift to place it freely.",
     placement_reset: "Reset",
@@ -48,6 +72,16 @@ pub(super) static FRENCH: Overlay = Overlay {
     training_detail: "Pendant un entraînement, avec l'équipe de la rotation.",
     log: "Dernières actions dans l'overlay",
     log_detail: "Avec la notation de KeqingMains : E, hE si maintenu, Q, N3C…",
+    chests: "Coffres proches dans l'overlay",
+    chests_detail: "Coffres, oculus et défis qu'il te reste autour de toi, avec les filtres de la page Carte.",
+    chests_here: "Afficher en jeu",
+    chests_here_detail: "Coffres proches, dans l'overlay",
+    chests_shape: "Affichage",
+    chests_shape_detail: "Le cercle entoure le centre de l'écran. Son haut suit la direction de ton perso, pas celle de la caméra.",
+    shapes: ["Radar", "Cercle", "Les deux"],
+    chests_range: "Distance",
+    chests_range_detail: "L'affichage disparaît quand il ne reste rien dans ce rayon.",
+    chests_in_fights: "Garder pendant les combats",
     placement: "Position à l'écran",
     placement_detail: "Fais glisser un élément : il s'aimante aux bords, au centre et aux autres éléments. Maintiens Maj pour le placer librement.",
     placement_reset: "Réinitialiser",
@@ -56,3 +90,10 @@ pub(super) static FRENCH: Overlay = Overlay {
     step_late: "Retard",
     hold: "maintenu",
 };
+
+impl Overlay {
+    pub fn shape(&self, shape: Shape) -> &'static str {
+        let place = Shape::ALL.iter().position(|s| *s == shape);
+        place.map_or("", |place| self.shapes[place])
+    }
+}

@@ -46,6 +46,8 @@ pub struct MapText {
     /// Followed by a time.
     pub seen_at: &'static str,
     pub opened_at: &'static str,
+    /// Its letter, on a compass.
+    pub north: &'static str,
     pub higher: &'static str,
     pub lower: &'static str,
     pub here: &'static str,
@@ -101,6 +103,7 @@ pub static ENGLISH: MapText = MapText {
     guarded: "Guarded by:",
     seen_at: "seen",
     opened_at: "opened",
+    north: "N",
     higher: "higher",
     lower: "lower",
     here: "You are here",
@@ -170,6 +173,7 @@ pub static FRENCH: MapText = MapText {
     guarded: "Gardé par :",
     seen_at: "vu",
     opened_at: "ouvert",
+    north: "N",
     higher: "plus haut",
     lower: "plus bas",
     here: "Tu es ici",

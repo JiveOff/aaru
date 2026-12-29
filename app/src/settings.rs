@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::accounts;
 use crate::overlay::layout::Layout;
+use crate::overlay::nearby::Chests;
 use crate::overlay::web::Streaming;
 use crate::presence::Presence;
 use crate::tools::Tools;
@@ -62,6 +63,8 @@ pub struct Settings {
     pub overlay_log: bool,
     /// Where its elements go. Tables come last in TOML: from this one on.
     pub overlay_layout: Layout,
+    /// What is left to take around the player.
+    pub overlay_chests: Chests,
     /// The overlay as a web page, for OBS.
     pub streaming: Streaming,
     /// What Discord shows.
@@ -97,6 +100,7 @@ impl Default for Settings {
             overlay_training: true,
             overlay_log: true,
             overlay_layout: Layout::default(),
+            overlay_chests: Chests::default(),
             streaming: Streaming::default(),
             presence: Presence::default(),
             map: MapFilters::default(),
@@ -197,6 +201,7 @@ fn adopt(user: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::overlay::nearby::Shape;
     use crate::presence::Piece;
 
     #[test]
@@ -226,6 +231,12 @@ mod tests {
             overlay_layout: Layout {
                 action: Layout::default().damage,
                 ..Layout::default()
+            },
+            overlay_chests: Chests {
+                on: true,
+                shape: Shape::Circle,
+                range: 50,
+                in_fights: true,
             },
             streaming: Streaming {
                 on: true,
