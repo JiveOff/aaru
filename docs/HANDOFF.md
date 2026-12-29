@@ -207,7 +207,7 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
 
 ## Diagnostic information
 
-Settings > General > Diagnostic information, on every system: users copy it into an issue,
+Settings > Help > Diagnostic information, on every system: users copy it into an issue,
 which is public. The loading screen has the same button at the bottom, along with the version
 and the commit, since the settings cannot be reached from there. `src/report.rs` keeps it in memory only. Never note anything of the
 account there, nor a key, an address or a path that `without_user` would not clean. The

@@ -96,7 +96,7 @@ In both cases:
 
 - Nothing is saved before the last answer, and on a real first launch, Discord shows nothing
   either. Left before the end, the questions come back at the next launch.
-- A button in the general settings plays it again, with `--replay` too. Accounts
+- A button in the Help settings plays it again, with `--replay` too. Accounts
   stay, and the answers replace the settings. The system keeps the one about the computer.
 - To see it as a new player does, start Aaru with `APPDATA` (`HOME`
   outside Windows) set to an empty folder. It does not come by itself with `--replay`.
@@ -105,6 +105,19 @@ In both cases:
   screenshot of the game by Antoine (`app/assets/onboarding/game.webp`), cut to what they show,
   without any identifier. A line under them says that the chests are an example. The radar's map is the real one of that place,
   downloaded like any other: HoYoverse's map never goes in the repository.
+
+## Settings
+
+One section for each subject (`Tab::MENU` in `app/src/view/settings.rs`), asked by Antoine on
+2026-12-29 so that General does not collect everything. A new setting goes with its subject:
+
+- General: the application itself (language, animations, background, installation).
+- World: what is recorded and counted about the world. What the Map page shows is chosen there.
+- Internet: every switch for what Aaru asks to websites by itself.
+- Help: reporting a problem, diagnostic information, the introduction.
+- The license and the rights are in Acknowledgements.
+
+"Report a problem" only opens GitHub's forms in the browser: nothing is sent.
 
 ## Without its window
 

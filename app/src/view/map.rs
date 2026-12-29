@@ -1146,7 +1146,6 @@ impl Stats {
     /// The points of the map come from several places, and can be wrong.
     fn beta(&self) -> impl IntoElement {
         let text = self.text().map;
-        let page = format!("{}/issues/new/choose", updates::REPOSITORY);
         // The label is as far from the left as from the top, in corners with the same centre.
         const AROUND: f32 = 4.;
         const ROUND: f32 = 4.;
@@ -1169,7 +1168,7 @@ impl Stats {
                     press("map-report", text.report)
                         .text_color(theme::secondary())
                         .hover(|style| style.underline())
-                        .on_click(move |_, _, cx| cx.open_url(&page))
+                        .on_click(|_, _, cx| settings::open_report(cx))
                         .child(text.report),
                 ),
         )
