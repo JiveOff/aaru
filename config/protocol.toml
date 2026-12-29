@@ -196,6 +196,13 @@ all_params = 6
 all_params_list = 15
 shared_param = 7
 
+# Entities that go away. `taken`: gone for good, such as an oculus that was picked up.
+[disappear]
+command = 21033
+entities = 11
+reason = 5
+taken = 6
+
 # Something in the world changes: a chest whose guards are dead, or that is opened.
 [object_state]
 command = 20205
@@ -203,6 +210,11 @@ entity = 8
 # Missing when it is ready, 101 when locked.
 state = 14
 opened = 102
+# Locked by brambles to burn: seen once, back to ready when they burn. The two others follow
+# the game's own order of states, and were not seen.
+brambles = 104
+frozen = 105
+rock = 106
 
 # A challenge starts. Its chest comes then, locked, or only at the success. Seen four times.
 [challenge]
@@ -221,6 +233,10 @@ guide = 70710010
 court = 70710006
 arrived = 201
 done = 203
+
+# A pile of rocks over a chest of the same group, locked until it is broken. Seen once.
+[rocks]
+gadget = 70220021
 
 # The player has just opened a chest. Seen three times, never for anything else.
 [chest_opened]
@@ -296,6 +312,22 @@ item_guid = 5
 avatar_guid = 14
 # 1 to 5: flower to circlet; 6: weapon.
 slot = 15
+
+# The Traveler resonates with another element: their new talent set, by its number in
+# `depots` of `data/gear.json`. Nothing else tells it before the next login.
+[talent_set]
+command = 21759
+avatar_guid = 13
+id = 6
+# { key, value }: the level of each talent.
+level = 1
+# The levels added by constellations, by talent group, and the constellations of that
+# element. Left out when there are none.
+extra_level = 4
+constellation = 11
+# In both maps.
+key = 1
+value = 2
 
 # A character's recomputed stats, combat buffs included: entry = { id, value }.
 [stats]

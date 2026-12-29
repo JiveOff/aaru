@@ -52,6 +52,7 @@ pub mod server;
 pub mod session;
 pub mod steps;
 pub mod tracker;
+pub mod trail;
 pub mod training;
 pub mod tree;
 pub mod upcoming;

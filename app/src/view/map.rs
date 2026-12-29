@@ -4,19 +4,28 @@
 //! those in sight and drops the others: Teyvat whole would take gigabytes.
 
 mod draw;
+mod ink;
+mod site;
+mod trail;
 
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 
-use aaru_core::images::{self, CHESTS};
-use aaru_core::map::{self as maps, Kind as ChestKind, MAPS, Map, Spot};
-use aaru_core::world::{Challenge, Chest, Player, Progress, State, Task};
+use aaru_core::images;
+use aaru_core::lang::Lang;
+use aaru_core::map::{self as maps, Kind as ChestKind, MAPS, Map, Official, Puzzle, Spot};
+use aaru_core::trail::JUMP;
+use aaru_core::world::{Challenge, Chest, Cover, Player, Progress, State, Task};
 
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+
+use crate::settings::MapFilters;
 
 use super::*;
 use crate::assets::read_image;
 use draw::{Mark, Picture, Scene, Sign, What};
+use site::Site;
+use trail::{Drawn, TrailView};
 
 /// Pixels of the screen for one of the map: the longest side of the smallest view, and the
 /// largest zoom.
@@ -30,8 +39,6 @@ const PICTURES_FROM: f32 = 0.3;
 /// a little longer than the usual gap, to be still moving when the next position comes.
 const GLIDE: f32 = 1.25;
 const GAPS: (f32, f32) = (0.3, 1.);
-/// Further than this, it is a teleport.
-const JUMP: f32 = 60.;
 /// A press that moves less than this is a click.
 const STILL: f32 = 4.;
 const LISTED: usize = 6;
@@ -131,10 +138,10 @@ impl Tile {
     }
 }
 
-/// The chests of an official map, once asked.
+/// What an official map has, once asked.
 enum Spots {
     Asked,
-    Found(Rc<[Spot]>),
+    Found(Rc<Official>),
     Failed,
 }
 
@@ -179,6 +186,9 @@ enum Chosen {
     Chest(u64, u64),
     Spot(u64),
     Challenge(u64, u64),
+    Puzzle(u64),
+    /// Its group on the official map, and its number.
+    Place(u64, u64),
 }
 
 /// A challenge won is like a chest opened: nothing is left to do there.
@@ -189,8 +199,14 @@ fn state_of(challenge: &Challenge) -> State {
     }
 }
 
-/// Account, world and number of chests known, then the spots without them.
-type Left = ((Option<u64>, u64, usize), Rc<[Spot]>);
+/// What the official map has besides what the game has shown.
+#[derive(Clone, Default)]
+struct Left {
+    /// Account, world and number of chests and challenges known.
+    from: (Option<u64>, u64, usize, usize),
+    spots: Rc<[Spot]>,
+    puzzles: Rc<[Puzzle]>,
+}
 
 /// An image of the map, painted without an element of GPUI: `crate::pictures` does not know it.
 struct Decoded {
@@ -220,12 +236,13 @@ pub(super) struct MapView {
     drag: Option<(Point<Pixels>, f32)>,
     bounds: Rc<Cell<Bounds<Pixels>>>,
     chosen: Option<Chosen>,
-    hidden: HashSet<ChestKind>,
-    opened: bool,
-    unseen: bool,
-    challenges: bool,
-    /// By scene.
+    /// As in the settings.
+    filters: MapFilters,
+    trail: TrailView,
+    /// By scene, with the names of the puzzles in this language.
     spots: HashMap<u64, Spots>,
+    lang: Option<Lang>,
+    site: Site,
     left: Option<Left>,
     player: Option<Glide>,
     /// By name.
@@ -243,11 +260,11 @@ impl Default for MapView {
             drag: None,
             bounds: Rc::default(),
             chosen: None,
-            hidden: HashSet::new(),
-            opened: true,
-            unseen: true,
-            challenges: true,
+            filters: MapFilters::default(),
+            trail: TrailView::default(),
             spots: HashMap::new(),
+            lang: None,
+            site: Site::default(),
             left: None,
             player: None,
             pictures: HashMap::new(),
@@ -256,6 +273,13 @@ impl Default for MapView {
 }
 
 impl MapView {
+    pub(super) fn new(filters: MapFilters) -> Self {
+        Self {
+            filters,
+            ..Self::default()
+        }
+    }
+
     /// An image, if it is decoded. It is then among those on display.
     fn picture(&mut self, name: &str, now: Instant) -> Option<Picture> {
         let decoded = self.pictures.get_mut(name)?;
@@ -366,31 +390,37 @@ impl MapView {
     /// Whether this chest is among those to show.
     fn shows(&self, kind: ChestKind, state: Option<State>) -> bool {
         let state = match state {
-            Some(State::Opened) => self.opened,
+            Some(State::Opened) => self.filters.opened,
             Some(_) => true,
-            None => self.unseen,
+            None => self.filters.unseen,
         };
-        state && !self.hidden.contains(&kind)
+        state && !self.filters.hidden.contains(&kind)
     }
 
     fn shows_challenge(&self, challenge: &Challenge) -> bool {
-        self.challenges && (self.opened || challenge.progress != Progress::Done)
+        self.filters.challenges && (self.filters.opened || challenge.progress != Progress::Done)
     }
 
     /// Spots of the official map that the game has not shown.
-    fn left(&mut self, model: &Model) -> Rc<[Spot]> {
-        let Some(Spots::Found(spots)) = self.spots.get(&self.map.scene) else {
-            return Rc::default();
+    fn left(&mut self, model: &Model) -> Left {
+        let Some(Spots::Found(official)) = self.spots.get(&self.map.scene) else {
+            self.left = None;
+            return Left::default();
         };
-        let key = (model.uid, self.map.scene, model.world.chests.len());
-        if let Some((known, left)) = &self.left
-            && *known == key
-        {
+        let (chests, challenges) = (&model.world.chests, &model.world.challenges);
+        let scene = self.map.scene;
+        let from = (model.uid, scene, chests.len(), challenges.len());
+        if let Some(left) = self.left.as_ref().filter(|left| left.from == from) {
             return left.clone();
         }
-        let left = self.map.unseen(spots, &model.world.chests);
-        let left: Rc<[Spot]> = left.into_iter().copied().collect();
-        self.left = Some((key, left.clone()));
+        let spots = self.map.unseen(&official.spots, chests);
+        let puzzles = self.map.unmet(&official.puzzles, challenges);
+        let left = Left {
+            from,
+            spots: spots.into_iter().copied().collect(),
+            puzzles: puzzles.into_iter().copied().collect(),
+        };
+        self.left = Some(left.clone());
         left
     }
 
@@ -398,7 +428,20 @@ impl MapView {
     fn marks(&mut self, model: &Model) -> Vec<Mark> {
         let left = self.left(model);
         let chosen = self.chosen;
-        let spots = left.iter().filter(|s| self.shows(s.kind, None));
+        // Thousands of them: only from near.
+        let near = self.camera.is_some_and(|c| c.zoom >= PICTURES_FROM);
+        let puzzles = left
+            .puzzles
+            .iter()
+            .filter(|p| self.filters.puzzles && (near || chosen == Some(Chosen::Puzzle(p.id))));
+        let puzzles = puzzles.map(|p| Mark {
+            at: p.at,
+            what: What::Puzzle,
+            state: None,
+            which: Chosen::Puzzle(p.id),
+            chosen: chosen == Some(Chosen::Puzzle(p.id)),
+        });
+        let spots = left.spots.iter().filter(|s| self.shows(s.kind, None));
         let spots = spots.map(|s| Mark {
             at: s.at,
             what: What::Chest(s.kind),
@@ -427,7 +470,12 @@ impl MapView {
                 which: Chosen::Challenge(c.group, c.config),
                 chosen: chosen == Some(Chosen::Challenge(c.group, c.config)),
             });
-        let mut marks: Vec<Mark> = spots.chain(chests).chain(challenges).collect();
+        let mut marks: Vec<Mark> = puzzles
+            .chain(self.places())
+            .chain(spots)
+            .chain(chests)
+            .chain(challenges)
+            .collect();
         marks.sort_by_key(|mark| {
             let rank = match mark.state {
                 None => 0,
@@ -456,7 +504,10 @@ impl Stats {
         }
         let marks = view.marks(model);
         self.ask_spots(cx);
-        let scene = self.scene(camera, marks, window, cx);
+        self.ask_places(cx);
+        self.ask_note(model, cx);
+        let trail = self.trail(&camera, model, window, cx);
+        let scene = self.scene(camera, marks, trail, window, cx);
         h_flex()
             .size_full()
             .items_start()
@@ -465,16 +516,27 @@ impl Stats {
             .into_any_element()
     }
 
+    fn keep_filters(&mut self, cx: &mut Context<Self>) {
+        self.settings.map = self.map_view.filters.clone();
+        self.save();
+        cx.notify();
+    }
+
     /// Asked once for each world, the first time it is shown.
     fn ask_spots(&mut self, cx: &mut Context<Self>) {
         // The same switch as the background, which comes from the same site.
         let map = self.map_view.map;
+        let lang = self.settings.language;
+        if self.map_view.lang.replace(lang) != Some(lang) {
+            self.map_view.spots.clear();
+            self.map_view.site.notes.clear();
+        }
         if !self.settings.images || self.map_view.spots.contains_key(&map.scene) {
             return;
         }
         self.map_view.spots.insert(map.scene, Spots::Asked);
         cx.spawn(async move |this, cx| {
-            let asked = cx.background_executor().spawn(async { map.ask() });
+            let asked = cx.background_executor().spawn(async move { map.ask(lang) });
             let found = asked.await;
             let _ = this.update(cx, |this, cx| {
                 this.map_view.left = None;
@@ -497,6 +559,7 @@ impl Stats {
         &mut self,
         camera: Camera,
         marks: Vec<Mark>,
+        trail: Drawn,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Scene {
@@ -521,13 +584,16 @@ impl Stats {
             }
         }
         let mut icons = HashMap::new();
-        for kind in ChestKind::ALL {
-            let name = format!("{CHESTS}/{}", kind.image());
+        let oculi = ChestKind::OCULI.map(|(item, ..)| ChestKind::Oculus(item));
+        for kind in ChestKind::ALL.into_iter().chain(oculi) {
+            let (folder, name) = kind.image();
+            let name = format!("{folder}/{name}");
             self.want(&name, cx);
             if let Some(picture) = self.map_view.picture(&name, now) {
                 icons.insert(kind, picture);
             }
         }
+        let labels = self.label_pictures(now, cx);
         self.map_view.forget_old_ones(cx);
         let player = self.map_view.on_map();
         Scene {
@@ -535,6 +601,8 @@ impl Stats {
             scale: window.scale_factor(),
             tiles,
             icons,
+            labels,
+            trail,
             marks,
             player: player.map(|p| Sign {
                 at: p.at(),
@@ -557,7 +625,7 @@ impl Stats {
         cx.spawn(async move |this, cx| {
             let read = {
                 let name = name.clone();
-                let edge = !name.starts_with(CHESTS);
+                let edge = MAPS.iter().any(|map| name.starts_with(map.folder));
                 let read = async move { images::decode(&read_image(&name)?, edge) };
                 cx.background_executor().spawn(read).await
             };
@@ -577,9 +645,11 @@ impl Stats {
 
     /// The page is left: its images are read again next time, in a few milliseconds.
     pub(super) fn close_map(&mut self, cx: &mut App) {
+        self.map_view.site.forget_failures();
         for picture in self.map_view.pictures.drain() {
             forget(picture.1, cx);
         }
+        self.map_view.trail.close(cx);
     }
 
     fn map_area(&self, scene: Scene, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
@@ -800,6 +870,8 @@ impl Stats {
     /// Beside the chest that was clicked.
     fn chosen_card(&self, camera: &Camera, scale: f32, model: &Model) -> Option<AnyElement> {
         let text = self.text().map;
+        let note = self.map_view.note(model);
+        let note = note.map(|note| small_text(note).whitespace_normal());
         let (at, kind, chest) = match self.map_view.chosen? {
             Chosen::Challenge(group, config) => {
                 let mut challenges = model.world.challenges.iter();
@@ -811,9 +883,11 @@ impl Stats {
                 let chest = chests.find(|c| (c.group, c.config) == (group, config))?;
                 (self.map_view.map.place(chest.at), chest.kind, Some(chest))
             }
+            Chosen::Puzzle(id) => return self.puzzle_card(camera, scale, id, note),
+            Chosen::Place(label, id) => return self.place_card(camera, scale, label, id, note),
             Chosen::Spot(id) => {
-                let (_, left) = self.map_view.left.as_ref()?;
-                let spot = left.iter().find(|s| s.id == id)?;
+                let left = self.map_view.left.as_ref()?;
+                let spot = left.spots.iter().find(|s| s.id == id)?;
                 (spot.at, spot.kind, None)
             }
         };
@@ -823,21 +897,37 @@ impl Stats {
         }
         let guards = self.guards(chest);
         let challenge = chest.is_some_and(|c| c.challenge);
+        let cover = chest.and_then(|c| c.cover).map(|cover| match cover {
+            Cover::Rocks => text.under_rocks,
+            Cover::Brambles => text.under_brambles,
+            Cover::Ice => text.frozen,
+        });
         let detail = match state {
+            Some(State::Locked) if cover.is_some() => cover,
             Some(State::Locked) if challenge => Some(text.challenge),
             Some(State::Locked) if guards.is_empty() => Some(text.locked),
             Some(State::Locked) => Some(text.guarded),
+            None if matches!(kind, ChestKind::Oculus(_)) => Some(text.oculus_detail),
             None => Some(text.unseen_detail),
             _ => None,
         };
         let facts = self.facts(at, chest.map(|c| (c.at[1], c.opened, c.seen)));
+        let unknown = detail == Some(text.locked);
         let detail = detail.map(|d| div().text_color(theme::secondary()).child(d));
-        let rows = guards.len();
+        let beside = chest.filter(|_| unknown).and_then(|chest| {
+            let puzzle = self.map_view.beside(chest)?;
+            let name = self.map_view.official()?.name(puzzle);
+            Some(div().child(format!("{} {name}", text.beside)))
+        });
+        let rows = guards.len() + usize::from(beside.is_some()) + note_rows(note.is_some());
         let body = detail
             .into_iter()
+            .chain(beside)
+            .chain(note)
             .chain(guards)
             .chain(facts.map(small_text));
-        let head = (text.chest(kind), text.state(state), draw::color(state));
+        let name = self.kind_name(kind);
+        let head = (name, text.state(kind, state), draw::color(state));
         Some(self.card(
             camera.place(at, self.map_view.bounds.get(), scale),
             at,
@@ -845,6 +935,42 @@ impl Stats {
             rows,
             body,
         ))
+    }
+
+    fn kind_name(&self, kind: ChestKind) -> SharedString {
+        match kind {
+            ChestKind::Oculus(item) => self
+                .names
+                .material(item)
+                .unwrap_or_default()
+                .to_owned()
+                .into(),
+            _ => self.text().map.chest(kind).into(),
+        }
+    }
+
+    /// Only the official map knows it: nothing says whether it is solved.
+    fn puzzle_card(
+        &self,
+        camera: &Camera,
+        scale: f32,
+        id: u64,
+        note: Option<Div>,
+    ) -> Option<AnyElement> {
+        let view = &self.map_view;
+        let puzzles = &view.left.as_ref().filter(|_| view.filters.puzzles)?.puzzles;
+        let puzzle = puzzles.iter().find(|p| p.id == id)?;
+        let text = self.text().map;
+        let name = view.official()?.name(puzzle).to_owned().into();
+        let detail = div()
+            .text_color(theme::secondary())
+            .child(text.puzzle_detail);
+        let facts = self.facts(puzzle.at, None).map(small_text);
+        let rows = note_rows(note.is_some());
+        let body = std::iter::once(detail).chain(note).chain(facts);
+        let head = (name, text.puzzle, draw::color(None));
+        let place = camera.place(puzzle.at, view.bounds.get(), scale);
+        Some(self.card(place, puzzle.at, head, rows, body))
     }
 
     fn challenge_card(
@@ -867,7 +993,7 @@ impl Stats {
         let body = detail.into_iter().chain(facts.map(small_text));
         let color = draw::color(Some(state_of(challenge)));
         let head = (
-            text.task(challenge.task),
+            text.task(challenge.task).into(),
             text.progress(challenge.progress),
             color,
         );
@@ -885,7 +1011,7 @@ impl Stats {
         &self,
         place: Point<Pixels>,
         at: [f32; 2],
-        (title, badge, color): (&'static str, &'static str, Hsla),
+        (title, badge, color): (SharedString, &'static str, Hsla),
         rows: usize,
         body: impl Iterator<Item = Div>,
     ) -> AnyElement {
@@ -980,73 +1106,137 @@ impl Stats {
 
     fn map_side(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text().map;
-        let from = self.map_view.on_map().map(|p| spot(&p.to));
-        let left = self.map_view.map.to_take(&model.world.chests, from);
-        let left = left.into_iter().take(LISTED);
-        let left: Vec<_> = left.map(|(c, away)| self.chest_row(c, away, cx)).collect();
-        let nothing = left.is_empty().then(|| {
-            v_flex()
-                .px_2()
-                .gap_1()
-                .child(div().text_color(theme::secondary()).child(text.none_left))
-                .child(small(text.none_left_detail))
-        });
+        let query = self.query(cx);
+        let rows = if query.is_empty() {
+            let mut rows = self.kept_rows(model, cx);
+            let site = self.site_rows("", cx);
+            if !site.is_empty() {
+                rows.push(menu_heading(text.official).into_any_element());
+                rows.extend(site);
+            }
+            rows
+        } else {
+            let found = self.site_rows(&query, cx);
+            if found.is_empty() {
+                vec![
+                    div()
+                        .p_2()
+                        .child(small(text.nothing_found))
+                        .into_any_element(),
+                ]
+            } else {
+                found
+            }
+        };
         v_flex()
             .w(px(LIST_WIDTH))
             .h_full()
             .flex_shrink_0()
             .border_r_1()
             .border_color(theme::border())
+            .child(self.search_box())
             .child(
-                v_flex()
-                    .size_full()
-                    .p(px(6.))
-                    .child(menu_heading(text.nearest))
-                    .children(nothing)
-                    .children(left)
-                    .child(menu_heading(text.kinds))
-                    .children(
-                        ChestKind::ALL
-                            .map(|kind| self.kind_row(kind, model, cx))
-                            .into_iter()
-                            .flatten(),
-                    )
-                    .child(menu_heading(text.states))
-                    .child(filter_row(
-                        "map-challenges",
-                        menu_icon(draw::icon(Task::Challenge)),
-                        text.challenges,
-                        self.challenges_left(model),
-                        self.map_view.challenges,
-                        cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.map_view.challenges ^= true;
-                            cx.notify();
-                        }),
-                    ))
-                    .child(filter_row(
-                        "map-opened",
-                        dot(draw::color(Some(State::Opened))),
-                        text.opened,
-                        None,
-                        self.map_view.opened,
-                        cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.map_view.opened ^= true;
-                            cx.notify();
-                        }),
-                    ))
-                    .child(filter_row(
-                        "map-unseen",
-                        dot(draw::color(None)),
-                        text.unseen,
-                        None,
-                        self.map_view.unseen,
-                        cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.map_view.unseen ^= true;
-                            cx.notify();
-                        }),
-                    ))
-                    .overflow_y_scrollbar(),
+                div().flex_1().min_h_0().child(
+                    v_flex()
+                        .size_full()
+                        .p(px(6.))
+                        .children(rows)
+                        .overflow_y_scrollbar(),
+                ),
             )
+    }
+
+    /// What Aaru follows by itself: the chests to take, then the filters.
+    fn kept_rows(&self, model: &Model, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let text = self.text().map;
+        let from = self.map_view.on_map().map(|p| spot(&p.to));
+        let left = self.map_view.map.to_take(&model.world.chests, from);
+        let left = left.into_iter();
+        let left = left.filter(|(c, _)| self.map_view.shows(c.kind, Some(c.state)));
+        let left = left.take(LISTED);
+        let left = left.map(|(c, away)| self.chest_row(c, away, cx).into_any_element());
+        let left: Vec<_> = left.collect();
+        let mut rows = vec![menu_heading(text.nearest).into_any_element()];
+        if left.is_empty() {
+            let nothing = v_flex()
+                .px_2()
+                .gap_1()
+                .child(div().text_color(theme::secondary()).child(text.none_left))
+                .child(small(text.none_left_detail));
+            rows.push(nothing.into_any_element());
+        }
+        rows.extend(left);
+        rows.push(self.trail_rows(cx).into_any_element());
+        rows.push(menu_heading(text.kinds).into_any_element());
+        let chests = ChestKind::ALL.into_iter();
+        rows.extend(chests.filter_map(|kind| self.kind_row(kind, model, cx)));
+        let oculi = ChestKind::OCULI.into_iter();
+        let oculi =
+            oculi.filter_map(|(item, ..)| self.kind_row(ChestKind::Oculus(item), model, cx));
+        let oculi: Vec<_> = oculi.collect();
+        if !oculi.is_empty() {
+            rows.push(menu_heading(text.oculi).into_any_element());
+            rows.extend(oculi);
+        }
+        rows.push(menu_heading(text.states).into_any_element());
+        rows.extend(self.state_rows(model, cx));
+        rows
+    }
+
+    fn state_rows(&self, model: &Model, cx: &mut Context<Self>) -> [AnyElement; 4] {
+        let text = self.text().map;
+        let view = &self.map_view;
+        let puzzles = view.left.as_ref().map(|left| left.puzzles.len() as f64);
+        [
+            filter_row(
+                "map-challenges",
+                menu_icon(draw::icon(Task::Challenge)),
+                text.challenges,
+                self.challenges_left(model),
+                view.filters.challenges,
+                cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.map_view.filters.challenges ^= true;
+                    this.keep_filters(cx);
+                }),
+            )
+            .into_any_element(),
+            filter_row(
+                "map-puzzles",
+                menu_icon(draw::PUZZLE),
+                text.puzzles,
+                puzzles.map(|left| self.text().number(left)),
+                view.filters.puzzles,
+                cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.map_view.filters.puzzles ^= true;
+                    this.keep_filters(cx);
+                }),
+            )
+            .into_any_element(),
+            filter_row(
+                "map-opened",
+                dot(draw::color(Some(State::Opened))),
+                text.opened,
+                None,
+                view.filters.opened,
+                cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.map_view.filters.opened ^= true;
+                    this.keep_filters(cx);
+                }),
+            )
+            .into_any_element(),
+            filter_row(
+                "map-unseen",
+                dot(draw::color(None)),
+                text.unseen,
+                None,
+                view.filters.unseen,
+                cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.map_view.filters.unseen ^= true;
+                    this.keep_filters(cx);
+                }),
+            )
+            .into_any_element(),
+        ]
     }
 
     fn challenges_left(&self, model: &Model) -> Option<String> {
@@ -1070,23 +1260,23 @@ impl Stats {
             .map_view
             .left
             .as_ref()
-            .map_or(&[][..], |(_, left)| left);
+            .map_or(&[][..], |left| &left.spots);
         let count = seen.count() + left.iter().filter(|s| s.kind == kind).count();
-        // Only once there is one: nothing on the official map is of this kind.
-        if kind == ChestKind::Other && count == 0 {
+        // Each world has its oculi, and nothing on the official map is an unknown chest.
+        if matches!(kind, ChestKind::Other | ChestKind::Oculus(_)) && count == 0 {
             return None;
         }
         let row = filter_row(
-            kind.image_id(),
-            picture(CHESTS, kind.image()).size(px(20.)),
-            self.text().map.chest(kind),
+            format!("map-{kind:?}"),
+            kind_picture(kind),
+            self.kind_name(kind),
             Some(self.text().number(count as f64)),
-            !self.map_view.hidden.contains(&kind),
+            !self.map_view.filters.hidden.contains(&kind),
             cx.listener(move |this, _: &ClickEvent, _, cx| {
-                if !this.map_view.hidden.remove(&kind) {
-                    this.map_view.hidden.insert(kind);
+                if !this.map_view.filters.hidden.remove(&kind) {
+                    this.map_view.filters.hidden.insert(kind);
                 }
-                cx.notify();
+                this.keep_filters(cx);
             }),
         );
         Some(row.into_any_element())
@@ -1105,8 +1295,8 @@ impl Stats {
         );
         menu_row(
             SharedString::from(format!("chest-{}-{}", chest.group, chest.config)),
-            self.text().map.chest(chest.kind),
-            picture(CHESTS, chest.kind.image()).size(px(20.)),
+            self.kind_name(chest.kind),
+            kind_picture(chest.kind),
             self.map_view.chosen == Some(which),
         )
         .child(
@@ -1114,7 +1304,7 @@ impl Stats {
                 .flex_1()
                 .min_w_0()
                 .truncate()
-                .child(self.text().map.chest(chest.kind)),
+                .child(self.kind_name(chest.kind)),
         )
         .children(away.map(|away| small_text(format!("{away:.0} m"))))
         .on_click(cx.listener(move |this, _, _, cx| {
@@ -1130,6 +1320,11 @@ impl Stats {
 }
 
 /// Over the map.
+/// Room that the words of a player take on a card, at most, in rows of `GUARD_ROW`.
+fn note_rows(some: bool) -> usize {
+    if some { 5 } else { 0 }
+}
+
 fn floating() -> Div {
     div()
         .absolute()
@@ -1142,16 +1337,22 @@ fn floating() -> Div {
         .block_mouse_except_scroll()
 }
 
+fn kind_picture(kind: ChestKind) -> Img {
+    let (folder, name) = kind.image();
+    picture(folder, name).size(px(20.))
+}
+
 fn filter_row(
-    id: &'static str,
+    id: impl Into<SharedString>,
     lead: impl IntoElement,
-    label: &'static str,
+    label: impl Into<SharedString>,
     count: Option<String>,
     on: bool,
     click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
     let lead = h_flex().size(px(20.)).justify_center().child(lead);
-    menu_row(id, label, lead, false)
+    let label = label.into();
+    menu_row(id.into(), label.clone(), lead, false)
         .when(!on, |this| this.opacity(0.45))
         .child(div().flex_1().min_w_0().truncate().child(label))
         .children(count.map(small_text))

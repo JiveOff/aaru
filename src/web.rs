@@ -8,13 +8,18 @@ use anyhow::Result;
 use ureq::Agent;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
-/// The heaviest answers are about 1 MB: the chests of the map.
+/// The heaviest answers are about 1 MB.
 const MAX_BYTES: u64 = 4 * 1024 * 1024;
 
 /// A page of data. The request holds the address, and nothing else about the player.
 pub fn download(address: &str) -> Result<Vec<u8>> {
+    download_up_to(address, MAX_BYTES)
+}
+
+/// The same, for an answer known to be heavier.
+pub fn download_up_to(address: &str, max: u64) -> Result<Vec<u8>> {
     let mut answer = agent(Duration::from_secs(20)).get(address).call()?;
-    let body = answer.body_mut().with_config().limit(MAX_BYTES);
+    let body = answer.body_mut().with_config().limit(max);
     Ok(body.read_to_vec()?)
 }
 
