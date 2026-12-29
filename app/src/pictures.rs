@@ -7,7 +7,8 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::*;
 
-use crate::assets::image;
+use crate::arrival::{Arriving, State};
+use crate::assets::{has_image, image, is_coming};
 
 /// Decoded images kept once they are no longer shown: the overview takes about 20 MB.
 const KEPT_BYTES: usize = 32 * 1024 * 1024;
@@ -18,11 +19,11 @@ const SAME_PAGE: Duration = Duration::from_millis(500);
 type Loaded = Option<Result<Arc<RenderImage>, ImageCacheError>>;
 
 #[derive(Default)]
-struct Pictures(HashMap<SharedString, Picture>);
+struct Pictures(HashMap<SharedString, Decoded>);
 
 impl Global for Pictures {}
 
-struct Picture {
+struct Decoded {
     item: ImageCacheItem,
     /// Last time it was drawn or asked for.
     used: Instant,
@@ -30,32 +31,45 @@ struct Picture {
     bytes: usize,
 }
 
-/// One of the game's images, or nothing until it is downloaded.
-pub fn picture(folder: &str, name: impl std::fmt::Display) -> Img {
-    let path = SharedString::from(image(folder, name));
-    img(move |window: &mut Window, cx: &mut App| {
-        entry(&path, cx, |picture| picture.item.use_image(window))
+/// One of the game's images. Until it is there, a grey shape holds its place.
+pub fn picture(folder: &str, name: impl std::fmt::Display) -> Arriving {
+    let name = format!("{folder}/{name}");
+    let ready = has_image(&name);
+    let path = SharedString::from(image(&name));
+    let shown = img({
+        let path = path.clone();
+        move |window: &mut Window, cx: &mut App| {
+            entry(&path, cx, |decoded| decoded.item.use_image(window))
+        }
+    });
+    let asked = name.clone();
+    Arriving::new(name, shown, move |cx| {
+        if !ready {
+            return if is_coming(&asked) {
+                State::Coming
+            } else {
+                State::Absent
+            };
+        }
+        match entry(&path, cx, |decoded| decoded.item.get()) {
+            Some(Ok(_)) => State::Ready,
+            Some(Err(_)) => State::Absent,
+            None => State::Coming,
+        }
     })
-}
-
-/// Whether this image is decoded. Otherwise, the current view is drawn again once it is.
-pub fn is_ready(folder: &str, name: impl std::fmt::Display, window: &Window, cx: &mut App) -> bool {
-    let path = image(folder, name).into();
-    let loaded = entry(&path, cx, |picture| picture.item.use_image(window));
-    loaded.is_some_and(|loaded| loaded.is_ok())
 }
 
 /// Decodes an image that will soon be shown.
 pub fn prepare(folder: &str, name: impl std::fmt::Display, cx: &mut App) {
-    entry(&image(folder, name).into(), cx, |picture| {
+    entry(&image(&format!("{folder}/{name}")).into(), cx, |picture| {
         picture.item.get()
     });
 }
 
-fn entry(path: &SharedString, cx: &mut App, get: impl FnOnce(&Picture) -> Loaded) -> Loaded {
+fn entry(path: &SharedString, cx: &mut App, get: impl FnOnce(&Decoded) -> Loaded) -> Loaded {
     if !cx.default_global::<Pictures>().0.contains_key(path) {
         let item = ImageCacheItem::new(&Resource::Embedded(path.clone()), cx);
-        let picture = Picture {
+        let picture = Decoded {
             item,
             used: Instant::now(),
             bytes: 0,

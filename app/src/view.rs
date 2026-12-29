@@ -66,6 +66,7 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use crate::arrival::Arriving;
 use crate::assets::{LOGO_ICON, has_image};
 use crate::engine::{Engine, Model, Status};
 use crate::overlay;
@@ -1629,7 +1630,7 @@ impl Render for Stats {
             return root.child(div().flex_1().min_h_0().w_full().child(loading));
         }
         self.follow_link(&model, window, cx);
-        self.animate(&model, window, cx);
+        self.animate(&model, window);
         self.ask_prices(&model, cx);
         if let Page::Past(at) = self.page {
             self.open_details(at, &model, cx);
@@ -1767,7 +1768,7 @@ fn portrait(avatar: u64, size: f32) -> impl IntoElement {
     round(picture("avatars", avatar), size)
 }
 
-fn round(face: Img, size: f32) -> impl IntoElement {
+fn round(face: Arriving, size: f32) -> impl IntoElement {
     div()
         .size(px(size))
         .flex_shrink_0()

@@ -34,6 +34,13 @@ Keyboard, animations, first launch, overlay, and Aaru without its window.
   sight. Do the same for any other long list inside a page; alone, it is a `uniform_list`.
 - To measure on a real screen, start the application with `AARU_FRAMES=<file>`:
   each animation of the window adds a line with the time between its frames.
+- An image that is not ready when its place is drawn fades in, over a grey shape that
+  breathes (`app/src/arrival.rs`). `picture` does all of it. The shape waits 0.15 s, so that
+  images read from the disk do not make it flash, and is only drawn for an image on its way:
+  not without a network, nor with downloads turned off. It is drawn 30 times per second at
+  most, and only in sight. Without animations, it is still and nothing fades. The overlay and
+  the elements of the loading screen have no shape (`without_shape`). The Map page draws its
+  own images, without any of this.
 - The menu has one background (`Motion::background`), not one per row: rows only
   tell which one is under the mouse. It goes back to the page on display when the
   mouse leaves the whole menu, and the mark on the left never leaves that page.
