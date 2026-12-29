@@ -55,6 +55,9 @@ dps_tests = [
 # straight into a stage has this one, and neither `wonderland` nor `stage`.
 [loading]
 command = 28255
+# Sent by the game once it is ready, shortly before its picture is back: 65 of 65 times,
+# teleports included, never elsewhere.
+end = 21559
 stage = 119
 info = 10
 id = 1
@@ -104,6 +107,23 @@ state = 4
 # Values of `state`. A dash is only its start; the sprint that follows is 6.
 jump = 11
 dash = 41
+# Standing still.
+still = 2
+# After this one, the position can stop for a while in ordinary play. Its cause is not known.
+paused = 37
+
+# A dialogue of a quest that holds the player, both sent by the game: its start (presumably
+# the characters put in place for the camera) and the end of a step of a quest. Seen eleven
+# times. Not every dialogue has the first, and the second also comes without dialogue.
+[talk]
+start = 25063
+end = 26297
+
+# Sent by the game when a menu or the pause opens (open = 1), then without it once closed.
+# Seen with the pause, the bag and the map. Victory screens have it too.
+[menu]
+command = 830
+open = 9
 
 # Hit data: { result = { … } }.
 [hit]

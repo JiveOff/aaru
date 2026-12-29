@@ -109,12 +109,7 @@ impl Goal {
         let stops = guide.next();
         let floor = guide.atlas.floor(stops[0].floor).to_owned();
         let mut next: Vec<_> = stops.iter().map(|stop| stop.at).collect();
-        // The game knows better than the map where it is.
-        let same = model.world.gathers();
-        let same = same.filter(|gather| Some(gather.item) == guide.item);
-        let same = same.map(|gather| (map.distance(map.place(gather.at), next[0]), gather.at));
-        let real = same.min_by(|a, b| a.0.total_cmp(&b.0));
-        let real = real.filter(|(away, _)| *away <= SAME).map(|(_, at)| at);
+        let real = seen(guide, model, next[0]);
         if let Some(at) = real {
             next[0] = map.place(at);
         }
@@ -130,8 +125,18 @@ impl Goal {
 }
 
 /// Its name in the folder of the site's icons.
-fn label_file(image: &str) -> Option<&str> {
+pub(super) fn label_file(image: &str) -> Option<&str> {
     image.strip_prefix(LABELS)?.strip_prefix('/')
+}
+
+/// Where the game says that something of the route is: it knows better than the map.
+pub(super) fn seen(guide: &Guide, model: &Model, stop: [f32; 2]) -> Option<[f32; 3]> {
+    let map = guide.map;
+    let same = model.world.gathers();
+    let same = same.filter(|gather| Some(gather.item) == guide.item);
+    let same = same.map(|gather| (map.distance(map.place(gather.at), stop), gather.at));
+    let near = same.min_by(|a, b| a.0.total_cmp(&b.0));
+    near.filter(|(away, _)| *away <= SAME).map(|(_, at)| at)
 }
 
 /// On the disc, from its middle.
@@ -494,6 +499,7 @@ mod tests {
         Board, Goal, Guide, Keys, Lead, Model, OVER_MS, Player, Scene, Settings, dots, piles, px,
         size, span,
     };
+    use crate::overlay::{Nearby, Shape};
     use aaru_core::lang::Lang;
     use aaru_core::map::{MAPS, Place};
     use aaru_core::routes::Step;
@@ -592,6 +598,30 @@ mod tests {
         let received = aaru_core::decoder::Direction::Received;
         world.command(0, received, 9390, &[8 << 3, 3]);
         world
+    }
+
+    #[test]
+    fn the_circle_shows_the_route_and_not_the_chests() {
+        let mut model = on_a_route();
+        model.world = in_teyvat();
+        walk_to(&mut model, -30.);
+        let mut settings = settings();
+        assert!(Nearby::of_route(&model, &settings).is_none());
+        settings.overlay_chests.on = true;
+        assert!(Nearby::of_route(&model, &settings).is_none());
+        settings.overlay_chests.shape = Shape::Both;
+        settings.overlay_chests.range = 100;
+        // The third one, at 110 m, is out of the range.
+        let circle = Nearby::of_route(&model, &settings);
+        let mut board = Board::default();
+        let lead = Lead::new(&model, &settings, 0);
+        let scene = Scene::default().with(circle, lead);
+        board.update(Some(scene), Keys::default(), &settings, true);
+        let drawn = board.draw(size(px(1920.), px(1080.))).html(px(16.));
+        // On the panel, then on the circle.
+        assert_eq!(drawn.matches(">30 m</div>").count(), 2);
+        assert_eq!(drawn.matches(">70 m</div>").count(), 1);
+        assert_eq!(drawn.matches(">110 m</div>").count(), 0);
     }
 
     #[test]

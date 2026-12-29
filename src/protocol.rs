@@ -71,6 +71,10 @@ pub enum Command {
     Challenge,
     ChestOpened,
     Disappear,
+    TalkStart,
+    TalkEnd,
+    LoadingEnd,
+    Menu,
     Abilities,
     Reaction,
     Avatars,
@@ -111,6 +115,8 @@ pub struct Protocol {
     pub combat: Combat,
     pub engaged: Engaged,
     pub motion: Motion,
+    pub talk: Talk,
+    pub menu: Menu,
     pub hit: Hit,
     pub appear: Appear,
     pub entity: Entity,
@@ -180,7 +186,7 @@ impl Protocol {
         items.filter(|(id, _)| *id != self.union.command).collect()
     }
 
-    fn commands(&self) -> [(u16, Command); 37] {
+    fn commands(&self) -> [(u16, Command); 41] {
         [
             (self.area.command, Command::Area),
             (self.scene.command, Command::Scene),
@@ -197,6 +203,10 @@ impl Protocol {
             (self.challenge.command, Command::Challenge),
             (self.chest_opened.command, Command::ChestOpened),
             (self.disappear.command, Command::Disappear),
+            (self.talk.start, Command::TalkStart),
+            (self.talk.end, Command::TalkEnd),
+            (self.loading.end, Command::LoadingEnd),
+            (self.menu.command, Command::Menu),
             (self.abilities.command, Command::Abilities),
             (self.reaction.command, Command::Reaction),
             (self.avatars.command, Command::Avatars),
@@ -283,6 +293,7 @@ pub struct DpsTest {
 #[serde(deny_unknown_fields)]
 pub struct Loading {
     pub command: u16,
+    pub end: u16,
     pub stage: u32,
     pub info: u32,
     pub id: u32,
@@ -350,6 +361,22 @@ pub struct Motion {
     pub state: u32,
     pub jump: u64,
     pub dash: u64,
+    pub still: u64,
+    pub paused: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Talk {
+    pub start: u16,
+    pub end: u16,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Menu {
+    pub command: u16,
+    pub open: u32,
 }
 
 #[derive(Debug, Deserialize)]
