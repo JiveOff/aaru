@@ -111,22 +111,23 @@ IDs do not follow them. The Traveler has none, and counts as the oldest.
 
 ## First launch
 
-An entrance and the questions (Discord, the DPS, the nearby chests, opening with the computer)
-come before the waiting screen (`app/src/view/onboarding.rs`), only when nothing was ever saved:
-neither `settings.toml` nor an account (`accounts::first_launch`).
+An entrance and the questions (Discord, one for each scene of the overlay, opening with the
+computer) come before the waiting screen (`app/src/view/onboarding.rs`), only when nothing was
+ever saved: neither `settings.toml` nor an account (`accounts::first_launch`).
 
 After an update, only the questions that it brought are asked, once, without the entrance:
 
-- `Settings::asked` holds the `Step::key` of those already asked. Without it in the file, they
-  are the two of 0.1.3. A new `Step` with its key is all it takes: updates ask it by themselves.
+- `Settings::asked` holds what was already offered (`Step::offers`). Without it in the file, it
+  is what 0.1.3 offered. A new name there is all it takes: its question comes back by itself after
+  the update, with what the player already decided as they left it. Refusing changes none of it.
   Keep them few, for what is off by default and that most players would want.
-- One that is already on is not asked. One that this system cannot do yet stays to be asked:
-  opening with the computer comes once Aaru is installed.
+- What the player already chose in the settings is not offered. What this system cannot do yet
+  stays to be asked: opening with the computer comes once Aaru is installed.
 - They come when the window first opens, never by themselves for an Aaru in the notification
   area. Everything else goes on behind, Discord and the overlay included.
 - The news of the update (`whats_new.rs`) wait for the end of the questions.
-- The question about the fights shows the DPS and the buffs, the one about the chests the radar
-  and the circle, drawn for real (`Preview`): one or both can be ticked.
+- Exploration shows the radar and the circle, the fight the last actions, the DPS and the buffs,
+  the wishes the pity and Radiance, drawn for real (`Preview`): each can be ticked, one at least.
 
 In both cases:
 
@@ -136,11 +137,12 @@ In both cases:
   stay, and the answers replace the settings. The system keeps the one about the computer.
 - To see it as a new player does, start Aaru with `APPDATA` (`HOME`
   outside Windows) set to an empty folder. It does not come by itself with `--replay`.
-- What the questions show is made up. The overlay is the real one's drawing (`Preview`): the DPS
-  and the buffs over a drawn screen, larger than it is in the game to be readable, the chests over a
+- What the questions show is made up. The overlay is the real one's drawing (`Preview`): a fight
+  over a drawn screen, the pity over a character's wish art, downloaded like the other images, larger than it is in the game to be readable, the chests over a
   screenshot of the game by Antoine (`app/assets/onboarding/game.webp`), cut to what they show,
-  without any identifier. A line under both says that they are an example. The radar's map is the real one of that place,
-  downloaded like any other: HoYoverse's map never goes in the repository.
+  without any identifier. A line under each says that they are an example. The radar's map is
+  the real one of that place, downloaded like any other: HoYoverse's map never goes in the
+  repository.
 
 ## Settings
 
@@ -215,8 +217,9 @@ the bottom left, last actions played, by default at the top under a boss's life 
 timer, and next action of the rotation during a training, by default under the character. Off by default. It has its own section in the settings, and the
 Training page has the same switch.
 
-What is over the game has five switches, which ignore each other (asked by Antoine on
+What is over the game has six switches, which ignore each other (asked by Antoine on
 2026-12-29): `Settings::overlay` for the DPS and all that goes with it, up to the rotation,
+`overlay_actions` for the last actions (never used, it follows the DPS: `shows_actions`),
 `overlay_buffs` for the active buffs (never used, it follows the DPS: `shows_buffs`),
 `overlay_pity` for the pity over the wish screen (it follows the DPS too: `shows_pity`),
 `overlay_radiance` for the count of Capturing Radiance there (it follows the pity:
@@ -247,7 +250,8 @@ place there: `Layout::fight_radar`, the same as elsewhere until it is moved.
 - The next steps go under the action when there is no room on its right.
 - The last actions (`Log`) are the last turns of `gcsim::turns`, written as in the
   copied notation. A burst is filled, a skill outlined, with a thick line under it when
-  held. They come and go with the DPS. Their box has a fixed size, since GPUI only knows
+  held. They show without the DPS too, with a switch that follows it until it
+  is used (`shows_actions`). Their box has a fixed size, since GPUI only knows
   the width of a text once drawn: `Played::width` estimates it to keep what fits. A burst
   pressed without energy shows for 5 s, then goes away (`failed_bursts`). Seen over the
   game on 2026-12-28, with Skirk's `hE`.
