@@ -547,7 +547,7 @@ fn lines(title: String, detail: String, ui: Ui) -> Node {
 mod tests {
     // Not everything: `gpui_kit::test` would replace the usual `#[test]`.
     use super::{
-        Board, Goal, Guide, Keys, Lead, Model, OVER_MS, Player, Scene, Settings, dots, piles, px,
+        Board, Display, Goal, Guide, Keys, Lead, Model, OVER_MS, Player, Settings, dots, piles, px,
         size, span,
     };
     use crate::overlay::{Nearby, Shape};
@@ -618,8 +618,8 @@ mod tests {
 
     fn html(lead: Lead) -> String {
         let mut board = Board::default();
-        let scene = Scene::default().with(None, Some(lead));
-        board.update(Some(scene), Keys::default(), &settings(), true);
+        let display = Display::default().with(None, Some(lead));
+        board.update(Some(display), Keys::default(), &settings(), true);
         board.draw(size(px(1920.), px(1080.))).html(px(16.))
     }
 
@@ -685,8 +685,8 @@ mod tests {
         let circle = Nearby::of_route(&model, &settings);
         let mut board = Board::default();
         let lead = Lead::new(&model, &settings, 0);
-        let scene = Scene::default().with(circle, lead);
-        board.update(Some(scene), Keys::default(), &settings, true);
+        let display = Display::default().with(circle, lead);
+        board.update(Some(display), Keys::default(), &settings, true);
         let drawn = board.draw(size(px(1920.), px(1080.))).html(px(16.));
         // On the panel, then on the circle.
         assert_eq!(drawn.matches(">30 m</div>").count(), 2);
