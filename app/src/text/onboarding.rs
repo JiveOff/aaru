@@ -15,6 +15,8 @@ pub struct Onboarding {
     overlay_yes: [&'static str; 3],
     pub damage: &'static str,
     pub buffs: &'static str,
+    /// Under their pictures.
+    pub overlay_example: &'static str,
     pub ask_chests: &'static str,
     pub ask_chests_detail: &'static str,
     /// In the order of `Shape::ALL`.
@@ -45,6 +47,7 @@ pub(super) static ENGLISH: Onboarding = Onboarding {
     overlay_yes: ["Yes, show my DPS", "Yes, show my buffs", "Yes, show both"],
     damage: "Damage",
     buffs: "Buffs",
+    overlay_example: "Example: this damage and these buffs are made up.",
     ask_chests: "Show nearby chests over the game?",
     ask_chests_detail: "Chests, oculi and challenges you have left around you, hidden during fights. The directions follow your character, not the camera. The game must be windowed or borderless.",
     chests_yes: [
@@ -79,6 +82,7 @@ pub(super) static FRENCH: Onboarding = Onboarding {
     ],
     damage: "Dégâts",
     buffs: "Buffs",
+    overlay_example: "Exemple : ces dégâts et ces buffs sont fictifs.",
     ask_chests: "Afficher les coffres proches sur le jeu ?",
     ask_chests_detail: "Les coffres, oculus et défis qu'il te reste autour de toi, cachés pendant les combats. Les directions suivent ton perso, pas la caméra. Le jeu doit être en fenêtré, avec ou sans bordure.",
     chests_yes: [
