@@ -23,6 +23,15 @@ pub fn download_up_to(address: &str, max: u64) -> Result<Vec<u8>> {
     Ok(body.read_to_vec()?)
 }
 
+/// The same, for a page that wants its question in JSON.
+pub fn ask(address: &str, question: &serde_json::Value) -> Result<Vec<u8>> {
+    let request = agent(Duration::from_secs(20)).post(address);
+    let request = request.header("Content-Type", "application/json");
+    let mut answer = request.send(question.to_string())?;
+    let body = answer.body_mut().with_config().limit(MAX_BYTES);
+    Ok(body.read_to_vec()?)
+}
+
 /// A published file of at most `max` bytes. GitHub sends to another of its sites for it.
 pub fn download_file(address: &str, max: u64) -> Result<Vec<u8>> {
     let agent = agent(Duration::from_secs(15 * 60));

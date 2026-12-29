@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::decoder::Direction;
 use crate::map::Kind;
 use crate::protocol::{self, Command};
+use crate::routes;
 use crate::tree::Message;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -157,6 +158,13 @@ impl Challenge {
     }
 }
 
+/// A plant, an ore...
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Gather {
+    pub item: u64,
+    pub at: [f32; 3],
+}
+
 struct Monster {
     group: u64,
     guard: Guard,
@@ -203,6 +211,10 @@ pub struct World {
     /// Groups with a pile of rocks.
     rocks: HashSet<u64>,
     avatars: HashSet<u64>,
+    /// What there is to gather around, by number of the moment.
+    gathers: HashMap<u64, Gather>,
+    /// Picked up since `take_picked`, by someone in this world.
+    picked: Vec<Gather>,
 }
 
 impl World {
@@ -306,6 +318,7 @@ impl World {
         self.monsters.clear();
         self.rocks.clear();
         self.avatars.clear();
+        self.gathers.clear();
     }
 
     /// The scene, outside domains, events and the worlds of others.
@@ -313,6 +326,26 @@ impl World {
         let world = &protocol::current().scene.world;
         self.scene
             .filter(|scene| world.contains(scene) && !self.guest)
+    }
+
+    /// What there is to gather around: the game announces it about 100 m away.
+    pub fn gathers(&self) -> impl Iterator<Item = &Gather> {
+        self.gathers.values()
+    }
+
+    pub fn take_picked(&mut self) -> Vec<Gather> {
+        std::mem::take(&mut self.picked)
+    }
+
+    /// Something to gather, if it is.
+    fn grow(&mut self, id: u64, gadget: Message, place: [f32; 3]) {
+        let p = &protocol::current().entity;
+        let gather = gadget.message(p.gadget_gather);
+        let item = gather.and_then(|gather| gather.int(p.gather_item));
+        let of_kind = || routes::gathered_from(gadget.int(p.gadget_kind)?);
+        if let Some(item) = item.or_else(of_kind) {
+            self.gathers.insert(id, Gather { item, at: place });
+        }
     }
 
     fn find(&mut self, group: u64, config: u64) -> Option<&mut Chest> {
@@ -340,6 +373,7 @@ impl World {
         let Some(gadget) = entity.message(p.gadget) else {
             return false;
         };
+        self.grow(id, gadget, place);
         let (Some(number), Some(group), Some(config)) = (
             gadget.int(p.gadget_kind),
             gadget.int(p.gadget_group),
@@ -492,6 +526,8 @@ impl World {
         let taken = message.int(p.reason) == Some(p.taken);
         let mut changed = false;
         for id in message.ints(p.entities) {
+            self.picked
+                .extend(self.gathers.remove(&id).filter(|_| taken));
             let known = self.around.remove(&id).filter(|_| taken);
             let oculus = known.and_then(|(group, config)| self.find(group, config));
             let oculus = oculus.filter(|c| matches!(c.kind, Kind::Oculus(_)));
@@ -680,6 +716,29 @@ mod tests {
         let again = [int(8, 77), int(14, 102)].concat();
         assert!(!received(&mut world, 4, 20205, &again));
         assert_eq!(world.chests.len(), 1);
+    }
+
+    #[test]
+    fn tells_what_is_gathered_from_what_goes_out_of_sight() {
+        let mut world = in_teyvat();
+        // Neither has a group. The second one does not say its item.
+        let plant = |id, gadget: &[Vec<u8>]| {
+            let parts = [int(2, id), message(4, &[at(10., 20.)]), message(13, gadget)];
+            message(7, &parts)
+        };
+        let qingxin = [int(1, 70_540_001), message(13, &[int(1, 100_031)])];
+        received(&mut world, 1, 23648, &plant(5, &qingxin));
+        received(&mut world, 1, 23648, &plant(6, &[int(1, 70_290_123)]));
+        let mut items: Vec<_> = world.gathers().map(|gather| gather.item).collect();
+        items.sort_unstable();
+        assert_eq!(items, [100_031, 100_958]);
+        let gone = |id, reason| [int(11, id), int(5, reason)].concat();
+        received(&mut world, 2, 21033, &gone(6, 5));
+        assert!(world.take_picked().is_empty());
+        received(&mut world, 3, 21033, &gone(5, 6));
+        let picked = world.take_picked();
+        assert_eq!((picked[0].item, picked[0].at), (100_031, [10., 200., 20.]));
+        assert_eq!((world.gathers().count(), world.take_picked().len()), (0, 0));
     }
 
     #[test]

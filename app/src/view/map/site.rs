@@ -59,11 +59,16 @@ impl MapView {
         labels.filter(|(_, label)| self.filters.points.contains(&label.id))
     }
 
-    fn found(&self, group: u64, label: u64) -> &[Place] {
+    pub(super) fn found(&self, group: u64, label: u64) -> &[Place] {
         match self.site.places.get(&(self.map.scene, group)) {
             Some(Places::Found(places)) => places.get(&label).map_or(&[], Vec::as_slice),
             _ => &[],
         }
+    }
+
+    pub(super) fn has_failed(&self, group: u64) -> bool {
+        let places = self.site.places.get(&(self.map.scene, group));
+        matches!(places, Some(Places::Failed))
     }
 
     /// What the official map has beside a chest that something unknown locks. Beside another one, a puzzle gives
@@ -179,8 +184,11 @@ impl Stats {
             return;
         }
         let map = self.map_view.map;
-        let on = self.map_view.labels_on().map(|(group, _)| group);
-        let missing = on.filter(|id| !self.map_view.site.places.contains_key(&(map.scene, *id)));
+        let route = self.map_view.chosen_material();
+        let on = self.map_view.labels_on().chain(route);
+        let missing = on
+            .map(|(group, _)| group)
+            .filter(|id| !self.map_view.site.places.contains_key(&(map.scene, *id)));
         for id in missing.collect::<HashSet<_>>() {
             let key = (map.scene, id);
             self.map_view.site.places.insert(key, Places::Asked);
@@ -212,7 +220,8 @@ impl Stats {
         now: Instant,
         cx: &mut Context<Self>,
     ) -> HashMap<u64, Picture> {
-        let on = self.map_view.labels_on();
+        let route = self.map_view.chosen_material();
+        let on = self.map_view.labels_on().chain(route);
         let on = on.filter_map(|(_, label)| Some((label.id, label.image.clone()?)));
         let mut pictures = HashMap::new();
         for (id, name) in on.collect::<Vec<_>>() {
@@ -379,7 +388,11 @@ mod tests {
 
     #[test]
     fn close_points_make_a_pile_until_the_map_is_near() {
-        let place = |id, x| Place { id, at: [x, 10.] };
+        let place = |id, x| Place {
+            id,
+            at: [x, 10.],
+            floor: 0,
+        };
         let places = [place(1, 10.), place(2, 30.), place(3, 900.)];
         let places: Vec<&Place> = places.iter().collect();
         let count = |zoom| {

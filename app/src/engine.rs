@@ -13,6 +13,7 @@ use aaru_core::combat::{Combat, Count, Fight};
 use aaru_core::decoder::Direction;
 use aaru_core::discord::Link;
 use aaru_core::endgame::{Endgame, Stygian};
+use aaru_core::guide::{Guide, Now};
 use aaru_core::history::{self, Summary};
 use aaru_core::lang::Lang;
 use aaru_core::marks::Marks;
@@ -78,6 +79,8 @@ pub struct Model {
     pub trail: Trail,
     /// `Settings::trails`.
     pub trails: bool,
+    /// The farming route that the player follows. Never saved.
+    pub guide: Option<Guide>,
     /// What to raise, by priority.
     pub goals: Vec<Goal>,
     /// Of the upcoming characters, once their page is known.
@@ -133,6 +136,7 @@ impl Model {
             world: World::default(),
             trail: Trail::default(),
             trails: settings.trails,
+            guide: None,
             goals: Vec::new(),
             prices: Prices::new(),
             since: None,
@@ -187,6 +191,7 @@ impl Model {
             self.unsaved.chests = true;
             self.touch();
         }
+        self.lead(at);
         if self.trails && self.world.player != before {
             let session = self.since.unwrap_or_default();
             self.trail.follow(at, session, self.world.player);
@@ -195,6 +200,27 @@ impl Model {
             self.touch();
         }
         self.combat.keep_gear(&self.roster);
+    }
+
+    /// Follows the player along their route.
+    fn lead(&mut self, now: i64) {
+        let picked = self.world.take_picked();
+        let Some(guide) = &mut self.guide else { return };
+        let mut changed = guide.follow(self.world.player);
+        for what in picked {
+            changed |= guide.picked(now, what);
+        }
+        if let Some(item) = guide.item {
+            changed |= guide.count(now, self.roster.count_of(item));
+        }
+        if guide.now() == Now::Finished {
+            guide.over.get_or_insert(now);
+        } else {
+            guide.over = None;
+        }
+        if changed {
+            self.touch();
+        }
     }
 
     /// Whether the game is telling what happens in it, or a recording is. Otherwise, only

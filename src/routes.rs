@@ -1,0 +1,754 @@
+//! Routes to gather a material: from a teleport point, what to pick up in which order, then
+//! the next teleport point.
+//!
+//! HoYoverse's map recommends some for Teyvat's specialties, which leave out part of the
+//! points. Aaru makes its own from all of them, for any material. Both are flat: the site
+//! gives the floor of what is underground, and never a height.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::LazyLock;
+
+use anyhow::{Context, Result, ensure};
+use serde::Deserialize;
+
+use crate::lang::Lang;
+use crate::map::{Map, Place, Point};
+use crate::web;
+
+/// Of the site: the teleport points, the specialties of each region and the ores.
+const LANDMARKS: u64 = 1;
+pub const SPECIALTIES: u64 = 10;
+pub const ORES: u64 = 11;
+
+const SHARED: &str =
+    "https://sg-public-api-static.hoyolab.com/common/map_user/ys_obc/v2/map/get_recommend_path";
+const SPOTS: &str =
+    "https://sg-public-api.hoyolab.com/common/map_user/ys_obc/v2/map/spot_kind/get_share_map_spots";
+const FLOORS: &str =
+    "https://sg-public-api-static.hoyolab.com/common/map_user/ys_obc/v2/map/point_group";
+
+/// In metres. Points closer than this are gathered in one go.
+const APART: f32 = 130.;
+/// A teleport takes as long as this walk: opening the map, choosing, loading.
+const TELEPORT: f32 = 60.;
+/// How far the site's teleport points, placed by hand, can be from the game's. The farthest
+/// of 91 was at 17 m.
+const REACH: f32 = 25.;
+/// The iron of Teyvat would take hundreds of steps: only the best ones.
+const MOST_STEPS: usize = 60;
+const TRIED: usize = 4;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    Statue,
+    Waypoint,
+    Domain,
+}
+
+impl Kind {
+    fn of_label(label: u64) -> Option<Self> {
+        Some(match label {
+            2 => Self::Statue,
+            3 => Self::Waypoint,
+            154 => Self::Domain,
+            _ => return None,
+        })
+    }
+}
+
+/// Where the player can teleport to.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Gate {
+    /// On the site.
+    pub id: u64,
+    pub kind: Kind,
+    pub at: [f32; 2],
+    pub floor: u64,
+    /// In the game: in `Account::unlocked` once the player has it. Several for a domain.
+    /// Empty when Aaru's data does not have it yet.
+    numbers: Vec<u64>,
+    pub height: Option<f32>,
+}
+
+/// Its number, kind and position in the game.
+type Known = (u64, Kind, f32, f32, f32);
+
+static KNOWN: LazyLock<HashMap<u64, Vec<Known>>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../data/teleports.json")).expect("data/teleports.json")
+});
+
+impl Gate {
+    fn new(map: &Map, kind: Kind, place: Place) -> Self {
+        let known = KNOWN.get(&map.scene).into_iter().flatten();
+        let near = known
+            .filter(|known| known.1 == kind)
+            .map(|&(id, _, x, y, z)| {
+                let away = map.distance(map.place([x, y, z]), place.at);
+                (away, id, y)
+            });
+        let mut near: Vec<_> = near.filter(|(away, ..)| *away <= REACH).collect();
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        Self {
+            id: place.id,
+            kind,
+            at: place.at,
+            floor: place.floor,
+            height: near.first().map(|(.., height)| *height),
+            numbers: near.into_iter().map(|(_, id, _)| id).collect(),
+        }
+    }
+
+    /// `None` when nothing tells.
+    pub fn is_open(&self, unlocked: Option<&BTreeSet<u64>>) -> Option<bool> {
+        let unlocked = unlocked.filter(|_| !self.numbers.is_empty())?;
+        Some(self.numbers.iter().any(|id| unlocked.contains(id)))
+    }
+}
+
+/// One walk without a teleport.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Step {
+    /// `None` when the player has not unlocked any.
+    pub start: Option<Gate>,
+    /// A closer one, still locked.
+    pub locked: Option<Gate>,
+    pub stops: Vec<Place>,
+    /// In metres, in a straight line from one stop to the next.
+    pub length: f32,
+}
+
+impl Step {
+    fn new(map: &Map, start: Option<&Gate>, stops: Vec<Place>, gates: &Gates) -> Self {
+        let first = stops[0];
+        let from = start.map(|gate| map.distance(gate.at, first.at));
+        // Worth unlocking: it would save a teleport's worth of walk.
+        let closer = gates.locked.iter().filter(|gate| gate.floor == first.floor);
+        let closer = closer.map(|gate| (map.distance(gate.at, first.at), *gate));
+        let closer = closer.min_by(|a, b| a.0.total_cmp(&b.0));
+        let closer = closer.filter(|(away, _)| from.is_none_or(|from| away + TELEPORT < from));
+        let between = stops.windows(2).map(|w| map.distance(w[0].at, w[1].at));
+        Self {
+            start: start.cloned(),
+            locked: closer.map(|(_, gate)| gate.clone()),
+            length: from.unwrap_or_default() + between.sum::<f32>(),
+            stops,
+        }
+    }
+
+    /// Metres for each thing to gather.
+    fn price(&self) -> f32 {
+        (self.length + TELEPORT) / self.stops.len() as f32
+    }
+}
+
+struct Gates<'a> {
+    open: Vec<&'a Gate>,
+    locked: Vec<&'a Gate>,
+}
+
+impl<'a> Gates<'a> {
+    /// One that Aaru knows nothing of counts as open.
+    fn new(all: &'a [Gate], unlocked: Option<&BTreeSet<u64>>) -> Self {
+        let (open, locked) = all
+            .iter()
+            .partition(|gate| gate.is_open(unlocked) != Some(false));
+        Self { open, locked }
+    }
+
+    /// On this floor. Else on any: the way down is not known.
+    fn on(&self, floor: u64) -> Vec<&'a Gate> {
+        let same = self.open.iter().filter(|gate| gate.floor == floor);
+        let same: Vec<_> = same.copied().collect();
+        if same.is_empty() {
+            self.open.clone()
+        } else {
+            same
+        }
+    }
+}
+
+fn nearest<'a>(map: &Map, gates: &[&'a Gate], at: [f32; 2]) -> Option<(f32, &'a Gate)> {
+    let gates = gates.iter().map(|gate| (map.distance(gate.at, at), *gate));
+    gates.min_by(|a, b| a.0.total_cmp(&b.0))
+}
+
+/// Aaru's own, the most worthwhile steps first. A step never goes to another floor.
+pub fn compute(
+    map: &Map,
+    places: &[Place],
+    gates: &[Gate],
+    unlocked: Option<&BTreeSet<u64>>,
+) -> Vec<Step> {
+    let gates = Gates::new(gates, unlocked);
+    let mut floors: BTreeMap<u64, Vec<Place>> = BTreeMap::new();
+    for place in places {
+        floors.entry(place.floor).or_default().push(*place);
+    }
+    let mut steps = Vec::new();
+    for (floor, places) in floors {
+        let open = gates.on(floor);
+        for group in groups(map, places) {
+            let (_, stops) = tour(map, group, &open);
+            for stops in cut(map, stops, &open) {
+                // Alone, a part can have a better order, and a better start.
+                let (start, stops) = tour(map, stops, &open);
+                steps.push(Step::new(map, start, stops, &gates));
+            }
+        }
+    }
+    steps.sort_by(|a, b| a.price().total_cmp(&b.price()));
+    steps.truncate(MOST_STEPS);
+    steps
+}
+
+/// Those that can be reached from each other by walks of `APART` at most.
+fn groups(map: &Map, mut left: Vec<Place>) -> Vec<Vec<Place>> {
+    let mut groups = Vec::new();
+    while let Some(first) = left.pop() {
+        let mut group = vec![first];
+        let mut looked = 0;
+        while let Some(from) = group.get(looked).copied() {
+            looked += 1;
+            let near = |place: &mut Place| map.distance(from.at, place.at) <= APART;
+            group.extend(left.extract_if(.., near));
+        }
+        groups.push(group);
+    }
+    groups
+}
+
+/// The best start among the closest ones, and the order from there.
+fn tour<'a>(map: &Map, stops: Vec<Place>, open: &[&'a Gate]) -> (Option<&'a Gate>, Vec<Place>) {
+    let away = |gate: &Gate| {
+        let each = stops.iter().map(|stop| map.distance(gate.at, stop.at));
+        each.fold(f32::MAX, f32::min)
+    };
+    let mut starts: Vec<(f32, &Gate)> = open.iter().map(|gate| (away(gate), *gate)).collect();
+    starts.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let tours = starts.iter().take(TRIED).map(|(_, gate)| {
+        let order = order(map, gate.at, stops.clone());
+        (length(map, gate.at, &order), *gate, order)
+    });
+    match tours.min_by(|a, b| a.0.total_cmp(&b.0)) {
+        Some((_, gate, order)) => (Some(gate), order),
+        None => {
+            let first = stops.first().map_or([0.; 2], |stop| stop.at);
+            (None, order(map, first, stops))
+        }
+    }
+}
+
+fn length(map: &Map, from: [f32; 2], stops: &[Place]) -> f32 {
+    let mut last = from;
+    let each = stops
+        .iter()
+        .map(|stop| map.distance(std::mem::replace(&mut last, stop.at), stop.at));
+    each.sum()
+}
+
+/// Always the closest one next, then without the crossings.
+fn order(map: &Map, from: [f32; 2], mut left: Vec<Place>) -> Vec<Place> {
+    let mut path = Vec::with_capacity(left.len());
+    let mut last = from;
+    while !left.is_empty() {
+        let each = left.iter().map(|stop| map.distance(last, stop.at));
+        let next = each.enumerate().min_by(|a, b| a.1.total_cmp(&b.1));
+        let next = left.swap_remove(next.map_or(0, |(i, _)| i));
+        last = next.at;
+        path.push(next);
+    }
+    let at = |path: &[Place], i: usize| if i == 0 { from } else { path[i - 1].at };
+    // Turning a part of the path around: until nothing gets better.
+    for _ in 0..40 {
+        let mut better = false;
+        for i in 0..path.len() {
+            for j in i + 1..path.len() {
+                let (a, b, c) = (at(&path, i), path[i].at, path[j].at);
+                let after = path.get(j + 1).map(|stop| stop.at);
+                let before = map.distance(a, b) + after.map_or(0., |d| map.distance(c, d));
+                let turned = map.distance(a, c) + after.map_or(0., |d| map.distance(b, d));
+                if turned + 0.1 < before {
+                    path[i..=j].reverse();
+                    better = true;
+                }
+            }
+        }
+        if !better {
+            break;
+        }
+    }
+    path
+}
+
+/// Where a teleport is faster than the walk.
+fn cut(map: &Map, stops: Vec<Place>, open: &[&Gate]) -> Vec<Vec<Place>> {
+    let mut parts: Vec<Vec<Place>> = Vec::new();
+    for stop in stops {
+        let last = parts.last().and_then(|part| part.last());
+        let walk = last.map(|last| map.distance(last.at, stop.at));
+        let teleport = nearest(map, open, stop.at).map(|(away, _)| away + TELEPORT);
+        match parts.last_mut() {
+            Some(part) if walk.zip(teleport).is_none_or(|(walk, there)| walk <= there) => {
+                part.push(stop);
+            }
+            _ => parts.push(vec![stop]),
+        }
+    }
+    parts
+}
+
+/// A route recommended by the site, before its steps are asked.
+#[derive(Clone, Debug, PartialEq)]
+struct Shared {
+    path: String,
+    share: String,
+    index: u64,
+}
+
+/// What the routes of a map are made of.
+#[derive(Debug, Default)]
+pub struct Atlas {
+    pub gates: Vec<Gate>,
+    /// By kind of points on the site.
+    shared: HashMap<u64, Shared>,
+    floors: HashMap<u64, String>,
+}
+
+impl Atlas {
+    pub fn ask(map: &Map, lang: Lang) -> Result<Self> {
+        let mut gates = Vec::new();
+        for (label, places) in map.ask_places(LANDMARKS)? {
+            if let Some(kind) = Kind::of_label(label) {
+                gates.extend(places.into_iter().map(|place| Gate::new(map, kind, place)));
+            }
+        }
+        ensure!(!gates.is_empty(), "no teleport points");
+        // Both can be missing: the routes of Aaru do without.
+        let shared = web::download(&map.address(SHARED, lang)).and_then(|a| shared(&a));
+        let floors = web::download(&map.address(FLOORS, lang)).and_then(|a| floors(&a));
+        for e in [shared.as_ref().err(), floors.as_ref().err()]
+            .into_iter()
+            .flatten()
+        {
+            eprintln!("incomplete routes: {e:#}");
+        }
+        Ok(Self {
+            gates,
+            shared: shared.unwrap_or_default(),
+            floors: floors.unwrap_or_default(),
+        })
+    }
+
+    pub fn has_official(&self, label: u64) -> bool {
+        self.shared.contains_key(&label)
+    }
+
+    /// The name of a floor, such as "B1". Empty at the surface.
+    pub fn floor(&self, id: u64) -> &str {
+        self.floors.get(&id).map_or("", String::as_str)
+    }
+
+    /// The route recommended by the site. `places`: what the map has now, as some of its
+    /// points are gone.
+    pub fn ask_official(&self, map: &Map, label: u64, places: &[Place]) -> Result<Vec<Vec<Place>>> {
+        let shared = self.shared.get(&label).context("no route for it")?;
+        let question = serde_json::json!({
+            "map_id": map.id.to_string(),
+            "path_id": shared.path,
+            "share_id": shared.share,
+            "index": shared.index,
+            "app_sn": "ys_obc",
+            "lang": "en-us",
+        });
+        let steps = sections(map, &web::ask(SPOTS, &question)?, places)?;
+        ensure!(!steps.is_empty(), "an empty route");
+        Ok(steps)
+    }
+
+    /// With a start that the player has.
+    pub fn start(
+        &self,
+        map: &Map,
+        steps: &[Vec<Place>],
+        unlocked: Option<&BTreeSet<u64>>,
+    ) -> Vec<Step> {
+        let gates = Gates::new(&self.gates, unlocked);
+        let step = |stops: &Vec<Place>| {
+            let start = nearest(map, &gates.on(stops[0].floor), stops[0].at);
+            Step::new(map, start.map(|(_, gate)| gate), stops.clone(), &gates)
+        };
+        steps.iter().map(step).collect()
+    }
+}
+
+#[derive(Deserialize)]
+struct Answer<T> {
+    data: Option<T>,
+}
+
+fn data<T: serde::de::DeserializeOwned>(answer: &[u8]) -> Result<T> {
+    let answer: Answer<T> = serde_json::from_slice(answer)?;
+    answer.data.context("no answer")
+}
+
+fn shared(answer: &[u8]) -> Result<HashMap<u64, Shared>> {
+    #[derive(Deserialize)]
+    struct Data {
+        list: Vec<Entry>,
+    }
+    #[derive(Deserialize)]
+    struct Entry {
+        path_id: String,
+        main_label_id: u64,
+        /// The page of the site, with what to ask in its parameters.
+        url: String,
+    }
+    let mut routes = HashMap::new();
+    for entry in data::<Data>(answer)?.list {
+        let parameters = entry.url.rsplit('?').next().unwrap_or_default();
+        let get = |name: &str| {
+            let mut all = parameters.split('&').filter_map(|p| p.split_once('='));
+            all.find(|(known, _)| *known == name)
+                .map(|(_, value)| value)
+        };
+        let share = get("share_id").unwrap_or_default().to_owned();
+        let index = get("index").and_then(|index| index.parse().ok());
+        let route = Shared {
+            path: entry.path_id,
+            share,
+            index: index.unwrap_or_default(),
+        };
+        routes.entry(entry.main_label_id).or_insert(route);
+    }
+    Ok(routes)
+}
+
+/// The site writes its numbers in both ways.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Number {
+    Digits(u64),
+    Text(String),
+}
+
+impl Number {
+    fn get(&self) -> Option<u64> {
+        match self {
+            Self::Digits(number) => Some(*number),
+            Self::Text(text) => text.parse().ok(),
+        }
+    }
+}
+
+fn floors(answer: &[u8]) -> Result<HashMap<u64, String>> {
+    #[derive(Deserialize)]
+    struct Data {
+        list: Vec<Building>,
+    }
+    #[derive(Deserialize)]
+    struct Building {
+        floors: Vec<Floor>,
+    }
+    #[derive(Deserialize)]
+    struct Floor {
+        id: u64,
+        floor_name: String,
+    }
+    let floors = data::<Data>(answer)?.list.into_iter();
+    let floors = floors.flat_map(|building| building.floors);
+    // The site writes "Abandoned Station_B1".
+    Ok(floors
+        .map(|floor| (floor.id, floor.floor_name.replace('_', " ")))
+        .collect())
+}
+
+/// The walks of a route. A teleport point in the middle of one starts another.
+fn sections(map: &Map, answer: &[u8], places: &[Place]) -> Result<Vec<Vec<Place>>> {
+    #[derive(Deserialize)]
+    struct Data {
+        path: Path,
+    }
+    #[derive(Deserialize)]
+    struct Path {
+        sections: Vec<Section>,
+    }
+    #[derive(Deserialize)]
+    struct Section {
+        #[serde(default)]
+        relation: Vec<Link>,
+        #[serde(default)]
+        system_points: Vec<Point>,
+    }
+    #[derive(Deserialize)]
+    struct Link {
+        start_id: Number,
+        end_id: Number,
+    }
+    let places: HashMap<u64, Place> = places.iter().map(|p| (p.id, *p)).collect();
+    let mut steps = Vec::new();
+    for section in data::<Data>(answer)?.path.sections {
+        let points: HashMap<u64, Point> =
+            section.system_points.iter().map(|p| (p.id, *p)).collect();
+        let links = section.relation.iter();
+        let links = links.filter_map(|l| Some((l.start_id.get()?, l.end_id.get()?)));
+        let links: Vec<(u64, u64)> = links.collect();
+        // One after the other: no route seen has a branch.
+        let first = links.first().map(|(start, _)| *start);
+        let path: Vec<u64> = if links.is_empty() {
+            section.system_points.iter().map(|p| p.id).collect()
+        } else {
+            let ends = links.iter().map(|(_, end)| *end);
+            first.into_iter().chain(ends).collect()
+        };
+        let mut stops = Vec::new();
+        for point in path.iter().filter_map(|id| points.get(id)) {
+            if Kind::of_label(point.label_id).is_some() {
+                steps.push(std::mem::take(&mut stops));
+            } else if let Some(place) = places.get(&point.id) {
+                debug_assert!(map.distance(place.at, map.point(point)) < 100.);
+                stops.push(*place);
+            }
+        }
+        steps.push(stops);
+    }
+    steps.retain(|stops| !stops.is_empty());
+    Ok(steps)
+}
+
+/// The item that a kind of points of the site gives, for its specialties and its ores: their
+/// names are not always the same in the game.
+#[rustfmt::skip]
+static ITEMS: [(u64, u64); 72] = [
+    (29, 100022), (30, 100027), (31, 100056), (32, 100031), (33, 100055), (34, 100034),
+    (35, 100023), (36, 100029), (37, 100057), (38, 100030), (39, 100025), (40, 100058),
+    (41, 100021), (42, 100028), (43, 100024), (78, 100033), (185, 101206), (196, 101201),
+    (197, 101205), (198, 101204), (199, 101202), (211, 101203), (227, 101207), (228, 101208),
+    (266, 101209), (400, 101215), (401, 101217), (402, 101213), (413, 101214), (430, 101225),
+    (431, 101220), (462, 101222), (468, 101224), (469, 101223), (500, 101232), (501, 101233),
+    (502, 101235), (503, 101236), (545, 101237), (546, 101239), (548, 101238), (549, 101240),
+    (566, 101241), (611, 101247), (613, 101250), (614, 101249), (615, 101248), (655, 101253),
+    (656, 101252), (673, 101254), (674, 101255), (699, 101257), (700, 101261), (701, 101263),
+    (770, 101268), (771, 101269), (813, 101272), (818, 101270), (847, 101275), (848, 101276),
+    (849, 101277), (875, 101273), (876, 101274),
+    (15, 101002), (16, 101003), (80, 101004), (139, 101006), (142, 101005), (172, 101001),
+    (202, 101008), (507, 101009), (702, 101010),
+];
+
+pub fn item_of(label: u64) -> Option<u64> {
+    let known = ITEMS.iter().find(|(known, _)| *known == label);
+    known.map(|(_, item)| *item)
+}
+
+/// Whether a route can be made for this item.
+pub fn is_gathered(item: u64) -> bool {
+    ITEMS.iter().any(|(_, known)| *known == item)
+}
+
+static GATHERS: LazyLock<HashMap<u64, u64>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../data/gathers.json")).expect("data/gathers.json")
+});
+
+/// What an object of the game gives once gathered.
+pub fn gathered_from(gadget: u64) -> Option<u64> {
+    GATHERS.get(&gadget).copied()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::map::MAPS;
+
+    fn place(id: u64, x: f32, y: f32) -> Place {
+        Place {
+            id,
+            at: [20_000. + x, 15_000. + y],
+            floor: 0,
+        }
+    }
+
+    fn gate(id: u64, x: f32, y: f32) -> Gate {
+        let place = place(id, x, y);
+        Gate {
+            id,
+            kind: Kind::Waypoint,
+            at: place.at,
+            floor: 0,
+            numbers: vec![id],
+            height: None,
+        }
+    }
+
+    fn ids(steps: &[Step]) -> Vec<(u64, Vec<u64>)> {
+        let start = |step: &Step| step.start.as_ref().map_or(0, |gate| gate.id);
+        let stops = |step: &Step| step.stops.iter().map(|stop| stop.id).collect();
+        steps
+            .iter()
+            .map(|step| (start(step), stops(step)))
+            .collect()
+    }
+
+    #[test]
+    fn a_route_goes_from_close_to_close_and_teleports_over_the_gaps() {
+        let places = [
+            place(1, 50., 0.),
+            place(3, 150., 5.),
+            place(2, 100., 0.),
+            place(4, 200., 0.),
+            place(5, 2000., 0.),
+        ];
+        let gates = [gate(10, 0., 0.), gate(11, 2010., 100.)];
+        let steps = compute(&MAPS[0], &places, &gates, None);
+        assert_eq!(ids(&steps), [(10, vec![1, 2, 3, 4]), (11, vec![5])]);
+        assert!((200. ..210.).contains(&steps[0].length));
+    }
+
+    #[test]
+    fn a_teleport_replaces_a_long_walk() {
+        // 120 m apart, with a waypoint beside the last one.
+        let places = [0., 120., 240.].map(|x| place(1 + x as u64, x, 0.));
+        let gates = [gate(10, -10., 0.), gate(11, 240., 10.)];
+        let steps = compute(&MAPS[0], &places, &gates, None);
+        assert_eq!(steps.len(), 2);
+        assert_eq!(ids(&steps)[1], (10, vec![1, 121]));
+    }
+
+    #[test]
+    fn only_starts_from_what_is_unlocked() {
+        let places = [place(1, 0., 0.)];
+        let gates = [gate(10, 10., 0.), gate(11, 700., 0.)];
+        let open = |ids: &[u64]| -> Vec<Step> {
+            let unlocked = ids.iter().copied().collect();
+            compute(&MAPS[0], &places, &gates, Some(&unlocked))
+        };
+        assert_eq!(ids(&open(&[10, 11])), [(10, vec![1])]);
+        assert!(open(&[10, 11])[0].locked.is_none());
+        let far = &open(&[11])[0];
+        assert_eq!(far.start.as_ref().map(|gate| gate.id), Some(11));
+        assert_eq!(far.locked.as_ref().map(|gate| gate.id), Some(10));
+        let none = &open(&[1])[0];
+        assert!(none.start.is_none() && none.length == 0.);
+        // Aaru's data does not have this one yet: the player knows better.
+        let unknown = Gate {
+            numbers: Vec::new(),
+            ..gate(12, 0., 0.)
+        };
+        assert_eq!(unknown.is_open(Some(&BTreeSet::new())), None);
+    }
+
+    #[test]
+    fn a_step_stays_on_its_floor() {
+        let below = |id, x| Place {
+            floor: 78,
+            ..place(id, x, 0.)
+        };
+        let places = [
+            place(1, 0., 0.),
+            below(2, 10.),
+            place(3, 20., 0.),
+            below(4, 30.),
+        ];
+        let mut deep = gate(11, 100., 0.);
+        deep.floor = 78;
+        let steps = compute(&MAPS[0], &places, &[gate(10, 40., 0.), deep], None);
+        let mut steps = ids(&steps);
+        steps.sort();
+        assert_eq!(steps, [(10, vec![3, 1]), (11, vec![4, 2])]);
+    }
+
+    #[test]
+    fn the_teleport_points_of_the_site_are_found_in_the_game() {
+        // A statue, a waypoint and a domain of the site, far from each other.
+        let map = &MAPS[0];
+        for (kind, x, y) in [
+            (Kind::Statue, 517., 404.),
+            (Kind::Waypoint, 374., 146.),
+            (Kind::Domain, -791., -926.),
+        ] {
+            let at = map.at([x, y]);
+            let gate = Gate::new(
+                map,
+                kind,
+                Place {
+                    id: 1,
+                    at,
+                    floor: 0,
+                },
+            );
+            assert!(
+                !gate.numbers.is_empty() && gate.height.is_some(),
+                "{kind:?}"
+            );
+            let all = gate.numbers.iter().copied().collect();
+            assert_eq!(gate.is_open(Some(&all)), Some(true));
+            assert_eq!(gate.is_open(Some(&BTreeSet::new())), Some(false));
+        }
+        let nowhere = Place {
+            id: 1,
+            at: [0.; 2],
+            floor: 0,
+        };
+        assert!(Gate::new(map, Kind::Statue, nowhere).numbers.is_empty());
+    }
+
+    #[test]
+    fn reads_the_routes_of_the_site() {
+        let list = br#"{"data":{"list":[{"id":5,"path_id":"8e1a","main_label_id":32,
+            "url":"https://act.hoyolab.com/map#/map/2?share_id=77&index=15&lang=fr-fr"}]}}"#;
+        let routes = shared(list).unwrap();
+        let route = &routes[&32];
+        assert_eq!(
+            (route.path.as_str(), route.share.as_str(), route.index),
+            ("8e1a", "77", 15)
+        );
+        let answer = br#"{"data":{"path":{"sections":[
+            {"relation":[{"start_id":9,"start_type":1,"end_id":2,"end_type":1},
+                {"start_id":2,"end_id":1},{"start_id":1,"end_id":8},{"start_id":8,"end_id":3},
+                {"start_id":3,"end_id":4}],
+             "system_points":[{"id":1,"label_id":32,"x_pos":10,"y_pos":0},
+                {"id":2,"label_id":32,"x_pos":0,"y_pos":0},{"id":9,"label_id":3,"x_pos":0,"y_pos":5},
+                {"id":3,"label_id":32,"x_pos":50,"y_pos":0},{"id":8,"label_id":2,"x_pos":0,"y_pos":5},
+                {"id":4,"label_id":32,"x_pos":60,"y_pos":0}]},
+            {"relation":[],"system_points":[]}]}}}"#;
+        let map = &MAPS[0];
+        // The fourth one is no longer on the map.
+        let places = [(1, 10.), (2, 0.), (3, 50.)].map(|(id, x)| Place {
+            id,
+            at: map.at([x, 0.]),
+            floor: 0,
+        });
+        let steps = sections(map, answer, &places).unwrap();
+        let steps: Vec<Vec<u64>> = steps
+            .iter()
+            .map(|s| s.iter().map(|p| p.id).collect())
+            .collect();
+        assert_eq!(steps, [vec![2, 1], vec![3]]);
+        let answer = br#"{"data":{"list":[{"id":9,"name":"","floors":[
+            {"id":372,"floor_name":"Station_B1","overlay":{}}]}]}}"#;
+        assert_eq!(floors(answer).unwrap()[&372], "Station B1");
+        assert!(floors(br#"{"retcode":-2005,"data":null}"#).is_err());
+    }
+
+    #[test]
+    fn knows_what_the_points_give() {
+        assert_eq!(item_of(32), Some(100_031));
+        assert_eq!(item_of(3), None);
+        assert_eq!(gathered_from(70_540_029), Some(100_031));
+    }
+
+    #[test]
+    fn many_points_do_not_take_long() {
+        // As many as the iron of Teyvat, spread as if by chance.
+        let spread = |seed: u64| (seed * 7919 % 10_007) as f32;
+        let places: Vec<Place> = (0..1600)
+            .map(|i| place(i, spread(i), spread(i * 31 + 7)))
+            .collect();
+        let gates: Vec<Gate> = (0..600)
+            .map(|i| gate(i, spread(i * 13 + 3), spread(i * 17 + 5)))
+            .collect();
+        let steps = compute(&MAPS[0], &places, &gates, None);
+        assert_eq!(steps.len(), MOST_STEPS);
+        let price = steps.iter().map(Step::price);
+        assert!(price.is_sorted());
+    }
+}

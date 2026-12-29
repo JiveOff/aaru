@@ -230,6 +230,7 @@ impl Model {
         self.roster = Roster::default();
         self.account = Account::default();
         self.world.forget();
+        self.guide = None;
         self.goals.clear();
         self.wishes = History::default();
         self.uid = None;
@@ -256,7 +257,9 @@ impl Model {
                 Command::Items
                 | Command::Achievements
                 | Command::AchievementsUpdate
-                | Command::Exploration,
+                | Command::Exploration
+                | Command::Unlocked
+                | Command::NewlyUnlocked,
             ) => true,
             // Later on, it may be another player's.
             Some(Command::Profile) => !self.login.done,
