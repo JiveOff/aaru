@@ -15,6 +15,9 @@ gather from there, in order.
   teleport is shorter, counted as 60 m of walk. The most worthwhile steps come first, 60 at
   most. On the 50 routes compared on 2026-12-29, for the same number of points it is about as
   long as the official one. Lengths are straight lines: cliffs are not known.
+  The dark lines of the map do not tell them: over 413 pairs of teleport points of Mondstadt and
+  Liyue, 40 to 500 m apart, the number of lines between two has next to nothing to do with their
+  difference in height (correlation of 0.1), on 2026-12-29.
 - `src/water.rs` tells the water of Teyvat by its colour on the site's images of the background
   (288 of 256 pixels, 8 m each, 2 MB). A walk with more than 60 m of water in one go counts as
   very long, so another start or order replaces it. Over all 166 kinds of points, legs across
