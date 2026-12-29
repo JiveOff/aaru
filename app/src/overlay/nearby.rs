@@ -39,6 +39,8 @@ const RINGS: [f32; 7] = [75., 50., 35., 25., 15., 10., 5.];
 /// Radius of the circle around the character, and of the badges outside it.
 const CIRCLE: f32 = 300.;
 const BADGES: f32 = 344.;
+/// A mark fades out this close to another element of the overlay.
+const FREE: f32 = 16.;
 /// Further away, they would hide each other.
 const AROUND: usize = 6;
 /// Under this difference, in metres, it is at the same height.
@@ -59,7 +61,7 @@ impl Shape {
         self != Self::Circle
     }
 
-    fn has_circle(self) -> bool {
+    pub(super) fn has_circle(self) -> bool {
         self != Self::Radar
     }
 }
@@ -245,18 +247,22 @@ fn left(
 
 impl Drawing<'_> {
     /// `player`: on their way to the last position known. `span`: see [`Nearby::span`].
-    pub(super) fn nearby(&self, nearby: &Nearby, player: Player, span: f32, shown: f32) -> Node {
+    /// `taken`: see [`Drawing::taken`].
+    pub(super) fn nearby(
+        &self,
+        nearby: &Nearby,
+        player: Player,
+        span: f32,
+        taken: &[[f32; 4]],
+    ) -> Node {
         let ways = nearby.found.iter();
         let ways: Vec<_> = ways.map(|f| (f, Way::new(player.at, f.at))).collect();
         let shape = nearby.shape;
         let radar = shape.has_radar().then(|| self.radar(span, player, &ways));
-        let circle = shape.has_circle().then(|| self.circle(player, &ways));
-        div()
-            .absolute()
-            .inset_0()
-            .opacity(shown)
-            .children(circle)
-            .children(radar)
+        let circle = shape
+            .has_circle()
+            .then(|| self.circle(player, &ways, taken));
+        div().absolute().inset_0().children(circle).children(radar)
     }
 
     fn radar(&self, span: f32, player: Player, ways: &[(&Found, Way)]) -> Node {
@@ -300,8 +306,8 @@ impl Drawing<'_> {
             let size = if i == 0 { NEAREST } else { BADGE };
             badge(found, *way, size, ui)
                 .absolute()
-                .left(ui.px(middle + sin * out - size / 2.))
-                .top(ui.px(middle - cos * out - size / 2.))
+                .left(ui.whole(middle + sin * out - size / 2.))
+                .top(ui.whole(middle - cos * out - size / 2.))
                 // Further than shown: only its direction is right.
                 .opacity(if way.away > span { 0.45 } else { 1. })
         });
@@ -313,8 +319,9 @@ impl Drawing<'_> {
             .bg(rgba(0xffffff0c))
             .child(circle)
             .child(north)
-            .child(scale)
             .children(badges)
+            // Over them, or it could not be read.
+            .child(scale)
             .child(arrow(player.facing, middle, ui));
         panel(ui, 0.8)
             .flex_col()
@@ -374,7 +381,7 @@ impl Drawing<'_> {
 
     /// What is ahead of the character is at the top. The game never tells where the camera
     /// looks: this is right while walking, not while looking around.
-    fn circle(&self, player: Player, ways: &[(&Found, Way)]) -> Node {
+    fn circle(&self, player: Player, ways: &[(&Found, Way)], taken: &[[f32; 4]]) -> Node {
         let ui = self.ui;
         let middle = self.screen.map(|side| side / 2.);
         let circle = div()
@@ -395,8 +402,8 @@ impl Drawing<'_> {
                 .top(ui.px(on(CIRCLE, 1) - 10.));
             let label = h_flex()
                 .absolute()
-                .left(ui.px(on(BADGES, 0) - 40.))
-                .top(ui.px(on(BADGES, 1) + 22.))
+                .left(ui.whole(on(BADGES, 0) - 40.))
+                .top(ui.whole(on(BADGES, 1) + 22.))
                 .w(ui.px(80.))
                 .justify_center()
                 .child(
@@ -409,12 +416,29 @@ impl Drawing<'_> {
                 );
             let badge = badge(found, *way, 42., ui)
                 .absolute()
-                .left(ui.px(on(BADGES, 0) - 21.))
-                .top(ui.px(on(BADGES, 1) - 21.));
-            div().child(tip).child(badge).child(label)
+                .left(ui.whole(on(BADGES, 0) - 21.))
+                .top(ui.whole(on(BADGES, 1) - 21.));
+            // From the top of the badge to the end of its label, sign included.
+            let mark = [on(BADGES, 0) - 40., on(BADGES, 1) - 26., 80., 68.];
+            let gaps = taken.iter().map(|area| gap(mark, *area));
+            let free = gaps.fold(FREE, f32::min) / FREE;
+            div()
+                .opacity(free.max(0.))
+                .child(tip)
+                .child(badge)
+                .child(label)
         });
         div().child(circle).children(marks)
     }
+}
+
+/// Between two areas: left, top, width and height. Negative when they overlap.
+fn gap(a: [f32; 4], b: [f32; 4]) -> f32 {
+    let along = |axis: usize| {
+        let ends = [a, b].map(|area| area[axis] + area[axis + 2]);
+        (a[axis] - ends[1]).max(b[axis] - ends[0])
+    };
+    along(0).max(along(1))
 }
 
 /// What the ring of the radar stands for, in metres: a round number, at most halfway.
@@ -548,6 +572,14 @@ mod tests {
         assert_eq!(places, [[0., 500., -20.], [90., 0., 0.]]);
         // Nothing left: the radar goes away.
         assert!(Nearby::around(player, vec![chest([0., 0., 150.])], chosen).is_none());
+    }
+
+    #[test]
+    fn marks_keep_away_from_the_other_elements() {
+        let log = [600., 200., 700., 62.];
+        assert!(super::gap([920., 170., 80., 68.], log) < 0.);
+        assert_eq!(super::gap([920., 100., 80., 68.], log), 32.);
+        assert_eq!(super::gap([1310., 300., 80., 68.], log), 38.);
     }
 
     #[test]
