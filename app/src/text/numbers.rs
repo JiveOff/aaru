@@ -212,6 +212,13 @@ impl Text {
         }
     }
 
+    pub fn exact_seconds(&self, seconds: f64) -> String {
+        match self.lang {
+            Lang::English => format!("{seconds:.2} s"),
+            Lang::French => format!("{seconds:.2} s").replace('.', ","),
+        }
+    }
+
     pub fn seconds(&self, seconds: f64) -> String {
         match self.lang {
             Lang::English => format!("{seconds:.1} s"),

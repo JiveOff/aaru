@@ -195,6 +195,23 @@ impl Text {
         }
     }
 
+    /// Too close on the chart to be told apart.
+    pub fn hits_at_once(&self, count: usize) -> String {
+        match self.lang {
+            Lang::English => format!("{count} hits at once"),
+            Lang::French => format!("{count} coups groupés"),
+        }
+    }
+
+    /// Those left out of a list.
+    pub fn more_hits(&self, count: usize) -> String {
+        let s = if count > 1 { "s" } else { "" };
+        match self.lang {
+            Lang::English => format!("+ {count} more hit{s}"),
+            Lang::French => format!("+ {count} autre{s} coup{s}"),
+        }
+    }
+
     /// Particles and orbs that a full gauge could not take.
     pub fn wasted(&self, count: usize) -> String {
         let s = if count > 1 { "s" } else { "" };

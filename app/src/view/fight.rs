@@ -28,9 +28,11 @@ pub(super) struct FightView {
     pub(super) curves: Vec<curves::Player>,
     /// Whether the team's curve is left out, as long as there is another one.
     pub(super) team_curve_hidden: bool,
+    /// Whether the timeline draws each hit rather than the curves.
+    pub(super) each_hit: bool,
     /// Whose buffs the fight page shows; otherwise whoever deals the most.
     pub(super) buffs_of: Option<buffs::Holder>,
-    /// The point of the timeline under the mouse.
+    /// What the mouse points at on the timeline: a slice, or a group of hits.
     pub(super) under_mouse: Option<usize>,
     /// The part of the timeline shown, and the move under way.
     pub(super) zoom: Option<zoom::Zoom>,
@@ -50,6 +52,7 @@ impl Default for FightView {
             biggest_first: false,
             curves: Vec::new(),
             team_curve_hidden: false,
+            each_hit: false,
             buffs_of: None,
             under_mouse: None,
             zoom: None,
@@ -60,6 +63,24 @@ impl Default for FightView {
             export_gear: true,
         }
     }
+}
+
+/// One of a few ways to show something. To complete with `on_click`.
+pub(super) fn choice(id: impl Into<ElementId>, label: &'static str, active: bool) -> Press {
+    press(id, label)
+        .selected(active)
+        .px_2()
+        .py(px(2.))
+        .rounded(px(5.))
+        .text_size(px(12.))
+        .text_color(if active {
+            theme::text()
+        } else {
+            theme::muted()
+        })
+        .when(active, |this| this.bg(theme::selected()))
+        .hover(|style| style.bg(theme::hover()))
+        .child(label)
 }
 
 impl Stats {
@@ -663,23 +684,10 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let active = self.fight_view.biggest_first == biggest_first;
-        press(label, label)
-            .px_2()
-            .py(px(2.))
-            .rounded(px(5.))
-            .text_size(px(12.))
-            .text_color(if active {
-                theme::text()
-            } else {
-                theme::muted()
-            })
-            .when(active, |this| this.bg(theme::selected()))
-            .hover(|style| style.bg(theme::hover()))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.fight_view.biggest_first = biggest_first;
-                cx.notify();
-            }))
-            .child(label)
+        choice(label, label, active).on_click(cx.listener(move |this, _, _, cx| {
+            this.fight_view.biggest_first = biggest_first;
+            cx.notify();
+        }))
     }
 
     /// Only the lines in sight are built: drawing them all took most of the time of a
