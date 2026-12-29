@@ -136,8 +136,10 @@ pub struct MapFilters {
     pub points: BTreeSet<u64>,
     /// Among them, the teleport points left out: they are on by default.
     pub gates_off: BTreeSet<u64>,
-    /// Kinds of chests and oculi left out.
+    /// Kinds of chests and oculi left out. The Mora chests, too many, have their own switch, off
+    /// by default: settings saved before it did not say whether they were wanted.
     pub hidden: BTreeSet<Kind>,
+    pub mora: bool,
 }
 
 impl Default for MapFilters {
@@ -151,11 +153,29 @@ impl Default for MapFilters {
             points: BTreeSet::new(),
             gates_off: BTreeSet::new(),
             hidden: BTreeSet::new(),
+            mora: false,
         }
     }
 }
 
 impl MapFilters {
+    /// Whether a kind of chests or oculi is on.
+    pub fn shows_kind(&self, kind: Kind) -> bool {
+        match kind {
+            Kind::Mora => self.mora,
+            _ => !self.hidden.contains(&kind),
+        }
+    }
+
+    /// Turns it on, or off.
+    pub fn turn_kind(&mut self, kind: Kind) {
+        if kind == Kind::Mora {
+            self.mora ^= true;
+        } else if !self.hidden.remove(&kind) {
+            self.hidden.insert(kind);
+        }
+    }
+
     /// Whether a kind of points of the official map is on.
     pub fn shows_point(&self, label: u64) -> bool {
         match Gate::of_label(label) {
@@ -302,7 +322,8 @@ mod tests {
                 trail: false,
                 points: [141, 29].into(),
                 gates_off: [3].into(),
-                hidden: [Kind::Mora, Kind::Oculus(107001)].into(),
+                hidden: [Kind::Common, Kind::Oculus(107001)].into(),
+                mora: true,
                 ..MapFilters::default()
             },
             tools: Tools {
@@ -336,6 +357,18 @@ mod tests {
         adopt(&user).unwrap();
         assert_eq!(read(), "old");
         fs::remove_dir_all(&user).unwrap();
+    }
+
+    #[test]
+    fn mora_chests_are_off_until_turned_on() {
+        // Settings saved before the switch keep their other choices.
+        let saved = "hidden = [\"common\"]\nopened = false";
+        let mut chests: MapFilters = toml::from_str(saved).unwrap();
+        assert!(!chests.shows_kind(Kind::Mora) && !chests.shows_kind(Kind::Common));
+        assert!(chests.shows_kind(Kind::Exquisite) && !chests.opened);
+        chests.turn_kind(Kind::Mora);
+        chests.turn_kind(Kind::Common);
+        assert!(chests.shows_kind(Kind::Mora) && chests.shows_kind(Kind::Common));
     }
 
     #[test]

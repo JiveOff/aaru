@@ -71,6 +71,7 @@
   eight kinds by region (`MORA_CHESTS`): 2,008 in Teyvat. Asking that group too makes 5.8 MB
   instead of 2.6. The ten seen in game, in Fontaine, Sumeru and Natlan, are 2 to 7 m from a point of
   the right kind. The wood (70217012), Nod-Krai, Frost Moon and Snezhnaya are known by name only.
+  Too many: off until turned on (`MapFilters::mora`), on the map and on the radar; still counted.
 - Everything else on that map is listed by the page under the groups of the site, folded, with
   their names and numbers, so a new kind appears by itself. All but the teleport points are off at first, and kept in the settings: the points of
   a kind are asked when it is turned on, once per map, and never saved. The site only gives the

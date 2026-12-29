@@ -412,7 +412,7 @@ impl MapView {
             Toggle::Group(id) => self.site.unfolded.contains(&id),
             Toggle::Materials(id) => self.is_unfolded(id),
             Toggle::Layer(layer) => match layer {
-                Layer::Chests(kind) => !filters.hidden.contains(&kind),
+                Layer::Chests(kind) => filters.shows_kind(kind),
                 Layer::Points(id) => filters.shows_point(id),
                 Layer::Challenges => filters.challenges,
                 Layer::Puzzles => filters.puzzles,
@@ -477,12 +477,15 @@ impl MapView {
                 points: BTreeSet::new(),
                 gates_off: self.labels_on().map(|(_, label)| label.id).collect(),
                 hidden: ChestKind::ALL.into_iter().chain(oculi).collect(),
+                mora: false,
             };
         }
         for layer in self.moves.leaving() {
             match layer {
                 Layer::Chests(kind) => {
-                    filters.hidden.remove(&kind);
+                    if !filters.shows_kind(kind) {
+                        filters.turn_kind(kind);
+                    }
                 }
                 Layer::Points(id) => {
                     if !filters.shows_point(id) {
@@ -627,7 +630,7 @@ fn shows(filters: &MapFilters, kind: ChestKind, state: Option<State>) -> bool {
         Some(_) => true,
         None => filters.unseen,
     };
-    state && !filters.hidden.contains(&kind)
+    state && filters.shows_kind(kind)
 }
 
 fn shows_challenge(filters: &MapFilters, challenge: &Challenge) -> bool {
@@ -694,11 +697,7 @@ impl Stats {
             Toggle::Official => return,
             Toggle::Trail => filters.trail ^= true,
             Toggle::Layer(layer) => match layer {
-                Layer::Chests(kind) => {
-                    if !filters.hidden.remove(&kind) {
-                        filters.hidden.insert(kind);
-                    }
-                }
+                Layer::Chests(kind) => filters.turn_kind(kind),
                 Layer::Points(id) => {
                     filters.turn_point(id);
                     view.site.forget_failures();
