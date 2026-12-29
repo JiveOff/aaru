@@ -141,6 +141,31 @@ impl Stats {
             .child(label)
     }
 
+    fn play_again(&self, cx: &mut Context<Self>) -> Button {
+        Button::new("introduction")
+            .small()
+            .label(self.text().settings.introduction_again)
+            .on_click(cx.listener(|this, _, window, cx| this.play_onboarding(window, cx)))
+    }
+
+    fn trails(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let text = &self.text().settings;
+        let switch = Switch::new("trails")
+            .accessibility_label(text.trails)
+            .checked(self.settings.trails)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.trails = *on;
+                {
+                    let mut model = this.engine.model();
+                    model.trails = *on;
+                    model.trail.cut();
+                }
+                this.save();
+                cx.notify();
+            }));
+        setting(text.trails, Some(text.trails_detail), switch)
+    }
+
     fn general(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let mut languages = Vec::new();
@@ -190,10 +215,7 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
-        let introduction = Button::new("introduction")
-            .small()
-            .label(text.settings.introduction_again)
-            .on_click(cx.listener(|this, _, window, cx| this.play_onboarding(window, cx)));
+        let introduction = self.play_again(cx);
         let diagnostics = self.copy_diagnostics(text.tools.copy_address, window, cx);
         v_flex()
             .gap_6()
@@ -208,6 +230,7 @@ impl Stats {
                 animations,
             ))
             .when(tray::AVAILABLE, |this| this.child(self.background(cx)))
+            .child(self.trails(cx))
             .child(setting(
                 text.settings.images,
                 Some(text.settings.images_detail),
@@ -454,7 +477,7 @@ impl Stats {
                 let on = *on;
                 this.edit_chests(|chests| chests.in_fights = on, cx);
             }));
-        let switch = self.chests_switch(cx);
+        let switch = self.chests_switch(false, cx);
         let choice = |title, detail, control| {
             setting(title, Some(detail), div().flex_shrink_0().child(control))
         };

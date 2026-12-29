@@ -74,7 +74,7 @@ impl Default for Chests {
         Self {
             on: false,
             shape: Shape::Radar,
-            range: 100,
+            range: 150,
             in_fights: false,
         }
     }
@@ -512,7 +512,10 @@ mod tests {
             at: [0.; 3],
             facing: 0.,
         };
-        let chosen = Chests::default();
+        let chosen = Chests {
+            range: 100,
+            ..Chests::default()
+        };
         let places = [[90., 0., 0.], [0., 500., -20.], [101., 0., 0.]];
         let found = places.map(chest).to_vec();
         let nearby = Nearby::around(player, found, chosen).unwrap();

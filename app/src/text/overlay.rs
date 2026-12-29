@@ -1,5 +1,8 @@
 //! The overlay and its settings.
 
+use aaru_core::lang::Lang;
+
+use super::Text;
 use crate::overlay::nearby::Shape;
 
 pub struct Overlay {
@@ -16,7 +19,6 @@ pub struct Overlay {
     pub chests_detail: &'static str,
     /// On the Map page, where the room is short.
     pub chests_here: &'static str,
-    pub chests_here_detail: &'static str,
     pub chests_shape: &'static str,
     pub chests_shape_detail: &'static str,
     /// In the order of `Shape::ALL`.
@@ -46,7 +48,6 @@ pub(super) static ENGLISH: Overlay = Overlay {
     chests: "Nearby chests in the overlay",
     chests_detail: "Chests, oculi and challenges left around you, with the filters of the Map page.",
     chests_here: "Show in game",
-    chests_here_detail: "Nearby chests, in the overlay",
     chests_shape: "Display",
     chests_shape_detail: "The circle is around the center of the screen. Its top is where your character faces, not the camera.",
     shapes: ["Radar", "Circle", "Both"],
@@ -75,7 +76,6 @@ pub(super) static FRENCH: Overlay = Overlay {
     chests: "Coffres proches dans l'overlay",
     chests_detail: "Coffres, oculus et défis qu'il te reste autour de toi, avec les filtres de la page Carte.",
     chests_here: "Afficher en jeu",
-    chests_here_detail: "Coffres proches, dans l'overlay",
     chests_shape: "Affichage",
     chests_shape_detail: "Le cercle entoure le centre de l'écran. Son haut suit la direction de ton perso, pas celle de la caméra.",
     shapes: ["Radar", "Cercle", "Les deux"],
@@ -95,5 +95,15 @@ impl Overlay {
     pub fn shape(&self, shape: Shape) -> &'static str {
         let place = Shape::ALL.iter().position(|s| *s == shape);
         place.map_or("", |place| self.shapes[place])
+    }
+}
+
+impl Text {
+    /// Why the radar can be empty beside a chest of the map. `range`: in metres.
+    pub fn chests_here_detail(&self, range: u32) -> String {
+        match self.lang {
+            Lang::English => format!("Within {range}\u{a0}m, in the overlay"),
+            Lang::French => format!("À moins de {range}\u{a0}m, dans l'overlay"),
+        }
     }
 }

@@ -4,7 +4,9 @@
 //! those in sight and drops the others: Teyvat whole would take gigabytes.
 
 mod draw;
+mod ink;
 mod site;
+mod trail;
 
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
@@ -23,6 +25,7 @@ use crate::assets::read_image;
 use crate::glide::Glide;
 use draw::{Mark, Picture, Scene, Sign, What};
 use site::Site;
+use trail::{Drawn, TrailView};
 
 /// Pixels of the screen for one of the map: the longest side of the smallest view, and the
 /// largest zoom.
@@ -201,6 +204,7 @@ pub(super) struct MapView {
     chosen: Option<Chosen>,
     /// As in the settings.
     filters: MapFilters,
+    trail: TrailView,
     /// By scene, with the names of the puzzles in this language.
     spots: HashMap<u64, Spots>,
     lang: Option<Lang>,
@@ -223,6 +227,7 @@ impl Default for MapView {
             bounds: Rc::default(),
             chosen: None,
             filters: MapFilters::default(),
+            trail: TrailView::default(),
             spots: HashMap::new(),
             lang: None,
             site: Site::default(),
@@ -456,7 +461,8 @@ impl Stats {
         self.ask_spots(cx);
         self.ask_places(cx);
         self.ask_note(model, cx);
-        let scene = self.scene(camera, marks, window, cx);
+        let trail = self.trail(&camera, model, window, cx);
+        let scene = self.scene(camera, marks, trail, window, cx);
         h_flex()
             .size_full()
             .items_start()
@@ -508,6 +514,7 @@ impl Stats {
         &mut self,
         camera: Camera,
         marks: Vec<Mark>,
+        trail: Drawn,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Scene {
@@ -550,6 +557,7 @@ impl Stats {
             tiles,
             icons,
             labels,
+            trail,
             marks,
             player: player.map(|p| Sign {
                 at: camera.map.place(p.at()),
@@ -596,6 +604,7 @@ impl Stats {
         for picture in self.map_view.pictures.drain() {
             forget(picture.1, cx);
         }
+        self.map_view.trail.close(cx);
     }
 
     fn map_area(&self, scene: Scene, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1095,7 +1104,8 @@ impl Stats {
 
     /// The switch of the overlay's radar.
     fn in_game(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
-        let text = self.text().overlay;
+        let text = self.text();
+        let detail = text.chests_here_detail(self.settings.overlay_chests.range);
         let row = h_flex()
             .px_4()
             .py_2()
@@ -1106,10 +1116,10 @@ impl Stats {
             .child(
                 v_flex()
                     .min_w_0()
-                    .child(div().child(text.chests_here))
-                    .child(small(text.chests_here_detail)),
+                    .child(div().child(text.overlay.chests_here))
+                    .child(small_text(detail)),
             )
-            .child(self.chests_switch(cx));
+            .child(self.chests_switch(true, cx));
         (overlay::AVAILABLE || self.settings.streaming.on).then_some(row)
     }
 
@@ -1133,6 +1143,7 @@ impl Stats {
             rows.push(nothing.into_any_element());
         }
         rows.extend(left);
+        rows.push(self.trail_rows(cx).into_any_element());
         rows.push(menu_heading(text.kinds).into_any_element());
         let chests = ChestKind::ALL.into_iter();
         rows.extend(chests.filter_map(|kind| self.kind_row(kind, model, cx)));

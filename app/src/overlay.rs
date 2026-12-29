@@ -1681,6 +1681,7 @@ mod tests {
         };
         settings.overlay_chests.on = true;
         settings.overlay_chests.shape = Shape::Both;
+        settings.overlay_chests.range = 100;
         let model = Model::new(&settings).unwrap();
         let names = Names::load(settings.language).unwrap();
         let mut scene = Preview::new(&model, &settings, &names).scene();

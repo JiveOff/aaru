@@ -56,6 +56,14 @@ pub struct MapText {
     pub follow: &'static str,
     pub zoom_in: &'static str,
     pub zoom_out: &'static str,
+    pub trails: &'static str,
+    pub trail: &'static str,
+    pub trail_off: &'static str,
+    pub erase: &'static str,
+    pub erase_now: &'static str,
+    pub not_erased: &'static str,
+    /// The session, then longer and longer.
+    periods: [&'static str; 5],
     pub no_images: &'static str,
     pub failed: &'static str,
     pub rights: &'static str,
@@ -112,6 +120,13 @@ pub static ENGLISH: MapText = MapText {
     follow: "Follow me",
     zoom_in: "Zoom in",
     zoom_out: "Zoom out",
+    trails: "Where you went",
+    trail: "My trail",
+    trail_off: "Turned off in the settings: nothing new is recorded.",
+    erase: "Erase",
+    erase_now: "Erase everything",
+    not_erased: "Could not be erased",
+    periods: ["Session", "Today", "7 days", "30 days", "All"],
     no_images: "The map is drawn with images from HoYoverse's site. Turn on the images in the settings to see it.",
     failed: "HoYoverse's site did not give its lists.",
     rights: "Map © HoYoverse",
@@ -182,6 +197,13 @@ pub static FRENCH: MapText = MapText {
     follow: "Me suivre",
     zoom_in: "Zoomer",
     zoom_out: "Dézoomer",
+    trails: "Mes trajets",
+    trail: "Mon trajet",
+    trail_off: "Coupé dans les réglages : rien de nouveau n'est enregistré.",
+    erase: "Effacer",
+    erase_now: "Tout effacer",
+    not_erased: "Impossible à effacer",
+    periods: ["Session", "Aujourd'hui", "7 jours", "30 jours", "Tout"],
     no_images: "La carte est dessinée avec les images du site d'HoYoverse. Active les images dans les réglages pour la voir.",
     failed: "Le site d'HoYoverse n'a pas donné ses listes.",
     rights: "Carte © HoYoverse",
@@ -209,6 +231,10 @@ impl MapText {
     pub fn world(&self, map: &Map) -> &'static str {
         let place = MAPS.iter().position(|m| m == map);
         place.map_or("", |place| self.worlds[place])
+    }
+
+    pub fn period(&self, place: usize) -> &'static str {
+        self.periods[place]
     }
 
     pub fn task(&self, task: Task) -> &'static str {

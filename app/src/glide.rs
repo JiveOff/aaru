@@ -2,14 +2,13 @@
 
 use std::time::Instant;
 
+use aaru_core::trail::JUMP;
 use aaru_core::world::Player;
 
 /// The marker slides from one position to the next. It takes a little longer than the usual
 /// gap, to be still moving when the next one comes.
 const GLIDE: f32 = 1.25;
 const GAPS: (f32, f32) = (0.3, 1.);
-/// Further than this, in metres, it is a teleport.
-const JUMP: f32 = 60.;
 
 /// The player's marker, on its way to the last position known.
 #[derive(Clone, Copy)]
