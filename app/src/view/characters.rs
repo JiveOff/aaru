@@ -243,7 +243,7 @@ impl Stats {
             .flex_shrink_0()
             .justify_between()
             .child(list_title(label.to_owned()))
-            .child(over_scrollbar(self.order_button(cx), px(16.)))
+            .child(over_scrollbar(self.order_button(cx), px(CONTROL)))
     }
 
     /// Chooses the order of the characters who are not in the team.

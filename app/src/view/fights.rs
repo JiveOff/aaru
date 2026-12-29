@@ -590,10 +590,10 @@ fn mark_button(
     active: bool,
 ) -> Press {
     press(id, label)
-        .size(px(28.))
+        .size(px(CONTROL))
         .flex_shrink_0()
         .justify_center()
-        .rounded(px(5.))
+        .rounded(px(CORNER))
         .hover(|style| style.bg(theme::selected()))
         .child(Icon::new(icon).size(px(14.)).text_color(if active {
             theme::accent()

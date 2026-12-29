@@ -104,7 +104,7 @@ impl Stats {
             moving: self.moving.as_ref().map(|m| (m.part, m.lines)),
         };
         let reset = Button::new("placement-reset")
-            .solid()
+            .framed()
             .icon(Icon::new(IconName::Undo2))
             .label(text.overlay.placement_reset)
             .on_click(cx.listener(|this, _, _, cx| {

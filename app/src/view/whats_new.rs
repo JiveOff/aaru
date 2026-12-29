@@ -87,11 +87,11 @@ impl Stats {
             .icon(IconName::Close)
             .on_click(cx.listener(|this, _, _, cx| this.close_news(cx)));
         let notes = Button::new("release-notes")
-            .solid()
+            .framed()
             .label(text.updates.release_notes)
             .on_click(|_, _, cx| cx.open_url(updates::ALL_PAGE));
         let close = Button::new("close-news")
-            .main()
+            .framed()
             .label(text.close)
             .on_click(cx.listener(|this, _, _, cx| this.close_news(cx)));
         let list = div()

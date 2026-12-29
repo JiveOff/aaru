@@ -49,7 +49,7 @@ impl Stats {
                 .child(small(text.characters.no_talents))
                 .child(
                     Button::new("ask-again")
-                        .solid()
+                        .framed()
                         .label(text.characters.try_again)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.character_view.sheets.borrow_mut().remove(&address);
