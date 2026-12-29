@@ -141,7 +141,7 @@ impl Stats {
 
         let color = |source: Source| match source {
             Source::Avatar { avatar, .. } => {
-                affinity(fight, model, avatar).map_or(theme::accent(), theme::element)
+                affinity(fight, model, avatar).map_or(theme::muted(), theme::element)
             }
             _ => theme::muted(),
         };

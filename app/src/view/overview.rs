@@ -560,7 +560,7 @@ impl Stats {
             .into_any_element();
         let tally = fight.tally(model.count);
         let total = tally.total.max(1.);
-        let color = |id| model.roster.character(id).map_or(theme::accent(), tint);
+        let color = |id| model.roster.character(id).map_or(theme::muted(), tint);
         let mix = tally.characters.iter().enumerate().map(|(i, part)| {
             div()
                 .h_full()
