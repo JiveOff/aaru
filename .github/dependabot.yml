@@ -1,0 +1,29 @@
+# New versions of the dependencies, as pull requests. Known flaws come on their own, without
+# waiting: that is a setting of the repository.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    # A trapped version is usually found and removed within days.
+    cooldown:
+      default-days: 7
+    # One pull request for all the small ones.
+    groups:
+      cargo:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "Dependencies:"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "Actions:"
