@@ -137,7 +137,11 @@ fn pickups(rows: &[Row], from: i64, to: i64) -> Vec<(Cause, usize)> {
 /// The gauges of the team, in its order. None in the fights saved before they were read.
 pub(super) fn rows<'a>(fight: &'a Fight, section: Section, curves: &Curves) -> Vec<Row<'a>> {
     let place = |avatar: &u64| fight.team.iter().position(|a| a == avatar);
-    let mut team: Vec<(EntityId, u64)> = fight.own.iter().map(|(id, a)| (*id, *a)).collect();
+    // The usual team is sometimes already back in the last messages of a challenge.
+    let played = |id: &EntityId| fight.field.iter().any(|(_, on)| on == id);
+    let own = fight.own.iter();
+    let own = own.filter(|(id, avatar)| place(avatar).is_some() || played(id));
+    let mut team: Vec<(EntityId, u64)> = own.map(|(id, a)| (*id, *a)).collect();
     team.sort_by_key(|(_, avatar)| place(avatar).unwrap_or(usize::MAX));
     let rows = team.into_iter().map(|(id, avatar)| {
         let own = fight.vitals.iter().filter(|v| v.entity == id);

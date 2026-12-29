@@ -70,18 +70,22 @@ fn shade(color: Hsla, before: usize) -> Hsla {
 
 impl Stats {
     pub(super) fn curves(&self, fight: &Fight, tally: Tally, model: &Model) -> Curves {
-        let step = (tally.seconds() as i64 / MAX_SLICES + 1) * 1000;
-        let per_second = |mut slices: Vec<f64>| {
+        // The whole fight, even when what the shields took is not counted.
+        let (first, last) = fight.dealt().unwrap_or_default();
+        let start = tally.start().filter(|_| tally.timed()).unwrap_or(first);
+        let length = (last - start).max(0);
+        let step = (length / 1000 / MAX_SLICES + 1) * 1000;
+        // A single point draws nothing.
+        let points = (length / step + 1).max(2) as usize;
+        let per_second = |keep: &dyn Fn(Source) -> bool| {
+            let mut slices = tally.timeline_where(start, step, keep);
+            slices.resize(points, 0.0);
             for slice in &mut slices {
                 *slice *= 1000.0 / step as f64;
             }
-            // A single point draws nothing.
-            if slices.len() == 1 {
-                slices.push(0.0);
-            }
             slices
         };
-        let team = per_second(tally.timeline(step));
+        let team = per_second(&|_| true);
         // In the team's order, then other players' characters.
         let mut players: Vec<Player> = Vec::new();
         for share in tally.shares() {
@@ -110,7 +114,7 @@ impl Stats {
         let color = |avatar| colors.iter().find(|(a, _)| *a == avatar);
         let characters = players.into_iter().map(|player| {
             let (avatar, own) = player;
-            let dealt = tally.timeline_where(step, |source| {
+            let dps = per_second(&|source| {
                 matches!(source, Source::Avatar { avatar, team, .. } if (avatar, team) == player)
             });
             let name = self.source(Source::Avatar {
@@ -122,16 +126,16 @@ impl Stats {
                 player,
                 name: name.into(),
                 color: color(avatar).map_or(theme::secondary(), |(_, c)| *c),
-                dps: per_second(dealt),
+                dps,
             }
         });
         Curves {
             characters: characters.collect(),
             colors,
-            axis: tally.start().map(|start| Axis {
+            axis: fight.dealt().map(|_| Axis {
                 start,
                 step,
-                points: team.len(),
+                points,
             }),
             team,
         }

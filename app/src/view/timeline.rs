@@ -13,6 +13,8 @@ pub(super) const GUTTER: f32 = 48.;
 pub(super) const MARGIN: f32 = 14.;
 /// Part of the width below which a stay has no room for a portrait.
 const FACED: f32 = 0.025;
+/// Height of a line of actions: two fit in a stay.
+const LINE: f32 = 14.;
 /// Labels of the axis, at most.
 const TICKS: i64 = 9;
 
@@ -107,7 +109,7 @@ impl Stats {
                     this.px(px(5.))
                         .gap(px(6.))
                         .child(portrait(stay.avatar, 20.))
-                        .child(div().min_w_0().truncate().child(words))
+                        .child(notation(stay.words.clone()))
                 });
             div()
                 .absolute()
@@ -137,13 +139,7 @@ impl Stats {
             .pl(px(GUTTER))
             .pr(px(MARGIN))
             .gap_2()
-            .child(
-                div()
-                    .relative()
-                    .h(px(28.))
-                    .text_size(px(12.))
-                    .children(bars),
-            )
+            .child(div().relative().h(px(LINE * 2. + 4.)).children(bars))
             .child(
                 div()
                     .relative()
@@ -306,6 +302,67 @@ fn dots(drawn: &[Drawn], index: usize, axis: Axis, top: f64) -> impl IntoElement
     div().absolute().inset_0().children(dots)
 }
 
+/// As many actions as there is room for, on two lines: never a part of one.
+fn notation(words: Vec<String>) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, (), window, cx| {
+            let style = window.text_style();
+            let shape = |text: String| {
+                let run = TextRun {
+                    len: text.len(),
+                    font: style.font(),
+                    color: style.color,
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                let system = window.text_system();
+                system.shape_line(text.into(), px(12.), &[run], None)
+            };
+            let measure = |text: &str| shape(text.to_owned()).width().as_f32();
+            let lines = fit(&words, bounds.size.width.as_f32(), measure);
+            let shaped: Vec<_> = lines.into_iter().map(shape).collect();
+            let height = px(LINE) * shaped.len() as f32;
+            let top = bounds.top() + (bounds.size.height - height) / 2.;
+            for (i, line) in shaped.into_iter().enumerate() {
+                let origin = point(bounds.left(), top + px(LINE) * i as f32);
+                // A line that cannot be drawn is not worth stopping for.
+                let _ = line.paint(origin, px(LINE), TextAlign::Left, None, window, cx);
+            }
+        },
+    )
+    .flex_1()
+    .min_w_0()
+    .h_full()
+}
+
+/// Cut between two actions, with "…" once something is missing.
+fn fit(words: &[String], width: f32, measure: impl Fn(&str) -> f32) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    let mut rest = words;
+    while !rest.is_empty() && lines.len() < 2 {
+        let last = lines.len() == 1;
+        let line = (1..=rest.len()).rev().find_map(|count| {
+            let mut line = rest[..count].join(" ");
+            if last && count < rest.len() {
+                line.push_str(" …");
+            }
+            (measure(&line) <= width).then_some((line, count))
+        });
+        let Some((line, count)) = line else {
+            // Too long for this line, even alone.
+            if measure("…") <= width {
+                lines.push("…".into());
+            }
+            break;
+        };
+        lines.push(line);
+        rest = &rest[count..];
+    }
+    lines
+}
+
 /// Lines across the chart, and one down it for each change of character.
 fn backdrop(levels: Vec<f64>, swaps: Vec<f32>) -> impl IntoElement {
     canvas(
@@ -346,7 +403,18 @@ fn dashes(x: Pixels, top: Pixels, bottom: Pixels, window: &mut Window) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Axis, tick};
+    use super::{Axis, fit, tick};
+
+    #[test]
+    fn cuts_the_actions_between_two_of_them() {
+        let words = ["E", "Q", "N2C", "N3D"].map(String::from);
+        let fit = |width| fit(&words, width, |text| text.chars().count() as f32);
+        assert_eq!(fit(20.), ["E Q N2C N3D"]);
+        assert_eq!(fit(8.), ["E Q N2C", "N3D"]);
+        assert_eq!(fit(5.), ["E Q", "N2C …"]);
+        assert_eq!(fit(3.), ["E Q", "…"]);
+        assert_eq!(fit(0.), Vec::<String>::new());
+    }
 
     #[test]
     fn keeps_few_labels_on_the_axis() {

@@ -565,6 +565,14 @@ impl Fight {
         !self.enemies.is_empty() && self.enemies.values().all(|e| e.hp == Some(0.0))
     }
 
+    /// First and last hits dealt, whether the enemy or its shield took them: a shield can
+    /// take nearly all of a fight.
+    pub fn dealt(&self) -> Option<(i64, i64)> {
+        let lists = [&self.hits, &self.absorbed].into_iter();
+        let ends = lists.filter_map(|hits| Some((hits.first()?.at, hits.last()?.at)));
+        ends.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+    }
+
     pub fn last_at(&self) -> Option<i64> {
         let last = |hits: &[Hit]| hits.last().map(|h| h.at);
         last(&self.hits)
@@ -641,14 +649,12 @@ impl<'a> Tally<'a> {
 
     /// Damage grouped into slices of `step` milliseconds.
     pub fn timeline(self, step: i64) -> Vec<f64> {
-        self.timeline_where(step, |_| true)
+        let start = self.start().unwrap_or_default();
+        self.timeline_where(start, step, |_| true)
     }
 
-    /// The same slices, with only the damage of some sources.
-    pub fn timeline_where(self, step: i64, keep: impl Fn(Source) -> bool) -> Vec<f64> {
-        let Some(start) = self.start() else {
-            return Vec::new();
-        };
+    /// The same slices, from a given time and with only the damage of some sources.
+    pub fn timeline_where(self, start: i64, step: i64, keep: impl Fn(Source) -> bool) -> Vec<f64> {
         let mut slices = Vec::new();
         for hit in self.hits() {
             let slice = ((hit.at - start).max(0) / step.max(1)) as usize;

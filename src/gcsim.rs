@@ -52,6 +52,19 @@ pub struct Action {
     held: bool,
 }
 
+/// Every hit dealt once, on an enemy or on its shield. One that took some of both is in
+/// the two lists.
+fn landed(fight: &Fight) -> impl Iterator<Item = &Hit> {
+    let key = |h: &Hit| (h.at, h.attacker, h.target);
+    let both: HashSet<_> = match fight.absorbed.is_empty() {
+        true => HashSet::new(),
+        false => fight.hits.iter().map(key).collect(),
+    };
+    let absorbed = fight.absorbed.iter();
+    let absorbed = absorbed.filter(move |h| !both.contains(&key(h)));
+    fight.hits.iter().chain(absorbed)
+}
+
 /// Bursts pressed without the energy for them: the game reports the press all
 /// the same. They are told by the damage that never came, so only for characters
 /// whose burst dealt some during the fight. `now`: a burst pressed recently may
@@ -64,9 +77,7 @@ fn failed_bursts(fight: &Fight, now: i64) -> HashSet<(u64, i64)> {
     let mut failed = HashSet::new();
     for (avatar, mut presses) in presses {
         presses.sort_unstable();
-        let hits: Vec<i64> = fight
-            .hits
-            .iter()
+        let hits: Vec<i64> = landed(fight)
             .filter(|h| h.origin == Origin::Burst)
             .filter(|h| matches!(h.source, Source::Avatar { avatar: a, .. } if a == avatar))
             .map(|h| h.at)
@@ -88,7 +99,7 @@ fn failed_bursts(fight: &Fight, now: i64) -> HashSet<(u64, i64)> {
 
 /// What was played, duplicate presses removed, from the start to the last hit.
 pub fn rotation(fight: &Fight) -> Vec<Action> {
-    let end = fight.hits.last().map_or(i64::MAX, |h| h.at);
+    let end = fight.dealt().map_or(i64::MAX, |(_, last)| last);
     actions(fight, end, i64::MAX)
 }
 
@@ -228,7 +239,7 @@ fn hold_skills(fight: &Fight, start: i64, actions: &mut [Action]) {
         let end = next
             .map_or(i64::MAX, |a| a.at)
             .min(burst.at + BURST_LANDS_MS);
-        actions[i - 1].held |= fight.hits.iter().any(|h| {
+        actions[i - 1].held |= landed(fight).any(|h| {
             h.origin == Origin::Burst
                 && matches!(h.source, Source::Avatar { avatar: SKIRK, .. })
                 && (burst.at..end).contains(&(h.at - start))
@@ -261,7 +272,7 @@ fn spins(fight: &Fight, start: i64, actions: &[Action]) -> usize {
             )
             && (charge.at..end).contains(&(h.at - start))
     };
-    fight.hits.iter().filter(turn).count()
+    landed(fight).filter(turn).count()
 }
 
 /// The next action is the hit that ends the spin.
@@ -707,6 +718,26 @@ mod tests {
             config(&fight, &Roster::default(), &names),
             Err(Problem::Incomplete)
         );
+    }
+
+    #[test]
+    fn a_shield_that_takes_everything_does_not_end_the_rotation() {
+        use Move::{Burst, Skill};
+        let mut fight = fight(&[
+            (0, FURINA, Skill),
+            (1000, FURINA, Burst),
+            (9000, SKIRK, Skill),
+            (20_000, FURINA, Burst),
+        ]);
+        let source = Source::Avatar {
+            entity: 1,
+            avatar: FURINA,
+            team: true,
+        };
+        fight.hits = vec![hit(1500, source, Origin::Burst)];
+        fight.absorbed = vec![hit(21_000, source, Origin::Burst)];
+        let names = Names::load(Lang::English).unwrap();
+        assert_eq!(notation(&fight, &names), "Furina E Q > Skirk E > Furina Q");
     }
 
     #[test]

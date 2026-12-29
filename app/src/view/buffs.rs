@@ -60,7 +60,7 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
         let text = self.text();
-        let end = fight.hits.last()?.at;
+        let (_, end) = fight.dealt()?;
         let place = |avatar: &u64| fight.team.iter().position(|a| a == avatar);
         let mut team: Vec<_> = fight.own.iter().map(|(id, a)| (*id, *a)).collect();
         team.sort_by_key(|(_, avatar)| place(avatar).unwrap_or(usize::MAX));
