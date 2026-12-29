@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use super::active::LINGER_MS;
 use super::{
     Applied, Cast, Combat, Element, EntityId, Giver, Kind, Move, Source, Triggered, running,
     unfinished,
@@ -65,7 +66,10 @@ impl Combat {
         };
         // Also when the end of the one before was missed.
         buffs::end(&mut self.buffs, target, number, at);
-        self.buffs.retain(|b| b.end.is_none());
+        self.ended
+            .retain(|b| b.end.is_some_and(|end| at - end < LINGER_MS));
+        self.ended
+            .extend(self.buffs.extract_if(.., |b| b.end.is_some()));
         let other = |g: &Giver| (g.target, g.number) != (target, number);
         self.givers.retain(other);
         if let Some(fight) = unfinished(&mut self.fights, self.end) {
@@ -107,6 +111,17 @@ impl Combat {
         } else {
             self.origin(caster, target).0
         };
+        let lasts = effect.and_then(|effect| {
+            self.started.insert((caster, effect, step), at);
+            let started = |step| self.started.get(&(caster, effect, step)).copied();
+            buffs::lasts(
+                effect,
+                step,
+                at,
+                |name| self.amount(ability?, name),
+                started,
+            )
+        });
         if let Some(effect) = effect.filter(|effect| buffs::has_bonuses(*effect, step)) {
             let giver = Giver {
                 target,
@@ -116,6 +131,7 @@ impl Combat {
                 source,
                 effect,
                 step,
+                lasts,
             };
             self.givers.push(giver);
             self.give(at, giver);
@@ -133,6 +149,7 @@ impl Combat {
             step,
             stats,
             bonus: None,
+            lasts,
         };
         self.start_buff(buff);
     }
@@ -148,7 +165,9 @@ impl Combat {
         let entities = &self.entities;
         let stays = |target| !gone(target, entities.get(&target).map(|e| e.kind));
         self.buffs.retain(|b| stays(b.target));
+        self.ended.retain(|b| stays(b.target));
         self.givers.retain(|g| stays(g.target));
+        self.started.retain(|(caster, ..), _| stays(*caster));
     }
 
     /// What an effect adds to the hits themselves, with the amounts known now.
@@ -166,6 +185,7 @@ impl Combat {
                 step,
                 stats,
                 bonus: Some(limits),
+                lasts: giver.lasts,
             });
         }
     }

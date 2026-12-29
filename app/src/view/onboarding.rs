@@ -4,7 +4,7 @@
 
 use crate::accounts;
 use crate::assets::{GAME, LOGO_ICON, TRAY, TRAY_FIGHT};
-use crate::overlay::layout::{Element as Part, Layout};
+use crate::overlay::layout::{Edge, Element as Part, Layout, Spot};
 use crate::overlay::nearby::Shape;
 use crate::overlay::{self, DEMO, FULL_SIZE, Preview};
 use crate::{startup, tray};
@@ -761,6 +761,15 @@ impl Stats {
     fn overlay_example(&self, time: f32, width: f32) -> Div {
         let time = if self.animated { time } else { 0. };
         let preview = Preview::fighting(self.text(), time);
+        // Only a corner of the screen shows: the buffs come to its middle, over the DPS.
+        let size = |part| preview.size(part).unwrap_or_default();
+        let ([buffs, _], [_, damage]) = (size(Part::Buffs), size(Part::Damage));
+        let mut layout = Layout::default();
+        layout.buffs.x = Spot {
+            from: Edge::Start,
+            gap: ((width / OVERLAY_SCALE - buffs) / 2.) as i32,
+        };
+        layout.buffs.y.gap = layout.damage.y.gap + damage as i32 + 50;
         game_screen(px(width)).child(
             div()
                 .absolute()
@@ -768,7 +777,7 @@ impl Stats {
                 .bottom_0()
                 .w(px(FULL_SIZE.0 * OVERLAY_SCALE))
                 .h(px(FULL_SIZE.1 * OVERLAY_SCALE))
-                .child(preview.draw(Layout::default(), OVERLAY_SCALE)),
+                .child(preview.draw(layout, OVERLAY_SCALE)),
         )
     }
 
