@@ -198,20 +198,6 @@ impl Stats {
             })
     }
 
-    /// In the menu, to save the whole account.
-    pub(super) fn account_heading(&self, model: &Model, cx: &mut Context<Self>) -> Div {
-        let text = self.text();
-        let heading = menu_heading(text.export.account);
-        if model.roster.characters.is_empty() {
-            return heading;
-        }
-        let (icon, tip) = self.save_state(ACCOUNT.save, text.export.export_account);
-        heading.justify_between().child(
-            heading_button("export-all", icon, tip)
-                .on_click(cx.listener(|this, _, _, cx| this.save_good(ACCOUNT, cx))),
-        )
-    }
-
     /// On the overview: what the export holds, then to save or copy it.
     pub(super) fn export_menu(&self, cx: &mut Context<Self>) -> Div {
         let stats = cx.entity();
@@ -221,7 +207,7 @@ impl Stats {
                 .trigger(
                     Button::new("open-export")
                         .icon(Icon::new(IconName::Download))
-                        .label(self.text().wishes.export),
+                        .label(self.text().export.export_account),
                 )
                 .content(move |_, _, cx| stats.update(cx, |this, cx| this.export_panel(cx))),
         )
