@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 use aaru_core::images;
 use aaru_core::lang::Lang;
 use aaru_core::map::{self as maps, Kind as ChestKind, MAPS, Map, Official, Puzzle, Spot};
-use aaru_core::world::{Challenge, Chest, Player, Progress, State, Task};
+use aaru_core::world::{Challenge, Chest, Cover, Player, Progress, State, Task};
 
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 
@@ -499,6 +499,7 @@ impl Stats {
         let marks = view.marks(model);
         self.ask_spots(cx);
         self.ask_places(cx);
+        self.ask_note(model, cx);
         let scene = self.scene(camera, marks, window, cx);
         h_flex()
             .size_full()
@@ -515,6 +516,7 @@ impl Stats {
         let lang = self.settings.language;
         if self.map_view.lang.replace(lang) != Some(lang) {
             self.map_view.spots.clear();
+            self.map_view.site.notes.clear();
         }
         if !self.settings.images || self.map_view.spots.contains_key(&map.scene) {
             return;
@@ -851,6 +853,8 @@ impl Stats {
     /// Beside the chest that was clicked.
     fn chosen_card(&self, camera: &Camera, scale: f32, model: &Model) -> Option<AnyElement> {
         let text = self.text().map;
+        let note = self.map_view.note(model);
+        let note = note.map(|note| small_text(note).whitespace_normal());
         let (at, kind, chest) = match self.map_view.chosen? {
             Chosen::Challenge(group, config) => {
                 let mut challenges = model.world.challenges.iter();
@@ -862,8 +866,8 @@ impl Stats {
                 let chest = chests.find(|c| (c.group, c.config) == (group, config))?;
                 (self.map_view.map.place(chest.at), chest.kind, Some(chest))
             }
-            Chosen::Puzzle(id) => return self.puzzle_card(camera, scale, id),
-            Chosen::Place(label, id) => return self.place_card(camera, scale, label, id),
+            Chosen::Puzzle(id) => return self.puzzle_card(camera, scale, id, note),
+            Chosen::Place(label, id) => return self.place_card(camera, scale, label, id, note),
             Chosen::Spot(id) => {
                 let left = self.map_view.left.as_ref()?;
                 let spot = left.spots.iter().find(|s| s.id == id)?;
@@ -876,9 +880,14 @@ impl Stats {
         }
         let guards = self.guards(chest);
         let challenge = chest.is_some_and(|c| c.challenge);
+        let cover = chest.and_then(|c| c.cover).map(|cover| match cover {
+            Cover::Rocks => text.under_rocks,
+            Cover::Brambles => text.under_brambles,
+            Cover::Ice => text.frozen,
+        });
         let detail = match state {
+            Some(State::Locked) if cover.is_some() => cover,
             Some(State::Locked) if challenge => Some(text.challenge),
-            Some(State::Locked) if chest.is_some_and(|c| c.under_rocks) => Some(text.under_rocks),
             Some(State::Locked) if guards.is_empty() => Some(text.locked),
             Some(State::Locked) => Some(text.guarded),
             None if matches!(kind, ChestKind::Oculus(_)) => Some(text.oculus_detail),
@@ -886,10 +895,18 @@ impl Stats {
             _ => None,
         };
         let facts = self.facts(at, chest.map(|c| (c.at[1], c.opened, c.seen)));
+        let unknown = detail == Some(text.locked);
         let detail = detail.map(|d| div().text_color(theme::secondary()).child(d));
-        let rows = guards.len();
+        let beside = chest.filter(|_| unknown).and_then(|chest| {
+            let puzzle = self.map_view.beside(chest)?;
+            let name = self.map_view.official()?.name(puzzle);
+            Some(div().child(format!("{} {name}", text.beside)))
+        });
+        let rows = guards.len() + usize::from(beside.is_some()) + note_rows(note.is_some());
         let body = detail
             .into_iter()
+            .chain(beside)
+            .chain(note)
             .chain(guards)
             .chain(facts.map(small_text));
         let name = self.kind_name(kind);
@@ -916,23 +933,27 @@ impl Stats {
     }
 
     /// Only the official map knows it: nothing says whether it is solved.
-    fn puzzle_card(&self, camera: &Camera, scale: f32, id: u64) -> Option<AnyElement> {
+    fn puzzle_card(
+        &self,
+        camera: &Camera,
+        scale: f32,
+        id: u64,
+        note: Option<Div>,
+    ) -> Option<AnyElement> {
         let view = &self.map_view;
         let puzzles = &view.left.as_ref().filter(|_| view.puzzles)?.puzzles;
         let puzzle = puzzles.iter().find(|p| p.id == id)?;
-        let Some(Spots::Found(official)) = view.spots.get(&view.map.scene) else {
-            return None;
-        };
         let text = self.text().map;
-        let name = official.name(puzzle).to_owned().into();
+        let name = view.official()?.name(puzzle).to_owned().into();
         let detail = div()
             .text_color(theme::secondary())
             .child(text.puzzle_detail);
         let facts = self.facts(puzzle.at, None).map(small_text);
-        let body = std::iter::once(detail).chain(facts);
+        let rows = note_rows(note.is_some());
+        let body = std::iter::once(detail).chain(note).chain(facts);
         let head = (name, text.puzzle, draw::color(None));
         let place = camera.place(puzzle.at, view.bounds.get(), scale);
-        Some(self.card(place, puzzle.at, head, 0, body))
+        Some(self.card(place, puzzle.at, head, rows, body))
     }
 
     fn challenge_card(
@@ -1279,6 +1300,11 @@ impl Stats {
 }
 
 /// Over the map.
+/// Room that the words of a player take on a card, at most, in rows of `GUARD_ROW`.
+fn note_rows(some: bool) -> usize {
+    if some { 5 } else { 0 }
+}
+
 fn floating() -> Div {
     div()
         .absolute()

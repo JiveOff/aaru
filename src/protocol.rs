@@ -408,6 +408,9 @@ pub struct ObjectState {
     pub entity: u32,
     pub state: u32,
     pub opened: u64,
+    pub brambles: u64,
+    pub frozen: u64,
+    pub rock: u64,
 }
 
 #[derive(Debug, Deserialize)]

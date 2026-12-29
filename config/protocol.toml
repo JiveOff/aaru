@@ -210,6 +210,11 @@ entity = 8
 # Missing when it is ready, 101 when locked.
 state = 14
 opened = 102
+# Locked by brambles to burn: seen once, back to ready when they burn. The two others follow
+# the game's own order of states, and were not seen.
+brambles = 104
+frozen = 105
+rock = 106
 
 # A challenge starts. Its chest comes then, locked, or only at the success. Seen four times.
 [challenge]

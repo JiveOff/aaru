@@ -53,9 +53,35 @@ pub struct Chest {
     /// The reward of a challenge: some only come once that is won.
     #[serde(default)]
     pub challenge: bool,
-    /// Under a pile of rocks to break.
+    /// What to remove to unlock it.
     #[serde(default)]
-    pub under_rocks: bool,
+    pub cover: Option<Cover>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cover {
+    /// To break.
+    Rocks,
+    /// To burn.
+    Brambles,
+    /// To melt.
+    Ice,
+}
+
+impl Cover {
+    fn of(state: Option<u64>) -> Option<Self> {
+        let p = &protocol::current().object_state;
+        let covers = [
+            (p.brambles, Self::Brambles),
+            (p.frozen, Self::Ice),
+            (p.rock, Self::Rocks),
+        ];
+        let mut covers = covers.into_iter();
+        covers
+            .find(|(known, _)| state == Some(*known))
+            .map(|(_, cover)| cover)
+    }
 }
 
 impl Chest {
@@ -297,8 +323,8 @@ impl World {
         if number == protocol::current().rocks.gadget {
             self.rocks.insert(group);
             let chests = self.chests.iter_mut().filter(|c| c.group == group);
-            let new = chests.filter(|c| !c.under_rocks);
-            return new.map(|chest| chest.under_rocks = true).count() > 0;
+            let new = chests.filter(|c| c.cover.is_none());
+            return new.map(|chest| chest.cover = Some(Cover::Rocks)).count() > 0;
         }
         let mut found = Challenge {
             group,
@@ -335,6 +361,8 @@ impl World {
         };
         self.around.insert(id, (group, config));
         let state = state(gadget.int(p.gadget_state));
+        let rocks = self.rocks.contains(&group).then_some(Cover::Rocks);
+        let cover = Cover::of(gadget.int(p.gadget_state)).or(rocks);
         let mut chest = Chest {
             group,
             config,
@@ -346,13 +374,13 @@ impl World {
             opened: None,
             guards: Vec::new(),
             challenge: self.earned.contains(&group),
-            under_rocks: self.rocks.contains(&group),
+            cover,
         };
         if let Some(known) = self.find(group, config) {
             chest.opened = known.opened;
             chest.guards = std::mem::take(&mut known.guards);
             chest.challenge |= known.challenge;
-            chest.under_rocks |= known.under_rocks;
+            chest.cover = chest.cover.or(known.cover);
         }
         for monster in &self.monsters {
             chest.guarded_by(monster);
@@ -776,5 +804,15 @@ mod tests {
         assert_eq!(world.chests.len(), 2);
         world.leave();
         assert_eq!(world.chests.len(), 2);
+    }
+
+    #[test]
+    fn brambles_are_a_state_of_the_chest() {
+        let mut world = in_teyvat();
+        received(&mut world, 1, 23648, &chest(77, 104));
+        assert_eq!(world.chests[0].state, State::Locked);
+        assert_eq!(world.chests[0].cover, Some(Cover::Brambles));
+        received(&mut world, 2, 20205, &int(8, 77));
+        assert_eq!(world.chests[0].state, State::Ready);
     }
 }

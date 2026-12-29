@@ -25,6 +25,14 @@ const PUZZLES: u64 = 186;
 /// Of the second group, also sent by the game.
 const SEELIE: u64 = 18;
 const CHALLENGE: u64 = 64;
+/// The one with the oculi.
+const SPECIAL: u64 = 4;
+const POINT: &str =
+    "https://sg-public-api-static.hoyolab.com/common/map_user/ys_obc/v1/map/point/info";
+/// The materials of Teyvat, 24,000 points, make 6 MB.
+const HEAVIEST: u64 = 16 * 1024 * 1024;
+/// Characters of a note that fit on a card.
+const NOTE: usize = 280;
 const IMAGES: &str = "https://act-webstatic.hoyoverse.com/map_manage/map";
 
 /// A world, drawn apart from the others.
@@ -176,19 +184,32 @@ impl Map {
         known.then(|| format!("{IMAGES}/{id}/{version}/{x}_{y}_{level}.webp"))
     }
 
-    /// All its chests.
-    /// Every point of a group, asked when the player turns it on.
-    pub fn ask_places(&self, label: u64) -> Result<Vec<Place>> {
-        let id = self.id;
-        let url = format!("{POINTS}?map_id={id}&app_sn=ys_obc&lang=en-us&label_ids={label}");
-        let points = points(&web::download(&url)?)?.into_iter();
-        let points = points.filter(|p| p.label_id == label);
-        Ok(points
-            .map(|p| Place {
+    fn address(&self, page: &str, lang: Lang) -> String {
+        let lang = match lang {
+            Lang::English => "en-us",
+            Lang::French => "fr-fr",
+        };
+        format!("{page}?map_id={}&app_sn=ys_obc&lang={lang}", self.id)
+    }
+
+    /// The points of a whole group, by kind: the site does not give one kind alone.
+    pub fn ask_places(&self, group: u64) -> Result<HashMap<u64, Vec<Place>>> {
+        let url = self.address(POINTS, Lang::English) + &format!("&label_ids={group}");
+        let mut places: HashMap<u64, Vec<Place>> = HashMap::new();
+        for p in points(&web::download_up_to(&url, HEAVIEST)?)? {
+            let place = Place {
                 id: p.id,
                 at: self.point(&p),
-            })
-            .collect())
+            };
+            places.entry(p.label_id).or_default().push(place);
+        }
+        Ok(places)
+    }
+
+    /// What a player wrote about a point, often nothing.
+    pub fn ask_note(&self, point: u64, lang: Lang) -> Result<String> {
+        let url = self.address(POINT, lang) + &format!("&point_id={point}");
+        note(&web::download(&url)?)
     }
 
     fn point(&self, point: &Point) -> [f32; 2] {
@@ -197,20 +218,10 @@ impl Map {
 
     /// The chests, the oculi, the puzzles, and the names of everything else.
     pub fn ask(&self, lang: Lang) -> Result<Official> {
-        let lang = match lang {
-            Lang::English => "en-us",
-            Lang::French => "fr-fr",
-        };
-        let common = format!("map_id={}&app_sn=ys_obc&lang={lang}", self.id);
-        let labels = web::download(&format!("{LABELS}?{common}"))?;
-        let oculi = Kind::OCULI.map(|(.., label)| label);
-        let wanted: Vec<String> = [CHESTS, PUZZLES]
-            .into_iter()
-            .chain(oculi)
-            .map(|label| label.to_string())
-            .collect();
-        let points = format!("{POINTS}?{common}&label_ids={}", wanted.join(","));
-        self.read(&web::download(&points)?, &labels)
+        let labels = web::download(&self.address(LABELS, lang))?;
+        let points = self.address(POINTS, lang);
+        let url = format!("{points}&label_ids={CHESTS},{PUZZLES},{SPECIAL}");
+        self.read(&web::download_up_to(&url, HEAVIEST)?, &labels)
     }
 
     fn read(&self, answer: &[u8], labels: &[u8]) -> Result<Official> {
@@ -388,6 +399,25 @@ impl Official {
     pub fn name(&self, puzzle: &Puzzle) -> &str {
         self.names.get(&puzzle.label).map_or("", String::as_str)
     }
+
+    /// The puzzle beside a chest: the only word on what locks it, when the game says nothing.
+    pub fn beside(&self, map: &Map, chest: &Chest) -> Option<&Puzzle> {
+        nearest(map, chest, self.puzzles.iter().map(|p| (p, p.at)))
+    }
+
+    /// Its point on the site.
+    pub fn spot(&self, map: &Map, chest: &Chest) -> Option<&Spot> {
+        let same = self.spots.iter().filter(|spot| spot.kind == chest.kind);
+        nearest(map, chest, same.map(|s| (s, s.at)))
+    }
+}
+
+fn nearest<T>(map: &Map, chest: &Chest, points: impl Iterator<Item = (T, [f32; 2])>) -> Option<T> {
+    let here = map.place(chest.at);
+    let points = points.map(|(point, at)| (point, map.distance(here, at)));
+    let near = points.filter(|(_, away)| *away <= REACH);
+    near.min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(point, _)| point)
 }
 
 /// What gives a chest once it is solved. Most are never announced by the game.
@@ -428,6 +458,31 @@ struct Point {
     label_id: u64,
     x_pos: f32,
     y_pos: f32,
+}
+
+/// Cut when it is too long for a card.
+fn note(answer: &[u8]) -> Result<String> {
+    #[derive(Deserialize)]
+    struct Answer {
+        data: Option<Data>,
+    }
+    #[derive(Deserialize)]
+    struct Data {
+        info: Info,
+    }
+    #[derive(Deserialize)]
+    struct Info {
+        #[serde(default)]
+        content: String,
+    }
+    let answer: Answer = serde_json::from_slice(answer)?;
+    let content = answer.data.context("no point")?.info.content;
+    let mut words = content.split_whitespace().collect::<Vec<_>>().join(" ");
+    if let Some((end, _)) = words.char_indices().nth(NOTE) {
+        words.truncate(end);
+        words.push('…');
+    }
+    Ok(words)
 }
 
 fn points(answer: &[u8]) -> Result<Vec<Point>> {
@@ -525,7 +580,7 @@ mod tests {
             opened: None,
             guards: Vec::new(),
             challenge: false,
-            under_rocks: false,
+            cover: None,
         }
     }
 
@@ -623,5 +678,36 @@ mod tests {
         // An investigation spot, and a junk chest.
         assert_eq!(Kind::of_gadget(70210101), None);
         assert_eq!(Kind::of_gadget(70330342), None);
+    }
+
+    #[test]
+    fn the_site_tells_what_locks_a_chest() {
+        // The chest under brambles of 2026-12-29, and the point beside it.
+        let answer = br#"{"data":{"point_list":[
+            {"id":564,"label_id":17,"x_pos":510.5,"y_pos":205.5},
+            {"id":2755,"label_id":77,"x_pos":474,"y_pos":224.05},
+            {"id":4461,"label_id":64,"x_pos":441,"y_pos":191}]}}"#;
+        let official = MAPS[0].read(answer, LABELS_ANSWER).unwrap();
+        let locked = chest(Kind::Common, 2098.9, -1221.);
+        let beside = official.beside(&MAPS[0], &locked).unwrap();
+        assert_eq!(official.name(beside), "Small puzzle");
+        assert!(official.spot(&MAPS[0], &locked).is_none());
+    }
+
+    #[test]
+    fn a_note_is_short() {
+        let answer = |text: &str| format!(r#"{{"data":{{"info":{{"content":"{text}"}}}}}}"#);
+        assert_eq!(
+            note(answer(" Defeat\\n3 slimes ").as_bytes()).unwrap(),
+            "Defeat 3 slimes"
+        );
+        assert_eq!(
+            note(answer(&"é".repeat(999)).as_bytes())
+                .unwrap()
+                .chars()
+                .count(),
+            NOTE + 1
+        );
+        assert!(note(br#"{"data":null}"#).is_err());
     }
 }

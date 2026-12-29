@@ -7,7 +7,9 @@
   The entity number only lasts until the next loading screen.
 - An opened chest is no longer announced (seen after two returns, 2026-12-29). The absence of
   a chest proves nothing alone: a puzzle may hide it. So the map says "not checked yet".
-- States seen: 0 ready, 101 locked by a camp, 102 opened. Any other one counts as locked.
+- States seen: 0 ready, 101 locked by a camp, 102 opened, 104 locked by brambles to burn
+  (seen once, alone in its group, 0 once they burnt, 2026-12-29). 105 frozen and 106 under
+  rock follow the game's order of states: not seen. Any other one counts as locked.
 - The guards of a locked chest are the monsters of its group, 40 m around at most: seen for 13
   camps on 2026-12-29, the farthest guard at 17 m. A chest is unlocked with the death of the
   last one. An ambush only comes out when the player is 2 m away: no monster does not prove a
@@ -47,6 +49,14 @@
   the map, its version changes too: update `MAPS`, all its numbers coming from the site's
   `v3/map/info` (`detail_v2`).
 - The list of chests is asked the first time a map is shown, never saved.
+- Everything else on that map is listed by the page under the groups of the site, folded, with
+  their names and numbers, so a new kind appears by itself. All are off at first: the points of
+  a kind are asked when it is turned on, once per map, and never saved. The site only gives the
+  points of whole groups: asked for a kind alone, it answers nothing. The heaviest one, the
+  materials of Teyvat, makes 6 MB.
+- `v1/map/point/info` gives what a player wrote about a point, often nothing: asked when the
+  point is chosen. For a chest, it is the one of the nearest puzzle, 25 m at most, which also says
+  what may lock it when the game does not: "Sealed Chest" at 6 m from the one under brambles.
 - The puzzles are the group 186 of the site, whose names are asked too, in the player's language.
   The game does not say whether most are solved: the map only shows where they are. A challenge
   or a Seelie that the game has shown replaces its point.
