@@ -275,6 +275,9 @@ mod tests {
             (en.short(9_999), fr.short(7_050_030)),
             ("9,999".into(), "7,1M".into())
         );
+        assert_eq!(en.distance(840.2), "840 m");
+        assert_eq!(fr.distance(12_430.), "12,4 km");
+        assert_eq!(en.distance(1_234_567.), "1,235 km");
         assert_eq!(en.short(350_400), "350k");
         assert_eq!(en.brief(9_999.0), "9,999");
         assert_eq!(en.brief(48_210.0), "48.2k");

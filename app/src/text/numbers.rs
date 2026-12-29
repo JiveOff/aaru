@@ -73,6 +73,22 @@ impl Text {
         }
     }
 
+    /// From metres: 840 -> "840 m", 12430 -> "12.4 km" or "12,4 km"
+    pub fn distance(&self, metres: f32) -> String {
+        if metres < 1000. {
+            return format!("{metres:.0} m");
+        }
+        let km = metres / 1000.;
+        if km >= 100. {
+            return format!("{} km", self.number(f64::from(km)));
+        }
+        let km = format!("{km:.1} km");
+        match self.lang {
+            Lang::English => km,
+            Lang::French => km.replace('.', ","),
+        }
+    }
+
     /// 21942.1 -> "21,942" or "21 942"
     pub fn number(&self, value: f64) -> String {
         let separator = match self.lang {

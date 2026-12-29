@@ -1,5 +1,6 @@
 //! Settings, kept between launches in the user's folder.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -10,10 +11,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::accounts;
 use crate::overlay::layout::Layout;
+use crate::overlay::nearby::Chests;
 use crate::overlay::web::Streaming;
 use crate::presence::Presence;
 use crate::setup;
 use crate::tools::Tools;
+use aaru_core::map::Kind;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -36,6 +39,8 @@ pub struct Settings {
     pub closed_announcement: Option<u64>,
     /// Days during which fights keep all their details; 0: forever.
     pub keep_fights: u32,
+    /// Keep where the player goes, for the map.
+    pub trails: bool,
     /// Whether what the enemies' shields took counts in the damage and the DPS.
     pub count_shields: bool,
     /// Buffs below the chart: thin lines, without their names.
@@ -61,10 +66,14 @@ pub struct Settings {
     pub overlay_log: bool,
     /// Where its elements go. Tables come last in TOML: from this one on.
     pub overlay_layout: Layout,
+    /// What is left to take around the player.
+    pub overlay_chests: Chests,
     /// The overlay as a web page, for OBS.
     pub streaming: Streaming,
     /// What Discord shows.
     pub presence: Presence,
+    /// What the Map page shows.
+    pub map: MapFilters,
     /// The WebSocket for other tools.
     pub tools: Tools,
 }
@@ -82,6 +91,7 @@ impl Default for Settings {
             announcements: true,
             closed_announcement: None,
             keep_fights: 30,
+            trails: true,
             count_shields: true,
             compact_buffs: false,
             show_energy: true,
@@ -94,9 +104,40 @@ impl Default for Settings {
             overlay_training: true,
             overlay_log: true,
             overlay_layout: Layout::default(),
+            overlay_chests: Chests::default(),
             streaming: Streaming::default(),
             presence: Presence::default(),
+            map: MapFilters::default(),
             tools: Tools::default(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MapFilters {
+    pub opened: bool,
+    pub unseen: bool,
+    pub challenges: bool,
+    pub puzzles: bool,
+    /// Where the player went.
+    pub trail: bool,
+    /// Kinds of points of the official map, by their number there.
+    pub points: BTreeSet<u64>,
+    /// Kinds of chests and oculi left out.
+    pub hidden: BTreeSet<Kind>,
+}
+
+impl Default for MapFilters {
+    fn default() -> Self {
+        Self {
+            opened: true,
+            unseen: true,
+            challenges: true,
+            puzzles: true,
+            trail: true,
+            points: BTreeSet::new(),
+            hidden: BTreeSet::new(),
         }
     }
 }
@@ -167,6 +208,7 @@ fn adopt(user: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::overlay::nearby::Shape;
     use crate::presence::Piece;
 
     #[test]
@@ -182,6 +224,7 @@ mod tests {
             announcements: false,
             closed_announcement: Some(71),
             keep_fights: 0,
+            trails: false,
             count_shields: false,
             compact_buffs: true,
             show_energy: false,
@@ -197,6 +240,12 @@ mod tests {
                 action: Layout::default().damage,
                 ..Layout::default()
             },
+            overlay_chests: Chests {
+                on: true,
+                shape: Shape::Circle,
+                range: 50,
+                in_fights: true,
+            },
             streaming: Streaming {
                 on: true,
                 port: 1234,
@@ -206,6 +255,13 @@ mod tests {
                 second: Vec::new(),
                 favorite: Some(10000114),
                 ..Presence::default()
+            },
+            map: MapFilters {
+                opened: false,
+                trail: false,
+                points: [141, 29].into(),
+                hidden: [Kind::Mora, Kind::Oculus(107001)].into(),
+                ..MapFilters::default()
             },
             tools: Tools {
                 on: true,

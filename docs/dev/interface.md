@@ -126,6 +126,20 @@ Training page has the same switch.
   the width of a text once drawn: `Played::width` estimates it to keep what fits. A burst
   pressed without energy shows for 5 s, then goes away (`failed_bursts`). Seen over the
   game on 2026-12-28, with Skirk's `hE`.
+- Nearby chests (`overlay/nearby.rs`, asked by Antoine on 2026-12-29), off by default: a radar
+  with the north at the top, by default in the middle of the left edge, or marks in a circle
+  around the center of the screen. Its switch turns the overlay on if
+  neither overlay is. The one of the Map page says "in game": the overlay for OBS is not
+  enough for it. Within 150 m by default (Antoine,
+  after a chest at 108 m that a range of 100 left out). It shows what the game has announced and that is not taken, with the
+  Map page's filters for chests, oculi and challenges. Not the other points of the official map:
+  this close, a chest that the game does not announce is most likely opened already.
+- No packet known gives the camera's direction. The top of the circle is where the character
+  faces: right while walking, wrong while looking around. The radar does not depend on it.
+- The position comes about twice a second (`glide.rs` fills the gaps), and the radar is drawn
+  30 times a second at most while the player walks, not at all when they stand still.
+- It hides during fights, in domains and in someone else's world. Seen over the game by Antoine on
+  2026-12-29 (the radar).
 - Keys are the game's default ones, named after the player's keyboard layout (`A`
   for the burst on AZERTY). Keys changed in the game are not known.
 - The countdown starts from the last step as it was played, not from the start of

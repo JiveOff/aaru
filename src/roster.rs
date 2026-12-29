@@ -7,6 +7,7 @@ use auto_artifactarium::{
     GameCommand, matches_avatars_all_data_notify, matches_item_change_packet,
     matches_item_del_packet, matches_items_all_data_notify, matches_player_property_packet,
 };
+use protobuf::{Message as _, UnknownValueRef};
 use serde::{Deserialize, Serialize};
 
 use crate::combat::Element;
@@ -54,6 +55,12 @@ pub const DAMAGE_BONUSES: [(Element, u32); 8] = [
     (Element::Cryo, 46),
 ];
 
+/// `AvatarInfo.avatar_type` of the player's own characters. Lent ones have 3.
+const OWNED: u32 = 1;
+
+/// Field of `AvatarInfo` that only lent characters have.
+const TRIAL_INFO: u32 = 9;
+
 const FIRST_AVATAR: u64 = 10000000;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -70,6 +77,15 @@ pub struct Roster {
     /// Characters whose gear changed, and when.
     #[serde(skip)]
     changed: HashMap<u64, i64>,
+    /// Characters lent by a quest, a domain or a trial event, and what they wear. Never
+    /// saved, nor counted with the player's.
+    #[serde(skip)]
+    lent: Vec<Character>,
+    #[serde(skip)]
+    lent_items: HashMap<u64, Item>,
+    /// GUIDs of the team's characters.
+    #[serde(skip)]
+    team: Vec<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -93,6 +109,9 @@ pub struct Character {
     pub base_talents: [u32; 3],
     pub stats: BTreeMap<u32, f32>,
     equipped: Vec<u64>,
+    /// Lent by the game, not the player's. Only kept with a fight.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lent: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -179,6 +198,7 @@ impl Roster {
                     return false;
                 };
                 self.characters = avatars.iter().filter_map(Character::new).collect();
+                self.lend(&avatars);
                 true
             }
             Some(Command::Items) => {
@@ -200,6 +220,7 @@ impl Roster {
             }
             Some(Command::Team) => Message::new(message).is_some_and(|m| self.team(m)),
             Some(Command::Equip) => Message::new(message).is_some_and(|m| self.equip(at, m)),
+            Some(Command::TalentSet) => Message::new(message).is_some_and(|m| self.talent_set(m)),
             Some(Command::Stats) => Message::new(message).is_some_and(|m| self.stats(at, m)),
             Some(_) => false,
             None => self.change(id, message),
@@ -221,6 +242,9 @@ impl Roster {
         let Some(uid) = self.characters.first().map(|c| c.guid >> 32) else {
             return false;
         };
+        if let Some(avatars) = matches_avatars_all_data_notify(message) {
+            return self.join(uid, &avatars);
+        }
         // The library sets apart the lists of ten items or more.
         let items =
             matches_item_change_packet(&command).or_else(|| matches_items_all_data_notify(message));
@@ -247,6 +271,57 @@ impl Roster {
             changed |= self.stacks.remove(&guid).is_some() | self.items.remove(&guid).is_some();
         }
         changed
+    }
+
+    /// Characters obtained since login, sent the way they are at login. Those already
+    /// known are left alone: their stats may include the buffs of a fight.
+    fn join(&mut self, uid: u64, avatars: &[AvatarInfo]) -> bool {
+        let before = self.characters.len();
+        for info in avatars.iter().filter(|info| info.guid >> 32 == uid) {
+            if self.character(info.avatar_id.into()).is_none() {
+                self.characters.extend(Character::new(info));
+            }
+        }
+        self.lend(avatars) | (self.characters.len() != before)
+    }
+
+    /// Keeps those that are lent, apart from the player's. True if there are any.
+    fn lend(&mut self, avatars: &[AvatarInfo]) -> bool {
+        let mut any = false;
+        for info in avatars {
+            let Some(character) = Character::lent(info) else {
+                continue;
+            };
+            any = true;
+            self.lent_items.extend(lent_items(info));
+            self.lent.retain(|c| c.guid != character.guid);
+            self.lent.push(character);
+        }
+        any
+    }
+
+    /// The lent characters of the current team.
+    pub fn lent(&self) -> impl Iterator<Item = &Character> {
+        self.lent.iter().filter(|c| self.team.contains(&c.guid))
+    }
+
+    /// In the gear kept with a fight: who was lent.
+    pub fn lent_avatars(&self) -> impl Iterator<Item = u64> + use<'_> {
+        self.characters.iter().filter(|c| c.lent).map(|c| c.avatar)
+    }
+
+    /// The one being played: lent if the team has it so, otherwise the player's.
+    pub fn played(&self, avatar: u64) -> Option<&Character> {
+        let lent = self.lent().find(|c| c.avatar == avatar);
+        lent.or_else(|| self.character(avatar))
+    }
+
+    /// The element of any character, also of one that is not in the account.
+    pub fn element(&self, avatar: u64) -> Option<Element> {
+        match self.played(avatar) {
+            Some(character) => character.element(),
+            None => gear::depot(first_depot(avatar)).and_then(gear::Depot::element),
+        }
     }
 
     /// A character or one of their talents raised: the only messages with both their
@@ -300,6 +375,32 @@ impl Roster {
         true
     }
 
+    /// The Traveler resonated with another element.
+    fn talent_set(&mut self, message: Message) -> bool {
+        let p = &protocol::current().talent_set;
+        let guid = message.int(p.avatar_guid).filter(|guid| *guid != 0);
+        let (Some(guid), Some(depot)) = (guid, message.int(p.id)) else {
+            return false;
+        };
+        let Some(character) = self.characters.iter_mut().find(|c| c.guid == guid) else {
+            return false;
+        };
+        let before = character.clone();
+        let find = |map, key: u32| {
+            let mut entries = message.messages(map);
+            let entry = entries.find(|e| e.int(p.key) == Some(key.into()))?;
+            u32::try_from(entry.int(p.value)?).ok()
+        };
+        character.depot = depot;
+        (character.base_talents, character.talents) = talents(
+            depot,
+            |skill| find(p.level, skill),
+            |group| find(p.extra_level, group),
+        );
+        character.constellations = message.ints(p.constellation).len();
+        *character != before
+    }
+
     /// Only just after a change: in combat, buffs are added to it.
     fn stats(&mut self, at: i64, message: Message) -> bool {
         let p = protocol::current();
@@ -328,11 +429,18 @@ impl Roster {
     /// The team is sent again with its current gear.
     fn team(&mut self, message: Message) -> bool {
         let p = protocol::current();
-        let mut changed = false;
-        for entity in message
-            .messages(p.team.member)
-            .filter_map(|m| m.message(p.team.entity))
-        {
+        let members = message.messages(p.team.member);
+        let team: Vec<u64> = members
+            .filter_map(|member| member.int(p.team.avatar_guid))
+            .collect();
+        // Only shows with lent characters, before or after.
+        let lent = self.lent().count();
+        self.team = team;
+        let mut changed = lent != self.lent().count();
+        for member in message.messages(p.team.member) {
+            let Some(entity) = member.message(p.team.entity) else {
+                continue;
+            };
             let Some(avatar) = entity.message(p.entity.avatar) else {
                 continue;
             };
@@ -340,6 +448,11 @@ impl Roster {
             let Some(character) = self.characters.iter_mut().find(|c| Some(c.avatar) == id) else {
                 continue;
             };
+            // The same one, lent to the player or played by someone else.
+            let guid = member.int(p.team.avatar_guid);
+            if character.guid != 0 && guid.is_some_and(|guid| guid != character.guid) {
+                continue;
+            }
             let weapon = avatar
                 .message(p.entity.weapon)
                 .and_then(|w| w.int(p.entity.weapon_guid));
@@ -372,14 +485,11 @@ impl Roster {
 
     /// These characters and what they wear, nothing else.
     pub fn only(&self, avatars: &[u64]) -> Self {
-        let kept = self.characters.iter();
-        let characters: Vec<Character> = kept
-            .filter(|c| avatars.contains(&c.avatar))
-            .cloned()
-            .collect();
+        let played = avatars.iter().filter_map(|avatar| self.played(*avatar));
+        let characters: Vec<Character> = played.cloned().collect();
         let worn = characters.iter().flat_map(|c| &c.equipped);
         let items = worn
-            .filter_map(|guid| Some((*guid, self.items.get(guid)?.clone())))
+            .filter_map(|guid| Some((*guid, self.item(*guid)?.clone())))
             .collect();
         Self {
             characters,
@@ -505,7 +615,11 @@ impl Roster {
         character
             .equipped
             .iter()
-            .filter_map(|guid| self.items.get(guid))
+            .filter_map(|guid| self.item(*guid))
+    }
+
+    fn item(&self, guid: u64) -> Option<&Item> {
+        self.items.get(&guid).or_else(|| self.lent_items.get(&guid))
     }
 }
 
@@ -538,6 +652,21 @@ pub fn has_wallet(id: u16, message: &[u8]) -> bool {
     unnamed(id, message).is_some_and(|command| wallet(&command).is_some())
 }
 
+/// Levels of the three talents of a set, without the bonus of the constellations, then
+/// with it.
+fn talents(
+    depot: u64,
+    level: impl Fn(u32) -> Option<u32>,
+    extra: impl Fn(u32) -> Option<u32>,
+) -> ([u32; 3], [u32; 3]) {
+    let Some(depot) = gear::depot(depot) else {
+        return ([0; 3], [0; 3]);
+    };
+    let base = depot.skills.map(|skill| level(skill).unwrap_or(1));
+    let all = std::array::from_fn(|i| base[i] + extra(depot.groups[i]).unwrap_or(0));
+    (base, all)
+}
+
 impl Stack {
     /// `None` for a weapon or an artifact.
     fn new(item: &protos::Item) -> Option<Self> {
@@ -551,6 +680,25 @@ impl Stack {
     }
 }
 
+/// What a lent character wears: it is not in the bag, but in `trial_avatar_info`, a field
+/// that the library leaves aside.
+fn lent_items(info: &AvatarInfo) -> Vec<(u64, Item)> {
+    let unread = info.special_fields.unknown_fields().iter();
+    let trial = unread.filter_map(|(field, value)| match value {
+        UnknownValueRef::LengthDelimited(bytes) if field == TRIAL_INFO => Message::new(bytes),
+        _ => None,
+    });
+    let entries = trial.flat_map(Message::fields);
+    let items = entries.filter_map(|(_, value)| match value {
+        Value::Bytes(bytes) => protos::Item::parse_from_bytes(bytes).ok(),
+        _ => None,
+    });
+    items
+        .filter(|item| info.equip_guid_list.contains(&item.guid))
+        .filter_map(|item| Some((item.guid, Item::new(item.item_id, item.detail?)?)))
+        .collect()
+}
+
 /// Talent set of every character but the Traveler, who has one per element.
 pub fn first_depot(avatar: u64) -> u64 {
     avatar.saturating_sub(FIRST_AVATAR) * 100 + 1
@@ -558,32 +706,43 @@ pub fn first_depot(avatar: u64) -> u64 {
 
 impl Character {
     fn new(info: &AvatarInfo) -> Option<Self> {
+        // Lent by a quest, a domain or a trial event: with a GUID of this player too, but
+        // another type, and no friendship level. No type: its field may have moved.
+        if !matches!(info.avatar_type, 0 | OWNED) {
+            return None;
+        }
+        Self::read(info).filter(|c| c.friendship > 0)
+    }
+
+    /// Only one that is not the player's.
+    fn lent(info: &AvatarInfo) -> Option<Self> {
+        if matches!(info.avatar_type, 0 | OWNED) {
+            return None;
+        }
+        let character = Self::read(info)?;
+        Some(Self {
+            lent: true,
+            ..character
+        })
+    }
+
+    fn read(info: &AvatarInfo) -> Option<Self> {
         let avatar = u64::from(info.avatar_id);
         gear::avatar_stars(avatar)?;
         if gear::is_shooter(avatar) {
             return None;
         }
-        // A trial character has no friendship level.
         let friendship = info.fetter_info.as_ref().map_or(0, |f| f.exp_level);
-        if friendship == 0 {
-            return None;
-        }
         let prop = |id| {
             let value = info.prop_map.get(&id).map(|p| p.val);
             value.and_then(|v| u32::try_from(v).ok()).unwrap_or(0)
         };
         let depot = u64::from(info.skill_depot_id);
-        let base_talents = gear::depot(depot).map_or([0; 3], |depot| {
-            depot
-                .skills
-                .map(|skill| info.skill_level_map.get(&skill).copied().unwrap_or(1))
-        });
-        let talents = gear::depot(depot).map_or([0; 3], |depot| {
-            std::array::from_fn(|i| {
-                let extra = info.proud_skill_extra_level_map.get(&depot.groups[i]);
-                base_talents[i] + extra.copied().unwrap_or(0)
-            })
-        });
+        let (base_talents, talents) = talents(
+            depot,
+            |skill| info.skill_level_map.get(&skill).copied(),
+            |group| info.proud_skill_extra_level_map.get(&group).copied(),
+        );
         let mut equipped = info.equip_guid_list.clone();
         equipped.sort_unstable();
         Some(Self {
@@ -599,6 +758,7 @@ impl Character {
             base_talents,
             stats: info.fight_prop_map.iter().map(|(k, v)| (*k, *v)).collect(),
             equipped,
+            lent: false,
         })
     }
 
@@ -672,7 +832,13 @@ impl Character {
             base_talents: [1; 3],
             stats: BTreeMap::new(),
             equipped: Vec::new(),
+            lent: false,
         }
+    }
+
+    /// `None` for an element nobody knows, such as a Traveler's who has none yet.
+    pub fn element(&self) -> Option<Element> {
+        gear::depot(self.depot).and_then(gear::Depot::element)
     }
 
     pub fn stat(&self, id: u32) -> f32 {
@@ -828,8 +994,171 @@ mod tests {
     }
 
     #[test]
+    fn adds_a_character_obtained_since_login() {
+        use auto_artifactarium::r#gen::protos::PropValue;
+        use protobuf::Message as _;
+
+        const UNNAMED: u16 = 1;
+        const AMBER: u32 = 10000021;
+        let of = |uid: u64, friendship| {
+            let mut info = AvatarInfo {
+                avatar_id: AMBER,
+                guid: uid << 32 | 9,
+                equip_guid_list: vec![uid << 32 | 8],
+                ..info(friendship)
+            };
+            let level = PropValue {
+                type_: LEVEL,
+                val: 1,
+                ..Default::default()
+            };
+            info.prop_map.insert(LEVEL, level);
+            info
+        };
+        let sent = |info: &AvatarInfo| {
+            let info = info.write_to_bytes().unwrap();
+            let length = [info.len() as u8 | 0x80, (info.len() >> 7) as u8];
+            [int(5, 1), vec![11 << 3 | 2], length.to_vec(), info].concat()
+        };
+        let first = AvatarInfo {
+            guid: 7 << 32 | 1,
+            ..info(10)
+        };
+        let mut roster = Roster {
+            characters: vec![Character::new(&first).unwrap()],
+            ..Roster::default()
+        };
+        // Another player's, then one lent by a quest.
+        assert!(!roster.command(0, UNNAMED, &sent(&of(8, 1))));
+        assert!(!roster.command(0, UNNAMED, &sent(&of(7, 0))));
+        assert_eq!(roster.characters.len(), 1);
+
+        // As seen when Amber joined: her bow goes in the bag, then she comes.
+        let bytes = |field: u8, content: Vec<u8>| {
+            [vec![field << 3 | 2, content.len() as u8], content].concat()
+        };
+        let bow = bytes(6, bytes(2, int(1, 1)));
+        let bow = [int(1, 15101), int(2, 7 << 32 | 8), bow].concat();
+        let bow = [int(13, 1), bytes(14, bow)].concat();
+        assert!(roster.command(0, UNNAMED, &bow));
+        assert!(roster.command(0, UNNAMED, &sent(&of(7, 1))));
+        assert!(!roster.command(0, UNNAMED, &sent(&of(7, 1))));
+        assert_eq!(roster.characters.len(), 2);
+        let amber = roster.character(AMBER.into()).unwrap();
+        assert_eq!(amber.level, 1);
+        assert_eq!(roster.weapon(amber).map(|w| w.id), Some(15101));
+    }
+
+    #[test]
     fn a_trial_character_is_not_owned() {
         assert!(Character::new(&info(0)).is_none());
+        let of_type = |avatar_type| AvatarInfo {
+            avatar_type,
+            ..info(10)
+        };
+        assert!(Character::new(&of_type(OWNED)).is_some());
+        assert!(Character::new(&of_type(3)).is_none());
+    }
+
+    /// A lent character has the ID of the player's own one, not its GUID.
+    #[test]
+    fn a_lent_character_does_not_dress_the_real_one() {
+        let p = protocol::current();
+        let weapon = Weapon {
+            id: 15101,
+            level: 90,
+            experience: 0,
+            ascension: 6,
+            refinement: 1,
+            locked: false,
+        };
+        let mut owner = Character::new(&info(10)).unwrap();
+        owner.equipped = vec![1];
+        let mut roster = Roster {
+            characters: vec![owner],
+            items: HashMap::from([(1, Item::Weapon(weapon.clone())), (2, Item::Weapon(weapon))]),
+            ..Roster::default()
+        };
+        let team = |guid| {
+            let nested = |field: u32, content: Vec<u8>| {
+                let length = u8::try_from(content.len()).unwrap();
+                [vec![(field << 3 | 2) as u8, length], content].concat()
+            };
+            let bow = nested(p.entity.weapon, int(p.entity.weapon_guid, 2));
+            let avatar = [int(p.entity.avatar_id, NEUVILLETTE.into()), bow].concat();
+            let entity = nested(p.team.entity, nested(p.entity.avatar, avatar));
+            let member = [entity, int(p.team.avatar_guid, guid)].concat();
+            nested(p.team.member, member)
+        };
+        assert!(!roster.command(0, p.team.command, &team(900)));
+        assert_eq!(roster.characters[0].equipped, [1]);
+        assert!(roster.command(0, p.team.command, &team(500)));
+        assert_eq!(roster.characters[0].equipped, [2]);
+    }
+
+    /// As in a trial of Sandrone, on 2026-12-29: she comes, then the team has her.
+    #[test]
+    fn shows_a_lent_character_while_they_play() {
+        const UNNAMED: u16 = 1;
+        let p = protocol::current();
+        let nested = |field: u32, content: Vec<u8>| {
+            let length = [content.len() as u8 | 0x80, (content.len() >> 7) as u8];
+            [vec![(field << 3 | 2) as u8], length.to_vec(), content].concat()
+        };
+        let mut trial = info(0);
+        (trial.avatar_type, trial.guid) = (3, 7 << 32 | 90);
+        trial.equip_guid_list = vec![7 << 32 | 91];
+        let level = protos::PropValue {
+            type_: LEVEL,
+            val: 90,
+            ..Default::default()
+        };
+        trial.prop_map.insert(LEVEL, level);
+        let bow = nested(6, nested(2, [int(1, 90), int(3, 6)].concat()));
+        let bow = [int(1, 15101), int(2, 7 << 32 | 91), bow].concat();
+        let trial = [
+            trial.write_to_bytes().unwrap(),
+            nested(TRIAL_INFO, [int(1, 1133), nested(2, bow)].concat()),
+        ];
+        let arrival = [int(5, 1), nested(11, trial.concat())].concat();
+        let team = |guid| {
+            let avatar = nested(p.entity.avatar, int(p.entity.avatar_id, NEUVILLETTE.into()));
+            let member = [nested(p.team.entity, avatar), int(p.team.avatar_guid, guid)];
+            nested(p.team.member, member.concat())
+        };
+        let own = AvatarInfo {
+            guid: 7 << 32 | 1,
+            ..info(10)
+        };
+        let mut roster = Roster {
+            characters: vec![Character::new(&own).unwrap()],
+            ..Roster::default()
+        };
+        let before = serde_json::to_value(&roster).unwrap();
+        let played = |roster: &Roster| roster.played(NEUVILLETTE.into()).unwrap().guid;
+
+        assert!(roster.command(0, UNNAMED, &arrival));
+        assert_eq!(roster.lent().count(), 0);
+        assert!(roster.command(0, p.team.command, &team(7 << 32 | 90)));
+        let lent = roster.lent().next().unwrap();
+        assert_eq!((lent.level, lent.guid), (90, 7 << 32 | 90));
+        assert_eq!(
+            roster.weapon(lent).map(|w| (w.id, w.level)),
+            Some((15101, 90))
+        );
+        assert_eq!(played(&roster), 7 << 32 | 90);
+        // A fight keeps what was played, and reads it again.
+        let fight = roster.only(&[NEUVILLETTE.into()]);
+        let fight: Roster = serde_json::from_value(serde_json::to_value(&fight).unwrap()).unwrap();
+        assert_eq!(fight.lent_avatars().next(), Some(u64::from(NEUVILLETTE)));
+        assert!(fight.weapon(&fight.characters[0]).is_some());
+        // Neither counted nor saved.
+        assert_eq!(roster.characters.len(), 1);
+        assert_eq!(roster.all_weapons().count(), 0);
+        assert_eq!(serde_json::to_value(&roster).unwrap(), before);
+
+        assert!(roster.command(0, p.team.command, &team(7 << 32 | 1)));
+        assert_eq!((roster.lent().count(), played(&roster)), (0, 7 << 32 | 1));
     }
 
     #[test]
@@ -1129,6 +1458,48 @@ mod tests {
         assert!(!roster.command(0, UNNAMED, &answer));
         let c = &roster.characters[0];
         assert_eq!((c.base_talents, c.talents), ([10, 10, 1], [13, 10, 1]));
+    }
+
+    #[test]
+    fn follows_the_element_of_the_traveler() {
+        let id = protocol::current().talent_set.command;
+        let bytes = |field: u8, content: Vec<u8>| {
+            [vec![field << 3 | 2, content.len() as u8], content].concat()
+        };
+        let entry = |field, key, value| bytes(field, [int(1, key), int(2, value)].concat());
+        let change = |guid, rest: Vec<u8>| {
+            let levels = [(10068, 1), (100_553, 6), (10067, 8)];
+            let levels = levels.map(|(skill, level)| entry(1, skill, level)).concat();
+            [levels, int(3, 9), int(6, 704), rest, int(13, guid)].concat()
+        };
+        let lumine = AvatarInfo {
+            avatar_id: 10000007,
+            skill_depot_id: 701,
+            talent_id_list: Vec::new(),
+            ..info(1)
+        };
+        let mut roster = Roster {
+            characters: vec![Character::new(&lumine).unwrap()],
+            ..Roster::default()
+        };
+        assert!(gear::depot(roster.characters[0].depot).is_none());
+
+        // Someone else's, then the player's, then the same again.
+        assert!(!roster.command(0, id, &change(501, Vec::new())));
+        assert!(roster.command(0, id, &change(500, Vec::new())));
+        assert!(!roster.command(0, id, &change(500, Vec::new())));
+        let c = &roster.characters[0];
+        let element = gear::depot(c.depot).and_then(gear::Depot::element);
+        assert_eq!(element, Some(Element::Anemo));
+        assert_eq!((c.base_talents, c.talents), ([6, 8, 1], [6, 8, 1]));
+        assert_eq!(c.constellations, 0);
+
+        // With constellations, one of which raises the burst.
+        let raised = [entry(4, 739, 3), bytes(11, vec![71, 72, 73])].concat();
+        assert!(roster.command(0, id, &change(500, raised)));
+        let c = &roster.characters[0];
+        assert_eq!((c.base_talents, c.talents), ([6, 8, 1], [6, 8, 4]));
+        assert_eq!(c.constellations, 3);
     }
 
     #[test]

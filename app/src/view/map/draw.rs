@@ -1,4 +1,4 @@
-//! What the Map page paints: background, chests, challenges, player.
+//! What the Map page paints: background, trail, chests, challenges, player.
 
 use super::*;
 
@@ -18,7 +18,17 @@ pub(super) fn icon(task: Task) -> IconName {
 pub(super) enum What {
     Chest(ChestKind),
     Task(Task),
+    Puzzle,
+    /// Its kind on the official map, and how many are there.
+    Place(u64, usize),
 }
+
+/// What the player turned on: it must show, unlike what they may have taken.
+fn is_faint(mark: &Mark) -> bool {
+    mark.state.is_none() && !matches!(mark.what, What::Place(..))
+}
+
+pub(super) const PUZZLE: IconName = IconName::Puzzle;
 
 pub(super) struct Mark {
     pub at: [f32; 2],
@@ -41,6 +51,9 @@ pub(super) struct Scene {
     pub scale: f32,
     pub tiles: Vec<(Tile, Picture)>,
     pub icons: HashMap<ChestKind, Picture>,
+    /// By group of the official map.
+    pub labels: HashMap<u64, Picture>,
+    pub trail: Drawn,
     pub marks: Vec<Mark>,
     pub player: Option<Sign>,
 }
@@ -84,7 +97,7 @@ fn disc(middle: Point<Pixels>, radius: f32, color: Hsla) -> PaintQuad {
 }
 
 impl Scene {
-    pub(super) fn paint(self, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) {
+    pub(super) fn paint(self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
         let mask = ContentMask { bounds };
         window.with_content_mask(Some(mask), |window| {
             window.paint_quad(fill(bounds, sea()));
@@ -93,16 +106,23 @@ impl Scene {
             }
             // The chests must stand out.
             window.paint_quad(fill(bounds, black().opacity(0.18)));
+            self.trail.paint(&self.camera, self.scale, bounds, window);
             let badges = self.camera.zoom >= PICTURES_FROM;
             for mark in &self.marks {
                 let middle = self.camera.place(mark.at, bounds, self.scale);
                 if !bounds.dilate(px(2. * BADGE)).contains(&middle) {
                     continue;
                 }
-                if badges || mark.chosen {
+                if badges || mark.chosen || matches!(mark.what, What::Place(..)) {
                     self.paint_badge(mark, middle, window, cx);
                 } else {
-                    paint_dot(mark, middle, self.camera.zoom, window);
+                    paint_dot(
+                        mark,
+                        middle,
+                        self.camera.zoom,
+                        !self.labels.is_empty(),
+                        window,
+                    );
                 }
             }
             if let Some(player) = &self.player {
@@ -134,7 +154,7 @@ impl Scene {
         let _ = window.paint_image(place, whole, Corners::default(), picture, 0, false);
     }
 
-    fn paint_badge(&self, mark: &Mark, middle: Point<Pixels>, window: &mut Window, cx: &App) {
+    fn paint_badge(&self, mark: &Mark, middle: Point<Pixels>, window: &mut Window, cx: &mut App) {
         let color = color(mark.state);
         let left = matches!(mark.state, Some(State::Locked | State::Ready));
         let radius = if left || mark.chosen {
@@ -148,22 +168,34 @@ impl Scene {
         window.paint_quad(
             disc(middle, radius, theme::background().opacity(0.88))
                 .border_widths(px(if left { 2. } else { 1.5 }))
-                .border_color(color.opacity(if mark.state.is_none() { 0.55 } else { 1. })),
+                .border_color(color.opacity(if is_faint(mark) { 0.55 } else { 1. })),
         );
-        let grey = mark.state.is_none();
+        let grey = is_faint(mark);
+        let picture = match &mark.what {
+            What::Chest(kind) => self.icons.get(kind),
+            What::Place(label, _) => self.labels.get(label),
+            _ => None,
+        };
         match &mark.what {
-            What::Chest(kind) => {
-                if let Some(icon) = self.icons.get(kind) {
+            What::Chest(_) | What::Place(..) => {
+                if let Some(icon) = picture {
                     let place = around(middle, radius * 0.68);
                     let corners = Corners::default();
                     let _ = window.paint_image(place, place, corners, icon.clone(), 0, grey);
                 }
             }
-            What::Task(task) => {
+            What::Task(_) | What::Puzzle => {
+                let icon = match &mark.what {
+                    What::Task(task) => icon(*task),
+                    _ => PUZZLE,
+                };
                 let place = around(middle, radius * 0.55);
                 let turn = TransformationMatrix::unit();
-                let _ = window.paint_svg(place, icon(*task).path(), None, turn, color, cx);
+                let _ = window.paint_svg(place, icon.path(), None, turn, color, cx);
             }
+        }
+        if let What::Place(_, count @ 2..) = mark.what {
+            paint_count(count, middle + point(px(0.), px(radius)), window, cx);
         }
         if mark.state == Some(State::Opened) {
             paint_check(middle + point(px(radius * 0.7), px(radius * 0.7)), window);
@@ -171,11 +203,13 @@ impl Scene {
     }
 }
 
-fn paint_dot(mark: &Mark, middle: Point<Pixels>, zoom: f32, window: &mut Window) {
+/// `behind`: the player looks for something else.
+fn paint_dot(mark: &Mark, middle: Point<Pixels>, zoom: f32, behind: bool, window: &mut Window) {
     // Thousands of them: from afar, they must let the land show.
     let near = (zoom / PICTURES_FROM).min(1.).sqrt();
     let radius = match mark.state {
-        None => (DOT - 1.) * (0.4 + 0.6 * near),
+        None if is_faint(mark) => (DOT - 1.) * (0.4 + 0.6 * near),
+        None => DOT,
         Some(State::Opened) => DOT,
         Some(_) => DOT + 1.5,
     };
@@ -184,10 +218,35 @@ fn paint_dot(mark: &Mark, middle: Point<Pixels>, zoom: f32, window: &mut Window)
     }
     let color = color(mark.state);
     let color = match mark.state {
-        None => color.opacity(0.25 + 0.6 * near),
-        Some(_) => color,
+        None if is_faint(mark) => {
+            color.opacity((0.25 + 0.6 * near) * if behind { 0.4 } else { 1. })
+        }
+        _ => color,
     };
     window.paint_quad(disc(middle, radius, color));
+}
+
+fn paint_count(count: usize, middle: Point<Pixels>, window: &mut Window, cx: &mut App) {
+    let text = SharedString::from(count.to_string());
+    let run = TextRun {
+        len: text.len(),
+        font: window.text_style().font(),
+        color: theme::text(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let line = window.text_system().shape_line(text, px(10.), &[run], None);
+    let half = point(line.width / 2. + px(4.), px(7.));
+    let pill = Bounds::from_corners(middle - half, middle + half);
+    window.paint_quad(
+        fill(pill, theme::background())
+            .corner_radii(px(7.))
+            .border_widths(px(1.))
+            .border_color(color(None).opacity(0.6)),
+    );
+    let start = pill.origin + point(px(4.), px(0.));
+    let _ = line.paint(start, px(14.), TextAlign::Left, None, window, cx);
 }
 
 fn paint_check(middle: Point<Pixels>, window: &mut Window) {

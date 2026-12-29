@@ -3,6 +3,8 @@
 pub struct Characters {
     pub empty: &'static str,
     pub friendship: &'static str,
+    /// The game's own word for a lent character.
+    pub trial: &'static str,
     pub equipment: &'static str,
     pub empty_slots: [&'static str; 5],
     pub no_weapon: &'static str,
@@ -24,6 +26,7 @@ pub struct Characters {
 pub(super) static ENGLISH: Characters = Characters {
     empty: "No characters yet",
     friendship: "Friendship",
+    trial: "Trial",
     equipment: "Equipment",
     empty_slots: [
         "No flower",
@@ -51,6 +54,7 @@ pub(super) static ENGLISH: Characters = Characters {
 pub(super) static FRENCH: Characters = Characters {
     empty: "Aucun personnage",
     friendship: "Amitié",
+    trial: "Essai",
     equipment: "Équipement",
     empty_slots: [
         "Pas de fleur",

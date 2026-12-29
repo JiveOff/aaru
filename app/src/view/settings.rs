@@ -5,6 +5,7 @@ use crate::presence::{Card, Line, Picture, Piece, Presence, Visual};
 use gpui_kit::component::Disableable as _;
 
 use super::*;
+use crate::overlay::nearby::{Chests, RANGES, Shape};
 use crate::setup::{self, Place};
 use crate::{startup, tray};
 
@@ -141,6 +142,31 @@ impl Stats {
             .child(label)
     }
 
+    fn play_again(&self, cx: &mut Context<Self>) -> Button {
+        Button::new("introduction")
+            .small()
+            .label(self.text().settings.introduction_again)
+            .on_click(cx.listener(|this, _, window, cx| this.play_onboarding(window, cx)))
+    }
+
+    fn trails(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let text = &self.text().settings;
+        let switch = Switch::new("trails")
+            .accessibility_label(text.trails)
+            .checked(self.settings.trails)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.trails = *on;
+                {
+                    let mut model = this.engine.model();
+                    model.trails = *on;
+                    model.trail.cut();
+                }
+                this.save();
+                cx.notify();
+            }));
+        setting(text.trails, Some(text.trails_detail), switch)
+    }
+
     fn general(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let mut languages = Vec::new();
@@ -190,10 +216,7 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
-        let introduction = Button::new("introduction")
-            .small()
-            .label(text.settings.introduction_again)
-            .on_click(cx.listener(|this, _, window, cx| this.play_onboarding(window, cx)));
+        let introduction = self.play_again(cx);
         let diagnostics = self.copy_diagnostics(text.tools.copy_address, window, cx);
         v_flex()
             .gap_6()
@@ -208,6 +231,7 @@ impl Stats {
                 animations,
             ))
             .when(tray::AVAILABLE, |this| this.child(self.background(cx)))
+            .child(self.trails(cx))
             .child(setting(
                 text.settings.images,
                 Some(text.settings.images_detail),
@@ -461,7 +485,64 @@ impl Stats {
                 Some(text.overlay.log_detail),
                 log,
             ))
+            .child(self.nearby_chests(cx))
             .child(self.placement(model, cx))
+    }
+
+    fn nearby_chests(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let text = self.text().overlay;
+        let chosen = self.settings.overlay_chests;
+        let shapes = Shape::ALL.map(|shape| {
+            chip(text.shape(shape), chosen.shape == shape).on_click(cx.listener(
+                move |this, _, _, cx| this.edit_chests(|chests| chests.shape = shape, cx),
+            ))
+        });
+        let ranges = RANGES.map(|range| {
+            chip(format!("{range} m"), chosen.range == range).on_click(cx.listener(
+                move |this, _, _, cx| this.edit_chests(|chests| chests.range = range, cx),
+            ))
+        });
+        let in_fights = Switch::new("chests-in-fights")
+            .accessibility_label(text.chests_in_fights)
+            .checked(chosen.in_fights)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                let on = *on;
+                this.edit_chests(|chests| chests.in_fights = on, cx);
+            }));
+        let switch = self.chests_switch(false, cx);
+        let choice = |title, detail, control| {
+            setting(title, Some(detail), div().flex_shrink_0().child(control))
+        };
+        v_flex()
+            .gap_4()
+            .child(setting(text.chests, Some(text.chests_detail), switch))
+            .when(chosen.on, |this| {
+                this.child(
+                    v_flex()
+                        .gap_4()
+                        .ml_2()
+                        .pl_4()
+                        .border_l_2()
+                        .border_color(theme::border())
+                        .child(choice(
+                            text.chests_shape,
+                            text.chests_shape_detail,
+                            choices("chests-shape", shapes.into()),
+                        ))
+                        .child(choice(
+                            text.chests_range,
+                            text.chests_range_detail,
+                            choices("chests-range", ranges.into()),
+                        ))
+                        .child(setting(text.chests_in_fights, None, in_fights)),
+                )
+            })
+    }
+
+    fn edit_chests(&mut self, edit: impl FnOnce(&mut Chests), cx: &mut Context<Self>) {
+        edit(&mut self.settings.overlay_chests);
+        self.save();
+        cx.notify();
     }
 
     pub(super) fn set_discord(&mut self, on: bool) {

@@ -428,6 +428,7 @@ impl Stats {
             names,
             zones,
             achievement_texts,
+            map_view: MapView::new(settings.map.clone()),
             settings,
             animated: true,
             tab: Tab::General,
@@ -443,7 +444,6 @@ impl Stats {
             wish_view: WishView::default(),
             fights_view: FightsView::default(),
             training_view: TrainingView::default(),
-            map_view: MapView::default(),
             search: None,
             listening: Vec::new(),
             startup: None,
@@ -611,6 +611,27 @@ impl Stats {
             }))
     }
 
+    /// On the Map page and in the settings. `in_game`: speaks of the overlay over the game
+    /// only, not of the one for OBS, which is enough in the settings.
+    fn chests_switch(&self, in_game: bool, cx: &mut Context<Self>) -> Switch {
+        let settings = &self.settings;
+        let over_game = in_game && overlay::AVAILABLE;
+        let elsewhere = settings.streaming.on && !over_game;
+        let on = settings.overlay_chests.on && (settings.overlay || elsewhere);
+        Switch::new("overlay-chests")
+            .accessibility_label(self.text().overlay.chests)
+            .checked(on)
+            .on_change(cx.listener(move |this, on: &bool, _, cx| {
+                this.settings.overlay_chests.on = *on;
+                if *on && !elsewhere {
+                    this.settings.overlay = true;
+                    this.open_overlay(cx);
+                }
+                this.save();
+                cx.notify();
+            }))
+    }
+
     fn text(&self) -> &'static Text {
         Text::of(self.settings.language)
     }
@@ -694,6 +715,7 @@ impl Stats {
             Page::Achievements => text.achievements.search_achievements,
             Page::Wishes => text.wishes.search_wishes,
             Page::Training => text.training.search_rotations,
+            Page::Map => text.map.search,
             Page::Fights | Page::Past(_) => text.fights.search_fights,
             _ => text.search,
         };
