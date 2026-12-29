@@ -22,6 +22,8 @@ struct Logo;
 
 /// In colour.
 pub const LOGO: &str = "logo/aaru.svg";
+/// The same during a fight.
+pub const LOGO_FIGHT: &str = "logo/aaru-fight.svg";
 /// Outlined, for large sizes. Takes the colour of the text.
 pub const LOGO_LINE: &str = "logo/aaru-line.svg";
 /// Outlined and simplified, drawn on the same grid as the other icons.
@@ -60,15 +62,17 @@ pub fn download(model: &Arc<Mutex<Model>>, stop: &Arc<AtomicBool>) {
     });
 }
 
+/// One of the game's images, if it is there.
+pub fn load(name: &str) -> Option<Vec<u8>> {
+    STORE.as_ref()?.load(name)
+}
+
 pub struct Files;
 
 impl AssetSource for Files {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
         match path.strip_prefix("images/") {
-            Some(name) => {
-                let image = STORE.as_ref().and_then(|store| store.load(name));
-                Ok(image.map(Cow::Owned))
-            }
+            Some(name) => Ok(load(name).map(Cow::Owned)),
             None => match Logo::get(path) {
                 Some(file) => Ok(Some(file.data)),
                 None => AllAssets.load(path),
@@ -87,7 +91,7 @@ mod tests {
 
     #[test]
     fn the_logo_is_inside_the_program() {
-        for path in [LOGO, LOGO_LINE, LOGO_ICON] {
+        for path in [LOGO, LOGO_FIGHT, LOGO_LINE, LOGO_ICON] {
             let file = Files.load(path).unwrap();
             assert!(file.is_some_and(|data| data.starts_with(b"<svg")), "{path}");
         }

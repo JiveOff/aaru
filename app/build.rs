@@ -13,6 +13,7 @@ fn main() {
     }
     println!("cargo::rerun-if-changed=aaru.rc");
     println!("cargo::rerun-if-changed=assets/logo/aaru.ico");
+    println!("cargo::rerun-if-changed=assets/logo/aaru-fight.ico");
     if var("CARGO_CFG_WINDOWS").is_err() {
         return;
     }

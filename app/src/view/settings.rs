@@ -2,7 +2,10 @@
 
 use crate::presence::{Card, Line, Picture, Piece, Presence, Visual};
 
+use gpui_kit::component::Disableable as _;
+
 use super::*;
+use crate::{startup, tray};
 
 pub(super) const MENU_WIDTH: f32 = 200.;
 const CONTENT_WIDTH: f32 = 640.;
@@ -77,10 +80,7 @@ impl Stats {
                                 cx,
                             ))
                             .child(self.tab(Tab::Fights, IconName::Swords, text.menu.fights, cx))
-                            .when(overlay::AVAILABLE, |this| {
-                                let icon = IconName::Layers;
-                                this.child(self.tab(Tab::Overlay, icon, text.overlay.tab, cx))
-                            })
+                            .child(self.tab(Tab::Overlay, IconName::Layers, text.overlay.tab, cx))
                             .child(self.tab(
                                 Tab::Discord,
                                 IconName::MapPin,
@@ -128,10 +128,11 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let active = self.tab == tab;
-        menu_row(label, menu_icon(icon), active)
+        menu_row(label, label, menu_icon(icon), active)
             .on_click(cx.listener(move |this, _, _, cx| {
                 if this.tab != tab {
                     this.tab = tab;
+                    this.watched.changing_key = false;
                     this.change_blocks();
                 }
                 cx.notify();
@@ -149,9 +150,11 @@ impl Stats {
             ));
         }
         let animations = Switch::new("animations")
+            .accessibility_label(text.settings.animations)
             .checked(self.settings.animations)
             .on_change(cx.listener(|this, on: &bool, _, cx| this.set_animations(*on, cx)));
         let images = Switch::new("images")
+            .accessibility_label(text.settings.images)
             .checked(self.settings.images)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.images = *on;
@@ -160,6 +163,7 @@ impl Stats {
                 cx.notify();
             }));
         let upcoming = Switch::new("upcoming")
+            .accessibility_label(text.settings.unreleased)
             .checked(self.settings.upcoming)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.upcoming = *on;
@@ -168,6 +172,7 @@ impl Stats {
                 cx.notify();
             }));
         let look_for_updates = Switch::new("updates")
+            .accessibility_label(text.settings.updates)
             .checked(self.settings.updates)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.updates = *on;
@@ -176,6 +181,7 @@ impl Stats {
                 cx.notify();
             }));
         let announcements = Switch::new("announcements")
+            .accessibility_label(text.settings.announcements)
             .checked(self.settings.announcements)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.announcements = *on;
@@ -200,6 +206,7 @@ impl Stats {
                 Some(text.settings.animations_detail),
                 animations,
             ))
+            .when(tray::AVAILABLE, |this| this.child(self.background(cx)))
             .child(setting(
                 text.settings.images,
                 Some(text.settings.images_detail),
@@ -236,10 +243,79 @@ impl Stats {
             .child(small(text.settings.rights))
     }
 
+    /// Aaru without its window.
+    fn background(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let text = self.text().tray;
+        let present = tray::present();
+        let stay = Switch::new("tray")
+            .accessibility_label(text.stay)
+            .checked(self.settings.tray)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.tray = *on;
+                this.save();
+                cx.notify();
+            }));
+        let switch = Switch::new("startup")
+            .accessibility_label(text.startup)
+            .checked(self.startup == Some(true))
+            .disabled(self.startup.is_none())
+            .on_change(cx.listener(|this, on: &bool, _, cx| this.set_startup(*on, cx)));
+        let detail = |usual, without| if present { usual } else { without };
+        v_flex()
+            .gap_6()
+            .child(setting(
+                text.stay,
+                Some(detail(text.stay_detail, text.stay_without)),
+                stay,
+            ))
+            .when(startup::AVAILABLE, |this| {
+                this.child(setting(
+                    text.startup,
+                    Some(detail(text.startup_detail, text.startup_without)),
+                    switch,
+                ))
+            })
+    }
+
+    /// Whether Aaru opens with the computer: the system knows, not our settings.
+    pub(super) fn look_at_startup(&mut self, cx: &mut Context<Self>) {
+        self.with_startup(startup::is_on, cx);
+    }
+
+    pub(super) fn set_startup(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.with_startup(move || startup::set(on).and_then(|()| startup::is_on()), cx);
+    }
+
+    /// Asks the system, which may take its time.
+    fn with_startup(
+        &mut self,
+        ask: impl FnOnce() -> Result<bool> + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let before = self.startup.take();
+        cx.spawn(async move |this, cx| {
+            let answer = cx.background_executor().spawn(async { ask() }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.startup = Some(answer.unwrap_or_else(|e| {
+                    // At launch, nobody asked for anything yet.
+                    match before {
+                        Some(_) => this.error = Some(format!("{e:#}")),
+                        None => eprintln!("opening with the computer: {e:#}"),
+                    }
+                    before.unwrap_or(false)
+                }));
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
     /// What the figures count, and what is kept.
     fn fight_settings(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let shields = Switch::new("count-shields")
+            .accessibility_label(text.settings.count_shields)
             .checked(self.settings.count_shields)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.count_shields = *on;
@@ -252,6 +328,7 @@ impl Stats {
                 cx.notify();
             }));
         let timer = Switch::new("wonderland-timer")
+            .accessibility_label(text.settings.wonderland_timer)
             .checked(self.settings.wonderland_timer)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.wonderland_timer = *on;
@@ -294,8 +371,10 @@ impl Stats {
             )
     }
 
+    /// Over the game and in OBS: one switch each, the rest is the same for both.
     fn overlay(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
+        let in_game = overlay::AVAILABLE && self.settings.overlay;
         let shown = self.overlay_switch(cx);
         #[cfg(target_os = "linux")]
         let detail = if self.settings.overlay && overlay::linux::needs_restart() {
@@ -305,7 +384,23 @@ impl Stats {
         };
         #[cfg(not(target_os = "linux"))]
         let detail = text.overlay.detail;
+        v_flex()
+            .gap_6()
+            .when(overlay::AVAILABLE, |this| {
+                this.child(setting(text.overlay.name, Some(detail), shown))
+            })
+            .child(self.streaming(cx))
+            .when(in_game || self.settings.streaming.on, |this| {
+                this.child(div().h(px(1.)).bg(theme::border()))
+                    .child(self.overlay_elements(model, cx))
+            })
+    }
+
+    /// What the overlay shows and where, over the game as in OBS.
+    fn overlay_elements(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
+        let text = self.text();
         let training = Switch::new("overlay-training")
+            .accessibility_label(text.overlay.training)
             .checked(self.settings.overlay_training)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.overlay_training = *on;
@@ -313,6 +408,7 @@ impl Stats {
                 cx.notify();
             }));
         let log = Switch::new("overlay-log")
+            .accessibility_label(text.overlay.log)
             .checked(self.settings.overlay_log)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.overlay_log = *on;
@@ -321,22 +417,19 @@ impl Stats {
             }));
         v_flex()
             .gap_6()
-            .child(setting(text.overlay.name, Some(detail), shown))
-            .when(self.settings.overlay, |this| {
-                this.when(TRAINING, |this| {
-                    this.child(setting(
-                        text.overlay.training,
-                        Some(text.overlay.training_detail),
-                        training,
-                    ))
-                })
-                .child(setting(
-                    text.overlay.log,
-                    Some(text.overlay.log_detail),
-                    log,
+            .when(TRAINING, |this| {
+                this.child(setting(
+                    text.overlay.training,
+                    Some(text.overlay.training_detail),
+                    training,
                 ))
-                .child(self.placement(model, cx))
             })
+            .child(setting(
+                text.overlay.log,
+                Some(text.overlay.log_detail),
+                log,
+            ))
+            .child(self.placement(model, cx))
     }
 
     pub(super) fn set_discord(&mut self, on: bool) {
@@ -359,12 +452,14 @@ impl Stats {
         };
         let shown = &self.settings.presence;
         let switch = Switch::new("discord")
+            .accessibility_label(text.discord.show_on_discord)
             .checked(self.settings.discord)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.set_discord(*on);
                 cx.notify();
             }));
         let time = Switch::new("time")
+            .accessibility_label(text.discord.play_time)
             .checked(shown.time)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 let on = *on;
@@ -479,8 +574,7 @@ impl Stats {
         for character in &model.roster.characters {
             let avatar = character.avatar;
             faces.push(
-                div()
-                    .id(("favorite", avatar))
+                press(("favorite", avatar), self.names.avatar(avatar))
                     .p(px(2.))
                     .rounded_full()
                     .border_2()
@@ -489,7 +583,6 @@ impl Stats {
                     } else {
                         theme::border().opacity(0.)
                     })
-                    .cursor_pointer()
                     .hover(|style| style.bg(theme::hover()))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.edit_presence(|p| p.favorite = Some(avatar), cx);
@@ -632,7 +725,7 @@ pub(super) fn block(title: &'static str, content: impl IntoElement) -> impl Into
 }
 
 /// `id` avoids mixing up two choices with the same name.
-pub(super) fn choices(id: &'static str, chips: Vec<Stateful<Div>>) -> Stateful<Div> {
+pub(super) fn choices(id: &'static str, chips: Vec<Press>) -> Stateful<Div> {
     h_flex()
         .id(id)
         .flex_wrap()

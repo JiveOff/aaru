@@ -419,8 +419,7 @@ impl Stats {
             text.precise(c.stat(roster::CRIT_DAMAGE))
         );
         Some(
-            div()
-                .id(("member", id))
+            press(("member", id), self.names.avatar(id))
                 .relative()
                 .h(px(TEAM_HEIGHT))
                 .rounded(px(10.))
@@ -428,7 +427,6 @@ impl Stats {
                 .border_color(theme::border().blend(color.opacity(light)))
                 .bg(theme::raised())
                 .overflow_hidden()
-                .cursor_pointer()
                 .hover(|style| style.border_color(color))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.character_view.shown = Some(id);
@@ -554,9 +552,7 @@ impl Stats {
         } else {
             Page::Past(fight.at)
         };
-        let open = div()
-            .id("open-fight")
-            .cursor_pointer()
+        let open = press("open-fight", text.overview.open)
             .text_color(theme::muted())
             .hover(|style| style.text_color(theme::text()))
             .on_click(cx.listener(move |this, _, window, cx| this.go(page, window, cx)))
@@ -631,7 +627,7 @@ impl Stats {
                     .children(mix),
             )
             .children(tally.characters.iter().map(|part| {
-                line()
+                line(h_flex())
                     .child(portrait(part.avatar, 24.))
                     .child(
                         div()
@@ -656,9 +652,7 @@ impl Stats {
         for fight in fights {
             let at = fight.at;
             rows.push(
-                line()
-                    .id(("earlier", at as u64))
-                    .cursor_pointer()
+                line(press(("earlier", at as u64), self.enemy_names(fight)))
                     .hover(|style| style.text_color(theme::text()))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.go(Page::Past(at), window, cx);
@@ -707,9 +701,7 @@ impl Stats {
         started.sort_by(|a, b| b.2.total_cmp(&a.2));
         started.truncate(ALMOST);
         let done = account.achievements.values().filter(|p| p.done).count();
-        let all = div()
-            .id("open-achievements")
-            .cursor_pointer()
+        let all = press("open-achievements", text.menu.achievements)
             .text_color(theme::muted())
             .hover(|style| style.text_color(theme::text()))
             .on_click(cx.listener(|this, _, window, cx| {
@@ -797,9 +789,8 @@ pub(super) fn title_row(title: &'static str, detail: Option<AnyElement>) -> impl
         .children(detail)
 }
 
-fn line() -> Div {
-    h_flex()
-        .h(px(36.))
+fn line<T: Styled>(line: T) -> T {
+    line.h(px(36.))
         .flex_shrink_0()
         .gap_3()
         .border_b_1()

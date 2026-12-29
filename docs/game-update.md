@@ -16,6 +16,7 @@ request, and no name of what is new.** Try everything locally, and rebuild on th
 | Characters known to gcsim | `tools/build_gcsim.py`, run by `update.py` | When gcsim adds them: run it again |
 | Picture of a new region | `IMAGES` in `tools/build_zones.py` | By hand, if there is one |
 | Characters whose skill replaces their attacks | `FORMS` and `STANCES` in `tools/build_steps.py` | By hand, for each new character, then checked in a fight |
+| Highest exploration known per area | `data/exploration_max.toml` | By hand, once genshin-anomaly has the new areas. If it is no longer kept up, leave the table as it is: an area without a line only shows its true percentage |
 | Packet numbers | `data/protocol.toml` | **Needs a recording made on the PC**, once the patch is out |
 | Key of the login | `keys/gi.json` | Only if `record` asks for it |
 | Publishing | `docs/releases.md` | Only Antoine can push the tag and sign |

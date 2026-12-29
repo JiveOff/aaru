@@ -536,7 +536,7 @@ fn splits_fights_after_a_pause() {
     );
     // As many slices for each source, even without damage.
     let tally = combat.fights[0].tally(Count::default());
-    let of = |source| tally.timeline_where(1000, move |s| s == source);
+    let of = |source| tally.timeline_where(tally.start().unwrap(), 1000, move |s| s == source);
     assert_eq!(of(odette()), tally.timeline(1000));
     assert_eq!(of(Source::Unattributed), [0.0; 5]);
 }

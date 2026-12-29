@@ -22,7 +22,7 @@ pub(super) struct Axis {
 
 impl Axis {
     /// From 0 to 1. A point stands for the damage of a whole step: its middle.
-    fn place(self, at: i64) -> f32 {
+    pub(super) fn place(self, at: i64) -> f32 {
         let length = self.step * (self.points as i64 - 1).max(1);
         ((at - self.start - self.step / 2) as f32 / length as f32).clamp(0.0, 1.0)
     }
@@ -60,7 +60,7 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
         let text = self.text();
-        let end = fight.hits.last()?.at;
+        let (_, end) = fight.dealt()?;
         let place = |avatar: &u64| fight.team.iter().position(|a| a == avatar);
         let mut team: Vec<_> = fight.own.iter().map(|(id, a)| (*id, *a)).collect();
         team.sort_by_key(|(_, avatar)| place(avatar).unwrap_or(usize::MAX));
@@ -101,13 +101,11 @@ impl Stats {
                     text.enemies.into(),
                 ),
             };
-            h_flex()
-                .id(("buffs-of", i))
+            press(("buffs-of", i), name.clone())
                 .px_2()
                 .py(px(2.))
                 .gap(px(6.))
                 .rounded(px(5.))
-                .cursor_pointer()
                 .text_size(px(12.))
                 .text_color(if active {
                     theme::text()
@@ -124,28 +122,12 @@ impl Stats {
                 .child(name)
         });
         let compact = self.settings.compact_buffs;
-        let fold = h_flex()
-            .id("compact-buffs")
-            .px_1()
-            .gap_1()
-            .rounded(px(5.))
-            .cursor_pointer()
-            .hover(|style| style.bg(theme::hover()))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.settings.compact_buffs = !compact;
-                this.save();
-                cx.notify();
-            }))
-            .child(
-                Icon::new(if compact {
-                    IconName::ChevronRight
-                } else {
-                    IconName::ChevronDown
-                })
-                .size(px(12.))
-                .text_color(theme::muted()),
-            )
-            .child(small(text.fight.buffs).font_weight(FontWeight::MEDIUM));
+        let fold = gauges::fold("compact-buffs", text.fight.buffs, !compact);
+        let fold = fold.on_click(cx.listener(move |this, _, _, cx| {
+            this.settings.compact_buffs = !compact;
+            this.save();
+            cx.notify();
+        }));
         let header = h_flex()
             .px_2()
             .py_2()
@@ -185,6 +167,8 @@ impl Stats {
         };
         let rows = v_flex()
             .pb_2()
+            .pl(px(timeline::GUTTER))
+            .pr(px(timeline::MARGIN))
             .gap(px(if compact { 0. } else { 4. }))
             .children(rows);
         Some(v_flex().child(header).child(rows))

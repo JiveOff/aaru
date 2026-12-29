@@ -128,12 +128,10 @@ impl Stats {
         for affinity in AFFINITIES {
             let active = self.character_view.affinity == Some(affinity);
             filters.push(
-                h_flex()
-                    .id(self.text().element(affinity))
+                press(self.text().element(affinity), self.text().element(affinity))
                     .size(px(26.))
                     .justify_center()
                     .rounded(px(5.))
-                    .cursor_pointer()
                     .when(active, |this| this.bg(theme::selected()))
                     .when(self.character_view.affinity.is_some() && !active, |this| {
                         this.opacity(0.45)
@@ -163,7 +161,7 @@ impl Stats {
             }
             let active = selected.is_some_and(|s| s.avatar == avatar);
             rows.push(
-                character_row(avatar, active)
+                character_row(avatar, self.names.avatar(avatar), active)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.select(Some(avatar), cx);
                     }))
@@ -230,8 +228,7 @@ impl Stats {
         let avatar = c.avatar;
         let color = tint(c);
         let text = self.text();
-        v_flex()
-            .id(("mate", avatar))
+        press_column(("mate", avatar), self.names.avatar(avatar))
             .min_w_0()
             .p(px(10.))
             .rounded(px(8.))
@@ -242,7 +239,6 @@ impl Stats {
             } else {
                 theme::raised()
             })
-            .cursor_pointer()
             .hover(|style| style.border_color(color))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.select(Some(avatar), cx);
@@ -742,10 +738,8 @@ impl Stats {
             let enemies = self.enemy_names(fight);
             let others = fight.characters.iter().map(|p| portrait(p.avatar, 20.));
             Some(
-                fight_row()
-                    .id(("recent", at as u64))
+                fight_row(press(("recent", at as u64), enemies.clone()))
                     .hover(|style| style.bg(theme::hover()))
-                    .cursor_pointer()
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.go(Page::Past(at), window, cx);
                     }))
@@ -787,7 +781,7 @@ impl Stats {
                     );
                 }
                 this.child(
-                    fight_row()
+                    fight_row(h_flex())
                         .text_size(px(11.))
                         .text_color(theme::muted())
                         .child(div().w(px(96.)).child(text.when))
@@ -810,15 +804,13 @@ pub(super) fn affinity(c: &Character) -> Option<Affinity> {
 }
 
 /// A row of the list of characters.
-pub(super) fn character_row(avatar: u64, active: bool) -> Stateful<Div> {
-    h_flex()
-        .id(("character", avatar))
+pub(super) fn character_row(avatar: u64, name: String, active: bool) -> Press {
+    press(("character", avatar), name)
         .h(px(40.))
         .flex_shrink_0()
         .px_2()
         .gap(px(10.))
         .rounded(px(6.))
-        .cursor_pointer()
         .hover(|style| style.bg(theme::hover()))
         .when(active, |this| this.bg(theme::selected()))
 }
@@ -871,9 +863,8 @@ fn empty_card(label: &'static str) -> AnyElement {
         .into_any_element()
 }
 
-fn fight_row() -> Div {
-    h_flex()
-        .h(px(38.))
+fn fight_row<T: Styled>(row: T) -> T {
+    row.h(px(38.))
         .flex_shrink_0()
         .mx(px(MARGIN - 12.))
         .px_3()
