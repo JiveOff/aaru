@@ -19,6 +19,7 @@ mod notice;
 mod onboarding;
 mod overview;
 mod placement;
+mod press;
 mod settings;
 mod skills;
 mod tools;
@@ -47,6 +48,7 @@ use aaru_core::wish_log;
 use aaru_core::zones::Zones;
 use chrono::{DateTime, Local, NaiveDate};
 use gpui_kit::assets::IconName;
+use gpui_kit::base::{Button as Press, apply_system_reduce_motion};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::scroll::ScrollableElement as _;
@@ -79,6 +81,7 @@ use notice::News;
 use onboarding::Onboarding;
 use overview::shown_team;
 use placement::Moving;
+use press::{press, press_column, press_if};
 use settings::Tab;
 use skills::Sheets;
 use tools::Watched;
@@ -263,6 +266,8 @@ pub struct Stats {
     zones: Zones,
     achievement_texts: Texts,
     settings: Settings,
+    /// See `follow_animations`: brought up to date before each frame.
+    animated: bool,
     /// Section open in the settings.
     tab: Tab,
     /// Last failure, shown in the settings.
@@ -399,6 +404,7 @@ impl Stats {
             zones,
             achievement_texts,
             settings,
+            animated: true,
             tab: Tab::General,
             error: None,
             page: Page::Overview,
@@ -437,7 +443,20 @@ impl Stats {
             motion: Motion::new(),
             version: 0,
         };
-        cx.set_reduce_motion(!stats.settings.animations);
+        stats.follow_animations(cx);
+        // Windows does not tell when its own choice changes.
+        cx.observe_window_activation(window, |this, _, cx| {
+            apply_system_reduce_motion(cx);
+            this.follow_animations(cx);
+        })
+        .detach();
+        cx.observe_keystrokes(|this, event, window, cx| {
+            // With an action, it closed something else, such as a menu.
+            if event.keystroke.key == "escape" && event.action.is_none() {
+                this.step_back(window, cx);
+            }
+        })
+        .detach();
         stats.open_overlay(cx);
         stats.look_for_updates(cx);
         stats.look_for_news(window, cx);
@@ -501,6 +520,7 @@ impl Stats {
     /// The same setting on the Training page and in the settings.
     fn overlay_switch(&self, cx: &mut Context<Self>) -> Switch {
         Switch::new("overlay")
+            .accessibility_label(self.text().overlay.name)
             .checked(self.settings.overlay)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.overlay = *on;
@@ -544,10 +564,26 @@ impl Stats {
         cx.notify();
     }
 
+    /// Escape: closes what was opened over the page, without choosing.
+    fn step_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.loader.choosing {
+            self.loader.choosing = false;
+        } else if self.goal_view.adding {
+            self.choose_character(window, cx);
+        } else if self.goal_view.editing.is_some() {
+            self.goal_view.editing = None;
+        } else if self.watched.changing_key {
+            self.watched.changing_key = false;
+        } else {
+            return;
+        }
+        cx.notify();
+    }
+
     /// Opens a page, with an empty search.
     fn go(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         if self.page != page {
-            if self.settings.animations {
+            if self.animated {
                 self.motion.change_page();
             }
             // Back from a fight, the list is where it was left.
@@ -557,6 +593,7 @@ impl Stats {
             );
             self.page = page;
             (self.goal_view.adding, self.goal_view.editing) = (false, None);
+            self.watched.changing_key = false;
             if !same_list {
                 self.reset_search(window, cx);
                 self.rows.scroll_to_item(0, ScrollStrategy::Top);
@@ -638,7 +675,7 @@ impl Stats {
         detail: Option<String>,
         page: Page,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    ) -> Press {
         self.nav_with(id, menu_icon(icon), label, detail, page, cx)
     }
 
@@ -650,12 +687,12 @@ impl Stats {
         detail: Option<String>,
         page: Page,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    ) -> Press {
         let active = self.page == page;
         let row = match page.top() {
             // One background for the whole menu, drawn apart: it slides to the row
             // under the mouse.
-            Some(top) => menu_line(id, lead, active)
+            Some(top) => menu_line(id, label.clone(), lead, active)
                 .hover(|style| style.text_color(theme::text()))
                 .on_hover(cx.listener(move |this, over: &bool, _, cx| {
                     // The menu itself tells when the mouse leaves: going from one
@@ -665,11 +702,13 @@ impl Stats {
                     }
                 })),
             // It has its own background.
-            None => menu_row(id, lead, active).on_hover(cx.listener(|this, over: &bool, _, cx| {
-                if *over {
-                    this.point_at(None, cx);
-                }
-            })),
+            None => menu_row(id, label.clone(), lead, active).on_hover(cx.listener(
+                |this, over: &bool, _, cx| {
+                    if *over {
+                        this.point_at(None, cx);
+                    }
+                },
+            )),
         };
         row.on_click(cx.listener(move |this, _, window, cx| this.go(page, window, cx)))
             .child(div().flex_1().min_w_0().truncate().child(label))
@@ -704,9 +743,8 @@ impl Stats {
             .border_color(theme::border())
             .children(model.account.profile.as_ref().map(|p| {
                 let several = model.saved.len() > 1 && model.can_choose();
-                self.profile(p, height).id("profile").when(several, |this| {
-                    this.cursor_pointer()
-                        .hover(|style| style.opacity(0.8))
+                self.profile(p, height, several).when(several, |this| {
+                    this.hover(|style| style.opacity(0.8))
                         .on_click(cx.listener(|this, _, _, cx| this.choose_account(cx)))
                 })
             }))
@@ -776,7 +814,7 @@ impl Stats {
     }
 
     /// One of the pages of `Page::MENU`.
-    fn page_row(&self, page: Page, model: &Model, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn page_row(&self, page: Page, model: &Model, cx: &mut Context<Self>) -> Press {
         let text = self.text();
         let count = |n: usize| (n > 0).then(|| text.number(n as f64));
         let (icon, label, detail) = match page {
@@ -1038,8 +1076,7 @@ impl Stats {
         };
         let build = label.map_or_else(build, str::to_owned);
         let clickable = self.installing != Installing::Running;
-        h_flex()
-            .id("about")
+        press_if(tip.is_some() && clickable, "about", format!("Aaru {build}"))
             .h(px(if OFFICIAL { 36. } else { 50. }))
             .flex_shrink_0()
             .px_4()
@@ -1064,18 +1101,20 @@ impl Stats {
                 this.child(dot(theme::orange()))
                     .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                     .when(clickable, |this| {
-                        this.cursor_pointer()
-                            .hover(|style| style.bg(theme::hover()))
+                        this.hover(|style| style.bg(theme::hover()))
                             .on_click(cx.listener(|this, _, _, cx| this.click_update(cx)))
                     })
             })
     }
 
     /// Background, picture and nickname chosen in game.
-    fn profile(&self, profile: &Profile, height: f32) -> Div {
+    fn profile(&self, profile: &Profile, height: f32, several: bool) -> Press {
         let shade = theme::sidebar();
-        div()
+        press_if(several, "profile", profile.nickname.clone())
             .relative()
+            // For the focus: the picture covers the rest.
+            .border_1()
+            .border_color(transparent_black())
             .h(px(height))
             .flex_shrink_0()
             .overflow_hidden()
@@ -1479,6 +1518,7 @@ impl Render for Stats {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let engine = self.engine.clone();
         let model = engine.model();
+        self.animated = !cx.reduce_motion();
         self.advance(&model, cx);
         let asking = matches!(self.stage, Stage::Onboarding);
         let title_bar = TitleBar::new()
@@ -1523,7 +1563,7 @@ impl Render for Stats {
             Page::Inventory => self.inventory(&model, window, cx),
             Page::Goals => self.to_do(&model, window, cx),
             Page::Achievements => self.achievements(&model, cx),
-            Page::Wishes => self.wishes(&model, window, cx),
+            Page::Wishes => self.wishes(&model, cx),
             Page::Training => self.training(&model, cx),
             Page::Exploration => self.exploration(&model, window),
             Page::Fights => self.fights(&model, cx),
@@ -1701,19 +1741,18 @@ fn small(label: &'static str) -> Div {
 
 /// A remark beside a label.
 fn faint(label: &'static str) -> Div {
-    small(label).opacity(0.6)
+    // Any fainter cannot be read by everyone: 4.5 to 1 at least.
+    small(label).opacity(0.88)
 }
 
 /// First row of a side list, which removes its filter.
-fn all_row(label: &'static str, count: String, active: bool) -> Stateful<Div> {
-    h_flex()
-        .id("all-rows")
+fn all_row(label: &'static str, count: String, active: bool) -> Press {
+    press("all-rows", label)
         .min_h(px(36.))
         .flex_shrink_0()
         .px_2()
         .gap(px(10.))
         .rounded(px(6.))
-        .cursor_pointer()
         .hover(|style| style.bg(theme::hover()))
         .when(active, |this| this.bg(theme::selected()))
         .child(div().flex_1().font_weight(FontWeight::MEDIUM).child(label))
@@ -1736,15 +1775,14 @@ fn big(value: String) -> impl IntoElement {
 }
 
 /// One choice in a row, to complete with `on_click`.
-fn chip(label: impl Into<SharedString>, active: bool) -> Stateful<Div> {
+fn chip(label: impl Into<SharedString>, active: bool) -> Press {
     let label = label.into();
-    div()
-        .id(label.clone())
+    press(label.clone(), label.clone())
+        .selected(active)
         .flex_shrink_0()
         .px(px(9.))
         .py(px(3.))
         .rounded(px(5.))
-        .cursor_pointer()
         .text_color(if active {
             theme::text()
         } else {
@@ -1760,21 +1798,30 @@ fn menu_icon(icon: IconName) -> Icon {
 }
 
 /// A row of the menu or of the settings, to complete with `on_click`.
-fn menu_row(id: impl Into<ElementId>, lead: impl IntoElement, active: bool) -> Stateful<Div> {
-    menu_line(id, lead, active)
+fn menu_row(
+    id: impl Into<ElementId>,
+    name: impl Into<SharedString>,
+    lead: impl IntoElement,
+    active: bool,
+) -> Press {
+    menu_line(id, name, lead, active)
         .when(active, |this| this.bg(theme::selected()))
         .hover(|style| style.bg(theme::hover()))
 }
 
 /// The same without a background.
-fn menu_line(id: impl Into<ElementId>, lead: impl IntoElement, active: bool) -> Stateful<Div> {
-    h_flex()
-        .id(id)
+fn menu_line(
+    id: impl Into<ElementId>,
+    name: impl Into<SharedString>,
+    lead: impl IntoElement,
+    active: bool,
+) -> Press {
+    press(id, name)
+        .selected(active)
         .h(px(MENU_ROW))
         .px_2()
         .gap_2()
         .rounded(px(6.))
-        .cursor_pointer()
         .text_color(if active {
             theme::text()
         } else {
@@ -1804,19 +1851,12 @@ fn menu_slot() -> Div {
 }
 
 /// At the end of such a heading, in line with the times of the fights below.
-fn heading_button(
-    id: &'static str,
-    icon: IconName,
-    active: bool,
-    tip: &'static str,
-) -> Stateful<Div> {
-    h_flex()
-        .id(id)
+fn heading_button(id: &'static str, icon: IconName, active: bool, tip: &'static str) -> Press {
+    press(id, tip)
         .size(px(HEADING_BUTTON))
         .mr(px((HEADING_ICON - HEADING_BUTTON) / 2.))
         .justify_center()
         .rounded(px(5.))
-        .cursor_pointer()
         .hover(|style| style.bg(theme::hover()))
         .child(
             // A background would look like the mouse was still there.
@@ -1866,7 +1906,11 @@ fn section(title: &'static str) -> impl IntoElement {
 const ROW: f32 = 32.;
 
 fn row() -> Div {
-    h_flex().h(px(ROW)).flex_shrink_0().px_5().gap_3()
+    as_row(h_flex())
+}
+
+fn as_row<T: Styled>(row: T) -> T {
+    row.h(px(ROW)).flex_shrink_0().px_5().gap_3()
 }
 
 /// Column of figures, right-aligned.

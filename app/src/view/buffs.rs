@@ -101,13 +101,11 @@ impl Stats {
                     text.enemies.into(),
                 ),
             };
-            h_flex()
-                .id(("buffs-of", i))
+            press(("buffs-of", i), name.clone())
                 .px_2()
                 .py(px(2.))
                 .gap(px(6.))
                 .rounded(px(5.))
-                .cursor_pointer()
                 .text_size(px(12.))
                 .text_color(if active {
                     theme::text()
@@ -124,12 +122,10 @@ impl Stats {
                 .child(name)
         });
         let compact = self.settings.compact_buffs;
-        let fold = h_flex()
-            .id("compact-buffs")
+        let fold = press("compact-buffs", text.fight.buffs)
             .px_1()
             .gap_1()
             .rounded(px(5.))
-            .cursor_pointer()
             .hover(|style| style.bg(theme::hover()))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.settings.compact_buffs = !compact;

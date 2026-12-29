@@ -128,10 +128,11 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let active = self.tab == tab;
-        menu_row(label, menu_icon(icon), active)
+        menu_row(label, label, menu_icon(icon), active)
             .on_click(cx.listener(move |this, _, _, cx| {
                 if this.tab != tab {
                     this.tab = tab;
+                    this.watched.changing_key = false;
                     this.change_blocks();
                 }
                 cx.notify();
@@ -149,9 +150,11 @@ impl Stats {
             ));
         }
         let animations = Switch::new("animations")
+            .accessibility_label(text.settings.animations)
             .checked(self.settings.animations)
             .on_change(cx.listener(|this, on: &bool, _, cx| this.set_animations(*on, cx)));
         let images = Switch::new("images")
+            .accessibility_label(text.settings.images)
             .checked(self.settings.images)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.images = *on;
@@ -160,6 +163,7 @@ impl Stats {
                 cx.notify();
             }));
         let upcoming = Switch::new("upcoming")
+            .accessibility_label(text.settings.unreleased)
             .checked(self.settings.upcoming)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.upcoming = *on;
@@ -168,6 +172,7 @@ impl Stats {
                 cx.notify();
             }));
         let updates = Switch::new("updates")
+            .accessibility_label(text.settings.updates)
             .checked(self.settings.updates)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.updates = *on;
@@ -176,6 +181,7 @@ impl Stats {
                 cx.notify();
             }));
         let announcements = Switch::new("announcements")
+            .accessibility_label(text.settings.announcements)
             .checked(self.settings.announcements)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.announcements = *on;
@@ -240,6 +246,7 @@ impl Stats {
     fn fight_settings(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let shields = Switch::new("count-shields")
+            .accessibility_label(text.settings.count_shields)
             .checked(self.settings.count_shields)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.count_shields = *on;
@@ -252,6 +259,7 @@ impl Stats {
                 cx.notify();
             }));
         let timer = Switch::new("wonderland-timer")
+            .accessibility_label(text.settings.wonderland_timer)
             .checked(self.settings.wonderland_timer)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.wonderland_timer = *on;
@@ -306,6 +314,7 @@ impl Stats {
         #[cfg(not(target_os = "linux"))]
         let detail = text.overlay.detail;
         let training = Switch::new("overlay-training")
+            .accessibility_label(text.overlay.training)
             .checked(self.settings.overlay_training)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.overlay_training = *on;
@@ -313,6 +322,7 @@ impl Stats {
                 cx.notify();
             }));
         let log = Switch::new("overlay-log")
+            .accessibility_label(text.overlay.log)
             .checked(self.settings.overlay_log)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.overlay_log = *on;
@@ -359,12 +369,14 @@ impl Stats {
         };
         let shown = &self.settings.presence;
         let switch = Switch::new("discord")
+            .accessibility_label(text.discord.show_on_discord)
             .checked(self.settings.discord)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.set_discord(*on);
                 cx.notify();
             }));
         let time = Switch::new("time")
+            .accessibility_label(text.discord.play_time)
             .checked(shown.time)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 let on = *on;
@@ -479,8 +491,7 @@ impl Stats {
         for character in &model.roster.characters {
             let avatar = character.avatar;
             faces.push(
-                div()
-                    .id(("favorite", avatar))
+                press(("favorite", avatar), self.names.avatar(avatar))
                     .p(px(2.))
                     .rounded_full()
                     .border_2()
@@ -489,7 +500,6 @@ impl Stats {
                     } else {
                         theme::border().opacity(0.)
                     })
-                    .cursor_pointer()
                     .hover(|style| style.bg(theme::hover()))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.edit_presence(|p| p.favorite = Some(avatar), cx);
@@ -632,7 +642,7 @@ pub(super) fn block(title: &'static str, content: impl IntoElement) -> impl Into
 }
 
 /// `id` avoids mixing up two choices with the same name.
-pub(super) fn choices(id: &'static str, chips: Vec<Stateful<Div>>) -> Stateful<Div> {
+pub(super) fn choices(id: &'static str, chips: Vec<Press>) -> Stateful<Div> {
     h_flex()
         .id(id)
         .flex_wrap()

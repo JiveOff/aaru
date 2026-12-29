@@ -216,6 +216,9 @@ impl Stats {
             )
             .when(step == Step::Entrance, |this| {
                 this.cursor_pointer()
+                    .tab_index(0)
+                    .role(Role::Button)
+                    .aria_label(self.text().onboarding.enter)
                     .on_click(cx.listener(|this, _, _, cx| this.step_to(Step::Discord, cx)))
             });
         Some(screen.into_any_element())
@@ -225,7 +228,7 @@ impl Stats {
     /// last answer, which saves the two answers.
     pub(super) fn play_onboarding(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.go(Page::Overview, window, cx);
-        self.onboarding = Some(Onboarding::start(!self.settings.animations));
+        self.onboarding = Some(Onboarding::start(!self.animated));
         self.stage = Stage::Onboarding;
         cx.notify();
     }
@@ -335,7 +338,7 @@ impl Stats {
         let text = self.text();
         let block = |i: usize| smooth(time, (0.14 + i as f32 * STAGGER, BLOCK));
         let height = inner_size(window).height / px(1.) - TITLE_BAR_HEIGHT / px(1.);
-        let still = !self.settings.animations;
+        let still = !self.animated;
         let breath = if still {
             1.
         } else {
@@ -344,8 +347,8 @@ impl Stats {
         let languages = [(Lang::French, "Français"), (Lang::English, "English")];
         let languages = languages.map(|(lang, name)| {
             let chosen = self.settings.language == lang;
-            div()
-                .id(name)
+            press(name, name)
+                .selected(chosen)
                 .px(px(12.))
                 .py(px(10.))
                 .text_size(px(12.))
@@ -451,13 +454,11 @@ impl Stats {
                     .text_color(dim_sand())
                     .child(text.onboarding.change_later),
             ));
-        let back = div()
-            .id("back")
+        let back = press("back", text.back)
             .ml(px(-12.))
             .px(px(12.))
             .py(px(8.))
             .text_color(pale_sand())
-            .cursor_pointer()
             .hover(|style| style.text_color(sand()))
             .on_click(cx.listener(move |this, _, _, cx| this.step_to(back, cx)))
             .child(text.back);
@@ -572,7 +573,7 @@ impl Stats {
 
     /// The real overlay, on a rough copy of the game.
     fn overlay_example(&self, time: f32, width: f32) -> Div {
-        let time = if self.settings.animations { time } else { 0. };
+        let time = if self.animated { time } else { 0. };
         let preview = Preview::fighting(self.text(), time);
         game_screen(px(width)).child(
             div()
@@ -587,10 +588,9 @@ impl Stats {
 }
 
 /// Looks like an answer in the game's dialogues.
-fn answer(id: &'static str, label: &'static str) -> Stateful<Div> {
+fn answer(id: &'static str, label: &'static str) -> Press {
     let dark = rgb(0x1d1a12);
-    h_flex()
-        .id(id)
+    press(id, label)
         .h(px(48.))
         .px(px(20.))
         .gap(px(13.))
@@ -601,7 +601,6 @@ fn answer(id: &'static str, label: &'static str) -> Stateful<Div> {
         .text_size(px(14.5))
         .font_weight(FontWeight::MEDIUM)
         .text_color(sand())
-        .cursor_pointer()
         .hover(move |style| style.bg(sand()).text_color(dark))
         .child(Icon::empty().path(LOGO_ICON).size(px(15.)))
         .child(label)

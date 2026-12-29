@@ -172,26 +172,30 @@ impl Stats {
             let avatar = c.avatar;
             let stars = "★".repeat(c.stars as usize);
             rows.push(
-                character_row(avatar, self.character_view.shown == Some(avatar))
-                    .on_click(cx.listener(move |this, _, _, cx| this.select(Some(avatar), cx)))
-                    .child(self.face(avatar, 30.))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .font_weight(FontWeight::MEDIUM)
-                            .child(c.name.clone()),
-                    )
-                    .child(
-                        div()
-                            .flex_shrink_0()
-                            .text_size(px(11.))
-                            .text_color(theme::yellow())
-                            .child(stars),
-                    )
-                    .children(c.element.map(|e| element_icon(e, 16.)))
-                    .into_any_element(),
+                character_row(
+                    avatar,
+                    c.name.clone(),
+                    self.character_view.shown == Some(avatar),
+                )
+                .on_click(cx.listener(move |this, _, _, cx| this.select(Some(avatar), cx)))
+                .child(self.face(avatar, 30.))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(c.name.clone()),
+                )
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .text_size(px(11.))
+                        .text_color(theme::yellow())
+                        .child(stars),
+                )
+                .children(c.element.map(|e| element_icon(e, 16.)))
+                .into_any_element(),
             );
         }
         if !rows.is_empty() {

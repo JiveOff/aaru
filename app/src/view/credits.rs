@@ -52,16 +52,16 @@ impl Stats {
     }
 
     /// Opens the project's page in the browser, if it has one.
-    fn credit(&self, credit: &'static Credit) -> Stateful<Div> {
-        h_flex()
-            .id(credit.url.as_ref().unwrap_or(&credit.name).as_str())
+    fn credit(&self, credit: &'static Credit) -> Press {
+        let id = credit.url.as_ref().unwrap_or(&credit.name).as_str();
+        press_if(credit.url.is_some(), id, credit.name.as_str())
+            .role(credit.url.as_ref().map(|_| Role::Link))
             .px_3()
             .py_2()
             .gap_4()
             .justify_between()
             .when_some(credit.url.as_deref(), |this, url| {
-                this.cursor_pointer()
-                    .hover(|style| style.bg(theme::hover()))
+                this.hover(|style| style.bg(theme::hover()))
                     .on_click(move |_, _, cx| cx.open_url(url))
             })
             .child(

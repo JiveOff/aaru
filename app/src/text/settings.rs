@@ -70,9 +70,9 @@ pub(super) static ENGLISH: Settings = Settings {
     diagnostics_detail: "For a GitHub issue: versions, system, graphics card, and counts of what was read. Nothing about your account.",
     animations: "Animations",
     animations_detail: if AVAILABLE {
-        "When opening Aaru, when changing pages and in the overlay."
+        "When opening Aaru, when changing pages and in the overlay. None while your system turns its own off."
     } else {
-        "When opening Aaru and when changing pages."
+        "When opening Aaru and when changing pages. None while your system turns its own off."
     },
 };
 
@@ -111,8 +111,8 @@ pub(super) static FRENCH: Settings = Settings {
     diagnostics_detail: "Pour une issue GitHub : versions, système, carte graphique et nombre de messages lus. Rien sur ton compte.",
     animations: "Animations",
     animations_detail: if AVAILABLE {
-        "À l'ouverture, entre les pages et dans l'overlay."
+        "À l'ouverture, entre les pages et dans l'overlay. Aucune si ton système coupe les siennes."
     } else {
-        "À l'ouverture et entre les pages."
+        "À l'ouverture et entre les pages. Aucune si ton système coupe les siennes."
     },
 };

@@ -1,6 +1,17 @@
 # Window and overlay
 
-Animations, first launch and overlay.
+Keyboard, animations, first launch and overlay.
+
+## Keyboard and screen readers
+
+- What acts on a click is a `press(id, name)` (`app/src/view/press.rs`), never a `div` with
+  `on_click`: Tab reaches it, Enter and Space press it, a ring shows where the focus is.
+  `name` is what screen readers say: they do not see plain strings. The driver's `find`
+  and `click label:"..."` see the same names.
+- `press_if` is for what is not always clickable.
+- A `Switch` needs its `accessibility_label`.
+- Escape closes what is open over a page: `Stats::step_back`. Menus and the search box
+  close by themselves first.
 
 ## Animations
 
@@ -30,7 +41,9 @@ Animations, first launch and overlay.
   others scroll with the past fights in one `uniform_list`: every row has the same height
   (`MENU_PITCH`). In a low window, the namecard shrinks to leave room for them.
 - `Settings::animations` turns all of them off, the ready-made components' too
-  (`set_reduce_motion`). The welcome screen is then skipped.
+  (`follow_animations`). The welcome screen is then skipped. The system's own choice
+  counts too, "Animation effects" on Windows: in the code, test `Stats::animated`, not
+  the setting.
 - At every launch, the logo of the welcome turns into its outline and goes to its
   place in the overview (`Stats::flight`). It is drawn behind the application, and
   has to be faint before the first blocks arrive: never over them. It ends

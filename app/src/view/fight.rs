@@ -242,6 +242,7 @@ impl Stats {
                 .child(small_text(text.fight.with_gear.into()))
                 .child(
                     Switch::new("export-gear")
+                        .accessibility_label(text.fight.with_gear)
                         .checked(self.fight_view.export_gear)
                         .on_change(cx.listener(|this, on: &bool, _, cx| {
                             this.fight_view.export_gear = *on;
@@ -496,14 +497,15 @@ impl Stats {
                     } => Some(avatar),
                     _ => None,
                 };
-                v_flex()
-                    .id(("share", share.source.entity().unwrap_or_default()))
+                let id = ("share", share.source.entity().unwrap_or_default());
+                press_if(owned.is_some(), id, self.source(share.source))
+                    .flex_col()
+                    .items_stretch()
                     .when_some(owned, |this, avatar| {
-                        this.cursor_pointer()
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.character_view.shown = Some(avatar);
-                                this.go(Page::Characters, window, cx);
-                            }))
+                        this.on_click(cx.listener(move |this, _, window, cx| {
+                            this.character_view.shown = Some(avatar);
+                            this.go(Page::Characters, window, cx);
+                        }))
                     })
                     .flex_shrink_0()
                     .hover(|style| style.bg(theme::hover()))
@@ -666,12 +668,10 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let active = self.fight_view.biggest_first == biggest_first;
-        div()
-            .id(label)
+        press(label, label)
             .px_2()
             .py(px(2.))
             .rounded(px(5.))
-            .cursor_pointer()
             .text_size(px(12.))
             .text_color(if active {
                 theme::text()
@@ -830,18 +830,16 @@ impl Stats {
         let buffed = has_buffs(hit, outcome);
         let key = buffs::key(hit);
         let open = self.is_open(hit, outcome);
-        row()
+        as_row(press_if(buffed, ("hit", place), self.source(hit.source)))
             .w_full()
-            .id(("hit", place))
             .hover(|style| style.bg(theme::hover()))
             .when(open, |this| this.bg(theme::selected()))
             .when(buffed, |this| {
-                this.cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.fight_view.open_hit =
-                            (this.fight_view.open_hit != Some(key)).then_some(key);
-                        cx.notify();
-                    }))
+                this.on_click(cx.listener(move |this, _, _, cx| {
+                    this.fight_view.open_hit =
+                        (this.fight_view.open_hit != Some(key)).then_some(key);
+                    cx.notify();
+                }))
             })
             .child(
                 div()

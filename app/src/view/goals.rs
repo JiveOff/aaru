@@ -75,7 +75,7 @@ impl Stats {
     }
 
     /// Opens the choice of a character, or closes it.
-    fn choose_character(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn choose_character(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.goal_view.adding = !self.goal_view.adding;
         self.reset_search(window, cx);
         if self.goal_view.adding {
@@ -111,8 +111,7 @@ impl Stats {
         for (goal, detail) in offered {
             let avatar = goal.avatar;
             choices.push(
-                h_flex()
-                    .id(("choice", avatar))
+                press(("choice", avatar), self.name_of(avatar))
                     .min_w_0()
                     .p(px(8.))
                     .gap(px(10.))
@@ -120,7 +119,6 @@ impl Stats {
                     .border_1()
                     .border_color(theme::border())
                     .bg(theme::raised())
-                    .cursor_pointer()
                     .hover(|style| style.bg(theme::hover()))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.add_goal(goal.clone(), window, cx);
@@ -303,12 +301,10 @@ impl Stats {
                 h_flex()
                     .gap(px(12.))
                     .child(
-                        h_flex()
-                            .id("open")
+                        press("open", self.name_of(avatar))
                             .flex_1()
                             .min_w_0()
                             .gap(px(12.))
-                            .cursor_pointer()
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.character_view.shown = Some(avatar);
                                 this.go(Page::Characters, window, cx);
@@ -494,10 +490,8 @@ impl Stats {
         if plans.is_empty() {
             return None;
         }
-        let open = |id: ElementId, cx: &mut Context<Self>| {
-            h_flex()
-                .id(id)
-                .cursor_pointer()
+        let open = |id: ElementId, name: String, cx: &mut Context<Self>| {
+            press(id, name)
                 .on_click(cx.listener(|this, _, window, cx| this.go(Page::Goals, window, cx)))
         };
         let mut rows = Vec::new();
@@ -521,32 +515,34 @@ impl Stats {
                 .children(needs)
                 .children((more > 0).then(|| small_text(format!("+{more}"))));
             rows.push(
-                open(("next-goal", goal.avatar).into(), cx)
-                    .py(px(8.))
-                    .gap_3()
-                    .items_start()
-                    .border_b_1()
-                    .border_color(theme::border())
-                    .child(self.face(goal.avatar, 32.))
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .gap(px(6.))
-                            .child(
-                                h_flex()
-                                    .justify_between()
-                                    .gap_2()
-                                    .child(
-                                        div().min_w_0().truncate().child(self.name_of(goal.avatar)),
-                                    )
-                                    .child(self.goal_state(plan)),
-                            )
-                            .when(!missing.is_empty(), |this| this.child(needs)),
-                    ),
+                open(
+                    ("next-goal", goal.avatar).into(),
+                    self.name_of(goal.avatar),
+                    cx,
+                )
+                .py(px(8.))
+                .gap_3()
+                .items_start()
+                .border_b_1()
+                .border_color(theme::border())
+                .child(self.face(goal.avatar, 32.))
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(px(6.))
+                        .child(
+                            h_flex()
+                                .justify_between()
+                                .gap_2()
+                                .child(div().min_w_0().truncate().child(self.name_of(goal.avatar)))
+                                .child(self.goal_state(plan)),
+                        )
+                        .when(!missing.is_empty(), |this| this.child(needs)),
+                ),
             );
         }
-        let all = open("open-goals".into(), cx)
+        let all = open("open-goals".into(), text.menu.to_do.into(), cx)
             .text_color(theme::muted())
             .hover(|style| style.text_color(theme::text()))
             .child(plans.len().to_string())

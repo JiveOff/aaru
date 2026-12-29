@@ -245,14 +245,12 @@ impl Stats {
         for &(id, count) in &page.characters {
             let active = self.fights_view.filter.characters.contains(&id);
             rows.push(
-                h_flex()
-                    .id(("fighter", id))
+                press(("fighter", id), self.names.avatar(id))
                     .min_h(px(40.))
                     .flex_shrink_0()
                     .px_2()
                     .gap(px(10.))
                     .rounded(px(6.))
-                    .cursor_pointer()
                     .hover(|style| style.bg(theme::hover()))
                     .when(active, |this| this.bg(theme::selected()))
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -318,7 +316,7 @@ impl Stats {
 
     fn fights_columns(&self) -> impl IntoElement {
         let text = self.text();
-        fight_line()
+        fight_line(h_flex())
             .h(px(24.))
             .mx_3()
             .flex_shrink_0()
@@ -378,11 +376,9 @@ impl Stats {
         let live = model.live_fight().and_then(Fight::started) == Some(at);
         let when = clock(at, if dated { "%d/%m  %H:%M" } else { "%H:%M" });
         let team = fight.characters.iter().map(|p| portrait(p.avatar, 24.));
-        fight_line()
-            .id(("fight-line", at as u64))
+        fight_line(press(("fight-line", at as u64), self.title(&fight.enemies)))
             .size_full()
             .rounded(px(6.))
-            .cursor_pointer()
             .hover(|style| style.bg(theme::hover()))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.go(Page::Past(at), window, cx);
@@ -569,8 +565,8 @@ fn heading(label: String) -> AnyElement {
         .into_any_element()
 }
 
-fn fight_line() -> Div {
-    h_flex().px_3().gap_3()
+fn fight_line<T: Styled>(line: T) -> T {
+    line.px_3().gap_3()
 }
 
 /// A small button at the end of a row, to complete with `on_click`.
@@ -579,14 +575,12 @@ fn mark_button(
     icon: IconName,
     label: &'static str,
     active: bool,
-) -> Stateful<Div> {
-    h_flex()
-        .id(id)
+) -> Press {
+    press(id, label)
         .size(px(28.))
         .flex_shrink_0()
         .justify_center()
         .rounded(px(5.))
-        .cursor_pointer()
         .hover(|style| style.bg(theme::selected()))
         .child(Icon::new(icon).size(px(14.)).text_color(if active {
             theme::accent()

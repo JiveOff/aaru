@@ -155,14 +155,12 @@ impl Stats {
         for (set, count, slot, name) in sets {
             let active = self.artifact_view.set == Some(set);
             rows.push(
-                h_flex()
-                    .id(("set", set))
+                press(("set", set), name.clone())
                     .min_h(px(40.))
                     .flex_shrink_0()
                     .px_2()
                     .gap(px(10.))
                     .rounded(px(6.))
-                    .cursor_pointer()
                     .hover(|style| style.bg(theme::hover()))
                     .when(active, |this| this.bg(theme::selected()))
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -248,12 +246,10 @@ impl Stats {
             let active = self.artifact_view.slot == Some(slot);
             // The Wanderer's Troupe pieces serve as icons.
             slots.push(
-                h_flex()
-                    .id(("slot", slot))
+                press(("slot", slot), text.artifacts.slots[slot])
                     .size(px(28.))
                     .justify_center()
                     .rounded(px(5.))
-                    .cursor_pointer()
                     .when(active, |this| this.bg(theme::selected()))
                     .when(self.artifact_view.slot.is_some() && !active, |this| {
                         this.opacity(0.45)
@@ -527,7 +523,7 @@ impl Stats {
 }
 
 /// A line of choices, after what they are for.
-fn chip_row(id: &'static str, label: &'static str, chips: Vec<Stateful<Div>>) -> Stateful<Div> {
+fn chip_row(id: &'static str, label: &'static str, chips: Vec<Press>) -> Stateful<Div> {
     h_flex()
         // The same stat can be on two lines.
         .id(id)

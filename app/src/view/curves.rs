@@ -138,7 +138,7 @@ impl Stats {
         let characters = curves.characters.iter().zip(shown);
         let characters = characters.enumerate().map(|(i, (curve, on))| {
             let player = curve.player;
-            tick(i + 1, on, curve.color)
+            tick(i + 1, curve.name.clone(), on, curve.color)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if on {
                         this.fight_view.curves.retain(|p| *p != player);
@@ -162,7 +162,7 @@ impl Stats {
             )
             .child(div().flex_1())
             .child(
-                tick(0, team, theme::accent())
+                tick(0, text.team.into(), team, theme::accent())
                     .on_click(cx.listener(move |this, _, _, cx| {
                         // Alone, it stays.
                         this.fight_view.team_curve_hidden = team && !alone;
@@ -222,14 +222,14 @@ fn seconds(slice: usize, step: i64) -> String {
 }
 
 /// A box to tick, in the colour of its curve.
-fn tick(id: usize, on: bool, color: Hsla) -> Stateful<Div> {
-    h_flex()
-        .id(("curve", id))
+fn tick(id: usize, name: SharedString, on: bool, color: Hsla) -> Press {
+    press(("curve", id), name)
+        .role(Role::CheckBox)
+        .selected(on)
         .px_2()
         .py(px(2.))
         .gap(px(6.))
         .rounded(px(5.))
-        .cursor_pointer()
         .text_size(px(12.))
         .text_color(if on { theme::text() } else { theme::muted() })
         .hover(|style| style.bg(theme::hover()))

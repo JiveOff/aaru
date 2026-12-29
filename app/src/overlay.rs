@@ -665,7 +665,7 @@ impl Overlay {
         let text = Text::of(settings.language);
         let wanted = settings.overlay;
         let layout = settings.overlay_layout;
-        self.animated = settings.animations;
+        self.animated = stats.animated();
         let scene = if shown {
             let model = self.engine.model();
             match model.status {

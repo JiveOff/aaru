@@ -40,7 +40,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | [fights.md](dev/fights.md) | How long a fight lasts, when it ends, what counts, and how past fights are kept. |
 | [effects.md](dev/effects.md) | Who triggered a reaction, and who buffs whom. |
 | [training.md](dev/training.md) | The Training page, off in published builds. |
-| [interface.md](dev/interface.md) | Animations, first launch and overlay. |
+| [interface.md](dev/interface.md) | Keyboard, animations, first launch and overlay. |
 | [account.md](dev/account.md) | Wishes, achievements, inventory, goals, and one folder per account. |
 | [listening.md](dev/listening.md) | The WebSocket's debug mode, and what it withholds. |
 

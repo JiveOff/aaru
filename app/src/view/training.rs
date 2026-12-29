@@ -99,20 +99,25 @@ impl Stats {
                     .all(|word| rotation.team.iter().any(|a| names[a].contains(word)))
             });
         }
+        let name = |avatar: &u64| self.names.avatar(*avatar);
+        let team = |r: &&Rotation| r.team.iter().map(name).collect::<Vec<_>>().join(", ");
+        let names: Vec<String> = found.iter().map(team).collect();
         let chosen = self.settings.rotation.clone();
         let count = found.len();
         let view = cx.entity().downgrade();
         let rows = move |range: Range<usize>, _: &mut Window, _: &mut App| {
-            let shown = range.filter_map(|i| found.get(i));
+            let shown = range.filter_map(|i| found.get(i).zip(names.get(i)));
             shown
-                .map(|rotation| {
+                .map(|(rotation, name)| {
                     let (view, id) = (view.clone(), rotation.id.clone());
                     let active = chosen.as_ref() == Some(&rotation.id);
-                    let row = rotation_row(rotation, text, active).on_click(move |_, _, cx| {
-                        let _ = view.update(cx, |this, cx| {
-                            this.choose_rotation(&id, cx);
-                        });
-                    });
+                    let row = rotation_row(rotation, name.clone(), text, active).on_click(
+                        move |_, _, cx| {
+                            let _ = view.update(cx, |this, cx| {
+                                this.choose_rotation(&id, cx);
+                            });
+                        },
+                    );
                     div().h(px(ROW)).w_full().px(px(6.)).child(row)
                 })
                 .collect::<Vec<_>>()
@@ -531,19 +536,17 @@ fn key_cap(word: &str, key: Key) -> impl IntoElement {
     }
 }
 
-fn rotation_row(rotation: &Rotation, text: &'static Text, active: bool) -> Stateful<Div> {
+fn rotation_row(rotation: &Rotation, name: String, text: &'static Text, active: bool) -> Press {
     let constellations = rotation.constellations.iter();
     let constellations: Vec<String> = constellations.map(|c| format!("C{c}")).collect();
     let length = rotation.loop_time();
     let length = length.map(|t| format!(" · {}", text.seconds(t as f64 / 1000.)));
-    v_flex()
-        .id(SharedString::from(rotation.id.clone()))
+    press_column(SharedString::from(rotation.id.clone()), name)
         .size_full()
         .px_2()
         .justify_center()
         .gap(px(4.))
         .rounded(px(6.))
-        .cursor_pointer()
         .hover(|style| style.bg(theme::hover()))
         .when(active, |this| this.bg(theme::selected()))
         .child(
