@@ -75,7 +75,7 @@
 - Below one pixel for a metre, the points of a kind that are close to each other are drawn as a
   pile with their number (`piles` in `site.rs`); a click on it zooms in.
 - `v1/map/point/info` gives what a player wrote about a point, often nothing: asked when the
-  point is chosen. For a chest, it is the one of the nearest puzzle, 25 m at most, which also says
+  point is chosen. For a chest locked by something unknown, it is the one of the nearest puzzle, 25 m at most, which also says
   what may lock it when the game does not: "Sealed Chest" at 6 m from the one under brambles.
 - The puzzles are the group 186 of the site, whose names are asked too, in the player's language.
   The game does not say whether most are solved: the map only shows where they are. A challenge

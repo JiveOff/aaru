@@ -202,6 +202,8 @@ pub(super) struct MapView {
     drag: Option<(Point<Pixels>, f32)>,
     bounds: Rc<Cell<Bounds<Pixels>>>,
     chosen: Option<Chosen>,
+    /// Whose map it is.
+    account: Option<u64>,
     /// As in the settings.
     filters: MapFilters,
     trail: TrailView,
@@ -226,6 +228,7 @@ impl Default for MapView {
             drag: None,
             bounds: Rc::default(),
             chosen: None,
+            account: None,
             filters: MapFilters::default(),
             trail: TrailView::default(),
             spots: HashMap::new(),
@@ -453,6 +456,10 @@ impl Stats {
     ) -> AnyElement {
         let animated = self.animated();
         let view = &mut self.map_view;
+        if view.account != model.uid {
+            view.account = model.uid;
+            view.chosen = None;
+        }
         view.follow_player(model.world.player, animated);
         let camera = view.look();
         if view.player.is_some_and(|glide| glide.progress() < 1.) {
