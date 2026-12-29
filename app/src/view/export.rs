@@ -207,7 +207,7 @@ impl Stats {
         }
         let (icon, tip) = self.save_state(ACCOUNT.save, text.export.export_account);
         heading.justify_between().child(
-            heading_button("export-all", icon, false, tip)
+            heading_button("export-all", icon, tip)
                 .on_click(cx.listener(|this, _, _, cx| this.save_good(ACCOUNT, cx))),
         )
     }

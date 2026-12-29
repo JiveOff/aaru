@@ -153,7 +153,7 @@ const PAST_FADE: f32 = 120.;
 const TOP_FADE: f32 = 20.;
 /// GPUI's gradients have two colours: a curve takes several, one above the other.
 const FADE_STEPS: u8 = 12;
-/// The button beside the history's title, and its icon.
+/// The button beside the title of a group, and its icon.
 const HEADING_BUTTON: f32 = 22.;
 const HEADING_ICON: f32 = 12.;
 const COPIED_FOR: Duration = Duration::from_secs(2);
@@ -961,7 +961,16 @@ impl Stats {
             Page::Map => (IconName::Map, text.map.title, None),
             Page::Live => (IconName::Activity, text.menu.live, None),
             Page::Training => (IconName::Target, text.menu.training, None),
-            Page::Past(_) | Page::Fights | Page::Settings => unreachable!("not in the menu"),
+            Page::Fights => {
+                let rows = self.menu_rows(model);
+                let fights = rows.iter().filter(|row| matches!(row, MenuRow::Fight(_)));
+                (
+                    IconName::List,
+                    text.fights.all_fights,
+                    count(fights.count()),
+                )
+            }
+            Page::Past(_) | Page::Settings => unreachable!("not in the menu"),
         };
         let fighting = page == Page::Live && model.live_fight().is_some();
         self.nav(label, icon, label.into(), detail, page, cx)
@@ -1026,20 +1035,6 @@ impl Stats {
             )
     }
 
-    /// With the button that opens the page of all fights. The current fight comes
-    /// under it, then the past ones.
-    fn fights_heading(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let text = self.text();
-        let active = self.page == Page::Fights;
-        menu_heading(text.menu.fights).justify_between().child(
-            heading_button("all-fights", IconName::List, active, text.fights.all_fights).on_click(
-                cx.listener(|this, _, window, cx| {
-                    this.go(Page::Fights, window, cx);
-                }),
-            ),
-        )
-    }
-
     /// The groups of pages, then every fight by day, which scroll together. Only the
     /// visible rows are drawn.
     fn menu_list(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1056,7 +1051,7 @@ impl Stats {
                     let line = match *row {
                         MenuRow::Account => this.account_heading(&model, cx).into_any_element(),
                         MenuRow::World => menu_heading(text.menu.world).into_any_element(),
-                        MenuRow::Fights => this.fights_heading(cx).into_any_element(),
+                        MenuRow::Fights => menu_heading(text.menu.fights).into_any_element(),
                         MenuRow::Page(page) => this.page_row(page, &model, cx).into_any_element(),
                         MenuRow::Day(day) => h_flex()
                             .size_full()
@@ -1966,7 +1961,7 @@ fn menu_slot() -> Div {
 }
 
 /// At the end of such a heading, in line with the times of the fights below.
-fn heading_button(id: &'static str, icon: IconName, active: bool, tip: &'static str) -> Press {
+fn heading_button(id: &'static str, icon: IconName, tip: &'static str) -> Press {
     press(id, tip)
         .size(px(HEADING_BUTTON))
         .mr(px((HEADING_ICON - HEADING_BUTTON) / 2.))
@@ -1974,14 +1969,9 @@ fn heading_button(id: &'static str, icon: IconName, active: bool, tip: &'static 
         .rounded(px(5.))
         .hover(|style| style.bg(theme::hover()))
         .child(
-            // A background would look like the mouse was still there.
             Icon::new(icon)
                 .size(px(HEADING_ICON))
-                .text_color(if active {
-                    theme::text()
-                } else {
-                    theme::muted()
-                }),
+                .text_color(theme::muted()),
         )
         .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
 }
