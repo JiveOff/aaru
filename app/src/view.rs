@@ -16,6 +16,7 @@ mod goals;
 mod inventory;
 mod loading;
 mod logo;
+mod map;
 pub(crate) mod motion;
 mod notice;
 mod onboarding;
@@ -82,6 +83,7 @@ use fights::FightsView;
 use goals::GoalView;
 use inventory::Shelf;
 use loading::{Loader, Stage};
+use map::MapView;
 use motion::{Motion, rise, slide};
 use notice::News;
 use onboarding::Onboarding;
@@ -137,7 +139,7 @@ const MENU_MARGIN: f32 = 6.;
 /// Of the account at the top of the menu, in the lowest window and in a high enough one.
 const PROFILE_HEIGHTS: (f32, f32) = (60., 112.);
 /// What the menu needs besides the account, with a past fight in sight.
-const MENU_HEIGHT: f32 = 560.;
+const MENU_HEIGHT: f32 = 590.;
 /// Height of the settings row, over the bottom of the past fights.
 const SETTINGS_ROW: f32 = MENU_ROW + 16.;
 /// Bottom of that row where nothing shows through, behind its text.
@@ -172,6 +174,7 @@ enum Page {
     Training,
     Wishes,
     Exploration,
+    Map,
     Settings,
 }
 
@@ -292,7 +295,8 @@ pub struct Stats {
     wish_view: WishView,
     fights_view: FightsView,
     training_view: TrainingView,
-    /// Search on the displayed page. Belongs to the window: `None` before the first one.
+    map_view: MapView,
+    /// Search on the displayed page. Belongs to the window: `None` without one.
     search: Option<Entity<InputState>>,
     /// What listens to the window.
     listening: Vec<Subscription>,
@@ -356,8 +360,17 @@ impl Stats {
                     if training && this.new_attempt() {
                         cx.notify();
                     }
+                    // The player's marker must not wait: it would stop, then catch up.
+                    let on_map = this.page == Page::Map && this.search.is_some();
+                    if on_map {
+                        let player = this.engine.model().world.player;
+                        if this.map_view.is_behind(player) {
+                            cx.notify();
+                        }
+                    }
+                    let quick = training || on_map;
                     // Everything else keeps its usual pace.
-                    if training && drawn.elapsed() < REFRESH {
+                    if quick && drawn.elapsed() < REFRESH {
                         return REFRESH_TRAINING;
                     }
                     drawn = Instant::now();
@@ -393,7 +406,7 @@ impl Stats {
                         this.version = version;
                         cx.notify();
                     }
-                    if training { REFRESH_TRAINING } else { REFRESH }
+                    if quick { REFRESH_TRAINING } else { REFRESH }
                 });
                 match refreshed {
                     Ok(next) => wait = next,
@@ -429,6 +442,7 @@ impl Stats {
             wish_view: WishView::default(),
             fights_view: FightsView::default(),
             training_view: TrainingView::default(),
+            map_view: MapView::default(),
             search: None,
             listening: Vec::new(),
             startup: None,
@@ -499,6 +513,12 @@ impl Stats {
             self.asked_whats_new = true;
             self.look_for_news(window, cx);
         }
+    }
+
+    /// The window is closed, and Aaru goes on in the notification area.
+    pub fn leave_window(&mut self, cx: &mut App) {
+        self.search = None;
+        self.close_map(cx);
     }
 
     /// For the notification area and the taskbar.
@@ -651,6 +671,9 @@ impl Stats {
                 (self.page, page),
                 (Page::Fights, Page::Past(_)) | (Page::Past(_), Page::Fights)
             );
+            if self.page == Page::Map {
+                self.close_map(cx);
+            }
             self.page = page;
             (self.goal_view.adding, self.goal_view.editing) = (false, None);
             self.watched.changing_key = false;
@@ -906,6 +929,7 @@ impl Stats {
                 let detail = ratio.map(|ratio| text.explored(ratio));
                 (IconName::Compass, text.menu.exploration, detail)
             }
+            Page::Map => (IconName::Map, text.map.title, None),
             Page::Live => (IconName::Activity, text.menu.live, None),
             Page::Training => (IconName::Target, text.menu.training, None),
             Page::Past(_) | Page::Fights | Page::Settings => unreachable!("not in the menu"),
@@ -1567,6 +1591,7 @@ impl Render for Stats {
             Page::Wishes => self.wishes(&model, cx),
             Page::Training => self.training(&model, cx),
             Page::Exploration => self.exploration(&model, window, cx),
+            Page::Map => self.map(&model, window, cx),
             Page::Fights => self.fights(&model, cx),
             Page::Settings => self.settings_page(&model, window, cx),
             Page::Live => match last {

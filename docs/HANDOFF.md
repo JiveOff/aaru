@@ -43,6 +43,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | [interface.md](dev/interface.md) | Keyboard, animations, first launch, overlay, and Aaru without its window. |
 | [account.md](dev/account.md) | Wishes, achievements, inventory, goals, and one folder per account. |
 | [listening.md](dev/listening.md) | The WebSocket's debug mode, and what it withholds. |
+| [map.md](dev/map.md) | The Map page: chests, position, and the official map. |
 
 ## Layout
 

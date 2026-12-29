@@ -1,0 +1,726 @@
+//! What the game sends about the world around the player: chests, challenges, and where
+//! they are.
+//!
+//! The server announces the chests near the player, about 100 to 150 m around, unless
+//! they were opened before.
+
+use std::collections::{HashMap, HashSet};
+
+use serde::{Deserialize, Serialize};
+
+use crate::decoder::Direction;
+use crate::map::Kind;
+use crate::protocol::{self, Command};
+use crate::tree::Message;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum State {
+    /// Guarded, frozen, under brambles…
+    Locked,
+    Ready,
+    Opened,
+}
+
+/// How far from its chest a guard can stand. The farthest one seen was at 17 m; other
+/// monsters of the group were more than 100 m away.
+const GUARD: f32 = 40.;
+
+/// How the numbers of birds, squirrels and so on begin.
+const WILDLIFE: u64 = 28;
+
+/// Its number in the group, and what it is.
+type Guard = (u64, u64);
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Chest {
+    /// With `config`, always the same chest, for every player.
+    pub group: u64,
+    pub config: u64,
+    pub scene: u64,
+    pub kind: Kind,
+    /// The game's coordinates; the second one is the height.
+    pub at: [f32; 3],
+    pub state: State,
+    /// In Unix milliseconds, the last time the game sent it.
+    pub seen: i64,
+    /// When Aaru saw the player open it.
+    pub opened: Option<i64>,
+    /// The monsters around it, while it is locked. Some only come out when the player is
+    /// beside the chest.
+    #[serde(default)]
+    pub(crate) guards: Vec<Guard>,
+    /// The reward of a challenge: some only come once that is won.
+    #[serde(default)]
+    pub challenge: bool,
+}
+
+impl Chest {
+    /// Each kind of monster that guards it, and how many.
+    pub fn guards(&self) -> Vec<(u64, usize)> {
+        let mut kinds: Vec<(u64, usize)> = Vec::new();
+        for (_, kind) in self.guards.iter().filter(|_| self.state == State::Locked) {
+            match kinds.iter_mut().find(|(known, _)| known == kind) {
+                Some((_, count)) => *count += 1,
+                None => kinds.push((*kind, 1)),
+            }
+        }
+        kinds
+    }
+
+    /// True if it was not known.
+    fn guarded_by(&mut self, monster: &Monster) -> bool {
+        let away = (self.at[0] - monster.at[0]).hypot(self.at[2] - monster.at[2]);
+        let new = self.state == State::Locked
+            && self.group == monster.group
+            && away <= GUARD
+            && !self.guards.contains(&monster.guard);
+        if new {
+            self.guards.retain(|(config, _)| *config != monster.guard.0);
+            self.guards.push(monster.guard);
+        }
+        new
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Progress {
+    /// Or failed: the game does not tell them apart.
+    ToDo,
+    Running,
+    Done,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Task {
+    #[default]
+    Challenge,
+    Seelie,
+}
+
+/// What starts a challenge, or the court of a Seelie. Its reward is a chest of the same
+/// group.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Challenge {
+    /// With `config`, always the same one, for every player.
+    pub group: u64,
+    pub config: u64,
+    pub scene: u64,
+    pub at: [f32; 3],
+    #[serde(default)]
+    pub task: Task,
+    /// Where the Seelie waited, when it was first seen.
+    #[serde(default)]
+    pub from: Option<[f32; 3]>,
+    pub progress: Progress,
+    /// In Unix milliseconds, the last time the game sent it.
+    pub seen: i64,
+}
+
+impl Challenge {
+    /// Where to go.
+    pub fn place(&self) -> [f32; 3] {
+        self.from
+            .filter(|_| self.progress == Progress::ToDo)
+            .unwrap_or(self.at)
+    }
+}
+
+struct Monster {
+    group: u64,
+    guard: Guard,
+    at: [f32; 3],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Player {
+    pub scene: u64,
+    pub at: [f32; 3],
+    /// Clockwise from the north, in degrees.
+    pub facing: f32,
+}
+
+#[derive(Default)]
+pub struct World {
+    pub chests: Vec<Chest>,
+    pub challenges: Vec<Challenge>,
+    pub player: Option<Player>,
+    scene: Option<u64>,
+    /// In someone else's world, whose chests are not the player's.
+    guest: bool,
+    /// Chests and challenges around: their number of the moment, and which ones they are.
+    around: HashMap<u64, (u64, u64)>,
+    /// Those that came since the last loading screen: a chest can come after its guards.
+    monsters: Vec<Monster>,
+    /// Groups that hold a challenge.
+    earned: HashSet<u64>,
+    avatars: HashSet<u64>,
+}
+
+impl World {
+    /// The game was closed: only the chests and the challenges stay.
+    pub fn leave(&mut self) {
+        *self = Self {
+            chests: std::mem::take(&mut self.chests),
+            challenges: std::mem::take(&mut self.challenges),
+            ..Self::default()
+        };
+    }
+
+    /// Another account.
+    pub fn forget(&mut self) {
+        self.chests.clear();
+        self.challenges.clear();
+    }
+
+    /// Adds what was saved before. The ones already here are more recent.
+    pub fn complete(&mut self, saved: Vec<Chest>, challenges: Vec<Challenge>) {
+        for challenge in challenges {
+            let known = (challenge.group, challenge.config);
+            if !self.challenges.iter().any(|c| (c.group, c.config) == known) {
+                self.challenges.push(challenge);
+            }
+        }
+        for chest in saved {
+            match self.find(chest.group, chest.config) {
+                Some(known) => known.opened = known.opened.or(chest.opened),
+                None => self.chests.push(chest),
+            }
+        }
+    }
+
+    /// True if a chest or a challenge changed.
+    pub fn command(&mut self, at: i64, dir: Direction, id: u16, message: &[u8]) -> bool {
+        let p = protocol::current();
+        let mut changed = false;
+        for (id, message) in p.open(id, message) {
+            let command = p.identify(id);
+            let wanted = matches!(
+                command,
+                Some(
+                    Command::Scene
+                        | Command::Appear
+                        | Command::Combat
+                        | Command::ObjectState
+                        | Command::Challenge
+                        | Command::ChestOpened
+                )
+            );
+            let Some(message) = wanted.then(|| Message::new(message)).flatten() else {
+                continue;
+            };
+            changed |= match (dir, command) {
+                (Direction::Received, Some(Command::Scene)) => {
+                    self.enter(message.int(p.scene.id));
+                    self.guest = message.int(p.scene.place).is_some_and(|place| place > 1);
+                    false
+                }
+                (Direction::Received, Some(Command::Appear)) => {
+                    let entities = message.messages(p.appear.entity);
+                    let changes = entities.filter(|entity| self.appear(at, *entity));
+                    changes.count() > 0
+                }
+                (Direction::Received, Some(Command::ObjectState)) => self.change(at, message),
+                (Direction::Received, Some(Command::Challenge)) => {
+                    let group = message.int(p.challenge.group);
+                    group.is_some_and(|group| self.earn(group))
+                }
+                (Direction::Received, Some(Command::ChestOpened)) => self.open(at, message),
+                // What the player's own game says, never someone else's.
+                (Direction::Sent, Some(Command::Combat)) => {
+                    self.follow(message);
+                    false
+                }
+                _ => false,
+            };
+        }
+        changed
+    }
+
+    fn enter(&mut self, scene: Option<u64>) {
+        self.scene = scene;
+        self.player = None;
+        self.around.clear();
+        self.monsters.clear();
+        self.avatars.clear();
+    }
+
+    /// The scene, outside domains, events and the worlds of others.
+    fn world(&self) -> Option<u64> {
+        let world = &protocol::current().scene.world;
+        self.scene
+            .filter(|scene| world.contains(scene) && !self.guest)
+    }
+
+    fn find(&mut self, group: u64, config: u64) -> Option<&mut Chest> {
+        let mut chests = self.chests.iter_mut();
+        chests.find(|c| (c.group, c.config) == (group, config))
+    }
+
+    fn appear(&mut self, at: i64, entity: Message) -> bool {
+        let p = &protocol::current().entity;
+        let Some(id) = entity.int(p.id) else {
+            return false;
+        };
+        let motion = entity.message(p.motion);
+        let place = motion.and_then(|m| position(m, protocol::current().motion.position));
+        if entity.message(p.avatar).is_some() {
+            self.avatars.insert(id);
+            return false;
+        }
+        let (Some(scene), Some(place)) = (self.world(), place) else {
+            return false;
+        };
+        if let Some(monster) = entity.message(p.monster) {
+            return self.guard(monster, place);
+        }
+        let Some(gadget) = entity.message(p.gadget) else {
+            return false;
+        };
+        let (Some(number), Some(group), Some(config)) = (
+            gadget.int(p.gadget_kind),
+            gadget.int(p.gadget_group),
+            gadget.int(p.gadget_config),
+        ) else {
+            return false;
+        };
+        let mut found = Challenge {
+            group,
+            config,
+            scene,
+            at: place,
+            task: Task::Seelie,
+            from: None,
+            progress: Progress::ToDo,
+            seen: at,
+        };
+        if number == protocol::current().seelie.guide {
+            found.from = Some(place);
+            return self.wait(found);
+        }
+        if let Some(task) = task(number) {
+            self.around.insert(id, (group, config));
+            found.task = task;
+            found.progress = progress(task, gadget.int(p.gadget_state));
+            // The same one, or its Seelie seen alone.
+            let known =
+                |c: &Challenge| c.group == group && (c.config == config || c.from == Some(c.at));
+            let before = self.challenges.iter().find(|c| known(c));
+            found.from = before.and_then(|c| c.from);
+            self.challenges.retain(|c| !known(c));
+            self.challenges.push(found);
+            if task == Task::Challenge {
+                self.earn(group);
+            }
+            return true;
+        }
+        let Some(kind) = Kind::of_gadget(number) else {
+            return false;
+        };
+        self.around.insert(id, (group, config));
+        let state = state(gadget.int(p.gadget_state));
+        let mut chest = Chest {
+            group,
+            config,
+            scene,
+            kind,
+            at: place,
+            state,
+            seen: at,
+            opened: None,
+            guards: Vec::new(),
+            challenge: self.earned.contains(&group),
+        };
+        if let Some(known) = self.find(group, config) {
+            chest.opened = known.opened;
+            chest.guards = std::mem::take(&mut known.guards);
+            chest.challenge |= known.challenge;
+        }
+        for monster in &self.monsters {
+            chest.guarded_by(monster);
+        }
+        match self.find(group, config) {
+            Some(known) => *known = chest,
+            None => self.chests.push(chest),
+        }
+        true
+    }
+
+    /// True if a chest was not known to be its reward. An unlocked one beside a challenge
+    /// has another group.
+    fn earn(&mut self, group: u64) -> bool {
+        self.earned.insert(group);
+        let chests = self.chests.iter_mut();
+        let new = chests.filter(|c| c.group == group && !c.challenge);
+        new.map(|chest| chest.challenge = true).count() > 0
+    }
+
+    /// A Seelie, which can come before or after its court. Alone, it stands for both.
+    fn wait(&mut self, guide: Challenge) -> bool {
+        let group = guide.group;
+        let courts = self.challenges.iter_mut();
+        let mut known = courts.filter(|c| c.group == group && c.task == Task::Seelie);
+        let Some(first) = known.next() else {
+            self.challenges.push(guide);
+            return true;
+        };
+        // On its way, it is not where it waited.
+        let court = std::iter::once(first)
+            .chain(known)
+            .find(|c| c.from.is_none());
+        court.map(|court| court.from = guide.from).is_some()
+    }
+
+    fn guard(&mut self, monster: Message, at: [f32; 3]) -> bool {
+        let p = &protocol::current().entity;
+        let (Some(kind), Some(group), Some(config)) = (
+            monster
+                .int(p.monster_id)
+                .filter(|id| id / 1_000_000 != WILDLIFE),
+            monster.int(p.monster_group),
+            monster.int(p.monster_config),
+        ) else {
+            return false;
+        };
+        let guard = (config, kind);
+        let monster = Monster { group, guard, at };
+        let known = self.monsters.iter();
+        let mut known = known.filter(|m| (m.group, m.guard) == (group, guard));
+        if known.next().is_some() {
+            return false;
+        }
+        let mut changed = false;
+        for chest in &mut self.chests {
+            changed |= chest.guarded_by(&monster);
+        }
+        self.monsters.push(monster);
+        changed
+    }
+
+    fn change(&mut self, at: i64, message: Message) -> bool {
+        let p = &protocol::current().object_state;
+        let chest = message.int(p.entity).and_then(|id| self.around.get(&id));
+        let Some((group, config)) = chest.copied() else {
+            return false;
+        };
+        let mut challenges = self.challenges.iter_mut();
+        if let Some(known) = challenges.find(|c| (c.group, c.config) == (group, config)) {
+            let progress = progress(known.task, message.int(p.state));
+            known.seen = at;
+            return std::mem::replace(&mut known.progress, progress) != progress;
+        }
+        let state = state(message.int(p.state));
+        self.set(at, group, config, state)
+    }
+
+    fn open(&mut self, at: i64, message: Message) -> bool {
+        let p = &protocol::current().chest_opened;
+        match (message.int(p.group), message.int(p.config)) {
+            (Some(group), Some(config)) => self.set(at, group, config, State::Opened),
+            _ => false,
+        }
+    }
+
+    fn set(&mut self, at: i64, group: u64, config: u64, state: State) -> bool {
+        let Some(chest) = self.find(group, config).filter(|c| c.state != state) else {
+            return false;
+        };
+        chest.state = state;
+        chest.seen = at;
+        if state == State::Opened {
+            chest.opened = Some(at);
+        }
+        true
+    }
+
+    fn follow(&mut self, message: Message) {
+        let p = protocol::current();
+        let Some(scene) = self.scene else {
+            return;
+        };
+        for entry in message.messages(p.combat.entry) {
+            if entry.int(p.combat.kind) != Some(p.combat.motion) {
+                continue;
+            }
+            let data = entry.message(p.combat.data);
+            // Monsters move in the same messages.
+            let data = data.filter(|d| {
+                let id = d.int(p.motion.entity);
+                id.is_some_and(|id| self.avatars.contains(&id))
+            });
+            let Some(info) = data.and_then(|d| d.message(p.motion.info)) else {
+                continue;
+            };
+            let Some(at) = position(info, p.motion.position) else {
+                continue;
+            };
+            let turn = info.message(p.motion.rotation).and_then(|r| r.float(2));
+            // The game counts from the west.
+            let facing = (turn.unwrap_or_default() + 270.).rem_euclid(360.);
+            self.player = Some(Player { scene, at, facing });
+        }
+    }
+}
+
+/// A coordinate at zero is left out.
+fn position(message: Message, field: u32) -> Option<[f32; 3]> {
+    let place = message.message(field)?;
+    let place = [1, 2, 3].map(|axis| place.float(axis).unwrap_or_default());
+    place.iter().all(|v| v.is_finite()).then_some(place)
+}
+
+/// `None` when this object of the game is not one.
+fn task(gadget: u64) -> Option<Task> {
+    let p = protocol::current();
+    if p.challenge.starters.contains(&gadget) {
+        return Some(Task::Challenge);
+    }
+    (gadget == p.seelie.court).then_some(Task::Seelie)
+}
+
+fn progress(task: Task, value: Option<u64>) -> Progress {
+    let p = protocol::current();
+    let (running, done) = match task {
+        Task::Challenge => (p.challenge.running, p.challenge.done),
+        Task::Seelie => (p.seelie.arrived, p.seelie.done),
+    };
+    match value.unwrap_or_default() {
+        state if state == running => Progress::Running,
+        state if state == done => Progress::Done,
+        _ => Progress::ToDo,
+    }
+}
+
+fn state(value: Option<u64>) -> State {
+    match value.unwrap_or_default() {
+        0 => State::Ready,
+        opened if opened == protocol::current().object_state.opened => State::Opened,
+        _ => State::Locked,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(field: u32, kind: u32) -> Vec<u8> {
+        let mut out = Vec::new();
+        varint(&mut out, u64::from(field << 3 | kind));
+        out
+    }
+
+    fn varint(out: &mut Vec<u8>, mut value: u64) {
+        while value > 0x7f {
+            out.push(value as u8 | 0x80);
+            value >>= 7;
+        }
+        out.push(value as u8);
+    }
+
+    fn int(field: u32, value: u64) -> Vec<u8> {
+        let mut out = key(field, 0);
+        varint(&mut out, value);
+        out
+    }
+
+    fn float(field: u32, value: f32) -> Vec<u8> {
+        [key(field, 5), value.to_le_bytes().to_vec()].concat()
+    }
+
+    fn message(field: u32, parts: &[Vec<u8>]) -> Vec<u8> {
+        let body = parts.concat();
+        let mut out = key(field, 2);
+        varint(&mut out, body.len() as u64);
+        [out, body].concat()
+    }
+
+    fn at(x: f32, z: f32) -> Vec<u8> {
+        message(1, &[float(1, x), float(2, 200.), float(3, z)])
+    }
+
+    /// The chest opened in Sumeru when these numbers were found, guarded by a camp.
+    fn chest(id: u64, state: u64) -> Vec<u8> {
+        let gadget = [
+            int(1, 70211012),
+            int(2, 133319035),
+            int(3, 35002),
+            int(6, state),
+        ];
+        let parts = [
+            int(2, id),
+            message(4, &[at(1324., 5888.)]),
+            message(13, &gadget),
+        ];
+        message(7, &parts)
+    }
+
+    fn received(world: &mut World, at: i64, id: u16, body: &[u8]) -> bool {
+        world.command(at, Direction::Received, id, body)
+    }
+
+    fn in_teyvat() -> World {
+        let mut world = World::default();
+        received(&mut world, 0, 9390, &int(8, 3));
+        world
+    }
+
+    #[test]
+    fn follows_a_chest_until_it_is_opened() {
+        let mut world = in_teyvat();
+        assert!(received(&mut world, 1, 23648, &chest(77, 101)));
+        assert_eq!(world.chests[0].state, State::Locked);
+        assert!(received(&mut world, 2, 20205, &int(8, 77)));
+        assert_eq!(world.chests[0].state, State::Ready);
+        let opened = [int(7, 133319035), int(13, 35002), int(14, 3)].concat();
+        assert!(received(&mut world, 3, 6884, &opened));
+        assert_eq!(world.chests[0].opened, Some(3));
+        // The server says so twice.
+        let again = [int(8, 77), int(14, 102)].concat();
+        assert!(!received(&mut world, 4, 20205, &again));
+        assert_eq!(world.chests.len(), 1);
+    }
+
+    #[test]
+    fn a_locked_chest_knows_its_guards() {
+        let monster = |config, x| {
+            let parts = [
+                int(2, 900 + config),
+                message(4, &[at(x, 5888.)]),
+                message(11, &[int(1, 20011201), int(2, 133319035), int(3, config)]),
+            ];
+            message(7, &parts)
+        };
+        let mut world = in_teyvat();
+        assert!(!received(&mut world, 1, 23648, &monster(1, 1330.)));
+        received(&mut world, 2, 23648, &chest(77, 101));
+        // An ambush, then the same one again after a walk.
+        assert!(received(&mut world, 3, 23648, &monster(2, 1320.)));
+        assert!(!received(&mut world, 4, 23648, &monster(2, 1320.)));
+        // Of the same group, but far away.
+        assert!(!received(&mut world, 5, 23648, &monster(3, 1500.)));
+        assert_eq!(world.chests[0].guards(), [(20011201, 2)]);
+        // The chest is sent again: its guards are still known.
+        received(&mut world, 6, 23648, &chest(78, 101));
+        assert_eq!(world.chests[0].guards(), [(20011201, 2)]);
+        received(&mut world, 7, 20205, &int(8, 78));
+        assert!(world.chests[0].guards().is_empty());
+    }
+
+    #[test]
+    fn a_chest_can_be_the_reward_of_a_challenge() {
+        let mut world = in_teyvat();
+        // As the game does: the start first, then the chest.
+        assert!(!received(&mut world, 1, 5228, &int(13, 133319035)));
+        received(&mut world, 2, 23648, &chest(77, 101));
+        assert!(world.chests[0].challenge);
+        let mut world = in_teyvat();
+        received(&mut world, 1, 23648, &chest(77, 101));
+        assert!(!world.chests[0].challenge);
+        let starter = [int(1, 70350083), int(2, 133319035), int(3, 9)];
+        let parts = [int(2, 5), message(4, &[at(0., 0.)]), message(13, &starter)];
+        assert!(received(&mut world, 2, 23648, &message(7, &parts)));
+        assert!(world.chests[0].challenge);
+        assert_eq!(world.challenges[0].progress, Progress::ToDo);
+        // Started, failed, won, then sent again.
+        for (state, progress) in [
+            (201, Progress::Running),
+            (0, Progress::ToDo),
+            (202, Progress::Done),
+        ] {
+            let change = [int(8, 5), int(14, state)].concat();
+            assert!(received(&mut world, 3, 20205, &change));
+            assert_eq!(world.challenges[0].progress, progress);
+        }
+        received(&mut world, 4, 23648, &message(7, &parts));
+        assert_eq!(world.challenges.len(), 1);
+        // The chest is still followed.
+        assert_eq!(world.chests[0].state, State::Locked);
+    }
+
+    #[test]
+    fn a_seelie_waits_away_from_its_court() {
+        let object = |id, kind, config, state, x| {
+            let gadget = [
+                int(1, kind),
+                int(2, 133003411),
+                int(3, config),
+                int(6, state),
+            ];
+            let parts = [int(2, id), message(4, &[at(x, 0.)]), message(13, &gadget)];
+            message(7, &parts)
+        };
+        let guide = object(8, 70710010, 2, 0, 100.);
+        let court = object(9, 70710006, 1, 0, 50.);
+        for parts in [[&guide, &court], [&court, &guide]] {
+            let mut world = in_teyvat();
+            for part in parts {
+                assert!(received(&mut world, 1, 23648, part));
+                assert_eq!(world.challenges.len(), 1);
+            }
+            assert_eq!(world.challenges.len(), 1);
+            assert_eq!(world.challenges[0].config, 1);
+            assert_eq!(world.challenges[0].task, Task::Seelie);
+            assert_eq!(world.challenges[0].place()[0], 100.);
+            // It moves: where it waited does not change.
+            received(&mut world, 2, 23648, &object(8, 70710010, 2, 0, 70.));
+            assert_eq!(world.challenges[0].place()[0], 100.);
+            for (state, progress) in [(201, Progress::Running), (203, Progress::Done)] {
+                let change = [int(8, 9), int(14, state)].concat();
+                assert!(received(&mut world, 3, 20205, &change));
+                assert_eq!(world.challenges[0].progress, progress);
+                assert_eq!(world.challenges[0].place()[0], 50.);
+            }
+        }
+    }
+
+    #[test]
+    fn ignores_what_is_not_in_the_open_world() {
+        let mut world = World::default();
+        assert!(!received(&mut world, 1, 23648, &chest(77, 0)));
+        received(&mut world, 2, 9390, &int(8, 20001));
+        assert!(!received(&mut world, 3, 23648, &chest(77, 0)));
+        // As a guest of someone else.
+        received(&mut world, 4, 9390, &[int(8, 3), int(13, 2)].concat());
+        assert!(!received(&mut world, 5, 23648, &chest(77, 0)));
+    }
+
+    #[test]
+    fn only_follows_the_player_s_own_characters() {
+        let mut world = in_teyvat();
+        let avatar = message(7, &[int(2, 5), message(10, &[int(2, 10000087)])]);
+        received(&mut world, 1, 23648, &avatar);
+        let moving = |id| {
+            let info = message(2, &[at(10., 20.), message(2, &[float(2, 90.)])]);
+            message(11, &[message(4, &[int(1, id), info]), int(5, 7)])
+        };
+        world.command(2, Direction::Sent, 4369, &moving(6));
+        assert_eq!(world.player, None);
+        world.command(3, Direction::Received, 4369, &moving(5));
+        assert_eq!(world.player, None);
+        // As the game sends it, in a batch.
+        let batch = message(10, &[message(1, &[moving(5)]), int(10, 4369)]);
+        world.command(4, Direction::Sent, 4746, &batch);
+        let player = world.player.unwrap();
+        assert_eq!((player.at, player.facing), ([10., 200., 20.], 0.));
+        received(&mut world, 5, 9390, &int(8, 3));
+        assert_eq!(world.player, None);
+    }
+
+    #[test]
+    fn keeps_what_was_saved() {
+        let mut world = in_teyvat();
+        received(&mut world, 1, 23648, &chest(77, 0));
+        let saved = Chest {
+            config: 2,
+            opened: Some(9),
+            state: State::Opened,
+            ..world.chests[0].clone()
+        };
+        world.complete(vec![saved], Vec::new());
+        assert_eq!(world.chests.len(), 2);
+        world.leave();
+        assert_eq!(world.chests.len(), 2);
+    }
+}

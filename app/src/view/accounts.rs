@@ -230,9 +230,6 @@ impl Stats {
     /// Stays on the same page, unless it is one of the previous account's fights.
     fn switch_account(&mut self, uid: Option<u64>, window: &mut Window, cx: &mut Context<Self>) {
         self.show_account(uid);
-        if matches!(self.page, Page::Past(_) | Page::Live) {
-            self.page = Page::Overview;
-        }
         self.reset_search(window, cx);
         self.rows.scroll_to_item(0, ScrollStrategy::Top);
         if self.animated {
@@ -241,13 +238,21 @@ impl Stats {
         cx.notify();
     }
 
-    /// Replaces the account on display, and forgets what was open or chosen in it.
+    /// Replaces the account on display.
     pub(super) fn show_account(&mut self, uid: Option<u64>) {
         self.engine.open_account(uid);
+        self.forget_choices();
+    }
+
+    /// Another account is on display: what was open or chosen was the previous one's.
+    pub(super) fn forget_choices(&mut self) {
         self.character_view.shown = None;
         (self.goal_view.adding, self.goal_view.editing) = (false, None);
         self.fight_view.opened = None;
         self.fights_view = FightsView::default();
+        if matches!(self.page, Page::Past(_) | Page::Live) {
+            self.page = Page::Overview;
+        }
     }
 }
 
