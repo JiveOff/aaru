@@ -31,7 +31,7 @@
 - `scene.place` above 1 is taken as someone else's world, whose chests are ignored. Guess:
   seen in the Wonderland's lobby, never in co-op.
 - `data/chests.json` (`tools/build_chests.py`) gives the kind of each object of the game. Many
-  objects of type `Chest` are not chests: investigation spots, junk.
+  objects of type `Chest` are not chests: investigation spots, runes.
 - Chests are saved per account, in `chests.json`, challenges in `challenges.json`. Positions are the game's.
 
 ## Where the player went
@@ -67,6 +67,10 @@
   the map, its version changes too: update `MAPS`, all its numbers coming from the site's
   `v3/map/info` (`detail_v2`).
 - The list of chests is asked the first time a map is shown, never saved.
+- The Mora chests are not with the other chests of the site but in the group 51, "Experience", as
+  eight kinds by region (`MORA_CHESTS`): 2,008 in Teyvat. Asking that group too makes 5.8 MB
+  instead of 2.6. The ten seen in game, in Fontaine, Sumeru and Natlan, are 2 to 7 m from a point of
+  the right kind. The wood (70217012), Nod-Krai, Frost Moon and Snezhnaya are known by name only.
 - Everything else on that map is listed by the page under the groups of the site, folded, with
   their names and numbers, so a new kind appears by itself. All but the teleport points are off at first, and kept in the settings: the points of
   a kind are asked when it is turned on, once per map, and never saved. The site only gives the

@@ -27,6 +27,10 @@ const SEELIE: u64 = 18;
 const CHALLENGE: u64 = 64;
 /// The one with the oculi.
 const SPECIAL: u64 = 4;
+/// The one with the Mora chests, away from the other chests, and their eight kinds: wood, stone
+/// pile, gravel, Fontaine, Natlan, Nod-Krai, Frost Moon, Snezhnaya.
+const EXPERIENCE: u64 = 51;
+const MORA_CHESTS: [u64; 8] = [129, 359, 329, 366, 596, 723, 819, 838];
 const POINT: &str =
     "https://sg-public-api-static.hoyolab.com/common/map_user/ys_obc/v1/map/point/info";
 /// The materials of Teyvat, 24,000 points, make 6 MB.
@@ -244,7 +248,7 @@ impl Map {
     pub fn ask(&self, lang: Lang) -> Result<Official> {
         let labels = web::download(&self.address(LABELS, lang))?;
         let points = self.address(POINTS, lang);
-        let url = format!("{points}&label_ids={CHESTS},{PUZZLES},{SPECIAL}");
+        let url = format!("{points}&label_ids={CHESTS},{PUZZLES},{SPECIAL},{EXPERIENCE}");
         self.read(&web::download_up_to(&url, HEAVIEST)?, &labels)
     }
 
@@ -389,6 +393,7 @@ impl Kind {
             45 => Self::Precious,
             46 => Self::Luxurious,
             269 => Self::Remarkable,
+            _ if MORA_CHESTS.contains(&id) => Self::Mora,
             _ => {
                 let oculus = Self::OCULI.iter().find(|(.., label)| *label == id);
                 return oculus.map(|(item, ..)| Self::Oculus(*item));
@@ -605,6 +610,7 @@ mod tests {
     const LABELS_ANSWER: &[u8] = br#"{"data":{"tree":[
         {"id":13,"name":"Chest","children":[{"id":17,"name":"Common","point_count":2}]},
         {"id":4,"name":"Special","children":[{"id":5,"name":"Anemoculus","point_count":66},
+            {"id":366,"name":"Fontaine Mora Chest","point_count":297},
             {"id":141,"name":"Agate","point_count":80,"icon":"https://elsewhere/a.png"},
             {"id":325,"name":"Key","point_count":0}]},
         {"id":186,"name":"Puzzle","children":[
@@ -635,16 +641,19 @@ mod tests {
             {"id":2,"label_id":77,"x_pos":-6631,"y_pos":1012},
             {"id":3,"label_id":64,"x_pos":-6631,"y_pos":1012},
             {"id":4,"label_id":5,"x_pos":-6631,"y_pos":1012},
+            {"id":5,"label_id":596,"x_pos":-14728,"y_pos":1911},
+            {"id":6,"label_id":127,"x_pos":-14728,"y_pos":1911},
             {"id":1,"label_id":3,"x_pos":0,"y_pos":0}]}}"#;
         let teyvat = &MAPS[0];
         let official = teyvat.read(answer, LABELS_ANSWER).unwrap();
         let spots = &official.spots;
-        assert_eq!(spots.len(), 3);
+        assert_eq!(spots.len(), 4);
+        assert_eq!((spots[3].id, spots[3].kind), (5, Kind::Mora));
         let seen = [chest(Kind::Exquisite, 1324., 5888.)];
         assert!((10. ..14.).contains(&teyvat.distance(teyvat.place(seen[0].at), spots[0].at)));
         let left = teyvat.unseen(spots, &seen);
         // Another kind is nearer, but it is another chest.
-        assert_eq!(left.iter().map(|s| s.id).collect::<Vec<_>>(), [4, 51919]);
+        assert_eq!(left.iter().map(|s| s.id).collect::<Vec<_>>(), [5, 51919, 4]);
     }
 
     #[test]
@@ -719,9 +728,11 @@ mod tests {
         assert_eq!(Kind::of_gadget(70211012), Some(Kind::Exquisite));
         assert_eq!(Kind::of_gadget(70217027), Some(Kind::Mora));
         assert_eq!(Kind::of_gadget(70590004), Some(Kind::Oculus(107001)));
-        // An investigation spot, and a junk chest.
+        // Seen in Natlan and in Sumeru, where they are not called the same.
+        assert_eq!(Kind::of_gadget(73003003), Some(Kind::Mora));
+        assert_eq!(Kind::of_gadget(70330342), Some(Kind::Mora));
+        // An investigation spot.
         assert_eq!(Kind::of_gadget(70210101), None);
-        assert_eq!(Kind::of_gadget(70330342), None);
     }
 
     #[test]
