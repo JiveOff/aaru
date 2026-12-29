@@ -2,6 +2,7 @@
 
 use std::time::Instant;
 
+use aaru_core::account::Realm;
 use gpui_kit::component::Disableable as _;
 
 use crate::accounts::Saved;
@@ -482,17 +483,8 @@ impl Stats {
         cx.notify();
     }
 
-    /// Back to the loading screen, which goes on as usual if the game connects.
-    pub(super) fn choose_account(&mut self, cx: &mut Context<Self>) {
-        self.stage = Stage::Loading;
-        self.loader = Loader::new();
-        self.loader.choosing = true;
-        cx.notify();
-    }
-
     fn open_account(&mut self, uid: Option<u64>, cx: &mut Context<Self>) {
-        self.engine.open_account(uid);
-        self.character_view.shown = None;
+        self.show_account(uid);
         self.page = Page::Overview;
         self.loader.choosing = false;
         self.open_app(None);
@@ -561,9 +553,13 @@ impl Stats {
         let profile = saved.profile.as_ref();
         let uid = saved.uid.map(|uid| format!("UID {uid}"));
         let level = profile.map(|p| format!("{} {}", text.adventure_rank, p.rank));
+        let realm = saved.uid.and_then(Realm::of).map(|r| text.realm(r));
         // No profile when only wishes were imported from a file.
         let name = profile.map(|p| p.nickname.clone()).or_else(|| uid.clone());
-        let mut details: Vec<String> = level.into_iter().collect();
+        let level = level.into_iter().chain(realm.map(str::to_owned));
+        let level = level.collect::<Vec<_>>().join(" · ");
+        let mut details = vec![level];
+        details.retain(|line| !line.is_empty());
         if profile.is_some() {
             details.extend(uid);
         }
