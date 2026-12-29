@@ -73,6 +73,7 @@ pub enum Command {
     Disappear,
     TalkStart,
     TalkEnd,
+    LoadingEnd,
     Menu,
     Abilities,
     Reaction,
@@ -185,7 +186,7 @@ impl Protocol {
         items.filter(|(id, _)| *id != self.union.command).collect()
     }
 
-    fn commands(&self) -> [(u16, Command); 40] {
+    fn commands(&self) -> [(u16, Command); 41] {
         [
             (self.area.command, Command::Area),
             (self.scene.command, Command::Scene),
@@ -204,6 +205,7 @@ impl Protocol {
             (self.disappear.command, Command::Disappear),
             (self.talk.start, Command::TalkStart),
             (self.talk.end, Command::TalkEnd),
+            (self.loading.end, Command::LoadingEnd),
             (self.menu.command, Command::Menu),
             (self.abilities.command, Command::Abilities),
             (self.reaction.command, Command::Reaction),
@@ -291,6 +293,7 @@ pub struct DpsTest {
 #[serde(deny_unknown_fields)]
 pub struct Loading {
     pub command: u16,
+    pub end: u16,
     pub stage: u32,
     pub info: u32,
     pub id: u32,

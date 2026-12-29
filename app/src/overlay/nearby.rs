@@ -31,6 +31,12 @@ const BADGE: f32 = 28.;
 const NEAREST: f32 = 36.;
 /// From the middle of the disc to a badge at the end of the range.
 pub(super) const REACH: f32 = DISC / 2. - 17.;
+/// The radar zooms while the nearest one is between these distances, in metres.
+const ZOOM: [f32; 2] = [10., 40.];
+/// What it shows then, in metres, from the middle to a badge at the end.
+const CLOSEST: f32 = 18.;
+/// What its ring can stand for, in metres.
+const RINGS: [f32; 7] = [75., 50., 35., 25., 15., 10., 5.];
 /// Radius of the circle around the character, and of the badges outside it.
 const CIRCLE: f32 = 300.;
 const BADGES: f32 = 344.;
@@ -86,7 +92,8 @@ pub(super) struct Nearby {
     pub player: Player,
     /// The nearest first.
     found: Vec<Found>,
-    range: f32,
+    /// In metres.
+    pub range: f32,
     pub shape: Shape,
     /// The map to show behind the radar.
     land: Option<&'static Map>,
@@ -178,6 +185,15 @@ impl Nearby {
         })
     }
 
+    /// How far the radar shows, in metres. It only depends on the distance: no limit to go back
+    /// and forth across.
+    pub fn span(&self, player: Player) -> f32 {
+        let away = self.found.iter().map(|f| Way::new(player.at, f.at).away);
+        let nearest = away.fold(f32::INFINITY, f32::min);
+        let close = 1. - ((nearest - ZOOM[0]) / (ZOOM[1] - ZOOM[0])).clamp(0., 1.);
+        self.range * (CLOSEST / self.range).min(1.).powf(close)
+    }
+
     /// Made up, for the settings.
     pub fn example(settings: &Settings) -> Option<Self> {
         let map = Text::of(settings.language).map;
@@ -247,12 +263,14 @@ fn left(
 }
 
 impl Drawing<'_> {
-    /// `player`: on their way to the last position known.
-    pub(super) fn nearby(&self, nearby: &Nearby, player: Player, shown: f32) -> Node {
+    /// `player`: on their way to the last position known. `span`: see [`Nearby::span`].
+    pub(super) fn nearby(&self, nearby: &Nearby, player: Player, span: f32, shown: f32) -> Node {
         let ways = nearby.found.iter();
         let ways: Vec<_> = ways.map(|f| (f, Way::new(player.at, f.at))).collect();
         let shape = nearby.shape;
-        let radar = shape.has_radar().then(|| self.radar(nearby, player, &ways));
+        let radar = shape
+            .has_radar()
+            .then(|| self.radar(nearby.land, span, player, &ways));
         let circle = shape.has_circle().then(|| self.circle(player, &ways));
         div()
             .absolute()
@@ -262,12 +280,19 @@ impl Drawing<'_> {
             .children(radar)
     }
 
-    fn radar(&self, nearby: &Nearby, player: Player, ways: &[(&Found, Way)]) -> Node {
+    fn radar(
+        &self,
+        land: Option<&'static Map>,
+        span: f32,
+        player: Player,
+        ways: &[(&Found, Way)],
+    ) -> Node {
         let ui = self.ui;
         let [left, top] = self.layout.radar.position(RADAR, self.screen);
-        let half = REACH / 2.;
+        let metres_away = ring(span);
+        let half = REACH * metres_away / span;
         let middle = DISC / 2.;
-        let ring = div()
+        let circle = div()
             .absolute()
             .left(ui.px(middle - half))
             .top(ui.px(middle - half))
@@ -293,17 +318,19 @@ impl Drawing<'_> {
             div()
                 .px(ui.px(4.))
                 .bg(rgb(0x15171a))
-                .child(metres(nearby.range / 2.)),
+                .child(metres(metres_away)),
         );
         // The nearest one is above the others.
         let badges = ways.iter().enumerate().rev().map(|(i, (found, way))| {
-            let out = (way.away / nearby.range).min(1.) * REACH;
+            let out = (way.away / span).min(1.) * REACH;
             let (sin, cos) = way.toward.to_radians().sin_cos();
             let size = if i == 0 { NEAREST } else { BADGE };
             badge(found, *way, size, ui)
                 .absolute()
                 .left(ui.px(middle + sin * out - size / 2.))
                 .top(ui.px(middle - cos * out - size / 2.))
+                // Further than shown: only its direction is right.
+                .opacity(if way.away > span { 0.45 } else { 1. })
         });
         let disc = div()
             .relative()
@@ -311,11 +338,11 @@ impl Drawing<'_> {
             .size(ui.px(DISC))
             .rounded_full()
             .bg(rgba(0xffffff0c))
-            .children(nearby.land.map(|map| {
-                let zoom = REACH / nearby.range / map.detail();
+            .children(land.map(|map| {
+                let zoom = REACH / span / map.detail();
                 behind(map, map.place(player.at), zoom, ui)
             }))
-            .child(ring)
+            .child(circle)
             .child(north)
             .child(scale)
             .children(badges)
@@ -419,6 +446,12 @@ impl Drawing<'_> {
         });
         div().child(circle).children(marks)
     }
+}
+
+/// What the ring of the radar stands for, in metres: a round number, at most halfway.
+fn ring(span: f32) -> f32 {
+    let mut rings = RINGS.into_iter();
+    rings.find(|ring| *ring <= span / 2.).unwrap_or(span / 2.)
 }
 
 pub(super) fn metres(length: f32) -> String {
@@ -546,6 +579,32 @@ mod tests {
         assert_eq!(places, [[0., 500., -20.], [90., 0., 0.]]);
         // Nothing left: the radar goes away.
         assert!(Nearby::around(player, vec![chest([0., 0., 150.])], chosen).is_none());
+    }
+
+    #[test]
+    fn zooms_on_what_is_very_close() {
+        let from = |at| Player {
+            scene: 3,
+            at,
+            facing: 0.,
+        };
+        for range in super::RANGES {
+            let chosen = Chests {
+                range,
+                ..Chests::default()
+            };
+            let start = from([0.; 3]);
+            let nearby = Nearby::around(start, vec![chest([45., 0., 0.])], chosen).unwrap();
+            let span = |away: f32| nearby.span(from([45. - away, 0., 0.]));
+            assert_eq!(span(45.), range as f32);
+            assert!((span(5.) - super::CLOSEST).abs() < 0.01);
+            // Little by little, and never out of the disc.
+            for away in 1..45 {
+                let (near, far) = (span(away as f32), span(away as f32 + 1.));
+                assert!(near <= far && far - near < 11. && near > away as f32);
+                assert!(super::ring(near) <= near / 2.);
+            }
+        }
     }
 
     #[test]

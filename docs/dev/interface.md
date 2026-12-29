@@ -154,6 +154,10 @@ Training page has the same switch.
   faces: right while walking, wrong while looking around. The radar does not depend on it.
 - The position comes about twice a second (`glide.rs` fills the gaps), and the radar is drawn
   30 times a second at most while the player walks, not at all when they stand still.
+- The radar zooms by itself on the nearest target, from 40 m to 10 m away (asked by Antoine on
+  2026-12-29): down to 18 m from the middle to the edge. The span only depends on the distance,
+  so it cannot go back and forth, and it takes half a second when another target becomes the
+  nearest. What is further stays at the edge, dimmed. The ring keeps a round number of metres.
 - The whole overlay, over the game and for OBS, hides while the player only watches (asked by
   Antoine on 2026-12-29), see `World::watching`:
   - In scenes: the game tells the position about twice a second even when the player stands
@@ -167,13 +171,18 @@ Training page has the same switch.
     `config/protocol.toml`. Twelve starts seen, each with its end 5 to 115 s later, a choice of
     answers included. Two are known to hold the player. Some dialogues that hold them
     too have no start, and look like standing still (one of 3 minutes): the overlay stays there.
-  - No message was found for a video, and none was recorded live.
+  - In loading screens, teleports included, from `[loading]`: one start and one end each, in 65
+    of 65. The end comes before the game's picture, so the overlay waits 1.5 s more: tuned by eye,
+    as no message tells when the picture is back. In 13 of the 65, the player stayed at the same
+    place, for a reason not known: it hides then too, for a few seconds.
+  - Not in a video: in the only one recorded live, the position went on and no message was its
+    own. The game told a menu was open (`[menu]`) all along, so the nearby chests hide.
 - The nearby chests hide in menus and in the pause (`[menu]`), and as soon as Windows shows the
   mouse's pointer over the game for 0.7 s: it does in every dialogue and menu, not while
   exploring, unless Alt is held (told by Antoine on 2026-12-29). This covers the dialogues
   without a start. It only counts once it was seen hidden, and most likely says nothing with a
-  controller. On Linux, the X server gives the pointer's image, which Wine empties to hide it: not
-  tried with Wine nor the game. The figures of a
+  controller. On Linux, the X server gives the pointer's image, which Wine empties to hide it: tried
+  with a small program in Wine 9 on X11, not with the game nor Xwayland. The figures of a
   fight stay there: it is when they are read (Antoine's choice). The chests also hide during fights, in domains and in someone else's world. Seen over the game by Antoine on
   2026-12-29 (the radar).
 - Keys are the game's default ones, named after the player's keyboard layout (`A`
