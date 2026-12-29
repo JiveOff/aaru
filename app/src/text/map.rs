@@ -17,6 +17,14 @@ pub struct MapText {
     pub is_locked: &'static str,
     pub locked: &'static str,
     pub challenge: &'static str,
+    pub under_rocks: &'static str,
+    pub oculi: &'static str,
+    pub oculus_detail: &'static str,
+    taken: &'static str,
+    pub puzzles: &'static str,
+    /// One of them, whatever its kind.
+    pub puzzle: &'static str,
+    pub puzzle_detail: &'static str,
     pub challenges: &'static str,
     a_challenge: &'static str,
     a_seelie: &'static str,
@@ -61,6 +69,13 @@ pub static ENGLISH: MapText = MapText {
     is_locked: "Locked",
     locked: "By enemies, a puzzle or a challenge. Enemies show here once you are close.",
     challenge: "The reward of a challenge.",
+    under_rocks: "Under a pile of rocks: break it.",
+    oculi: "Oculi",
+    oculus_detail: "On the official map, but the game has not shown it to Aaru yet. You may have taken it already.",
+    taken: "Taken",
+    puzzles: "Puzzles",
+    puzzle: "Puzzle",
+    puzzle_detail: "On the official map. The game does not tell Aaru whether you solved it.",
     challenges: "Challenges and Seelies",
     a_challenge: "Challenge",
     a_seelie: "Seelie",
@@ -117,6 +132,13 @@ pub static FRENCH: MapText = MapText {
     is_locked: "Verrouillé",
     locked: "Par des ennemis, une énigme ou un défi. Les ennemis s'affichent ici quand tu es tout près.",
     challenge: "La récompense d'un défi.",
+    under_rocks: "Sous un tas de pierres : casse-le.",
+    oculi: "Oculus",
+    oculus_detail: "Sur la carte officielle, mais le jeu ne l'a pas encore montré à Aaru. Tu l'as peut-être déjà pris.",
+    taken: "Pris",
+    puzzles: "Énigmes",
+    puzzle: "Énigme",
+    puzzle_detail: "Sur la carte officielle. Le jeu ne dit pas à Aaru si tu l'as résolue.",
     challenges: "Défis et Fées",
     a_challenge: "Défi",
     a_seelie: "Fée",
@@ -194,8 +216,9 @@ impl MapText {
     }
 
     /// One chest, unlike the names of the filters.
-    pub fn state(&self, state: Option<State>) -> &'static str {
+    pub fn state(&self, kind: Kind, state: Option<State>) -> &'static str {
         match state {
+            Some(State::Opened) if matches!(kind, Kind::Oculus(_)) => self.taken,
             Some(State::Locked) => self.is_locked,
             Some(State::Ready) => self.to_take,
             Some(State::Opened) => self.opened.trim_end_matches('s'),

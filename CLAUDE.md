@@ -23,7 +23,7 @@ documentation and commits. The only exceptions are the French game names in
   announcements: no identifier in these requests, and a switch to turn off each of the
   three, the release notes going with the version. An update is only downloaded when the user clicks, and
   only installed if Antoine's key has signed it.
-  The Map page asks HoYoverse's sites for the background and the chests of its official
+  The Map page asks HoYoverse's sites for the background, the chests, the oculi and the puzzles of its official
   map, when it is opened, with the switch of the images: no identifier either, and never put
   these files in the repository.
   A setting off by default also asks api.lunaris.moe, with no identifier either;

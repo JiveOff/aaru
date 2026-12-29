@@ -7,14 +7,24 @@ use std::sync::LazyLock;
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 
+use crate::images::CHESTS as CHESTS_FOLDER;
+use crate::lang::Lang;
 use crate::web;
-use crate::world::{Chest, State};
+use crate::world::{Challenge, Chest, State, Task};
 
 /// Side of the images that make up the background, in pixels.
 pub const TILE: f32 = 256.;
 
 const POINTS: &str =
     "https://sg-public-api-static.hoyolab.com/common/map_user/ys_obc/v3/map/point/list";
+const LABELS: &str =
+    "https://sg-public-api-static.hoyolab.com/common/map_user/ys_obc/v2/map/label/tree";
+/// On the site, the group of the chests and the one of what gives a chest.
+const CHESTS: u64 = 13;
+const PUZZLES: u64 = 186;
+/// Of the second group, also sent by the game.
+const SEELIE: u64 = 18;
+const CHALLENGE: u64 = 64;
 const IMAGES: &str = "https://act-webstatic.hoyoverse.com/map_manage/map";
 
 /// A world, drawn apart from the others.
@@ -167,13 +177,24 @@ impl Map {
     }
 
     /// All its chests.
-    pub fn ask(&self) -> Result<Vec<Spot>> {
-        let chests = "app_sn=ys_obc&lang=en-us&label_ids=13";
-        let answer = web::download(&format!("{POINTS}?map_id={}&{chests}", self.id))?;
-        self.read(&answer)
+    pub fn ask(&self, lang: Lang) -> Result<Official> {
+        let lang = match lang {
+            Lang::English => "en-us",
+            Lang::French => "fr-fr",
+        };
+        let common = format!("map_id={}&app_sn=ys_obc&lang={lang}", self.id);
+        let labels = web::download(&format!("{LABELS}?{common}"))?;
+        let oculi = Kind::OCULI.map(|(.., label)| label);
+        let wanted: Vec<String> = [CHESTS, PUZZLES]
+            .into_iter()
+            .chain(oculi)
+            .map(|label| label.to_string())
+            .collect();
+        let points = format!("{POINTS}?{common}&label_ids={}", wanted.join(","));
+        self.read(&web::download(&points)?, &labels)
     }
 
-    fn read(&self, answer: &[u8]) -> Result<Vec<Spot>> {
+    fn read(&self, answer: &[u8], labels: &[u8]) -> Result<Official> {
         #[derive(Deserialize)]
         struct Answer {
             data: Option<Data>,
@@ -191,18 +212,40 @@ impl Map {
         }
         let answer: Answer = serde_json::from_slice(answer)?;
         let points = answer.data.context("no points")?.point_list;
-        let spots: Vec<Spot> = points
-            .into_iter()
-            .filter_map(|p| {
-                Some(Spot {
-                    id: p.id,
-                    kind: Kind::of_label(p.label_id)?,
-                    at: [p.x_pos + self.origin[0], p.y_pos + self.origin[1]],
-                })
-            })
-            .collect();
-        ensure!(!spots.is_empty(), "no chests");
-        Ok(spots)
+        let mut official = Official {
+            names: puzzle_names(labels)?,
+            ..Official::default()
+        };
+        for p in points {
+            let at = [p.x_pos + self.origin[0], p.y_pos + self.origin[1]];
+            let (id, label) = (p.id, p.label_id);
+            if let Some(kind) = Kind::of_label(label) {
+                official.spots.push(Spot { id, kind, at });
+            } else if official.names.contains_key(&label) {
+                official.puzzles.push(Puzzle { id, label, at });
+            }
+        }
+        ensure!(!official.spots.is_empty(), "no chests");
+        Ok(official)
+    }
+
+    /// The puzzles, without the challenges and the Seelies that the game has shown.
+    pub fn unmet<'a>(&self, puzzles: &'a [Puzzle], known: &[Challenge]) -> Vec<&'a Puzzle> {
+        let mut left: Vec<&Puzzle> = puzzles.iter().collect();
+        for challenge in known.iter().filter(|c| c.scene == self.scene) {
+            let label = match challenge.task {
+                Task::Challenge => CHALLENGE,
+                Task::Seelie => SEELIE,
+            };
+            // The site gives a Seelie either where it waits or at its court.
+            let places = [challenge.from.unwrap_or(challenge.at), challenge.at];
+            let places = places.map(|at| self.place(at));
+            left.retain(|puzzle| {
+                let near = |at: &[f32; 2]| self.distance(*at, puzzle.at) <= REACH;
+                puzzle.label != label || !places.iter().any(near)
+            });
+        }
+        left
     }
 
     /// The spots where the game has not shown a chest yet.
@@ -246,7 +289,7 @@ impl Map {
 /// How far the site's points, placed by hand, may be from the real chest.
 const REACH: f32 = 25.;
 
-/// Of a chest, as on the official map.
+/// Of a chest or an oculus, as on the official map.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
@@ -258,6 +301,8 @@ pub enum Kind {
     /// The small ones that only hold Mora.
     Mora,
     Other,
+    /// The item it gives.
+    Oculus(u64),
 }
 
 static KINDS: LazyLock<HashMap<u64, Kind>> = LazyLock::new(|| {
@@ -268,6 +313,20 @@ static KINDS: LazyLock<HashMap<u64, Kind>> = LazyLock::new(|| {
 });
 
 impl Kind {
+    /// Item, object of the game, and group of points on the site. Only the first object was
+    /// seen in game: the others are known by their name.
+    pub const OCULI: [(u64, u64, u64); 8] = [
+        (107001, 70590004, 5),
+        (107003, 70590021, 6),
+        (107014, 70590041, 194),
+        (107017, 70590063, 403),
+        (107023, 70590074, 508),
+        (107028, 70590086, 626),
+        (107030, 70590088, 694),
+        (107035, 73094157, 833),
+    ];
+
+    /// Those of the chests.
     pub const ALL: [Self; 7] = [
         Self::Common,
         Self::Exquisite,
@@ -280,7 +339,9 @@ impl Kind {
 
     /// `None` when this object of the game is not a chest.
     pub fn of_gadget(id: u64) -> Option<Self> {
-        KINDS.get(&id).copied()
+        let oculus = Self::OCULI.iter().find(|(_, gadget, _)| *gadget == id);
+        let oculus = oculus.map(|(item, ..)| Self::Oculus(*item));
+        oculus.or_else(|| KINDS.get(&id).copied())
     }
 
     /// From the number of a group of points on the site.
@@ -291,32 +352,75 @@ impl Kind {
             45 => Self::Precious,
             46 => Self::Luxurious,
             269 => Self::Remarkable,
-            _ => return None,
+            _ => {
+                let oculus = Self::OCULI.iter().find(|(.., label)| *label == id);
+                return oculus.map(|(item, ..)| Self::Oculus(*item));
+            }
         })
     }
 
-    /// Tells its row from the others.
-    pub fn image_id(self) -> &'static str {
-        match self {
-            Self::Other => "other",
-            _ => self.image(),
-        }
-    }
-
-    /// Name of its image, for `images`.
-    pub fn image(self) -> &'static str {
-        match self {
+    /// Folder and name of its image, for `images`.
+    pub fn image(self) -> (&'static str, String) {
+        let name = match self {
+            Self::Oculus(item) => return ("materials", item.to_string()),
             Self::Common | Self::Other => "common",
             Self::Exquisite => "exquisite",
             Self::Precious => "precious",
             Self::Luxurious => "luxurious",
             Self::Remarkable => "remarkable",
             Self::Mora => "mora",
-        }
+        };
+        (CHESTS_FOLDER, name.to_owned())
     }
 }
 
-/// A chest of the official map.
+/// What the site has on a map.
+#[derive(Debug, Default)]
+pub struct Official {
+    pub spots: Vec<Spot>,
+    pub puzzles: Vec<Puzzle>,
+    names: HashMap<u64, String>,
+}
+
+impl Official {
+    pub fn name(&self, puzzle: &Puzzle) -> &str {
+        self.names.get(&puzzle.label).map_or("", String::as_str)
+    }
+}
+
+/// What gives a chest once it is solved. Most are never announced by the game.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Puzzle {
+    pub id: u64,
+    label: u64,
+    pub at: [f32; 2],
+}
+
+/// Names of the groups of points that are puzzles.
+fn puzzle_names(labels: &[u8]) -> Result<HashMap<u64, String>> {
+    #[derive(Deserialize)]
+    struct Answer {
+        data: Option<Data>,
+    }
+    #[derive(Deserialize)]
+    struct Data {
+        tree: Vec<Label>,
+    }
+    #[derive(Deserialize)]
+    struct Label {
+        id: u64,
+        name: String,
+        #[serde(default)]
+        children: Vec<Label>,
+    }
+    let answer: Answer = serde_json::from_slice(labels)?;
+    let tree = answer.data.context("no labels")?.tree;
+    let puzzles = tree.into_iter().find(|label| label.id == PUZZLES);
+    let kinds = puzzles.map(|label| label.children).unwrap_or_default();
+    Ok(kinds.into_iter().map(|kind| (kind.id, kind.name)).collect())
+}
+
+/// A chest or an oculus of the official map.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spot {
     pub id: u64,
@@ -327,6 +431,12 @@ pub struct Spot {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::world::Progress;
+
+    const LABELS_ANSWER: &[u8] = br#"{"data":{"tree":[
+        {"id":13,"name":"Chest","children":[{"id":17,"name":"Common"}]},
+        {"id":186,"name":"Puzzle","children":[
+            {"id":77,"name":"Small puzzle"},{"id":64,"name":"Time trial"}]}]}}"#;
 
     fn chest(kind: Kind, x: f32, z: f32) -> Chest {
         Chest {
@@ -340,6 +450,7 @@ mod tests {
             opened: None,
             guards: Vec::new(),
             challenge: false,
+            under_rocks: false,
         }
     }
 
@@ -349,15 +460,47 @@ mod tests {
         let answer = br#"{"data":{"point_list":[
             {"id":53335,"label_id":44,"x_pos":-6631,"y_pos":1012},
             {"id":51919,"label_id":17,"x_pos":-6640,"y_pos":1003},
+            {"id":2,"label_id":77,"x_pos":-6631,"y_pos":1012},
+            {"id":3,"label_id":64,"x_pos":-6631,"y_pos":1012},
+            {"id":4,"label_id":5,"x_pos":-6631,"y_pos":1012},
             {"id":1,"label_id":3,"x_pos":0,"y_pos":0}]}}"#;
         let teyvat = &MAPS[0];
-        let spots = teyvat.read(answer).unwrap();
-        assert_eq!(spots.len(), 2);
+        let official = teyvat.read(answer, LABELS_ANSWER).unwrap();
+        let spots = &official.spots;
+        assert_eq!(spots.len(), 3);
         let seen = [chest(Kind::Exquisite, 1324., 5888.)];
         assert!((10. ..14.).contains(&teyvat.distance(teyvat.place(seen[0].at), spots[0].at)));
-        let left = teyvat.unseen(&spots, &seen);
+        let left = teyvat.unseen(spots, &seen);
         // Another kind is nearer, but it is another chest.
-        assert_eq!(left.iter().map(|s| s.id).collect::<Vec<_>>(), [51919]);
+        assert_eq!(left.iter().map(|s| s.id).collect::<Vec<_>>(), [4, 51919]);
+    }
+
+    #[test]
+    fn a_challenge_replaces_its_puzzle() {
+        let answer = br#"{"data":{"point_list":[
+            {"id":1,"label_id":17,"x_pos":0,"y_pos":0},
+            {"id":2,"label_id":77,"x_pos":-6631,"y_pos":1012},
+            {"id":3,"label_id":64,"x_pos":-6631,"y_pos":1012}]}}"#;
+        let official = MAPS[0].read(answer, LABELS_ANSWER).unwrap();
+        assert_eq!(official.name(&official.puzzles[0]), "Small puzzle");
+        let mut challenge = Challenge {
+            group: 1,
+            config: 1,
+            scene: 3,
+            at: [1324., 0., 5888.],
+            task: Task::Challenge,
+            from: None,
+            progress: Progress::Done,
+            seen: 0,
+        };
+        let left = |c: &Challenge| {
+            MAPS[0]
+                .unmet(&official.puzzles, std::slice::from_ref(c))
+                .len()
+        };
+        assert_eq!(left(&challenge), 1);
+        challenge.at[0] += 100.;
+        assert_eq!(left(&challenge), 2);
     }
 
     #[test]
@@ -379,14 +522,23 @@ mod tests {
 
     #[test]
     fn an_empty_answer_is_a_failure() {
-        assert!(MAPS[0].read(br#"{"retcode":-1,"data":null}"#).is_err());
-        assert!(MAPS[0].read(br#"{"data":{"point_list":[]}}"#).is_err());
+        assert!(
+            MAPS[0]
+                .read(br#"{"retcode":-1,"data":null}"#, LABELS_ANSWER)
+                .is_err()
+        );
+        assert!(
+            MAPS[0]
+                .read(br#"{"data":{"point_list":[]}}"#, LABELS_ANSWER)
+                .is_err()
+        );
     }
 
     #[test]
     fn knows_chests_from_what_looks_like_them() {
         assert_eq!(Kind::of_gadget(70211012), Some(Kind::Exquisite));
         assert_eq!(Kind::of_gadget(70217027), Some(Kind::Mora));
+        assert_eq!(Kind::of_gadget(70590004), Some(Kind::Oculus(107001)));
         // An investigation spot, and a junk chest.
         assert_eq!(Kind::of_gadget(70210101), None);
         assert_eq!(Kind::of_gadget(70330342), None);

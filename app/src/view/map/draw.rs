@@ -18,7 +18,10 @@ pub(super) fn icon(task: Task) -> IconName {
 pub(super) enum What {
     Chest(ChestKind),
     Task(Task),
+    Puzzle,
 }
+
+pub(super) const PUZZLE: IconName = IconName::Puzzle;
 
 pub(super) struct Mark {
     pub at: [f32; 2],
@@ -159,10 +162,14 @@ impl Scene {
                     let _ = window.paint_image(place, place, corners, icon.clone(), 0, grey);
                 }
             }
-            What::Task(task) => {
+            What::Task(_) | What::Puzzle => {
+                let icon = match &mark.what {
+                    What::Task(task) => icon(*task),
+                    _ => PUZZLE,
+                };
                 let place = around(middle, radius * 0.55);
                 let turn = TransformationMatrix::unit();
-                let _ = window.paint_svg(place, icon(*task).path(), None, turn, color, cx);
+                let _ = window.paint_svg(place, icon.path(), None, turn, color, cx);
             }
         }
         if mark.state == Some(State::Opened) {

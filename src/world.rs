@@ -53,6 +53,9 @@ pub struct Chest {
     /// The reward of a challenge: some only come once that is won.
     #[serde(default)]
     pub challenge: bool,
+    /// Under a pile of rocks to break.
+    #[serde(default)]
+    pub under_rocks: bool,
 }
 
 impl Chest {
@@ -156,6 +159,8 @@ pub struct World {
     monsters: Vec<Monster>,
     /// Groups that hold a challenge.
     earned: HashSet<u64>,
+    /// Groups with a pile of rocks.
+    rocks: HashSet<u64>,
     avatars: HashSet<u64>,
 }
 
@@ -206,6 +211,7 @@ impl World {
                         | Command::ObjectState
                         | Command::Challenge
                         | Command::ChestOpened
+                        | Command::Disappear
                 )
             );
             let Some(message) = wanted.then(|| Message::new(message)).flatten() else {
@@ -228,6 +234,7 @@ impl World {
                     group.is_some_and(|group| self.earn(group))
                 }
                 (Direction::Received, Some(Command::ChestOpened)) => self.open(at, message),
+                (Direction::Received, Some(Command::Disappear)) => self.take(at, message),
                 // What the player's own game says, never someone else's.
                 (Direction::Sent, Some(Command::Combat)) => {
                     self.follow(message);
@@ -244,6 +251,7 @@ impl World {
         self.player = None;
         self.around.clear();
         self.monsters.clear();
+        self.rocks.clear();
         self.avatars.clear();
     }
 
@@ -286,6 +294,12 @@ impl World {
         ) else {
             return false;
         };
+        if number == protocol::current().rocks.gadget {
+            self.rocks.insert(group);
+            let chests = self.chests.iter_mut().filter(|c| c.group == group);
+            let new = chests.filter(|c| !c.under_rocks);
+            return new.map(|chest| chest.under_rocks = true).count() > 0;
+        }
         let mut found = Challenge {
             group,
             config,
@@ -332,11 +346,13 @@ impl World {
             opened: None,
             guards: Vec::new(),
             challenge: self.earned.contains(&group),
+            under_rocks: self.rocks.contains(&group),
         };
         if let Some(known) = self.find(group, config) {
             chest.opened = known.opened;
             chest.guards = std::mem::take(&mut known.guards);
             chest.challenge |= known.challenge;
+            chest.under_rocks |= known.under_rocks;
         }
         for monster in &self.monsters {
             chest.guarded_by(monster);
@@ -413,6 +429,22 @@ impl World {
         }
         let state = state(message.int(p.state));
         self.set(at, group, config, state)
+    }
+
+    /// An oculus that goes away was picked up, or is too far.
+    fn take(&mut self, at: i64, message: Message) -> bool {
+        let p = &protocol::current().disappear;
+        let taken = message.int(p.reason) == Some(p.taken);
+        let mut changed = false;
+        for id in message.ints(p.entities) {
+            let known = self.around.remove(&id).filter(|_| taken);
+            let oculus = known.and_then(|(group, config)| self.find(group, config));
+            let oculus = oculus.filter(|c| matches!(c.kind, Kind::Oculus(_)));
+            if let Some((group, config)) = oculus.map(|c| (c.group, c.config)) {
+                changed |= self.set(at, group, config, State::Opened);
+            }
+        }
+        changed
     }
 
     fn open(&mut self, at: i64, message: Message) -> bool {
@@ -673,6 +705,28 @@ mod tests {
                 assert_eq!(world.challenges[0].place()[0], 50.);
             }
         }
+    }
+
+    #[test]
+    fn an_oculus_is_picked_up() {
+        let gadget = [int(1, 70590004), int(2, 133001803), int(3, 1730)];
+        let parts = [int(2, 7), message(4, &[at(0., 0.)]), message(13, &gadget)];
+        let oculus = message(7, &parts);
+        let mut world = in_teyvat();
+        for (reason, state) in [(5, State::Ready), (6, State::Opened)] {
+            received(&mut world, 1, 23648, &oculus);
+            assert_eq!(world.chests[0].state, State::Ready);
+            let gone = [int(5, reason), int(11, 7)].concat();
+            received(&mut world, 2, 21033, &gone);
+            assert_eq!(world.chests[0].state, state);
+        }
+        assert_eq!(world.chests[0].kind, Kind::Oculus(107001));
+        // Saved like the chests.
+        let json = serde_json::to_vec(&world.chests).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Vec<Chest>>(&json).unwrap(),
+            world.chests
+        );
     }
 
     #[test]

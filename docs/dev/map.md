@@ -20,6 +20,10 @@
 - A Seelie (`seelie`) waits away from its court, which is in the same group: 0 empty, 201 when
   it arrives, 203 2 s later, with the chest. The map shows it where it was first seen, then its
   court. Seen twice; a group with several Seelies was not.
+- An oculus is followed like a chest (`Kind::Oculus`, by the item it gives): sent while it is to
+  take, removed with reason 6 when picked up (5: too far), then never sent again. Only the
+  Anemoculus was seen (2026-12-29); the objects of the others come from their name.
+- A pile of rocks (`rocks`) in the group of a chest: locked until it is broken. Seen once.
 - State 103 was seen on 3 chests without anything else in their group: another lock, unknown.
 - `scene.place` above 1 is taken as someone else's world, whose chests are ignored. Guess:
   seen in the Wonderland's lobby, never in co-op.
@@ -43,11 +47,14 @@
   the map, its version changes too: update `MAPS`, all its numbers coming from the site's
   `v3/map/info` (`detail_v2`).
 - The list of chests is asked the first time a map is shown, never saved.
+- The puzzles are the group 186 of the site, whose names are asked too, in the player's language.
+  The game does not say whether most are solved: the map only shows where they are. A challenge
+  or a Seelie that the game has shown replaces its point.
 - `app/src/view/map.rs` decodes the images in sight, 256 KB each, and paints them itself: not
   through `picture`, as GPUI's elements cannot draw their edge. The same rule applies: 32 MB
   kept (`pictures::too_many`), besides those on display, and nothing once the page is left.
 
 ## Not done
 
-Chests opened before Aaru, puzzles.
+Chests opened and oculi taken before Aaru; which chest a puzzle gives.
 Not checked: position on a boat, on a saurian or while swimming; co-op.
