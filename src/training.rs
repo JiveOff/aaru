@@ -235,7 +235,7 @@ fn steps(actions: &[Action]) -> Vec<Step> {
         });
     }
     // Dashing around is not a step.
-    steps.retain(|s| !s.word.chars().all(|c| matches!(c, 'D' | 'J')));
+    steps.retain(|s| !s.word.chars().all(|c| matches!(c, 'D' | 'J' | 'W')));
     steps
 }
 

@@ -1,7 +1,7 @@
 //! Replays the cases seen on 7.3, with rebuilt messages.
 
 use aaru_core::buffs::Stat;
-use aaru_core::combat::{Applied, Combat, Count, Element, Move, Source};
+use aaru_core::combat::{Applied, Combat, Count, Element, Gait, Move, Source};
 use aaru_core::endgame::Endgame;
 use aaru_core::fight_file;
 use aaru_core::gcsim;
@@ -983,6 +983,19 @@ fn follows_attacks_and_moves() {
     assert_eq!(moves, expected);
     assert_eq!(fight.hits.len(), 2);
     assert_eq!(fight.away(), Some(2_500));
+    // Told again without a change: nothing new. Enemies are left out.
+    let gaits: Vec<_> = fight.motions.iter().map(|m| (m.at, m.gait)).collect();
+    let expected = [(600, Gait::Run), (2_000, Gait::Dash), (4_500, Gait::Sprint)];
+    assert_eq!(gaits, expected);
+    let names = Names::load(Lang::English).unwrap();
+    let text = fight_file::export(fight, &names, false).unwrap().unwrap();
+    let file: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let events = file["events"].as_array().unwrap().iter();
+    let states: Vec<_> = events
+        .filter(|e| e["type"] == "motion")
+        .map(|e| (e["t"].as_i64().unwrap(), e["state"].as_str().unwrap()))
+        .collect();
+    assert_eq!(states, [(-400, "run"), (1_000, "dash"), (3_500, "sprint")]);
 }
 
 /// After some skills, normal attacks come from an effect of the character.

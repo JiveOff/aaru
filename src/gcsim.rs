@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
-use crate::combat::{Cast, Element, Entity, Fight, Hit, Kind, Move, Source};
+use crate::combat::{Cast, Element, Entity, Fight, Gait, Hit, Kind, Move, Source};
 use crate::gear::{self, Stat};
 use crate::names::Names;
 use crate::origins::Origin;
@@ -21,6 +21,9 @@ const WINDUP_MS: i64 = 500;
 const LATE_MS: i64 = 400;
 /// A burst that worked hurts someone within this time.
 const BURST_LANDS_MS: i64 = 5000;
+/// Running for less than this between two actions cuts the first one short. For longer, it
+/// is going somewhere.
+const WALK_MS: i64 = 600;
 /// Start of the bow ID range.
 const BOW: u64 = 15;
 const SKIRK: u64 = 10000114;
@@ -50,6 +53,8 @@ pub struct Action {
     until: i64,
     /// Skill held instead of tapped, when it can be told.
     held: bool,
+    /// When a walk cut it short, for a walk cancel or a dash walk.
+    walk: Option<i64>,
 }
 
 /// Every hit dealt once, on an enemy or on its shield. One that took some of both is in
@@ -187,6 +192,7 @@ fn actions(fight: &Fight, end: i64, now: i64) -> Vec<Action> {
                     at,
                     until: hit,
                     held: false,
+                    walk: None,
                 });
                 press = None;
                 continue;
@@ -200,10 +206,44 @@ fn actions(fight: &Fight, end: i64, now: i64) -> Vec<Action> {
             at,
             until: at,
             held: cast.held,
+            walk: None,
         });
     }
     hold_skills(fight, start, &mut actions);
+    walk_cancels(fight, start, &mut actions);
     actions
+}
+
+/// Marks the attacks and dashes cut short by a walk, itself cut short by the next action.
+/// The game tells neither if it was meant, nor if the key was held all along.
+fn walk_cancels(fight: &Fight, start: i64, actions: &mut [Action]) {
+    for moving in fight.motions.windows(3) {
+        let [before, walk, after] = moving else {
+            continue;
+        };
+        if !matches!(walk.gait, Gait::Walk | Gait::Run)
+            || after.gait != Gait::Busy
+            || after.at - walk.at > WALK_MS
+            || moving.iter().any(|m| m.avatar != walk.avatar)
+        {
+            continue;
+        }
+        let at = walk.at - start;
+        let next = actions.partition_point(|a| a.until <= at);
+        let Some([cut, next]) = actions.get_mut(next.wrapping_sub(1)..=next) else {
+            continue;
+        };
+        let cuts = match cut.kind {
+            Move::Normal(_) | Move::Charged => before.gait == Gait::Busy,
+            Move::Dash => before.gait == Gait::Dash,
+            _ => false,
+        };
+        // Running, then dashing: the way to the enemy.
+        let goes_on = !matches!(next.kind, Move::Dash | Move::Jump);
+        if cuts && goes_on && [cut.avatar, next.avatar] == [walk.avatar; 2] {
+            cut.walk = Some(at);
+        }
+    }
 }
 
 /// The same step landing twice, cut in half by a dash, a skill or a burst: not
@@ -301,7 +341,7 @@ pub fn turns(actions: &[Action]) -> Vec<Turn> {
                 Some(last) => last.push_str(&word),
                 None => words.push(word),
             }
-            open = !matches!(action.kind, Move::Skill | Move::Burst);
+            open = action.walk.is_none() && !matches!(action.kind, Move::Skill | Move::Burst);
         }
         let words = words.chunk_by(|a, b| a == b).map(|same| match same.len() {
             1 => same[0].clone(),
@@ -388,13 +428,17 @@ pub fn notation(fight: &Fight, names: &Names) -> String {
     turns.collect::<Vec<_>>().join(" > ")
 }
 
-/// "N3", "E", "hE"…
+/// "N3", "E", "hE", "N3W"…
 pub fn word(action: &Action) -> String {
-    match action.kind {
+    let mut word = match action.kind {
         Move::Normal(steps) => format!("N{steps}"),
         Move::Skill if action.held => "hE".into(),
         kind => letter(kind).into(),
+    };
+    if action.walk.is_some() {
+        word.push('W');
     }
+    word
 }
 
 fn letter(kind: Move) -> &'static str {
@@ -514,6 +558,10 @@ pub fn config(fight: &Fight, roster: &Roster, names: &Names) -> Result<String, P
             }
         };
         let _ = writeln!(out, "wait_until({at}); {name} {button};");
+        if let Some(walk) = action.walk {
+            // Also starts the string again: gcsim would go on with the next step.
+            let _ = writeln!(out, "wait_until({}); {name} walk;", frames(walk));
+        }
     }
     Ok(out)
 }
@@ -664,6 +712,7 @@ fn stat_key(stat: Stat) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::combat::Motion;
     use crate::lang::Lang;
 
     const FURINA: u64 = 10000089;
@@ -689,6 +738,76 @@ mod tests {
         fight.casts[1].held = true;
         let turns = turns(&rotation(&fight));
         assert_eq!(turns[0].words, ["hE"]);
+    }
+
+    /// What was played, given how Skirk moved.
+    fn walked(casts: &[(i64, Move)], motions: &[(i64, Gait)]) -> String {
+        let casts: Vec<_> = casts.iter().map(|(at, kind)| (*at, SKIRK, *kind)).collect();
+        let mut fight = fight(&casts);
+        let motion = |&(at, gait): &(i64, Gait)| Motion {
+            at,
+            avatar: SKIRK,
+            gait,
+        };
+        fight.motions = motions.iter().map(motion).collect();
+        turns_words(&rotation(&fight)).join(" ")
+    }
+
+    #[test]
+    fn a_short_walk_cuts_an_attack_or_a_dash() {
+        use Gait::{Busy, Run, Sprint, Still};
+        use Move::{Charged, Dash, Normal, Press, Skill};
+        let casts = [
+            (0, Normal(3)),
+            // Pressed too early, then again.
+            (200, Press),
+            (400, Press),
+            (600, Normal(1)),
+            (800, Normal(2)),
+            (830, Dash),
+            (1200, Normal(1)),
+        ];
+        let walks = [
+            (-400, Busy),
+            (250, Run),
+            (420, Busy),
+            (830, Gait::Dash),
+            (950, Run),
+            (1030, Busy),
+        ];
+        assert_eq!(walked(&casts, &walks), "N3W N2DW N1");
+        // Without a walk after the dash, or with a sprint.
+        assert_eq!(walked(&casts, &walks[..4]), "N3W N2D N1");
+        let sprint = [(830, Gait::Dash), (950, Sprint), (1030, Busy)];
+        assert_eq!(walked(&casts, &sprint), "N3 N2D N1");
+        // Nothing is known of the fights saved without it.
+        assert_eq!(walked(&casts, &[]), "N3 N2D N1");
+
+        let two = [(0, Normal(3)), (1200, Normal(1))];
+        let gap = |first, second| walked(&two, &[(-400, Busy), first, second, (900, Busy)]);
+        // Standing still first, or going somewhere.
+        assert_eq!(gap((300, Still), (700, Run)), "N3 N1");
+        assert_eq!(gap((200, Run), (400, Still)), "N3 N1");
+        assert_eq!(
+            walked(&two, &[(-400, Busy), (200, Run), (900, Busy)]),
+            "N3 N1"
+        );
+
+        // What comes next is not part of the same string, and a skill is not cut.
+        let charged = [
+            (0, Normal(3)),
+            (700, Charged),
+            (900, Skill),
+            (1500, Normal(1)),
+        ];
+        let walks = [
+            (-400, Busy),
+            (200, Run),
+            (400, Busy),
+            (1000, Run),
+            (1100, Busy),
+        ];
+        assert_eq!(walked(&charged, &walks), "N3W C E N1");
     }
 
     #[test]
