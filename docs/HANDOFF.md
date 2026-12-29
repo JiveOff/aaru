@@ -55,7 +55,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `src/report.rs` | The diagnostic information that users copy from the settings or the loading screen into an issue. |
 | `src/session.rs`, `src/game.rs` | When the game opens and closes, from its packets and the system's process list. |
 | `src/tracker.rs`, `src/zones.rs`, `src/endgame.rs` | Location and game mode. |
-| `src/combat.rs`, `src/origins.rs`, `src/steps.rs` | Fights, where damage comes from, which hit of a string. |
+| `src/combat.rs`, `src/origins.rs`, `src/steps.rs` | Fights, where damage comes from, which hit of a string. `combat/` has a file for each kind of news: hits, effects, moves, entities, DPS tests, and `fight.rs` for the fight as kept. |
 | `src/history.rs`, `src/fight_store.rs` | Past fights: totals of all of them, and the recent ones whole. |
 | `src/marks.rs` | Past fights pinned or deleted by the player. |
 | `src/reactions.rs` | Which reaction a number stands for. |
