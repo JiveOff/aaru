@@ -6,8 +6,6 @@ use gpui_kit::component::chart::AreaChart;
 use super::buffs::Axis;
 use super::*;
 
-/// Beyond this, the chart switches to longer slices.
-const MAX_SLICES: i64 = 60;
 pub(super) const HEIGHT: f32 = 160.;
 /// Lines across the chart, at most.
 const LEVELS: usize = 4;
@@ -73,13 +71,13 @@ impl Stats {
         // The whole fight, even when what the shields took is not counted.
         let (first, last) = fight.dealt().unwrap_or_default();
         let start = tally.start().filter(|_| tally.timed()).unwrap_or(first);
-        let length = (last - start).max(0);
-        let step = (length / 1000 / MAX_SLICES + 1) * 1000;
-        // A single point draws nothing.
-        let points = (length / step + 1).max(2) as usize;
+        let axis = self.fight_view.axis(start, (last - start).max(0));
+        let Axis { step, points, .. } = axis;
+        let before = ((axis.start - start) / step) as usize;
         let per_second = |keep: &dyn Fn(Source) -> bool| {
             let mut slices = tally.timeline_where(start, step, keep);
-            slices.resize(points, 0.0);
+            slices.resize(before + points, 0.0);
+            slices.drain(..before);
             for slice in &mut slices {
                 *slice *= 1000.0 / step as f64;
             }
@@ -132,11 +130,7 @@ impl Stats {
         Curves {
             characters: characters.collect(),
             colors,
-            axis: fight.dealt().map(|_| Axis {
-                start,
-                step,
-                points,
-            }),
+            axis: fight.dealt().map(|_| axis),
             team,
         }
     }
@@ -159,6 +153,7 @@ impl Stats {
         let text = self.text();
         let (team, shown) = self.shown(curves);
         let alone = !shown.contains(&true);
+        let zoom = curves.axis.and_then(|axis| self.zoom_state(axis, cx));
         let characters = curves.characters.iter().zip(shown);
         let characters = characters.enumerate().map(|(i, (curve, on))| {
             let player = curve.player;
@@ -184,6 +179,7 @@ impl Stats {
                     .px_1()
                     .font_weight(FontWeight::MEDIUM),
             )
+            .children(zoom)
             .child(div().flex_1())
             .child(
                 tick(0, text.team.into(), team, theme::accent())
@@ -255,11 +251,6 @@ fn scale(highest: f64) -> (f64, Vec<f64>) {
     let step = step.unwrap_or(10.0 * unit);
     let levels = (1..=LEVELS).map(|i| i as f64 * step);
     (top, levels.filter(|level| *level <= top).collect())
-}
-
-/// When a slice starts.
-pub(super) fn seconds(slice: usize, step: i64) -> String {
-    format!("{} s", slice as i64 * step / 1000)
 }
 
 /// A box to tick, in the colour of its curve.
