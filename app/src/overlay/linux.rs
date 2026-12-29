@@ -62,7 +62,7 @@ pub fn application(settings: &Settings) -> Application {
         (Way::X11, "X11")
     } else if has_layers() {
         (Way::Layer, "Wayland layer")
-    } else if settings.overlay && set("DISPLAY") {
+    } else if settings.over_game() && set("DISPLAY") {
         (Way::X11, "X11 on Wayland")
     } else {
         (Way::NotNow, "none on this desktop yet")

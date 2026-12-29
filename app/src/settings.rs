@@ -34,6 +34,9 @@ pub struct Settings {
     pub updates: bool,
     /// Last version whose news were read, or the first one used. `None` before 0.1.2.
     pub news_read: Option<String>,
+    /// Questions of the first launch that were already asked, by `Step::key`. An update asks
+    /// the others. Unknown ones are kept: they come from a more recent version.
+    pub asked: BTreeSet<String>,
     /// Show the news of Aaru, asked to GitHub.
     pub announcements: bool,
     /// The one the user closed.
@@ -59,7 +62,8 @@ pub struct Settings {
     pub animations: bool,
     /// Closing the window leaves Aaru running, in the notification area.
     pub tray: bool,
-    /// Drawn over the game.
+    /// The DPS and what goes along, over the game. The nearby chests have their own switch,
+    /// and a farming route is there as long as it is followed.
     pub overlay: bool,
     /// Whether the overlay also shows the next action of `rotation`.
     pub overlay_training: bool,
@@ -91,6 +95,8 @@ impl Default for Settings {
             true_exploration: false,
             updates: true,
             news_read: None,
+            // Those there were up to 0.1.3, which did not write it down.
+            asked: ["discord", "overlay"].map(String::from).into(),
             announcements: true,
             closed_announcement: None,
             keep_fights: 30,
@@ -171,6 +177,11 @@ impl MapFilters {
 }
 
 impl Settings {
+    /// Whether something chosen here goes over the game.
+    pub fn over_game(&self) -> bool {
+        self.overlay || self.overlay_chests.on
+    }
+
     pub fn count(&self) -> Count {
         Count {
             shields: self.count_shields,
@@ -249,6 +260,7 @@ mod tests {
             true_exploration: true,
             updates: false,
             news_read: Some("0.1.2".into()),
+            asked: ["discord".into(), "from the future".into()].into(),
             announcements: false,
             closed_announcement: Some(71),
             keep_fights: 0,
