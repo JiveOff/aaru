@@ -1,5 +1,6 @@
 //! Owned characters and their gear, received at login.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
 
 use auto_artifactarium::r#gen::protos::{self, AvatarInfo, equip, item};
@@ -86,6 +87,22 @@ pub struct Roster {
     /// GUIDs of the team's characters.
     #[serde(skip)]
     team: Vec<u64>,
+}
+
+/// What a list of characters is sorted by.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Sort {
+    /// The newest first, as in the game.
+    #[default]
+    Release,
+    Level,
+    Rarity,
+    Friendship,
+}
+
+impl Sort {
+    pub const ALL: [Self; 4] = [Self::Release, Self::Level, Self::Rarity, Self::Friendship];
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -847,6 +864,20 @@ impl Character {
         gear::depot(self.depot).and_then(gear::Depot::element)
     }
 
+    /// Sort key: the highest first, then the best and the newest.
+    pub fn sort_key(&self, sort: Sort) -> impl Ord + use<> {
+        let level = u64::from(self.level);
+        let stars = gear::avatar_stars(self.avatar).unwrap_or_default();
+        let release = gear::avatar_release(self.avatar);
+        let first = match sort {
+            Sort::Release => release,
+            Sort::Level => level,
+            Sort::Rarity => stars,
+            Sort::Friendship => u64::from(self.friendship),
+        };
+        (Reverse((first, level, stars, release)), self.avatar)
+    }
+
     pub fn stat(&self, id: u32) -> f32 {
         self.stats.get(&id).copied().unwrap_or_default()
     }
@@ -997,6 +1028,34 @@ mod tests {
         assert_eq!(c.base_talents, [10, 9, 1]);
         assert_eq!(c.stat(MAX_HP), 47533.0);
         assert_eq!(c.stat(ATTACK), 0.0);
+    }
+
+    #[test]
+    fn sorts_characters() {
+        // Yelan is newer than Ayato, whose ID is higher.
+        let (amber, hu_tao, yelan, ayato) = (10000021, 10000046, 10000060, 10000066);
+        let traveler = 10000005;
+        let one = |avatar, level, friendship| Character {
+            level,
+            friendship,
+            ..Character::newcomer(avatar)
+        };
+        let mut list = [
+            one(traveler, 90, 1),
+            one(ayato, 80, 10),
+            one(amber, 90, 10),
+            one(yelan, 80, 3),
+            one(hu_tao, 90, 8),
+        ];
+        for (sort, expected) in [
+            (Sort::Release, [yelan, ayato, hu_tao, amber, traveler]),
+            (Sort::Level, [hu_tao, traveler, amber, yelan, ayato]),
+            (Sort::Rarity, [hu_tao, traveler, yelan, ayato, amber]),
+            (Sort::Friendship, [amber, ayato, hu_tao, yelan, traveler]),
+        ] {
+            list.sort_by_key(|c| c.sort_key(sort));
+            assert_eq!(list.each_ref().map(|c| c.avatar), expected, "{sort:?}");
+        }
     }
 
     #[test]

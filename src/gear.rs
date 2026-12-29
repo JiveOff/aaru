@@ -100,6 +100,9 @@ struct Table {
 struct Avatar {
     stars: u64,
     icon: String,
+    /// Higher for the newest, 0 for the Traveler.
+    #[serde(default)]
+    release: u64,
     /// The Traveler's double, used by the game for its shooter mode only.
     #[serde(default)]
     shooter: bool,
@@ -169,6 +172,11 @@ static TABLE: LazyLock<Table> = LazyLock::new(|| {
 /// `None` for a trial or unknown character.
 pub fn avatar_stars(avatar: u64) -> Option<u64> {
     TABLE.avatars.get(&avatar).map(|a| a.stars)
+}
+
+/// Place among all the releases, the newest being the highest.
+pub fn avatar_release(avatar: u64) -> u64 {
+    TABLE.avatars.get(&avatar).map_or(0, |a| a.release)
 }
 
 /// Sent with the player's characters, but with a level and gear of its own.
