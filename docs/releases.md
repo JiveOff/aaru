@@ -168,7 +168,7 @@ This gives no right to the images: it remains tolerated use.
   and the site sees about the same as for a visit.
 - The requests carry no identifier. The site sees an IP address and which images are
   asked for, which often means the player's characters: the README says so, and a
-  switch in the Internet settings turns the downloads off.
+  switch in the Third-party services settings turns the downloads off.
 - Aaru works without images, and tries again later when the site does not answer.
 - Aaru runs as administrator, so nothing from the site is kept as received: HTTPS only,
   no redirect, a limited size, names taken from a list built into Aaru, and every image is
@@ -289,7 +289,7 @@ Built, in `src/updates.rs`, `Stats::look_for_updates` and `app/src/restart.rs`:
    `GET https://api.github.com/repos/<owner>/<repo>/releases/latest`. No account, no
    identifier, not even the version of this copy. Any failure is silent, including the
    "not found" that GitHub answers while the repository is private. A switch in the
-   Internet settings turns it off.
+   Third-party services settings turns it off.
 2. With a higher version, an orange dot shows at the bottom left. Nothing more happens
    without a click. The release must hold the archive of this system: one that came
    without its Linux version is not offered on Linux.

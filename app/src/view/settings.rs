@@ -22,7 +22,7 @@ pub(super) enum Tab {
     World,
     Overlay,
     Discord,
-    Internet,
+    ThirdParty,
     Tools,
     Help,
     Credits,
@@ -36,7 +36,7 @@ impl Tab {
         Self::World,
         Self::Overlay,
         Self::Discord,
-        Self::Internet,
+        Self::ThirdParty,
         Self::Tools,
         Self::Help,
         Self::Credits,
@@ -49,7 +49,7 @@ impl Tab {
             Self::World => IconName::Map,
             Self::Overlay => IconName::Layers,
             Self::Discord => IconName::MapPin,
-            Self::Internet => IconName::Globe,
+            Self::ThirdParty => IconName::Globe,
             Self::Tools => IconName::Link,
             Self::Help => IconName::LifeBuoy,
             Self::Credits => IconName::Heart,
@@ -63,7 +63,7 @@ impl Tab {
             Self::World => text.menu.world,
             Self::Overlay => text.overlay.tab,
             Self::Discord => text.discord.presence,
-            Self::Internet => text.settings.internet,
+            Self::ThirdParty => text.settings.third_party,
             Self::Tools => text.settings.tools,
             Self::Help => text.settings.help,
             Self::Credits => text.settings.credits,
@@ -99,7 +99,7 @@ impl Stats {
             Tab::World => self.world_settings(cx).into_any_element(),
             Tab::Overlay => self.overlay(model, cx).into_any_element(),
             Tab::Discord => self.discord(model, cx).into_any_element(),
-            Tab::Internet => self.internet(cx).into_any_element(),
+            Tab::ThirdParty => self.third_party(cx).into_any_element(),
             Tab::Tools => self.tools(model, cx).into_any_element(),
             Tab::Help => self.help(window, cx).into_any_element(),
             Tab::Credits => self.credits().into_any_element(),
@@ -231,7 +231,7 @@ impl Stats {
     }
 
     /// All that Aaru asks to websites by itself.
-    fn internet(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn third_party(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let images = Switch::new("images")
             .accessibility_label(text.settings.images)
