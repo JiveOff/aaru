@@ -90,6 +90,17 @@ under a hit once clicked (`app/src/view/buffs.rs`).
   was given in between (`buffs::catch_up`), and those that ended meanwhile end then. A buff
   already over on the first hit is left out.
 - Some effects are taken off and put back every second: gaps under 300 ms are ignored.
+- What is left of a buff (`Buff::time_left`, for the overlay only, never saved): the packets
+  never tell, but the game's data gives a duration (`lasts` in `data/buffs.json`), sometimes
+  with a parameter of the ability.
+  - Many steps have none, or are given again as they change: Furina's bonus at each count,
+    Nicole's +600 ATK, then +300 more after 3 s on the field. The step that gives them has the
+    real one: `driver`, found by following who gives what in the game's data. `Combat::started`
+    remembers when that step was put on. Deduced from the data: compare it with the game.
+  - Under 3 s (`ZONE_MS`), it is a zone that gives it again: nothing is shown, except when the
+    zone itself is the `driver`.
+  - A step given again without a packet is not known: once its time is over, it is shown
+    without a time for as long as it is there.
 - Limits: the buffs of a hit are those active when it lands, while the game sometimes
   keeps the stats of the cast. The damage of a reaction counts as the attack that made
   it when both come from the same effect. Bennett's burst was seen in a real fight on

@@ -110,6 +110,8 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   to read on Linux. Written every 5 s at most, without holding the model.
 - `app/src/view/fights.rs` lists them all, with filters. A fight without a mode falls
   under "Open world and others": also domains, and fights from before the mode was noted.
+  The length filter (`lengths.rs`, asked by a tester to leave out runs started over)
+  looks at the length in the list, which depends on the settings (`Settings::count`).
 - `marks.json` tells which fights are pinned or deleted. Pinned: never cleaned up. If
   the file cannot be read, nothing is cleaned up at all.
 - Deleting only marks the fight: it leaves every list, record and best, and can be

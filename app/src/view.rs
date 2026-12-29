@@ -14,6 +14,7 @@ mod fights;
 mod gauges;
 mod goals;
 mod inventory;
+mod lengths;
 mod loading;
 mod logo;
 mod map;
@@ -1422,6 +1423,7 @@ impl Stats {
         );
         if overlay::AVAILABLE {
             chosen += &format!(", overlay {}", on(settings.overlay));
+            chosen += &format!(", buffs {}", on(settings.shows_buffs()));
         }
         chosen += &format!(", OBS {}", on(settings.streaming.on));
         let content = move |_: &mut App| {
