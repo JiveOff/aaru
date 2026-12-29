@@ -50,6 +50,8 @@ pub struct Settings {
     pub count_shields: bool,
     /// Buffs below the chart: thin lines, without their names.
     pub compact_buffs: bool,
+    /// Walk cancels in the rotation, the timeline and the overlay. The exports always have them.
+    pub show_walks: bool,
     /// Sections of a fight's timeline that are unfolded.
     pub show_energy: bool,
     pub show_health: bool,
@@ -106,6 +108,7 @@ impl Default for Settings {
             trails: true,
             count_shields: true,
             compact_buffs: false,
+            show_walks: false,
             show_energy: true,
             show_health: false,
             wonderland_timer: true,
@@ -294,6 +297,7 @@ mod tests {
             trails: false,
             count_shields: false,
             compact_buffs: true,
+            show_walks: true,
             show_energy: false,
             show_health: true,
             wonderland_timer: false,

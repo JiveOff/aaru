@@ -421,7 +421,7 @@ fn walks(path: &str) -> Result<()> {
     let combat = replay(path)?;
     let names = Names::load(Lang::English)?;
     for fight in combat.fights.iter().filter(|f| !f.casts.is_empty()) {
-        println!("\n== {}", gcsim::notation(fight, &names));
+        println!("\n== {}", gcsim::notation(fight, &names, true));
         let casts = fight.casts.iter();
         let casts = casts.map(|c| (c.at, c.avatar, format!("{:?}", c.kind)));
         let motions = fight.motions.iter();

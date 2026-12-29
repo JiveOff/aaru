@@ -211,7 +211,7 @@ fn steps(actions: &[Action]) -> Vec<Step> {
     let mut steps: Vec<Step> = Vec::new();
     for action in actions {
         let last = steps.last_mut().filter(|s| s.avatar == action.avatar);
-        let word = gcsim::word(action);
+        let word = gcsim::word(action, false);
         if let Some(last) = last {
             let heavy = last.ends_with_heavy();
             match action.kind {
@@ -235,7 +235,7 @@ fn steps(actions: &[Action]) -> Vec<Step> {
         });
     }
     // Dashing around is not a step.
-    steps.retain(|s| !s.word.chars().all(|c| matches!(c, 'D' | 'J' | 'W')));
+    steps.retain(|s| !s.word.chars().all(|c| matches!(c, 'D' | 'J')));
     steps
 }
 

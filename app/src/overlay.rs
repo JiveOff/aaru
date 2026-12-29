@@ -223,11 +223,16 @@ impl Moment {
 }
 
 impl Scene {
-    /// `names`: to show the last actions too.
-    fn new(model: &Model, session: Option<&Session>, names: Option<&Names>, now: i64) -> Self {
+    /// `log`: to show the last actions too, with the walk cancels or not.
+    fn new(
+        model: &Model,
+        session: Option<&Session>,
+        log: Option<(&Names, bool)>,
+        now: i64,
+    ) -> Self {
         Self {
             damage: Damage::new(model, now),
-            log: names.and_then(|names| Log::new(model, names, now)),
+            log: log.and_then(|(names, walks)| Log::new(model, names, walks, now)),
             training: session.and_then(|session| Training::new(model, session, now)),
             nearby: None,
             lead: None,
@@ -267,9 +272,9 @@ fn shown_fight(model: &Model, now: i64, kept_ms: i64) -> Option<(&Fight, bool)> 
 }
 
 impl Log {
-    fn new(model: &Model, names: &Names, now: i64) -> Option<Self> {
+    fn new(model: &Model, names: &Names, walks: bool, now: i64) -> Option<Self> {
         let (fight, live) = shown_fight(model, now, LOG_KEPT_MS)?;
-        let turns = gcsim::turns(&gcsim::rotation_so_far(fight, now));
+        let turns = gcsim::turns(&gcsim::rotation_so_far(fight, now), walks);
         let on_field = model.combat.on_field.filter(|_| live);
         let last = turns.len().checked_sub(1)?;
         let turns = turns
@@ -850,7 +855,8 @@ impl Pointer {
 fn scene(engine: &Engine, stats: &Stats, fights: bool, pointer: bool) -> Scene {
     let settings = stats.settings();
     let session = stats.session().filter(|_| settings.overlay_training);
-    let names = settings.overlay_log.then(|| stats.names());
+    let log = settings.overlay_log;
+    let log = log.then(|| (stats.names(), settings.show_walks));
     let model = engine.model();
     match model.status {
         Status::Playing | Status::Replay => {
@@ -867,7 +873,7 @@ fn scene(engine: &Engine, stats: &Stats, fights: bool, pointer: bool) -> Scene {
                 None => Nearby::new(&model, stats.names(), settings),
             });
             let scene = if fights {
-                Scene::new(&model, session, names, now)
+                Scene::new(&model, session, log, now)
             } else {
                 Scene::default()
             };

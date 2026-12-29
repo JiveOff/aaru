@@ -329,13 +329,14 @@ pub struct Turn {
     pub words: Vec<String>,
 }
 
-pub fn turns(actions: &[Action]) -> Vec<Turn> {
+/// `walks`: with the walk cancels and the dash walks, here and below.
+pub fn turns(actions: &[Action], walks: bool) -> Vec<Turn> {
     let turns = actions.chunk_by(|a, b| a.avatar == b.avatar).map(|turn| {
         // A charged attack, dash or jump sticks to the string it ends.
         let mut words: Vec<String> = Vec::new();
         let mut open = false;
         for action in turn {
-            let word = word(action);
+            let word = word(action, walks);
             let ends = !matches!(action.kind, Move::Normal(_) | Move::Skill | Move::Burst);
             match words.last_mut().filter(|_| open && ends) {
                 Some(last) => last.push_str(&word),
@@ -367,7 +368,7 @@ pub struct Stay {
 
 /// Who was on the field, in order. Fights saved before `Fight::field` only have the
 /// actions to tell. The last stay never ends.
-pub fn stays(fight: &Fight) -> Vec<Stay> {
+pub fn stays(fight: &Fight, walks: bool) -> Vec<Stay> {
     let actions = rotation(fight);
     let start = rotation_start(fight, i64::MAX).unwrap_or_default();
     let mut turns: Vec<(i64, Option<u64>)> = Vec::new();
@@ -404,31 +405,34 @@ pub fn stays(fight: &Fight) -> Vec<Stay> {
         }
     }
     let stays = stays.into_iter().map(|(stay, during)| Stay {
-        words: turns_words(&during),
+        words: turns_words(&during, walks),
         ..stay
     });
     stays.collect()
 }
 
-fn turns_words(actions: &[Action]) -> Vec<String> {
-    turns(actions).into_iter().flat_map(|t| t.words).collect()
+fn turns_words(actions: &[Action], walks: bool) -> Vec<String> {
+    turns(actions, walks)
+        .into_iter()
+        .flat_map(|t| t.words)
+        .collect()
 }
 
 /// "Furina E > Skirk E 2N5 N3C N2D Q"
-pub fn notation(fight: &Fight, names: &Names) -> String {
-    let turns = turns(&rotation(fight)).into_iter();
+pub fn notation(fight: &Fight, names: &Names, walks: bool) -> String {
+    let turns = turns(&rotation(fight), walks).into_iter();
     let turns = turns.map(|t| format!("{} {}", names.avatar(t.avatar), t.words.join(" ")));
     turns.collect::<Vec<_>>().join(" > ")
 }
 
 /// "N3", "E", "hE", "N3W"…
-pub fn word(action: &Action) -> String {
+pub fn word(action: &Action, walks: bool) -> String {
     let mut word = match action.kind {
         Move::Normal(steps) => format!("N{steps}"),
         Move::Skill if action.held => "hE".into(),
         kind => letter(kind).into(),
     };
-    if action.walk.is_some() {
+    if walks && action.walk.is_some() {
         word.push('W');
     }
     word
@@ -490,7 +494,7 @@ pub fn config(fight: &Fight, roster: &Roster, names: &Names) -> Result<String, P
         "# Aaru\n# In game: {:.0} DPS over {seconds:.1}s\n# {}\n\n\
          options swap_delay=12 iteration=1000 duration={seconds:.1} ignore_burst_energy=true;\n",
         fight.total() / seconds,
-        notation(fight, names),
+        notation(fight, names, true),
     );
     out.push_str(&target(fight, names));
     for character in &characters {
@@ -729,7 +733,7 @@ mod tests {
     fn a_press_repeated_keeps_the_hold() {
         let mut fight = fight(&[(0, FURINA, Move::Skill), (300, FURINA, Move::Skill)]);
         fight.casts[1].held = true;
-        let turns = turns(&rotation(&fight));
+        let turns = turns(&rotation(&fight), true);
         assert_eq!(turns[0].words, ["hE"]);
     }
 
@@ -743,7 +747,7 @@ mod tests {
             gait,
         };
         fight.motions = motions.iter().map(motion).collect();
-        turns_words(&rotation(&fight)).join(" ")
+        turns_words(&rotation(&fight), true).join(" ")
     }
 
     #[test]
@@ -804,6 +808,27 @@ mod tests {
     }
 
     #[test]
+    fn walks_can_be_left_out() {
+        let action = |kind, walk| Action {
+            avatar: SKIRK,
+            kind,
+            at: 0,
+            until: 0,
+            held: false,
+            walk,
+        };
+        let actions = [
+            action(Move::Normal(3), Some(1)),
+            action(Move::Normal(3), None),
+            action(Move::Dash, Some(1)),
+            action(Move::Charged, None),
+        ];
+        assert_eq!(turns_words(&actions, true), ["N3W", "N3DW", "C"]);
+        // Two strings all the same: the charged attack still starts on its own.
+        assert_eq!(turns_words(&actions, false), ["N3", "N3D", "C"]);
+    }
+
+    #[test]
     fn writes_what_was_played() {
         use Move::{Burst, Charged, Dash, Jump, Normal, Press, Skill};
         let fight = fight(&[
@@ -831,7 +856,10 @@ mod tests {
             (12000, SKIRK, Jump),
         ]);
         let names = Names::load(Lang::English).unwrap();
-        assert_eq!(notation(&fight, &names), "Furina E > Skirk E 2N3 N1CD Q J");
+        assert_eq!(
+            notation(&fight, &names, true),
+            "Furina E > Skirk E 2N3 N1CD Q J"
+        );
         let first = rotation(&fight)[2];
         assert_eq!((first.kind, first.at), (Normal(3), 3000));
         assert_eq!(
@@ -857,7 +885,10 @@ mod tests {
         fight.hits = vec![hit(1500, source, Origin::Burst)];
         fight.absorbed = vec![hit(21_000, source, Origin::Burst)];
         let names = Names::load(Lang::English).unwrap();
-        assert_eq!(notation(&fight, &names), "Furina E Q > Skirk E > Furina Q");
+        assert_eq!(
+            notation(&fight, &names, true),
+            "Furina E Q > Skirk E > Furina Q"
+        );
         // The page ends the buffs and its axis there too.
         assert_eq!(fight.dealt(), Some((1500, 21_000)));
     }
@@ -872,7 +903,7 @@ mod tests {
             (3400, SKIRK, Normal(1)),
         ]);
         let told = |fight: &Fight| {
-            let stays = stays(fight).into_iter();
+            let stays = stays(fight, true).into_iter();
             let stays = stays.map(|s| (s.from, s.to, s.avatar, s.words.join(" ")));
             stays.collect::<Vec<_>>()
         };
@@ -909,7 +940,7 @@ mod tests {
             (4200, SKIRK, Normal(3)),
         ]);
         let names = Names::load(Lang::English).unwrap();
-        assert_eq!(notation(&fight, &names), "Skirk N3 Q N1D N3D N3");
+        assert_eq!(notation(&fight, &names, true), "Skirk N3 Q N1D N3D N3");
     }
 
     #[test]
@@ -933,7 +964,7 @@ mod tests {
             hit(23_000, source, Origin::Burst),
         ];
         let names = Names::load(Lang::English).unwrap();
-        assert_eq!(notation(&fight, &names), "Skirk E Q N1 hE Q");
+        assert_eq!(notation(&fight, &names, true), "Skirk E Q N1 hE Q");
     }
 
     #[test]
@@ -1024,7 +1055,7 @@ mod tests {
         };
         // Skirk's burst never hurt anyone: nothing to tell her presses apart.
         fight.hits = vec![burst(10_500, FURINA), burst(40_000, FURINA)];
-        assert_eq!(notation(&fight, &names), "Furina E Q > Skirk E 3Q");
+        assert_eq!(notation(&fight, &names, true), "Furina E Q > Skirk E 3Q");
         // During the fight, a burst just pressed may still land.
         let bursts = |now| {
             let actions = rotation_so_far(&fight, now);
@@ -1032,7 +1063,7 @@ mod tests {
         };
         assert_eq!((bursts(1600), bursts(8000)), (5, 4));
         fight.hits.insert(1, burst(32_000, SKIRK));
-        assert_eq!(notation(&fight, &names), "Furina E Q > Skirk E 2Q");
+        assert_eq!(notation(&fight, &names, true), "Furina E Q > Skirk E 2Q");
         let at: Vec<i64> = rotation(&fight).iter().map(|a| a.at).collect();
         assert_eq!(at, [0, 9000, 12_000, 13_000, 30_000]);
     }
