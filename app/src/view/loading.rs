@@ -364,7 +364,7 @@ impl Stats {
         };
         let failed = matches!(
             model.status,
-            Status::Failed(_) | Status::LoginMissed | Status::KeyLost
+            Status::Failed(_) | Status::LoginMissed | Status::KeyLost | Status::Incomplete
         );
         let error = match &model.status {
             Status::Failed(error) => Some(error.clone()),

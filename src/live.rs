@@ -1,7 +1,7 @@
 //! Live capture loop, shared by `presence` and the application.
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError, TrySendError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -12,6 +12,7 @@ use crate::capture::{self, Captured};
 use crate::decoder::{self, Decoded, Decoder, Direction};
 use crate::game;
 use crate::health::Health;
+use crate::report;
 use crate::session::{Change, Session};
 
 const LOOK_EVERY: Duration = Duration::from_secs(1);
@@ -42,12 +43,16 @@ pub fn run(stop: &AtomicBool, mut on_event: impl FnMut(Event)) -> Result<()> {
     let health = Health::default();
     health.install();
     let mut decoder = Decoder::new(health)?;
+    let dropped = AtomicU64::new(0);
+    let dropped = &dropped;
 
     thread::scope(|scope| {
         let (tx, rx) = mpsc::sync_channel(MAX_WAITING);
         let capture = scope.spawn(move || {
             capture::run(stop, |event| {
-                let _ = tx.try_send(event);
+                if let Err(TrySendError::Full(_)) = tx.try_send(event) {
+                    dropped.fetch_add(1, Ordering::Relaxed);
+                }
             })
         });
 
@@ -58,7 +63,7 @@ pub fn run(stop: &AtomicBool, mut on_event: impl FnMut(Event)) -> Result<()> {
             match rx.recv_timeout(Duration::from_secs(1)) {
                 Ok(Captured::Started) => {
                     on_event(Event::Ready);
-                    looked = Some(look(&mut session, &decoder, &mut on_event));
+                    looked = Some(look(&mut session, &mut on_event));
                 }
                 Ok(Captured::Packet(kind, bytes)) => {
                     let sent = decoder::direction(&bytes) == Some(Direction::Sent);
@@ -77,7 +82,8 @@ pub fn run(stop: &AtomicBool, mut on_event: impl FnMut(Event)) -> Result<()> {
                 break;
             }
             if looked.is_some_and(|at| at.elapsed() >= LOOK_EVERY) {
-                looked = Some(look(&mut session, &decoder, &mut on_event));
+                report::capture(&decoder, dropped.load(Ordering::Relaxed));
+                looked = Some(look(&mut session, &mut on_event));
             }
         }
         capture
@@ -87,10 +93,10 @@ pub fn run(stop: &AtomicBool, mut on_event: impl FnMut(Event)) -> Result<()> {
 }
 
 /// Reports what changed since the last look at the game, and when this one was.
-fn look(session: &mut Session, decoder: &Decoder, on_event: &mut impl FnMut(Event)) -> Instant {
+fn look(session: &mut Session, on_event: &mut impl FnMut(Event)) -> Instant {
     let now = Instant::now();
     let open = game::is_open();
-    crate::report::capture(decoder, open);
+    report::game(open);
     for change in session.check(now, open) {
         on_event(match change {
             Change::Opened => {

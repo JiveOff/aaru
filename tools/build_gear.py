@@ -75,6 +75,17 @@ def casts(avatars, depots, skills):
                         continue
                 if kind:
                     entry = found.setdefault(id_, {"kind": kind, "avatars": []})
+                    if skill.get("cdTime", 0) >= 1:
+                        # Same icon: the first skill under another number, such as a hold.
+                        first = skills.get((d.get("skills") or [0, 0])[1], {})
+                        own = kind == "skill" and skill["skillIcon"] != first.get("skillIcon")
+                        # Some characters list a skill of another one.
+                        entry["follows"] = own and entry.get("follows", True)
+                    elif kind == "skill" and skill.get("abilityName"):
+                        # Clorinde's names the button: what hurts has the same name without "_Input".
+                        entry["ability"] = skill["abilityName"].removesuffix("_Input")
+                    if (charges := skill.get("maxChargeNum", 1)) > 1:
+                        entry["charges"] = charges
                     if a["id"] not in entry["avatars"]:
                         entry["avatars"].append(a["id"])
     return found

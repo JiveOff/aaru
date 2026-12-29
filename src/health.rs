@@ -1,5 +1,6 @@
 //! `auto-artifactarium` only reports its errors (missing key, etc.) through
-//! `tracing`. This layer counts them, to tell whether a capture is good.
+//! `tracing`, and `pktmon` the packets it missed through `log`. This layer counts them, to
+//! tell whether a capture is good.
 
 use std::collections::BTreeMap;
 use std::fmt::Debug;
@@ -66,24 +67,64 @@ impl Health {
 }
 
 /// Only keeps the message text: the other fields may contain bytes from the
-/// session.
+/// session. And the origin of what comes from `log`, whose events all have the same target.
 #[derive(Default)]
-struct MessageOnly(String);
+struct MessageOnly {
+    text: String,
+    logged_by: String,
+}
 
 impl Visit for MessageOnly {
     fn record_debug(&mut self, field: &Field, value: &dyn Debug) {
         if field.name() == "message" {
-            self.0 = format!("{value:?}");
+            self.text = format!("{value:?}");
+        }
+    }
+
+    fn record_str(&mut self, field: &Field, value: &str) {
+        match field.name() {
+            "message" => self.text = value.to_owned(),
+            "log.target" => self.logged_by = value.to_owned(),
+            _ => {}
         }
     }
 }
 
+/// "missed writing packets!!: 12" and the like are one warning, counted.
+fn without_numbers(text: &str) -> String {
+    let words = text.split(char::is_numeric).filter(|word| !word.is_empty());
+    let text = words.collect::<Vec<_>>().join("#");
+    format!("pktmon: {}", text.trim_end_matches([' ', ':']))
+}
+
 impl<S: Subscriber> Layer<S> for Health {
     fn on_event(&self, event: &Event<'_>, _ctx: Context<'_, S>) {
+        let mut message = MessageOnly::default();
+        event.record(&mut message);
         if event.metadata().target().starts_with("auto_artifactarium") {
-            let mut message = MessageOnly::default();
-            event.record(&mut message);
-            self.add(message.0);
+            self.add(message.text);
+        } else if message.logged_by.starts_with("pktmon") {
+            self.add(without_numbers(&message.text));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn counts_what_the_capture_says_it_missed() {
+        let health = Health::default();
+        let subscriber = tracing_subscriber::registry().with(health.clone());
+        tracing::subscriber::with_default(subscriber, || {
+            // As `tracing-log` passes on what comes from `log`.
+            for n in [3, 12] {
+                tracing::event!(target: "log", tracing::Level::WARN, { log.target = "pktmon::realtime" }, "missed writing packets!!: {n}");
+            }
+            tracing::event!(target: "log", tracing::Level::WARN, { log.target = "another" }, "not ours");
+        });
+        let expected = [("pktmon: missed writing packets!!".to_owned(), 2)];
+        assert_eq!(health.counts(), BTreeMap::from(expected));
     }
 }
