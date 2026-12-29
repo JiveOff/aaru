@@ -1,5 +1,6 @@
 //! Read-only PktMon capture. Requires an administrator terminal.
 
+use std::ptr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
@@ -7,6 +8,8 @@ use std::time::Duration;
 use anyhow::{Context, Result, anyhow};
 use pktmon::filter::{PktMonFilter, TransportProtocol};
 use pktmon::{Capture, PacketPayload};
+use windows_sys::Win32::System::LibraryLoader::{LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
+use windows_sys::w;
 
 use crate::decoder::PORTS;
 
@@ -18,6 +21,7 @@ pub enum Captured {
 
 /// Blocks until `stop` becomes true.
 pub fn run(stop: &AtomicBool, mut on_event: impl FnMut(Captured)) -> Result<()> {
+    load_pktmon();
     let mut capture =
         Capture::new().context("PktMon is unavailable: is this running as administrator?")?;
     for port in PORTS {
@@ -47,6 +51,20 @@ pub fn run(stop: &AtomicBool, mut on_event: impl FnMut(Captured)) -> Result<()> 
     }
     capture.stop().context("stopping the PktMon capture")?;
     capture.unload().context("unloading PktMon")
+}
+
+/// From the folder of Windows only. The `pktmon` crate asks for it by its name alone, and
+/// then gets the one already loaded.
+fn load_pktmon() {
+    // SAFETY: a plain system call, with a constant name. If it fails, so does the capture,
+    // which says why.
+    unsafe {
+        LoadLibraryExW(
+            w!("PktMonApi.dll"),
+            ptr::null_mut(),
+            LOAD_LIBRARY_SEARCH_SYSTEM32,
+        )
+    };
 }
 
 fn split(payload: PacketPayload) -> (&'static str, Vec<u8>) {
