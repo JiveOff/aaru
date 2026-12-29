@@ -357,7 +357,7 @@ struct Level {
     level: u32,
     ascension: u32,
     constellations: usize,
-    /// The Traveler has several.
+    /// The Traveler has several, each with its constellations and talents.
     depot: u64,
     talents: [u32; 3],
 }
@@ -376,9 +376,9 @@ impl Level {
     fn above(&self, before: &Self) -> bool {
         self.level > before.level
             || self.ascension > before.ascension
-            || self.constellations > before.constellations
             || (self.depot == before.depot
-                && self.talents.iter().zip(before.talents).any(|(a, b)| *a > b))
+                && (self.constellations > before.constellations
+                    || self.talents.iter().zip(before.talents).any(|(a, b)| *a > b)))
     }
 }
 
@@ -619,6 +619,13 @@ pub mod tests {
         let mut now = Known::new(&model, 1, Instant::now());
         now.items = [(materials::MORA, 350)].into();
         assert!(level(21).above(&level(20)) && !level(20).above(&level(20)));
+        // Resonating with an element that has more constellations raises nothing.
+        let other = |depot| Level {
+            depot,
+            constellations: 6,
+            ..level(20)
+        };
+        assert!(!other(2).above(&level(20)) && other(1).above(&level(20)));
         let mut events = gained(&before, &now, &model, &words);
         assert_eq!(events[0].1["explored"], 1.0);
         assert_eq!(events[2].1["pity"], 76);
