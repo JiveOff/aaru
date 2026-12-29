@@ -66,7 +66,24 @@ mod tests {
             assert!((1001..1300).contains(max), "{id}: {max}");
         }
         let max = |id| Area { id, total: 1 }.max();
-        // Starfell Valley, Enkanomiya.
-        assert_eq!((max(1), max(200)), (Some(1.021), None));
+        // Starfell Valley, Dragonspine.
+        assert_eq!((max(1), max(10)), (Some(1.021), None));
+    }
+
+    #[test]
+    fn special_areas_reach_their_maximum_with_the_points_seen() {
+        for (id, points) in [
+            (200, 343),
+            (300, 493),
+            (600, 3700),
+            (800, 2658),
+            (900, 5002),
+            (910, 1420),
+            (920, 562),
+            (1000, 3670),
+        ] {
+            let area = AREAS.iter().find(|a| a.id == id).unwrap();
+            assert_eq!(Some(area.true_ratio(points)), area.max(), "{id}");
+        }
     }
 }

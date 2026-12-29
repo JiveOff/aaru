@@ -8,7 +8,11 @@
 #
 # The game does not say it: these were seen on players, and some may be too low. They
 # leave out what past events added. An area missing here has no known maximum: HoYoLAB,
-# where that table comes from, stops the special areas (Enkanomiya, The Chasm...) at 100%.
+# where that table comes from, stops the special areas (Dragonspine, The Chasm...) at 100%.
+#
+# Not from that table: 200, 300, 600, 800 and 1000. The points the game sends were read on
+# another player's account on 2026-12-29, then divided by the area's total and rounded
+# down. On the same account, 900, 910 and 920 give exactly the figures below.
 
 1 = 1021 # Starfell Valley
 2 = 1239 # Galesong Hill
@@ -69,6 +73,11 @@
 74 = 1089 # Wavechaser Plain
 75 = 1134 # Ashveil Peak
 76 = 1071 # Dunanna Pit
+200 = 1120 # Enkanomiya, 343 points out of 306
+300 = 1064 # The Chasm: Underground Mines, 493 out of 463
+600 = 1105 # Sea of Bygone Eras, 3700 out of 3348
+800 = 1111 # Ancient Sacred Mountain, 2658 out of 2392
 900 = 1084 # Lunar Highlands
 910 = 1183 # Moontide Sea
 920 = 1095 # Dark Side of the Moon
+1000 = 1110 # Temple of Space, 3670 out of 3304
