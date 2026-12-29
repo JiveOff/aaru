@@ -303,11 +303,13 @@ command = 4480
 areas = 15
 points = 13
 
-# Team: member = { entity = entity description }.
+# Team: member = { entity = entity description, avatar_guid }.
 [team]
 command = 6295
 member = 10
 entity = 5
+# The number that `stats` gives to the character.
+avatar_guid = 13
 
 # Entity properties that change.
 [props]

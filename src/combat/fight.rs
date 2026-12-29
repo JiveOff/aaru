@@ -185,8 +185,30 @@ pub struct Applied {
 pub enum Gauge {
     Hp,
     Energy,
-    /// What Skirk, Mavuika and others use instead of energy.
+    /// What Skirk and Mavuika use instead of energy, see `Special`.
     Special,
+}
+
+/// What a character's burst uses instead of energy. Its maximum is in `Vital`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Special {
+    /// As in the fight format.
+    pub key: &'static str,
+    /// The burst can be used from this amount, and takes everything.
+    pub needed: u32,
+}
+
+impl Special {
+    /// From the game's data, where no other character has one in 7.3
+    /// (`SPECIAL_ENERGY_*` in `AvatarSkillExcelConfigData`).
+    pub fn of(avatar: u64) -> Option<Self> {
+        let (key, needed) = match avatar {
+            10_000_106 => ("fighting_spirit", 100),
+            10_000_114 => ("serpents_subtlety", 50),
+            _ => return None,
+        };
+        Some(Self { key, needed })
+    }
 }
 
 /// HP or energy of a character, HP of an enemy, each time it changes.

@@ -2001,7 +2001,15 @@ fn follows_hp_and_energy() {
 /// Each particle reaches the whole team, one message each, as seen on 7.3.
 #[test]
 fn tells_where_energy_and_hp_come_from() {
+    const GUID: u64 = 3_600_000_000_001;
     let mut combat = combat();
+    let member = [
+        group(p().team.entity, &avatar(DANICA, 10000147)),
+        int(p().team.avatar_guid, GUID),
+    ];
+    let odette = [group(p().team.entity, &avatar(ODETTE, 10000150))];
+    let team = [member.as_slice(), &odette].map(|m| group(p().team.member, m));
+    combat.command(0, p().team.command, &team.concat());
     let set = |entity, prop, value| {
         let mut message = props(p().props.prop, &[(prop, value)]);
         message.push(int(p().props.entity, entity));
@@ -2034,6 +2042,11 @@ fn tells_where_energy_and_hp_come_from() {
     combat.command(1400, values, &set(DANICA, PROP_HP, 900.0));
     let healed = [int(c.hp_reason, c.healed)];
     combat.command(1400, reasons, &why(DANICA, PROP_HP, 90.0, &healed));
+    // Off the field, by the account's own number for the character.
+    let stat = props(p().stats.entry, &[(1002, 1.5)]);
+    let stat = [stat.concat(), int(p().stats.avatar_guid, GUID)].concat();
+    combat.command(1450, p().stats.command, &stat);
+    combat.command(1450, reasons, &why(DANICA, 1002, 1.5, &picked(2006)));
     // An unknown reason keeps the amount.
     combat.command(1500, values, &set(DANICA, PROP_HP, 890.0));
     combat.command(
@@ -2058,6 +2071,8 @@ fn tells_where_energy_and_hp_come_from() {
           "change": -60.0, "cause": "burst" },
         { "t": 400, "type": "hp", "of": "c1", "value": 900.0,
           "change": 90.0, "cause": "healing" },
+        { "t": 450, "type": "energy", "of": "c1", "value": 1.5, "max": 60.0,
+          "change": 1.5, "cause": "orb", "element": "cryo" },
         { "t": 500, "type": "hp", "of": "c1", "value": 890.0, "change": -10.0 },
     ]);
     assert_eq!(serde_json::Value::from(told), expected);

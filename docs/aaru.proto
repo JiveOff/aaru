@@ -276,6 +276,14 @@ message LogCharacter {
   string ref = 1;
   uint32 id = 2;
   optional string key = 3;
+  optional SpecialEnergy special_energy = 4;
+}
+
+// What a burst uses instead of energy.
+message SpecialEnergy {
+  string name = 1;
+  // The amount it needs.
+  double burst = 2;
 }
 
 message LogEnemy {

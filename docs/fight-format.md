@@ -45,7 +45,9 @@ milliseconds like the `t` of an event, and `duration` is the time the game shows
 milliseconds. It is missing if the timer was not seen to stop.
 
 `team` entries have a `ref`, the character's `id`, and optionally `key`, its name
-in the GOOD format. `enemies` entries have a `ref`, the monster's `id`, and
+in the GOOD format, and `special_energy`, for a character whose burst does not use energy:
+its `name`, `fighting_spirit` (Mavuika) or `serpents_subtlety` (Skirk), and `burst`, the
+amount the burst needs. `enemies` entries have a `ref`, the monster's `id`, and
 optionally `level`, `max_hp` and `resistances`. Two enemies of the same kind are two
 entries. `resistances` gives, for `physical` and each element, the enemy's own
 resistance: 0.1 is 10%. It leaves out what the team's effects take away.
@@ -131,8 +133,9 @@ One event with the amount at the start of the fight, or at the first hit on an e
 one for each change. An enemy at 0 is dead. These are the server's amounts: they come a
 few hundredths of a second after what caused them, such as a hit.
 
-`energy` is what the burst costs. `special_energy` is what some characters have instead,
-such as Skirk or Mavuika.
+`energy` is what the burst costs, and its `max` that cost. `special_energy` is what some
+characters have instead: see `team`. Their burst needs less than the maximum and takes
+everything, so an `energy` event is never written for them.
 
 | `cause` | Of | Meaning |
 |---|---|---|

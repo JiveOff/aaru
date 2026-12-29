@@ -110,7 +110,9 @@ impl Combat {
         if last.at == at && last.change.is_none() && amount != 0.0 {
             *last = explained;
         } else {
-            fight.vitals.push(explained);
+            // Without the new value, which should have come just before.
+            let value = (last.value + amount).clamp(0.0, last.max.unwrap_or(f32::MAX));
+            fight.vitals.push(Vital { value, ..explained });
         }
     }
 }

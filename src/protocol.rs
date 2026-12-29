@@ -519,6 +519,7 @@ pub struct Team {
     pub command: u16,
     pub member: u32,
     pub entity: u32,
+    pub avatar_guid: u32,
 }
 
 #[derive(Debug, Deserialize)]

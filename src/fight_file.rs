@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::buffs;
 use crate::combat::{
-    Cause, Element, EntityId, Fight, Gauge, Hit, Kind, Move, OPENING_MS, Source, Timer,
+    Cause, Element, EntityId, Fight, Gauge, Hit, Kind, Move, OPENING_MS, Source, Special, Timer,
 };
 use crate::endgame::Endgame;
 use crate::gear;
@@ -328,11 +328,15 @@ pub fn export(fight: &Fight, names: &Names, with_build: bool) -> Result<Option<S
     events.sort_by_key(|e| e.t);
 
     let team = refs.team.iter().enumerate().map(|(i, avatar)| {
-        json!({
+        let mut member = json!({
             "ref": format!("c{}", i + 1),
             "id": avatar,
             "key": good::character(*avatar, names),
-        })
+        });
+        if let Some(special) = Special::of(*avatar) {
+            member["special_energy"] = json!({ "name": special.key, "burst": special.needed });
+        }
+        member
     });
     let enemies = refs.enemies.iter().enumerate().map(|(i, (entity, id))| {
         let mut enemy = json!({ "ref": format!("e{}", i + 1), "id": id });

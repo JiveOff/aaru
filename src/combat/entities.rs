@@ -34,7 +34,16 @@ impl Combat {
         let p = &protocol::current().team;
         let team: Vec<EntityId> = message
             .messages(p.member)
-            .filter_map(|m| self.entity(at, m.message(p.entity)?))
+            .filter_map(|m| {
+                let id = self.entity(at, m.message(p.entity)?)?;
+                // The characters themselves are not told after a login straight into a stage.
+                if let (Some(guid), Some(Kind::Avatar(avatar))) =
+                    (m.int(p.avatar_guid), self.kind(id))
+                {
+                    self.characters.insert(guid, avatar);
+                }
+                Some(id)
+            })
             .collect();
         if team.is_empty() {
             return;
