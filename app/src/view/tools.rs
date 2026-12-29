@@ -7,7 +7,7 @@ use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::checkbox::Checkbox;
 use serde_json::Value;
 
-use super::settings::{block, choices, setting};
+use super::settings::{CONTENT_WIDTH, block, choices, setting};
 use super::*;
 use crate::tools::{Passed, Tools};
 
@@ -138,6 +138,11 @@ fn fields(event: &str) -> (&'static str, &'static str) {
     }
 }
 
+/// On this page, only the panels take the whole width.
+fn narrow(row: impl IntoElement) -> Div {
+    v_flex().max_w(px(CONTENT_WIDTH)).child(row)
+}
+
 fn color(event: &str) -> Hsla {
     match event {
         "hit" => theme::orange(),
@@ -182,13 +187,13 @@ fn highlights(code: &str, language: Language) -> Vec<(Range<usize>, HighlightSty
 }
 
 pub(super) fn address_box(address: String) -> Div {
-    div()
+    h_flex()
+        .h(px(CONTROL))
         .px_3()
-        .py(px(5.))
-        .rounded(px(6.))
+        .rounded(px(CORNER))
         .bg(theme::raised())
         .border_1()
-        .border_color(theme::border())
+        .border_color(theme::edge())
         .child(address)
 }
 
@@ -196,15 +201,13 @@ impl Stats {
     pub(super) fn tools(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let tools = &self.settings.tools;
-        let on = Switch::new("tools")
-            .accessibility_label(text.tools.open_to_tools)
+        let on = Toggle::new("tools")
             .checked(tools.on)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 let on = *on;
                 this.edit_tools(|tools| tools.on = on, cx);
             }));
-        let packets = Switch::new("packets")
-            .accessibility_label(text.tools.packets)
+        let packets = Toggle::new("packets")
             .checked(tools.packets)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 let on = *on;
@@ -212,11 +215,10 @@ impl Stats {
             }));
         v_flex()
             .gap_6()
-            .child(setting(
+            .child(narrow(on.row(
                 text.tools.open_to_tools,
                 Some(text.tools.open_to_tools_detail),
-                on,
-            ))
+            )))
             .children(model.tools.error.as_ref().map(|error| {
                 div()
                     .text_color(theme::red())
@@ -233,13 +235,11 @@ impl Stats {
                             .child(self.example(cx)),
                     )
                     .child(self.tools_links())
-                    .child(block(text.tools.danger_zone, self.danger_zone(cx)))
+                    .child(narrow(block(text.tools.danger_zone, self.danger_zone(cx))))
                     .when(server::DEBUG, |this| {
-                        this.child(setting(
-                            text.tools.packets,
-                            Some(text.tools.packets_detail),
-                            packets,
-                        ))
+                        let packets =
+                            packets.row(text.tools.packets, Some(text.tools.packets_detail));
+                        this.child(narrow(packets))
                     })
             })
     }
@@ -263,12 +263,15 @@ impl Stats {
                 h_flex()
                     .gap_2()
                     .child(address_box(self.hidden_address()))
-                    .child(self.copy_button(
-                        "address",
-                        text.tools.copy_address,
-                        move |_| address.clone(),
-                        cx,
-                    )),
+                    .child(
+                        self.copy_button(
+                            "address",
+                            text.tools.copy_address,
+                            move |_| address.clone(),
+                            cx,
+                        )
+                        .framed(),
+                    ),
             )
             .child(small(text.tools.address_detail))
     }
@@ -353,21 +356,18 @@ impl Stats {
                 .icon(Icon::new(IconName::Pause))
                 .label(text.tools.pause)
         };
-        let pause = pause
-            .ghost()
-            .small()
-            .on_click(cx.listener(|this, _, _, cx| {
-                let events = this.watched.events();
-                this.watched.paused = match this.watched.paused.take() {
-                    Some(_) => None,
-                    None => {
-                        let model = this.engine.model();
-                        let passed = model.tools.passed(&events);
-                        Some(passed.into_iter().cloned().collect())
-                    }
-                };
-                cx.notify();
-            }));
+        let pause = pause.framed().on_click(cx.listener(|this, _, _, cx| {
+            let events = this.watched.events();
+            this.watched.paused = match this.watched.paused.take() {
+                Some(_) => None,
+                None => {
+                    let model = this.engine.model();
+                    let passed = model.tools.passed(&events);
+                    Some(passed.into_iter().cloned().collect())
+                }
+            };
+            cx.notify();
+        }));
         let dot = if clients > 0 {
             theme::green()
         } else {
@@ -569,12 +569,15 @@ impl Stats {
                             .gap_2()
                             .text_size(px(12.))
                             .child(choices("example-language", chips.into()))
-                            .child(self.copy_button(
-                                "example",
-                                text.tools.copy_address,
-                                move |_| real.clone(),
-                                cx,
-                            )),
+                            .child(
+                                self.copy_button(
+                                    "example",
+                                    text.tools.copy_address,
+                                    move |_| real.clone(),
+                                    cx,
+                                )
+                                .framed(),
+                            ),
                     ),
             )
             .child(
@@ -596,8 +599,7 @@ impl Stats {
         let text = self.text();
         let link = |icon, label: &'static str, page: &'static str| {
             Button::new(page)
-                .ghost()
-                .small()
+                .framed()
                 .icon(Icon::new(icon))
                 .label(label)
                 .on_click(move |_, _, cx| cx.open_url(&document(page)))
@@ -622,16 +624,14 @@ impl Stats {
         let text = self.text();
         let new_key = if self.watched.changing_key {
             let confirm = Button::new("confirm-key")
-                .danger()
-                .small()
+                .risky()
                 .label(text.tools.confirm_key)
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.watched.changing_key = false;
                     this.edit_tools(|tools| tools.key.clear(), cx);
                 }));
             let cancel = Button::new("keep-key")
-                .ghost()
-                .small()
+                .framed()
                 .label(text.tools.cancel)
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.watched.changing_key = false;
@@ -645,9 +645,8 @@ impl Stats {
                 .child(cancel)
         } else {
             let ask = Button::new("new-key")
-                .danger()
-                .outline()
-                .small()
+                .framed()
+                .icon(Icon::new(IconName::RefreshCw))
                 .label(text.tools.new_key)
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.watched.changing_key = true;
@@ -655,8 +654,7 @@ impl Stats {
                 }));
             h_flex().flex_shrink_0().child(ask)
         };
-        let keyless = Switch::new("keyless")
-            .accessibility_label(text.tools.keyless)
+        let keyless = Toggle::new("keyless")
             .checked(self.settings.tools.keyless)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 let on = *on;
@@ -677,10 +675,11 @@ impl Stats {
                     .py_3()
                     .border_t_1()
                     .border_color(theme::border())
+                    // Never by a click beside the switch.
                     .child(setting(
                         text.tools.keyless,
                         Some(text.tools.keyless_detail),
-                        keyless,
+                        keyless.alone(text.tools.keyless),
                     )),
             )
     }

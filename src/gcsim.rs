@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
-use crate::combat::{Cast, Element, Entity, Fight, Hit, Kind, Move, Source};
+use crate::combat::{Cast, Element, Entity, Fight, Gait, Hit, Kind, Move, Source};
 use crate::gear::{self, Stat};
 use crate::names::Names;
 use crate::origins::Origin;
@@ -21,6 +21,9 @@ const WINDUP_MS: i64 = 500;
 const LATE_MS: i64 = 400;
 /// A burst that worked hurts someone within this time.
 const BURST_LANDS_MS: i64 = 5000;
+/// Running for less than this between two actions cuts the first one short. For longer, it
+/// is going somewhere.
+const WALK_MS: i64 = 600;
 /// Start of the bow ID range.
 const BOW: u64 = 15;
 const SKIRK: u64 = 10000114;
@@ -50,6 +53,8 @@ pub struct Action {
     until: i64,
     /// Skill held instead of tapped, when it can be told.
     held: bool,
+    /// When a walk cut it short, for a walk cancel or a dash walk.
+    walk: Option<i64>,
 }
 
 /// Every hit dealt once, on an enemy or on its shield. One that took some of both is in
@@ -187,6 +192,7 @@ fn actions(fight: &Fight, end: i64, now: i64) -> Vec<Action> {
                     at,
                     until: hit,
                     held: false,
+                    walk: None,
                 });
                 press = None;
                 continue;
@@ -200,10 +206,44 @@ fn actions(fight: &Fight, end: i64, now: i64) -> Vec<Action> {
             at,
             until: at,
             held: cast.held,
+            walk: None,
         });
     }
     hold_skills(fight, start, &mut actions);
+    walk_cancels(fight, start, &mut actions);
     actions
+}
+
+/// Marks the attacks and dashes cut short by a walk, itself cut short by the next action.
+/// The game tells neither if it was meant, nor if the key was held all along.
+fn walk_cancels(fight: &Fight, start: i64, actions: &mut [Action]) {
+    for moving in fight.motions.windows(3) {
+        let [before, walk, after] = moving else {
+            continue;
+        };
+        if !matches!(walk.gait, Gait::Walk | Gait::Run)
+            || after.gait != Gait::Busy
+            || after.at - walk.at > WALK_MS
+            || moving.iter().any(|m| m.avatar != walk.avatar)
+        {
+            continue;
+        }
+        let at = walk.at - start;
+        let next = actions.partition_point(|a| a.until <= at);
+        let Some([cut, next]) = actions.get_mut(next.wrapping_sub(1)..=next) else {
+            continue;
+        };
+        let cuts = match cut.kind {
+            Move::Normal(_) | Move::Charged => before.gait == Gait::Busy,
+            Move::Dash => before.gait == Gait::Dash,
+            _ => false,
+        };
+        // Running, then dashing: the way to the enemy.
+        let goes_on = !matches!(next.kind, Move::Dash | Move::Jump);
+        if cuts && goes_on && [cut.avatar, next.avatar] == [walk.avatar; 2] {
+            cut.walk = Some(at);
+        }
+    }
 }
 
 /// The same step landing twice, cut in half by a dash, a skill or a burst: not
@@ -289,19 +329,21 @@ pub struct Turn {
     pub words: Vec<String>,
 }
 
-pub fn turns(actions: &[Action]) -> Vec<Turn> {
+/// `walks`: with the walk cancels and the dash walks, here and below.
+pub fn turns(actions: &[Action], walks: bool) -> Vec<Turn> {
     let turns = actions.chunk_by(|a, b| a.avatar == b.avatar).map(|turn| {
         // A charged attack, dash or jump sticks to the string it ends.
         let mut words: Vec<String> = Vec::new();
         let mut open = false;
         for action in turn {
-            let word = word(action);
+            let word = word(action, walks);
             let ends = !matches!(action.kind, Move::Normal(_) | Move::Skill | Move::Burst);
             match words.last_mut().filter(|_| open && ends) {
                 Some(last) => last.push_str(&word),
                 None => words.push(word),
             }
-            open = !matches!(action.kind, Move::Skill | Move::Burst);
+            let cut = walks && action.walk.is_some();
+            open = !cut && !matches!(action.kind, Move::Skill | Move::Burst);
         }
         let words = words.chunk_by(|a, b| a == b).map(|same| match same.len() {
             1 => same[0].clone(),
@@ -325,20 +367,27 @@ pub struct Stay {
     pub words: Vec<String>,
 }
 
-/// Who was on the field, in order. Fights saved before `Fight::field` only have the
-/// actions to tell. The last stay never ends.
-pub fn stays(fight: &Fight) -> Vec<Stay> {
-    let actions = rotation(fight);
+/// Who was on the field, in order. The last stay never ends.
+pub fn stays(fight: &Fight, walks: bool) -> Vec<Stay> {
     let start = rotation_start(fight, i64::MAX).unwrap_or_default();
-    let mut turns: Vec<(i64, Option<u64>)> = Vec::new();
-    if fight.field.is_empty() {
-        let first = actions.chunk_by(|a, b| a.avatar == b.avatar);
-        turns.extend(first.map(|turn| (start + turn[0].at, Some(turn[0].avatar))));
-    } else {
-        let avatars = fight.field.iter();
-        let played = |id| fight.own.get(id).copied().filter(|_| fight.fielded(*id));
-        turns.extend(avatars.map(|(at, id)| (*at, played(id))));
-    }
+    on_field(fight, start, rotation(fight), walks)
+}
+
+/// The same while the fight goes on, as `rotation_so_far`.
+pub fn stays_so_far(fight: &Fight, walks: bool, now: i64) -> Vec<Stay> {
+    let start = rotation_start(fight, now).unwrap_or_default();
+    on_field(fight, start, rotation_so_far(fight, now), walks)
+}
+
+fn on_field(fight: &Fight, start: i64, actions: Vec<Action>, walks: bool) -> Vec<Stay> {
+    // Only the actions tell what came before the first character known: everything, in the
+    // fights saved before `Fight::field`.
+    let known = fight.field.first().map_or(i64::MAX, |(at, _)| *at);
+    let before = actions.chunk_by(|a, b| a.avatar == b.avatar);
+    let before = before.map(|turn| (start + turn[0].at, Some(turn[0].avatar)));
+    let mut turns: Vec<(i64, Option<u64>)> = before.filter(|(at, _)| *at < known).collect();
+    let played = |id| fight.own.get(id).copied().filter(|_| fight.fielded(*id));
+    turns.extend(fight.field.iter().map(|(at, id)| (*at, played(id))));
     turns.dedup_by_key(|(_, avatar)| *avatar);
     let ends = turns.iter().skip(1).map(|(at, _)| *at).chain([i64::MAX]);
     let mut stays: Vec<(Stay, Vec<Action>)> = turns
@@ -364,30 +413,37 @@ pub fn stays(fight: &Fight) -> Vec<Stay> {
         }
     }
     let stays = stays.into_iter().map(|(stay, during)| Stay {
-        words: turns_words(&during),
+        words: turns_words(&during, walks),
         ..stay
     });
     stays.collect()
 }
 
-fn turns_words(actions: &[Action]) -> Vec<String> {
-    turns(actions).into_iter().flat_map(|t| t.words).collect()
+fn turns_words(actions: &[Action], walks: bool) -> Vec<String> {
+    turns(actions, walks)
+        .into_iter()
+        .flat_map(|t| t.words)
+        .collect()
 }
 
 /// "Furina E > Skirk E 2N5 N3C N2D Q"
-pub fn notation(fight: &Fight, names: &Names) -> String {
-    let turns = turns(&rotation(fight)).into_iter();
+pub fn notation(fight: &Fight, names: &Names, walks: bool) -> String {
+    let turns = turns(&rotation(fight), walks).into_iter();
     let turns = turns.map(|t| format!("{} {}", names.avatar(t.avatar), t.words.join(" ")));
     turns.collect::<Vec<_>>().join(" > ")
 }
 
-/// "N3", "E", "hE"…
-pub fn word(action: &Action) -> String {
-    match action.kind {
+/// "N3", "E", "hE", "N3W"…
+pub fn word(action: &Action, walks: bool) -> String {
+    let mut word = match action.kind {
         Move::Normal(steps) => format!("N{steps}"),
         Move::Skill if action.held => "hE".into(),
         kind => letter(kind).into(),
+    };
+    if walks && action.walk.is_some() {
+        word.push('W');
     }
+    word
 }
 
 fn letter(kind: Move) -> &'static str {
@@ -446,7 +502,7 @@ pub fn config(fight: &Fight, roster: &Roster, names: &Names) -> Result<String, P
         "# Aaru\n# In game: {:.0} DPS over {seconds:.1}s\n# {}\n\n\
          options swap_delay=12 iteration=1000 duration={seconds:.1} ignore_burst_energy=true;\n",
         fight.total() / seconds,
-        notation(fight, names),
+        notation(fight, names, true),
     );
     out.push_str(&target(fight, names));
     for character in &characters {
@@ -507,6 +563,10 @@ pub fn config(fight: &Fight, roster: &Roster, names: &Names) -> Result<String, P
             }
         };
         let _ = writeln!(out, "wait_until({at}); {name} {button};");
+        if let Some(walk) = action.walk {
+            // Also starts the string again: gcsim would go on with the next step.
+            let _ = writeln!(out, "wait_until({}); {name} walk;", frames(walk));
+        }
     }
     Ok(out)
 }
@@ -657,6 +717,7 @@ fn stat_key(stat: Stat) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::combat::Motion;
     use crate::lang::Lang;
 
     const FURINA: u64 = 10000089;
@@ -680,8 +741,101 @@ mod tests {
     fn a_press_repeated_keeps_the_hold() {
         let mut fight = fight(&[(0, FURINA, Move::Skill), (300, FURINA, Move::Skill)]);
         fight.casts[1].held = true;
-        let turns = turns(&rotation(&fight));
+        let turns = turns(&rotation(&fight), true);
         assert_eq!(turns[0].words, ["hE"]);
+    }
+
+    /// What was played, given how Skirk moved.
+    fn walked(casts: &[(i64, Move)], motions: &[(i64, Gait)]) -> String {
+        let casts: Vec<_> = casts.iter().map(|(at, kind)| (*at, SKIRK, *kind)).collect();
+        let mut fight = fight(&casts);
+        let motion = |&(at, gait): &(i64, Gait)| Motion {
+            at,
+            avatar: SKIRK,
+            gait,
+        };
+        fight.motions = motions.iter().map(motion).collect();
+        turns_words(&rotation(&fight), true).join(" ")
+    }
+
+    #[test]
+    fn a_short_walk_cuts_an_attack_or_a_dash() {
+        use Gait::{Busy, Run, Sprint, Still};
+        use Move::{Charged, Dash, Normal, Press, Skill};
+        let casts = [
+            (0, Normal(3)),
+            // Pressed too early, then again.
+            (200, Press),
+            (400, Press),
+            (600, Normal(1)),
+            (800, Normal(2)),
+            (830, Dash),
+            (1200, Normal(1)),
+        ];
+        let walks = [
+            (-400, Busy),
+            (250, Run),
+            (420, Busy),
+            (830, Gait::Dash),
+            (950, Run),
+            (1030, Busy),
+        ];
+        assert_eq!(walked(&casts, &walks), "N3W N2DW N1");
+        // Without a walk after the dash, or with a sprint.
+        assert_eq!(walked(&casts, &walks[..4]), "N3W N2D N1");
+        let sprint = [(830, Gait::Dash), (950, Sprint), (1030, Busy)];
+        assert_eq!(walked(&casts, &sprint), "N3 N2D N1");
+        // Nothing is known of the fights saved without it.
+        assert_eq!(walked(&casts, &[]), "N3 N2D N1");
+
+        let two = [(0, Normal(3)), (1200, Normal(1))];
+        let gap = |first, second| walked(&two, &[(-400, Busy), first, second, (900, Busy)]);
+        // Standing still first, or going somewhere.
+        assert_eq!(gap((300, Still), (700, Run)), "N3 N1");
+        assert_eq!(gap((200, Run), (400, Still)), "N3 N1");
+        assert_eq!(
+            walked(&two, &[(-400, Busy), (200, Run), (900, Busy)]),
+            "N3 N1"
+        );
+
+        // What comes next is not part of the same string, and a skill is not cut.
+        let charged = [
+            (0, Normal(3)),
+            (700, Charged),
+            (900, Skill),
+            (1500, Normal(1)),
+        ];
+        let walks = [
+            (-400, Busy),
+            (200, Run),
+            (400, Busy),
+            (1000, Run),
+            (1100, Busy),
+        ];
+        assert_eq!(walked(&charged, &walks), "N3W C E N1");
+    }
+
+    #[test]
+    fn walks_can_be_left_out() {
+        let action = |kind, walk| Action {
+            avatar: SKIRK,
+            kind,
+            at: 0,
+            until: 0,
+            held: false,
+            walk,
+        };
+        let actions = [
+            action(Move::Normal(3), Some(1)),
+            action(Move::Normal(3), None),
+            action(Move::Dash, Some(1)),
+            action(Move::Charged, None),
+        ];
+        assert_eq!(turns_words(&actions, true), ["N3W", "N3DW", "C"]);
+        // Exactly what is written when no walk is read.
+        let without = actions.map(|a| Action { walk: None, ..a });
+        assert_eq!(turns_words(&actions, false), ["N3", "N3DC"]);
+        assert_eq!(turns_words(&without, true), ["N3", "N3DC"]);
     }
 
     #[test]
@@ -712,7 +866,10 @@ mod tests {
             (12000, SKIRK, Jump),
         ]);
         let names = Names::load(Lang::English).unwrap();
-        assert_eq!(notation(&fight, &names), "Furina E > Skirk E 2N3 N1CD Q J");
+        assert_eq!(
+            notation(&fight, &names, true),
+            "Furina E > Skirk E 2N3 N1CD Q J"
+        );
         let first = rotation(&fight)[2];
         assert_eq!((first.kind, first.at), (Normal(3), 3000));
         assert_eq!(
@@ -738,7 +895,10 @@ mod tests {
         fight.hits = vec![hit(1500, source, Origin::Burst)];
         fight.absorbed = vec![hit(21_000, source, Origin::Burst)];
         let names = Names::load(Lang::English).unwrap();
-        assert_eq!(notation(&fight, &names), "Furina E Q > Skirk E > Furina Q");
+        assert_eq!(
+            notation(&fight, &names, true),
+            "Furina E Q > Skirk E > Furina Q"
+        );
         // The page ends the buffs and its axis there too.
         assert_eq!(fight.dealt(), Some((1500, 21_000)));
     }
@@ -753,7 +913,7 @@ mod tests {
             (3400, SKIRK, Normal(1)),
         ]);
         let told = |fight: &Fight| {
-            let stays = stays(fight).into_iter();
+            let stays = stays(fight, true).into_iter();
             let stays = stays.map(|s| (s.from, s.to, s.avatar, s.words.join(" ")));
             stays.collect::<Vec<_>>()
         };
@@ -771,6 +931,13 @@ mod tests {
             (5000, never, FURINA, String::new()),
         ];
         assert_eq!(told(&fight), known);
+        // Saved without who was there before the first hit: only the actions tell.
+        fight.field = vec![(3000, 2)];
+        let late = [
+            (1000, 2950, FURINA, "E".into()),
+            (2950, never, SKIRK, "E N1".into()),
+        ];
+        assert_eq!(told(&fight), late);
     }
 
     #[test]
@@ -790,7 +957,7 @@ mod tests {
             (4200, SKIRK, Normal(3)),
         ]);
         let names = Names::load(Lang::English).unwrap();
-        assert_eq!(notation(&fight, &names), "Skirk N3 Q N1D N3D N3");
+        assert_eq!(notation(&fight, &names, true), "Skirk N3 Q N1D N3D N3");
     }
 
     #[test]
@@ -814,7 +981,7 @@ mod tests {
             hit(23_000, source, Origin::Burst),
         ];
         let names = Names::load(Lang::English).unwrap();
-        assert_eq!(notation(&fight, &names), "Skirk E Q N1 hE Q");
+        assert_eq!(notation(&fight, &names, true), "Skirk E Q N1 hE Q");
     }
 
     #[test]
@@ -905,7 +1072,7 @@ mod tests {
         };
         // Skirk's burst never hurt anyone: nothing to tell her presses apart.
         fight.hits = vec![burst(10_500, FURINA), burst(40_000, FURINA)];
-        assert_eq!(notation(&fight, &names), "Furina E Q > Skirk E 3Q");
+        assert_eq!(notation(&fight, &names, true), "Furina E Q > Skirk E 3Q");
         // During the fight, a burst just pressed may still land.
         let bursts = |now| {
             let actions = rotation_so_far(&fight, now);
@@ -913,7 +1080,7 @@ mod tests {
         };
         assert_eq!((bursts(1600), bursts(8000)), (5, 4));
         fight.hits.insert(1, burst(32_000, SKIRK));
-        assert_eq!(notation(&fight, &names), "Furina E Q > Skirk E 2Q");
+        assert_eq!(notation(&fight, &names, true), "Furina E Q > Skirk E 2Q");
         let at: Vec<i64> = rotation(&fight).iter().map(|a| a.at).collect();
         assert_eq!(at, [0, 9000, 12_000, 13_000, 30_000]);
     }

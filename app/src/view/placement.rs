@@ -96,15 +96,16 @@ impl Stats {
     pub(super) fn placement(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let layout = self.settings.overlay_layout;
+        let preview = Preview::new(model, &self.settings, &self.names);
         let screen = SmallScreen {
             stats: cx.weak_entity(),
-            preview: Preview::new(model, &self.settings, &self.names),
-            layout,
+            layout: preview.arranged(layout),
+            preview,
             moving: self.moving.as_ref().map(|m| (m.part, m.lines)),
         };
         let reset = Button::new("placement-reset")
-            .ghost()
-            .small()
+            .framed()
+            .icon(Icon::new(IconName::Undo2))
             .label(text.overlay.placement_reset)
             .on_click(cx.listener(|this, _, _, cx| {
                 this.settings.overlay_layout = Layout::default();
@@ -119,7 +120,10 @@ impl Stats {
             Some(text.overlay.placement_detail),
             reset,
         );
-        v_flex().gap_3().child(title).child(screen)
+        v_flex()
+            .gap_3()
+            .child(div().max_w(px(settings::CONTENT_WIDTH)).child(title))
+            .child(screen)
     }
 
     fn move_element(&mut self, to: Point<Pixels>, drag: Drag, free: bool, cx: &mut Context<Self>) {
@@ -172,6 +176,7 @@ impl SmallScreen {
                 Part::Action => "place-action",
                 Part::Log => "place-log",
                 Part::Radar => "place-radar",
+                Part::Buffs => "place-buffs",
             })
             .absolute()
             .left(px(left * scale))

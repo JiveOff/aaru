@@ -83,8 +83,7 @@ impl Stats {
             .anchor(Anchor::TopRight)
             .trigger(
                 Button::new("lengths")
-                    .ghost()
-                    .small()
+                    .quiet()
                     .label(label.unwrap_or_else(|| text.duration.into()))
                     .tooltip(text.fights.lengths)
                     .dropdown_caret(true),

@@ -21,6 +21,10 @@ const BLINK_MS: i64 = 300;
 /// The hit that uses up a bonus is told up to 93 ms after the end of that bonus.
 const LAST_HIT_MS: i64 = 150;
 
+/// What lasts less is a zone, which gives it again as long as the character is inside: that is
+/// not when it will end.
+const ZONE_MS: f32 = 3_000.;
+
 const ELEMENTS: [Element; 8] = [
     Element::Physical,
     Element::Pyro,
@@ -384,6 +388,16 @@ pub struct Buff {
     /// For what an effect adds to the hits themselves, not to a stat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bonus: Option<Limits>,
+    /// Only while it is followed, not in the saved fights.
+    #[serde(skip)]
+    pub lasts: Option<Lasts>,
+}
+
+/// How long an effect was given for: the packets do not tell, the game's data does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lasts {
+    pub from: i64,
+    pub until: i64,
 }
 
 /// When a bonus applies, besides the kind of hit.
@@ -437,6 +451,34 @@ impl Buff {
         Some(&effect.name)
     }
 
+    /// Name of the talent's image on the site, see `images::TALENTS`.
+    pub fn talent_image(&self) -> Option<&'static str> {
+        self.known()?.icon.as_deref()
+    }
+
+    pub fn on_field(&self) -> Option<bool> {
+        self.bonus?.on_field
+    }
+
+    /// Share and milliseconds left. `None` too when it goes on after its end: it was given
+    /// again without a word.
+    pub(crate) fn time_left(&self, now: i64) -> Option<(f32, i64)> {
+        let Lasts { from, until } = self.lasts?;
+        let left = until - now;
+        (left > 0).then(|| ((left as f32 / (until - from) as f32).min(1.), left))
+    }
+
+    /// Whether both come from the same talent, weapon or set of the same character.
+    pub(crate) fn comes_with(&self, other: &Self) -> bool {
+        self.family() == other.family()
+    }
+
+    fn family(&self) -> impl PartialEq + use<> {
+        let step = self.known().filter(|step| step.name.is_some());
+        let named = step.map(|step| (step.name, step.from.as_deref()));
+        (self.source, named.ok_or(self.effect))
+    }
+
     pub fn stacks(&self) -> Option<Stacks> {
         self.bonus?.stacks
     }
@@ -464,8 +506,19 @@ pub(crate) fn start(buffs: &mut Vec<Buff>, buff: Buff) {
     {
         before.end = buff.end;
         before.number = buff.number;
+        before.lasts = buff.lasts;
     } else {
         buffs.push(buff);
+    }
+}
+
+/// Adds what was put on someone while a fight was thought to be over, and still is there.
+pub(crate) fn catch_up(buffs: &mut Vec<Buff>, now: Vec<Buff>) {
+    for buff in now {
+        let known = |b: &Buff| b.end.is_none() && b.number == buff.number && b.same(&buff);
+        if !buffs.iter().any(known) {
+            start(buffs, buff);
+        }
     }
 }
 
@@ -514,10 +567,10 @@ impl Line<'_> {
 }
 
 impl Fight {
-    /// Everything put on `target`, up to `end`: first what others gave, then its own.
-    /// Amounts are the highest reached.
+    /// Everything put on `target`, from the opening up to `end`: first what others gave,
+    /// then its own. Amounts are the highest reached.
     pub fn buff_lines(&self, target: EntityId, end: i64) -> Vec<Line<'_>> {
-        let start = self.started().unwrap_or_default();
+        let start = self.opening().unwrap_or_default();
         let on = self.buffs.iter().filter(|b| b.target == target);
         let on = on.filter(|b| b.at < end && b.end.is_none_or(|end| end > start));
         let mut lines = group(on, |b| {
@@ -638,6 +691,13 @@ impl Fight {
         Some(takers)
     }
 
+    /// Share of the hits of a limited bonus that are left.
+    pub(crate) fn hits_left(&self, buff: &Buff) -> Option<f32> {
+        let stacks = buff.stacks()?;
+        let used = self.takers(buff, stacks)?.len() as f32;
+        Some(1. - used / stacks.count? as f32)
+    }
+
     /// When the last hit of a limited bonus was used.
     pub fn used_up(&self, buff: &Buff) -> Option<i64> {
         let stacks = buff.stacks()?;
@@ -656,12 +716,7 @@ fn group<'a>(
 ) -> Vec<Line<'a>> {
     let mut lines: Vec<Vec<&Buff>> = Vec::new();
     for buff in buffs {
-        let key = |b: &Buff| {
-            let step = b.known().filter(|step| step.name.is_some());
-            let named = step.map(|step| (step.name, step.from.as_deref()));
-            let on_field = b.bonus.and_then(|b| b.on_field);
-            (b.source, named.ok_or(b.effect), on_field)
-        };
+        let key = |b: &Buff| (b.family(), b.on_field());
         match lines.iter_mut().find(|line| key(line[0]) == key(buff)) {
             Some(line) => line.push(buff),
             None => lines.push(vec![buff]),
@@ -761,6 +816,12 @@ struct Step {
     props: HashMap<String, Vec<Token>>,
     from: Option<String>,
     name: Option<u64>,
+    /// Image of the talent.
+    icon: Option<String>,
+    /// In seconds.
+    lasts: Option<Vec<Token>>,
+    /// The step that gives this one again and again, and how long that one lasts.
+    driver: Option<(u64, Vec<Token>)>,
     /// Adds up with itself.
     #[serde(default)]
     stacks: bool,
@@ -902,6 +963,28 @@ pub(crate) fn computed(
     });
     let stats = stats.filter(|(_, value)| *value != Some(0.0));
     Some(tidy(stats.collect()))
+}
+
+/// Until when an effect put on now lasts, if the game's data tells. `started` tells when
+/// another step of the same effect was put on: Furina's burst gives its bonus again each time
+/// it changes, but ends with the step that does so.
+pub(crate) fn lasts(
+    effect: u64,
+    number: u64,
+    at: i64,
+    param: impl Fn(u64) -> Option<f32>,
+    started: impl Fn(u64) -> Option<i64>,
+) -> Option<Lasts> {
+    let (effect, step) = step(effect, number)?;
+    let value = |name: &str| param(hash(name)).or_else(|| effect.params.get(name).copied());
+    let lasts = |from: i64, formula: &[Token]| {
+        let ms = evaluate(formula, value)? * 1000.;
+        let until = from + ms as i64;
+        (ms >= ZONE_MS && until > at).then_some(Lasts { from, until })
+    };
+    let driver = step.driver.as_ref();
+    let driver = driver.and_then(|(driver, formula)| lasts(started(*driver)?, formula));
+    driver.or_else(|| lasts(at, step.lasts.as_ref()?))
 }
 
 /// Where the amounts of a bonus come from, by hash of their name.
@@ -1078,6 +1161,7 @@ mod tests {
             step: 2,
             stats: Vec::new(),
             bonus: None,
+            lasts: None,
         };
         assert_eq!(buff.origin(), Some(Origin::Burst));
         assert_eq!(buff.name(Lang::French), Some("Merveilleux voyage"));

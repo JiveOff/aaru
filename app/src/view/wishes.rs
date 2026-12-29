@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use aaru_core::banners::Luck;
 use aaru_core::wish_log::Problem;
-use aaru_core::wishes::{self, Banner, History, Pulls};
+use aaru_core::wishes::{self, Banner, History, Pulls, Radiance};
 use gpui_kit::component::Disableable as _;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 
@@ -56,6 +56,7 @@ impl Stats {
                     .children(self.wish_outcome(model))
                     .children(self.not_ready(&page))
                     .child(self.wishes_summary(&page))
+                    .children(self.radiance_note(&page))
                     .child(self.wishes_list(&page)),
             )
             .into_any_element()
@@ -105,6 +106,10 @@ impl Stats {
                 Some(_) => pulls.odds(),
                 None => history.pulls(Banner::Character).odds(),
             },
+            radiance: match self.wish_view.banner {
+                None | Some(Banner::Character) => history.radiance(),
+                Some(_) => None,
+            },
             rows: self.wish_rows(&pulls, search).into(),
         }
     }
@@ -137,7 +142,7 @@ impl Stats {
                 h_flex()
                     .pt_2()
                     .gap_2()
-                    .child(self.read_button(model, cx))
+                    .child(self.read_button(model, cx).framed())
                     .child(self.link_button(model, cx))
                     .child(self.import_button(model, cx)),
             )
@@ -221,14 +226,12 @@ impl Stats {
         .children(chips)
         .child(div().flex_1())
         .child(self.transfer_menu(model, cx))
-        .child(self.read_button(model, cx))
+        .child(self.read_button(model, cx).quiet())
     }
 
-    fn read_button(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
+    fn read_button(&self, model: &Model, cx: &mut Context<Self>) -> Button {
         let reading = is_reading(model);
         Button::new("read-wishes")
-            .primary()
-            .small()
             .icon(Icon::new(IconName::RefreshCw))
             .label(self.text().wishes.read_wishes)
             .loading(reading)
@@ -267,8 +270,7 @@ impl Stats {
         ];
         let stats = cx.entity();
         Button::new("wish-transfer")
-            .ghost()
-            .small()
+            .quiet()
             .icon(Icon::new(icon))
             .label(label)
             .dropdown_caret(true)
@@ -296,8 +298,7 @@ impl Stats {
             (IconName::Link, self.text().wishes.copy_link)
         };
         Button::new(LINK)
-            .ghost()
-            .small()
+            .framed()
             .icon(Icon::new(icon))
             .label(label)
             .disabled(is_reading(model))
@@ -325,8 +326,7 @@ impl Stats {
 
     fn import_button(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         Button::new("import-wishes")
-            .ghost()
-            .small()
+            .framed()
             .icon(Icon::new(IconName::Download))
             .label(self.text().wishes.import)
             .disabled(is_reading(model))
@@ -490,12 +490,38 @@ impl Stats {
                     format!("{won} / {played}"),
                 ))
             })
+            .children(page.radiance.map(|radiance| {
+                let sign = if radiance.at_least { "≥ " } else { "" };
+                figure(
+                    text.wishes.radiance.into(),
+                    format!("{sign}{} / {}", radiance.losses, Radiance::CERTAIN),
+                )
+            }))
             .child(figure("5★".into(), text.number(page.fives as f64)))
             .child(figure("4★".into(), text.number(page.fours as f64)))
             .child(figure(
                 text.wishes.total.into(),
                 text.number(page.shown as f64),
             ))
+    }
+
+    /// What the count is, and that the game does not give it.
+    fn radiance_note(&self, page: &WishPage) -> Option<impl IntoElement> {
+        let text = self.text();
+        let (color, note) = if page.radiance?.is_certain() {
+            (theme::yellow(), text.wishes.radiance_certain)
+        } else {
+            (theme::muted(), text.wishes.radiance_rule)
+        };
+        Some(
+            div()
+                .flex_shrink_0()
+                .px_6()
+                .pb(px(16.))
+                .text_size(px(12.))
+                .text_color(color)
+                .child(note),
+        )
     }
 
     fn wish_rows(&self, pulls: &Pulls, search: &str) -> Vec<Row> {
@@ -586,6 +612,8 @@ pub(super) struct WishPage {
     since_four: u32,
     average: Option<f32>,
     odds: (usize, usize),
+    /// Only where the character banner is shown.
+    radiance: Option<Radiance>,
     rows: Rc<[Row]>,
 }
 

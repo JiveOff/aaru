@@ -100,8 +100,7 @@ impl Stats {
             .when(live, |this| {
                 this.child(
                     Button::new("split")
-                        .ghost()
-                        .small()
+                        .quiet()
                         .icon(Icon::new(IconName::Scissors))
                         .label(self.text().fight.new_fight)
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -196,8 +195,7 @@ impl Stats {
 
     fn back_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         Button::new("back-to-fights")
-            .ghost()
-            .small()
+            .quiet()
             .icon(Icon::new(IconName::List))
             .label(self.text().fights.all_fights)
             .on_click(cx.listener(|this, _, window, cx| {
@@ -282,6 +280,7 @@ impl Stats {
                 )
                 .child(
                     self.save_button("export", text.fight.export_fight)
+                        .quiet()
                         .on_click(cx.listener(move |this, _, _, cx| this.export(at, cx))),
                 ),
         )
@@ -302,6 +301,25 @@ impl Stats {
         self.save_file("export", &name, content.ok().flatten(), cx);
     }
 
+    fn walks_switch(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let label = self.text().fight.walk_cancels;
+        h_flex()
+            .h(px(20.))
+            .gap_2()
+            .child(small_text(label.into()))
+            .child(
+                Switch::new("walk-cancels")
+                    .small()
+                    .accessibility_label(label)
+                    .checked(self.settings.show_walks)
+                    .on_change(cx.listener(|this, on: &bool, _, cx| {
+                        this.settings.show_walks = *on;
+                        this.save();
+                        cx.notify();
+                    })),
+            )
+    }
+
     /// What was played, to copy for gcsim or KeqingMains.
     fn rotation(
         &self,
@@ -310,17 +328,19 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
         let text = self.text();
-        let shown = gcsim::notation(fight, &self.names);
+        let walks = self.settings.show_walks;
+        let shown = gcsim::notation(fight, &self.names, walks);
         if shown.is_empty() {
             return None;
         }
         let english = &*ENGLISH_NAMES;
-        let line = gcsim::notation(fight, english);
+        let line = gcsim::notation(fight, english, walks);
         // An old fight was played with the gear of its time.
         let gear = fight.gear.as_ref().unwrap_or(&model.roster);
         let export = match gcsim::config(fight, gear, english) {
             Ok(config) => self
                 .copy_button("gcsim", text.fight.copy_gcsim, move |_| config.clone(), cx)
+                .framed()
                 .into_any_element(),
             Err(Problem::Unknown(names)) => {
                 small_text(format!("{} {}", text.fight.gcsim_unknown, names.join(", ")))
@@ -338,13 +358,18 @@ impl Stats {
                         .items_end()
                         .child(section(text.fight.rotation))
                         .child(div().flex_1())
+                        // Nothing to show in the fights saved without how characters move.
+                        .children((!fight.motions.is_empty()).then(|| self.walks_switch(cx)))
                         .child(export)
-                        .child(self.copy_button(
-                            "rotation",
-                            text.fight.copy_rotation,
-                            move |_| line.clone(),
-                            cx,
-                        )),
+                        .child(
+                            self.copy_button(
+                                "rotation",
+                                text.fight.copy_rotation,
+                                move |_| line.clone(),
+                                cx,
+                            )
+                            .framed(),
+                        ),
                 )
                 .child(
                     div()

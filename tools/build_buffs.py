@@ -238,6 +238,39 @@ def bonuses(modifier):
     return out
 
 
+def given(actions):
+    """The other steps of its effect that a step puts on someone."""
+    if isinstance(actions, dict):
+        if actions.get("$type") in ("AttachModifier", "ApplyModifier"):
+            yield actions.get("modifierName")
+        # One after the other, as the effect grows.
+        yield from actions.get("modifierNameSteps") or []
+        for value in actions.values():
+            yield from given(value)
+    elif isinstance(actions, list):
+        for value in actions:
+            yield from given(value)
+
+
+def driver(title, modifiers):
+    """The step that gives this one, maybe through another, and lasts long enough to tell its
+    end: this one has no duration, the same, or a very short one."""
+    own = modifiers[title].get("duration")
+    looked_at = [title]
+    for wanted in looked_at:
+        for step, (name, other) in enumerate(sorted(modifiers.items())):
+            if name in looked_at or name.endswith("CD") or wanted not in given(other):
+                continue
+            lasts = other.get("duration")
+            if lasts is None:
+                looked_at.append(name)
+            elif isinstance(lasts, (int, float)) and lasts < 3:
+                continue
+            elif own is None or own == lasts or isinstance(own, (int, float)) and own < 3:
+                return step, lasts
+    return None
+
+
 def tags(ability):
     """Every kind of attack an effect makes. The other tags are for reactions, or for
     finding enemies without hurting them: the packets do not tell those hits apart."""
@@ -265,7 +298,8 @@ def configs(place):
 
 
 def sources(tables, english):
-    """Where each group of talent settings comes from: origin and name of the text."""
+    """Where each group of talent settings comes from: origin, name of the text, and image of
+    the talent."""
     found = {}
     skills = {s["id"]: s for s in tables["AvatarSkill"]}
     groups = {}
@@ -279,32 +313,33 @@ def sources(tables, english):
                 continue
             origin = "burst" if skill["id"] == burst else ("attack", "skill")[min(index, 1)]
             if skill.get("abilityName"):
-                found.setdefault(skill["abilityName"], (origin, skill["nameTextMapHash"]))
+                found.setdefault(skill["abilityName"], (origin, skill["nameTextMapHash"], skill.get("skillIcon")))
             if row := groups.get(skill.get("proudSkillGroupId")):
-                found.setdefault(row["openConfig"], (origin, skill["nameTextMapHash"]))
+                found.setdefault(row["openConfig"], (origin, skill["nameTextMapHash"], skill.get("skillIcon")))
         for opened in depot.get("inherentProudSkillOpens", []):
             if row := groups.get(opened.get("proudSkillGroupId")):
-                found.setdefault(row["openConfig"], ("passive", row["nameTextMapHash"]))
+                found.setdefault(row["openConfig"], ("passive", row["nameTextMapHash"], row.get("icon")))
         for index, talent in enumerate(depot.get("talents", [])):
             if talent := talents.get(talent):
-                found.setdefault(talent.get("openConfig") or "", (f"c{index + 1}", talent["nameTextMapHash"]))
+                origin = (f"c{index + 1}", talent["nameTextMapHash"], talent.get("icon"))
+                found.setdefault(talent.get("openConfig") or "", origin)
     affixes = {}
     for row in tables["EquipAffix"]:
         affixes.setdefault(row["id"], row | {"openConfig": row.get("openConfig") or ""})
     for weapon in tables["Weapon"]:
         for affix in weapon.get("skillAffix", []):
             if row := affixes.get(affix):
-                found.setdefault(row["openConfig"], (f"weapon:{weapon['id']}", weapon["nameTextMapHash"]))
+                found.setdefault(row["openConfig"], (f"weapon:{weapon['id']}", weapon["nameTextMapHash"], None))
     for relic in tables["ReliquarySet"]:
         for row in tables["EquipAffix"]:
             if row["id"] == relic.get("equipAffixId") and row.get("openConfig"):
-                found.setdefault(row["openConfig"], (f"set:{relic['setId']}", row["nameTextMapHash"]))
+                found.setdefault(row["openConfig"], (f"set:{relic['setId']}", row["nameTextMapHash"], None))
     for resonance in tables["TeamResonance"]:
-        found.setdefault(resonance["openConfig"], ("resonance", resonance["nameTextMapHash"]))
+        found.setdefault(resonance["openConfig"], ("resonance", resonance["nameTextMapHash"], None))
     for effect, (origin, name) in SHARED.items():
         texts = (int(h) for h, text in english.items() if text == name)
         if text := min(texts, default=None):
-            found[effect] = (origin, text)
+            found[effect] = (origin, text, None)
     found.pop("", None)
     return found
 
@@ -366,8 +401,17 @@ def main():
                 if (modifier.get("stacking") or "").startswith("Multiple"):
                     steps[step]["stacks"] = True
                 used.update(params)
+                # How long it lasts, unless something else ends it.
+                if lasts := modifier.get("duration"):
+                    steps[step]["lasts"] = formula(lasts)
+                    used.update(part for part in formula(lasts) if isinstance(part, str))
+                if found := driver(title, ability["modifiers"]):
+                    steps[step]["driver"] = [found[0], formula(found[1])]
+                    used.update(part for part in formula(found[1]) if isinstance(part, str))
                 if group:
-                    steps[step]["from"], text = known[group]
+                    steps[step]["from"], text, icon = known[group]
+                    if icon:
+                        steps[step]["icon"] = icon
                     steps[step]["name"] = text
                     names[text] = None
                 elif text := DEBUFFS.get(name, {}).get(title):

@@ -76,13 +76,18 @@ impl Stats {
         // The whole fight, even when what the shields took is not counted.
         let (first, last) = fight.dealt().unwrap_or_default();
         let start = tally.start().filter(|_| tally.timed()).unwrap_or(first);
-        let axis = self.fight_view.axis(start, (last - start).max(0));
+        // What was prepared shows too, without counting: the time starts at 0 on the first hit.
+        let lead = start - fight.opening().unwrap_or(start);
+        let axis = self.fight_view.axis(start, lead, (last - start).max(0));
         let Axis { step, points, .. } = axis;
-        let before = ((axis.start - start) / step) as usize;
+        // Slices left out before the first one shown, or empty ones of the opening.
+        let before = (axis.start - start) / step;
+        let (skipped, empty) = (before.max(0) as usize, (-before).max(0) as usize);
         let per_second = |keep: &dyn Fn(Source) -> bool| {
             let mut slices = tally.timeline_where(start, step, keep);
-            slices.resize(before + points, 0.0);
-            slices.drain(..before);
+            slices.splice(..0, std::iter::repeat_n(0.0, empty));
+            slices.resize(skipped + points, 0.0);
+            slices.drain(..skipped);
             for slice in &mut slices {
                 *slice *= 1000.0 / step as f64;
             }

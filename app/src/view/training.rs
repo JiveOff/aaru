@@ -154,13 +154,14 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let text = self.text();
-        let button = Button::new("session").small().flex_shrink_0();
+        let button = Button::new("session").flex_shrink_0();
         let button = match self.session() {
             Some(_) => button
+                .framed()
                 .icon(Icon::new(IconName::Square))
                 .label(text.training.stop),
             None => button
-                .primary()
+                .main()
                 .icon(Icon::new(IconName::Play))
                 .label(text.training.start),
         };
@@ -262,7 +263,7 @@ impl Stats {
             .child(div().flex_1())
             .child(div().mr_4().child(self.session_button(rotation, cx)))
             .child(small_text(text.overlay.name.into()).flex_shrink_0().mr_2())
-            .child(self.overlay_switch(cx));
+            .child(self.overlay_switch(cx).alone(text.overlay.name));
 
         v_flex().size_full().child(header).child(
             div().flex_1().min_h_0().child(

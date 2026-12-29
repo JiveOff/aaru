@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use chrono::{DateTime, NaiveDateTime, TimeDelta, Timelike};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, TimeDelta, Timelike};
 use serde::{Deserialize, Serialize};
 
 use crate::account::Realm;
@@ -25,6 +25,12 @@ const SAME_WISH: TimeDelta = TimeDelta::minutes(5);
 /// In the game's messages, a character comes as an item: 1074 for 10000074.
 const CHARACTER_ITEMS: std::ops::Range<u64> = 1002..2000;
 const CHARACTER_ITEM: u64 = 10_000_000 - 1000;
+
+/// When Capturing Radiance came, with version 5.0, on the server's clock.
+const RADIANCE_START: NaiveDateTime = NaiveDate::from_ymd_opt(2024, 8, 28)
+    .unwrap()
+    .and_hms_opt(0, 0, 0)
+    .unwrap();
 
 /// Banners that share the same pity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -213,7 +219,66 @@ impl Pulls<'_> {
     }
 }
 
+/// 50/50s lost in a row on the character banner. The game never tells this count: it is
+/// worked out from the history.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Radiance {
+    pub losses: u32,
+    /// There may be more: what came before cannot be told.
+    pub at_least: bool,
+}
+
+impl Radiance {
+    /// Losses in a row after which the next 50/50 is won, by the game's own rules
+    /// (hoyolab.com/article/32168979).
+    pub const CERTAIN: u32 = 3;
+
+    pub fn is_certain(self) -> bool {
+        self.losses == Self::CERTAIN
+    }
+}
+
 impl History {
+    /// `None` without a 5-star since the rule exists.
+    pub fn radiance(&self) -> Option<Radiance> {
+        let pulls = self.pulls(Banner::Character).all;
+        let from_the_start = pulls.first()?.wish.time < RADIANCE_START;
+        let mut radiance = Radiance {
+            losses: 0,
+            at_least: !from_the_start,
+        };
+        let mut fives = pulls
+            .iter()
+            .filter(|p| p.wish.stars == 5 && p.wish.time >= RADIANCE_START)
+            .peekable();
+        fives.peek()?;
+        for pull in fives {
+            radiance = match pull.luck {
+                Some(Luck::Won) => Radiance {
+                    losses: 0,
+                    at_least: false,
+                },
+                // The count was wrong: it cannot be lost then.
+                Some(Luck::Lost) if radiance.is_certain() => Radiance {
+                    losses: 1,
+                    at_least: true,
+                },
+                Some(Luck::Lost) => Radiance {
+                    losses: radiance.losses + 1,
+                    ..radiance
+                },
+                Some(Luck::Guaranteed) => radiance,
+                None => Radiance {
+                    losses: 0,
+                    at_least: true,
+                },
+            };
+        }
+        // No more than the most there can be.
+        radiance.at_least &= !radiance.is_certain();
+        Some(radiance)
+    }
+
     pub fn pulls(&self, banner: Banner) -> Pulls<'_> {
         let mut pulls = Pulls::default();
         // Unknown at first: older wishes may be missing.
@@ -462,6 +527,42 @@ mod tests {
         ];
         assert_eq!(luck, expected);
         assert_eq!(pulls.odds(), (2, 4));
+    }
+
+    #[test]
+    fn counts_the_losses_in_a_row_for_radiance() {
+        const DILUC: u64 = 10000016;
+        // Featured from the start of 5.0, on 2024-08-28.
+        const MUALANI: u64 = 10000102;
+        let count = |first: &str, items: &[u64]| {
+            let first: NaiveDateTime = first.parse().unwrap();
+            let five = |(minute, item): (i64, &u64)| Wish {
+                item: *item,
+                time: first + TimeDelta::minutes(minute),
+                ..real(minute, 5)
+            };
+            let mut history = History::default();
+            history.merge((0..).zip(items).map(five).collect());
+            let radiance = history.radiance();
+            radiance.map(|r| (r.losses, r.at_least))
+        };
+        let since = |items: &[u64]| count("2024-09-01T12:00:00", items);
+        assert_eq!(since(&[]), None);
+        // Nothing tells what came before.
+        assert_eq!(since(&[DILUC]), Some((1, true)));
+        assert_eq!(since(&[MUALANI, MUALANI]), Some((0, false)));
+        assert_eq!(since(&[MUALANI, MUALANI, DILUC]), Some((1, false)));
+        // The guaranteed one changes nothing.
+        let lost = [DILUC, MUALANI];
+        assert_eq!(since(&lost.repeat(2)), Some((2, true)));
+        assert_eq!(since(&lost.repeat(3)), Some((3, false)));
+        let won = [&lost.repeat(3)[..], &[MUALANI]].concat();
+        assert_eq!(since(&won), Some((0, false)));
+        // Impossible, so one was missing.
+        assert_eq!(since(&lost.repeat(4)), Some((1, true)));
+        assert_eq!(since(&[DILUC, 0]), Some((0, true)));
+        // Losses from before the rule do not count.
+        assert_eq!(count("2020-10-01T12:00:00", &lost), None);
     }
 
     #[test]

@@ -77,22 +77,17 @@ impl System {
     }
 }
 
-/// The latest published version, if it is newer than this build. `None` too when
-/// GitHub does not answer, or has nothing to show for this system.
-pub fn newer() -> Option<String> {
-    let system = SYSTEM?;
-    newer_in(VERSION, &latest_release()?, &system)
-}
-
-/// Drafts and pre-releases are left out by GitHub. The request holds nothing about
-/// the user, not even the version they have.
-fn latest_release() -> Option<Vec<u8>> {
-    let repository = env!("CARGO_PKG_REPOSITORY").strip_prefix("https://github.com/")?;
-    let url = format!("https://api.github.com/repos/{repository}/releases/latest");
-    let agent = crate::web::agent(std::time::Duration::from_secs(20));
-    let mut answer = agent.get(url).call().ok()?;
-    let body = answer.body_mut().with_config().limit(1024 * 1024);
-    body.read_to_vec().ok()
+/// The latest published version, if it is newer than this build and has something for
+/// this system. An error when GitHub does not answer. It leaves out drafts and pre-releases.
+pub fn newer() -> Result<Option<String>> {
+    let Some(system) = SYSTEM else {
+        return Ok(None);
+    };
+    Ok(newer_in(
+        VERSION,
+        &crate::github::ask("/releases/latest")?,
+        &system,
+    ))
 }
 
 #[derive(Deserialize)]
@@ -156,9 +151,8 @@ pub fn news_since(version: &str) -> Option<Vec<News>> {
     if numbers(version)? >= numbers(VERSION)? {
         return Some(Vec::new());
     }
-    let repository = env!("CARGO_PKG_REPOSITORY").strip_prefix("https://github.com/")?;
-    let url = format!("https://api.github.com/repos/{repository}/releases?per_page=100");
-    news_between(version, VERSION, &crate::web::download(&url).ok()?)
+    let releases = crate::github::ask("/releases?per_page=100").ok()?;
+    news_between(version, VERSION, &releases)
 }
 
 fn news_between(before: &str, now: &str, releases: &[u8]) -> Option<Vec<News>> {

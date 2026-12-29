@@ -57,6 +57,11 @@ Wishes, achievements, inventory, goals, and one folder per account.
   (MIT): nothing in the game says what was featured. The first 5-star of a
   history says nothing when featured, since it may have been guaranteed.
   Capturing Radiance counts as won: the history does not tell it apart.
+- `History::radiance` counts the 50/50s lost in a row since 5.0, in the "Radiance" figure.
+  Official since 2025-02-10 (hoyolab.com/article/32168979): after three, the next one is
+  won. The page only states that. The chances after one or two losses are the community's
+  models (github.com/OneBST/GGanalysis), which disagree with one another on what a win
+  does to the count: do not show them as facts. Counting from 5.0 is an assumption too.
 - A wish appears as soon as it is made (`[wish]` in `protocol.toml`), marked
   `live` with a made-up ID. **Update** replaces it with the game's own record,
   which comes up to about two hours late. Exports leave live wishes out: another
@@ -106,6 +111,8 @@ Wishes, achievements, inventory, goals, and one folder per account.
 - GOOD keys are checked against Genshin Optimizer's own list of materials: all there
   on 2026-12-27. Its import ignores `materials`; other tools read them. Quest items are
   not exported, because some are named like a real material.
+- "Export the account" on the overview gathers every format (`Stats::export_window`), each with
+  the tools that read it. The pages keep their own buttons.
 - A page exports whole lists, whatever its filters (`good::Part`). Read in Genshin
   Optimizer's code on 2026-12-29: a list missing from the file changes nothing there, but
   by default the import deletes the artifacts and weapons missing from a list it has.

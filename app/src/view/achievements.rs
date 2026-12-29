@@ -166,8 +166,14 @@ impl Stats {
         page_header(title)
             .children(chips)
             .child(div().flex_1())
-            .child(self.copy_button("stardb", text.achievements.copy_stardb, stardb, cx))
-            .child(self.copy_button("uiaf", text.achievements.copy_uiaf, uiaf, cx))
+            .child(
+                self.copy_button("stardb", text.achievements.copy_stardb, stardb, cx)
+                    .quiet(),
+            )
+            .child(
+                self.copy_button("uiaf", text.achievements.copy_uiaf, uiaf, cx)
+                    .quiet(),
+            )
     }
 
     fn achievements_summary(&self, model: &Model) -> impl IntoElement {

@@ -277,6 +277,30 @@ pub struct Distance {
     pub meters: f32,
 }
 
+/// How a character moves, as the game tells it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Gait {
+    Still,
+    Walk,
+    Run,
+    Sprint,
+    /// Only its start: another one follows.
+    Dash,
+    Jump,
+    /// In an animation: an attack, a skill, or what they do when left alone.
+    Busy,
+    /// Falling, swimming, arriving on the field…
+    Other,
+}
+
+/// The way a character moves from this moment on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Motion {
+    pub at: i64,
+    pub avatar: u64,
+    pub gait: Gait,
+}
+
 /// The timer of a DPS test in the Miliastra Wonderland, which starts before the first
 /// hit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -343,6 +367,9 @@ pub struct Fight {
     /// Distance from the active character to the nearest enemy, each time it
     /// changes.
     pub distances: Vec<Distance>,
+    /// How the characters move, each time it changes, including just before the first hit.
+    /// Empty for the fights saved before this was kept.
+    pub motions: Vec<Motion>,
     /// Reactions, as told by the player's client: without those of other players.
     pub reactions: Vec<Triggered>,
     /// Elements applied, told the same way.
@@ -431,6 +458,7 @@ impl Fight {
             team: self.team.clone(),
             casts: self.casts.clone(),
             distances: self.distances.clone(),
+            motions: self.motions.clone(),
             reactions: self.reactions.clone(),
             applications: self.applications.clone(),
             buffs: self.buffs.clone(),
@@ -441,14 +469,14 @@ impl Fight {
             timer: None,
         };
         next.casts.retain(|c| at - c.at <= OPENING_MS);
+        next.motions.retain(|m| at - m.at <= OPENING_MS);
         // The last distance before still holds.
         let known = next.distances.partition_point(|d| d.at <= at);
         next.distances.drain(..known.saturating_sub(1));
         next.reactions.retain(|r| r.at >= at);
         next.applications.retain(|a| a.at >= at);
         next.buffs.retain(|b| b.end.is_none_or(|end| end > at));
-        let known = next.field.partition_point(|(since, _)| *since <= at);
-        next.field.drain(..known.saturating_sub(1));
+        next.keep_opening_field(at);
         let hit: HashSet<EntityId> = [&next.hits, &next.absorbed, &next.self_inflicted]
             .into_iter()
             .flatten()
@@ -467,12 +495,40 @@ impl Fight {
             .retain(|v| hit.contains(&v.entity) || next.own.contains_key(&v.entity));
         self.vitals.retain(|v| v.at < at);
         self.casts.retain(|c| c.at < at);
+        self.motions.retain(|m| m.at < at);
         self.distances.retain(|d| d.at < at);
         self.reactions.retain(|r| r.at < at);
         self.applications.retain(|a| a.at < at);
         self.buffs.retain(|b| b.at < at);
         self.field.retain(|(since, _)| *since < at);
         next
+    }
+
+    /// Forgets who was played too long before the first hit: only the last one still was
+    /// when the opening began.
+    pub(super) fn keep_opening_field(&mut self, first_hit: i64) {
+        let opening = first_hit - OPENING_MS;
+        let known = self.field.partition_point(|(since, _)| *since <= opening);
+        self.field.drain(..known.saturating_sub(1));
+    }
+
+    /// When the player began, up to `OPENING_MS` before the first hit dealt: with an action
+    /// or a change of character. Nothing is counted from there, neither time nor damage.
+    pub fn opening(&self) -> Option<i64> {
+        let (first, _) = self.dealt()?;
+        let during = |at: &i64| (first - OPENING_MS..first).contains(at);
+        // Running to the enemy is not part of it.
+        let moves = |c: &&Cast| matches!(c.kind, Move::Dash | Move::Jump);
+        let casts = self.casts.iter().filter(|c| !moves(c)).map(|c| c.at);
+        let avatar = |id| self.own.get(&id);
+        let swaps = self.field.windows(2).filter_map(|pair| {
+            let [(_, before), (at, after)] = *pair else {
+                return None;
+            };
+            // Also sent for the same character, after a loading screen.
+            (avatar(before) != avatar(after)).then_some(at)
+        });
+        casts.chain(swaps).filter(during).min().or(Some(first))
     }
 
     pub fn started(&self) -> Option<i64> {

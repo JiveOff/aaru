@@ -2,15 +2,15 @@
 
 use crate::presence::{Card, Line, Picture, Piece, Presence, Visual};
 
-use gpui_kit::component::Disableable as _;
-
 use super::*;
+use crate::overlay::buffs::Ring;
 use crate::overlay::nearby::{Chests, RANGES, Shape};
 use crate::setup::{self, Place};
 use crate::{startup, tray};
 
 pub(super) const MENU_WIDTH: f32 = 200.;
-const CONTENT_WIDTH: f32 = 640.;
+/// Any wider, and the eye loses which switch goes with which words.
+pub(super) const CONTENT_WIDTH: f32 = 640.;
 pub(super) const PADDING: f32 = 32.;
 /// Choices for `Settings::keep_fights`.
 const KEEP_FIGHTS: [u32; 5] = [7, 30, 90, 365, 0];
@@ -176,15 +176,15 @@ impl Stats {
 
     fn play_again(&self, cx: &mut Context<Self>) -> Button {
         Button::new("introduction")
-            .small()
+            .framed()
+            .icon(Icon::new(IconName::Play))
             .label(self.text().settings.introduction_again)
             .on_click(cx.listener(|this, _, window, cx| this.play_onboarding(window, cx)))
     }
 
     fn trails(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let text = &self.text().settings;
-        let switch = Switch::new("trails")
-            .accessibility_label(text.trails)
+        let switch = Toggle::new("trails")
             .checked(self.settings.trails)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.trails = *on;
@@ -196,7 +196,7 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
-        setting(text.trails, Some(text.trails_detail), switch)
+        switch.row(text.trails, Some(text.trails_detail))
     }
 
     fn general(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -208,8 +208,7 @@ impl Stats {
                 cx.listener(move |this, _, window, cx| this.set_language(lang, window, cx)),
             ));
         }
-        let animations = Switch::new("animations")
-            .accessibility_label(text.settings.animations)
+        let animations = Toggle::new("animations")
             .checked(self.settings.animations)
             .on_change(cx.listener(|this, on: &bool, _, cx| this.set_animations(*on, cx)));
         v_flex()
@@ -219,10 +218,9 @@ impl Stats {
                 Some(text.settings.language_detail),
                 choices("languages", languages),
             ))
-            .child(setting(
+            .child(animations.row(
                 text.settings.animations,
                 Some(text.settings.animations_detail),
-                animations,
             ))
             .when(tray::AVAILABLE, |this| this.child(self.background(cx)))
             .children(self.install_setting(cx))
@@ -231,18 +229,16 @@ impl Stats {
     /// Where the player goes and what they explored. What the Map page shows is chosen there.
     fn world_settings(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text().exploration;
-        v_flex().gap_6().child(self.trails(cx)).child(setting(
-            text.beyond_setting,
-            Some(text.beyond_detail),
-            self.beyond_switch(cx),
-        ))
+        v_flex().gap_6().child(self.trails(cx)).child(
+            self.beyond_switch(cx)
+                .row(text.beyond_setting, Some(text.beyond_detail)),
+        )
     }
 
     /// All that Aaru asks to websites by itself.
     fn third_party(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
-        let images = Switch::new("images")
-            .accessibility_label(text.settings.images)
+        let images = Toggle::new("images")
             .checked(self.settings.images)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.images = *on;
@@ -250,8 +246,7 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
-        let upcoming = Switch::new("upcoming")
-            .accessibility_label(text.settings.unreleased)
+        let upcoming = Toggle::new("upcoming")
             .checked(self.settings.upcoming)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.upcoming = *on;
@@ -259,8 +254,7 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
-        let look_for_updates = Switch::new("updates")
-            .accessibility_label(text.settings.updates)
+        let look_for_updates = Toggle::new("updates")
             .checked(self.settings.updates)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.updates = *on;
@@ -268,8 +262,7 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
-        let announcements = Switch::new("announcements")
-            .accessibility_label(text.settings.announcements)
+        let announcements = Toggle::new("announcements")
             .checked(self.settings.announcements)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.announcements = *on;
@@ -279,27 +272,19 @@ impl Stats {
             }));
         v_flex()
             .gap_6()
-            .child(setting(
-                text.settings.images,
-                Some(text.settings.images_detail),
-                images,
-            ))
+            .child(images.row(text.settings.images, Some(text.settings.images_detail)))
             .when(updates::AVAILABLE, |this| {
-                this.child(setting(
-                    text.settings.updates,
-                    Some(text.settings.updates_detail),
-                    look_for_updates,
-                ))
+                this.child(
+                    look_for_updates.row(text.settings.updates, Some(text.settings.updates_detail)),
+                )
             })
-            .child(setting(
+            .child(announcements.row(
                 text.settings.announcements,
                 Some(text.settings.announcements_detail),
-                announcements,
             ))
-            .child(setting(
+            .child(upcoming.row(
                 text.settings.unreleased,
                 Some(text.settings.unreleased_detail),
-                upcoming,
             ))
     }
 
@@ -307,7 +292,8 @@ impl Stats {
     fn help(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let report = Button::new("report")
-            .outline()
+            .framed()
+            .icon(Icon::new(IconName::ExternalLink))
             .label(text.settings.report_action)
             .on_click(|_, _, cx| open_report(cx));
         let diagnostics = self.copy_diagnostics(text.tools.copy_address, window, cx);
@@ -321,7 +307,7 @@ impl Stats {
             .child(setting(
                 text.settings.diagnostics,
                 Some(text.settings.diagnostics_detail),
-                diagnostics,
+                diagnostics.framed(),
             ))
             .child(setting(
                 text.settings.introduction,
@@ -334,42 +320,33 @@ impl Stats {
     fn background(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text().tray;
         let present = tray::present();
-        let stay = Switch::new("tray")
-            .accessibility_label(text.stay)
+        let stay = Toggle::new("tray")
             .checked(self.settings.tray)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.tray = *on;
                 this.save();
                 cx.notify();
             }));
-        let switch = Switch::new("startup")
-            .accessibility_label(text.startup)
+        let switch = Toggle::new("startup")
             .checked(self.startup == Some(true))
             .disabled(self.startup.is_none())
             .on_change(cx.listener(|this, on: &bool, _, cx| this.set_startup(*on, cx)));
         let detail = |usual, without| if present { usual } else { without };
         v_flex()
             .gap_6()
-            .child(setting(
-                text.stay,
-                Some(detail(text.stay_detail, text.stay_without)),
-                stay,
-            ))
+            .child(stay.row(text.stay, Some(detail(text.stay_detail, text.stay_without))))
             .when(startup::available(), |this| {
-                this.child(setting(
+                this.child(switch.row(
                     text.startup,
                     Some(detail(text.startup_detail, text.startup_without)),
-                    switch,
                 ))
             })
             .when(
                 !startup::available() && setup::place() == Place::Chosen,
                 |this| {
-                    let off = Switch::new("startup")
-                        .accessibility_label(text.startup)
-                        .disabled(true);
+                    let off = Toggle::new("startup").disabled(true);
                     let detail = Some(self.text().setup.startup_elsewhere);
-                    this.child(setting(text.startup, detail, off))
+                    this.child(off.row(text.startup, detail))
                 },
             )
     }
@@ -402,7 +379,8 @@ impl Stats {
         let text = self.text().setup;
         let row = if setup::place() == Place::Anywhere {
             let install = Button::new("install")
-                .outline()
+                .framed()
+                .icon(Icon::new(IconName::Download))
                 .label(text.install)
                 .on_click(cx.listener(|this, _, _, cx| {
                     if !restart::to_install(cx) {
@@ -413,7 +391,8 @@ impl Stats {
             setting(text.setting, Some(text.setting_detail), install)
         } else {
             let remove = Button::new("uninstall")
-                .outline()
+                .framed()
+                .icon(Icon::new(IconName::Trash))
                 .label(text.remove_action)
                 // Aaru stays open until the answer: the player may change their mind.
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -468,8 +447,7 @@ impl Stats {
     /// What the figures count, and what is kept.
     fn fight_settings(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
-        let shields = Switch::new("count-shields")
-            .accessibility_label(text.settings.count_shields)
+        let shields = Toggle::new("count-shields")
             .checked(self.settings.count_shields)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.count_shields = *on;
@@ -481,8 +459,7 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
-        let timer = Switch::new("wonderland-timer")
-            .accessibility_label(text.settings.wonderland_timer)
+        let timer = Toggle::new("wonderland-timer")
             .checked(self.settings.wonderland_timer)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.wonderland_timer = *on;
@@ -504,15 +481,13 @@ impl Stats {
         });
         v_flex()
             .gap_6()
-            .child(setting(
+            .child(shields.row(
                 text.settings.count_shields,
                 Some(text.settings.count_shields_detail),
-                shields,
             ))
-            .child(setting(
+            .child(timer.row(
                 text.settings.wonderland_timer,
                 Some(text.settings.wonderland_timer_detail),
-                timer,
             ))
             .child(
                 v_flex()
@@ -525,13 +500,14 @@ impl Stats {
             )
     }
 
-    /// Over the game, the DPS and the chests have one switch each. OBS has the DPS, and the
-    /// chests if they are on. The rest is the same for both.
+    /// Over the game, the DPS, the buffs and the chests have one switch each. OBS has the DPS,
+    /// and the two others if they are on. The choices of the DPS are the same for both: they
+    /// go under OBS when it is the only one.
     fn overlay(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let streaming = self.settings.streaming.on;
-        let fights = streaming || overlay::AVAILABLE && self.settings.overlay;
-        let chests = streaming || overlay::AVAILABLE;
+        let over_game = overlay::AVAILABLE && self.settings.overlay;
+        let others = streaming || overlay::AVAILABLE;
         let any = streaming || overlay::AVAILABLE && self.settings.over_game();
         let shown = self.overlay_switch(cx);
         #[cfg(target_os = "linux")]
@@ -542,68 +518,117 @@ impl Stats {
         };
         #[cfg(not(target_os = "linux"))]
         let detail = text.overlay.detail;
-        v_flex()
+        let switches = v_flex()
             .gap_6()
             .when(overlay::AVAILABLE, |this| {
-                this.child(setting(text.overlay.name, Some(detail), shown))
+                let fights = over_game.then(|| self.fight_elements(cx));
+                this.child(with_choices(
+                    shown.row(text.overlay.name, Some(detail)),
+                    fights.unwrap_or_default(),
+                ))
             })
-            .when(fights, |this| this.child(self.fight_elements(cx)))
-            .when(chests, |this| this.child(self.nearby_chests(cx)))
-            .child(self.streaming(cx))
+            .when(others, |this| {
+                this.child(self.active_buffs(cx))
+                    .child(self.nearby_chests(cx))
+            })
+            .child(self.streaming(!over_game, cx));
+        // Only the small screen takes the whole width.
+        v_flex()
+            .gap_6()
+            .child(switches.max_w(px(CONTENT_WIDTH)))
             .when(any, |this| {
                 this.child(div().h(px(1.)).bg(theme::border()))
-                    .children(self.map_choice(cx))
                     .child(self.placement(model, cx))
             })
     }
 
     /// What goes along with the DPS.
-    fn fight_elements(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn fight_elements(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let text = self.text();
-        let training = Switch::new("overlay-training")
-            .accessibility_label(text.overlay.training)
+        let training = Toggle::new("overlay-training")
             .checked(self.settings.overlay_training)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.overlay_training = *on;
                 this.save();
                 cx.notify();
             }));
-        let log = Switch::new("overlay-log")
-            .accessibility_label(text.overlay.log)
+        let log = Toggle::new("overlay-log")
             .checked(self.settings.overlay_log)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.overlay_log = *on;
                 this.save();
                 cx.notify();
             }));
-        v_flex()
-            .gap_6()
-            .when(TRAINING, |this| {
-                this.child(setting(
-                    text.overlay.training,
-                    Some(text.overlay.training_detail),
-                    training,
-                ))
-            })
-            .child(setting(
-                text.overlay.log,
-                Some(text.overlay.log_detail),
-                log,
-            ))
+        let training = training.row(text.overlay.training, Some(text.overlay.training_detail));
+        let log = log.row(text.overlay.log, Some(text.overlay.log_detail));
+        let mut rows = Vec::new();
+        rows.extend(TRAINING.then(|| training.into_any_element()));
+        rows.push(log.into_any_element());
+        rows
+    }
+
+    fn active_buffs(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let text = self.text();
+        let buffs = Toggle::new("overlay-buffs")
+            .checked(self.settings.shows_buffs())
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.overlay_buffs = Some(*on);
+                this.save();
+                cx.notify();
+            }));
+        let amounts = Toggle::new("overlay-buff-amounts")
+            .checked(self.settings.overlay_buff_amounts)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.overlay_buff_amounts = *on;
+                this.save();
+                cx.notify();
+            }));
+        let rings = [Ring::Element, Ring::Time]
+            .into_iter()
+            .zip(text.overlay.buff_rings);
+        let rings = rings.map(|(ring, name)| {
+            let chosen = self.settings.overlay_buff_ring == ring;
+            chip(name, chosen).on_click(cx.listener(move |this, _, _, cx| {
+                this.settings.overlay_buff_ring = ring;
+                this.save();
+                cx.notify();
+            }))
+        });
+        let rings = choices("buff-ring", rings.collect());
+        let mut rows = Vec::new();
+        if self.settings.shows_buffs() {
+            rows = vec![
+                amounts
+                    .row(
+                        text.overlay.buff_amounts,
+                        Some(text.overlay.buff_amounts_detail),
+                    )
+                    .into_any_element(),
+                setting(
+                    text.overlay.buff_ring,
+                    Some(text.overlay.buff_ring_detail),
+                    div().flex_shrink_0().child(rings),
+                )
+                .into_any_element(),
+            ];
+        }
+        with_choices(
+            buffs.row(text.overlay.buffs, Some(text.overlay.buffs_detail)),
+            rows,
+        )
     }
 
     /// Behind the radar and the guide of a route.
     fn map_choice(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let text = self.text();
-        let map = Switch::new("overlay-map")
-            .accessibility_label(text.overlay.map)
+        let map = Toggle::new("overlay-map")
             .checked(self.settings.overlay_map)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.overlay_map = *on;
                 this.save();
                 cx.notify();
             }));
-        let choice = || setting(text.overlay.map, Some(text.overlay.map_detail), map);
+        let choice = || map.row(text.overlay.map, Some(text.overlay.map_detail));
         self.settings.images.then(choice)
     }
 
@@ -620,41 +645,39 @@ impl Stats {
                 move |this, _, _, cx| this.edit_chests(|chests| chests.range = range, cx),
             ))
         });
-        let in_fights = Switch::new("chests-in-fights")
-            .accessibility_label(text.chests_in_fights)
+        let in_fights = Toggle::new("chests-in-fights")
             .checked(chosen.in_fights)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 let on = *on;
                 this.edit_chests(|chests| chests.in_fights = on, cx);
             }));
+        let map = self.map_choice(cx);
         let switch = self.chests_switch(cx);
         let choice = |title, detail, control| {
             setting(title, Some(detail), div().flex_shrink_0().child(control))
         };
-        v_flex()
-            .gap_4()
-            .child(setting(text.chests, Some(text.chests_detail), switch))
-            .when(chosen.on, |this| {
-                this.child(
-                    v_flex()
-                        .gap_4()
-                        .ml_2()
-                        .pl_4()
-                        .border_l_2()
-                        .border_color(theme::border())
-                        .child(choice(
-                            text.chests_shape,
-                            text.chests_shape_detail,
-                            choices("chests-shape", shapes.into()),
-                        ))
-                        .child(choice(
-                            text.chests_range,
-                            text.chests_range_detail,
-                            choices("chests-range", ranges.into()),
-                        ))
-                        .child(setting(text.chests_in_fights, None, in_fights)),
+        let mut rows = Vec::new();
+        if chosen.on {
+            rows = vec![
+                choice(
+                    text.chests_shape,
+                    text.chests_shape_detail,
+                    choices("chests-shape", shapes.into()),
                 )
-            })
+                .into_any_element(),
+                choice(
+                    text.chests_range,
+                    text.chests_range_detail,
+                    choices("chests-range", ranges.into()),
+                )
+                .into_any_element(),
+                in_fights
+                    .row(text.chests_in_fights, None)
+                    .into_any_element(),
+            ];
+            rows.extend(map.map(IntoElement::into_any_element));
+        }
+        with_choices(switch.row(text.chests, Some(text.chests_detail)), rows)
     }
 
     fn edit_chests(&mut self, edit: impl FnOnce(&mut Chests), cx: &mut Context<Self>) {
@@ -682,15 +705,13 @@ impl Stats {
             text.settings.show_zone_detail
         };
         let shown = &self.settings.presence;
-        let switch = Switch::new("discord")
-            .accessibility_label(text.discord.show_on_discord)
+        let switch = Toggle::new("discord")
             .checked(self.settings.discord)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.set_discord(*on);
                 cx.notify();
             }));
-        let time = Switch::new("time")
-            .accessibility_label(text.discord.play_time)
+        let time = Toggle::new("time")
             .checked(shown.time)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 let on = *on;
@@ -699,7 +720,7 @@ impl Stats {
         let favorite = [shown.large, shown.small].contains(&Picture::Favorite);
         v_flex()
             .gap_6()
-            .child(setting(text.discord.show_on_discord, Some(detail), switch))
+            .child(switch.row(text.discord.show_on_discord, Some(detail)))
             .child(self.discord_card(model))
             .child(block(
                 text.discord.first_line,
@@ -725,7 +746,7 @@ impl Stats {
             .when(favorite, |this| {
                 this.child(block(text.discord.favorite, self.favorites(model, cx)))
             })
-            .child(setting(text.discord.play_time, None, time))
+            .child(time.row(text.discord.play_time, None))
     }
 
     fn edit_presence(&mut self, edit: impl FnOnce(&mut Presence), cx: &mut Context<Self>) {
@@ -952,6 +973,21 @@ pub(super) fn setting(
         .child(control)
 }
 
+/// A setting, and under it those that only matter once it is on, along a line. Without any,
+/// the setting alone.
+pub(super) fn with_choices(setting: impl IntoElement, rows: Vec<AnyElement>) -> impl IntoElement {
+    let under = (!rows.is_empty()).then(|| {
+        v_flex()
+            .gap_4()
+            .ml_2()
+            .pl_4()
+            .border_l_2()
+            .border_color(theme::border())
+            .children(rows)
+    });
+    v_flex().gap_4().child(setting).children(under)
+}
+
 /// A setting whose choices take the full width.
 pub(super) fn block(title: &'static str, content: impl IntoElement) -> impl IntoElement {
     v_flex()
@@ -965,10 +1001,15 @@ pub(super) fn choices(id: &'static str, chips: Vec<Press>) -> Stateful<Div> {
     h_flex()
         .id(id)
         .flex_wrap()
-        .p(px(2.))
+        // As high as a button once the padding and the border are added.
+        .p(px(1.))
         .gap(px(2.))
-        .rounded(px(7.))
+        .rounded(px(CORNER))
         .border_1()
-        .border_color(theme::border())
-        .children(chips)
+        .border_color(theme::edge())
+        .children(
+            chips
+                .into_iter()
+                .map(|chip| chip.h(px(CONTROL - 4.)).rounded(px(CORNER - 1.))),
+        )
 }

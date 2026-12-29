@@ -180,7 +180,7 @@ impl Stats {
             )
             // Fights can be there with no account read yet.
             .when(!model.roster.characters.is_empty(), |this| {
-                this.child(self.export_menu(cx))
+                this.child(self.export_button(cx))
             })
             .children(facts.into_iter().flatten().map(|(label, value)| {
                 v_flex()

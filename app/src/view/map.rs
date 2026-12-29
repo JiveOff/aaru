@@ -1104,8 +1104,7 @@ impl Stats {
         let stats = cx.entity();
         let shown = self.map_view.map;
         Button::new("map-world")
-            .ghost()
-            .small()
+            .quiet()
             .label(text.world(shown))
             .dropdown_caret(true)
             .dropdown_menu(move |menu, _, _| {
@@ -1487,7 +1486,7 @@ impl Stats {
                     .child(div().child(text.overlay.chests_here))
                     .child(small_text(detail)),
             )
-            .child(self.chests_switch(cx));
+            .child(self.chests_switch(cx).alone(text.overlay.chests));
         (overlay::AVAILABLE || self.settings.streaming.on).then_some(row)
     }
 

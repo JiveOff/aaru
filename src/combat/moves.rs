@@ -1,6 +1,6 @@
 //! What the player does: buttons pressed, hits of a string, dashes, distance.
 
-use super::{Cast, Combat, Distance, EntityId, Kind, Move, running};
+use super::{Cast, Combat, Distance, EntityId, Gait, Kind, Motion, Move, running};
 use crate::gear;
 use crate::holds;
 use crate::origins::Origin;
@@ -13,6 +13,7 @@ const STRING_MS: i64 = 1_000;
 /// Shots in a string, for those that have to be counted: Clorinde's.
 const STRING_STEPS: u8 = 3;
 const KEPT_CASTS: usize = 128;
+const KEPT_MOTIONS: usize = 128;
 
 impl Combat {
     /// A talent button pressed.
@@ -84,9 +85,29 @@ impl Combat {
                 } else if state == p.motion.jump {
                     self.step(at, Some(id), Move::Jump);
                 }
+                self.gait(at, id, gait(state));
             }
         }
         self.measure(at);
+    }
+
+    /// Records how a character of the team moves, if it changed.
+    fn gait(&mut self, at: i64, id: EntityId, gait: Gait) {
+        let Some(Kind::Avatar(avatar)) = self.kind(id) else {
+            return;
+        };
+        let motion = Motion { at, avatar, gait };
+        let same = |m: &Motion| (m.avatar, m.gait) == (avatar, gait);
+        if let Some(fight) = running(&mut self.fights, self.end) {
+            if !fight.motions.last().is_some_and(same) {
+                fight.motions.push(motion);
+            }
+        } else if !self.early_motions.back().is_some_and(same) {
+            self.early_motions.push_back(motion);
+            if self.early_motions.len() > KEPT_MOTIONS {
+                self.early_motions.pop_front();
+            }
+        }
     }
 
     /// Records the distance to the nearest enemy of the current fight.
@@ -135,6 +156,20 @@ impl Combat {
         if self.early_casts.len() > KEPT_CASTS {
             self.early_casts.pop_front();
         }
+    }
+}
+
+fn gait(state: u64) -> Gait {
+    let p = &protocol::current().motion;
+    match state {
+        s if s == p.still => Gait::Still,
+        s if s == p.walk => Gait::Walk,
+        s if s == p.run => Gait::Run,
+        s if s == p.sprint => Gait::Sprint,
+        s if s == p.dash => Gait::Dash,
+        s if s == p.jump => Gait::Jump,
+        s if s == p.busy || s == p.paused => Gait::Busy,
+        _ => Gait::Other,
     }
 }
 

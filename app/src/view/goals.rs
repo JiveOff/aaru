@@ -56,7 +56,7 @@ impl Stats {
             false => (IconName::Plus, text.goals.add_character),
         };
         let add = Button::new("add-goal")
-            .small()
+            .quiet()
             .icon(Icon::new(icon))
             .label(label)
             .on_click(cx.listener(|this, _, window, cx| this.choose_character(window, cx)));
@@ -258,8 +258,7 @@ impl Stats {
         ] {
             arrows.push(
                 Button::new(id)
-                    .ghost()
-                    .small()
+                    .quiet()
                     .icon(Icon::new(icon))
                     .tooltip(label)
                     .disabled(!on)
@@ -277,8 +276,7 @@ impl Stats {
         let character = character.filter(|c| c.depot == goal.depot);
         let editing = self.goal_view.editing == Some(avatar);
         let edit = Button::new("edit")
-            .ghost()
-            .small()
+            .quiet()
             .icon(Icon::new(IconName::Pencil))
             .tooltip(text.goals.edit_goal)
             .selected(editing)
@@ -340,8 +338,7 @@ impl Stats {
 
     fn remove_goal(&self, avatar: u64, cx: &mut Context<Self>) -> impl IntoElement {
         Button::new("remove")
-            .ghost()
-            .small()
+            .quiet()
             .icon(Icon::new(IconName::X))
             .tooltip(self.text().goals.remove_goal)
             .on_click(cx.listener(move |this, _, _, cx| {
@@ -585,7 +582,7 @@ impl Stats {
                     .child(self.need_tiles(model, &plan))
             });
             let button = Button::new("set-goal")
-                .small()
+                .framed()
                 .icon(Icon::new(IconName::Target))
                 .label(text.goals.set_goal)
                 .on_click(cx.listener(move |this, _, _, cx| this.set_goal(new.clone(), cx)));
@@ -733,8 +730,7 @@ impl Stats {
             let mut goal = goal.clone();
             goal.talents[i] = level;
             Button::new(id)
-                .ghost()
-                .xsmall()
+                .quiet()
                 .icon(Icon::new(icon))
                 .disabled(!on)
                 .on_click(cx.listener(move |this, _, _, cx| this.set_goal(goal.clone(), cx)))

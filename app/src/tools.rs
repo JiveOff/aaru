@@ -354,8 +354,8 @@ fn fight_end(fight: &Fight) -> Option<Value> {
 pub mod tests {
     use aaru_core::buffs::{Buff, Stat};
     use aaru_core::combat::{
-        Applied, Cast, Cause, Distance, Element, Entity, Gauge, Hit, Move, Stop, Timer, Triggered,
-        Vital,
+        Applied, Cast, Cause, Distance, Element, Entity, Gait, Gauge, Hit, Motion, Move, Stop,
+        Timer, Triggered, Vital,
     };
     use aaru_core::endgame::{Endgame, Stygian};
     use aaru_core::lang::Lang;
@@ -388,6 +388,12 @@ pub mod tests {
             boost: Some(Reaction::Vaporize),
         }
     }
+
+    const RUN: Motion = Motion {
+        at: 1_001_200,
+        avatar: AVATAR,
+        gait: Gait::Run,
+    };
 
     /// With as many fields as possible.
     pub fn a_fight() -> Fight {
@@ -445,6 +451,7 @@ pub mod tests {
                 avatar: AVATAR,
                 meters: 2.5,
             }],
+            motions: vec![RUN],
             reactions: vec![
                 triggered(Reaction::StellarConduct),
                 triggered(Reaction::Unknown(90)),
@@ -468,6 +475,7 @@ pub mod tests {
                     (Stat::AtkRatio, None),
                 ],
                 bonus: None,
+                lasts: None,
             }],
             own: [(1, AVATAR)].into(),
             field: vec![(999_500, 1)],

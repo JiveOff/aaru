@@ -75,7 +75,7 @@ impl Stats {
         let each_hit = self.fight_view.each_hit;
         let body = curves.axis.map(|axis| {
             let axis = if each_hit { axis.exact() } else { axis };
-            let stays = shown(gcsim::stays(fight), axis);
+            let stays = shown(gcsim::stays(fight, self.settings.show_walks), axis);
             let field = self.field(&stays, axis, &curves);
             let energy = rows(fight, Section::Energy, &curves);
             let health = rows(fight, Section::Health, &curves);
@@ -119,6 +119,7 @@ impl Stats {
                 .children(levels.iter().map(|level| self.level(*level, top)))
                 .child(
                     across()
+                        .children(opening(axis))
                         .child(backdrop(levels.iter().map(|l| l / top).collect(), swaps))
                         .child(chart)
                         .children(dots),
@@ -204,7 +205,8 @@ impl Stats {
         });
         let every = tick(axis);
         let first = axis.start - axis.origin;
-        let ticks = (0..).map(|i| i * every).skip_while(|t| *t < first);
+        let ticks = (first.div_euclid(every)..).map(|i| i * every);
+        let ticks = ticks.skip_while(|t| *t < first);
         let ticks = ticks.take_while(|t| *t < first + axis.step * axis.points as i64);
         let ticks = ticks.map(|t| {
             div()
@@ -370,6 +372,22 @@ fn tick(axis: Axis) -> i64 {
     found.unwrap_or(600_000)
 }
 
+/// Darker up to the first hit: nothing is counted there.
+fn opening(axis: Axis) -> Option<impl IntoElement> {
+    let shown = axis.place(axis.origin);
+    (axis.start < axis.origin).then(|| {
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .h_full()
+            .w(relative(shown))
+            .bg(theme::hover())
+            .border_r_1()
+            .border_color(theme::muted())
+    })
+}
+
 /// The width of the axis, over the whole height of its parent.
 fn across() -> Div {
     div()
@@ -512,6 +530,7 @@ mod tests {
         let axis = Axis {
             origin: 0,
             total: 5000,
+            lead: 0,
             start: 0,
             step: 1000,
             points: 5,
@@ -540,6 +559,7 @@ mod tests {
         let axis = |points, step| Axis {
             origin: 0,
             total: step * points as i64,
+            lead: 0,
             start: 0,
             step,
             points,

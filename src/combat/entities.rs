@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{Combat, End, Entity, EntityId, Kind, Made, Source, running};
+use super::{Combat, End, Entity, EntityId, KEPT_SWAPS, Kind, Made, Source, running};
 use crate::gear;
 use crate::origins;
 use crate::protocol::{self, PROP_HP, PROP_MAX_HP, PROP_RESISTS};
@@ -23,7 +23,10 @@ impl Combat {
                 && (self.team.is_empty() || self.team_avatars().contains(&avatar))
             {
                 self.on_field = Some(avatar);
-                self.active = Some((at, id));
+                self.played.push_back((at, id));
+                if self.played.len() > KEPT_SWAPS {
+                    self.played.pop_front();
+                }
                 if let Some(fight) = running(&mut self.fights, self.end) {
                     fight.field.push((at, id));
                 }
