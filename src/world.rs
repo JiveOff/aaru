@@ -171,11 +171,17 @@ pub struct Player {
     pub facing: f32,
 }
 
+/// The game tells where the player is about twice a second, even when they stand still. It
+/// stops while a scene plays, and probably in menus. In milliseconds.
+const SILENCE_MS: i64 = 1500;
+
 #[derive(Default)]
 pub struct World {
     pub chests: Vec<Chest>,
     pub challenges: Vec<Challenge>,
     pub player: Option<Player>,
+    /// When the game last told where the player is.
+    told: Option<i64>,
     scene: Option<u64>,
     /// In someone else's world, whose chests are not the player's.
     guest: bool,
@@ -263,7 +269,7 @@ impl World {
                 (Direction::Received, Some(Command::Disappear)) => self.take(at, message),
                 // What the player's own game says, never someone else's.
                 (Direction::Sent, Some(Command::Combat)) => {
-                    self.follow(message);
+                    self.follow(at, message);
                     false
                 }
                 _ => false,
@@ -495,7 +501,12 @@ impl World {
         true
     }
 
-    fn follow(&mut self, message: Message) {
+    /// The game no longer tells where the player is: a scene is playing, or a menu is open.
+    pub fn silent(&self, now: i64) -> bool {
+        self.told.is_none_or(|told| now - told > SILENCE_MS)
+    }
+
+    fn follow(&mut self, now: i64, message: Message) {
         let p = protocol::current();
         let Some(scene) = self.scene else {
             return;
@@ -520,6 +531,7 @@ impl World {
             // The game counts from the west.
             let facing = (turn.unwrap_or_default() + 270.).rem_euclid(360.);
             self.player = Some(Player { scene, at, facing });
+            self.told = Some(now);
         }
     }
 }
@@ -786,6 +798,7 @@ mod tests {
         world.command(4, Direction::Sent, 4746, &batch);
         let player = world.player.unwrap();
         assert_eq!((player.at, player.facing), ([10., 200., 20.], 0.));
+        assert!(!world.silent(4 + SILENCE_MS) && world.silent(5 + SILENCE_MS));
         received(&mut world, 5, 9390, &int(8, 3));
         assert_eq!(world.player, None);
     }
