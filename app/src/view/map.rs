@@ -14,7 +14,6 @@ use std::collections::{HashMap, HashSet};
 use aaru_core::images;
 use aaru_core::lang::Lang;
 use aaru_core::map::{self as maps, Kind as ChestKind, MAPS, Map, Official, Puzzle, Spot};
-use aaru_core::trail::JUMP;
 use aaru_core::world::{Challenge, Chest, Cover, Player, Progress, State, Task};
 
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
@@ -23,6 +22,7 @@ use crate::settings::MapFilters;
 
 use super::*;
 use crate::assets::read_image;
+use crate::glide::Glide;
 use draw::{Mark, Picture, Scene, Sign, What};
 use site::Site;
 use trail::{Drawn, TrailView};
@@ -35,10 +35,6 @@ const CLOSEST: f32 = 4.;
 const AROUND: f32 = 0.6;
 /// From here, the chests have their picture. Below, they are dots.
 const PICTURES_FROM: f32 = 0.3;
-/// The game gives the position about twice a second: the marker slides in between. It takes
-/// a little longer than the usual gap, to be still moving when the next position comes.
-const GLIDE: f32 = 1.25;
-const GAPS: (f32, f32) = (0.3, 1.);
 /// A press that moves less than this is a click.
 const STILL: f32 = 4.;
 const LISTED: usize = 6;
@@ -143,36 +139,6 @@ enum Spots {
     Asked,
     Found(Rc<Official>),
     Failed,
-}
-
-/// The player's marker, on its way to the last position known.
-#[derive(Clone, Copy)]
-struct Glide {
-    from: [f32; 2],
-    to: Player,
-    since: Instant,
-    turn: f32,
-    /// Usual time between two positions, in seconds.
-    gap: f32,
-}
-
-impl Glide {
-    fn progress(&self) -> f32 {
-        (self.since.elapsed().as_secs_f32() / (self.gap * GLIDE)).min(1.)
-    }
-
-    /// Turns by the shortest way.
-    fn facing(&self) -> f32 {
-        let by = (self.to.facing - self.turn + 540.).rem_euclid(360.) - 180.;
-        // Done just when the next direction comes: a long turn goes on without a stop.
-        self.turn + by * (self.progress() * GLIDE).min(1.)
-    }
-
-    fn at(&self) -> [f32; 2] {
-        let to = spot(&self.to);
-        let done = self.progress();
-        [0, 1].map(|axis| self.from[axis] + (to[axis] - self.from[axis]) * done)
-    }
 }
 
 /// On the map of the world the player is in. Nowhere for a domain.
@@ -341,24 +307,8 @@ impl MapView {
                 self.follow = true;
             }
         }
-        self.player = player.map(|to| {
-            let before = self.player.filter(|p| p.to.scene == to.scene && animated);
-            let map = maps::of(to.scene);
-            let away = |p: &Glide| map.map_or(0., |m| m.distance(p.at(), spot(&to)));
-            let near = before.filter(|p| away(p) < JUMP);
-            let gap = near.map_or(0.5, |p| {
-                // A pause says nothing of the pace.
-                let last = p.since.elapsed().as_secs_f32().clamp(GAPS.0, GAPS.1);
-                p.gap * 0.7 + last * 0.3
-            });
-            Glide {
-                from: near.map_or(spot(&to), |p| p.at()),
-                to,
-                since: Instant::now(),
-                turn: near.map_or(to.facing, |p| p.facing()),
-                gap,
-            }
-        });
+        let before = self.player.filter(|_| animated);
+        self.player = player.map(|to| Glide::new(before.as_ref(), to));
     }
 
     fn on_map(&self) -> Option<&Glide> {
@@ -367,9 +317,14 @@ impl MapView {
             .filter(|p| p.to.scene == self.map.scene)
     }
 
+    /// Where their marker is now, when they are on the map shown.
+    fn marker(&self) -> Option<[f32; 2]> {
+        self.on_map().map(|p| self.map.place(p.at()))
+    }
+
     /// The camera for this frame.
     fn look(&mut self) -> Camera {
-        let player = self.on_map().map(Glide::at);
+        let player = self.marker();
         let start = Camera {
             map: self.map,
             centre: player.unwrap_or(self.map.size.map(|side| side / 2.)),
@@ -613,7 +568,7 @@ impl Stats {
             trail,
             marks,
             player: player.map(|p| Sign {
-                at: p.at(),
+                at: camera.map.place(p.at()),
                 facing: p.facing(),
             }),
         }
@@ -1040,7 +995,7 @@ impl Stats {
         let bounds = self.map_view.bounds.get();
         let place = place - bounds.origin;
         // On the side with room, and rather not over the player.
-        let player = self.map_view.on_map().map(Glide::at);
+        let player = self.map_view.marker();
         let beside = player.is_none_or(|p| p[0] < at[0]) || place.x < px(24. + CARD);
         let right = beside && place.x + px(24. + CARD) < bounds.size.width;
         let x = place.x + px(if right { 24. } else { -24. - CARD });
@@ -1157,6 +1112,7 @@ impl Stats {
             .border_r_1()
             .border_color(theme::border())
             .child(self.search_box())
+            .children(self.in_game(cx))
             .child(
                 div().flex_1().min_h_0().child(
                     v_flex()
@@ -1166,6 +1122,27 @@ impl Stats {
                         .overflow_y_scrollbar(),
                 ),
             )
+    }
+
+    /// The switch of the overlay's radar.
+    fn in_game(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let text = self.text();
+        let detail = text.chests_here_detail(self.settings.overlay_chests.range);
+        let row = h_flex()
+            .px_4()
+            .py_2()
+            .gap_2()
+            .justify_between()
+            .border_b_1()
+            .border_color(theme::border())
+            .child(
+                v_flex()
+                    .min_w_0()
+                    .child(div().child(text.overlay.chests_here))
+                    .child(small_text(detail)),
+            )
+            .child(self.chests_switch(true, cx));
+        (overlay::AVAILABLE || self.settings.streaming.on).then_some(row)
     }
 
     /// What Aaru follows by itself: the chests to take, then the filters.

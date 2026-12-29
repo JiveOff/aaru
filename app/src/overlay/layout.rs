@@ -17,10 +17,12 @@ pub enum Element {
     Action,
     /// Last actions played.
     Log,
+    /// Chests around the player.
+    Radar,
 }
 
 impl Element {
-    pub const ALL: [Self; 3] = [Self::Damage, Self::Action, Self::Log];
+    pub const ALL: [Self; 4] = [Self::Damage, Self::Action, Self::Log, Self::Radar];
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,6 +31,7 @@ pub struct Layout {
     pub damage: Place,
     pub action: Place,
     pub log: Place,
+    pub radar: Place,
 }
 
 /// Horizontally, then vertically.
@@ -57,7 +60,8 @@ pub enum Edge {
 
 impl Default for Layout {
     /// DPS and team over the game's chat button, next action under the
-    /// character, last actions under the life of a boss and the timer.
+    /// character, last actions under the life of a boss and the timer. Chests in the
+    /// middle of the left edge, with room for what the game shows there.
     fn default() -> Self {
         let place = |x, left, bottom| Place {
             x: Spot { from: x, gap: left },
@@ -79,6 +83,16 @@ impl Default for Layout {
                     gap: 200,
                 },
             },
+            radar: Place {
+                x: Spot {
+                    from: Edge::Start,
+                    gap: 60,
+                },
+                y: Spot {
+                    from: Edge::Middle,
+                    gap: 0,
+                },
+            },
         }
     }
 }
@@ -89,6 +103,7 @@ impl Layout {
             Element::Damage => self.damage,
             Element::Action => self.action,
             Element::Log => self.log,
+            Element::Radar => self.radar,
         }
     }
 
@@ -97,6 +112,7 @@ impl Layout {
             Element::Damage => &mut self.damage,
             Element::Action => &mut self.action,
             Element::Log => &mut self.log,
+            Element::Radar => &mut self.radar,
         }
     }
 }
