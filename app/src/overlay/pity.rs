@@ -20,19 +20,22 @@ const MARK: [f32; 2] = [8., 5.];
 const MARK_GAP: f32 = 3.;
 /// On the left of a cell.
 const CELL_PADDING: f32 = 11.;
+/// Width of the cell of Radiance, without the pity.
+const ALONE: f32 = 78.;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Pity {
     /// Wishes since the last 5-star of each banner on offer.
+    /// Empty: not wanted.
     since: Vec<(Banner, u32)>,
-    /// `None`: the history does not tell.
+    /// `None`: not wanted, or the history does not tell.
     radiance: Option<Radiance>,
 }
 
 impl Pity {
     /// While the wish screen is open, with a history.
     pub(super) fn new(model: &Model, settings: &Settings, now: i64) -> Option<Self> {
-        if !settings.shows_pity() || model.wishes.wishes.is_empty() {
+        if model.wishes.wishes.is_empty() {
             return None;
         }
         let opened = model.world.wish_screen(now)?;
@@ -40,7 +43,16 @@ impl Pity {
             Some(banners) => banners.contains(&Banner::Chronicled),
             None => banners::has_chronicled(now, model.wishes.timezone),
         };
-        Some(Self::of(&model.wishes.revealed(opened, now), chronicled))
+        Self::of(&model.wishes.revealed(opened, now), chronicled).wanted(settings)
+    }
+
+    /// What the settings ask for. `None`: nothing.
+    pub(super) fn wanted(mut self, settings: &Settings) -> Option<Self> {
+        if !settings.shows_pity() {
+            self.since.clear();
+        }
+        self.radiance = self.radiance.filter(|_| settings.shows_radiance());
+        (!self.since.is_empty() || self.radiance.is_some()).then_some(self)
     }
 
     fn of(history: &History, chronicled: bool) -> Self {
@@ -73,6 +85,8 @@ impl Pity {
 
     pub(super) fn size(&self) -> [f32; 2] {
         let cells: f32 = self.since.iter().map(|(banner, _)| width(*banner)).sum();
+        // Radiance alone.
+        let cells = if self.since.is_empty() { ALONE } else { cells };
         let height = LINES.iter().sum::<f32>();
         [cells + PADDING[0] * 2., height + PADDING[1] * 2.]
     }
@@ -102,11 +116,11 @@ impl Drawing<'_> {
     pub(super) fn pity(&self, pity: &Pity) -> Node {
         let ui = self.ui;
         let [left, top] = self.layout.pity.position(pity.size(), self.screen);
-        let [width, height] = pity.size();
         let cells = pity.since.iter().enumerate().map(|(i, (banner, since))| {
             // About the characters only.
             let radiance = pity.radiance.filter(|_| *banner == Banner::Character);
-            let cell = self.pity_cell(*banner, *since, radiance);
+            let name = name(*banner, self.text);
+            let cell = self.pity_cell(name, width(*banner), Some(*since), radiance);
             if i > 0 {
                 let line = div().absolute().left_0().top_0().bottom_0();
                 cell.child(line.w(px(1.)).bg(rgba(0xffffff1c)))
@@ -114,17 +128,27 @@ impl Drawing<'_> {
                 cell
             }
         });
+        let alone = pity.radiance.filter(|_| pity.since.is_empty());
+        let alone = alone.map(|r| self.pity_cell(self.text.wishes.radiance, ALONE, None, Some(r)));
+        let [wide, high] = pity.size();
         panel(ui, 0.88)
             .absolute()
             .left(ui.px(left))
             .top(ui.px(top))
-            .w(ui.px(width))
-            .h(ui.px(height))
+            .w(ui.px(wide))
+            .h(ui.px(high))
             .justify_center()
             .children(cells)
+            .children(alone)
     }
 
-    fn pity_cell(&self, banner: Banner, since: u32, radiance: Option<Radiance>) -> Node {
+    fn pity_cell(
+        &self,
+        name: &'static str,
+        width: f32,
+        since: Option<u32>,
+        radiance: Option<Radiance>,
+    ) -> Node {
         let ui = self.ui;
         let line = |height: f32| {
             h_flex()
@@ -135,17 +159,17 @@ impl Drawing<'_> {
         let name = line(LINES[0])
             .text_size(ui.px(11.))
             .text_color(faint())
-            .child(name(banner, self.text));
+            .child(name);
         let count = line(LINES[1])
             .gap(ui.px(6.))
             .text_size(ui.px(17.))
             .font_weight(FontWeight::BOLD)
-            .child(since.to_string())
+            .children(since.map(|since| since.to_string()))
             .children(radiance.map(|radiance| self.radiance(radiance)));
         v_flex()
             .relative()
             .flex_shrink_0()
-            .w(ui.px(width(banner)))
+            .w(ui.px(width))
             .pl(ui.px(CELL_PADDING))
             .child(name)
             .child(count)
@@ -210,6 +234,16 @@ mod tests {
         assert_eq!(more.since.last(), Some(&(Banner::Chronicled, 0)));
         assert!(more.size()[0] > pity.size()[0]);
         assert_eq!(Pity::new(&model, &Settings::default(), 1_000), None);
+        // Radiance alone. This history does not tell it.
+        let alone = Settings {
+            overlay_pity: Some(false),
+            overlay_radiance: Some(true),
+            ..Settings::default()
+        };
+        assert_eq!(Pity::new(&model, &alone, 1_000), None);
+        let example = Pity::example().wanted(&alone).unwrap();
+        assert!(example.since.is_empty() && example.radiance.is_some() && alone.over_game());
+        assert!(example.size()[0] < pity.size()[0]);
         model.world.leave();
         assert_eq!(Pity::new(&model, &settings, 1_000), None);
     }

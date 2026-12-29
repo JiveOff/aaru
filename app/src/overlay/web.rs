@@ -6,7 +6,9 @@ use aaru_core::page::{self, Page};
 use gpui_kit::{Context, Task, px, size};
 use serde::{Deserialize, Serialize};
 
-use super::{Board, Keys, Pointer, Preview, REFRESH, REFRESH_IDLE, SHORTEST_FRAME, Scene, scene};
+use super::{
+    Board, Display, Keys, Pointer, Preview, REFRESH, REFRESH_IDLE, SHORTEST_FRAME, on_display,
+};
 use crate::assets;
 use crate::engine::Engine;
 use crate::view::Stats;
@@ -80,12 +82,12 @@ fn draw(page: Page, engine: Arc<Engine>, cx: &mut Context<Stats>) -> Task<()> {
             } else {
                 let pointer = pointer.look();
                 let updated = stats.read_with(cx, |stats, _| {
-                    let mut scene = scene(&engine, stats, true, pointer);
-                    if scene == Scene::default() && stats.stream().example {
+                    let mut display = on_display(&engine, stats, true, pointer);
+                    if display == Display::default() && stats.stream().example {
                         let model = engine.model();
-                        scene = Preview::new(&model, stats.settings(), stats.names()).scene();
+                        display = Preview::new(&model, stats.settings(), stats.names()).display;
                     }
-                    board.update(Some(scene), keys(), stats.settings(), stats.animated());
+                    board.update(Some(display), keys(), stats.settings(), stats.animated());
                 });
                 if updated.is_err() {
                     break;
@@ -97,7 +99,7 @@ fn draw(page: Page, engine: Arc<Engine>, cx: &mut Context<Stats>) -> Task<()> {
                 }
                 if moves {
                     wait = SHORTEST_FRAME;
-                } else if board.walking() || board.scene.moving() {
+                } else if board.walking() || board.display.moving() {
                     wait = REFRESH;
                 }
             }
