@@ -90,3 +90,22 @@ Training page has the same switch.
   to now, and any X11 program that passes for the game, in front:
   `(exec -a GenshinImpact.exe python3 some_window.py)`. Without a graphics card, KWin needs
   `KWIN_COMPOSE=Q` and Sway `WLR_RENDERER=pixman`.
+
+## Memory
+
+Measured on 2026-12-29 in Xvfb, with a made-up account of 45 characters and without a
+graphics card. Private memory without the files read from disk nor the graphics card's:
+
+| | Before | After |
+|---|---|---|
+| Overview | 85 MB | 61 MB |
+| Every character opened, then the other pages | 259 MB | 96 MB |
+| The same tour once more | not measured | 98 MB |
+
+- An artwork is 1400 × 700, so 4 MB once decoded, and GPUI's own cache never forgets one.
+  `app/src/pictures.rs` keeps 32 MB of images, plus those of the page on display.
+- glibc kept what was freed: `give_memory_back`, in `main.rs`.
+- At launch, before any account is opened, Aaru's own data takes about 5 MB. The rest is the
+  graphics driver, and the program itself (about 35 MB read from the file, which the system
+  can take back).
+- Not measured: Windows, a real graphics card, and a long session with the game.

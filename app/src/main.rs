@@ -11,6 +11,7 @@ mod desktop;
 mod engine;
 mod goals;
 mod overlay;
+mod pictures;
 mod presence;
 mod restart;
 mod settings;
@@ -54,7 +55,20 @@ fn window_size(cx: &App) -> Size<Pixels> {
     fitting.max(&SMALLEST)
 }
 
+/// By default, glibc keeps the memory of large images instead of giving it back to the
+/// system, once a few have been freed. Must run before there are other threads.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn give_memory_back() {
+    const LARGE: libc::c_int = 256 * 1024;
+    // SAFETY: only changes a setting of the allocator.
+    unsafe {
+        libc::mallopt(libc::M_MMAP_THRESHOLD, LARGE);
+    }
+}
+
 fn main() -> Result<()> {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    give_memory_back();
     // Rights are given up here, before there are other threads.
     #[cfg(target_os = "linux")]
     aaru_core::capture::prepare();

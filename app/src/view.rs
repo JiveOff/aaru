@@ -58,9 +58,10 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::assets::{LOGO_ICON, has_image, image};
+use crate::assets::{LOGO_ICON, has_image};
 use crate::engine::{Engine, Model, Status};
 use crate::overlay;
+use crate::pictures::{self, picture};
 use crate::restart;
 use crate::settings::Settings;
 use crate::text::Text;
@@ -591,10 +592,7 @@ impl Stats {
         // The last one asked for is downloaded first: the large ones.
         for folder in ["avatars", "splash"] {
             for id in &team {
-                if has_image(&format!("{folder}/{id}")) {
-                    let path = Resource::Embedded(image(folder, id).into());
-                    let _ = cx.fetch_asset::<ImgResourceLoader>(&path);
-                }
+                pictures::prepare(folder, id, cx);
             }
         }
     }
@@ -1554,11 +1552,6 @@ fn status(status: &Status, text: &'static Text) -> (Hsla, &'static str) {
         Status::Replay => (theme::muted(), text.replay),
         Status::Failed(_) => (theme::red(), text.failed),
     }
-}
-
-/// One of the game's images, or nothing until it is downloaded.
-fn picture(folder: &str, name: impl std::fmt::Display) -> Img {
-    img(image(folder, name))
 }
 
 /// Groups what is identical, largest groups first.

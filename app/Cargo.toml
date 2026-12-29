@@ -25,6 +25,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphic
 
 # The overlay follows the game's window, and goes over it on Wayland or X11.
 [target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
 raw-window-handle = "0.6"
 uuid = { version = "1", features = ["v5"] }
 wayland-client = "0.31"

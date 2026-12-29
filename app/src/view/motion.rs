@@ -398,11 +398,7 @@ impl Stats {
         let ready: Vec<u64> = team
             .iter()
             .copied()
-            .filter(|id| {
-                let art = Resource::Embedded(image("splash", id).into());
-                let art = window.use_asset::<ImgResourceLoader>(&art, cx);
-                art.is_some_and(|art| art.is_ok())
-            })
+            .filter(|id| pictures::is_ready("splash", id, window, cx))
             .collect();
         let team_motion = &mut self.motion.team;
         team_motion.follow(&team, model.combat.on_field, |id| ready.contains(&id));

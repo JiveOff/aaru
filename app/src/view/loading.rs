@@ -215,14 +215,12 @@ impl Stats {
     /// Decodes the large pictures of the first page during the welcome, so that
     /// they do not appear in the middle of its entrance.
     fn preload(&self, model: &Model, cx: &mut Context<Self>) {
-        let team = shown_team(model).into_iter();
-        let mut paths: Vec<String> = team.map(|id| image("splash", id)).collect();
-        if let Some(profile) = &model.account.profile {
-            paths.push(image("namecards", profile.card));
-            paths.push(image("pictures", profile.picture));
+        for id in shown_team(model) {
+            pictures::prepare("splash", id, cx);
         }
-        for path in paths {
-            let _ = cx.fetch_asset::<ImgResourceLoader>(&Resource::Embedded(path.into()));
+        if let Some(profile) = &model.account.profile {
+            pictures::prepare("namecards", profile.card, cx);
+            pictures::prepare("pictures", profile.picture, cx);
         }
     }
 

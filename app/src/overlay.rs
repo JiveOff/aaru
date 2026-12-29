@@ -26,8 +26,9 @@ use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::assets::{has_image, image};
+use crate::assets::has_image;
 use crate::engine::{Engine, Model, Status};
+use crate::pictures::picture;
 use crate::settings::Settings;
 use crate::text::Text;
 use crate::theme;
@@ -1345,7 +1346,7 @@ impl Ui {
             .rounded_full()
             .overflow_hidden()
             .bg(rgba(0xffffff18))
-            .child(img(image(folder, name)).size(size).rounded_full())
+            .child(picture(folder, name).size(size).rounded_full())
     }
 }
 
