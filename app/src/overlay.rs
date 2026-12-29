@@ -1906,9 +1906,9 @@ fn key_cap(key: char, size: f32, ui: Ui) -> Node {
 mod tests {
     // Not everything: `gpui_kit::test` would replace the usual `#[test]`.
     use super::{
-        Bars, Board, CUT, DEMO, Duration, Glide, Instant, Keys, LOG, Log, Member, Model, Moment,
-        Names, Nearby, POINTER, Played, Pointer, Preview, Progress, SMALLEST, Scene, Settings,
-        Shape, Step, Talent, Training, Ui, Verdict, Wait, button, color, px, size, theme,
+        Bars, Board, CUT, Chests, DEMO, Duration, Glide, Instant, Keys, LOG, Log, Member, Model,
+        Moment, Names, Nearby, POINTER, Part, Played, Pointer, Preview, Progress, SMALLEST, Scene,
+        Settings, Shape, Step, Talent, Training, Ui, Verdict, Wait, button, color, px, size, theme,
     };
     use aaru_core::lang::Lang;
 
@@ -1940,6 +1940,37 @@ mod tests {
         assert!(!pointer.stays(Some(true), start + POINTER * 2));
         // The game is no longer in front.
         assert!(!pointer.stays(None, start + POINTER * 4));
+    }
+
+    #[test]
+    fn by_default_no_element_hides_the_pity() {
+        let settings = Settings {
+            overlay: true,
+            overlay_buff_amounts: true,
+            overlay_chests: Chests {
+                on: true,
+                ..Chests::default()
+            },
+            ..Settings::default()
+        };
+        let model = Model::new(&settings).unwrap();
+        let preview = Preview::new(&model, &settings, &Names::load(Lang::English).unwrap());
+        let layout = preview.arranged(settings.overlay_layout);
+        // 16:10, 16:9, 21:9 and 32:9.
+        for width in [1728., 1920., 2520., 2580., 3840.] {
+            let area = |part| {
+                let size = preview.size(part)?;
+                let [left, top] = layout.place(part).position(size, [width, 1080.]);
+                Some([left, top, left + size[0], top + size[1]])
+            };
+            let pity = area(Part::Pity).unwrap();
+            assert_eq!([width - pity[2], pity[1]], [28., 92.]);
+            for part in Part::ALL.into_iter().filter(|part| *part != Part::Pity) {
+                let Some(other) = area(part) else { continue };
+                let apart = (0..2).any(|i| pity[i] >= other[i + 2] || other[i] >= pity[i + 2]);
+                assert!(apart, "{part:?} at {width}");
+            }
+        }
     }
 
     #[test]
