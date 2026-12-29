@@ -5,17 +5,18 @@
 use std::f32::consts::TAU;
 
 use aaru_core::buffs::{Origin, Stat, Stats};
-use aaru_core::combat::{Active, Element, Left, Source};
+use aaru_core::combat::{Active, Element, Source};
 use aaru_core::gear;
 use aaru_core::images::TALENTS;
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{FontWeight, Hsla, Styled as _, rgb, rgba};
+use gpui_kit::{FontWeight, Hsla, Styled as _, hsla, rgb, rgba};
 
 use super::node::{Child, Node, Polygon, div, h_flex, v_flex};
 use super::{DEMO, Drawing, Model, Ui, color, fighting, panel, theme};
 use crate::assets::has_image;
 use crate::settings::Settings;
 use crate::text::Text;
+use serde::{Deserialize, Serialize};
 
 /// Side of a buff in a row this long at most, then in several rows.
 const LARGE: (usize, f32) = (6, 46.);
@@ -35,8 +36,6 @@ const GIVER: f32 = 0.46;
 const OUT: [f32; 2] = [0.14, 0.08];
 /// Steps of a whole ring: it is only drawn again when it shows.
 const STEPS: f32 = 120.;
-/// Milliseconds left, and share, under which the end is close.
-const SOON: (i64, f32) = (5_000, 1. / 3.);
 /// Seconds that each made-up buff lasts.
 const EXAMPLE_LASTS: f32 = 20.;
 
@@ -45,13 +44,27 @@ pub(super) struct Buffs {
     tiles: Vec<Tile>,
     small: bool,
     amounts: bool,
+    ring: Ring,
+}
+
+/// What the colour of a ring tells.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ring {
+    /// Who gives the buff.
+    #[default]
+    Element,
+    /// How long it still lasts.
+    Time,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 struct Tile {
     image: Option<Image>,
     giver: Option<Image>,
+    /// The giver's element.
     color: Hsla,
+    lowers: bool,
     /// In `STEPS`. `None`: nobody knows when it ends.
     left: Option<u8>,
     /// How much, and of what.
@@ -64,22 +77,23 @@ type Image = (&'static str, String);
 impl Buffs {
     /// During a fight, or as soon as enemies come: what is given before the first hit counts.
     pub(super) fn new(model: &Model, settings: &Settings, now: i64) -> Option<Self> {
-        if !settings.overlay_buffs || !fighting(model) && !model.combat.is_engaged() {
+        if !settings.shows_buffs() || !fighting(model) && !model.combat.is_engaged() {
             return None;
         }
         let active = model.combat.active_buffs(now);
         let amounts = settings.overlay_buff_amounts;
         let text = amounts.then(|| Text::of(settings.language));
         let tiles = active.iter().map(|a| Tile::new(model, a, text));
-        Self::of(tiles.collect(), amounts)
+        Self::of(tiles.collect(), amounts, settings.overlay_buff_ring)
     }
 
-    fn of(tiles: Vec<Tile>, amounts: bool) -> Option<Self> {
+    fn of(tiles: Vec<Tile>, amounts: bool, ring: Ring) -> Option<Self> {
         let small = tiles.len() > LARGE.0;
         (!tiles.is_empty()).then_some(Self {
             tiles,
             small,
             amounts,
+            ring,
         })
     }
 
@@ -89,7 +103,7 @@ impl Buffs {
     }
 
     /// Made up, for the settings.
-    pub(super) fn example(text: &Text, amounts: bool) -> Self {
+    pub(super) fn example(text: &Text, amounts: bool, ring: Ring) -> Self {
         let [mavuika, citlali, xilonen, bennett] =
             DEMO.map(|(avatar, element, _)| (avatar, theme::element(element)));
         let talent = |name: &str| (TALENTS, name.to_owned());
@@ -135,6 +149,7 @@ impl Buffs {
             image: Some(image),
             giver: Some(face(avatar)),
             color,
+            lowers: false,
             left,
             amount: Some([text.buff_amount(stat, value), text.buff_label(stat)]),
         });
@@ -142,6 +157,7 @@ impl Buffs {
             tiles: tiles.into(),
             small: false,
             amounts,
+            ring,
         }
     }
 
@@ -151,9 +167,6 @@ impl Buffs {
             if let Some(left) = &mut tile.left {
                 let share = (f32::from(*left) / STEPS - time / EXAMPLE_LASTS).rem_euclid(1.);
                 *left = (share * STEPS).ceil() as u8;
-                if share * EXAMPLE_LASTS * 1_000. < SOON.0 as f32 {
-                    tile.color = theme::red();
-                }
             }
         }
         self
@@ -190,6 +203,15 @@ fn face(avatar: u64) -> Image {
 }
 
 impl Tile {
+    /// Red for what weakens, whatever was chosen.
+    fn ring(&self, colors: Ring) -> Hsla {
+        match (colors, self.left) {
+            _ if self.lowers => theme::red(),
+            (Ring::Time, Some(left)) => faded(f32::from(left) / STEPS),
+            _ => self.color,
+        }
+    }
+
     fn new(model: &Model, active: &Active, text: Option<&Text>) -> Self {
         let buff = &active.buff;
         let image = match buff.origin() {
@@ -216,15 +238,11 @@ impl Tile {
         let element = model.combat.on_field;
         let element = element.and_then(|avatar| model.roster.element(avatar));
         let amount = text.zip(main_stat(&active.stats, element));
-        let ends = active.left.is_some_and(is_ending);
         Self {
             image,
             giver,
-            color: if ends || active.lowers {
-                theme::red()
-            } else {
-                tint
-            },
+            color: tint,
+            lowers: active.lowers,
             left: active.left.map(|left| (left.share * STEPS).ceil() as u8),
             amount: amount.map(|(text, (stat, value))| {
                 let value = value.map_or("?".into(), |value| text.buff_amount(stat, value));
@@ -232,6 +250,17 @@ impl Tile {
             }),
         }
     }
+}
+
+/// From green to red, through yellow in the middle.
+fn faded(share: f32) -> Hsla {
+    let [red, yellow, green] = [0., 0.125, 0.4];
+    let hue = if share > 0.5 {
+        yellow + (green - yellow) * (share * 2. - 1.)
+    } else {
+        red + (yellow - red) * share * 2.
+    };
+    hsla(hue, 0.75, 0.6, 1.)
 }
 
 /// The one that matters most to damage: a single amount fits. `element`: of who has it.
@@ -252,17 +281,13 @@ fn main_stat(stats: &Stats, element: Option<Element>) -> Option<(Stat, Option<f3
     stats.iter().min_by_key(|(stat, _)| rank(*stat)).copied()
 }
 
-fn is_ending(left: Left) -> bool {
-    left.share < SOON.1 && left.ms.is_none_or(|ms| ms < SOON.0)
-}
-
 impl Drawing<'_> {
     pub(super) fn buffs(&self, buffs: &Buffs) -> Node {
         let (ui, side) = (self.ui, buffs.side());
         let [left, top] = self.layout.buffs.position(buffs.size(), self.screen);
         let rows = buffs.tiles.chunks(buffs.per_row()).map(|tiles| {
             let tiles = tiles.iter().map(|t| {
-                let icon = tile(t, side, ui);
+                let icon = tile(t, buffs.ring, side, ui);
                 match &t.amount {
                     Some(amount) if buffs.amounts => with_amount(icon, amount, buffs, ui),
                     _ => icon,
@@ -318,7 +343,7 @@ fn with_amount(icon: Node, [amount, label]: &[String; 2], buffs: &Buffs, ui: Ui)
         .child(text)
 }
 
-fn tile(tile: &Tile, side: f32, ui: Ui) -> Node {
+fn tile(tile: &Tile, colors: Ring, side: f32, ui: Ui) -> Node {
     // Alone, the giver takes the place of what they give with.
     let (image, giver) = match (&tile.image, &tile.giver) {
         (Some(image), giver) => (Some(image), giver.as_ref()),
@@ -340,12 +365,12 @@ fn tile(tile: &Tile, side: f32, ui: Ui) -> Node {
         .bg(rgb(0x1b1d20))
         .child(place(0., 0.).child(ring(1., side, rgba(0xffffff26).into(), ui)))
         .when_some(tile.left, |this, left| {
-            let ring = ring(f32::from(left) / STEPS, side, tile.color, ui);
+            let ring = ring(f32::from(left) / STEPS, side, tile.ring(colors), ui);
             this.child(place(0., 0.).child(ring))
         })
         // A debuff whose end is not known.
-        .when(tile.left.is_none() && tile.color == theme::red(), |this| {
-            this.child(place(0., 0.).child(ring(1., side, tile.color, ui)))
+        .when(tile.left.is_none() && tile.lowers, |this| {
+            this.child(place(0., 0.).child(ring(1., side, theme::red(), ui)))
         })
         .children(image.map(|image| place(edge, edge).child(whole(image, side * IMAGE))))
         .children(giver.map(|(folder, name)| {
@@ -378,8 +403,14 @@ mod tests {
     use super::*;
 
     fn buffs(count: usize) -> Buffs {
-        let tile = Buffs::example(Text::of(aaru_core::lang::Lang::English), false).tiles[0].clone();
-        Buffs::of(vec![tile; count], false).unwrap()
+        let tile = Buffs::example(
+            Text::of(aaru_core::lang::Lang::English),
+            false,
+            Ring::Element,
+        )
+        .tiles[0]
+            .clone();
+        Buffs::of(vec![tile; count], false, Ring::Element).unwrap()
     }
 
     #[test]
@@ -407,7 +438,7 @@ mod tests {
         assert_eq!(buffs(9).per_row(), 9);
         assert_eq!(buffs(10).per_row(), 5);
         assert_eq!(buffs(14).per_row(), 7);
-        assert!(Buffs::of(Vec::new(), true).is_none());
+        assert!(Buffs::of(Vec::new(), true, Ring::Element).is_none());
     }
 
     #[test]
@@ -422,9 +453,16 @@ mod tests {
     }
 
     #[test]
-    fn warns_only_near_the_end() {
-        let ending = |share, ms| is_ending(Left { share, ms });
-        assert!(ending(0.2, Some(3_000)) && ending(0.2, None));
-        assert!(!ending(0.8, Some(4_000)) && !ending(0.3, Some(9_000)));
+    fn the_ring_goes_from_green_to_red_only_if_asked() {
+        let mut tile = buffs(1).tiles[0].clone();
+        let mut ring = |left, lowers, ring| {
+            (tile.left, tile.lowers) = (Some(left), lowers);
+            tile.ring(ring)
+        };
+        let element = theme::element(Element::Geo);
+        assert_eq!(ring(1, false, Ring::Element), element);
+        let hues = [120, 60, 1].map(|left| ring(left, false, Ring::Time).h);
+        assert!(hues[0] > hues[1] && hues[1] > hues[2]);
+        assert_eq!(ring(120, true, Ring::Time), theme::red());
     }
 }
