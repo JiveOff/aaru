@@ -154,16 +154,22 @@ Training page has the same switch.
   faces: right while walking, wrong while looking around. The radar does not depend on it.
 - The position comes about twice a second (`glide.rs` fills the gaps), and the radar is drawn
   30 times a second at most while the player walks, not at all when they stand still.
-- It hides during scenes (asked by Antoine on 2026-12-29): the game tells the position about
-  twice a second even when the player stands still, and stops while a scene plays. On a scene
-  recorded live, nothing for 31.6 s. In ordinary play it also stops, 10 to 66 times an hour for
-  more than 1.5 s, nearly always after motion state 37: menus, probably, where hiding is right
-  too. No message was found
-  for a video, and none was recorded live.
-- It hides too in the dialogues that hold the player, where the position goes on: `[talk]` in
-  `config/protocol.toml`. Eleven starts seen, each with its end 5 to 66 s later. Only one is known
-  to hold the player. Some dialogues have no start: the radar stays there.
-- It hides during fights, in domains and in someone else's world. Seen over the game by Antoine on
+- The whole overlay, over the game and for OBS, hides while the player only watches (asked by
+  Antoine on 2026-12-29), see `World::watching`:
+  - In scenes: the game tells the position about twice a second even when the player stands
+    still, and stops while a scene plays. Two scenes recorded live: 31.6 s and 65.7 s without any.
+    It also stops 10 to 66 times an hour in ordinary play, nearly always after motion state 37,
+    for a reason not known: the player stands still, and comes back at the same place. These do
+    not count. It goes on in menus and in the
+    pause. In 46 fights, 1.42 s at most, but for one attack that stopped it for 6.8 s: attacking
+    counts as playing.
+  - In the dialogues that hold the player, where the position goes on: `[talk]` in
+    `config/protocol.toml`. Twelve starts seen, each with its end 5 to 115 s later, a choice of
+    answers included. Two are known to hold the player. Some dialogues that hold them
+    too have no start, and look like standing still (one of 3 minutes): the overlay stays there.
+  - No message was found for a video, and none was recorded live.
+- The nearby chests hide in menus and in the pause (`[menu]`). The figures of a fight stay
+  there: it is when they are read. The chests also hide during fights, in domains and in someone else's world. Seen over the game by Antoine on
   2026-12-29 (the radar).
 - Keys are the game's default ones, named after the player's keyboard layout (`A`
   for the burst on AZERTY). Keys changed in the game are not known.

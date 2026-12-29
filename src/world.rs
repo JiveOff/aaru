@@ -180,25 +180,35 @@ pub struct Player {
 }
 
 /// The game tells where the player is about twice a second, even when they stand still. It
-/// stops while a scene plays, and probably in menus. In milliseconds.
-const SILENCE_MS: i64 = 1500;
-/// A dialogue can follow a scene at once.
-const BACK_MS: i64 = 1000;
+/// stops while a scene plays. In milliseconds: it can take up to 1.42 s in a fight.
+const SILENCE_MS: i64 = 2000;
+/// A dialogue or a loading screen can follow a scene: seen 1.8 s after it.
+const BACK_MS: i64 = 2500;
+/// A scene can follow a dialogue: seen 2.3 s before 1.5 s of silence.
+const TALKED_MS: i64 = 3500;
 /// The end of a dialogue also puts characters in place: it does not start another.
-const PLACED_MS: i64 = 2500;
+const PLACED_MS: i64 = 4000;
 
 #[derive(Default)]
 pub struct World {
     pub chests: Vec<Chest>,
     pub challenges: Vec<Challenge>,
     pub player: Option<Player>,
-    /// When the game last told where the player is.
+    /// The bag, the map or the pause is open.
+    pub menu: bool,
+    /// When the game last told where the player is, or that they attack: some attacks stop
+    /// their position for 6.8 s.
     told: Option<i64>,
+    /// The last position can be followed by a silence that means nothing.
+    paused: bool,
     /// When it did again, after a silence.
     back: Option<i64>,
     /// In a dialogue that holds the player.
     talking: bool,
+    /// The last end of a dialogue, or of a step of a quest.
     talked: Option<i64>,
+    /// The end of a dialogue, until they walk.
+    released: Option<i64>,
     scene: Option<u64>,
     /// In someone else's world, whose chests are not the player's.
     guest: bool,
@@ -259,7 +269,11 @@ impl World {
                 command,
                 Some(
                     Command::Scene
+                        | Command::Wonderland
                         | Command::Appear
+                        | Command::Team
+                        | Command::Cast
+                        | Command::Menu
                         | Command::Combat
                         | Command::ObjectState
                         | Command::Challenge
@@ -274,8 +288,28 @@ impl World {
             };
             changed |= match (dir, command) {
                 (Direction::Received, Some(Command::Scene)) => {
-                    self.enter(message.int(p.scene.id));
+                    self.enter(at, message.int(p.scene.id));
                     self.guest = message.int(p.scene.place).is_some_and(|place| place > 1);
+                    false
+                }
+                // No scene comes there.
+                (Direction::Received, Some(Command::Wonderland)) => {
+                    self.stop_watching(at);
+                    false
+                }
+                (Direction::Received, Some(Command::Team)) => {
+                    self.join(message);
+                    false
+                }
+                (Direction::Sent, Some(Command::Menu)) => {
+                    self.menu = message.int(p.menu.open) == Some(1);
+                    false
+                }
+                (_, Some(Command::Cast)) => {
+                    self.told = self.told.map(|_| at);
+                    // A fight can follow a dialogue at once.
+                    self.talking = false;
+                    self.released = None;
                     false
                 }
                 (Direction::Received, Some(Command::Appear)) => {
@@ -296,7 +330,9 @@ impl World {
                     false
                 }
                 (Direction::Sent, Some(Command::TalkEnd)) => {
-                    self.talking = false;
+                    if std::mem::take(&mut self.talking) {
+                        self.released = Some(at);
+                    }
                     self.talked = Some(at);
                     false
                 }
@@ -310,15 +346,25 @@ impl World {
         changed
     }
 
-    fn enter(&mut self, scene: Option<u64>) {
+    fn enter(&mut self, at: i64, scene: Option<u64>) {
         self.scene = scene;
         self.player = None;
-        self.talking = false;
+        self.stop_watching(at);
         self.around.clear();
         self.monsters.clear();
         self.rocks.clear();
         self.avatars.clear();
         self.gathers.clear();
+    }
+
+    /// A loading screen. Until the game tells where the player is, nothing is known.
+    fn stop_watching(&mut self, at: i64) {
+        // It can come between a scene and the next.
+        self.back = self.watching(at).then_some(at);
+        self.told = None;
+        self.menu = false;
+        self.talking = false;
+        self.released = None;
     }
 
     /// The scene, outside domains, events and the worlds of others.
@@ -351,6 +397,16 @@ impl World {
     fn find(&mut self, group: u64, config: u64) -> Option<&mut Chest> {
         let mut chests = self.chests.iter_mut();
         chests.find(|c| (c.group, c.config) == (group, config))
+    }
+
+    /// Some of the player's characters only come with the team.
+    fn join(&mut self, message: Message) {
+        let p = protocol::current();
+        let members = message.messages(p.team.member);
+        let entities = members.filter_map(|member| member.message(p.team.entity));
+        let avatars = entities.filter(|entity| entity.message(p.entity.avatar).is_some());
+        let ids = avatars.filter_map(|entity| entity.int(p.entity.id));
+        self.avatars.extend(ids);
     }
 
     fn appear(&mut self, at: i64, entity: Message) -> bool {
@@ -558,11 +614,16 @@ impl World {
         true
     }
 
-    /// The player only watches: a scene, a dialogue that holds them, probably a menu.
+    fn silent(&self, now: i64) -> bool {
+        !self.paused && self.told.is_some_and(|told| now - told > SILENCE_MS)
+    }
+
+    /// The player only watches: a scene, or a dialogue that holds them.
     pub fn watching(&self, now: i64) -> bool {
         self.talking
-            || self.told.is_none_or(|told| now - told > SILENCE_MS)
+            || self.silent(now)
             || self.back.is_some_and(|back| now - back < BACK_MS)
+            || self.released.is_some_and(|end| now - end < TALKED_MS)
     }
 
     fn follow(&mut self, now: i64, message: Message) {
@@ -590,12 +651,17 @@ impl World {
             // The game counts from the west.
             let facing = (turn.unwrap_or_default() + 270.).rem_euclid(360.);
             self.player = Some(Player { scene, at, facing });
-            if self.told.is_some_and(|told| now - told > SILENCE_MS) {
+            if self.silent(now) {
                 self.back = Some(now);
             }
             self.told = Some(now);
-            // They walk: the end of the dialogue was missed.
-            self.talking &= info.int(p.motion.state) == Some(p.motion.still);
+            let state = info.int(p.motion.state);
+            self.paused = state == Some(p.motion.paused);
+            // They walk: nothing holds them, even if the end of the dialogue was missed.
+            if state != Some(p.motion.still) {
+                self.talking = false;
+                self.released = None;
+            }
         }
     }
 }
@@ -892,20 +958,26 @@ mod tests {
     #[test]
     fn knows_when_the_player_only_watches() {
         let mut world = in_teyvat();
-        let avatar = message(7, &[int(2, 5), message(10, &[int(2, 10000087)])]);
-        received(&mut world, 1, 23648, &avatar);
+        let avatar = message(5, &[int(2, 5), message(10, &[int(2, 10000087)])]);
+        received(&mut world, 1, 6295, &message(10, &[avatar]));
         let stand = |world: &mut World, now, state| {
             let info = message(2, &[at(10., 20.), int(4, state)]);
             let moving = message(11, &[message(4, &[int(1, 5), info]), int(5, 7)]);
             world.command(now, Direction::Sent, 4369, &moving);
         };
-        assert!(world.watching(1));
+        // Not told yet.
+        assert!(!world.watching(60_000));
         stand(&mut world, 1000, 2);
         assert!(!world.watching(1000 + SILENCE_MS) && world.watching(1001 + SILENCE_MS));
+        // An attack can stop the position.
+        world.command(2500, Direction::Sent, 20286, &[]);
+        assert!(!world.watching(2500 + SILENCE_MS));
         // Back after a scene, which a dialogue may follow.
         stand(&mut world, 30_000, 2);
-        assert!(world.watching(30_300));
-        stand(&mut world, 30_000 + BACK_MS, 2);
+        assert!(world.watching(31_400));
+        for now in [31_000, 32_000, 30_000 + BACK_MS] {
+            stand(&mut world, now, 2);
+        }
         assert!(!world.watching(30_000 + BACK_MS));
 
         world.command(40_000, Direction::Sent, 25063, &[]);
@@ -914,14 +986,38 @@ mod tests {
         assert!(world.watching(41_500));
         world.command(41_600, Direction::Sent, 26297, &[]);
         world.command(42_600, Direction::Sent, 25063, &[]);
-        assert!(!world.watching(42_600));
+        // A scene may follow, unless they walk.
+        stand(&mut world, 42_700, 2);
+        assert!(world.watching(42_700));
+        stand(&mut world, 43_000, 4);
+        assert!(!world.watching(43_000));
+        // A step of a quest without dialogue.
+        world.command(43_500, Direction::Sent, 26297, &[]);
+        assert!(!world.watching(43_500));
         // The end was missed.
         world.command(50_000, Direction::Sent, 25063, &[]);
         assert!(world.watching(50_000));
-        for now in [50_100, 51_200] {
+        for now in [50_100, 51_100, 52_700] {
             stand(&mut world, now, 4);
         }
-        assert!(!world.watching(51_200));
+        assert!(!world.watching(52_700));
+        // A fight starts.
+        world.command(52_710, Direction::Sent, 25063, &[]);
+        assert!(world.watching(52_710));
+        world.command(52_720, Direction::Sent, 20286, &[]);
+        assert!(!world.watching(52_720));
+        // Silences of ordinary play.
+        stand(&mut world, 52_800, 37);
+        assert!(!world.watching(60_000));
+        stand(&mut world, 60_000, 2);
+        assert!(!world.watching(60_000));
+        world.command(60_100, Direction::Sent, 830, &int(9, 1));
+        assert!(world.menu && !world.watching(60_100));
+        world.command(60_200, Direction::Sent, 830, &[]);
+        assert!(!world.menu);
+        // The Wonderland does not tell it.
+        received(&mut world, 60_500, 3661, &int(9, 1));
+        assert!(!world.watching(90_000));
     }
 
     #[test]

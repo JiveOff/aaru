@@ -106,6 +106,8 @@ jump = 11
 dash = 41
 # Standing still.
 still = 2
+# After this one, the position can stop for a while in ordinary play. Its cause is not known.
+paused = 37
 
 # A dialogue of a quest that holds the player, both sent by the game: its start (presumably
 # the characters put in place for the camera) and the end of a step of a quest. Seen eleven
@@ -113,6 +115,12 @@ still = 2
 [talk]
 start = 25063
 end = 26297
+
+# Sent by the game when a menu or the pause opens (open = 1), then without it once closed.
+# Seen with the pause, the bag and the map. Victory screens have it too.
+[menu]
+command = 830
+open = 9
 
 # Hit data: { result = { … } }.
 [hit]

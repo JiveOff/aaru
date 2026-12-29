@@ -133,7 +133,7 @@ impl Nearby {
     /// `None` when nothing is left to take in the range.
     pub fn new(model: &Model, names: &Names, settings: &Settings) -> Option<Self> {
         let chosen = settings.overlay_chests;
-        if !chosen.on || fighting(model) && !chosen.in_fights {
+        if !chosen.on || model.world.menu || fighting(model) && !chosen.in_fights {
             return None;
         }
         // Neither in a domain nor in someone else's world.

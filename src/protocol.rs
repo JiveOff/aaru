@@ -73,6 +73,7 @@ pub enum Command {
     Disappear,
     TalkStart,
     TalkEnd,
+    Menu,
     Abilities,
     Reaction,
     Avatars,
@@ -114,6 +115,7 @@ pub struct Protocol {
     pub engaged: Engaged,
     pub motion: Motion,
     pub talk: Talk,
+    pub menu: Menu,
     pub hit: Hit,
     pub appear: Appear,
     pub entity: Entity,
@@ -183,7 +185,7 @@ impl Protocol {
         items.filter(|(id, _)| *id != self.union.command).collect()
     }
 
-    fn commands(&self) -> [(u16, Command); 39] {
+    fn commands(&self) -> [(u16, Command); 40] {
         [
             (self.area.command, Command::Area),
             (self.scene.command, Command::Scene),
@@ -202,6 +204,7 @@ impl Protocol {
             (self.disappear.command, Command::Disappear),
             (self.talk.start, Command::TalkStart),
             (self.talk.end, Command::TalkEnd),
+            (self.menu.command, Command::Menu),
             (self.abilities.command, Command::Abilities),
             (self.reaction.command, Command::Reaction),
             (self.avatars.command, Command::Avatars),
@@ -356,6 +359,7 @@ pub struct Motion {
     pub jump: u64,
     pub dash: u64,
     pub still: u64,
+    pub paused: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -363,6 +367,13 @@ pub struct Motion {
 pub struct Talk {
     pub start: u16,
     pub end: u16,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Menu {
+    pub command: u16,
+    pub open: u32,
 }
 
 #[derive(Debug, Deserialize)]
