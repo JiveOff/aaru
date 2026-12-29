@@ -41,6 +41,8 @@ const CIRCLE: f32 = 300.;
 const BADGES: f32 = 344.;
 /// A mark fades out this close to another element of the overlay.
 const FREE: f32 = 16.;
+/// Between two marks, in degrees: the width of a label at this distance.
+const APART: f32 = 13.5;
 /// Further away, they would hide each other.
 const AROUND: usize = 6;
 /// Under this difference, in metres, it is at the same height.
@@ -392,10 +394,20 @@ impl Drawing<'_> {
             .rounded_full()
             .border_1()
             .border_color(rgba(0xffffff30));
-        let marks = ways.iter().take(AROUND).rev().map(|(found, way)| {
+        let ways = &ways[..ways.len().min(AROUND)];
+        let places = spread(&ways.iter().map(|(_, way)| way.toward).collect::<Vec<_>>());
+        let marks = ways.iter().zip(places).rev().map(|((found, way), place)| {
             let turn = way.toward - player.facing;
-            let (sin, cos) = turn.to_radians().sin_cos();
-            let on = |out: f32, axis: usize| middle[axis] + [sin, -cos][axis] * out;
+            // The tip shows the way, even when the badge had to make room.
+            let on = |out: f32, axis: usize| {
+                let toward = if out == CIRCLE {
+                    turn
+                } else {
+                    place - player.facing
+                };
+                let (sin, cos) = toward.to_radians().sin_cos();
+                middle[axis] + [sin, -cos][axis] * out
+            };
             let tip = [[0., -9.], [6., 6.], [0., 3.], [-6., 6.]];
             let tip = polygon(&tip, turn, 20., theme::yellow(), ui)
                 .left(ui.px(on(CIRCLE, 0) - 10.))
@@ -430,6 +442,41 @@ impl Drawing<'_> {
         });
         div().child(circle).children(marks)
     }
+}
+
+/// Moves these directions away from each other, as little as possible, when they are closer than
+/// `APART`. In degrees.
+fn spread(toward: &[f32]) -> Vec<f32> {
+    let mut order: Vec<usize> = (0..toward.len()).collect();
+    let angle = |i: usize| toward[i].rem_euclid(360.);
+    order.sort_by(|a, b| angle(*a).total_cmp(&angle(*b)));
+    // Starts after the widest gap: nothing is pushed across it.
+    let count = order.len();
+    let before = |i: usize| {
+        let gap = angle(order[i]) - angle(order[(i + count - 1) % count]);
+        if i == 0 { gap + 360. } else { gap }
+    };
+    let first = (0..count).max_by(|a, b| before(*a).total_cmp(&before(*b)));
+    order.rotate_left(first.unwrap_or_default());
+    let start = order.first().map_or(0., |i| angle(*i));
+    // Groups that touch: where they start, as a sum, and how many.
+    let mut groups: Vec<(f32, usize)> = Vec::new();
+    for (rank, i) in order.iter().enumerate() {
+        let wanted = (angle(*i) - start).rem_euclid(360.) - rank as f32 * APART;
+        let mut group = (wanted, 1);
+        while let Some(last) = groups.pop_if(|l| l.0 / l.1 as f32 >= group.0 / group.1 as f32) {
+            group = (group.0 + last.0, group.1 + last.1);
+        }
+        groups.push(group);
+    }
+    let mut places = vec![0.; count];
+    let moved = groups
+        .iter()
+        .flat_map(|(sum, count)| std::iter::repeat_n(sum / *count as f32, *count));
+    for ((rank, i), at) in order.iter().enumerate().zip(moved) {
+        places[*i] = start + at + rank as f32 * APART;
+    }
+    places
 }
 
 /// Between two areas: left, top, width and height. Negative when they overlap.
@@ -572,6 +619,25 @@ mod tests {
         assert_eq!(places, [[0., 500., -20.], [90., 0., 0.]]);
         // Nothing left: the radar goes away.
         assert!(Nearby::around(player, vec![chest([0., 0., 150.])], chosen).is_none());
+    }
+
+    #[test]
+    fn marks_make_room_for_each_other() {
+        let close = |places: Vec<f32>, wanted: &[f32]| {
+            assert_eq!(places.len(), wanted.len());
+            for (place, wanted) in places.iter().zip(wanted) {
+                let away = (place - wanted + 540.).rem_euclid(360.) - 180.;
+                assert!(away.abs() < 0.01, "{places:?}");
+            }
+        };
+        close(super::spread(&[]), &[]);
+        close(super::spread(&[-90.]), &[270.]);
+        close(super::spread(&[10., 100., -120.]), &[10., 100., 240.]);
+        // Each goes half of the way, across the north too.
+        close(super::spread(&[100., 98.]), &[105.75, 92.25]);
+        close(super::spread(&[1., 200., -1.]), &[6.75, 200., 353.25]);
+        // Pushed against the next one, which moves too.
+        close(super::spread(&[0., 1., 14.]), &[355. - 3.5, 5., 18.5]);
     }
 
     #[test]
