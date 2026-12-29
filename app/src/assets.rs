@@ -42,10 +42,14 @@ pub fn has_image(name: &str) -> bool {
     STORE.as_ref().is_some_and(|store| store.has(name))
 }
 
+/// Whether an image that is not there yet is being downloaded.
+pub fn is_coming(name: &str) -> bool {
+    STORE.as_ref().is_some_and(|store| store.is_coming(name))
+}
+
 /// What to give to `img`. Draws nothing until the image is there.
-pub fn image(folder: &str, name: impl std::fmt::Display) -> String {
-    let name = format!("{folder}/{name}");
-    if has_image(&name) {
+pub fn image(name: &str) -> String {
+    if has_image(name) {
         format!("images/{name}")
     } else {
         NOTHING.into()
