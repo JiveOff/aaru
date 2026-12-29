@@ -234,3 +234,8 @@ listen --packets > captures\debug.jsonl
 ```
 
 From another computer, go through SSH: `ssh -L 22780:127.0.0.1:22780 user@host`.
+
+## License
+
+This document, `websocket-example.html` and `aaru.proto` are under the [MIT license](LICENSE-MIT):
+copy what you need into your tool. The rest of Aaru is under the GPL.

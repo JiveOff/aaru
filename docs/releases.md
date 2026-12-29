@@ -106,7 +106,8 @@ field by field. The game's raw packets never leave it.
    `tools/ask_admin.ps1` then makes `aaru.exe` ask for administrator rights when it is
    opened: without them, it cannot read the network.
 3. Prepare a **draft** GitHub release with `aaru-<version>-windows-x64.zip` (the
-   executable and the licenses), its SHA-256, and notes made from the pull requests.
+   executable and the licenses, those of the libraries in `THIRD-PARTY.txt`), its SHA-256,
+   and notes made from the pull requests.
    A person publishes it: CI cannot play the game.
 
 `linux.yml` builds `aaru-<version>-linux-x64.tar.gz` at the same time, for the same draft.
@@ -125,7 +126,8 @@ with a new one, the cache is worth nothing and the next run compiles everything 
 ## Before the repository becomes public
 
 Antoine's decisions, on 2026-12-27: the repository will be public, under the MIT
-license, and the images are downloaded instead of shipped.
+license, and the images are downloaded instead of shipped. On 2026-12-29 he chose the GPL,
+version 3 only, for the versions after 0.1.3: a closed copy of those is not allowed.
 
 - **Rotations.** `data/rotations.json` holds about 6,000 rotations by KQM's
   contributors, with no terms of reuse, and KQM has not answered yet. The Training page
@@ -148,7 +150,7 @@ license, and the images are downloaded instead of shipped.
 - **Rights.** `LICENSE`, `NOTICE.md`, the README and the General settings say what
   belongs to whom. Keep `data/credits.toml` up to date when a source is
   added: the application shows it, and `NOTICE.md` must say the same. gcsim has been
-  under AGPL-3.0 since 2026-09-19: do not copy its code into Aaru, which is MIT.
+  under AGPL-3.0 since 2026-09-19: do not copy its code into Aaru, which is GPL.
 - **HoYoverse.** Its [fan rules](https://www.hoyolab.com/article/143098) tolerate
   personal, non-commercial use, without giving any right, and ask for the notice in
   `NOTICE.md`. They say nothing of an application that only reads the network, and

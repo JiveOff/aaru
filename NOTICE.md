@@ -1,4 +1,20 @@
-# What the MIT license does not cover
+# Aaru's license, and what it does not cover
+
+Aaru, copyright (C) 2026 Antoine (JiveOff), is free software: you can redistribute it and/or
+modify it under the terms of version 3 of the GNU General Public License, and no other, as
+published by the Free Software Foundation. It is distributed in the hope that it will be
+useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE).
+
+Its source code is at https://github.com/JiveOff/aaru. Each published version has its own,
+under the tag of the same name.
+
+Versions up to 0.1.3 were published under the MIT license, and stay under it.
+
+These files stay under the [MIT license](docs/LICENSE-MIT), so that any tool can use them,
+whatever its own license: `docs/fight-format.md`, `docs/fight-format.example.json`,
+`docs/websocket.md`, `docs/websocket-example.html` and `docs/aaru.proto`. A tool that only
+talks to Aaru's WebSocket or reads its files does not have to be under the GPL.
 
 ## Genshin Impact
 
@@ -7,9 +23,11 @@ Aaru is a free fan project, not affiliated with or endorsed by HoYoverse.
 © All rights reserved by miHoYo. Other properties belong to their respective owners.
 
 The game's images belong to HoYoverse, and so do the names, texts and figures taken from
-it in `data/`. The MIT license gives no right to them. The application downloads the images
-from gi.yatta.moe when they are shown: this repository only has those visible in the
-screenshots of `docs/images/`, and the executable has none.
+it in `data/`. The GPL gives no right to them. As an additional permission under section 7 of
+the GPL, version 3, you may convey Aaru, modified or not, together with them.
+
+The application downloads the images from gi.yatta.moe when they are shown: this repository
+only has those visible in the screenshots of `docs/images/`, and the executable has none.
 
 The video in the README shows the game, and its music is "Nephrite of Deshret" by HOYO-MiX:
 both belong to HoYoverse.
@@ -44,7 +62,7 @@ both belong to HoYoverse.
 
 This table comes from `data/credits.toml`, also shown in the application's settings.
 
-The license of paimon.moe covers the banners: Copyright (c) 2021 Made Baruna. gcsim has
+The license of paimon.moe covers the banners: see `data/LICENSE-paimon-moe`. gcsim has
 been under AGPL-3.0 since 2026-09-19.
 
 `.claude/skills/gpui-kit/` is a copy of GPUI Kit's own guide, under Apache-2.0: see its
@@ -54,4 +72,5 @@ been under AGPL-3.0 since 2026-09-19.
 AGPL-3.0-or-later. It only prepares data: the application contains no gcsim code.
 
 The other dependencies, listed in `Cargo.lock`, are under permissive licenses, or
-under MPL-2.0 for `option-ext`. A published build comes with their texts.
+under MPL-2.0 for `option-ext`. All of them are compatible with the GPL. A published build
+comes with their texts, in `THIRD-PARTY.txt`.

@@ -232,6 +232,7 @@ impl Stats {
                 Some(text.settings.diagnostics_detail),
                 diagnostics,
             ))
+            .child(small(text.settings.license))
             .child(small(text.settings.rights))
     }
 

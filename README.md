@@ -278,8 +278,11 @@ Aaru stands on the work of many others, first of all
 [NOTICE.md](NOTICE.md) and in the application's settings. None of these projects endorses
 Aaru.
 
-Aaru's code is under the [MIT license](LICENSE). [NOTICE.md](NOTICE.md) lists what it does
-not cover.
+Aaru is free software under the [GNU GPL](LICENSE), version 3: you can use it, change
+it and share it, as long as what you share stays under the same license, with its source code.
+It comes with no warranty. The versions up to 0.1.3 are under the MIT license.
+[NOTICE.md](NOTICE.md) lists what the GPL does not cover, and the few files that stay under
+MIT for the tools that work with Aaru.
 
 Genshin Impact, its images, names and texts belong to HoYoverse.
 © All rights reserved by miHoYo. Other properties belong to their respective owners.
