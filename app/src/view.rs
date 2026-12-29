@@ -99,7 +99,7 @@ use motion::{Motion, rise, slide};
 use notice::News;
 use onboarding::Onboarding;
 use overview::shown_team;
-use placement::Moving;
+use placement::Placement;
 use press::{press, press_column, press_if};
 use settings::Tab;
 use skills::Sheets;
@@ -339,8 +339,8 @@ pub struct Stats {
     news: News,
     /// Whether the menu shows a fight going on.
     fighting: bool,
-    /// Element of the overlay being moved in the settings.
-    moving: Option<Moving>,
+    /// The overlay in the settings.
+    placement: Placement,
     /// The overlay as a web page.
     stream: Stream,
     /// On the settings page of the WebSocket.
@@ -474,7 +474,7 @@ impl Stats {
             opened_once: false,
             news: News::default(),
             fighting: false,
-            moving: None,
+            placement: Placement::default(),
             stream: Stream::default(),
             watched: Watched::default(),
             stage: match onboarding {
@@ -691,6 +691,7 @@ impl Stats {
             self.goal_view.editing = None;
         } else if self.watched.changing_key {
             self.watched.changing_key = false;
+        } else if self.placement.shrink() {
         } else {
             return;
         }
@@ -1428,6 +1429,7 @@ impl Stats {
             chosen += &format!(", overlay {}", on(settings.overlay));
             chosen += &format!(", buffs {}", on(settings.shows_buffs()));
             chosen += &format!(", pity {}", on(settings.shows_pity()));
+            chosen += &format!(", radiance {}", on(settings.shows_radiance()));
         }
         chosen += &format!(", OBS {}", on(settings.streaming.on));
         let content = move |_: &mut App| {
@@ -1734,6 +1736,7 @@ impl Render for Stats {
                     .children(self.notice_line(&model, cx))
                     .child(div().flex_1().min_h_0().w_full().child(self.turn(content))),
             );
+        let root = root.children(self.enlarged_screen(&model, window, cx));
         root.child(
             div()
                 .relative()

@@ -4,6 +4,7 @@ use crate::presence::{Card, Line, Picture, Piece, Presence, Visual};
 
 use super::*;
 use crate::overlay::buffs::Ring;
+use crate::overlay::layout::{Element as Part, Scene};
 use crate::overlay::nearby::{Chests, RANGES, Shape};
 use crate::setup::{self, Place};
 use crate::{startup, tray};
@@ -11,6 +12,8 @@ use crate::{startup, tray};
 pub(super) const MENU_WIDTH: f32 = 200.;
 /// Any wider, and the eye loses which switch goes with which words.
 pub(super) const CONTENT_WIDTH: f32 = 640.;
+/// The two columns of the WebSocket.
+const TOOLS_WIDTH: f32 = 1040.;
 pub(super) const PADDING: f32 = 32.;
 /// Choices for `Settings::keep_fights`.
 const KEEP_FIGHTS: [u32; 5] = [7, 30, 90, 365, 0];
@@ -97,7 +100,7 @@ impl Stats {
             Tab::General => self.general(cx).into_any_element(),
             Tab::Fights => self.fight_settings(cx).into_any_element(),
             Tab::World => self.world_settings(cx).into_any_element(),
-            Tab::Overlay => self.overlay(model, cx).into_any_element(),
+            Tab::Overlay => self.overlay(model, window, cx).into_any_element(),
             Tab::Discord => self.discord(model, cx).into_any_element(),
             Tab::ThirdParty => self.third_party(cx).into_any_element(),
             Tab::Tools => self.tools(model, cx).into_any_element(),
@@ -106,9 +109,21 @@ impl Stats {
         };
         // The small screen and the two columns deserve the room.
         let width = match self.tab {
-            Tab::Overlay | Tab::Tools => placement::WIDTH,
+            Tab::Overlay => placement::WIDTH,
+            Tab::Tools => TOOLS_WIDTH,
             _ => CONTENT_WIDTH,
         };
+        let content = v_flex()
+            .w_full()
+            .max_w(px(width))
+            .flex_shrink_0()
+            .gap_6()
+            .child(slide(self.blocks().step(0), content))
+            .children(self.error.as_ref().map(|error| {
+                div()
+                    .text_color(theme::red())
+                    .child(format!("{} ({error})", text.settings.not_saved))
+            }));
         h_flex()
             .size_full()
             .items_start()
@@ -127,27 +142,17 @@ impl Stats {
                             .children(Tab::MENU.map(|tab| self.tab(tab, cx))),
                     ),
             )
-            .child(
-                div().flex_1().min_w_0().h_full().child(
-                    v_flex()
-                        .size_full()
-                        .px(px(PADDING))
-                        .py_6()
-                        .child(
-                            v_flex()
-                                .w_full()
-                                .max_w(px(width))
-                                .gap_6()
-                                .child(slide(self.blocks().step(0), content))
-                                .children(self.error.as_ref().map(|error| {
-                                    div()
-                                        .text_color(theme::red())
-                                        .child(format!("{} ({error})", text.settings.not_saved))
-                                })),
-                        )
-                        .overflow_y_scrollbar(),
-                ),
-            )
+            .child(div().relative().flex_1().min_w_0().h_full().map(|this| {
+                let page = v_flex().size_full().px(px(PADDING)).py_6().child(content);
+                if self.tab != Tab::Overlay {
+                    return this.child(page.overflow_y_scrollbar());
+                }
+                // A click on the small screen moves the page.
+                self.travel(window);
+                let scroll = &self.placement.scroll;
+                let page = page.id("overlay").overflow_y_scroll().track_scroll(scroll);
+                this.child(page).vertical_scrollbar(scroll)
+            }))
             .into_any_element()
     }
 
@@ -500,16 +505,40 @@ impl Stats {
             )
     }
 
-    /// Over the game, the DPS, the buffs, the chests and the pity have one switch each. OBS has
-    /// the DPS, and the others if they are on. The choices of the DPS are the same for both: they
-    /// go under OBS when it is the only one.
-    fn overlay(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
+    /// Whether the DPS is on display somewhere: it always is on the page for OBS.
+    pub(super) fn shows_fights(&self) -> bool {
+        self.settings.streaming.on || overlay::AVAILABLE && self.settings.overlay
+    }
+
+    /// OBS, then the elements of the overlay, sorted by scene. A scene is only a way to sort them:
+    /// each one has its switch, for the game and for OBS, where the DPS is always on.
+    fn overlay(
+        &self,
+        model: &Model,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let elements = self.settings.streaming.on || overlay::AVAILABLE;
+        v_flex()
+            .gap_6()
+            .child(self.streaming(cx))
+            .when(elements, |this| {
+                let rows = match self.placement.scene {
+                    Scene::Exploration => vec![self.nearby_chests(cx).into_any_element()],
+                    Scene::Fight => self.fight_scene(cx),
+                    Scene::Wishes => self.wish_scene(cx),
+                };
+                this.child(div().h(px(1.)).bg(theme::border()))
+                    .child(self.scene_choice(cx))
+                    .child(self.placement(model, window, cx))
+                    .children(rows)
+            })
+    }
+
+    /// The choices of the DPS are the same over the game and in OBS: they stay without its switch
+    /// when only OBS has it.
+    fn fight_scene(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let text = self.text();
-        let streaming = self.settings.streaming.on;
-        let over_game = overlay::AVAILABLE && self.settings.overlay;
-        let others = streaming || overlay::AVAILABLE;
-        let any = streaming || overlay::AVAILABLE && self.settings.over_game();
-        let shown = self.overlay_switch(cx);
         #[cfg(target_os = "linux")]
         let detail = if self.settings.over_game() && overlay::linux::needs_restart() {
             text.overlay.restart
@@ -518,33 +547,29 @@ impl Stats {
         };
         #[cfg(not(target_os = "linux"))]
         let detail = text.overlay.detail;
-        let switches = v_flex()
-            .gap_6()
-            .when(overlay::AVAILABLE, |this| {
-                let fights = over_game.then(|| self.fight_elements(cx));
-                this.child(with_choices(
-                    shown.row(text.overlay.name, Some(detail)),
-                    fights.unwrap_or_default(),
-                ))
-            })
-            .when(others, |this| {
-                this.child(self.active_buffs(cx))
-                    .child(self.nearby_chests(cx))
-                    .child(self.pity_switch(cx))
-            })
-            .child(self.streaming(!over_game, cx));
-        // Only the small screen takes the whole width.
-        v_flex()
-            .gap_6()
-            .child(switches.max_w(px(CONTENT_WIDTH)))
-            .when(any, |this| {
-                this.child(div().h(px(1.)).bg(theme::border()))
-                    .child(self.placement(model, cx))
-            })
+        let mut choices = Vec::new();
+        if self.shows_fights() {
+            choices = self.fight_elements(cx);
+        }
+        let mut rows = Vec::new();
+        if overlay::AVAILABLE {
+            let switch = self.overlay_switch(cx).row(text.overlay.name, Some(detail));
+            let switch = self.lit_row(Part::Damage, switch, cx);
+            let under = if self.settings.overlay {
+                std::mem::take(&mut choices)
+            } else {
+                Vec::new()
+            };
+            rows.push(with_choices(switch, under).into_any_element());
+        }
+        rows.extend(choices);
+        rows.push(self.active_buffs(cx).into_any_element());
+        rows.push(self.chests_in_fights(cx));
+        rows
     }
 
     /// What goes along with the DPS.
-    pub(super) fn fight_elements(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn fight_elements(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let text = self.text();
         let training = Toggle::new("overlay-training")
             .checked(self.settings.overlay_training)
@@ -563,8 +588,10 @@ impl Stats {
         let training = training.row(text.overlay.training, Some(text.overlay.training_detail));
         let log = log.row(text.overlay.log, Some(text.overlay.log_detail));
         let mut rows = Vec::new();
-        rows.extend(TRAINING.then(|| training.into_any_element()));
-        rows.push(log.into_any_element());
+        rows.push(self.lit_row(Part::Log, log, cx));
+        if TRAINING {
+            rows.push(self.lit_row(Part::Action, training, cx));
+        }
         rows
     }
 
@@ -613,13 +640,11 @@ impl Stats {
                 .into_any_element(),
             ];
         }
-        with_choices(
-            buffs.row(text.overlay.buffs, Some(text.overlay.buffs_detail)),
-            rows,
-        )
+        let buffs = buffs.row(text.overlay.buffs, Some(text.overlay.buffs_detail));
+        with_choices(self.lit_row(Part::Buffs, buffs, cx), rows)
     }
 
-    fn pity_switch(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn wish_scene(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let text = self.text().overlay;
         let pity = Toggle::new("overlay-pity")
             .checked(self.settings.shows_pity())
@@ -628,7 +653,19 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
-        pity.row(text.pity, Some(text.pity_detail))
+        let radiance = Toggle::new("overlay-radiance")
+            .checked(self.settings.shows_radiance())
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.overlay_radiance = Some(*on);
+                this.save();
+                cx.notify();
+            }));
+        let radiance = radiance.row(self.text().wishes.radiance, Some(text.radiance_detail));
+        let pity = pity.row(text.pity, Some(text.pity_detail));
+        vec![
+            self.lit_row(Part::Pity, pity, cx),
+            radiance.into_any_element(),
+        ]
     }
 
     /// Behind the radar and the guide of a route.
@@ -658,12 +695,6 @@ impl Stats {
                 move |this, _, _, cx| this.edit_chests(|chests| chests.range = range, cx),
             ))
         });
-        let in_fights = Toggle::new("chests-in-fights")
-            .checked(chosen.in_fights)
-            .on_change(cx.listener(|this, on: &bool, _, cx| {
-                let on = *on;
-                this.edit_chests(|chests| chests.in_fights = on, cx);
-            }));
         let map = self.map_choice(cx);
         let switch = self.chests_switch(cx);
         let choice = |title, detail, control| {
@@ -684,13 +715,31 @@ impl Stats {
                     choices("chests-range", ranges.into()),
                 )
                 .into_any_element(),
-                in_fights
-                    .row(text.chests_in_fights, None)
-                    .into_any_element(),
             ];
             rows.extend(map.map(IntoElement::into_any_element));
         }
-        with_choices(switch.row(text.chests, Some(text.chests_detail)), rows)
+        let switch = switch.row(text.chests, Some(text.chests_detail));
+        with_choices(self.lit_row(Part::Radar, switch, cx), rows)
+    }
+
+    /// Another place, but the same choices as out of the fights, where they have to be on.
+    fn chests_in_fights(&self, cx: &mut Context<Self>) -> AnyElement {
+        let text = self.text().overlay;
+        let chosen = self.settings.overlay_chests;
+        let switch = Toggle::new("chests-in-fights")
+            .checked(chosen.on && chosen.in_fights)
+            .disabled(!chosen.on)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                let on = *on;
+                this.edit_chests(|chests| chests.in_fights = on, cx);
+            }));
+        let detail = if chosen.on {
+            text.chests_in_fights_detail
+        } else {
+            text.chests_off
+        };
+        let switch = switch.row(text.chests_in_fights, Some(detail));
+        self.lit_row(Part::FightRadar, switch, cx)
     }
 
     fn edit_chests(&mut self, edit: impl FnOnce(&mut Chests), cx: &mut Context<Self>) {
