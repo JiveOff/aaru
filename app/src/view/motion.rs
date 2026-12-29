@@ -502,12 +502,7 @@ impl Stats {
 
     /// The ready-made components follow the same choice.
     pub(super) fn follow_animations(&mut self, cx: &mut App) {
-        let preference = if self.settings.animations {
-            ReduceMotionPreference::System
-        } else {
-            ReduceMotionPreference::Reduce
-        };
-        set_reduce_motion_preference(preference, cx);
+        follow(self.settings.animations, cx);
         self.animated = !cx.reduce_motion();
     }
 
@@ -518,6 +513,16 @@ impl Stats {
         self.save();
         cx.notify();
     }
+}
+
+/// Whether the ready-made components move: `wanted` in the settings, and by the system.
+pub(super) fn follow(wanted: bool, cx: &mut App) {
+    let preference = if wanted {
+        ReduceMotionPreference::System
+    } else {
+        ReduceMotionPreference::Reduce
+    };
+    set_reduce_motion_preference(preference, cx);
 }
 
 /// A block that comes from the left.

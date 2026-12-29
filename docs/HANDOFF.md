@@ -81,7 +81,8 @@ Read only the one your work touches, and write what you learn there rather than 
 | `src/announcements.rs`, `app/src/view/notice.rs` | The line above the page, from Antoine's issues on GitHub. How to write one: `docs/releases.md`. |
 | `src/client.rs` | The version of the game, read when it logs in, and whether it is newer than `config/protocol.toml`. |
 | `app/src/home.rs`, `app/src/tray.rs` | The main window, which may close while Aaru runs, and the icon of the notification area. |
-| `app/src/startup.rs`, `app/src/instance.rs` | Opening Aaru with the computer (Linux only for now), and one Aaru at a time. |
+| `app/src/startup.rs`, `app/src/instance.rs` | Opening Aaru with the computer, and one Aaru at a time. |
+| `app/src/setup.rs`, `app/src/view/setup.rs` | Installing Aaru on Windows and removing it, and the window for it. See `docs/releases.md`. |
 | `app/src/restart.rs`, `tools/sign_release.sh` | Starting again after an update, and signing a release with Antoine's GPG key. |
 | `src/bin/` | `record` (capture to file), `analyze` (explore a capture), `presence` (command-line presence), `listen` (what the WebSocket sends). |
 | `app/src/engine.rs` | Capture, fights and Discord, off the UI thread. |
@@ -103,7 +104,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `data/`, `tools/sources.toml` | The game's data, not in Git since 2026-12-29 (asked by Antoine). `python3 tools/update.py` makes it, from the commits listed in `sources.toml`; `build.rs` says when to run it again. Never edit it by hand, nor commit it: change the script. |
 | `.github/workflows/data.yml` | Makes it for the other workflows, and keeps it in a cache until a script or a source changes. |
 | `docs/fight-format.md`, `src/fight_file.rs` | Open format for shared fights, and its export. |
-| `src/images.rs`, `app/src/assets.rs` | The game's images: downloaded when first shown, then kept in `%APPDATA%\Aaru\images`. |
+| `src/images.rs`, `app/src/assets.rs` | The game's images: downloaded when first shown, then kept in `images`, beside an installed Aaru, otherwise in `%APPDATA%\Aaru`. |
 | `app/src/pictures.rs` | The same images once decoded: show them with `picture`, never with `img` and a name, or GPUI keeps them until Aaru closes. |
 | `src/wiki.rs`, `app/src/view/skills.rs` | What talents and constellations do, asked to gi.yatta.moe when a character's page is opened. Never written to disk: Antoine does not want this data stored. |
 | `src/upcoming.rs`, `app/src/view/upcoming.rs` | The setting that asks api.lunaris.moe, off by default. Its answers and images stay in memory, and nothing is asked while it is off. Do not mention it in the README (Antoine). Its prices are checked against the usual ones (`planner::Price`): if they differ, no plan is shown. |

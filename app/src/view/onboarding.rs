@@ -55,13 +55,13 @@ const PLAYED: [(u64, u64); 3] = [(44, 10000106), (45, 10000103), (43, 10000107)]
 const PLAYED_FOR: i64 = 3;
 
 /// The colours of the logo's sandstone, rather than those of the pages.
-fn sand() -> Hsla {
+pub(super) fn sand() -> Hsla {
     rgb(0xf2e2ba).into()
 }
-fn pale_sand() -> Hsla {
+pub(super) fn pale_sand() -> Hsla {
     rgb(0xb9b3a4).into()
 }
-fn dim_sand() -> Hsla {
+pub(super) fn dim_sand() -> Hsla {
     rgb(0x928d81).into()
 }
 
@@ -81,7 +81,7 @@ impl Step {
         let questions = [
             (Self::Discord, true),
             (Self::Overlay, overlay::AVAILABLE),
-            (Self::Startup, startup::AVAILABLE),
+            (Self::Startup, startup::available()),
         ];
         let asked = questions.into_iter().filter(|(_, available)| *available);
         asked.map(|(step, _)| step)
