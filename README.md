@@ -5,12 +5,11 @@
 <h1 align="center">Aaru</h1>
 
 <p align="center">
-  <b>Change your gear, hit something, see your DPS.</b><br>
-  Right in Teyvat, with no more trips to Miliastra Wonderland to test a build.
+  <b>You play, Aaru keeps track.</b><br>
+  A companion for your fights, your DPS, your wishes and your exploration in Genshin Impact.
 </p>
 
 <p align="center">
-  Aaru shows your Genshin Impact fights, characters and wishes.<br>
   No OCR: the numbers come from the game's network traffic, and nothing in the game is changed.
 </p>
 
@@ -46,9 +45,10 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
   <img src="docs/images/fight.png" alt="A fight in Aaru: DPS over time, the buffs of a character on the same timeline, damage and share of each character" width="830">
 </p>
 
-- **Test a build anywhere**: Miliastra Wonderland has a DPS test, but you have to go back
-  to Teyvat each time you want to change your gear. With Aaru, swap an artifact and hit
-  the nearest enemy.
+- **Test your builds** wherever you like. The DPS test worlds that players make in Miliastra
+  Wonderland are great for it, some with an enemy that never dies: Aaru goes well with
+  them, and shows what is behind the total. In Teyvat, hit the nearest enemy to compare two
+  artifacts.
 - **Live DPS**, for the team and each character: damage, share, crit rate, best hit.
   It runs from the first hit to the last.
 - **Shields**: the damage absorbed by enemies' shields, and a switch to count it in the DPS
@@ -61,7 +61,8 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
   `Furina E > Skirk E N2Q N5D N5C N5D N5`.
 - **Reactions** triggered by each character, and the **resistances** of enemies.
 - **Endgame modes** are recognized: Spiral Abyss, Imaginarium Theater, Stygian Onslaught
-  and Miliastra Wonderland. In its DPS tests, Aaru can follow the test's own timer.
+  and Miliastra Wonderland. In some DPS test worlds,
+  Aaru can follow the world's own timer.
 - **History**: find any past fight by enemy, character or mode, and pin the ones that
   matter. Full details are kept for 30 days by default, or forever if you prefer.
 - **Export** to [gcsim](https://gcsim.app), to compare a fight with its simulation, or to
