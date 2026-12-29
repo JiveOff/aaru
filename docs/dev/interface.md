@@ -168,8 +168,9 @@ Training page has the same switch.
 
 What is over the game has two switches, which ignore each other (asked by Antoine on
 2026-12-29): `Settings::overlay` for the DPS and all that goes with it, up to the rotation, and
-`overlay_chests.on` for the nearby chests. The guide of a farming route shows as long as it is
-followed, whatever they say. The window is there for any of the three (`Stats::wants_overlay`).
+`overlay_chests.on` for the nearby chests and the guide of a farming route ("Show in game" on the
+Map page). Off, the guide is hidden and its switch is disabled, but the route goes on: it comes back
+as it was. While a route is followed, the lists of the Map page have a line to stop it. The window is there for either switch (`Stats::wants_overlay`).
 OBS always has the DPS, and the chests with their switch.
 
 - Nothing is injected. `Follower` finds the game's window (Unity's window class,
