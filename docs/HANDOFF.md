@@ -282,7 +282,8 @@ Never confirmed live:
   a session (command 4213, answered by 4480 in about 20 ms), 2 to 27 times per capture on
   2026-12-27, with up to 23 minutes in between. No capture shows a change, nor what
   makes it ask. It is given per area (`area_type` 1), not per subzone;
-- dashes and jumps (`D`, `J`) against what was really played;
+- dashes and jumps (`D`, `J`) against what was really played, and walk cancels (`W`,
+  `DW`), whose rule is a first try (`docs/dev/rotation.md`);
 - the carry-over of the old "Genshin Helper" data, tested on sample files only;
 - Spiral Abyss and Imaginarium Theater on real traffic;
 - wishes appearing in the application as they are made;

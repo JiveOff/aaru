@@ -25,6 +25,8 @@
     {"t": 40, "type": "application", "from": "c1", "to": "e1", "element": "cryo"},
     {"t": 200, "type": "buff", "from": "c2", "to": "e1", "origin": "constellation", "origin_id": 2, "stats": [{"stat": "cryo_resist", "value": -0.2}]},
     {"t": 410, "type": "distance", "by": "c1", "meters": 2.4},
+    {"t": 480, "type": "motion", "by": "c1", "state": "run"},
+    {"t": 620, "type": "motion", "by": "c1", "state": "busy"},
     {"t": 640, "type": "hit", "from": "c3", "to": "e1", "damage": 9120, "crit": false, "element": "hydro", "origin": "skill", "summon": true},
     {"t": 640, "type": "reaction", "from": "c3", "to": "e1", "reaction": "frozen"},
     {"t": 900, "type": "hit", "from": null, "to": "e1", "damage": 3300, "crit": false, "element": "cryo", "origin": "other"},
