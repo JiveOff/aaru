@@ -111,6 +111,8 @@ Wishes, achievements, inventory, goals, and one folder per account.
 - GOOD keys are checked against Genshin Optimizer's own list of materials: all there
   on 2026-12-27. Its import ignores `materials`; other tools read them. Quest items are
   not exported, because some are named like a real material.
+- "Export the account" on the overview gathers every format (`Stats::export_window`), each with
+  the tools that read it. The pages keep their own buttons.
 - A page exports whole lists, whatever its filters (`good::Part`). Read in Genshin
   Optimizer's code on 2026-12-29: a list missing from the file changes nothing there, but
   by default the import deletes the artifacts and weapons missing from a list it has.

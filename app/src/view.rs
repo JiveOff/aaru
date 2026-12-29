@@ -7,6 +7,7 @@ mod buffs;
 mod characters;
 mod credits;
 mod curves;
+mod dialog;
 mod exploration;
 mod export;
 mod fight;
@@ -85,6 +86,7 @@ use crate::tray::Summary;
 use achievements::AchievementView;
 use artifacts::ArtifactView;
 use characters::CharacterView;
+use export::ExportWindow;
 use fight::FightView;
 use fights::FightsView;
 use goals::GoalView;
@@ -158,9 +160,8 @@ const PAST_FADE: f32 = 120.;
 const TOP_FADE: f32 = 20.;
 /// GPUI's gradients have two colours: a curve takes several, one above the other.
 const FADE_STEPS: u8 = 12;
-/// The button beside the title of a group, and its icon.
-const HEADING_BUTTON: f32 = CONTROL;
-const HEADING_ICON: f32 = 12.;
+/// Line of the title of a group.
+const HEADING_LINE: f32 = 22.;
 const COPIED_FOR: Duration = Duration::from_secs(2);
 /// Pictures at most in front of a fight, in the history and on its page.
 const ENEMY_ICONS: usize = 3;
@@ -331,6 +332,7 @@ pub struct Stats {
     update_search: Option<Task<()>>,
     /// What the last update changed, until it is closed.
     whats_new: Option<WhatsNew>,
+    export_window: Option<ExportWindow>,
     /// Whether the window has opened since Aaru started.
     opened_once: bool,
     news: News,
@@ -467,6 +469,7 @@ impl Stats {
             allowing: Allowing::No,
             update_search: None,
             whats_new: None,
+            export_window: None,
             opened_once: false,
             news: News::default(),
             fighting: false,
@@ -1056,7 +1059,7 @@ impl Stats {
                 let shown = shown.map(|row| {
                     let text = this.text();
                     let line = match *row {
-                        MenuRow::Account => this.account_heading(&model, cx).into_any_element(),
+                        MenuRow::Account => menu_heading(text.export.account).into_any_element(),
                         MenuRow::World => menu_heading(text.menu.world).into_any_element(),
                         MenuRow::Fights => menu_heading(text.menu.fights).into_any_element(),
                         MenuRow::Page(page) => this.page_row(page, &model, cx).into_any_element(),
@@ -1658,6 +1661,7 @@ impl Render for Stats {
             .text_color(theme::text())
             .text_size(px(13.))
             .child(title_bar)
+            .children(self.export_window(&model, cx))
             .children(self.whats_new(cx));
         if asking {
             let questions = self.onboarding(window, cx);
@@ -1959,7 +1963,7 @@ fn menu_heading(label: &'static str) -> Div {
         .pb_1()
         .child(
             small(label)
-                .line_height(px(HEADING_BUTTON))
+                .line_height(px(HEADING_LINE))
                 .font_weight(FontWeight::MEDIUM),
         )
 }
@@ -1967,22 +1971,6 @@ fn menu_heading(label: &'static str) -> Div {
 /// Where a row of the menu goes, whatever it is.
 fn menu_slot() -> Div {
     div().w_full().flex_shrink_0().h(px(MENU_PITCH)).px_2()
-}
-
-/// At the end of such a heading, in line with the times of the fights below.
-fn heading_button(id: &'static str, icon: IconName, tip: &'static str) -> Press {
-    press(id, tip)
-        .size(px(HEADING_BUTTON))
-        .mr(px((HEADING_ICON - HEADING_BUTTON) / 2.))
-        .justify_center()
-        .rounded(px(5.))
-        .hover(|style| style.bg(theme::hover()))
-        .child(
-            Icon::new(icon)
-                .size(px(HEADING_ICON))
-                .text_color(theme::muted()),
-        )
-        .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
 }
 
 fn page_header(title: String) -> Div {

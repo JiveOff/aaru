@@ -35,6 +35,13 @@ All have the same size, icons alone included: Antoine found the small ones hard 
 In the settings, a button also has an icon, unless it only answers a question. A choice among
 several is a `chip`, inside `choices`. The installer and the first launch have their own buttons.
 
+## Windows over the page
+
+The export of the account and the news of an update use `app/src/view/dialog.rs`, and so should
+any other. One margin all around, 24 px (Antoine found them too narrow on the sides,
+2026-12-29): title, text, highlighted rows and buttons start and end on the same two lines. The
+bar of what scrolls goes in the margin, see `dialog_scroll`.
+
 ## Order of the characters
 
 Characters page and To do: the lent ones in the team and the team first, then the order chosen
@@ -151,8 +158,18 @@ One section for each subject (`Tab::MENU` in `app/src/view/settings.rs`), asked 
   section last shown, never Help.
 
 What only matters once a switch is on goes under it, along a line on the left:
-`with_choices`. The choices of the DPS are under it, or under the overlay for OBS when the DPS
-is not over the game, so that they are never under a switch that is off.
+`with_choices`. The choices of the DPS are under it, or on their own when only OBS has the DPS, so
+that they are never under a switch that is off.
+
+Overlay and streaming starts with OBS, whose address stays in sight, then sorts the elements by
+scene (asked by Antoine on 2026-12-29): `layout::Scene`, for exploration, fights and wishes. A scene
+is only a way to sort the settings and the preview, as Antoine insisted: no switch for a scene, no
+priority, one address for OBS. Its preview and its rows have the same width, 800 px at most. In the
+preview (`app/src/view/placement.rs`), an element is dragged into place, or clicked to go to its
+switch, which lights up. One that is off is a dotted outline with its name. The shape of the screen
+is chosen above it, by default that of the game when the overlay was last over it
+(`Settings::game_size`): Antoine has an ultra-wide screen. It only changes the preview, since a place
+is counted from the edges. Enlarge gives it the whole window.
 
 A setting that is on or off is a `Toggle` (`app/src/view/toggle.rs`), and `Toggle::row` puts it at
 the end of its words: the whole row acts on a click and lights up under the mouse. Rows are never
@@ -200,14 +217,18 @@ the bottom left, last actions played, by default at the top under a boss's life 
 timer, and next action of the rotation during a training, by default under the character. Off by default. It has its own section in the settings, and the
 Training page has the same switch.
 
-What is over the game has four switches, which ignore each other (asked by Antoine on
+What is over the game has five switches, which ignore each other (asked by Antoine on
 2026-12-29): `Settings::overlay` for the DPS and all that goes with it, up to the rotation,
 `overlay_buffs` for the active buffs (never used, it follows the DPS: `shows_buffs`),
-`overlay_pity` for the pity over the wish screen (it follows the DPS too: `shows_pity`), and
+`overlay_pity` for the pity over the wish screen (it follows the DPS too: `shows_pity`),
+`overlay_radiance` for the count of Capturing Radiance there (it follows the pity:
+`shows_radiance`), and
 `overlay_chests.on` for the nearby chests and the guide of a farming route ("Show in game" on the
 Map page). Off, the guide is hidden and its switch is disabled, but the route goes on: it comes back
 as it was. While a route is followed, the lists of the Map page have a line to stop it. The window is there for any switch (`Stats::wants_overlay`).
-OBS always has the DPS, and the three others with their switch.
+OBS always has the DPS, and the others with their switch.
+The chests kept during fights (`Chests::in_fights`) are an element of the fight scene, with their own
+place there: `Layout::fight_radar`, the same as elsewhere until it is moved.
 
 - Nothing is injected. `Follower` finds the game's window (Unity's window class,
   owned by the process seen in the system's list), reads its position, and covers
@@ -223,7 +244,8 @@ OBS always has the DPS, and the three others with their switch.
   nearest edge, or to the middle, in the units of a 1920 × 1080 screen: like the
   game's interface, it holds in a window of another size or shape. The settings
   draw the overlay with the same code (`Preview`), over a rough copy of the
-  game's interface measured on one screenshot.
+  game's interface measured on one screenshot. On another shape of screen, each part of that
+  copy keeps to its edge: a guess, not seen in the game.
 - The next steps go under the action when there is no room on its right.
 - The last actions (`Log`) are the last turns of `gcsim::turns`, written as in the
   copied notation. A burst is filled, a skill outlined, with a thick line under it when
