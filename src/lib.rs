@@ -59,6 +59,7 @@ pub mod training;
 pub mod tree;
 pub mod upcoming;
 pub mod updates;
+pub mod water;
 mod web;
 pub mod wiki;
 pub mod wish_files;

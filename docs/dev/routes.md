@@ -14,7 +14,14 @@ gather from there, in order.
   the nearest teleport points, the nearest stop each time, then 2-opt. A step is cut where a
   teleport is shorter, counted as 60 m of walk. The most worthwhile steps come first, 60 at
   most. On the 50 routes compared on 2026-12-29, for the same number of points it is about as
-  long as the official one. Lengths are straight lines: cliffs and water are not known.
+  long as the official one. Lengths are straight lines: cliffs are not known.
+- `src/water.rs` tells the water of Teyvat by its colour on the site's images of the background
+  (288 of 256 pixels, 8 m each, 2 MB). A walk with more than 60 m of water in one go counts as
+  very long, so another start or order replaces it. Over all 166 kinds of points, legs across
+  more than 60 m of water went from 199 to 11, the last ones towards islands. Snow,
+  the tundra and frozen lakes are told apart; one forest is not, and has an exception. What is
+  in the water itself is left alone, as in Fontaine. The other maps have the same colours
+  without water: nothing is read there.
 - The player chooses between both when both exist, the official one first.
 
 ## Floors and heights

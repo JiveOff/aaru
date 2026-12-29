@@ -7,8 +7,10 @@ use aaru_core::guide::Guide;
 use aaru_core::images::LABELS;
 use aaru_core::map::{Label, Place};
 use aaru_core::routes::{self as core, Atlas, Kind as GateKind, ORES, SPECIALTIES, Step};
+use aaru_core::water::{self, Water};
 
 use super::*;
+use crate::assets::get_image;
 use crate::view::settings::choices;
 
 /// Of the site: other plants, food and wood.
@@ -58,6 +60,8 @@ struct Key {
     complete: bool,
     /// How many teleport points the player has here.
     unlocked: Option<usize>,
+    /// Whether it goes around the water.
+    water: bool,
 }
 
 #[derive(Default)]
@@ -74,6 +78,8 @@ pub(super) struct RouteView {
     chosen: Option<u64>,
     /// Aaru's own route is wanted even when the site has one.
     complete: bool,
+    /// Of Teyvat. `None` until a route needs it.
+    water: Option<Answer<Arc<Water>>>,
     /// `None` while it is being made.
     made: Option<(Key, Option<Rc<[Step]>>)>,
     step: Option<usize>,
@@ -97,6 +103,7 @@ impl RouteView {
     pub(super) fn forget_failures(&mut self) {
         self.atlases.retain(|_, a| !matches!(a, Answer::Failed));
         self.official.retain(|_, a| !matches!(a, Answer::Failed));
+        self.water.take_if(|water| matches!(water, Answer::Failed));
     }
 
     /// Names of floors are in a language.
@@ -305,6 +312,7 @@ impl Stats {
                 }
             });
         }
+        self.look_for_water(cx);
         self.map_view.look_at_locks(model);
         self.make_route(model, cx);
         if self.map_view.routes.aim
@@ -333,6 +341,19 @@ impl Stats {
         }
     }
 
+    /// Reads where the water is.
+    fn look_for_water(&mut self, cx: &mut Context<Self>) {
+        let map = self.map_view.map;
+        if self.map_view.routes.water.is_some() || !water::is_known(map) {
+            return;
+        }
+        self.map_view.routes.water = Some(Answer::Asked);
+        let read = async move { Water::read(map, get_image()).map(Arc::new) };
+        self.look_for(read, cx, move |this, water| {
+            this.map_view.routes.water = Some(Answer::new(water, "water on the map"));
+        });
+    }
+
     fn make_route(&mut self, model: &Model, cx: &mut Context<Self>) {
         let view = &self.map_view;
         let map = view.map;
@@ -344,9 +365,12 @@ impl Stats {
             return;
         };
         let places = view.found(group, label);
-        if places.is_empty() {
+        let water = view.routes.water.as_ref();
+        let water = water.filter(|_| water::is_known(map));
+        if places.is_empty() || matches!(water, Some(Answer::Asked)) {
             return;
         }
+        let water = water.and_then(Answer::found).cloned();
         let which = (map.scene, label);
         let wanted = !view.routes.complete && atlas.has_official(label);
         let official = view.routes.official.get(&which);
@@ -370,16 +394,17 @@ impl Stats {
             label,
             complete: official.is_none(),
             unlocked: unlocked.map(|points| points.len()),
+            water: water.is_some(),
         };
         if view.routes.made.as_ref().is_some_and(|made| made.0 == key) {
             return;
         }
         let (places, unlocked) = (places.to_vec(), unlocked.cloned());
         let asked = async move {
-            let unlocked = unlocked.as_ref();
+            let (unlocked, water) = (unlocked.as_ref(), water.as_deref());
             match official {
-                Some(steps) => atlas.start(map, &steps, unlocked),
-                None => core::compute(map, &places, &atlas.gates, unlocked),
+                Some(steps) => atlas.start(map, &steps, unlocked, water),
+                None => core::compute(map, &places, &atlas.gates, unlocked, water),
             }
         };
         let before = view.routes.made.as_ref().map(|made| made.0);
