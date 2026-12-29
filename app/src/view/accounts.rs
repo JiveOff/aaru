@@ -10,6 +10,8 @@ use super::*;
 /// The menu's width without what surrounds the list: margins, padding and borders.
 const LIST_WIDTH: f32 = SIDEBAR_WIDTH - 27.;
 const LIST_HEIGHT: f32 = 320.;
+/// The header as a whole, for what changes under the mouse.
+const FRONT: &str = "account-front";
 
 impl Stats {
     /// Background, picture and nickname chosen in game. With several accounts, an arrow
@@ -35,7 +37,7 @@ impl Stats {
             .anchor(Anchor::TopLeft)
             .p(px(4.))
             .trigger_style(StyleRefinement::default().w_full())
-            .trigger(card.hover(|style| style.opacity(0.8)))
+            .trigger(card)
             .content(move |_, _, cx| {
                 let menu = cx.entity();
                 stats.update(cx, |this, cx| this.account_list(&menu, cx))
@@ -62,6 +64,7 @@ impl Stats {
                 .child(content)
         };
         press_if(several, "profile", name.clone())
+            .group(FRONT)
             .relative()
             .w_full()
             // For the focus: the picture covers the rest.
@@ -111,11 +114,21 @@ impl Stats {
                             ),
                     )
                     .when(several, |this| {
+                        // Only the arrow lights up: fading the card would fade its
+                        // gradient too, and let the picture show through.
                         this.child(
-                            Icon::new(IconName::ChevronDown)
-                                .size(px(16.))
+                            div()
                                 .flex_shrink_0()
-                                .text_color(theme::secondary()),
+                                .p(px(4.))
+                                .mr(px(-4.))
+                                .rounded(px(5.))
+                                .text_color(theme::secondary())
+                                .group_hover(FRONT, |style| {
+                                    style
+                                        .bg(theme::text().opacity(0.16))
+                                        .text_color(theme::text())
+                                })
+                                .child(Icon::new(IconName::ChevronDown).size(px(16.))),
                         )
                     }),
             )
