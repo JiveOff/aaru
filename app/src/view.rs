@@ -970,7 +970,17 @@ impl Stats {
     /// Alone at the bottom, with no background: the past fights go on under it, and
     /// one gradient hides them both above and behind it.
     fn settings_row(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
+        let text = self.text();
+        let (settings, help) = (text.menu.settings, text.settings.help);
+        let shown = self.page == Page::Settings;
+        let helped = shown && self.tab == Tab::Help;
+        // They have their own background: that of the menu goes back to its page.
+        let over = |this: &mut Self, over: &bool, _: &mut Window, cx: &mut Context<Self>| {
+            if *over {
+                this.point_at(None, cx);
+            }
+        };
+        h_flex()
             .absolute()
             .bottom_0()
             .left_0()
@@ -978,16 +988,41 @@ impl Stats {
             .h(px(SETTINGS_ROW))
             .px_2()
             .py(px(8.))
+            .gap(px(4.))
             // A click here is never for the fight behind.
             .block_mouse_except_scroll()
-            .child(self.nav(
-                "settings",
-                IconName::Settings,
-                self.text().menu.settings.into(),
-                None,
-                Page::Settings,
-                cx,
-            ))
+            .child(
+                menu_row(
+                    "settings",
+                    settings,
+                    menu_icon(IconName::Settings),
+                    shown && !helped,
+                )
+                .flex_1()
+                .min_w_0()
+                .on_hover(cx.listener(over))
+                .on_click(cx.listener(|this, _, window, cx| {
+                    // The help has its own button.
+                    let tab = match this.tab {
+                        Tab::Help => Tab::General,
+                        tab => tab,
+                    };
+                    this.open_settings(tab, window, cx);
+                }))
+                .child(settings),
+            )
+            .child(
+                menu_row("help", help, menu_icon(IconName::LifeBuoy), helped)
+                    .w(px(MENU_ROW))
+                    .flex_shrink_0()
+                    .px_0()
+                    .justify_center()
+                    .on_hover(cx.listener(over))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.open_settings(Tab::Help, window, cx);
+                    }))
+                    .tooltip(move |window, cx| Tooltip::new(help).build(window, cx)),
+            )
     }
 
     /// With the button that opens the page of all fights. The current fight comes

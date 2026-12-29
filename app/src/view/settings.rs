@@ -155,15 +155,23 @@ impl Stats {
         let active = self.tab == tab;
         let label = tab.label(self.text());
         menu_row(label, label, menu_icon(tab.icon()), active)
-            .on_click(cx.listener(move |this, _, _, cx| {
-                if this.tab != tab {
-                    this.tab = tab;
-                    this.watched.changing_key = false;
-                    this.change_blocks();
-                }
-                cx.notify();
-            }))
+            .on_click(cx.listener(move |this, _, _, cx| this.turn_to(tab, cx)))
             .child(label)
+    }
+
+    fn turn_to(&mut self, tab: Tab, cx: &mut Context<Self>) {
+        if self.tab != tab {
+            self.tab = tab;
+            self.watched.changing_key = false;
+            self.change_blocks();
+        }
+        cx.notify();
+    }
+
+    /// From anywhere, at one of the sections.
+    pub(super) fn open_settings(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
+        self.turn_to(tab, cx);
+        self.go(Page::Settings, window, cx);
     }
 
     fn play_again(&self, cx: &mut Context<Self>) -> Button {
