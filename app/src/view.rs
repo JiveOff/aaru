@@ -258,6 +258,8 @@ enum Installing {
     /// Installed, but this is still the previous version running.
     Done,
     Failed,
+    /// Not signed as it should be: nothing to open, nor to install by hand.
+    Refused,
 }
 
 pub struct Stats {
@@ -476,7 +478,7 @@ impl Stats {
     /// Follows the setting: looks now then once a day, or forgets about it.
     fn look_for_updates(&mut self, cx: &mut Context<Self>) {
         // An update being installed stays on display.
-        if matches!(self.installing, Installing::No | Installing::Failed) {
+        if !matches!(self.installing, Installing::Running | Installing::Done) {
             self.update = None;
             self.installing = Installing::No;
         }
@@ -1017,7 +1019,7 @@ impl Stats {
     fn click_update(&mut self, cx: &mut Context<Self>) {
         match self.installing {
             Installing::No => self.install_update(cx),
-            Installing::Running => {}
+            Installing::Running | Installing::Refused => {}
             Installing::Done => restart::try_now(cx),
             Installing::Failed => cx.open_url(updates::PAGE),
         }
@@ -1040,7 +1042,11 @@ impl Stats {
                     Ok(()) => Installing::Done,
                     Err(e) => {
                         eprintln!("cannot update: {e:#}");
-                        Installing::Failed
+                        if e.is::<updates::Refused>() {
+                            Installing::Refused
+                        } else {
+                            Installing::Failed
+                        }
                     }
                 };
                 if this.installing == Installing::Done {
@@ -1073,9 +1079,13 @@ impl Stats {
                 Some(text.updates.failed),
                 Some(text.updates.failed_detail.into()),
             ),
+            (Installing::Refused, _) => (
+                Some(text.updates.refused),
+                Some(text.updates.refused_detail.into()),
+            ),
         };
         let build = label.map_or_else(build, str::to_owned);
-        let clickable = self.installing != Installing::Running;
+        let clickable = !matches!(self.installing, Installing::Running | Installing::Refused);
         press_if(tip.is_some() && clickable, "about", format!("Aaru {build}"))
             .h(px(if OFFICIAL { 36. } else { 50. }))
             .flex_shrink_0()

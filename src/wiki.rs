@@ -168,15 +168,18 @@ fn fill(text: &str, params: &[f64], lang: Lang) -> String {
     out + rest
 }
 
+/// The site writes one or two.
+const MAX_DECIMALS: usize = 9;
+
 /// `format`: "I" for a whole number, "F1" for one decimal, and "P" for a percentage.
 fn figure(value: f64, format: &str, lang: Lang) -> String {
     let (format, percent) = match format.strip_suffix('P') {
         Some(format) => (format, true),
         None => (format, false),
     };
-    let decimals = format.strip_prefix('F').and_then(|n| n.parse().ok());
+    let decimals: Option<usize> = format.strip_prefix('F').and_then(|n| n.parse().ok());
     let value = if percent { value * 100. } else { value };
-    let mut text = format!("{value:.*}", decimals.unwrap_or(0));
+    let mut text = format!("{value:.*}", decimals.unwrap_or(0).min(MAX_DECIMALS));
     // "12.0" says no more than "12".
     if text.contains('.') {
         text.truncate(text.trim_end_matches('0').trim_end_matches('.').len());
@@ -267,6 +270,12 @@ mod tests {
         "10": {"type": 2, "name": "Late", "description": "Helps.", "icon": "UI_Talent_S_X_06"},
         "4": {"type": 2, "name": "Early", "description": "Helps.", "icon": "UI_Talent_S_X_05"}
         }, "constellation": {"0": {"id": 0, "name": "First", "description": "More.", "icon": "UI_Talent_S_X_01"}}}}"##;
+
+    #[test]
+    fn writes_few_decimals_whatever_is_asked() {
+        assert_eq!(figure(1. / 3., "F1", Lang::English), "0.3");
+        assert_eq!(figure(1. / 3., "F12P", Lang::English), "33.333333333%");
+    }
 
     #[test]
     fn reads_the_talents_in_order() {
