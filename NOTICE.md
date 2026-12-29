@@ -47,6 +47,9 @@ This table comes from `data/credits.toml`, also shown in the application's setti
 The license of paimon.moe covers the banners: Copyright (c) 2021 Made Baruna. gcsim has
 been under AGPL-3.0 since 2026-09-19.
 
+`.claude/skills/gpui-kit/` is a copy of GPUI Kit's own guide, under Apache-2.0: see its
+`LICENSE`.
+
 `tools/rotations/main.go` is built with gcsim's packages, so that file is under
 AGPL-3.0-or-later. It only prepares data: the application contains no gcsim code.
 
