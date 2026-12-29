@@ -33,7 +33,8 @@ Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml
 - The window exists only while the game is in front: a layer cannot be hidden.
 - Not seen: a game that Wine shows with its Wayland driver, or inside gamescope.
 - Tried on 2026-12-28 in KWin 5.27, Sway 1.9 (two screens, scale 1.5, full screen), Mutter
-  46 and Openbox with picom, each nested in Xvfb, without a graphics card. Never over the
-  real game. Then
+  46 and Openbox with picom, each nested in Xvfb, without a graphics card. Then
   in a CachyOS virtual machine with Plasma 6 (KWin 6.8, scales 100 to 150 %): no defect,
   except that the panel goes over the task bar when the game's window is partly behind it.
+- On 2026-12-29, the first tester saw the overlay work over the real game with 0.1.3 (Plasma
+  on Wayland), and wishes be read without `WINEPREFIX`.

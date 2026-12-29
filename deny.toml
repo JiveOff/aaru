@@ -1,0 +1,19 @@
+# What the dependencies may be: checked by .github/workflows/dependencies.yml, or with
+# `cargo deny --all-features --workspace check advisories bans sources`.
+
+[advisories]
+# An abandoned crate is not a flaw, and there is often nothing to replace it with.
+unmaintained = "none"
+ignore = [
+    { id = "RUSTSEC-2023-0071", reason = "Reveals a private key: those of the decoder are published" },
+]
+
+[bans]
+# Several versions of a crate are common in a tree this large.
+multiple-versions = "allow"
+
+[sources]
+# Only crates.io, and this one, for the vendored decoder.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-git = ["https://github.com/hashblen/mhy-kcp"]

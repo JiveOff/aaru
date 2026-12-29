@@ -1,8 +1,8 @@
 # Aaru on Linux: experimental version
 
 This version is **experimental**. A first player used it with the real game on CachyOS
-(KDE Plasma on Wayland, Proton-CachyOS, AMD card): the login, fights, Discord, wishes and a
-second session of the game all worked. On Ubuntu 22.04, Debian 13, Fedora 45 and Arch, it
+(KDE Plasma on Wayland, Proton-CachyOS, AMD card): the login, fights, Discord, wishes, the
+overlay and a second session of the game all worked. On Ubuntu 22.04, Debian 13, Fedora 45 and Arch, it
 was only tried with made-up packets.
 
 Everything is there, but this version does not update itself.
@@ -10,7 +10,7 @@ Everything is there, but this version does not update itself.
 ## What you need
 
 - A 64-bit PC (x86-64) with a distribution from 2022 or later: Ubuntu 22.04, Debian 12,
-  Mint 21, Fedora, Arch, openSUSE Tumbleweed… SteamOS should do, in desktop mode.
+  Mint 21, Fedora, Arch, openSUSE Tumbleweed…
 - KDE Plasma, GNOME or another desktop, on Wayland or X11, with a working Vulkan driver.
 - Genshin Impact already running on this computer, with any launcher (TwinTail, Heroic, Lutris, An
   Anime Game Launcher, Steam…).
@@ -70,7 +70,8 @@ there, with "Add it!", while it was open.
 
 ## The overlay
 
-It was only tried over a stand-in for the game, never over Genshin itself.
+It works over the real game for the first player, on KDE Plasma with Wayland. On the other
+desktops, it was only tried over a stand-in for the game.
 
 - **KDE Plasma, Hyprland, Sway, COSMIC** and the other Wayland desktops with "layer-shell":
   nothing to do.
