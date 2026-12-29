@@ -1,4 +1,4 @@
-//! What Aaru uses, and who to thank: `data/credits.toml`.
+//! What Aaru uses, and who to thank: `config/credits.toml`.
 
 use std::sync::LazyLock;
 
@@ -7,7 +7,7 @@ use serde::Deserialize;
 use crate::lang::Lang;
 
 static CREDITS: LazyLock<Credits> = LazyLock::new(|| {
-    toml::from_str(include_str!("../data/credits.toml")).expect("data/credits.toml")
+    toml::from_str(include_str!("../config/credits.toml")).expect("config/credits.toml")
 });
 
 #[derive(Deserialize)]

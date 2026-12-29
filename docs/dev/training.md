@@ -11,9 +11,9 @@ computers only.
 - That build needs `data/rotations.json`, which Git ignores: make it with
   `python3 tools/build_rotations.py`, or copy it from a computer that has it. Without
   it, the compiler says that it could not read the file.
-- To bring the page back for everyone: put the file back in the repository if KQM
+- To bring the page back for everyone: have `tools/update.py` make the file too if KQM
   agrees, turn the feature on by default, and restore the KQM entries of
-  `data/credits.toml`, `NOTICE.md` and the README (all in the commit that removed them).
+  `config/credits.toml`, `NOTICE.md` and the README (all in the commit that removed them).
 
 The page shows a rotation of `data/rotations.json`. Once the player starts the
 training, it follows the rotation while they fight, then reviews the last fight.

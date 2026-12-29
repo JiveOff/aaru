@@ -49,7 +49,7 @@ Wishes, achievements, inventory, goals, and one folder per account.
   whole result out until the next update.
 - UIGF: compared with v4.2 on 2026-12-28. Its Genshin part has the same fields as
   v4.1. The standard asks the application to link to https://uigf.org: the link is in
-  the settings (`data/credits.toml`). Wishes imported without the game's ID leave with
+  the settings (`config/credits.toml`). Wishes imported without the game's ID leave with
   a made-up one.
 - Achievements are copied in UIAF v1.1 (`Account::uiaf`), read by Snap Hutao and
   TeyvatGuide from the clipboard. Its standard only lets an application declare

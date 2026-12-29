@@ -7,12 +7,30 @@ file-by-file downloads.
 import json
 import subprocess
 import tempfile
+import tomllib
+import zlib
 from contextlib import contextmanager
 from pathlib import Path
 
-REPO = "https://gitlab.com/Dimbreath/animegamedata2.git"
-DATA = Path(__file__).resolve().parent.parent / "data"
+TOOLS = Path(__file__).resolve().parent
+DATA = TOOLS.parent / "data"
+SOURCES = TOOLS / "sources.toml"
 LANGUAGES = ["en", "fr"]
+
+# Which scripts and sources data/ was made with, for build.rs.
+STAMP = DATA / "made-with"
+
+
+def sources():
+    return tomllib.loads(SOURCES.read_text("utf-8"))
+
+
+def stamp():
+    """Same as `stamp` in build.rs."""
+    crc = 0
+    for path in sorted([*TOOLS.glob("*.py"), SOURCES], key=lambda p: p.name):
+        crc = zlib.crc32(path.read_bytes().replace(b"\r", b""), crc)
+    return str(crc)
 
 
 class Source:
@@ -33,7 +51,8 @@ def text_files(languages=LANGUAGES):
 
 @contextmanager
 def source(commit, paths):
-    """Empty `commit`: the latest. `paths`: files, or folders ending in /."""
+    """Empty `commit`: the one of sources.toml. `paths`: files, or folders ending in /."""
+    game = sources()["game"]
     with tempfile.TemporaryDirectory() as root:
 
         def git(*args):
@@ -41,16 +60,16 @@ def source(commit, paths):
             return done.stdout.decode().strip()
 
         git("init", "-q")
-        git("remote", "add", "origin", REPO)
+        git("remote", "add", "origin", game["url"])
         git("config", "remote.origin.promisor", "true")
         git("config", "remote.origin.partialclonefilter", "blob:none")
         git("sparse-checkout", "set", "--no-cone", *(f"/{p}" for p in paths))
-        git("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", commit or "HEAD")
+        git("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", commit or game["commit"])
         git("-c", "advice.detachedHead=false", "checkout", "-q", "FETCH_HEAD")
         yield Source(root, git("rev-parse", "HEAD"), git("log", "-1", "--format=%s"))
 
 
 def write(name, lines, language=""):
     out = DATA / language / name
-    out.parent.mkdir(exist_ok=True)
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")

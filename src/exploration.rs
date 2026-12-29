@@ -17,10 +17,11 @@ pub static AREAS: LazyLock<Vec<Area>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../data/exploration.json")).expect("data/exploration.json")
 });
 
-/// Highest progress known per area, in thousandths, see `data/exploration_max.toml`.
+/// Highest progress known per area, in thousandths, see `config/exploration_max.toml`.
 static MAXIMUMS: LazyLock<HashMap<u64, u64>> = LazyLock::new(|| {
-    let table: HashMap<String, u64> = toml::from_str(include_str!("../data/exploration_max.toml"))
-        .expect("data/exploration_max.toml");
+    let table: HashMap<String, u64> =
+        toml::from_str(include_str!("../config/exploration_max.toml"))
+            .expect("config/exploration_max.toml");
     let areas = table.into_iter();
     areas
         .map(|(id, max)| (id.parse().expect("an area's number"), max))

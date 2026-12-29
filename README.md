@@ -253,14 +253,18 @@ place, wishes, items. Only give it to tools you trust.
 
 ## Build from source
 
-On Windows, with [Rust](https://rustup.rs) and the Windows SDK, which has the shader
-compiler `fxc.exe`:
+On Windows, with [Rust](https://rustup.rs), [Python](https://www.python.org) 3.11 or later,
+Git, and the Windows SDK, which has the shader compiler `fxc.exe`:
 
 ```
 git clone https://github.com/JiveOff/aaru
 cd aaru
+python tools/update.py
 cargo build --release --locked -p aaru
 ```
+
+The second to last command gathers the names and figures of the game, which are not in this
+repository: it takes about 90 seconds, and is only needed again when the compiler says so.
 
 The application is then `target\release\aaru.exe`, and says "Unofficial build". The right
 version of Rust is installed by itself.

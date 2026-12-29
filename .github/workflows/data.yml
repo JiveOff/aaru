@@ -1,0 +1,43 @@
+# Makes the game's data, which is not in the repository, for the workflow that calls this
+# one: it is left in an artifact, to download into data/.
+name: Game data
+
+on:
+  workflow_call:
+    inputs:
+      artifact:
+        description: Its name. Two calls in the same run need different ones.
+        type: string
+        default: game-data
+
+permissions:
+  contents: read
+
+jobs:
+  data:
+    name: Make data/
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Not for a release: it starts from nothing but the sources.
+      - uses: actions/cache@v6
+        id: cache
+        if: github.ref_type != 'tag'
+        with:
+          path: data
+          key: game-data-${{ hashFiles('tools/*.py', 'tools/sources.toml') }}
+
+      - name: Make the data
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: python3 tools/update.py
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.artifact }}
+          path: data
+          if-no-files-found: error
+          retention-days: 1
