@@ -22,9 +22,15 @@ const ON_IT: f32 = 10.;
 const GONE: f32 = 25.;
 /// Everything that grows this close is announced: the game sends squares of 20 m, up to the
 /// fourth from the player's, so 80 m at least on each side.
-const CLEAR: f32 = 60.;
-/// After a teleport, what is around does not come all at once. In milliseconds.
+const CLEAR: f32 = 70.;
+/// Farther than this between two looks, the player has teleported. What is around does not
+/// come all at once then: this long, in milliseconds.
+const JUMP: f32 = 50.;
 const SETTLED: i64 = 5000;
+/// The same for what gets close while they walk.
+const NOTICED: i64 = 1500;
+/// Those left out in this time are told together, and for as long.
+const TOLD: i64 = 5000;
 const LOOK_EVERY: i64 = 500;
 /// Both signs of the same thing come in this time, in milliseconds.
 const TOGETHER: i64 = 1500;
@@ -55,6 +61,10 @@ pub struct Guide {
     /// Since when the player is close enough to each stop to see what is there.
     close: HashMap<u64, i64>,
     looked: i64,
+    /// Where they were at the last look, and since when they are around.
+    seen: Option<([f32; 2], i64)>,
+    /// The last ones left out without going there, and when.
+    skipped: Option<(i64, usize)>,
     owned: Option<u64>,
     /// The last things counted by one sign, that the other can still tell.
     told: Vec<(Sign, i64)>,
@@ -106,6 +116,8 @@ impl Guide {
             growing: HashSet::new(),
             close: HashMap::new(),
             looked: 0,
+            seen: None,
+            skipped: None,
             owned: None,
             told: Vec::new(),
             at: None,
@@ -132,22 +144,30 @@ impl Guide {
         self.begin(first.unwrap_or(0));
     }
 
+    /// Gathered along this route.
     pub fn is_done(&self, stop: u64) -> bool {
-        self.done.contains(&stop) || self.growing.contains(&stop)
+        self.done.contains(&stop)
     }
 
-    pub fn is_growing(&self, stop: u64) -> bool {
-        self.growing.contains(&stop)
+    /// Nothing there: gathered before this route, as far as Aaru knows.
+    pub fn is_empty(&self, stop: u64) -> bool {
+        self.growing.contains(&stop) || self.absent.contains(&stop)
     }
 
     pub fn is_left(&self, stop: u64) -> bool {
-        !self.is_done(stop) && !self.absent.contains(&stop)
+        !self.is_done(stop) && !self.is_empty(stop)
     }
 
-    /// Gathered, out of how many on the route.
+    /// How many stops were just left out because nothing is there.
+    pub fn skipped(&self, now: i64) -> Option<usize> {
+        let (when, count) = self.skipped?;
+        (now - when <= TOLD).then_some(count)
+    }
+
+    /// Gathered now or before, out of how many on the route.
     pub fn progress(&self) -> (usize, usize) {
         let all = self.steps.iter().flat_map(|step| &step.stops);
-        let done = all.clone().filter(|stop| self.is_done(stop.id));
+        let done = all.clone().filter(|stop| !self.is_left(stop.id));
         (done.count(), all.count())
     }
 
@@ -189,6 +209,7 @@ impl Guide {
                 self.absent.remove(&stop.id);
                 self.growing.remove(&stop.id);
             }
+            self.close.clear();
         }
         self.begin(step);
     }
@@ -198,7 +219,6 @@ impl Guide {
         self.here = false;
         self.last = None;
         self.on = None;
-        self.close.clear();
         self.look();
     }
 
@@ -254,6 +274,8 @@ impl Guide {
         }
     }
 
+    /// Which stops of the whole route are empty, from as far as the game tells.
+    ///
     /// `announced`: where the game says that some of it grows. `sure`: it does announce this
     /// item. True if a stop is not to be shown any more, or is again.
     pub fn look_around(&mut self, now: i64, announced: &[[f32; 2]], sure: bool) -> bool {
@@ -261,21 +283,25 @@ impl Guide {
             return false;
         }
         self.looked = now;
-        let Some(at) = self.at.filter(|_| self.here) else {
+        let Some(at) = self.at else {
             self.close.clear();
+            self.seen = None;
             return false;
         };
-        let stops = self.steps[self.step].stops.iter();
+        let walked = |from: &([f32; 2], i64)| self.map.distance(from.0, at) <= JUMP;
+        let arrived = self.seen.filter(walked).map_or(now, |(_, since)| since);
+        self.seen = Some((at, arrived));
+        let stops = self.steps.iter().flat_map(|step| &step.stops);
         let stops = stops.filter(|stop| !self.done.contains(&stop.id));
         let there = pair(self.map, announced, stops.clone());
+        let clear = CLEAR * self.map.detail();
+        let is_close = |stop: &Place| (0..2).all(|axis| (stop.at[axis] - at[axis]).abs() <= clear);
         let (mut close, mut empty) = (HashMap::new(), Vec::new());
-        for stop in stops.filter(|stop| !there.contains(&stop.id) && self.is_left(stop.id)) {
-            if self.map.distance(at, stop.at) > CLEAR {
-                continue;
-            }
+        let unseen = stops.filter(|stop| !there.contains(&stop.id) && self.is_left(stop.id));
+        for stop in unseen.filter(|stop| is_close(stop)) {
             let since = self.close.get(&stop.id).copied().unwrap_or(now);
             close.insert(stop.id, since);
-            if sure && now - since >= SETTLED {
+            if sure && now - since >= NOTICED && now - arrived >= SETTLED {
                 empty.push(stop.id);
             }
         }
@@ -283,6 +309,9 @@ impl Guide {
         let mut changed = !empty.is_empty();
         for stop in there {
             changed |= self.absent.remove(&stop) | self.growing.remove(&stop);
+        }
+        if !empty.is_empty() {
+            self.skipped = Some((now, self.skipped(now).unwrap_or(0) + empty.len()));
         }
         self.absent.extend(empty);
         if changed {
@@ -323,6 +352,7 @@ impl Guide {
             let near = left.min_by(|a, b| a.0.total_cmp(&b.0));
             if let Some((_, id)) = near.filter(|(away, _)| *away <= SAME) {
                 self.absent.remove(&id);
+                self.growing.remove(&id);
                 self.set(id, true);
                 return true;
             }
@@ -467,7 +497,8 @@ mod tests {
         go(&mut guide, 15.);
         assert_eq!(next(&guide), Some(1));
         go(&mut guide, 40.);
-        assert_eq!((next(&guide), guide.progress().0), (Some(2), 0));
+        assert_eq!((next(&guide), guide.progress().0), (Some(2), 1));
+        assert!(guide.is_empty(1) && !guide.is_done(1));
         // Without an item to count, going there is enough.
         let mut guide = self::guide(None);
         go(&mut guide, 0.);
@@ -503,7 +534,11 @@ mod tests {
         }
         // The first two are close enough, the third one is announced.
         assert!(guide.look_around(9500, &third, true));
-        assert_eq!((next(&guide), guide.progress().0), (Some(3), 0));
+        assert_eq!((next(&guide), guide.progress().0), (Some(3), 2));
+        assert_eq!(
+            [9500, 14_500, 14_501].map(|now| guide.skipped(now)),
+            [Some(2), Some(2), None]
+        );
         // It takes some time after a teleport.
         go(&mut guide, 118.);
         assert!(!guide.look_around(20_000, &[], true));
@@ -512,6 +547,26 @@ mod tests {
         assert!(!guide.look_around(24_000, &[], true));
         assert!(guide.look_around(29_000, &[], true));
         assert_eq!((guide.step, guide.here), (1, false));
+    }
+
+    #[test]
+    fn stops_are_judged_from_afar_and_whatever_their_step() {
+        let mut guide = guide(Some(100_031));
+        // Around the end of the second step, which is not the one under way.
+        go(&mut guide, 3115.);
+        for now in [1000, 3000, 5000] {
+            assert!(!guide.look_around(now, &[], true));
+        }
+        assert!(guide.look_around(6000, &[], true));
+        assert!(guide.is_empty(5) && guide.is_left(4) && !guide.here);
+        // No need to wait as long while walking there.
+        go(&mut guide, 3069.);
+        assert!(!guide.look_around(7000, &[], true));
+        assert!(guide.look_around(8500, &[], true));
+        assert_eq!((guide.is_over(1), guide.skipped(8500)), (true, Some(2)));
+        // One of them shows up after all.
+        assert!(guide.look_around(9000, &[place(0, 3001.).at], true));
+        assert!(guide.is_left(4) && guide.is_empty(5));
     }
 
     #[test]

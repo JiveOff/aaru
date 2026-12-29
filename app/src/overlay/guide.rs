@@ -4,6 +4,7 @@ use aaru_core::guide::{Guide, Now};
 use aaru_core::images::LABELS;
 use aaru_core::map::Map;
 use aaru_core::routes::Kind;
+use gpui_kit::assets::IconName;
 
 use super::land::Land;
 use super::nearby::{DISC, LEVEL, LINE, LINE_GAP, PADDING, RADAR, REACH, arrow, metres, polygon};
@@ -33,6 +34,8 @@ pub(super) struct Lead {
     /// The one under way, from 1, and how many.
     step: (usize, usize),
     progress: (usize, usize),
+    /// How many were just left out, already gathered.
+    skipped: Option<usize>,
     goal: Goal,
     /// The map is wanted behind the disc.
     land: bool,
@@ -49,6 +52,8 @@ enum Goal {
     Walk {
         next: Vec<[f32; 2]>,
         done: Vec<[f32; 2]>,
+        /// Of any step: gathered before, they stay there in gray.
+        empty: Vec<[f32; 2]>,
         /// Of the next one, once the game has shown it.
         height: Option<f32>,
         floor: String,
@@ -88,9 +93,19 @@ impl Lead {
                 .map(str::to_owned),
             step: (guide.step + 1, guide.steps.len()),
             progress: guide.progress(),
+            skipped: guide.skipped(now),
             goal,
             land: settings.overlay_map && settings.images,
         })
+    }
+
+    /// Under the name: the step, or why the next stop has just changed.
+    fn stage(&self, text: &Text) -> String {
+        let (step, steps) = self.step;
+        match self.skipped {
+            Some(count) => text.already_gathered(count),
+            None => text.step_of(step, steps),
+        }
     }
 
     pub fn size(&self) -> [f32; 2] {
@@ -115,8 +130,11 @@ impl Goal {
         }
         let done = guide.steps[guide.step].stops.iter();
         let done = done.filter(|stop| guide.is_done(stop.id));
+        let empty = guide.steps.iter().flat_map(|step| &step.stops);
+        let empty = empty.filter(|stop| guide.is_empty(stop.id));
         Self::Walk {
             done: done.map(|stop| stop.at).collect(),
+            empty: empty.map(|stop| stop.at).collect(),
             next,
             height: real.map(|at| at[1]),
             floor,
@@ -169,11 +187,7 @@ impl Drawing<'_> {
             .flex_shrink_0()
             .gap(ui.px(9.))
             .children(lead.image.as_ref().map(|name| self.label(name, 30.)))
-            .child(lines(
-                lead.name.clone(),
-                text.step_of(lead.step.0, lead.step.1),
-                ui,
-            ))
+            .child(lines(lead.name.clone(), lead.stage(text), ui))
             .child(
                 div()
                     .flex_shrink_0()
@@ -210,6 +224,7 @@ impl Drawing<'_> {
             Goal::Walk {
                 next,
                 done,
+                empty,
                 height,
                 floor,
             } => {
@@ -234,7 +249,7 @@ impl Drawing<'_> {
                             .font_weight(FontWeight::BOLD)
                             .child(metres(far))
                     }));
-                vec![self.walk(lead, player, next, done), line]
+                vec![self.walk(lead, player, next, [done, empty]), line]
             }
         };
         let head = match lead.goal {
@@ -311,7 +326,7 @@ impl Drawing<'_> {
         lead: &Lead,
         player: Option<Player>,
         next: &[[f32; 2]],
-        done: &[[f32; 2]],
+        [done, empty]: [&[[f32; 2]]; 2],
     ) -> Node {
         let ui = self.ui;
         let middle = DISC / 2.;
@@ -332,6 +347,9 @@ impl Drawing<'_> {
         let gathered = gathered.filter(|(at, _)| inside(*at));
         let gathered =
             gathered.map(|(at, _)| self.stop(lead, at, 24., theme::green()).opacity(0.5));
+        let empty = piles(empty.iter().map(spot)).into_iter();
+        let empty = empty.filter(|(at, _)| inside(*at));
+        let empty = empty.map(|(at, _)| self.empty(lead, at));
         // The next one stays on the edge when it is too far.
         let mut spots: Vec<Spot> = next.iter().map(spot).collect();
         let out = away([0.; 2], spots[0]);
@@ -388,6 +406,7 @@ impl Drawing<'_> {
             .text_color(theme::secondary())
             .child(self.text.map.north);
         disc.child(north)
+            .children(empty)
             .children(gathered)
             .children(dots)
             .child(
@@ -398,6 +417,37 @@ impl Drawing<'_> {
             .child(glow)
             .children(shown)
             .children(player.map(|player| arrow(player.facing, middle, ui)))
+    }
+
+    /// Gathered before the route: gray, with a check.
+    fn empty(&self, lead: &Lead, at: Spot) -> Node {
+        let ui = self.ui;
+        let gray = rgb(0x9a9ea8).into();
+        let check = h_flex()
+            .absolute()
+            .right(ui.px(-4.))
+            .bottom(ui.px(-4.))
+            .size(ui.px(13.))
+            .justify_center()
+            .rounded_full()
+            .bg(gray)
+            .child(Child::Icon {
+                icon: IconName::Check,
+                color: rgb(0x111315).into(),
+                size: ui.px(9.),
+            });
+        // Over the picture, whose colors must fade.
+        let veil = div()
+            .absolute()
+            .left_0()
+            .top_0()
+            .size(ui.px(21.))
+            .rounded_full()
+            .bg(rgba(0x3a3d44b0));
+        self.stop(lead, at, 24., gray)
+            .child(veil)
+            .child(check)
+            .opacity(0.85)
     }
 
     fn stop(&self, lead: &Lead, [x, y]: Spot, size: f32, color: Hsla) -> Node {
@@ -591,6 +641,25 @@ mod tests {
             drawn.matches("<div").count(),
             drawn.matches("</div>").count()
         );
+    }
+
+    #[test]
+    fn what_was_already_gathered_stays_in_gray() {
+        let mut model = on_a_route();
+        model.world = in_teyvat();
+        let guide = model.guide.as_mut().unwrap();
+        guide.leave_out([0].into());
+        walk_to(&mut model, -20.);
+        let lead = |model: &Model, now| Lead::new(model, &settings(), now).unwrap();
+        let shown = lead(&model, 0);
+        assert!(matches!(&shown.goal, Goal::Walk { next, done, empty, .. }
+            if (next.len(), done.len(), empty.len()) == (2, 0, 1)));
+        assert!(html(shown).contains(">1 / 3</div>"));
+        let guide = model.guide.as_mut().unwrap();
+        guide.look_around(1000, &[], true);
+        assert!(guide.look_around(7000, &[], true));
+        assert!(html(lead(&model, 7500)).contains(">1 déjà cueilli</div>"));
+        assert!(html(lead(&model, 13_000)).contains(">Étape 1 sur 1</div>"));
     }
 
     fn in_teyvat() -> aaru_core::world::World {
