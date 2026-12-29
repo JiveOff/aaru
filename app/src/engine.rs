@@ -24,6 +24,7 @@ use aaru_core::report;
 use aaru_core::roster::Roster;
 use aaru_core::tracker::{Shown, Tracker};
 use aaru_core::wishes::History;
+use aaru_core::world::World;
 use aaru_core::zones::Zones;
 use anyhow::Result;
 
@@ -60,6 +61,7 @@ pub enum Status {
 pub struct Unsaved {
     pub roster: bool,
     pub account: bool,
+    pub chests: bool,
     /// Finished fights, whole.
     pub fights: Vec<Fight>,
 }
@@ -69,6 +71,8 @@ pub struct Model {
     pub combat: Combat,
     pub roster: Roster,
     pub account: Account,
+    /// Around the player, and the chests they have been near.
+    pub world: World,
     /// What to raise, by priority.
     pub goals: Vec<Goal>,
     /// Of the upcoming characters, once their page is known.
@@ -121,6 +125,7 @@ impl Model {
             combat: Combat::default(),
             roster: Roster::default(),
             account: Account::default(),
+            world: World::default(),
             goals: Vec::new(),
             prices: Prices::new(),
             since: None,
@@ -167,8 +172,13 @@ impl Model {
     }
 
     /// A command from the game, for everything but the location.
-    fn command(&mut self, at: i64, id: u16, message: &[u8]) {
+    fn command(&mut self, at: i64, dir: Direction, id: u16, message: &[u8]) {
         self.account_command(at, id, message);
+        // Where the player goes does not count: only the map shows it, and looks itself.
+        if self.world.command(at, dir, id, message) {
+            self.unsaved.chests = true;
+            self.touch();
+        }
         if self.combat.command(at, id, message) {
             self.touch();
         }
@@ -230,6 +240,9 @@ impl Model {
         }
         if unsaved.account {
             add(accounts::ACCOUNT, serde_json::to_vec(&self.account));
+        }
+        if unsaved.chests {
+            add(accounts::CHESTS, serde_json::to_vec(&self.world.chests));
         }
         let folder = accounts::file(Some(uid), accounts::FIGHTS);
         Files {
@@ -420,7 +433,7 @@ impl Engine {
                 }
                 model.tracker.command(dir, command_id, &data);
                 model.combat.endgame = model.tracker.endgame();
-                model.command(time.timestamp_millis(), command_id, &data);
+                model.command(time.timestamp_millis(), dir, command_id, &data);
             }
         })?;
         model.archive(i64::MAX, true);
@@ -541,7 +554,7 @@ fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
                             }
                             model.tracker.command(dir, id, &message);
                             model.combat.endgame = model.tracker.endgame();
-                            model.command(at, id, &message);
+                            model.command(at, dir, id, &message);
                         }
                         Decoded::KeyError(e) => {
                             if client::is_unknown(&e) {
@@ -575,6 +588,7 @@ fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
                 model.archive(0, true);
                 model.combat.reset();
                 model.tracker.reset();
+                model.world.leave();
                 model.logout();
                 model.since = None;
                 model.place = None;

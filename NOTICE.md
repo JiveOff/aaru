@@ -28,8 +28,9 @@ version 3, you may convey Aaru, modified or not, together with them. Those names
 figures are not in this repository: `tools/update.py` makes them into `data/`, and they end
 up in the executable.
 
-The application downloads the images from gi.yatta.moe when they are shown: this repository
-only has those visible in the screenshots of `docs/images/`, and the executable has none.
+The application downloads the images from gi.yatta.moe when they are shown, and the official
+map with its list of chests from HoYoverse's own sites: this repository only has the images
+visible in the screenshots of `docs/images/`, and the executable has none.
 
 The video in the README shows the game, and its music is "Nephrite of Deshret" by HOYO-MiX:
 both belong to HoYoverse.

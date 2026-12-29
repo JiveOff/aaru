@@ -148,7 +148,9 @@ fn closed(cx: &mut App, id: WindowId) {
     // Without an icon to come back from, Aaru would be lost.
     if !stats.read(cx).settings().tray || !tray::present() {
         cx.quit();
+        return;
     }
+    stats.update(cx, |stats, cx| stats.leave_window(cx));
 }
 
 /// Looks after the icon as long as Aaru runs.
