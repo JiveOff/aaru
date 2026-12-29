@@ -4,28 +4,50 @@ use aaru_core::combat::Tally;
 use aaru_core::gcsim::{self, Stay};
 
 use super::buffs::Axis;
-use super::curves::{Curves, Drawn, HEIGHT, nearest, scale};
+use super::curves::{Curves, Drawn, HEIGHT, scale};
 use super::gauges::{Row, Section, rows};
 use super::strikes::Strike;
 use super::*;
 
-/// What the chart is made of.
-pub(super) enum Plot {
-    Curves(Vec<Drawn>),
-    Hits(Vec<Strike>),
+/// Something that the mouse can point at.
+#[derive(Clone, Copy)]
+struct Stop {
+    from: i64,
+    to: i64,
+    /// On the chart, from 0 to 1.
+    place: f32,
 }
 
-impl Plot {
-    fn highest(&self) -> f64 {
-        match self {
-            Self::Curves(drawn) => {
-                let values = drawn.iter().flat_map(|curve| &curve.dps);
-                values.copied().fold(0.0, f64::max)
-            }
-            // Biggest first.
-            Self::Hits(strikes) => strikes.first().map_or(0.0, |s| s.damage),
+/// The slices of the curves.
+fn slices(axis: Axis) -> impl Iterator<Item = Stop> {
+    let last = (axis.points.max(2) - 1) as f32;
+    (0..axis.points).map(move |i| {
+        let from = axis.start + i as i64 * axis.step;
+        Stop {
+            from,
+            to: from + axis.step,
+            place: i as f32 / last,
         }
+    })
+}
+
+fn stop(group: &[&Strike], axis: Axis) -> Stop {
+    let times = group.iter().map(|s| s.hit.at);
+    let from = times.clone().min().unwrap_or(axis.start);
+    let to = times.max().unwrap_or(from);
+    Stop {
+        from,
+        to: to + 1,
+        place: axis.place(i64::midpoint(from, to)),
     }
+}
+
+/// `x` is from 0 to 1, as the places.
+fn nearest(x: f32, stops: &[Stop]) -> Option<usize> {
+    let away = |stop: &Stop| (stop.place - x).abs();
+    let stops = stops.iter().enumerate();
+    let nearest = stops.min_by(|(_, a), (_, b)| away(a).total_cmp(&away(b)));
+    nearest.map(|(i, _)| i)
 }
 
 /// Left of everything, for the values of the chart and the portraits.
@@ -35,6 +57,8 @@ pub(super) const MARGIN: f32 = 14.;
 const FACED: f32 = 0.025;
 /// Height of a line of actions: two fit in a stay.
 const LINE: f32 = 14.;
+/// Width of what is lit under the mouse, at least.
+const LIT: f32 = 10.;
 /// Labels of the axis, at most.
 const TICKS: i64 = 9;
 
@@ -48,28 +72,47 @@ impl Stats {
     ) -> impl IntoElement + use<> {
         let curves = self.curves(fight, tally, model);
         let header = self.curves_header(&curves, cx);
+        let each_hit = self.fight_view.each_hit;
         let body = curves.axis.map(|axis| {
+            let axis = if each_hit { axis.exact() } else { axis };
             let stays = shown(gcsim::stays(fight), axis);
             let field = self.field(&stays, axis, &curves);
             let energy = rows(fight, Section::Energy, &curves);
             let health = rows(fight, Section::Health, &curves);
             let buffs = self.buffs(fight, model, axis, cx);
-            let plot = if self.fight_view.each_hit {
-                Plot::Hits(self.strikes(tally, axis, &curves))
+            let strikes = if each_hit {
+                self.strikes(tally, axis, &curves)
             } else {
-                Plot::Curves(self.drawn(curves))
+                Vec::new()
             };
-            let (top, levels) = scale(plot.highest());
-            let under = self.fight_view.under_mouse.filter(|i| *i < axis.points);
+            let groups = strikes::targets(&strikes, axis);
+            let drawn = self.drawn(curves);
+            let stops: Rc<[Stop]> = if each_hit {
+                groups.iter().map(|group| stop(group, axis)).collect()
+            } else {
+                slices(axis).collect()
+            };
+            let under = self.fight_view.under_mouse.filter(|i| *i < stops.len());
+            let highest = if each_hit {
+                strikes
+                    .iter()
+                    .map(|s| f64::from(s.hit.damage))
+                    .fold(0.0, f64::max)
+            } else {
+                let values = drawn.iter().flat_map(|curve| &curve.dps);
+                values.copied().fold(0.0, f64::max)
+            };
+            let (top, levels) = scale(highest);
             let swaps: Vec<f32> = stays.iter().skip(1).map(|s| axis.place(s.from)).collect();
-            let chart = match &plot {
-                Plot::Curves(drawn) => curves::chart(drawn, axis.points, top).into_any_element(),
-                Plot::Hits(strikes) => strikes::chart(strikes, axis, top).into_any_element(),
+            let chart = if each_hit {
+                let under = under.map(|i| &*groups[i]);
+                strikes::chart(&strikes, under, axis, top).into_any_element()
+            } else {
+                curves::chart(&drawn, axis.points, top).into_any_element()
             };
-            let dots = match &plot {
-                Plot::Curves(drawn) => under.map(|i| dots(drawn, i, axis, top)),
-                Plot::Hits(_) => None,
-            };
+            let dots = under
+                .filter(|_| !each_hit)
+                .map(|i| dots(&drawn, i, axis, top));
             let above = div()
                 .relative()
                 .h(px(HEIGHT))
@@ -87,9 +130,15 @@ impl Stats {
                 .children(self.gauges(Section::Energy, &energy, axis, cx))
                 .children(buffs)
                 .children(self.gauges(Section::Health, &health, axis, cx))
-                .child(across().child(self.follow_mouse(axis, cx)))
+                .child(across().child(self.follow_mouse(stops.clone(), axis, cx)))
                 .children(under.map(|i| {
-                    across().child(self.at_mouse(i, axis, &stays, &plot, [&energy, &health]))
+                    let values = if each_hit {
+                        self.strike_details(fight, &groups[i]).into_any_element()
+                    } else {
+                        self.slice(&drawn, i).into_any_element()
+                    };
+                    let gauges = [&energy[..], &health];
+                    across().child(self.at_mouse(stops[i], axis, &stays, values, gauges))
                 }))
         });
         div().flex_shrink_0().px_5().pt_4().child(
@@ -184,9 +233,15 @@ impl Stats {
             )
     }
 
-    /// Keeps `under_mouse` right, and draws the line there through the whole timeline.
-    fn follow_mouse(&self, axis: Axis, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    /// Keeps `under_mouse` right, and lights what is there through the whole timeline.
+    fn follow_mouse(
+        &self,
+        stops: Rc<[Stop]>,
+        axis: Axis,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let shown = self.fight_view.under_mouse;
+        let lit = shown.and_then(|i| stops.get(i)).copied();
         let stats = cx.entity();
         let under = move |mouse: Point<Pixels>, hitbox: &Hitbox, window: &Window| {
             let bounds = hitbox.bounds;
@@ -195,7 +250,7 @@ impl Stats {
                 return None;
             }
             let x = (mouse.x - bounds.left()).as_f32();
-            nearest(x, bounds.size.width.as_f32(), axis.points)
+            nearest(x / bounds.size.width.as_f32().max(1.), &stops)
         };
         canvas(
             |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
@@ -220,10 +275,8 @@ impl Stats {
                         correct(under(event.position, &hitbox, window), cx);
                     }
                 });
-                if let Some(index) = shown.filter(|index| *index < axis.points) {
-                    let last = (axis.points.max(2) - 1) as f32;
-                    let x = bounds.left() + bounds.size.width * (index as f32 / last);
-                    dashes(x, bounds.top(), bounds.bottom(), window);
+                if let Some(stop) = lit {
+                    light(stop, axis, bounds, window);
                 }
             },
         )
@@ -231,46 +284,52 @@ impl Stats {
         .inset_0()
     }
 
-    /// What was going on at a point: beside the line, on the side that has room.
+    /// The value of each curve.
+    fn slice(&self, drawn: &[Drawn], index: usize) -> impl IntoElement + use<> {
+        let lines = drawn.iter().map(|curve| {
+            h_flex()
+                .gap_2()
+                .child(dot(curve.color))
+                .child(div().flex_1().child(curve.name.clone()))
+                .child(self.text().number(curve.dps[index]))
+        });
+        v_flex().gap(px(5.)).children(lines)
+    }
+
+    /// What was going on there: beside it, on the side that has room.
     fn at_mouse(
         &self,
-        index: usize,
+        stop: Stop,
         axis: Axis,
         stays: &[Stay],
-        plot: &Plot,
+        values: AnyElement,
         [energy, health]: [&[Row]; 2],
     ) -> impl IntoElement + use<> {
         let text = self.text();
-        let from = axis.start + index as i64 * axis.step;
-        let (at, to) = (from + axis.step / 2, from + axis.step);
-        let on = stays.iter().rfind(|s| (s.from..s.to).contains(&at));
-        let played = on.map(|s| s.words.join(" ")).filter(|p| !p.is_empty());
-        let on = on.map(|s| format!("· {} {}", self.names.avatar(s.avatar), text.fight.on_field));
-        let values = match plot {
-            Plot::Curves(drawn) => {
-                let lines = drawn.iter().map(|curve| {
-                    h_flex()
-                        .gap_2()
-                        .child(dot(curve.color))
-                        .child(div().flex_1().child(curve.name.clone()))
-                        .child(text.number(curve.dps[index]))
-                });
-                v_flex().gap(px(5.)).children(lines).into_any_element()
-            }
-            Plot::Hits(strikes) => self.strikes_during(strikes, from..to).into_any_element(),
+        let Stop { from, to, place } = stop;
+        let at = i64::midpoint(from, to);
+        let each_hit = self.fight_view.each_hit;
+        let when = if each_hit {
+            text.exact_seconds((from - axis.origin) as f64 / 1000.)
+        } else {
+            let [from, to] = [from, to].map(|at| (at - axis.origin) / 1000);
+            format!("{from} s – {to} s")
         };
-        let place = index as f32 / (axis.points.max(2) - 1) as f32;
+        let on = stays.iter().rfind(|s| (s.from..s.to).contains(&at));
+        let played = on.filter(|_| !each_hit).map(|s| s.words.join(" "));
+        let played = played.filter(|p| !p.is_empty());
+        let on = on.map(|s| format!("· {} {}", self.names.avatar(s.avatar), text.fight.on_field));
         v_flex()
             .absolute()
             .top(px(8.))
             .map(|this| {
                 if place < 0.6 {
-                    this.left(relative(place)).ml(px(12.))
+                    this.left(relative(axis.place(to))).ml(px(12.))
                 } else {
-                    this.right(relative(1. - place)).mr(px(12.))
+                    this.right(relative(1. - axis.place(from))).mr(px(12.))
                 }
             })
-            .w(px(290.))
+            .w(px(300.))
             .px_3()
             .py_2()
             .gap(px(5.))
@@ -283,11 +342,7 @@ impl Stats {
             .child(
                 h_flex()
                     .gap_1()
-                    .child(
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(axis.seconds(index)),
-                    )
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child(when))
                     .children(on.map(small_text)),
             )
             // In a long fight, there is no room for it under the chart.
@@ -433,20 +488,41 @@ fn backdrop(levels: Vec<f64>, swaps: Vec<f32>) -> impl IntoElement {
     .inset_0()
 }
 
-/// By hand: a dashed border on a single side does not show.
-fn dashes(x: Pixels, top: Pixels, bottom: Pixels, window: &mut Window) {
-    let mut y = top;
-    while y < bottom {
-        let end = (y + px(4.)).min(bottom);
-        let dash = Bounds::from_corners(point(x, y), point(x + px(1.), end));
-        window.paint_quad(fill(dash, theme::muted()));
-        y += px(7.);
-    }
+/// From where it starts to where it ends, with an edge on both sides.
+fn light(stop: Stop, axis: Axis, bounds: Bounds<Pixels>, window: &mut Window) {
+    let x = |place: f32| bounds.left() + bounds.size.width * place;
+    let middle = x(stop.place);
+    let left = x(axis.place(stop.from)).min(middle - px(LIT / 2.));
+    let right = x(axis.place(stop.to)).max(middle + px(LIT / 2.));
+    let mut paint = |left: Pixels, right: Pixels, opacity: f32| {
+        let area = Bounds::from_corners(point(left, bounds.top()), point(right, bounds.bottom()));
+        window.paint_quad(fill(area, theme::text().opacity(opacity)));
+    };
+    paint(left, right, 0.07);
+    paint(left, left + px(1.), 0.3);
+    paint(right - px(1.), right, 0.3);
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Axis, fit, tick};
+    use super::{Axis, fit, nearest, slices, tick};
+
+    #[test]
+    fn points_at_the_nearest_thing() {
+        let axis = Axis {
+            origin: 0,
+            total: 5000,
+            start: 0,
+            step: 1000,
+            points: 5,
+        };
+        let stops: Vec<_> = slices(axis).collect();
+        assert_eq!(nearest(0.0, &stops), Some(0));
+        assert_eq!(nearest(0.4, &stops), Some(2));
+        assert_eq!(nearest(1.2, &stops), Some(4));
+        assert_eq!((stops[2].from, stops[2].to), (2000, 3000));
+        assert_eq!(nearest(0.5, &[]), None);
+    }
 
     #[test]
     fn cuts_the_actions_between_two_of_them() {

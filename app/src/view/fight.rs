@@ -32,7 +32,7 @@ pub(super) struct FightView {
     pub(super) each_hit: bool,
     /// Whose buffs the fight page shows; otherwise whoever deals the most.
     pub(super) buffs_of: Option<buffs::Holder>,
-    /// The point of the timeline under the mouse.
+    /// What the mouse points at on the timeline: a slice, or a group of hits.
     pub(super) under_mouse: Option<usize>,
     /// The part of the timeline shown, and the move under way.
     pub(super) zoom: Option<zoom::Zoom>,

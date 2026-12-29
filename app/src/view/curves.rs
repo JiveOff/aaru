@@ -160,6 +160,7 @@ impl Stats {
         choice(("chart", usize::from(each_hit)), label, active).on_click(cx.listener(
             move |this, _, _, cx| {
                 this.fight_view.each_hit = each_hit;
+                this.fight_view.under_mouse = None;
                 cx.notify();
             },
         ))
@@ -301,15 +302,9 @@ fn tick(id: usize, name: SharedString, on: bool, color: Hsla) -> Press {
         )
 }
 
-/// The point of the chart nearest to the mouse.
-pub(super) fn nearest(x: f32, width: f32, points: usize) -> Option<usize> {
-    let last = points.checked_sub(1).filter(|last| *last > 0)? as f32;
-    Some((x / width * last).round().clamp(0.0, last) as usize)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{nearest, scale, shown};
+    use super::{scale, shown};
 
     #[test]
     fn always_draws_a_curve() {
@@ -320,14 +315,6 @@ mod tests {
         assert_eq!(shown(true, &chosen, &players), (false, vec![false, true]));
         // Chosen in another fight: absent from this one.
         assert!(shown(true, &[(3, true)], &players).0);
-    }
-
-    #[test]
-    fn follows_the_points_of_the_chart() {
-        assert_eq!(nearest(0.0, 100.0, 5), Some(0));
-        assert_eq!(nearest(40.0, 100.0, 5), Some(2));
-        assert_eq!(nearest(100.0, 100.0, 5), Some(4));
-        assert_eq!(nearest(10.0, 100.0, 1), None);
     }
 
     #[test]
