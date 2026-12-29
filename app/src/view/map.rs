@@ -1104,8 +1104,7 @@ impl Stats {
         let stats = cx.entity();
         let shown = self.map_view.map;
         Button::new("map-world")
-            .ghost()
-            .small()
+            .quiet()
             .label(text.world(shown))
             .dropdown_caret(true)
             .dropdown_menu(move |menu, _, _| {

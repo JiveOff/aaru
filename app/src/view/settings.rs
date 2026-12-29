@@ -176,7 +176,8 @@ impl Stats {
 
     fn play_again(&self, cx: &mut Context<Self>) -> Button {
         Button::new("introduction")
-            .small()
+            .framed()
+            .icon(Icon::new(IconName::Play))
             .label(self.text().settings.introduction_again)
             .on_click(cx.listener(|this, _, window, cx| this.play_onboarding(window, cx)))
     }
@@ -291,7 +292,8 @@ impl Stats {
     fn help(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let report = Button::new("report")
-            .outline()
+            .framed()
+            .icon(Icon::new(IconName::ExternalLink))
             .label(text.settings.report_action)
             .on_click(|_, _, cx| open_report(cx));
         let diagnostics = self.copy_diagnostics(text.tools.copy_address, window, cx);
@@ -305,7 +307,7 @@ impl Stats {
             .child(setting(
                 text.settings.diagnostics,
                 Some(text.settings.diagnostics_detail),
-                diagnostics,
+                diagnostics.framed(),
             ))
             .child(setting(
                 text.settings.introduction,
@@ -377,7 +379,8 @@ impl Stats {
         let text = self.text().setup;
         let row = if setup::place() == Place::Anywhere {
             let install = Button::new("install")
-                .outline()
+                .framed()
+                .icon(Icon::new(IconName::Download))
                 .label(text.install)
                 .on_click(cx.listener(|this, _, _, cx| {
                     if !restart::to_install(cx) {
@@ -388,7 +391,8 @@ impl Stats {
             setting(text.setting, Some(text.setting_detail), install)
         } else {
             let remove = Button::new("uninstall")
-                .outline()
+                .framed()
+                .icon(Icon::new(IconName::Trash))
                 .label(text.remove_action)
                 // Aaru stays open until the answer: the player may change their mind.
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -997,10 +1001,15 @@ pub(super) fn choices(id: &'static str, chips: Vec<Press>) -> Stateful<Div> {
     h_flex()
         .id(id)
         .flex_wrap()
-        .p(px(2.))
+        // As high as a button once the padding and the border are added.
+        .p(px(1.))
         .gap(px(2.))
-        .rounded(px(7.))
+        .rounded(px(CORNER))
         .border_1()
-        .border_color(theme::border())
-        .children(chips)
+        .border_color(theme::edge())
+        .children(
+            chips
+                .into_iter()
+                .map(|chip| chip.h(px(CONTROL - 4.)).rounded(px(CORNER - 1.))),
+        )
 }

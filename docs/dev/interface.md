@@ -13,6 +13,28 @@ Keyboard, animations, first launch, overlay, and Aaru without its window.
 - Escape closes what is open over a page: `Stats::step_back`. Menus and the search box
   close by themselves first.
 
+## Buttons
+
+A `Button` takes one of four looks, from `app/src/view/look.rs`, and never another variant or
+size of the library (rule of Antoine, 2026-12-29: the settings had three kinds side by side):
+
+- `quiet()`, **in a bar at the top of a page**: very subtle, no border, no background until the
+  mouse is over it, like "Save as GOOD". Also a line at the edge of the window (a notice, the
+  bottom of the loading screen) and every icon without words.
+- `framed()`, **everywhere else in a page**, the settings and dialogs included: the normal button,
+  a thin border on a grey barely above the background, for the window to stay black and sober,
+  like Linear.
+- `main()`: yellow, only for what a screen waits for: starting a training, allowing the capture.
+  Never in a bar, never two at once.
+- `risky()`: red, only to confirm what cannot be undone. The button that asks for it is `framed()`.
+
+All have the same size, icons alone included: Antoine found the small ones hard to click
+(2026-12-29). Never `.small()` nor `.xsmall()`. What can stand beside a button (an address,
+`choices`, a `chip`) has the same height and corners, `CONTROL` and `CORNER`: a pixel more is seen.
+
+In the settings, a button also has an icon, unless it only answers a question. A choice among
+several is a `chip`, inside `choices`. The installer and the first launch have their own buttons.
+
 ## Order of the characters
 
 Characters page and To do: the lent ones in the team and the team first, then the order chosen

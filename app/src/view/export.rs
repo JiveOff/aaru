@@ -61,14 +61,10 @@ impl Stats {
         }
     }
 
-    /// Its click should end in `save_file`, with the same `id`.
+    /// To complete with its look. Its click should end in `save_file`, with the same `id`.
     pub(super) fn save_button(&self, id: &'static str, label: &'static str) -> Button {
         let (icon, label) = self.save_state(id, label);
-        Button::new(id)
-            .ghost()
-            .small()
-            .icon(Icon::new(icon))
-            .label(label)
+        Button::new(id).icon(Icon::new(icon)).label(label)
     }
 
     /// Asks where to save, then writes the file. No content counts as a failure.
@@ -139,7 +135,7 @@ impl Stats {
             (IconName::Copy, text.export.copy_good)
         };
         let button = |id: &'static str, (icon, label)| {
-            let button = Button::new(id).ghost().small().icon(Icon::new(icon));
+            let button = Button::new(id).quiet().icon(Icon::new(icon));
             name(button, label)
         };
         h_flex()
@@ -220,6 +216,7 @@ impl Stats {
                 .anchor(Anchor::TopRight)
                 .trigger(
                     Button::new("open-export")
+                        .framed()
                         .icon(Icon::new(IconName::Download))
                         .label(self.text().wishes.export),
                 )
@@ -259,14 +256,18 @@ impl Stats {
                     .justify_between()
                     .child(
                         self.save_button(ACCOUNT.save, text.export.save_as_file)
+                            .framed()
                             .on_click(cx.listener(|this, _, _, cx| this.save_good(ACCOUNT, cx))),
                     )
-                    .child(self.copy_button(
-                        ACCOUNT.copy,
-                        text.tools.copy_address,
-                        move |_| ACCOUNT.content(&engine),
-                        cx,
-                    )),
+                    .child(
+                        self.copy_button(
+                            ACCOUNT.copy,
+                            text.tools.copy_address,
+                            move |_| ACCOUNT.content(&engine),
+                            cx,
+                        )
+                        .framed(),
+                    ),
             )
     }
 }

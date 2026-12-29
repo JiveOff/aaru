@@ -235,8 +235,7 @@ impl Stats {
             .anchor(Anchor::TopLeft)
             .trigger(
                 Button::new("range")
-                    .ghost()
-                    .small()
+                    .framed()
                     .label(shown)
                     .dropdown_caret(true),
             )
@@ -251,8 +250,9 @@ impl Stats {
         let zoomed = self.fight_view.range(axis.origin).is_some();
         let whole = zoomed.then(|| {
             press("whole-fight", text.fight.whole)
-                .p(px(5.))
-                .rounded(px(5.))
+                .size(px(CONTROL))
+                .justify_center()
+                .rounded(px(CORNER))
                 .hover(|style| style.bg(theme::hover()))
                 .tooltip(move |window, cx| Tooltip::new(text.fight.whole).build(window, cx))
                 .on_click(cx.listener(move |this, _, _, cx| this.show(axis, None, cx)))

@@ -83,16 +83,15 @@ impl Stats {
         } = self.whats_new.as_ref()?;
         let text = self.text();
         let cross = Button::new("news-cross")
-            .ghost()
-            .small()
+            .quiet()
             .icon(IconName::Close)
             .on_click(cx.listener(|this, _, _, cx| this.close_news(cx)));
         let notes = Button::new("release-notes")
-            .ghost()
+            .framed()
             .label(text.updates.release_notes)
             .on_click(|_, _, cx| cx.open_url(updates::ALL_PAGE));
         let close = Button::new("close-news")
-            .primary()
+            .framed()
             .label(text.close)
             .on_click(cx.listener(|this, _, _, cx| this.close_news(cx)));
         let list = div()

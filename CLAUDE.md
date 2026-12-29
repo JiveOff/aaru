@@ -30,6 +30,9 @@ documentation and commits. The only exceptions are the French game names in
   is shown.
   A setting off by default also asks api.lunaris.moe, with no identifier either;
   nothing it answers is written to disk or put in the repository.
+- Buttons: very subtle, without a border, in a bar at the top of a page (`quiet()`); the normal
+  ones, with a thin border, everywhere else in the page (`framed()`). One size for all. See
+  "Buttons" in `docs/dev/interface.md`.
 - Captures contain session and account data: `captures/` goes into
   `.gitignore` from the very first commit. Never commit them.
 - Claude Code runs in a **normal** terminal. Capturing requires administrator
