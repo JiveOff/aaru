@@ -41,6 +41,16 @@ Keyboard, animations, first launch, overlay, and Aaru without its window.
   most, and only in sight. Without animations, it is still and nothing fades. The overlay and
   the elements of the loading screen have no shape (`without_shape`). The Map page draws its
   own images, without any of this.
+- The Map page moves with `app/src/view/map/moves.rs`. The points of a kind come together,
+  from the middle of the window to its edges: only the kind has a clock (`Wave`), and the
+  size of a point follows from its place on the map. So thousands of them cost nothing more, and
+  a zoom or a drag never starts them again. They grow instead of fading, as GPUI has no
+  opacity for a single painted image. `MapView::marks` only builds what is in sight.
+- `MapView::go` moves the camera, and `Moves::aim` tells where to: only the images of the
+  place where it arrives are asked for. Further than a window and a half, it is there at once.
+  A touchpad's small zooms are not animated: they already follow the fingers.
+- Measured on 2026-12-29 in the cloud, with 14,000 points turned on (time of the processor for
+  a frame, median): 9.3 ms before, 7.8 after, 7.5 while points come. From afar, 6 ms in all cases.
 - The menu has one background (`Motion::background`), not one per row: rows only
   tell which one is under the mouse. It goes back to the page on display when the
   mouse leaves the whole menu, and the mark on the left never leaves that page.

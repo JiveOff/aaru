@@ -6,10 +6,16 @@ use aaru_core::routes::{Gate, Kind as GateKind};
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::*;
+use moves::unfold;
 
 /// Squares side by side in the list.
 const ACROSS: usize = 3;
 const TILE_WIDTH: f32 = 76.;
+const TILE_HEIGHT: f32 = 84.;
+/// Between them, and around them all.
+const GAP: f32 = 4.;
+/// Side of their picture.
+const PICTURE: f32 = 30.;
 /// Side of the squares whose points make a pile, in pixels of the screen, at least.
 const PILE: f32 = 48.;
 /// From this zoom, no more piles.
@@ -29,7 +35,7 @@ enum Places {
 #[derive(Default)]
 pub(super) struct Site {
     /// Groups unfolded in the list.
-    unfolded: HashSet<u64>,
+    pub(super) unfolded: HashSet<u64>,
     /// By scene and group.
     places: HashMap<(u64, u64), Places>,
     /// Where one can teleport to, by scene.
@@ -84,10 +90,14 @@ impl MapView {
     }
 
     /// The kinds turned on that this map has, with their group.
-    fn labels_on(&self) -> impl Iterator<Item = (u64, &Label)> {
+    pub(super) fn labels_on(&self) -> impl Iterator<Item = (u64, &Label)> {
+        self.labels_among(&self.filters)
+    }
+
+    fn labels_among(&self, filters: &MapFilters) -> impl Iterator<Item = (u64, &Label)> {
         let groups = self.groups().iter();
         let labels = groups.flat_map(|group| group.labels.iter().map(|label| (group.id, label)));
-        labels.filter(|(_, label)| self.filters.shows_point(label.id))
+        labels.filter(move |(_, label)| filters.shows_point(label.id))
     }
 
     pub(super) fn found(&self, group: u64, label: u64) -> &[Place] {
@@ -133,18 +143,24 @@ impl MapView {
 
     /// The points of the kinds turned on. From afar, those of a kind that are close to each
     /// other make a pile.
-    pub(super) fn places(&self) -> impl Iterator<Item = Mark> {
+    pub(super) fn places(
+        &self,
+        filters: &MapFilters,
+        seen: impl Fn([f32; 2]) -> bool + Copy,
+    ) -> impl Iterator<Item = Mark> {
         let zoom = self.camera.map_or(1., |camera| camera.zoom);
-        let labels = self.labels_on();
+        let labels = self.labels_among(filters);
         let labels = labels.filter(|(_, label)| GateKind::of_label(label.id).is_none());
         labels.flat_map(move |(group, label)| {
+            let layer = [Some(Layer::Points(label.id))];
             let is_chosen = |id| self.chosen == Some(Chosen::Place(label.id, id));
             let places = self.found(group, label.id).iter();
             let (chosen, places): (Vec<&Place>, Vec<&Place>) =
                 places.partition(|p| is_chosen(p.id));
             let piles = piles(&places, zoom).into_iter();
             let chosen = chosen.into_iter().map(|p| (p.at, vec![p.id]));
-            piles.chain(chosen).map(move |(at, ids)| {
+            let all = piles.chain(chosen).filter(move |(at, _)| seen(*at));
+            all.map(move |(at, ids)| {
                 let which = Chosen::Place(label.id, ids[0]);
                 Mark {
                     at,
@@ -152,16 +168,25 @@ impl MapView {
                     state: None,
                     which,
                     chosen: is_chosen(ids[0]),
+                    size: self.moves.size(&layer, at),
                 }
             })
         })
     }
 
     /// The teleport points turned on. `locked` is only known once Aaru has seen a login.
-    pub(super) fn gates(&self, model: &Model) -> impl Iterator<Item = Mark> {
+    pub(super) fn gates(
+        &self,
+        model: &Model,
+        filters: &MapFilters,
+        seen: impl Fn([f32; 2]) -> bool,
+    ) -> impl Iterator<Item = Mark> {
         let zoom = self.camera.map_or(1., |camera| camera.zoom);
         let unlocked = model.account.unlocked(self.map.scene);
-        let on: Vec<_> = self.labels_on().map(|(_, label)| label.id).collect();
+        let on: Vec<_> = self
+            .labels_among(filters)
+            .map(|(_, label)| label.id)
+            .collect();
         let on = |kind| {
             on.iter()
                 .find(move |id| GateKind::of_label(**id) == Some(kind))
@@ -176,14 +201,17 @@ impl MapView {
         {
             shown.extend(gates.filter(|(gate, _)| gate.id == id));
         }
-        let marks = shown.into_iter().filter_map(|(gate, locked)| {
-            let which = Chosen::Place(*on(gate.kind)?, gate.id);
+        let shown = shown.into_iter().filter(|(gate, _)| seen(gate.at));
+        let marks = shown.filter_map(|(gate, locked)| {
+            let label = *on(gate.kind)?;
+            let which = Chosen::Place(label, gate.id);
             Some(Mark {
                 at: gate.at,
                 what: What::Gate(gate.kind, locked),
                 state: None,
                 which,
                 chosen: self.chosen == Some(which),
+                size: self.moves.size(&[Some(Layer::Points(label))], gate.at),
             })
         });
         marks.collect::<Vec<_>>().into_iter()
@@ -319,7 +347,8 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> HashMap<u64, Picture> {
         let route = self.map_view.chosen_material();
-        let on = self.map_view.labels_on().chain(route);
+        let filters = self.map_view.filters_drawn();
+        let on = self.map_view.labels_among(&filters).chain(route);
         // The teleport points have their own.
         let on = on.filter(|(_, label)| GateKind::of_label(label.id).is_none());
         let on = on.filter_map(|(_, label)| Some((label.id, label.image.clone()?)));
@@ -373,22 +402,33 @@ impl Stats {
             let labels = labels.filter(|label| self.map_view.site.can_tell(label.id));
             let found = labels.filter(|label| label.name.to_lowercase().contains(query));
             let found: Vec<&Label> = found.collect();
-            return self.tiles(&found, cx).into_iter().collect();
+            let lines = self.tiles(&found, cx);
+            return (!lines.is_empty())
+                .then(|| tile_block(lines))
+                .into_iter()
+                .collect();
         }
         let mut rows = Vec::new();
         for group in groups {
-            let unfolded = self.map_view.site.unfolded.contains(&group.id);
-            rows.push(self.group_row(group, unfolded, cx));
-            if unfolded {
+            let toggle = Toggle::Group(group.id);
+            let light = self.map_view.light(toggle);
+            rows.push(self.group_row(group, light, cx));
+            if light.on > 0. || light.moves() {
                 let labels = group.labels.iter();
                 let labels = labels.filter(|label| self.map_view.site.can_tell(label.id));
-                rows.extend(self.tiles(&labels.collect::<Vec<_>>(), cx));
+                let lines = self.tiles(&labels.collect::<Vec<_>>(), cx);
+                let count = lines.len() as f32;
+                let full = count * (TILE_HEIGHT + GAP) + GAP;
+                let lines = lines.into_iter().enumerate();
+                let lines = lines.map(|(i, line)| slide(light.line(i), line));
+                let block = tile_block(lines.map(IntoElement::into_any_element).collect());
+                rows.push(unfold(light, block, (full, self.map_view.room())));
             }
         }
         rows
     }
 
-    fn group_row(&self, group: &Group, unfolded: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn group_row(&self, group: &Group, light: Light, cx: &mut Context<Self>) -> AnyElement {
         let id = group.id;
         let name = SharedString::from(group.name.clone());
         let filters = &self.map_view.filters;
@@ -397,16 +437,7 @@ impl Stats {
             .iter()
             .filter(|l| filters.shows_point(l.id) && self.map_view.site.can_tell(l.id));
         let on = on.count();
-        let icon = if unfolded {
-            IconName::ChevronDown
-        } else {
-            IconName::ChevronRight
-        };
-        let lead = h_flex()
-            .size(px(20.))
-            .justify_center()
-            .child(menu_icon(icon));
-        menu_row(format!("group-{id}"), name.clone(), lead, false)
+        menu_row(format!("group-{id}"), name.clone(), chevron(light), false)
             .child(div().flex_1().min_w_0().truncate().child(name))
             .children((on > 0).then(|| {
                 h_flex()
@@ -418,37 +449,42 @@ impl Stats {
                             .text_color(theme::muted()),
                     )
             }))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                let unfolded = &mut this.map_view.site.unfolded;
-                if !unfolded.remove(&id) {
-                    unfolded.insert(id);
-                }
-                cx.notify();
-            }))
+            .on_click(cx.listener(move |this, _, _, cx| this.switch(Toggle::Group(id), cx)))
             .into_any_element()
     }
 
+    pub(super) fn unfold_group(&mut self, id: u64, cx: &mut Context<Self>) {
+        let unfolded = &mut self.map_view.site.unfolded;
+        if !unfolded.remove(&id) {
+            unfolded.insert(id);
+        }
+        cx.notify();
+    }
+
     /// The kinds as small squares, in lines of `ACROSS`.
-    fn tiles(&self, labels: &[&Label], cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn tiles(&self, labels: &[&Label], cx: &mut Context<Self>) -> Vec<AnyElement> {
         let lines = labels.chunks(ACROSS).map(|line| {
             let tiles: Vec<_> = line.iter().map(|label| self.tile(label, cx)).collect();
-            h_flex().gap_1().children(tiles)
+            h_flex().gap(px(GAP)).children(tiles).into_any_element()
         });
-        let lines: Vec<_> = lines.collect();
-        let some = !lines.is_empty();
-        some.then(|| {
-            let lines = v_flex().flex_shrink_0().gap_1().p_1().children(lines);
-            lines.into_any_element()
-        })
+        lines.collect()
     }
 
     fn tile(&self, label: &Label, cx: &mut Context<Self>) -> AnyElement {
         let id = label.id;
-        let on = self.map_view.filters.shows_point(id);
+        let toggle = Toggle::Layer(Layer::Points(id));
+        let on = self.map_view.is_on(toggle);
+        let light = self.map_view.light(toggle);
+        // It grows into place when it is turned on.
+        let side = px((PICTURE * (0.72 + 0.28 * light.pop())).round());
         let image = label.image.as_ref().and_then(|name| name.split_once('/'));
         let image = image.map_or_else(
-            || menu_icon(IconName::MapPin).size(px(18.)).into_any_element(),
-            |(folder, name)| picture(folder, name).size(px(30.)).into_any_element(),
+            || {
+                menu_icon(IconName::MapPin)
+                    .size(side * 0.6)
+                    .into_any_element()
+            },
+            |(folder, name)| picture(folder, name).size(side).into_any_element(),
         );
         let hint = format!(
             "{} · {}",
@@ -459,18 +495,14 @@ impl Stats {
             .selected(on)
             .w(px(TILE_WIDTH))
             .flex_shrink_0()
-            .h(px(84.))
+            .h(px(TILE_HEIGHT))
             .p(px(3.))
             .gap_1()
             .rounded(px(6.))
             .border_1()
-            .border_color(if on { theme::accent() } else { theme::border() })
-            .when(on, |this| this.bg(theme::selected()))
-            .text_color(if on {
-                theme::text()
-            } else {
-                theme::secondary()
-            })
+            .border_color(theme::border().blend(theme::accent().opacity(light.on)))
+            .bg(theme::selected().opacity(light.on))
+            .text_color(theme::secondary().blend(theme::text().opacity(light.on)))
             .hover(|style| style.bg(theme::hover()))
             .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
             .child(h_flex().h(px(32.)).justify_center().child(image))
@@ -484,13 +516,25 @@ impl Stats {
                     .line_clamp(3)
                     .child(label.name.clone()),
             )
-            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.map_view.site.forget_failures();
-                this.map_view.filters.turn_point(id);
-                this.keep_filters(cx);
-            }))
+            .on_click(cx.listener(move |this, _, _, cx| this.switch(toggle, cx)))
             .into_any_element()
     }
+}
+
+fn tile_block(lines: Vec<AnyElement>) -> AnyElement {
+    let lines = v_flex()
+        .flex_shrink_0()
+        .gap(px(GAP))
+        .p(px(GAP))
+        .children(lines);
+    lines.into_any_element()
+}
+
+/// Of a group: it turns when the group unfolds.
+pub(super) fn chevron(light: Light) -> Div {
+    let turned = radians(light.on * std::f32::consts::FRAC_PI_2);
+    let icon = menu_icon(IconName::ChevronRight).rotate(turned);
+    h_flex().size(px(20.)).justify_center().child(icon)
 }
 
 #[cfg(test)]
