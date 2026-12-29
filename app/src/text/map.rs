@@ -1,7 +1,7 @@
 //! The texts of the Map page.
 
 use aaru_core::map::{Kind, MAPS, Map};
-use aaru_core::world::{Progress, State};
+use aaru_core::world::{Progress, State, Task};
 
 pub struct MapText {
     pub title: &'static str,
@@ -18,8 +18,10 @@ pub struct MapText {
     pub locked: &'static str,
     pub challenge: &'static str,
     pub challenges: &'static str,
-    pub a_challenge: &'static str,
-    pub reward: &'static str,
+    a_challenge: &'static str,
+    a_seelie: &'static str,
+    reward: &'static str,
+    at_the_court: &'static str,
     to_do: &'static str,
     running: &'static str,
     won: &'static str,
@@ -59,8 +61,10 @@ pub static ENGLISH: MapText = MapText {
     is_locked: "Locked",
     locked: "By enemies, a puzzle or a challenge. Enemies show here once you are close.",
     challenge: "The reward of a challenge.",
-    challenges: "Challenges",
+    challenges: "Challenges and Seelies",
     a_challenge: "Challenge",
+    a_seelie: "Seelie",
+    at_the_court: "Follow it to its court: its chest shows up there.",
     reward: "Its chest shows up once it is started or won.",
     to_do: "To do",
     running: "Running",
@@ -113,8 +117,10 @@ pub static FRENCH: MapText = MapText {
     is_locked: "Verrouillé",
     locked: "Par des ennemis, une énigme ou un défi. Les ennemis s'affichent ici quand tu es tout près.",
     challenge: "La récompense d'un défi.",
-    challenges: "Défis",
+    challenges: "Défis et Fées",
     a_challenge: "Défi",
+    a_seelie: "Fée",
+    at_the_court: "Suis-la jusqu'à sa cour : son coffre apparaît là-bas.",
     reward: "Son coffre apparaît une fois le défi lancé ou réussi.",
     to_do: "À faire",
     running: "En cours",
@@ -157,6 +163,21 @@ impl MapText {
     pub fn world(&self, map: &Map) -> &'static str {
         let place = MAPS.iter().position(|m| m == map);
         place.map_or("", |place| self.worlds[place])
+    }
+
+    pub fn task(&self, task: Task) -> &'static str {
+        match task {
+            Task::Challenge => self.a_challenge,
+            Task::Seelie => self.a_seelie,
+        }
+    }
+
+    /// How to get its chest.
+    pub fn reward(&self, task: Task) -> &'static str {
+        match task {
+            Task::Challenge => self.reward,
+            Task::Seelie => self.at_the_court,
+        }
     }
 
     pub fn progress(&self, progress: Progress) -> &'static str {

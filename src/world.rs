@@ -92,7 +92,16 @@ pub enum Progress {
     Done,
 }
 
-/// What starts a challenge. Its reward is a chest of the same group.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Task {
+    #[default]
+    Challenge,
+    Seelie,
+}
+
+/// What starts a challenge, or the court of a Seelie. Its reward is a chest of the same
+/// group.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Challenge {
     /// With `config`, always the same one, for every player.
@@ -100,9 +109,23 @@ pub struct Challenge {
     pub config: u64,
     pub scene: u64,
     pub at: [f32; 3],
+    #[serde(default)]
+    pub task: Task,
+    /// Where the Seelie waited, when it was first seen.
+    #[serde(default)]
+    pub from: Option<[f32; 3]>,
     pub progress: Progress,
     /// In Unix milliseconds, the last time the game sent it.
     pub seen: i64,
+}
+
+impl Challenge {
+    /// Where to go.
+    pub fn place(&self) -> [f32; 3] {
+        self.from
+            .filter(|_| self.progress == Progress::ToDo)
+            .unwrap_or(self.at)
+    }
 }
 
 struct Monster {
@@ -263,19 +286,34 @@ impl World {
         ) else {
             return false;
         };
-        if protocol::current().challenge.starters.contains(&number) {
+        let mut found = Challenge {
+            group,
+            config,
+            scene,
+            at: place,
+            task: Task::Seelie,
+            from: None,
+            progress: Progress::ToDo,
+            seen: at,
+        };
+        if number == protocol::current().seelie.guide {
+            found.from = Some(place);
+            return self.wait(found);
+        }
+        if let Some(task) = task(number) {
             self.around.insert(id, (group, config));
-            self.challenges
-                .retain(|c| (c.group, c.config) != (group, config));
-            self.challenges.push(Challenge {
-                group,
-                config,
-                scene,
-                at: place,
-                progress: progress(gadget.int(p.gadget_state)),
-                seen: at,
-            });
-            self.earn(group);
+            found.task = task;
+            found.progress = progress(task, gadget.int(p.gadget_state));
+            // The same one, or its Seelie seen alone.
+            let known =
+                |c: &Challenge| c.group == group && (c.config == config || c.from == Some(c.at));
+            let before = self.challenges.iter().find(|c| known(c));
+            found.from = before.and_then(|c| c.from);
+            self.challenges.retain(|c| !known(c));
+            self.challenges.push(found);
+            if task == Task::Challenge {
+                self.earn(group);
+            }
             return true;
         }
         let Some(kind) = Kind::of_gadget(number) else {
@@ -319,6 +357,22 @@ impl World {
         new.map(|chest| chest.challenge = true).count() > 0
     }
 
+    /// A Seelie, which can come before or after its court. Alone, it stands for both.
+    fn wait(&mut self, guide: Challenge) -> bool {
+        let group = guide.group;
+        let courts = self.challenges.iter_mut();
+        let mut known = courts.filter(|c| c.group == group && c.task == Task::Seelie);
+        let Some(first) = known.next() else {
+            self.challenges.push(guide);
+            return true;
+        };
+        // On its way, it is not where it waited.
+        let court = std::iter::once(first)
+            .chain(known)
+            .find(|c| c.from.is_none());
+        court.map(|court| court.from = guide.from).is_some()
+    }
+
     fn guard(&mut self, monster: Message, at: [f32; 3]) -> bool {
         let p = &protocol::current().entity;
         let (Some(kind), Some(group), Some(config)) = (
@@ -353,7 +407,7 @@ impl World {
         };
         let mut challenges = self.challenges.iter_mut();
         if let Some(known) = challenges.find(|c| (c.group, c.config) == (group, config)) {
-            let progress = progress(message.int(p.state));
+            let progress = progress(known.task, message.int(p.state));
             known.seen = at;
             return std::mem::replace(&mut known.progress, progress) != progress;
         }
@@ -417,11 +471,24 @@ fn position(message: Message, field: u32) -> Option<[f32; 3]> {
     place.iter().all(|v| v.is_finite()).then_some(place)
 }
 
-fn progress(value: Option<u64>) -> Progress {
-    let p = &protocol::current().challenge;
+/// `None` when this object of the game is not one.
+fn task(gadget: u64) -> Option<Task> {
+    let p = protocol::current();
+    if p.challenge.starters.contains(&gadget) {
+        return Some(Task::Challenge);
+    }
+    (gadget == p.seelie.court).then_some(Task::Seelie)
+}
+
+fn progress(task: Task, value: Option<u64>) -> Progress {
+    let p = protocol::current();
+    let (running, done) = match task {
+        Task::Challenge => (p.challenge.running, p.challenge.done),
+        Task::Seelie => (p.seelie.arrived, p.seelie.done),
+    };
     match value.unwrap_or_default() {
-        running if running == p.running => Progress::Running,
-        done if done == p.done => Progress::Done,
+        state if state == running => Progress::Running,
+        state if state == done => Progress::Done,
         _ => Progress::ToDo,
     }
 }
@@ -570,6 +637,42 @@ mod tests {
         assert_eq!(world.challenges.len(), 1);
         // The chest is still followed.
         assert_eq!(world.chests[0].state, State::Locked);
+    }
+
+    #[test]
+    fn a_seelie_waits_away_from_its_court() {
+        let object = |id, kind, config, state, x| {
+            let gadget = [
+                int(1, kind),
+                int(2, 133003411),
+                int(3, config),
+                int(6, state),
+            ];
+            let parts = [int(2, id), message(4, &[at(x, 0.)]), message(13, &gadget)];
+            message(7, &parts)
+        };
+        let guide = object(8, 70710010, 2, 0, 100.);
+        let court = object(9, 70710006, 1, 0, 50.);
+        for parts in [[&guide, &court], [&court, &guide]] {
+            let mut world = in_teyvat();
+            for part in parts {
+                assert!(received(&mut world, 1, 23648, part));
+                assert_eq!(world.challenges.len(), 1);
+            }
+            assert_eq!(world.challenges.len(), 1);
+            assert_eq!(world.challenges[0].config, 1);
+            assert_eq!(world.challenges[0].task, Task::Seelie);
+            assert_eq!(world.challenges[0].place()[0], 100.);
+            // It moves: where it waited does not change.
+            received(&mut world, 2, 23648, &object(8, 70710010, 2, 0, 70.));
+            assert_eq!(world.challenges[0].place()[0], 100.);
+            for (state, progress) in [(201, Progress::Running), (203, Progress::Done)] {
+                let change = [int(8, 9), int(14, state)].concat();
+                assert!(received(&mut world, 3, 20205, &change));
+                assert_eq!(world.challenges[0].progress, progress);
+                assert_eq!(world.challenges[0].place()[0], 50.);
+            }
+        }
     }
 
     #[test]

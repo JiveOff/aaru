@@ -12,11 +12,14 @@
   camps on 2026-12-29, the farthest guard at 17 m. A chest is unlocked with the death of the
   last one. An ambush only comes out when the player is 2 m away: no monster does not prove a
   puzzle. A group can hold several chests.
-- The chest of a challenge is in its group (seen on two, 2026-12-29). One came locked when the
-  challenge started, the other only at the success, ready to open: a chest that is not there
+- The chest of a challenge is in its group (seen on three, 2026-12-29). One came locked when the
+  challenge started, the others only at the success, ready to open: a chest that is not there
   may not have been earned yet. What starts a challenge (`challenge.starters`) is sent before:
-  state 0 to do, 201 running, 202 done, still sent when the player comes back the same day;
+  state 0 to do, 201 running, 202 done, still sent after a teleport and a new login;
   the map shows it (`World::challenges`). Command 8557 ends one; its field 7 is 1 on success.
+- A Seelie (`seelie`) waits away from its court, which is in the same group: 0 empty, 201 when
+  it arrives, 203 2 s later, with the chest. The map shows it where it was first seen, then its
+  court. Seen twice; a group with several Seelies was not.
 - State 103 was seen on 3 chests without anything else in their group: another lock, unknown.
 - `scene.place` above 1 is taken as someone else's world, whose chests are ignored. Guess:
   seen in the Wonderland's lobby, never in co-op.

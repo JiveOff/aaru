@@ -7,12 +7,17 @@ pub(super) type Picture = Arc<RenderImage>;
 /// Half the size of a chest's badge, and of a dot.
 const BADGE: f32 = 14.;
 const DOT: f32 = 3.;
-/// Of a challenge.
-pub(super) const CHALLENGE: IconName = IconName::Trophy;
+/// Of a challenge or a Seelie.
+pub(super) fn icon(task: Task) -> IconName {
+    match task {
+        Task::Challenge => IconName::Trophy,
+        Task::Seelie => IconName::Sparkles,
+    }
+}
 
 pub(super) enum What {
     Chest(ChestKind),
-    Challenge,
+    Task(Task),
 }
 
 pub(super) struct Mark {
@@ -154,10 +159,10 @@ impl Scene {
                     let _ = window.paint_image(place, place, corners, icon.clone(), 0, grey);
                 }
             }
-            What::Challenge => {
+            What::Task(task) => {
                 let place = around(middle, radius * 0.55);
                 let turn = TransformationMatrix::unit();
-                let _ = window.paint_svg(place, CHALLENGE.path(), None, turn, color, cx);
+                let _ = window.paint_svg(place, icon(*task).path(), None, turn, color, cx);
             }
         }
         if mark.state == Some(State::Opened) {
