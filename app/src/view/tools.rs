@@ -33,6 +33,8 @@ pub struct Watched {
     /// Number of the message whose content is shown.
     opened: Option<u64>,
     language: Language,
+    /// The user asked for a new key, and has not confirmed yet.
+    pub(super) changing_key: bool,
 }
 
 impl Default for Watched {
@@ -42,6 +44,7 @@ impl Default for Watched {
             paused: None,
             opened: None,
             language: Language::JavaScript,
+            changing_key: false,
         }
     }
 }
@@ -178,17 +181,30 @@ fn highlights(code: &str, language: Language) -> Vec<(Range<usize>, HighlightSty
     found
 }
 
+pub(super) fn address_box(address: String) -> Div {
+    div()
+        .px_3()
+        .py(px(5.))
+        .rounded(px(6.))
+        .bg(theme::raised())
+        .border_1()
+        .border_color(theme::border())
+        .child(address)
+}
+
 impl Stats {
     pub(super) fn tools(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let tools = &self.settings.tools;
         let on = Switch::new("tools")
+            .accessibility_label(text.tools.open_to_tools)
             .checked(tools.on)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 let on = *on;
                 this.edit_tools(|tools| tools.on = on, cx);
             }));
         let packets = Switch::new("packets")
+            .accessibility_label(text.tools.packets)
             .checked(tools.packets)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 let on = *on;
@@ -246,16 +262,7 @@ impl Stats {
             .child(
                 h_flex()
                     .gap_2()
-                    .child(
-                        div()
-                            .px_3()
-                            .py(px(5.))
-                            .rounded(px(6.))
-                            .bg(theme::raised())
-                            .border_1()
-                            .border_color(theme::border())
-                            .child(self.hidden_address()),
-                    )
+                    .child(address_box(self.hidden_address()))
                     .child(self.copy_button(
                         "address",
                         text.tools.copy_address,
@@ -295,11 +302,11 @@ impl Stats {
     fn event(&self, event: &'static str, cx: &Context<Self>) -> impl IntoElement + use<> {
         let (name, detail) = self.text().event(event);
         let checked = self.watched.events.contains(event);
-        h_flex()
-            .id(event)
+        press(event, name)
+            .role(Role::CheckBox)
+            .selected(checked)
             .items_start()
             .gap_2()
-            .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| {
                 let watched = &mut this.watched;
                 if !watched.events.remove(event) {
@@ -312,7 +319,7 @@ impl Stats {
             .child(
                 div()
                     .pt(px(2.))
-                    .child(Checkbox::new(event).checked(checked)),
+                    .child(Checkbox::new(event).checked(checked).tab_stop(false)),
             )
             .child(
                 v_flex()
@@ -411,13 +418,11 @@ impl Stats {
         let number = passed.number;
         let opened = self.watched.opened == Some(number);
         let cancelled = passed.message["cancelled"] == true;
-        let row = h_flex()
-            .id(("passed", number))
+        let row = press(("passed", number), passed.kind)
             .px_4()
             .py(px(4.))
             .gap_2()
             .text_size(px(12.))
-            .cursor_pointer()
             .when(opened, |this| this.bg(theme::hover()))
             .hover(|style| style.bg(theme::hover()))
             .on_click(cx.listener(move |this, _, _, cx| {
@@ -615,15 +620,43 @@ impl Stats {
 
     fn danger_zone(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
-        let new_key = Button::new("new-key")
-            .danger()
-            .outline()
-            .small()
-            .label(text.tools.new_key)
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.edit_tools(|tools| tools.key.clear(), cx);
-            }));
+        let new_key = if self.watched.changing_key {
+            let confirm = Button::new("confirm-key")
+                .danger()
+                .small()
+                .label(text.tools.confirm_key)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.watched.changing_key = false;
+                    this.edit_tools(|tools| tools.key.clear(), cx);
+                }));
+            let cancel = Button::new("keep-key")
+                .ghost()
+                .small()
+                .label(text.tools.cancel)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.watched.changing_key = false;
+                    cx.notify();
+                }));
+            // Not under the mouse, for a double click to change nothing.
+            h_flex()
+                .flex_shrink_0()
+                .gap_2()
+                .child(confirm)
+                .child(cancel)
+        } else {
+            let ask = Button::new("new-key")
+                .danger()
+                .outline()
+                .small()
+                .label(text.tools.new_key)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.watched.changing_key = true;
+                    cx.notify();
+                }));
+            h_flex().flex_shrink_0().child(ask)
+        };
         let keyless = Switch::new("keyless")
+            .accessibility_label(text.tools.keyless)
             .checked(self.settings.tools.keyless)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 let on = *on;

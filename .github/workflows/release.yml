@@ -21,6 +21,8 @@ on:
       - app/build.rs
       - app/aaru.rc
       - app/Cargo.toml
+      - app/src/instance.rs
+      - app/src/tray.rs
       - src/updates.rs
       - tools/ask_admin.ps1
 

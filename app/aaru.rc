@@ -2,6 +2,8 @@
 
 // GPUI gives resource 1 to the window and the taskbar; Explorer shows the first.
 1 ICON "assets/logo/aaru.ico"
+// During a fight, see tray.rs.
+2 ICON "assets/logo/aaru-fight.ico"
 
 1 VERSIONINFO
 FILEVERSION VERSION_NUMBERS

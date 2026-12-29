@@ -108,10 +108,15 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
 - **Discord presence**: show where you are, how much of it you explored, who you play
   and even your DPS. You choose what goes on each line, or turn it all off. Aaru
   reconnects by itself when Discord restarts.
+- **In the background**: Aaru can stay in the notification area once its window is closed.
+  Its icon turns red during a fight. On Linux, it can also open there with the computer, to
+  be ready before the game. Both are off by default.
 - **New versions**: a dot at the bottom left tells you when one is out, and a click
   installs it. Aaru checks that it is signed by its author first, then shows what is new.
 - **Announcements**: a line at the top of the window when something is wrong, for example
   after a game update.
+- **The overlay in OBS**, off by default: the same one as a web page, for a Browser source,
+  when you capture only the game.
 - **A local WebSocket**, off by default, for your own overlays, web pages and scripts:
   each hit, reaction, buff, wish or achievement as it happens. See
   [its documentation](docs/websocket.md).

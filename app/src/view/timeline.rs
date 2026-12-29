@@ -1,0 +1,430 @@
+//! Timeline of a fight: the DPS, who was on the field, energy, buffs and HP, on one axis.
+
+use aaru_core::combat::Tally;
+use aaru_core::gcsim::{self, Stay};
+
+use super::buffs::Axis;
+use super::curves::{Curves, Drawn, HEIGHT, chart, levels, nearest, seconds};
+use super::gauges::{Row, Section, rows};
+use super::*;
+
+/// Left of everything, for the values of the chart and the portraits.
+pub(super) const GUTTER: f32 = 48.;
+pub(super) const MARGIN: f32 = 14.;
+/// Part of the width below which a stay has no room for a portrait.
+const FACED: f32 = 0.025;
+/// Height of a line of actions: two fit in a stay.
+const LINE: f32 = 14.;
+/// Labels of the axis, at most.
+const TICKS: i64 = 9;
+
+impl Stats {
+    pub(super) fn timeline(
+        &self,
+        fight: &Fight,
+        tally: Tally,
+        model: &Model,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let curves = self.curves(fight, tally, model);
+        let header = self.curves_header(&curves, cx);
+        let body = curves.axis.map(|axis| {
+            let stays = shown(gcsim::stays(fight), axis);
+            let field = self.field(&stays, axis, &curves);
+            let energy = rows(fight, Section::Energy, &curves);
+            let health = rows(fight, Section::Health, &curves);
+            let buffs = self.buffs(fight, model, axis, cx);
+            let drawn = self.drawn(curves);
+            let (top, levels) = levels(&drawn);
+            let under = self.fight_view.under_mouse.filter(|i| *i < axis.points);
+            let swaps: Vec<f32> = stays.iter().skip(1).map(|s| axis.place(s.from)).collect();
+            let plot = div()
+                .relative()
+                .h(px(HEIGHT))
+                .children(levels.iter().map(|level| self.level(*level, top)))
+                .child(
+                    across()
+                        .child(backdrop(levels.iter().map(|l| l / top).collect(), swaps))
+                        .child(chart(&drawn, axis.points, top))
+                        .children(under.map(|i| dots(&drawn, i, axis, top))),
+                );
+            v_flex()
+                .relative()
+                .child(plot)
+                .child(field)
+                .children(self.gauges(Section::Energy, &energy, axis, cx))
+                .children(buffs)
+                .children(self.gauges(Section::Health, &health, axis, cx))
+                .child(across().child(self.follow_mouse(axis, cx)))
+                .children(under.map(|i| {
+                    across().child(self.at_mouse(i, axis, &stays, &drawn, [&energy, &health]))
+                }))
+        });
+        div().flex_shrink_0().px_5().pt_4().child(
+            v_flex()
+                .rounded(px(8.))
+                .border_1()
+                .border_color(theme::border())
+                .overflow_hidden()
+                .child(header)
+                .children(body),
+        )
+    }
+
+    /// The value of a line of the chart, beside it.
+    fn level(&self, level: f64, top: f64) -> impl IntoElement + use<> {
+        div()
+            .absolute()
+            .left_0()
+            .w(px(GUTTER - 8.))
+            .top(px(height(level, top) - 7.))
+            .text_right()
+            .text_size(px(10.))
+            .line_height(px(14.))
+            .text_color(theme::muted())
+            .child(self.text().round(level))
+    }
+
+    /// Who is on the field, with what they do there, then the time.
+    fn field(&self, stays: &[Stay], axis: Axis, curves: &Curves) -> impl IntoElement + use<> {
+        let bars = stays.iter().enumerate().map(|(i, stay)| {
+            let (from, to) = (axis.place(stay.from), axis.place(stay.to));
+            let color = curves.color(stay.avatar);
+            let words = stay.words.join(" ");
+            let name = self.names.avatar(stay.avatar);
+            let hint: SharedString = format!("{name} · {words}")
+                .trim_end_matches(" · ")
+                .to_owned()
+                .into();
+            let bar = h_flex()
+                .id(("stay", i))
+                .size_full()
+                .rounded(px(5.))
+                .overflow_hidden()
+                .border_l_3()
+                .border_color(color)
+                .bg(color.opacity(0.22))
+                .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
+                .when(to - from >= FACED, |this| {
+                    this.px(px(5.))
+                        .gap(px(6.))
+                        .child(portrait(stay.avatar, 20.))
+                        .child(notation(stay.words.clone()))
+                });
+            div()
+                .absolute()
+                .top_0()
+                .h_full()
+                .left(relative(from))
+                .w(relative(to - from))
+                .min_w(px(4.))
+                .pr(px(2.))
+                .child(bar)
+        });
+        let every = tick(axis);
+        let ticks = (0..).map(|i| i * every);
+        let ticks = ticks.take_while(|t| *t < axis.step * axis.points as i64);
+        let ticks = ticks.map(|t| {
+            div()
+                .absolute()
+                .left(relative(axis.place(axis.start + t)))
+                .ml(px(-20.))
+                .w(px(40.))
+                .text_center()
+                .child(format!("{} s", t / 1000))
+        });
+        v_flex()
+            .pt_1()
+            .pb_2()
+            .pl(px(GUTTER))
+            .pr(px(MARGIN))
+            .gap_2()
+            .child(div().relative().h(px(LINE * 2. + 4.)).children(bars))
+            .child(
+                div()
+                    .relative()
+                    .h(px(14.))
+                    .text_size(px(10.))
+                    .line_height(px(14.))
+                    .text_color(theme::muted())
+                    .children(ticks),
+            )
+    }
+
+    /// Keeps `under_mouse` right, and draws the line there through the whole timeline.
+    fn follow_mouse(&self, axis: Axis, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let shown = self.fight_view.under_mouse;
+        let stats = cx.entity();
+        let under = move |mouse: Point<Pixels>, bounds: Bounds<Pixels>, visible: Bounds<Pixels>| {
+            if !visible.contains(&mouse) {
+                return None;
+            }
+            let x = (mouse.x - bounds.left()).as_f32();
+            nearest(x, bounds.size.width.as_f32(), axis.points)
+        };
+        canvas(
+            |_, _, _| (),
+            move |bounds, (), window, cx| {
+                let visible = bounds.intersect(&window.content_mask().bounds);
+                let correct = move |now: Option<usize>, cx: &mut App| {
+                    if now != shown {
+                        stats.update(cx, |this, cx| {
+                            this.fight_view.under_mouse = now;
+                            cx.notify();
+                        });
+                    }
+                };
+                // The page may have moved under a mouse that did not.
+                let now = under(window.mouse_position(), bounds, visible);
+                if now != shown {
+                    let correct = correct.clone();
+                    window.defer(cx, move |_, cx| correct(now, cx));
+                }
+                window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Bubble {
+                        correct(under(event.position, bounds, visible), cx);
+                    }
+                });
+                if let Some(index) = shown {
+                    let last = (axis.points.max(2) - 1) as f32;
+                    let x = bounds.left() + bounds.size.width * (index as f32 / last);
+                    dashes(x, bounds.top(), bounds.bottom(), window);
+                }
+            },
+        )
+        .absolute()
+        .inset_0()
+    }
+
+    /// What was going on at a point: beside the line, on the side that has room.
+    fn at_mouse(
+        &self,
+        index: usize,
+        axis: Axis,
+        stays: &[Stay],
+        drawn: &[Drawn],
+        [energy, health]: [&[Row]; 2],
+    ) -> impl IntoElement + use<> {
+        let text = self.text();
+        let from = axis.start + index as i64 * axis.step;
+        let (at, to) = (from + axis.step / 2, from + axis.step);
+        let on = stays.iter().rfind(|s| (s.from..s.to).contains(&at));
+        let played = on.map(|s| s.words.join(" ")).filter(|p| !p.is_empty());
+        let on = on.map(|s| format!("· {} {}", self.names.avatar(s.avatar), text.fight.on_field));
+        let curves = drawn.iter().map(|curve| {
+            h_flex()
+                .gap_2()
+                .child(dot(curve.color))
+                .child(div().flex_1().child(curve.name.clone()))
+                .child(text.number(curve.dps[index]))
+        });
+        let place = index as f32 / (axis.points.max(2) - 1) as f32;
+        v_flex()
+            .absolute()
+            .top(px(8.))
+            .map(|this| {
+                if place < 0.6 {
+                    this.left(relative(place)).ml(px(12.))
+                } else {
+                    this.right(relative(1. - place)).mr(px(12.))
+                }
+            })
+            .w(px(290.))
+            .px_3()
+            .py_2()
+            .gap(px(5.))
+            .rounded(px(7.))
+            .border_1()
+            .border_color(theme::border())
+            .bg(theme::sidebar())
+            .shadow_md()
+            .text_size(px(12.))
+            .child(
+                h_flex()
+                    .gap_1()
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(seconds(index, axis.step)),
+                    )
+                    .children(on.map(small_text)),
+            )
+            // In a long fight, there is no room for it under the chart.
+            .children(played.map(small_text))
+            .children(curves)
+            .children(self.gauge_news(Section::Energy, energy, from, to))
+            .children(self.gauge_news(Section::Health, health, from, to))
+    }
+}
+
+/// Stays that touch the chart.
+fn shown(stays: Vec<Stay>, axis: Axis) -> Vec<Stay> {
+    let end = axis.start + axis.step * axis.points as i64;
+    let seen = stays.into_iter();
+    seen.filter(|s| s.from < end && s.to > axis.start).collect()
+}
+
+/// Round seconds between two labels of the axis.
+fn tick(axis: Axis) -> i64 {
+    let length = axis.step * axis.points as i64;
+    let steps = [1, 2, 5, 10, 15, 30, 60, 120, 300].map(|s| s * 1000);
+    let found = steps.into_iter().find(|step| length / step < TICKS);
+    found.unwrap_or(600_000)
+}
+
+/// The width of the axis, over the whole height of its parent.
+fn across() -> Div {
+    div()
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .left(px(GUTTER))
+        .right(px(MARGIN))
+}
+
+fn height(value: f64, top: f64) -> f32 {
+    HEIGHT * (1.0 - (value / top) as f32)
+}
+
+/// On each curve.
+fn dots(drawn: &[Drawn], index: usize, axis: Axis, top: f64) -> impl IntoElement {
+    let place = index as f32 / (axis.points.max(2) - 1) as f32;
+    let dots = drawn.iter().map(move |curve| {
+        div()
+            .absolute()
+            .left(relative(place))
+            .top(px(height(curve.dps[index], top) - 3.5))
+            .ml(px(-3.5))
+            .size(px(7.))
+            .rounded_full()
+            .bg(curve.color)
+    });
+    div().absolute().inset_0().children(dots)
+}
+
+/// As many actions as there is room for, on two lines: never a part of one.
+fn notation(words: Vec<String>) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, (), window, cx| {
+            let style = window.text_style();
+            let shape = |text: String| {
+                let run = TextRun {
+                    len: text.len(),
+                    font: style.font(),
+                    color: style.color,
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                let system = window.text_system();
+                system.shape_line(text.into(), px(12.), &[run], None)
+            };
+            let measure = |text: &str| shape(text.to_owned()).width().as_f32();
+            let lines = fit(&words, bounds.size.width.as_f32(), measure);
+            let shaped: Vec<_> = lines.into_iter().map(shape).collect();
+            let height = px(LINE) * shaped.len() as f32;
+            let top = bounds.top() + (bounds.size.height - height) / 2.;
+            for (i, line) in shaped.into_iter().enumerate() {
+                let origin = point(bounds.left(), top + px(LINE) * i as f32);
+                // A line that cannot be drawn is not worth stopping for.
+                let _ = line.paint(origin, px(LINE), TextAlign::Left, None, window, cx);
+            }
+        },
+    )
+    .flex_1()
+    .min_w_0()
+    .h_full()
+}
+
+/// Cut between two actions, with "…" once something is missing.
+fn fit(words: &[String], width: f32, measure: impl Fn(&str) -> f32) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    let mut rest = words;
+    while !rest.is_empty() && lines.len() < 2 {
+        let last = lines.len() == 1;
+        let line = (1..=rest.len()).rev().find_map(|count| {
+            let mut line = rest[..count].join(" ");
+            if last && count < rest.len() {
+                line.push_str(" …");
+            }
+            (measure(&line) <= width).then_some((line, count))
+        });
+        let Some((line, count)) = line else {
+            // Too long for this line, even alone.
+            if measure("…") <= width {
+                lines.push("…".into());
+            }
+            break;
+        };
+        lines.push(line);
+        rest = &rest[count..];
+    }
+    lines
+}
+
+/// Lines across the chart, and one down it for each change of character.
+fn backdrop(levels: Vec<f64>, swaps: Vec<f32>) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, (), window, _| {
+            for level in levels {
+                let y = bounds.top() + bounds.size.height * (1.0 - level as f32);
+                let mut x = bounds.left();
+                while x < bounds.right() {
+                    let end = point((x + px(3.)).min(bounds.right()), y + px(1.));
+                    let dash = Bounds::from_corners(point(x, y), end);
+                    window.paint_quad(fill(dash, theme::border()));
+                    x += px(7.);
+                }
+            }
+            for swap in swaps {
+                let x = bounds.left() + bounds.size.width * swap;
+                let end = point(x + px(1.), bounds.bottom());
+                let line = Bounds::from_corners(point(x, bounds.top()), end);
+                window.paint_quad(fill(line, theme::selected()));
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
+}
+
+/// By hand: a dashed border on a single side does not show.
+fn dashes(x: Pixels, top: Pixels, bottom: Pixels, window: &mut Window) {
+    let mut y = top;
+    while y < bottom {
+        let end = (y + px(4.)).min(bottom);
+        let dash = Bounds::from_corners(point(x, y), point(x + px(1.), end));
+        window.paint_quad(fill(dash, theme::muted()));
+        y += px(7.);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Axis, fit, tick};
+
+    #[test]
+    fn cuts_the_actions_between_two_of_them() {
+        let words = ["E", "Q", "N2C", "N3D"].map(String::from);
+        let fit = |width| fit(&words, width, |text| text.chars().count() as f32);
+        assert_eq!(fit(20.), ["E Q N2C N3D"]);
+        assert_eq!(fit(8.), ["E Q N2C", "N3D"]);
+        assert_eq!(fit(5.), ["E Q", "N2C …"]);
+        assert_eq!(fit(3.), ["E Q", "…"]);
+        assert_eq!(fit(0.), Vec::<String>::new());
+    }
+
+    #[test]
+    fn keeps_few_labels_on_the_axis() {
+        let axis = |points, step| Axis {
+            start: 0,
+            step,
+            points,
+        };
+        assert_eq!(tick(axis(42, 1000)), 5000);
+        assert_eq!(tick(axis(8, 1000)), 1000);
+        assert_eq!(tick(axis(60, 3000)), 30_000);
+    }
+}

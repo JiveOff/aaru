@@ -1,6 +1,17 @@
 # Window and overlay
 
-Animations, first launch and overlay.
+Keyboard, animations, first launch, overlay, and Aaru without its window.
+
+## Keyboard and screen readers
+
+- What acts on a click is a `press(id, name)` (`app/src/view/press.rs`), never a `div` with
+  `on_click`: Tab reaches it, Enter and Space press it, a ring shows where the focus is.
+  `name` is what screen readers say: they do not see plain strings. The driver's `find`
+  and `click label:"..."` see the same names.
+- `press_if` is for what is not always clickable.
+- A `Switch` needs its `accessibility_label`.
+- Escape closes what is open over a page: `Stats::step_back`. Menus and the search box
+  close by themselves first.
 
 ## Animations
 
@@ -30,7 +41,9 @@ Animations, first launch and overlay.
   others scroll with the past fights in one `uniform_list`: every row has the same height
   (`MENU_PITCH`). In a low window, the namecard shrinks to leave room for them.
 - `Settings::animations` turns all of them off, the ready-made components' too
-  (`set_reduce_motion`). The welcome screen is then skipped.
+  (`follow_animations`). The welcome screen is then skipped. The system's own choice
+  counts too, "Animation effects" on Windows: in the code, test `Stats::animated`, not
+  the setting.
 - At every launch, the logo of the welcome turns into its outline and goes to its
   place in the overview (`Stats::flight`). It is drawn behind the application, and
   has to be faint before the first blocks arrive: never over them. It ends
@@ -40,18 +53,46 @@ Animations, first launch and overlay.
 
 ## First launch
 
-An entrance and two questions (Discord, overlay) come before the waiting screen
-(`app/src/view/onboarding.rs`), only when nothing was ever saved: neither
+An entrance and the questions (Discord, overlay, and on Linux opening with the
+computer) come before the waiting screen (`app/src/view/onboarding.rs`), only when nothing was ever saved: neither
 `settings.toml` nor an account (`accounts::first_launch`).
 
 - Nothing is saved, and Discord shows nothing, before the last answer. Left before
   the end, the questions come back at the next launch.
 - A button in the general settings plays it again, with `--replay` too. Accounts
-  stay, and the answers replace the two settings.
+  stay, and the answers replace the settings. The system keeps the one about the computer.
 - To see it as a new player does, start Aaru with `APPDATA` (`HOME`
   outside Windows) set to an empty folder. It does not come by itself with `--replay`.
 - What the questions show is made up. The overlay is the real one's drawing
   (`Preview::fighting`), larger than it is in the game to be readable.
+
+## Without its window
+
+Two settings, both off by default: closing the window leaves Aaru in the notification area,
+and, on Linux, Aaru opens there with the computer.
+
+- Hidden, the window does not exist: Wayland cannot hide one. `Stats` outlives it, with the
+  page on display, the overlay and Discord. What needs a window goes in
+  `Stats::enter_window`, called each time it opens, and not in `Stats::new`.
+- Aaru never stays without any way back: with no notification area, closing the window quits.
+  If the area goes away, or is still not there 20 s after a hidden start, the window opens.
+  It also opens when the capture fails.
+- The icon (`app/src/tray.rs`) comes from the `tray-icon` crate, which speaks D-Bus by itself
+  on Linux. `home::watch` looks at it every 100 ms, always between two updates: Windows
+  answers with messages to our windows.
+- Its crystal turns red during a fight, and so does the icon of the taskbar on Windows, with
+  `aaru-fight.ico`, resource 2 of `aaru.rc`. On Linux, the desktop takes the taskbar's icon
+  from the menu entry, so it stays blue. `aaru-fight.ico` and the `tray*.png` are made from
+  the `.svg`, framed as in `aaru.ico` (`viewBox="4 -3 248 248"`).
+- One Aaru at a time (`app/src/instance.rs`): opened again, it calls the first one, which shows
+  its window. One per data folder, and never with `--replay`. It is given up first when
+  quitting, or the Aaru started by an update would call the one that leaves.
+- With the computer (`app/src/startup.rs`): `--hidden`, from a file in
+  `~/.config/autostart`. The system is asked each time, nothing is kept in our settings. If
+  Aaru's folder moved, opening Aaru corrects it. On Windows, it will come with the installer:
+  until then, neither the setting nor the question shows (`startup::AVAILABLE`).
+- Tried on 2026-12-29 in Plasma 6 on Wayland, restarting the session too. Not on
+  Windows yet.
 
 ## Overlay
 
@@ -90,3 +131,47 @@ Training page has the same switch.
   to now, and any X11 program that passes for the game, in front:
   `(exec -a GenshinImpact.exe python3 some_window.py)`. Without a graphics card, KWin needs
   `KWIN_COMPOSE=Q` and Sway `WLR_RENDERER=pixman`.
+
+## Memory
+
+Measured on 2026-12-29 in Xvfb, with a made-up account of 45 characters and without a
+graphics card. Private memory without the files read from disk nor the graphics card's:
+
+| | Before | After |
+|---|---|---|
+| Overview | 85 MB | 61 MB |
+| Every character opened, then the other pages | 259 MB | 96 MB |
+| The same tour once more | not measured | 98 MB |
+
+- An artwork is 1400 × 700, so 4 MB once decoded, and GPUI's own cache never forgets one.
+  `app/src/pictures.rs` keeps 32 MB of images, plus those of the page on display.
+- glibc kept what was freed: `give_memory_back`, in `main.rs`.
+- At launch, before any account is opened, Aaru's own data takes about 5 MB. The rest is the
+  graphics driver, and the program itself (about 35 MB read from the file, which the system
+  can take back).
+- Not measured: Windows, a real graphics card, and a long session with the game.
+
+### For OBS
+
+The same overlay as a web page (`Settings::streaming`, off by default, port 22781), for
+streams that capture only the game. Each of the two has its switch in the same section
+of the settings, and everything else there is for both: what is shown, its places and
+animations.
+
+- It is drawn once: `Drawing` makes `Node`s (`app/src/overlay/node.rs`) with GPUI's
+  own style methods. A `Node` becomes a GPUI `Div`, or HTML for the page. A style that
+  is not written in HTML fails the test `the_whole_drawing_exists_in_html`: add it to
+  `Css::style`.
+- GPUI can run in a browser (`gpui_platform_web`, WebAssembly). Not chosen: the
+  drawing would need a crate and a build of its own, its fonts would have to be
+  shipped, and it needs WebGPU or WebGL, which OBS may have turned off.
+- `app/src/overlay/web.rs` draws while a page is open, at the size of each one, and
+  `src/page.rs` sends the result. The page only changes what differs. Movements come from
+  Aaru, frame by frame.
+- It does not hide when the game is not in front, since OBS still shows the game.
+- The address has no key: it would show in OBS. The page asks for its images and its
+  drawings by the name `127.0.0.1` or `localhost`, and from itself: anything else is refused.
+- OBS does not try again when a page cannot be opened, so Aaru has to be there first. Once
+  open, the page finds Aaru again by itself.
+- The letters come from the browser: compared with GPUI on Linux on 2026-12-29, the same
+  font gives the same layout within a few pixels. Never seen in OBS, nor on Windows.

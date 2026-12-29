@@ -52,6 +52,19 @@ pub struct Action {
     held: bool,
 }
 
+/// Every hit dealt once, on an enemy or on its shield. One that took some of both is in
+/// the two lists.
+fn landed(fight: &Fight) -> impl Iterator<Item = &Hit> {
+    let key = |h: &Hit| (h.at, h.attacker, h.target);
+    let both: HashSet<_> = match fight.absorbed.is_empty() {
+        true => HashSet::new(),
+        false => fight.hits.iter().map(key).collect(),
+    };
+    let absorbed = fight.absorbed.iter();
+    let absorbed = absorbed.filter(move |h| !both.contains(&key(h)));
+    fight.hits.iter().chain(absorbed)
+}
+
 /// Bursts pressed without the energy for them: the game reports the press all
 /// the same. They are told by the damage that never came, so only for characters
 /// whose burst dealt some during the fight. `now`: a burst pressed recently may
@@ -64,9 +77,7 @@ fn failed_bursts(fight: &Fight, now: i64) -> HashSet<(u64, i64)> {
     let mut failed = HashSet::new();
     for (avatar, mut presses) in presses {
         presses.sort_unstable();
-        let hits: Vec<i64> = fight
-            .hits
-            .iter()
+        let hits: Vec<i64> = landed(fight)
             .filter(|h| h.origin == Origin::Burst)
             .filter(|h| matches!(h.source, Source::Avatar { avatar: a, .. } if a == avatar))
             .map(|h| h.at)
@@ -88,7 +99,7 @@ fn failed_bursts(fight: &Fight, now: i64) -> HashSet<(u64, i64)> {
 
 /// What was played, duplicate presses removed, from the start to the last hit.
 pub fn rotation(fight: &Fight) -> Vec<Action> {
-    let end = fight.hits.last().map_or(i64::MAX, |h| h.at);
+    let end = fight.dealt().map_or(i64::MAX, |(_, last)| last);
     actions(fight, end, i64::MAX)
 }
 
@@ -228,7 +239,7 @@ fn hold_skills(fight: &Fight, start: i64, actions: &mut [Action]) {
         let end = next
             .map_or(i64::MAX, |a| a.at)
             .min(burst.at + BURST_LANDS_MS);
-        actions[i - 1].held |= fight.hits.iter().any(|h| {
+        actions[i - 1].held |= landed(fight).any(|h| {
             h.origin == Origin::Burst
                 && matches!(h.source, Source::Avatar { avatar: SKIRK, .. })
                 && (burst.at..end).contains(&(h.at - start))
@@ -261,7 +272,7 @@ fn spins(fight: &Fight, start: i64, actions: &[Action]) -> usize {
             )
             && (charge.at..end).contains(&(h.at - start))
     };
-    fight.hits.iter().filter(turn).count()
+    landed(fight).filter(turn).count()
 }
 
 /// The next action is the hit that ends the spin.
@@ -302,6 +313,65 @@ pub fn turns(actions: &[Action]) -> Vec<Turn> {
         }
     });
     turns.collect()
+}
+
+/// A stay on the field, and what was done during it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stay {
+    pub from: i64,
+    pub to: i64,
+    pub avatar: u64,
+    /// As in `Turn`.
+    pub words: Vec<String>,
+}
+
+/// Who was on the field, in order. Fights saved before `Fight::field` only have the
+/// actions to tell. The last stay never ends.
+pub fn stays(fight: &Fight) -> Vec<Stay> {
+    let actions = rotation(fight);
+    let start = rotation_start(fight, i64::MAX).unwrap_or_default();
+    let mut turns: Vec<(i64, Option<u64>)> = Vec::new();
+    if fight.field.is_empty() {
+        let first = actions.chunk_by(|a, b| a.avatar == b.avatar);
+        turns.extend(first.map(|turn| (start + turn[0].at, Some(turn[0].avatar))));
+    } else {
+        let avatars = fight.field.iter();
+        let played = |id| fight.own.get(id).copied().filter(|_| fight.fielded(*id));
+        turns.extend(avatars.map(|(at, id)| (*at, played(id))));
+    }
+    turns.dedup_by_key(|(_, avatar)| *avatar);
+    let ends = turns.iter().skip(1).map(|(at, _)| *at).chain([i64::MAX]);
+    let mut stays: Vec<(Stay, Vec<Action>)> = turns
+        .iter()
+        .zip(ends)
+        .filter_map(|((from, avatar), to)| {
+            let stay = Stay {
+                from: *from,
+                to,
+                avatar: (*avatar)?,
+                words: Vec::new(),
+            };
+            Some((stay, Vec::new()))
+        })
+        .collect();
+    for action in actions {
+        // The swap and the action come in different messages: whichever is first.
+        let at = start + action.at;
+        let away = |stay: &Stay| (stay.from - at).max(at - stay.to).max(0);
+        let own = stays.iter_mut().filter(|(s, _)| s.avatar == action.avatar);
+        if let Some((_, during)) = own.min_by_key(|(stay, _)| away(stay)) {
+            during.push(action);
+        }
+    }
+    let stays = stays.into_iter().map(|(stay, during)| Stay {
+        words: turns_words(&during),
+        ..stay
+    });
+    stays.collect()
+}
+
+fn turns_words(actions: &[Action]) -> Vec<String> {
+    turns(actions).into_iter().flat_map(|t| t.words).collect()
 }
 
 /// "Furina E > Skirk E 2N5 N3C N2D Q"
@@ -490,7 +560,7 @@ fn setup(out: &mut String, c: &Character, roster: &Roster, names: &Names) -> Opt
 /// The enemy that took the most damage: the others are not simulated.
 fn target(fight: &Fight, names: &Names) -> String {
     let mut damage: BTreeMap<u64, f64> = BTreeMap::new();
-    for hit in &fight.hits {
+    for hit in landed(fight) {
         *damage.entry(hit.target).or_default() += f64::from(hit.damage);
     }
     let main = damage.iter().max_by(|a, b| a.1.total_cmp(b.1));
@@ -649,6 +719,58 @@ mod tests {
             config(&fight, &Roster::default(), &names),
             Err(Problem::Incomplete)
         );
+    }
+
+    #[test]
+    fn a_shield_that_takes_everything_does_not_end_the_rotation() {
+        use Move::{Burst, Skill};
+        let mut fight = fight(&[
+            (0, FURINA, Skill),
+            (1000, FURINA, Burst),
+            (9000, SKIRK, Skill),
+            (20_000, FURINA, Burst),
+        ]);
+        let source = Source::Avatar {
+            entity: 1,
+            avatar: FURINA,
+            team: true,
+        };
+        fight.hits = vec![hit(1500, source, Origin::Burst)];
+        fight.absorbed = vec![hit(21_000, source, Origin::Burst)];
+        let names = Names::load(Lang::English).unwrap();
+        assert_eq!(notation(&fight, &names), "Furina E Q > Skirk E > Furina Q");
+        // The page ends the buffs and its axis there too.
+        assert_eq!(fight.dealt(), Some((1500, 21_000)));
+    }
+
+    #[test]
+    fn follows_who_is_on_the_field() {
+        use Move::{Normal, Skill};
+        let mut fight = fight(&[
+            (1000, FURINA, Skill),
+            // Sent just before the swap.
+            (2950, SKIRK, Skill),
+            (3400, SKIRK, Normal(1)),
+        ]);
+        let told = |fight: &Fight| {
+            let stays = stays(fight).into_iter();
+            let stays = stays.map(|s| (s.from, s.to, s.avatar, s.words.join(" ")));
+            stays.collect::<Vec<_>>()
+        };
+        let (never, e) = (i64::MAX, "E".to_owned());
+        let guessed = [
+            (1000, 2950, FURINA, e.clone()),
+            (2950, never, SKIRK, "E N1".into()),
+        ];
+        assert_eq!(told(&fight), guessed);
+        fight.own = [(1, FURINA), (2, SKIRK)].into();
+        fight.field = vec![(0, 1), (3000, 2), (5000, 1)];
+        let known = [
+            (0, 3000, FURINA, e),
+            (3000, 5000, SKIRK, "E N1".into()),
+            (5000, never, FURINA, String::new()),
+        ];
+        assert_eq!(told(&fight), known);
     }
 
     #[test]

@@ -156,7 +156,7 @@ impl Stats {
             for (shelf, count) in shelves {
                 let active = self.shelf == Some(shelf);
                 rows.push(
-                    menu_row(shelf.label(text), div(), active)
+                    menu_row(shelf.label(text), shelf.label(text), div(), active)
                         .gap_0()
                         .child(div().flex_1().min_w_0().truncate().child(shelf.label(text)))
                         .child(small_text(text.number(count as f64)))

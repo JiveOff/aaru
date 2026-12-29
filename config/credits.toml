@@ -102,6 +102,15 @@ files = "`data/banners.json`: past banners"
 en = "Past banners, to tell a 50/50 won from one lost"
 fr = "Les anciennes bannières, pour savoir si un 50/50 est gagné"
 
+[[data]]
+name = "genshin-anomaly"
+by = "JoLoZ"
+url = "https://github.com/JoLoZ/genshin-anomaly"
+license = "Apache-2.0"
+files = "`config/exploration_max.toml`: the highest exploration known per area"
+en = "How far the exploration of each area really goes"
+fr = "Jusqu'où va vraiment l'exploration de chaque zone"
+
 [[tools]]
 name = "StarDB"
 by = "juliuskreutz"
@@ -175,6 +184,15 @@ license = "MIT"
 files = "dependency"
 en = "Talks to Discord"
 fr = "Parle à Discord"
+
+[[libraries]]
+name = "tray-icon"
+by = "Tauri"
+url = "https://github.com/tauri-apps/tray-icon"
+license = "MIT OR Apache-2.0"
+files = "dependency"
+en = "The icon of the notification area"
+fr = "L'icône de la zone de notification"
 
 [[libraries]]
 name = "tungstenite"

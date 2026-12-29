@@ -40,7 +40,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | [fights.md](dev/fights.md) | How long a fight lasts, when it ends, what counts, and how past fights are kept. |
 | [effects.md](dev/effects.md) | Who triggered a reaction, and who buffs whom. |
 | [training.md](dev/training.md) | The Training page, off in published builds. |
-| [interface.md](dev/interface.md) | Animations, first launch and overlay. |
+| [interface.md](dev/interface.md) | Keyboard, animations, first launch, overlay, and Aaru without its window. |
 | [account.md](dev/account.md) | Wishes, achievements, inventory, goals, and one folder per account. |
 | [listening.md](dev/listening.md) | The WebSocket's debug mode, and what it withholds. |
 
@@ -78,6 +78,8 @@ Read only the one your work touches, and write what you learn there rather than 
 | `app/src/view/whats_new.rs` | What changed, shown after an update. It reads the release notes: their format is in `docs/releases.md`. |
 | `src/announcements.rs`, `app/src/view/notice.rs` | The line above the page, from Antoine's issues on GitHub. How to write one: `docs/releases.md`. |
 | `src/client.rs` | The version of the game, read when it logs in, and whether it is newer than `config/protocol.toml`. |
+| `app/src/home.rs`, `app/src/tray.rs` | The main window, which may close while Aaru runs, and the icon of the notification area. |
+| `app/src/startup.rs`, `app/src/instance.rs` | Opening Aaru with the computer (Linux only for now), and one Aaru at a time. |
 | `app/src/restart.rs`, `tools/sign_release.sh` | Starting again after an update, and signing a release with Antoine's GPG key. |
 | `src/bin/` | `record` (capture to file), `analyze` (explore a capture), `presence` (command-line presence), `listen` (what the WebSocket sends). |
 | `app/src/engine.rs` | Capture, fights and Discord, off the UI thread. |
@@ -89,13 +91,15 @@ Read only the one your work touches, and write what you learn there rather than 
 | `app/src/overlay/linux.rs`, `app/src/overlay/x11.rs` | The same window on Linux, and where the game is. |
 | `app/src/overlay/layout.rs`, `app/src/view/placement.rs` | Where its elements go, and the small screen of the settings where they are dragged. |
 | `app/assets/logo/` | Aaru's logo: in colour, outlined, and as a small icon. `aaru.ico`, for the executable (`app/aaru.rc`), is made from `aaru.svg`: 16 to 256 px, transparent. |
+| `app/src/overlay/node.rs`, `app/src/overlay/web.rs`, `src/page.rs` | The overlay for OBS: the same drawing written in HTML, and the small web server that gives it. |
 | `app/src/text.rs`, `app/src/text/` | All interface text, English and French: a file for each page, with both languages. `text.rs` has what several pages share. |
 | `.claude/skills/gpui-kit/` | How to use GPUI Kit, by its authors, copied as is from the commit of the version Aaru uses (`skills/gpui-kit` in its repository, 1.1.0, `69b14e8`). Copy it again when `gpui-kit` changes version. |
-| `config/` | What is written by hand: packet numbers and credits. |
+| `config/` | What is written by hand: packet numbers, credits, and the highest exploration known per area. |
 | `data/`, `tools/sources.toml` | The game's data, not in Git since 2026-12-29 (asked by Antoine). `python3 tools/update.py` makes it, from the commits listed in `sources.toml`; `build.rs` says when to run it again. Never edit it by hand, nor commit it: change the script. |
 | `.github/workflows/data.yml` | Makes it for the other workflows, and keeps it in a cache until a script or a source changes. |
 | `docs/fight-format.md`, `src/fight_file.rs` | Open format for shared fights, and its export. |
 | `src/images.rs`, `app/src/assets.rs` | The game's images: downloaded when first shown, then kept in `%APPDATA%\Aaru\images`. |
+| `app/src/pictures.rs` | The same images once decoded: show them with `picture`, never with `img` and a name, or GPUI keeps them until Aaru closes. |
 | `src/wiki.rs`, `app/src/view/skills.rs` | What talents and constellations do, asked to gi.yatta.moe when a character's page is opened. Never written to disk: Antoine does not want this data stored. |
 | `src/upcoming.rs`, `app/src/view/upcoming.rs` | The setting that asks api.lunaris.moe, off by default. Its answers and images stay in memory, and nothing is asked while it is off. Do not mention it in the README (Antoine). Its prices are checked against the usual ones (`planner::Price`): if they differ, no plan is shown. |
 | `app/build.rs`, `app/aaru.rc` | The properties of `aaru.exe`: name, version, rights. |
@@ -252,6 +256,8 @@ Done and checked on recordings: everything listed under "What Aaru is".
 
 Never confirmed live:
 
+- on Windows, the icon of the notification area and the red one of the taskbar
+  (`docs/dev/interface.md`);
 - updating on Linux by a player: tried in the cloud only (`docs/dev/linux.md`);
 - the page of all fights: tested on made-up fights only;
 - fights written to disk during a real session, and opened again after a restart;

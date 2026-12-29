@@ -22,8 +22,10 @@ mod overview;
 mod settings;
 mod stats;
 mod status;
+mod streaming;
 mod tools;
 mod training;
+mod tray;
 mod updates;
 mod wishes;
 
@@ -70,12 +72,14 @@ pub struct Text {
     pub menu: &'static menu::Menu,
     pub onboarding: &'static onboarding::Onboarding,
     pub overlay: &'static overlay::Overlay,
+    pub streaming: &'static streaming::Streaming,
     pub overview: &'static overview::Overview,
     pub settings: &'static settings::Settings,
     pub stats: &'static stats::Stats,
     pub status: &'static status::Status,
     pub tools: &'static tools::Tools,
     pub training: &'static training::Training,
+    pub tray: &'static tray::Tray,
     pub updates: &'static updates::Updates,
     pub wishes: &'static wishes::Wishes,
 }
@@ -120,12 +124,14 @@ static ENGLISH: Text = Text {
     menu: &menu::ENGLISH,
     onboarding: &onboarding::ENGLISH,
     overlay: &overlay::ENGLISH,
+    streaming: &streaming::ENGLISH,
     overview: &overview::ENGLISH,
     settings: &settings::ENGLISH,
     stats: &stats::ENGLISH,
     status: &status::ENGLISH,
     tools: &tools::ENGLISH,
     training: &training::ENGLISH,
+    tray: &tray::ENGLISH,
     updates: &updates::ENGLISH,
     wishes: &wishes::ENGLISH,
 };
@@ -170,12 +176,14 @@ static FRENCH: Text = Text {
     menu: &menu::FRENCH,
     onboarding: &onboarding::FRENCH,
     overlay: &overlay::FRENCH,
+    streaming: &streaming::FRENCH,
     overview: &overview::FRENCH,
     settings: &settings::FRENCH,
     stats: &stats::FRENCH,
     status: &status::FRENCH,
     tools: &tools::FRENCH,
     training: &training::FRENCH,
+    tray: &tray::FRENCH,
     updates: &updates::FRENCH,
     wishes: &wishes::FRENCH,
 };
@@ -274,6 +282,8 @@ mod tests {
             (en.explored(0.29), en.explored(0.999)),
             ("29%".into(), "99%".into())
         );
+        assert_eq!(en.explored_of(1.014, 1.021), "101.4 / 102.1%");
+        assert_eq!(fr.explored_of(1.014, 1.1), "101,4 / 110,0 %");
         assert_eq!(en.area_explored(0.876), "87% explored");
         assert_eq!(fr.area_explored(1.0), "100 % d’exploration");
         assert_eq!(en.long_duration(725), "12 min");

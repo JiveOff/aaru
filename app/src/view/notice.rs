@@ -96,8 +96,7 @@ impl Stats {
         } else {
             text.updates.hide_notice
         };
-        let sign = h_flex()
-            .id("notice-sign")
+        let sign = press("notice-sign", tip)
             // Otherwise Windows takes the click to move the window.
             .occlude()
             .on_mouse_down(MouseButton::Left, |_, window, cx| {
@@ -107,7 +106,6 @@ impl Stats {
             .h_full()
             .w(px(34.))
             .justify_center()
-            .cursor_pointer()
             .hover(|style| style.bg(theme::hover()))
             .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
             .on_click(cx.listener(move |this, _, _, cx| this.close_notice(&notice, !closed, cx)))
@@ -157,10 +155,9 @@ impl Stats {
             )
             .child(div().min_w_0().child(words))
             .children(page.map(|page| {
-                div()
-                    .id("read-more")
+                press("read-more", text.updates.read_more)
+                    .role(Role::Link)
                     .flex_shrink_0()
-                    .cursor_pointer()
                     .text_color(theme::orange())
                     .hover(|style| style.underline())
                     .on_click(move |_, _, cx| cx.open_url(&page))

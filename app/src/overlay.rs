@@ -5,8 +5,10 @@
 pub mod layout;
 #[cfg(target_os = "linux")]
 pub mod linux;
+mod node;
 #[cfg(windows)]
 mod system;
+pub mod web;
 #[cfg(target_os = "linux")]
 mod x11;
 
@@ -20,13 +22,14 @@ use aaru_core::combat::{Element as Affinity, Fight, Kind, Source};
 use aaru_core::gcsim::{self, Turn};
 use aaru_core::gear;
 use aaru_core::names::Names;
+use aaru_core::roster::first_depot;
 use aaru_core::training::{self, LATE_MS, Progress, Rotation, Session, Step, Verdict, Wait};
 use chrono::Local;
-use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
+use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::assets::{has_image, image};
+use crate::assets::has_image;
 use crate::engine::{Engine, Model, Status};
 use crate::settings::Settings;
 use crate::text::Text;
@@ -35,6 +38,7 @@ use crate::view::Stats;
 use crate::view::motion::smooth;
 
 use layout::{Edge, Element as Part, Layout};
+use node::{Child, Node, div, h_flex, v_flex};
 
 /// Elsewhere, it is drawn in checking builds, over nothing.
 pub const AVAILABLE: bool = cfg!(any(windows, target_os = "linux", feature = "driver"));
@@ -359,11 +363,12 @@ impl Damage {
     }
 }
 
-/// Of a character's element.
+/// Of a character's element, also for one that is not in the account.
 fn color(model: &Model, avatar: u64) -> Hsla {
     let mut characters = model.roster.characters.iter();
     let depot = characters.find(|c| c.avatar == avatar).map(|c| c.depot);
-    let element = depot.and_then(gear::depot).and_then(|d| d.element());
+    let depot = gear::depot(depot.unwrap_or_else(|| first_depot(avatar)));
+    let element = depot.and_then(|d| d.element());
     element.map_or(theme::secondary(), theme::element)
 }
 
@@ -544,15 +549,126 @@ impl Training {
     }
 }
 
-pub struct Overlay {
-    engine: Arc<Engine>,
-    stats: WeakEntity<Stats>,
+/// What is on display, and how it moves. Each place that shows it has its own.
+struct Board {
     scene: Scene,
     keys: Keys,
     text: &'static Text,
     layout: Layout,
     animated: bool,
     motion: Motion,
+}
+
+impl Default for Board {
+    fn default() -> Self {
+        Self {
+            scene: Scene::default(),
+            keys: Keys::default(),
+            text: Text::of(Settings::default().language),
+            layout: Layout::default(),
+            animated: true,
+            motion: Motion::default(),
+        }
+    }
+}
+
+impl Board {
+    /// What the game and the settings want on display. `None`: out of sight, where
+    /// things are gone at once. True if it changes.
+    fn update(
+        &mut self,
+        scene: Option<Scene>,
+        keys: Keys,
+        settings: &Settings,
+        animated: bool,
+    ) -> bool {
+        let text = Text::of(settings.language);
+        let layout = settings.overlay_layout;
+        self.animated = animated;
+        let shown = scene.is_some();
+        let scene = scene.unwrap_or_default();
+        if !shown || !self.animated {
+            self.motion = Motion::default();
+        } else if scene != self.scene {
+            self.motion.change(&self.scene, &scene);
+        }
+        let changed = scene != self.scene
+            || keys != self.keys
+            || layout != self.layout
+            || !std::ptr::eq(text, self.text);
+        if changed {
+            (self.scene, self.keys, self.text) = (scene, keys, text);
+            self.layout = layout;
+        }
+        changed
+    }
+
+    /// Call before drawing. True as long as something moves.
+    fn advance(&mut self) -> bool {
+        if let Some(damage) = &self.scene.damage {
+            self.motion.bars.update(&damage.team, self.animated);
+        } else {
+            self.motion.bars.moved = None;
+        }
+        self.motion.settle()
+    }
+
+    /// `game`: size of the game's picture.
+    fn draw(&self, game: Size<Pixels>) -> Node {
+        let ui = Ui::new(game);
+        let drawing = Drawing {
+            text: self.text,
+            keys: self.keys,
+            motion: &self.motion,
+            layout: self.layout,
+            ui,
+            screen: [game.width, game.height].map(|l| l / ui.px(1.)),
+        };
+        let shown = progress(self.motion.damage, APPEAR);
+        let damage = self.scene.damage.as_ref();
+        let damage = damage.map(|d| drawing.damage(d, shown));
+        let shown = progress(self.motion.log, APPEAR);
+        let log = self.scene.log.as_ref().map(|log| drawing.log(log, shown));
+        let gone = self.motion.gone.as_ref();
+        let faded = progress(gone.map(|(_, at)| *at), DISAPPEAR);
+        let gone = gone.map(|(scene, _)| scene);
+        // Fades where it is.
+        let gone_damage = gone.and_then(|scene| scene.damage.as_ref());
+        let gone_damage = gone_damage.map(|d| drawing.damage(d, 1.).opacity(1. - faded));
+        let gone_log = gone.and_then(|scene| scene.log.as_ref());
+        let gone_log = gone_log.map(|log| drawing.log(log, 1.).opacity(1. - faded));
+        let training = self.scene.training.as_ref();
+        div()
+            .absolute()
+            .w(game.width)
+            .h(game.height)
+            .text_color(theme::text())
+            .text_size(ui.px(13.))
+            .children(damage.or(gone_damage))
+            .children(log.or(gone_log))
+            .children(training.map(|t| drawing.training(t)))
+    }
+}
+
+/// What the game shows now, with the elements chosen in the settings.
+fn scene(engine: &Engine, stats: &Stats) -> Scene {
+    let settings = stats.settings();
+    let session = stats.session().filter(|_| settings.overlay_training);
+    let names = settings.overlay_log.then(|| stats.names());
+    let model = engine.model();
+    match model.status {
+        Status::Playing | Status::Replay => {
+            Scene::new(&model, session, names, Local::now().timestamp_millis())
+        }
+        _ => Scene::default(),
+    }
+}
+
+/// The window over the game.
+pub struct Overlay {
+    engine: Arc<Engine>,
+    stats: WeakEntity<Stats>,
+    board: Board,
     /// Where the game is in this window: left, top, width and height, in shares of it.
     area: [f32; 4],
 }
@@ -635,12 +751,7 @@ impl Overlay {
         Self {
             engine,
             stats,
-            scene: Scene::default(),
-            keys: Keys::default(),
-            text: Text::of(Settings::default().language),
-            layout: Layout::default(),
-            animated: true,
-            motion: Motion::default(),
+            board: Board::default(),
             area: WHOLE,
         }
     }
@@ -660,39 +771,12 @@ impl Overlay {
         };
         let stats = stats.read(cx);
         let settings = stats.settings();
-        let session = stats.session().filter(|_| settings.overlay_training);
-        let names = settings.overlay_log.then(|| stats.names());
-        let text = Text::of(settings.language);
+        let scene = shown.then(|| scene(&self.engine, stats));
         let wanted = settings.overlay;
-        let layout = settings.overlay_layout;
-        self.animated = settings.animations;
-        let scene = if shown {
-            let model = self.engine.model();
-            match model.status {
-                Status::Playing | Status::Replay => {
-                    Scene::new(&model, session, names, Local::now().timestamp_millis())
-                }
-                _ => Scene::default(),
-            }
-        } else {
-            Scene::default()
-        };
-        if !shown || !self.animated {
-            // Out of sight: gone at once.
-            self.motion = Motion::default();
-        } else if scene != self.scene {
-            self.motion.change(&self.scene, &scene);
-        }
-        if scene != self.scene
-            || keys != self.keys
-            || layout != self.layout
-            || !std::ptr::eq(text, self.text)
-        {
-            (self.scene, self.keys, self.text) = (scene, keys, text);
-            self.layout = layout;
+        if self.board.update(scene, keys, settings, stats.animated()) {
             cx.notify();
         }
-        (wanted, self.scene.moving())
+        (wanted, self.board.scene.moving())
     }
 }
 
@@ -709,7 +793,7 @@ struct Drawing<'a> {
 impl Drawing<'_> {
     /// `shown`: how much of it has come into place, from 0 to 1.
     #[expect(clippy::too_many_lines, reason = "older than the limit")]
-    fn damage(&self, damage: &Damage, shown: f32) -> Div {
+    fn damage(&self, damage: &Damage, shown: f32) -> Node {
         let (text, ui) = (self.text, self.ui);
         let place = self.layout.damage;
         let [left, top] = place.position(damage.size(), self.screen);
@@ -839,7 +923,7 @@ impl Drawing<'_> {
             )
     }
 
-    fn log(&self, log: &Log, shown: f32) -> Div {
+    fn log(&self, log: &Log, shown: f32) -> Node {
         let ui = self.ui;
         let place = self.layout.log;
         let [left, top] = place.position(LOG, self.screen);
@@ -879,11 +963,11 @@ impl Drawing<'_> {
             .child(turns)
     }
 
-    fn turn(&self, turn: &Played) -> Div {
+    fn turn(&self, turn: &Played) -> Node {
         let ui = self.ui;
         let words = turn.words.iter().map(|word| match button(word) {
-            Some(talent) => talent_tag(word, talent, turn.color, ui).into_any_element(),
-            None => div().child(word.clone()).into_any_element(),
+            Some(talent) => talent_tag(word, talent, turn.color, ui),
+            None => div().child(word.clone()),
         });
         h_flex()
             .flex_shrink_0()
@@ -916,7 +1000,7 @@ impl Drawing<'_> {
             )
     }
 
-    fn training(&self, training: &Training) -> Div {
+    fn training(&self, training: &Training) -> Node {
         let ui = self.ui;
         let [left, top] = self.layout.action.position(ACTION, self.screen);
         let right = left + ACTION[0];
@@ -980,7 +1064,7 @@ impl Drawing<'_> {
     }
 
     /// The same character's steps follow a single picture.
-    fn tiles(&self, steps: Vec<(&Step, Hsla)>) -> Div {
+    fn tiles(&self, steps: Vec<(&Step, Hsla)>) -> Node {
         let ui = self.ui;
         let mut before = None;
         let tiles = steps.into_iter().map(|(step, color)| {
@@ -1014,7 +1098,7 @@ impl Drawing<'_> {
         widths.sum::<f32>() + gaps + TILES_PADDING * 2.
     }
 
-    fn now(&self, training: &Training) -> impl IntoElement {
+    fn now(&self, training: &Training) -> Node {
         let (text, ui) = (self.text, self.ui);
         let seconds = |tenths: i64| text.seconds(tenths as f64 / 10.);
         let (color, label, done) = match training.moment {
@@ -1079,7 +1163,7 @@ impl Drawing<'_> {
     }
 
     /// The key to press, or the attacks as they are written in rotations.
-    fn word(&self, word: &str, height: f32, color: Hsla) -> AnyElement {
+    fn word(&self, word: &str, height: f32, color: Hsla) -> Node {
         let ui = self.ui;
         let key = match word.chars().last() {
             Some('E') => self.keys.skill,
@@ -1090,8 +1174,7 @@ impl Drawing<'_> {
                     .line_height(ui.px(height * 1.45))
                     .font_weight(FontWeight::BOLD)
                     .text_color(color)
-                    .child(word.to_owned())
-                    .into_any_element();
+                    .child(word.to_owned());
             }
         };
         h_flex()
@@ -1105,7 +1188,6 @@ impl Drawing<'_> {
                         .child(self.text.overlay.hold),
                 )
             })
-            .into_any_element()
     }
 }
 
@@ -1114,50 +1196,14 @@ impl Render for Overlay {
         let viewport = window.viewport_size();
         let [left, top, width, height] = self.area;
         let game = size(viewport.width * width, viewport.height * height);
-        let ui = Ui::new(game);
-        if let Some(damage) = &self.scene.damage {
-            self.motion.bars.update(&damage.team, self.animated);
-        } else {
-            self.motion.bars.moved = None;
-        }
-        if self.motion.settle() {
+        if self.board.advance() {
             window.request_animation_frame();
         }
-        let drawing = Drawing {
-            text: self.text,
-            keys: self.keys,
-            motion: &self.motion,
-            layout: self.layout,
-            ui,
-            screen: [game.width, game.height].map(|l| l / ui.px(1.)),
-        };
-        let shown = progress(self.motion.damage, APPEAR);
-        let damage = self.scene.damage.as_ref();
-        let damage = damage.map(|d| drawing.damage(d, shown));
-        let shown = progress(self.motion.log, APPEAR);
-        let log = self.scene.log.as_ref().map(|log| drawing.log(log, shown));
-        let gone = self.motion.gone.as_ref();
-        let faded = progress(gone.map(|(_, at)| *at), DISAPPEAR);
-        let gone = gone.map(|(scene, _)| scene);
-        // Fades where it is.
-        let gone_damage = gone.and_then(|scene| scene.damage.as_ref());
-        let gone_damage = gone_damage.map(|d| drawing.damage(d, 1.).opacity(1. - faded));
-        let gone_log = gone.and_then(|scene| scene.log.as_ref());
-        let gone_log = gone_log.map(|log| drawing.log(log, 1.).opacity(1. - faded));
-        let training = self.scene.training.as_ref();
-        let place = div()
-            .absolute()
+        let drawn = self.board.draw(game);
+        let drawn = drawn
             .left(viewport.width * left)
             .top(viewport.height * top)
-            .w(game.width)
-            .h(game.height);
-        let drawn = place
-            .font_family(cx.theme().font_family.clone())
-            .text_color(theme::text())
-            .text_size(ui.px(13.))
-            .children(damage.or(gone_damage))
-            .children(log.or(gone_log))
-            .children(training.map(|t| drawing.training(t)));
+            .font_family(cx.theme().font_family.clone());
         div().relative().size_full().child(drawn)
     }
 }
@@ -1283,6 +1329,14 @@ impl Preview {
         }
     }
 
+    fn scene(self) -> Scene {
+        Scene {
+            damage: Some(self.damage),
+            log: self.log,
+            training: self.training,
+        }
+    }
+
     /// Its size, if it is on display.
     pub fn size(&self, part: Part) -> Option<[f32; 2]> {
         match part {
@@ -1293,7 +1347,7 @@ impl Preview {
     }
 
     /// `scale`: of a screen of `FULL_SIZE`.
-    pub fn draw(&self, layout: Layout, scale: f32) -> Div {
+    pub fn draw(&self, layout: Layout, scale: f32) -> Node {
         let ui = Ui { scale };
         let drawing = Drawing {
             text: self.text,
@@ -1333,11 +1387,11 @@ impl Ui {
         px(size * self.scale)
     }
 
-    fn face(self, avatar: u64, size: f32) -> impl IntoElement {
+    fn face(self, avatar: u64, size: f32) -> Node {
         self.picture("avatars", avatar, size)
     }
 
-    fn picture(self, folder: &str, name: impl std::fmt::Display, size: f32) -> impl IntoElement {
+    fn picture(self, folder: &'static str, name: impl std::fmt::Display, size: f32) -> Node {
         let size = self.px(size);
         div()
             .size(size)
@@ -1345,7 +1399,11 @@ impl Ui {
             .rounded_full()
             .overflow_hidden()
             .bg(rgba(0xffffff18))
-            .child(img(image(folder, name)).size(size).rounded_full())
+            .child(Child::Picture {
+                folder,
+                name: name.to_string(),
+                size,
+            })
     }
 }
 
@@ -1353,7 +1411,7 @@ fn faint() -> Hsla {
     rgb(0xa3a8b1).into()
 }
 
-fn panel(ui: Ui, opacity: f32) -> Div {
+fn panel(ui: Ui, opacity: f32) -> Node {
     let background: Hsla = rgb(0x0c0d0e).into();
     h_flex()
         .rounded(ui.px(12.))
@@ -1363,7 +1421,7 @@ fn panel(ui: Ui, opacity: f32) -> Div {
 }
 
 /// A burst is filled, a skill outlined, with a thick line under it when held.
-fn talent_tag(word: &str, talent: Talent, color: Hsla, ui: Ui) -> Div {
+fn talent_tag(word: &str, talent: Talent, color: Hsla, ui: Ui) -> Node {
     let tag = h_flex()
         .relative()
         .h(ui.px(23.))
@@ -1384,7 +1442,7 @@ fn talent_tag(word: &str, talent: Talent, color: Hsla, ui: Ui) -> Div {
 }
 
 /// Drawn like the game's own.
-fn key_cap(key: char, size: f32, ui: Ui) -> impl IntoElement {
+fn key_cap(key: char, size: f32, ui: Ui) -> Node {
     h_flex()
         .h(ui.px(size * 1.75))
         .min_w(ui.px(size * 1.75))
@@ -1404,9 +1462,11 @@ fn key_cap(key: char, size: f32, ui: Ui) -> impl IntoElement {
 mod tests {
     // Not everything: `gpui_kit::test` would replace the usual `#[test]`.
     use super::{
-        Bars, CUT, LOG, Log, Member, Moment, Played, Progress, SMALLEST, Talent, Ui, Wait, button,
-        px, size, theme,
+        Bars, Board, CUT, DEMO, Keys, LOG, Log, Member, Model, Moment, Names, Played, Preview,
+        Progress, SMALLEST, Settings, Step, Talent, Training, Ui, Verdict, Wait, button, color, px,
+        size, theme,
     };
+    use aaru_core::lang::Lang;
 
     fn played(index: usize, words: &[&str]) -> Played {
         Played {
@@ -1439,6 +1499,16 @@ mod tests {
         assert_eq!(words[0], CUT);
         assert_eq!(words.last().unwrap(), "N5CD");
         assert!(words.len() > 5);
+    }
+
+    #[test]
+    fn colors_characters_that_are_not_in_the_account() {
+        let model = Model::new(&Settings::default()).unwrap();
+        for (avatar, element, _) in DEMO {
+            assert_eq!(color(&model, avatar), theme::element(element));
+        }
+        // The Traveler's element is not known without the account.
+        assert_eq!(color(&model, 10000005), theme::secondary());
     }
 
     #[test]
@@ -1492,6 +1562,44 @@ mod tests {
         assert_eq!((bars.shown[1].row, bars.shown[1].length), (0.5, 0.75));
         while !bars.approach(&team, 0.3) {}
         assert_eq!((bars.shown[1].row, bars.shown[1].length), (1., 0.5));
+    }
+
+    /// Fails if the drawing uses a style that `node` does not write in HTML.
+    #[test]
+    fn the_whole_drawing_exists_in_html() {
+        let settings = Settings {
+            language: Lang::French,
+            ..Settings::default()
+        };
+        let model = Model::new(&settings).unwrap();
+        let names = Names::load(settings.language).unwrap();
+        let mut scene = Preview::new(&model, &settings, &names).scene();
+        let turn = &mut scene.log.as_mut().unwrap().turns[0];
+        turn.name = "<b>&".into();
+        turn.words[0] = "hE".into();
+        let step = |word: &str| Step {
+            avatar: 10000106,
+            word: word.into(),
+            at: 0,
+        };
+        scene.training = Some(Training {
+            past: vec![(step("N3C"), Verdict::Good)],
+            now: step("hE"),
+            moment: Moment::Soon(8, 0.6),
+            switch: Some(1),
+            next: vec![step("Q"), step("N1")],
+        });
+        let mut board = Board::default();
+        board.update(Some(scene), Keys::default(), &settings, true);
+        let html = |width, height| board.draw(size(px(width), px(height))).html(px(16.));
+        let full = html(1920., 1080.);
+        for text in ["96\u{202f}400", "&lt;b&gt;&amp;", "hE", "N3C"] {
+            assert!(full.contains(&format!(">{text}</div>")), "{text}");
+        }
+        assert_eq!(full.matches("<div").count(), full.matches("</div>").count());
+        // Twice as large, down to the text.
+        assert!(full.contains("font-size:13px;line-height:21px;"));
+        assert!(html(3840., 2160.).contains("font-size:26px;line-height:42px;"));
     }
 
     #[test]
