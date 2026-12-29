@@ -200,6 +200,9 @@ impl Combat {
             origin: self.hit_origin(attacker, caster, ability),
             ability: ability.or_else(|| made?.ability),
             gadget: made.and_then(|made| made.kind),
+            boost: [p.hit.amplified, p.hit.added]
+                .into_iter()
+                .find_map(|field| Reaction::boosting(result.int(field)?)),
         }
     }
 
@@ -230,6 +233,8 @@ impl Combat {
         if let Some(enemy) = self.entities.get(&hit.target) {
             fight.enemies.insert(hit.target, enemy.clone());
         }
+        // The HP left comes after the hit: this is what the enemy had before.
+        fight.note(hit.at, hit.target, &self.gauges);
         if absorbed > 0.0 {
             fight.absorbed.push(Hit {
                 damage: absorbed,
@@ -266,6 +271,9 @@ impl Combat {
         };
         fight.buffs = self.buffs.iter().filter(concerned).cloned().collect();
         fight.field.extend(self.active);
+        for id in &self.team {
+            fight.note(at, *id, &self.gauges);
+        }
     }
 
     /// Takes back a hit the server refused.

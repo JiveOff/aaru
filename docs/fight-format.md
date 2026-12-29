@@ -26,6 +26,7 @@ made-up values.
 | `game_version` | no | For example `"7.3"` |
 | `date` | no | Player's local day, `YYYY-MM-DD`. No time of day |
 | `mode` | no | See below. Missing outside the endgame modes, or if unknown |
+| `timer` | no | The game's own timer, if it timed the fight. See below |
 | `team` | yes | The player's characters, in team order |
 | `enemies` | yes | Enemies hit or attacking during the fight |
 | `build` | no | The team's gear, see below |
@@ -37,6 +38,11 @@ made-up values.
 - `theater`;
 - `stygian`, with optional `difficulty` (1 to 6) and `battle` (1 to 3);
 - `wonderland`, the Miliastra Wonderland.
+
+`timer` is for the DPS tests of the Miliastra Wonderland, whose timer does not run from
+the first to the last hit. `start` and `last_hit`, the last hit the game counted, are in
+milliseconds like the `t` of an event, and `duration` is the time the game shows, in
+milliseconds. It is missing if the timer was not seen to stop.
 
 `team` entries have a `ref`, the character's `id`, and optionally `key`, its name
 in the GOOD format. `enemies` entries have a `ref`, the monster's `id`, and
@@ -72,6 +78,7 @@ an enemy. `t` is negative for what came just before.
 | `ability` | no | The game's internal name for the effect |
 | `ability_hash` | no | The hash of that name, when the name is not known |
 | `gadget` | no | The game's type ID of the summon or projectile that hit |
+| `reaction` | no | The reaction that raised this damage: `vaporize`, `melt`, `aggravate` or `spread` |
 
 A hit whose `from` and `to` are the same enemy is damage it does to itself, such as
 a broken shield. It is not the team's damage.
@@ -103,6 +110,44 @@ record them.
 One event for each time it is triggered, not for the damage that follows, which is
 in the hits. A file without any may come from a writer that does not record them.
 Reactions triggered by other players may be missing.
+
+### `application`: an element was applied without a reaction
+
+`from`, as for a reaction, `to`, the `ref` of the enemy, and `element`. A file without any
+may come from a writer that does not record them.
+
+### `hp`, `energy`, `special_energy`: how much is left
+
+| Field | Required | Content |
+|---|---|---|
+| `of` | yes | `ref` of the character, or of the enemy for `hp` |
+| `value` | yes | The amount from now on |
+| `max` | no | Its maximum at that moment |
+| `change` | no | What was gained, or lost if negative. Missing if the game does not say |
+| `cause` | no | Why, see below |
+| `element` | no | For a particle or an orb: an element of `hit`, or `clear` for those without one |
+
+One event with the amount at the start of the fight, or at the first hit on an enemy, then
+one for each change. An enemy at 0 is dead. These are the server's amounts: they come a
+few hundredths of a second after what caused them, such as a hit.
+
+`energy` is what the burst costs. `special_energy` is what some characters have instead,
+such as Skirk or Mavuika.
+
+| `cause` | Of | Meaning |
+|---|---|---|
+| `particle`, `orb` | energy | Picked up. An orb is worth three particles |
+| `talent` | energy | Given by a talent, without a particle |
+| `burst` | energy | Spent |
+| `healing` | hp | Given by an effect. The game does not say whose |
+| `drain` | hp | Taken by an effect of the team, such as Furina's |
+
+Every particle gives one `energy` event per character, on the field or not. `change` is
+what the character really received, recharge included: 0 at full energy, and less than the
+particle was worth when it filled the gauge. That is how to find energy that was wasted.
+
+HP that changes without a `change` comes with a new maximum, or from a cause that the game
+did not tell. The damage of a hit is in its `hit`.
 
 ### `buff`: an effect changed stats
 
@@ -138,7 +183,9 @@ game sometimes uses the stats of the moment when the attack was made instead.
 ### `press`: the player used an action
 
 `by` (a `ref`), `action` (`attack`, `skill` or `burst`), and optionally `skill`,
-the game's skill ID. The ID matters: Skirk has two bursts, 11145 and 11147.
+the game's skill ID. The ID matters: Skirk has two bursts, 11145 and 11147. `held` is
+`true` for a skill known to be held, and missing if it was tapped or if the writer cannot
+tell.
 
 **A press is not a success.** The game also reports presses made without energy or
 during a cooldown. Whether something came out is for the reader to work out from
@@ -151,6 +198,11 @@ the hits.
 
 Attacks may be deduced from their hits: one that touches nothing can be missing.
 
+### `swap`: a character comes onto the field
+
+`to`, the `ref` of the character. The first one, at `t` 0 or before, tells who started the
+fight.
+
 ### `distance`: distance to the nearest enemy
 
 `by`, and `meters`, height ignored. It holds until the next `distance` event.
@@ -161,6 +213,9 @@ Two tools should find the same number. Add up the `damage` of hits whose `to` is
 enemy, except those where `from` equals `to`, and divide by the time between the
 first and the last of these hits, at least one second. `"ally"` and `null` hits
 count in the fight's total, not in any character's.
+
+With a `timer`, the game's own figure is the damage up to `last_hit` divided by `duration`.
+A tool that shows it says so.
 
 ## Privacy
 
@@ -174,5 +229,5 @@ A file is made to be shared. Writers:
 
 ## Not covered yet
 
-Held or tapped skills, energy, character swaps, healing, and enemy HP over
-time. These can be added without changing `version`.
+Who healed whom, who made a particle, and the shields of the team. These can be added
+without changing `version`.

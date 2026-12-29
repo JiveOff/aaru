@@ -257,6 +257,14 @@ message FightLog {
   repeated LogCharacter team = 7;
   repeated LogEnemy enemies = 8;
   repeated Event events = 9;
+  optional LogTimer timer = 10;
+}
+
+// The game's own timer, in milliseconds from the first hit.
+message LogTimer {
+  sint32 start = 1;
+  uint32 duration = 2;
+  sint32 last_hit = 3;
 }
 
 message Source {
@@ -303,7 +311,7 @@ message Event {
   optional uint32 ability_hash = 11;
   optional uint32 gadget = 12;
 
-  // reaction, with from and to
+  // reaction, with from and to; also what raised the damage of a hit
   optional string reaction = 18;
   optional uint32 reaction_id = 19;
 
@@ -314,6 +322,14 @@ message Event {
   optional bool on_field = 23;
   optional uint32 hits = 24;
 
+  // hp, energy and special_energy
+  optional string of = 25;
+  optional double value = 26;
+  optional double max = 27;
+  // With element, for what was picked up.
+  optional double change = 29;
+  optional string cause = 30;
+
   // press, move and distance
   optional string by = 13;
 
@@ -322,6 +338,11 @@ message Event {
   optional uint32 skill = 15;
   optional uint32 step = 16;
 
+  // press
+  optional bool held = 28;
+
   // distance
   optional double meters = 17;
+
+  // application uses from, to and element; swap uses to
 }

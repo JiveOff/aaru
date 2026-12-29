@@ -353,7 +353,10 @@ fn fight_end(fight: &Fight) -> Option<Value> {
 #[cfg(test)]
 pub mod tests {
     use aaru_core::buffs::{Buff, Stat};
-    use aaru_core::combat::{Applied, Cast, Distance, Element, Entity, Hit, Move, Triggered};
+    use aaru_core::combat::{
+        Applied, Cast, Cause, Distance, Element, Entity, Gauge, Hit, Move, Stop, Timer, Triggered,
+        Vital,
+    };
     use aaru_core::endgame::{Endgame, Stygian};
     use aaru_core::lang::Lang;
     use aaru_core::origins::{self, Origin};
@@ -382,6 +385,7 @@ pub mod tests {
             origin: Origin::Skill,
             ability: Some(4_294_967_295),
             gadget: Some(41_089_001),
+            boost: Some(Reaction::Vaporize),
         }
     }
 
@@ -405,7 +409,16 @@ pub mod tests {
             kind,
             paid: false,
             skill: Some(10_892),
-            held: false,
+            held: true,
+        };
+        let vital = |entity, gauge, value| Vital {
+            at: 1_000_000,
+            entity,
+            gauge,
+            value,
+            max: Some(value),
+            change: Some(1.5),
+            cause: Some(Cause::Particle(Some(Element::Cryo))),
         };
         let triggered = |reaction| Triggered {
             at: 1_003_000,
@@ -457,6 +470,21 @@ pub mod tests {
                 bonus: None,
             }],
             own: [(1, AVATAR)].into(),
+            field: vec![(999_500, 1)],
+            vitals: vec![
+                vital(1, Gauge::Hp, 20_000.0),
+                vital(1, Gauge::Energy, 60.0),
+                vital(1, Gauge::Special, 12.5),
+                vital(2, Gauge::Hp, 4_000_000.0),
+            ],
+            timer: Some(Timer {
+                start: 999_000,
+                stop: Some(Stop {
+                    elapsed: 5_500,
+                    last_hit: 1_004_000,
+                }),
+                now: None,
+            }),
             ..Fight::default()
         }
     }

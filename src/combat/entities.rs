@@ -12,7 +12,7 @@ use crate::tree::Message;
 impl Combat {
     pub(super) fn appear(&mut self, at: i64, message: Message) {
         for entity in message.messages(protocol::current().appear.entity) {
-            let Some(id) = self.entity(entity) else {
+            let Some(id) = self.entity(at, entity) else {
                 continue;
             };
             // Only the active character appears; in co-op, other
@@ -30,11 +30,11 @@ impl Combat {
         }
     }
 
-    pub(super) fn new_team(&mut self, message: Message) {
+    pub(super) fn new_team(&mut self, at: i64, message: Message) {
         let p = &protocol::current().team;
         let team: Vec<EntityId> = message
             .messages(p.member)
-            .filter_map(|m| self.entity(m.message(p.entity)?))
+            .filter_map(|m| self.entity(at, m.message(p.entity)?))
             .collect();
         if team.is_empty() {
             return;
@@ -93,20 +93,29 @@ impl Combat {
     }
 
     /// Mostly HP.
-    pub(super) fn changed_stats(&mut self, message: Message) {
+    pub(super) fn changed_stats(&mut self, at: i64, message: Message) {
         let p = &protocol::current().stats;
         let owned = message.int(p.avatar_guid);
-        let Some(avatar) = owned.and_then(|guid| self.characters.get(&guid)) else {
+        let Some(avatar) = owned.and_then(|guid| self.characters.get(&guid)).copied() else {
             return;
         };
         let changed = message.messages(p.entry).filter_map(|entry| {
             // A zero value may be omitted.
             Some((entry.int(p.id)?, entry.float(p.value).unwrap_or_default()))
         });
-        self.stats.entry(*avatar).or_default().extend(changed);
+        let changed: Vec<(u64, f32)> = changed.collect();
+        let entity = |id: &&EntityId| self.kind(**id) == Some(Kind::Avatar(avatar));
+        let entity = self.team.iter().find(entity).copied();
+        self.stats
+            .entry(avatar)
+            .or_default()
+            .extend(changed.iter().copied());
+        if let Some(id) = entity {
+            self.told(at, id, changed.into_iter(), false);
+        }
     }
 
-    pub(super) fn changed_props(&mut self, message: Message) {
+    pub(super) fn changed_props(&mut self, at: i64, message: Message) {
         let p = protocol::current();
         let id = message.int(p.props.entity);
         let released = self.released();
@@ -127,9 +136,12 @@ impl Combat {
                 *enemy = entity.clone();
             }
         }
+        if let Some(id) = id {
+            self.told(at, id, props(message, p.props.prop), false);
+        }
     }
 
-    fn entity(&mut self, message: Message) -> Option<EntityId> {
+    fn entity(&mut self, at: i64, message: Message) -> Option<EntityId> {
         let p = protocol::current();
         let id = message.int(p.entity.id)?;
         let state = message
@@ -165,6 +177,7 @@ impl Combat {
         };
         entity.props(message, p.entity.prop);
         self.entities.insert(id, entity);
+        self.told(at, id, props(message, p.entity.prop), true);
         Some(id)
     }
 
@@ -244,20 +257,25 @@ impl Entity {
     }
 
     fn props(&mut self, message: Message, field: u32) {
-        let p = protocol::current();
-        for prop in message.messages(field) {
-            // A zero value may be omitted.
-            let value = prop.float(p.prop.value).unwrap_or_default();
-            match prop.int(p.prop.id) {
-                Some(PROP_HP) => self.hp = Some(value),
-                Some(PROP_MAX_HP) => self.max_hp = Some(value),
-                Some(id) => {
+        for (id, value) in props(message, field) {
+            match id {
+                PROP_HP => self.hp = Some(value),
+                PROP_MAX_HP => self.max_hp = Some(value),
+                id => {
                     if let Some(i) = PROP_RESISTS.iter().position(|known| *known == id) {
                         self.resists.get_or_insert_default()[i] = value;
                     }
                 }
-                None => {}
             }
         }
     }
+}
+
+fn props(message: Message<'_>, field: u32) -> impl Iterator<Item = (u64, f32)> {
+    let p = &protocol::current().prop;
+    let prop = |prop: Message| {
+        // A zero value may be omitted.
+        Some((prop.int(p.id)?, prop.float(p.value).unwrap_or_default()))
+    };
+    message.messages(field).filter_map(prop)
 }

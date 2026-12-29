@@ -61,6 +61,9 @@ pub struct Hit {
     pub ability: Option<u64>,
     /// Type of the summon or projectile that hit.
     pub gadget: Option<u64>,
+    /// The reaction that raised its damage.
+    #[serde(default)]
+    pub boost: Option<Reaction>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -178,6 +181,72 @@ pub struct Applied {
     pub element: Element,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum Gauge {
+    Hp,
+    Energy,
+    /// What Skirk, Mavuika and others use instead of energy.
+    Special,
+}
+
+/// HP or energy of a character, HP of an enemy, each time it changes.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Vital {
+    pub at: i64,
+    pub entity: EntityId,
+    pub gauge: Gauge,
+    /// After the change.
+    pub value: f32,
+    pub max: Option<f32>,
+    /// What was really gained or lost, when the game says it. Zero for energy that a full
+    /// character could not take: the value is then the same as before.
+    #[serde(default)]
+    pub change: Option<f32>,
+    #[serde(default)]
+    pub cause: Option<Cause>,
+}
+
+/// Why HP or energy changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Cause {
+    /// Energy spent.
+    Burst,
+    /// Energy given by a talent, without a particle.
+    Talent,
+    /// `None`: without an element.
+    Particle(Option<Element>),
+    /// Worth three particles.
+    Orb(Option<Element>),
+    /// HP given by an effect. The game does not say whose.
+    Healing,
+    /// HP taken by an effect of the team, such as Furina's.
+    Drain,
+}
+
+impl Cause {
+    /// The game's numbers for what is picked up, the same in every version.
+    pub(super) fn item(id: u64) -> Option<Self> {
+        let element = |rank| {
+            Some(match rank {
+                0 => Some(Element::Pyro),
+                1 => Some(Element::Hydro),
+                2 => Some(Element::Dendro),
+                3 => Some(Element::Electro),
+                4 => Some(Element::Anemo),
+                5 => Some(Element::Cryo),
+                6 => Some(Element::Geo),
+                7 => None,
+                _ => return None,
+            })
+        };
+        match id {
+            2001..=2008 => element(id - 2001).map(Self::Orb),
+            2017..=2024 => element(id - 2017).map(Self::Particle),
+            _ => None,
+        }
+    }
+}
+
 /// How far a character is from the nearest enemy.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Distance {
@@ -260,6 +329,8 @@ pub struct Fight {
     pub buffs: Vec<Buff>,
     /// The character played, each time it changes.
     pub field: Vec<(i64, EntityId)>,
+    /// HP and energy: what they were at the first hit, then each change.
+    pub vitals: Vec<Vital>,
     /// The player's characters, by entity.
     pub own: BTreeMap<EntityId, u64>,
     /// The team's gear when the fight started: it may change later.
@@ -342,6 +413,7 @@ impl Fight {
             applications: self.applications.clone(),
             buffs: self.buffs.clone(),
             field: self.field.clone(),
+            vitals: self.vitals.clone(),
             own: self.own.clone(),
             gear: self.gear.clone(),
             timer: None,
@@ -361,6 +433,17 @@ impl Fight {
             .map(|h| h.target)
             .collect();
         next.enemies.retain(|id, _| hit.contains(id));
+        // The last amounts before still hold.
+        let known = next.vitals.partition_point(|v| v.at < at);
+        let after = next.vitals.split_off(known);
+        let mut before: BTreeMap<_, Vital> = BTreeMap::new();
+        for vital in next.vitals.drain(..) {
+            before.insert((vital.entity, vital.gauge), Vital { at, ..vital });
+        }
+        next.vitals.extend(before.into_values().chain(after));
+        next.vitals
+            .retain(|v| hit.contains(&v.entity) || next.own.contains_key(&v.entity));
+        self.vitals.retain(|v| v.at < at);
         self.casts.retain(|c| c.at < at);
         self.distances.retain(|d| d.at < at);
         self.reactions.retain(|r| r.at < at);

@@ -128,6 +128,10 @@ ability = 10
 ability_caster = 5
 ability_number = 9
 ability_place = 15
+# The reaction that raised the damage, numbered as in `[reaction] id`: `amplified` for
+# Vaporize and Melt, `added` for Aggravate and Spread.
+amplified = 393
+added = 50
 
 # Enemies currently fighting the player, sent about every second. Sent once
 # without any when the last one dies or gives up. Not sent while paused.
@@ -253,6 +257,27 @@ avatar_guid = 10
 entry = 12
 id = 1
 value = 2
+
+# Why the HP or the energy of an entity changed, just after the new value (`stats` or
+# `props`), in the same batch: { entity, property, amount }. The amount is left out when
+# nothing was gained, as at full energy.
+[change]
+command = 28590
+entity = 10
+prop = 1
+amount = 6
+# Why the HP changed. Other values were seen, not understood.
+hp_reason = 2
+drained = 8
+healed = 101
+# Why the energy changed: spent by a burst, a particle or an orb picked up, or given by
+# a talent (only seen on Skirk's own energy).
+energy_reason = 9
+burst = 1
+picked = 2
+talent = 4
+# The particle, by its number in the game's list of materials.
+items = 15
 
 # Object created by the game itself (projectile, summon): the server does not
 # announce it in `appear`.

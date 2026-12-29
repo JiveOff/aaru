@@ -11,6 +11,8 @@
 //! decimal fields of a time range, with their values.
 //! `analyze <capture.jsonl> --full <id>` prints every number of a command.
 //! `analyze <capture.jsonl> --fights x` replays the fights and checks them against HP.
+//! `analyze <capture.jsonl> --export <n>` prints fight `n`, from 1, in the open format
+//! (`docs/fight-format.md`), without the gear.
 //! `analyze <capture.jsonl> --tree <id>:<value>` shows, as a tree, the top-level
 //! groups of a command that contain this value.
 //! `analyze <capture.jsonl> --has <min-max>` lists the integer fields holding
@@ -39,6 +41,7 @@ use std::io::{BufRead, BufReader};
 
 use aaru_core::combat::{Combat, Count, Fight, Hit, Kind, Source};
 use aaru_core::decoder::Direction;
+use aaru_core::fight_file;
 use aaru_core::gear;
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
@@ -121,6 +124,9 @@ fn main() -> Result<()> {
     }
     if a == "--fights" {
         return fights(path);
+    }
+    if a == "--export" {
+        return export(path, b);
     }
     if a == "--ends" {
         return ends(path, b.parse().ok());
@@ -302,8 +308,7 @@ fn interval(text: &str) -> Result<(&str, &str)> {
     text.split_once('-').context("expected a range: from-to")
 }
 
-fn fights(path: &str) -> Result<()> {
-    protocol::load_project()?;
+fn replay(path: &str) -> Result<Combat> {
     let mut combat = Combat::default();
     for line in BufReader::new(File::open(path)?).lines() {
         if let Ok(Line::Command {
@@ -320,6 +325,24 @@ fn fights(path: &str) -> Result<()> {
             );
         }
     }
+    Ok(combat)
+}
+
+fn export(path: &str, number: &str) -> Result<()> {
+    protocol::load_project()?;
+    let combat = replay(path)?;
+    let index = number.parse::<usize>()?.checked_sub(1);
+    let fight = index.and_then(|i| combat.fights.get(i));
+    let fight = fight.with_context(|| format!("{} fights", combat.fights.len()))?;
+    let names = Names::load(Lang::English)?;
+    let text = fight_file::export(fight, &names, false)?;
+    print!("{}", text.context("no hit on an enemy")?);
+    Ok(())
+}
+
+fn fights(path: &str) -> Result<()> {
+    protocol::load_project()?;
+    let combat = replay(path)?;
     for id in &combat.team {
         println!("team: {id} {:?}", combat.kind(*id));
     }
@@ -355,6 +378,12 @@ fn fights(path: &str) -> Result<()> {
             fight.total_absorbed(),
             fight.absorbed.len()
         );
+        let mut boosts: HashMap<_, usize> = HashMap::new();
+        for reaction in fight.hits.iter().filter_map(|h| h.boost) {
+            *boosts.entry(reaction).or_default() += 1;
+        }
+        println!("   hits raised by a reaction: {boosts:?}");
+        println!("   HP and energy: {} changes", fight.vitals.len());
         for h in &fight.hits {
             println!(
                 "   {:?} {}{} -> {}: {:.0}{} {:?} {:?}",
