@@ -321,8 +321,8 @@ avatar_guid = 13
 id = 6
 # { key, value }: the level of each talent.
 level = 1
-# The next two were not seen filled, only read in a description of the messages. The
-# same for the levels given by constellations, and the constellations of that element.
+# The levels added by constellations, by talent group, and the constellations of that
+# element. Left out when there are none.
 extra_level = 4
 constellation = 11
 # In both maps.
