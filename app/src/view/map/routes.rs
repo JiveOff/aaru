@@ -877,11 +877,7 @@ impl Stats {
             model.guide = Some(guide);
             model.touch();
             drop(model);
-            if overlay::AVAILABLE {
-                self.settings.overlay = true;
-                self.open_overlay(cx);
-                self.save();
-            }
+            self.open_overlay(cx);
         } else {
             self.map_view.routes.step = model.guide.take().map(|guide| guide.step);
             model.touch();

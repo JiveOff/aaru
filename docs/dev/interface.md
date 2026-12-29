@@ -65,18 +65,35 @@ Keyboard, animations, first launch, overlay, and Aaru without its window.
 
 ## First launch
 
-An entrance and the questions (Discord, overlay, and on Linux opening with the
-computer) come before the waiting screen (`app/src/view/onboarding.rs`), only when nothing was ever saved: neither
-`settings.toml` nor an account (`accounts::first_launch`).
+An entrance and the questions (Discord, the DPS, the nearby chests, opening with the computer)
+come before the waiting screen (`app/src/view/onboarding.rs`), only when nothing was ever saved:
+neither `settings.toml` nor an account (`accounts::first_launch`).
 
-- Nothing is saved, and Discord shows nothing, before the last answer. Left before
-  the end, the questions come back at the next launch.
+After an update, only the questions that it brought are asked, once, without the entrance:
+
+- `Settings::asked` holds the `Step::key` of those already asked. Without it in the file, they
+  are the two of 0.1.3. A new `Step` with its key is all it takes: updates ask it by themselves.
+  Keep them few, for what is off by default and that most players would want.
+- One that is already on is not asked. One that this system cannot do yet stays to be asked:
+  opening with the computer comes once Aaru is installed.
+- They come when the window first opens, never by themselves for an Aaru in the notification
+  area. Everything else goes on behind, Discord and the overlay included.
+- The news of the update (`whats_new.rs`) wait for the end of the questions.
+- The question about the chests shows the radar and the circle, drawn for real
+  (`Preview::exploring`): one or both can be ticked.
+
+In both cases:
+
+- Nothing is saved before the last answer, and on a real first launch, Discord shows nothing
+  either. Left before the end, the questions come back at the next launch.
 - A button in the general settings plays it again, with `--replay` too. Accounts
   stay, and the answers replace the settings. The system keeps the one about the computer.
 - To see it as a new player does, start Aaru with `APPDATA` (`HOME`
   outside Windows) set to an empty folder. It does not come by itself with `--replay`.
-- What the questions show is made up. The overlay is the real one's drawing
-  (`Preview::fighting`), larger than it is in the game to be readable.
+- What the questions show is made up. The overlay is the real one's drawing (`Preview`), over a
+  screenshot of the game by Antoine (`app/assets/onboarding/game.webp`): one file for all,
+  cut to what they show, without any identifier. The radar's map is the real one of that place,
+  downloaded like any other: HoYoverse's map never goes in the repository.
 
 ## Without its window
 
@@ -116,6 +133,12 @@ the bottom left, last actions played, by default at the top under a boss's life 
 timer, and next action of the rotation during a training, by default under the character. Off by default. It has its own section in the settings, and the
 Training page has the same switch.
 
+What is over the game has two switches, which ignore each other (asked by Antoine on
+2026-12-29): `Settings::overlay` for the DPS and all that goes with it, up to the rotation, and
+`overlay_chests.on` for the nearby chests. The guide of a farming route shows as long as it is
+followed, whatever they say. The window is there for any of the three (`Stats::wants_overlay`).
+OBS always has the DPS, and the chests with their switch.
+
 - Nothing is injected. `Follower` finds the game's window (Unity's window class,
   owned by the process seen in the system's list), reads its position, and covers
   its inside. It hides when the game is not in front. Exclusive full screen, if
@@ -140,9 +163,8 @@ Training page has the same switch.
   game on 2026-12-28, with Skirk's `hE`.
 - Nearby chests (`overlay/nearby.rs`, asked by Antoine on 2026-12-29), off by default: a radar
   with the north at the top, by default in the middle of the left edge, or marks in a circle
-  around the center of the screen. Its switch turns the overlay on if
-  neither overlay is. The one of the Map page says "in game": the overlay for OBS is not
-  enough for it. Within 150 m by default (Antoine,
+  around the center of the screen. The settings and the Map page have the same switch.
+  Within 150 m by default (Antoine,
   after a chest at 108 m that a range of 100 left out). It shows what the game has announced and that is not taken, with the
   Map page's filters for chests, oculi and challenges. Not the other points of the official map:
   this close, a chest that the game does not announce is most likely opened already.

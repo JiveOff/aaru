@@ -464,13 +464,17 @@ impl Stats {
             )
     }
 
-    /// Over the game and in OBS: one switch each, the rest is the same for both.
+    /// Over the game, the DPS and the chests have one switch each. OBS has the DPS, and the
+    /// chests if they are on. The rest is the same for both.
     fn overlay(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
-        let in_game = overlay::AVAILABLE && self.settings.overlay;
+        let streaming = self.settings.streaming.on;
+        let fights = streaming || overlay::AVAILABLE && self.settings.overlay;
+        let chests = streaming || overlay::AVAILABLE;
+        let any = streaming || overlay::AVAILABLE && self.settings.over_game();
         let shown = self.overlay_switch(cx);
         #[cfg(target_os = "linux")]
-        let detail = if self.settings.overlay && overlay::linux::needs_restart() {
+        let detail = if self.settings.over_game() && overlay::linux::needs_restart() {
             text.overlay.restart
         } else {
             text.overlay.detail
@@ -482,15 +486,18 @@ impl Stats {
             .when(overlay::AVAILABLE, |this| {
                 this.child(setting(text.overlay.name, Some(detail), shown))
             })
+            .when(fights, |this| this.child(self.fight_elements(cx)))
+            .when(chests, |this| this.child(self.nearby_chests(cx)))
             .child(self.streaming(cx))
-            .when(in_game || self.settings.streaming.on, |this| {
+            .when(any, |this| {
                 this.child(div().h(px(1.)).bg(theme::border()))
-                    .child(self.overlay_elements(model, cx))
+                    .children(self.map_choice(cx))
+                    .child(self.placement(model, cx))
             })
     }
 
-    /// What the overlay shows and where, over the game as in OBS.
-    fn overlay_elements(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
+    /// What goes along with the DPS.
+    fn fight_elements(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let training = Switch::new("overlay-training")
             .accessibility_label(text.overlay.training)
@@ -508,14 +515,6 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
-        let map = Switch::new("overlay-map")
-            .accessibility_label(text.overlay.map)
-            .checked(self.settings.overlay_map)
-            .on_change(cx.listener(|this, on: &bool, _, cx| {
-                this.settings.overlay_map = *on;
-                this.save();
-                cx.notify();
-            }));
         v_flex()
             .gap_6()
             .when(TRAINING, |this| {
@@ -530,15 +529,21 @@ impl Stats {
                 Some(text.overlay.log_detail),
                 log,
             ))
-            .child(self.nearby_chests(cx))
-            .when(self.settings.images, |this| {
-                this.child(setting(
-                    text.overlay.map,
-                    Some(text.overlay.map_detail),
-                    map,
-                ))
-            })
-            .child(self.placement(model, cx))
+    }
+
+    /// Behind the radar and the guide of a route.
+    fn map_choice(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let text = self.text();
+        let map = Switch::new("overlay-map")
+            .accessibility_label(text.overlay.map)
+            .checked(self.settings.overlay_map)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.overlay_map = *on;
+                this.save();
+                cx.notify();
+            }));
+        let choice = || setting(text.overlay.map, Some(text.overlay.map_detail), map);
+        self.settings.images.then(choice)
     }
 
     fn nearby_chests(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -561,7 +566,7 @@ impl Stats {
                 let on = *on;
                 this.edit_chests(|chests| chests.in_fights = on, cx);
             }));
-        let switch = self.chests_switch(false, cx);
+        let switch = self.chests_switch(cx);
         let choice = |title, detail, control| {
             setting(title, Some(detail), div().flex_shrink_0().child(control))
         };

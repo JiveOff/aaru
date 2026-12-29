@@ -23,8 +23,13 @@ pub(super) struct WhatsNew {
 
 impl Stats {
     /// Asks GitHub for them once after an update. Without an answer, the next launch
-    /// asks again.
-    pub(super) fn look_for_news(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// asks again. `wait`: before anything shows.
+    pub(super) fn look_for_news(
+        &mut self,
+        wait: Duration,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if accounts::first_launch() {
             // Saved with the first answers.
             self.settings.news_read = Some(updates::VERSION.to_owned());
@@ -36,6 +41,7 @@ impl Stats {
         let read = self.settings.news_read.clone();
         let read = read.unwrap_or_else(|| BEFORE_NEWS.to_owned());
         cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(wait).await;
             let search = cx
                 .background_executor()
                 .spawn(async move { updates::news_since(&read) });

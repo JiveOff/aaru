@@ -139,9 +139,9 @@ impl Stats {
 
     /// Returning, or here for the first time.
     pub(super) fn welcome_text(&self) -> &'static str {
-        match self.onboarding {
-            Some(_) => self.text().status.first_welcome,
-            None => self.text().status.welcome,
+        match &self.onboarding {
+            Some(onboarding) if !onboarding.update => self.text().status.first_welcome,
+            _ => self.text().status.welcome,
         }
     }
 
