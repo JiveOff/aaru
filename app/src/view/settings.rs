@@ -6,6 +6,7 @@ use gpui_kit::component::Disableable as _;
 
 use super::*;
 use crate::overlay::nearby::{Chests, RANGES, Shape};
+use crate::setup::{self, Place};
 use crate::{startup, tray};
 
 pub(super) const MENU_WIDTH: f32 = 200.;
@@ -263,7 +264,8 @@ impl Stats {
                 Some(text.settings.diagnostics_detail),
                 diagnostics,
             ))
-            .child(small(text.settings.license))
+            .children(self.install_setting(cx))
+            .child(self.license())
             .child(small(text.settings.rights))
     }
 
@@ -292,13 +294,80 @@ impl Stats {
                 Some(detail(text.stay_detail, text.stay_without)),
                 stay,
             ))
-            .when(startup::AVAILABLE, |this| {
+            .when(startup::available(), |this| {
                 this.child(setting(
                     text.startup,
                     Some(detail(text.startup_detail, text.startup_without)),
                     switch,
                 ))
             })
+            .when(
+                !startup::available() && setup::place() == Place::Chosen,
+                |this| {
+                    let off = Switch::new("startup")
+                        .accessibility_label(text.startup)
+                        .disabled(true);
+                    let detail = Some(self.text().setup.startup_elsewhere);
+                    this.child(setting(text.startup, detail, off))
+                },
+            )
+    }
+
+    /// Whose Aaru is, and where its source code can be read.
+    pub(super) fn license(&self) -> impl IntoElement {
+        let text = self.text().settings;
+        let address = updates::REPOSITORY.trim_start_matches("https://");
+        v_flex().gap_1().child(small(text.license)).child(
+            h_flex()
+                .gap_1()
+                .flex_wrap()
+                .child(small(text.source))
+                .child(
+                    press("source", address)
+                        .text_sm()
+                        .text_color(theme::accent())
+                        .hover(|style| style.underline())
+                        .on_click(|_, _, cx| cx.open_url(updates::REPOSITORY))
+                        .child(address),
+                ),
+        )
+    }
+
+    /// To install Aaru, or to remove it.
+    fn install_setting(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !setup::AVAILABLE {
+            return None;
+        }
+        let text = self.text().setup;
+        let row = if setup::place() == Place::Anywhere {
+            let install = Button::new("install")
+                .outline()
+                .label(text.install)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if !restart::to_install(cx) {
+                        this.error = Some(this.text().setup.game_open.into());
+                        cx.notify();
+                    }
+                }));
+            setting(text.setting, Some(text.setting_detail), install)
+        } else {
+            let remove = Button::new("uninstall")
+                .outline()
+                .label(text.remove_action)
+                // Aaru stays open until the answer: the player may change their mind.
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if let Err(e) = setup::ask_to_uninstall() {
+                        this.error = Some(format!("{} {e:#}", this.text().setup.failed));
+                        cx.notify();
+                    }
+                }));
+            setting(
+                text.remove_setting,
+                Some(text.remove_setting_detail),
+                remove,
+            )
+        };
+        Some(row.into_any_element())
     }
 
     /// Whether Aaru opens with the computer: the system knows, not our settings.
@@ -743,8 +812,8 @@ impl Stats {
 /// An activity as Discord shows it: a large image with a small one on its corner,
 /// two lines, and for how many seconds.
 pub(super) fn activity(
-    large: Option<Img>,
-    small: Option<Img>,
+    large: Option<Arriving>,
+    small: Option<Arriving>,
     lines: [Option<Div>; 2],
     elapsed: Option<i64>,
 ) -> Div {

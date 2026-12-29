@@ -124,11 +124,11 @@ impl IntoElement for Node {
             Child::Node(node) => node.into_any_element(),
             Child::Text(text) => text.into_any_element(),
             Child::Picture { folder, name, size } => {
-                let picture = picture(folder, name);
+                let picture = picture(folder, name).without_shape();
                 picture.size(size).rounded_full().into_any_element()
             }
             Child::Whole { folder, name, size } => {
-                let picture = picture(folder, name);
+                let picture = picture(folder, name).without_shape();
                 picture.size(size).into_any_element()
             }
             Child::Icon { icon, color, size } => {

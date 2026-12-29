@@ -197,6 +197,10 @@ struct Wanted {
     queue: Vec<String>,
     /// Everything asked for so far, or that the site does not have.
     known: HashSet<String>,
+    /// In the queue, or being downloaded.
+    coming: HashSet<String>,
+    /// Someone is downloading: the setting may be off.
+    served: bool,
     /// Unreadable answers.
     failures: HashMap<String, usize>,
     /// The site did not answer: nobody asks before this moment.
@@ -249,10 +253,18 @@ impl Store {
         let mut wanted = self.wanted();
         if !wanted.known.contains(name) && find(name).is_some() {
             wanted.known.insert(name.to_owned());
+            wanted.coming.insert(name.to_owned());
             wanted.queue.push(name.to_owned());
             self.news.notify_one();
         }
         false
+    }
+
+    /// Whether this image, asked for by `has`, will soon be there. Not when the site does
+    /// not answer: nobody knows how long that lasts.
+    pub fn is_coming(&self, name: &str) -> bool {
+        let wanted = self.wanted();
+        wanted.served && wanted.wait.is_zero() && wanted.coming.contains(name)
     }
 
     pub fn load(&self, name: &str) -> Option<Vec<u8>> {
@@ -282,6 +294,7 @@ impl Store {
         ask: impl Fn(&str) -> Answer + Sync,
         arrived: impl Fn() + Sync,
     ) {
+        self.wanted().served = true;
         thread::scope(|scope| {
             for _ in 0..WORKERS {
                 scope.spawn(|| {
@@ -296,6 +309,7 @@ impl Store {
                 });
             }
         });
+        self.wanted().served = false;
     }
 
     /// Waits a little for something to do.
@@ -333,6 +347,7 @@ impl Store {
         let Answer::Image(bytes) = answer else {
             // An empty file remembers it.
             let _ = self.write(name, &[]);
+            self.wanted().coming.remove(name);
             return false;
         };
         if shrink(&bytes, width)
@@ -340,13 +355,18 @@ impl Store {
             .is_ok()
         {
             let mut ready = self.ready.write().unwrap_or_else(PoisonError::into_inner);
-            return ready.insert(name.to_owned());
+            let new = ready.insert(name.to_owned());
+            drop(ready);
+            self.wanted().coming.remove(name);
+            return new;
         }
         let mut wanted = self.wanted();
         let failures = wanted.failures.entry(name.to_owned()).or_default();
         *failures += 1;
         if *failures < TRIES {
             wanted.queue.insert(0, name.to_owned());
+        } else {
+            wanted.coming.remove(name);
         }
         false
     }
@@ -608,8 +628,14 @@ mod tests {
         let folder = folder("offline");
         let store = Store::open(&folder);
         store.has(SLIME);
+        // Nobody is downloading.
+        assert!(!store.is_coming(SLIME));
+        store.wanted().served = true;
+        assert!(store.is_coming(SLIME) && !store.is_coming("avatars/10000087"));
         let name = store.next().unwrap();
+        assert!(store.is_coming(SLIME));
         assert!(!store.fetch(&name, |_| Answer::Failed));
+        assert!(!store.is_coming(SLIME));
         // Still wanted, but not at once.
         assert_eq!(store.wanted().queue, [SLIME]);
         assert!(store.next().is_none());

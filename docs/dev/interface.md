@@ -34,6 +34,13 @@ Keyboard, animations, first launch, overlay, and Aaru without its window.
   sight. Do the same for any other long list inside a page; alone, it is a `uniform_list`.
 - To measure on a real screen, start the application with `AARU_FRAMES=<file>`:
   each animation of the window adds a line with the time between its frames.
+- An image that is not ready when its place is drawn fades in, over a grey shape that
+  breathes (`app/src/arrival.rs`). `picture` does all of it. The shape waits 0.15 s, so that
+  images read from the disk do not make it flash, and is only drawn for an image on its way:
+  not without a network, nor with downloads turned off. It is drawn 30 times per second at
+  most, and only in sight. Without animations, it is still and nothing fades. The overlay and
+  the elements of the loading screen have no shape (`without_shape`). The Map page draws its
+  own images, without any of this.
 - The menu has one background (`Motion::background`), not one per row: rows only
   tell which one is under the mouse. It goes back to the page on display when the
   mouse leaves the whole menu, and the mark on the left never leaves that page.
@@ -74,7 +81,7 @@ computer) come before the waiting screen (`app/src/view/onboarding.rs`), only wh
 ## Without its window
 
 Two settings, both off by default: closing the window leaves Aaru in the notification area,
-and, on Linux, Aaru opens there with the computer.
+and Aaru opens there with the computer.
 
 - Hidden, the window does not exist: Wayland cannot hide one. `Stats` outlives it, with the
   page on display, the overlay and Discord. What needs a window goes in
@@ -93,9 +100,12 @@ and, on Linux, Aaru opens there with the computer.
   its window. One per data folder, and never with `--replay`. It is given up first when
   quitting, or the Aaru started by an update would call the one that leaves.
 - With the computer (`app/src/startup.rs`): `--hidden`, from a file in
-  `~/.config/autostart`. The system is asked each time, nothing is kept in our settings. If
-  Aaru's folder moved, opening Aaru corrects it. On Windows, it will come with the installer:
-  until then, neither the setting nor the question shows (`startup::AVAILABLE`).
+  `~/.config/autostart` on Linux, or a task of Windows' scheduler, since the registry and the
+  Startup folder do not open a program that asks for administrator rights. The system is asked
+  each time, nothing is kept in our settings. If Aaru's folder moved, opening Aaru corrects
+  it. On Windows, `startup::available()` wants an Aaru installed in `Program Files` (see
+  [releases.md](../releases.md#installer)): otherwise, neither the setting nor the question
+  shows. The start at login itself was never tried there.
 - Tried on 2026-12-29 in Plasma 6 on Wayland, restarting the session too. Not on
   Windows yet.
 

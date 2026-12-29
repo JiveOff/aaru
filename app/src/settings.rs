@@ -14,6 +14,7 @@ use crate::overlay::layout::Layout;
 use crate::overlay::nearby::Chests;
 use crate::overlay::web::Streaming;
 use crate::presence::Presence;
+use crate::setup;
 use crate::tools::Tools;
 use aaru_core::map::Kind;
 
@@ -157,7 +158,7 @@ impl Settings {
     pub fn load() -> Self {
         if accounts::first_launch() {
             return Self {
-                language: Lang::system(),
+                language: setup::language().unwrap_or_else(Lang::system),
                 ..Self::default()
             };
         }

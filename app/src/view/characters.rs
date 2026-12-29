@@ -358,7 +358,7 @@ impl Stats {
     /// The artwork, and the name over it.
     pub(super) fn banner(
         &self,
-        artwork: Img,
+        artwork: Arriving,
         stars: u64,
         title: String,
         element: Option<Affinity>,
@@ -672,7 +672,7 @@ impl Stats {
 
     fn gear_card(
         &self,
-        image: Img,
+        image: Arriving,
         level: String,
         value: String,
         label: String,

@@ -22,6 +22,7 @@ mod overlay;
 mod overview;
 mod routes;
 mod settings;
+mod setup;
 mod stats;
 mod status;
 mod streaming;
@@ -80,6 +81,7 @@ pub struct Text {
     pub streaming: &'static streaming::Streaming,
     pub overview: &'static overview::Overview,
     pub settings: &'static settings::Settings,
+    pub setup: &'static setup::Setup,
     pub stats: &'static stats::Stats,
     pub status: &'static status::Status,
     pub tools: &'static tools::Tools,
@@ -135,6 +137,7 @@ static ENGLISH: Text = Text {
     streaming: &streaming::ENGLISH,
     overview: &overview::ENGLISH,
     settings: &settings::ENGLISH,
+    setup: &setup::ENGLISH,
     stats: &stats::ENGLISH,
     status: &status::ENGLISH,
     tools: &tools::ENGLISH,
@@ -190,6 +193,7 @@ static FRENCH: Text = Text {
     streaming: &streaming::FRENCH,
     overview: &overview::FRENCH,
     settings: &settings::FRENCH,
+    setup: &setup::FRENCH,
     stats: &stats::FRENCH,
     status: &status::FRENCH,
     tools: &tools::FRENCH,

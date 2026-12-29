@@ -2,10 +2,13 @@
 //!
 //! `aaru`                          with administrator rights, BEFORE the game;
 //! `aaru --hidden`                 the same, only in the notification area;
-//! `aaru --replay <capture.jsonl>` shows a recorded capture.
+//! `aaru --replay <capture.jsonl>` shows a recorded capture;
+//! `aaru --install`                offers to install this Aaru, on Windows;
+//! `aaru --uninstall`              offers to remove it, once installed.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod accounts;
+mod arrival;
 mod assets;
 #[cfg(target_os = "linux")]
 mod desktop;
@@ -19,6 +22,7 @@ mod pictures;
 mod presence;
 mod restart;
 mod settings;
+mod setup;
 mod startup;
 mod text;
 mod theme;
@@ -37,6 +41,7 @@ use gpui_kit::*;
 
 use crate::engine::Engine;
 use crate::settings::Settings;
+use crate::setup::INSTALL;
 use crate::startup::HIDDEN;
 use crate::view::Stats;
 
@@ -63,14 +68,25 @@ fn main() -> Result<()> {
     args.retain(|arg| *arg != HIDDEN);
     restart::prepare();
     settings::adopt_old_folder()?;
+    if let Some(task) = setup::task(&args).filter(|_| !asked_hidden) {
+        view::setup::run(task, &Settings::load());
+        return Ok(());
+    }
+    // Already installed, or not to be.
+    args.retain(|arg| *arg != INSTALL);
     // Before anything is written. A recording changes nothing: several can be open.
     if args.is_empty() && !instance::claim() {
         return Ok(());
     }
+    // Before any image is looked for.
+    setup::follow_images();
     if let Ok(program) = restart::program() {
         #[cfg(target_os = "linux")]
         desktop::follow_move(program);
-        std::thread::spawn(|| startup::follow_move(program));
+        std::thread::spawn(|| {
+            setup::follow_update();
+            startup::follow_move(program);
+        });
     }
     // The first questions need the window.
     let hidden = asked_hidden && !accounts::first_launch();

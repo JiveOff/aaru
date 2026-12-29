@@ -12,7 +12,7 @@ use gpui_kit::{AssetSource, SharedString};
 use rust_embed::RustEmbed;
 
 use crate::engine::{Model, lock};
-use crate::settings;
+use crate::setup;
 
 /// Aaru's logo. The .ico is made from aaru.svg.
 #[derive(RustEmbed)]
@@ -34,7 +34,7 @@ pub const LOGO_ICON: &str = "logo/aaru-icon.svg";
 const NOTHING: &str = "images/none";
 
 static STORE: LazyLock<Option<Store>> =
-    LazyLock::new(|| settings::file("images").map(|folder| Store::open(&folder)));
+    LazyLock::new(|| setup::images().map(|folder| Store::open(&folder)));
 
 /// Whether this image is there, such as "avatars/10000087". Otherwise, it is
 /// downloaded and will be soon.
@@ -42,10 +42,14 @@ pub fn has_image(name: &str) -> bool {
     STORE.as_ref().is_some_and(|store| store.has(name))
 }
 
+/// Whether an image that is not there yet is being downloaded.
+pub fn is_coming(name: &str) -> bool {
+    STORE.as_ref().is_some_and(|store| store.is_coming(name))
+}
+
 /// What to give to `img`. Draws nothing until the image is there.
-pub fn image(folder: &str, name: impl std::fmt::Display) -> String {
-    let name = format!("{folder}/{name}");
-    if has_image(&name) {
+pub fn image(name: &str) -> String {
+    if has_image(name) {
         format!("images/{name}")
     } else {
         NOTHING.into()
