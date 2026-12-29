@@ -318,7 +318,9 @@ impl Stats {
                     this.child(rise(blocks.step(4), self.goal_editor(model, c, cx)))
                 })
                 .child(self.equipment(&model.roster, c, wide))
-                .child(rise(blocks.step(7), self.recent_fights(model, c, cx)))
+                .when(!c.lent, |this| {
+                    this.child(rise(blocks.step(7), self.recent_fights(model, c, cx)))
+                })
                 .children(
                     self.skills(model, c, cx)
                         .map(|skills| rise(blocks.step(8), skills)),
@@ -756,6 +758,8 @@ impl Stats {
         let color = tint(c);
         let fights: Vec<_> = model
             .recent()
+            // Lent by the game: same name, but not the player's.
+            .filter(|f| !f.lent.contains(&c.avatar))
             .filter(|f| self.tally(f).part(c.avatar).is_some())
             .take(SHOWN_FIGHTS)
             .collect();
