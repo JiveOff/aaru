@@ -37,7 +37,7 @@ raw-window-handle = "0.6"
 tray-icon = { version = "0.28", default-features = false, features = ["ksni"] }
 uuid = { version = "1", features = ["v5"] }
 wayland-client = "0.31"
-x11rb = { version = "0.13", features = ["randr", "res", "shape"] }
+x11rb = { version = "0.13", features = ["randr", "res", "shape", "xfixes"] }
 xkeysym = "0.2"
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
 

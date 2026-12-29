@@ -148,9 +148,46 @@ Training page has the same switch.
   this close, a chest that the game does not announce is most likely opened already.
 - No packet known gives the camera's direction. The top of the circle is where the character
   faces: right while walking, wrong while looking around. The radar does not depend on it.
-- The position comes about twice a second (`glide.rs` fills the gaps), and the radar is drawn
-  30 times a second at most while the player walks, not at all when they stand still.
-- It hides during fights, in domains and in someone else's world. Seen over the game by Antoine on
+- The position comes about twice a second (`glide.rs` fills the gaps: a steady pace from one
+  place to the next, a spring for the direction, since the character turns at once). The radar is
+  drawn 30 times a second at most while the player walks, not at all when they stand still. With
+  the circle, every frame while they turn.
+- GPUI rounds each part of a drawing to the screen's pixels on its own: what moves is put on a
+  whole pixel (`Ui::whole`), or a picture shakes in its frame.
+- A finished fight stays 6 s after its last hit, its last actions 2 s (Antoine, 2026-12-29: 15 s
+  was too long). The marks of the circle fade out where another element is.
+  Those in nearly the same direction move apart, their tips still show the way.
+  They get smaller and fainter with the distance (Antoine), counted from the nearest one.
+- The radar zooms by itself on the nearest target, from 40 m to 10 m away (asked by Antoine on
+  2026-12-29): down to 18 m from the middle to the edge. The span only depends on the distance,
+  so it cannot go back and forth, and it takes half a second when another target becomes the
+  nearest. What is further stays at the edge, dimmed. The ring keeps a round number of metres.
+- The whole overlay, over the game and for OBS, hides while the player only watches (asked by
+  Antoine on 2026-12-29), see `World::watching`:
+  - In scenes: the game tells the position about twice a second even when the player stands
+    still, and stops while a scene plays. Two scenes recorded live: 31.6 s and 65.7 s without any.
+    It also stops 10 to 66 times an hour in ordinary play, nearly always after motion state 37,
+    for a reason not known: the player stands still, and comes back at the same place. These do
+    not count. It goes on in menus and in the
+    pause. In 46 fights, 1.42 s at most, but for one attack that stopped it for 6.8 s: attacking
+    counts as playing.
+  - In the dialogues that hold the player, where the position goes on: `[talk]` in
+    `config/protocol.toml`. Twelve starts seen, each with its end 5 to 115 s later, a choice of
+    answers included. Two are known to hold the player. Some dialogues that hold them
+    too have no start, and look like standing still (one of 3 minutes): the overlay stays there.
+  - In loading screens, teleports included, from `[loading]`: one start and one end each, in 65
+    of 65. The end comes before the game's picture, so the overlay waits 1.5 s more: tuned by eye,
+    as no message tells when the picture is back. In 13 of the 65, the player stayed at the same
+    place, for a reason not known: it hides then too, for a few seconds.
+  - Not in a video: in the only one recorded live, the position went on and no message was its
+    own. The game told a menu was open (`[menu]`) all along, so the nearby chests hide.
+- The nearby chests hide in menus and in the pause (`[menu]`), and as soon as Windows shows the
+  mouse's pointer over the game for 0.7 s: it does in every dialogue and menu, not while
+  exploring, unless Alt is held (told by Antoine on 2026-12-29). This covers the dialogues
+  without a start. It only counts once it was seen hidden, and most likely says nothing with a
+  controller. On Linux, the X server gives the pointer's image, which Wine empties to hide it: tried
+  with a small program in Wine 9 on X11, not with the game nor Xwayland. The figures of a
+  fight stay there: it is when they are read (Antoine's choice). The chests also hide during fights, in domains and in someone else's world. Seen over the game by Antoine on
   2026-12-29 (the radar).
 - Keys are the game's default ones, named after the player's keyboard layout (`A`
   for the burst on AZERTY). Keys changed in the game are not known.

@@ -462,7 +462,10 @@ impl Stats {
         }
         view.follow_player(model.world.player, animated);
         let camera = view.look();
-        if view.player.is_some_and(|glide| glide.progress() < 1.) {
+        if view
+            .player
+            .is_some_and(|glide| glide.progress() < 1. || glide.turns())
+        {
             window.request_animation_frame();
         }
         let marks = view.marks(model);

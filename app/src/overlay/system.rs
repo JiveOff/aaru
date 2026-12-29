@@ -1,6 +1,6 @@
 //! The overlay's window, seen from Windows: it covers the game's window, follows
 //! it, and lets every click through. The game itself is not touched: only the
-//! position of its window is read.
+//! position of its window is read, and whether Windows shows the mouse's pointer.
 
 use std::time::{Duration, Instant};
 
@@ -13,11 +13,12 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyboardLayout, MAPVK_VK_TO_CHAR, MAPVK_VSC_TO_VK, MapVirtualKeyExW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    FindWindowExW, GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetForegroundWindow, GetWindowRect,
-    GetWindowThreadProcessId, HWND_TOPMOST, IsIconic, IsWindow, IsWindowVisible, LWA_ALPHA,
-    SW_HIDE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetLayeredWindowAttributes,
-    SetWindowLongPtrW, SetWindowPos, ShowWindow, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-    WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    CURSOR_SHOWING, CURSORINFO, FindWindowExW, GWL_EXSTYLE, GWL_STYLE, GetClassNameW,
+    GetClientRect, GetCursorInfo, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId,
+    HWND_TOPMOST, IsIconic, IsWindow, IsWindowVisible, LWA_ALPHA, SW_HIDE, SWP_FRAMECHANGED,
+    SWP_NOACTIVATE, SWP_SHOWWINDOW, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos,
+    ShowWindow, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 use windows_sys::w;
 
@@ -170,6 +171,39 @@ pub fn keys(thread: u32) -> Keys {
         *key = printed(scan).unwrap_or(*key);
     }
     keys
+}
+
+/// Whether the mouse's pointer shows, when the game is in front. The game hides it while the
+/// player explores or fights, and shows it in dialogues and menus.
+pub fn pointer() -> Option<bool> {
+    let mut info = CURSORINFO {
+        cbSize: size_of::<CURSORINFO>() as u32,
+        ..CURSORINFO::default()
+    };
+    // One more than the class: a longer name must not pass for it.
+    let mut class = [0; 13];
+    // SAFETY: plain system calls. The structure and the text they fill outlive them, and
+    // `class` is as long as told.
+    let length = unsafe {
+        if GetCursorInfo(&mut info) == 0 {
+            return None;
+        }
+        GetClassNameW(
+            GetForegroundWindow(),
+            class.as_mut_ptr(),
+            class.len() as i32,
+        )
+    };
+    let name = class.get(..usize::try_from(length).ok()?)?;
+    if String::from_utf16_lossy(name) != "UnityWndClass" {
+        return None;
+    }
+    match info.flags {
+        0 => Some(false),
+        CURSOR_SHOWING => Some(true),
+        // Hidden by Windows itself, for a touch screen.
+        _ => None,
+    }
 }
 
 /// The game is made with Unity, whose windows all have the same class.

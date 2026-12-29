@@ -8,7 +8,7 @@
 use std::env;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use aaru_core::report;
 use gpui_kit::layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions};
@@ -24,7 +24,7 @@ use crate::settings::Settings;
 use crate::view::Stats;
 
 use super::x11::{Follower, Place};
-use super::{Overlay, REFRESH, REFRESH_IDLE, WHOLE};
+use super::{Overlay, Pointer, REFRESH, REFRESH_IDLE, WHOLE};
 
 /// After a failure to open the window.
 const TRY_AGAIN: Duration = Duration::from_secs(5);
@@ -116,6 +116,7 @@ pub fn open(engine: Arc<Engine>, stats: WeakEntity<Stats>, cx: &mut App) {
     }
     cx.spawn(async move |cx| {
         let mut follower = Follower::default();
+        let mut pointer = Pointer::default();
         let mut shown: Option<Shown> = None;
         while let Ok(wanted) = stats.read_with(cx, |stats, _| stats.settings().overlay) {
             let place = if wanted { follower.place() } else { None };
@@ -152,9 +153,10 @@ pub fn open(engine: Arc<Engine>, stats: WeakEntity<Stats>, cx: &mut App) {
                 follower.cover(id, &place);
             }
             let keys = follower.keys();
+            let pointer = pointer.stays(follower.pointer(), Instant::now());
             let refreshed = open.window.update(cx, |overlay, _, cx| {
                 overlay.set_area(area, cx);
-                overlay.refresh(true, keys, cx)
+                overlay.refresh(true, keys, pointer, cx)
             });
             // Closed by the desktop, for instance with its screen.
             let Ok((_, moving)) = refreshed else {
