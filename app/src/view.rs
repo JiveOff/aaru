@@ -10,6 +10,7 @@ mod exploration;
 mod export;
 mod fight;
 mod fights;
+mod gauges;
 mod goals;
 mod inventory;
 mod loading;

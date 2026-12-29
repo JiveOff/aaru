@@ -36,6 +36,9 @@ pub struct Settings {
     pub count_shields: bool,
     /// Buffs below the chart: thin lines, without their names.
     pub compact_buffs: bool,
+    /// Sections of a fight's timeline that are unfolded.
+    pub show_energy: bool,
+    pub show_health: bool,
     /// Whether a DPS test of the Miliastra Wonderland is counted on its own timer.
     /// Another name in the file: up to 0.1.1 it was off by default, and saved as such.
     #[serde(rename = "stage_timer")]
@@ -72,6 +75,8 @@ impl Default for Settings {
             keep_fights: 30,
             count_shields: true,
             compact_buffs: false,
+            show_energy: true,
+            show_health: false,
             wonderland_timer: true,
             rotation: None,
             animations: true,
@@ -167,6 +172,8 @@ mod tests {
             keep_fights: 0,
             count_shields: false,
             compact_buffs: true,
+            show_energy: false,
+            show_health: true,
             wonderland_timer: false,
             rotation: Some("abc".into()),
             animations: false,

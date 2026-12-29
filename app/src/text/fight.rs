@@ -1,5 +1,8 @@
 //! One fight.
 
+use aaru_core::combat::{Cause, Element, Special};
+use aaru_core::lang::Lang;
+
 use super::Text;
 
 pub struct Fight {
@@ -32,6 +35,8 @@ pub struct Fight {
     pub taken: &'static str,
     pub timeline: &'static str,
     pub on_field: &'static str,
+    pub energy: &'static str,
+    pub health: &'static str,
     pub rotation: &'static str,
     pub copy_gcsim: &'static str,
     pub copy_rotation: &'static str,
@@ -71,6 +76,8 @@ pub(super) static ENGLISH: Fight = Fight {
     taken: "Damage taken",
     timeline: "Timeline",
     on_field: "on the field",
+    energy: "Energy",
+    health: "HP",
     rotation: "Rotation",
     copy_gcsim: "Copy for gcsim",
     copy_rotation: "Copy rotation",
@@ -110,6 +117,8 @@ pub(super) static FRENCH: Fight = Fight {
     taken: "Dégâts subis",
     timeline: "Timeline",
     on_field: "sur le terrain",
+    energy: "Énergie",
+    health: "PV",
     rotation: "Rotation",
     copy_gcsim: "Copier pour gcsim",
     copy_rotation: "Copier la rotation",
@@ -128,6 +137,54 @@ impl Text {
             self.fight.on_timer
         } else {
             self.fight.first_to_last
+        }
+    }
+}
+
+impl Text {
+    /// The game's own names for what replaces energy.
+    pub fn special_energy(&self, special: Special) -> &'static str {
+        match (special.key, self.lang) {
+            ("fighting_spirit", Lang::English) => "Fighting Spirit",
+            ("fighting_spirit", Lang::French) => "Ferveur guerrière",
+            ("serpents_subtlety", Lang::English) => "Serpent's Subtlety",
+            ("serpents_subtlety", Lang::French) => "Finesse serpentine",
+            _ => self.fight.energy,
+        }
+    }
+
+    /// "3 Cryo particles", "1 orb": without an element, it is clear.
+    pub fn pickup(&self, cause: Cause, count: usize) -> String {
+        let (orb, element) = match cause {
+            Cause::Orb(element) => (true, element),
+            Cause::Particle(element) => (false, element),
+            _ => return self.fight.energy.into(),
+        };
+        let s = if count > 1 { "s" } else { "" };
+        let name = |element: Element| self.element(element);
+        let element = element.map(name);
+        match self.lang {
+            Lang::English => {
+                let kind = if orb { "orb" } else { "particle" };
+                let element = element.unwrap_or("clear");
+                format!("{count} {element} {kind}{s}")
+            }
+            Lang::French => {
+                let kind = if orb { "orbe" } else { "particule" };
+                match element {
+                    Some(element) => format!("{count} {kind}{s} {element}"),
+                    None => format!("{count} {kind}{s} neutre{s}"),
+                }
+            }
+        }
+    }
+
+    /// Particles and orbs that a full gauge could not take.
+    pub fn wasted(&self, count: usize) -> String {
+        let s = if count > 1 { "s" } else { "" };
+        match self.lang {
+            Lang::English => format!("{count} wasted, already full"),
+            Lang::French => format!("{count} perdue{s}, jauge déjà pleine"),
         }
     }
 }

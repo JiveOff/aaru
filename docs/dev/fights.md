@@ -103,16 +103,30 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   not `history`, for anything shown. A deleted fight that goes on comes back.
 - An old fight is exported to gcsim with the gear it was played with.
 
-## DPS chart
+## Timeline
 
-`app/src/view/curves.rs`. The team's curve, and one per character once ticked: kept from a
-fight to the next while Aaru is open, not saved. One curve always stays.
+`app/src/view/timeline.rs` puts everything on one axis (`buffs::Axis`): the DPS curves
+(`curves.rs`), who was on the field, energy and HP (`gauges.rs`), and the buffs. Asked by
+Antoine on 2026-12-29, from a mockup.
 
+- The team's curve, and one per character once ticked: kept from a fight to the next while
+  Aaru is open, not saved. One curve always stays.
 - Colours are those of the elements, as for the buffs; a second character of the same
   element gets a lighter shade.
 - Damage that belongs to nobody is only in the team's curve.
+- Who was on the field, and what they did there, comes from `gcsim::stays`. Fights saved
+  before `Fight::field` only have the actions to tell.
+- A gauge is brighter while the burst can be used. That is a full gauge for energy, but
+  `Special::needed` for Skirk (50 out of 100) and Mavuika (100 out of 200). Q marks what
+  `Cause::Burst` took: Skirk's other burst is free, and takes nothing.
+- No gauge for the fights saved before `Fight::vitals`, and no empty section either.
+- Energy lost to a gauge already full is given in particles, not in points: the game says
+  nothing of what it was worth, nor of what a gauge nearly full could not take.
 - The dashed line snaps to the points of the chart: the middle of a slice, one second long
-  up to a minute of fight. The library's own does not show, so ours is drawn by hand.
+  up to a minute of fight. The box beside it adds up what happened during that slice.
+  Both are drawn by hand, from `FightView::under_mouse`: the library's only know the chart.
+- Several changes on the same pixel are drawn as one (`gauges::steps_seen`): Furina alone
+  changes the HP of the team several times per second.
 - To look at it without a capture: write a made-up `Fight` with `fight_store::save` and its
   `Summary` with `history::append`, in the folder given by `APPDATA`.
 

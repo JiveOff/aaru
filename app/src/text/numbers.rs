@@ -44,6 +44,15 @@ impl Text {
         }
     }
 
+    /// "4.7"
+    pub fn one_decimal(&self, value: f32) -> String {
+        let value = format!("{value:.1}");
+        match self.lang {
+            Lang::English => value,
+            Lang::French => value.replace('.', ","),
+        }
+    }
+
     /// Three digits, to follow damage at a glance: "1.53M", "48.2k".
     pub fn brief(&self, value: f64) -> String {
         // From where rounding would give "1000k".

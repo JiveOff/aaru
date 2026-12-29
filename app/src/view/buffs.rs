@@ -124,28 +124,12 @@ impl Stats {
                 .child(name)
         });
         let compact = self.settings.compact_buffs;
-        let fold = h_flex()
-            .id("compact-buffs")
-            .px_1()
-            .gap_1()
-            .rounded(px(5.))
-            .cursor_pointer()
-            .hover(|style| style.bg(theme::hover()))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.settings.compact_buffs = !compact;
-                this.save();
-                cx.notify();
-            }))
-            .child(
-                Icon::new(if compact {
-                    IconName::ChevronRight
-                } else {
-                    IconName::ChevronDown
-                })
-                .size(px(12.))
-                .text_color(theme::muted()),
-            )
-            .child(small(text.fight.buffs).font_weight(FontWeight::MEDIUM));
+        let fold = gauges::fold("compact-buffs", text.fight.buffs, !compact);
+        let fold = fold.on_click(cx.listener(move |this, _, _, cx| {
+            this.settings.compact_buffs = !compact;
+            this.save();
+            cx.notify();
+        }));
         let header = h_flex()
             .px_2()
             .py_2()

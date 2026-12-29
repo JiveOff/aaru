@@ -1,10 +1,11 @@
-//! Timeline of a fight: the DPS, who was on the field, and the buffs, on one axis.
+//! Timeline of a fight: the DPS, who was on the field, energy, buffs and HP, on one axis.
 
 use aaru_core::combat::Tally;
 use aaru_core::gcsim::{self, Stay};
 
 use super::buffs::Axis;
 use super::curves::{Curves, Drawn, HEIGHT, chart, levels, nearest, seconds};
+use super::gauges::{Row, Section, rows};
 use super::*;
 
 /// Left of everything, for the values of the chart and the portraits.
@@ -28,6 +29,8 @@ impl Stats {
         let body = curves.axis.map(|axis| {
             let stays = shown(gcsim::stays(fight), axis);
             let field = self.field(&stays, axis, &curves);
+            let energy = rows(fight, Section::Energy, &curves);
+            let health = rows(fight, Section::Health, &curves);
             let buffs = self.buffs(fight, model, axis, cx);
             let drawn = self.drawn(curves);
             let (top, levels) = levels(&drawn);
@@ -47,9 +50,13 @@ impl Stats {
                 .relative()
                 .child(plot)
                 .child(field)
+                .children(self.gauges(Section::Energy, &energy, axis, cx))
                 .children(buffs)
+                .children(self.gauges(Section::Health, &health, axis, cx))
                 .child(across().child(self.follow_mouse(axis, cx)))
-                .children(under.map(|i| across().child(self.at_mouse(i, axis, &stays, &drawn))))
+                .children(under.map(|i| {
+                    across().child(self.at_mouse(i, axis, &stays, &drawn, [&energy, &health]))
+                }))
         });
         div().flex_shrink_0().px_5().pt_4().child(
             v_flex()
@@ -200,10 +207,13 @@ impl Stats {
         axis: Axis,
         stays: &[Stay],
         drawn: &[Drawn],
+        [energy, health]: [&[Row]; 2],
     ) -> impl IntoElement + use<> {
         let text = self.text();
-        let at = axis.start + index as i64 * axis.step + axis.step / 2;
+        let from = axis.start + index as i64 * axis.step;
+        let (at, to) = (from + axis.step / 2, from + axis.step);
         let on = stays.iter().rfind(|s| (s.from..s.to).contains(&at));
+        let played = on.map(|s| s.words.join(" ")).filter(|p| !p.is_empty());
         let on = on.map(|s| format!("· {} {}", self.names.avatar(s.avatar), text.fight.on_field));
         let curves = drawn.iter().map(|curve| {
             h_flex()
@@ -223,7 +233,7 @@ impl Stats {
                     this.right(relative(1. - place)).mr(px(12.))
                 }
             })
-            .w(px(250.))
+            .w(px(270.))
             .px_3()
             .py_2()
             .gap(px(5.))
@@ -243,7 +253,11 @@ impl Stats {
                     )
                     .children(on.map(small_text)),
             )
+            // In a long fight, there is no room for it under the chart.
+            .children(played.map(small_text))
             .children(curves)
+            .children(self.gauge_news(Section::Energy, energy, from, to))
+            .children(self.gauge_news(Section::Health, health, from, to))
     }
 }
 
