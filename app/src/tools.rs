@@ -468,6 +468,7 @@ pub mod tests {
                     (Stat::AtkRatio, None),
                 ],
                 bonus: None,
+                lasts: None,
             }],
             own: [(1, AVATAR)].into(),
             field: vec![(999_500, 1)],

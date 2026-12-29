@@ -1653,6 +1653,19 @@ fn follows_a_bonus_that_grows() {
     let entry = group(p().abilities.entry, &entry);
     combat.command(0, p().abilities.command, &entry);
 
+    enter_field(&mut combat, 100, ODETTE, 10000150);
+    // The step that does what follows, for 18 s.
+    let change = [
+        int(p().reaction.kind, p().ability.changed_param),
+        int(p().reaction.target, DANICA),
+        group(p().effect.head, &[int(p().effect.number, 3)]),
+        group(p().reaction.data, &named("AvatarChangeHP_Duration", 18.0)),
+    ];
+    let change = group(p().reaction.entry, &change);
+    combat.command(500, p().reaction.command, &change);
+    let handler = buff(DANICA, 6, DANICA, 3, 7, &[]);
+    combat.command(500, p().reaction.command, &handler);
+
     // The packets give the new count, then put the effect back on everyone. They only
     // tell the healing, and nothing at all for the caster.
     let reports = p().reaction.command;
@@ -1677,6 +1690,14 @@ fn follows_a_bonus_that_grows() {
             combat.command(at + 100, p().combat.command, &body);
         }
     }
+    // The ring does not start again with each count.
+    let active = combat.active_buffs(9500);
+    let [active] = &active[..] else {
+        panic!("{active:?}");
+    };
+    let left = active.left.unwrap();
+    assert_eq!((left.share, left.ms), (0.5, Some(9000)));
+    assert!(active.stats.contains(&(Stat::Damage, Some(1.0))));
     let fight = &combat.fights[0];
     let bonus = |hit: &aaru_core::combat::Hit| {
         let [lines, _] = fight.hit_buffs(hit);
@@ -1698,6 +1719,105 @@ fn follows_a_bonus_that_grows() {
             Some("Let the People Rejoice")
         );
     }
+}
+
+/// They come to the field: the buffs on them are the ones that count.
+fn enter_field(combat: &mut Combat, at: i64, entity: u64, id: u64) {
+    let body = group(p().appear.entity, &avatar(entity, id));
+    combat.command(at, p().appear.command, &body);
+}
+
+#[test]
+fn tells_what_is_left_of_the_buffs_on_the_field() {
+    let mut combat = combat();
+    enter_field(&mut combat, 100, DANICA, 10000147);
+    let reports = p().reaction.command;
+    let start = |combat: &mut Combat, at, target, instance, (effect, step), stat| {
+        let caster = if target == DANICA { ODETTE } else { DANICA };
+        let data = changes(effect, &[stat]);
+        let start = buff(target, instance, caster, 3, step, &data);
+        combat.command(at, reports, &start);
+    };
+    // Twenty seconds, then a zone that gives it again each second.
+    let timed = ("Avatar_Citlali_ElementalArt_Handler", 15);
+    let zone = (BENNETT_BURST, 2);
+    let pyro = ("Actor_FireAddHurtDelta", 0.2);
+    start(&mut combat, 1000, DANICA, 7, timed, pyro);
+    let atk = ("Actor_AttackExtraDelta", 600.0);
+    start(&mut combat, 1000, DANICA, 8, zone, atk);
+    // For the other one.
+    start(&mut combat, 1000, ODETTE, 9, zone, atk);
+    let active = combat.active_buffs(6000);
+    let [first, second] = &active[..] else {
+        panic!("{active:?}");
+    };
+    let left = first.left.unwrap();
+    assert_eq!((left.share, left.ms), (0.75, Some(15_000)));
+    assert_eq!(first.buff.talent_image(), Some("UI_Talent_S_Citlali_04"));
+    assert_eq!(second.left, None);
+    assert_eq!(second.stats, [(Stat::Atk, Some(600.0))]);
+    // Taken off, and soon put back: it never blinks, nor counts twice.
+    combat.command(6000, reports, &buff_end(DANICA, 8));
+    assert_eq!(combat.active_buffs(6100).len(), 2);
+    let more = ("Actor_AttackExtraDelta", 700.0);
+    start(&mut combat, 6100, DANICA, 10, zone, more);
+    let active = combat.active_buffs(6200);
+    assert_eq!(active[1].stats, [(Stat::Atk, Some(700.0))]);
+    combat.command(6200, reports, &buff_end(DANICA, 10));
+    assert_eq!(combat.active_buffs(6600).len(), 1);
+    // Given again without a word: it is there, for nobody knows how long.
+    assert_eq!(combat.active_buffs(22_000)[0].left, None);
+}
+
+#[test]
+fn shows_a_second_part_that_comes_later() {
+    const SKILL: &str = "Avatar_Nicole_ElementalArt";
+    let mut combat = combat();
+    enter_field(&mut combat, 100, DANICA, 10000147);
+    let mut added = ability(SKILL, 3).concat();
+    added.extend(param("AttackUp_Dura", 20.0));
+    let entry = [
+        int(p().abilities.entity, ODETTE),
+        group(p().abilities.data, &[group(p().abilities.added, &[added])]),
+    ];
+    let entry = group(p().abilities.entry, &entry);
+    combat.command(0, p().abilities.command, &entry);
+    let reports = p().reaction.command;
+    let start = |combat: &mut Combat, at, instance, step, stats: &[(&str, f32)]| {
+        let data = changes(SKILL, stats);
+        let start = buff(DANICA, instance, ODETTE, 3, step, &data);
+        combat.command(at, reports, &start);
+    };
+    // The step that lasts, then what it gives: 600 at once.
+    start(&mut combat, 1000, 7, 13, &[]);
+    start(
+        &mut combat,
+        1000,
+        8,
+        14,
+        &[("Actor_AttackExtraDelta", 600.0)],
+    );
+    let amounts = |combat: &Combat, now| -> Vec<_> {
+        let active = combat.active_buffs(now);
+        let left = |a: &aaru_core::combat::Active| a.left.unwrap().ms.unwrap();
+        active
+            .iter()
+            .map(|a| (a.stats[0].1.unwrap(), left(a)))
+            .collect()
+    };
+    assert_eq!(amounts(&combat, 2000), [(600.0, 19_000)]);
+    // After three seconds on the field, 300 more, until the same end.
+    combat.command(4000, reports, &buff_end(DANICA, 8));
+    start(
+        &mut combat,
+        4000,
+        9,
+        15,
+        &[("Actor_AttackExtraDelta", 600.0)],
+    );
+    start(&mut combat, 4000, 10, 16, &[("Actor_AttackDelta", 300.0)]);
+    let both = [(600.0, 17_000), (300.0, 17_000)];
+    assert_eq!(amounts(&combat, 4000), both);
 }
 
 #[test]

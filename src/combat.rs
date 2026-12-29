@@ -1,5 +1,6 @@
 //! Follows fights: who hits, who gets hit, how hard.
 
+mod active;
 mod effects;
 mod entities;
 mod fight;
@@ -11,9 +12,10 @@ mod vitals;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
 
+pub use active::{Active, Left};
 pub use fight::*;
 
-use crate::buffs::{Buff, Stats};
+use crate::buffs::{Buff, Lasts, Stats};
 use crate::endgame::Endgame;
 use crate::origins::Origin;
 use crate::protocol::{self, Command, DpsTest};
@@ -62,6 +64,10 @@ pub struct Combat {
     shared_params: HashMap<(EntityId, u64), (f32, i64)>,
     /// What is on characters and enemies now, in a fight or not.
     buffs: Vec<Buff>,
+    /// When each step of an effect was last put on someone, by caster and effect.
+    started: HashMap<(EntityId, u64, u64), i64>,
+    /// Those that have just ended.
+    ended: Vec<Buff>,
     /// Those of these effects that add something to the hits themselves.
     givers: Vec<Giver>,
     /// The account's characters, by the game's number for each one it owns.
@@ -104,6 +110,7 @@ struct Giver {
     source: Source,
     effect: u64,
     step: u64,
+    lasts: Option<Lasts>,
 }
 
 /// What created a projectile or a summon.

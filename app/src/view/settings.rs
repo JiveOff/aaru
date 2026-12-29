@@ -576,6 +576,22 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
+        let buffs = Switch::new("overlay-buffs")
+            .accessibility_label(text.overlay.buffs)
+            .checked(self.settings.overlay_buffs)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.overlay_buffs = *on;
+                this.save();
+                cx.notify();
+            }));
+        let amounts = Switch::new("overlay-buff-amounts")
+            .accessibility_label(text.overlay.buff_amounts)
+            .checked(self.settings.overlay_buff_amounts)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.overlay_buff_amounts = *on;
+                this.save();
+                cx.notify();
+            }));
         v_flex()
             .gap_6()
             .when(TRAINING, |this| {
@@ -590,6 +606,18 @@ impl Stats {
                 Some(text.overlay.log_detail),
                 log,
             ))
+            .child(setting(
+                text.overlay.buffs,
+                Some(text.overlay.buffs_detail),
+                buffs,
+            ))
+            .when(self.settings.overlay_buffs, |this| {
+                this.child(setting(
+                    text.overlay.buff_amounts,
+                    Some(text.overlay.buff_amounts_detail),
+                    amounts,
+                ))
+            })
     }
 
     /// Behind the radar and the guide of a route.

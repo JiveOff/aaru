@@ -19,10 +19,18 @@ pub enum Element {
     Log,
     /// Chests around the player.
     Radar,
+    /// Buffs on the character played.
+    Buffs,
 }
 
 impl Element {
-    pub const ALL: [Self; 4] = [Self::Damage, Self::Action, Self::Log, Self::Radar];
+    pub const ALL: [Self; 5] = [
+        Self::Damage,
+        Self::Action,
+        Self::Log,
+        Self::Radar,
+        Self::Buffs,
+    ];
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,6 +40,7 @@ pub struct Layout {
     pub action: Place,
     pub log: Place,
     pub radar: Place,
+    pub buffs: Place,
 }
 
 /// Horizontally, then vertically.
@@ -60,8 +69,8 @@ pub enum Edge {
 
 impl Default for Layout {
     /// DPS and team over the game's chat button, next action under the
-    /// character, last actions under the life of a boss and the timer. Chests in the
-    /// middle of the left edge, with room for what the game shows there.
+    /// character, the buffs at the same place, last actions under the life of a boss and the
+    /// timer. Chests in the middle of the left edge, with room for what the game shows there.
     fn default() -> Self {
         let place = |x, left, bottom| Place {
             x: Spot { from: x, gap: left },
@@ -93,17 +102,30 @@ impl Default for Layout {
                     gap: 0,
                 },
             },
+            buffs: place(Edge::Middle, 0, 142),
         }
     }
 }
 
 impl Layout {
+    /// The buffs have the same place as the next action, which few players show: there, they go
+    /// above it, unless one of the two was moved.
+    pub fn above_action(self) -> Self {
+        let usual = Self::default();
+        let mut layout = self;
+        if (self.buffs, self.action) == (usual.buffs, usual.action) {
+            layout.buffs.y.gap = 244;
+        }
+        layout
+    }
+
     pub fn place(&self, element: Element) -> Place {
         match element {
             Element::Damage => self.damage,
             Element::Action => self.action,
             Element::Log => self.log,
             Element::Radar => self.radar,
+            Element::Buffs => self.buffs,
         }
     }
 
@@ -113,6 +135,7 @@ impl Layout {
             Element::Action => &mut self.action,
             Element::Log => &mut self.log,
             Element::Radar => &mut self.radar,
+            Element::Buffs => &mut self.buffs,
         }
     }
 }

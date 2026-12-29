@@ -72,6 +72,10 @@ pub struct Settings {
     pub overlay_training: bool,
     /// Whether the overlay also shows the last actions played.
     pub overlay_log: bool,
+    /// Whether the overlay also shows the buffs on the character played.
+    pub overlay_buffs: bool,
+    /// With their amounts.
+    pub overlay_buff_amounts: bool,
     /// Whether the official map is behind the radar and the guide of a route.
     pub overlay_map: bool,
     /// Where its elements go. Tables come last in TOML: from this one on.
@@ -116,6 +120,8 @@ impl Default for Settings {
             overlay: false,
             overlay_training: true,
             overlay_log: true,
+            overlay_buffs: true,
+            overlay_buff_amounts: false,
             overlay_map: true,
             overlay_layout: Layout::default(),
             overlay_chests: Chests::default(),
@@ -304,6 +310,8 @@ mod tests {
             overlay: true,
             overlay_training: false,
             overlay_log: false,
+            overlay_buffs: false,
+            overlay_buff_amounts: true,
             overlay_map: false,
             overlay_layout: Layout {
                 action: Layout::default().damage,

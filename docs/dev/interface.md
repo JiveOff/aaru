@@ -108,7 +108,7 @@ In both cases:
 - To see it as a new player does, start Aaru with `APPDATA` (`HOME`
   outside Windows) set to an empty folder. It does not come by itself with `--replay`.
 - What the questions show is made up. The overlay is the real one's drawing (`Preview`): the DPS
-  over a drawn screen, larger than it is in the game to be readable, the chests over a
+  and the buffs over a drawn screen, larger than it is in the game to be readable, the chests over a
   screenshot of the game by Antoine (`app/assets/onboarding/game.webp`), cut to what they show,
   without any identifier. A line under them says that the chests are an example. The radar's map is the real one of that place,
   downloaded like any other: HoYoverse's map never goes in the repository.
@@ -195,6 +195,13 @@ OBS always has the DPS, and the chests with their switch.
   the width of a text once drawn: `Played::width` estimates it to keep what fits. A burst
   pressed without energy shows for 5 s, then goes away (`failed_bursts`). Seen over the
   game on 2026-12-28, with Skirk's `hE`.
+- Buffs on the character played (`overlay/buffs.rs`, asked by a tester, place and look chosen by
+  Antoine on 2026-12-29), by default under the character, above the next action of a training. One
+  tile for each talent, weapon or set (`Combat::active_buffs`), with the giver's face and a ring
+  that empties, red in the last 5 s. They get smaller over 6, then make rows. No text, but for
+  an option, off by default: the amount that matters most to damage, live. Left out: what a character
+  gives itself without a known end, as most of it never stops (Mavuika's passive too), the
+  resonances and Moonsign.
 - Nearby chests (`overlay/nearby.rs`, asked by Antoine on 2026-12-29), off by default: a radar
   with the north at the top, by default in the middle of the left edge, or marks in a circle
   around the center of the screen. The settings and the Map page have the same switch.
