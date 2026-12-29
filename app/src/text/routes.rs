@@ -1,7 +1,7 @@
 //! The texts of the farming routes, on the Map page and over the game.
 
 use aaru_core::lang::Lang;
-use aaru_core::routes::Kind;
+use aaru_core::routes::{ENDGAME, Kind};
 
 use super::Text;
 
@@ -44,6 +44,9 @@ pub struct RouteText {
     statue: &'static str,
     waypoint: &'static str,
     domain: &'static str,
+    special: &'static str,
+    /// In the order of `ENDGAME`.
+    endgame: [&'static str; 3],
 }
 
 pub static ENGLISH: RouteText = RouteText {
@@ -80,6 +83,8 @@ pub static ENGLISH: RouteText = RouteText {
     statue: "Statue of The Seven",
     waypoint: "Teleport Waypoint",
     domain: "Domain",
+    special: "Special teleport point",
+    endgame: ["Spiral Abyss", "Imaginarium Theater", "Stygian Onslaught"],
 };
 
 pub static FRENCH: RouteText = RouteText {
@@ -116,14 +121,27 @@ pub static FRENCH: RouteText = RouteText {
     statue: "Statue des Sept",
     waypoint: "Point de téléportation",
     domain: "Domaine",
+    special: "Point de téléportation spécial",
+    endgame: [
+        "Profondeurs spiralées",
+        "Théâtre de l'imaginarium",
+        "Carnage chtonien",
+    ],
 };
 
 impl RouteText {
+    /// The name of a domain that the official map leaves out.
+    pub fn endgame(&self, number: u64) -> Option<&'static str> {
+        let place = ENDGAME.iter().position(|known| *known == number)?;
+        Some(self.endgame[place])
+    }
+
     pub fn gate(&self, kind: Kind) -> &'static str {
         match kind {
             Kind::Statue => self.statue,
             Kind::Waypoint => self.waypoint,
             Kind::Domain => self.domain,
+            Kind::Special(_) => self.special,
         }
     }
 }

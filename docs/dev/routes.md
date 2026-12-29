@@ -38,11 +38,13 @@ gather from there, in order.
 ## Teleport points
 
 - `tools/build_teleports.py` makes `data/teleports.json` from the game's `scene<N>_point.json`:
-  waypoints, statues, domains, with the number that the game uses.
+  waypoints, statues, domains, special points, with the number that the game uses.
 - Their icons are the official map's (`Kind::image`), downloaded like the others.
 - The site's points are matched to them: same kind, 35 m at most (the farthest is
-  at 28 m). Two of about 1,000 match nothing, 106213 in Snezhnaya and 96380: they are never
-  used as a start. The first one was, for an account with nothing there.
+  at 28 m). Four are drawn farther, `DRAWN_ELSEWHERE`: under the ice of Snezhnaya, the site moves
+  everything by the same 430 m. All of them match a point of the game.
+- Routes start from the special points too, once unlocked, except those shut in or up in the air
+  (`SHUT_IN`), and the map tells more about them in `map.md`.
 - `unlocked` (5429) lists those that the account has, for each scene, at login. `newly_unlocked`
   (8687) comes when some are unlocked. Checked on recordings of two accounts, 942 points and
   7. Saved with the account.

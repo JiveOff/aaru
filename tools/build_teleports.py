@@ -5,8 +5,8 @@ objects of the game that give each material.
     python3 tools/build_teleports.py [commit]
 
 teleports.json: by scene, [number, kind, x, height, z]. The game tells which numbers are
-unlocked. Kinds: statue, waypoint, domain. Many domains are only for a quest: the official map
-tells which ones stay.
+unlocked. Kinds: statue, waypoint, domain, special. Many domains are only for a quest, and
+special points for an event: the official map tells which ones stay.
 """
 
 import json
@@ -28,6 +28,8 @@ def kind(point):
             return "statue"
         case "DungeonEntry", _:
             return "domain"
+        case "VirtualTransPoint", _ if point.get("mapVisibility") != "Never":
+            return "special"
     return None
 
 
