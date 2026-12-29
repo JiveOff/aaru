@@ -68,12 +68,16 @@
   `v3/map/info` (`detail_v2`).
 - The list of chests is asked the first time a map is shown, never saved.
 - Everything else on that map is listed by the page under the groups of the site, folded, with
-  their names and numbers, so a new kind appears by itself. All are off at first, and kept in the settings: the points of
+  their names and numbers, so a new kind appears by itself. All but the teleport points are off at first, and kept in the settings: the points of
   a kind are asked when it is turned on, once per map, and never saved. The site only gives the
   points of whole groups: asked for a kind alone, it answers nothing. The heaviest one, the
   materials of Teyvat, makes 6 MB.
 - Below one pixel for a metre, the points of a kind that are close to each other are drawn as a
   pile with their number (`piles` in `site.rs`); a click on it zooms in.
+- The teleport points (labels 2, 3 and 154) are the exception, asked by Antoine on 2026-12-29: on
+  until turned off (`MapFilters::gates_off`), with their own icon, gray when the account does not
+  have them, and never gray before Aaru has seen a login. Below half a pixel for a metre, one
+  stands for each square of 18 pixels at least, a statue first (`spread`).
 - `v1/map/point/info` gives what a player wrote about a point, often nothing: asked when the
   point is chosen. For a chest locked by something unknown, it is the one of the nearest puzzle, 25 m at most, which also says
   what may lock it when the game does not: "Sealed Chest" at 6 m from the one under brambles.

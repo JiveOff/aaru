@@ -73,7 +73,8 @@ impl Kind {
         }
     }
 
-    fn of_label(label: u64) -> Option<Self> {
+    /// From the number of a kind of points on the site.
+    pub fn of_label(label: u64) -> Option<Self> {
         Some(match label {
             2 => Self::Statue,
             3 => Self::Waypoint,
@@ -105,6 +106,15 @@ static KNOWN: LazyLock<HashMap<u64, Vec<Known>>> = LazyLock::new(|| {
 });
 
 impl Gate {
+    /// Those among points of the site, by kind.
+    pub fn among(map: &Map, places: &HashMap<u64, Vec<Place>>) -> Vec<Self> {
+        let kinds = places.iter();
+        let kinds = kinds.filter_map(|(label, places)| Some((Kind::of_label(*label)?, places)));
+        kinds
+            .flat_map(|(kind, all)| all.iter().map(move |place| Self::new(map, kind, *place)))
+            .collect()
+    }
+
     fn new(map: &Map, kind: Kind, place: Place) -> Self {
         let known = KNOWN.get(&map.scene).into_iter().flatten();
         let near = known
@@ -305,6 +315,8 @@ pub fn compute(
     let mut steps = Vec::new();
     for (floor, places) in floors {
         let ground = ground.on(floor);
+        // Those that the player can go to, then those that wait for a teleport point.
+        let mut parts: [Vec<(&Gate, Vec<Place>)>; 2] = Default::default();
         for group in groups(ground, places) {
             // Together: a field whose edge is near enough is not cut in two.
             let mut each = group.iter();
@@ -314,12 +326,17 @@ pub fn compute(
             for stops in cut(ground, stops, &starts) {
                 // Alone, a part can have a better order, and a better start.
                 let (start, stops) = tour(ground, stops, &starts);
-                steps.push(match start.filter(|_| later) {
-                    Some(gate) => Step::later(map, gate, stops),
-                    None => Step::new(ground, start, stops, &gates),
-                });
+                match start {
+                    Some(start) => parts[usize::from(later)].push((start, stops)),
+                    None => steps.push(Step::new(ground, None, stops, &gates)),
+                }
             }
         }
+        let [ready, waiting] = parts.map(|parts| join(ground, parts));
+        let ready = ready.into_iter();
+        steps.extend(ready.map(|(start, stops)| Step::new(ground, Some(start), stops, &gates)));
+        let waiting = waiting.into_iter();
+        steps.extend(waiting.map(|(start, stops)| Step::later(map, start, stops)));
     }
     let order = |step: &Step| (step.is_locked(), step.price());
     steps.sort_by(|a, b| {
@@ -454,6 +471,91 @@ fn order(ground: Ground, from: [f32; 2], stops: &[Place], between: &[Vec<f32>]) 
     path[1..].iter().map(|stop| stops[stop - 1]).collect()
 }
 
+/// Two steps in one, on foot, where it is shorter than a teleport and the walk from there. The
+/// ones that save the most first.
+fn join<'a>(ground: Ground, parts: Vec<(&'a Gate, Vec<Place>)>) -> Vec<(&'a Gate, Vec<Place>)> {
+    let mut parts: Vec<Option<_>> = parts.into_iter().map(Some).collect();
+    // What joining the second one to the first one saves.
+    let mut saved: HashMap<(usize, usize), (f32, Vec<Place>)> = HashMap::new();
+    let mut changed: Vec<usize> = (0..parts.len()).collect();
+    loop {
+        for a in std::mem::take(&mut changed) {
+            for b in 0..parts.len() {
+                for (a, b) in [(a, b), (b, a)] {
+                    let (Some(to), Some(from)) = (&parts[a], &parts[b]) else {
+                        continue;
+                    };
+                    if a != b
+                        && let Some(joined) = insert(ground, to, from)
+                    {
+                        saved.insert((a, b), joined);
+                    }
+                }
+            }
+        }
+        let best = saved.iter().max_by(|a, b| {
+            let by_place = || b.0.cmp(a.0);
+            a.1.0.total_cmp(&b.1.0).then_with(by_place)
+        });
+        let Some((&(a, b), _)) = best else {
+            return parts.into_iter().flatten().collect();
+        };
+        let (_, stops) = saved.remove(&(a, b)).expect("just found");
+        saved.retain(|(c, d), _| ![a, b].iter().any(|gone| gone == c || gone == d));
+        parts[b] = None;
+        if let Some((start, joined)) = &mut parts[a] {
+            // All of them together can have a better order.
+            let between = walks(ground, &stops);
+            let better = order(ground, start.at, &stops, &between);
+            let shorter = length(ground, start.at, &better) < length(ground, start.at, &stops);
+            *joined = if shorter { better } else { stops };
+        }
+        changed.push(a);
+    }
+}
+
+/// The stops of the second one where they fit best among those of the first one, and how many
+/// metres that saves. `None` when a teleport is as fast.
+fn insert(
+    ground: Ground,
+    (start, to): &(&Gate, Vec<Place>),
+    (other, from): &(&Gate, Vec<Place>),
+) -> Option<(f32, Vec<Place>)> {
+    let (first, last) = (from.first()?, from.last()?);
+    let alone = TELEPORT + ground.walk(other.at, first.at);
+    let ways = (0..=to.len()).flat_map(|i| [(i, false), (i, true)]);
+    let added = |(i, turned): (usize, bool), walk: &dyn Fn([f32; 2], [f32; 2]) -> f32| {
+        let before = i.checked_sub(1).map_or(start.at, |i| to[i].at);
+        let (enter, leave) = if turned { (last, first) } else { (first, last) };
+        let after = to.get(i).map_or(0., |after| {
+            walk(leave.at, after.at) - walk(before, after.at)
+        });
+        walk(before, enter.at) + after
+    };
+    // Looking for water takes time: not for what is too far anyway.
+    let straight = |a, b| ground.map.distance(a, b);
+    let near = ways.filter(|way| match ground.water {
+        // The way that it replaces can be the one across the water.
+        Some(_) => {
+            let (i, _) = *way;
+            let before = i.checked_sub(1).map_or(start.at, |i| to[i].at);
+            straight(before, first.at).min(straight(before, last.at)) < alone
+        }
+        None => added(*way, &straight) < alone,
+    });
+    let costs = near.map(|way| (added(way, &|a, b| ground.walk(a, b)), way));
+    let (cost, (i, turned)) = costs.min_by(|a, b| a.0.total_cmp(&b.0))?;
+    (cost < alone).then(|| {
+        let mut stops = to.clone();
+        let mut from = from.clone();
+        if turned {
+            from.reverse();
+        }
+        stops.splice(i..i, from);
+        (alone - cost, stops)
+    })
+}
+
 /// Where a teleport is faster than the walk.
 fn cut(ground: Ground, stops: Vec<Place>, open: &[&Gate]) -> Vec<Vec<Place>> {
     let mut parts: Vec<Vec<Place>> = Vec::new();
@@ -492,12 +594,7 @@ pub struct Atlas {
 
 impl Atlas {
     pub fn ask(map: &Map, lang: Lang) -> Result<Self> {
-        let mut gates = Vec::new();
-        for (label, places) in map.ask_places(LANDMARKS)? {
-            if let Some(kind) = Kind::of_label(label) {
-                gates.extend(places.into_iter().map(|place| Gate::new(map, kind, place)));
-            }
-        }
+        let gates = Gate::among(map, &map.ask_places(LANDMARKS)?);
         ensure!(!gates.is_empty(), "no teleport points");
         // Both can be missing: the routes of Aaru do without.
         let shared = web::download(&map.address(SHARED, lang)).and_then(|a| shared(&a));
@@ -847,7 +944,8 @@ mod tests {
         assert_eq!(ids(&steps), [(10, vec![5, 6, 7, 8])]);
         assert!(compute(map, &field[2..], &near, open, None)[0].is_locked());
         // Nothing to unlock closer: it is a long walk.
-        assert!(!compute(map, &places, &gates[..1], open, None)[1].is_locked());
+        let walk = compute(map, &places, &gates[..1], open, None);
+        assert!(walk.iter().all(|step| !step.is_locked()));
         let atlas = Atlas {
             gates: gates.into(),
             ..Atlas::default()
@@ -976,6 +1074,30 @@ mod tests {
         assert_eq!(steps.len(), MOST_STEPS);
         let price = steps.iter().map(Step::price);
         assert!(price.is_sorted());
+    }
+
+    #[test]
+    fn two_steps_are_one_when_the_walk_is_shorter_than_a_teleport() {
+        // Seen on 2026-12-29 with the Valberry: three steps in a star around one waypoint.
+        let gates = [gate(10, 0., 0.)];
+        let places = [
+            place(1, 300., -100.),
+            place(2, 300., 100.),
+            place(3, 160., 20.),
+        ];
+        let steps = compute(&MAPS[0], &places, &gates, None, None);
+        assert_eq!(steps.len(), 1);
+        assert_eq!(steps[0].stops.len(), 3);
+        // On opposite sides, the teleport is faster.
+        let places = [place(1, 300., 0.), place(2, -300., 0.)];
+        assert_eq!(compute(&MAPS[0], &places, &gates, None, None).len(), 2);
+        // Across a lake too.
+        let map = &MAPS[0];
+        let water = Water::made(map, |at| (20_050. ..20_200.).contains(&at[0]));
+        let places = [place(1, 0., 300.), place(2, 250., 300.)];
+        let gates = [gate(10, 0., 0.), gate(11, 250., 0.)];
+        let steps = compute(map, &places, &gates, None, Some(&water));
+        assert_eq!(steps.len(), 2);
     }
 
     #[test]

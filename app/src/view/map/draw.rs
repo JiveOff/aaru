@@ -25,11 +25,13 @@ pub(super) enum What {
     Puzzle,
     /// Its kind on the official map, and how many are there.
     Place(u64, usize),
+    /// Where one can teleport to, and whether it is locked.
+    Gate(GateKind, bool),
 }
 
 /// What the player turned on: it must show, unlike what they may have taken.
 fn is_faint(mark: &Mark) -> bool {
-    mark.state.is_none() && !matches!(mark.what, What::Place(..))
+    mark.state.is_none() && !matches!(mark.what, What::Place(..) | What::Gate(..))
 }
 
 pub(super) const PUZZLE: IconName = IconName::Puzzle;
@@ -59,6 +61,7 @@ pub(super) struct Scene {
     pub icons: HashMap<ChestKind, Picture>,
     /// By group of the official map.
     pub labels: HashMap<u64, Picture>,
+    pub gates: Gates,
     pub trail: Drawn,
     pub route: Option<Route>,
     pub marks: Vec<Mark>,
@@ -66,6 +69,9 @@ pub(super) struct Scene {
     pub chosen: f32,
     pub player: Option<Sign>,
 }
+
+/// The icons of the teleport points, and in gray for those that are locked.
+pub(super) type Gates = HashMap<GateKind, [Picture; 2]>;
 
 /// A farming route.
 pub(super) struct Route {
@@ -75,8 +81,6 @@ pub(super) struct Route {
     pub official: bool,
     /// Of what is gathered.
     pub picture: Option<Picture>,
-    /// Of the teleport points, and in gray when they are locked.
-    pub gates: HashMap<GateKind, [Picture; 2]>,
 }
 
 /// One of its steps.
@@ -84,9 +88,16 @@ pub(super) struct Walk {
     pub start: Option<([f32; 2], GateKind)>,
     /// Closer, but the player has not unlocked it.
     pub locked: Option<([f32; 2], GateKind)>,
-    /// Where, and whether it is gathered.
-    pub stops: Vec<([f32; 2], bool)>,
+    pub stops: Vec<([f32; 2], Stop)>,
     pub over: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Stop {
+    /// Already gathered before the route.
+    Empty,
+    Done,
+    Left,
 }
 
 /// What the map's own images show around the land, to go on beyond its edges.
@@ -154,7 +165,14 @@ impl Scene {
         inside(bounds, window, |window| {
             for mark in &self.marks {
                 let middle = self.camera.place(mark.at, bounds, self.scale);
-                if badges || mark.chosen || matches!(mark.what, What::Place(..)) {
+                if let What::Gate(kind, locked) = mark.what {
+                    let radius = gate_radius(self.camera.zoom) * mark.size;
+                    if mark.chosen {
+                        let glow = color(None).opacity(0.35);
+                        window.paint_quad(disc(middle, radius + 5. * self.chosen, glow));
+                    }
+                    paint_gate(&self.gates, middle, (kind, locked), radius, window);
+                } else if badges || mark.chosen || matches!(mark.what, What::Place(..)) {
                     self.paint_badge(mark, middle, window, cx);
                 } else {
                     paint_dot(
@@ -172,7 +190,7 @@ impl Scene {
     pub(super) fn paint_route(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
         if let Some(route) = &self.route {
             inside(bounds, window, |window| {
-                route.paint(&self.camera, self.scale, bounds, window, cx);
+                route.paint(&self.gates, &self.camera, self.scale, bounds, window, cx);
             });
         }
     }
@@ -235,6 +253,7 @@ impl Scene {
                     let _ = window.paint_image(place, place, corners, icon.clone(), 0, grey);
                 }
             }
+            What::Gate(..) => {}
             What::Task(_) | What::Puzzle => {
                 let icon = match &mark.what {
                     What::Task(task) => icon(*task),
@@ -253,7 +272,8 @@ impl Scene {
             paint_count(count, middle + point(px(0.), px(radius)), window, cx);
         }
         if mark.state == Some(State::Opened) {
-            paint_check(middle + point(px(radius * 0.7), px(radius * 0.7)), window);
+            let corner = middle + point(px(radius * 0.7), px(radius * 0.7));
+            paint_check(corner, theme::green(), window);
         }
     }
 }
@@ -287,6 +307,7 @@ const TOGETHER: f32 = 24.;
 impl Route {
     fn paint(
         &self,
+        gates: &Gates,
         camera: &Camera,
         scale: f32,
         bounds: Bounds<Pixels>,
@@ -313,21 +334,22 @@ impl Route {
                 () if walk.over => theme::green().opacity(0.6),
                 () => white().opacity(if self.current.is_some() { 0.6 } else { 0.9 }),
             };
-            // Each pile: where, how many are left, how many in all.
-            let mut piles: Vec<(Point<Pixels>, usize, usize)> = Vec::new();
+            // Each pile: where, how many are left, how many in all, and the best of them.
+            let mut piles: Vec<(Point<Pixels>, usize, usize, Stop)> = Vec::new();
             let mut path: Vec<Point<Pixels>> = Vec::new();
             path.extend(walk.start.map(|(at, _)| place(at)));
-            for (at, done) in &walk.stops {
+            for (at, stop) in &walk.stops {
                 let at = place(*at);
                 let same = piles.iter_mut().find(|pile| away(pile.0, at) < TOGETHER);
                 let pile = match same {
                     Some(pile) => pile,
                     None => {
-                        piles.push((at, 0, 0));
+                        piles.push((at, 0, 0, *stop));
                         piles.last_mut().expect("just added")
                     }
                 };
-                pile.1 += usize::from(!done);
+                pile.1 += usize::from(*stop == Stop::Left);
+                pile.3 = pile.3.max(*stop);
                 pile.2 += 1;
                 if path.last() != Some(&pile.0) {
                     path.push(pile.0);
@@ -341,11 +363,15 @@ impl Route {
                     paint_arrow(ends[0], ends[1], width * 2., color, window);
                 }
             }
-            for (at, left, all) in piles {
+            for (at, left, all, state) in piles {
                 if !bounds.dilate(px(BADGE)).contains(&at) {
                     continue;
                 }
-                let color = if left == 0 { theme::green() } else { color };
+                let color = match state {
+                    Stop::Empty => locked_color(),
+                    Stop::Done => theme::green(),
+                    Stop::Left => color,
+                };
                 if near || current {
                     self.paint_pile(at, (left, all), color, current, window, cx);
                 } else {
@@ -354,7 +380,7 @@ impl Route {
                 }
             }
         }
-        self.paint_starts(&place, window, cx);
+        self.paint_starts(gates, &place, window, cx);
     }
 
     fn paint_pile(
@@ -379,7 +405,8 @@ impl Route {
             let _ = window.paint_image(place, place, corners, picture, 0, left == 0);
         }
         if left == 0 {
-            paint_check(at + point(px(radius * 0.7), px(radius * 0.7)), window);
+            let corner = at + point(px(radius * 0.7), px(radius * 0.7));
+            paint_check(corner, color, window);
         } else if all > 1 {
             paint_count(
                 left,
@@ -390,36 +417,10 @@ impl Route {
         }
     }
 
-    /// The game's own icon. A dot until it is there.
-    fn paint_gate(
-        &self,
-        at: Point<Pixels>,
-        kind: GateKind,
-        locked: bool,
-        current: bool,
-        window: &mut Window,
-    ) {
-        let Some(pictures) = self.gates.get(&kind) else {
-            let color = if locked { locked_color() } else { white() };
-            window.paint_quad(disc(at, 6., black().opacity(0.6)));
-            window.paint_quad(disc(at, 4.5, color));
-            return;
-        };
-        let size = if current { 19. } else { 16. };
-        // The statue's leaves less room around it.
-        let size = if kind == GateKind::Statue {
-            size * 0.9
-        } else {
-            size
-        };
-        let picture = pictures[usize::from(locked)].clone();
-        let place = around(at, size);
-        let _ = window.paint_image(place, place, Corners::default(), picture, 0, false);
-    }
-
     /// The teleport points, with the number of the steps that leave from them.
     fn paint_starts(
         &self,
+        gates: &Gates,
         place: &impl Fn([f32; 2]) -> Point<Pixels>,
         window: &mut Window,
         cx: &mut App,
@@ -436,7 +437,7 @@ impl Route {
             }
         }
         for (at, kind, current) in locked {
-            self.paint_gate(at, kind, true, current, window);
+            paint_gate(gates, at, (kind, true), start_radius(current), window);
         }
         let mut starts: Vec<(Point<Pixels>, GateKind, Vec<usize>)> = Vec::new();
         for (i, walk) in self.walks.iter().enumerate() {
@@ -451,7 +452,7 @@ impl Route {
         }
         for (at, kind, steps) in starts {
             let current = steps.iter().any(|step| self.current == Some(*step));
-            self.paint_gate(at, kind, false, current, window);
+            paint_gate(gates, at, (kind, false), start_radius(current), window);
             let shown = steps.iter().take(3).enumerate();
             for (slot, step) in shown {
                 let at = at + point(px(15. + 19. * slot as f32), px(-13.));
@@ -465,6 +466,40 @@ impl Route {
             }
         }
     }
+}
+
+fn start_radius(current: bool) -> f32 {
+    if current { 19. } else { 16. }
+}
+
+/// Smaller from afar, where they are many.
+pub(super) fn gate_radius(zoom: f32) -> f32 {
+    8. + 9. * (zoom / PICTURES_FROM).min(1.)
+}
+
+/// The game's own icon. A dot until it is there.
+fn paint_gate(
+    gates: &Gates,
+    at: Point<Pixels>,
+    (kind, locked): (GateKind, bool),
+    radius: f32,
+    window: &mut Window,
+) {
+    let Some(pictures) = gates.get(&kind) else {
+        let color = if locked { locked_color() } else { white() };
+        window.paint_quad(disc(at, radius.min(6.), black().opacity(0.6)));
+        window.paint_quad(disc(at, radius.min(6.) * 0.75, color));
+        return;
+    };
+    // The statue's leaves less room around it.
+    let radius = if kind == GateKind::Statue {
+        radius * 0.9
+    } else {
+        radius
+    };
+    let picture = pictures[usize::from(locked)].clone();
+    let place = around(at, radius);
+    let _ = window.paint_image(place, place, Corners::default(), picture, 0, false);
 }
 
 fn away(a: Point<Pixels>, b: Point<Pixels>) -> f32 {
@@ -570,8 +605,8 @@ fn paint_label(
     let _ = line.paint(start, px(14.), TextAlign::Left, None, window, cx);
 }
 
-fn paint_check(middle: Point<Pixels>, window: &mut Window) {
-    window.paint_quad(disc(middle, 5.5, theme::green()));
+fn paint_check(middle: Point<Pixels>, color: Hsla, window: &mut Window) {
+    window.paint_quad(disc(middle, 5.5, color));
     let mut path = PathBuilder::stroke(px(1.5));
     path.move_to(middle + point(px(-2.4), px(0.2)));
     path.line_to(middle + point(px(-0.6), px(2.)));

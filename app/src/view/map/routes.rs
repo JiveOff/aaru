@@ -91,7 +91,7 @@ pub(super) struct RouteView {
     /// The stops of the route that have not grown back.
     growing: HashSet<u64>,
     /// The icons of the teleport points, in color then in gray.
-    gates: HashMap<GateKind, [draw::Picture; 2]>,
+    pub(super) gates: HashMap<GateKind, [draw::Picture; 2]>,
 }
 
 /// What `RouteView::locked` depends on: scene, teleport points and groups known.
@@ -158,10 +158,11 @@ impl Open<'_> {
         }
     }
 
-    fn is_done(&self, stop: &Place) -> bool {
+    fn state(&self, stop: &Place) -> draw::Stop {
         match self.guide {
-            Some(guide) => guide.is_done(stop.id),
-            None => self.growing.contains(&stop.id),
+            _ if self.is_left(stop) => draw::Stop::Left,
+            Some(guide) if guide.is_done(stop.id) => draw::Stop::Done,
+            _ => draw::Stop::Empty,
         }
     }
 
@@ -262,7 +263,7 @@ impl MapView {
             stops: step
                 .stops
                 .iter()
-                .map(|stop| (stop.at, open.is_done(stop)))
+                .map(|stop| (stop.at, open.state(stop)))
                 .collect(),
             over: open.is_over(i),
         });
@@ -273,7 +274,6 @@ impl MapView {
             current,
             official: made.is_some_and(|(key, _)| !key.complete),
             picture: image.and_then(|name| self.picture(&name, now)),
-            gates: self.routes.gates.clone(),
         })
     }
 
@@ -351,7 +351,6 @@ impl Stats {
         self.map_view.look_at_locks(model);
         self.make_route(model, cx);
         self.look_at_growth(model);
-        self.look_for_gates(cx);
         if self.map_view.routes.aim
             && self.map_view.bounds.get().size.width > px(0.)
             && let Some(open) = self
@@ -403,7 +402,7 @@ impl Stats {
         self.map_view.routes.growing = growing.unwrap_or_default();
     }
 
-    fn look_for_gates(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn look_for_gates(&mut self, cx: &mut Context<Self>) {
         for kind in GateKind::ALL {
             if self.map_view.routes.gates.contains_key(&kind) {
                 continue;
@@ -937,6 +936,7 @@ impl Stats {
         let (current, over) = (open.step == Some(index), open.is_over(index));
         let floor = self.map_view.routes.atlas(self.map_view.map.scene);
         let floor = floor.map_or("", |atlas| atlas.floor(step.stops[0].floor));
+        let floor = Some(floor).filter(|floor| !floor.is_empty());
         let start = step.start.as_ref();
         // The end of a line does not narrow the other one.
         let line = |text: Div, end: Option<_>| {
@@ -946,22 +946,18 @@ impl Stats {
                 .child(text.flex_1().min_w_0().truncate())
                 .children(end)
         };
-        let grows = |stop: &Place| match open.guide {
-            Some(guide) => guide.is_growing(stop.id),
-            None => open.growing.contains(&stop.id),
-        };
-        let detail = match start {
-            _ if over && step.stops.iter().all(grows) => text.routes.growing,
-            Some(gate) => text.routes.gate(gate.kind),
-            None if step.is_locked() => text.routes.start_locked,
-            None => text.routes.no_start,
+        let empty = |stop: &Place| open.state(stop) == draw::Stop::Empty;
+        let detail = match (start, floor) {
+            _ if over && step.stops.iter().all(empty) => text.routes.growing,
+            // The icon tells the rest.
+            (Some(_), Some(floor)) => floor,
+            (Some(gate), None) => text.routes.gate(gate.kind),
+            (None, _) if step.is_locked() => text.routes.start_locked,
+            (None, _) => text.routes.no_start,
         };
         let number = step_number(index, over, current);
         let left = step.stops.iter().filter(|stop| over || open.is_left(stop));
-        let mut title = text.to_gather(left.count());
-        if !floor.is_empty() {
-            title = format!("{title} · {floor}");
-        }
+        let title = text.to_gather(left.count());
         // The one that it starts from, or the one to unlock.
         let gate = start.or(step.locked.as_ref()).map(|gate| {
             let icon = label_picture(Some(gate.kind.image()), 24.);
