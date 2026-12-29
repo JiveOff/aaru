@@ -488,7 +488,7 @@ impl Stats {
 
     fn open_account(&mut self, uid: Option<u64>, cx: &mut Context<Self>) {
         self.engine.open_account(uid);
-        self.character = None;
+        self.character_view.shown = None;
         self.page = Page::Overview;
         self.loader.choosing = false;
         self.open_app(None);

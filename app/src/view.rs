@@ -37,14 +37,13 @@ use aaru_core::account::Profile;
 use aaru_core::achievements::Texts;
 use aaru_core::combat::{Element as Affinity, Entity as Fighter, Fight, Kind, Source};
 use aaru_core::discord::Link;
-use aaru_core::gear::{self, Stat};
+use aaru_core::gear;
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
 use aaru_core::report;
 use aaru_core::training::{AVAILABLE as TRAINING, Session};
 use aaru_core::updates;
 use aaru_core::wish_log;
-use aaru_core::wishes::Banner;
 use aaru_core::zones::Zones;
 use chrono::{DateTime, Local, NaiveDate};
 use gpui_kit::assets::IconName;
@@ -67,9 +66,12 @@ use crate::settings::Settings;
 use crate::text::Text;
 use crate::theme;
 
-use achievements::Show;
-use artifacts::Sort;
-use fights::{FightsKey, FightsPage, Filter};
+use achievements::AchievementView;
+use artifacts::ArtifactView;
+use characters::CharacterView;
+use fight::FightView;
+use fights::FightsView;
+use goals::GoalView;
 use inventory::Shelf;
 use loading::{Loader, Stage};
 use motion::{Motion, rise, slide};
@@ -80,9 +82,10 @@ use placement::Moving;
 use settings::Tab;
 use skills::Sheets;
 use tools::Watched;
+use training::TrainingView;
 use upcoming::Soon;
 use whats_new::WhatsNew;
-use wishes::{WishKey, WishPage};
+use wishes::WishView;
 
 /// gcsim and KeqingMains need the English names.
 pub static ENGLISH_NAMES: LazyLock<Names> =
@@ -265,57 +268,17 @@ pub struct Stats {
     /// Last failure, shown in the settings.
     error: Option<String>,
     page: Page,
-    biggest_first: bool,
-    /// Curves of the fight page, besides the team's.
-    curves: Vec<curves::Player>,
-    /// Whether the team's curve is left out, as long as there is another one.
-    team_curve_hidden: bool,
-    /// Whose buffs the fight page shows; otherwise whoever deals the most.
-    buffs_of: Option<buffs::Holder>,
-    /// The hit whose buffs are shown.
-    open_hit: Option<buffs::HitKey>,
-    /// Displayed character; otherwise the first in the list.
-    character: Option<u64>,
-    /// What the site says of the characters shown so far.
-    sheets: RefCell<Sheets>,
+    fight_view: FightView,
+    character_view: CharacterView,
     soon: Soon,
-    /// Talent or constellation described on the Characters page.
-    talent: usize,
-    /// Filter of the Characters page.
-    affinity: Option<Affinity>,
-    /// Filters of the Artifacts page.
-    set: Option<u64>,
-    slot: Option<usize>,
-    stars: Option<u64>,
-    main: Option<Stat>,
-    unequipped: bool,
-    sort: Sort,
+    artifact_view: ArtifactView,
     /// Filter of the Inventory page.
     shelf: Option<Shelf>,
-    /// Choosing a character to add to the "to do" page.
-    adding: bool,
-    /// The one whose goal is being set there.
-    editing: Option<u64>,
-    /// Scroll position of its cards.
-    cards: ScrollHandle,
-    /// Filters of the Achievements page.
-    goal: Option<u64>,
-    show: Show,
-    /// Filters of the Wishes page.
-    banner: Option<Banner>,
-    least_stars: u8,
-    /// The Wishes page as last worked out, and from what.
-    wish_page: RefCell<Option<(WishKey, Rc<WishPage>)>>,
-    /// Filters of the page of all fights.
-    filter: Filter,
-    /// That page as last worked out, and from what.
-    fights_page: RefCell<Option<(FightsKey, Rc<FightsPage>)>>,
-    /// The fight just deleted, and when.
-    deleted: Option<(i64, Instant)>,
-    /// The training under way, or the last one, on the rotation chosen.
-    session: Option<Session>,
-    /// Actions of the current attempt when the Training page was last drawn.
-    attempt: Option<(i64, usize)>,
+    goal_view: GoalView,
+    achievement_view: AchievementView,
+    wish_view: WishView,
+    fights_view: FightsView,
+    training_view: TrainingView,
     /// Search on the displayed page.
     search: Entity<InputState>,
     /// Scroll position of the long list on display.
@@ -324,12 +287,8 @@ pub struct Stats {
     menu: UniformListScrollHandle,
     /// The fights in the menu as last worked out, and from what.
     menu_rows: RefCell<Option<(PastKey, Rc<[MenuRow]>)>>,
-    /// The fight last read from disk.
-    opened: Option<(i64, Details)>,
     /// "Copy" button used, and when.
     copied: Option<(&'static str, Instant)>,
-    /// Whether exported fights include the team's gear.
-    export_gear: bool,
     /// "Export" button last used: whether the file was written, and when.
     exported: Option<(&'static str, bool, Instant)>,
     overlay_open: bool,
@@ -443,43 +402,21 @@ impl Stats {
             tab: Tab::General,
             error: None,
             page: Page::Overview,
-            biggest_first: false,
-            curves: Vec::new(),
-            team_curve_hidden: false,
-            buffs_of: None,
-            open_hit: None,
-            character: None,
-            sheets: RefCell::default(),
+            fight_view: FightView::default(),
+            character_view: CharacterView::default(),
             soon: Soon::default(),
-            talent: 0,
-            affinity: None,
-            set: None,
-            slot: None,
-            stars: None,
-            main: None,
-            unequipped: false,
-            sort: Sort::CritValue,
+            artifact_view: ArtifactView::default(),
             shelf: None,
-            adding: false,
-            editing: None,
-            cards: ScrollHandle::new(),
-            goal: None,
-            show: Show::All,
-            banner: None,
-            least_stars: 4,
-            wish_page: RefCell::default(),
-            filter: Filter::default(),
-            fights_page: RefCell::default(),
-            deleted: None,
-            session: None,
-            attempt: None,
+            goal_view: GoalView::default(),
+            achievement_view: AchievementView::default(),
+            wish_view: WishView::default(),
+            fights_view: FightsView::default(),
+            training_view: TrainingView::default(),
             search,
             rows: UniformListScrollHandle::new(),
             menu: UniformListScrollHandle::new(),
             menu_rows: RefCell::default(),
-            opened: None,
             copied: None,
-            export_gear: true,
             exported: None,
             overlay_open: false,
             update: None,
@@ -547,7 +484,10 @@ impl Stats {
 
     /// The training under way.
     pub fn session(&self) -> Option<&Session> {
-        self.session.as_ref().filter(|s| s.end.is_none())
+        self.training_view
+            .session
+            .as_ref()
+            .filter(|s| s.end.is_none())
     }
 
     /// Opens the overlay's window the first time it is wanted.
@@ -616,7 +556,7 @@ impl Stats {
                 (Page::Fights, Page::Past(_)) | (Page::Past(_), Page::Fights)
             );
             self.page = page;
-            (self.adding, self.editing) = (false, None);
+            (self.goal_view.adding, self.goal_view.editing) = (false, None);
             if !same_list {
                 self.reset_search(window, cx);
                 self.rows.scroll_to_item(0, ScrollStrategy::Top);

@@ -13,6 +13,15 @@ const SHOWN_AFTER: usize = 14;
 /// Steps announced next to the current one.
 const SHOWN_THEN: usize = 3;
 
+/// What the Training page follows.
+#[derive(Default)]
+pub(super) struct TrainingView {
+    /// The training under way, or the last one, on the rotation chosen.
+    pub(super) session: Option<Session>,
+    /// Actions of the current attempt when the Training page was last drawn.
+    pub(super) attempt: Option<(i64, usize)>,
+}
+
 impl Stats {
     fn rotation_chosen(&self) -> Option<&'static Rotation> {
         training::by_id(self.settings.rotation.as_deref()?)
@@ -28,8 +37,8 @@ impl Stats {
                 .and_then(|session| session.attempt(&model.combat, now));
             fight.and_then(|f| Some((f.casts.first()?.at, f.casts.len())))
         };
-        let new = self.attempt != attempt;
-        self.attempt = attempt;
+        let new = self.training_view.attempt != attempt;
+        self.training_view.attempt = attempt;
         new
     }
 
@@ -127,7 +136,7 @@ impl Stats {
     fn choose_rotation(&mut self, id: &str, cx: &mut Context<Self>) {
         if self.settings.rotation.as_deref() != Some(id) {
             self.settings.rotation = Some(id.into());
-            self.session = None;
+            self.training_view.session = None;
             self.save();
             cx.notify();
         }
@@ -152,9 +161,14 @@ impl Stats {
         };
         button.on_click(cx.listener(move |this, _, _, cx| {
             let now = Local::now().timestamp_millis();
-            match this.session.as_mut().filter(|s| s.end.is_none()) {
+            match this
+                .training_view
+                .session
+                .as_mut()
+                .filter(|s| s.end.is_none())
+            {
                 Some(session) => session.end = Some(now),
-                None => this.session = Some(Session::new(rotation, now)),
+                None => this.training_view.session = Some(Session::new(rotation, now)),
             }
             cx.notify();
         }))
@@ -169,7 +183,7 @@ impl Stats {
     ) -> impl IntoElement + use<> {
         let text = self.text();
         let now = Local::now().timestamp_millis();
-        let session = self.session.as_ref();
+        let session = self.training_view.session.as_ref();
         let started = self.session().is_some();
         let attempt = session.and_then(|s| s.attempt(&model.combat, now));
         let team = model.combat.team_avatars();

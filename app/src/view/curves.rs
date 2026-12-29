@@ -119,7 +119,11 @@ impl Stats {
 
     fn shown(&self, curves: &Curves) -> (bool, Vec<bool>) {
         let players: Vec<Player> = curves.characters.iter().map(|c| c.player).collect();
-        shown(self.team_curve_hidden, &self.curves, &players)
+        shown(
+            self.fight_view.team_curve_hidden,
+            &self.fight_view.curves,
+            &players,
+        )
     }
 
     /// The title, and a box to tick per curve.
@@ -137,9 +141,9 @@ impl Stats {
             tick(i + 1, on, curve.color)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if on {
-                        this.curves.retain(|p| *p != player);
+                        this.fight_view.curves.retain(|p| *p != player);
                     } else {
-                        this.curves.push(player);
+                        this.fight_view.curves.push(player);
                     }
                     cx.notify();
                 }))
@@ -161,7 +165,7 @@ impl Stats {
                 tick(0, team, theme::accent())
                     .on_click(cx.listener(move |this, _, _, cx| {
                         // Alone, it stays.
-                        this.team_curve_hidden = team && !alone;
+                        this.fight_view.team_curve_hidden = team && !alone;
                         cx.notify();
                     }))
                     .child(text.team),

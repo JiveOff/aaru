@@ -25,6 +25,19 @@ pub(super) const AFFINITIES: [Affinity; 7] = [
     Affinity::Geo,
 ];
 
+/// What the Characters page shows.
+#[derive(Default)]
+pub(super) struct CharacterView {
+    /// Displayed character; otherwise the first in the list.
+    pub(super) shown: Option<u64>,
+    /// What the site says of the characters shown so far.
+    pub(super) sheets: RefCell<Sheets>,
+    /// Talent or constellation described.
+    pub(super) talent: usize,
+    /// Only this element.
+    pub(super) affinity: Option<Affinity>,
+}
+
 impl Stats {
     pub(super) fn characters(
         &self,
@@ -35,9 +48,10 @@ impl Stats {
         if model.roster.characters.is_empty() && self.upcoming(model).next().is_none() {
             return self.nothing_yet(IconName::Users, self.text().characters_empty);
         }
-        let list = self.sorted(model, self.affinity, cx);
+        let list = self.sorted(model, self.character_view.affinity, cx);
         let selected = self
-            .character
+            .character_view
+            .shown
             .and_then(|id| model.roster.character(id))
             .or(list.first().copied());
         let upcoming = self.upcoming_sheet(model, cx);
@@ -60,9 +74,9 @@ impl Stats {
 
     /// Changes the character on display, the first in the list by default.
     pub(super) fn select(&mut self, character: Option<u64>, cx: &mut Context<Self>) {
-        if self.character != character {
-            self.character = character;
-            self.talent = 0;
+        if self.character_view.shown != character {
+            self.character_view.shown = character;
+            self.character_view.talent = 0;
             self.change_sheet();
         }
         cx.notify();
@@ -103,16 +117,16 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let mut filters = vec![
-            chip(self.text().all, self.affinity.is_none())
+            chip(self.text().all, self.character_view.affinity.is_none())
                 .px(px(7.))
                 .on_click(cx.listener(|this, _, _, cx| {
-                    this.affinity = None;
+                    this.character_view.affinity = None;
                     this.select(None, cx);
                 }))
                 .into_any_element(),
         ];
         for affinity in AFFINITIES {
-            let active = self.affinity == Some(affinity);
+            let active = self.character_view.affinity == Some(affinity);
             filters.push(
                 h_flex()
                     .id(self.text().element(affinity))
@@ -121,12 +135,12 @@ impl Stats {
                     .rounded(px(5.))
                     .cursor_pointer()
                     .when(active, |this| this.bg(theme::selected()))
-                    .when(self.affinity.is_some() && !active, |this| {
+                    .when(self.character_view.affinity.is_some() && !active, |this| {
                         this.opacity(0.45)
                     })
                     .hover(|style| style.bg(theme::hover()).opacity(1.))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.affinity = (!active).then_some(affinity);
+                        this.character_view.affinity = (!active).then_some(affinity);
                         this.select(None, cx);
                     }))
                     .child(element_icon(affinity, 18.))

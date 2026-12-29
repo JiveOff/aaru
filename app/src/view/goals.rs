@@ -22,6 +22,26 @@ const SHOWN_NEEDS: usize = 6;
 /// Least width of a character to choose.
 const CHOICE_WIDTH: f32 = 210.;
 
+/// What the "to do" page is doing.
+pub(super) struct GoalView {
+    /// Choosing a character to add to the "to do" page.
+    pub(super) adding: bool,
+    /// The one whose goal is being set there.
+    pub(super) editing: Option<u64>,
+    /// Scroll position of its cards.
+    pub(super) cards: ScrollHandle,
+}
+
+impl Default for GoalView {
+    fn default() -> Self {
+        Self {
+            adding: false,
+            editing: None,
+            cards: ScrollHandle::new(),
+        }
+    }
+}
+
 impl Stats {
     pub(super) fn to_do(
         &self,
@@ -31,7 +51,7 @@ impl Stats {
     ) -> AnyElement {
         let text = self.text();
         let owned = !model.roster.characters.is_empty() || self.upcoming(model).next().is_some();
-        let (icon, label) = match self.adding {
+        let (icon, label) = match self.goal_view.adding {
             true => (IconName::X, text.close),
             false => (IconName::Plus, text.add_character),
         };
@@ -47,7 +67,7 @@ impl Stats {
                     .child(div().flex_1())
                     .children(owned.then_some(add)),
             )
-            .child(match self.adding && owned {
+            .child(match self.goal_view.adding && owned {
                 true => self.addable(model, window, cx),
                 false => self.goal_cards(model, cx),
             })
@@ -56,9 +76,9 @@ impl Stats {
 
     /// Opens the choice of a character, or closes it.
     fn choose_character(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.adding = !self.adding;
+        self.goal_view.adding = !self.goal_view.adding;
         self.reset_search(window, cx);
-        if self.adding {
+        if self.goal_view.adding {
             self.search
                 .update(cx, |search, cx| search.focus(window, cx));
         }
@@ -150,16 +170,16 @@ impl Stats {
 
     /// The new card opens at the end of the list, ready to be set.
     fn add_goal(&mut self, goal: Goal, window: &mut Window, cx: &mut Context<Self>) {
-        self.editing = Some(goal.avatar);
+        self.goal_view.editing = Some(goal.avatar);
         self.choose_character(window, cx);
         self.set_goal(goal, cx);
-        let last = self.engine.model().plans_and(self.editing).len();
-        self.cards.scroll_to_item(last.saturating_sub(1));
+        let last = self.engine.model().plans_and(self.goal_view.editing).len();
+        self.goal_view.cards.scroll_to_item(last.saturating_sub(1));
     }
 
     fn goal_cards(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
         let text = self.text();
-        let plans = model.plans_and(self.editing);
+        let plans = model.plans_and(self.goal_view.editing);
         if plans.is_empty() {
             return v_flex()
                 .flex_1()
@@ -203,9 +223,9 @@ impl Stats {
                     .gap(px(14.))
                     .children(cards)
                     .overflow_y_scroll()
-                    .track_scroll(&self.cards),
+                    .track_scroll(&self.goal_view.cards),
             )
-            .vertical_scrollbar(&self.cards)
+            .vertical_scrollbar(&self.goal_view.cards)
             .into_any_element()
     }
 
@@ -250,7 +270,7 @@ impl Stats {
         let character = character.or(priced.then_some(&newcomer));
         // The talents set may be those of another element.
         let character = character.filter(|c| c.depot == goal.depot);
-        let editing = self.editing == Some(avatar);
+        let editing = self.goal_view.editing == Some(avatar);
         let edit = Button::new("edit")
             .ghost()
             .small()
@@ -259,7 +279,7 @@ impl Stats {
             .selected(editing)
             .disabled(character.is_none())
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.editing = (!editing).then_some(avatar);
+                this.goal_view.editing = (!editing).then_some(avatar);
                 cx.notify();
             }));
         let rows = character.filter(|_| editing);
@@ -284,7 +304,7 @@ impl Stats {
                             .gap(px(12.))
                             .cursor_pointer()
                             .on_click(cx.listener(move |this, _, window, cx| {
-                                this.character = Some(avatar);
+                                this.character_view.shown = Some(avatar);
                                 this.go(Page::Characters, window, cx);
                             }))
                             .child(self.face(avatar, 44.))

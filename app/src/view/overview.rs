@@ -431,7 +431,7 @@ impl Stats {
                 .cursor_pointer()
                 .hover(|style| style.border_color(color))
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.character = Some(id);
+                    this.character_view.shown = Some(id);
                     this.go(Page::Characters, window, cx);
                 }))
                 .child(
