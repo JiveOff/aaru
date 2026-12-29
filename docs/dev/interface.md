@@ -53,14 +53,14 @@ Keyboard, animations, first launch, overlay, and Aaru without its window.
 
 ## First launch
 
-An entrance and two questions (Discord, overlay) come before the waiting screen
+An entrance and three questions (Discord, overlay, opening with the computer) come before the waiting screen
 (`app/src/view/onboarding.rs`), only when nothing was ever saved: neither
 `settings.toml` nor an account (`accounts::first_launch`).
 
 - Nothing is saved, and Discord shows nothing, before the last answer. Left before
   the end, the questions come back at the next launch.
 - A button in the general settings plays it again, with `--replay` too. Accounts
-  stay, and the answers replace the two settings.
+  stay, and the answers replace the three settings. The third one is asked to the system, which keeps it.
 - To see it as a new player does, start Aaru with `APPDATA` (`HOME`
   outside Windows) set to an empty folder. It does not come by itself with `--replay`.
 - What the questions show is made up. The overlay is the real one's drawing

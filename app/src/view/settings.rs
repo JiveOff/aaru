@@ -282,7 +282,7 @@ impl Stats {
         self.with_startup(startup::is_on, cx);
     }
 
-    fn set_startup(&mut self, on: bool, cx: &mut Context<Self>) {
+    pub(super) fn set_startup(&mut self, on: bool, cx: &mut Context<Self>) {
         self.with_startup(move || startup::set(on).and_then(|()| startup::is_on()), cx);
     }
 

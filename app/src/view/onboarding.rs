@@ -1,10 +1,11 @@
-//! First launch, when nothing was ever saved: an entrance, then two questions.
+//! First launch, when nothing was ever saved: an entrance, then three questions.
 //! Each step goes through a door in the shape of the logo.
 
 use crate::accounts;
-use crate::assets::LOGO_ICON;
+use crate::assets::{LOGO, LOGO_FIGHT, LOGO_ICON};
 use crate::overlay::layout::Layout;
 use crate::overlay::{self, DEMO, FULL_SIZE, Preview};
+use crate::tray;
 
 use super::loading::colored;
 use super::logo::{Place, doors};
@@ -42,6 +43,12 @@ const GAP: f32 = 80.;
 const EXAMPLE: (f32, f32) = (400., 592.);
 /// The numbers have to be readable: larger than on the small screen they are on.
 const OVERLAY_SCALE: f32 = 0.62;
+/// The corner of a desktop: its bar, the clock, and what the mouse shows over Aaru's icon.
+const BAR: f32 = 64.;
+const CLOCK: f32 = 44.;
+const TIP: f32 = 260.;
+/// The clock, two other icons and half of Aaru's are on the right of the bubble's middle.
+const TIP_RIGHT: f32 = 22. + CLOCK + 3. * 16. + 2. * 22. + 25. - TIP / 2.;
 
 /// Areas of Natlan and characters of the made-up activity, in turn.
 const PLAYED: [(u64, u64); 3] = [(44, 10000106), (45, 10000103), (43, 10000107)];
@@ -63,8 +70,39 @@ enum Step {
     Entrance,
     Discord,
     Overlay,
+    Startup,
     /// The waiting screen has taken over.
     Done,
+}
+
+impl Step {
+    /// Those that this system can do, in order.
+    fn questions() -> impl Iterator<Item = Self> {
+        let questions = [
+            (Self::Discord, true),
+            (Self::Overlay, overlay::AVAILABLE),
+            (Self::Startup, tray::AVAILABLE),
+        ];
+        let asked = questions.into_iter().filter(|(_, available)| *available);
+        asked.map(|(step, _)| step)
+    }
+
+    fn next(self) -> Self {
+        Self::questions()
+            .find(|step| *step as u8 > self as u8)
+            .unwrap_or(Self::Done)
+    }
+
+    fn back(self) -> Self {
+        let before = Self::questions().take_while(|step| (*step as u8) < self as u8);
+        before.last().unwrap_or(Self::Entrance)
+    }
+
+    /// Such as "1 / 3".
+    fn place(self) -> String {
+        let before = Self::questions().take_while(|step| *step != self);
+        format!("{} / {}", before.count() + 1, Self::questions().count())
+    }
 }
 
 pub(super) struct Onboarding {
@@ -75,6 +113,8 @@ pub(super) struct Onboarding {
     before: Option<Step>,
     /// How many doors were behind when it began.
     from: f32,
+    /// Whether Aaru has to open with the computer. The system keeps it, not the settings.
+    startup: Option<bool>,
     /// Without animations, everything is in place at once.
     still: bool,
 }
@@ -98,6 +138,7 @@ impl Onboarding {
             since: now,
             before: None,
             from: 0.,
+            startup: None,
             still,
         }
     }
@@ -161,7 +202,7 @@ fn light(door: usize, step: Step) -> f32 {
     let light = LIGHTS.get(size).copied().unwrap_or_default();
     match step {
         Step::Entrance => light,
-        Step::Discord | Step::Overlay if size > 1 => light / 2.,
+        Step::Discord | Step::Overlay | Step::Startup if size > 1 => light / 2.,
         _ => 0.,
     }
 }
@@ -225,7 +266,7 @@ impl Stats {
     }
 
     /// Again, from the settings. Accounts and settings stay as they are until the
-    /// last answer, which saves the two answers.
+    /// last answer, which saves them all.
     pub(super) fn play_onboarding(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.go(Page::Overview, window, cx);
         self.onboarding = Some(Onboarding::start(!self.animated));
@@ -243,7 +284,7 @@ impl Stats {
                 .size_full()
                 .opacity(1. - time / LEAVING)
                 .child(self.screen(
-                    onboarding.before.unwrap_or(Step::Overlay),
+                    onboarding.before.unwrap_or(Step::Done.back()),
                     SETTLED,
                     window,
                     cx,
@@ -269,22 +310,17 @@ impl Stats {
     }
 
     fn answer(&mut self, yes: bool, cx: &mut Context<Self>) {
-        match self.onboarding.as_ref().map(|o| o.step) {
-            Some(Step::Discord) => {
-                self.settings.discord = yes;
-                let next = if overlay::AVAILABLE {
-                    Step::Overlay
-                } else {
-                    Step::Done
-                };
-                self.step_to(next, cx);
-            }
-            Some(Step::Overlay) => {
-                self.settings.overlay = yes;
-                self.step_to(Step::Done, cx);
-            }
-            _ => {}
+        let Some(onboarding) = &mut self.onboarding else {
+            return;
+        };
+        let step = onboarding.step;
+        match step {
+            Step::Discord => self.settings.discord = yes,
+            Step::Overlay => self.settings.overlay = yes,
+            Step::Startup => onboarding.startup = Some(yes),
+            Step::Entrance | Step::Done => return,
         }
+        self.step_to(step.next(), cx);
     }
 
     /// Nothing is saved or shown to others before this.
@@ -293,6 +329,12 @@ impl Stats {
         self.loader = Loader::new();
         self.set_discord(self.settings.discord);
         self.open_overlay(cx);
+        let startup = self.onboarding.as_ref().and_then(|o| o.startup);
+        if let Some(on) = startup
+            && self.startup != Some(on)
+        {
+            self.set_startup(on, cx);
+        }
     }
 
     fn screen(&self, step: Step, time: f32, window: &Window, cx: &mut Context<Self>) -> AnyElement {
@@ -306,31 +348,35 @@ impl Stats {
                     text.onboarding.ask_discord,
                     text.onboarding.ask_discord_detail,
                     text.onboarding.discord_yes,
-                    if overlay::AVAILABLE { "1 / 2" } else { "1 / 1" },
                 ];
-                self.question(
-                    texts,
-                    time,
-                    self.discord_example(time, example),
-                    Step::Entrance,
-                    cx,
-                )
+                let example = self.discord_example(time, example);
+                self.question(step, texts, time, example, cx)
             }
-            Step::Overlay | Step::Done => {
+            Step::Overlay => {
                 let texts = [
                     text.onboarding.ask_overlay,
                     text.onboarding.ask_overlay_detail,
                     text.onboarding.overlay_yes,
-                    "2 / 2",
                 ];
-                self.question(
-                    texts,
-                    time,
-                    self.overlay_example(time, example),
-                    Step::Discord,
-                    cx,
-                )
+                let example = self.overlay_example(time, example);
+                self.question(step, texts, time, example, cx)
             }
+            Step::Startup => {
+                let detail = if tray::present() {
+                    text.onboarding.ask_startup_detail
+                } else {
+                    text.tray.startup_without
+                };
+                let texts = [
+                    text.onboarding.ask_startup,
+                    detail,
+                    text.onboarding.startup_yes,
+                ];
+                let example = self.startup_example(time, example);
+                self.question(step, texts, time, example, cx)
+            }
+            // Never on display: the doors give way to the waiting screen.
+            Step::Done => div().into_any_element(),
         }
     }
 
@@ -407,13 +453,13 @@ impl Stats {
             )
     }
 
-    /// `texts`: title, detail, positive answer, and place among the questions.
+    /// `texts`: title, detail and positive answer.
     fn question(
         &self,
-        [title, detail, yes, place]: [&'static str; 4],
+        step: Step,
+        [title, detail, yes]: [&'static str; 3],
         time: f32,
         example: Div,
-        back: Step,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let text = self.text();
@@ -460,7 +506,7 @@ impl Stats {
             .py(px(8.))
             .text_color(pale_sand())
             .hover(|style| style.text_color(sand()))
-            .on_click(cx.listener(move |this, _, _, cx| this.step_to(back, cx)))
+            .on_click(cx.listener(move |this, _, _, cx| this.step_to(step.back(), cx)))
             .child(text.back);
         div()
             .size_full()
@@ -482,7 +528,12 @@ impl Stats {
                     .justify_between()
                     .opacity(block(0))
                     .child(back)
-                    .child(div().text_size(px(12.)).text_color(dim_sand()).child(place)),
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(dim_sand())
+                            .child(step.place()),
+                    ),
             )
             .into_any_element()
     }
@@ -585,6 +636,92 @@ impl Stats {
                 .child(preview.draw(Layout::default(), OVERLAY_SCALE)),
         )
     }
+
+    /// The corner of a desktop, with Aaru waiting there. Its crystal turns red from time to
+    /// time, as in a fight.
+    fn startup_example(&self, time: f32, width: f32) -> Div {
+        let text = self.text();
+        let red = if self.animated { fight(time) } else { 0. };
+        let tip = if red > 0.5 {
+            text.tray.fighting
+        } else {
+            text.status.waiting
+        };
+        let logo = |path: &'static str| img(path).absolute().size_full();
+        let icon = div()
+            .relative()
+            .size(px(34.))
+            .child(logo(LOGO))
+            .when(red > 0., |this| this.child(logo(LOGO_FIGHT).opacity(red)));
+        // Other programs, that nobody has to recognise.
+        let other = || div().size(px(22.)).rounded(px(6.)).bg(rgba(0xffffff1f));
+        let bar = h_flex()
+            .absolute()
+            .bottom_0()
+            .w_full()
+            .h(px(BAR))
+            .px(px(22.))
+            .gap(px(16.))
+            .justify_end()
+            .bg(rgba(0x0b0e15d9))
+            .child(
+                h_flex()
+                    .justify_center()
+                    .size(px(50.))
+                    .rounded(px(8.))
+                    .bg(rgba(0xffffff14))
+                    .child(icon),
+            )
+            .child(other())
+            .child(other())
+            .child(
+                div()
+                    .w(px(CLOCK))
+                    .text_right()
+                    .text_size(px(15.))
+                    .text_color(theme::secondary())
+                    .child("20:04"),
+            );
+        // Its middle is the icon's.
+        let bubble = h_flex()
+            .absolute()
+            .bottom(px(BAR + 12.))
+            .right(px(TIP_RIGHT))
+            .w(px(TIP))
+            .justify_center()
+            .child(
+                h_flex()
+                    .gap(px(8.))
+                    .px(px(14.))
+                    .py(px(8.))
+                    .rounded(px(8.))
+                    .border_1()
+                    .border_color(theme::border())
+                    .bg(theme::raised())
+                    .text_size(px(13.))
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child("Aaru"))
+                    .child(div().text_color(theme::muted()).child(tip)),
+            );
+        div()
+            .relative()
+            .w(px(width))
+            .h(px(width * 0.56))
+            .rounded(px(8.))
+            .overflow_hidden()
+            .bg(linear_gradient(
+                180.,
+                linear_color_stop(rgb(0x2b3a55), 0.),
+                linear_color_stop(rgb(0x1a2130), 1.),
+            ))
+            .child(bar)
+            .child(bubble)
+    }
+}
+
+/// How red the crystal of the example is: a fight of 3 s, every 7 s.
+fn fight(time: f32) -> f32 {
+    let time = time.rem_euclid(7.);
+    smooth(time, (3., 0.3)) - smooth(time, (6., 0.3))
 }
 
 /// Looks like an answer in the game's dialogues.
@@ -613,14 +750,30 @@ mod tests {
     #[test]
     fn a_door_follows_another() {
         // One step further, each door has taken the place of the next one.
-        for door in 0..DOORS - 1 {
-            let (now, next) = (light(door + 1, Step::Discord), light(door, Step::Overlay));
-            assert_eq!(now, next, "{door}");
+        for (step, after) in [
+            (Step::Discord, Step::Overlay),
+            (Step::Overlay, Step::Startup),
+        ] {
+            for door in 0..DOORS - 1 {
+                assert_eq!(light(door + 1, step), light(door, after), "{door}");
+            }
         }
         assert!((0..DOORS).all(|door| light(door, Step::Done) == 0.));
         // Nothing smaller than the logo, which stands alone.
         assert_eq!(light(2, Step::Entrance), 0.);
         assert!(light(3, Step::Entrance) > light(4, Step::Entrance));
+    }
+
+    #[test]
+    fn the_questions_follow_each_other_both_ways() {
+        let questions: Vec<Step> = Step::questions().collect();
+        let mut step = Step::Entrance;
+        for (i, question) in questions.iter().enumerate() {
+            assert!(question.back() == step && step.next() == *question);
+            assert_eq!(question.place(), format!("{} / {}", i + 1, questions.len()));
+            step = *question;
+        }
+        assert!(step.next() == Step::Done && Step::Done.back() == step);
     }
 
     #[test]

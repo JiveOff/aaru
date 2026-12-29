@@ -61,7 +61,7 @@ pub(super) static ENGLISH: Settings = Settings {
     credits: "Acknowledgements",
     introduction: "Introduction",
     introduction_detail: if AVAILABLE {
-        "The first screens and their two questions. Your data stays, your answers replace these two settings."
+        "The first screens and their three questions. Your data stays, your answers replace these three settings."
     } else {
         "The first screens and their question. Your data stays, your answer replaces this setting."
     },
@@ -102,7 +102,7 @@ pub(super) static FRENCH: Settings = Settings {
     credits: "Remerciements",
     introduction: "Introduction",
     introduction_detail: if AVAILABLE {
-        "Les premiers écrans et leurs deux questions. Tes données restent, tes réponses remplacent ces deux réglages."
+        "Les premiers écrans et leurs trois questions. Tes données restent, tes réponses remplacent ces trois réglages."
     } else {
         "Les premiers écrans et leur question. Tes données restent, ta réponse remplace ce réglage."
     },
