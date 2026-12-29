@@ -14,6 +14,7 @@ use aaru_core::decoder::Direction;
 use aaru_core::discord::Link;
 use aaru_core::endgame::{Endgame, Stygian};
 use aaru_core::guide::{Guide, Now};
+use aaru_core::harvest::Harvest;
 use aaru_core::history::{self, Summary};
 use aaru_core::lang::Lang;
 use aaru_core::marks::Marks;
@@ -26,7 +27,7 @@ use aaru_core::roster::Roster;
 use aaru_core::tracker::{Shown, Tracker};
 use aaru_core::trail::Trail;
 use aaru_core::wishes::History;
-use aaru_core::world::World;
+use aaru_core::world::{Gather, World};
 use aaru_core::zones::Zones;
 use anyhow::Result;
 
@@ -64,6 +65,7 @@ pub struct Unsaved {
     pub roster: bool,
     pub account: bool,
     pub chests: bool,
+    pub harvest: bool,
     /// Finished fights, whole.
     pub fights: Vec<Fight>,
 }
@@ -75,6 +77,8 @@ pub struct Model {
     pub account: Account,
     /// Around the player, and the chests they have been near.
     pub world: World,
+    /// What they gathered, until it grows back.
+    pub harvest: Harvest,
     /// Where the player went, unless `trails` is off.
     pub trail: Trail,
     /// `Settings::trails`.
@@ -134,6 +138,7 @@ impl Model {
             roster: Roster::default(),
             account: Account::default(),
             world: World::default(),
+            harvest: Harvest::default(),
             trail: Trail::default(),
             trails: settings.trails,
             guide: None,
@@ -205,12 +210,16 @@ impl Model {
     /// Follows the player along their route.
     fn lead(&mut self, now: i64) {
         let picked = self.world.take_picked();
+        self.keep_harvest(now, &picked);
         let Some(guide) = &mut self.guide else { return };
         let mut changed = guide.follow(self.world.player);
         for what in picked {
             changed |= guide.picked(now, what);
         }
         if let Some(item) = guide.item {
+            let grown = self.world.gathers().filter(|gather| gather.item == item);
+            let grown: Vec<_> = grown.map(|gather| guide.map.place(gather.at)).collect();
+            changed |= guide.look_around(now, &grown, self.harvest.is_announced(item));
             changed |= guide.count(now, self.roster.count_of(item));
         }
         if guide.now() == Now::Finished {
@@ -219,6 +228,28 @@ impl Model {
             guide.over = None;
         }
         if changed {
+            self.touch();
+        }
+    }
+
+    /// Even without a route: the next one will leave out what has not grown back.
+    fn keep_harvest(&mut self, now: i64, picked: &[Gather]) {
+        let appeared = self.world.take_appeared();
+        let vanished = self.world.take_vanished();
+        let mut changed = false;
+        if let Some(scene) = self.world.world() {
+            for what in picked {
+                changed |= self.harvest.picked(now, scene, *what);
+            }
+            for what in appeared {
+                changed |= self.harvest.appeared(scene, what);
+            }
+            for what in vanished {
+                self.harvest.vanished(now, self.world.player, what);
+            }
+        }
+        if changed {
+            self.unsaved.harvest = true;
             self.touch();
         }
     }
@@ -294,6 +325,9 @@ impl Model {
             add(accounts::CHESTS, serde_json::to_vec(&self.world.chests));
             let challenges = serde_json::to_vec(&self.world.challenges);
             add(accounts::CHALLENGES, challenges);
+        }
+        if unsaved.harvest {
+            add(accounts::HARVEST, serde_json::to_vec(&self.harvest));
         }
         // Added to its file at once: erased, it must not come back.
         if let Some(path) = accounts::file(Some(uid), accounts::TRAIL) {
@@ -644,6 +678,7 @@ fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
                 model.combat.reset();
                 model.tracker.reset();
                 model.world.leave();
+                model.harvest.leave();
                 model.trail.cut();
                 model.logout();
                 model.since = None;

@@ -4,6 +4,8 @@
 //! Only what the game itself has announced. The other points of the official map stay on
 //! the Map page: this close, the game would have announced them, so most are already taken.
 
+use aaru_core::guide::Now;
+use aaru_core::images::LABELS;
 use aaru_core::map::{self, Kind, Map};
 use aaru_core::world::{Player, Progress, State, Task};
 use gpui_kit::assets::IconName;
@@ -11,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::settings::MapFilters;
 
-use super::guide::behind;
+use super::guide::{behind, label_file, seen};
 use super::node::Polygon;
 use super::*;
 
@@ -42,6 +44,17 @@ const CIRCLE: f32 = 300.;
 const BADGES: f32 = 344.;
 /// A mark fades out this close to another element of the overlay.
 const FREE: f32 = 16.;
+/// The badges of the circle, from the nearest to the furthest: size, and opacity of the mark.
+const NEAR: [f32; 2] = [46., 1.];
+const FAR: [f32; 2] = [32., 0.5];
+/// The least difference, in metres, between the nearest one and one shown as the furthest.
+const DEPTH: f32 = 60.;
+/// How far the stops of a route after the next one are, at least, between both.
+const AFTER: f32 = 0.5;
+/// Stops of a route closer than this are one mark, in metres.
+const ONE: f32 = 10.;
+/// Between two marks, in degrees: the width of a label at this distance.
+const APART: f32 = 13.5;
 /// Further away, they would hide each other.
 const AROUND: usize = 6;
 /// Under this difference, in metres, it is at the same height.
@@ -92,8 +105,9 @@ impl Default for Chests {
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Nearby {
     pub player: Player,
-    /// The nearest first.
+    /// The nearest first. Of a route: its next stop first.
     found: Vec<Found>,
+    of_route: bool,
     /// In metres.
     pub range: f32,
     pub shape: Shape,
@@ -109,10 +123,12 @@ struct Found {
     state: &'static str,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 enum What {
     Chest(Kind),
     Task(Task),
+    /// What a route is for, with its icon on the official map.
+    Material(Option<String>),
 }
 
 /// Where something is from the player.
@@ -158,11 +174,48 @@ impl Nearby {
         Self::around(player, found, chosen).map(|nearby| nearby.over(settings))
     }
 
-    /// Only what is around the character, if that was wanted.
-    pub fn without_radar(mut self) -> Option<Self> {
-        let circle = self.shape.has_circle();
-        self.shape = Shape::Circle;
-        circle.then_some(self)
+    /// During a route: what it gathers, around the character, if that was wanted. The guide
+    /// takes the place of the radar.
+    pub fn of_route(model: &Model, settings: &Settings) -> Option<Self> {
+        let chosen = settings.overlay_chests;
+        let guide = model.guide.as_ref()?;
+        let wanted = chosen.on && chosen.shape.has_circle() && !model.world.menu;
+        if !wanted || !matches!(guide.now(), Now::Walk(_)) {
+            return None;
+        }
+        let player = model.world.player?;
+        let range = chosen.range as f32;
+        let mut found: Vec<Found> = Vec::new();
+        for stop in guide.next() {
+            // The site does not know the height.
+            let at = seen(guide, model, stop.at).unwrap_or_else(|| {
+                let [x, _, z] = guide.map.ground(stop.at);
+                [x, player.at[1], z]
+            });
+            let close = |other: &Found| Way::new(other.at, at).away < ONE;
+            let far = Way::new(player.at, at).away > range;
+            if !found.is_empty() && far || found.iter().any(close) {
+                continue;
+            }
+            let image = guide.image.as_deref().and_then(label_file);
+            found.push(Found {
+                what: What::Material(image.map(str::to_owned)),
+                at,
+                name: guide.name.clone(),
+                state: "",
+            });
+        }
+        let away = |f: &Found| Way::new(player.at, f.at).away;
+        let after = found.get_mut(1..).unwrap_or_default();
+        after.sort_by(|a, b| away(a).total_cmp(&away(b)));
+        Some(Self {
+            player,
+            found,
+            of_route: true,
+            range,
+            shape: Shape::Circle,
+            land: None,
+        })
     }
 
     fn over(self, settings: &Settings) -> Self {
@@ -181,6 +234,7 @@ impl Nearby {
         (!found.is_empty()).then_some(Self {
             player,
             found,
+            of_route: false,
             range,
             shape: chosen.shape,
             land: None,
@@ -282,7 +336,7 @@ impl Drawing<'_> {
             .then(|| self.radar(nearby.land, span, player, &ways));
         let circle = shape
             .has_circle()
-            .then(|| self.circle(player, &ways, taken));
+            .then(|| self.circle(nearby, player, &ways, taken));
         div().absolute().inset_0().children(circle).children(radar)
     }
 
@@ -412,7 +466,13 @@ impl Drawing<'_> {
 
     /// What is ahead of the character is at the top. The game never tells where the camera
     /// looks: this is right while walking, not while looking around.
-    fn circle(&self, player: Player, ways: &[(&Found, Way)], taken: &[[f32; 4]]) -> Node {
+    fn circle(
+        &self,
+        nearby: &Nearby,
+        player: Player,
+        ways: &[(&Found, Way)],
+        taken: &[[f32; 4]],
+    ) -> Node {
         let ui = self.ui;
         let middle = self.screen.map(|side| side / 2.);
         let circle = div()
@@ -423,10 +483,22 @@ impl Drawing<'_> {
             .rounded_full()
             .border_1()
             .border_color(rgba(0xffffff30));
-        let marks = ways.iter().take(AROUND).rev().map(|(found, way)| {
+        let ways = &ways[..ways.len().min(AROUND)];
+        let places = spread(&ways.iter().map(|(_, way)| way.toward).collect::<Vec<_>>());
+        let nearest = ways.first().map_or(0., |(_, way)| way.away);
+        let marks = ways.iter().zip(places).enumerate().rev();
+        let marks = marks.map(|(i, ((found, way), place))| {
             let turn = way.toward - player.facing;
-            let (sin, cos) = turn.to_radians().sin_cos();
-            let on = |out: f32, axis: usize| middle[axis] + [sin, -cos][axis] * out;
+            // The tip shows the way, even when the badge had to make room.
+            let on = |out: f32, axis: usize| {
+                let toward = if out == CIRCLE {
+                    turn
+                } else {
+                    place - player.facing
+                };
+                let (sin, cos) = toward.to_radians().sin_cos();
+                middle[axis] + [sin, -cos][axis] * out
+            };
             let tip = [[0., -9.], [6., 6.], [0., 3.], [-6., 6.]];
             let tip = polygon(&tip, turn, 20., theme::yellow(), ui)
                 .left(ui.px(on(CIRCLE, 0) - 10.))
@@ -445,22 +517,66 @@ impl Drawing<'_> {
                         .font_weight(FontWeight::BOLD)
                         .child(metres(way.away)),
                 );
-            let badge = badge(found, *way, 42., ui)
+            let least = if nearby.of_route && i > 0 { AFTER } else { 0. };
+            let [size, clear] = prominence(way.away, nearest, nearby.range, least);
+            let badge = badge(found, *way, size, ui)
                 .absolute()
-                .left(ui.whole(on(BADGES, 0) - 21.))
-                .top(ui.whole(on(BADGES, 1) - 21.));
+                .left(ui.whole(on(BADGES, 0) - size / 2.))
+                .top(ui.whole(on(BADGES, 1) - size / 2.));
             // From the top of the badge to the end of its label, sign included.
             let mark = [on(BADGES, 0) - 40., on(BADGES, 1) - 26., 80., 68.];
             let gaps = taken.iter().map(|area| gap(mark, *area));
             let free = gaps.fold(FREE, f32::min) / FREE;
             div()
-                .opacity(free.max(0.))
+                .opacity(free.max(0.) * clear)
                 .child(tip)
                 .child(badge)
                 .child(label)
         });
         div().child(circle).children(marks)
     }
+}
+
+/// Size and opacity on the circle. Counted from the nearest one: it always stands out, and
+/// nothing jumps when another one takes its place. `least`: 0 to be as clear as it, up to 1.
+fn prominence(away: f32, nearest: f32, range: f32, least: f32) -> [f32; 2] {
+    let far = ((away - nearest) / (range - nearest).max(DEPTH)).clamp(least, 1.);
+    [0, 1].map(|i| NEAR[i] + (FAR[i] - NEAR[i]) * far)
+}
+
+/// Moves these directions away from each other, as little as possible, when they are closer than
+/// `APART`. In degrees.
+fn spread(toward: &[f32]) -> Vec<f32> {
+    let mut order: Vec<usize> = (0..toward.len()).collect();
+    let angle = |i: usize| toward[i].rem_euclid(360.);
+    order.sort_by(|a, b| angle(*a).total_cmp(&angle(*b)));
+    // Starts after the widest gap: nothing is pushed across it.
+    let count = order.len();
+    let before = |i: usize| {
+        let gap = angle(order[i]) - angle(order[(i + count - 1) % count]);
+        if i == 0 { gap + 360. } else { gap }
+    };
+    let first = (0..count).max_by(|a, b| before(*a).total_cmp(&before(*b)));
+    order.rotate_left(first.unwrap_or_default());
+    let start = order.first().map_or(0., |i| angle(*i));
+    // Groups that touch: where they start, as a sum, and how many.
+    let mut groups: Vec<(f32, usize)> = Vec::new();
+    for (rank, i) in order.iter().enumerate() {
+        let wanted = (angle(*i) - start).rem_euclid(360.) - rank as f32 * APART;
+        let mut group = (wanted, 1);
+        while let Some(last) = groups.pop_if(|l| l.0 / l.1 as f32 >= group.0 / group.1 as f32) {
+            group = (group.0 + last.0, group.1 + last.1);
+        }
+        groups.push(group);
+    }
+    let mut places = vec![0.; count];
+    let moved = groups
+        .iter()
+        .flat_map(|(sum, count)| std::iter::repeat_n(sum / *count as f32, *count));
+    for ((rank, i), at) in order.iter().enumerate().zip(moved) {
+        places[*i] = start + at + rank as f32 * APART;
+    }
+    places
 }
 
 /// Between two areas: left, top, width and height. Negative when they overlap.
@@ -509,7 +625,7 @@ fn badge(found: &Found, way: Way, size: f32, ui: Ui) -> Node {
 
 fn drawn(found: &Found, size: f32, ui: Ui) -> Node {
     let size = ui.px(size);
-    let child = match found.what {
+    let child = match &found.what {
         What::Chest(kind) => {
             let (folder, name) = kind.image();
             Child::Whole { folder, name, size }
@@ -519,6 +635,16 @@ fn drawn(found: &Found, size: f32, ui: Ui) -> Node {
                 Task::Challenge => IconName::Trophy,
                 Task::Seelie => IconName::Sparkles,
             },
+            color: theme::yellow(),
+            size: size * 0.8,
+        },
+        What::Material(Some(name)) => Child::Whole {
+            folder: LABELS,
+            name: name.clone(),
+            size,
+        },
+        What::Material(None) => Child::Icon {
+            icon: IconName::MapPin,
             color: theme::yellow(),
             size: size * 0.8,
         },
@@ -603,6 +729,38 @@ mod tests {
         assert_eq!(places, [[0., 500., -20.], [90., 0., 0.]]);
         // Nothing left: the radar goes away.
         assert!(Nearby::around(player, vec![chest([0., 0., 150.])], chosen).is_none());
+    }
+
+    #[test]
+    fn marks_make_room_for_each_other() {
+        let close = |places: Vec<f32>, wanted: &[f32]| {
+            assert_eq!(places.len(), wanted.len());
+            for (place, wanted) in places.iter().zip(wanted) {
+                let away = (place - wanted + 540.).rem_euclid(360.) - 180.;
+                assert!(away.abs() < 0.01, "{places:?}");
+            }
+        };
+        close(super::spread(&[]), &[]);
+        close(super::spread(&[-90.]), &[270.]);
+        close(super::spread(&[10., 100., -120.]), &[10., 100., 240.]);
+        // Each goes half of the way, across the north too.
+        close(super::spread(&[100., 98.]), &[105.75, 92.25]);
+        close(super::spread(&[1., 200., -1.]), &[6.75, 200., 353.25]);
+        // Pushed against the next one, which moves too.
+        close(super::spread(&[0., 1., 14.]), &[351.5, 5., 18.5]);
+        close(super::spread(&[110., 112., 111.]), &[97.5, 124.5, 111.]);
+    }
+
+    #[test]
+    fn the_nearest_mark_stands_out() {
+        let of = |away| super::prominence(away, 24., 150., 0.);
+        assert_eq!((of(24.), of(150.)), (super::NEAR, super::FAR));
+        assert!(of(50.)[1] > of(100.)[1] && of(50.)[0] > of(100.)[0]);
+        // At the end of the range, the only ones around are nearly as clear.
+        assert!(super::prominence(148., 140., 150., 0.)[1] > 0.9);
+        // The next stop of a route is not always the nearest one.
+        let after = super::prominence(5., 40., 150., super::AFTER);
+        assert!(after[0] < super::NEAR[0] && after[1] < super::NEAR[1]);
     }
 
     #[test]

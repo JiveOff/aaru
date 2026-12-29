@@ -30,6 +30,9 @@ pub struct RouteText {
     pub no_start: &'static str,
     /// All that is there waits for a teleport point.
     pub to_unlock: &'static str,
+    /// The same, for the narrow list of the steps.
+    pub start_locked: &'static str,
+    pub growing: &'static str,
     pub too_far: &'static str,
     pub rights: &'static str,
     /// Over the game.
@@ -65,7 +68,9 @@ pub static ENGLISH: RouteText = RouteText {
     locked: "A closer teleport point is still locked",
     no_start: "No teleport point",
     to_unlock: "Teleport point to unlock",
-    too_far: "None of your teleport points is within 1,000 m, or there is water in between",
+    start_locked: "Point to unlock",
+    growing: "Already gathered",
+    too_far: "None of your teleport points is within 600 m, or there is water in between",
     rights: "Map and route © HoYoverse",
     teleport: "Teleport here",
     walk: "Go there",
@@ -99,7 +104,9 @@ pub static FRENCH: RouteText = RouteText {
     locked: "Un point de téléportation plus proche n'est pas débloqué",
     no_start: "Aucun point de téléportation",
     to_unlock: "Point de téléportation à débloquer",
-    too_far: "Aucun de tes points de téléportation n'est à moins de 1000 m, ou il faudrait traverser de l'eau",
+    start_locked: "Point à débloquer",
+    growing: "Déjà cueilli",
+    too_far: "Aucun de tes points de téléportation n'est à moins de 600 m, ou il faudrait traverser de l'eau",
     rights: "Carte et route © HoYoverse",
     teleport: "Téléporte-toi ici",
     walk: "Va à cet endroit",

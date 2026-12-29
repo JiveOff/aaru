@@ -2,7 +2,6 @@
 
 use aaru_core::routes::Kind as GateKind;
 
-use super::routes::gate_colors;
 use super::*;
 
 pub(super) type Picture = Arc<RenderImage>;
@@ -70,6 +69,8 @@ pub(super) struct Route {
     pub official: bool,
     /// Of what is gathered.
     pub picture: Option<Picture>,
+    /// Of the teleport points, and in gray when they are locked.
+    pub gates: HashMap<GateKind, [Picture; 2]>,
 }
 
 /// One of its steps.
@@ -270,6 +271,14 @@ impl Route {
         let others = walks.clone().filter(|(i, _)| Some(*i) != self.current);
         let current = walks.filter(|(i, _)| Some(*i) == self.current);
         let near = camera.zoom >= PICTURES_FROM;
+        // Under the rest: the way that a locked teleport point would give.
+        for (i, walk) in self.walks.iter().enumerate() {
+            let first = walk.stops.first().filter(|_| !walk.over);
+            if let Some(((gate, _), (stop, _))) = walk.locked.zip(first) {
+                let current = Some(i) == self.current;
+                paint_dashes(place(gate), place(*stop), current, window);
+            }
+        }
         for (i, walk) in others.chain(current) {
             let current = Some(i) == self.current;
             let color = match () {
@@ -354,6 +363,33 @@ impl Route {
         }
     }
 
+    /// The game's own icon. A dot until it is there.
+    fn paint_gate(
+        &self,
+        at: Point<Pixels>,
+        kind: GateKind,
+        locked: bool,
+        current: bool,
+        window: &mut Window,
+    ) {
+        let Some(pictures) = self.gates.get(&kind) else {
+            let color = if locked { locked_color() } else { white() };
+            window.paint_quad(disc(at, 6., black().opacity(0.6)));
+            window.paint_quad(disc(at, 4.5, color));
+            return;
+        };
+        let size = if current { 19. } else { 16. };
+        // The statue's leaves less room around it.
+        let size = if kind == GateKind::Statue {
+            size * 0.9
+        } else {
+            size
+        };
+        let picture = pictures[usize::from(locked)].clone();
+        let place = around(at, size);
+        let _ = window.paint_image(place, place, Corners::default(), picture, 0, false);
+    }
+
     /// The teleport points, with the number of the steps that leave from them.
     fn paint_starts(
         &self,
@@ -361,14 +397,19 @@ impl Route {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let current = self.current.and_then(|i| self.walks.get(i));
-        if let Some((at, _)) = current.and_then(|walk| walk.locked) {
-            let at = place(at);
-            window.paint_quad(disc(at, 11., theme::background().opacity(0.9)));
-            let icon = around(at, 7.);
-            let turn = TransformationMatrix::unit();
-            let color = theme::secondary();
-            let _ = window.paint_svg(icon, IconName::Lock.path(), None, turn, color, cx);
+        let mut locked: Vec<(Point<Pixels>, GateKind, bool)> = Vec::new();
+        for (i, walk) in self.walks.iter().enumerate() {
+            let Some((at, kind)) = walk.locked else {
+                continue;
+            };
+            let (at, current) = (place(at), self.current == Some(i));
+            match locked.iter_mut().find(|other| away(other.0, at) < 14.) {
+                Some(other) => other.2 |= current,
+                None => locked.push((at, kind, current)),
+            }
+        }
+        for (at, kind, current) in locked {
+            self.paint_gate(at, kind, true, current, window);
         }
         let mut starts: Vec<(Point<Pixels>, GateKind, Vec<usize>)> = Vec::new();
         for (i, walk) in self.walks.iter().enumerate() {
@@ -382,7 +423,8 @@ impl Route {
             }
         }
         for (at, kind, steps) in starts {
-            paint_gate(at, kind, window);
+            let current = steps.iter().any(|step| self.current == Some(*step));
+            self.paint_gate(at, kind, false, current, window);
             let shown = steps.iter().take(3).enumerate();
             for (slot, step) in shown {
                 let at = at + point(px(15. + 19. * slot as f32), px(-13.));
@@ -419,6 +461,23 @@ fn paint_line(path: &[Point<Pixels>], width: f32, color: Hsla, window: &mut Wind
     }
 }
 
+/// From a locked teleport point: not a way that the player can take yet.
+fn paint_dashes(from: Point<Pixels>, to: Point<Pixels>, current: bool, window: &mut Window) {
+    let shown = if current { 1. } else { 0.85 };
+    for (width, color) in [(4.5, black().opacity(0.4)), (2., locked_color())] {
+        let mut line = PathBuilder::stroke(px(width)).dash_array(&[px(7.), px(5.)]);
+        line.move_to(from);
+        line.line_to(to);
+        if let Ok(line) = line.build() {
+            window.paint_path(line, color.opacity(shown));
+        }
+    }
+}
+
+fn locked_color() -> Hsla {
+    rgb(0xa9adb8).into()
+}
+
 /// In the middle of a line, towards its end.
 fn paint_arrow(
     from: Point<Pixels>,
@@ -446,23 +505,6 @@ fn paint_arrow(
         if let Ok(path) = path.build() {
             window.paint_path(path, color);
         }
-    }
-}
-
-/// A teleport point: a diamond, or a disc for a statue.
-fn paint_gate(at: Point<Pixels>, kind: GateKind, window: &mut Window) {
-    let [edge, middle] = gate_colors(kind);
-    window.paint_quad(disc(at, 11.5, black().opacity(0.45)));
-    window.paint_quad(disc(at, 10., edge));
-    if kind == GateKind::Statue {
-        window.paint_quad(disc(at, 6.5, middle));
-        return;
-    }
-    let mut path = PathBuilder::fill();
-    let corners = [[0., -7.5], [5., 0.], [0., 7.5], [-5., 0.]];
-    path.add_polygon(&corners.map(|[x, y]| at + point(px(x), px(y))), true);
-    if let Ok(path) = path.build() {
-        window.paint_path(path, middle);
     }
 }
 

@@ -159,6 +159,15 @@ impl Map {
         ]
     }
 
+    /// The other way, without the height.
+    pub fn ground(&self, place: [f32; 2]) -> [f32; 3] {
+        [
+            (self.shift[1] + self.origin[1] - place[1]) / self.scale[1],
+            0.,
+            (self.shift[0] + self.origin[0] - place[0]) / self.scale[0],
+        ]
+    }
+
     /// In metres, between two places of this map.
     pub fn distance(&self, a: [f32; 2], b: [f32; 2]) -> f32 {
         (a[0] - b[0]).hypot(a[1] - b[1]) / self.scale[0]
@@ -685,6 +694,8 @@ mod tests {
             let point = [px + map.origin[0], py + map.origin[1]];
             let off = map.distance(map.place([x, 0., z]), point);
             assert!(off < 15., "{scene}: {off}");
+            let back = map.ground(map.place([x, 0., z]));
+            assert!((back[0] - x).abs() < 0.1 && (back[2] - z).abs() < 0.1);
         }
         assert!(of(20001).is_none());
     }

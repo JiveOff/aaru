@@ -148,8 +148,9 @@ Training page has the same switch.
   this close, a chest that the game does not announce is most likely opened already.
 - The official map is behind the radar and the guide of a farming route (`overlay/land.rs`), with
   a switch of its own. Over the game, nine images make one that slides under the disc: GPUI
-  cannot cut several of them in a circle. The guide takes the place of the radar, and leaves
-  the circle around the character.
+  cannot cut several of them in a circle. The guide takes the place of the radar. The
+  circle around the character, when it is on, shows the stops of the step instead of the chests:
+  the next one stands out, even when another is closer.
 - No packet known gives the camera's direction. The top of the circle is where the character
   faces: right while walking, wrong while looking around. The radar does not depend on it.
 - The position comes about twice a second (`glide.rs` fills the gaps: a steady pace from one
@@ -160,6 +161,8 @@ Training page has the same switch.
   whole pixel (`Ui::whole`), or a picture shakes in its frame.
 - A finished fight stays 6 s after its last hit, its last actions 2 s (Antoine, 2026-12-29: 15 s
   was too long). The marks of the circle fade out where another element is.
+  Those in nearly the same direction move apart, their tips still show the way.
+  They get smaller and fainter with the distance (Antoine), counted from the nearest one.
 - The radar zooms by itself on the nearest target, from 40 m to 10 m away (asked by Antoine on
   2026-12-29): down to 18 m from the middle to the edge. The span only depends on the distance,
   so it cannot go back and forth, and it takes half a second when another target becomes the

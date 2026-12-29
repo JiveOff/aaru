@@ -15,6 +15,9 @@ gather from there, in order.
   teleport is shorter, counted as 60 m of walk. The most worthwhile steps come first, 60 at
   most. On the 50 routes compared on 2026-12-29, for the same number of points it is about as
   long as the official one. Lengths are straight lines: cliffs are not known.
+  The dark lines of the map do not tell them: over 413 pairs of teleport points of Mondstadt and
+  Liyue, 40 to 500 m apart, the number of lines between two has next to nothing to do with their
+  difference in height (correlation of 0.1), on 2026-12-29.
 - `src/water.rs` tells the water of Teyvat by its colour on the site's images of the background
   (288 of 256 pixels, 8 m each, 2 MB). A walk with more than 60 m of water in one go counts as
   very long, so another start or order replaces it. Over all 166 kinds of points, legs across
@@ -35,6 +38,7 @@ gather from there, in order.
 
 - `tools/build_teleports.py` makes `data/teleports.json` from the game's `scene<N>_point.json`:
   waypoints, statues, domains, with the number that the game uses.
+- Their icons are the official map's (`Kind::image`), downloaded like the others.
 - The site's points are matched to them: same kind, 35 m at most (the farthest is
   at 28 m). Two of about 1,000 match nothing, 106213 in Snezhnaya and 96380: they are never
   used as a start. The first one was, for an account with nothing there.
@@ -42,19 +46,36 @@ gather from there, in order.
   (8687) comes when some are unlocked. Checked on recordings of two accounts, 942 points and
   7. Saved with the account.
 - A route only starts from points that the player has. The padlock says that a closer one is
-  locked. What is more than 1,000 m away from all of them, with a locked one closer, comes
-  last, and the guide leaves it out: `Step::is_locked`. The list of materials puts those
-  with nothing else at the end of their group. Before the first login with this version, all of them count as unlocked, and
-  the page says so.
+  locked: the map shows it in gray, with a dashed line to the first stop. What is more than 600 m
+  away from all of them, with a locked one closer, comes last, and the guide leaves it out:
+  `Step::is_locked`. A field counts from its closest edge, so that it is not cut in two: Wolfhook
+  starts at 519 m for an account with only Mondstadt's first points. With all the points, 95 % of the steps
+  of each of the 18 kinds measured start within 450 m. The list of materials puts those with
+  nothing else at the end of their group. Before the first login with this version, all of them
+  count as unlocked, and the page says so.
 
 ## What counts as gathered
 
 - `disappear` with reason 6 names what was picked up: 18 of 18 plants and foods on recordings.
   The bag changes at the same moment. Either one is enough, and both together count once.
-- No recording has an ore being mined: the bag should tell. Neither that nor a Qingxin was
-  seen on a recording.
+- An ore: the bag tells, seen in game by Antoine on 2026-12-29. No recording has one being
+  mined, nor a Qingxin.
 - Going within 10 m of a stop, then 25 m away without gathering: it was not there, and the
   guide goes on. For what has no known item (group 60 and wood), that counts as gathered.
 - The disc shows more or less around the player with the distance of the next stop, with the
   zoom of the chests' radar in the last 40 m.
-- Nothing is saved: a route starts again when Aaru is opened.
+- The game announces what grows in a square around the player: always within 80 m on both axes,
+  never beyond 100 m (4,352 announcements on 13 recordings). So a stop within 60 m for 5 s with
+  nothing announced is empty, and the guide goes past it (`Guide::look_around`); if it is
+  announced later, it comes back. Only for the items known to be announced
+  (`Harvest::is_announced`), and never for Withering Purpurbloom.
+- `src/harvest.rs` keeps what is gathered or mined, even without a route, in `gathered.json` of
+  the account. A route leaves it out until it grows back. Without a route, an ore counts when it
+  goes away beside the player, then the bag gets more of it: not tried in game.
+- It grows back after 24 hours (iron), 48 or 72 (other ores), 46 (specialties), then it is erased with
+  the next save. What the game announces always wins over these times. They come from the
+  [wiki](https://genshin-impact.fandom.com/wiki/Respawn), and from its
+  [page on specialties](https://genshin-impact.fandom.com/wiki/Local_Specialty) for the 46. Since 2.0,
+  players [report](https://www.hoyolab.com/article/709626) that ores come back at midnight of the
+  server: some can be there before Aaru says so.
+- The route itself is not saved: it is to be chosen again when Aaru is opened.

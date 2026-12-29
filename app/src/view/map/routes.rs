@@ -87,6 +87,10 @@ pub(super) struct RouteView {
     aim: bool,
     /// The kinds of points that the player has no teleport point for yet.
     locked: Option<(Reach, HashSet<u64>)>,
+    /// The stops of the route that have not grown back.
+    growing: HashSet<u64>,
+    /// The icons of the teleport points, in color then in gray.
+    gates: HashMap<GateKind, [draw::Picture; 2]>,
 }
 
 /// What `RouteView::locked` depends on: scene, teleport points and groups known.
@@ -133,11 +137,32 @@ struct Open<'a> {
     step: Option<usize>,
     /// When it is the one that guides the player.
     guide: Option<&'a Guide>,
+    growing: &'a HashSet<u64>,
 }
 
 impl Open<'_> {
     fn is_over(&self, step: usize) -> bool {
-        self.guide.is_some_and(|guide| guide.is_over(step))
+        match self.guide {
+            Some(guide) => guide.is_over(step),
+            None => self.steps[step]
+                .stops
+                .iter()
+                .all(|stop| !self.is_left(stop)),
+        }
+    }
+
+    fn is_done(&self, stop: &Place) -> bool {
+        match self.guide {
+            Some(guide) => guide.is_done(stop.id),
+            None => self.growing.contains(&stop.id),
+        }
+    }
+
+    fn is_left(&self, stop: &Place) -> bool {
+        match self.guide {
+            Some(guide) => guide.is_left(stop.id),
+            None => !self.growing.contains(&stop.id),
+        }
     }
 }
 
@@ -153,9 +178,10 @@ impl MapView {
     }
 
     /// The groups whose places are needed to tell what is locked.
-    pub(super) fn listed_groups(&self) -> impl Iterator<Item = u64> {
+    /// A search looks into those that are folded too.
+    pub(super) fn listed_groups(&self, searching: bool) -> impl Iterator<Item = u64> {
         let open = GROUPS.into_iter().filter(|_| self.routes.open);
-        open.filter(|id| self.is_unfolded(*id))
+        open.filter(move |id| searching || self.is_unfolded(*id))
     }
 
     fn is_unfolded(&self, group: u64) -> bool {
@@ -208,12 +234,14 @@ impl MapView {
                 steps: &guide.steps,
                 step: Some(guide.step),
                 guide: Some(guide),
+                growing: &self.routes.growing,
             },
             None => Open {
                 label,
                 steps: self.routes.steps().map_or(&[], |steps| steps),
                 step: self.routes.step,
                 guide: None,
+                growing: &self.routes.growing,
             },
         })
     }
@@ -227,10 +255,7 @@ impl MapView {
             stops: step
                 .stops
                 .iter()
-                .map(|stop| {
-                    let done = open.guide.is_some_and(|guide| guide.is_done(stop.id));
-                    (stop.at, done)
-                })
+                .map(|stop| (stop.at, open.is_done(stop)))
                 .collect(),
             over: open.is_over(i),
         });
@@ -241,6 +266,7 @@ impl MapView {
             current,
             official: made.is_some_and(|(key, _)| !key.complete),
             picture: image.and_then(|name| self.picture(&name, now)),
+            gates: self.routes.gates.clone(),
         })
     }
 
@@ -315,6 +341,8 @@ impl Stats {
         self.look_for_water(cx);
         self.map_view.look_at_locks(model);
         self.make_route(model, cx);
+        self.look_at_growth(model);
+        self.look_for_gates(cx);
         if self.map_view.routes.aim
             && self.map_view.bounds.get().size.width > px(0.)
             && let Some(open) = self
@@ -352,6 +380,32 @@ impl Stats {
         self.look_for(read, cx, move |this, water| {
             this.map_view.routes.water = Some(Answer::new(water, "water on the map"));
         });
+    }
+
+    fn look_at_growth(&mut self, model: &Model) {
+        let routes = &self.map_view.routes;
+        let item = routes.chosen.and_then(core::item_of);
+        let growing = item.zip(routes.steps()).map(|(item, steps)| {
+            let stops = steps.iter().flat_map(|step| &step.stops);
+            let now = Local::now().timestamp_millis();
+            model.harvest.growing(self.map_view.map, item, stops, now)
+        });
+        self.map_view.routes.growing = growing.unwrap_or_default();
+    }
+
+    fn look_for_gates(&mut self, cx: &mut Context<Self>) {
+        for kind in GateKind::ALL {
+            if self.map_view.routes.gates.contains_key(&kind) {
+                continue;
+            }
+            self.want(kind.image(), cx);
+            let color = self.map_view.picture(kind.image(), Instant::now());
+            if let Some(color) = color
+                && let Some(gray) = in_gray(&color)
+            {
+                self.map_view.routes.gates.insert(kind, [color, gray]);
+            }
+        }
     }
 
     fn make_route(&mut self, model: &Model, cx: &mut Context<Self>) {
@@ -419,10 +473,16 @@ impl Stats {
                 // The guide only changes its way when the player asks for the other one: not
                 // when they unlock a teleport point.
                 let mut model = this.engine.model();
+                let stops = steps.iter().flat_map(|step| &step.stops);
+                let now = Local::now().timestamp_millis();
+                let growing = core::item_of(key.label)
+                    .map(|item| model.harvest.growing(map, item, stops, now))
+                    .unwrap_or_default();
                 let guide = model.guide.as_mut().filter(|_| other_way);
                 let guide = guide.filter(|g| (g.map.scene, g.label) == (key.scene, key.label));
                 if let Some(guide) = guide {
-                    guide.change(steps.clone(), 0);
+                    guide.leave_out(growing);
+                    guide.change(steps.clone());
                     model.touch();
                 }
                 *waiting = Some(steps.into());
@@ -809,8 +869,12 @@ impl Stats {
                 label.image.clone(),
                 steps.to_vec(),
             );
+            guide.leave_out(view.routes.growing.clone());
             guide.follow(model.world.player);
-            guide.choose(view.routes.step.unwrap_or_default());
+            match view.routes.step {
+                Some(step) => guide.choose(step),
+                None => guide.start(),
+            }
             model.guide = Some(guide);
             model.touch();
             drop(model);
@@ -856,43 +920,39 @@ impl Stats {
         let floor = self.map_view.routes.atlas(self.map_view.map.scene);
         let floor = floor.map_or("", |atlas| atlas.floor(step.stops[0].floor));
         let start = step.start.as_ref();
+        // The end of a line does not narrow the other one.
+        let line = |text: Div, end: Option<_>| {
+            let end = end.map(|end: AnyElement| div().flex_shrink_0().child(end));
+            h_flex()
+                .gap_2()
+                .child(text.flex_1().min_w_0().truncate())
+                .children(end)
+        };
+        let grows = |stop: &Place| match open.guide {
+            Some(guide) => guide.is_growing(stop.id),
+            None => open.growing.contains(&stop.id),
+        };
         let detail = match start {
+            _ if over && step.stops.iter().all(grows) => text.routes.growing,
             Some(gate) => text.routes.gate(gate.kind),
-            None if step.is_locked() => text.routes.to_unlock,
+            None if step.is_locked() => text.routes.start_locked,
             None => text.routes.no_start,
         };
-        let number = h_flex()
-            .size(px(NUMBER))
-            .flex_shrink_0()
-            .justify_center()
-            .rounded_full()
-            .border_1()
-            .text_size(px(11.))
-            .font_weight(FontWeight::SEMIBOLD);
-        let number = match (over, current) {
-            (true, _) => number.border_color(theme::green()).child(
-                Icon::new(IconName::Check)
-                    .size(px(12.))
-                    .text_color(theme::green()),
-            ),
-            (_, true) => number
-                .border_color(theme::accent())
-                .bg(theme::accent())
-                .text_color(theme::background())
-                .child((index + 1).to_string()),
-            _ => number
-                .border_color(theme::muted())
-                .child((index + 1).to_string()),
-        };
-        let left = step.stops.iter().filter(|stop| {
-            open.guide
-                .is_none_or(|guide| over || guide.is_left(stop.id))
-        });
+        let number = step_number(index, over, current);
+        let left = step.stops.iter().filter(|stop| over || open.is_left(stop));
         let mut title = text.to_gather(left.count());
         if !floor.is_empty() {
             title = format!("{title} · {floor}");
         }
-        let locked = step.locked.is_some().then(|| {
+        // The one that it starts from, or the one to unlock.
+        let gate = start.or(step.locked.as_ref()).map(|gate| {
+            let icon = label_picture(Some(gate.kind.image()), 24.);
+            div()
+                .flex_shrink_0()
+                .when(start.is_none(), |this| this.opacity(0.6))
+                .child(icon)
+        });
+        let locked = step.locked.as_ref().filter(|_| !over).map(|_| {
             let tip = if step.is_locked() {
                 text.routes.too_far
             } else {
@@ -903,6 +963,7 @@ impl Stats {
                 .flex_shrink_0()
                 .child(menu_icon(IconName::Lock))
                 .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
+                .into_any_element()
         });
         press(
             ("route-step", index),
@@ -918,9 +979,17 @@ impl Stats {
         .when(over || step.is_locked(), |this| this.opacity(0.55))
         .hover(|style| style.bg(theme::hover()))
         .child(number)
-        .child(two_lines(title, small_text(detail.to_owned())))
-        .children(locked)
-        .child(small_text(format!("{:.0}\u{a0}m", step.length)).flex_shrink_0())
+        .children(gate)
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .child(line(
+                    div().child(title),
+                    Some(small_text(format!("{:.0}\u{a0}m", step.length)).into_any_element()),
+                ))
+                .child(line(small_text(detail.to_owned()), locked)),
+        )
         .on_click(cx.listener(move |this, _, _, cx| {
             this.choose_step(index, cx);
             let engine = this.engine.clone();
@@ -972,12 +1041,41 @@ fn label_picture(image: Option<&str>, size: f32) -> AnyElement {
     .into_any_element()
 }
 
-/// Its colours on the map.
-pub(super) fn gate_colors(kind: GateKind) -> [Hsla; 2] {
-    let of = |edge, middle| [rgb(edge).into(), rgb(middle).into()];
-    match kind {
-        GateKind::Statue => of(0xffffff, 0x4cc2ff),
-        GateKind::Waypoint => of(0xffffff, 0x2f8fd0),
-        GateKind::Domain => of(0xffffff, 0x3a5a9c),
+/// As the game shows a teleport point that is still locked: gray, and darker.
+fn in_gray(picture: &draw::Picture) -> Option<draw::Picture> {
+    let mut pixels = picture.as_bytes(0)?.to_vec();
+    for pixel in pixels.as_chunks_mut::<4>().0 {
+        let light = pixel[..3].iter().map(|v| u32::from(*v)).sum::<u32>() / 3;
+        pixel[..3].fill((light * 3 / 5) as u8);
+    }
+    let side = u32::try_from(picture.size(0).width.0).ok()?;
+    let frame = images::drawn(side, pixels)?;
+    Some(Arc::new(RenderImage::new([frame])))
+}
+
+/// In a disc, or a check once it is over.
+fn step_number(index: usize, over: bool, current: bool) -> Div {
+    let number = h_flex()
+        .size(px(NUMBER))
+        .flex_shrink_0()
+        .justify_center()
+        .rounded_full()
+        .border_1()
+        .text_size(px(11.))
+        .font_weight(FontWeight::SEMIBOLD);
+    match (over, current) {
+        (true, _) => number.border_color(theme::green()).child(
+            Icon::new(IconName::Check)
+                .size(px(12.))
+                .text_color(theme::green()),
+        ),
+        (_, true) => number
+            .border_color(theme::accent())
+            .bg(theme::accent())
+            .text_color(theme::background())
+            .child((index + 1).to_string()),
+        _ => number
+            .border_color(theme::muted())
+            .child((index + 1).to_string()),
     }
 }

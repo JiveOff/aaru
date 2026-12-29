@@ -32,9 +32,10 @@ const FLOORS: &str =
 const APART: f32 = 130.;
 /// A teleport takes as long as this walk: opening the map, choosing, loading.
 const TELEPORT: f32 = 60.;
-/// About three minutes of running. Farther than this from every teleport point that the
-/// player has, what is beside a locked one waits for it.
-const FAR: f32 = 1000.;
+/// About a minute and a half of running. Farther than this from every teleport point that the
+/// player has, what is beside a locked one waits for it. With all of them, 95 % of the steps
+/// of each of the 18 kinds measured start within 450 m.
+const FAR: f32 = 600.;
 /// What can be swum in one go: about ten seconds of the fast swim, which empties the 100 of
 /// stamina of a new account. Beyond, each metre of water counts as many more.
 const RIVER: f32 = 60.;
@@ -57,6 +58,21 @@ pub enum Kind {
 }
 
 impl Kind {
+    pub const ALL: [Self; 3] = [Self::Statue, Self::Waypoint, Self::Domain];
+
+    /// Its icon on the official map, for `images`.
+    pub fn image(self) -> &'static str {
+        match self {
+            Self::Statue => "labels/w-20240726-c59585d1fabc9c22ad3fcf94e1622aa8_357413506633071859",
+            Self::Waypoint => {
+                "labels/w-20240726-7d650757c10b70cb42189f7fca0c9778_7547860493386240880"
+            }
+            Self::Domain => {
+                "labels/w-20240726-3a8e4a03a49bae0a6cbab041c69fa282_5293688420901461881"
+            }
+        }
+    }
+
     fn of_label(label: u64) -> Option<Self> {
         Some(match label {
             2 => Self::Statue,
@@ -282,16 +298,18 @@ pub fn compute(
 ) -> Vec<Step> {
     let ground = Ground { map, water };
     let gates = Gates::new(gates, unlocked);
-    let mut floors: BTreeMap<(bool, u64), Vec<Place>> = BTreeMap::new();
+    let mut floors: BTreeMap<u64, Vec<Place>> = BTreeMap::new();
     for place in places {
-        let later = gates.before(ground, place).is_some();
-        floors.entry((later, place.floor)).or_default().push(*place);
+        floors.entry(place.floor).or_default().push(*place);
     }
     let mut steps = Vec::new();
-    for ((later, floor), places) in floors {
-        let starts = on(if later { &gates.locked } else { &gates.open }, floor);
+    for (floor, places) in floors {
         let ground = ground.on(floor);
         for group in groups(ground, places) {
+            // Together: a field whose edge is near enough is not cut in two.
+            let mut each = group.iter();
+            let later = each.all(|place| gates.before(ground, place).is_some());
+            let starts = on(if later { &gates.locked } else { &gates.open }, floor);
             let (_, stops) = tour(ground, group, &starts);
             for stops in cut(ground, stops, &starts) {
                 // Alone, a part can have a better order, and a better start.
@@ -781,7 +799,7 @@ mod tests {
     #[test]
     fn only_starts_from_what_is_unlocked() {
         let places = [place(1, 0., 0.)];
-        let gates = [gate(10, 10., 0.), gate(11, 700., 0.)];
+        let gates = [gate(10, 10., 0.), gate(11, 500., 0.)];
         let open = |ids: &[u64]| -> Vec<Step> {
             let unlocked = ids.iter().copied().collect();
             compute(&MAPS[0], &places, &gates, Some(&unlocked), None)
@@ -800,7 +818,7 @@ mod tests {
             numbers: Vec::new(),
             ..gate(12, 0., 0.)
         };
-        let gates = [unknown, gate(11, 700., 0.)];
+        let gates = [unknown, gate(11, 500., 0.)];
         let start = |unlocked: Option<&BTreeSet<u64>>| {
             let steps = compute(&MAPS[0], &places, &gates, unlocked, None);
             steps[0].start.as_ref().map(|gate| gate.id)
@@ -822,6 +840,12 @@ mod tests {
         assert!(!steps[0].is_locked() && steps[1].is_locked());
         assert_eq!((steps[1].stops.len(), steps[1].length.round()), (7, 8.));
         assert!(is_near(map, &places, &gates, open) && !is_near(map, &places[..7], &gates, open));
+        // A field that starts near enough stays whole.
+        let field: Vec<_> = (5..9).map(|i| place(i, i as f32 * 100., 0.)).collect();
+        let near = [gate(10, 0., 0.), gate(11, 900., 0.)];
+        let steps = compute(map, &field, &near, open, None);
+        assert_eq!(ids(&steps), [(10, vec![5, 6, 7, 8])]);
+        assert!(compute(map, &field[2..], &near, open, None)[0].is_locked());
         // Nothing to unlock closer: it is a long walk.
         assert!(!compute(map, &places, &gates[..1], open, None)[1].is_locked());
         let atlas = Atlas {

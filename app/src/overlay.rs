@@ -234,11 +234,7 @@ impl Scene {
         }
     }
 
-    /// The guide takes the place of the radar.
-    fn with(self, mut nearby: Option<Nearby>, lead: Option<Lead>) -> Self {
-        if lead.is_some() {
-            nearby = nearby.and_then(Nearby::without_radar);
-        }
+    fn with(self, nearby: Option<Nearby>, lead: Option<Lead>) -> Self {
         Self {
             nearby,
             lead,
@@ -865,9 +861,12 @@ fn scene(engine: &Engine, stats: &Stats, pointer: bool) -> Scene {
             }
             // What guides the player on their way. The figures are also read in menus.
             let guided = model.status == Status::Replay || !pointer;
-            let nearby = guided.then(|| Nearby::new(&model, stats.names(), settings));
-            let lead = guided.then(|| Lead::new(&model, settings, now));
-            Scene::new(&model, session, names, now).with(nearby.flatten(), lead.flatten())
+            let lead = guided.then(|| Lead::new(&model, settings, now)).flatten();
+            let nearby = guided.then(|| match &lead {
+                Some(_) => Nearby::of_route(&model, settings),
+                None => Nearby::new(&model, stats.names(), settings),
+            });
+            Scene::new(&model, session, names, now).with(nearby.flatten(), lead)
         }
         _ => Scene::default(),
     }
@@ -1527,6 +1526,7 @@ impl Preview {
         let mut motion = Motion::default();
         motion.bars.approach(&team, 1.);
         let steps = rotation.map(Rotation::steps).unwrap_or_default();
+        let lead = Lead::new(model, settings, Local::now().timestamp_millis());
         let mut steps = steps.into_iter();
         let past: Vec<_> = steps.by_ref().take(SHOWN_BEFORE).collect();
         let now = steps.next().filter(|_| settings.overlay_training);
@@ -1548,8 +1548,11 @@ impl Preview {
                 switch: None,
                 next: steps.take(SHOWN_AFTER).collect(),
             }),
-            nearby: Nearby::example(settings),
-            lead: Lead::new(model, settings, Local::now().timestamp_millis()),
+            nearby: match &lead {
+                Some(_) => Nearby::of_route(model, settings),
+                None => Nearby::example(settings),
+            },
+            lead,
             motion,
         }
     }
@@ -1635,16 +1638,11 @@ impl Preview {
             .text_color(theme::text())
             .text_size(ui.px(13.))
             .children(self.lead.as_ref().map(|l| drawing.lead(l, l.player, 1.)))
-            .children(
-                self.nearby
-                    .as_ref()
-                    .filter(|_| self.lead.is_none())
-                    .map(|n| {
-                        let (damage, log) = (Some(&self.damage), self.log.as_ref());
-                        let taken = drawing.taken(damage, log, training.is_some(), n, None);
-                        drawing.nearby(n, n.player, n.range, &taken)
-                    }),
-            )
+            .children(self.nearby.as_ref().map(|n| {
+                let (damage, log) = (Some(&self.damage), self.log.as_ref());
+                let taken = drawing.taken(damage, log, training.is_some(), n, self.lead.as_ref());
+                drawing.nearby(n, n.player, n.range, &taken)
+            }))
             .child(drawing.damage(&self.damage, 1.))
             .children(self.log.as_ref().map(|log| drawing.log(log, 1.)))
             .children(training.map(|t| drawing.training(t)))
