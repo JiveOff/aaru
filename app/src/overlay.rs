@@ -22,7 +22,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use aaru_core::combat::{Element as Affinity, Fight, Kind, Source};
-use aaru_core::gcsim::{self, Turn};
+use aaru_core::gcsim::{self, Stay};
 use aaru_core::gear;
 use aaru_core::names::Names;
 use aaru_core::training::{self, LATE_MS, Progress, Rotation, Session, Step, Verdict, Wait};
@@ -269,14 +269,15 @@ fn shown_fight(model: &Model, now: i64, kept_ms: i64) -> Option<(&Fight, bool)> 
 impl Log {
     fn new(model: &Model, names: &Names, now: i64) -> Option<Self> {
         let (fight, live) = shown_fight(model, now, LOG_KEPT_MS)?;
-        let turns = gcsim::turns(&gcsim::rotation_so_far(fight, now));
+        // Also who did nothing, as when only passing a buff on.
+        let turns = gcsim::stays_so_far(fight, now);
         let on_field = model.combat.on_field.filter(|_| live);
         let last = turns.len().checked_sub(1)?;
         let turns = turns
             .into_iter()
             .enumerate()
             .skip((last + 1).saturating_sub(LOG_TURNS));
-        let turns = turns.map(|(index, Turn { avatar, words })| Played {
+        let turns = turns.map(|(index, Stay { avatar, words, .. })| Played {
             avatar,
             name: names.avatar(avatar),
             color: color(model, avatar),
@@ -1246,15 +1247,16 @@ impl Drawing<'_> {
                             .text_color(turn.color)
                             .child(turn.name.clone()),
                     )
-                    .child(
+                    // Without any, the name alone, in the middle.
+                    .children((!turn.words.is_empty()).then(|| {
                         h_flex()
                             .h(ui.px(25.))
                             .gap(ui.px(WORD_GAP))
                             .text_size(ui.px(17.))
                             .line_height(ui.px(23.))
                             .font_weight(FontWeight::BOLD)
-                            .children(words),
-                    ),
+                            .children(words)
+                    })),
             )
     }
 

@@ -124,6 +124,14 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
 (`curves.rs`), who was on the field, energy and HP (`gauges.rs`), and the buffs. Asked by
 Antoine on 2026-12-29, from a mockup.
 
+- What came just before the first hit shows too, on a lighter background and with negative
+  times: `Fight::opening`, 8 s at most (`OPENING_MS`), from the first action or change of
+  character. It is only for display: the time and the DPS still start on the first hit
+  (Antoine's rule). Asked by a tester on 2026-12-29, who swaps from Sucrose to Mavuika to
+  pass on the buff of Thrilling Tales of Dragon Slayers.
+- `Combat::played` remembers who was played while no fight goes on. The fight gets it when it
+  opens, and when it resumes, as between two waves of the Abyss. The last actions of the
+  overlay use the same stays: a character who did nothing shows with their name alone.
 - The team's curve, and one per character once ticked: kept from a fight to the next while
   Aaru is open, not saved. One curve always stays.
 - Colours are those of the elements, as for the buffs; a second character of the same

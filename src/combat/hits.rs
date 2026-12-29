@@ -256,6 +256,7 @@ impl Combat {
     fn open_fight(&mut self, at: i64) {
         let team = self.team_avatars();
         let own = self.own_avatars();
+        let buffs = self.concerning_buffs();
         let Some(fight) = self.fights.back_mut().filter(|f| f.last_at().is_none()) else {
             return;
         };
@@ -266,16 +267,20 @@ impl Combat {
         let mut early = std::mem::take(&mut self.early_casts);
         early.retain(|c| at - c.at <= OPENING_MS);
         fight.casts.extend(early);
-        let entities = &self.entities;
-        let concerned = |b: &&Buff| {
-            let kind = entities.get(&b.target).map(|e| e.kind);
-            self.team.contains(&b.target) || matches!(kind, Some(Kind::Monster(_)))
-        };
-        fight.buffs = self.buffs.iter().filter(concerned).cloned().collect();
-        fight.field.extend(self.active);
+        fight.buffs = buffs;
+        fight.field.extend(&self.played);
+        fight.keep_opening_field(at);
         for id in &self.team {
             fight.note(at, *id, &self.gauges);
         }
+    }
+
+    /// What is on the team and the enemies now.
+    pub(super) fn concerning_buffs(&self) -> Vec<Buff> {
+        let concerned = |b: &&Buff| {
+            self.team.contains(&b.target) || matches!(self.kind(b.target), Some(Kind::Monster(_)))
+        };
+        self.buffs.iter().filter(concerned).cloned().collect()
     }
 
     /// Takes back a hit the server refused.

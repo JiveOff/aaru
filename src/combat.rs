@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 pub use fight::*;
 
-use crate::buffs::{Buff, Stats};
+use crate::buffs::{self, Buff, Stats};
 use crate::endgame::Endgame;
 use crate::origins::Origin;
 use crate::protocol::{self, Command, DpsTest};
@@ -31,6 +31,8 @@ const RELEASE_MS: i64 = 5_000;
 /// The game lists the enemies fighting every second: beyond this, it has stopped.
 const LISTED_MS: i64 = 3_000;
 const KEPT_FIGHTS: usize = 20;
+/// Changes of character remembered while no fight goes on.
+const KEPT_SWAPS: usize = 64;
 /// An action this shortly before the first hit belongs to the fight.
 pub(crate) const OPENING_MS: i64 = 8_000;
 
@@ -70,8 +72,8 @@ pub struct Combat {
     stats: HashMap<u64, HashMap<u64, f32>>,
     /// Latest HP and energy of each entity.
     gauges: vitals::Gauges,
-    /// The entity played, and since when.
-    active: Option<(i64, EntityId)>,
+    /// The entities played lately and since when: the last one still is.
+    played: VecDeque<(i64, EntityId)>,
     /// For `analyze`, when set: effect, step, then what the packets say it changes and what
     /// the game's data gives.
     pub compared: Option<Vec<(u64, u64, Stats, Stats)>>,
@@ -174,6 +176,7 @@ impl Combat {
                 self.end = End::Final;
                 self.engaged = Engaged::Unknown;
                 self.early_casts.clear();
+                self.played.drain(..self.played.len().saturating_sub(1));
                 self.places.clear();
                 // Enemies stay behind. The team's go when it is sent again.
                 self.forget_buffs(|_, kind| matches!(kind, Some(Kind::Monster(_))));
@@ -341,8 +344,13 @@ impl Combat {
             // What the game said before is about the pause that just ended.
             self.engaged = Engaged::Unknown;
             let casts = std::mem::take(&mut self.early_casts);
+            let buffs = self.concerning_buffs();
             if let Some(fight) = self.fights.back_mut() {
                 fight.casts.extend(casts);
+                let known = fight.field.last().map_or(i64::MIN, |(since, _)| *since);
+                let missed = self.played.iter().filter(|(since, _)| *since > known);
+                fight.field.extend(missed);
+                buffs::catch_up(&mut fight.buffs, buffs);
             }
         } else if new_try {
             self.end = End::Final;
@@ -468,6 +476,13 @@ impl Combat {
             self.fights.pop_front();
         }
     }
+}
+
+/// The last fight, going on or able to resume: what is put on characters in between
+/// still ends there.
+fn unfinished(fights: &mut VecDeque<Fight>, end: End) -> Option<&mut Fight> {
+    let last = fights.back_mut();
+    last.filter(|fight| end != End::Final && fight.last_at().is_some())
 }
 
 /// The last fight, if it is still going on.
