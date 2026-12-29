@@ -45,8 +45,7 @@ pub(super) fn key(hit: &Hit) -> HitKey {
 /// The element of a character, from the gear of the fight.
 pub(super) fn affinity(fight: &Fight, model: &Model, avatar: u64) -> Option<Affinity> {
     let gear = fight.gear.as_ref().unwrap_or(&model.roster);
-    let character = gear.characters.iter().find(|c| c.avatar == avatar)?;
-    characters::affinity(character)
+    gear.element(avatar)
 }
 
 impl Stats {
@@ -141,7 +140,7 @@ impl Stats {
 
         let color = |source: Source| match source {
             Source::Avatar { avatar, .. } => {
-                affinity(fight, model, avatar).map_or(theme::accent(), theme::element)
+                affinity(fight, model, avatar).map_or(theme::muted(), theme::element)
             }
             _ => theme::muted(),
         };

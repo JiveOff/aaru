@@ -667,7 +667,7 @@ fn is_reading(model: &Model) -> bool {
 pub(super) fn star_color(stars: u8) -> Hsla {
     match stars {
         5 => theme::yellow(),
-        4 => theme::accent(),
+        4 => theme::violet(),
         _ => theme::muted(),
     }
 }

@@ -470,8 +470,7 @@ impl Stats {
                     .items_stretch()
                     .when_some(owned, |this, avatar| {
                         this.on_click(cx.listener(move |this, _, window, cx| {
-                            this.character_view.shown = Some(avatar);
-                            this.go(Page::Characters, window, cx);
+                            this.open_played(avatar, window, cx);
                         }))
                     })
                     .flex_shrink_0()

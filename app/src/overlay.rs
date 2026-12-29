@@ -23,7 +23,6 @@ use aaru_core::combat::{Element as Affinity, Fight, Kind, Source};
 use aaru_core::gcsim::{self, Turn};
 use aaru_core::gear;
 use aaru_core::names::Names;
-use aaru_core::roster::first_depot;
 use aaru_core::training::{self, LATE_MS, Progress, Rotation, Session, Step, Verdict, Wait};
 use aaru_core::world::Player;
 use chrono::Local;
@@ -371,10 +370,7 @@ impl Damage {
 
 /// Of a character's element, also for one that is not in the account.
 fn color(model: &Model, avatar: u64) -> Hsla {
-    let mut characters = model.roster.characters.iter();
-    let depot = characters.find(|c| c.avatar == avatar).map(|c| c.depot);
-    let depot = gear::depot(depot.unwrap_or_else(|| first_depot(avatar)));
-    let element = depot.and_then(|d| d.element());
+    let element = model.roster.element(avatar);
     element.map_or(theme::secondary(), theme::element)
 }
 
@@ -1178,7 +1174,7 @@ impl Drawing<'_> {
             Moment::Now => (theme::green(), text.training.now.to_owned(), 1.),
             Moment::Late(by) => {
                 let label = format!("{} {}", text.overlay.step_late, seconds(by));
-                (theme::yellow(), label, 1.)
+                (theme::orange(), label, 1.)
             }
         };
         let switch = training.switch.and_then(|slot| self.keys.slots.get(slot));
@@ -1206,7 +1202,7 @@ impl Drawing<'_> {
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
                             .line_height(ui.px(18.))
-                            // The accent is too dark for text over the game.
+                            // Lighter, to be read over the game.
                             .text_color(color.blend(gpui_kit::white().opacity(0.25)))
                             .child(label),
                     )
