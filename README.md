@@ -153,6 +153,16 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
 
 </details>
 
+<details open>
+<summary>The guide of a route, over the game</summary>
+<br>
+
+<p align="center">
+  <img src="docs/images/guide.png" alt="The guide of a farming route over the game: the next Clearwater Jade on a small map, 69 m away and 121 m lower, and the closest ones on a circle around Mavuika" width="830">
+</p>
+
+</details>
+
 - **Map**: where you are, live, on the game's official map, with the chests, oculi,
   challenges and Seelies around you, who guards a chest and why it is locked. Everything
   else that the official map has is there too, from its puzzles to the ores, with a search.
