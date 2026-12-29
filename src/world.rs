@@ -174,6 +174,10 @@ pub struct Player {
 /// The game tells where the player is about twice a second, even when they stand still. It
 /// stops while a scene plays, and probably in menus. In milliseconds.
 const SILENCE_MS: i64 = 1500;
+/// A dialogue can follow a scene at once.
+const BACK_MS: i64 = 1000;
+/// The end of a dialogue also puts characters in place: it does not start another.
+const PLACED_MS: i64 = 2500;
 
 #[derive(Default)]
 pub struct World {
@@ -182,6 +186,11 @@ pub struct World {
     pub player: Option<Player>,
     /// When the game last told where the player is.
     told: Option<i64>,
+    /// When it did again, after a silence.
+    back: Option<i64>,
+    /// In a dialogue that holds the player.
+    talking: bool,
+    talked: Option<i64>,
     scene: Option<u64>,
     /// In someone else's world, whose chests are not the player's.
     guest: bool,
@@ -244,6 +253,8 @@ impl World {
                         | Command::Challenge
                         | Command::ChestOpened
                         | Command::Disappear
+                        | Command::TalkStart
+                        | Command::TalkEnd
                 )
             );
             let Some(message) = wanted.then(|| Message::new(message)).flatten() else {
@@ -268,6 +279,15 @@ impl World {
                 (Direction::Received, Some(Command::ChestOpened)) => self.open(at, message),
                 (Direction::Received, Some(Command::Disappear)) => self.take(at, message),
                 // What the player's own game says, never someone else's.
+                (Direction::Sent, Some(Command::TalkStart)) => {
+                    self.talking = self.talked.is_none_or(|end| at - end >= PLACED_MS);
+                    false
+                }
+                (Direction::Sent, Some(Command::TalkEnd)) => {
+                    self.talking = false;
+                    self.talked = Some(at);
+                    false
+                }
                 (Direction::Sent, Some(Command::Combat)) => {
                     self.follow(at, message);
                     false
@@ -281,6 +301,7 @@ impl World {
     fn enter(&mut self, scene: Option<u64>) {
         self.scene = scene;
         self.player = None;
+        self.talking = false;
         self.around.clear();
         self.monsters.clear();
         self.rocks.clear();
@@ -501,9 +522,11 @@ impl World {
         true
     }
 
-    /// The game no longer tells where the player is: a scene is playing, or a menu is open.
-    pub fn silent(&self, now: i64) -> bool {
-        self.told.is_none_or(|told| now - told > SILENCE_MS)
+    /// The player only watches: a scene, a dialogue that holds them, probably a menu.
+    pub fn watching(&self, now: i64) -> bool {
+        self.talking
+            || self.told.is_none_or(|told| now - told > SILENCE_MS)
+            || self.back.is_some_and(|back| now - back < BACK_MS)
     }
 
     fn follow(&mut self, now: i64, message: Message) {
@@ -531,7 +554,12 @@ impl World {
             // The game counts from the west.
             let facing = (turn.unwrap_or_default() + 270.).rem_euclid(360.);
             self.player = Some(Player { scene, at, facing });
+            if self.told.is_some_and(|told| now - told > SILENCE_MS) {
+                self.back = Some(now);
+            }
             self.told = Some(now);
+            // They walk: the end of the dialogue was missed.
+            self.talking &= info.int(p.motion.state) == Some(p.motion.still);
         }
     }
 }
@@ -798,9 +826,43 @@ mod tests {
         world.command(4, Direction::Sent, 4746, &batch);
         let player = world.player.unwrap();
         assert_eq!((player.at, player.facing), ([10., 200., 20.], 0.));
-        assert!(!world.silent(4 + SILENCE_MS) && world.silent(5 + SILENCE_MS));
         received(&mut world, 5, 9390, &int(8, 3));
         assert_eq!(world.player, None);
+    }
+
+    #[test]
+    fn knows_when_the_player_only_watches() {
+        let mut world = in_teyvat();
+        let avatar = message(7, &[int(2, 5), message(10, &[int(2, 10000087)])]);
+        received(&mut world, 1, 23648, &avatar);
+        let stand = |world: &mut World, now, state| {
+            let info = message(2, &[at(10., 20.), int(4, state)]);
+            let moving = message(11, &[message(4, &[int(1, 5), info]), int(5, 7)]);
+            world.command(now, Direction::Sent, 4369, &moving);
+        };
+        assert!(world.watching(1));
+        stand(&mut world, 1000, 2);
+        assert!(!world.watching(1000 + SILENCE_MS) && world.watching(1001 + SILENCE_MS));
+        // Back after a scene, which a dialogue may follow.
+        stand(&mut world, 30_000, 2);
+        assert!(world.watching(30_300));
+        stand(&mut world, 30_000 + BACK_MS, 2);
+        assert!(!world.watching(30_000 + BACK_MS));
+
+        world.command(40_000, Direction::Sent, 25063, &[]);
+        stand(&mut world, 40_200, 2);
+        stand(&mut world, 41_500, 2);
+        assert!(world.watching(41_500));
+        world.command(41_600, Direction::Sent, 26297, &[]);
+        world.command(42_600, Direction::Sent, 25063, &[]);
+        assert!(!world.watching(42_600));
+        // The end was missed.
+        world.command(50_000, Direction::Sent, 25063, &[]);
+        assert!(world.watching(50_000));
+        for now in [50_100, 51_200] {
+            stand(&mut world, now, 4);
+        }
+        assert!(!world.watching(51_200));
     }
 
     #[test]
