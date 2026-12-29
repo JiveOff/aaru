@@ -206,7 +206,7 @@ pub struct World {
     pub menu: bool,
     /// Since when it is closed, once it has been open.
     menu_closed: Option<i64>,
-    /// When the wish screen opened. It may be closed since then: see `wish_screen`.
+    /// When the wish screen opened, or last changed banner. It may be closed since then: see `wish_screen`.
     wish_screen: Option<i64>,
     /// When the game last told where the player is, or that they attack: some attacks stop
     /// their position for 6.8 s.
@@ -394,7 +394,7 @@ impl World {
         }
     }
 
-    /// When the wish screen opened, if it is still there: it is a menu like the others.
+    /// When the wish screen opened or last changed banner, if it is still there: it is a menu like the others.
     pub fn wish_screen(&self, now: i64) -> Option<i64> {
         let closed = self.menu_closed;
         self.wish_screen

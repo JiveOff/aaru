@@ -1,6 +1,6 @@
 //! The pity over the wish screen, with the count of Capturing Radiance (place and look chosen by
-//! Antoine on 2026-12-29). Nothing known in the packets tells which banner is on display:
-//! characters and weapons are both there.
+//! Antoine on 2026-12-29). The game never tells which banner is on display: characters and
+//! weapons are both there.
 
 use aaru_core::wishes::{Banner, History, Radiance};
 use gpui_kit::{FontWeight, Hsla, Styled as _, relative, rgba};
