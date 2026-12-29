@@ -64,8 +64,9 @@ enum Goal {
 impl Lead {
     /// `None` without a route, or while something else matters more.
     pub fn new(model: &Model, settings: &Settings, now: i64) -> Option<Self> {
-        let guide = model.guide.as_ref()?;
-        let fighting = fighting(model) && !settings.overlay_chests.in_fights;
+        let chosen = settings.overlay_chests;
+        let guide = model.guide.as_ref().filter(|_| chosen.on)?;
+        let fighting = fighting(model) && !chosen.in_fights;
         // A domain has no map.
         let inside = model.world.player.is_some() && model.world.world().is_none();
         let over = guide.over.is_some_and(|over| now - over > OVER_MS);
@@ -567,10 +568,12 @@ mod tests {
     }
 
     fn settings() -> Settings {
-        Settings {
+        let mut settings = Settings {
             language: Lang::French,
             ..Settings::default()
-        }
+        };
+        settings.overlay_chests.on = true;
+        settings
     }
 
     /// On a route of three stops, 40 m apart, the first one at the player's feet.
@@ -676,8 +679,6 @@ mod tests {
         walk_to(&mut model, -30.);
         let mut settings = settings();
         assert!(Nearby::of_route(&model, &settings).is_none());
-        settings.overlay_chests.on = true;
-        assert!(Nearby::of_route(&model, &settings).is_none());
         settings.overlay_chests.shape = Shape::Both;
         settings.overlay_chests.range = 100;
         // The third one, at 110 m, is out of the range.
@@ -691,6 +692,27 @@ mod tests {
         assert_eq!(drawn.matches(">30 m</div>").count(), 2);
         assert_eq!(drawn.matches(">70 m</div>").count(), 1);
         assert_eq!(drawn.matches(">110 m</div>").count(), 0);
+    }
+
+    #[test]
+    fn nothing_of_a_route_shows_once_turned_off() {
+        let mut model = on_a_route();
+        model.world = in_teyvat();
+        walk_to(&mut model, -30.);
+        let mut settings = settings();
+        settings.overlay_chests.shape = Shape::Both;
+        let shown = |settings: &Settings| {
+            let lead = Lead::new(&model, settings, 0).is_some();
+            [lead, Nearby::of_route(&model, settings).is_some()]
+        };
+        assert_eq!(shown(&settings), [true; 2]);
+        // The switch of the DPS changes nothing to it.
+        settings.overlay_chests.on = false;
+        settings.overlay = true;
+        assert_eq!(shown(&settings), [false; 2]);
+        settings.overlay_chests.on = true;
+        settings.overlay = false;
+        assert_eq!(shown(&settings), [true; 2]);
     }
 
     #[test]

@@ -599,7 +599,7 @@ impl Stats {
 
     /// Whether something is to be drawn over the game.
     pub fn wants_overlay(&self) -> bool {
-        self.settings.over_game() || self.engine.model().guide.is_some()
+        self.settings.over_game()
     }
 
     /// Opens the overlay's window the first time it is wanted.
@@ -623,7 +623,8 @@ impl Stats {
             }))
     }
 
-    /// On the Map page and in the settings. Whether the DPS shows changes nothing to it.
+    /// On the Map page and in the settings. The guide of a route needs it too. Whether the DPS
+    /// shows changes nothing to it.
     fn chests_switch(&self, cx: &mut Context<Self>) -> Switch {
         Switch::new("overlay-chests")
             .accessibility_label(self.text().overlay.chests)

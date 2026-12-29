@@ -65,8 +65,8 @@ pub struct Settings {
     pub animations: bool,
     /// Closing the window leaves Aaru running, in the notification area.
     pub tray: bool,
-    /// The DPS and what goes along, over the game. The nearby chests have their own switch,
-    /// and a farming route is there as long as it is followed.
+    /// The DPS and what goes along, over the game. The nearby chests and the farming routes have
+    /// their own switch: `overlay_chests.on`.
     pub overlay: bool,
     /// Whether the overlay also shows the next action of `rotation`.
     pub overlay_training: bool,
@@ -76,7 +76,7 @@ pub struct Settings {
     pub overlay_map: bool,
     /// Where its elements go. Tables come last in TOML: from this one on.
     pub overlay_layout: Layout,
-    /// What is left to take around the player.
+    /// What is left to take around the player. Off, the guide of a route is hidden too.
     pub overlay_chests: Chests,
     /// The overlay as a web page, for OBS.
     pub streaming: Streaming,
