@@ -172,7 +172,7 @@ pub struct Player {
 }
 
 /// The game tells where the player is about twice a second, even when they stand still. It
-/// stops while a scene plays. In milliseconds.
+/// stops while a scene plays, and probably in menus. In milliseconds.
 const SILENCE_MS: i64 = 1500;
 
 #[derive(Default)]
@@ -501,7 +501,7 @@ impl World {
         true
     }
 
-    /// The game no longer tells where the player is: a scene is playing.
+    /// The game no longer tells where the player is: a scene is playing, or a menu is open.
     pub fn silent(&self, now: i64) -> bool {
         self.told.is_none_or(|told| now - told > SILENCE_MS)
     }

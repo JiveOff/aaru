@@ -142,7 +142,10 @@ Training page has the same switch.
   30 times a second at most while the player walks, not at all when they stand still.
 - It hides during scenes (asked by Antoine on 2026-12-29): the game tells the position about
   twice a second even when the player stands still, and stops while a scene plays. On a scene
-  recorded live, nothing for 31.6 s. The position goes on in dialogues: the radar stays there.
+  recorded live, nothing for 31.6 s. In ordinary play it also stops, 10 to 66 times an hour for
+  more than 1.5 s, nearly always after motion state 37: menus, probably, where hiding is right
+  too. Nothing tells a dialogue from standing still: the radar stays there. No message was found
+  for a video, and none was recorded live.
 - It hides during fights, in domains and in someone else's world. Seen over the game by Antoine on
   2026-12-29 (the radar).
 - Keys are the game's default ones, named after the player's keyboard layout (`A`
