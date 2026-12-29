@@ -40,7 +40,7 @@ use crate::view::Stats;
 use crate::view::motion::smooth;
 
 use layout::{Edge, Element as Part, Layout};
-use nearby::Nearby;
+use nearby::{Chests, Nearby};
 use node::{Child, Node, div, h_flex, v_flex};
 
 /// Elsewhere, it is drawn in checking builds, over nothing.
@@ -1293,7 +1293,7 @@ const DEMO_WORDS: [&[&str]; 4] = [
 /// The overlay as the settings show it, on a small screen.
 pub struct Preview {
     text: &'static Text,
-    damage: Damage,
+    damage: Option<Damage>,
     log: Option<Log>,
     training: Option<Training>,
     nearby: Option<Nearby>,
@@ -1303,6 +1303,7 @@ pub struct Preview {
 impl Preview {
     /// Made-up numbers, for the current team and the rotation chosen.
     pub fn new(model: &Model, settings: &Settings, names: &Names) -> Self {
+        let text = Text::of(settings.language);
         let rotation = settings.rotation.as_deref().and_then(training::by_id);
         let rotation = rotation.or_else(|| training::all().first());
         let mut team = model.combat.team_avatars();
@@ -1338,15 +1339,15 @@ impl Preview {
         let past: Vec<_> = steps.by_ref().take(SHOWN_BEFORE).collect();
         let now = steps.next().filter(|_| settings.overlay_training);
         Self {
-            text: Text::of(settings.language),
-            damage: Damage {
+            text,
+            damage: Some(Damage {
                 live: true,
                 seconds: DEMO_SECONDS,
                 dps: team.iter().map(|m| m.dps).sum(),
                 total: team.iter().map(|m| m.damage).sum(),
                 enemy: model.combat.fights.back().and_then(toughest),
                 team,
-            },
+            }),
             log: settings.overlay_log.then_some(log),
             training: now.map(|now| Training {
                 past: past.into_iter().map(|s| (s, Verdict::Good)).collect(),
@@ -1355,7 +1356,7 @@ impl Preview {
                 switch: None,
                 next: steps.take(SHOWN_AFTER).collect(),
             }),
-            nearby: Nearby::example(settings),
+            nearby: Nearby::example(text, settings.overlay_chests, 0.),
             motion,
         }
     }
@@ -1381,14 +1382,14 @@ impl Preview {
         let team = team((time * 3.).floor() / 3.);
         Self {
             text,
-            damage: Damage {
+            damage: Some(Damage {
                 live: true,
                 seconds: DEMO_SECONDS + time as i64,
                 dps: team.iter().map(|m| m.dps).sum(),
                 total: team.iter().map(|m| m.damage).sum(),
                 enemy: None,
                 team,
-            },
+            }),
             log: None,
             training: None,
             nearby: None,
@@ -1396,9 +1397,25 @@ impl Preview {
         }
     }
 
+    /// The radar alone, around a made-up player who walks.
+    pub fn exploring(text: &'static Text, time: f32) -> Self {
+        let chosen = Chests {
+            on: true,
+            ..Chests::default()
+        };
+        Self {
+            text,
+            damage: None,
+            log: None,
+            training: None,
+            nearby: Nearby::example(text, chosen, time),
+            motion: Motion::default(),
+        }
+    }
+
     fn scene(self) -> Scene {
         Scene {
-            damage: Some(self.damage),
+            damage: self.damage,
             log: self.log,
             training: self.training,
             nearby: self.nearby,
@@ -1408,7 +1425,7 @@ impl Preview {
     /// Its size, if it is on display.
     pub fn size(&self, part: Part) -> Option<[f32; 2]> {
         match part {
-            Part::Damage => Some(self.damage.size()),
+            Part::Damage => self.damage.as_ref().map(Damage::size),
             Part::Action => self.training.is_some().then_some(ACTION),
             Part::Log => self.log.is_some().then_some(LOG),
             Part::Radar => {
@@ -1440,7 +1457,7 @@ impl Preview {
                     .as_ref()
                     .map(|n| drawing.nearby(n, n.player, 1.)),
             )
-            .child(drawing.damage(&self.damage, 1.))
+            .children(self.damage.as_ref().map(|d| drawing.damage(d, 1.)))
             .children(self.log.as_ref().map(|log| drawing.log(log, 1.)))
             .children(training.map(|t| drawing.training(t)))
     }
@@ -1645,7 +1662,11 @@ mod tests {
     fn the_radar_follows_the_player_then_fades() {
         let mut settings = Settings::default();
         settings.overlay_chests.on = true;
-        let mut nearby = Nearby::example(&settings);
+        let mut nearby = Nearby::example(
+            crate::text::Text::of(settings.language),
+            settings.overlay_chests,
+            0.,
+        );
         let mut board = Board::default();
         let show = |board: &mut Board, nearby| {
             let scene = Scene {

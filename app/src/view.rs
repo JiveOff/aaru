@@ -326,8 +326,8 @@ pub struct Stats {
     update_search: Option<Task<()>>,
     /// What the last update changed, until it is closed.
     whats_new: Option<WhatsNew>,
-    /// Whether that was looked for since Aaru started.
-    asked_whats_new: bool,
+    /// Whether the window has opened since Aaru started.
+    opened_once: bool,
     news: News,
     /// Whether the menu shows a fight going on.
     fighting: bool,
@@ -462,7 +462,7 @@ impl Stats {
             allowing: Allowing::No,
             update_search: None,
             whats_new: None,
-            asked_whats_new: false,
+            opened_once: false,
             news: News::default(),
             fighting: false,
             moving: None,
@@ -514,9 +514,12 @@ impl Stats {
         if matches!(self.stage, Stage::Loading) {
             self.loader = Loader::new();
         }
-        if !self.asked_whats_new {
-            self.asked_whats_new = true;
-            self.look_for_news(window, cx);
+        if !self.opened_once {
+            self.opened_once = true;
+            // One after the other: the news come after the questions.
+            if !self.ask_new_questions(cx) {
+                self.look_for_news(Duration::ZERO, window, cx);
+            }
         }
     }
 

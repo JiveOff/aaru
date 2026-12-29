@@ -160,16 +160,20 @@ impl Nearby {
         })
     }
 
-    /// Made up, for the settings.
-    pub fn example(settings: &Settings) -> Option<Self> {
-        let map = Text::of(settings.language).map;
+    /// Made up, for the settings and the first launch. After `time` seconds of a walk in a
+    /// circle.
+    pub fn example(text: &'static Text, chosen: Chests, time: f32) -> Option<Self> {
+        const FACING: f32 = 338.;
+        /// Radius in metres, and degrees per second.
+        const WALK: (f32, f32) = (14., 17.);
+        let map = text.map;
         let chest = |kind, at| Found {
             what: What::Chest(kind),
             at,
             name: map.chest(kind).to_owned(),
             state: map.to_take,
         };
-        let part = settings.overlay_chests.range as f32 / 100.;
+        let part = chosen.range as f32 / 100.;
         let place = |north: f32, west: f32, up| [north * part, up, west * part];
         let found = vec![
             chest(Kind::Exquisite, place(28., -25., 12.)),
@@ -182,12 +186,15 @@ impl Nearby {
                 state: map.progress(Progress::ToDo),
             },
         ];
+        let facing = FACING + time * WALK.1;
+        let ((sin, cos), (sin_first, cos_first)) =
+            (facing.to_radians().sin_cos(), FACING.to_radians().sin_cos());
+        let (north, east) = (sin - sin_first, cos_first - cos);
         let player = Player {
             scene: 3,
-            at: [0.; 3],
-            facing: 338.,
+            at: [north * WALK.0, 0., -east * WALK.0],
+            facing: facing.rem_euclid(360.),
         };
-        let chosen = settings.overlay_chests;
         Self::around(player, found, chosen).filter(|_| chosen.on)
     }
 }
@@ -480,7 +487,8 @@ fn polygon(corners: &[[f32; 2]], turn: f32, size: f32, color: Hsla, ui: Ui) -> N
 
 #[cfg(test)]
 mod tests {
-    use super::{Chests, Found, Kind, Nearby, Player, Settings, Shape, Way, What};
+    use super::{Chests, Found, Kind, Nearby, Player, Shape, Text, Way, What};
+    use aaru_core::lang::Lang;
 
     fn chest(at: [f32; 3]) -> Found {
         Found {
@@ -528,15 +536,15 @@ mod tests {
     #[test]
     fn the_example_fits_every_range() {
         for range in super::RANGES {
-            let mut settings = Settings::default();
-            assert!(Nearby::example(&settings).is_none());
-            settings.overlay_chests = Chests {
+            let example = |chosen| Nearby::example(Text::of(Lang::French), chosen, 0.);
+            assert!(example(Chests::default()).is_none());
+            let chosen = Chests {
                 on: true,
                 range,
                 shape: Shape::Both,
                 ..Chests::default()
             };
-            assert_eq!(Nearby::example(&settings).unwrap().found.len(), 4);
+            assert_eq!(example(chosen).unwrap().found.len(), 4);
         }
     }
 }

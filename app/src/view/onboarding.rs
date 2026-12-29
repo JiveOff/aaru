@@ -1,4 +1,5 @@
-//! First launch, when nothing was ever saved: an entrance, then a few questions.
+//! First launch, when nothing was ever saved: an entrance, then a few questions. After an
+//! update, only the questions that it brought.
 //! Each step goes through a door in the shape of the logo.
 
 use crate::accounts;
@@ -70,6 +71,7 @@ enum Step {
     Entrance,
     Discord,
     Overlay,
+    Chests,
     Startup,
     /// The waiting screen has taken over.
     Done,
@@ -81,31 +83,46 @@ impl Step {
         let questions = [
             (Self::Discord, true),
             (Self::Overlay, overlay::AVAILABLE),
+            (Self::Chests, overlay::AVAILABLE),
             (Self::Startup, startup::available()),
         ];
         let asked = questions.into_iter().filter(|(_, available)| *available);
         asked.map(|(step, _)| step)
     }
 
-    fn next(self) -> Self {
-        Self::questions()
-            .find(|step| *step as u8 > self as u8)
-            .unwrap_or(Self::Done)
+    /// In the settings, once asked: it must not change. Empty for what is not a question.
+    fn key(self) -> &'static str {
+        match self {
+            Self::Discord => "discord",
+            Self::Overlay => "overlay",
+            Self::Chests => "chests",
+            Self::Startup => "startup",
+            Self::Entrance | Self::Done => "",
+        }
     }
 
-    fn back(self) -> Self {
-        let before = Self::questions().take_while(|step| (*step as u8) < self as u8);
-        before.last().unwrap_or(Self::Entrance)
-    }
-
-    /// Such as "1 / 3".
-    fn place(self) -> String {
-        let before = Self::questions().take_while(|step| *step != self);
-        format!("{} / {}", before.count() + 1, Self::questions().count())
+    /// Whether the player already turned it on in the settings.
+    fn is_on(self, settings: &Settings) -> bool {
+        match self {
+            Self::Discord => settings.discord,
+            Self::Overlay => settings.overlay,
+            Self::Chests => settings.overlay_chests.on,
+            // Without an answer from the system, nothing to offer. In a thread: Windows wants
+            // its own way to be asked, other than the window's.
+            Self::Startup => {
+                let on = std::thread::spawn(startup::is_on).join();
+                on.is_ok_and(|on| on.unwrap_or(true))
+            }
+            Self::Entrance | Self::Done => true,
+        }
     }
 }
 
 pub(super) struct Onboarding {
+    /// Those to ask, in order.
+    questions: Vec<Step>,
+    /// Whether they are here because of an update: no entrance, the player knows Aaru.
+    pub(super) update: bool,
     started: Instant,
     step: Step,
     /// When it began.
@@ -113,6 +130,8 @@ pub(super) struct Onboarding {
     before: Option<Step>,
     /// How many doors were behind when it began.
     from: f32,
+    /// Whether the overlay is wanted whatever the answer about the chests, which need it.
+    overlay: bool,
     /// Whether Aaru has to open with the computer. The system keeps it, not the settings.
     startup: Option<bool>,
     /// Without animations, everything is in place at once.
@@ -127,20 +146,62 @@ impl Onboarding {
     }
 
     fn start(still: bool) -> Self {
+        Self::asking(Step::questions().collect(), still)
+    }
+
+    /// Only the questions of `new`, which has at least one.
+    fn after_update(new: Vec<Step>, overlay: bool, still: bool) -> Self {
+        let step = new.first().copied().unwrap_or(Step::Done);
+        Self {
+            update: true,
+            step,
+            // Through one door.
+            from: f32::from(step as u8) - 1.,
+            overlay,
+            ..Self::asking(new, still)
+        }
+    }
+
+    fn asking(questions: Vec<Step>, still: bool) -> Self {
         // The questions come with images: they have the time to arrive.
         for (avatar, ..) in DEMO {
             has_image(&format!("avatars/{avatar}"));
         }
         let now = Instant::now();
         Self {
+            questions,
+            update: false,
             started: now,
             step: Step::Entrance,
             since: now,
             before: None,
             from: 0.,
+            overlay: false,
             startup: None,
             still,
         }
+    }
+
+    fn next(&self) -> Step {
+        let mut after = self.questions.iter().copied();
+        after
+            .find(|step| *step as u8 > self.step as u8)
+            .unwrap_or(Step::Done)
+    }
+
+    /// `None` when there is nothing before.
+    fn back(&self) -> Option<Step> {
+        let before = self.questions.iter().copied();
+        let before = before.take_while(|step| (*step as u8) < self.step as u8);
+        let entrance = (!self.update).then_some(Step::Entrance);
+        before.last().or(entrance)
+    }
+
+    /// Such as "1 / 3". Nothing for a question on its own.
+    fn place(&self, step: Step) -> Option<String> {
+        let all = self.questions.len();
+        let at = self.questions.iter().position(|s| *s == step)?;
+        (all > 1).then(|| format!("{} / {all}", at + 1))
     }
 
     fn time(&self) -> f32 {
@@ -202,7 +263,7 @@ fn light(door: usize, step: Step) -> f32 {
     let light = LIGHTS.get(size).copied().unwrap_or_default();
     match step {
         Step::Entrance => light,
-        Step::Discord | Step::Overlay | Step::Startup if size > 1 => light / 2.,
+        Step::Discord | Step::Overlay | Step::Chests | Step::Startup if size > 1 => light / 2.,
         _ => 0.,
     }
 }
@@ -260,7 +321,11 @@ impl Stats {
                     .tab_index(0)
                     .role(Role::Button)
                     .aria_label(self.text().onboarding.enter)
-                    .on_click(cx.listener(|this, _, _, cx| this.step_to(Step::Discord, cx)))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        if let Some(onboarding) = &this.onboarding {
+                            this.step_to(onboarding.next(), window, cx);
+                        }
+                    }))
             });
         Some(screen.into_any_element())
     }
@@ -274,28 +339,50 @@ impl Stats {
         cx.notify();
     }
 
+    /// After an update, asks what it brought and that the player does not already use.
+    /// Returns whether there is something to ask.
+    pub(super) fn ask_new_questions(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.engine.model().status == Status::Replay || self.onboarding.is_some() {
+            return false;
+        }
+        let asked = &self.settings.asked;
+        let new: Vec<Step> = Step::questions()
+            .filter(|step| !asked.contains(step.key()))
+            .collect();
+        let (used, new): (Vec<_>, Vec<_>) =
+            new.into_iter().partition(|step| step.is_on(&self.settings));
+        if !used.is_empty() {
+            // Turned off later, they must not come back as something new.
+            let used = used.into_iter().map(|step| step.key().to_owned());
+            self.settings.asked.extend(used);
+            self.save();
+        }
+        if new.is_empty() {
+            return false;
+        }
+        let still = cx.reduce_motion();
+        self.onboarding = Some(Onboarding::after_update(new, self.settings.overlay, still));
+        self.stage = Stage::Onboarding;
+        true
+    }
+
     /// The last question and the doors, which give way to the waiting screen.
     pub(super) fn threshold(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
         let onboarding = self.onboarding.as_ref().filter(|o| o.fading())?;
         let time = onboarding.time();
-        let question = (time < LEAVING).then(|| {
+        let question = onboarding.before.filter(|_| time < LEAVING).map(|before| {
             div()
                 .absolute()
                 .size_full()
                 .opacity(1. - time / LEAVING)
-                .child(self.screen(
-                    onboarding.before.unwrap_or(Step::Done.back()),
-                    SETTLED,
-                    window,
-                    cx,
-                ))
+                .child(self.screen(before, SETTLED, window, cx))
         });
         let layer = div().absolute().inset_0().child(onboarding.doors());
         Some(layer.children(question))
     }
 
     /// Clicks are for the step on display, not for the one that leaves.
-    fn step_to(&mut self, step: Step, cx: &mut Context<Self>) {
+    fn step_to(&mut self, step: Step, window: &mut Window, cx: &mut Context<Self>) {
         let Some(onboarding) = &mut self.onboarding else {
             return;
         };
@@ -304,36 +391,53 @@ impl Stats {
         }
         onboarding.go(step);
         if step == Step::Done {
-            self.end_onboarding(cx);
+            self.end_onboarding(window, cx);
         }
         cx.notify();
     }
 
-    fn answer(&mut self, yes: bool, cx: &mut Context<Self>) {
+    fn answer(&mut self, yes: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(onboarding) = &mut self.onboarding else {
             return;
         };
-        let step = onboarding.step;
-        match step {
+        let next = onboarding.next();
+        match onboarding.step {
             Step::Discord => self.settings.discord = yes,
-            Step::Overlay => self.settings.overlay = yes,
+            Step::Overlay => {
+                onboarding.overlay = yes;
+                self.settings.overlay = yes;
+            }
+            Step::Chests => {
+                self.settings.overlay_chests.on = yes;
+                self.settings.overlay = yes || onboarding.overlay;
+            }
             Step::Startup => onboarding.startup = Some(yes),
             Step::Entrance | Step::Done => return,
         }
-        self.step_to(step.next(), cx);
+        self.step_to(next, window, cx);
     }
 
     /// Nothing is saved or shown to others before this.
-    fn end_onboarding(&mut self, cx: &mut Context<Self>) {
+    fn end_onboarding(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(onboarding) = &self.onboarding else {
+            return;
+        };
+        let (startup, update) = (onboarding.startup, onboarding.update);
+        let asked = onboarding.questions.iter();
+        let asked = asked.map(|step| step.key().to_owned());
+        self.settings.asked.extend(asked);
         self.stage = Stage::Loading;
         self.loader = Loader::new();
         self.set_discord(self.settings.discord);
         self.open_overlay(cx);
-        let startup = self.onboarding.as_ref().and_then(|o| o.startup);
         if let Some(on) = startup
             && self.startup != Some(on)
         {
             self.set_startup(on, cx);
+        }
+        if update {
+            // They were waiting for the end of the questions, and of the doors.
+            self.look_for_news(Duration::from_secs_f32(ZOOM), window, cx);
         }
     }
 
@@ -359,6 +463,20 @@ impl Stats {
                     text.onboarding.overlay_yes,
                 ];
                 let example = self.overlay_example(time, example);
+                self.question(step, texts, time, example, cx)
+            }
+            Step::Chests => {
+                let alone = self.onboarding.as_ref().is_some_and(|o| !o.overlay);
+                let texts = [
+                    text.onboarding.ask_chests,
+                    if alone {
+                        text.onboarding.ask_chests_alone
+                    } else {
+                        text.onboarding.ask_chests_detail
+                    },
+                    text.onboarding.chests_yes,
+                ];
+                let example = self.chests_example(time, example);
                 self.question(step, texts, time, example, cx)
             }
             Step::Startup => {
@@ -464,13 +582,27 @@ impl Stats {
     ) -> AnyElement {
         let text = self.text();
         let block = |i: usize| smooth(time, (CONTENT_IN + i as f32 * STAGGER, BLOCK));
+        let onboarding = self.onboarding.as_ref();
+        let update = onboarding.is_some_and(|o| o.update);
+        let place = onboarding.and_then(|o| o.place(step));
         let answers = [("yes", yes, true), ("no", text.onboarding.not_now, false)];
         let answers = answers.map(|(id, label, yes)| {
-            answer(id, label).on_click(cx.listener(move |this, _, _, cx| this.answer(yes, cx)))
+            answer(id, label).on_click(cx.listener(move |this, _, window, cx| {
+                this.answer(yes, window, cx);
+            }))
         });
         let question = v_flex()
             .w(px(QUESTION))
             .flex_shrink_0()
+            .children(update.then(|| {
+                let new = div()
+                    .mb(px(10.))
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(theme::accent())
+                    .child(text.onboarding.new);
+                slide(block(0), new)
+            }))
             .child(slide(
                 block(0),
                 div()
@@ -500,14 +632,19 @@ impl Stats {
                     .text_color(dim_sand())
                     .child(text.onboarding.change_later),
             ));
-        let back = press("back", text.back)
-            .ml(px(-12.))
-            .px(px(12.))
-            .py(px(8.))
-            .text_color(pale_sand())
-            .hover(|style| style.text_color(sand()))
-            .on_click(cx.listener(move |this, _, _, cx| this.step_to(step.back(), cx)))
-            .child(text.back);
+        let back = onboarding.and_then(Onboarding::back);
+        let back = back.map(|before| {
+            press("back", text.back)
+                .ml(px(-12.))
+                .px(px(12.))
+                .py(px(8.))
+                .text_color(pale_sand())
+                .hover(|style| style.text_color(sand()))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.step_to(before, window, cx);
+                }))
+                .child(text.back)
+        });
         div()
             .size_full()
             .child(
@@ -527,12 +664,13 @@ impl Stats {
                     .right(px(MARGIN))
                     .justify_between()
                     .opacity(block(0))
-                    .child(back)
+                    // Something on the left, or the place would go there.
+                    .child(div().children(back))
                     .child(
                         div()
                             .text_size(px(12.))
                             .text_color(dim_sand())
-                            .child(step.place()),
+                            .children(place),
                     ),
             )
             .into_any_element()
@@ -631,6 +769,23 @@ impl Stats {
                 .absolute()
                 .left_0()
                 .bottom_0()
+                .w(px(FULL_SIZE.0 * OVERLAY_SCALE))
+                .h(px(FULL_SIZE.1 * OVERLAY_SCALE))
+                .child(preview.draw(Layout::default(), OVERLAY_SCALE)),
+        )
+    }
+
+    /// The real radar, on the same copy of the game, around someone who walks in a circle.
+    fn chests_example(&self, time: f32, width: f32) -> Div {
+        let time = if self.animated { time } else { 0. };
+        let preview = Preview::exploring(self.text(), time);
+        // It stands halfway up: the overlay is larger than the copy, around the same middle.
+        let height = width * FULL_SIZE.1 / FULL_SIZE.0;
+        game_screen(px(width)).child(
+            div()
+                .absolute()
+                .left_0()
+                .top(px((height - FULL_SIZE.1 * OVERLAY_SCALE) / 2.))
                 .w(px(FULL_SIZE.0 * OVERLAY_SCALE))
                 .h(px(FULL_SIZE.1 * OVERLAY_SCALE))
                 .child(preview.draw(Layout::default(), OVERLAY_SCALE)),
@@ -745,14 +900,16 @@ fn answer(id: &'static str, label: &'static str) -> Press {
 
 #[cfg(test)]
 mod tests {
-    use super::{DOORS, Step, beat, light};
+    use super::{DOORS, Onboarding, Step, beat, light};
+    use crate::settings::Settings;
 
     #[test]
     fn a_door_follows_another() {
         // One step further, each door has taken the place of the next one.
         for (step, after) in [
             (Step::Discord, Step::Overlay),
-            (Step::Overlay, Step::Startup),
+            (Step::Overlay, Step::Chests),
+            (Step::Chests, Step::Startup),
         ] {
             for door in 0..DOORS - 1 {
                 assert_eq!(light(door + 1, step), light(door, after), "{door}");
@@ -767,13 +924,38 @@ mod tests {
     #[test]
     fn the_questions_follow_each_other_both_ways() {
         let questions: Vec<Step> = Step::questions().collect();
-        let mut step = Step::Entrance;
+        let mut asking = Onboarding::start(true);
         for (i, question) in questions.iter().enumerate() {
-            assert!(question.back() == step && step.next() == *question);
-            assert_eq!(question.place(), format!("{} / {}", i + 1, questions.len()));
-            step = *question;
+            let before = asking.step;
+            assert!(asking.next() == *question);
+            asking.go(*question);
+            assert!(asking.back() == Some(before));
+            let place = format!("{} / {}", i + 1, questions.len());
+            assert_eq!(asking.place(*question), Some(place));
         }
-        assert!(step.next() == Step::Done && Step::Done.back() == step);
+        assert!(asking.next() == Step::Done);
+    }
+
+    #[test]
+    fn an_update_only_asks_what_it_brought() {
+        let new = vec![Step::Chests, Step::Startup];
+        let mut asking = Onboarding::after_update(new, false, true);
+        assert!(asking.step == Step::Chests && asking.back().is_none());
+        assert_eq!(asking.place(Step::Chests).unwrap(), "1 / 2");
+        asking.go(asking.next());
+        assert!(asking.step == Step::Startup && asking.back() == Some(Step::Chests));
+        assert!(asking.next() == Step::Done);
+        // A question on its own has no place to tell.
+        let alone = Onboarding::after_update(vec![Step::Startup], false, true);
+        assert!(alone.place(Step::Startup).is_none() && alone.next() == Step::Done);
+    }
+
+    #[test]
+    fn those_of_0_1_3_count_as_asked() {
+        let asked = Settings::default().asked;
+        let old = [Step::Discord, Step::Overlay];
+        assert_eq!(asked, old.map(|step| step.key().to_owned()).into());
+        assert!(!asked.contains(Step::Chests.key()) && !asked.contains(Step::Startup.key()));
     }
 
     #[test]

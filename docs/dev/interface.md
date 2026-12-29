@@ -65,9 +65,24 @@ Keyboard, animations, first launch, overlay, and Aaru without its window.
 
 ## First launch
 
-An entrance and the questions (Discord, overlay, and on Linux opening with the
-computer) come before the waiting screen (`app/src/view/onboarding.rs`), only when nothing was ever saved: neither
-`settings.toml` nor an account (`accounts::first_launch`).
+An entrance and the questions (Discord, the DPS, the nearby chests, opening with the computer)
+come before the waiting screen (`app/src/view/onboarding.rs`), only when nothing was ever saved:
+neither `settings.toml` nor an account (`accounts::first_launch`).
+
+After an update, only the questions that it brought are asked, once, without the entrance:
+
+- `Settings::asked` holds the `Step::key` of those already asked. Without it in the file, they
+  are the two of 0.1.3. A new `Step` with its key is all it takes: updates ask it by themselves.
+  Keep them few, for what is off by default and that most players would want.
+- One that is already on is not asked. One that this system cannot do yet stays to be asked:
+  opening with the computer comes once Aaru is installed.
+- They come when the window first opens, never by themselves for an Aaru in the notification
+  area. Everything else goes on behind, Discord and the overlay included.
+- The news of the update (`whats_new.rs`) wait for the end of the questions.
+- The chests need the overlay: accepting them turns it on, and the question says so to someone
+  who refused the DPS.
+
+In both cases:
 
 - Nothing is saved, and Discord shows nothing, before the last answer. Left before
   the end, the questions come back at the next launch.
