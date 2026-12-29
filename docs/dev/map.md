@@ -7,7 +7,9 @@
   The entity number only lasts until the next loading screen.
 - An opened chest is no longer announced (seen after two returns, 2026-12-29). The absence of
   a chest proves nothing alone: a puzzle may hide it. So the map says "not checked yet".
-- States seen: 0 ready, 101 locked by a camp, 102 opened. Any other one counts as locked.
+- States seen: 0 ready, 101 locked by a camp, 102 opened, 104 locked by brambles to burn
+  (seen once, alone in its group, 0 once they burnt, 2026-12-29). 105 frozen and 106 under
+  rock follow the game's order of states: not seen. Any other one counts as locked.
 - The guards of a locked chest are the monsters of its group, 40 m around at most: seen for 13
   camps on 2026-12-29, the farthest guard at 17 m. A chest is unlocked with the death of the
   last one. An ambush only comes out when the player is 2 m away: no monster does not prove a
@@ -20,6 +22,10 @@
 - A Seelie (`seelie`) waits away from its court, which is in the same group: 0 empty, 201 when
   it arrives, 203 2 s later, with the chest. The map shows it where it was first seen, then its
   court. Seen twice; a group with several Seelies was not.
+- An oculus is followed like a chest (`Kind::Oculus`, by the item it gives): sent while it is to
+  take, removed with reason 6 when picked up (5: too far), then never sent again. Only the
+  Anemoculus was seen (2026-12-29); the objects of the others come from their name.
+- A pile of rocks (`rocks`) in the group of a chest: locked until it is broken. Seen once.
 - State 103 was seen on 3 chests without anything else in their group: another lock, unknown.
 - `scene.place` above 1 is taken as someone else's world, whose chests are ignored. Guess:
   seen in the Wonderland's lobby, never in co-op.
@@ -60,11 +66,22 @@
   the map, its version changes too: update `MAPS`, all its numbers coming from the site's
   `v3/map/info` (`detail_v2`).
 - The list of chests is asked the first time a map is shown, never saved.
+- Everything else on that map is listed by the page under the groups of the site, folded, with
+  their names and numbers, so a new kind appears by itself. All are off at first, and kept in the settings: the points of
+  a kind are asked when it is turned on, once per map, and never saved. The site only gives the
+  points of whole groups: asked for a kind alone, it answers nothing. The heaviest one, the
+  materials of Teyvat, makes 6 MB.
+- `v1/map/point/info` gives what a player wrote about a point, often nothing: asked when the
+  point is chosen. For a chest, it is the one of the nearest puzzle, 25 m at most, which also says
+  what may lock it when the game does not: "Sealed Chest" at 6 m from the one under brambles.
+- The puzzles are the group 186 of the site, whose names are asked too, in the player's language.
+  The game does not say whether most are solved: the map only shows where they are. A challenge
+  or a Seelie that the game has shown replaces its point.
 - `app/src/view/map.rs` decodes the images in sight, 256 KB each, and paints them itself: not
   through `picture`, as GPUI's elements cannot draw their edge. The same rule applies: 32 MB
   kept (`pictures::too_many`), besides those on display, and nothing once the page is left.
 
 ## Not done
 
-Chests opened before Aaru, puzzles.
+Chests opened and oculi taken before Aaru; which chest a puzzle gives.
 Not checked: position on a boat, on a saurian or while swimming; co-op.
