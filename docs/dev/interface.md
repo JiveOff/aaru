@@ -84,8 +84,8 @@ After an update, only the questions that it brought are asked, once, without the
 
 In both cases:
 
-- Nothing is saved, and Discord shows nothing, before the last answer. Left before
-  the end, the questions come back at the next launch.
+- Nothing is saved before the last answer, and on a real first launch, Discord shows nothing
+  either. Left before the end, the questions come back at the next launch.
 - A button in the general settings plays it again, with `--replay` too. Accounts
   stay, and the answers replace the settings. The system keeps the one about the computer.
 - To see it as a new player does, start Aaru with `APPDATA` (`HOME`
