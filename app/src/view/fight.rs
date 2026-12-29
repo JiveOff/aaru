@@ -341,7 +341,7 @@ impl Stats {
         let export = match gcsim::config(fight, gear, english) {
             Ok(config) => self
                 .copy_button("gcsim", text.fight.copy_gcsim, move |_| config.clone(), cx)
-                .quiet()
+                .framed()
                 .into_any_element(),
             Err(Problem::Unknown(names)) => {
                 small_text(format!("{} {}", text.fight.gcsim_unknown, names.join(", ")))
@@ -369,7 +369,7 @@ impl Stats {
                                 move |_| line.clone(),
                                 cx,
                             )
-                            .quiet(),
+                            .framed(),
                         ),
                 )
                 .child(

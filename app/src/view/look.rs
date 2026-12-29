@@ -11,11 +11,11 @@ pub(super) const CONTROL: f32 = 28.;
 pub(super) const CORNER: f32 = 6.;
 
 pub(super) trait Look {
-    /// No background until the mouse is over it: the bar at the top of a page, the heading of
-    /// a list, and icons alone. As large as the others all the same, to be easy to click.
+    /// No border nor background until the mouse is over it: in a bar at the top or the bottom,
+    /// and for icons alone. As large as the others all the same, to be easy to click.
     fn quiet(self) -> Self;
-    /// A thin border on a grey barely above the background: in the settings and in the middle
-    /// of a page.
+    /// A thin border on a grey barely above the background: everywhere else in a page,
+    /// the settings included.
     fn framed(self) -> Self;
     /// Yellow. What a screen waits for, like starting: never in a bar, never two at once.
     fn main(self) -> Self;

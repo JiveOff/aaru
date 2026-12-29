@@ -463,7 +463,7 @@ impl Stats {
                 this.child(
                     div().absolute().bottom(px(12.)).child(
                         Button::new("browse")
-                            .quiet()
+                            .framed()
                             .label(text.status.browse_saved)
                             .on_click(cx.listener(|this, _, _, cx| this.browse(cx))),
                     ),
@@ -561,7 +561,7 @@ impl Stats {
                     .child(small_text(status.into()))
                     .child(
                         Button::new("back")
-                            .quiet()
+                            .framed()
                             .label(text.back)
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.loader.choosing = false;
