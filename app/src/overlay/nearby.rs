@@ -41,6 +41,11 @@ const CIRCLE: f32 = 300.;
 const BADGES: f32 = 344.;
 /// A mark fades out this close to another element of the overlay.
 const FREE: f32 = 16.;
+/// The badges of the circle, from the nearest to the furthest: size, and opacity of the mark.
+const NEAR: [f32; 2] = [46., 1.];
+const FAR: [f32; 2] = [32., 0.5];
+/// The least difference, in metres, between the nearest one and one shown as the furthest.
+const DEPTH: f32 = 60.;
 /// Between two marks, in degrees: the width of a label at this distance.
 const APART: f32 = 13.5;
 /// Further away, they would hide each other.
@@ -263,7 +268,7 @@ impl Drawing<'_> {
         let radar = shape.has_radar().then(|| self.radar(span, player, &ways));
         let circle = shape
             .has_circle()
-            .then(|| self.circle(player, &ways, taken));
+            .then(|| self.circle(nearby.range, player, &ways, taken));
         div().absolute().inset_0().children(circle).children(radar)
     }
 
@@ -383,7 +388,13 @@ impl Drawing<'_> {
 
     /// What is ahead of the character is at the top. The game never tells where the camera
     /// looks: this is right while walking, not while looking around.
-    fn circle(&self, player: Player, ways: &[(&Found, Way)], taken: &[[f32; 4]]) -> Node {
+    fn circle(
+        &self,
+        range: f32,
+        player: Player,
+        ways: &[(&Found, Way)],
+        taken: &[[f32; 4]],
+    ) -> Node {
         let ui = self.ui;
         let middle = self.screen.map(|side| side / 2.);
         let circle = div()
@@ -396,6 +407,7 @@ impl Drawing<'_> {
             .border_color(rgba(0xffffff30));
         let ways = &ways[..ways.len().min(AROUND)];
         let places = spread(&ways.iter().map(|(_, way)| way.toward).collect::<Vec<_>>());
+        let nearest = ways.first().map_or(0., |(_, way)| way.away);
         let marks = ways.iter().zip(places).rev().map(|((found, way), place)| {
             let turn = way.toward - player.facing;
             // The tip shows the way, even when the badge had to make room.
@@ -426,22 +438,30 @@ impl Drawing<'_> {
                         .font_weight(FontWeight::BOLD)
                         .child(metres(way.away)),
                 );
-            let badge = badge(found, *way, 42., ui)
+            let [size, clear] = prominence(way.away, nearest, range);
+            let badge = badge(found, *way, size, ui)
                 .absolute()
-                .left(ui.whole(on(BADGES, 0) - 21.))
-                .top(ui.whole(on(BADGES, 1) - 21.));
+                .left(ui.whole(on(BADGES, 0) - size / 2.))
+                .top(ui.whole(on(BADGES, 1) - size / 2.));
             // From the top of the badge to the end of its label, sign included.
             let mark = [on(BADGES, 0) - 40., on(BADGES, 1) - 26., 80., 68.];
             let gaps = taken.iter().map(|area| gap(mark, *area));
             let free = gaps.fold(FREE, f32::min) / FREE;
             div()
-                .opacity(free.max(0.))
+                .opacity(free.max(0.) * clear)
                 .child(tip)
                 .child(badge)
                 .child(label)
         });
         div().child(circle).children(marks)
     }
+}
+
+/// Size and opacity on the circle. Counted from the nearest one: it always stands out, and
+/// nothing jumps when another one takes its place.
+fn prominence(away: f32, nearest: f32, range: f32) -> [f32; 2] {
+    let far = ((away - nearest) / (range - nearest).max(DEPTH)).clamp(0., 1.);
+    [0, 1].map(|i| NEAR[i] + (FAR[i] - NEAR[i]) * far)
 }
 
 /// Moves these directions away from each other, as little as possible, when they are closer than
@@ -637,7 +657,17 @@ mod tests {
         close(super::spread(&[100., 98.]), &[105.75, 92.25]);
         close(super::spread(&[1., 200., -1.]), &[6.75, 200., 353.25]);
         // Pushed against the next one, which moves too.
-        close(super::spread(&[0., 1., 14.]), &[355. - 3.5, 5., 18.5]);
+        close(super::spread(&[0., 1., 14.]), &[351.5, 5., 18.5]);
+        close(super::spread(&[110., 112., 111.]), &[97.5, 124.5, 111.]);
+    }
+
+    #[test]
+    fn the_nearest_mark_stands_out() {
+        let of = |away| super::prominence(away, 24., 150.);
+        assert_eq!((of(24.), of(150.)), (super::NEAR, super::FAR));
+        assert!(of(50.)[1] > of(100.)[1] && of(50.)[0] > of(100.)[0]);
+        // At the end of the range, the only ones around are nearly as clear.
+        assert!(super::prominence(148., 140., 150.)[1] > 0.9);
     }
 
     #[test]

@@ -150,6 +150,7 @@ Training page has the same switch.
 - A finished fight stays 6 s after its last hit, its last actions 2 s (Antoine, 2026-12-29: 15 s
   was too long). The marks of the circle fade out where another element is.
   Those in nearly the same direction move apart, their tips still show the way.
+  They get smaller and fainter with the distance (Antoine), counted from the nearest one.
 - The radar zooms by itself on the nearest target, from 40 m to 10 m away (asked by Antoine on
   2026-12-29): down to 18 m from the middle to the edge. The span only depends on the distance,
   so it cannot go back and forth, and it takes half a second when another target becomes the
