@@ -55,6 +55,9 @@ IDs do not follow them. The Traveler has none, and counts as the oldest.
   pixels. A slow movement therefore goes in visible steps, at any frame rate: this
   is what made the loading screen look slow. Move fast and briefly
   (`app/src/view/motion.rs`), and use light or opacity for anything slow.
+- One background and one yellow mark for all the rows of the menu, past fights, Settings and
+  Help included, and the same for the list of the settings (`motion::Marks`). A row gives its
+  place, not its position on the screen, so that they follow the wheel and the window's size.
 - Ask for a frame only while something moves (`Stats::animate`): the game is
   running at the same time.
 - GPUI limits a window without the focus to 30 frames per second, so the overlay
@@ -268,10 +271,14 @@ place there: `Layout::fight_radar`, the same as elsewhere until it is moved.
   gives itself without a known end, as most of it never stops (Mavuika's passive too), the
   resonances and Moonsign.
 - Pity (`overlay/pity.rs`, asked by Antoine on 2026-12-29), by default at the top right, under the
-  primogems of the wish screen: characters, weapons and Radiance, from the wish history. Nothing
-  without a history. The game sends `[wish] screen` when that screen opens, seen once in a
-  recording. No message known tells that it closes nor which banner is on display: it goes when
-  the menu closes for 0.5 s (`World::wish_screen`), a deduction not seen live. The result of a
+  primogems of the wish screen: one count for each banner, with Radiance beside the characters, from the wish history. Nothing
+  without a history. The Chronicled Wish only shows while it is on offer: from the list that
+  the game sends (`[wish] list`, `wishes::offered`), or from `banners.json` if that list is not
+  understood. The code of its kind is found by its values, never seen in the game: the WebSocket
+  withholds that message, which holds the history's key. The game sends `[wish] screen` when that screen opens and at
+  each change of banner, always empty: which banner is on display cannot be known. It goes when
+  the menu closes for 0.5 s (`World::wish_screen`), as nothing else tells the closing. Seen in the
+  game on 2026-12-30, but not with a wish. The result of a
   wish comes before its animation, so a new wish only counts after 60 s, with the next wish, or
   once the screen is opened again (`History::revealed`), not to spoil a 5-star.
 - Nearby chests (`overlay/nearby.rs`, asked by Antoine on 2026-12-29), off by default: a radar

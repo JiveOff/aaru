@@ -16,7 +16,7 @@ from urllib.request import urlopen
 from source import DATA, sources
 
 URL = "https://raw.githubusercontent.com/MadeBaruna/paimon-moe/{}/src/data/banners.js"
-KINDS = {"character": "characters", "weapon": "weapons"}
+KINDS = {"character": "characters", "weapon": "weapons", "chronicled": "chronicled"}
 
 
 def simplify(name):

@@ -121,11 +121,9 @@ pub(super) struct Motion {
     blocks: Entrance,
     /// The character's details.
     sheet: Entrance,
-    /// Place in the menu of the row under the mouse.
-    pub(super) pointed: Option<f32>,
-    /// The menu's background, and the mark of the page on display.
-    background: Marker,
-    mark: Marker,
+    /// In the menu, then in the list of the settings.
+    pub(super) menu: Marks,
+    pub(super) tabs: Marks,
     pub(super) team: Team,
     measure: Option<Measure>,
 }
@@ -137,9 +135,8 @@ impl Motion {
             page: Entrance::OVER,
             blocks: Entrance::OVER,
             sheet: Entrance::OVER,
-            pointed: None,
-            background: Marker::default(),
-            mark: Marker::default(),
+            menu: Marks::default(),
+            tabs: Marks::default(),
             team: Team::default(),
             measure: Measure::asked(),
         }
@@ -160,8 +157,8 @@ impl Motion {
         for entrance in own.into_iter().chain(self.team.entrances()) {
             entrance.advance(by);
         }
-        self.background.advance(by);
-        self.mark.advance(by);
+        self.menu.advance(by);
+        self.tabs.advance(by);
         by
     }
 
@@ -169,52 +166,151 @@ impl Motion {
         [self.page, self.blocks, self.sheet]
             .iter()
             .any(|e| e.moving())
-            || self.background.moving()
-            || self.mark.moving()
+            || self.menu.moving()
+            || self.tabs.moving()
             || self.team.moving()
     }
 }
 
-/// Something that slides between the rows of the menu.
-#[derive(Default)]
+/// A row that the background and the mark go to.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Spot {
+    /// `Page::Settings` is the row at the bottom.
+    Page(Page),
+    Help,
+    Tab(Tab),
+}
+
+/// Where a row starts. It holds together however the list scrolls and the window is resized,
+/// so that a mark can go from any row to any other: everything in between is a mix of both.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Place {
+    y: f32,
+    /// 1 for a row that scrolls, 0 for one that stays.
+    scrolls: f32,
+    /// 1 when `y` counts from the bottom, over the end of the list.
+    bottom: f32,
+    /// 1 for the square at the end of a row, and 1 for the row that leaves room for it.
+    square: f32,
+    short: f32,
+}
+
+impl Place {
+    fn mix(self, to: Self, done: f32) -> Self {
+        let mix = |from: f32, to: f32| from + (to - from) * done;
+        Self {
+            y: mix(self.y, to.y),
+            scrolls: mix(self.scrolls, to.scrolls),
+            bottom: mix(self.bottom, to.bottom),
+            square: mix(self.square, to.square),
+            short: mix(self.short, to.short),
+        }
+    }
+}
+
+/// Behind the rows of a list: a background that goes to the one under the mouse, and back to
+/// the one on display when the mouse leaves; a mark that stays on the latter.
+#[derive(Clone, Default)]
+pub(super) struct Marks {
+    /// The row under the mouse.
+    pub(super) pointed: Option<Spot>,
+    background: Marker,
+    mark: Marker,
+}
+
+impl Marks {
+    fn aim(&mut self, shown: Option<Spot>, place: impl Fn(Spot) -> Option<Place>, animated: bool) {
+        let target = |spot: Option<Spot>| spot.and_then(|spot| Some((spot, place(spot)?)));
+        let shown = target(shown);
+        self.background
+            .aim(target(self.pointed).or(shown), animated);
+        self.mark.aim(shown, animated);
+    }
+
+    fn advance(&mut self, by: f32) {
+        self.background.advance(by);
+        self.mark.advance(by);
+    }
+
+    fn moving(&self) -> bool {
+        self.background.moving() || self.mark.moving()
+    }
+
+    /// `rows`: the whole list, with this margin on its sides. `share`: how much of a mark in
+    /// this place is drawn here.
+    fn paint(
+        &self,
+        rows: Bounds<Pixels>,
+        margin: Pixels,
+        scrolled: Pixels,
+        share: impl Fn(Place) -> f32,
+        window: &mut Window,
+    ) {
+        let scale = window.scale_factor();
+        let area = |place: Place| {
+            let height = rows.size.height * place.bottom;
+            let y = rows.top() + px(place.y) + scrolled * place.scrolls + height;
+            // On whole pixels of the screen, as the rows.
+            let y = px((y.as_f32() * scale).round() / scale);
+            let aside = rows.size.width - margin * 2. - px(MENU_ROW);
+            let left = rows.left() + margin + aside * place.square;
+            let right = rows.right() - margin - px(MENU_ROW + SETTINGS_GAP) * place.short;
+            Bounds::from_corners(point(left, y), point(right, y + px(MENU_ROW)))
+        };
+        let (place, opacity) = self.background.now();
+        let color = theme::selected().opacity(opacity * share(place));
+        window.paint_quad(fill(area(place), color).corner_radii(px(6.)));
+        let (place, opacity) = self.mark.now();
+        let (width, height) = (px(3.), px(14.));
+        let row = area(place);
+        let corner = point(row.left(), row.top() + (row.size.height - height) / 2.);
+        let color = theme::accent().opacity(opacity * share(place));
+        let mark = Bounds::new(corner, size(width, height));
+        window.paint_quad(fill(mark, color).corner_radii(width / 2.));
+    }
+}
+
+/// What slides from one row to another.
+#[derive(Clone, Default)]
 struct Marker {
     /// Where it goes, if it is shown at all.
-    target: Option<f32>,
+    target: Option<Spot>,
     /// Place and opacity at the start and at the end of the movement.
-    from: (f32, f32),
-    to: (f32, f32),
+    from: (Place, f32),
+    to: (Place, f32),
     /// Seconds since the start. `None`: arrived.
     time: Option<f32>,
 }
 
 impl Marker {
     /// A new target takes over from wherever the marker is.
-    fn aim(&mut self, target: Option<f32>, animated: bool) {
-        if self.target != target {
+    fn aim(&mut self, target: Option<(Spot, Place)>, animated: bool) {
+        let spot = target.map(|(spot, _)| spot);
+        if self.target != spot {
             let (place, opacity) = self.now();
-            self.to = target.map_or((place, 0.), |to| (to, 1.));
+            self.to = target.map_or((place, 0.), |(_, to)| (to, 1.));
             // Out of sight, it comes in where it is wanted.
             self.from = if opacity > 0. {
                 (place, opacity)
             } else {
                 (self.to.0, 0.)
             };
-            self.target = target;
+            self.target = spot;
             self.time = Some(0.);
+        } else if let Some((_, place)) = target {
+            // A new fight pushed the row down: the marker stays on it.
+            self.to.0 = place;
         }
         if !animated {
             self.time = None;
         }
     }
 
-    /// Its distance from the top of the menu, and its opacity.
-    fn now(&self) -> (f32, f32) {
+    /// Its place and its opacity.
+    fn now(&self) -> (Place, f32) {
         let done = self.time.map_or(1., |time| smooth(time, (0., SLIDE)));
-        let between = |from: f32, to: f32| from + (to - from) * done;
-        (
-            between(self.from.0, self.to.0),
-            between(self.from.1, self.to.1),
-        )
+        let (from, to) = (self.from, self.to);
+        (from.0.mix(to.0, done), from.1 + (to.1 - from.1) * done)
     }
 
     fn advance(&mut self, by: f32) {
@@ -330,21 +426,9 @@ impl Page {
         matches!(self, Self::Live | Self::Training)
     }
 
-    /// Where its row starts, from the first one, when nothing has scrolled.
-    pub(super) fn top(self) -> Option<f32> {
-        let mut top = 0.;
-        for (group, pages) in Self::MENU.iter().enumerate() {
-            if group > 0 {
-                top += MENU_PITCH;
-            }
-            for page in *pages {
-                if *page == self {
-                    return (TRAINING || self != Self::Training).then_some(top);
-                }
-                top += MENU_PITCH;
-            }
-        }
-        None
+    /// Whether this version has it at all.
+    pub(super) fn exists(self) -> bool {
+        TRAINING || self != Self::Training
     }
 }
 
@@ -356,10 +440,7 @@ impl Stats {
         let by = self.motion.advance(since.unwrap_or_default());
         self.map_view.moves.advance(by);
         self.follow_team(model);
-        let (page, animated) = (self.page.top(), self.animated);
-        let motion = &mut self.motion;
-        motion.background.aim(motion.pointed.or(page), animated);
-        motion.mark.aim(page, animated);
+        self.aim_marks(model, window);
         let moving = self.motion.moving() || self.map_view.moves.moving();
         if let Some(measure) = &mut self.motion.measure {
             measure.gaps.extend(since);
@@ -405,44 +486,134 @@ impl Stats {
             .opacity(FAINTEST + (1. - FAINTEST) * shown)
     }
 
-    /// What is drawn behind a part of the menu, whose rows start `shift` lower than
-    /// their places. The background goes to the row under the mouse, and back to the
-    /// page on display when the mouse leaves. The mark stays on that page. A row that
-    /// slides from one part to the other is drawn by both, each within its limits.
-    pub(super) fn menu_marks(
-        &self,
-        shift: f32,
-        list: Option<&UniformListScrollHandle>,
-    ) -> impl IntoElement + use<> {
-        let (background, mark) = (self.motion.background.now(), self.motion.mark.now());
-        let scroll = list.map(|list| list.0.borrow().base_handle.clone());
+    fn aim_marks(&mut self, model: &Model, window: &Window) {
+        let (rows, animated) = (self.menu_rows(model), self.animated);
+        let still = MENU_MARGIN + Page::MENU[0].len() as f32 * MENU_PITCH;
+        let place = |spot: Spot| {
+            let bottom = Place {
+                y: SETTINGS_PADDING - SETTINGS_ROW,
+                bottom: 1.,
+                ..Place::default()
+            };
+            Some(match spot {
+                Spot::Page(Page::Settings) => Place {
+                    short: 1.,
+                    ..bottom
+                },
+                Spot::Help => Place {
+                    square: 1.,
+                    ..bottom
+                },
+                Spot::Page(page) => {
+                    let first = Page::MENU[0].iter().position(|first| *first == page);
+                    if let Some(at) = first {
+                        let y = MENU_MARGIN + at as f32 * MENU_PITCH;
+                        return Some(Place {
+                            y,
+                            ..Place::default()
+                        });
+                    }
+                    let at = rows.iter().position(|row| row.page() == Some(page))?;
+                    Place {
+                        y: still + at as f32 * MENU_PITCH,
+                        scrolls: 1.,
+                        ..Place::default()
+                    }
+                }
+                Spot::Tab(_) => return None,
+            })
+        };
+        let shown = if self.page == Page::Settings && self.tab == Tab::Help {
+            Spot::Help
+        } else {
+            Spot::Page(self.page)
+        };
+        let menu = &mut self.motion.menu;
+        // The wheel moves the rows under a mouse that is still: nothing else tells it.
+        let mut wheel = false;
+        if let Some(Spot::Page(page)) = menu.pointed
+            && rows.iter().any(|row| row.page() == Some(page))
+        {
+            let list = self.menu.0.borrow().base_handle.clone();
+            // The wheel can go past the ends: the list only comes back when it is drawn.
+            let scrolled = list.offset().y.clamp(-list.max_offset().y, px(0.));
+            let y = window.mouse_position().y - list.bounds().top() - scrolled;
+            let row = rows.get((y.as_f32() / MENU_PITCH).max(0.) as usize);
+            if let Some(under) = row.and_then(|row| row.page())
+                && under != page
+            {
+                menu.pointed = Some(Spot::Page(under));
+                wheel = true;
+            }
+        }
+        menu.aim(Some(shown), place, animated);
+        if wheel {
+            menu.background.time = None;
+        }
+
+        if self.page != Page::Settings {
+            self.motion.tabs = Marks::default();
+            return;
+        }
+        let place = |spot: Spot| {
+            let at = Tab::MENU.iter().position(|tab| spot == Spot::Tab(*tab))?;
+            Some(Place {
+                y: at as f32 * MENU_PITCH,
+                ..Place::default()
+            })
+        };
+        let shown = Some(Spot::Tab(self.tab));
+        self.motion.tabs.aim(shown, place, animated);
+    }
+
+    /// Behind all the rows of the menu. What is on its way to the bottom is drawn less and
+    /// less here, and more and more by `menu_marks_above`.
+    pub(super) fn menu_marks(&self) -> impl IntoElement + use<> {
+        let marks = self.motion.menu.clone();
+        let scroll = self.menu.0.borrow().base_handle.clone();
         // Painted once the list has updated its position.
-        let paint = move |bounds: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
-            let scrolled = scroll.map_or(px(0.), |scroll| scroll.offset().y);
-            let scale = window.scale_factor();
+        let paint = move |menu: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
             // The margin of `menu_slot`.
             let margin = rems(0.5).to_pixels(window.rem_size());
-            let row = |place: f32| {
-                let y = bounds.top() + px(place + shift) + scrolled;
-                // On whole pixels of the screen, as the rows.
-                px((y.as_f32() * scale).round() / scale)
-            };
-            let (place, opacity) = background;
-            let area = Bounds::from_corners(
-                point(bounds.left() + margin, row(place)),
-                point(bounds.right() - margin, row(place) + px(MENU_ROW)),
-            );
-            let color = theme::selected().opacity(opacity);
-            window.paint_quad(fill(area, color).corner_radii(px(6.)));
-            let (place, opacity) = mark;
-            let (width, height) = (px(3.), px(14.));
-            let corner = point(
-                bounds.left() + margin,
-                row(place) + px(MENU_ROW / 2.) - height / 2.,
-            );
-            let area = Bounds::new(corner, size(width, height));
-            let color = theme::accent().opacity(opacity);
-            window.paint_quad(fill(area, color).corner_radii(width / 2.));
+            let scrolled = scroll.offset().y;
+            let edge = menu.top() + px(MENU_MARGIN + Page::MENU[0].len() as f32 * MENU_PITCH);
+            let list = Bounds::from_corners(point(menu.left(), edge), menu.bottom_right());
+            let still = Bounds::from_corners(menu.origin, point(menu.right(), edge));
+            let below = |place: Place| 1. - place.bottom;
+            window.with_content_mask(Some(ContentMask { bounds: list }), |window| {
+                marks.paint(menu, margin, scrolled, below, window);
+            });
+            // A row that has scrolled away does not show between those that stay.
+            let share = |place: Place| below(place) * (2. - 2. * place.scrolls).min(1.);
+            window.with_content_mask(Some(ContentMask { bounds: still }), |window| {
+                marks.paint(menu, margin, scrolled, share, window);
+            });
+        };
+        canvas(|_, _, _| (), paint).absolute().inset_0()
+    }
+
+    /// Over the end of the list, where it fades out, and behind the settings row.
+    pub(super) fn menu_marks_above(&self) -> impl IntoElement + use<> {
+        let marks = self.motion.menu.clone();
+        let scroll = self.menu.0.borrow().base_handle.clone();
+        let paint = move |list: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+            let margin = rems(0.5).to_pixels(window.rem_size());
+            let above = px(MENU_MARGIN + Page::MENU[0].len() as f32 * MENU_PITCH);
+            let top = point(list.left(), list.top() - above);
+            let menu = Bounds::from_corners(top, list.bottom_right());
+            let scrolled = scroll.offset().y;
+            window.with_content_mask(Some(ContentMask { bounds: list }), |window| {
+                marks.paint(menu, margin, scrolled, |place| place.bottom, window);
+            });
+        };
+        canvas(|_, _, _| (), paint).absolute().inset_0()
+    }
+
+    /// Behind the list of the settings.
+    pub(super) fn tab_marks(&self) -> impl IntoElement + use<> {
+        let marks = self.motion.tabs.clone();
+        let paint = move |rows: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+            marks.paint(rows, px(0.), px(0.), |_| 1., window);
         };
         canvas(|_, _, _| (), paint).absolute().inset_0()
     }
@@ -520,8 +691,8 @@ pub(super) fn rise(shown: f32, child: impl IntoElement) -> Div {
 mod tests {
     // Not everything: `gpui_kit::test` would replace the usual `#[test]`.
     use super::{
-        Duration, LAST_STEP, LENGTH, LONGEST_FRAME, MENU_PITCH, Marker, Motion, Page, SLIDE,
-        STAGGER, Team, summary,
+        Duration, LAST_STEP, LENGTH, LONGEST_FRAME, Marker, Motion, Page, Place, SLIDE, STAGGER,
+        Spot, Team, summary,
     };
 
     #[test]
@@ -546,38 +717,49 @@ mod tests {
 
     #[test]
     fn the_menu_background_follows_the_mouse() {
+        let at = |y: f32| Place {
+            y,
+            ..Place::default()
+        };
+        let row = |page, y| Some((Spot::Page(page), at(y)));
         let mut marker = Marker::default();
         // It comes in on the page on display, without sliding there.
-        marker.aim(Some(2.), true);
-        assert_eq!(marker.now(), (2., 0.));
+        marker.aim(row(Page::Goals, 2.), true);
+        assert_eq!(marker.now(), (at(2.), 0.));
         marker.advance(SLIDE);
-        assert_eq!((marker.now(), marker.moving()), ((2., 1.), false));
+        assert_eq!((marker.now(), marker.moving()), ((at(2.), 1.), false));
         // Halfway, another row takes over: no jump.
-        marker.aim(Some(6.), true);
+        marker.aim(row(Page::Map, 6.), true);
         marker.advance(SLIDE / 4.);
         let halfway = marker.now();
-        assert!(halfway.0 > 2. && halfway.0 < 6.);
-        marker.aim(Some(1.), true);
+        assert!(halfway.0.y > 2. && halfway.0.y < 6.);
+        marker.aim(row(Page::Overview, 1.), true);
         assert_eq!(marker.now(), halfway);
         marker.advance(SLIDE);
-        assert_eq!(marker.now(), (1., 1.));
+        assert_eq!(marker.now(), (at(1.), 1.));
         // The page on display is not in the menu: it fades where it is.
         marker.aim(None, true);
         marker.advance(SLIDE);
-        assert_eq!(marker.now(), (1., 0.));
+        assert_eq!(marker.now(), (at(1.), 0.));
         // Without animations, it is there at once.
-        marker.aim(Some(4.), false);
-        assert_eq!((marker.now(), marker.moving()), ((4., 1.), false));
+        marker.aim(row(Page::Live, 4.), false);
+        assert_eq!((marker.now(), marker.moving()), ((at(4.), 1.), false));
     }
 
     #[test]
-    fn menu_headings_leave_room() {
-        let row = |n: f32| Some(n * MENU_PITCH);
-        assert_eq!(Page::Goals.top(), row(1.));
-        assert_eq!(Page::Characters.top(), row(3.));
-        assert_eq!(Page::Exploration.top(), row(9.));
-        assert_eq!(Page::Live.top(), row(13.));
-        assert_eq!(Page::Settings.top(), None);
+    fn a_new_fight_carries_the_mark_along() {
+        let row = |y: f32| {
+            let place = Place {
+                y,
+                scrolls: 1.,
+                ..Place::default()
+            };
+            Some((Spot::Page(Page::Past(7)), place))
+        };
+        let mut marker = Marker::default();
+        marker.aim(row(30.), false);
+        marker.aim(row(60.), true);
+        assert!(!marker.moving() && marker.now().0.y == 60.);
     }
 
     #[test]

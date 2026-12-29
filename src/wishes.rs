@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::account::Realm;
 use crate::banners::{self, Luck};
 use crate::protocol::{self, Command};
-use crate::tree::Message;
+use crate::tree::{Message, Value};
 use crate::wish_files;
 
 /// The game's own record IDs have 19 digits. Records typed in by hand or
@@ -141,7 +141,7 @@ pub fn timezone(uid: u64) -> i32 {
 }
 
 /// On the server's clock, from Unix milliseconds. To the second, as the game shows it.
-fn server_time(at: i64, timezone: i32) -> Option<NaiveDateTime> {
+pub(crate) fn server_time(at: i64, timezone: i32) -> Option<NaiveDateTime> {
     let time = DateTime::from_timestamp_millis(at)?.naive_utc();
     (time + TimeDelta::hours(timezone.into())).with_nanosecond(0)
 }
@@ -180,6 +180,30 @@ pub fn made(at: i64, id: u16, message: &[u8], uid: u64) -> Vec<Wish> {
         Some(wishes)
     };
     read().unwrap_or_default()
+}
+
+/// The banners on offer, from the game's own list. No field number is needed: only the kind of
+/// banner can be that of the characters for one entry and the standard one for another. Nothing
+/// else is read, as the history's key is in there.
+pub fn offered(list: Message) -> Option<Vec<Banner>> {
+    let mut entries: BTreeMap<u32, Vec<Message>> = BTreeMap::new();
+    for (field, value) in list.fields() {
+        if let Value::Bytes(bytes) = value
+            && let Some(entry) = Message::new(bytes)
+        {
+            entries.entry(field).or_default().push(entry);
+        }
+    }
+    entries.values().find_map(|entries| {
+        let fields = entries.first()?.fields().map(|(field, _)| field);
+        fields.into_iter().find_map(|field| {
+            let codes = entries.iter().filter_map(|entry| entry.int(field));
+            let banners = codes.filter_map(|code| Banner::of(u16::try_from(code).ok()?));
+            let banners: Vec<_> = banners.collect();
+            let usual = [Banner::Character, Banner::Standard];
+            usual.iter().all(|b| banners.contains(b)).then_some(banners)
+        })
+    })
 }
 
 /// One account's wishes.
@@ -768,6 +792,27 @@ mod tests {
         }
         imported.merge(records);
         assert_eq!(items(&imported), seen);
+    }
+
+    #[test]
+    fn reads_the_banners_on_offer() {
+        // Always on two bytes.
+        let int = |field: u8, value: u16| [field << 3, value as u8 | 0x80, (value >> 7) as u8];
+        let list = |codes: &[u16]| {
+            let entries = codes.iter().zip(1..).flat_map(|(code, order)| {
+                let entry = [&int(4, order)[..], &int(11, *code), b"\x4a\x04http"].concat();
+                [vec![6 << 3 | 2, entry.len() as u8], entry].concat()
+            });
+            int(2, 301).into_iter().chain(entries).collect::<Vec<_>>()
+        };
+        let read = |list: &[u8]| offered(Message::new(list).unwrap());
+        assert_eq!(read(&[]), None);
+        assert_eq!(read(&list(&[301, 302])), None, "not understood");
+        let usual = read(&list(&[301, 400, 302, 200])).unwrap();
+        assert!(!usual.contains(&Banner::Chronicled));
+        // With one that Aaru does not know.
+        let more = read(&list(&[301, 500, 302, 999, 200])).unwrap();
+        assert!(more.contains(&Banner::Chronicled) && more.len() == 4);
     }
 
     #[test]
