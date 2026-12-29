@@ -362,6 +362,10 @@ pub struct Motion {
     pub jump: u64,
     pub dash: u64,
     pub still: u64,
+    pub walk: u64,
+    pub run: u64,
+    pub sprint: u64,
+    pub busy: u64,
     pub paused: u64,
 }
 

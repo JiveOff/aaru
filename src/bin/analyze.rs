@@ -31,6 +31,9 @@
 //! `analyze <capture.jsonl> --buffs x` lists the buffs read in each fight, then compares
 //! the amounts given by the packets with those worked out from the game's data.
 //!
+//! `analyze <capture.jsonl> --walks x` writes the rotation of each fight, then every
+//! action beside the way the character moves, in milliseconds from the first one.
+//!
 //! Prints numbers only, never text or raw data. Except with `--full` and
 //! `--has`, large numbers (identifiers) are masked.
 
@@ -42,6 +45,7 @@ use std::io::{BufRead, BufReader};
 use aaru_core::combat::{Combat, Count, Fight, Hit, Kind, Source};
 use aaru_core::decoder::Direction;
 use aaru_core::fight_file;
+use aaru_core::gcsim;
 use aaru_core::gear;
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
@@ -106,7 +110,7 @@ fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [path, a, b] = args.as_slice() else {
         bail!(
-            "usage: analyze <capture.jsonl> <side A> <side B> | --id <id> | --wishes x | --bag x | --rare <from-to> | --find <n,n> | --floats <from-to> | --full <id> | --has <min-max> | --tree <id>:<value> | --ends <all|n> | --effects x | --buffs x"
+            "usage: analyze <capture.jsonl> <side A> <side B> | --id <id> | --wishes x | --bag x | --rare <from-to> | --find <n,n> | --floats <from-to> | --full <id> | --has <min-max> | --tree <id>:<value> | --ends <all|n> | --effects x | --buffs x | --walks x"
         );
     };
     if a == "--tree" {
@@ -124,6 +128,9 @@ fn main() -> Result<()> {
     }
     if a == "--fights" {
         return fights(path);
+    }
+    if a == "--walks" {
+        return walks(path);
     }
     if a == "--export" {
         return export(path, b);
@@ -404,6 +411,26 @@ fn fights(path: &str) -> Result<()> {
         }
         for id in fight.targets() {
             println!("   target {id}: {:?}", fight.enemies.get(&id));
+        }
+    }
+    Ok(())
+}
+
+fn walks(path: &str) -> Result<()> {
+    protocol::load_project()?;
+    let combat = replay(path)?;
+    let names = Names::load(Lang::English)?;
+    for fight in combat.fights.iter().filter(|f| !f.casts.is_empty()) {
+        println!("\n== {}", gcsim::notation(fight, &names));
+        let casts = fight.casts.iter();
+        let casts = casts.map(|c| (c.at, c.avatar, format!("{:?}", c.kind)));
+        let motions = fight.motions.iter();
+        let motions = motions.map(|m| (m.at, m.avatar, format!("    {:?}", m.gait)));
+        let mut lines: Vec<_> = casts.chain(motions).collect();
+        lines.sort_by_key(|(at, ..)| *at);
+        let start = lines.first().map_or(0, |(at, ..)| *at);
+        for (at, avatar, what) in lines {
+            println!("{:>7} {avatar} {what}", at - start);
         }
     }
     Ok(())

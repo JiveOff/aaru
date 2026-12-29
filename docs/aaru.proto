@@ -338,7 +338,7 @@ message Event {
   optional double change = 29;
   optional string cause = 30;
 
-  // press, move and distance
+  // press, move, distance and motion
   optional string by = 13;
 
   // press and move
@@ -351,6 +351,9 @@ message Event {
 
   // distance
   optional double meters = 17;
+
+  // motion
+  optional string state = 31;
 
   // application uses from, to and element; swap uses to
 }
