@@ -13,6 +13,7 @@ use serde::Deserialize;
 
 use crate::lang::Lang;
 use crate::map::{Map, Place, Point};
+use crate::water::Water;
 use crate::web;
 
 /// Of the site: the teleport points, the specialties of each region and the ores.
@@ -34,12 +35,18 @@ const TELEPORT: f32 = 60.;
 /// About three minutes of running. Farther than this from every teleport point that the
 /// player has, what is beside a locked one waits for it.
 const FAR: f32 = 1000.;
+/// What can be swum in one go: about ten seconds of the fast swim, which empties the 100 of
+/// stamina of a new account. Beyond, each metre of water counts as many more.
+const RIVER: f32 = 60.;
+const SWIM: f32 = 20.;
 /// How far the site's teleport points, placed by hand, can be from the game's. The farthest
 /// is at 28 m.
 const REACH: f32 = 35.;
 /// The iron of Teyvat would take hundreds of steps: only the best ones.
 const MOST_STEPS: usize = 60;
 const TRIED: usize = 4;
+/// The closest ones can all be across the water.
+const LOOKED: usize = 24;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -109,6 +116,49 @@ impl Gate {
     }
 }
 
+/// What separates two places.
+#[derive(Clone, Copy)]
+struct Ground<'a> {
+    map: &'a Map,
+    /// `None` below the surface, or when it is not known.
+    water: Option<&'a Water>,
+}
+
+impl Ground<'_> {
+    fn on(self, floor: u64) -> Self {
+        let water = self.water.filter(|_| floor == 0);
+        Self { water, ..self }
+    }
+
+    /// In metres, more than the straight line when it goes across water.
+    fn walk(&self, a: [f32; 2], b: [f32; 2]) -> f32 {
+        let away = self.map.distance(a, b);
+        let Some(water) = self.water.filter(|_| away > RIVER) else {
+            return away;
+        };
+        let wet = water.between(a, b) / self.map.detail();
+        away + if wet > RIVER { wet * SWIM } else { 0. }
+    }
+
+    fn nearest<'g>(&self, gates: &[&'g Gate], at: [f32; 2]) -> Option<(f32, &'g Gate)> {
+        let straight = gates.iter().map(|g| (self.map.distance(g.at, at), *g));
+        let mut straight: Vec<_> = straight.collect();
+        straight.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut best: Option<(f32, &Gate)> = None;
+        for (away, gate) in straight {
+            // A walk is never shorter than the straight line.
+            if best.is_some_and(|(best, _)| best <= away) {
+                break;
+            }
+            let walk = self.walk(gate.at, at);
+            if best.is_none_or(|(best, _)| walk < best) {
+                best = Some((walk, gate));
+            }
+        }
+        best
+    }
+}
+
 /// One walk without a teleport.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Step {
@@ -122,19 +172,21 @@ pub struct Step {
 }
 
 impl Step {
-    fn new(map: &Map, start: Option<&Gate>, stops: Vec<Place>, gates: &Gates) -> Self {
+    fn new(ground: Ground, start: Option<&Gate>, stops: Vec<Place>, gates: &Gates) -> Self {
+        let map = ground.map;
         let first = stops[0];
-        let from = start.map(|gate| map.distance(gate.at, first.at));
+        let from = start.map(|gate| ground.walk(gate.at, first.at));
         // Worth unlocking: it would save a teleport's worth of walk.
         let closer = gates.locked.iter().filter(|gate| gate.floor == first.floor);
-        let closer = closer.map(|gate| (map.distance(gate.at, first.at), *gate));
-        let closer = closer.min_by(|a, b| a.0.total_cmp(&b.0));
+        let closer: Vec<_> = closer.copied().collect();
+        let closer = ground.nearest(&closer, first.at);
         let closer = closer.filter(|(away, _)| from.is_none_or(|from| away + TELEPORT < from));
         let between = stops.windows(2).map(|w| map.distance(w[0].at, w[1].at));
+        let straight = start.map(|gate| map.distance(gate.at, first.at));
         Self {
             start: start.cloned(),
             locked: closer.map(|(_, gate)| gate.clone()),
-            length: from.unwrap_or_default() + between.sum::<f32>(),
+            length: straight.unwrap_or_default() + between.sum::<f32>(),
             stops,
         }
     }
@@ -144,7 +196,7 @@ impl Step {
         Self {
             start: None,
             locked: Some(gate.clone()),
-            length: length(map, gate.at, &stops),
+            length: length(Ground { map, water: None }, gate.at, &stops),
             stops,
         }
     }
@@ -181,13 +233,14 @@ impl<'a> Gates<'a> {
     }
 
     /// The one to unlock before going there.
-    fn before(&self, map: &Map, place: &Place) -> Option<&'a Gate> {
-        let open = nearest(map, &on(&self.open, place.floor), place.at);
+    fn before(&self, ground: Ground, place: &Place) -> Option<&'a Gate> {
+        let ground = ground.on(place.floor);
+        let open = ground.nearest(&on(&self.open, place.floor), place.at);
         let open = open.map_or(f32::MAX, |(away, _)| away);
         if open <= FAR {
             return None;
         }
-        let locked = nearest(map, &on(&self.locked, place.floor), place.at);
+        let locked = ground.nearest(&on(&self.locked, place.floor), place.at);
         let closer = locked.filter(|(away, _)| away + TELEPORT < open);
         closer.map(|(_, gate)| gate)
     }
@@ -204,11 +257,6 @@ fn on<'a>(gates: &[&'a Gate], floor: u64) -> Vec<&'a Gate> {
     }
 }
 
-fn nearest<'a>(map: &Map, gates: &[&'a Gate], at: [f32; 2]) -> Option<(f32, &'a Gate)> {
-    let gates = gates.iter().map(|gate| (map.distance(gate.at, at), *gate));
-    gates.min_by(|a, b| a.0.total_cmp(&b.0))
-}
-
 /// Whether the player can go to one of these places from a teleport point that they have.
 pub fn is_near(
     map: &Map,
@@ -216,9 +264,11 @@ pub fn is_near(
     gates: &[Gate],
     unlocked: Option<&BTreeSet<u64>>,
 ) -> bool {
+    // The water would take too long for a whole list.
+    let ground = Ground { map, water: None };
     let gates = Gates::new(gates, unlocked);
     let mut places = places.iter();
-    places.any(|place| gates.before(map, place).is_none())
+    places.any(|place| gates.before(ground, place).is_none())
 }
 
 /// Aaru's own, the most worthwhile steps first, then those that wait for a teleport point.
@@ -228,24 +278,27 @@ pub fn compute(
     places: &[Place],
     gates: &[Gate],
     unlocked: Option<&BTreeSet<u64>>,
+    water: Option<&Water>,
 ) -> Vec<Step> {
+    let ground = Ground { map, water };
     let gates = Gates::new(gates, unlocked);
     let mut floors: BTreeMap<(bool, u64), Vec<Place>> = BTreeMap::new();
     for place in places {
-        let later = gates.before(map, place).is_some();
+        let later = gates.before(ground, place).is_some();
         floors.entry((later, place.floor)).or_default().push(*place);
     }
     let mut steps = Vec::new();
     for ((later, floor), places) in floors {
         let starts = on(if later { &gates.locked } else { &gates.open }, floor);
-        for group in groups(map, places) {
-            let (_, stops) = tour(map, group, &starts);
-            for stops in cut(map, stops, &starts) {
+        let ground = ground.on(floor);
+        for group in groups(ground, places) {
+            let (_, stops) = tour(ground, group, &starts);
+            for stops in cut(ground, stops, &starts) {
                 // Alone, a part can have a better order, and a better start.
-                let (start, stops) = tour(map, stops, &starts);
+                let (start, stops) = tour(ground, stops, &starts);
                 steps.push(match start.filter(|_| later) {
                     Some(gate) => Step::later(map, gate, stops),
-                    None => Step::new(map, start, stops, &gates),
+                    None => Step::new(ground, start, stops, &gates),
                 });
             }
         }
@@ -260,14 +313,17 @@ pub fn compute(
 }
 
 /// Those that can be reached from each other by walks of `APART` at most.
-fn groups(map: &Map, mut left: Vec<Place>) -> Vec<Vec<Place>> {
+fn groups(ground: Ground, mut left: Vec<Place>) -> Vec<Vec<Place>> {
     let mut groups = Vec::new();
     while let Some(first) = left.pop() {
         let mut group = vec![first];
         let mut looked = 0;
         while let Some(from) = group.get(looked).copied() {
             looked += 1;
-            let near = |place: &mut Place| map.distance(from.at, place.at) <= APART;
+            let near = |place: &mut Place| {
+                ground.map.distance(from.at, place.at) <= APART
+                    && ground.walk(from.at, place.at) <= APART
+            };
             group.extend(left.extract_if(.., near));
         }
         groups.push(group);
@@ -276,55 +332,97 @@ fn groups(map: &Map, mut left: Vec<Place>) -> Vec<Vec<Place>> {
 }
 
 /// The best start among the closest ones, and the order from there.
-fn tour<'a>(map: &Map, stops: Vec<Place>, open: &[&'a Gate]) -> (Option<&'a Gate>, Vec<Place>) {
-    let away = |gate: &Gate| {
-        let each = stops.iter().map(|stop| map.distance(gate.at, stop.at));
+fn tour<'a>(
+    ground: Ground,
+    stops: Vec<Place>,
+    open: &[&'a Gate],
+) -> (Option<&'a Gate>, Vec<Place>) {
+    let starts = open.iter().copied();
+    let starts = closest(starts, LOOKED, |gate| {
+        let each = stops.iter().map(|s| ground.map.distance(gate.at, s.at));
         each.fold(f32::MAX, f32::min)
-    };
-    let mut starts: Vec<(f32, &Gate)> = open.iter().map(|gate| (away(gate), *gate)).collect();
-    starts.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let tours = starts.iter().take(TRIED).map(|(_, gate)| {
-        let order = order(map, gate.at, stops.clone());
-        (length(map, gate.at, &order), *gate, order)
+    });
+    let starts = closest(starts.into_iter(), TRIED, |gate| {
+        let each = stops.iter().map(|stop| ground.walk(gate.at, stop.at));
+        each.fold(f32::MAX, f32::min)
+    });
+    let between = walks(ground, &stops);
+    let tours = starts.into_iter().map(|gate| {
+        let order = order(ground, gate.at, &stops, &between);
+        (length(ground, gate.at, &order), gate, order)
     });
     match tours.min_by(|a, b| a.0.total_cmp(&b.0)) {
         Some((_, gate, order)) => (Some(gate), order),
         None => {
             let first = stops.first().map_or([0.; 2], |stop| stop.at);
-            (None, order(map, first, stops))
+            (None, order(ground, first, &stops, &between))
         }
     }
 }
 
-fn length(map: &Map, from: [f32; 2], stops: &[Place]) -> f32 {
+/// The closest ones to something.
+fn closest<'a>(
+    gates: impl Iterator<Item = &'a Gate>,
+    count: usize,
+    away: impl Fn(&Gate) -> f32,
+) -> Vec<&'a Gate> {
+    let mut gates: Vec<_> = gates.map(|gate| (away(gate), gate)).collect();
+    gates.sort_by(|a, b| a.0.total_cmp(&b.0));
+    gates
+        .into_iter()
+        .take(count)
+        .map(|(_, gate)| gate)
+        .collect()
+}
+
+fn length(ground: Ground, from: [f32; 2], stops: &[Place]) -> f32 {
     let mut last = from;
     let each = stops
         .iter()
-        .map(|stop| map.distance(std::mem::replace(&mut last, stop.at), stop.at));
+        .map(|stop| ground.walk(std::mem::replace(&mut last, stop.at), stop.at));
     each.sum()
 }
 
-/// Always the closest one next, then without the crossings.
-fn order(map: &Map, from: [f32; 2], mut left: Vec<Place>) -> Vec<Place> {
-    let mut path = Vec::with_capacity(left.len());
-    let mut last = from;
-    while !left.is_empty() {
-        let each = left.iter().map(|stop| map.distance(last, stop.at));
-        let next = each.enumerate().min_by(|a, b| a.1.total_cmp(&b.1));
-        let next = left.swap_remove(next.map_or(0, |(i, _)| i));
-        last = next.at;
-        path.push(next);
+/// From each stop to each other. Looking for water takes time: once for each pair.
+fn walks(ground: Ground, stops: &[Place]) -> Vec<Vec<f32>> {
+    let mut walks = vec![vec![0.; stops.len()]; stops.len()];
+    for a in 0..stops.len() {
+        for b in 0..a {
+            let walk = ground.walk(stops[a].at, stops[b].at);
+            (walks[a][b], walks[b][a]) = (walk, walk);
+        }
     }
-    let at = |path: &[Place], i: usize| if i == 0 { from } else { path[i - 1].at };
+    walks
+}
+
+/// Always the closest one next, then without the crossings. `between`: see `walks`.
+fn order(ground: Ground, from: [f32; 2], stops: &[Place], between: &[Vec<f32>]) -> Vec<Place> {
+    // The start comes first.
+    let from: Vec<f32> = stops
+        .iter()
+        .map(|stop| ground.walk(from, stop.at))
+        .collect();
+    let walk = |a: usize, b: usize| match a {
+        0 => from[b - 1],
+        _ => between[a - 1][b - 1],
+    };
+    let mut left: Vec<usize> = (1..=stops.len()).collect();
+    let mut path = vec![0];
+    while !left.is_empty() {
+        let last = path[path.len() - 1];
+        let each = left.iter().map(|stop| walk(last, *stop));
+        let next = each.enumerate().min_by(|a, b| a.1.total_cmp(&b.1));
+        path.push(left.swap_remove(next.map_or(0, |(i, _)| i)));
+    }
     // Turning a part of the path around: until nothing gets better.
     for _ in 0..40 {
         let mut better = false;
-        for i in 0..path.len() {
+        for i in 1..path.len() {
             for j in i + 1..path.len() {
-                let (a, b, c) = (at(&path, i), path[i].at, path[j].at);
-                let after = path.get(j + 1).map(|stop| stop.at);
-                let before = map.distance(a, b) + after.map_or(0., |d| map.distance(c, d));
-                let turned = map.distance(a, c) + after.map_or(0., |d| map.distance(b, d));
+                let (a, b, c) = (path[i - 1], path[i], path[j]);
+                let after = path.get(j + 1);
+                let before = walk(a, b) + after.map_or(0., |d| walk(c, *d));
+                let turned = walk(a, c) + after.map_or(0., |d| walk(b, *d));
                 if turned + 0.1 < before {
                     path[i..=j].reverse();
                     better = true;
@@ -335,16 +433,18 @@ fn order(map: &Map, from: [f32; 2], mut left: Vec<Place>) -> Vec<Place> {
             break;
         }
     }
-    path
+    path[1..].iter().map(|stop| stops[stop - 1]).collect()
 }
 
 /// Where a teleport is faster than the walk.
-fn cut(map: &Map, stops: Vec<Place>, open: &[&Gate]) -> Vec<Vec<Place>> {
+fn cut(ground: Ground, stops: Vec<Place>, open: &[&Gate]) -> Vec<Vec<Place>> {
     let mut parts: Vec<Vec<Place>> = Vec::new();
     for stop in stops {
         let last = parts.last().and_then(|part| part.last());
-        let walk = last.map(|last| map.distance(last.at, stop.at));
-        let teleport = nearest(map, open, stop.at).map(|(away, _)| away + TELEPORT);
+        let walk = last.map(|last| ground.walk(last.at, stop.at));
+        let teleport = ground
+            .nearest(open, stop.at)
+            .map(|(away, _)| away + TELEPORT);
         match parts.last_mut() {
             Some(part) if walk.zip(teleport).is_none_or(|(walk, there)| walk <= there) => {
                 part.push(stop);
@@ -429,14 +529,17 @@ impl Atlas {
         map: &Map,
         steps: &[Vec<Place>],
         unlocked: Option<&BTreeSet<u64>>,
+        water: Option<&Water>,
     ) -> Vec<Step> {
+        let ground = Ground { map, water };
         let gates = Gates::new(&self.gates, unlocked);
         let step = |stops: &Vec<Place>| {
-            if let Some(gate) = gates.before(map, &stops[0]) {
+            if let Some(gate) = gates.before(ground, &stops[0]) {
                 return Step::later(map, gate, stops.clone());
             }
-            let start = nearest(map, &on(&gates.open, stops[0].floor), stops[0].at);
-            Step::new(map, start.map(|(_, gate)| gate), stops.clone(), &gates)
+            let ground = ground.on(stops[0].floor);
+            let start = ground.nearest(&on(&gates.open, stops[0].floor), stops[0].at);
+            Step::new(ground, start.map(|(_, gate)| gate), stops.clone(), &gates)
         };
         let mut steps: Vec<_> = steps.iter().map(step).collect();
         steps.sort_by_key(Step::is_locked);
@@ -660,7 +763,7 @@ mod tests {
             place(5, 2000., 0.),
         ];
         let gates = [gate(10, 0., 0.), gate(11, 2010., 100.)];
-        let steps = compute(&MAPS[0], &places, &gates, None);
+        let steps = compute(&MAPS[0], &places, &gates, None, None);
         assert_eq!(ids(&steps), [(10, vec![1, 2, 3, 4]), (11, vec![5])]);
         assert!((200. ..210.).contains(&steps[0].length));
     }
@@ -670,7 +773,7 @@ mod tests {
         // 120 m apart, with a waypoint beside the last one.
         let places = [0., 120., 240.].map(|x| place(1 + x as u64, x, 0.));
         let gates = [gate(10, -10., 0.), gate(11, 240., 10.)];
-        let steps = compute(&MAPS[0], &places, &gates, None);
+        let steps = compute(&MAPS[0], &places, &gates, None, None);
         assert_eq!(steps.len(), 2);
         assert_eq!(ids(&steps)[1], (10, vec![1, 121]));
     }
@@ -681,7 +784,7 @@ mod tests {
         let gates = [gate(10, 10., 0.), gate(11, 700., 0.)];
         let open = |ids: &[u64]| -> Vec<Step> {
             let unlocked = ids.iter().copied().collect();
-            compute(&MAPS[0], &places, &gates, Some(&unlocked))
+            compute(&MAPS[0], &places, &gates, Some(&unlocked), None)
         };
         assert_eq!(ids(&open(&[10, 11])), [(10, vec![1])]);
         assert!(open(&[10, 11])[0].locked.is_none());
@@ -699,7 +802,7 @@ mod tests {
         };
         let gates = [unknown, gate(11, 700., 0.)];
         let start = |unlocked: Option<&BTreeSet<u64>>| {
-            let steps = compute(&MAPS[0], &places, &gates, unlocked);
+            let steps = compute(&MAPS[0], &places, &gates, unlocked, None);
             steps[0].start.as_ref().map(|gate| gate.id)
         };
         assert_eq!(start(Some(&[11].into())), Some(11));
@@ -714,18 +817,23 @@ mod tests {
         places.push(place(1, 100., 0.));
         let gates = [gate(10, 0., 0.), gate(11, 5000., 0.)];
         let (map, open) = (&MAPS[0], Some(&[10].into()));
-        let steps = compute(map, &places, &gates, open);
+        let steps = compute(map, &places, &gates, open, None);
         assert_eq!(steps.len(), 2);
         assert!(!steps[0].is_locked() && steps[1].is_locked());
         assert_eq!((steps[1].stops.len(), steps[1].length.round()), (7, 8.));
         assert!(is_near(map, &places, &gates, open) && !is_near(map, &places[..7], &gates, open));
         // Nothing to unlock closer: it is a long walk.
-        assert!(!compute(map, &places, &gates[..1], open)[1].is_locked());
+        assert!(!compute(map, &places, &gates[..1], open, None)[1].is_locked());
         let atlas = Atlas {
             gates: gates.into(),
             ..Atlas::default()
         };
-        let steps = atlas.start(map, &[places[..7].to_vec(), places[7..].to_vec()], open);
+        let steps = atlas.start(
+            map,
+            &[places[..7].to_vec(), places[7..].to_vec()],
+            open,
+            None,
+        );
         assert_eq!(steps[0].stops[0].id, 1);
         assert!(steps[1].is_locked());
     }
@@ -744,7 +852,7 @@ mod tests {
         ];
         let mut deep = gate(11, 100., 0.);
         deep.floor = 78;
-        let steps = compute(&MAPS[0], &places, &[gate(10, 40., 0.), deep], None);
+        let steps = compute(&MAPS[0], &places, &[gate(10, 40., 0.), deep], None, None);
         let mut steps = ids(&steps);
         steps.sort();
         assert_eq!(steps, [(10, vec![3, 1]), (11, vec![4, 2])]);
@@ -840,9 +948,31 @@ mod tests {
         let gates: Vec<Gate> = (0..600)
             .map(|i| gate(i, spread(i * 13 + 3), spread(i * 17 + 5)))
             .collect();
-        let steps = compute(&MAPS[0], &places, &gates, None);
+        let steps = compute(&MAPS[0], &places, &gates, None, None);
         assert_eq!(steps.len(), MOST_STEPS);
         let price = steps.iter().map(Step::price);
         assert!(price.is_sorted());
+    }
+
+    #[test]
+    fn a_route_goes_around_the_water() {
+        // A lake 200 m wide between 300 and 500, with a closer waypoint across it.
+        let map = &MAPS[0];
+        let water = Water::made(map, |at| (20_300. ..20_500.).contains(&at[0]));
+        let places = [place(1, 520., 0.), place(2, 540., 0.), place(3, 280., 0.)];
+        let gates = [gate(10, 250., 0.), gate(11, 1200., 0.)];
+        let steps = compute(map, &places, &gates, None, Some(&water));
+        let mut steps = ids(&steps);
+        steps.sort();
+        assert_eq!(steps, [(10, vec![3]), (11, vec![2, 1])]);
+        // Only the other side is unlocked.
+        let open = Some(&[10].into());
+        let steps = compute(map, &places, &gates, open, Some(&water));
+        assert!(!steps[0].is_locked() && steps[1].is_locked());
+        assert_eq!(steps[1].locked.as_ref().map(|gate| gate.id), Some(11));
+        // Below the ground, the lake is not there.
+        let below = places.map(|place| Place { floor: 78, ..place });
+        let steps = compute(map, &below, &gates, open, Some(&water));
+        assert!(steps.iter().all(|step| !step.is_locked()));
     }
 }
