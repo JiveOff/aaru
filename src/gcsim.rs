@@ -342,7 +342,8 @@ pub fn turns(actions: &[Action], walks: bool) -> Vec<Turn> {
                 Some(last) => last.push_str(&word),
                 None => words.push(word),
             }
-            open = action.walk.is_none() && !matches!(action.kind, Move::Skill | Move::Burst);
+            let cut = walks && action.walk.is_some();
+            open = !cut && !matches!(action.kind, Move::Skill | Move::Burst);
         }
         let words = words.chunk_by(|a, b| a == b).map(|same| match same.len() {
             1 => same[0].clone(),
@@ -824,8 +825,10 @@ mod tests {
             action(Move::Charged, None),
         ];
         assert_eq!(turns_words(&actions, true), ["N3W", "N3DW", "C"]);
-        // Two strings all the same: the charged attack still starts on its own.
-        assert_eq!(turns_words(&actions, false), ["N3", "N3D", "C"]);
+        // Exactly what is written when no walk is read.
+        let without = actions.map(|a| Action { walk: None, ..a });
+        assert_eq!(turns_words(&actions, false), ["N3", "N3DC"]);
+        assert_eq!(turns_words(&without, true), ["N3", "N3DC"]);
     }
 
     #[test]
