@@ -6,7 +6,7 @@ use aaru_core::page::{self, Page};
 use gpui_kit::{Context, Task, px, size};
 use serde::{Deserialize, Serialize};
 
-use super::{Board, Keys, Preview, REFRESH, REFRESH_IDLE, SHORTEST_FRAME, Scene, scene};
+use super::{Board, Keys, Pointer, Preview, REFRESH, REFRESH_IDLE, SHORTEST_FRAME, Scene, scene};
 use crate::assets;
 use crate::engine::Engine;
 use crate::view::Stats;
@@ -71,14 +71,16 @@ impl Stream {
 fn draw(page: Page, engine: Arc<Engine>, cx: &mut Context<Stats>) -> Task<()> {
     cx.spawn(async move |stats, cx| {
         let mut board = Board::default();
+        let mut pointer = Pointer::default();
         loop {
             let screens = page.screens();
             let mut wait = REFRESH_IDLE;
             if screens.is_empty() {
                 board = Board::default();
             } else {
+                let pointer = pointer.look();
                 let updated = stats.read_with(cx, |stats, _| {
-                    let mut scene = scene(&engine, stats);
+                    let mut scene = scene(&engine, stats, true, pointer);
                     if scene == Scene::default() && stats.stream().example {
                         let model = engine.model();
                         scene = Preview::new(&model, stats.settings(), stats.names()).scene();

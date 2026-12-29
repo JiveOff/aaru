@@ -61,12 +61,15 @@ pub struct Settings {
     pub animations: bool,
     /// Closing the window leaves Aaru running, in the notification area.
     pub tray: bool,
-    /// Drawn over the game.
+    /// The DPS and what goes along, over the game. The nearby chests have their own switch,
+    /// and a farming route is there as long as it is followed.
     pub overlay: bool,
     /// Whether the overlay also shows the next action of `rotation`.
     pub overlay_training: bool,
     /// Whether the overlay also shows the last actions played.
     pub overlay_log: bool,
+    /// Whether the official map is behind the radar and the guide of a route.
+    pub overlay_map: bool,
     /// Where its elements go. Tables come last in TOML: from this one on.
     pub overlay_layout: Layout,
     /// What is left to take around the player.
@@ -108,6 +111,7 @@ impl Default for Settings {
             overlay: false,
             overlay_training: true,
             overlay_log: true,
+            overlay_map: true,
             overlay_layout: Layout::default(),
             overlay_chests: Chests::default(),
             streaming: Streaming::default(),
@@ -148,6 +152,11 @@ impl Default for MapFilters {
 }
 
 impl Settings {
+    /// Whether something chosen here goes over the game.
+    pub fn over_game(&self) -> bool {
+        self.overlay || self.overlay_chests.on
+    }
+
     pub fn count(&self) -> Count {
         Count {
             shields: self.count_shields,
@@ -242,6 +251,7 @@ mod tests {
             overlay: true,
             overlay_training: false,
             overlay_log: false,
+            overlay_map: false,
             overlay_layout: Layout {
                 action: Layout::default().damage,
                 ..Layout::default()

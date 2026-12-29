@@ -71,6 +71,10 @@ pub enum Command {
     Challenge,
     ChestOpened,
     Disappear,
+    TalkStart,
+    TalkEnd,
+    LoadingEnd,
+    Menu,
     Abilities,
     Reaction,
     Avatars,
@@ -82,6 +86,8 @@ pub enum Command {
     LocalGadget,
     Cast,
     Exploration,
+    Unlocked,
+    NewlyUnlocked,
     Team,
     Props,
     Profile,
@@ -109,6 +115,8 @@ pub struct Protocol {
     pub combat: Combat,
     pub engaged: Engaged,
     pub motion: Motion,
+    pub talk: Talk,
+    pub menu: Menu,
     pub hit: Hit,
     pub appear: Appear,
     pub entity: Entity,
@@ -131,6 +139,8 @@ pub struct Protocol {
     pub local_gadget: LocalGadget,
     pub cast: Cast,
     pub exploration: Exploration,
+    pub unlocked: Unlocked,
+    pub newly_unlocked: Unlocked,
     pub team: Team,
     pub props: Props,
     pub prop: Prop,
@@ -176,7 +186,7 @@ impl Protocol {
         items.filter(|(id, _)| *id != self.union.command).collect()
     }
 
-    fn commands(&self) -> [(u16, Command); 35] {
+    fn commands(&self) -> [(u16, Command); 41] {
         [
             (self.area.command, Command::Area),
             (self.scene.command, Command::Scene),
@@ -193,6 +203,10 @@ impl Protocol {
             (self.challenge.command, Command::Challenge),
             (self.chest_opened.command, Command::ChestOpened),
             (self.disappear.command, Command::Disappear),
+            (self.talk.start, Command::TalkStart),
+            (self.talk.end, Command::TalkEnd),
+            (self.loading.end, Command::LoadingEnd),
+            (self.menu.command, Command::Menu),
             (self.abilities.command, Command::Abilities),
             (self.reaction.command, Command::Reaction),
             (self.avatars.command, Command::Avatars),
@@ -204,6 +218,8 @@ impl Protocol {
             (self.local_gadget.command, Command::LocalGadget),
             (self.cast.command, Command::Cast),
             (self.exploration.command, Command::Exploration),
+            (self.unlocked.command, Command::Unlocked),
+            (self.newly_unlocked.command, Command::NewlyUnlocked),
             (self.team.command, Command::Team),
             (self.props.command, Command::Props),
             (self.profile.command, Command::Profile),
@@ -277,6 +293,7 @@ pub struct DpsTest {
 #[serde(deny_unknown_fields)]
 pub struct Loading {
     pub command: u16,
+    pub end: u16,
     pub stage: u32,
     pub info: u32,
     pub id: u32,
@@ -344,6 +361,22 @@ pub struct Motion {
     pub state: u32,
     pub jump: u64,
     pub dash: u64,
+    pub still: u64,
+    pub paused: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Talk {
+    pub start: u16,
+    pub end: u16,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Menu {
+    pub command: u16,
+    pub open: u32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -399,6 +432,8 @@ pub struct Entity {
     pub gadget_group: u32,
     pub gadget_config: u32,
     pub gadget_state: u32,
+    pub gadget_gather: u32,
+    pub gather_item: u32,
     pub abilities: u32,
     pub abilities_state: u32,
     pub ability: u32,
@@ -424,6 +459,14 @@ pub struct Challenge {
     pub starters: Vec<u64>,
     pub running: u64,
     pub done: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Unlocked {
+    pub command: u16,
+    pub scene: u32,
+    pub points: u32,
 }
 
 #[derive(Debug, Deserialize)]

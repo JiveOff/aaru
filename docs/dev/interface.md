@@ -50,7 +50,7 @@ Keyboard, animations, first launch, overlay, and Aaru without its window.
 - `Model::linked` tells whether the game is connected, or a recording is played. Without it,
   what only the game can fill is hidden: the pages of `Page::needs_game` (they come last in
   `Page::MENU`, so that no other row moves), the location on the overview, and on the map the
-  radar's switch and the empty list of chests. Do the same for anything new of that kind. When
+  radar's switch, a route's and the empty list of chests. Do the same for anything new of that kind. When
   the game closes, `Stats::follow_link` turns the current fight on display into a past one.
 - `Settings::animations` turns all of them off, the ready-made components' too
   (`follow_animations`). The welcome screen is then skipped. The system's own choice
@@ -79,8 +79,8 @@ After an update, only the questions that it brought are asked, once, without the
 - They come when the window first opens, never by themselves for an Aaru in the notification
   area. Everything else goes on behind, Discord and the overlay included.
 - The news of the update (`whats_new.rs`) wait for the end of the questions.
-- The chests need the overlay: accepting them turns it on, and the question says so to someone
-  who refused the DPS.
+- The question about the chests shows the radar and the circle, drawn for real
+  (`Preview::exploring`): the answer chooses one of them.
 
 In both cases:
 
@@ -131,6 +131,12 @@ the bottom left, last actions played, by default at the top under a boss's life 
 timer, and next action of the rotation during a training, by default under the character. Off by default. It has its own section in the settings, and the
 Training page has the same switch.
 
+What is over the game has two switches, which ignore each other (asked by Antoine on
+2026-12-29): `Settings::overlay` for the DPS and all that goes with it, up to the rotation, and
+`overlay_chests.on` for the nearby chests. The guide of a farming route shows as long as it is
+followed, whatever they say. The window is there for any of the three (`Stats::wants_overlay`).
+OBS always has the DPS, and the chests with their switch.
+
 - Nothing is injected. `Follower` finds the game's window (Unity's window class,
   owned by the process seen in the system's list), reads its position, and covers
   its inside. It hides when the game is not in front. Exclusive full screen, if
@@ -155,17 +161,58 @@ Training page has the same switch.
   game on 2026-12-28, with Skirk's `hE`.
 - Nearby chests (`overlay/nearby.rs`, asked by Antoine on 2026-12-29), off by default: a radar
   with the north at the top, by default in the middle of the left edge, or marks in a circle
-  around the center of the screen. Its switch turns the overlay on if
-  neither overlay is. The one of the Map page says "in game": the overlay for OBS is not
-  enough for it. Within 150 m by default (Antoine,
+  around the center of the screen. The settings and the Map page have the same switch.
+  Within 150 m by default (Antoine,
   after a chest at 108 m that a range of 100 left out). It shows what the game has announced and that is not taken, with the
   Map page's filters for chests, oculi and challenges. Not the other points of the official map:
   this close, a chest that the game does not announce is most likely opened already.
+- The official map is behind the radar and the guide of a farming route (`overlay/land.rs`), with
+  a switch of its own. Over the game, nine images make one that slides under the disc: GPUI
+  cannot cut several of them in a circle. The guide takes the place of the radar. The
+  circle around the character, when it is on, shows the stops of the step instead of the chests:
+  the next one stands out, even when another is closer.
 - No packet known gives the camera's direction. The top of the circle is where the character
   faces: right while walking, wrong while looking around. The radar does not depend on it.
-- The position comes about twice a second (`glide.rs` fills the gaps), and the radar is drawn
-  30 times a second at most while the player walks, not at all when they stand still.
-- It hides during fights, in domains and in someone else's world. Seen over the game by Antoine on
+- The position comes about twice a second (`glide.rs` fills the gaps: a steady pace from one
+  place to the next, a spring for the direction, since the character turns at once). The radar is
+  drawn 30 times a second at most while the player walks, not at all when they stand still. With
+  the circle, every frame while they turn.
+- GPUI rounds each part of a drawing to the screen's pixels on its own: what moves is put on a
+  whole pixel (`Ui::whole`), or a picture shakes in its frame.
+- A finished fight stays 6 s after its last hit, its last actions 2 s (Antoine, 2026-12-29: 15 s
+  was too long). The marks of the circle fade out where another element is.
+  Those in nearly the same direction move apart, their tips still show the way.
+  They get smaller and fainter with the distance (Antoine), counted from the nearest one.
+- The radar zooms by itself on the nearest target, from 40 m to 10 m away (asked by Antoine on
+  2026-12-29): down to 18 m from the middle to the edge. The span only depends on the distance,
+  so it cannot go back and forth, and it takes half a second when another target becomes the
+  nearest. What is further stays at the edge, dimmed. The ring keeps a round number of metres.
+- The whole overlay, over the game and for OBS, hides while the player only watches (asked by
+  Antoine on 2026-12-29), see `World::watching`:
+  - In scenes: the game tells the position about twice a second even when the player stands
+    still, and stops while a scene plays. Two scenes recorded live: 31.6 s and 65.7 s without any.
+    It also stops 10 to 66 times an hour in ordinary play, nearly always after motion state 37,
+    for a reason not known: the player stands still, and comes back at the same place. These do
+    not count. It goes on in menus and in the
+    pause. In 46 fights, 1.42 s at most, but for one attack that stopped it for 6.8 s: attacking
+    counts as playing.
+  - In the dialogues that hold the player, where the position goes on: `[talk]` in
+    `config/protocol.toml`. Twelve starts seen, each with its end 5 to 115 s later, a choice of
+    answers included. Two are known to hold the player. Some dialogues that hold them
+    too have no start, and look like standing still (one of 3 minutes): the overlay stays there.
+  - In loading screens, teleports included, from `[loading]`: one start and one end each, in 65
+    of 65. The end comes before the game's picture, so the overlay waits 1.5 s more: tuned by eye,
+    as no message tells when the picture is back. In 13 of the 65, the player stayed at the same
+    place, for a reason not known: it hides then too, for a few seconds.
+  - Not in a video: in the only one recorded live, the position went on and no message was its
+    own. The game told a menu was open (`[menu]`) all along, so the nearby chests hide.
+- The nearby chests hide in menus and in the pause (`[menu]`), and as soon as Windows shows the
+  mouse's pointer over the game for 0.7 s: it does in every dialogue and menu, not while
+  exploring, unless Alt is held (told by Antoine on 2026-12-29). This covers the dialogues
+  without a start. It only counts once it was seen hidden, and most likely says nothing with a
+  controller. On Linux, the X server gives the pointer's image, which Wine empties to hide it: tried
+  with a small program in Wine 9 on X11, not with the game nor Xwayland. The figures of a
+  fight stay there: it is when they are read (Antoine's choice). The chests also hide during fights, in domains and in someone else's world. Seen over the game by Antoine on
   2026-12-29 (the radar).
 - Keys are the game's default ones, named after the player's keyboard layout (`A`
   for the burst on AZERTY). Keys changed in the game are not known.

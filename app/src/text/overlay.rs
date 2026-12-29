@@ -26,6 +26,8 @@ pub struct Overlay {
     pub chests_range: &'static str,
     pub chests_range_detail: &'static str,
     pub chests_in_fights: &'static str,
+    pub map: &'static str,
+    pub map_detail: &'static str,
     pub placement: &'static str,
     pub placement_detail: &'static str,
     pub placement_reset: &'static str,
@@ -36,16 +38,16 @@ pub struct Overlay {
 }
 
 pub(super) static ENGLISH: Overlay = Overlay {
-    name: "Overlay on the game",
+    name: "DPS over the game",
     tab: "Overlay and streaming",
-    detail: "DPS, damage and team. The game must be windowed or borderless.",
+    detail: "With the damage and the team. The game must be windowed or borderless.",
     #[cfg(target_os = "linux")]
     restart: "On this desktop, it shows once Aaru has been closed and opened again, before Genshin.",
     training: "Next action in the overlay",
     training_detail: "During a training, with the rotation's team.",
     log: "Last actions in the overlay",
     log_detail: "Written as on KeqingMains: E, hE when held, Q, N3C…",
-    chests: "Nearby chests in the overlay",
+    chests: "Nearby chests over the game",
     chests_detail: "Chests, oculi and challenges left around you, with the filters of the Map page.",
     chests_here: "Show in game",
     chests_shape: "Display",
@@ -54,6 +56,8 @@ pub(super) static ENGLISH: Overlay = Overlay {
     chests_range: "Distance",
     chests_range_detail: "It goes away when nothing is left within this distance.",
     chests_in_fights: "Keep during fights",
+    map: "Map behind the radar",
+    map_detail: "HoYoverse's map, darkened, under the nearby chests and the farming routes.",
     placement: "Position on the screen",
     placement_detail: "Drag an element: it snaps to the edges, the center and the other ones. Hold Shift to place it freely.",
     placement_reset: "Reset",
@@ -64,16 +68,16 @@ pub(super) static ENGLISH: Overlay = Overlay {
 };
 
 pub(super) static FRENCH: Overlay = Overlay {
-    name: "Overlay sur le jeu",
+    name: "DPS sur le jeu",
     tab: "Overlay et streaming",
-    detail: "DPS, dégâts et équipe. Le jeu doit être en fenêtré, avec ou sans bordure.",
+    detail: "Avec les dégâts et l'équipe. Le jeu doit être en fenêtré, avec ou sans bordure.",
     #[cfg(target_os = "linux")]
     restart: "Sur ce bureau, il s'affiche une fois Aaru fermé puis rouvert, avant Genshin.",
     training: "Prochaine action dans l'overlay",
     training_detail: "Pendant un entraînement, avec l'équipe de la rotation.",
     log: "Dernières actions dans l'overlay",
     log_detail: "Avec la notation de KeqingMains : E, hE si maintenu, Q, N3C…",
-    chests: "Coffres proches dans l'overlay",
+    chests: "Coffres proches sur le jeu",
     chests_detail: "Coffres, oculus et défis qu'il te reste autour de toi, avec les filtres de la page Carte.",
     chests_here: "Afficher en jeu",
     chests_shape: "Affichage",
@@ -82,6 +86,8 @@ pub(super) static FRENCH: Overlay = Overlay {
     chests_range: "Distance",
     chests_range_detail: "L'affichage disparaît quand il ne reste rien dans ce rayon.",
     chests_in_fights: "Garder pendant les combats",
+    map: "Carte derrière le radar",
+    map_detail: "La carte d'HoYoverse, assombrie, sous les coffres proches et les routes de farm.",
     placement: "Position à l'écran",
     placement_detail: "Fais glisser un élément : il s'aimante aux bords, au centre et aux autres éléments. Maintiens Maj pour le placer librement.",
     placement_reset: "Réinitialiser",

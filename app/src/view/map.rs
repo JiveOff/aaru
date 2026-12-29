@@ -5,6 +5,7 @@
 
 mod draw;
 mod ink;
+mod routes;
 mod site;
 mod trail;
 
@@ -24,6 +25,7 @@ use super::*;
 use crate::assets::read_image;
 use crate::glide::Glide;
 use draw::{Mark, Picture, Scene, Sign, What};
+use routes::RouteView;
 use site::Site;
 use trail::{Drawn, TrailView};
 
@@ -211,6 +213,7 @@ pub(super) struct MapView {
     spots: HashMap<u64, Spots>,
     lang: Option<Lang>,
     site: Site,
+    routes: RouteView,
     left: Option<Left>,
     player: Option<Glide>,
     /// By name.
@@ -234,6 +237,7 @@ impl Default for MapView {
             spots: HashMap::new(),
             lang: None,
             site: Site::default(),
+            routes: RouteView::default(),
             left: None,
             player: None,
             pictures: HashMap::new(),
@@ -284,6 +288,11 @@ impl MapView {
         self.found = false;
         self.chosen = None;
         self.left = None;
+        self.routes.leave();
+    }
+
+    pub(super) fn routes_open(&self) -> bool {
+        self.routes.open
     }
 
     /// Back to the player, in whatever world they are.
@@ -384,6 +393,9 @@ impl MapView {
 
     /// Everything to draw on the background, the most useful last: on top.
     fn marks(&mut self, model: &Model) -> Vec<Mark> {
+        if self.routes.open {
+            return Vec::new();
+        }
         let left = self.left(model);
         let chosen = self.chosen;
         // Thousands of them: only from near.
@@ -461,20 +473,29 @@ impl Stats {
             view.chosen = None;
         }
         view.follow_player(model.world.player, animated);
-        let camera = view.look();
-        if view.player.is_some_and(|glide| glide.progress() < 1.) {
+        view.look();
+        if view
+            .player
+            .is_some_and(|glide| glide.progress() < 1. || glide.turns())
+        {
             window.request_animation_frame();
         }
-        let marks = view.marks(model);
         self.ask_spots(cx);
         self.ask_places(cx);
+        self.prepare_route(model, cx);
+        let camera = self.map_view.look();
+        let marks = self.map_view.marks(model);
         self.ask_note(model, cx);
         let trail = self.trail(&camera, model, window, cx);
-        let scene = self.scene(camera, marks, trail, window, cx);
+        let route = self.map_view.drawn_route(model, Instant::now());
+        let scene = self.scene(camera, marks, trail, route, window, cx);
         h_flex()
             .size_full()
             .items_start()
-            .child(self.map_side(model, cx))
+            .child(match self.route_side(model, cx) {
+                Some(side) => side.into_any_element(),
+                None => self.map_side(model, cx).into_any_element(),
+            })
             .child(self.map_area(scene, model, cx))
             .into_any_element()
     }
@@ -493,6 +514,7 @@ impl Stats {
         if self.map_view.lang.replace(lang) != Some(lang) {
             self.map_view.spots.clear();
             self.map_view.site.notes.clear();
+            self.map_view.routes.forget_names();
         }
         if !self.settings.images || self.map_view.spots.contains_key(&map.scene) {
             return;
@@ -523,6 +545,7 @@ impl Stats {
         camera: Camera,
         marks: Vec<Mark>,
         trail: Drawn,
+        route: Option<draw::Route>,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Scene {
@@ -566,6 +589,7 @@ impl Stats {
             icons,
             labels,
             trail,
+            route,
             marks,
             player: player.map(|p| Sign {
                 at: camera.map.place(p.at()),
@@ -609,6 +633,7 @@ impl Stats {
     /// The page is left: its images are read again next time, in a few milliseconds.
     pub(super) fn close_map(&mut self, cx: &mut App) {
         self.map_view.site.forget_failures();
+        self.map_view.routes.forget_failures();
         for picture in self.map_view.pictures.drain() {
             forget(picture.1, cx);
         }
@@ -620,6 +645,10 @@ impl Stats {
         let kept = self.map_view.bounds.clone();
         let this = cx.weak_entity();
         let card = self.chosen_card(&scene.camera, scene.scale, model);
+        let rights = match &scene.route {
+            Some(route) if route.official => self.text().routes.rights,
+            _ => text.rights,
+        };
         let measure = move |bounds, _: &mut Window, cx: &mut App| {
             if kept.replace(bounds) != bounds {
                 // The images in sight are not the same.
@@ -677,7 +706,7 @@ impl Stats {
                     .bottom(px(6.))
                     .text_size(px(11.))
                     .text_color(theme::secondary())
-                    .child(text.rights),
+                    .child(rights),
             )
     }
 
@@ -717,10 +746,22 @@ impl Stats {
             return;
         }
         let engine = self.engine.clone();
-        let marks = self.map_view.marks(&engine.model());
         let bounds = self.map_view.bounds.get();
         let scale = window.scale_factor();
         let reach = draw::reach(camera.zoom);
+        if self.map_view.routes.open {
+            let near = |at| {
+                let away = camera.place(at, bounds, scale) - event.position;
+                let away = away.x.as_f32().hypot(away.y.as_f32());
+                (away <= reach).then_some(away)
+            };
+            let step = self.map_view.step_at(&engine.model(), near);
+            if let Some(step) = step {
+                self.choose_step(step, cx);
+            }
+            return;
+        }
+        let marks = self.map_view.marks(&engine.model());
         // The last ones are above.
         let under = marks.iter().rev().filter_map(|mark| {
             let away = camera.place(mark.at, bounds, scale) - event.position;
@@ -1084,7 +1125,10 @@ impl Stats {
     fn map_side(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text().map;
         let query = self.query(cx);
-        let rows = if query.is_empty() {
+        let routes = self.map_view.routes.open;
+        let rows = if routes {
+            self.material_rows(model, &query, cx)
+        } else if query.is_empty() {
             let mut rows = self.kept_rows(model, cx);
             let site = self.site_rows("", cx);
             if !site.is_empty() {
@@ -1112,7 +1156,12 @@ impl Stats {
             .border_r_1()
             .border_color(theme::border())
             .child(self.search_box())
-            .children(model.linked().then(|| self.in_game(cx)).flatten())
+            .child(self.map_tabs(cx))
+            .children(
+                (!routes && model.linked())
+                    .then(|| self.in_game(cx))
+                    .flatten(),
+            )
             .child(
                 div().flex_1().min_h_0().child(
                     v_flex()
@@ -1141,7 +1190,7 @@ impl Stats {
                     .child(div().child(text.overlay.chests_here))
                     .child(small_text(detail)),
             )
-            .child(self.chests_switch(true, cx));
+            .child(self.chests_switch(cx));
         (overlay::AVAILABLE || self.settings.streaming.on).then_some(row)
     }
 

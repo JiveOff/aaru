@@ -40,7 +40,7 @@ const IMAGES: &str = "https://act-webstatic.hoyoverse.com/map_manage/map";
 pub struct Map {
     /// Its number in the game, and on the site.
     pub scene: u64,
-    id: u32,
+    pub(crate) id: u32,
     /// Where its images are, and the folder that keeps them: the images of another version
     /// are not read again.
     version: &'static str,
@@ -159,9 +159,23 @@ impl Map {
         ]
     }
 
+    /// The other way, without the height.
+    pub fn ground(&self, place: [f32; 2]) -> [f32; 3] {
+        [
+            (self.shift[1] + self.origin[1] - place[1]) / self.scale[1],
+            0.,
+            (self.shift[0] + self.origin[0] - place[0]) / self.scale[0],
+        ]
+    }
+
     /// In metres, between two places of this map.
     pub fn distance(&self, a: [f32; 2], b: [f32; 2]) -> f32 {
         (a[0] - b[0]).hypot(a[1] - b[1]) / self.scale[0]
+    }
+
+    /// Pixels of the most detailed images for a metre.
+    pub fn detail(&self) -> f32 {
+        self.scale[0]
     }
 
     /// Address of an image of the background, such as "2-17-16": level, column and row.
@@ -184,7 +198,7 @@ impl Map {
         known.then(|| format!("{IMAGES}/{id}/{version}/{x}_{y}_{level}.webp"))
     }
 
-    fn address(&self, page: &str, lang: Lang) -> String {
+    pub(crate) fn address(&self, page: &str, lang: Lang) -> String {
         let lang = match lang {
             Lang::English => "en-us",
             Lang::French => "fr-fr",
@@ -197,10 +211,7 @@ impl Map {
         let url = self.address(POINTS, Lang::English) + &format!("&label_ids={group}");
         let mut places: HashMap<u64, Vec<Place>> = HashMap::new();
         for p in points(&web::download_up_to(&url, HEAVIEST)?)? {
-            let place = Place {
-                id: p.id,
-                at: self.point(&p),
-            };
+            let place = self.known(&p);
             places.entry(p.label_id).or_default().push(place);
         }
         Ok(places)
@@ -212,8 +223,21 @@ impl Map {
         note(&web::download(&url)?)
     }
 
-    fn point(&self, point: &Point) -> [f32; 2] {
-        [point.x_pos + self.origin[0], point.y_pos + self.origin[1]]
+    pub(crate) fn known(&self, point: &Point) -> Place {
+        Place {
+            id: point.id,
+            at: self.point(point),
+            floor: point.floor(),
+        }
+    }
+
+    pub(crate) fn point(&self, point: &Point) -> [f32; 2] {
+        self.at([point.x_pos, point.y_pos])
+    }
+
+    /// From the coordinates of the site.
+    pub(crate) fn at(&self, [x, y]: [f32; 2]) -> [f32; 2] {
+        [x + self.origin[0], y + self.origin[1]]
     }
 
     /// The chests, the oculi, the puzzles, and the names of everything else.
@@ -452,14 +476,30 @@ pub struct Label {
 pub struct Place {
     pub id: u64,
     pub at: [f32; 2],
+    /// Its floor on the site, 0 at the surface. The site knows no height.
+    pub floor: u64,
 }
 
-#[derive(Deserialize)]
-struct Point {
-    id: u64,
-    label_id: u64,
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub(crate) struct Point {
+    pub(crate) id: u64,
+    pub(crate) label_id: u64,
     x_pos: f32,
     y_pos: f32,
+    #[serde(default)]
+    point_group: Option<Floor>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub(crate) struct Floor {
+    #[serde(default)]
+    floor_id: u64,
+}
+
+impl Point {
+    fn floor(&self) -> u64 {
+        self.point_group.map_or(0, |floor| floor.floor_id)
+    }
 }
 
 /// Cut when it is too long for a card.
@@ -654,6 +694,8 @@ mod tests {
             let point = [px + map.origin[0], py + map.origin[1]];
             let off = map.distance(map.place([x, 0., z]), point);
             assert!(off < 15., "{scene}: {off}");
+            let back = map.ground(map.place([x, 0., z]));
+            assert!((back[0] - x).abs() < 0.1 && (back[2] - z).abs() < 0.1);
         }
         assert!(of(20001).is_none());
     }

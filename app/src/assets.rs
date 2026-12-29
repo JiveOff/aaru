@@ -64,6 +64,12 @@ pub fn read_image(name: &str) -> Option<Vec<u8>> {
     STORE.as_ref().and_then(|store| store.load(name))
 }
 
+/// The same, downloaded now if it is not there: never from the window's thread.
+pub fn get_image() -> impl Fn(&str) -> Option<Vec<u8>> + Sync {
+    let ask = images::online();
+    move |name| STORE.as_ref()?.get(name, &ask)
+}
+
 /// Downloads what is shown, in the background, until `stop` becomes true.
 pub fn download(model: &Arc<Mutex<Model>>, stop: &Arc<AtomicBool>) {
     let (model, stop) = (model.clone(), stop.clone());

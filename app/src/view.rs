@@ -597,9 +597,14 @@ impl Stats {
         self.stream = Stream::new(&self.settings.streaming, &self.engine, cx);
     }
 
+    /// Whether something is to be drawn over the game.
+    pub fn wants_overlay(&self) -> bool {
+        self.settings.over_game() || self.engine.model().guide.is_some()
+    }
+
     /// Opens the overlay's window the first time it is wanted.
     fn open_overlay(&mut self, cx: &mut Context<Self>) {
-        if overlay::AVAILABLE && self.settings.overlay && !self.overlay_open {
+        if overlay::AVAILABLE && !self.overlay_open && self.wants_overlay() {
             self.overlay_open = true;
             overlay::open(self.engine.clone(), cx.weak_entity(), cx);
         }
@@ -618,22 +623,14 @@ impl Stats {
             }))
     }
 
-    /// On the Map page and in the settings. `in_game`: speaks of the overlay over the game
-    /// only, not of the one for OBS, which is enough in the settings.
-    fn chests_switch(&self, in_game: bool, cx: &mut Context<Self>) -> Switch {
-        let settings = &self.settings;
-        let over_game = in_game && overlay::AVAILABLE;
-        let elsewhere = settings.streaming.on && !over_game;
-        let on = settings.overlay_chests.on && (settings.overlay || elsewhere);
+    /// On the Map page and in the settings. Whether the DPS shows changes nothing to it.
+    fn chests_switch(&self, cx: &mut Context<Self>) -> Switch {
         Switch::new("overlay-chests")
             .accessibility_label(self.text().overlay.chests)
-            .checked(on)
-            .on_change(cx.listener(move |this, on: &bool, _, cx| {
+            .checked(self.settings.overlay_chests.on)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.overlay_chests.on = *on;
-                if *on && !elsewhere {
-                    this.settings.overlay = true;
-                    this.open_overlay(cx);
-                }
+                this.open_overlay(cx);
                 this.save();
                 cx.notify();
             }))
@@ -722,6 +719,7 @@ impl Stats {
             Page::Achievements => text.achievements.search_achievements,
             Page::Wishes => text.wishes.search_wishes,
             Page::Training => text.training.search_rotations,
+            Page::Map if self.map_view.routes_open() => text.routes.search,
             Page::Map => text.map.search,
             Page::Fights | Page::Past(_) => text.fights.search_fights,
             _ => text.search,

@@ -598,6 +598,12 @@ impl Roster {
         materials
     }
 
+    /// How many of this material.
+    pub fn count_of(&self, material: u64) -> u64 {
+        let stacks = self.stacks.values().filter(|stack| stack.id == material);
+        stacks.map(|stack| stack.count).sum()
+    }
+
     /// How much of a currency, such as `materials::MORA`. `None` until it is known.
     pub fn currency(&self, item: u64) -> Option<u64> {
         self.wallet.get(&item).copied()
@@ -1382,6 +1388,7 @@ mod tests {
         let hooks = |r: &Roster| r.materials().get(&u64::from(HOOK)).copied();
         let levels = |r: &Roster| -> Vec<u32> { r.all_weapons().map(|(w, _)| w.level).collect() };
         assert_eq!((hooks(&roster), roster.materials().len()), (Some(7), 11));
+        assert_eq!(roster.count_of(HOOK.into()), 7);
 
         // Picked up, then a weapon raised, then everything of a kind spent.
         assert!(roster.command(1, UNNAMED, &message(&[stack(20, HOOK, 8)])));
