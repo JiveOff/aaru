@@ -406,7 +406,7 @@ impl Fight {
     /// Milliseconds spent far from every enemy, between the first and last hit.
     /// `None` if positions were not recorded.
     pub fn away(&self) -> Option<i64> {
-        let (start, end) = (self.hits.first()?.at, self.hits.last()?.at);
+        let (start, end) = self.dealt()?;
         self.distances.first()?;
         let next = self.distances.iter().skip(1).map(|d| d.at);
         let spans = self.distances.iter().zip(next.chain([end]));
@@ -541,8 +541,10 @@ impl Fight {
 
     /// Enemies hit, most recent first.
     pub fn targets(&self) -> Vec<EntityId> {
+        let mut hits: Vec<&Hit> = self.hits.iter().chain(&self.absorbed).collect();
+        hits.sort_by_key(|h| h.at);
         let mut targets = Vec::new();
-        for hit in self.hits.iter().rev() {
+        for hit in hits.into_iter().rev() {
             if !targets.contains(&hit.target) {
                 targets.push(hit.target);
             }

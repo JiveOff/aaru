@@ -127,6 +127,9 @@ Antoine on 2026-12-29, from a mockup.
   Both are drawn by hand, from `FightView::under_mouse`: the library's only know the chart.
 - Several changes on the same pixel are drawn as one (`gauges::steps_seen`): Furina alone
   changes the HP of the team several times per second.
+- Everything runs to `Fight::dealt`, the last hit on an enemy or on its shield. With
+  `Fight::hits` alone, the actions and buffs of a Stygian fight of 32 s stopped at 4 s: the
+  boss's shield had taken the rest.
 - To look at it without a capture: write a made-up `Fight` with `fight_store::save` and its
   `Summary` with `history::append`, in the folder given by `APPDATA`.
 

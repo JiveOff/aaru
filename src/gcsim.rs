@@ -336,7 +336,8 @@ pub fn stays(fight: &Fight) -> Vec<Stay> {
         turns.extend(first.map(|turn| (start + turn[0].at, Some(turn[0].avatar))));
     } else {
         let avatars = fight.field.iter();
-        turns.extend(avatars.map(|(at, id)| (*at, fight.own.get(id).copied())));
+        let played = |id| fight.own.get(id).copied().filter(|_| fight.fielded(*id));
+        turns.extend(avatars.map(|(at, id)| (*at, played(id))));
     }
     turns.dedup_by_key(|(_, avatar)| *avatar);
     let ends = turns.iter().skip(1).map(|(at, _)| *at).chain([i64::MAX]);
@@ -559,7 +560,7 @@ fn setup(out: &mut String, c: &Character, roster: &Roster, names: &Names) -> Opt
 /// The enemy that took the most damage: the others are not simulated.
 fn target(fight: &Fight, names: &Names) -> String {
     let mut damage: BTreeMap<u64, f64> = BTreeMap::new();
-    for hit in &fight.hits {
+    for hit in landed(fight) {
         *damage.entry(hit.target).or_default() += f64::from(hit.damage);
     }
     let main = damage.iter().max_by(|a, b| a.1.total_cmp(b.1));
@@ -738,6 +739,8 @@ mod tests {
         fight.absorbed = vec![hit(21_000, source, Origin::Burst)];
         let names = Names::load(Lang::English).unwrap();
         assert_eq!(notation(&fight, &names), "Furina E Q > Skirk E > Furina Q");
+        // The page ends the buffs and its axis there too.
+        assert_eq!(fight.dealt(), Some((1500, 21_000)));
     }
 
     #[test]
