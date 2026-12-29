@@ -164,6 +164,9 @@ artifact = 9
 artifact_guid = 2
 monster = 11
 monster_id = 1
+# The same group as the chest it guards.
+monster_group = 2
+monster_config = 3
 gadget = 13
 gadget_owner = 4
 gadget_kind = 1
@@ -200,6 +203,24 @@ entity = 8
 # Missing when it is ready, 101 when locked.
 state = 14
 opened = 102
+
+# A challenge starts. Its chest comes then, locked, or only at the success. Seen four times.
+[challenge]
+command = 5228
+group = 13
+# Objects of the game that start one.
+starters = [70350082, 70350083, 70350084]
+# State of a starter, as in `[object_state]`. Missing when it is to do, or failed.
+running = 201
+done = 202
+
+# A Seelie to follow to its court. Its chest comes there, in the same group, 2 s after it.
+# Objects of the game, and states of the court. Seen twice.
+[seelie]
+guide = 70710010
+court = 70710006
+arrived = 201
+done = 203
 
 # The player has just opened a chest. Seen three times, never for anything else.
 [chest_opened]
