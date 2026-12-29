@@ -1,6 +1,6 @@
 //! Where the game's window is, asked to the X server. Wine's windows are X11 ones, on
 //! Wayland too, through Xwayland. The game itself is not touched: only the position of its
-//! window is read.
+//! window is read, and whether the mouse's pointer shows.
 
 use std::env;
 use std::time::{Duration, Instant};
@@ -11,6 +11,7 @@ use x11rb::connection::Connection as _;
 use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::res::{ClientIdMask, ClientIdSpec, ConnectionExt as _};
 use x11rb::protocol::shape::{ConnectionExt as _, SK, SO};
+use x11rb::protocol::xfixes::ConnectionExt as _;
 use x11rb::protocol::xproto::{
     AtomEnum, ClipOrdering, ConfigureWindowAux, ConnectionExt as _, StackMode, Window,
 };
@@ -86,6 +87,16 @@ impl Follower {
         self.server.as_ref().map(|s| s.keys).unwrap_or_default()
     }
 
+    /// Whether the mouse's pointer shows, as of the last [`Self::place`]. The game hides it
+    /// while the player explores or fights, and shows it in dialogues and menus.
+    pub fn pointer(&self) -> Option<bool> {
+        let server = self.server.as_ref().filter(|server| server.pointers)?;
+        let image = server.connection.xfixes_get_cursor_image().ok()?;
+        // To hide it, Wine gives it an image with nothing on it.
+        let image = image.reply().ok()?.cursor_image;
+        Some(image.iter().any(|pixel| pixel >> 24 != 0))
+    }
+
     /// Puts our own window over the game, and lets every click through it.
     pub fn cover(&mut self, own: u32, place: &Place) {
         if let Some(server) = &mut self.server {
@@ -100,6 +111,8 @@ struct Server {
     root: Window,
     active: u32,
     composited: bool,
+    /// It can tell the image of the mouse's pointer.
+    pointers: bool,
     screens: Vec<Screen>,
     keys: Keys,
     /// The last window in front, and whether it is the game's.
@@ -130,11 +143,14 @@ impl Server {
         connection.randr_query_version(1, 5)?.reply()?;
         connection.res_query_version(1, 2)?.reply()?;
         connection.shape_query_version()?.reply()?;
+        let version = connection.xfixes_query_version(4, 0);
+        let pointers = version.is_ok_and(|version| version.reply().is_ok());
         Ok(Self {
             connection,
             root,
             active,
             composited,
+            pointers,
             screens: Vec::new(),
             keys: Keys::default(),
             front: None,

@@ -168,8 +168,13 @@ Training page has the same switch.
     answers included. Two are known to hold the player. Some dialogues that hold them
     too have no start, and look like standing still (one of 3 minutes): the overlay stays there.
   - No message was found for a video, and none was recorded live.
-- The nearby chests hide in menus and in the pause (`[menu]`). The figures of a fight stay
-  there: it is when they are read. The chests also hide during fights, in domains and in someone else's world. Seen over the game by Antoine on
+- The nearby chests hide in menus and in the pause (`[menu]`), and as soon as Windows shows the
+  mouse's pointer over the game for 0.7 s: it does in every dialogue and menu, not while
+  exploring, unless Alt is held (told by Antoine on 2026-12-29). This covers the dialogues
+  without a start. It only counts once it was seen hidden, and most likely says nothing with a
+  controller. On Linux, the X server gives the pointer's image, which Wine empties to hide it: not
+  tried with Wine nor the game. The figures of a
+  fight stay there: it is when they are read (Antoine's choice). The chests also hide during fights, in domains and in someone else's world. Seen over the game by Antoine on
   2026-12-29 (the radar).
 - Keys are the game's default ones, named after the player's keyboard layout (`A`
   for the burst on AZERTY). Keys changed in the game are not known.
