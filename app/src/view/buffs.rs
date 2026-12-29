@@ -22,7 +22,7 @@ pub(super) struct Axis {
 
 impl Axis {
     /// From 0 to 1. A point stands for the damage of a whole step: its middle.
-    fn place(self, at: i64) -> f32 {
+    pub(super) fn place(self, at: i64) -> f32 {
         let length = self.step * (self.points as i64 - 1).max(1);
         ((at - self.start - self.step / 2) as f32 / length as f32).clamp(0.0, 1.0)
     }
@@ -185,6 +185,8 @@ impl Stats {
         };
         let rows = v_flex()
             .pb_2()
+            .pl(px(timeline::GUTTER))
+            .pr(px(timeline::MARGIN))
             .gap(px(if compact { 0. } else { 4. }))
             .children(rows);
         Some(v_flex().child(header).child(rows))

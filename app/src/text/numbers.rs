@@ -31,6 +31,19 @@ impl Text {
         }
     }
 
+    /// A round value, as beside a chart: "250k", "1M", "2.5M".
+    pub fn round(&self, value: f64) -> String {
+        let (value, unit) = match value {
+            1e6.. => (value / 1e6, "M"),
+            1e3.. => (value / 1e3, "k"),
+            _ => (value, ""),
+        };
+        match self.lang {
+            Lang::English => format!("{value}{unit}"),
+            Lang::French => format!("{value}{unit}").replace('.', ","),
+        }
+    }
+
     /// Three digits, to follow damage at a glance: "1.53M", "48.2k".
     pub fn brief(&self, value: f64) -> String {
         // From where rounding would give "1000k".

@@ -21,6 +21,7 @@ mod overview;
 mod placement;
 mod settings;
 mod skills;
+mod timeline;
 mod tools;
 mod training;
 mod upcoming;

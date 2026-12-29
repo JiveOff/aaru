@@ -30,6 +30,8 @@ pub(super) struct FightView {
     pub(super) team_curve_hidden: bool,
     /// Whose buffs the fight page shows; otherwise whoever deals the most.
     pub(super) buffs_of: Option<buffs::Holder>,
+    /// The point of the timeline under the mouse.
+    pub(super) under_mouse: Option<usize>,
     /// The hit whose buffs are shown.
     pub(super) open_hit: Option<buffs::HitKey>,
     /// The fight last read from disk.
@@ -45,6 +47,7 @@ impl Default for FightView {
             curves: Vec::new(),
             team_curve_hidden: false,
             buffs_of: None,
+            under_mouse: None,
             open_hit: None,
             opened: None,
             export_gear: true,
@@ -333,42 +336,6 @@ impl Stats {
                     .px_5()
                     .pt_1()
                 })),
-        )
-    }
-
-    /// The chart, and the buffs below it.
-    fn timeline(
-        &self,
-        fight: &Fight,
-        tally: Tally,
-        model: &Model,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        let text = self.text();
-        let curves = self.curves(fight, tally, model);
-        let axis = curves.axis;
-        let buffs = axis.and_then(|axis| self.buffs(fight, model, axis, cx));
-        let header = self.curves_header(&curves, cx);
-        let drawn = self.drawn(curves);
-        let chart = curves::chart(&drawn, axis, text);
-        let below = axis.map(|axis| curves::time_line(axis, None, text));
-        let above = axis.filter(|_| buffs.is_some());
-        let above = above.map(|axis| curves::time_line(axis, Some(drawn), text));
-        div().flex_shrink_0().px_5().pt_4().child(
-            v_flex()
-                .rounded(px(8.))
-                .border_1()
-                .border_color(theme::border())
-                .overflow_hidden()
-                .child(header)
-                .child(
-                    v_flex()
-                        .relative()
-                        .children(below)
-                        .child(chart)
-                        .children(buffs)
-                        .children(above),
-                ),
         )
     }
 

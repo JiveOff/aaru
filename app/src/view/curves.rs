@@ -8,9 +8,9 @@ use super::*;
 
 /// Beyond this, the chart switches to longer slices.
 const MAX_SLICES: i64 = 60;
-const HEIGHT: f32 = 150.;
-/// What the chart leaves for its curves, above the labels of its axis.
-const PLOT: f32 = HEIGHT - 18.;
+pub(super) const HEIGHT: f32 = 160.;
+/// Lines across the chart, at most.
+const LEVELS: usize = 4;
 
 /// A character, whatever the fight, and whether it is the player's own.
 pub(super) type Player = (u64, bool);
@@ -20,6 +20,15 @@ pub(super) struct Curves {
     pub axis: Option<Axis>,
     team: Vec<f64>,
     characters: Vec<Curve>,
+    /// Each character's, those without a curve too.
+    colors: Vec<(u64, Hsla)>,
+}
+
+impl Curves {
+    pub(super) fn color(&self, avatar: u64) -> Hsla {
+        let known = self.colors.iter().find(|(a, _)| *a == avatar);
+        known.map_or(theme::secondary(), |(_, color)| *color)
+    }
 }
 
 struct Curve {
@@ -31,11 +40,11 @@ struct Curve {
 
 /// A curve once chosen.
 pub(super) struct Drawn {
-    name: SharedString,
-    color: Hsla,
+    pub name: SharedString,
+    pub color: Hsla,
     /// Opacity below the curve.
     fill: f32,
-    dps: Vec<f64>,
+    pub dps: Vec<f64>,
 }
 
 #[derive(Clone)]
@@ -84,13 +93,23 @@ impl Stats {
         }
         let place = |avatar| fight.team.iter().position(|a| *a == avatar);
         players.sort_by_key(|(avatar, own)| (!own, place(*avatar).unwrap_or(usize::MAX)));
-        let mut colors: Vec<Hsla> = Vec::new();
+        let idle = fight.team.iter().chain(fight.own.values());
+        let all = players.iter().map(|(avatar, _)| avatar).chain(idle);
+        let mut plain: Vec<(u64, Hsla)> = Vec::new();
+        let mut colors: Vec<(u64, Hsla)> = Vec::new();
+        for avatar in all {
+            if plain.iter().any(|(a, _)| a == avatar) {
+                continue;
+            }
+            let element = buffs::affinity(fight, model, *avatar);
+            let color = element.map_or(theme::secondary(), theme::element);
+            let before = plain.iter().filter(|(_, c)| *c == color).count();
+            plain.push((*avatar, color));
+            colors.push((*avatar, shade(color, before)));
+        }
+        let color = |avatar| colors.iter().find(|(a, _)| *a == avatar);
         let characters = players.into_iter().map(|player| {
             let (avatar, own) = player;
-            let element = buffs::affinity(fight, model, avatar);
-            let color = element.map_or(theme::secondary(), theme::element);
-            let before = colors.iter().filter(|c| **c == color).count();
-            colors.push(color);
             let dealt = tally.timeline_where(step, |source| {
                 matches!(source, Source::Avatar { avatar, team, .. } if (avatar, team) == player)
             });
@@ -102,12 +121,13 @@ impl Stats {
             Curve {
                 player,
                 name: name.into(),
-                color: shade(color, before),
+                color: color(avatar).map_or(theme::secondary(), |(_, c)| *c),
                 dps: per_second(dealt),
             }
         });
         Curves {
             characters: characters.collect(),
+            colors,
             axis: tally.start().map(|start| Axis {
                 start,
                 step,
@@ -156,7 +176,7 @@ impl Stats {
             .gap_1()
             .flex_wrap()
             .child(
-                small(text.fight.damage_per_second)
+                small(text.fight.timeline)
                     .px_1()
                     .font_weight(FontWeight::MEDIUM),
             )
@@ -194,30 +214,47 @@ impl Stats {
     }
 }
 
-pub(super) fn chart(drawn: &[Drawn], axis: Option<Axis>, text: &'static Text) -> Div {
-    let (step, points) = axis.map_or((1000, 0), |axis| (axis.step, axis.points));
+/// The curves alone: the time is written below, under who was on the field.
+pub(super) fn chart(drawn: &[Drawn], points: usize, top: f64) -> impl IntoElement {
     let slices = (0..points).map(|i| Slice {
-        label: seconds(i, step).into(),
+        label: i.to_string().into(),
         dps: drawn.iter().map(|curve| curve.dps[i]).collect(),
     });
     let chart = AreaChart::new(slices)
         .x(|s: &Slice| s.label.clone())
         .linear()
-        .tick_margin((points / 8).max(1))
-        .tooltip_value(|_, _, dps| text.number(dps).into())
+        .x_axis(false)
+        .grid(false)
+        .interactive(false)
+        .y_domain(0.0, top)
+        .y_padding(0., 0.)
         .id("dps");
-    let chart = drawn.iter().enumerate().fold(chart, |chart, (i, curve)| {
+    drawn.iter().enumerate().fold(chart, |chart, (i, curve)| {
         chart
             .y(move |s: &Slice| s.dps[i])
             .stroke(curve.color)
             .fill(curve.color.opacity(curve.fill))
-            .name(curve.name.clone())
-    });
-    div().h(px(HEIGHT)).child(chart)
+    })
+}
+
+/// The top of the chart, and the round values worth a line across it.
+pub(super) fn levels(drawn: &[Drawn]) -> (f64, Vec<f64>) {
+    let values = drawn.iter().flat_map(|curve| &curve.dps);
+    scale(values.copied().fold(0.0, f64::max))
+}
+
+fn scale(highest: f64) -> (f64, Vec<f64>) {
+    let top = highest.max(1.0) * 1.08;
+    let unit = 10f64.powf((top / LEVELS as f64).log10().floor());
+    let steps = [1.0, 2.0, 2.5, 5.0, 10.0].map(|step| step * unit);
+    let step = steps.into_iter().find(|step| step * LEVELS as f64 >= top);
+    let step = step.unwrap_or(10.0 * unit);
+    let levels = (1..=LEVELS).map(|i| i as f64 * step);
+    (top, levels.filter(|level| *level <= top).collect())
 }
 
 /// When a slice starts.
-fn seconds(slice: usize, step: i64) -> String {
+pub(super) fn seconds(slice: usize, step: i64) -> String {
     format!("{} s", slice as i64 * step / 1000)
 }
 
@@ -250,125 +287,15 @@ fn tick(id: usize, on: bool, color: Hsla) -> Stateful<Div> {
         )
 }
 
-/// The point of the chart nearest to the mouse, and its place across the width.
-fn nearest(x: f32, width: f32, points: usize) -> Option<(usize, f32)> {
+/// The point of the chart nearest to the mouse.
+pub(super) fn nearest(x: f32, width: f32, points: usize) -> Option<usize> {
     let last = points.checked_sub(1).filter(|last| *last > 0)? as f32;
-    let index = (x / width * last).round().clamp(0.0, last);
-    Some((index as usize, index / last * width))
-}
-
-/// A dashed line at the time under the mouse, across the chart and the buffs. Drawn in
-/// two parts: under the curves, for the chart's tooltip to stay above it, then over the
-/// buffs. From there, the DPS is written at the top.
-pub(super) fn time_line(
-    axis: Axis,
-    over: Option<Vec<Drawn>>,
-    text: &'static Text,
-) -> impl IntoElement {
-    let under = move |mouse: Point<Pixels>, bounds: Bounds<Pixels>, visible: Bounds<Pixels>| {
-        if !visible.contains(&mouse) {
-            return None;
-        }
-        let x = (mouse.x - bounds.left()).as_f32();
-        let (index, x) = nearest(x, bounds.size.width.as_f32(), axis.points)?;
-        Some((index, x, (mouse.y - bounds.top()).as_f32() <= PLOT))
-    };
-    canvas(
-        |_, _, _| (),
-        move |bounds, (), window, cx| {
-            let visible = bounds.intersect(&window.content_mask().bounds);
-            let shown = under(window.mouse_position(), bounds, visible);
-            let view = window.current_view();
-            window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                let now = under(event.position, bounds, visible);
-                if phase == DispatchPhase::Bubble && now != shown {
-                    cx.notify(view);
-                }
-            });
-            let Some((index, x, in_chart)) = shown else {
-                return;
-            };
-            let x = bounds.left() + px(x);
-            let plot = bounds.top() + px(PLOT);
-            let Some(drawn) = &over else {
-                return dashes(x, bounds.top(), plot, window);
-            };
-            dashes(x, plot, bounds.bottom(), window);
-            if !in_chart {
-                let mut parts = vec![(seconds(index, axis.step), theme::muted())];
-                parts.extend(drawn.iter().map(|c| (text.number(c.dps[index]), c.color)));
-                label(parts, x, bounds, window, cx);
-            }
-        },
-    )
-    .absolute()
-    .inset_0()
-}
-
-/// By hand: a dashed border on a single side does not show.
-fn dashes(x: Pixels, top: Pixels, bottom: Pixels, window: &mut Window) {
-    let mut y = top;
-    while y < bottom {
-        let end = (y + px(4.)).min(bottom);
-        let dash = Bounds::from_corners(point(x, y), point(x + px(1.), end));
-        window.paint_quad(fill(dash, theme::muted()));
-        y += px(7.);
-    }
-}
-
-/// Beside the line, on the side that has room.
-fn label(
-    parts: Vec<(String, Hsla)>,
-    x: Pixels,
-    bounds: Bounds<Pixels>,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let font = window.text_style().font();
-    let mut line = String::new();
-    let mut runs = Vec::new();
-    for (part, color) in parts {
-        let start = line.len();
-        if start > 0 {
-            line.push_str("   ");
-        }
-        line.push_str(&part);
-        runs.push(TextRun {
-            len: line.len() - start,
-            font: font.clone(),
-            color,
-            background_color: None,
-            underline: None,
-            strikethrough: None,
-        });
-    }
-    let line = window
-        .text_system()
-        .shape_line(line.into(), px(12.), &runs, None);
-    let size = size(line.width() + px(12.), px(22.));
-    let right = x + px(8.);
-    let left = if right + size.width <= bounds.right() {
-        right
-    } else {
-        x - px(8.) - size.width
-    };
-    let place = Bounds::new(point(left, bounds.top() + px(4.)), size);
-    window.paint_quad(quad(
-        place,
-        px(5.),
-        theme::raised(),
-        px(1.),
-        theme::border(),
-        BorderStyle::Solid,
-    ));
-    let origin = place.origin + point(px(6.), px(2.));
-    // A label that cannot be drawn is not worth stopping for.
-    let _ = line.paint(origin, px(18.), TextAlign::Left, None, window, cx);
+    Some((x / width * last).round().clamp(0.0, last) as usize)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{nearest, shown};
+    use super::{nearest, scale, shown};
 
     #[test]
     fn always_draws_a_curve() {
@@ -383,9 +310,16 @@ mod tests {
 
     #[test]
     fn follows_the_points_of_the_chart() {
-        assert_eq!(nearest(0.0, 100.0, 5), Some((0, 0.0)));
-        assert_eq!(nearest(40.0, 100.0, 5), Some((2, 50.0)));
-        assert_eq!(nearest(100.0, 100.0, 5), Some((4, 100.0)));
+        assert_eq!(nearest(0.0, 100.0, 5), Some(0));
+        assert_eq!(nearest(40.0, 100.0, 5), Some(2));
+        assert_eq!(nearest(100.0, 100.0, 5), Some(4));
         assert_eq!(nearest(10.0, 100.0, 1), None);
+    }
+
+    #[test]
+    fn writes_round_values_on_the_chart() {
+        assert_eq!(scale(620_000.0).1, [200_000.0, 400_000.0, 600_000.0]);
+        assert_eq!(scale(95.0).1, [50.0, 100.0]);
+        assert_eq!(scale(0.0).0, 1.08);
     }
 }

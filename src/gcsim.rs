@@ -304,6 +304,64 @@ pub fn turns(actions: &[Action]) -> Vec<Turn> {
     turns.collect()
 }
 
+/// A stay on the field, and what was done during it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stay {
+    pub from: i64,
+    pub to: i64,
+    pub avatar: u64,
+    /// As in `Turn`.
+    pub words: Vec<String>,
+}
+
+/// Who was on the field, in order. Fights saved before `Fight::field` only have the
+/// actions to tell. The last stay never ends.
+pub fn stays(fight: &Fight) -> Vec<Stay> {
+    let actions = rotation(fight);
+    let start = rotation_start(fight, i64::MAX).unwrap_or_default();
+    let mut turns: Vec<(i64, Option<u64>)> = Vec::new();
+    if fight.field.is_empty() {
+        let first = actions.chunk_by(|a, b| a.avatar == b.avatar);
+        turns.extend(first.map(|turn| (start + turn[0].at, Some(turn[0].avatar))));
+    } else {
+        let avatars = fight.field.iter();
+        turns.extend(avatars.map(|(at, id)| (*at, fight.own.get(id).copied())));
+    }
+    turns.dedup_by_key(|(_, avatar)| *avatar);
+    let ends = turns.iter().skip(1).map(|(at, _)| *at).chain([i64::MAX]);
+    let mut stays: Vec<(Stay, Vec<Action>)> = turns
+        .iter()
+        .zip(ends)
+        .filter_map(|((from, avatar), to)| {
+            let stay = Stay {
+                from: *from,
+                to,
+                avatar: (*avatar)?,
+                words: Vec::new(),
+            };
+            Some((stay, Vec::new()))
+        })
+        .collect();
+    for action in actions {
+        // The swap and the action come in different messages: whichever is first.
+        let at = start + action.at;
+        let away = |stay: &Stay| (stay.from - at).max(at - stay.to).max(0);
+        let own = stays.iter_mut().filter(|(s, _)| s.avatar == action.avatar);
+        if let Some((_, during)) = own.min_by_key(|(stay, _)| away(stay)) {
+            during.push(action);
+        }
+    }
+    let stays = stays.into_iter().map(|(stay, during)| Stay {
+        words: turns_words(&during),
+        ..stay
+    });
+    stays.collect()
+}
+
+fn turns_words(actions: &[Action]) -> Vec<String> {
+    turns(actions).into_iter().flat_map(|t| t.words).collect()
+}
+
 /// "Furina E > Skirk E 2N5 N3C N2D Q"
 pub fn notation(fight: &Fight, names: &Names) -> String {
     let turns = turns(&rotation(fight)).into_iter();
@@ -649,6 +707,36 @@ mod tests {
             config(&fight, &Roster::default(), &names),
             Err(Problem::Incomplete)
         );
+    }
+
+    #[test]
+    fn follows_who_is_on_the_field() {
+        use Move::{Normal, Skill};
+        let mut fight = fight(&[
+            (1000, FURINA, Skill),
+            // Sent just before the swap.
+            (2950, SKIRK, Skill),
+            (3400, SKIRK, Normal(1)),
+        ]);
+        let told = |fight: &Fight| {
+            let stays = stays(fight).into_iter();
+            let stays = stays.map(|s| (s.from, s.to, s.avatar, s.words.join(" ")));
+            stays.collect::<Vec<_>>()
+        };
+        let (never, e) = (i64::MAX, "E".to_owned());
+        let guessed = [
+            (1000, 2950, FURINA, e.clone()),
+            (2950, never, SKIRK, "E N1".into()),
+        ];
+        assert_eq!(told(&fight), guessed);
+        fight.own = [(1, FURINA), (2, SKIRK)].into();
+        fight.field = vec![(0, 1), (3000, 2), (5000, 1)];
+        let known = [
+            (0, 3000, FURINA, e),
+            (3000, 5000, SKIRK, "E N1".into()),
+            (5000, never, FURINA, String::new()),
+        ];
+        assert_eq!(told(&fight), known);
     }
 
     #[test]
