@@ -22,7 +22,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from source import SOURCES, STAMP, sources, stamp
+from source import DATA, LANGUAGES, SOURCES, STAMP, sources, stamp
 
 TOOLS = Path(__file__).resolve().parent
 APART = {"build_rotations.py"}
@@ -92,6 +92,8 @@ def main():
             pass
         case _:
             raise SystemExit(__doc__)
+    for language in LANGUAGES:
+        (DATA / language).mkdir(parents=True, exist_ok=True)
     # Until everything is there, data/ is not up to date.
     STAMP.unlink(missing_ok=True)
     scripts = sorted(s for s in TOOLS.glob("build_*.py") if s.name not in APART)
