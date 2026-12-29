@@ -1,8 +1,8 @@
 # Aaru on Linux: experimental version
 
 This version is **experimental**. A first player used it with the real game on CachyOS
-(KDE Plasma on Wayland, Proton-CachyOS, AMD card): the login, fights, Discord, wishes and a
-second session of the game all worked. On Ubuntu 22.04, Debian 13, Fedora 45 and Arch, it
+(KDE Plasma on Wayland, Proton-CachyOS, AMD card): the login, fights, Discord, wishes, the
+overlay and a second session of the game all worked. On Ubuntu 22.04, Debian 13, Fedora 45 and Arch, it
 was only tried with made-up packets.
 
 Everything is there, but this version does not update itself.
@@ -70,7 +70,8 @@ there, with "Add it!", while it was open.
 
 ## The overlay
 
-It was only tried over a stand-in for the game, never over Genshin itself.
+It works over the real game for the first player, on KDE Plasma with Wayland. On the other
+desktops, it was only tried over a stand-in for the game.
 
 - **KDE Plasma, Hyprland, Sway, COSMIC** and the other Wayland desktops with "layer-shell":
   nothing to do.
