@@ -938,29 +938,7 @@ impl Stats {
             None if step.is_locked() => text.routes.start_locked,
             None => text.routes.no_start,
         };
-        let number = h_flex()
-            .size(px(NUMBER))
-            .flex_shrink_0()
-            .justify_center()
-            .rounded_full()
-            .border_1()
-            .text_size(px(11.))
-            .font_weight(FontWeight::SEMIBOLD);
-        let number = match (over, current) {
-            (true, _) => number.border_color(theme::green()).child(
-                Icon::new(IconName::Check)
-                    .size(px(12.))
-                    .text_color(theme::green()),
-            ),
-            (_, true) => number
-                .border_color(theme::accent())
-                .bg(theme::accent())
-                .text_color(theme::background())
-                .child((index + 1).to_string()),
-            _ => number
-                .border_color(theme::muted())
-                .child((index + 1).to_string()),
-        };
+        let number = step_number(index, over, current);
         let left = step.stops.iter().filter(|stop| over || open.is_left(stop));
         let mut title = text.to_gather(left.count());
         if !floor.is_empty() {
@@ -1066,11 +1044,38 @@ fn label_picture(image: Option<&str>, size: f32) -> AnyElement {
 /// As the game shows a teleport point that is still locked: gray, and darker.
 fn in_gray(picture: &draw::Picture) -> Option<draw::Picture> {
     let mut pixels = picture.as_bytes(0)?.to_vec();
-    for pixel in pixels.chunks_exact_mut(4) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
         let light = pixel[..3].iter().map(|v| u32::from(*v)).sum::<u32>() / 3;
         pixel[..3].fill((light * 3 / 5) as u8);
     }
     let side = u32::try_from(picture.size(0).width.0).ok()?;
     let frame = images::drawn(side, pixels)?;
     Some(Arc::new(RenderImage::new([frame])))
+}
+
+/// In a disc, or a check once it is over.
+fn step_number(index: usize, over: bool, current: bool) -> Div {
+    let number = h_flex()
+        .size(px(NUMBER))
+        .flex_shrink_0()
+        .justify_center()
+        .rounded_full()
+        .border_1()
+        .text_size(px(11.))
+        .font_weight(FontWeight::SEMIBOLD);
+    match (over, current) {
+        (true, _) => number.border_color(theme::green()).child(
+            Icon::new(IconName::Check)
+                .size(px(12.))
+                .text_color(theme::green()),
+        ),
+        (_, true) => number
+            .border_color(theme::accent())
+            .bg(theme::accent())
+            .text_color(theme::background())
+            .child((index + 1).to_string()),
+        _ => number
+            .border_color(theme::muted())
+            .child((index + 1).to_string()),
+    }
 }
