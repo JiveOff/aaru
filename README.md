@@ -33,7 +33,10 @@ see one, [open an issue](https://github.com/JiveOff/aaru/issues/new/choose).
 
 https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
 
-<sub>This video is slightly outdated: the look of Aaru and a few details have changed since.</sub>
+> [!NOTE]
+> **This video shows an older version.** Since then, Aaru has gained [the world](#the-world),
+> with its map and farming routes, a better interface and a reworked overlay. The Training
+> page in the video is not released yet: it is coming soon.
 
 ## Features
 
