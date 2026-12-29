@@ -179,7 +179,7 @@ const BACK_MS: i64 = 2500;
 /// A scene can follow a dialogue: seen 2.3 s before 1.5 s of silence.
 const TALKED_MS: i64 = 3500;
 /// The end of a dialogue also puts characters in place: it does not start another.
-const PLACED_MS: i64 = 2500;
+const PLACED_MS: i64 = 4000;
 
 #[derive(Default)]
 pub struct World {
@@ -295,6 +295,9 @@ impl World {
                 }
                 (_, Some(Command::Cast)) => {
                     self.told = self.told.map(|_| at);
+                    // A fight can follow a dialogue at once.
+                    self.talking = false;
+                    self.released = None;
                     false
                 }
                 (Direction::Received, Some(Command::Appear)) => {
@@ -939,6 +942,11 @@ mod tests {
             stand(&mut world, now, 4);
         }
         assert!(!world.watching(52_700));
+        // A fight starts.
+        world.command(52_710, Direction::Sent, 25063, &[]);
+        assert!(world.watching(52_710));
+        world.command(52_720, Direction::Sent, 20286, &[]);
+        assert!(!world.watching(52_720));
         // Silences of ordinary play.
         stand(&mut world, 52_800, 37);
         assert!(!world.watching(60_000));

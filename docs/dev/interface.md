@@ -148,13 +148,14 @@ Training page has the same switch.
   - In scenes: the game tells the position about twice a second even when the player stands
     still, and stops while a scene plays. Two scenes recorded live: 31.6 s and 65.7 s without any.
     It also stops 10 to 66 times an hour in ordinary play, nearly always after motion state 37,
-    for a reason not known: these do not count. It goes on in menus and in the
+    for a reason not known: the player stands still, and comes back at the same place. These do
+    not count. It goes on in menus and in the
     pause. In 46 fights, 1.42 s at most, but for one attack that stopped it for 6.8 s: attacking
     counts as playing.
   - In the dialogues that hold the player, where the position goes on: `[talk]` in
     `config/protocol.toml`. Twelve starts seen, each with its end 5 to 115 s later, a choice of
-    answers included. Two are known to hold the player. Some dialogues have no start: the
-    overlay stays there.
+    answers included. Two are known to hold the player. Some dialogues that hold them
+    too have no start, and look like standing still (one of 3 minutes): the overlay stays there.
   - No message was found for a video, and none was recorded live.
 - The nearby chests hide in menus and in the pause (`[menu]`). The figures of a fight stay
   there: it is when they are read. The chests also hide during fights, in domains and in someone else's world. Seen over the game by Antoine on
