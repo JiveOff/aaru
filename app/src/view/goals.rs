@@ -53,7 +53,7 @@ impl Stats {
         let owned = !model.roster.characters.is_empty() || self.upcoming(model).next().is_some();
         let (icon, label) = match self.goal_view.adding {
             true => (IconName::X, text.close),
-            false => (IconName::Plus, text.add_character),
+            false => (IconName::Plus, text.goals.add_character),
         };
         let add = Button::new("add-goal")
             .small()
@@ -63,7 +63,7 @@ impl Stats {
         v_flex()
             .size_full()
             .child(
-                page_header(text.to_do.to_owned())
+                page_header(text.menu.to_do.to_owned())
                     .child(div().flex_1())
                     .children(owned.then_some(add)),
             )
@@ -100,7 +100,7 @@ impl Stats {
             let found = c.name.to_lowercase().contains(&search);
             if found && model.goal(c.avatar).is_none() {
                 let goal = first_goal(&Character::newcomer(c.avatar));
-                offered.push((goal, text.upcoming.to_owned()));
+                offered.push((goal, text.characters.upcoming.to_owned()));
             }
         }
         for c in characters {
@@ -194,12 +194,12 @@ impl Stats {
                 .child(
                     div()
                         .font_weight(FontWeight::MEDIUM)
-                        .child(text.goals_empty),
+                        .child(text.goals.empty),
                 )
                 .child(
                     div()
                         .text_color(theme::muted())
-                        .child(text.goals_empty_detail),
+                        .child(text.goals.empty_detail),
                 )
                 .into_any_element();
         }
@@ -242,11 +242,17 @@ impl Stats {
         let avatar = goal.avatar;
         let mut arrows = Vec::new();
         for (id, icon, label, up, on) in [
-            ("up", IconName::ChevronUp, text.move_up, true, movable.0),
+            (
+                "up",
+                IconName::ChevronUp,
+                text.goals.move_up,
+                true,
+                movable.0,
+            ),
             (
                 "down",
                 IconName::ChevronDown,
-                text.move_down,
+                text.goals.move_down,
                 false,
                 movable.1,
             ),
@@ -275,7 +281,7 @@ impl Stats {
             .ghost()
             .small()
             .icon(Icon::new(IconName::Pencil))
-            .tooltip(text.edit_goal)
+            .tooltip(text.goals.edit_goal)
             .selected(editing)
             .disabled(character.is_none())
             .on_click(cx.listener(move |this, _, _, cx| {
@@ -339,7 +345,7 @@ impl Stats {
             .ghost()
             .small()
             .icon(Icon::new(IconName::X))
-            .tooltip(self.text().remove_goal)
+            .tooltip(self.text().goals.remove_goal)
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.engine.model().remove_goal(avatar);
                 cx.notify();
@@ -360,7 +366,12 @@ impl Stats {
         let to: [u32; 3] = std::array::from_fn(|i| goal.talents[i].max(from[i]));
         if goal.depot == c.depot && from != to {
             let list = |levels: [u32; 3]| levels.map(|l| l.to_string()).join("/");
-            parts.push(format!("{} {} → {}", text.talents, list(from), list(to)));
+            parts.push(format!(
+                "{} {} → {}",
+                text.goals.talents,
+                list(from),
+                list(to)
+            ));
         }
         if let Some(wanted) = goal.weapon
             && let Some(weapon) = model.roster.weapon_by_guid(wanted.guid)
@@ -376,8 +387,8 @@ impl Stats {
         let text = self.text();
         let missing = plan.missing().count();
         let (color, label) = match missing {
-            _ if plan.reached() => (theme::muted(), text.goal_reached.to_owned()),
-            0 => (theme::green(), text.can_be_raised.to_owned()),
+            _ if plan.reached() => (theme::muted(), text.goals.goal_reached.to_owned()),
+            0 => (theme::green(), text.goals.can_be_raised.to_owned()),
             _ => (theme::secondary(), text.missing(missing)),
         };
         h_flex()
@@ -409,8 +420,8 @@ impl Stats {
             .unwrap_or_default()
             .to_owned();
         let books = planner::experience(need.item).map(|for_weapon| match for_weapon {
-            true => text.weapon_exp,
-            false => text.character_exp,
+            true => text.goals.weapon_exp,
+            false => text.goals.character_exp,
         });
         let label = books.map_or_else(|| name.clone(), str::to_owned);
         let hint = match books {
@@ -540,7 +551,7 @@ impl Stats {
             .hover(|style| style.text_color(theme::text()))
             .child(plans.len().to_string())
             .into_any_element();
-        let title = title_row(text.to_do, Some(all));
+        let title = title_row(text.menu.to_do, Some(all));
         Some(v_flex().child(title).children(rows))
     }
 
@@ -578,11 +589,11 @@ impl Stats {
             let button = Button::new("set-goal")
                 .small()
                 .icon(Icon::new(IconName::Target))
-                .label(text.set_goal)
+                .label(text.goals.set_goal)
                 .on_click(cx.listener(move |this, _, _, cx| this.set_goal(new.clone(), cx)));
             return v_flex()
                 .flex_shrink_0()
-                .child(heading(text.goal, String::new()))
+                .child(heading(text.goals.goal, String::new()))
                 .child(body.children(needs).child(h_flex().child(button)))
                 .into_any_element();
         };
@@ -598,7 +609,7 @@ impl Stats {
                 h_flex()
                     .justify_between()
                     .pr(px(MARGIN))
-                    .child(heading(text.goal, String::new()))
+                    .child(heading(text.goals.goal, String::new()))
                     .child(
                         h_flex()
                             .pt(px(18.))
@@ -629,7 +640,7 @@ impl Stats {
                     Icon::new(IconName::Sparkles)
                         .size(px(18.))
                         .into_any_element(),
-                    text.talents,
+                    text.goals.talents,
                     h_flex().gap(px(22.)).children(steppers).into_any_element(),
                 ),
             );

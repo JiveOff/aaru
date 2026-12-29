@@ -764,9 +764,9 @@ impl Drawing<'_> {
                 )
         });
         let state = if damage.live {
-            text.live
+            text.menu.live
         } else {
-            text.training_review
+            text.training.review
         };
         let clock = format!("{}:{:02}", damage.seconds / 60, damage.seconds % 60);
         let title = h_flex()
@@ -1018,14 +1018,14 @@ impl Drawing<'_> {
         let (text, ui) = (self.text, self.ui);
         let seconds = |tenths: i64| text.seconds(tenths as f64 / 10.);
         let (color, label, done) = match training.moment {
-            Moment::Ready => (theme::accent(), text.when_ready.to_owned(), 0.),
+            Moment::Ready => (theme::accent(), text.overlay.when_ready.to_owned(), 0.),
             Moment::Soon(left, done) => {
-                let label = format!("{} {}", text.step_in, seconds(left));
+                let label = format!("{} {}", text.overlay.step_in, seconds(left));
                 (theme::accent(), label, done)
             }
-            Moment::Now => (theme::green(), text.now.to_owned(), 1.),
+            Moment::Now => (theme::green(), text.training.now.to_owned(), 1.),
             Moment::Late(by) => {
-                let label = format!("{} {}", text.step_late, seconds(by));
+                let label = format!("{} {}", text.overlay.step_late, seconds(by));
                 (theme::yellow(), label, 1.)
             }
         };
@@ -1102,7 +1102,7 @@ impl Drawing<'_> {
                     div()
                         .text_size(ui.px(12.))
                         .text_color(faint())
-                        .child(self.text.hold),
+                        .child(self.text.overlay.hold),
                 )
             })
             .into_any_element()

@@ -92,9 +92,9 @@ impl Stats {
         let closed = self.is_closed(&notice);
         let text = self.text();
         let tip = if closed {
-            text.show_notice
+            text.updates.show_notice
         } else {
-            text.hide_notice
+            text.updates.hide_notice
         };
         let sign = h_flex()
             .id("notice-sign")
@@ -164,7 +164,7 @@ impl Stats {
                     .text_color(theme::orange())
                     .hover(|style| style.underline())
                     .on_click(move |_, _, cx| cx.open_url(&page))
-                    .child(text.read_more)
+                    .child(text.updates.read_more)
             }))
             .child(div().flex_1())
             .child(
@@ -172,7 +172,7 @@ impl Stats {
                     .ghost()
                     .small()
                     .icon(Icon::new(IconName::X))
-                    .tooltip(text.hide_notice)
+                    .tooltip(text.updates.hide_notice)
                     .on_click(
                         cx.listener(move |this, _, _, cx| this.close_notice(&notice, true, cx)),
                     ),

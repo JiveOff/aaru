@@ -1,0 +1,179 @@
+//! The WebSocket, for other tools.
+
+use aaru_core::lang::Lang;
+
+use super::Text;
+
+pub struct Tools {
+    pub open_to_tools: &'static str,
+    pub open_to_tools_detail: &'static str,
+    pub address: &'static str,
+    pub address_detail: &'static str,
+    pub copy_address: &'static str,
+    pub new_key: &'static str,
+    pub events: &'static str,
+    pub events_detail: &'static str,
+    pub events_fight: &'static str,
+    pub events_game: &'static str,
+    pub live_events: &'static str,
+    pub buff_over: &'static str,
+    pub pause: &'static str,
+    pub resume: &'static str,
+    pub no_event_yet: &'static str,
+    pub no_event_chosen: &'static str,
+    pub example: &'static str,
+    pub documentation: &'static str,
+    pub schema: &'static str,
+    pub example_page: &'static str,
+    pub danger_zone: &'static str,
+    pub change_key: &'static str,
+    pub change_key_detail: &'static str,
+    pub keyless: &'static str,
+    pub keyless_detail: &'static str,
+    pub packets: &'static str,
+    pub packets_detail: &'static str,
+    pub failed: &'static str,
+}
+
+pub(super) static ENGLISH: Tools = Tools {
+    open_to_tools: "Open Aaru to other tools",
+    open_to_tools_detail: "Overlays, web pages and scripts on this PC can follow your game live.",
+    address: "WebSocket address",
+    address_detail: "A tool that has this address can receive everything. Your UID and nickname never go out.",
+    copy_address: "Copy",
+    new_key: "New key",
+    events: "Events",
+    events_detail: "Tick what you want to follow live: the example adapts. Tools choose their own.",
+    events_fight: "Fight",
+    events_game: "Game",
+    live_events: "Live",
+    buff_over: "over",
+    pause: "Pause",
+    resume: "Resume",
+    no_event_yet: "Nothing yet: events appear here as you play.",
+    no_event_chosen: "Tick at least one event.",
+    example: "Example",
+    documentation: "Documentation",
+    schema: "Protobuf schema",
+    example_page: "Example page",
+    danger_zone: "Danger zone",
+    change_key: "Change the key",
+    change_key_detail: "Disconnects every tool: they will need the new address.",
+    keyless: "Do without the key",
+    keyless_detail: "Any program on this PC will be able to follow your game. Web pages still need the key.",
+    packets: "Debug mode",
+    packets_detail: "Also gives the game's packets, with your account's data. Turn it off when you are done.",
+    failed: "The WebSocket could not start",
+};
+
+pub(super) static FRENCH: Tools = Tools {
+    open_to_tools: "Ouvrir Aaru aux autres outils",
+    open_to_tools_detail: "Overlays, pages web et scripts sur ce PC peuvent suivre ta partie en direct.",
+    address: "Adresse du WebSocket",
+    address_detail: "Un outil qui a cette adresse peut tout recevoir. Ton UID et ton pseudo ne sortent jamais.",
+    copy_address: "Copier",
+    new_key: "Nouvelle clé",
+    events: "Événements",
+    events_detail: "Coche ce que tu veux suivre en direct : l'exemple s'adapte. Chaque outil choisit les siens.",
+    events_fight: "Combat",
+    events_game: "Partie",
+    live_events: "En direct",
+    buff_over: "terminé",
+    pause: "Pause",
+    resume: "Reprendre",
+    no_event_yet: "Rien pour l'instant : les événements s'affichent ici quand tu joues.",
+    no_event_chosen: "Coche au moins un événement.",
+    example: "Exemple",
+    documentation: "Documentation",
+    schema: "Schéma protobuf",
+    example_page: "Page d'exemple",
+    danger_zone: "Danger zone",
+    change_key: "Changer de clé",
+    change_key_detail: "Débranche tous les outils : il faudra leur donner la nouvelle adresse.",
+    keyless: "Se passer de clé",
+    keyless_detail: "N'importe quel programme de ce PC pourra suivre ta partie. Les pages web ont toujours besoin de la clé.",
+    packets: "Mode debug",
+    packets_detail: "Donne aussi les paquets du jeu, avec les données de ton compte. À couper quand tu as fini.",
+    failed: "Le WebSocket n'a pas pu démarrer",
+};
+
+impl Text {
+    /// Name and description of an event of the WebSocket.
+    pub fn event(&self, event: &str) -> (&'static str, &'static str) {
+        match self.lang {
+            Lang::English => match event {
+                "state" => (
+                    "Place and team",
+                    "Region, area, team and character on the field",
+                ),
+                "fight" => (
+                    "Fight summary",
+                    "DPS, damage by character, enemies' HP and resistances",
+                ),
+                "fight_end" => ("Fight over", "The whole fight, in the export format"),
+                "hit" => ("Hits", "Character, enemy, damage, critical hit and element"),
+                "action" => ("Actions", "Attacks, skill, burst, dash, with held skills"),
+                "reaction" => ("Reactions", "Who triggers it, and on which enemy"),
+                "application" => (
+                    "Applied elements",
+                    "Who applies which element, and on which enemy",
+                ),
+                "buff" => (
+                    "Buffs",
+                    "Who gives it, to whom, what it changes, start and end",
+                ),
+                "exploration" => ("Exploration", "An area's progress, when it goes up"),
+                "wish" => ("Wishes", "Item, stars, banner and pity"),
+                "achievement" => ("Achievements", "The one just completed, and its Primogems"),
+                "item" => ("Items gained", "Materials gained, and how many you have"),
+                "character" => (
+                    "Characters raised",
+                    "Level, talents or constellation going up",
+                ),
+                _ => ("", ""),
+            },
+            Lang::French => match event {
+                "state" => ("Lieu et équipe", "Région, zone, équipe et perso actif"),
+                "fight" => (
+                    "Résumé du combat",
+                    "DPS, dégâts par perso, PV et résistances des ennemis",
+                ),
+                "fight_end" => ("Combat terminé", "Le combat complet, au format d'export"),
+                "hit" => ("Coups", "Perso, ennemi, dégâts, critique et élément"),
+                "action" => (
+                    "Actions",
+                    "Attaques, compétence, déchaînement, dash, avec les E maintenus",
+                ),
+                "reaction" => ("Réactions", "Qui la déclenche, et sur quel ennemi"),
+                "application" => (
+                    "Applications d'élément",
+                    "Quel perso pose quel élément, et sur quel ennemi",
+                ),
+                "buff" => (
+                    "Buffs",
+                    "Qui le donne, à qui, ce qu'il change, début et fin",
+                ),
+                "exploration" => ("Exploration", "Le pourcentage d'une zone, quand il monte"),
+                "wish" => ("Vœux", "Objet obtenu, étoiles, bannière et pity"),
+                "achievement" => ("Succès", "Le succès terminé et ses primo-gemmes"),
+                "item" => ("Objets obtenus", "Matériaux gagnés et quantité totale"),
+                "character" => (
+                    "Progression des persos",
+                    "Niveau, aptitudes ou constellation qui montent",
+                ),
+                _ => ("", ""),
+            },
+        }
+    }
+
+    pub fn connected_tools(&self, count: usize) -> String {
+        match (self.lang, count) {
+            (Lang::English, 0) => "No tool connected".into(),
+            (Lang::English, 1) => "1 tool connected".into(),
+            (Lang::English, _) => format!("{count} tools connected"),
+            (Lang::French, 0) => "Aucun outil connecté".into(),
+            (Lang::French, 1) => "1 outil connecté".into(),
+            (Lang::French, _) => format!("{count} outils connectés"),
+        }
+    }
+}

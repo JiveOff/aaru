@@ -105,7 +105,7 @@ impl Stats {
         let reset = Button::new("placement-reset")
             .ghost()
             .small()
-            .label(text.placement_reset)
+            .label(text.overlay.placement_reset)
             .on_click(cx.listener(|this, _, _, cx| {
                 this.settings.overlay_layout = Layout::default();
                 this.save();
@@ -114,7 +114,11 @@ impl Stats {
         let moved = layout != Layout::default();
         // Always there, so that nothing jumps while dragging.
         let reset = div().when(!moved, |this| this.invisible()).child(reset);
-        let title = settings::setting(text.placement, Some(text.placement_detail), reset);
+        let title = settings::setting(
+            text.overlay.placement,
+            Some(text.overlay.placement_detail),
+            reset,
+        );
         v_flex().gap_3().child(title).child(screen)
     }
 

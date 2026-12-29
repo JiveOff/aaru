@@ -46,7 +46,7 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         if model.roster.characters.is_empty() && self.upcoming(model).next().is_none() {
-            return self.nothing_yet(IconName::Users, self.text().characters_empty);
+            return self.nothing_yet(IconName::Users, self.text().characters.empty);
         }
         let list = self.sorted(model, self.character_view.affinity, cx);
         let selected = self
@@ -193,12 +193,12 @@ impl Stats {
         let mut content = self.upcoming_rows(model, cx);
         let upcoming = !content.is_empty();
         if !mates.is_empty() {
-            content.push(title(text.current_team));
+            content.push(title(text.characters.current_team));
             let grid = div().grid().grid_cols(2).gap(px(6.)).children(mates);
             content.push(grid.flex_shrink_0().into_any_element());
         }
         if !rows.is_empty() && (upcoming || !content.is_empty()) {
-            content.push(title(text.everyone_else));
+            content.push(title(text.characters.everyone_else));
         }
         // The filters above already leave room for a title.
         if !content.is_empty() {
@@ -322,7 +322,10 @@ impl Stats {
             stars,
             self.names.avatar(c.avatar),
             affinity(c),
-            vec![level, format!("{} {}", text.friendship, c.friendship)],
+            vec![
+                level,
+                format!("{} {}", text.characters.friendship, c.friendship),
+            ],
         )
     }
 
@@ -509,22 +512,22 @@ impl Stats {
             })
             .expect("the list is not empty");
         let last = if c.stat(roster::HEALING) > c.stat(id) {
-            ratio(text.healing, roster::HEALING)
+            ratio(text.stats.healing, roster::HEALING)
         } else {
             (text.element_bonus(element), text.precise(c.stat(id)), None)
         };
         let cells = [
-            whole(text.hp, roster::MAX_HP, roster::BASE_HP),
-            whole(text.atk, roster::ATTACK, roster::BASE_ATTACK),
-            whole(text.def, roster::DEFENSE, roster::BASE_DEFENSE),
+            whole(text.stats.hp, roster::MAX_HP, roster::BASE_HP),
+            whole(text.stats.atk, roster::ATTACK, roster::BASE_ATTACK),
+            whole(text.stats.def, roster::DEFENSE, roster::BASE_DEFENSE),
             (
-                text.mastery.to_owned(),
+                text.stats.mastery.to_owned(),
                 text.number(c.stat(roster::ELEMENTAL_MASTERY).into()),
                 None,
             ),
-            ratio(text.crit_rate, roster::CRIT_RATE),
-            ratio(text.crit_damage, roster::CRIT_DAMAGE),
-            ratio(text.recharge, roster::ENERGY_RECHARGE),
+            ratio(text.stats.crit_rate, roster::CRIT_RATE),
+            ratio(text.stats.crit_damage, roster::CRIT_DAMAGE),
+            ratio(text.stats.recharge, roster::ENERGY_RECHARGE),
             last,
         ];
         div()
@@ -586,7 +589,7 @@ impl Stats {
             .flex_shrink_0()
             .child(rise(
                 blocks.step(4),
-                heading(text.equipment, sets.join(" · ")),
+                heading(text.characters.equipment, sets.join(" · ")),
             ))
             .child(
                 div()
@@ -604,7 +607,7 @@ impl Stats {
     fn weapon(&self, roster: &Roster, c: &Character) -> AnyElement {
         let text = self.text();
         let Some(weapon) = roster.weapon(c) else {
-            return empty_card(text.no_weapon);
+            return empty_card(text.characters.no_weapon);
         };
         let stats = gear::weapon(weapon.id)
             .map(|kind| kind.stats(weapon.level, weapon.ascension))
@@ -623,7 +626,7 @@ impl Stats {
         let text = self.text();
         let found = artifact.and_then(|a| Some((a, gear::artifact(a.id)?)));
         let Some((artifact, kind)) = found else {
-            return empty_card(text.empty_slots[slot]);
+            return empty_card(text.characters.empty_slots[slot]);
         };
         let main = gear::main_stat(artifact.main, kind.stars, artifact.level);
         let subs = gear::sub_stats(&artifact.subs).into_iter();
@@ -773,14 +776,14 @@ impl Stats {
         });
         v_flex()
             .pb_8()
-            .child(heading(text.recent_fights, String::new()))
+            .child(heading(text.characters.recent_fights, String::new()))
             .map(|this| {
                 if fights.is_empty() {
                     return this.child(
                         div()
                             .px(px(MARGIN))
                             .text_color(theme::muted())
-                            .child(text.no_recent_fights),
+                            .child(text.characters.no_recent_fights),
                     );
                 }
                 this.child(

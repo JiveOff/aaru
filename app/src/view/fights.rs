@@ -233,12 +233,15 @@ impl Stats {
         let text = self.text();
         let count = text.number(page.shown as f64);
         let none = self.fights_view.filter.characters.is_empty();
-        let mut rows = vec![
-            all_row(text.all_characters, count, none).on_click(cx.listener(|this, _, _, cx| {
-                this.fights_view.filter.characters.clear();
-                this.filtered(cx);
-            })),
-        ];
+        let mut rows =
+            vec![
+                all_row(text.fights.all_characters, count, none).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.fights_view.filter.characters.clear();
+                        this.filtered(cx);
+                    },
+                )),
+            ];
         for &(id, count) in &page.characters {
             let active = self.fights_view.filter.characters.contains(&id);
             rows.push(
@@ -274,8 +277,8 @@ impl Stats {
     fn fights_header(&self, page: &FightsPage, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let text = self.text();
         let deleted = self.fights_view.filter.deleted;
-        let label = format!("{} ({})", text.deleted_fights, page.deleted);
-        page_header(text.all_fights.into())
+        let label = format!("{} ({})", text.fights.deleted_fights, page.deleted);
+        page_header(text.fights.all_fights.into())
             .child(small_text(text.number(page.shown as f64)))
             .child(div().flex_1())
             .when(deleted || page.deleted > 0, |this| {
@@ -292,8 +295,8 @@ impl Stats {
         let mut chips = Vec::new();
         for place in [None].into_iter().chain(Place::ALL.map(Some)) {
             let label = match place {
-                None => text.everywhere.to_owned(),
-                Some(Place::Elsewhere) => text.elsewhere.to_owned(),
+                None => text.fights.everywhere.to_owned(),
+                Some(Place::Elsewhere) => text.fights.elsewhere.to_owned(),
                 Some(Place::Mode(mode)) => modes.title(&mode),
             };
             let active = self.fights_view.filter.place == place;
@@ -349,7 +352,7 @@ impl Stats {
             let shown = rows.get(range).unwrap_or_default().iter();
             let shown = shown.map(|row| {
                 let line = match *row {
-                    Row::Pinned => heading(this.text().pinned_fights.into()),
+                    Row::Pinned => heading(this.text().fights.pinned_fights.into()),
                     Row::Day(day) => heading(this.text().day(day, today)),
                     Row::Fight { at, dated } => this.fight_line(at, dated, &model, cx),
                 };
@@ -446,7 +449,7 @@ impl Stats {
         let text = self.text();
         let id = at as u64;
         if model.marks.is_deleted(at) {
-            let restore = mark_button(("restore", id), IconName::Undo2, text.restore, false);
+            let restore = mark_button(("restore", id), IconName::Undo2, text.fights.restore, false);
             let restore = restore.on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
                 this.restore_fight(at, cx);
@@ -454,7 +457,11 @@ impl Stats {
             return vec![restore.into_any_element()];
         }
         let pinned = model.marks.pinned.contains(&at);
-        let label = if pinned { text.unpin } else { text.pin };
+        let label = if pinned {
+            text.fights.unpin
+        } else {
+            text.fights.pin
+        };
         let pin = mark_button(("pin", id), IconName::Pin, label, pinned);
         let pin = pin.on_click(cx.listener(move |this, _, _, cx| {
             cx.stop_propagation();
@@ -467,7 +474,7 @@ impl Stats {
         }));
         // A fight still going on would come back at the next hit.
         let delete = (!live).then(|| {
-            let delete = mark_button(("delete", id), IconName::Trash, text.delete, false);
+            let delete = mark_button(("delete", id), IconName::Trash, text.fights.delete, false);
             delete.on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
                 let now = Local::now().timestamp_millis();
@@ -532,14 +539,14 @@ impl Stats {
                         .border_color(theme::border())
                         .bg(theme::raised())
                         .shadow_lg()
-                        .child(text.fight_deleted)
-                        .child(small(text.fight_deleted_detail))
+                        .child(text.fights.fight_deleted)
+                        .child(small(text.fights.fight_deleted_detail))
                         .child(
                             Button::new("undo")
                                 .ghost()
                                 .small()
                                 .icon(Icon::new(IconName::Undo2))
-                                .label(text.undo)
+                                .label(text.fights.undo)
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.restore_fight(at, cx);
                                 })),

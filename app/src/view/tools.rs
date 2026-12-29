@@ -197,18 +197,18 @@ impl Stats {
         v_flex()
             .gap_6()
             .child(setting(
-                text.open_to_tools,
-                Some(text.open_to_tools_detail),
+                text.tools.open_to_tools,
+                Some(text.tools.open_to_tools_detail),
                 on,
             ))
             .children(model.tools.error.as_ref().map(|error| {
                 div()
                     .text_color(theme::red())
-                    .child(format!("{} ({error})", text.tools_failed))
+                    .child(format!("{} ({error})", text.tools.failed))
             }))
             .when(tools.on, |this| {
-                this.child(block(text.address, self.tools_address(cx)))
-                    .child(block(text.events, self.events(cx)))
+                this.child(block(text.tools.address, self.tools_address(cx)))
+                    .child(block(text.tools.events, self.events(cx)))
                     .child(
                         h_flex()
                             .items_start()
@@ -217,9 +217,13 @@ impl Stats {
                             .child(self.example(cx)),
                     )
                     .child(self.tools_links())
-                    .child(block(text.danger_zone, self.danger_zone(cx)))
+                    .child(block(text.tools.danger_zone, self.danger_zone(cx)))
                     .when(server::DEBUG, |this| {
-                        this.child(setting(text.packets, Some(text.packets_detail), packets))
+                        this.child(setting(
+                            text.tools.packets,
+                            Some(text.tools.packets_detail),
+                            packets,
+                        ))
                     })
             })
     }
@@ -254,12 +258,12 @@ impl Stats {
                     )
                     .child(self.copy_button(
                         "address",
-                        text.copy_address,
+                        text.tools.copy_address,
                         move |_| address.clone(),
                         cx,
                     )),
             )
-            .child(small(text.address_detail))
+            .child(small(text.tools.address_detail))
     }
 
     fn events(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -276,13 +280,16 @@ impl Stats {
                 .child(small(title))
                 .children(events.into_iter().map(|event| self.event(event, cx)))
         };
-        v_flex().gap_2().child(small(text.events_detail)).child(
-            h_flex()
-                .items_stretch()
-                .gap_3()
-                .child(group(text.events_fight, fight))
-                .child(group(text.events_game, game)),
-        )
+        v_flex()
+            .gap_2()
+            .child(small(text.tools.events_detail))
+            .child(
+                h_flex()
+                    .items_stretch()
+                    .gap_3()
+                    .child(group(text.tools.events_fight, fight))
+                    .child(group(text.tools.events_game, game)),
+            )
     }
 
     fn event(&self, event: &'static str, cx: &Context<Self>) -> impl IntoElement + use<> {
@@ -333,11 +340,11 @@ impl Stats {
         let pause = if watched.paused.is_some() {
             Button::new("resume")
                 .icon(Icon::new(IconName::Play))
-                .label(text.resume)
+                .label(text.tools.resume)
         } else {
             Button::new("pause")
                 .icon(Icon::new(IconName::Pause))
-                .label(text.pause)
+                .label(text.tools.pause)
         };
         let pause = pause
             .ghost()
@@ -365,7 +372,7 @@ impl Stats {
             .child(
                 div()
                     .font_weight(FontWeight::MEDIUM)
-                    .child(text.live_events),
+                    .child(text.tools.live_events),
             )
             .child(
                 h_flex()
@@ -377,9 +384,9 @@ impl Stats {
         let rows: Vec<AnyElement> = shown.iter().map(|p| self.passed(p, cx)).collect();
         let body = if rows.is_empty() {
             let empty = if watched.events.is_empty() {
-                text.no_event_chosen
+                text.tools.no_event_chosen
             } else {
-                text.no_event_yet
+                text.tools.no_event_yet
             };
             div().px_4().py_3().child(small(empty)).into_any_element()
         } else {
@@ -504,7 +511,7 @@ impl Stats {
                 let over = if message["until"].is_null() {
                     String::new()
                 } else {
-                    format!(" · {}", text.buff_over)
+                    format!(" · {}", text.tools.buff_over)
                 };
                 to(format!("{} · {}", name("/name"), name("/from/name"))) + &over
             }
@@ -547,7 +554,11 @@ impl Stats {
                 h_flex()
                     .h(px(28.))
                     .justify_between()
-                    .child(div().font_weight(FontWeight::MEDIUM).child(text.example))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(text.tools.example),
+                    )
                     .child(
                         h_flex()
                             .gap_2()
@@ -555,7 +566,7 @@ impl Stats {
                             .child(choices("example-language", chips.into()))
                             .child(self.copy_button(
                                 "example",
-                                text.copy_address,
+                                text.tools.copy_address,
                                 move |_| real.clone(),
                                 cx,
                             )),
@@ -589,11 +600,15 @@ impl Stats {
         h_flex()
             .flex_wrap()
             .gap_2()
-            .child(link(IconName::BookOpen, text.documentation, "websocket.md"))
-            .child(link(IconName::FileCode, text.schema, "aaru.proto"))
+            .child(link(
+                IconName::BookOpen,
+                text.tools.documentation,
+                "websocket.md",
+            ))
+            .child(link(IconName::FileCode, text.tools.schema, "aaru.proto"))
             .child(link(
                 IconName::AppWindow,
-                text.example_page,
+                text.tools.example_page,
                 "websocket-example.html",
             ))
     }
@@ -604,7 +619,7 @@ impl Stats {
             .danger()
             .outline()
             .small()
-            .label(text.new_key)
+            .label(text.tools.new_key)
             .on_click(cx.listener(|this, _, _, cx| {
                 this.edit_tools(|tools| tools.key.clear(), cx);
             }));
@@ -619,8 +634,8 @@ impl Stats {
             .border_1()
             .border_color(theme::red().opacity(0.35))
             .child(div().px_4().py_3().child(setting(
-                text.change_key,
-                Some(text.change_key_detail),
+                text.tools.change_key,
+                Some(text.tools.change_key_detail),
                 new_key,
             )))
             .child(
@@ -629,7 +644,11 @@ impl Stats {
                     .py_3()
                     .border_t_1()
                     .border_color(theme::border())
-                    .child(setting(text.keyless, Some(text.keyless_detail), keyless)),
+                    .child(setting(
+                        text.tools.keyless,
+                        Some(text.tools.keyless_detail),
+                        keyless,
+                    )),
             )
     }
 

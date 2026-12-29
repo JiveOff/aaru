@@ -142,17 +142,17 @@ impl Stats {
         let title = |label: String| list_title(label).into_any_element();
         if self.soon.failed {
             return vec![
-                title(text.upcoming.into()),
+                title(text.characters.upcoming.into()),
                 h_flex()
                     .px_2()
                     .pb(px(6.))
                     .gap_2()
                     .justify_between()
-                    .child(small(text.no_upcoming).min_w_0())
+                    .child(small(text.characters.no_upcoming).min_w_0())
                     .child(
                         Button::new("ask-upcoming")
                             .small()
-                            .label(text.try_again)
+                            .label(text.characters.try_again)
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.look_for_upcoming(cx);
                                 cx.notify();
@@ -198,8 +198,8 @@ impl Stats {
             let next = self.soon.next.as_ref();
             let version = next.and_then(|next| next.version.as_ref());
             let label = match version {
-                Some(version) => format!("{} · {version}", text.upcoming),
-                None => text.upcoming.to_owned(),
+                Some(version) => format!("{} · {version}", text.characters.upcoming),
+                None => text.characters.upcoming.to_owned(),
             };
             rows.insert(0, title(label));
         }
@@ -219,14 +219,14 @@ impl Stats {
         let blocks = self.sheet_blocks();
         let avatar = c.avatar;
         let content = match self.page_of(model, avatar, cx) {
-            Page::Asked => small(text.asking_upcoming).into_any_element(),
+            Page::Asked => small(text.characters.asking_upcoming).into_any_element(),
             Page::Failed => h_flex()
                 .gap_3()
-                .child(small(text.no_upcoming))
+                .child(small(text.characters.no_upcoming))
                 .child(
                     Button::new("ask-again")
                         .small()
-                        .label(text.try_again)
+                        .label(text.characters.try_again)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.soon.pages.borrow_mut().remove(&avatar);
                             cx.notify();
@@ -248,7 +248,7 @@ impl Stats {
             .next
             .as_ref()
             .and_then(|next| next.version.clone());
-        let facts = version.map(|version| format!("{} {version}", text.game_version));
+        let facts = version.map(|version| format!("{} {version}", text.characters.game_version));
         let newcomer = Character::newcomer(avatar);
         Some(
             div()
@@ -271,8 +271,8 @@ impl Stats {
                                 .flex_shrink_0()
                                 .pb_8()
                                 .child(heading(
-                                    text.talents_and_constellations,
-                                    text.may_change.to_owned(),
+                                    text.characters.talents_and_constellations,
+                                    text.characters.may_change.to_owned(),
                                 ))
                                 .child(div().px(px(MARGIN)).child(content)),
                         ))

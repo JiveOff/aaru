@@ -28,7 +28,7 @@ How attacks become `N1`, `E` or `Q`, and how far the gcsim export is from the ga
   shot. Xilonen's `E` then `N2` was seen right in game by Antoine. If attacks are still missing, suspect shifted ranks first.
 - Kinich circles faster than the 1 s (`SAME_MS` in `src/gcsim.rs`) that separates
   two identical attacks: several loops count as one.
-- Time away from enemies counts beyond 8 m (`FAR` in `src/combat.rs`).
+- Time away from enemies counts beyond 8 m (`FAR` in `src/combat/fight.rs`).
 
 ## The gcsim gap
 

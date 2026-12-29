@@ -1,0 +1,148 @@
+//! Numbers, durations and dates, written as each language does.
+
+use aaru_core::gear;
+use aaru_core::lang::Lang;
+use chrono::{Datelike, NaiveDate};
+
+use super::Text;
+
+impl Text {
+    /// One decimal, only when it matters: "25.6%", "20%".
+    pub(super) fn short_percent(&self, ratio: f64) -> String {
+        let value = (ratio * 1000.0).round() / 10.0;
+        match self.lang {
+            Lang::English => format!("{value}%"),
+            Lang::French => format!("{value} %").replace('.', ","),
+        }
+    }
+
+    /// Short enough for under an icon: "7.1M", "350k".
+    pub fn short(&self, value: u64) -> String {
+        let (value, unit) = match value {
+            1_000_000.. => (value as f64 / 1e6, "M"),
+            10_000.. => (value as f64 / 1e3, "k"),
+            _ => return self.number(value as f64),
+        };
+        let digits = usize::from(value < 10.);
+        let short = format!("{value:.digits$}{unit}");
+        match self.lang {
+            Lang::English => short,
+            Lang::French => short.replace('.', ","),
+        }
+    }
+
+    /// Three digits, to follow damage at a glance: "1.53M", "48.2k".
+    pub fn brief(&self, value: f64) -> String {
+        // From where rounding would give "1000k".
+        let (value, unit) = match value {
+            999_500.0.. => (value / 1e6, "M"),
+            10_000.0.. => (value / 1e3, "k"),
+            _ => return self.number(value),
+        };
+        let digits = match value {
+            99.95.. => 0,
+            9.995.. => 1,
+            _ => 2,
+        };
+        let brief = format!("{value:.digits$}{unit}");
+        match self.lang {
+            Lang::English => brief,
+            Lang::French => brief.replace('.', ","),
+        }
+    }
+
+    /// 21942.1 -> "21,942" or "21 942"
+    pub fn number(&self, value: f64) -> String {
+        let separator = match self.lang {
+            Lang::English => ',',
+            Lang::French => '\u{202f}',
+        };
+        let digits = format!("{:.0}", value.max(0.0));
+        let mut out = String::new();
+        for (i, digit) in digits.chars().enumerate() {
+            if i > 0 && (digits.len() - i) % 3 == 0 {
+                out.push(separator);
+            }
+            out.push(digit);
+        }
+        out
+    }
+
+    /// Heading of the fights of one day.
+    pub fn day(&self, day: NaiveDate, today: NaiveDate) -> String {
+        let (now, before) = match self.lang {
+            Lang::English => ("Today", "Yesterday"),
+            Lang::French => ("Aujourd'hui", "Hier"),
+        };
+        match (today - day).num_days() {
+            0 => now.into(),
+            1 => before.into(),
+            _ if day.year() == today.year() => day.format("%d/%m").to_string(),
+            _ => day.format("%d/%m/%Y").to_string(),
+        }
+    }
+
+    /// How long fights are kept; 0: forever.
+    pub fn days(&self, days: u32) -> String {
+        match (self.lang, days) {
+            (Lang::English, 0) => "Forever".into(),
+            (Lang::French, 0) => "Toujours".into(),
+            (Lang::English, _) => format!("{days} days"),
+            (Lang::French, _) => format!("{days} jours"),
+        }
+    }
+
+    pub fn percent(&self, ratio: f64) -> String {
+        match self.lang {
+            Lang::English => format!("{:.0}%", ratio * 100.0),
+            Lang::French => format!("{:.0} %", ratio * 100.0),
+        }
+    }
+
+    /// Progress of the exploration: 99.9% must not read as 100%.
+    pub fn explored(&self, ratio: f64) -> String {
+        // Without the thousandths first, 0.29 would give 28%.
+        self.percent(((ratio * 1000.0).round() / 10.0).floor() / 100.0)
+    }
+
+    /// The same, where nothing around says what the number is.
+    pub fn area_explored(&self, ratio: f64) -> String {
+        let percent = self.explored(ratio);
+        match self.lang {
+            Lang::English => format!("{percent} explored"),
+            Lang::French => format!("{percent} d’exploration"),
+        }
+    }
+
+    pub fn decimal(&self, value: f32) -> String {
+        let value = gear::tenths(value.into());
+        match self.lang {
+            Lang::English => format!("{value:.1}"),
+            Lang::French => format!("{value:.1}").replace('.', ","),
+        }
+    }
+
+    pub fn precise(&self, ratio: f32) -> String {
+        let percent = gear::tenths(f64::from(ratio) * 100.0);
+        match self.lang {
+            Lang::English => format!("{percent:.1}%"),
+            Lang::French => format!("{percent:.1} %").replace('.', ","),
+        }
+    }
+
+    /// "12 min", "1 h 24"
+    pub fn long_duration(&self, seconds: i64) -> String {
+        let minutes = seconds.max(0) / 60;
+        match minutes / 60 {
+            0 => format!("{minutes} min"),
+            hours => format!("{hours} h {:02}", minutes % 60),
+        }
+    }
+
+    pub fn seconds(&self, seconds: f64) -> String {
+        match self.lang {
+            Lang::English => format!("{seconds:.1} s"),
+            Lang::French => format!("{seconds:.1} s").replace('.', ","),
+        }
+    }
+}

@@ -53,9 +53,9 @@ impl Stats {
     fn save_state(&self, id: &'static str, label: &'static str) -> (IconName, &'static str) {
         let text = self.text();
         match self.exported {
-            Some((button, true, _)) if button == id => (IconName::Check, text.exported),
+            Some((button, true, _)) if button == id => (IconName::Check, text.export.exported),
             Some((button, false, _)) if button == id => {
-                (IconName::TriangleAlert, text.export_failed)
+                (IconName::TriangleAlert, text.export.export_failed)
             }
             _ => (IconName::Download, label),
         }
@@ -131,12 +131,12 @@ impl Stats {
         // The last one used tells how it went.
         let used = |id| self.exported.is_some_and(|(button, ..)| button == id);
         let saved = if used(ACCOUNT.save) { ACCOUNT } else { page };
-        let save = self.save_state(saved.save, text.save_good);
+        let save = self.save_state(saved.save, text.export.save_good);
         let copied = self.copied.map(|(button, _)| button);
         let copy = if copied.is_some_and(|id| [page.copy, ACCOUNT.copy].contains(&id)) {
-            (IconName::Check, text.copied)
+            (IconName::Check, text.export.copied)
         } else {
-            (IconName::Copy, text.copy_good)
+            (IconName::Copy, text.export.copy_good)
         };
         let button = |id: &'static str, (icon, label)| {
             let button = Button::new(id).ghost().small().icon(Icon::new(icon));
@@ -171,11 +171,11 @@ impl Stats {
     ) -> impl IntoElement + use<> {
         let text = self.text();
         let only = match page.parts {
-            [Part::Characters] => text.only_characters,
-            [Part::Artifacts] => text.only_artifacts,
-            _ => text.only_inventory,
+            [Part::Characters] => text.export.only_characters,
+            [Part::Artifacts] => text.export.only_artifacts,
+            _ => text.export.only_inventory,
         };
-        let choices = [(page, only), (ACCOUNT, text.whole_account)];
+        let choices = [(page, only), (ACCOUNT, text.export.whole_account)];
         let stats = cx.entity();
         Popover::new(SharedString::from(format!("choose-{id}")))
             .anchor(Anchor::TopRight)
@@ -203,11 +203,11 @@ impl Stats {
     /// In the menu, to save the whole account.
     pub(super) fn account_heading(&self, model: &Model, cx: &mut Context<Self>) -> Div {
         let text = self.text();
-        let heading = menu_heading(text.account);
+        let heading = menu_heading(text.export.account);
         if model.roster.characters.is_empty() {
             return heading;
         }
-        let (icon, tip) = self.save_state(ACCOUNT.save, text.export_account);
+        let (icon, tip) = self.save_state(ACCOUNT.save, text.export.export_account);
         heading.justify_between().child(
             heading_button("export-all", icon, false, tip)
                 .on_click(cx.listener(|this, _, _, cx| this.save_good(ACCOUNT, cx))),
@@ -223,7 +223,7 @@ impl Stats {
                 .trigger(
                     Button::new("open-export")
                         .icon(Icon::new(IconName::Download))
-                        .label(self.text().export),
+                        .label(self.text().wishes.export),
                 )
                 .content(move |_, _, cx| stats.update(cx, |this, cx| this.export_panel(cx))),
         )
@@ -235,10 +235,10 @@ impl Stats {
         let model = self.engine.model();
         let rows = Part::ALL.map(|part| {
             let label = match part {
-                Part::Characters => text.characters,
-                Part::Artifacts => text.artifacts,
+                Part::Characters => text.menu.characters,
+                Part::Artifacts => text.menu.artifacts,
                 Part::Weapons => text.weapons,
-                Part::Materials => text.materials,
+                Part::Materials => text.export.materials,
             };
             let count = part.count(&model.roster, &ENGLISH_NAMES);
             h_flex()
@@ -252,20 +252,20 @@ impl Stats {
             .child(
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(text.export_account),
+                    .child(text.export.export_account),
             )
-            .child(small(text.export_detail))
+            .child(small(text.export.export_detail))
             .child(v_flex().my(px(10.)).children(rows))
             .child(
                 h_flex()
                     .justify_between()
                     .child(
-                        self.save_button(ACCOUNT.save, text.save_as_file)
+                        self.save_button(ACCOUNT.save, text.export.save_as_file)
                             .on_click(cx.listener(|this, _, _, cx| this.save_good(ACCOUNT, cx))),
                     )
                     .child(self.copy_button(
                         ACCOUNT.copy,
-                        text.copy_address,
+                        text.tools.copy_address,
                         move |_| ACCOUNT.content(&engine),
                         cx,
                     )),

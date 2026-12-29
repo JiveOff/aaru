@@ -133,8 +133,8 @@ impl Stats {
     /// Returning, or here for the first time.
     pub(super) fn welcome_text(&self) -> &'static str {
         match self.onboarding {
-            Some(_) => self.text().first_welcome,
-            None => self.text().welcome,
+            Some(_) => self.text().status.first_welcome,
+            None => self.text().status.welcome,
         }
     }
 
@@ -230,7 +230,11 @@ impl Stats {
     fn allow_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let running = self.allowing == Allowing::Running;
-        let label = if running { text.allowing } else { text.allow };
+        let label = if running {
+            text.status.allowing
+        } else {
+            text.status.allow
+        };
         div().my_2().child(
             Button::new("allow")
                 .primary()
@@ -330,7 +334,7 @@ impl Stats {
 
         let text = self.text();
         let (title, detail) = match model.status {
-            Status::Playing | Status::Replay => (text.loading_profile, ""),
+            Status::Playing | Status::Replay => (text.status.loading_profile, ""),
             _ => {
                 let (_, title, detail) = self.explain(&model.status);
                 (title, detail)
@@ -351,13 +355,13 @@ impl Stats {
         });
         let allowing = command.is_some() && self.allowing != Allowing::Failed;
         let (title, detail) = if allowing {
-            (text.allow_title, text.allow_detail)
+            (text.status.allow_title, text.status.allow_detail)
         } else {
             (title, detail)
         };
         let error = match &command {
             Some(_) if allowing => None,
-            Some(command) => Some(format!("{}\n{command}", text.missing_right)),
+            Some(command) => Some(format!("{}\n{command}", text.status.missing_right)),
             None => error,
         };
         let command = command.filter(|_| !allowing);
@@ -394,7 +398,7 @@ impl Stats {
             .when(allowing, |this| this.child(self.allow_button(cx)))
             .children(command.map(|command| {
                 let copy = move |_: &mut App| command.clone();
-                self.copy_button("copy-command", text.copy_command, copy, cx)
+                self.copy_button("copy-command", text.status.copy_command, copy, cx)
             }));
         let browse = welcome.is_none() && model.status != Status::Replay && !model.saved.is_empty();
         if browse && self.loader.choosing {
@@ -438,7 +442,7 @@ impl Stats {
                         Button::new("browse")
                             .ghost()
                             .small()
-                            .label(text.browse_saved)
+                            .label(text.status.browse_saved)
                             .on_click(cx.listener(|this, _, _, cx| this.browse(cx))),
                     ),
                 )
@@ -463,9 +467,11 @@ impl Stats {
                     .gap_2()
                     .child(div().text_color(theme::secondary()).child("Aaru"))
                     .child(build())
-                    .when(!OFFICIAL, |this| this.child("·").child(text.unofficial)),
+                    .when(!OFFICIAL, |this| {
+                        this.child("·").child(text.status.unofficial)
+                    }),
             )
-            .child(self.copy_diagnostics(text.copy_diagnostics, window, cx))
+            .child(self.copy_diagnostics(text.status.copy_diagnostics, window, cx))
     }
 
     fn browse(&mut self, cx: &mut Context<Self>) {
@@ -514,7 +520,7 @@ impl Stats {
                     .pb(px(28.))
                     .text_size(px(22.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(text.which_account),
+                    .child(text.status.which_account),
             )
             .child(
                 div().flex_1().min_h_0().w_full().child(
@@ -564,7 +570,7 @@ impl Stats {
             details.extend(uid);
         }
         if saved.uid.is_none() {
-            details.push(text.older_data.into());
+            details.push(text.status.older_data.into());
         }
         div()
             .id(("account", saved.uid.unwrap_or_default()))
