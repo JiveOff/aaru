@@ -10,8 +10,7 @@ Everything is there, but this version does not update itself.
 ## What you need
 
 - A 64-bit PC (x86-64) with a distribution from 2022 or later: Ubuntu 22.04, Debian 12,
-  Mint 21, Fedora, Arch, openSUSE Tumbleweed… SteamOS should do, in desktop mode
-  (never tried).
+  Mint 21, Fedora, Arch, openSUSE Tumbleweed…
 - KDE Plasma, GNOME or another desktop, on Wayland or X11, with a working Vulkan driver.
 - Genshin Impact already running on this computer, with any launcher (TwinTail, Heroic, Lutris, An
   Anime Game Launcher, Steam…).
@@ -40,8 +39,6 @@ With an NVIDIA card, its own driver brings Vulkan.
 
    If your desktop has no such window, Aaru shows a command to run in a terminal instead:
    `sudo setcap cap_net_raw=ep ./aaru`. Aaru is then not added to the menu.
-
-   On a Steam Deck, the account has no password at first: set one with `passwd` in Konsole.
 
    On some systems, such as CachyOS, closing the password window counts as a wrong password:
    after three, even the right one is refused for a few minutes.
