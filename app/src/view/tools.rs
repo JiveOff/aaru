@@ -7,7 +7,7 @@ use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::checkbox::Checkbox;
 use serde_json::Value;
 
-use super::settings::{block, choices, setting};
+use super::settings::{CONTENT_WIDTH, block, choices, setting};
 use super::*;
 use crate::tools::{Passed, Tools};
 
@@ -138,6 +138,11 @@ fn fields(event: &str) -> (&'static str, &'static str) {
     }
 }
 
+/// On this page, only the panels take the whole width.
+fn narrow(row: impl IntoElement) -> Div {
+    v_flex().max_w(px(CONTENT_WIDTH)).child(row)
+}
+
 fn color(event: &str) -> Hsla {
     match event {
         "hit" => theme::orange(),
@@ -196,15 +201,13 @@ impl Stats {
     pub(super) fn tools(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let tools = &self.settings.tools;
-        let on = Switch::new("tools")
-            .accessibility_label(text.tools.open_to_tools)
+        let on = Toggle::new("tools")
             .checked(tools.on)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 let on = *on;
                 this.edit_tools(|tools| tools.on = on, cx);
             }));
-        let packets = Switch::new("packets")
-            .accessibility_label(text.tools.packets)
+        let packets = Toggle::new("packets")
             .checked(tools.packets)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 let on = *on;
@@ -212,11 +215,10 @@ impl Stats {
             }));
         v_flex()
             .gap_6()
-            .child(setting(
+            .child(narrow(on.row(
                 text.tools.open_to_tools,
                 Some(text.tools.open_to_tools_detail),
-                on,
-            ))
+            )))
             .children(model.tools.error.as_ref().map(|error| {
                 div()
                     .text_color(theme::red())
@@ -233,13 +235,11 @@ impl Stats {
                             .child(self.example(cx)),
                     )
                     .child(self.tools_links())
-                    .child(block(text.tools.danger_zone, self.danger_zone(cx)))
+                    .child(narrow(block(text.tools.danger_zone, self.danger_zone(cx))))
                     .when(server::DEBUG, |this| {
-                        this.child(setting(
-                            text.tools.packets,
-                            Some(text.tools.packets_detail),
-                            packets,
-                        ))
+                        let packets =
+                            packets.row(text.tools.packets, Some(text.tools.packets_detail));
+                        this.child(narrow(packets))
                     })
             })
     }
@@ -655,8 +655,7 @@ impl Stats {
                 }));
             h_flex().flex_shrink_0().child(ask)
         };
-        let keyless = Switch::new("keyless")
-            .accessibility_label(text.tools.keyless)
+        let keyless = Toggle::new("keyless")
             .checked(self.settings.tools.keyless)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 let on = *on;
@@ -677,10 +676,11 @@ impl Stats {
                     .py_3()
                     .border_t_1()
                     .border_color(theme::border())
+                    // Never by a click beside the switch.
                     .child(setting(
                         text.tools.keyless,
                         Some(text.tools.keyless_detail),
-                        keyless,
+                        keyless.alone(text.tools.keyless),
                     )),
             )
     }

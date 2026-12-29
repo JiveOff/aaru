@@ -1,6 +1,6 @@
 //! The overlay for OBS, in the settings of the overlay.
 
-use super::settings::{block, setting, with_choices};
+use super::settings::{block, with_choices};
 use super::tools::address_box;
 use super::*;
 
@@ -12,7 +12,7 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let text = self.text();
-        let on = Switch::new("streaming")
+        let on = Toggle::new("streaming")
             .checked(self.settings.streaming.on)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.streaming.on = *on;
@@ -20,7 +20,7 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
-        let example = Switch::new("streaming-example")
+        let example = Toggle::new("streaming-example")
             .checked(self.stream.example)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.stream.example = *on;
@@ -36,19 +36,16 @@ impl Stats {
         if self.stream.is_open() {
             rows.push(block(text.streaming.address, self.stream_address(cx)).into_any_element());
             rows.push(
-                setting(
-                    text.streaming.example,
-                    Some(text.streaming.example_detail),
-                    example,
-                )
-                .into_any_element(),
+                example
+                    .row(text.streaming.example, Some(text.streaming.example_detail))
+                    .into_any_element(),
             );
         }
         if alone && self.settings.streaming.on {
             rows.extend(self.fight_elements(cx));
         }
         with_choices(
-            setting(text.streaming.name, Some(text.streaming.detail), on),
+            on.row(text.streaming.name, Some(text.streaming.detail)),
             rows,
         )
     }

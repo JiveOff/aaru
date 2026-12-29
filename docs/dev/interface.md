@@ -130,6 +130,12 @@ What only matters once a switch is on goes under it, along a line on the left:
 `with_choices`. The choices of the DPS are under it, or under the overlay for OBS when the DPS
 is not over the game, so that they are never under a switch that is off.
 
+A setting that is on or off is a `Toggle` (`app/src/view/toggle.rs`), and `Toggle::row` puts it at
+the end of its words: the whole row acts on a click and lights up under the mouse. Rows are never
+wider than `CONTENT_WIDTH`, even in a page that is, or the eye no longer finds which switch goes
+with which words. `Toggle::alone` is for the few places without a row, and for the switch of the
+danger zone, which must not be turned on by a click beside it.
+
 "Report a problem" only opens GitHub's forms in the browser: nothing is sent.
 
 ## Without its window
