@@ -611,6 +611,25 @@ impl Stats {
             }))
     }
 
+    /// The same setting on the Map page and in the settings. It needs the overlay: over
+    /// the game, unless the one for OBS is already used.
+    fn chests_switch(&self, cx: &mut Context<Self>) -> Switch {
+        let settings = &self.settings;
+        let on = settings.overlay_chests.on && (settings.overlay || settings.streaming.on);
+        Switch::new("overlay-chests")
+            .accessibility_label(self.text().overlay.chests)
+            .checked(on)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.overlay_chests.on = *on;
+                if *on && !this.settings.streaming.on {
+                    this.settings.overlay = true;
+                    this.open_overlay(cx);
+                }
+                this.save();
+                cx.notify();
+            }))
+    }
+
     fn text(&self) -> &'static Text {
         Text::of(self.settings.language)
     }

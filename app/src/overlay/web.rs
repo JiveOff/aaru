@@ -95,7 +95,7 @@ fn draw(page: Page, engine: Arc<Engine>, cx: &mut Context<Stats>) -> Task<()> {
                 }
                 if moves {
                     wait = SHORTEST_FRAME;
-                } else if board.scene.moving() {
+                } else if board.walking() || board.scene.moving() {
                     wait = REFRESH;
                 }
             }

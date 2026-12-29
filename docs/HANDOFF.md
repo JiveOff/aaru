@@ -92,6 +92,8 @@ Read only the one your work touches, and write what you learn there rather than 
 | `app/src/view/onboarding.rs`, `logo.rs` | First launch, and the logo drawn as shapes. |
 | `app/src/overlay.rs`, `app/src/overlay/system.rs` | What is drawn over the game, and its window on Windows. |
 | `app/src/overlay/linux.rs`, `app/src/overlay/x11.rs` | The same window on Linux, and where the game is. |
+| `app/src/overlay/nearby.rs` | Chests around the player: the radar and the circle. |
+| `app/src/glide.rs` | The player's marker between two positions, on the map and on the radar. |
 | `app/src/overlay/layout.rs`, `app/src/view/placement.rs` | Where its elements go, and the small screen of the settings where they are dragged. |
 | `app/assets/logo/` | Aaru's logo: in colour, outlined, and as a small icon. `aaru.ico`, for the executable (`app/aaru.rc`), is made from `aaru.svg`: 16 to 256 px, transparent. |
 | `app/src/overlay/node.rs`, `app/src/overlay/web.rs`, `src/page.rs` | The overlay for OBS: the same drawing written in HTML, and the small web server that gives it. |
