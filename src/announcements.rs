@@ -45,13 +45,10 @@ impl Announcement {
     }
 }
 
-/// The announcement to show now, if there is one. The request holds nothing about the
-/// user, not even the version they have.
+/// The announcement to show now, if there is one.
 pub fn ask() -> Result<Option<Announcement>> {
-    let repository = env!("CARGO_PKG_REPOSITORY").trim_start_matches("https://github.com/");
-    let issues = crate::web::download(&format!(
-        "https://api.github.com/repos/{repository}/issues\
-         ?state=open&labels={LABEL}&creator={AUTHOR}&per_page=10"
+    let issues = crate::github::ask(&format!(
+        "/issues?state=open&labels={LABEL}&creator={AUTHOR}&per_page=10"
     ))?;
     latest(&issues, updates::VERSION)
 }

@@ -24,6 +24,7 @@ pub mod game;
 pub mod game;
 pub mod gcsim;
 pub mod gear;
+pub mod github;
 pub mod good;
 pub mod guide;
 pub mod harvest;
