@@ -73,6 +73,10 @@ pub(super) struct Loader {
     pub(super) choosing: bool,
     /// Where the logo left from when the application opened, if it was shown.
     left: Option<Place>,
+    /// This screen was already shown for the login under way.
+    waited: bool,
+    /// The account on display when the application gave way to this screen.
+    before: Option<Option<u64>>,
 }
 
 impl Loader {
@@ -84,6 +88,8 @@ impl Loader {
             lit: 0.,
             choosing: false,
             left: None,
+            waited: false,
+            before: None,
         }
     }
 }
@@ -178,9 +184,21 @@ impl Stats {
     /// Moves on to the next step when it is time.
     pub(super) fn advance(&mut self, model: &Model, cx: &mut Context<Self>) {
         let now = Instant::now();
+        let logging_in = model.status == Status::Playing && !model.account.connected();
         match self.stage {
+            // Saved data was on display: it is about to be replaced, piece by piece. Only
+            // once, since the player may choose to go back to it.
+            Stage::Open(_) if logging_in && !self.loader.waited => {
+                self.loader = Loader::new();
+                self.loader.before = Some(model.uid);
+                self.loader.playing = Some(now);
+                self.stage = Stage::Loading;
+            }
             Stage::Loading => {
                 if model.status == Status::Playing {
+                    if self.loader.playing.is_none() {
+                        self.loader.choosing = false;
+                    }
                     self.loader.playing.get_or_insert(now);
                 } else {
                     self.loader.playing = None;
@@ -198,6 +216,10 @@ impl Stats {
                 // The logo has only just come out of the last door.
                 let arriving = self.onboarding.as_ref().is_some_and(Onboarding::fading);
                 if ready && !arriving {
+                    let before = self.loader.before.take();
+                    if before.is_some_and(|uid| uid != model.uid) {
+                        self.forget_choices();
+                    }
                     self.preload(model, cx);
                     if self.animated {
                         self.stage = Stage::Welcome(now);
@@ -211,6 +233,7 @@ impl Stats {
             }
             _ => {}
         }
+        self.loader.waited = logging_in;
     }
 
     /// Decodes the large pictures of the first page during the welcome, so that
