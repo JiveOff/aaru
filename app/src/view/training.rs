@@ -154,13 +154,14 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let text = self.text();
-        let button = Button::new("session").small().flex_shrink_0();
+        let button = Button::new("session").flex_shrink_0();
         let button = match self.session() {
             Some(_) => button
+                .framed()
                 .icon(Icon::new(IconName::Square))
                 .label(text.training.stop),
             None => button
-                .primary()
+                .main()
                 .icon(Icon::new(IconName::Play))
                 .label(text.training.start),
         };

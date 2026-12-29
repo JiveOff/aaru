@@ -7,6 +7,7 @@ mod buffs;
 mod characters;
 mod credits;
 mod curves;
+mod dialog;
 mod exploration;
 mod export;
 mod fight;
@@ -17,6 +18,7 @@ mod inventory;
 mod lengths;
 mod loading;
 mod logo;
+mod look;
 mod map;
 pub(crate) mod motion;
 mod notice;
@@ -58,7 +60,7 @@ use aaru_core::zones::Zones;
 use chrono::{DateTime, Local, NaiveDate};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{Button as Press, apply_system_reduce_motion};
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::switch::Switch;
@@ -84,11 +86,13 @@ use crate::tray::Summary;
 use achievements::AchievementView;
 use artifacts::ArtifactView;
 use characters::CharacterView;
+use export::ExportWindow;
 use fight::FightView;
 use fights::FightsView;
 use goals::GoalView;
 use inventory::Shelf;
 use loading::{Loader, Stage};
+use look::{CONTROL, CORNER, Look as _};
 use map::MapView;
 use motion::{Motion, rise, slide};
 use notice::News;
@@ -136,7 +140,7 @@ const LIST_WIDTH: f32 = 256.;
 const INACTIVE: f32 = 0.6;
 /// Width of the menu and history.
 const SIDEBAR_WIDTH: f32 = 232.;
-const MENU_ROW: f32 = 28.;
+const MENU_ROW: f32 = CONTROL;
 const MENU_GAP: f32 = 2.;
 /// From one row of the menu to the next.
 const MENU_PITCH: f32 = MENU_ROW + MENU_GAP;
@@ -156,9 +160,8 @@ const PAST_FADE: f32 = 120.;
 const TOP_FADE: f32 = 20.;
 /// GPUI's gradients have two colours: a curve takes several, one above the other.
 const FADE_STEPS: u8 = 12;
-/// The button beside the title of a group, and its icon.
-const HEADING_BUTTON: f32 = 22.;
-const HEADING_ICON: f32 = 12.;
+/// Line of the title of a group.
+const HEADING_LINE: f32 = 22.;
 const COPIED_FOR: Duration = Duration::from_secs(2);
 /// Pictures at most in front of a fight, in the history and on its page.
 const ENEMY_ICONS: usize = 3;
@@ -329,6 +332,7 @@ pub struct Stats {
     update_search: Option<Task<()>>,
     /// What the last update changed, until it is closed.
     whats_new: Option<WhatsNew>,
+    export_window: Option<ExportWindow>,
     /// Whether the window has opened since Aaru started.
     opened_once: bool,
     news: News,
@@ -465,6 +469,7 @@ impl Stats {
             allowing: Allowing::No,
             update_search: None,
             whats_new: None,
+            export_window: None,
             opened_once: false,
             news: News::default(),
             fighting: false,
@@ -1053,7 +1058,7 @@ impl Stats {
                 let shown = shown.map(|row| {
                     let text = this.text();
                     let line = match *row {
-                        MenuRow::Account => this.account_heading(&model, cx).into_any_element(),
+                        MenuRow::Account => menu_heading(text.export.account).into_any_element(),
                         MenuRow::World => menu_heading(text.menu.world).into_any_element(),
                         MenuRow::Fights => menu_heading(text.menu.fights).into_any_element(),
                         MenuRow::Page(page) => this.page_row(page, &model, cx).into_any_element(),
@@ -1363,13 +1368,14 @@ impl Stats {
             .into_any_element()
     }
 
+    /// To complete with its look.
     fn copy_button(
         &self,
         id: &'static str,
         label: &'static str,
         content: impl Fn(&mut App) -> String + 'static,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> Button {
         let copied = self.copied.is_some_and(|(button, _)| button == id);
         let (icon, label) = if copied {
             (IconName::Check, self.text().export.copied)
@@ -1377,8 +1383,6 @@ impl Stats {
             (IconName::Copy, label)
         };
         Button::new(id)
-            .ghost()
-            .small()
             .icon(Icon::new(icon))
             .label(label)
             .on_click(cx.listener(move |this, _, _, cx| {
@@ -1389,13 +1393,13 @@ impl Stats {
             }))
     }
 
-    /// Copies what helps to understand a problem, see `report`.
+    /// To complete with its look. Copies what helps to understand a problem, see `report`.
     fn copy_diagnostics(
         &self,
         label: &'static str,
         window: &Window,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> Button {
         let graphics = window.gpu_specs().map(|gpu| {
             let software = if gpu.is_software_emulated {
                 ", software"
@@ -1438,7 +1442,6 @@ impl Stats {
             report::text()
         };
         self.copy_button("copy-diagnostics", label, content, cx)
-            .into_any_element()
     }
 
     /// Empty page until the game has sent something.
@@ -1656,6 +1659,7 @@ impl Render for Stats {
             .text_color(theme::text())
             .text_size(px(13.))
             .child(title_bar)
+            .children(self.export_window(&model, cx))
             .children(self.whats_new(cx));
         if asking {
             let questions = self.onboarding(window, cx);
@@ -1896,9 +1900,9 @@ fn chip(label: impl Into<SharedString>, active: bool) -> Press {
     press(label.clone(), label.clone())
         .selected(active)
         .flex_shrink_0()
+        .h(px(CONTROL))
         .px(px(9.))
-        .py(px(3.))
-        .rounded(px(5.))
+        .rounded(px(CORNER))
         .text_color(if active {
             theme::text()
         } else {
@@ -1956,7 +1960,7 @@ fn menu_heading(label: &'static str) -> Div {
         .pb_1()
         .child(
             small(label)
-                .line_height(px(HEADING_BUTTON))
+                .line_height(px(HEADING_LINE))
                 .font_weight(FontWeight::MEDIUM),
         )
 }
@@ -1964,22 +1968,6 @@ fn menu_heading(label: &'static str) -> Div {
 /// Where a row of the menu goes, whatever it is.
 fn menu_slot() -> Div {
     div().w_full().flex_shrink_0().h(px(MENU_PITCH)).px_2()
-}
-
-/// At the end of such a heading, in line with the times of the fights below.
-fn heading_button(id: &'static str, icon: IconName, tip: &'static str) -> Press {
-    press(id, tip)
-        .size(px(HEADING_BUTTON))
-        .mr(px((HEADING_ICON - HEADING_BUTTON) / 2.))
-        .justify_center()
-        .rounded(px(5.))
-        .hover(|style| style.bg(theme::hover()))
-        .child(
-            Icon::new(icon)
-                .size(px(HEADING_ICON))
-                .text_color(theme::muted()),
-        )
-        .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
 }
 
 fn page_header(title: String) -> Div {
