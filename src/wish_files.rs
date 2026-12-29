@@ -222,7 +222,7 @@ fn paimon_pulls(pulls: &Value, banner: Banner) -> Result<Vec<Wish>> {
 
 /// A wish seen live has no ID from the game yet: another tool would then count
 /// it twice. Nor can a tool do anything with an unknown item.
-fn is_ready(wish: &Wish) -> bool {
+pub fn is_ready(wish: &Wish) -> bool {
     wish.item != 0 && !wish.live
 }
 
