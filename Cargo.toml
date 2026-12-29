@@ -19,7 +19,7 @@ anyhow = "1"
 # A copy of tawan475's fork, which also reads compressed messages, with limits of ours: see
 # its AARU.md.
 auto-artifactarium = { path = "vendor/auto-artifactarium" }
-base64 = "0.22"
+base64 = "0.23"
 chrono = { version = "0.4", features = ["serde"] }
 discord-rich-presence = "1.2"
 etherparse = "0.16"
