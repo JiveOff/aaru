@@ -69,7 +69,7 @@ computer) come before the waiting screen (`app/src/view/onboarding.rs`), only wh
 ## Without its window
 
 Two settings, both off by default: closing the window leaves Aaru in the notification area,
-and, on Linux, Aaru opens there with the computer.
+and Aaru opens there with the computer.
 
 - Hidden, the window does not exist: Wayland cannot hide one. `Stats` outlives it, with the
   page on display, the overlay and Discord. What needs a window goes in
@@ -88,9 +88,12 @@ and, on Linux, Aaru opens there with the computer.
   its window. One per data folder, and never with `--replay`. It is given up first when
   quitting, or the Aaru started by an update would call the one that leaves.
 - With the computer (`app/src/startup.rs`): `--hidden`, from a file in
-  `~/.config/autostart`. The system is asked each time, nothing is kept in our settings. If
-  Aaru's folder moved, opening Aaru corrects it. On Windows, it will come with the installer:
-  until then, neither the setting nor the question shows (`startup::AVAILABLE`).
+  `~/.config/autostart` on Linux, or a task of Windows' scheduler, since the registry and the
+  Startup folder do not open a program that asks for administrator rights. The system is asked
+  each time, nothing is kept in our settings. If Aaru's folder moved, opening Aaru corrects
+  it. On Windows, `startup::available()` wants an Aaru installed in `Program Files` (see
+  [releases.md](../releases.md#installer)): otherwise, neither the setting nor the question
+  shows. The start at login itself was never tried there.
 - Tried on 2026-12-29 in Plasma 6 on Wayland, restarting the session too. Not on
   Windows yet.
 

@@ -81,7 +81,8 @@ Read only the one your work touches, and write what you learn there rather than 
 | `src/announcements.rs`, `app/src/view/notice.rs` | The line above the page, from Antoine's issues on GitHub. How to write one: `docs/releases.md`. |
 | `src/client.rs` | The version of the game, read when it logs in, and whether it is newer than `config/protocol.toml`. |
 | `app/src/home.rs`, `app/src/tray.rs` | The main window, which may close while Aaru runs, and the icon of the notification area. |
-| `app/src/startup.rs`, `app/src/instance.rs` | Opening Aaru with the computer (Linux only for now), and one Aaru at a time. |
+| `app/src/startup.rs`, `app/src/instance.rs` | Opening Aaru with the computer, and one Aaru at a time. |
+| `app/src/setup.rs`, `app/src/view/setup.rs` | Installing Aaru on Windows and removing it, and the window for it. See `docs/releases.md`. |
 | `app/src/restart.rs`, `tools/sign_release.sh` | Starting again after an update, and signing a release with Antoine's GPG key. |
 | `src/bin/` | `record` (capture to file), `analyze` (explore a capture), `presence` (command-line presence), `listen` (what the WebSocket sends). |
 | `app/src/engine.rs` | Capture, fights and Discord, off the UI thread. |
