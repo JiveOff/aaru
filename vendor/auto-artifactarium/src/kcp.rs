@@ -1,5 +1,6 @@
+use std::collections::BTreeMap;
 use std::io;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use kcp::{KCP_OVERHEAD, Kcp, get_conv};
 use tracing::{Level, debug, info, instrument, span, trace, warn};
@@ -17,6 +18,68 @@ pub(crate) struct KcpSniffer {
     time_start: Instant,
     foreign: ForeignTally,
     progress: Progress,
+    order: Order,
+    /// Segments given to `kcp`, which numbers them from zero.
+    fed: u32,
+}
+
+/// Puts the pushes back in order in front of the reassembler, which cannot be told that a
+/// segment will never come: past a gap, it holds everything back for good.
+#[derive(Default)]
+struct Order {
+    /// Sequence number of the push to deliver next.
+    next: u32,
+    /// Pushes that came ahead of it, as standard KCP segments.
+    waiting: BTreeMap<u32, Vec<u8>>,
+    gap: Option<Gap>,
+}
+
+/// Pushes the other side has acknowledged, and that were not captured.
+struct Gap {
+    /// The other side has everything before this one.
+    until: u32,
+    since: Instant,
+}
+
+impl Order {
+    /// Keeps a push, unless it was delivered already or lies outside the window.
+    fn keep(&mut self, sn: u32, segment: &[u8]) {
+        if sn >= self.next && sn - self.next < u32::from(RCV_WND) {
+            self.waiting.entry(sn).or_insert_with(|| segment.to_vec());
+        }
+    }
+
+    /// The next push, if it is there.
+    fn pop(&mut self) -> Option<Vec<u8>> {
+        let segment = self.waiting.remove(&self.next)?;
+        self.next += 1;
+        if self.gap.as_ref().is_some_and(|gap| gap.until <= self.next) {
+            self.gap = None;
+        }
+        Some(segment)
+    }
+
+    /// The other side has every push before `una`. Returns `una` as it was
+    /// [`GAP_GRACE`] ago if some of them are still missing: nobody will send them again.
+    fn acknowledged(&mut self, una: u32, now: Instant) -> Option<u32> {
+        if una <= self.next || una >= MAX_TIMEDIFF_OPERAND {
+            return None;
+        }
+        let gap = self.gap.get_or_insert(Gap {
+            until: una,
+            since: now,
+        });
+        (now.duration_since(gap.since) >= GAP_GRACE).then_some(gap.until)
+    }
+
+    /// Goes to the first push there is, `until` at most. Returns how many are given up.
+    fn skip(&mut self, until: u32) -> u32 {
+        let first = self.waiting.keys().next().copied();
+        let next = first.map_or(until, |first| first.min(until));
+        let skipped = next - self.next;
+        self.next = next;
+        skipped
+    }
 }
 
 /// Whether the conversation is getting anywhere, for diagnosing a stall.
@@ -105,7 +168,7 @@ impl ForeignTally {
 pub(crate) struct SegmentHead {
     pub(crate) conv: u32,
     sn: u32,
-    una: u32,
+    pub(crate) una: u32,
 }
 
 impl SegmentHead {
@@ -150,6 +213,8 @@ impl KcpSniffer {
             time_start: Instant::now(),
             foreign: ForeignTally::default(),
             progress: Progress::default(),
+            order: Order::default(),
+            fed: 0,
         }
     }
 
@@ -173,36 +238,81 @@ impl KcpSniffer {
             // Nothing for the reassembler: often a datagram of ACKs only.
             return Vec::new();
         }
-        let newest = highest_push_sn(&segments);
+        let pushes = pushes(&segments);
+        let newest = pushes.iter().map(|(sn, _)| *sn).max();
 
-        match self.kcp.input(&segments) {
-            Ok(size) => trace!(size, "input successful"),
-            Err(e) => warn!("could not input to kcp: {e}"),
+        for (sn, segment) in pushes {
+            self.order.keep(sn, segment);
         }
-
         let mut recv = Vec::new();
-        while let Ok(size) = self.kcp.peeksize() {
-            let span = span!(Level::TRACE, "receiving", size);
-            let _enter = span.enter();
-
-            let mut bytes = vec![0; size];
-
-            match self.kcp.recv(&mut bytes) {
-                Ok(_size) => {
-                    recv.push(bytes);
-                }
-                Err(e) => {
-                    warn!(%e, "could not receive kcp bytes");
-                }
-            }
-        }
-
+        self.deliver(&mut recv);
         if let Err(e) = self.kcp.update(self.clock()) {
             warn!(%e, "could not update kcp state");
         }
 
         self.progress.note(self.conv_id, newest, !recv.is_empty());
         recv
+    }
+
+    /// Reassembles the pushes that are in order.
+    fn deliver(&mut self, recv: &mut Vec<Vec<u8>>) {
+        while let Some(mut segment) = self.order.pop() {
+            segment[STANDARD_SN_OFFSET..STANDARD_SN_OFFSET + 4]
+                .copy_from_slice(&self.fed.to_le_bytes());
+            self.fed += 1;
+            match self.kcp.input(&segment) {
+                Ok(size) => trace!(size, "input successful"),
+                Err(e) => warn!("could not input to kcp: {e}"),
+            }
+            while let Ok(size) = self.kcp.peeksize() {
+                let span = span!(Level::TRACE, "receiving", size);
+                let _enter = span.enter();
+
+                let mut bytes = vec![0; size];
+
+                match self.kcp.recv(&mut bytes) {
+                    Ok(_size) => {
+                        recv.push(bytes);
+                    }
+                    Err(e) => {
+                        warn!(%e, "could not receive kcp bytes");
+                    }
+                }
+            }
+        }
+    }
+
+    /// The other side of the conversation says that it has every push before `una`. If
+    /// some were not captured, gives them up after a while, and returns the messages that
+    /// waited behind them. `None` if there is no gap to skip.
+    ///
+    /// The first message after a gap may be the end of a cut one: it does not decrypt.
+    pub(crate) fn acknowledged(&mut self, una: u32, now: Instant) -> Option<Vec<Vec<u8>>> {
+        let until = self.order.acknowledged(una, now)?;
+        let mut skipped = 0;
+        let mut recv = Vec::new();
+        while self.order.next < until {
+            skipped += self.order.skip(until);
+            // With it goes the start of a message that will never be whole.
+            self.kcp = new_kcp(self.conv_id);
+            self.fed = 0;
+            self.deliver(&mut recv);
+        }
+        self.order.gap = None;
+        self.progress = Progress::default();
+        warn!(
+            conv = self.conv_id,
+            skipped, "kcp segments were missed by the capture; reading on without them"
+        );
+        Some(recv)
+    }
+
+    /// As if the gap had been there for long enough.
+    #[cfg(test)]
+    pub(crate) fn age_gap(&mut self) {
+        if let Some(gap) = &mut self.order.gap {
+            gap.since -= GAP_GRACE;
+        }
     }
 
     /// Milliseconds since this connection was created.
@@ -303,17 +413,24 @@ const FOREIGN_SUMMARY_EVERY: u64 = 1000;
 /// the receive window, after which the reassembler drops pushes anyway.
 const STALL_WARN_AFTER: u32 = 512;
 
+/// How long a push that the other side has may still come. It passed the network card before
+/// the acknowledgement did, but the capture does not always keep that order.
+const GAP_GRACE: Duration = Duration::from_secs(2);
+
+/// Offset of the sequence number in a standard KCP segment.
+const STANDARD_SN_OFFSET: usize = 12;
+
 /// `IKCP_CMD_PUSH`, the command that carries data.
 const KCP_CMD_PUSH: u8 = 81;
 
-/// The highest push sequence number in standard KCP segments produced by
-/// [`reformat_kcp_segments`].
+/// The pushes among the standard KCP segments produced by [`reformat_kcp_segments`], with
+/// their sequence numbers.
 ///
 /// That function only emits segments whose header and content fit, so this
 /// walk cannot run off the end; the bounds are still checked rather than
 /// assumed.
-fn highest_push_sn(standard: &[u8]) -> Option<u32> {
-    let mut highest: Option<u32> = None;
+fn pushes(standard: &[u8]) -> Vec<(u32, &[u8])> {
+    let mut found = Vec::new();
     let mut i = 0usize;
     while standard.len().saturating_sub(i) >= KCP_OVERHEAD {
         let field = |offset: usize| {
@@ -321,20 +438,20 @@ fn highest_push_sn(standard: &[u8]) -> Option<u32> {
         };
         // Standard layout: conv(4) cmd(1) frg(1) wnd(2) ts(4) sn(4) una(4) len(4).
         let cmd = standard[i + 4];
-        let sn = field(12);
         let len = field(20) as usize;
-        if cmd == KCP_CMD_PUSH {
-            highest = Some(highest.map_or(sn, |high| high.max(sn)));
-        }
-        match i
+        let Some(end) = i
             .checked_add(KCP_OVERHEAD)
             .and_then(|end| end.checked_add(len))
-        {
-            Some(next) if next <= standard.len() => i = next,
-            _ => break,
+            .filter(|end| *end <= standard.len())
+        else {
+            break;
+        };
+        if cmd == KCP_CMD_PUSH {
+            found.push((field(STANDARD_SN_OFFSET), &standard[i..end]));
         }
+        i = end;
     }
-    highest
+    found
 }
 
 fn validate_kcp_segment(payload: &[u8]) -> Option<u32> {
@@ -824,6 +941,86 @@ mod tests {
             }
         });
         assert!(logged.is_empty(), "{logged:#?}");
+    }
+
+    /// The first fragments and the others of a message, from the game's own framing.
+    fn fragment(sn: u32, frg: u8, content: &[u8]) -> Vec<u8> {
+        let mut segment = game_segment(7, sn, content);
+        segment[FRG_OFFSET] = frg;
+        segment
+    }
+
+    #[test]
+    fn a_gap_the_other_side_does_not_have_is_skipped_after_a_while() {
+        let mut sniffer = KcpSniffer::new(7);
+        let now = Instant::now();
+        assert_eq!(sniffer.receive_segments(&fragment(0, 0, &[1])).len(), 1);
+        // Its end, 2, never comes.
+        assert!(sniffer.receive_segments(&fragment(1, 1, &[2])).is_empty());
+        for sn in 3..6 {
+            assert!(
+                sniffer
+                    .receive_segments(&fragment(sn, 0, &[sn as u8]))
+                    .is_empty()
+            );
+        }
+        // Not acknowledged: it may still come.
+        assert!(sniffer.acknowledged(2, now).is_none());
+        assert!(sniffer.acknowledged(2, now + GAP_GRACE).is_none());
+        assert!(sniffer.acknowledged(6, now + GAP_GRACE).is_none());
+        let logged = crate::test_support::warnings(|| {
+            let messages = sniffer.acknowledged(6, now + GAP_GRACE * 2);
+            assert_eq!(messages, Some(vec![vec![3], vec![4], vec![5]]));
+        });
+        assert_eq!(logged.len(), 1, "{logged:#?}");
+
+        // As before, and what comes too late is ignored.
+        assert!(sniffer.receive_segments(&fragment(2, 0, &[9])).is_empty());
+        assert_eq!(
+            sniffer.receive_segments(&fragment(6, 0, &[6])),
+            vec![vec![6]]
+        );
+        assert!(sniffer.acknowledged(7, now + GAP_GRACE * 9).is_none());
+    }
+
+    #[test]
+    fn a_push_that_comes_after_its_acknowledgement_is_not_a_gap() {
+        let mut sniffer = KcpSniffer::new(7);
+        let now = Instant::now();
+        assert!(sniffer.receive_segments(&fragment(1, 0, &[1])).is_empty());
+        assert!(sniffer.acknowledged(2, now).is_none());
+        assert_eq!(sniffer.receive_segments(&fragment(0, 0, &[0])).len(), 2);
+        // The next late one has its own wait.
+        assert!(sniffer.acknowledged(3, now + GAP_GRACE).is_none());
+        assert_eq!(sniffer.receive_segments(&fragment(2, 0, &[2])).len(), 1);
+    }
+
+    #[test]
+    fn several_gaps_and_one_wider_than_the_window_are_skipped() {
+        let mut sniffer = KcpSniffer::new(7);
+        let now = Instant::now();
+        sniffer.receive_segments(&fragment(1, 0, &[1]));
+        sniffer.receive_segments(&fragment(3, 0, &[3]));
+        // Not acknowledged: still waited for.
+        sniffer.receive_segments(&fragment(6, 0, &[6]));
+        assert!(sniffer.acknowledged(5, now).is_none());
+        let messages = sniffer.acknowledged(5, now + GAP_GRACE);
+        assert_eq!(messages, Some(vec![vec![1], vec![3]]));
+        assert_eq!(sniffer.receive_segments(&fragment(5, 0, &[5])).len(), 2);
+
+        assert!(
+            sniffer
+                .receive_segments(&fragment(5_000, 0, &[0]))
+                .is_empty()
+        );
+        let later = now + GAP_GRACE;
+        assert!(sniffer.acknowledged(5_001, later).is_none());
+        let messages = sniffer.acknowledged(5_001, later + GAP_GRACE);
+        assert_eq!(messages, Some(Vec::new()));
+        assert_eq!(sniffer.receive_segments(&fragment(5_001, 0, &[1])).len(), 1);
+        // Forged: outside what a conversation can reach.
+        assert!(sniffer.acknowledged(u32::MAX, later).is_none());
+        assert!(sniffer.acknowledged(u32::MAX, later + GAP_GRACE).is_none());
     }
 
     /// One hostile segment does not cost the good segments sharing its datagram.

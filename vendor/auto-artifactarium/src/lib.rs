@@ -62,6 +62,7 @@ use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use protobuf::Message;
 use protobuf::UnknownValueRef::{Fixed32, Fixed64, LengthDelimited, Varint};
+use protobuf::well_known_types::empty::Empty;
 use rsa::RsaPrivateKey;
 use rsa::pkcs1::DecodeRsaPrivateKey;
 use tracing::{debug, info, info_span, instrument, trace, warn};
@@ -613,6 +614,9 @@ struct Lane {
     /// of the stream state is lost with it, so every later compressed message
     /// would decode to garbage and is skipped until the lane binds anew.
     decompressor_broken: bool,
+    /// Segments of this conversation were never captured. A compressed message may be
+    /// among them, so what is decompressed from now on is checked.
+    gapped: bool,
 }
 
 struct Candidate {
@@ -716,6 +720,8 @@ pub struct GameSniffer {
     /// this library actually concluded, rather than on a raw handshake datagram
     /// anyone can forge.
     session_generation: u64,
+    /// See [`GameSniffer::take_late`].
+    late: Vec<(PacketDirection, GameCommand)>,
 }
 
 impl GameSniffer {
@@ -1006,7 +1012,45 @@ impl GameSniffer {
             .flat_map(|data| self.receive_commands(direction, data))
             .collect();
         self.note_lane_decoded(direction, &commands);
+        self.skip_gap(direction, head);
         Some(commands)
+    }
+
+    /// `head`, sent by one side, tells how much it has of what the other one sends. Reads on
+    /// in that other direction if a part of it was never captured.
+    ///
+    /// These commands do not go the same way as the datagram, so
+    /// [`GameSniffer::take_late`] gives them apart.
+    fn skip_gap(&mut self, direction: PacketDirection, head: SegmentHead) {
+        let other = match direction {
+            PacketDirection::Sent => PacketDirection::Received,
+            PacketDirection::Received => PacketDirection::Sent,
+        };
+        let lane = self.lane(other);
+        let Some(kcp) = lane.kcp.as_mut().filter(|kcp| kcp.conv_id == head.conv) else {
+            return;
+        };
+        let Some(messages) = kcp.acknowledged(head.una, Instant::now()) else {
+            return;
+        };
+        lane.gapped = true;
+        for data in messages {
+            let commands = self.receive_commands(other, data);
+            self.late.extend(commands.into_iter().map(|c| (other, c)));
+        }
+    }
+
+    /// The commands that waited behind a gap in the capture, with their direction. To be
+    /// read after each [`GameSniffer::receive_packet`]: the datagram that shows the gap goes
+    /// the other way.
+    pub fn take_late(&mut self) -> Vec<(PacketDirection, GameCommand)> {
+        std::mem::take(&mut self.late)
+    }
+
+    /// Whether the server's compressed messages, the largest ones, can no longer be read
+    /// until the next connection.
+    pub fn stream_lost(&self) -> bool {
+        self.recv.decompressor_broken
     }
 
     /// The bound conversation of `direction` produced `commands`. If any, it
@@ -1466,12 +1510,21 @@ impl GameSniffer {
             return false;
         }
 
+        let gapped = lane.gapped;
         let decoder = lane.decompressor.get_or_insert_with(TcpDecoder::new);
         let decoded = if raw_len > MAX_RAW_PER_DATAGRAM - used {
             Err(oodle::DecodeError::TooLarge { raw_len })
         } else {
             decoder.decode(&command.proto_data, raw_len)
         };
+        // The decoder notices most of the times that it is out of step, but not always on a
+        // short message.
+        let decoded = decoded.and_then(|raw| {
+            if gapped && Empty::parse_from_bytes(&raw).is_err() {
+                return Err(oodle::DecodeError::Corrupt("not a message, after a gap"));
+            }
+            Ok(raw)
+        });
         match decoded {
             Ok(raw) => {
                 self.raw_from_datagram += raw.len();
@@ -3298,6 +3351,54 @@ mod tests {
             assert_eq!(commands[0].data_len as usize, raw.len());
             assert_eq!(commands[1].proto_data, field_varint(1, 1));
         }
+    }
+
+    /// Loses the server's segment 0, and gives the commands read after it.
+    fn after_a_gap(messages: &[Vec<u8>]) -> (GameSniffer, Vec<u16>) {
+        const CONV: u32 = 77;
+        let key = new_key_from_seed(31);
+        let mut sniffer = GameSniffer::new();
+        sniffer.key = Some(Key::Session(key.clone()));
+        let encrypted = |plain: &[u8]| {
+            let mut message = plain.to_vec();
+            decrypt_command(&key, &mut message);
+            message
+        };
+        for (sn, message) in (1..).zip(messages) {
+            let frame =
+                segment_frame_at(PacketDirection::Received, CONV, sn, 0, &encrypted(message));
+            assert!(command_ids(&mut sniffer, frame).is_empty());
+        }
+        let una = messages.len() as u32 + 1;
+        let sent = encrypted(&command_bytes(90, &[], &field_varint(1, 1)));
+        let ack = |sn| segment_frame_at(PacketDirection::Sent, CONV, sn, una, &sent);
+        assert_eq!(command_ids(&mut sniffer, ack(0)), [90]);
+        assert!(sniffer.take_late().is_empty());
+        sniffer.recv.kcp.as_mut().unwrap().age_gap();
+        assert_eq!(command_ids(&mut sniffer, ack(1)), [90]);
+        let late = sniffer.take_late();
+        assert!(late.iter().all(|(d, _)| *d == PacketDirection::Received));
+        let ids = late.iter().map(|(_, command)| command.command_id).collect();
+        (sniffer, ids)
+    }
+
+    #[test]
+    fn reading_goes_on_after_a_segment_the_capture_missed() {
+        let plain = command_bytes(62, &[], &field_varint(1, 1));
+        let stream = crate::test_support::oodle_vectors("login_then_traffic");
+        let compressed = |id, i: usize| {
+            let (raw, sent) = &stream[i];
+            compressed_command(id, raw.len(), sent)
+        };
+        // Nothing compressed was in the gap.
+        let (sniffer, ids) = after_a_gap(&[plain.clone(), compressed(63, 0), compressed(64, 1)]);
+        assert_eq!(ids, [62, 63, 64]);
+        assert!(!sniffer.stream_lost());
+
+        // The first compressed message was: the next ones need it, not the others.
+        let (sniffer, ids) = after_a_gap(&[compressed(64, 1), plain]);
+        assert_eq!(ids, [62]);
+        assert!(sniffer.stream_lost());
     }
 
     #[test]

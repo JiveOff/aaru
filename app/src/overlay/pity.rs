@@ -18,6 +18,8 @@ const PADDING: [f32; 2] = [4., 7.];
 /// The marks of Radiance, side by side.
 const MARK: [f32; 2] = [8., 5.];
 const MARK_GAP: f32 = 3.;
+/// On the left of a cell.
+const CELL_PADDING: f32 = 11.;
 /// Width of the cell of Radiance, without the pity.
 const ALONE: f32 = 78.;
 
@@ -95,9 +97,9 @@ impl Pity {
 fn width(banner: Banner) -> f32 {
     match banner {
         // With Radiance.
-        Banner::Character => 90.,
-        Banner::Weapon => 66.,
-        _ => 78.,
+        Banner::Character => 86.,
+        Banner::Weapon => 64.,
+        _ => 79.,
     }
 }
 
@@ -150,7 +152,6 @@ impl Drawing<'_> {
         let ui = self.ui;
         let line = |height: f32| {
             h_flex()
-                .justify_center()
                 .whitespace_nowrap()
                 .h(ui.px(height))
                 .line_height(ui.px(height))
@@ -169,6 +170,7 @@ impl Drawing<'_> {
             .relative()
             .flex_shrink_0()
             .w(ui.px(width))
+            .pl(ui.px(CELL_PADDING))
             .child(name)
             .child(count)
     }

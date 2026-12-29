@@ -114,6 +114,18 @@ pub struct Cast {
     pub kind: Origin,
     /// Several for the two Travelers.
     pub avatars: Vec<u64>,
+    /// Name of the effect, for a skill that can be used again at once.
+    pub ability: Option<String>,
+    /// A skill of its own, which takes the place of the first one on the button.
+    #[serde(default)]
+    pub follows: bool,
+    /// Uses in a row before the cooldown, without what constellations add.
+    #[serde(default = "one")]
+    pub charges: usize,
+}
+
+fn one() -> usize {
+    1
 }
 
 /// Order of an enemy's resistances.
@@ -195,6 +207,12 @@ pub fn avatar_image(avatar: u64) -> Option<String> {
 pub fn is_main_burst(skill: u64) -> bool {
     let mut depots = TABLE.depots.values();
     depots.any(|d| u64::from(d.skills[2]) == skill)
+}
+
+/// The skill on the button at first, as opposed to those that take its place.
+pub fn is_main_skill(skill: u64) -> bool {
+    let mut depots = TABLE.depots.values();
+    depots.any(|d| u64::from(d.skills[1]) == skill)
 }
 
 pub fn cast(skill: u64) -> Option<&'static Cast> {
