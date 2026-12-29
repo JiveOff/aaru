@@ -14,6 +14,10 @@ const NAMED: f32 = 0.3;
 /// Time on the chart, from its first point to its last.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Axis {
+    /// When the fight starts, and how long it lasts, in whole seconds.
+    pub origin: i64,
+    pub total: i64,
+    /// Start of the first slice shown: the fight's, unless zoomed.
     pub start: i64,
     /// Milliseconds between two points.
     pub step: i64,
@@ -25,6 +29,22 @@ impl Axis {
     pub(super) fn place(self, at: i64) -> f32 {
         let length = self.step * (self.points as i64 - 1).max(1);
         ((at - self.start - self.step / 2) as f32 / length as f32).clamp(0.0, 1.0)
+    }
+
+    /// Whether a span has a part on the chart. `place` brings back to the edges what is
+    /// outside: right for the ends of the fight, not for what a zoom leaves out.
+    pub(super) fn shows(self, from: i64, to: i64) -> bool {
+        let half = self.step / 2;
+        let end = self.start + self.step * self.points as i64;
+        let before = self.start > self.origin && to <= self.start + half;
+        let after = end < self.origin + self.total && from >= end - half;
+        !before && !after
+    }
+
+    /// When a slice starts, since the start of the fight.
+    pub(super) fn seconds(self, slice: usize) -> String {
+        let at = self.start - self.origin + slice as i64 * self.step;
+        format!("{} s", at.min(self.total) / 1000)
     }
 }
 
@@ -152,17 +172,19 @@ impl Stats {
             };
             self.buff_line(line, axis, color)
         };
+        let seen = |line: &&Line| line.spans.iter().any(|(at, stop)| axis.shows(*at, *stop));
         let rows: Vec<AnyElement> = if chosen == Holder::Enemies {
-            let rows = enemies.iter().flat_map(|(id, lines)| {
+            let touched = |(_, lines): &&(_, Vec<Line>)| lines.iter().any(|line| seen(&line));
+            let rows = enemies.iter().filter(touched).flat_map(|(id, lines)| {
                 let name = self.fighter(fight.enemies.get(id));
                 let title = small_text(name).px_3().pt_1().pb(px(2.));
-                std::iter::once(title.into_any_element()).chain(lines.iter().map(draw))
+                std::iter::once(title.into_any_element()).chain(lines.iter().filter(seen).map(draw))
             });
             rows.collect()
         } else {
             let tab = tabs.iter().find(|(holder, ..)| *holder == chosen);
             let lines = tab.into_iter().flat_map(|(.., lines)| lines);
-            lines.map(draw).collect()
+            lines.filter(seen).map(draw).collect()
         };
         let rows = v_flex()
             .pb_2()
@@ -178,6 +200,7 @@ impl Stats {
         let spans: Vec<(f32, f32)> = line
             .spans
             .iter()
+            .filter(|(at, stop)| axis.shows(*at, *stop))
             .map(|(at, stop)| (axis.place(*at), axis.place(*stop)))
             .collect();
         if self.settings.compact_buffs {

@@ -32,6 +32,7 @@ mod training;
 mod upcoming;
 mod whats_new;
 mod wishes;
+mod zoom;
 
 use std::cell::RefCell;
 use std::ops::Range;
