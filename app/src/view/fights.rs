@@ -4,9 +4,11 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::mem::discriminant;
 
+use aaru_core::combat::Count;
 use aaru_core::endgame::{self, Endgame};
 use aaru_core::history::Summary;
 
+use super::lengths::{Ends, Lengths};
 use super::*;
 
 const ROW: f32 = 40.;
@@ -51,13 +53,16 @@ pub(super) struct Filter {
     place: Option<Place>,
     /// All of them in the same team.
     characters: Vec<u64>,
+    pub(super) lengths: Lengths,
     /// The deleted fights, instead of the others.
     deleted: bool,
 }
 
 impl Filter {
-    fn holds(&self, fight: &Summary) -> bool {
-        self.place.is_none_or(|place| place.holds(fight.endgame))
+    /// `seconds` as the list shows them.
+    fn holds(&self, fight: &Summary, seconds: f64) -> bool {
+        self.lengths.holds(seconds)
+            && self.place.is_none_or(|place| place.holds(fight.endgame))
             && self.characters.iter().all(|id| fight.part(*id).is_some())
     }
 
@@ -76,6 +81,8 @@ impl Filter {
 pub(super) struct FightsKey {
     version: u64,
     language: Lang,
+    /// It changes how long some fights lasted.
+    count: Count,
     filter: Filter,
     search: String,
 }
@@ -107,6 +114,8 @@ pub(super) struct FightsView {
     pub(super) page: RefCell<Option<(FightsKey, Rc<FightsPage>)>>,
     /// The fight just deleted, and when.
     pub(super) deleted: Option<(i64, Instant)>,
+    /// While the box of the lengths is open.
+    pub(super) ends: Option<Ends>,
 }
 
 impl Stats {
@@ -141,6 +150,7 @@ impl Stats {
         let key = FightsKey {
             version: model.version,
             language: self.settings.language,
+            count: self.settings.count(),
             filter: self.fights_view.filter.clone(),
             search: self.query(cx),
         };
@@ -167,10 +177,13 @@ impl Stats {
         } else {
             model.recent().collect()
         };
+        let filter = &self.fights_view.filter;
         let shown: Vec<&Summary> = fights
             .iter()
             .map(|fight| &**fight)
-            .filter(|fight| self.fights_view.filter.holds(fight) && self.found(fight, search))
+            .filter(|fight| {
+                filter.holds(fight, self.tally(fight).seconds) && self.found(fight, search)
+            })
             .collect();
 
         // Those chosen can always be removed, even when nothing is left.
@@ -279,6 +292,7 @@ impl Stats {
         page_header(text.fights.all_fights.into())
             .child(small_text(text.number(page.shown as f64)))
             .child(div().flex_1())
+            .child(self.lengths(cx))
             .when(deleted || page.deleted > 0, |this| {
                 this.child(chip(label, deleted).on_click(cx.listener(|this, _, _, cx| {
                     this.fights_view.filter.deleted = !this.fights_view.filter.deleted;
@@ -633,14 +647,14 @@ mod tests {
     fn every_character_chosen_must_be_there() {
         let fight = fight(serde_json::Value::Null, &[1, 2, 3]);
         let mut filter = Filter::default();
-        assert!(filter.holds(&fight));
+        assert!(filter.holds(&fight, 1.));
         filter.toggle(1);
         filter.toggle(3);
-        assert!(filter.holds(&fight));
+        assert!(filter.holds(&fight, 1.));
         filter.toggle(4);
-        assert!(!filter.holds(&fight));
+        assert!(!filter.holds(&fight, 1.));
         filter.toggle(4);
         filter.place = Some(Place::ALL[1]);
-        assert!(!filter.holds(&fight));
+        assert!(!filter.holds(&fight, 1.));
     }
 }

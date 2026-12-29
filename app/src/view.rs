@@ -14,6 +14,7 @@ mod fights;
 mod gauges;
 mod goals;
 mod inventory;
+mod lengths;
 mod loading;
 mod logo;
 mod map;
