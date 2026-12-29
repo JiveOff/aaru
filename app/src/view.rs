@@ -29,6 +29,7 @@ pub mod setup;
 mod skills;
 mod streaming;
 mod timeline;
+mod toggle;
 mod tools;
 mod training;
 mod upcoming;
@@ -96,6 +97,7 @@ use placement::Moving;
 use press::{press, press_column, press_if};
 use settings::Tab;
 use skills::Sheets;
+use toggle::Toggle;
 use tools::Watched;
 use training::TrainingView;
 use upcoming::Soon;
@@ -612,9 +614,8 @@ impl Stats {
     }
 
     /// The same setting on the Training page and in the settings.
-    fn overlay_switch(&self, cx: &mut Context<Self>) -> Switch {
-        Switch::new("overlay")
-            .accessibility_label(self.text().overlay.name)
+    fn overlay_switch(&self, cx: &mut Context<Self>) -> Toggle {
+        Toggle::new("overlay")
             .checked(self.settings.overlay)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.overlay = *on;
@@ -626,9 +627,8 @@ impl Stats {
 
     /// On the Map page and in the settings. The guide of a route needs it too. Whether the DPS
     /// shows changes nothing to it.
-    fn chests_switch(&self, cx: &mut Context<Self>) -> Switch {
-        Switch::new("overlay-chests")
-            .accessibility_label(self.text().overlay.chests)
+    fn chests_switch(&self, cx: &mut Context<Self>) -> Toggle {
+        Toggle::new("overlay-chests")
             .checked(self.settings.overlay_chests.on)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.overlay_chests.on = *on;
