@@ -242,10 +242,8 @@ impl Stats {
         h_flex()
             .flex_shrink_0()
             .justify_between()
-            // Clear of the scroll bar.
-            .pr(px(12.))
             .child(list_title(label.to_owned()))
-            .child(self.order_button(cx))
+            .child(over_scrollbar(self.order_button(cx), px(16.)))
     }
 
     /// Chooses the order of the characters who are not in the team.
@@ -906,6 +904,19 @@ pub(super) fn list_title(label: String) -> Div {
         .text_size(px(11.))
         .text_color(theme::muted())
         .child(label)
+}
+
+/// A square button at the very right of a list, where the scroll bar, even hidden, would
+/// take the clicks. Drawn after it, but still cut where the list ends, unlike `deferred`.
+fn over_scrollbar(button: impl IntoElement, side: Pixels) -> impl IntoElement {
+    let button = div().block_mouse_except_scroll().child(button);
+    let mut button = button.into_any_element();
+    let place = move |bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App| {
+        button.layout_as_root(bounds.size.into(), window, cx);
+        let mask = window.content_mask();
+        window.defer_draw(button, bounds.origin, 0, Some(mask));
+    };
+    canvas(place, |_, (), _, _| {}).size(side).flex_shrink_0()
 }
 
 /// On a character lent by a quest, a domain or a trial event.
