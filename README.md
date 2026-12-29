@@ -72,7 +72,7 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
 
 ### On top of the game
 
-- **Overlay** with your DPS, your team and the last actions you played, off by default.
+- **Overlay** with your DPS, your team and the last actions you played, off by default. It can also show the chests left around you.
   Drag its elements where you want them. The game has to be windowed or borderless.
 - **Training** is turned off for now. It follows a rotation with you and shows the next
   action in the overlay, as in the video. Its rotations come from the
@@ -101,8 +101,10 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
 - **To do**: choose the characters and weapons to raise, and see what is missing from your
   bag.
 - **Exploration** of each area.
-- **Map**: where you are, live, on the game's official map, with the chests around you: to
-  take, locked or opened. It changes world with you.
+- **Map**: where you are, live, on the game's official map, with the chests, oculi, challenges
+  and Seelies around you, and everything else that the official map has, from its puzzles to the
+  ores, with a search. It changes world with you, and draws where you went: this session,
+  this week or always. This stays on your PC, and can be erased or turned off.
 - Several accounts, each with its own data: switch from the top of the menu.
 
 ### Beyond Aaru
@@ -240,7 +242,7 @@ Aaru has no server, no account and no telemetry. What it knows about you is stor
 | The activity you chose to show | Discord, through the application on your PC | While you play. Can be turned off |
 | Your wish history request, with the key the game created for it | HoYoverse's own service | Only when you click Update. Aaru never saves the key |
 | Requests for the game's images and the descriptions of talents | [gi.yatta.moe](https://gi.yatta.moe), a fan site | When they are shown. Can be turned off |
-| Requests for the images of the official map and its list of chests | HoYoverse's sites | When you open the Map page. Turned off with the previous one |
+| Requests for the images of the official map, its lists of points, and what players wrote about a point | HoYoverse's sites | When you open the Map page, show a kind of points, or click a point or a chest. Turned off with the previous one |
 | A request for Aaru's latest version | GitHub | At launch, then once a day. Can be turned off |
 | A request for the notes of Aaru's versions | GitHub | At launch after an update, until you close the window that shows them. Turned off with the previous one |
 | A request for the announcements about Aaru | GitHub | At launch, then every hour. Can be turned off |

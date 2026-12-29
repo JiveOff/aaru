@@ -7,7 +7,9 @@
   The entity number only lasts until the next loading screen.
 - An opened chest is no longer announced (seen after two returns, 2026-12-29). The absence of
   a chest proves nothing alone: a puzzle may hide it. So the map says "not checked yet".
-- States seen: 0 ready, 101 locked by a camp, 102 opened. Any other one counts as locked.
+- States seen: 0 ready, 101 locked by a camp, 102 opened, 104 locked by brambles to burn
+  (seen once, alone in its group, 0 once they burnt, 2026-12-29). 105 frozen and 106 under
+  rock follow the game's order of states: not seen. Any other one counts as locked.
 - The guards of a locked chest are the monsters of its group, 40 m around at most: seen for 13
   camps on 2026-12-29, the farthest guard at 17 m. A chest is unlocked with the death of the
   last one. An ambush only comes out when the player is 2 m away: no monster does not prove a
@@ -15,17 +17,39 @@
 - The chest of a challenge is in its group (seen on three, 2026-12-29). One came locked when the
   challenge started, the others only at the success, ready to open: a chest that is not there
   may not have been earned yet. What starts a challenge (`challenge.starters`) is sent before:
-  state 0 to do, 201 running, 202 done, still sent after a teleport and a new login;
+  state 0 to do, 201 running, 202 done, still sent after a teleport and a new login,
+  and for the challenges done long before Aaru (six of them, 2026-12-29);
   the map shows it (`World::challenges`). Command 8557 ends one; its field 7 is 1 on success.
 - A Seelie (`seelie`) waits away from its court, which is in the same group: 0 empty, 201 when
   it arrives, 203 2 s later, with the chest. The map shows it where it was first seen, then its
   court. Seen twice; a group with several Seelies was not.
+- An oculus is followed like a chest (`Kind::Oculus`, by the item it gives): sent while it is to
+  take, removed with reason 6 when picked up (5: too far), then never sent again. Only the
+  Anemoculus was seen (2026-12-29); the objects of the others come from their name.
+- A pile of rocks (`rocks`) in the group of a chest: locked until it is broken. Seen once.
 - State 103 was seen on 3 chests without anything else in their group: another lock, unknown.
 - `scene.place` above 1 is taken as someone else's world, whose chests are ignored. Guess:
   seen in the Wonderland's lobby, never in co-op.
 - `data/chests.json` (`tools/build_chests.py`) gives the kind of each object of the game. Many
   objects of type `Chest` are not chests: investigation spots, junk.
 - Chests are saved per account, in `chests.json`, challenges in `challenges.json`. Positions are the game's.
+
+## Where the player went
+
+- `src/trail.rs` keeps the position in `trail.jsonl`, one file per account: a stretch per
+  line, ended by a teleport, a loading screen or two minutes. Only the points that change
+  the line stay, 1.5 m at most from the walk. A setting turns it off, and the page erases it.
+- 17 KB for an hour, measured on a made-up walk (runs and fights, nearly no pause), not on a
+  real session: about 17 MB for 1,000 hours.
+- `Trail` only holds what was walked since Aaru was opened. The page reads the rest from the
+  file when it is opened, and lets it go when it is left.
+- A cut without a loading screen is a jump of more than 60 m between two positions. A boat or
+  a saurian that sends no position leaves a gap, or a straight line under 60 m.
+- In someone else's world, the walk is recorded too: it is still the player's.
+- Drawn in advance on transparent images laid over the map, away from the window's thread
+  (`app/src/view/map/ink.rs`): as shapes, 1,000 hours took a second for each frame. What
+  was walked since they were made is drawn as shapes. `app/src/view/map/trail.rs` decides
+  which images to show: the ones before stay until those of the new zoom are all there.
 
 ## The official map
 
@@ -43,11 +67,24 @@
   the map, its version changes too: update `MAPS`, all its numbers coming from the site's
   `v3/map/info` (`detail_v2`).
 - The list of chests is asked the first time a map is shown, never saved.
+- Everything else on that map is listed by the page under the groups of the site, folded, with
+  their names and numbers, so a new kind appears by itself. All are off at first, and kept in the settings: the points of
+  a kind are asked when it is turned on, once per map, and never saved. The site only gives the
+  points of whole groups: asked for a kind alone, it answers nothing. The heaviest one, the
+  materials of Teyvat, makes 6 MB.
+- Below one pixel for a metre, the points of a kind that are close to each other are drawn as a
+  pile with their number (`piles` in `site.rs`); a click on it zooms in.
+- `v1/map/point/info` gives what a player wrote about a point, often nothing: asked when the
+  point is chosen. For a chest locked by something unknown, it is the one of the nearest puzzle, 25 m at most, which also says
+  what may lock it when the game does not: "Sealed Chest" at 6 m from the one under brambles.
+- The puzzles are the group 186 of the site, whose names are asked too, in the player's language.
+  The game does not say whether most are solved: the map only shows where they are. A challenge
+  or a Seelie that the game has shown replaces its point.
 - `app/src/view/map.rs` decodes the images in sight, 256 KB each, and paints them itself: not
   through `picture`, as GPUI's elements cannot draw their edge. The same rule applies: 32 MB
   kept (`pictures::too_many`), besides those on display, and nothing once the page is left.
 
 ## Not done
 
-Chests opened before Aaru, puzzles.
+Chests opened and oculi taken before Aaru; which chest a puzzle gives.
 Not checked: position on a boat, on a saurian or while swimming; co-op.

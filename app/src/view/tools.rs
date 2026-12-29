@@ -141,7 +141,7 @@ fn fields(event: &str) -> (&'static str, &'static str) {
 fn color(event: &str) -> Hsla {
     match event {
         "hit" => theme::orange(),
-        "action" => theme::accent(),
+        "action" => theme::violet(),
         "reaction" => theme::yellow(),
         "application" => theme::element(Affinity::Hydro),
         "buff" => theme::element(Affinity::Anemo),

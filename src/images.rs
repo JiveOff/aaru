@@ -96,6 +96,36 @@ const CHEST_FILES: [(&str, &str); 6] = [
     ),
 ];
 
+/// Folder of the icons that the official map gives to its points.
+pub const LABELS: &str = "labels";
+/// Where they are: the first letter of a name here says which site.
+const LABEL_SITES: [(&str, &str); 3] = [
+    ("w", "https://act-webstatic.hoyoverse.com/map_manage/"),
+    ("a", "https://act.hoyoverse.com/map_manage/"),
+    ("u", "https://upload-static.hoyoverse.com/map_manage/"),
+];
+
+/// Name here of an icon given by the official map, such as "labels/w-20240726-5de5e4_36".
+pub fn label_name(url: &str) -> Option<String> {
+    let mut sites = LABEL_SITES.iter();
+    let (site, path) = sites.find_map(|(site, start)| Some((site, url.strip_prefix(start)?)))?;
+    let (day, file) = path.strip_suffix(".png")?.split_once('/')?;
+    let name = format!("{LABELS}/{site}-{day}-{file}");
+    find(&name).is_some().then_some(name)
+}
+
+fn label_url(name: &str) -> Option<String> {
+    let mut parts = name.split('-');
+    let (site, day, file) = (parts.next()?, parts.next()?, parts.next()?);
+    let known = parts.next().is_none()
+        && day.len() == 8
+        && day.bytes().all(|b| b.is_ascii_digit())
+        && !file.is_empty()
+        && is_plain(file);
+    let (_, start) = LABEL_SITES.iter().find(|(known, _)| *known == site)?;
+    known.then(|| format!("{start}{day}/{file}.png"))
+}
+
 fn upcoming(folder: &str) -> Option<&'static (&'static str, &'static str, u32, &'static str)> {
     UPCOMING.iter().find(|(name, ..)| *name == folder)
 }
@@ -124,6 +154,9 @@ fn find(name: &str) -> Option<(String, u32)> {
     }
     if let Some(map) = MAPS.iter().find(|map| map.folder == folder) {
         return Some((map.tile(file)?, map::TILE as u32));
+    }
+    if folder == LABELS {
+        return Some((label_url(file)?, CHEST_WIDTH));
     }
     if folder == CHESTS {
         let (_, path) = CHEST_FILES.iter().find(|(name, _)| *name == file)?;
@@ -180,7 +213,7 @@ impl Store {
             .folders
             .keys()
             .map(String::as_str)
-            .chain([TALENTS, CHESTS])
+            .chain([TALENTS, CHESTS, LABELS])
             .chain(MAPS.iter().map(|map| map.folder))
         {
             let files = fs::read_dir(folder.join(name)).into_iter().flatten();
@@ -384,6 +417,11 @@ pub fn decode(bytes: &[u8], edge: bool) -> Option<Frame> {
     Some(Frame::new(image))
 }
 
+/// A square image made here: four bytes for each pixel, blue first, then how opaque it is.
+pub fn drawn(side: u32, pixels: Vec<u8>) -> Option<Frame> {
+    RgbaImage::from_raw(side, side, pixels).map(Frame::new)
+}
+
 /// Asks the site: the address of the image, and nothing else about the player.
 pub fn online() -> impl Fn(&str) -> Answer + Sync {
     let agent = crate::web::agent(Duration::from_secs(60));
@@ -468,6 +506,22 @@ mod tests {
         assert!(find(&format!("{temple}/2-2-2")).is_some());
         assert!(find(&format!("{temple}/2-3-0")).is_none());
         assert!(find("chests/mora").is_some() && find("chests/../a").is_none());
+    }
+
+    #[test]
+    fn icons_only_come_from_the_official_map() {
+        let url = "https://act.hoyoverse.com/map_manage/20221124/80fb45_4924.png";
+        let name = label_name(url).unwrap();
+        assert_eq!(name, "labels/a-20221124-80fb45_4924");
+        assert_eq!(find(&name).unwrap().0, url);
+        for other in [
+            "https://example.com/map_manage/20221124/80fb45_4924.png",
+            "https://act.hoyoverse.com/map_manage/20221124/../a.png",
+            "https://act.hoyoverse.com/map_manage/20221124/a.jpg",
+        ] {
+            assert!(label_name(other).is_none(), "{other}");
+        }
+        assert!(find("labels/a-20221124-a/b").is_none());
     }
 
     #[test]

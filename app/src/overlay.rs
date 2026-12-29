@@ -5,6 +5,7 @@
 pub mod layout;
 #[cfg(target_os = "linux")]
 pub mod linux;
+pub mod nearby;
 mod node;
 #[cfg(windows)]
 mod system;
@@ -22,8 +23,8 @@ use aaru_core::combat::{Element as Affinity, Fight, Kind, Source};
 use aaru_core::gcsim::{self, Turn};
 use aaru_core::gear;
 use aaru_core::names::Names;
-use aaru_core::roster::first_depot;
 use aaru_core::training::{self, LATE_MS, Progress, Rotation, Session, Step, Verdict, Wait};
+use aaru_core::world::Player;
 use chrono::Local;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -31,6 +32,7 @@ use gpui_kit::*;
 
 use crate::assets::has_image;
 use crate::engine::{Engine, Model, Status};
+use crate::glide::Glide;
 use crate::settings::Settings;
 use crate::text::Text;
 use crate::theme;
@@ -38,6 +40,7 @@ use crate::view::Stats;
 use crate::view::motion::smooth;
 
 use layout::{Edge, Element as Part, Layout};
+use nearby::Nearby;
 use node::{Child, Node, div, h_flex, v_flex};
 
 /// Elsewhere, it is drawn in checking builds, over nothing.
@@ -128,6 +131,7 @@ struct Scene {
     damage: Option<Damage>,
     log: Option<Log>,
     training: Option<Training>,
+    nearby: Option<Nearby>,
 }
 
 /// The last actions, oldest first.
@@ -215,6 +219,7 @@ impl Scene {
             damage: Damage::new(model, now),
             log: names.and_then(|names| Log::new(model, names, now)),
             training: session.and_then(|session| Training::new(model, session, now)),
+            nearby: None,
         }
     }
 
@@ -365,10 +370,7 @@ impl Damage {
 
 /// Of a character's element, also for one that is not in the account.
 fn color(model: &Model, avatar: u64) -> Hsla {
-    let mut characters = model.roster.characters.iter();
-    let depot = characters.find(|c| c.avatar == avatar).map(|c| c.depot);
-    let depot = gear::depot(depot.unwrap_or_else(|| first_depot(avatar)));
-    let element = depot.and_then(|d| d.element());
+    let element = model.roster.element(avatar);
     element.map_or(theme::secondary(), theme::element)
 }
 
@@ -459,6 +461,9 @@ struct Motion {
     training: Option<Instant>,
     /// Another action to play.
     step: Option<Instant>,
+    nearby: Option<Instant>,
+    /// Nothing is left to take, or a fight begins: it fades out.
+    nearby_gone: Option<(Nearby, Instant)>,
     bars: Bars,
 }
 
@@ -474,6 +479,7 @@ impl Motion {
             (Some(_), None) => {
                 let gone = Scene {
                     training: None,
+                    nearby: None,
                     ..before.clone()
                 };
                 self.gone = Some((gone, now));
@@ -483,6 +489,14 @@ impl Motion {
         match (&before.log, &after.log) {
             (None, Some(_)) => self.log = Some(now),
             (Some(a), Some(b)) if a.newest() < b.newest() => self.turn = Some(now),
+            _ => {}
+        }
+        match (&before.nearby, &after.nearby) {
+            (None, Some(_)) => {
+                self.nearby = Some(now);
+                self.nearby_gone = None;
+            }
+            (Some(gone), None) => self.nearby_gone = Some((gone.clone(), now)),
             _ => {}
         }
         match (&before.training, &after.training) {
@@ -501,12 +515,16 @@ impl Motion {
         self.turn.take_if(|at| over(*at, NEW_STEP));
         self.training.take_if(|at| over(*at, APPEAR));
         self.step.take_if(|at| over(*at, NEW_STEP));
+        self.nearby.take_if(|at| over(*at, APPEAR));
+        self.nearby_gone.take_if(|(_, at)| over(*at, DISAPPEAR));
         self.damage.is_some()
             || self.gone.is_some()
             || self.log.is_some()
             || self.turn.is_some()
             || self.training.is_some()
             || self.step.is_some()
+            || self.nearby.is_some()
+            || self.nearby_gone.is_some()
             || self.bars.moved.is_some()
     }
 }
@@ -557,6 +575,8 @@ struct Board {
     layout: Layout,
     animated: bool,
     motion: Motion,
+    /// The player, between two of their positions.
+    walk: Option<Glide>,
 }
 
 impl Default for Board {
@@ -568,6 +588,7 @@ impl Default for Board {
             layout: Layout::default(),
             animated: true,
             motion: Motion::default(),
+            walk: None,
         }
     }
 }
@@ -592,6 +613,7 @@ impl Board {
         } else if scene != self.scene {
             self.motion.change(&self.scene, &scene);
         }
+        self.follow(scene.nearby.as_ref().map(|n| n.player), shown);
         let changed = scene != self.scene
             || keys != self.keys
             || layout != self.layout
@@ -601,6 +623,40 @@ impl Board {
             self.layout = layout;
         }
         changed
+    }
+
+    /// Slides to where the player is now.
+    fn follow(&mut self, player: Option<Player>, shown: bool) {
+        if !shown {
+            self.walk = None;
+        }
+        if let Some(player) = player
+            && self.walk.is_none_or(|walk| walk.to != player)
+        {
+            let before = self.walk.filter(|_| self.animated);
+            self.walk = Some(Glide::new(before.as_ref(), player));
+        }
+    }
+
+    /// The player is between two positions. Drawn at `REFRESH`, not at every frame: it
+    /// lasts as long as the walk, and the game needs the graphics card.
+    fn walking(&self) -> bool {
+        self.scene.nearby.is_some() && self.walk.is_some_and(|walk| walk.progress() < 1.)
+    }
+
+    fn nearby(&self, drawing: &Drawing) -> Option<Node> {
+        let gone = self.motion.nearby_gone.as_ref();
+        let (nearby, shown) = match (&self.scene.nearby, gone) {
+            (Some(nearby), _) => (nearby, progress(self.motion.nearby, APPEAR)),
+            (None, Some((gone, at))) => (gone, 1. - progress(Some(*at), DISAPPEAR)),
+            (None, None) => return None,
+        };
+        let player = self.walk.map_or(nearby.player, |walk| Player {
+            at: walk.at(),
+            facing: walk.facing(),
+            ..walk.to
+        });
+        Some(drawing.nearby(nearby, player, shown))
     }
 
     /// Call before drawing. True as long as something moves.
@@ -644,6 +700,8 @@ impl Board {
             .h(game.height)
             .text_color(theme::text())
             .text_size(ui.px(13.))
+            // Under the others, which matter more in a fight.
+            .children(self.nearby(&drawing))
             .children(damage.or(gone_damage))
             .children(log.or(gone_log))
             .children(training.map(|t| drawing.training(t)))
@@ -658,7 +716,11 @@ fn scene(engine: &Engine, stats: &Stats) -> Scene {
     let model = engine.model();
     match model.status {
         Status::Playing | Status::Replay => {
-            Scene::new(&model, session, names, Local::now().timestamp_millis())
+            let scene = Scene::new(&model, session, names, Local::now().timestamp_millis());
+            Scene {
+                nearby: Nearby::new(&model, stats.names(), settings),
+                ..scene
+            }
         }
         _ => Scene::default(),
     }
@@ -773,10 +835,12 @@ impl Overlay {
         let settings = stats.settings();
         let scene = shown.then(|| scene(&self.engine, stats));
         let wanted = settings.overlay;
-        if self.board.update(scene, keys, settings, stats.animated()) {
+        let changed = self.board.update(scene, keys, settings, stats.animated());
+        let walking = self.board.walking();
+        if changed || walking {
             cx.notify();
         }
-        (wanted, self.board.scene.moving())
+        (wanted, walking || self.board.scene.moving())
     }
 }
 
@@ -1110,7 +1174,7 @@ impl Drawing<'_> {
             Moment::Now => (theme::green(), text.training.now.to_owned(), 1.),
             Moment::Late(by) => {
                 let label = format!("{} {}", text.overlay.step_late, seconds(by));
-                (theme::yellow(), label, 1.)
+                (theme::orange(), label, 1.)
             }
         };
         let switch = training.switch.and_then(|slot| self.keys.slots.get(slot));
@@ -1138,7 +1202,7 @@ impl Drawing<'_> {
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
                             .line_height(ui.px(18.))
-                            // The accent is too dark for text over the game.
+                            // Lighter, to be read over the game.
                             .text_color(color.blend(gpui_kit::white().opacity(0.25)))
                             .child(label),
                     )
@@ -1232,6 +1296,7 @@ pub struct Preview {
     damage: Damage,
     log: Option<Log>,
     training: Option<Training>,
+    nearby: Option<Nearby>,
     motion: Motion,
 }
 
@@ -1290,6 +1355,7 @@ impl Preview {
                 switch: None,
                 next: steps.take(SHOWN_AFTER).collect(),
             }),
+            nearby: Nearby::example(settings),
             motion,
         }
     }
@@ -1325,6 +1391,7 @@ impl Preview {
             },
             log: None,
             training: None,
+            nearby: None,
             motion,
         }
     }
@@ -1334,6 +1401,7 @@ impl Preview {
             damage: Some(self.damage),
             log: self.log,
             training: self.training,
+            nearby: self.nearby,
         }
     }
 
@@ -1343,6 +1411,10 @@ impl Preview {
             Part::Damage => Some(self.damage.size()),
             Part::Action => self.training.is_some().then_some(ACTION),
             Part::Log => self.log.is_some().then_some(LOG),
+            Part::Radar => {
+                let radar = self.nearby.as_ref().filter(|n| n.shape.has_radar());
+                radar.is_some().then_some(nearby::RADAR)
+            }
         }
     }
 
@@ -1363,6 +1435,11 @@ impl Preview {
             .inset_0()
             .text_color(theme::text())
             .text_size(ui.px(13.))
+            .children(
+                self.nearby
+                    .as_ref()
+                    .map(|n| drawing.nearby(n, n.player, 1.)),
+            )
             .child(drawing.damage(&self.damage, 1.))
             .children(self.log.as_ref().map(|log| drawing.log(log, 1.)))
             .children(training.map(|t| drawing.training(t)))
@@ -1462,9 +1539,9 @@ fn key_cap(key: char, size: f32, ui: Ui) -> Node {
 mod tests {
     // Not everything: `gpui_kit::test` would replace the usual `#[test]`.
     use super::{
-        Bars, Board, CUT, DEMO, Keys, LOG, Log, Member, Model, Moment, Names, Played, Preview,
-        Progress, SMALLEST, Settings, Step, Talent, Training, Ui, Verdict, Wait, button, color, px,
-        size, theme,
+        Bars, Board, CUT, DEMO, Keys, LOG, Log, Member, Model, Moment, Names, Nearby, Played,
+        Preview, Progress, SMALLEST, Scene, Settings, Step, Talent, Training, Ui, Verdict, Wait,
+        button, color, nearby::Shape, px, size, theme,
     };
     use aaru_core::lang::Lang;
 
@@ -1564,13 +1641,43 @@ mod tests {
         assert_eq!((bars.shown[1].row, bars.shown[1].length), (1., 0.5));
     }
 
+    #[test]
+    fn the_radar_follows_the_player_then_fades() {
+        let mut settings = Settings::default();
+        settings.overlay_chests.on = true;
+        let mut nearby = Nearby::example(&settings);
+        let mut board = Board::default();
+        let show = |board: &mut Board, nearby| {
+            let scene = Scene {
+                nearby,
+                ..Scene::default()
+            };
+            board.update(Some(scene), Keys::default(), &settings, true)
+        };
+        assert!(show(&mut board, nearby.clone()));
+        // In place at once.
+        assert!(!show(&mut board, nearby.clone()));
+        assert_eq!(board.walk.unwrap().at(), [0.; 3]);
+        nearby.as_mut().unwrap().player.at = [4., 0., 0.];
+        assert!(show(&mut board, nearby));
+        assert!(board.walking() && board.walk.unwrap().at()[0] < 1.);
+        assert!(show(&mut board, None));
+        assert!(!board.walking() && board.advance());
+        // Out of sight, nothing is left of it.
+        board.update(None, Keys::default(), &settings, true);
+        assert!(!board.advance() && board.walk.is_none());
+    }
+
     /// Fails if the drawing uses a style that `node` does not write in HTML.
     #[test]
     fn the_whole_drawing_exists_in_html() {
-        let settings = Settings {
+        let mut settings = Settings {
             language: Lang::French,
             ..Settings::default()
         };
+        settings.overlay_chests.on = true;
+        settings.overlay_chests.shape = Shape::Both;
+        settings.overlay_chests.range = 100;
         let model = Model::new(&settings).unwrap();
         let names = Names::load(settings.language).unwrap();
         let mut scene = Preview::new(&model, &settings, &names).scene();
@@ -1593,10 +1700,22 @@ mod tests {
         board.update(Some(scene), Keys::default(), &settings, true);
         let html = |width, height| board.draw(size(px(width), px(height))).html(px(16.));
         let full = html(1920., 1080.);
-        for text in ["96\u{202f}400", "&lt;b&gt;&amp;", "hE", "N3C"] {
+        for text in [
+            "96\u{202f}400",
+            "&lt;b&gt;&amp;",
+            "hE",
+            "N3C",
+            "Coffre délicat",
+            "12 m plus haut",
+            "38 m",
+        ] {
             assert!(full.contains(&format!(">{text}</div>")), "{text}");
         }
         assert_eq!(full.matches("<div").count(), full.matches("</div>").count());
+        // The arrow, and the challenge's icon with the color of its marks.
+        assert!(full.contains("<polygon fill=\"rgba(76,194,255,1)\""));
+        assert!(full.contains("<svg style=\"display:block;width:"));
+        assert_eq!(full.matches("<svg").count(), full.matches("</svg>").count());
         // Twice as large, down to the text.
         assert!(full.contains("font-size:13px;line-height:21px;"));
         assert!(html(3840., 2160.).contains("font-size:26px;line-height:42px;"));

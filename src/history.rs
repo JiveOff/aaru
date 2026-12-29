@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::combat::{Count, Fight, Kind, Share, Source};
 use crate::endgame::Endgame;
 use crate::origins::Origin;
+use crate::roster::Roster;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Summary {
@@ -20,6 +21,10 @@ pub struct Summary {
     /// Enemies hit and how many.
     pub enemies: Vec<(u64, usize)>,
     pub characters: Vec<Part>,
+    /// Those of the team that were lent by the game: not the player's, even when the
+    /// player has the same.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lent: Vec<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub endgame: Option<Endgame>,
     /// The same figures with what the enemies' shields took, if they took any. Not in
@@ -78,6 +83,7 @@ impl Summary {
             total,
             enemies: enemies(fight),
             characters,
+            lent: fight.gear.iter().flat_map(Roster::lent_avatars).collect(),
             endgame: fight.endgame,
             shields: shields.then(|| count(true, false)),
             timed: timed.then(|| count(false, true)),
@@ -226,6 +232,7 @@ mod tests {
                 best: 2.0,
                 origins: vec![(Origin::Other, 2.0)],
             }],
+            lent: Vec::new(),
             endgame: (at == 3).then_some(Endgame::Abyss {
                 floor: 12,
                 chamber: 1,

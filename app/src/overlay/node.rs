@@ -3,13 +3,16 @@
 
 use std::fmt::{Display, Write as _};
 
+use gpui_kit::assets::IconName;
+use gpui_kit::component::Icon;
 use gpui_kit::{
-    AbsoluteLength, AlignContent, AlignItems, DefiniteLength, Display as Layout, Div, Fill,
-    FlexDirection, Hsla, IntoElement, Length, Overflow, ParentElement as _, Pixels, Position, Rgba,
-    SharedString, StyleRefinement, Styled, WhiteSpace, phi, px,
+    AbsoluteLength, AlignContent, AlignItems, App, AssetSource as _, Bounds, Canvas,
+    DefiniteLength, Display as Layout, Div, Fill, FlexDirection, Hsla, IntoElement, Length,
+    Overflow, ParentElement as _, PathBuilder, Pixels, Position, Rgba, SharedString,
+    StyleRefinement, Styled, WhiteSpace, Window, canvas, phi, point, px,
 };
 
-use crate::assets::has_image;
+use crate::assets::{Files, has_image};
 use crate::pictures::picture;
 
 /// A box, with the methods of GPUI's `Div` that the overlay needs.
@@ -28,6 +31,25 @@ pub enum Child {
         name: String,
         size: Pixels,
     },
+    /// The same, not cut in a circle.
+    Whole {
+        folder: &'static str,
+        name: String,
+        size: Pixels,
+    },
+    Icon {
+        icon: IconName,
+        color: Hsla,
+        size: Pixels,
+    },
+    Polygon(Polygon),
+}
+
+/// In a square of this size, whose corner is the origin.
+pub struct Polygon {
+    pub corners: Vec<[Pixels; 2]>,
+    pub color: Hsla,
+    pub size: Pixels,
 }
 
 pub fn div() -> Node {
@@ -71,15 +93,12 @@ impl Node {
             match child {
                 Child::Node(node) => node.write(around, html),
                 Child::Text(text) => escape(text, html),
-                Child::Picture { folder, name, size } => {
-                    // Asked for by `has_image` otherwise, and there a moment later.
-                    if has_image(&format!("{folder}/{name}")) {
-                        let side = f32::from(*size);
-                        *html += &format!(
-                            "<img src=\"/images/{folder}/{name}\" style=\"width:{side}px;height:{side}px\">"
-                        );
-                    }
+                Child::Picture { folder, name, size } => image(folder, name, *size, "", html),
+                Child::Whole { folder, name, size } => {
+                    image(folder, name, *size, ";border-radius:0", html);
                 }
+                Child::Icon { icon, color, size } => *html += &svg(icon, *color, *size),
+                Child::Polygon(shape) => shape.write(html),
             }
         }
         *html += "</div>";
@@ -105,7 +124,57 @@ impl IntoElement for Node {
                 let picture = picture(folder, name);
                 picture.size(size).rounded_full().into_any_element()
             }
+            Child::Whole { folder, name, size } => {
+                let picture = picture(folder, name);
+                picture.size(size).into_any_element()
+            }
+            Child::Icon { icon, color, size } => {
+                let icon = Icon::new(icon).size(size).text_color(color);
+                icon.into_any_element()
+            }
+            Child::Polygon(shape) => shape.into_any_element(),
         }))
+    }
+}
+
+impl Polygon {
+    fn write(&self, html: &mut String) {
+        let side = f32::from(self.size);
+        let _ = write!(
+            html,
+            "<svg style=\"display:block\" width=\"{side}\" height=\"{side}\"><polygon fill=\"{}\" points=\"",
+            color(self.color)
+        );
+        for [x, y] in &self.corners {
+            let _ = write!(html, "{:.2},{:.2} ", f32::from(*x), f32::from(*y));
+        }
+        *html += "\"/></svg>";
+    }
+}
+
+impl IntoElement for Polygon {
+    type Element = Canvas<()>;
+
+    fn into_element(self) -> Self::Element {
+        let size = self.size;
+        let paint = move |bounds: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+            let corners = self.corners.iter();
+            let corners: Vec<_> = corners
+                .map(|[x, y]| bounds.origin + point(*x, *y))
+                .collect();
+            let mut path = PathBuilder::fill();
+            path.add_polygon(&corners, true);
+            if let Ok(path) = path.build() {
+                window.paint_path(path, self.color);
+            }
+        };
+        canvas(|_, _, _| (), paint).size(size)
+    }
+}
+
+impl From<Polygon> for Child {
+    fn from(shape: Polygon) -> Self {
+        Self::Polygon(shape)
     }
 }
 
@@ -125,6 +194,29 @@ impl From<&'static str> for Child {
     fn from(text: &'static str) -> Self {
         Self::Text(text.into())
     }
+}
+
+/// `more`: style of this one. Asked for by `has_image` when it is missing, and there a
+/// moment later.
+fn image(folder: &str, name: &str, size: Pixels, more: &str, html: &mut String) {
+    if has_image(&format!("{folder}/{name}")) {
+        let side = f32::from(size);
+        *html += &format!(
+            "<img src=\"/images/{folder}/{name}\" style=\"width:{side}px;height:{side}px{more}\">"
+        );
+    }
+}
+
+/// The icon's own file, whose lines take the color of the text.
+fn svg(icon: &IconName, tint: Hsla, size: Pixels) -> String {
+    let file = Files.load(&icon.path()).ok().flatten();
+    let file = file.and_then(|file| String::from_utf8(file.into_owned()).ok());
+    let style = format!(
+        "<svg style=\"display:block;width:{size};height:{size};color:{}\"",
+        color(tint),
+        size = pixels(size),
+    );
+    file.map_or_else(String::new, |file| file.replacen("<svg", &style, 1))
 }
 
 fn escape(text: &str, html: &mut String) {

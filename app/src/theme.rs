@@ -34,7 +34,12 @@ pub fn secondary() -> Hsla {
 pub fn muted() -> Hsla {
     rgb(0x8a8f98).into()
 }
+/// What is active, selected or filling up. The only one: no other colour plays this part.
 pub fn accent() -> Hsla {
+    yellow()
+}
+/// Tells a kind of data from others, like 4 stars. Never for what is active.
+pub fn violet() -> Hsla {
     rgb(0x7170ff).into()
 }
 pub fn green() -> Hsla {
@@ -66,13 +71,12 @@ pub fn element(element: Element) -> Hsla {
 
 pub fn origin(origin: Origin) -> Hsla {
     match origin {
-        Origin::Attack => rgb(0xd0d6e0),
-        Origin::Skill => rgb(0x4cc2f1),
-        Origin::Burst => rgb(0x7170ff),
-        Origin::Passive => rgb(0x4cb782),
-        Origin::Other => rgb(0x8a8f98),
+        Origin::Attack => secondary(),
+        Origin::Skill => element(Element::Hydro),
+        Origin::Burst => violet(),
+        Origin::Passive => green(),
+        Origin::Other => muted(),
     }
-    .into()
 }
 
 pub fn reaction(reaction: Reaction) -> Hsla {
@@ -86,7 +90,7 @@ pub fn reaction(reaction: Reaction) -> Hsla {
         Reaction::Swirl | Reaction::StellarSwirl => element(Element::Anemo),
         Reaction::Crystallize | Reaction::LunarCrystallize => element(Element::Geo),
         Reaction::LunarCharged | Reaction::LunarBloom => element(Element::Hydro),
-        Reaction::StellarConduct => accent(),
+        Reaction::StellarConduct => violet(),
         Reaction::Unknown(_) => muted(),
     }
 }
@@ -95,7 +99,7 @@ pub fn reaction(reaction: Reaction) -> Hsla {
 pub fn verdict(verdict: Verdict) -> Hsla {
     match verdict {
         Verdict::Good => green(),
-        Verdict::Late(_) | Verdict::Short => yellow(),
+        Verdict::Late(_) | Verdict::Short => orange(),
         Verdict::Skipped => red(),
         Verdict::Unseen => muted(),
     }
@@ -112,6 +116,10 @@ pub fn apply(cx: &mut App) {
         theme.border = border();
         theme.muted_foreground = muted();
         theme.primary = accent();
+        theme.button_primary = accent();
+        theme.button_primary_hover = accent().blend(gpui_kit::white().opacity(0.2));
+        theme.button_primary_active = accent().blend(gpui_kit::black().opacity(0.15));
+        theme.selection = accent().opacity(0.3);
         theme.title_bar = sidebar();
         theme.title_bar_border = border();
     });
