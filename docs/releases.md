@@ -189,8 +189,8 @@ program: `aaru-<version>-setup.exe` is `aaru.exe` itself, as in the archive.
 - **Open without installing** is remembered for that very file, in
   `%APPDATA%\Aaru\not-installed.txt`.
 - Installing adds a shortcut to the Start menu, one to the desktop when asked, and a line in
-  Windows' installed apps, which starts `aaru.exe --uninstall`. The `licenses.txt` beside the
-  program comes from `AARU_LICENSES`, given by the workflow when building.
+  Windows' installed apps, which starts `aaru.exe --uninstall`, as does the button at the end
+  of the General settings. The `licenses.txt` beside the program comes from `AARU_LICENSES`, given by the workflow when building.
 - If an older Aaru is installed, it is replaced; if it is as recent, it opens.
   With the same version, another button replaces it, for our trial builds.
 - **Updates** did not change: Aaru runs as administrator, so it can replace itself there too.
