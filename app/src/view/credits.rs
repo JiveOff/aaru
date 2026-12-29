@@ -15,21 +15,21 @@ impl Stats {
         let text = self.text();
         let credits = Credits::get();
         let groups = [
-            (text.credits_game, &credits.game),
-            (text.credits_data, &credits.data),
-            (text.credits_tools, &credits.tools),
-            (text.credits_libraries, &credits.libraries),
+            (text.credits.game, &credits.game),
+            (text.credits.data, &credits.data),
+            (text.credits.tools, &credits.tools),
+            (text.credits.libraries, &credits.libraries),
         ];
         v_flex()
             .gap_6()
             .child(
                 div()
                     .text_color(theme::secondary())
-                    .child(text.credits_detail),
+                    .child(text.credits.detail),
             )
             .children(groups.map(|(title, credits)| block(title, self.credit_list(credits))))
-            .child(small(text.credits_more))
-            .child(small(text.rights))
+            .child(small(text.credits.more))
+            .child(small(text.settings.rights))
     }
 
     fn credit_list(&self, credits: &'static [Credit]) -> impl IntoElement {

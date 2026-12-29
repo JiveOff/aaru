@@ -83,7 +83,7 @@ impl Stats {
             .on_click(cx.listener(|this, _, _, cx| this.close_news(cx)));
         let notes = Button::new("release-notes")
             .ghost()
-            .label(text.release_notes)
+            .label(text.updates.release_notes)
             .on_click(|_, _, cx| cx.open_url(updates::ALL_PAGE));
         let close = Button::new("close-news")
             .primary()
@@ -118,7 +118,7 @@ impl Stats {
                         div()
                             .text_size(px(16.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(text.whats_new),
+                            .child(text.updates.whats_new),
                     )
                     .child(cross),
             )

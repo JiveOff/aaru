@@ -570,12 +570,12 @@ impl Stats {
     fn reset_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.text();
         let placeholder = match self.page {
-            Page::Artifacts => text.search_sets,
-            Page::Inventory => text.search_items,
-            Page::Achievements => text.search_achievements,
-            Page::Wishes => text.search_wishes,
-            Page::Training => text.search_rotations,
-            Page::Fights | Page::Past(_) => text.search_fights,
+            Page::Artifacts => text.artifacts.search_sets,
+            Page::Inventory => text.inventory.search_items,
+            Page::Achievements => text.achievements.search_achievements,
+            Page::Wishes => text.wishes.search_wishes,
+            Page::Training => text.training.search_rotations,
+            Page::Fights | Page::Past(_) => text.fights.search_fights,
             _ => text.search,
         };
         self.search.update(cx, |search, cx| {
@@ -616,11 +616,11 @@ impl Stats {
                 avatar, team: true, ..
             } => self.names.avatar(avatar),
             Source::Avatar { avatar, .. } => {
-                format!("{} ({})", self.names.avatar(avatar), self.text().coop)
+                format!("{} ({})", self.names.avatar(avatar), self.text().fight.coop)
             }
             Source::Monster(id) => self.names.monster(id),
-            Source::SelfInflicted => self.text().self_inflicted.into(),
-            Source::Unattributed => self.text().reactions.into(),
+            Source::SelfInflicted => self.text().fight.self_inflicted.into(),
+            Source::Unattributed => self.text().fight.reactions.into(),
         }
     }
 
@@ -628,7 +628,7 @@ impl Stats {
         match fighter.map(|f| f.kind) {
             Some(Kind::Monster(id)) => self.names.monster(id),
             Some(Kind::Avatar(id)) => self.names.avatar(id),
-            _ => self.text().unknown_target.into(),
+            _ => self.text().fight.unknown_target.into(),
         }
     }
 
@@ -689,9 +689,9 @@ impl Stats {
         let text = self.text();
         let (color, label) = status(&model.status, text);
         let (discord, hint) = match model.link {
-            Link::Off => (theme::muted(), text.discord_off),
-            Link::Searching => (theme::yellow(), text.discord_searching),
-            Link::Connected => (theme::green(), text.discord_connected),
+            Link::Off => (theme::muted(), text.discord.off),
+            Link::Searching => (theme::yellow(), text.discord.searching),
+            Link::Connected => (theme::green(), text.discord.connected),
         };
         // A low window takes from the namecard, not from the fights.
         let (low, high) = PROFILE_HEIGHTS;
@@ -782,35 +782,43 @@ impl Stats {
         let text = self.text();
         let count = |n: usize| (n > 0).then(|| text.number(n as f64));
         let (icon, label, detail) = match page {
-            Page::Overview => (IconName::House, text.overview, None),
-            Page::Goals => (IconName::ListTodo, text.to_do, count(model.plans().len())),
+            Page::Overview => (IconName::House, text.menu.overview, None),
+            Page::Goals => (
+                IconName::ListTodo,
+                text.menu.to_do,
+                count(model.plans().len()),
+            ),
             Page::Characters => (
                 IconName::Users,
-                text.characters,
+                text.menu.characters,
                 count(model.roster.characters.len()),
             ),
             Page::Artifacts => (
                 IconName::Gem,
-                text.artifacts,
+                text.menu.artifacts,
                 count(model.roster.artifact_count()),
             ),
-            Page::Inventory => (IconName::Backpack, text.inventory, None),
+            Page::Inventory => (IconName::Backpack, text.menu.inventory, None),
             Page::Achievements => {
                 let done = model.account.achievements.values().filter(|p| p.done);
-                (IconName::Trophy, text.achievements, count(done.count()))
+                (
+                    IconName::Trophy,
+                    text.menu.achievements,
+                    count(done.count()),
+                )
             }
             Page::Wishes => (
                 IconName::Sparkles,
-                text.wishes,
+                text.menu.wishes,
                 count(model.wishes.wishes.len()),
             ),
             Page::Exploration => {
                 let ratio = exploration::explored(model);
                 let detail = ratio.map(|ratio| text.explored(ratio));
-                (IconName::Compass, text.exploration, detail)
+                (IconName::Compass, text.menu.exploration, detail)
             }
-            Page::Live => (IconName::Activity, text.live, None),
-            Page::Training => (IconName::Target, text.training, None),
+            Page::Live => (IconName::Activity, text.menu.live, None),
+            Page::Training => (IconName::Target, text.menu.training, None),
             Page::Past(_) | Page::Fights | Page::Settings => unreachable!("not in the menu"),
         };
         let fighting = page == Page::Live && model.live_fight().is_some();
@@ -834,7 +842,7 @@ impl Stats {
             .child(self.nav(
                 "settings",
                 IconName::Settings,
-                self.text().settings.into(),
+                self.text().menu.settings.into(),
                 None,
                 Page::Settings,
                 cx,
@@ -846,8 +854,8 @@ impl Stats {
     fn fights_heading(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let active = self.page == Page::Fights;
-        menu_heading(text.fights).justify_between().child(
-            heading_button("all-fights", IconName::List, active, text.all_fights).on_click(
+        menu_heading(text.menu.fights).justify_between().child(
+            heading_button("all-fights", IconName::List, active, text.fights.all_fights).on_click(
                 cx.listener(|this, _, window, cx| {
                     this.go(Page::Fights, window, cx);
                 }),
@@ -1019,17 +1027,23 @@ impl Stats {
         let (label, tip) = match (self.installing, &self.update) {
             (Installing::No, None) => (None, None),
             (Installing::No, Some(version)) => {
-                (None, Some(format!("{} {version}", text.update_ready)))
+                (None, Some(format!("{} {version}", text.updates.ready)))
             }
-            (Installing::Running, _) => (Some(text.updating), Some(text.updating_detail.into())),
-            (Installing::Done, _) => (Some(text.update_done), Some(text.update_done_detail.into())),
+            (Installing::Running, _) => (
+                Some(text.updates.updating),
+                Some(text.updates.updating_detail.into()),
+            ),
+            (Installing::Done, _) => (
+                Some(text.updates.done),
+                Some(text.updates.done_detail.into()),
+            ),
             (Installing::Failed, _) => (
-                Some(text.update_failed),
-                Some(text.update_failed_detail.into()),
+                Some(text.updates.failed),
+                Some(text.updates.failed_detail.into()),
             ),
             (Installing::Refused, _) => (
-                Some(text.update_refused),
-                Some(text.update_refused_detail.into()),
+                Some(text.updates.refused),
+                Some(text.updates.refused_detail.into()),
             ),
         };
         let build = label.map_or_else(build, str::to_owned);
@@ -1054,7 +1068,7 @@ impl Stats {
                             .child(div().text_color(theme::secondary()).child("Aaru"))
                             .child(build),
                     )
-                    .when(!OFFICIAL, |this| this.child(text.unofficial)),
+                    .when(!OFFICIAL, |this| this.child(text.status.unofficial)),
             )
             .when_some(tip, |this, tip| {
                 this.child(dot(theme::orange()))
@@ -1213,7 +1227,7 @@ impl Stats {
     ) -> impl IntoElement {
         let copied = self.copied.is_some_and(|(button, _)| button == id);
         let (icon, label) = if copied {
-            (IconName::Check, self.text().copied)
+            (IconName::Check, self.text().export.copied)
         } else {
             (IconName::Copy, label)
         };
@@ -1304,7 +1318,7 @@ impl Stats {
             .flex_wrap()
             .gap_x(px(14.))
             .gap_y(px(4.))
-            .child(small(text.resistances))
+            .child(small(text.fight.resistances))
             .children(values.map(|(i, (element, value))| {
                 let usual = (value - 0.1).abs() < 0.001;
                 h_flex()
@@ -1331,7 +1345,7 @@ impl Stats {
             })
             .collect();
         match names.is_empty() {
-            true => self.text().fight.into(),
+            true => self.text().fight.name.into(),
             false => names.join(", "),
         }
     }
@@ -1361,15 +1375,39 @@ impl Stats {
     fn explain(&self, status: &Status) -> (IconName, &'static str, &'static str) {
         let text = self.text();
         match status {
-            Status::Starting => (IconName::Radio, text.starting, text.starting_detail),
-            Status::Waiting => (IconName::Radio, text.ready, text.ready_detail),
-            Status::Opened => (IconName::Radio, text.opened, text.opened_detail),
-            Status::Connecting => (IconName::Radio, text.connecting, text.connecting_detail),
-            Status::LoginMissed => (IconName::Power, text.login_missed, text.login_missed_detail),
-            Status::KeyLost => (IconName::KeyRound, text.key_lost, text.key_lost_detail),
-            Status::Failed(_) => (IconName::TriangleAlert, text.failed, text.failed_detail),
+            Status::Starting => (
+                IconName::Radio,
+                text.status.starting,
+                text.status.starting_detail,
+            ),
+            Status::Waiting => (IconName::Radio, text.status.ready, text.status.ready_detail),
+            Status::Opened => (
+                IconName::Radio,
+                text.status.opened,
+                text.status.opened_detail,
+            ),
+            Status::Connecting => (
+                IconName::Radio,
+                text.status.connecting,
+                text.status.connecting_detail,
+            ),
+            Status::LoginMissed => (
+                IconName::Power,
+                text.status.login_missed,
+                text.status.login_missed_detail,
+            ),
+            Status::KeyLost => (
+                IconName::KeyRound,
+                text.status.key_lost,
+                text.status.key_lost_detail,
+            ),
+            Status::Failed(_) => (
+                IconName::TriangleAlert,
+                text.status.failed,
+                text.status.failed_detail,
+            ),
             Status::Playing | Status::Replay => {
-                (IconName::Swords, text.no_fight, text.no_hits_detail)
+                (IconName::Swords, text.no_fight, text.fight.no_hits_detail)
             }
         }
     }
@@ -1377,7 +1415,7 @@ impl Stats {
     /// What to do when the session cannot be read.
     fn restart_steps(&self, status: &Status) -> Option<AnyElement> {
         let steps = matches!(status, Status::LoginMissed | Status::KeyLost)
-            .then(|| self.text().restart_steps)?;
+            .then(|| self.text().status.restart_steps)?;
         let steps = steps.iter().enumerate().map(|(i, step)| {
             h_flex()
                 .gap_2()
@@ -1403,7 +1441,7 @@ impl Stats {
         let (icon, title, detail) = self.explain(status);
         v_flex()
             .size_full()
-            .child(self.header(menu_icon(IconName::Activity), text.live.into(), None))
+            .child(self.header(menu_icon(IconName::Activity), text.menu.live.into(), None))
             .child(
                 v_flex()
                     .flex_1()
@@ -1545,14 +1583,14 @@ impl Render for Stats {
 
 fn status(status: &Status, text: &'static Text) -> (Hsla, &'static str) {
     match status {
-        Status::Starting => (theme::muted(), text.starting),
-        Status::Waiting => (theme::yellow(), text.waiting),
-        Status::Opened => (theme::yellow(), text.opened),
-        Status::Connecting => (theme::yellow(), text.connecting),
-        Status::Playing => (theme::green(), text.playing),
-        Status::LoginMissed | Status::KeyLost => (theme::red(), text.restart_game),
-        Status::Replay => (theme::muted(), text.replay),
-        Status::Failed(_) => (theme::red(), text.failed),
+        Status::Starting => (theme::muted(), text.status.starting),
+        Status::Waiting => (theme::yellow(), text.status.waiting),
+        Status::Opened => (theme::yellow(), text.status.opened),
+        Status::Connecting => (theme::yellow(), text.status.connecting),
+        Status::Playing => (theme::green(), text.status.playing),
+        Status::LoginMissed | Status::KeyLost => (theme::red(), text.status.restart_game),
+        Status::Replay => (theme::muted(), text.status.replay),
+        Status::Failed(_) => (theme::red(), text.status.failed),
     }
 }
 

@@ -300,9 +300,9 @@ impl Stats {
             Step::Entrance => self.entrance(time, window, cx).into_any_element(),
             Step::Discord => {
                 let texts = [
-                    text.ask_discord,
-                    text.ask_discord_detail,
-                    text.discord_yes,
+                    text.onboarding.ask_discord,
+                    text.onboarding.ask_discord_detail,
+                    text.onboarding.discord_yes,
                     if overlay::AVAILABLE { "1 / 2" } else { "1 / 1" },
                 ];
                 self.question(
@@ -315,9 +315,9 @@ impl Stats {
             }
             Step::Overlay | Step::Done => {
                 let texts = [
-                    text.ask_overlay,
-                    text.ask_overlay_detail,
-                    text.overlay_yes,
+                    text.onboarding.ask_overlay,
+                    text.onboarding.ask_overlay_detail,
+                    text.onboarding.overlay_yes,
                     "2 / 2",
                 ];
                 self.question(
@@ -375,7 +375,7 @@ impl Stats {
                             .text_size(px(22.))
                             .line_height(px(30.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(text.hello),
+                            .child(text.onboarding.hello),
                     ))
                     .child(slide(
                         block(1),
@@ -383,7 +383,7 @@ impl Stats {
                             .text_size(px(14.))
                             .line_height(px(22.))
                             .text_color(sand().opacity(breath))
-                            .child(text.enter),
+                            .child(text.onboarding.enter),
                     )),
             )
             .child(
@@ -399,7 +399,7 @@ impl Stats {
                             .text_size(px(12.))
                             .line_height(px(18.))
                             .text_color(pale_sand())
-                            .child(text.hello_detail),
+                            .child(text.onboarding.hello_detail),
                     ),
             )
     }
@@ -415,7 +415,7 @@ impl Stats {
     ) -> AnyElement {
         let text = self.text();
         let block = |i: usize| smooth(time, (CONTENT_IN + i as f32 * STAGGER, BLOCK));
-        let answers = [("yes", yes, true), ("no", text.not_now, false)];
+        let answers = [("yes", yes, true), ("no", text.onboarding.not_now, false)];
         let answers = answers.map(|(id, label, yes)| {
             answer(id, label).on_click(cx.listener(move |this, _, _, cx| this.answer(yes, cx)))
         });
@@ -449,7 +449,7 @@ impl Stats {
                     .mt(px(18.))
                     .text_size(px(12.))
                     .text_color(dim_sand())
-                    .child(text.change_later),
+                    .child(text.onboarding.change_later),
             ));
         let back = div()
             .id("back")
@@ -528,7 +528,7 @@ impl Stats {
             .gap_1()
             .text_size(px(12.))
             .text_color(theme::muted())
-            .child(text.discord_playing)
+            .child(text.onboarding.discord_playing)
             .child(
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
@@ -542,7 +542,7 @@ impl Stats {
                         .text_size(px(16.))
                         .line_height(px(22.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(text.traveler),
+                        .child(text.onboarding.traveler),
                 )
                 .child(playing),
         );

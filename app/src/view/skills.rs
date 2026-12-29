@@ -43,14 +43,14 @@ impl Stats {
             State::Found(sheet) => self
                 .talents(&sheet, c, (images::TALENTS, tint(c)), cx)
                 .into_any_element(),
-            State::Asked => small(text.asking_talents).into_any_element(),
+            State::Asked => small(text.characters.asking_talents).into_any_element(),
             State::Failed => h_flex()
                 .gap_3()
-                .child(small(text.no_talents))
+                .child(small(text.characters.no_talents))
                 .child(
                     Button::new("ask-again")
                         .small()
-                        .label(text.try_again)
+                        .label(text.characters.try_again)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.character_view.sheets.borrow_mut().remove(&address);
                             cx.notify();
@@ -62,7 +62,10 @@ impl Stats {
             v_flex()
                 .flex_shrink_0()
                 .pb_8()
-                .child(heading(text.talents_and_constellations, String::new()))
+                .child(heading(
+                    text.characters.talents_and_constellations,
+                    String::new(),
+                ))
                 .child(div().px(px(MARGIN)).child(content))
                 .into_any_element(),
         )
@@ -106,17 +109,20 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let text = self.text();
-        let passives = sheet.passives.iter().map(|t| (t, text.passive.to_owned()));
+        let passives = sheet
+            .passives
+            .iter()
+            .map(|t| (t, text.stats.passive.to_owned()));
         let constellations = sheet.constellations.iter().enumerate();
         let all: Vec<(&Talent, String)> = sheet
             .skills
             .iter()
             .map(|t| {
                 let kind = match t.slot {
-                    Some(0) => text.attack,
-                    Some(1) => text.skill,
-                    Some(_) => text.burst,
-                    None => text.other,
+                    Some(0) => text.stats.attack,
+                    Some(1) => text.stats.skill,
+                    Some(_) => text.stats.burst,
+                    None => text.stats.other,
                 };
                 (t, kind.to_owned())
             })

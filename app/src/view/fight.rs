@@ -72,7 +72,7 @@ impl Stats {
                         .ghost()
                         .small()
                         .icon(Icon::new(IconName::Scissors))
-                        .label(self.text().new_fight)
+                        .label(self.text().fight.new_fight)
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.engine.model().combat.split();
                             cx.notify();
@@ -147,7 +147,7 @@ impl Stats {
             (text.damage, text.number(tally.total)),
             (text.duration, text.seconds(tally.seconds)),
             (text.crits, text.percent(crits as f64 / hits.max(1) as f64)),
-            (text.best_hit, text.number(best.into())),
+            (text.fight.best_hit, text.number(best.into())),
         ];
         let shares = parts.iter().map(Part::share).collect();
         page.child(
@@ -156,7 +156,7 @@ impl Stats {
                     .size_full()
                     .child(tiles(figures, text.counted(tally.timed)))
                     .child(self.shares(shares, Vec::new(), tally.total, tally.seconds, cx))
-                    .child(small(text.totals_only).px_5().pt_4())
+                    .child(small(text.fight.totals_only).px_5().pt_4())
                     .overflow_y_scrollbar(),
             ),
         )
@@ -168,7 +168,7 @@ impl Stats {
             .ghost()
             .small()
             .icon(Icon::new(IconName::List))
-            .label(self.text().all_fights)
+            .label(self.text().fights.all_fights)
             .on_click(cx.listener(|this, _, window, cx| {
                 this.go(Page::Fights, window, cx);
             }))
@@ -239,7 +239,7 @@ impl Stats {
         Some(
             h_flex()
                 .gap_2()
-                .child(small_text(text.with_gear.into()))
+                .child(small_text(text.fight.with_gear.into()))
                 .child(
                     Switch::new("export-gear")
                         .checked(self.fight_view.export_gear)
@@ -249,7 +249,7 @@ impl Stats {
                         })),
                 )
                 .child(
-                    self.save_button("export", text.export_fight)
+                    self.save_button("export", text.fight.export_fight)
                         .on_click(cx.listener(move |this, _, _, cx| this.export(at, cx))),
                 ),
         )
@@ -288,10 +288,10 @@ impl Stats {
         let gear = fight.gear.as_ref().unwrap_or(&model.roster);
         let export = match gcsim::config(fight, gear, english) {
             Ok(config) => self
-                .copy_button("gcsim", text.copy_gcsim, move |_| config.clone(), cx)
+                .copy_button("gcsim", text.fight.copy_gcsim, move |_| config.clone(), cx)
                 .into_any_element(),
             Err(Problem::Unknown(names)) => {
-                small_text(format!("{} {}", text.gcsim_unknown, names.join(", ")))
+                small_text(format!("{} {}", text.fight.gcsim_unknown, names.join(", ")))
                     .into_any_element()
             }
             Err(Problem::Incomplete) => div().into_any_element(),
@@ -304,12 +304,12 @@ impl Stats {
                         .pr_4()
                         .gap_2()
                         .items_end()
-                        .child(section(text.rotation))
+                        .child(section(text.fight.rotation))
                         .child(div().flex_1())
                         .child(export)
                         .child(self.copy_button(
                             "rotation",
-                            text.copy_rotation,
+                            text.fight.copy_rotation,
                             move |_| line.clone(),
                             cx,
                         )),
@@ -325,9 +325,9 @@ impl Stats {
                     let dashes = fight.casts.iter().filter(|c| c.kind == Move::Dash);
                     small_text(format!(
                         "{} : {} · {} : {}",
-                        text.dodges,
+                        text.fight.dodges,
                         dashes.count(),
-                        text.away,
+                        text.fight.away,
                         text.seconds(away as f64 / 1000.0),
                     ))
                     .px_5()
@@ -393,7 +393,7 @@ impl Stats {
             }
         }
         v_flex()
-            .child(section(text.characters))
+            .child(section(text.menu.characters))
             .child(
                 row()
                     .text_size(px(11.))
@@ -402,7 +402,7 @@ impl Stats {
                     .child(cell(80.).child(text.damage))
                     .child(cell(64.).child(text.dps))
                     .child(cell(56.).child(text.share))
-                    .child(cell(56.).child(text.hits))
+                    .child(cell(56.).child(text.fight.hits))
                     .child(cell(64.).child(text.crits))
                     .child(cell(72.).child(text.best)),
             )
@@ -533,11 +533,11 @@ impl Stats {
                                 .min_w_0()
                                 .gap_3()
                                 .child(Icon::new(IconName::Shield).size(px(14.)))
-                                .child(text.absorbed)
+                                .child(text.fight.absorbed)
                                 .child(div().text_size(px(12.)).child(if counted {
-                                    text.in_dps
+                                    text.fight.in_dps
                                 } else {
-                                    text.not_in_dps
+                                    text.fight.not_in_dps
                                 })),
                         )
                         .child(cell(80.).child(text.number(total)))
@@ -585,8 +585,8 @@ impl Stats {
                         .min_w_0()
                         .gap_3()
                         .child(Icon::new(IconName::ShieldOff).size(px(14.)))
-                        .child(text.self_inflicted)
-                        .child(div().text_size(px(12.)).child(text.not_in_dps)),
+                        .child(text.fight.self_inflicted)
+                        .child(div().text_size(px(12.)).child(text.fight.not_in_dps)),
                 )
                 .child(cell(80.).child(text.number(fight.total_self_inflicted())))
                 .child(cell(64.).child("–"))
@@ -706,9 +706,9 @@ impl Stats {
                     .pr_5()
                     .gap_1()
                     .items_end()
-                    .child(div().flex_1().child(section(text.hits)))
-                    .child(self.sort_button(text.recent, false, cx))
-                    .child(self.sort_button(text.biggest, true, cx)),
+                    .child(div().flex_1().child(section(text.fight.hits)))
+                    .child(self.sort_button(text.fight.recent, false, cx))
+                    .child(self.sort_button(text.fight.biggest, true, cx)),
             )
             .child(self.hit_lines(hits.clone(), 0..above, cx))
             .children(details)
@@ -894,14 +894,14 @@ impl Stats {
                 div()
                     .w(px(64.))
                     .text_color(theme::yellow())
-                    .when(hit.crit, |this| this.child(text.crit)),
+                    .when(hit.crit, |this| this.child(text.fight.crit)),
             )
             .when(!fight.absorbed.is_empty(), |this| {
                 this.child(
                     div()
                         .w(px(64.))
                         .text_color(theme::muted())
-                        .when(absorbed, |this| this.child(text.on_shield)),
+                        .when(absorbed, |this| this.child(text.fight.on_shield)),
                 )
             })
             .child(if buffed {
@@ -944,8 +944,8 @@ fn figures(fight: &Fight, tally: Tally, text: &Text) -> Vec<(&'static str, Strin
         (text.damage, text.number(tally.total())),
         (text.duration, text.seconds(tally.seconds())),
         (text.crits, text.percent(rate)),
-        (text.best_hit, text.number(best)),
-        (text.taken, text.number(fight.total_taken())),
+        (text.fight.best_hit, text.number(best)),
+        (text.fight.taken, text.number(fight.total_taken())),
     ]
 }
 

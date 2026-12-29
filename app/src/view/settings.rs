@@ -65,20 +65,35 @@ impl Stats {
                     .flex_shrink_0()
                     .border_r_1()
                     .border_color(theme::border())
-                    .child(page_header(text.settings.into()).pl_4())
+                    .child(page_header(text.menu.settings.into()).pl_4())
                     .child(
                         v_flex()
                             .p_2()
                             .gap(px(2.))
-                            .child(self.tab(Tab::General, IconName::Settings, text.general, cx))
-                            .child(self.tab(Tab::Fights, IconName::Swords, text.fights, cx))
+                            .child(self.tab(
+                                Tab::General,
+                                IconName::Settings,
+                                text.settings.general,
+                                cx,
+                            ))
+                            .child(self.tab(Tab::Fights, IconName::Swords, text.menu.fights, cx))
                             .when(overlay::AVAILABLE, |this| {
                                 let icon = IconName::Layers;
-                                this.child(self.tab(Tab::Overlay, icon, text.overlay_tab, cx))
+                                this.child(self.tab(Tab::Overlay, icon, text.overlay.tab, cx))
                             })
-                            .child(self.tab(Tab::Discord, IconName::MapPin, text.presence, cx))
-                            .child(self.tab(Tab::Tools, IconName::Link, text.tools, cx))
-                            .child(self.tab(Tab::Credits, IconName::Heart, text.credits, cx)),
+                            .child(self.tab(
+                                Tab::Discord,
+                                IconName::MapPin,
+                                text.discord.presence,
+                                cx,
+                            ))
+                            .child(self.tab(Tab::Tools, IconName::Link, text.settings.tools, cx))
+                            .child(self.tab(
+                                Tab::Credits,
+                                IconName::Heart,
+                                text.settings.credits,
+                                cx,
+                            )),
                     ),
             )
             .child(
@@ -96,7 +111,7 @@ impl Stats {
                                 .children(self.error.as_ref().map(|error| {
                                     div()
                                         .text_color(theme::red())
-                                        .child(format!("{} ({error})", text.not_saved))
+                                        .child(format!("{} ({error})", text.settings.not_saved))
                                 })),
                         )
                         .overflow_y_scrollbar(),
@@ -170,50 +185,54 @@ impl Stats {
             }));
         let introduction = Button::new("introduction")
             .small()
-            .label(text.introduction_again)
+            .label(text.settings.introduction_again)
             .on_click(cx.listener(|this, _, window, cx| this.play_onboarding(window, cx)));
-        let diagnostics = self.copy_diagnostics(text.copy_address, window, cx);
+        let diagnostics = self.copy_diagnostics(text.tools.copy_address, window, cx);
         v_flex()
             .gap_6()
             .child(setting(
-                text.language,
-                Some(text.language_detail),
+                text.settings.language,
+                Some(text.settings.language_detail),
                 choices("languages", languages),
             ))
             .child(setting(
-                text.animations,
-                Some(text.animations_detail),
+                text.settings.animations,
+                Some(text.settings.animations_detail),
                 animations,
             ))
-            .child(setting(text.images, Some(text.images_detail), images))
             .child(setting(
-                text.unreleased,
-                Some(text.unreleased_detail),
+                text.settings.images,
+                Some(text.settings.images_detail),
+                images,
+            ))
+            .child(setting(
+                text.settings.unreleased,
+                Some(text.settings.unreleased_detail),
                 upcoming,
             ))
             .when(updates::AVAILABLE, |this| {
                 this.child(setting(
-                    text.updates,
-                    Some(text.updates_detail),
+                    text.settings.updates,
+                    Some(text.settings.updates_detail),
                     look_for_updates,
                 ))
             })
             .child(setting(
-                text.announcements,
-                Some(text.announcements_detail),
+                text.settings.announcements,
+                Some(text.settings.announcements_detail),
                 announcements,
             ))
             .child(setting(
-                text.introduction,
-                Some(text.introduction_detail),
+                text.settings.introduction,
+                Some(text.settings.introduction_detail),
                 introduction,
             ))
             .child(setting(
-                text.diagnostics,
-                Some(text.diagnostics_detail),
+                text.settings.diagnostics,
+                Some(text.settings.diagnostics_detail),
                 diagnostics,
             ))
-            .child(small(text.rights))
+            .child(small(text.settings.rights))
     }
 
     /// What the figures count, and what is kept.
@@ -254,20 +273,23 @@ impl Stats {
         v_flex()
             .gap_6()
             .child(setting(
-                text.count_shields,
-                Some(text.count_shields_detail),
+                text.settings.count_shields,
+                Some(text.settings.count_shields_detail),
                 shields,
             ))
             .child(setting(
-                text.wonderland_timer,
-                Some(text.wonderland_timer_detail),
+                text.settings.wonderland_timer,
+                Some(text.settings.wonderland_timer_detail),
                 timer,
             ))
             .child(
                 v_flex()
                     .gap_2()
-                    .child(block(text.keep_fights, choices("keep-fights", keep.into())))
-                    .child(small(text.keep_fights_detail)),
+                    .child(block(
+                        text.settings.keep_fights,
+                        choices("keep-fights", keep.into()),
+                    ))
+                    .child(small(text.settings.keep_fights_detail)),
             )
     }
 
@@ -276,12 +298,12 @@ impl Stats {
         let shown = self.overlay_switch(cx);
         #[cfg(target_os = "linux")]
         let detail = if self.settings.overlay && overlay::linux::needs_restart() {
-            text.overlay_restart
+            text.overlay.restart
         } else {
-            text.overlay_detail
+            text.overlay.detail
         };
         #[cfg(not(target_os = "linux"))]
-        let detail = text.overlay_detail;
+        let detail = text.overlay.detail;
         let training = Switch::new("overlay-training")
             .checked(self.settings.overlay_training)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
@@ -298,18 +320,18 @@ impl Stats {
             }));
         v_flex()
             .gap_6()
-            .child(setting(text.overlay, Some(detail), shown))
+            .child(setting(text.overlay.name, Some(detail), shown))
             .when(self.settings.overlay, |this| {
                 this.when(TRAINING, |this| {
                     this.child(setting(
-                        text.overlay_training,
-                        Some(text.overlay_training_detail),
+                        text.overlay.training,
+                        Some(text.overlay.training_detail),
                         training,
                     ))
                 })
                 .child(setting(
-                    text.overlay_log,
-                    Some(text.overlay_log_detail),
+                    text.overlay.log,
+                    Some(text.overlay.log_detail),
                     log,
                 ))
                 .child(self.placement(model, cx))
@@ -330,9 +352,9 @@ impl Stats {
         let text = self.text();
         let replay = model.status == Status::Replay;
         let detail = if replay {
-            text.show_zone_replay
+            text.settings.show_zone_replay
         } else {
-            text.show_zone_detail
+            text.settings.show_zone_detail
         };
         let shown = &self.settings.presence;
         let switch = Switch::new("discord")
@@ -350,33 +372,33 @@ impl Stats {
         let favorite = [shown.large, shown.small].contains(&Picture::Favorite);
         v_flex()
             .gap_6()
-            .child(setting(text.show_on_discord, Some(detail), switch))
+            .child(setting(text.discord.show_on_discord, Some(detail), switch))
             .child(self.discord_card(model))
             .child(block(
-                text.first_line,
+                text.discord.first_line,
                 self.pieces("first", Line::First, cx),
             ))
             .child(
                 v_flex()
                     .gap_2()
                     .child(block(
-                        text.second_line,
+                        text.discord.second_line,
                         self.pieces("second", Line::Second, cx),
                     ))
-                    .child(small(text.lines_detail)),
+                    .child(small(text.discord.lines_detail)),
             )
             .child(block(
-                text.large_image,
+                text.discord.large_image,
                 self.pictures("large", shown.large, |p| &mut p.large, cx),
             ))
             .child(block(
-                text.small_image,
+                text.discord.small_image,
                 self.pictures("small", shown.small, |p| &mut p.small, cx),
             ))
             .when(favorite, |this| {
-                this.child(block(text.favorite, self.favorites(model, cx)))
+                this.child(block(text.discord.favorite, self.favorites(model, cx)))
             })
-            .child(setting(text.play_time, None, time))
+            .child(setting(text.discord.play_time, None, time))
     }
 
     fn edit_presence(&mut self, edit: impl FnOnce(&mut Presence), cx: &mut Context<Self>) {
@@ -515,7 +537,7 @@ impl Stats {
             .border_color(theme::border())
             .bg(theme::raised())
             .when(!self.settings.discord, |this| this.opacity(0.5))
-            .child(small(text.preview))
+            .child(small(text.discord.preview))
             .child(activity(
                 card.large.as_ref().map(|large| image(large, 68.)),
                 card.small.as_ref().map(|small| image(small, 24.)),

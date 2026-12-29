@@ -1,0 +1,601 @@
+//! A fight as it is kept, and the figures drawn from it.
+
+use std::collections::{BTreeMap, HashSet};
+
+use serde::{Deserialize, Serialize};
+
+use super::OPENING_MS;
+use crate::buffs::Buff;
+use crate::endgame::Endgame;
+use crate::origins::Origin;
+use crate::reactions::Reaction;
+use crate::roster::Roster;
+
+/// Beyond this, in metres, the character is far from the enemy.
+const FAR: f32 = 8.0;
+
+fn sum(hits: &[Hit]) -> f64 {
+    hits.iter().fold(0.0, |sum, h| sum + f64::from(h.damage))
+}
+
+pub type EntityId = u64;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Kind {
+    Avatar(u64),
+    Monster(u64),
+    /// Summon, projectile, trap… and the entity that placed it.
+    Gadget {
+        owner: Option<EntityId>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Entity {
+    pub kind: Kind,
+    pub level: Option<u64>,
+    pub hp: Option<f32>,
+    pub max_hp: Option<f32>,
+    /// As told by the server, in `gear::RESISTS` order: 0.1 is 10%. What the
+    /// team's effects take away is not in the packets.
+    #[serde(default)]
+    pub resists: Option<[f32; 8]>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Hit {
+    /// Unix milliseconds.
+    pub at: i64,
+    pub attacker: EntityId,
+    /// The attacker, or whoever placed it.
+    pub owner: EntityId,
+    pub source: Source,
+    /// Dealt by one of the character's summons.
+    pub indirect: bool,
+    pub target: EntityId,
+    pub damage: f32,
+    pub crit: bool,
+    pub element: Element,
+    pub origin: Origin,
+    /// Hash of the effect's internal name, see `origins::hash`.
+    pub ability: Option<u64>,
+    /// Type of the summon or projectile that hit.
+    pub gadget: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Source {
+    Avatar {
+        entity: EntityId,
+        avatar: u64,
+        /// False for other players' characters.
+        team: bool,
+    },
+    Monster(u64),
+    /// An enemy hurt by its own effect, such as a broken boss shield.
+    SelfInflicted,
+    /// The environment, and reactions whose owner the game did not tell: it then names
+    /// the world or the target itself.
+    Unattributed,
+}
+
+impl Source {
+    pub fn entity(self) -> Option<EntityId> {
+        match self {
+            Self::Avatar { entity, .. } => Some(entity),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Element {
+    Physical,
+    Pyro,
+    Hydro,
+    Dendro,
+    Electro,
+    Cryo,
+    Anemo,
+    Geo,
+    Other(u64),
+}
+
+impl Element {
+    pub(super) fn new(id: u64) -> Self {
+        match id {
+            0 => Self::Physical,
+            1 => Self::Pyro,
+            2 => Self::Hydro,
+            3 => Self::Dendro,
+            4 => Self::Electro,
+            5 => Self::Cryo,
+            7 => Self::Anemo,
+            8 => Self::Geo,
+            other => Self::Other(other),
+        }
+    }
+
+    /// "pyro", as in the data files, the images and gcsim. `None` without an element.
+    pub fn key(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Pyro => "pyro",
+            Self::Hydro => "hydro",
+            Self::Dendro => "dendro",
+            Self::Electro => "electro",
+            Self::Cryo => "cryo",
+            Self::Anemo => "anemo",
+            Self::Geo => "geo",
+            Self::Physical | Self::Other(_) => return None,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Move {
+    /// Attack button pressed, whether or not a hit comes out.
+    Press,
+    /// Hit of an attack string, starting at 1.
+    Normal(u8),
+    Charged,
+    Plunge,
+    Skill,
+    Burst,
+    Dash,
+    Jump,
+}
+
+/// What the player does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Cast {
+    pub at: i64,
+    pub avatar: u64,
+    pub kind: Move,
+    /// A burst that costs energy: the press may have done nothing.
+    pub paid: bool,
+    /// The game's skill ID, for a button pressed.
+    pub skill: Option<u64>,
+    /// A skill proved to be held. Otherwise it was tapped, or it cannot be told.
+    #[serde(default)]
+    pub held: bool,
+}
+
+/// A reaction triggered on an enemy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Triggered {
+    pub at: i64,
+    pub source: Source,
+    pub target: EntityId,
+    pub reaction: Reaction,
+}
+
+/// An element put on an enemy, without a reaction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Applied {
+    pub at: i64,
+    pub source: Source,
+    pub target: EntityId,
+    pub element: Element,
+}
+
+/// How far a character is from the nearest enemy.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Distance {
+    pub at: i64,
+    pub avatar: u64,
+    pub meters: f32,
+}
+
+/// The timer of a DPS test in the Miliastra Wonderland, which starts before the first
+/// hit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Timer {
+    /// Unix milliseconds.
+    pub start: i64,
+    /// `None` while it runs.
+    pub stop: Option<Stop>,
+    /// Last time it was seen running, hits or not.
+    #[serde(skip)]
+    pub now: Option<i64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Stop {
+    /// Time counted by the game, in milliseconds.
+    pub elapsed: i64,
+    /// Last hit the game counted.
+    pub last_hit: i64,
+}
+
+impl Timer {
+    pub(super) fn new(start: i64) -> Self {
+        Self {
+            start,
+            stop: None,
+            now: None,
+        }
+    }
+}
+
+/// What the figures on display count, as chosen in the settings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Count {
+    /// What the enemies' shields took.
+    pub shields: bool,
+    /// The game's timer, for the fights that have one.
+    pub timer: bool,
+}
+
+/// A fight: hits dealt to enemies, then hits taken by the team.
+///
+/// Written as it is by `fight_store`. A field added here is covered by
+/// `serde(default)`; one added to `Hit`, `Cast`, `Entity` or `Distance` needs its own,
+/// or the fights already saved can no longer be read.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Fight {
+    pub hits: Vec<Hit>,
+    pub taken: Vec<Hit>,
+    /// Damage enemies deal to themselves, left out of the team's totals.
+    pub self_inflicted: Vec<Hit>,
+    /// What the enemies' shields took, as told by the packets: no HP was lost, so
+    /// only `tally` counts it, on demand.
+    pub absorbed: Vec<Hit>,
+    /// Enemies hit, with up-to-date HP.
+    pub enemies: BTreeMap<EntityId, Entity>,
+    /// Game mode at the first hit.
+    pub endgame: Option<Endgame>,
+    /// Team characters at the first hit, in order.
+    pub team: Vec<u64>,
+    /// Actions performed, including just before the first hit.
+    pub casts: Vec<Cast>,
+    /// Distance from the active character to the nearest enemy, each time it
+    /// changes.
+    pub distances: Vec<Distance>,
+    /// Reactions, as told by the player's client: without those of other players.
+    pub reactions: Vec<Triggered>,
+    /// Elements applied, told the same way.
+    pub applications: Vec<Applied>,
+    /// Effects that change the stats of the team and of the enemies, in order of start.
+    pub buffs: Vec<Buff>,
+    /// The character played, each time it changes.
+    pub field: Vec<(i64, EntityId)>,
+    /// The player's characters, by entity.
+    pub own: BTreeMap<EntityId, u64>,
+    /// The team's gear when the fight started: it may change later.
+    pub gear: Option<Roster>,
+    pub timer: Option<Timer>,
+}
+
+/// Totals for one source of damage.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Share {
+    pub source: Source,
+    pub damage: f64,
+    pub hits: usize,
+    pub crits: usize,
+    pub best: f32,
+    /// Damage by origin, highest first.
+    pub origins: Vec<(Origin, f64)>,
+}
+
+impl Share {
+    /// Without any damage yet.
+    pub fn new(source: Source) -> Self {
+        Self {
+            source,
+            damage: 0.0,
+            hits: 0,
+            crits: 0,
+            best: 0.0,
+            origins: Vec::new(),
+        }
+    }
+}
+
+impl Fight {
+    pub fn total(&self) -> f64 {
+        sum(&self.hits)
+    }
+
+    pub fn total_taken(&self) -> f64 {
+        sum(&self.taken)
+    }
+
+    pub fn total_self_inflicted(&self) -> f64 {
+        sum(&self.self_inflicted)
+    }
+
+    pub fn total_absorbed(&self) -> f64 {
+        sum(&self.absorbed)
+    }
+
+    /// Milliseconds spent far from every enemy, between the first and last hit.
+    /// `None` if positions were not recorded.
+    pub fn away(&self) -> Option<i64> {
+        let (start, end) = (self.hits.first()?.at, self.hits.last()?.at);
+        self.distances.first()?;
+        let next = self.distances.iter().skip(1).map(|d| d.at);
+        let spans = self.distances.iter().zip(next.chain([end]));
+        let far = spans.filter(|(d, _)| d.meters > FAR);
+        Some(
+            far.map(|(d, to)| (to.min(end) - d.at.max(start)).max(0))
+                .sum(),
+        )
+    }
+
+    /// Takes out everything from this moment on, as another fight. What was done just
+    /// before belongs to both.
+    pub(super) fn split_off(&mut self, at: i64) -> Self {
+        let from = |hits: &mut Vec<Hit>| hits.split_off(hits.partition_point(|h| h.at < at));
+        let mut next = Self {
+            hits: from(&mut self.hits),
+            taken: from(&mut self.taken),
+            self_inflicted: from(&mut self.self_inflicted),
+            absorbed: from(&mut self.absorbed),
+            enemies: self.enemies.clone(),
+            endgame: self.endgame,
+            team: self.team.clone(),
+            casts: self.casts.clone(),
+            distances: self.distances.clone(),
+            reactions: self.reactions.clone(),
+            applications: self.applications.clone(),
+            buffs: self.buffs.clone(),
+            field: self.field.clone(),
+            own: self.own.clone(),
+            gear: self.gear.clone(),
+            timer: None,
+        };
+        next.casts.retain(|c| at - c.at <= OPENING_MS);
+        // The last distance before still holds.
+        let known = next.distances.partition_point(|d| d.at <= at);
+        next.distances.drain(..known.saturating_sub(1));
+        next.reactions.retain(|r| r.at >= at);
+        next.applications.retain(|a| a.at >= at);
+        next.buffs.retain(|b| b.end.is_none_or(|end| end > at));
+        let known = next.field.partition_point(|(since, _)| *since <= at);
+        next.field.drain(..known.saturating_sub(1));
+        let hit: HashSet<EntityId> = [&next.hits, &next.absorbed, &next.self_inflicted]
+            .into_iter()
+            .flatten()
+            .map(|h| h.target)
+            .collect();
+        next.enemies.retain(|id, _| hit.contains(id));
+        self.casts.retain(|c| c.at < at);
+        self.distances.retain(|d| d.at < at);
+        self.reactions.retain(|r| r.at < at);
+        self.applications.retain(|a| a.at < at);
+        self.buffs.retain(|b| b.at < at);
+        self.field.retain(|(since, _)| *since < at);
+        next
+    }
+
+    pub fn started(&self) -> Option<i64> {
+        self.hits.first().map(|h| h.at)
+    }
+
+    /// Totals per character, highest damage first.
+    pub fn shares(&self) -> Vec<Share> {
+        self.tally(Count::default()).shares()
+    }
+
+    /// The same for what the enemies' shields took.
+    pub fn absorbed_shares(&self) -> Vec<Share> {
+        shares(self.absorbed.iter())
+    }
+
+    pub fn tally(&self, count: Count) -> Tally<'_> {
+        let timer = self.timer.filter(|_| count.timer);
+        let last = timer.and_then(|t| t.stop).map_or(i64::MAX, |s| s.last_hit);
+        let counted = |hits: &'_ [Hit]| hits.partition_point(|h| h.at <= last);
+        let absorbed: &[Hit] = if count.shields { &self.absorbed } else { &[] };
+        Tally {
+            hits: &self.hits[..counted(&self.hits)],
+            absorbed: &absorbed[..counted(absorbed)],
+            timer,
+        }
+    }
+
+    /// From the first to the last hit that took HP, at least one second.
+    pub fn seconds(&self) -> f64 {
+        self.tally(Count::default()).seconds()
+    }
+
+    pub fn dps(&self) -> f64 {
+        self.tally(Count::default()).dps()
+    }
+
+    /// How many times each character triggered each reaction: team order, then the
+    /// rest; most frequent reaction first.
+    pub fn reaction_counts(&self) -> Vec<(Source, Vec<(Reaction, usize)>)> {
+        let mut counts: Vec<(Source, Vec<(Reaction, usize)>)> = Vec::new();
+        for triggered in &self.reactions {
+            let index = counts.iter().position(|(s, _)| *s == triggered.source);
+            let index = index.unwrap_or_else(|| {
+                counts.push((triggered.source, Vec::new()));
+                counts.len() - 1
+            });
+            let own = &mut counts[index].1;
+            match own.iter_mut().find(|(r, _)| *r == triggered.reaction) {
+                Some((_, count)) => *count += 1,
+                None => own.push((triggered.reaction, 1)),
+            }
+        }
+        for (_, own) in &mut counts {
+            own.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+        }
+        counts.sort_by_key(|(source, _)| match source {
+            Source::Avatar { avatar, .. } => {
+                let place = self.team.iter().position(|a| a == avatar);
+                place.unwrap_or(self.team.len())
+            }
+            _ => usize::MAX,
+        });
+        counts
+    }
+
+    /// Enemies hit, most recent first.
+    pub fn targets(&self) -> Vec<EntityId> {
+        let mut targets = Vec::new();
+        for hit in self.hits.iter().rev() {
+            if !targets.contains(&hit.target) {
+                targets.push(hit.target);
+            }
+        }
+        targets
+    }
+
+    /// First hit, dealt or taken.
+    pub(super) fn first_at(&self) -> Option<i64> {
+        let lists = [
+            &self.hits,
+            &self.taken,
+            &self.self_inflicted,
+            &self.absorbed,
+        ];
+        lists.iter().filter_map(|hits| Some(hits.first()?.at)).min()
+    }
+
+    pub(super) fn all_dead(&self) -> bool {
+        !self.enemies.is_empty() && self.enemies.values().all(|e| e.hp == Some(0.0))
+    }
+
+    pub fn last_at(&self) -> Option<i64> {
+        let last = |hits: &[Hit]| hits.last().map(|h| h.at);
+        last(&self.hits)
+            .max(last(&self.taken))
+            .max(last(&self.self_inflicted))
+            .max(last(&self.absorbed))
+    }
+}
+
+/// What the team dealt in a fight, see `Fight::tally`.
+#[derive(Clone, Copy)]
+pub struct Tally<'a> {
+    hits: &'a [Hit],
+    /// Empty when what shields took does not count.
+    absorbed: &'a [Hit],
+    timer: Option<Timer>,
+}
+
+impl<'a> Tally<'a> {
+    /// In no particular order.
+    pub fn hits(self) -> impl Iterator<Item = &'a Hit> {
+        self.hits.iter().chain(self.absorbed)
+    }
+
+    pub fn total(self) -> f64 {
+        sum(self.hits) + sum(self.absorbed)
+    }
+
+    pub(super) fn first_at(self) -> Option<i64> {
+        let first = |hits: &[Hit]| hits.first().map(|h| h.at);
+        let firsts = [first(self.hits), first(self.absorbed)];
+        firsts.into_iter().flatten().min()
+    }
+
+    /// Counted on the game's timer rather than from the first to the last hit.
+    pub fn timed(self) -> bool {
+        self.timer.is_some()
+    }
+
+    pub fn start(self) -> Option<i64> {
+        self.timer.map(|t| t.start).or_else(|| self.first_at())
+    }
+
+    fn last_at(self) -> Option<i64> {
+        let last = |hits: &[Hit]| hits.last().map(|h| h.at);
+        last(self.hits).max(last(self.absorbed))
+    }
+
+    /// From the first to the last hit dealt, or on the game's timer; at least one
+    /// second.
+    pub fn seconds(self) -> f64 {
+        let stop = self.timer.and_then(|t| t.stop);
+        let elapsed = match (stop, self.start(), self.last_at()) {
+            (Some(stop), ..) => stop.elapsed,
+            (None, Some(start), Some(last)) => {
+                let now = self.timer.and_then(|t| t.now);
+                now.map_or(last, |now| now.max(last)) - start
+            }
+            _ => return 0.0,
+        };
+        (elapsed as f64 / 1000.0).max(1.0)
+    }
+
+    pub fn dps(self) -> f64 {
+        if self.first_at().is_none() {
+            return 0.0;
+        }
+        self.total() / self.seconds()
+    }
+
+    pub fn best(self) -> Option<&'a Hit> {
+        self.hits().max_by(|a, b| a.damage.total_cmp(&b.damage))
+    }
+
+    /// Damage grouped into slices of `step` milliseconds.
+    pub fn timeline(self, step: i64) -> Vec<f64> {
+        self.timeline_where(step, |_| true)
+    }
+
+    /// The same slices, with only the damage of some sources.
+    pub fn timeline_where(self, step: i64, keep: impl Fn(Source) -> bool) -> Vec<f64> {
+        let Some(start) = self.start() else {
+            return Vec::new();
+        };
+        let mut slices = Vec::new();
+        for hit in self.hits() {
+            let slice = ((hit.at - start).max(0) / step.max(1)) as usize;
+            if slices.len() <= slice {
+                slices.resize(slice + 1, 0.0);
+            }
+            if keep(hit.source) {
+                slices[slice] += f64::from(hit.damage);
+            }
+        }
+        slices
+    }
+
+    /// Totals per character, highest damage first.
+    pub fn shares(self) -> Vec<Share> {
+        shares(self.hits())
+    }
+
+    /// DPS over the last `window` milliseconds before `now`.
+    pub fn recent_dps(self, now: i64, window: i64) -> f64 {
+        let recent = |hits: &[Hit]| -> f64 {
+            let recent = hits.iter().rev().take_while(|h| now - h.at <= window);
+            recent.map(|h| f64::from(h.damage)).sum()
+        };
+        let damage = recent(self.hits) + recent(self.absorbed);
+        // At the very start, the window is not full yet.
+        let elapsed = self.start().map_or(window, |at| now - at);
+        damage * 1000.0 / elapsed.clamp(1000, window) as f64
+    }
+}
+
+fn shares<'a>(hits: impl Iterator<Item = &'a Hit>) -> Vec<Share> {
+    let mut shares: Vec<Share> = Vec::new();
+    for hit in hits {
+        let index = shares.iter().position(|s| s.source == hit.source);
+        let index = index.unwrap_or_else(|| {
+            shares.push(Share::new(hit.source));
+            shares.len() - 1
+        });
+        let share = &mut shares[index];
+        share.damage += f64::from(hit.damage);
+        share.hits += 1;
+        share.crits += usize::from(hit.crit);
+        share.best = share.best.max(hit.damage);
+        match share.origins.iter_mut().find(|(o, _)| *o == hit.origin) {
+            Some((_, damage)) => *damage += f64::from(hit.damage),
+            None => share.origins.push((hit.origin, f64::from(hit.damage))),
+        }
+    }
+    for share in &mut shares {
+        share.origins.sort_by(|a, b| b.1.total_cmp(&a.1));
+    }
+    shares.sort_by(|a, b| b.damage.total_cmp(&a.damage));
+    shares
+}
