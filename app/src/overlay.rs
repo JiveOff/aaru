@@ -1174,7 +1174,7 @@ impl Drawing<'_> {
             Moment::Now => (theme::green(), text.training.now.to_owned(), 1.),
             Moment::Late(by) => {
                 let label = format!("{} {}", text.overlay.step_late, seconds(by));
-                (theme::yellow(), label, 1.)
+                (theme::orange(), label, 1.)
             }
         };
         let switch = training.switch.and_then(|slot| self.keys.slots.get(slot));
@@ -1202,7 +1202,7 @@ impl Drawing<'_> {
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
                             .line_height(ui.px(18.))
-                            // The accent is too dark for text over the game.
+                            // Lighter, to be read over the game.
                             .text_color(color.blend(gpui_kit::white().opacity(0.25)))
                             .child(label),
                     )

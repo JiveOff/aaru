@@ -531,7 +531,10 @@ fn key_cap(word: &str, key: Key) -> impl IntoElement {
             .border_color(theme::border())
             .text_color(theme::verdict(verdict))
             .opacity(0.7),
-        Key::Now => cap.border_color(theme::accent()).bg(theme::accent()),
+        Key::Now => cap
+            .border_color(theme::accent())
+            .bg(theme::accent())
+            .text_color(theme::background()),
         Key::Next => cap.border_color(theme::border()).bg(theme::raised()),
     }
 }
