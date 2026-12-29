@@ -15,6 +15,7 @@ on:
       - src/capture_linux.rs
       - src/game_linux.rs
       - src/report.rs
+      - src/updates.rs
       - src/wish_log/wine.rs
 
 permissions:
