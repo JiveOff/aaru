@@ -526,11 +526,12 @@ impl Stats {
     }
 
     /// Over the game, the DPS and the chests have one switch each. OBS has the DPS, and the
-    /// chests if they are on. The rest is the same for both.
+    /// chests if they are on. The choices of the DPS are the same for both: they go under OBS
+    /// when it is the only one.
     fn overlay(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let streaming = self.settings.streaming.on;
-        let fights = streaming || overlay::AVAILABLE && self.settings.overlay;
+        let over_game = overlay::AVAILABLE && self.settings.overlay;
         let chests = streaming || overlay::AVAILABLE;
         let any = streaming || overlay::AVAILABLE && self.settings.over_game();
         let shown = self.overlay_switch(cx);
@@ -545,20 +546,22 @@ impl Stats {
         v_flex()
             .gap_6()
             .when(overlay::AVAILABLE, |this| {
-                this.child(setting(text.overlay.name, Some(detail), shown))
+                let fights = over_game.then(|| self.fight_elements(cx));
+                this.child(with_choices(
+                    setting(text.overlay.name, Some(detail), shown),
+                    fights.unwrap_or_default(),
+                ))
             })
-            .when(fights, |this| this.child(self.fight_elements(cx)))
             .when(chests, |this| this.child(self.nearby_chests(cx)))
-            .child(self.streaming(cx))
+            .child(self.streaming(!over_game, cx))
             .when(any, |this| {
                 this.child(div().h(px(1.)).bg(theme::border()))
-                    .children(self.map_choice(cx))
                     .child(self.placement(model, cx))
             })
     }
 
     /// What goes along with the DPS.
-    fn fight_elements(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn fight_elements(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let text = self.text();
         let training = Switch::new("overlay-training")
             .accessibility_label(text.overlay.training)
@@ -592,32 +595,31 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
-        v_flex()
-            .gap_6()
-            .when(TRAINING, |this| {
-                this.child(setting(
-                    text.overlay.training,
-                    Some(text.overlay.training_detail),
-                    training,
-                ))
-            })
-            .child(setting(
-                text.overlay.log,
-                Some(text.overlay.log_detail),
-                log,
-            ))
-            .child(setting(
-                text.overlay.buffs,
-                Some(text.overlay.buffs_detail),
-                buffs,
-            ))
-            .when(self.settings.overlay_buffs, |this| {
-                this.child(setting(
-                    text.overlay.buff_amounts,
-                    Some(text.overlay.buff_amounts_detail),
-                    amounts,
-                ))
-            })
+        let training = setting(
+            text.overlay.training,
+            Some(text.overlay.training_detail),
+            training,
+        );
+        let amounts = setting(
+            text.overlay.buff_amounts,
+            Some(text.overlay.buff_amounts_detail),
+            amounts,
+        );
+        let amounts = self
+            .settings
+            .overlay_buffs
+            .then(|| amounts.into_any_element());
+        let mut rows = Vec::new();
+        rows.extend(TRAINING.then(|| training.into_any_element()));
+        rows.push(setting(text.overlay.log, Some(text.overlay.log_detail), log).into_any_element());
+        rows.push(
+            with_choices(
+                setting(text.overlay.buffs, Some(text.overlay.buffs_detail), buffs),
+                amounts.into_iter().collect(),
+            )
+            .into_any_element(),
+        );
+        rows
     }
 
     /// Behind the radar and the guide of a route.
@@ -655,34 +657,31 @@ impl Stats {
                 let on = *on;
                 this.edit_chests(|chests| chests.in_fights = on, cx);
             }));
+        let map = self.map_choice(cx);
         let switch = self.chests_switch(cx);
         let choice = |title, detail, control| {
             setting(title, Some(detail), div().flex_shrink_0().child(control))
         };
-        v_flex()
-            .gap_4()
-            .child(setting(text.chests, Some(text.chests_detail), switch))
-            .when(chosen.on, |this| {
-                this.child(
-                    v_flex()
-                        .gap_4()
-                        .ml_2()
-                        .pl_4()
-                        .border_l_2()
-                        .border_color(theme::border())
-                        .child(choice(
-                            text.chests_shape,
-                            text.chests_shape_detail,
-                            choices("chests-shape", shapes.into()),
-                        ))
-                        .child(choice(
-                            text.chests_range,
-                            text.chests_range_detail,
-                            choices("chests-range", ranges.into()),
-                        ))
-                        .child(setting(text.chests_in_fights, None, in_fights)),
+        let mut rows = Vec::new();
+        if chosen.on {
+            rows = vec![
+                choice(
+                    text.chests_shape,
+                    text.chests_shape_detail,
+                    choices("chests-shape", shapes.into()),
                 )
-            })
+                .into_any_element(),
+                choice(
+                    text.chests_range,
+                    text.chests_range_detail,
+                    choices("chests-range", ranges.into()),
+                )
+                .into_any_element(),
+                setting(text.chests_in_fights, None, in_fights).into_any_element(),
+            ];
+            rows.extend(map.map(IntoElement::into_any_element));
+        }
+        with_choices(setting(text.chests, Some(text.chests_detail), switch), rows)
     }
 
     fn edit_chests(&mut self, edit: impl FnOnce(&mut Chests), cx: &mut Context<Self>) {
@@ -978,6 +977,21 @@ pub(super) fn setting(
                 .children(detail.map(small)),
         )
         .child(control)
+}
+
+/// A setting, and under it those that only matter once it is on, along a line. Without any,
+/// the setting alone.
+pub(super) fn with_choices(setting: impl IntoElement, rows: Vec<AnyElement>) -> impl IntoElement {
+    let under = (!rows.is_empty()).then(|| {
+        v_flex()
+            .gap_4()
+            .ml_2()
+            .pl_4()
+            .border_l_2()
+            .border_color(theme::border())
+            .children(rows)
+    });
+    v_flex().gap_4().child(setting).children(under)
 }
 
 /// A setting whose choices take the full width.

@@ -126,6 +126,10 @@ One section for each subject (`Tab::MENU` in `app/src/view/settings.rs`), asked 
 - The buoy beside Settings, at the bottom of the menu, opens Help. Settings opens the other
   section last shown, never Help.
 
+What only matters once a switch is on goes under it, along a line on the left:
+`with_choices`. The choices of the DPS are under it, or under the overlay for OBS when the DPS
+is not over the game, so that they are never under a switch that is off.
+
 "Report a problem" only opens GitHub's forms in the browser: nothing is sent.
 
 ## Without its window
