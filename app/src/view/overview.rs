@@ -437,7 +437,6 @@ impl Stats {
                         .absolute()
                         .size_full()
                         .rounded(px(9.))
-                        .opacity(self.motion.team.art(id))
                         .object_fit(ObjectFit::Cover),
                 )
                 .child(

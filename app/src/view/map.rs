@@ -1336,7 +1336,7 @@ fn floating() -> Div {
         .block_mouse_except_scroll()
 }
 
-fn kind_picture(kind: ChestKind) -> Img {
+fn kind_picture(kind: ChestKind) -> Arriving {
     let (folder, name) = kind.image();
     picture(folder, name).size(px(20.))
 }

@@ -4,7 +4,6 @@
 //! frame rate, whatever the real one is. So movements here are short and quick,
 //! and anything slow only changes in light or opacity.
 
-use std::collections::HashMap;
 use std::io::Write as _;
 
 use super::overview::shown_team;
@@ -233,8 +232,6 @@ pub(super) struct Team {
     on_field: Option<u64>,
     before: Option<u64>,
     turn: Entrance,
-    /// Artworks: `None` until they can be drawn.
-    arts: HashMap<u64, Option<Entrance>>,
 }
 
 impl Default for Entrance {
@@ -245,7 +242,7 @@ impl Default for Entrance {
 
 impl Team {
     /// Compares the team with the one of the previous frame.
-    fn follow(&mut self, team: &[u64], on_field: Option<u64>, ready: impl Fn(u64) -> bool) {
+    fn follow(&mut self, team: &[u64], on_field: Option<u64>) {
         // The page has its own entrance.
         let first = self.members.is_empty();
         let known = std::mem::take(&mut self.members);
@@ -270,29 +267,15 @@ impl Team {
                 Entrance::STARTS
             };
         }
-        self.arts.retain(|id, _| team.contains(id));
-        for id in team {
-            let ready = ready(*id);
-            match self.arts.get_mut(id) {
-                Some(art) if art.is_none() && ready => *art = Some(Entrance::STARTS),
-                Some(_) => {}
-                None => {
-                    self.arts.insert(*id, ready.then_some(Entrance::OVER));
-                }
-            }
-        }
     }
 
     fn entrances(&mut self) -> impl Iterator<Item = &mut Entrance> {
         let members = self.members.iter_mut().map(|(_, entrance)| entrance);
-        let arts = self.arts.values_mut().flatten();
-        std::iter::once(&mut self.turn).chain(members).chain(arts)
+        std::iter::once(&mut self.turn).chain(members)
     }
 
     fn moving(&self) -> bool {
-        self.turn.moving()
-            || self.members.iter().any(|(_, entrance)| entrance.moving())
-            || self.arts.values().flatten().any(|art| art.moving())
+        self.turn.moving() || self.members.iter().any(|(_, entrance)| entrance.moving())
     }
 
     /// Arrival of a character in the team, from 0 to 1.
@@ -319,14 +302,6 @@ impl Team {
             1. - self.turn.step(LAST_STEP)
         } else {
             0.
-        }
-    }
-
-    /// Opacity of the artwork, which comes in once it is ready.
-    pub(super) fn art(&self, id: u64) -> f32 {
-        match self.arts.get(&id) {
-            Some(art) => art.map_or(0., |entrance| entrance.step(0)),
-            None => 1.,
         }
     }
 }
@@ -367,11 +342,11 @@ impl Page {
 
 impl Stats {
     /// Asks for the next frame as long as something moves, and only then.
-    pub(super) fn animate(&mut self, model: &Model, window: &mut Window, cx: &mut App) {
+    pub(super) fn animate(&mut self, model: &Model, window: &mut Window) {
         let now = Instant::now();
         let since = self.motion.frame.map(|frame| now.duration_since(frame));
         self.motion.advance(since.unwrap_or_default());
-        self.follow_team(model, window, cx);
+        self.follow_team(model);
         let (page, animated) = (self.page.top(), self.animated);
         let motion = &mut self.motion;
         motion.background.aim(motion.pointed.or(page), animated);
@@ -389,21 +364,14 @@ impl Stats {
         }
     }
 
-    fn follow_team(&mut self, model: &Model, window: &mut Window, cx: &mut App) {
+    fn follow_team(&mut self, model: &Model) {
         if self.page != Page::Overview {
             self.motion.team = Team::default();
             return;
         }
         let team = shown_team(model);
-        // Those already loaded are found at once. The others draw this view
-        // again when they are.
-        let ready: Vec<u64> = team
-            .iter()
-            .copied()
-            .filter(|id| pictures::is_ready("splash", id, window, cx))
-            .collect();
         let team_motion = &mut self.motion.team;
-        team_motion.follow(&team, model.combat.on_field, |id| ready.contains(&id));
+        team_motion.follow(&team, model.combat.on_field);
         if !self.animated {
             team_motion.entrances().for_each(|e| *e = Entrance::OVER);
         }
@@ -601,23 +569,19 @@ mod tests {
     #[test]
     fn a_change_of_character_shows() {
         let mut team = Team::default();
-        team.follow(&[1, 2], Some(1), |id| id == 1);
+        team.follow(&[1, 2], Some(1));
         // Already there when the page opens.
         assert!(!team.moving());
         assert_eq!((team.light(1), team.light(2)), (1., 0.));
-        assert_eq!((team.art(1), team.art(2)), (1., 0.));
-        team.follow(&[1, 2], Some(2), |id| id == 1);
+        team.follow(&[1, 2], Some(2));
         assert_eq!((team.light(1), team.light(2)), (1., 0.));
         assert_eq!(team.glow(2), 1.);
         team.turn.advance(LENGTH);
         assert_eq!((team.light(1), team.light(2)), (0., 1.));
         team.turn.advance(1.);
-        // The artwork comes in when it is there, not before.
         assert!(!team.moving());
-        team.follow(&[1, 2], Some(2), |_| true);
-        assert!(team.moving() && team.art(2) == 0.);
         // Only the new character arrives.
-        team.follow(&[3, 1], Some(2), |_| true);
+        team.follow(&[3, 1], Some(2));
         assert_eq!((team.arrival(3), team.arrival(1)), (0., 1.));
     }
 

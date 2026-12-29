@@ -80,7 +80,7 @@ impl Stats {
     }
 
     /// The image of one of the three talents that can be raised.
-    pub(super) fn talent_picture(&self, c: &Character, slot: usize) -> Img {
+    pub(super) fn talent_picture(&self, c: &Character, slot: usize) -> Arriving {
         if let Some(Page::Found(sheet)) = self.soon.pages.borrow().get(&c.avatar) {
             let talent = sheet.skills.iter().find(|t| t.slot == Some(slot));
             return picture(UPCOMING_TALENTS, talent.map_or("", |t| &t.icon));

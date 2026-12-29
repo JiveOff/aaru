@@ -728,8 +728,8 @@ impl Stats {
 /// An activity as Discord shows it: a large image with a small one on its corner,
 /// two lines, and for how many seconds.
 pub(super) fn activity(
-    large: Option<Img>,
-    small: Option<Img>,
+    large: Option<Arriving>,
+    small: Option<Arriving>,
     lines: [Option<Div>; 2],
     elapsed: Option<i64>,
 ) -> Div {
