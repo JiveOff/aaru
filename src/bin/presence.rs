@@ -125,7 +125,15 @@ fn live() -> Result<()> {
                         println!("!! The game was already connected.");
                         println!("   Close the game and start it again, keeping this open.");
                     }
-                    Decoded::KeyError(_) | Decoded::LoginMissed | Decoded::Connection(_) => {}
+                    Decoded::Incomplete(true) => {
+                        tracker.reset();
+                        println!("!! A part of the game's data was missed.");
+                        println!("   Go back to the login screen and log in again.");
+                    }
+                    Decoded::KeyError(_)
+                    | Decoded::LoginMissed
+                    | Decoded::Incomplete(false)
+                    | Decoded::Connection(_) => {}
                 }
             }
             let shown = tracker.shown();

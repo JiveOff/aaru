@@ -42,6 +42,11 @@ pub(crate) enum Line<'a> {
     LoginMissed {
         time: String,
     },
+    /// Whether a part of the session is missing.
+    Incomplete {
+        time: String,
+        incomplete: bool,
+    },
     Summary {
         time: String,
         stats: &'a decoder::Stats,
@@ -71,6 +76,10 @@ impl<'a> Line<'a> {
             Decoded::Connection(event) => Self::Connection { time, event },
             Decoded::KeyError(message) => Self::KeyError { time, message },
             Decoded::LoginMissed => Self::LoginMissed { time },
+            Decoded::Incomplete(incomplete) => Self::Incomplete {
+                time,
+                incomplete: *incomplete,
+            },
         }
     }
 }
