@@ -564,6 +564,7 @@ pub enum Problem {
 
 /// `names` must be in English: gcsim depends on it.
 pub fn config(fight: &Fight, roster: &Roster, names: &Names) -> Result<String, Problem> {
+    let fight = &*fight.played();
     let actions = rotation(fight);
     let first = actions.first().ok_or(Problem::Incomplete)?;
     let mut team = fight.team.clone();

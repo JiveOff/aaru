@@ -64,7 +64,8 @@ levels do not include the constellation bonus.
 ## Events
 
 Every event has a `type` and `t`, in milliseconds from the first hit dealt to
-an enemy. `t` is negative for what came just before.
+an enemy. `t` is negative for what came just before. Aaru leaves out the time during which
+the game was paused, when it is sure of it.
 
 ### `hit`: damage dealt or taken
 

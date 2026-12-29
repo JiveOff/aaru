@@ -55,6 +55,9 @@ IDs do not follow them. The Traveler has none, and counts as the oldest.
   pixels. A slow movement therefore goes in visible steps, at any frame rate: this
   is what made the loading screen look slow. Move fast and briefly
   (`app/src/view/motion.rs`), and use light or opacity for anything slow.
+- One background and one yellow mark for all the rows of the menu, past fights, Settings and
+  Help included, and the same for the list of the settings (`motion::Marks`). A row gives its
+  place, not its position on the screen, so that they follow the wheel and the window's size.
 - Ask for a frame only while something moves (`Stats::animate`): the game is
   running at the same time.
 - GPUI limits a window without the focus to 30 frames per second, so the overlay
@@ -240,7 +243,10 @@ OBS always has the DPS, and the buffs and the chests with their switch.
   tile for each talent, weapon or set (`Combat::active_buffs`), with the giver's face and a ring
   that empties, in the colour of the giver's element, or from green to red with the time left (`Ring`). Always
   red for what weakens. The ring is only
-  there to be seen: a buff goes when the game takes it off. They get smaller over 6, then make rows. No text, but for
+  there to be seen: a buff goes when the game takes it off. It stops while a menu or the pause is
+  open (`[menu]`), as the game does (told by Antoine on 2026-12-29), and goes on from there
+  (`Combat::play_on`). With other players nothing stops: an enemy listed over 0.5 s after the
+  menu opened (`[engaged]`) tells it, and the ring catches up. Not seen over the game yet. They get smaller over 6, then make rows. No text, but for
   an option, off by default: the amount that matters most to damage, live. Left out: what a character
   gives itself without a known end, as most of it never stops (Mavuika's passive too), the
   resonances and Moonsign.

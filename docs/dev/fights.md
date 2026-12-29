@@ -56,6 +56,16 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
 - The list stops during a pause or a victory screen (command 830, field 9 = 1),
   and the empty one then comes about 10 s late: if every enemy hit is dead, the
   fight is over 5 s after the last list. A restart can skip the empty list.
+- The time spent in a menu or in the pause is left out of the length of a fight, so of its
+  DPS (`src/combat/pauses.rs`, agreed by Antoine on 2026-12-29 as long as it is sure). A
+  pause only counts once it closes, and if enemies were listed just before it, then not for
+  2 s. An enemy listed, a hit or a skill more than 0.5 s after it opened cancels it: other
+  players are there, or its end was missed. In doubt, real time counts, so the DPS is never
+  inflated. Between two waves, or where the game lists no enemy, it stays real time too.
+- `Fight::pauses` keeps them and every other time stays real, so the fights saved before do
+  not change. `Fight::played` cuts them out for the page of the fight, gcsim and
+  genshin-fight. Totals go through `Tally::seconds`. The rule of the 60 s without a hit
+  still counts them: a longer pause cuts the fight in two.
 - Without any list, the old rule applies: 10 s without a hit. A loading screen
   always ends the fight. All of it is in `Combat::settle`.
 - A fight that is over resumes, up to 60 s after its last hit, if the same enemy
@@ -136,6 +146,13 @@ Antoine on 2026-12-29, from a mockup.
   overlay use the same stays: a character who did nothing shows with their name alone.
 - The team's curve, and one per character once ticked: kept from a fight to the next while
   Aaru is open, not saved. One curve always stays.
+- The curve is already the damage of each second, not an average since the start. Above a
+  minute shown, a point covers several seconds and gives their average.
+- "Hits", beside the title, draws each hit in the place of the curves (`strikes.rs`): a
+  line as high as its damage, for players who want the numbers themselves (a tester's
+  request, 2026-12-29). Off by default, not saved. The boxes stay the same: with the
+  team's ticked, a character once ticked stands out and the others fade. Everything is then
+  placed to 20 ms (`Axis::exact`) rather than from the middle of a slice.
 - Colours are those of the elements, as for the buffs; a second character of the same
   element gets a lighter shade.
 - Damage that belongs to nobody is only in the team's curve.
@@ -147,9 +164,13 @@ Antoine on 2026-12-29, from a mockup.
 - No gauge for the fights saved before `Fight::vitals`, and no empty section either.
 - Energy lost to a gauge already full is given in particles, not in points: the game says
   nothing of what it was worth, nor of what a gauge nearly full could not take.
-- The dashed line snaps to the points of the chart: the middle of a slice, one second long
-  up to a minute of fight. The box beside it adds up what happened during that slice.
-  Both are drawn by hand, from `FightView::under_mouse`: the library's only know the chart.
+- What the mouse points at is lit through the whole timeline, from its start to its end,
+  and the box beside it tells about nothing else: asked by Antoine, to whom a dashed line
+  did not say where the second stopped. With the curves it is a slice, one second long up
+  to a minute shown. With the hits it is the nearest one, or those closer than a 400th of
+  what is shown (about 3 pixels): zooming takes them apart. A hit alone also has the sum of
+  the buffs behind it. Its number in the string ("N3") is only given when `Fight::casts` has
+  one at the very same time.
 - Zoom (`zoom.rs`): Ctrl + wheel around the mouse, down to 10 s, then Shift + wheel or
   dragging to move. The wheel alone still scrolls the page. The curves and every line
   below share the `Axis`, so they zoom together, and a minute or less shown is cut into
