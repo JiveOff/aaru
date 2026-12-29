@@ -297,6 +297,22 @@ avatar_guid = 14
 # 1 to 5: flower to circlet; 6: weapon.
 slot = 15
 
+# The Traveler resonates with another element: their new talent set, by its number in
+# `depots` of `data/gear.json`. Nothing else tells it before the next login.
+[talent_set]
+command = 21759
+avatar_guid = 13
+id = 6
+# { key, value }: the level of each talent.
+level = 1
+# The levels added by constellations, by talent group, and the constellations of that
+# element. Left out when there are none.
+extra_level = 4
+constellation = 11
+# In both maps.
+key = 1
+value = 2
+
 # A character's recomputed stats, combat buffs included: entry = { id, value }.
 [stats]
 command = 2799
