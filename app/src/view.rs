@@ -693,6 +693,7 @@ impl Stats {
             Page::Achievements => text.achievements.search_achievements,
             Page::Wishes => text.wishes.search_wishes,
             Page::Training => text.training.search_rotations,
+            Page::Map => text.map.search,
             Page::Fights | Page::Past(_) => text.fights.search_fights,
             _ => text.search,
         };

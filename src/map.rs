@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 
-use crate::images::CHESTS as CHESTS_FOLDER;
+use crate::images::{self, CHESTS as CHESTS_FOLDER};
 use crate::lang::Lang;
 use crate::web;
 use crate::world::{Challenge, Chest, State, Task};
@@ -177,6 +177,25 @@ impl Map {
     }
 
     /// All its chests.
+    /// Every point of a group, asked when the player turns it on.
+    pub fn ask_places(&self, label: u64) -> Result<Vec<Place>> {
+        let id = self.id;
+        let url = format!("{POINTS}?map_id={id}&app_sn=ys_obc&lang=en-us&label_ids={label}");
+        let points = points(&web::download(&url)?)?.into_iter();
+        let points = points.filter(|p| p.label_id == label);
+        Ok(points
+            .map(|p| Place {
+                id: p.id,
+                at: self.point(&p),
+            })
+            .collect())
+    }
+
+    fn point(&self, point: &Point) -> [f32; 2] {
+        [point.x_pos + self.origin[0], point.y_pos + self.origin[1]]
+    }
+
+    /// The chests, the oculi, the puzzles, and the names of everything else.
     pub fn ask(&self, lang: Lang) -> Result<Official> {
         let lang = match lang {
             Lang::English => "en-us",
@@ -195,29 +214,10 @@ impl Map {
     }
 
     fn read(&self, answer: &[u8], labels: &[u8]) -> Result<Official> {
-        #[derive(Deserialize)]
-        struct Answer {
-            data: Option<Data>,
-        }
-        #[derive(Deserialize)]
-        struct Data {
-            point_list: Vec<Point>,
-        }
-        #[derive(Deserialize)]
-        struct Point {
-            id: u64,
-            label_id: u64,
-            x_pos: f32,
-            y_pos: f32,
-        }
-        let answer: Answer = serde_json::from_slice(answer)?;
-        let points = answer.data.context("no points")?.point_list;
-        let mut official = Official {
-            names: puzzle_names(labels)?,
-            ..Official::default()
-        };
+        let points = points(answer)?;
+        let mut official = Official::named(labels)?;
         for p in points {
-            let at = [p.x_pos + self.origin[0], p.y_pos + self.origin[1]];
+            let at = self.point(&p);
             let (id, label) = (p.id, p.label_id);
             if let Some(kind) = Kind::of_label(label) {
                 official.spots.push(Spot { id, kind, at });
@@ -380,6 +380,8 @@ pub struct Official {
     pub spots: Vec<Spot>,
     pub puzzles: Vec<Puzzle>,
     names: HashMap<u64, String>,
+    /// Everything else, by group: what the site has on this map.
+    pub groups: Vec<Group>,
 }
 
 impl Official {
@@ -396,28 +398,98 @@ pub struct Puzzle {
     pub at: [f32; 2],
 }
 
-/// Names of the groups of points that are puzzles.
-fn puzzle_names(labels: &[u8]) -> Result<HashMap<u64, String>> {
+/// Points of the same family, such as the animals.
+#[derive(Debug, PartialEq)]
+pub struct Group {
+    pub id: u64,
+    pub name: String,
+    pub labels: Vec<Label>,
+}
+
+/// Points of the same kind.
+#[derive(Debug, PartialEq)]
+pub struct Label {
+    pub id: u64,
+    pub name: String,
+    pub count: u64,
+    /// For `images`.
+    pub image: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Place {
+    pub id: u64,
+    pub at: [f32; 2],
+}
+
+#[derive(Deserialize)]
+struct Point {
+    id: u64,
+    label_id: u64,
+    x_pos: f32,
+    y_pos: f32,
+}
+
+fn points(answer: &[u8]) -> Result<Vec<Point>> {
     #[derive(Deserialize)]
     struct Answer {
         data: Option<Data>,
     }
     #[derive(Deserialize)]
     struct Data {
-        tree: Vec<Label>,
+        point_list: Vec<Point>,
     }
-    #[derive(Deserialize)]
-    struct Label {
-        id: u64,
-        name: String,
-        #[serde(default)]
-        children: Vec<Label>,
+    let answer: Answer = serde_json::from_slice(answer)?;
+    Ok(answer.data.context("no points")?.point_list)
+}
+
+impl Official {
+    /// Without any point yet.
+    fn named(labels: &[u8]) -> Result<Self> {
+        #[derive(Deserialize)]
+        struct Answer {
+            data: Option<Data>,
+        }
+        #[derive(Deserialize)]
+        struct Data {
+            tree: Vec<Node>,
+        }
+        #[derive(Deserialize)]
+        struct Node {
+            id: u64,
+            name: String,
+            #[serde(default)]
+            icon: String,
+            #[serde(default)]
+            point_count: u64,
+            #[serde(default)]
+            children: Vec<Node>,
+        }
+        let answer: Answer = serde_json::from_slice(labels)?;
+        let mut official = Self::default();
+        for group in answer.data.context("no labels")?.tree {
+            if group.id == PUZZLES {
+                let names = group.children.into_iter().map(|n| (n.id, n.name));
+                official.names = names.collect();
+                continue;
+            }
+            // The chests and the oculi have their own rows, and some kinds are not here.
+            let labels = group.children.into_iter();
+            let labels = labels.filter(|n| n.point_count > 0 && Kind::of_label(n.id).is_none());
+            let labels = labels.map(|n| Label {
+                id: n.id,
+                name: n.name,
+                count: n.point_count,
+                image: images::label_name(&n.icon),
+            });
+            let labels: Vec<Label> = labels.collect();
+            if !labels.is_empty() {
+                let (id, name) = (group.id, group.name);
+                official.groups.push(Group { id, name, labels });
+            }
+        }
+        Ok(official)
     }
-    let answer: Answer = serde_json::from_slice(labels)?;
-    let tree = answer.data.context("no labels")?.tree;
-    let puzzles = tree.into_iter().find(|label| label.id == PUZZLES);
-    let kinds = puzzles.map(|label| label.children).unwrap_or_default();
-    Ok(kinds.into_iter().map(|kind| (kind.id, kind.name)).collect())
 }
 
 /// A chest or an oculus of the official map.
@@ -434,7 +506,10 @@ mod tests {
     use crate::world::Progress;
 
     const LABELS_ANSWER: &[u8] = br#"{"data":{"tree":[
-        {"id":13,"name":"Chest","children":[{"id":17,"name":"Common"}]},
+        {"id":13,"name":"Chest","children":[{"id":17,"name":"Common","point_count":2}]},
+        {"id":4,"name":"Special","children":[{"id":5,"name":"Anemoculus","point_count":66},
+            {"id":141,"name":"Agate","point_count":80,"icon":"https://elsewhere/a.png"},
+            {"id":325,"name":"Key","point_count":0}]},
         {"id":186,"name":"Puzzle","children":[
             {"id":77,"name":"Small puzzle"},{"id":64,"name":"Time trial"}]}]}}"#;
 
@@ -483,6 +558,12 @@ mod tests {
             {"id":3,"label_id":64,"x_pos":-6631,"y_pos":1012}]}}"#;
         let official = MAPS[0].read(answer, LABELS_ANSWER).unwrap();
         assert_eq!(official.name(&official.puzzles[0]), "Small puzzle");
+        // Neither the oculi, which have their rows, nor what this map does not have.
+        let [group] = &official.groups[..] else {
+            panic!("{:?}", official.groups);
+        };
+        assert_eq!(group.labels.len(), 1);
+        assert_eq!((group.labels[0].id, &group.labels[0].image), (141, &None));
         let mut challenge = Challenge {
             group: 1,
             config: 1,
