@@ -301,13 +301,16 @@ impl Stats {
                     switch,
                 ))
             })
-            .when(setup::place() == Place::Chosen, |this| {
-                let off = Switch::new("startup")
-                    .accessibility_label(text.startup)
-                    .disabled(true);
-                let detail = Some(self.text().setup.startup_elsewhere);
-                this.child(setting(text.startup, detail, off))
-            })
+            .when(
+                !startup::available() && setup::place() == Place::Chosen,
+                |this| {
+                    let off = Switch::new("startup")
+                        .accessibility_label(text.startup)
+                        .disabled(true);
+                    let detail = Some(self.text().setup.startup_elsewhere);
+                    this.child(setting(text.startup, detail, off))
+                },
+            )
     }
 
     /// Whose Aaru is, and where its source code can be read.
@@ -330,23 +333,41 @@ impl Stats {
         )
     }
 
-    /// For an Aaru that is not installed yet.
+    /// To install Aaru, or to remove it.
     fn install_setting(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let text = self.text();
-        if !cfg!(windows) || setup::place() != Place::Anywhere {
+        if !setup::AVAILABLE {
             return None;
         }
-        let install = Button::new("install")
-            .outline()
-            .label(text.setup.install)
-            .on_click(cx.listener(|this, _, _, cx| {
-                if !restart::to_install(cx) {
-                    this.error = Some(this.text().setup.game_open.into());
-                    cx.notify();
-                }
-            }));
-        let detail = Some(text.setup.setting_detail);
-        Some(setting(text.setup.setting, detail, install).into_any_element())
+        let text = self.text().setup;
+        let row = if setup::place() == Place::Anywhere {
+            let install = Button::new("install")
+                .outline()
+                .label(text.install)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if !restart::to_install(cx) {
+                        this.error = Some(this.text().setup.game_open.into());
+                        cx.notify();
+                    }
+                }));
+            setting(text.setting, Some(text.setting_detail), install)
+        } else {
+            let remove = Button::new("uninstall")
+                .outline()
+                .label(text.remove_action)
+                // Aaru stays open until the answer: the player may change their mind.
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if let Err(e) = setup::ask_to_uninstall() {
+                        this.error = Some(format!("{} {e:#}", this.text().setup.failed));
+                        cx.notify();
+                    }
+                }));
+            setting(
+                text.remove_setting,
+                Some(text.remove_setting_detail),
+                remove,
+            )
+        };
+        Some(row.into_any_element())
     }
 
     /// Whether Aaru opens with the computer: the system knows, not our settings.

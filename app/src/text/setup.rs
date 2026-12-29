@@ -34,6 +34,8 @@ pub struct Setup {
     /// In the settings, for an Aaru that is not installed.
     pub setting: &'static str,
     pub setting_detail: &'static str,
+    pub remove_setting: &'static str,
+    pub remove_setting_detail: &'static str,
     /// In the settings, for one installed elsewhere than in the usual folder.
     pub startup_elsewhere: &'static str,
     pub game_open: &'static str,
@@ -70,6 +72,8 @@ pub(super) static ENGLISH: Setup = Setup {
     megabytes: "MB",
     setting: "Install Aaru",
     setting_detail: "In Program Files or another folder, with a shortcut in the Start menu. Once in Program Files, Aaru can open with the computer.",
+    remove_setting: "Uninstall Aaru",
+    remove_setting_detail: "Your fights and wishes stay on this PC, unless you ask otherwise.",
     startup_elsewhere: "Only when Aaru is installed in Program Files. To move it there, uninstall it, then install it again: your data stays.",
     game_open: "Close Genshin first: Aaru has to restart.",
 };
@@ -105,6 +109,8 @@ pub(super) static FRENCH: Setup = Setup {
     megabytes: "Mo",
     setting: "Installer Aaru",
     setting_detail: "Dans Program Files ou un autre dossier, avec un raccourci dans le menu Démarrer. Une fois dans Program Files, Aaru peut s'ouvrir avec l'ordinateur.",
+    remove_setting: "Désinstaller Aaru",
+    remove_setting_detail: "Tes combats et tes vœux restent sur ce PC, sauf si tu demandes le contraire.",
     startup_elsewhere: "Seulement quand Aaru est installé dans Program Files. Pour l'y mettre, désinstalle-le, puis réinstalle-le : tes données restent.",
     game_open: "Ferme d'abord Genshin : Aaru doit redémarrer.",
 };

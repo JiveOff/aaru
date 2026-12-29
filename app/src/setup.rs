@@ -24,6 +24,9 @@ mod system;
 #[path = "setup/windows.rs"]
 pub mod system;
 
+/// Whether Aaru can install itself on this system.
+pub const AVAILABLE: bool = cfg!(windows);
+
 /// Offers to install Aaru, even to someone who chose to use it as it is.
 pub const INSTALL: &str = "--install";
 /// Given by the installed apps of Windows.
@@ -106,7 +109,7 @@ pub fn task(args: &[&str]) -> Option<Task> {
     if cfg!(feature = "driver") {
         return pretended(args);
     }
-    if !cfg!(windows) || cfg!(debug_assertions) {
+    if !AVAILABLE || cfg!(debug_assertions) {
         return None;
     }
     let program = restart::program().ok()?;
@@ -353,6 +356,12 @@ fn remove_files(folder: &Path, files: &[&str]) -> Result<()> {
             _ => {}
         }
     }
+    Ok(())
+}
+
+/// Opens the window that removes this Aaru, beside it.
+pub fn ask_to_uninstall() -> Result<()> {
+    Command::new(restart::program()?).arg(UNINSTALL).spawn()?;
     Ok(())
 }
 
