@@ -465,7 +465,7 @@ impl MapView {
             if path.len() > 1 {
                 path.pop();
             }
-            path.push(player.at());
+            path.push(self.map.place(player.at()));
         }
         Some(path)
     }

@@ -171,6 +171,7 @@ impl SmallScreen {
                 Part::Damage => "place-damage",
                 Part::Action => "place-action",
                 Part::Log => "place-log",
+                Part::Radar => "place-radar",
             })
             .absolute()
             .left(px(left * scale))

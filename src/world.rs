@@ -282,7 +282,7 @@ impl World {
     }
 
     /// The scene, outside domains, events and the worlds of others.
-    fn world(&self) -> Option<u64> {
+    pub fn world(&self) -> Option<u64> {
         let world = &protocol::current().scene.world;
         self.scene
             .filter(|scene| world.contains(scene) && !self.guest)
