@@ -154,8 +154,6 @@ pub struct World {
     around: HashMap<u64, (u64, u64)>,
     /// Those that came since the last loading screen: a chest can come after its guards.
     monsters: Vec<Monster>,
-    /// Seelies seen before their court: their group, and where.
-    guides: HashMap<u64, [f32; 3]>,
     /// Groups that hold a challenge.
     earned: HashSet<u64>,
     avatars: HashSet<u64>,
@@ -246,7 +244,6 @@ impl World {
         self.player = None;
         self.around.clear();
         self.monsters.clear();
-        self.guides.clear();
         self.avatars.clear();
     }
 
@@ -289,26 +286,31 @@ impl World {
         ) else {
             return false;
         };
+        let mut found = Challenge {
+            group,
+            config,
+            scene,
+            at: place,
+            task: Task::Seelie,
+            from: None,
+            progress: Progress::ToDo,
+            seen: at,
+        };
         if number == protocol::current().seelie.guide {
-            return self.wait(group, place);
+            found.from = Some(place);
+            return self.wait(found);
         }
         if let Some(task) = task(number) {
             self.around.insert(id, (group, config));
-            let known = |c: &Challenge| (c.group, c.config) == (group, config);
+            found.task = task;
+            found.progress = progress(task, gadget.int(p.gadget_state));
+            // The same one, or its Seelie seen alone.
+            let known =
+                |c: &Challenge| c.group == group && (c.config == config || c.from == Some(c.at));
             let before = self.challenges.iter().find(|c| known(c));
-            let from = before.and_then(|c| c.from);
-            let from = from.or_else(|| self.guides.get(&group).copied());
+            found.from = before.and_then(|c| c.from);
             self.challenges.retain(|c| !known(c));
-            self.challenges.push(Challenge {
-                group,
-                config,
-                scene,
-                at: place,
-                task,
-                from: from.filter(|_| task == Task::Seelie),
-                progress: progress(task, gadget.int(p.gadget_state)),
-                seen: at,
-            });
+            self.challenges.push(found);
             if task == Task::Challenge {
                 self.earn(group);
             }
@@ -355,14 +357,20 @@ impl World {
         new.map(|chest| chest.challenge = true).count() > 0
     }
 
-    /// A Seelie, which can come before or after its court.
-    fn wait(&mut self, group: u64, place: [f32; 3]) -> bool {
-        self.guides.insert(group, place);
+    /// A Seelie, which can come before or after its court. Alone, it stands for both.
+    fn wait(&mut self, guide: Challenge) -> bool {
+        let group = guide.group;
         let courts = self.challenges.iter_mut();
-        let mut courts = courts.filter(|c| c.group == group && c.task == Task::Seelie);
-        // On its way, it is not where it waits.
-        let court = courts.find(|c| c.from.is_none());
-        court.map(|court| court.from = Some(place)).is_some()
+        let mut known = courts.filter(|c| c.group == group && c.task == Task::Seelie);
+        let Some(first) = known.next() else {
+            self.challenges.push(guide);
+            return true;
+        };
+        // On its way, it is not where it waited.
+        let court = std::iter::once(first)
+            .chain(known)
+            .find(|c| c.from.is_none());
+        court.map(|court| court.from = guide.from).is_some()
     }
 
     fn guard(&mut self, monster: Message, at: [f32; 3]) -> bool {
@@ -648,9 +656,11 @@ mod tests {
         for parts in [[&guide, &court], [&court, &guide]] {
             let mut world = in_teyvat();
             for part in parts {
-                received(&mut world, 1, 23648, part);
+                assert!(received(&mut world, 1, 23648, part));
+                assert_eq!(world.challenges.len(), 1);
             }
             assert_eq!(world.challenges.len(), 1);
+            assert_eq!(world.challenges[0].config, 1);
             assert_eq!(world.challenges[0].task, Task::Seelie);
             assert_eq!(world.challenges[0].place()[0], 100.);
             // It moves: where it waited does not change.
