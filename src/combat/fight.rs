@@ -476,8 +476,7 @@ impl Fight {
         next.reactions.retain(|r| r.at >= at);
         next.applications.retain(|a| a.at >= at);
         next.buffs.retain(|b| b.end.is_none_or(|end| end > at));
-        let known = next.field.partition_point(|(since, _)| *since <= at);
-        next.field.drain(..known.saturating_sub(1));
+        next.keep_opening_field(at);
         let hit: HashSet<EntityId> = [&next.hits, &next.absorbed, &next.self_inflicted]
             .into_iter()
             .flatten()
@@ -503,6 +502,33 @@ impl Fight {
         self.buffs.retain(|b| b.at < at);
         self.field.retain(|(since, _)| *since < at);
         next
+    }
+
+    /// Forgets who was played too long before the first hit: only the last one still was
+    /// when the opening began.
+    pub(super) fn keep_opening_field(&mut self, first_hit: i64) {
+        let opening = first_hit - OPENING_MS;
+        let known = self.field.partition_point(|(since, _)| *since <= opening);
+        self.field.drain(..known.saturating_sub(1));
+    }
+
+    /// When the player began, up to `OPENING_MS` before the first hit dealt: with an action
+    /// or a change of character. Nothing is counted from there, neither time nor damage.
+    pub fn opening(&self) -> Option<i64> {
+        let (first, _) = self.dealt()?;
+        let during = |at: &i64| (first - OPENING_MS..first).contains(at);
+        // Running to the enemy is not part of it.
+        let moves = |c: &&Cast| matches!(c.kind, Move::Dash | Move::Jump);
+        let casts = self.casts.iter().filter(|c| !moves(c)).map(|c| c.at);
+        let avatar = |id| self.own.get(&id);
+        let swaps = self.field.windows(2).filter_map(|pair| {
+            let [(_, before), (at, after)] = *pair else {
+                return None;
+            };
+            // Also sent for the same character, after a loading screen.
+            (avatar(before) != avatar(after)).then_some(at)
+        });
+        casts.chain(swaps).filter(during).min().or(Some(first))
     }
 
     pub fn started(&self) -> Option<i64> {
