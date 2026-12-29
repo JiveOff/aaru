@@ -224,7 +224,8 @@ impl Stats {
         }
         let hint = SharedString::from(hint);
         let color = row.color;
-        let bursts = row.bursts().map(move |at| {
+        let bursts = row.bursts().filter(|at| axis.shows(*at, *at));
+        let bursts = bursts.map(move |at| {
             div()
                 .absolute()
                 .top(px(-6.))
@@ -435,6 +436,8 @@ mod tests {
         ];
         let row = row(&changes);
         let axis = Axis {
+            origin: 0,
+            total: 9000,
             start: 0,
             step: 1000,
             points: 9,

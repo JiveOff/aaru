@@ -1,5 +1,6 @@
 //! The window: sidebar, history, and what the pages share.
 
+mod accounts;
 mod achievements;
 mod artifacts;
 mod buffs;
@@ -32,6 +33,7 @@ mod training;
 mod upcoming;
 mod whats_new;
 mod wishes;
+mod zoom;
 
 use std::cell::RefCell;
 use std::ops::Range;
@@ -39,7 +41,6 @@ use std::rc::Rc;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
-use aaru_core::account::Profile;
 use aaru_core::achievements::Texts;
 use aaru_core::combat::{Element as Affinity, Entity as Fighter, Fight, Kind, Source};
 use aaru_core::discord::Link;
@@ -226,8 +227,9 @@ fn fade_out(list: &UniformListScrollHandle) -> impl IntoElement {
     canvas(|_, _, _| (), paint).absolute().inset_0()
 }
 
-/// Account, number of fights saved and deleted, the last one, and the one in progress.
-type PastKey = (Option<u64>, usize, usize, Option<i64>, Option<i64>);
+/// Account, number of fights saved and deleted, the last one, the one in progress, and
+/// whether the pages that need the game are there.
+type PastKey = (Option<u64>, usize, usize, Option<i64>, Option<i64>, bool);
 
 /// A row of the part of the menu that scrolls. They all have the same height.
 enum MenuRow {
@@ -847,13 +849,7 @@ impl Stats {
             .bg(theme::sidebar())
             .border_r_1()
             .border_color(theme::border())
-            .children(model.account.profile.as_ref().map(|p| {
-                let several = model.saved.len() > 1 && model.can_choose();
-                self.profile(p, height, several).when(several, |this| {
-                    this.hover(|style| style.opacity(0.8))
-                        .on_click(cx.listener(|this, _, _, cx| this.choose_account(cx)))
-                })
-            }))
+            .children(self.account_header(model, height, cx))
             .child(
                 v_flex()
                     .id("menu")
@@ -1077,16 +1073,41 @@ impl Stats {
         .into_any_element()
     }
 
-    /// Worked out again only when a fight is added.
+    /// Whether the menu has the pages that need the game. The one on display keeps its row.
+    fn shows_live(&self, model: &Model) -> bool {
+        model.linked() || self.page.needs_game()
+    }
+
+    /// Once the game is gone, its last fight stays on display, as a past one.
+    fn follow_link(&mut self, model: &Model, window: &mut Window, cx: &mut Context<Self>) {
+        if self.page == Page::Live && !model.linked() {
+            let mut fights = model.combat.fights.iter().rev();
+            let last = fights.find(|f| f.last_at().is_some());
+            let last = last.and_then(Fight::started);
+            if let Some(at) = last.filter(|at| !model.marks.is_deleted(*at)) {
+                self.page = Page::Past(at);
+                self.reset_search(window, cx);
+            }
+        }
+        if !self.shows_live(model) {
+            // The mouse may have been over a row that is gone.
+            let gone = |top| Page::Live.top().is_some_and(|live| top >= live);
+            self.motion.pointed = self.motion.pointed.filter(|top| !gone(*top));
+        }
+    }
+
+    /// Worked out again only when a fight is added, or when the game comes or goes.
     fn menu_rows(&self, model: &Model) -> Rc<[MenuRow]> {
         let current = model.combat.fights.back().and_then(Fight::started);
         let last = model.history.last().map(|f| f.at);
+        let live = self.shows_live(model);
         let key = (
             model.uid,
             model.history.len(),
             model.marks.deleted.len(),
             last,
             current,
+            live,
         );
         if let Some((known, rows)) = &*self.menu_rows.borrow()
             && *known == key
@@ -1094,7 +1115,8 @@ impl Stats {
             return rows.clone();
         }
         let pages = |group: usize| {
-            let shown = Page::MENU[group].iter().filter(|page| page.top().is_some());
+            let shown = Page::MENU[group].iter();
+            let shown = shown.filter(|page| page.top().is_some() && (live || !page.needs_game()));
             shown.map(|page| MenuRow::Page(*page))
         };
         let mut rows = vec![MenuRow::Account];
@@ -1223,64 +1245,6 @@ impl Stats {
                             .on_click(cx.listener(|this, _, _, cx| this.click_update(cx)))
                     })
             })
-    }
-
-    /// Background, picture and nickname chosen in game.
-    fn profile(&self, profile: &Profile, height: f32, several: bool) -> Press {
-        let shade = theme::sidebar();
-        press_if(several, "profile", profile.nickname.clone())
-            .relative()
-            // For the focus: the picture covers the rest.
-            .border_1()
-            .border_color(transparent_black())
-            .h(px(height))
-            .flex_shrink_0()
-            .overflow_hidden()
-            .child(
-                picture("namecards", profile.card)
-                    .absolute()
-                    .size_full()
-                    .object_fit(ObjectFit::Cover),
-            )
-            .child(div().absolute().size_full().bg(linear_gradient(
-                0.,
-                linear_color_stop(shade, 0.05),
-                linear_color_stop(shade.opacity(0.), 1.),
-            )))
-            .child(
-                h_flex()
-                    .absolute()
-                    .left(px(14.))
-                    .right(px(14.))
-                    .bottom(px(8.))
-                    .gap(px(10.))
-                    .child(avatar_picture(profile.picture, 40.))
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_size(px(14.))
-                                    .line_height(px(19.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(profile.nickname.clone()),
-                            )
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_size(px(11.))
-                                    .line_height(px(15.))
-                                    .text_color(theme::secondary())
-                                    .child(format!(
-                                        "{} {}",
-                                        self.text().adventure_rank,
-                                        profile.rank
-                                    )),
-                            ),
-                    ),
-            )
     }
 
     fn search_box(&self) -> Div {
@@ -1664,6 +1628,7 @@ impl Render for Stats {
             let root = root.children(self.notice_line(&model, cx));
             return root.child(div().flex_1().min_h_0().w_full().child(loading));
         }
+        self.follow_link(&model, window, cx);
         self.animate(&model, window, cx);
         self.ask_prices(&model, cx);
         if let Page::Past(at) = self.page {
