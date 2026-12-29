@@ -1,5 +1,6 @@
 //! The window: sidebar, history, and what the pages share.
 
+mod accounts;
 mod achievements;
 mod artifacts;
 mod buffs;
@@ -38,7 +39,6 @@ use std::rc::Rc;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
-use aaru_core::account::Profile;
 use aaru_core::achievements::Texts;
 use aaru_core::combat::{Element as Affinity, Entity as Fighter, Fight, Kind, Source};
 use aaru_core::discord::Link;
@@ -232,7 +232,7 @@ type PastKey = (Option<u64>, usize, usize, Option<i64>, Option<i64>, bool);
 /// A row of the part of the menu that scrolls. They all have the same height.
 enum MenuRow {
     Account,
-    Exploration,
+    World,
     Fights,
     Page(Page),
     Day(NaiveDate),
@@ -847,13 +847,7 @@ impl Stats {
             .bg(theme::sidebar())
             .border_r_1()
             .border_color(theme::border())
-            .children(model.account.profile.as_ref().map(|p| {
-                let several = model.saved.len() > 1 && model.can_choose();
-                self.profile(p, height, several).when(several, |this| {
-                    this.hover(|style| style.opacity(0.8))
-                        .on_click(cx.listener(|this, _, _, cx| this.choose_account(cx)))
-                })
-            }))
+            .children(self.account_header(model, height, cx))
             .child(
                 v_flex()
                     .id("menu")
@@ -1019,10 +1013,9 @@ impl Stats {
                 let shown = rows.get(range).unwrap_or_default().iter();
                 let shown = shown.map(|row| {
                     let text = this.text();
-                    let explore = text.menu.exploration;
                     let line = match *row {
                         MenuRow::Account => this.account_heading(&model, cx).into_any_element(),
-                        MenuRow::Exploration => menu_heading(explore).into_any_element(),
+                        MenuRow::World => menu_heading(text.menu.world).into_any_element(),
                         MenuRow::Fights => this.fights_heading(cx).into_any_element(),
                         MenuRow::Page(page) => this.page_row(page, &model, cx).into_any_element(),
                         MenuRow::Day(day) => h_flex()
@@ -1126,7 +1119,7 @@ impl Stats {
         };
         let mut rows = vec![MenuRow::Account];
         rows.extend(pages(1));
-        rows.push(MenuRow::Exploration);
+        rows.push(MenuRow::World);
         rows.extend(pages(2));
         rows.push(MenuRow::Fights);
         rows.extend(pages(3));
@@ -1250,64 +1243,6 @@ impl Stats {
                             .on_click(cx.listener(|this, _, _, cx| this.click_update(cx)))
                     })
             })
-    }
-
-    /// Background, picture and nickname chosen in game.
-    fn profile(&self, profile: &Profile, height: f32, several: bool) -> Press {
-        let shade = theme::sidebar();
-        press_if(several, "profile", profile.nickname.clone())
-            .relative()
-            // For the focus: the picture covers the rest.
-            .border_1()
-            .border_color(transparent_black())
-            .h(px(height))
-            .flex_shrink_0()
-            .overflow_hidden()
-            .child(
-                picture("namecards", profile.card)
-                    .absolute()
-                    .size_full()
-                    .object_fit(ObjectFit::Cover),
-            )
-            .child(div().absolute().size_full().bg(linear_gradient(
-                0.,
-                linear_color_stop(shade, 0.05),
-                linear_color_stop(shade.opacity(0.), 1.),
-            )))
-            .child(
-                h_flex()
-                    .absolute()
-                    .left(px(14.))
-                    .right(px(14.))
-                    .bottom(px(8.))
-                    .gap(px(10.))
-                    .child(avatar_picture(profile.picture, 40.))
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_size(px(14.))
-                                    .line_height(px(19.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(profile.nickname.clone()),
-                            )
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_size(px(11.))
-                                    .line_height(px(15.))
-                                    .text_color(theme::secondary())
-                                    .child(format!(
-                                        "{} {}",
-                                        self.text().adventure_rank,
-                                        profile.rank
-                                    )),
-                            ),
-                    ),
-            )
     }
 
     fn search_box(&self) -> Div {
