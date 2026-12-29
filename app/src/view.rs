@@ -95,7 +95,7 @@ use inventory::Shelf;
 use loading::{Loader, Stage};
 use look::{CONTROL, CORNER, Look as _};
 use map::MapView;
-use motion::{Motion, rise, slide};
+use motion::{Motion, Spot, rise, slide};
 use notice::News;
 use onboarding::Onboarding;
 use overview::shown_team;
@@ -152,7 +152,10 @@ const PROFILE_HEIGHTS: (f32, f32) = (60., 112.);
 /// What the menu needs besides the account, with a past fight in sight.
 const MENU_HEIGHT: f32 = 590.;
 /// Height of the settings row, over the bottom of the past fights.
-const SETTINGS_ROW: f32 = MENU_ROW + 16.;
+const SETTINGS_ROW: f32 = MENU_ROW + SETTINGS_PADDING * 2.;
+const SETTINGS_PADDING: f32 = 8.;
+/// Between that row and the help beside it.
+const SETTINGS_GAP: f32 = 4.;
 /// Bottom of that row where nothing shows through, behind its text.
 const SETTINGS_SOLID: f32 = 28.;
 /// Height over which the past fights fade out above the settings row: four rows.
@@ -251,6 +254,17 @@ enum MenuRow {
     NoFight,
     /// Nothing, at the end.
     Space,
+}
+
+impl MenuRow {
+    /// The page it opens.
+    fn page(&self) -> Option<Page> {
+        match *self {
+            Self::Page(page) => Some(page),
+            Self::Fight(at) => Some(Page::Past(at)),
+            _ => None,
+        }
+    }
 }
 
 /// What a fight's file holds.
@@ -810,37 +824,21 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> Press {
         let active = self.page == page;
-        let row = match page.top() {
-            // One background for the whole menu, drawn apart: it slides to the row
-            // under the mouse.
-            Some(top) => menu_line(id, label.clone(), lead, active)
-                .hover(|style| style.text_color(theme::text()))
-                .on_hover(cx.listener(move |this, over: &bool, _, cx| {
-                    // The menu itself tells when the mouse leaves: going from one
-                    // row to the next must not send the background back.
-                    if *over {
-                        this.point_at(Some(top), cx);
-                    }
-                })),
-            // It has its own background.
-            None => menu_row(id, label.clone(), lead, active).on_hover(cx.listener(
-                |this, over: &bool, _, cx| {
-                    if *over {
-                        this.point_at(None, cx);
-                    }
-                },
-            )),
-        };
-        row.on_click(cx.listener(move |this, _, window, cx| this.go(page, window, cx)))
-            .child(div().flex_1().min_w_0().truncate().child(label))
-            .when_some(detail, |this, detail| {
-                this.child(
-                    div()
-                        .text_size(px(11.))
-                        .text_color(theme::muted())
-                        .child(detail),
-                )
-            })
+        self.menu_spot(
+            menu_line(id, label.clone(), lead, active),
+            Spot::Page(page),
+            cx,
+        )
+        .on_click(cx.listener(move |this, _, window, cx| this.go(page, window, cx)))
+        .child(div().flex_1().min_w_0().truncate().child(label))
+        .when_some(detail, |this, detail| {
+            this.child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(theme::muted())
+                    .child(detail),
+            )
+        })
     }
 
     fn sidebar(&self, model: &Model, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -873,6 +871,8 @@ impl Stats {
                             this.point_at(None, cx);
                         }
                     }))
+                    .relative()
+                    .child(self.menu_marks())
                     .child(self.menu_top(model, cx))
                     .child(
                         v_flex()
@@ -880,6 +880,7 @@ impl Stats {
                             .flex_1()
                             .min_h_0()
                             .child(self.menu_list(model, cx))
+                            .child(self.menu_marks_above())
                             .child(self.settings_row(cx)),
                     ),
             )
@@ -909,9 +910,24 @@ impl Stats {
             .child(self.build_info(cx))
     }
 
-    fn point_at(&mut self, row: Option<f32>, cx: &mut Context<Self>) {
-        if self.motion.pointed != row {
-            self.motion.pointed = row;
+    /// A row of the menu, whose background is drawn apart: one for all of them, which slides
+    /// to the row under the mouse.
+    fn menu_spot(&self, row: Press, spot: Spot, cx: &mut Context<Self>) -> Press {
+        // Not `hover`: it stays on a row that the wheel took away from the mouse.
+        let pointed = self.motion.menu.pointed == Some(spot);
+        row.when(pointed, |this| this.text_color(theme::text()))
+            .on_hover(cx.listener(move |this, over: &bool, _, cx| {
+                // The menu itself tells when the mouse leaves: going from one row to the
+                // next must not send the background back.
+                if *over {
+                    this.point_at(Some(spot), cx);
+                }
+            }))
+    }
+
+    fn point_at(&mut self, spot: Option<Spot>, cx: &mut Context<Self>) {
+        if self.motion.menu.pointed != spot {
+            self.motion.menu.pointed = spot;
             cx.notify();
         }
     }
@@ -924,7 +940,6 @@ impl Stats {
             .flex_shrink_0()
             .overflow_hidden()
             .pt(px(MENU_MARGIN))
-            .child(self.menu_marks(MENU_MARGIN, None))
             .children(rows.map(|page| menu_slot().child(self.page_row(*page, model, cx))))
     }
 
@@ -994,12 +1009,6 @@ impl Stats {
         let (settings, help) = (text.menu.settings, text.settings.help);
         let shown = self.page == Page::Settings;
         let helped = shown && self.tab == Tab::Help;
-        // They have their own background: that of the menu goes back to its page.
-        let over = |this: &mut Self, over: &bool, _: &mut Window, cx: &mut Context<Self>| {
-            if *over {
-                this.point_at(None, cx);
-            }
-        };
         h_flex()
             .absolute()
             .bottom_0()
@@ -1007,20 +1016,23 @@ impl Stats {
             .right_0()
             .h(px(SETTINGS_ROW))
             .px_2()
-            .py(px(8.))
-            .gap(px(4.))
+            .py(px(SETTINGS_PADDING))
+            .gap(px(SETTINGS_GAP))
             // A click here is never for the fight behind.
             .block_mouse_except_scroll()
             .child(
-                menu_row(
-                    "settings",
-                    settings,
-                    menu_icon(IconName::Settings),
-                    shown && !helped,
+                self.menu_spot(
+                    menu_line(
+                        "settings",
+                        settings,
+                        menu_icon(IconName::Settings),
+                        shown && !helped,
+                    ),
+                    Spot::Page(Page::Settings),
+                    cx,
                 )
                 .flex_1()
                 .min_w_0()
-                .on_hover(cx.listener(over))
                 .on_click(cx.listener(|this, _, window, cx| {
                     // The help has its own button.
                     let tab = match this.tab {
@@ -1032,16 +1044,19 @@ impl Stats {
                 .child(settings),
             )
             .child(
-                menu_row("help", help, menu_icon(IconName::LifeBuoy), helped)
-                    .w(px(MENU_ROW))
-                    .flex_shrink_0()
-                    .px_0()
-                    .justify_center()
-                    .on_hover(cx.listener(over))
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.open_settings(Tab::Help, window, cx);
-                    }))
-                    .tooltip(move |window, cx| Tooltip::new(help).build(window, cx)),
+                self.menu_spot(
+                    menu_line("help", help, menu_icon(IconName::LifeBuoy), helped),
+                    Spot::Help,
+                    cx,
+                )
+                .w(px(MENU_ROW))
+                .flex_shrink_0()
+                .px_0()
+                .justify_center()
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.open_settings(Tab::Help, window, cx);
+                }))
+                .tooltip(move |window, cx| Tooltip::new(help).build(window, cx)),
             )
     }
 
@@ -1083,15 +1098,12 @@ impl Stats {
                 });
                 shown.collect::<Vec<_>>()
             };
-        // Above these rows are the ones that stay.
-        let above = Page::MENU[0].len() as f32 * MENU_PITCH;
         div()
             .relative()
             .flex_1()
             .min_h_0()
             .w_full()
             .overflow_hidden()
-            .child(self.menu_marks(-above, Some(&self.menu)))
             .child(
                 uniform_list("menu-list", count, cx.processor(draw))
                     .size_full()
@@ -1132,11 +1144,6 @@ impl Stats {
                 self.reset_search(window, cx);
             }
         }
-        if !self.shows_live(model) {
-            // The mouse may have been over a row that is gone.
-            let gone = |top| Page::Live.top().is_some_and(|live| top >= live);
-            self.motion.pointed = self.motion.pointed.filter(|top| !gone(*top));
-        }
     }
 
     /// Worked out again only when a fight is added, or when the game comes or goes.
@@ -1159,7 +1166,7 @@ impl Stats {
         }
         let pages = |group: usize| {
             let shown = Page::MENU[group].iter();
-            let shown = shown.filter(|page| page.top().is_some() && (live || !page.needs_game()));
+            let shown = shown.filter(|page| page.exists() && (live || !page.needs_game()));
             shown.map(|page| MenuRow::Page(*page))
         };
         let mut rows = vec![MenuRow::Account];
