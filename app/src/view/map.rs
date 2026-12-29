@@ -16,6 +16,8 @@ use aaru_core::world::{Challenge, Chest, Cover, Player, Progress, State, Task};
 
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 
+use crate::settings::MapFilters;
+
 use super::*;
 use crate::assets::read_image;
 use draw::{Mark, Picture, Scene, Sign, What};
@@ -232,11 +234,8 @@ pub(super) struct MapView {
     drag: Option<(Point<Pixels>, f32)>,
     bounds: Rc<Cell<Bounds<Pixels>>>,
     chosen: Option<Chosen>,
-    hidden: HashSet<ChestKind>,
-    opened: bool,
-    unseen: bool,
-    challenges: bool,
-    puzzles: bool,
+    /// As in the settings.
+    filters: MapFilters,
     /// By scene, with the names of the puzzles in this language.
     spots: HashMap<u64, Spots>,
     lang: Option<Lang>,
@@ -258,11 +257,7 @@ impl Default for MapView {
             drag: None,
             bounds: Rc::default(),
             chosen: None,
-            hidden: HashSet::new(),
-            opened: true,
-            unseen: true,
-            challenges: true,
-            puzzles: true,
+            filters: MapFilters::default(),
             spots: HashMap::new(),
             lang: None,
             site: Site::default(),
@@ -274,6 +269,13 @@ impl Default for MapView {
 }
 
 impl MapView {
+    pub(super) fn new(filters: MapFilters) -> Self {
+        Self {
+            filters,
+            ..Self::default()
+        }
+    }
+
     /// An image, if it is decoded. It is then among those on display.
     fn picture(&mut self, name: &str, now: Instant) -> Option<Picture> {
         let decoded = self.pictures.get_mut(name)?;
@@ -384,15 +386,15 @@ impl MapView {
     /// Whether this chest is among those to show.
     fn shows(&self, kind: ChestKind, state: Option<State>) -> bool {
         let state = match state {
-            Some(State::Opened) => self.opened,
+            Some(State::Opened) => self.filters.opened,
             Some(_) => true,
-            None => self.unseen,
+            None => self.filters.unseen,
         };
-        state && !self.hidden.contains(&kind)
+        state && !self.filters.hidden.contains(&kind)
     }
 
     fn shows_challenge(&self, challenge: &Challenge) -> bool {
-        self.challenges && (self.opened || challenge.progress != Progress::Done)
+        self.filters.challenges && (self.filters.opened || challenge.progress != Progress::Done)
     }
 
     /// Spots of the official map that the game has not shown.
@@ -427,7 +429,7 @@ impl MapView {
         let puzzles = left
             .puzzles
             .iter()
-            .filter(|p| self.puzzles && (near || chosen == Some(Chosen::Puzzle(p.id))));
+            .filter(|p| self.filters.puzzles && (near || chosen == Some(Chosen::Puzzle(p.id))));
         let puzzles = puzzles.map(|p| Mark {
             at: p.at,
             what: What::Puzzle,
@@ -507,6 +509,12 @@ impl Stats {
             .child(self.map_side(model, cx))
             .child(self.map_area(scene, model, cx))
             .into_any_element()
+    }
+
+    fn keep_filters(&mut self, cx: &mut Context<Self>) {
+        self.settings.map = self.map_view.filters.clone();
+        self.save();
+        cx.notify();
     }
 
     /// Asked once for each world, the first time it is shown.
@@ -630,6 +638,7 @@ impl Stats {
 
     /// The page is left: its images are read again next time, in a few milliseconds.
     pub(super) fn close_map(&mut self, cx: &mut App) {
+        self.map_view.site.forget_failures();
         for picture in self.map_view.pictures.drain() {
             forget(picture.1, cx);
         }
@@ -941,7 +950,7 @@ impl Stats {
         note: Option<Div>,
     ) -> Option<AnyElement> {
         let view = &self.map_view;
-        let puzzles = &view.left.as_ref().filter(|_| view.puzzles)?.puzzles;
+        let puzzles = &view.left.as_ref().filter(|_| view.filters.puzzles)?.puzzles;
         let puzzle = puzzles.iter().find(|p| p.id == id)?;
         let text = self.text().map;
         let name = view.official()?.name(puzzle).to_owned().into();
@@ -1173,10 +1182,10 @@ impl Stats {
                 menu_icon(draw::icon(Task::Challenge)),
                 text.challenges,
                 self.challenges_left(model),
-                view.challenges,
+                view.filters.challenges,
                 cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.map_view.challenges ^= true;
-                    cx.notify();
+                    this.map_view.filters.challenges ^= true;
+                    this.keep_filters(cx);
                 }),
             )
             .into_any_element(),
@@ -1185,10 +1194,10 @@ impl Stats {
                 menu_icon(draw::PUZZLE),
                 text.puzzles,
                 puzzles.map(|left| self.text().number(left)),
-                view.puzzles,
+                view.filters.puzzles,
                 cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.map_view.puzzles ^= true;
-                    cx.notify();
+                    this.map_view.filters.puzzles ^= true;
+                    this.keep_filters(cx);
                 }),
             )
             .into_any_element(),
@@ -1197,10 +1206,10 @@ impl Stats {
                 dot(draw::color(Some(State::Opened))),
                 text.opened,
                 None,
-                view.opened,
+                view.filters.opened,
                 cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.map_view.opened ^= true;
-                    cx.notify();
+                    this.map_view.filters.opened ^= true;
+                    this.keep_filters(cx);
                 }),
             )
             .into_any_element(),
@@ -1209,10 +1218,10 @@ impl Stats {
                 dot(draw::color(None)),
                 text.unseen,
                 None,
-                view.unseen,
+                view.filters.unseen,
                 cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.map_view.unseen ^= true;
-                    cx.notify();
+                    this.map_view.filters.unseen ^= true;
+                    this.keep_filters(cx);
                 }),
             )
             .into_any_element(),
@@ -1251,12 +1260,12 @@ impl Stats {
             kind_picture(kind),
             self.kind_name(kind),
             Some(self.text().number(count as f64)),
-            !self.map_view.hidden.contains(&kind),
+            !self.map_view.filters.hidden.contains(&kind),
             cx.listener(move |this, _: &ClickEvent, _, cx| {
-                if !this.map_view.hidden.remove(&kind) {
-                    this.map_view.hidden.insert(kind);
+                if !this.map_view.filters.hidden.remove(&kind) {
+                    this.map_view.filters.hidden.insert(kind);
                 }
-                cx.notify();
+                this.keep_filters(cx);
             }),
         );
         Some(row.into_any_element())

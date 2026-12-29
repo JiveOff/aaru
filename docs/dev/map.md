@@ -50,7 +50,7 @@
   `v3/map/info` (`detail_v2`).
 - The list of chests is asked the first time a map is shown, never saved.
 - Everything else on that map is listed by the page under the groups of the site, folded, with
-  their names and numbers, so a new kind appears by itself. All are off at first: the points of
+  their names and numbers, so a new kind appears by itself. All are off at first, and kept in the settings: the points of
   a kind are asked when it is turned on, once per map, and never saved. The site only gives the
   points of whole groups: asked for a kind alone, it answers nothing. The heaviest one, the
   materials of Teyvat, makes 6 MB.

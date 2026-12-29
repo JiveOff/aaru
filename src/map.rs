@@ -301,7 +301,9 @@ impl Map {
 const REACH: f32 = 25.;
 
 /// Of a chest or an oculus, as on the official map.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, serde::Serialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize, serde::Serialize,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     Common,
