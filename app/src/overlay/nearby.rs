@@ -4,22 +4,23 @@
 //! Only what the game itself has announced. The other points of the official map stay on
 //! the Map page: this close, the game would have announced them, so most are already taken.
 
-use aaru_core::map::Kind;
+use aaru_core::map::{self, Kind, Map};
 use aaru_core::world::{Player, Progress, State, Task};
 use gpui_kit::assets::IconName;
 use serde::{Deserialize, Serialize};
 
 use crate::settings::MapFilters;
 
+use super::guide::behind;
 use super::node::Polygon;
 use super::*;
 
 /// Choices for `Chests::range`, in metres.
 pub const RANGES: [u32; 3] = [50, 100, 150];
-const DISC: f32 = 222.;
-const PADDING: f32 = 13.;
-const LINE: f32 = 34.;
-const LINE_GAP: f32 = 10.;
+pub(super) const DISC: f32 = 222.;
+pub(super) const PADDING: f32 = 13.;
+pub(super) const LINE: f32 = 34.;
+pub(super) const LINE_GAP: f32 = 10.;
 /// Its border is part of it.
 pub(super) const RADAR: [f32; 2] = [
     DISC + 2. * (PADDING + 1.),
@@ -29,14 +30,14 @@ const BADGE: f32 = 28.;
 /// The nearest one, named under the disc.
 const NEAREST: f32 = 36.;
 /// From the middle of the disc to a badge at the end of the range.
-const REACH: f32 = DISC / 2. - 17.;
+pub(super) const REACH: f32 = DISC / 2. - 17.;
 /// Radius of the circle around the character, and of the badges outside it.
 const CIRCLE: f32 = 300.;
 const BADGES: f32 = 344.;
 /// Further away, they would hide each other.
 const AROUND: usize = 6;
 /// Under this difference, in metres, it is at the same height.
-const LEVEL: f32 = 4.;
+pub(super) const LEVEL: f32 = 4.;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -87,6 +88,8 @@ pub(super) struct Nearby {
     found: Vec<Found>,
     range: f32,
     pub shape: Shape,
+    /// The map to show behind the radar.
+    land: Option<&'static Map>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -130,8 +133,7 @@ impl Nearby {
     /// `None` when nothing is left to take in the range.
     pub fn new(model: &Model, names: &Names, settings: &Settings) -> Option<Self> {
         let chosen = settings.overlay_chests;
-        let fighting = !model.combat.over();
-        if !chosen.on || fighting && !chosen.in_fights {
+        if !chosen.on || fighting(model) && !chosen.in_fights {
             return None;
         }
         // Neither in a domain nor in someone else's world.
@@ -144,7 +146,22 @@ impl Nearby {
             Text::of(settings.language),
             scene,
         );
-        Self::around(player, found, chosen)
+        Self::around(player, found, chosen).map(|nearby| nearby.over(settings))
+    }
+
+    /// Only what is around the character, if that was wanted.
+    pub fn without_radar(mut self) -> Option<Self> {
+        let circle = self.shape.has_circle();
+        self.shape = Shape::Circle;
+        circle.then_some(self)
+    }
+
+    fn over(self, settings: &Settings) -> Self {
+        let on = settings.overlay_map && settings.images;
+        Self {
+            land: map::of(self.player.scene).filter(|_| on),
+            ..self
+        }
     }
 
     fn around(player: Player, mut found: Vec<Found>, chosen: Chests) -> Option<Self> {
@@ -157,6 +174,7 @@ impl Nearby {
             found,
             range,
             shape: chosen.shape,
+            land: None,
         })
     }
 
@@ -188,7 +206,8 @@ impl Nearby {
             facing: 338.,
         };
         let chosen = settings.overlay_chests;
-        Self::around(player, found, chosen).filter(|_| chosen.on)
+        let nearby = Self::around(player, found, chosen).filter(|_| chosen.on);
+        nearby.map(|nearby| nearby.over(settings))
     }
 }
 
@@ -292,6 +311,10 @@ impl Drawing<'_> {
             .size(ui.px(DISC))
             .rounded_full()
             .bg(rgba(0xffffff0c))
+            .children(nearby.land.map(|map| {
+                let zoom = REACH / nearby.range / map.detail();
+                behind(map, map.place(player.at), zoom, ui)
+            }))
             .child(ring)
             .child(north)
             .child(scale)
@@ -398,7 +421,7 @@ impl Drawing<'_> {
     }
 }
 
-fn metres(length: f32) -> String {
+pub(super) fn metres(length: f32) -> String {
     format!("{length:.0} m")
 }
 
@@ -451,7 +474,7 @@ fn drawn(found: &Found, size: f32, ui: Ui) -> Node {
 }
 
 /// The same as on the Map page.
-fn arrow(facing: f32, middle: f32, ui: Ui) -> Node {
+pub(super) fn arrow(facing: f32, middle: f32, ui: Ui) -> Node {
     let corners = [[0., -10.], [7.5, 8.], [0., 4.], [-7.5, 8.]];
     let part = |grow: f32, color| {
         let corners = corners.map(|corner| corner.map(|v| v * grow));
@@ -465,7 +488,7 @@ fn arrow(facing: f32, middle: f32, ui: Ui) -> Node {
 }
 
 /// In a square of this size. `corners` are counted from its middle, then turned clockwise.
-fn polygon(corners: &[[f32; 2]], turn: f32, size: f32, color: Hsla, ui: Ui) -> Node {
+pub(super) fn polygon(corners: &[[f32; 2]], turn: f32, size: f32, color: Hsla, ui: Ui) -> Node {
     let (sin, cos) = turn.to_radians().sin_cos();
     let corners = corners.iter().map(|[x, y]| {
         let (x, y) = (x * cos - y * sin, x * sin + y * cos);

@@ -12,6 +12,7 @@ use gpui_kit::{
     StyleRefinement, Styled, WhiteSpace, Window, canvas, phi, point, px,
 };
 
+use super::land::Land;
 use crate::assets::{Files, has_image};
 use crate::pictures::picture;
 
@@ -43,6 +44,7 @@ pub enum Child {
         size: Pixels,
     },
     Polygon(Polygon),
+    Land(Land),
 }
 
 /// In a square of this size, whose corner is the origin.
@@ -99,6 +101,7 @@ impl Node {
                 }
                 Child::Icon { icon, color, size } => *html += &svg(icon, *color, *size),
                 Child::Polygon(shape) => shape.write(html),
+                Child::Land(land) => land.write(html),
             }
         }
         *html += "</div>";
@@ -133,6 +136,7 @@ impl IntoElement for Node {
                 icon.into_any_element()
             }
             Child::Polygon(shape) => shape.into_any_element(),
+            Child::Land(land) => land.into_any_element(),
         }))
     }
 }

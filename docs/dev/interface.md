@@ -131,6 +131,10 @@ Training page has the same switch.
   after a chest at 108 m that a range of 100 left out). It shows what the game has announced and that is not taken, with the
   Map page's filters for chests, oculi and challenges. Not the other points of the official map:
   this close, a chest that the game does not announce is most likely opened already.
+- The official map is behind the radar and the guide of a farming route (`overlay/land.rs`), with
+  a switch of its own. Over the game, nine images make one that slides under the disc: GPUI
+  cannot cut several of them in a circle. The guide takes the place of the radar, and leaves
+  the circle around the character.
 - No packet known gives the camera's direction. The top of the circle is where the character
   faces: right while walking, wrong while looking around. The radar does not depend on it.
 - The position comes about twice a second (`glide.rs` fills the gaps), and the radar is drawn

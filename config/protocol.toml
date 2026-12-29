@@ -175,6 +175,9 @@ gadget_group = 2
 gadget_config = 3
 # As in `[object_state]`.
 gadget_state = 6
+# What there is to gather: gather = { item }. Left out for some objects.
+gadget_gather = 13
+gather_item = 1
 # Effects already in place: abilities = { state = { ability, repeated } }.
 abilities = 21
 abilities_state = 1
@@ -196,7 +199,8 @@ all_params = 6
 all_params_list = 15
 shared_param = 7
 
-# Entities that go away. `taken`: gone for good, such as an oculus that was picked up.
+# Entities that go away. `taken`: gone for good, such as an oculus or a plant that was
+# picked up. Ore was not seen.
 [disappear]
 command = 21033
 entities = 11
@@ -382,6 +386,19 @@ skill = 5
 command = 4480
 areas = 15
 points = 13
+
+# The teleport points that the player has unlocked, at login and now and then: one message
+# per scene. Their numbers are those of `data/teleports.json`.
+[unlocked]
+command = 5429
+scene = 14
+points = 15
+
+# The same when the player unlocks some. It can repeat one, or come without any.
+[newly_unlocked]
+command = 8687
+scene = 11
+points = 2
 
 # Team: member = { entity = entity description, avatar_guid }.
 [team]

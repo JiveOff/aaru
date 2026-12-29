@@ -439,6 +439,14 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
+        let map = Switch::new("overlay-map")
+            .accessibility_label(text.overlay.map)
+            .checked(self.settings.overlay_map)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.overlay_map = *on;
+                this.save();
+                cx.notify();
+            }));
         v_flex()
             .gap_6()
             .when(TRAINING, |this| {
@@ -454,6 +462,13 @@ impl Stats {
                 log,
             ))
             .child(self.nearby_chests(cx))
+            .when(self.settings.images, |this| {
+                this.child(setting(
+                    text.overlay.map,
+                    Some(text.overlay.map_detail),
+                    map,
+                ))
+            })
             .child(self.placement(model, cx))
     }
 

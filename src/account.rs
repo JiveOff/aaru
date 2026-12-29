@@ -1,6 +1,6 @@
 //! The player's profile and achievement progress.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
 
@@ -15,6 +15,9 @@ pub struct Account {
     /// Points per area, see `exploration`.
     #[serde(default)]
     pub exploration: HashMap<u64, u64>,
+    /// By scene, the teleport points unlocked, see `routes::Gate`.
+    #[serde(default)]
+    pub unlocked: HashMap<u64, BTreeSet<u64>>,
     /// The logged-in player, to ignore other players' profiles. Not in the file:
     /// its folder is named after it.
     #[serde(skip)]
@@ -87,7 +90,9 @@ impl Account {
             | Command::NewSignature
             | Command::Achievements
             | Command::AchievementsUpdate
-            | Command::Exploration),
+            | Command::Exploration
+            | Command::Unlocked
+            | Command::NewlyUnlocked),
         ) = p.identify(id)
         else {
             return false;
@@ -116,6 +121,21 @@ impl Account {
                     changed |= self.exploration.insert(area, points) != Some(points);
                 }
                 changed
+            }
+            Command::Unlocked | Command::NewlyUnlocked => {
+                let p = match command {
+                    Command::Unlocked => &p.unlocked,
+                    _ => &p.newly_unlocked,
+                };
+                let points = message.ints(p.points);
+                let Some(scene) = message.int(p.scene).filter(|_| !points.is_empty()) else {
+                    return false;
+                };
+                // A point never locks again.
+                let known = self.unlocked.entry(scene).or_default();
+                let before = known.len();
+                known.extend(points);
+                known.len() != before
             }
             Command::Achievements => {
                 let all: HashMap<_, _> = entries(message, p.achievements.entry).collect();
@@ -168,6 +188,9 @@ impl Account {
         }
         for (area, points) in saved.exploration {
             self.exploration.entry(area).or_insert(points);
+        }
+        for (scene, points) in saved.unlocked {
+            self.unlocked.entry(scene).or_default().extend(points);
         }
     }
 
@@ -428,6 +451,24 @@ mod tests {
         // Sent again later on.
         assert!(account.command(p.exploration.command, &points(100)));
         assert_eq!(account.explored(1), Some(0.366));
+    }
+
+    #[test]
+    fn keeps_the_teleport_points_unlocked() {
+        let p = protocol::current();
+        let points = |p: &protocol::Unlocked, points: &[u8]| {
+            [int(p.scene, 3), bytes(p.points, points)].concat()
+        };
+        let mut account = Account::default();
+        assert!(account.command(p.unlocked.command, &points(&p.unlocked, &[7, 4])));
+        assert!(!account.command(p.unlocked.command, &points(&p.unlocked, &[7])));
+        let new = &p.newly_unlocked;
+        assert!(account.command(new.command, &points(new, &[7, 6])));
+        assert!(!account.command(new.command, &int(new.scene, 5)));
+        let mut again = Account::default();
+        again.complete(account);
+        assert_eq!(again.unlocked[&3], [4, 6, 7].into());
+        assert_eq!(again.unlocked.len(), 1);
     }
 
     #[test]

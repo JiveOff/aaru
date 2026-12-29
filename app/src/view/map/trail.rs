@@ -234,7 +234,7 @@ impl Stats {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Drawn {
-        let on = self.map_view.filters.trail;
+        let on = self.map_view.filters.trail && !self.map_view.routes.open;
         let view = &mut self.map_view.trail;
         if !on {
             if view.saved.is_some() {
