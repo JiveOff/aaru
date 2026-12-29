@@ -2,7 +2,7 @@
 # "Fixed in Aaru" by their label. The label "announcement" is not set here, or anyone who
 # opens this form would get it. This address sets it, for those who are allowed to:
 # https://github.com/JiveOff/aaru/issues/new?template=4-announcement.yml&labels=announcement
-name: Announcement (Antoine only)
+name: Announcement (owner only)
 description: Shown at the top of Aaru. Ignored when it comes from anyone else.
 body:
   - type: markdown
