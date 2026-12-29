@@ -14,12 +14,16 @@ esac
 name="aaru-$version-linux-$arch"
 target=${CARGO_TARGET_DIR:-target}
 
-cargo build --release --locked -p aaru
-
 # The licenses of the libraries ask for their texts to go with the program.
 cargo about --version >/dev/null 2>&1 || cargo install --locked --features cli cargo-about@0.9.3
 cargo about generate --locked --workspace --fail \
   --target "$(rustc -vV | sed -n 's/^host: //p')" -o "$target/THIRD-PARTY.txt" about.hbs
+# Inside the program too, for the one that installs itself.
+cat keys/LICENSE-* config/LICENSE-* docs/LICENSE-MIT "$target/THIRD-PARTY.txt" >"$target/licenses.txt"
+AARU_LICENSES=$(realpath "$target/licenses.txt")
+export AARU_LICENSES
+
+cargo build --release --locked -p aaru
 
 rm -rf "dist/$name"
 mkdir -p "dist/$name"

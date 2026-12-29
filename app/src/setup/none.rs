@@ -11,7 +11,7 @@ pub fn installed() -> Option<Installed> {
     None
 }
 
-pub fn program_files() -> PathBuf {
+pub fn programs() -> PathBuf {
     PathBuf::from(r"C:\Program Files")
 }
 
@@ -33,11 +33,13 @@ pub fn declare(_: &Path, _: bool) -> Result<()> {
     Ok(())
 }
 
-pub fn follow_version() -> Result<bool> {
+pub fn follow_version(_: &Path) -> Result<bool> {
     Ok(false)
 }
 
 pub fn forget() {}
+
+pub fn allow(_: &Path) {}
 
 pub fn delete_once_closed(_: &Path) -> Result<()> {
     Ok(())

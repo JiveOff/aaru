@@ -50,7 +50,7 @@ pub fn installed() -> Option<Installed> {
     })
 }
 
-pub fn program_files() -> PathBuf {
+pub fn programs() -> PathBuf {
     known_folder(&FOLDERID_ProgramFiles).unwrap_or_else(|_| r"C:\Program Files".into())
 }
 
@@ -158,12 +158,12 @@ pub fn declare(program: &Path, desktop: bool) -> Result<()> {
     app.set_string("UninstallString", remove)?;
     app.set_u32("NoModify", 1)?;
     app.set_u32("NoRepair", 1)?;
-    follow_version()?;
+    follow_version(program)?;
     Ok(())
 }
 
 /// Whether it changed.
-pub fn follow_version() -> Result<bool> {
+pub fn follow_version(_: &Path) -> Result<bool> {
     let app = LOCAL_MACHINE.create(APP)?;
     if app.get_string("DisplayVersion").ok().as_deref() == Some(updates::VERSION) {
         return Ok(false);
@@ -183,6 +183,9 @@ pub fn forget() {
     }
     let _ = LOCAL_MACHINE.remove_tree(APP);
 }
+
+/// Nothing more to ask: Aaru runs as administrator.
+pub fn allow(_: &Path) {}
 
 fn shortcut(file: &Path, target: &Path) -> Result<()> {
     // SAFETY: called by `with_com`, with texts that outlive the calls.

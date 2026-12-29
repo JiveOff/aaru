@@ -186,6 +186,8 @@ program: `aaru-<version>-setup.exe` is `aaru.exe` itself, as in the archive.
 - An official build opened outside its folder offers to copy itself to
   `C:\Program Files\Aaru`, or to an `Aaru` folder inside the one that is chosen. Other builds
   only offer it with `--install`, or from the General settings.
+- On Linux, the same window copies Aaru to `~/.local/share/Aaru`, from the usual archive. The
+  differences are in [dev/linux.md](dev/linux.md).
 - **Open without installing** is remembered for that very file, in
   `%APPDATA%\Aaru\not-installed.txt`.
 - Installing adds a shortcut to the Start menu, one to the desktop when asked, and a line in
