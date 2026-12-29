@@ -5,7 +5,7 @@
 <h1 align="center">Aaru</h1>
 
 <p align="center">
-  <b>You play, Aaru keeps track.</b><br>
+  <b>Ley lines remember. So does Aaru.</b><br>
   A companion for your fights, your DPS, your wishes and your exploration in Genshin Impact.
 </p>
 
