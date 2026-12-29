@@ -1765,8 +1765,37 @@ fn tells_what_is_left_of_the_buffs_on_the_field() {
     assert_eq!(active[1].stats, [(Stat::Atk, Some(700.0))]);
     combat.command(6200, reports, &buff_end(DANICA, 10));
     assert_eq!(combat.active_buffs(6600).len(), 1);
-    // Given again without a word: it is there, for nobody knows how long.
+    // Only the game takes it off, whatever the ring says: later, or sooner.
     assert_eq!(combat.active_buffs(22_000)[0].left, None);
+    let own = |at, instance| {
+        (
+            at,
+            buff(
+                DANICA,
+                instance,
+                DANICA,
+                3,
+                timed.1,
+                &changes(timed.0, &[pyro]),
+            ),
+        )
+    };
+    for (at, start) in [own(22_000, 11), own(30_000, 12)] {
+        combat.command(at, reports, &start);
+    }
+    combat.command(30_000, reports, &buff_end(DANICA, 7));
+    let active = combat.active_buffs(60_000);
+    assert_eq!((active.len(), active[0].left), (1, None));
+    combat.command(60_000, reports, &buff_end(DANICA, 11));
+    combat.command(60_000, reports, &buff_end(DANICA, 12));
+    assert_eq!(combat.active_buffs(60_400), []);
+    start(&mut combat, 61_000, DANICA, 13, timed, pyro);
+    assert_eq!(
+        combat.active_buffs(62_000)[0].left.unwrap().ms,
+        Some(19_000)
+    );
+    combat.command(62_000, reports, &buff_end(DANICA, 13));
+    assert_eq!(combat.active_buffs(62_400), []);
 }
 
 #[test]

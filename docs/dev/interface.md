@@ -96,8 +96,8 @@ After an update, only the questions that it brought are asked, once, without the
 - They come when the window first opens, never by themselves for an Aaru in the notification
   area. Everything else goes on behind, Discord and the overlay included.
 - The news of the update (`whats_new.rs`) wait for the end of the questions.
-- The question about the chests shows the radar and the circle, drawn for real
-  (`Preview::exploring`): one or both can be ticked.
+- The question about the fights shows the DPS and the buffs, the one about the chests the radar
+  and the circle, drawn for real (`Preview`): one or both can be ticked.
 
 In both cases:
 
@@ -170,12 +170,13 @@ the bottom left, last actions played, by default at the top under a boss's life 
 timer, and next action of the rotation during a training, by default under the character. Off by default. It has its own section in the settings, and the
 Training page has the same switch.
 
-What is over the game has two switches, which ignore each other (asked by Antoine on
-2026-12-29): `Settings::overlay` for the DPS and all that goes with it, up to the rotation, and
+What is over the game has three switches, which ignore each other (asked by Antoine on
+2026-12-29): `Settings::overlay` for the DPS and all that goes with it, up to the rotation,
+`overlay_buffs` for the active buffs (never used, it follows the DPS: `shows_buffs`), and
 `overlay_chests.on` for the nearby chests and the guide of a farming route ("Show in game" on the
 Map page). Off, the guide is hidden and its switch is disabled, but the route goes on: it comes back
-as it was. While a route is followed, the lists of the Map page have a line to stop it. The window is there for either switch (`Stats::wants_overlay`).
-OBS always has the DPS, and the chests with their switch.
+as it was. While a route is followed, the lists of the Map page have a line to stop it. The window is there for any switch (`Stats::wants_overlay`).
+OBS always has the DPS, and the buffs and the chests with their switch.
 
 - Nothing is injected. `Follower` finds the game's window (Unity's window class,
   owned by the process seen in the system's list), reads its position, and covers
@@ -202,7 +203,9 @@ OBS always has the DPS, and the chests with their switch.
 - Buffs on the character played (`overlay/buffs.rs`, asked by a tester, place and look chosen by
   Antoine on 2026-12-29), by default under the character, above the next action of a training. One
   tile for each talent, weapon or set (`Combat::active_buffs`), with the giver's face and a ring
-  that empties, red in the last 5 s. They get smaller over 6, then make rows. No text, but for
+  that empties, in the colour of the giver's element, or from green to red with the time left (`Ring`). Always
+  red for what weakens. The ring is only
+  there to be seen: a buff goes when the game takes it off. They get smaller over 6, then make rows. No text, but for
   an option, off by default: the amount that matters most to damage, live. Left out: what a character
   gives itself without a known end, as most of it never stops (Mavuika's passive too), the
   resonances and Moonsign.

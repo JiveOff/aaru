@@ -2,7 +2,7 @@
 //! next action of a rotation.
 //! The player chooses where, see `layout`.
 
-mod buffs;
+pub mod buffs;
 mod guide;
 mod land;
 pub mod layout;
@@ -42,7 +42,7 @@ use crate::theme;
 use crate::view::Stats;
 use crate::view::motion::smooth;
 
-use buffs::Buffs;
+use buffs::{Buffs, Ring};
 use guide::Lead;
 use layout::{Edge, Element as Part, Layout};
 use nearby::{Chests, Nearby, Shape};
@@ -227,17 +227,11 @@ impl Moment {
 
 impl Scene {
     /// `names`: to show the last actions too.
-    fn new(
-        model: &Model,
-        session: Option<&Session>,
-        names: Option<&Names>,
-        settings: &Settings,
-        now: i64,
-    ) -> Self {
+    fn new(model: &Model, session: Option<&Session>, names: Option<&Names>, now: i64) -> Self {
         Self {
             damage: Damage::new(model, now),
             log: names.and_then(|names| Log::new(model, names, now)),
-            buffs: Buffs::new(model, settings, now),
+            buffs: None,
             training: session.and_then(|session| Training::new(model, session, now)),
             nearby: None,
             lead: None,
@@ -912,10 +906,12 @@ fn scene(engine: &Engine, stats: &Stats, fights: bool, pointer: bool) -> Scene {
                 None => Nearby::new(&model, stats.names(), settings),
             });
             let scene = if fights {
-                Scene::new(&model, session, names, settings, now)
+                Scene::new(&model, session, names, now)
             } else {
                 Scene::default()
             };
+            let buffs = Buffs::new(&model, settings, now);
+            let scene = Scene { buffs, ..scene };
             scene.with(nearby.flatten(), lead)
         }
         _ => Scene::default(),
@@ -1597,8 +1593,13 @@ impl Preview {
                 team,
             }),
             log: (fights && settings.overlay_log).then_some(log),
-            buffs: (fights && settings.overlay_buffs)
-                .then(|| Buffs::example(text, settings.overlay_buff_amounts)),
+            buffs: settings.shows_buffs().then(|| {
+                Buffs::example(
+                    text,
+                    settings.overlay_buff_amounts,
+                    settings.overlay_buff_ring,
+                )
+            }),
             training: now.map(|now| Training {
                 past: past.into_iter().map(|s| (s, Verdict::Good)).collect(),
                 now,
@@ -1645,11 +1646,24 @@ impl Preview {
                 team,
             }),
             log: None,
-            buffs: Some(Buffs::example(text, false).after(time)),
+            buffs: Some(Buffs::example(text, false, Ring::Element).after(time)),
             training: None,
             nearby: None,
             lead: None,
             motion,
+        }
+    }
+
+    /// Without its other elements.
+    pub fn only(self, part: Part) -> Self {
+        Self {
+            damage: self.damage.filter(|_| part == Part::Damage),
+            log: self.log.filter(|_| part == Part::Log),
+            buffs: self.buffs.filter(|_| part == Part::Buffs),
+            training: self.training.filter(|_| part == Part::Action),
+            nearby: self.nearby.filter(|_| part == Part::Radar),
+            lead: self.lead.filter(|_| part == Part::Radar),
+            ..self
         }
     }
 
@@ -2023,6 +2037,25 @@ mod tests {
         assert_eq!(parts(true, false, false), ([true; 2], false));
         assert_eq!(parts(false, true, false), ([false; 2], true));
         assert_eq!(parts(false, true, true), ([true; 2], true));
+    }
+
+    #[test]
+    fn the_buffs_follow_the_dps_until_their_switch_is_used() {
+        let shown = |overlay, overlay_buffs| {
+            let settings = Settings {
+                overlay,
+                overlay_buffs,
+                ..Settings::default()
+            };
+            let model = Model::new(&settings).unwrap();
+            let names = Names::load(settings.language).unwrap();
+            let scene = Preview::new(&model, &settings, &names).scene();
+            assert_eq!(scene.damage.is_some(), overlay);
+            assert_eq!(settings.over_game(), overlay || scene.buffs.is_some());
+            scene.buffs.is_some()
+        };
+        assert!(shown(true, None) && !shown(false, None));
+        assert!(shown(false, Some(true)) && !shown(true, Some(false)));
     }
 
     /// Fails if the drawing uses a style that `node` does not write in HTML.
