@@ -8,9 +8,6 @@ use gpui_kit::component::tooltip::Tooltip;
 
 use super::*;
 
-/// GitHub answers 60 times an hour to one address, which players may share.
-const ASK_EVERY: Duration = Duration::from_secs(3600);
-
 #[derive(Default)]
 pub(super) struct News {
     latest: Option<Announcement>,
@@ -28,13 +25,15 @@ enum Notice {
 }
 
 impl Stats {
-    /// Follows the setting: asks now then every hour, or forgets about it.
+    /// Follows the setting: asks now then every few minutes, or forgets about it.
     pub(super) fn look_for_announcements(&mut self, cx: &mut Context<Self>) {
         self.news.latest = None;
         self.news.search = self.settings.announcements.then(|| {
             cx.spawn(async move |this, cx| {
+                let mut schedule = Schedule::announcements();
                 loop {
                     let answer = cx.background_spawn(async { announcements::ask() }).await;
+                    let wait = schedule.next(answer.is_ok());
                     let shown = this.update(cx, |this, cx| {
                         // Without an answer, what is known stays.
                         if let Ok(latest) = answer
@@ -47,7 +46,7 @@ impl Stats {
                     if shown.is_err() {
                         break;
                     }
-                    cx.background_executor().timer(ASK_EVERY).await;
+                    cx.background_executor().timer(wait).await;
                 }
             })
         });
