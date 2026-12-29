@@ -35,6 +35,8 @@ pub struct Settings {
     pub closed_announcement: Option<u64>,
     /// Days during which fights keep all their details; 0: forever.
     pub keep_fights: u32,
+    /// Keep where the player goes, for the map.
+    pub trails: bool,
     /// Whether what the enemies' shields took counts in the damage and the DPS.
     pub count_shields: bool,
     /// Buffs below the chart: thin lines, without their names.
@@ -81,6 +83,7 @@ impl Default for Settings {
             announcements: true,
             closed_announcement: None,
             keep_fights: 30,
+            trails: true,
             count_shields: true,
             compact_buffs: false,
             show_energy: true,
@@ -181,6 +184,7 @@ mod tests {
             announcements: false,
             closed_announcement: Some(71),
             keep_fights: 0,
+            trails: false,
             count_shields: false,
             compact_buffs: true,
             show_energy: false,

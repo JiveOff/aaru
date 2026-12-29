@@ -23,6 +23,7 @@ use aaru_core::replay::{self, Entry};
 use aaru_core::report;
 use aaru_core::roster::Roster;
 use aaru_core::tracker::{Shown, Tracker};
+use aaru_core::trail::Trail;
 use aaru_core::wishes::History;
 use aaru_core::world::World;
 use aaru_core::zones::Zones;
@@ -73,6 +74,10 @@ pub struct Model {
     pub account: Account,
     /// Around the player, and the chests they have been near.
     pub world: World,
+    /// Where the player went, unless `trails` is off.
+    pub trail: Trail,
+    /// `Settings::trails`.
+    pub trails: bool,
     /// What to raise, by priority.
     pub goals: Vec<Goal>,
     /// Of the upcoming characters, once their page is known.
@@ -126,6 +131,8 @@ impl Model {
             roster: Roster::default(),
             account: Account::default(),
             world: World::default(),
+            trail: Trail::default(),
+            trails: settings.trails,
             goals: Vec::new(),
             prices: Prices::new(),
             since: None,
@@ -174,10 +181,15 @@ impl Model {
     /// A command from the game, for everything but the location.
     fn command(&mut self, at: i64, dir: Direction, id: u16, message: &[u8]) {
         self.account_command(at, id, message);
+        let before = self.world.player;
         // Where the player goes does not count: only the map shows it, and looks itself.
         if self.world.command(at, dir, id, message) {
             self.unsaved.chests = true;
             self.touch();
+        }
+        if self.trails && self.world.player != before {
+            let session = self.since.unwrap_or_default();
+            self.trail.follow(at, session, self.world.player);
         }
         if self.combat.command(at, id, message) {
             self.touch();
@@ -245,6 +257,10 @@ impl Model {
             add(accounts::CHESTS, serde_json::to_vec(&self.world.chests));
             let challenges = serde_json::to_vec(&self.world.challenges);
             add(accounts::CHALLENGES, challenges);
+        }
+        // Added to its file at once: erased, it must not come back.
+        if let Some(path) = accounts::file(Some(uid), accounts::TRAIL) {
+            let _ = self.trail.save(&path);
         }
         let folder = accounts::file(Some(uid), accounts::FIGHTS);
         Files {
@@ -591,6 +607,7 @@ fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
                 model.combat.reset();
                 model.tracker.reset();
                 model.world.leave();
+                model.trail.cut();
                 model.logout();
                 model.since = None;
                 model.place = None;
@@ -623,6 +640,7 @@ fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
     let files = {
         let mut model = lock(model);
         model.archive(0, true);
+        model.trail.cut();
         model.take_unsaved()
     };
     accounts::write(files);

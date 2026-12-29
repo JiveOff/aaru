@@ -1,4 +1,4 @@
-//! What the Map page paints: background, chests, challenges, player.
+//! What the Map page paints: background, trail, chests, challenges, player.
 
 use super::*;
 
@@ -41,6 +41,7 @@ pub(super) struct Scene {
     pub scale: f32,
     pub tiles: Vec<(Tile, Picture)>,
     pub icons: HashMap<ChestKind, Picture>,
+    pub trail: Drawn,
     pub marks: Vec<Mark>,
     pub player: Option<Sign>,
 }
@@ -93,6 +94,7 @@ impl Scene {
             }
             // The chests must stand out.
             window.paint_quad(fill(bounds, black().opacity(0.18)));
+            self.trail.paint(&self.camera, self.scale, bounds, window);
             let badges = self.camera.zoom >= PICTURES_FROM;
             for mark in &self.marks {
                 let middle = self.camera.place(mark.at, bounds, self.scale);
