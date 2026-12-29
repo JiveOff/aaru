@@ -1487,7 +1487,7 @@ impl Stats {
                     .child(div().child(text.overlay.chests_here))
                     .child(small_text(detail)),
             )
-            .child(self.chests_switch(cx));
+            .child(self.chests_switch(cx).alone(text.overlay.chests));
         (overlay::AVAILABLE || self.settings.streaming.on).then_some(row)
     }
 

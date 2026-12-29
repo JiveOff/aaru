@@ -29,6 +29,7 @@ pub mod setup;
 mod skills;
 mod streaming;
 mod timeline;
+mod toggle;
 mod tools;
 mod training;
 mod upcoming;
@@ -46,6 +47,7 @@ use aaru_core::achievements::Texts;
 use aaru_core::combat::{Element as Affinity, Entity as Fighter, Fight, Kind, Source};
 use aaru_core::discord::Link;
 use aaru_core::gear;
+use aaru_core::github::Schedule;
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
 use aaru_core::report;
@@ -96,6 +98,7 @@ use placement::Moving;
 use press::{press, press_column, press_if};
 use settings::Tab;
 use skills::Sheets;
+use toggle::Toggle;
 use tools::Watched;
 use training::TrainingView;
 use upcoming::Soon;
@@ -123,7 +126,6 @@ pub fn build() -> String {
         |commit| format!("{} · {commit}", updates::VERSION),
     )
 }
-const LOOK_FOR_UPDATES: Duration = Duration::from_secs(24 * 3600);
 
 const REFRESH: Duration = Duration::from_millis(200);
 /// The button to press next cannot wait that long.
@@ -154,7 +156,7 @@ const PAST_FADE: f32 = 120.;
 const TOP_FADE: f32 = 20.;
 /// GPUI's gradients have two colours: a curve takes several, one above the other.
 const FADE_STEPS: u8 = 12;
-/// The button beside the history's title, and its icon.
+/// The button beside the title of a group, and its icon.
 const HEADING_BUTTON: f32 = 22.;
 const HEADING_ICON: f32 = 12.;
 const COPIED_FOR: Duration = Duration::from_secs(2);
@@ -557,7 +559,7 @@ impl Stats {
         &self.names
     }
 
-    /// Follows the setting: looks now then once a day, or forgets about it.
+    /// Follows the setting: looks now then every few minutes, or forgets about it.
     fn look_for_updates(&mut self, cx: &mut Context<Self>) {
         // An update being installed stays on display.
         if !matches!(self.installing, Installing::Running | Installing::Done) {
@@ -566,11 +568,14 @@ impl Stats {
         }
         self.update_search = self.settings.updates.then(|| {
             cx.spawn(async move |this, cx| {
+                let mut schedule = Schedule::updates();
                 loop {
                     let search = cx.background_executor().spawn(async { updates::newer() });
-                    let found = search.await;
+                    let answer = search.await;
+                    let wait = schedule.next(answer.is_ok());
+                    let found = answer.ok().flatten();
                     let shown = this.update(cx, |this, cx| {
-                        // No answer today does not undo yesterday's.
+                        // No answer does not undo an earlier one.
                         if found.is_some() && this.installing == Installing::No {
                             this.update = found;
                             cx.notify();
@@ -579,7 +584,7 @@ impl Stats {
                     if shown.is_err() {
                         break;
                     }
-                    cx.background_executor().timer(LOOK_FOR_UPDATES).await;
+                    cx.background_executor().timer(wait).await;
                 }
             })
         });
@@ -612,9 +617,8 @@ impl Stats {
     }
 
     /// The same setting on the Training page and in the settings.
-    fn overlay_switch(&self, cx: &mut Context<Self>) -> Switch {
-        Switch::new("overlay")
-            .accessibility_label(self.text().overlay.name)
+    fn overlay_switch(&self, cx: &mut Context<Self>) -> Toggle {
+        Toggle::new("overlay")
             .checked(self.settings.overlay)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.overlay = *on;
@@ -626,9 +630,8 @@ impl Stats {
 
     /// On the Map page and in the settings. The guide of a route needs it too. Whether the DPS
     /// shows changes nothing to it.
-    fn chests_switch(&self, cx: &mut Context<Self>) -> Switch {
-        Switch::new("overlay-chests")
-            .accessibility_label(self.text().overlay.chests)
+    fn chests_switch(&self, cx: &mut Context<Self>) -> Toggle {
+        Toggle::new("overlay-chests")
             .checked(self.settings.overlay_chests.on)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 this.settings.overlay_chests.on = *on;
@@ -962,7 +965,16 @@ impl Stats {
             Page::Map => (IconName::Map, text.map.title, None),
             Page::Live => (IconName::Activity, text.menu.live, None),
             Page::Training => (IconName::Target, text.menu.training, None),
-            Page::Past(_) | Page::Fights | Page::Settings => unreachable!("not in the menu"),
+            Page::Fights => {
+                let rows = self.menu_rows(model);
+                let fights = rows.iter().filter(|row| matches!(row, MenuRow::Fight(_)));
+                (
+                    IconName::List,
+                    text.fights.all_fights,
+                    count(fights.count()),
+                )
+            }
+            Page::Past(_) | Page::Settings => unreachable!("not in the menu"),
         };
         let fighting = page == Page::Live && model.live_fight().is_some();
         self.nav(label, icon, label.into(), detail, page, cx)
@@ -1027,20 +1039,6 @@ impl Stats {
             )
     }
 
-    /// With the button that opens the page of all fights. The current fight comes
-    /// under it, then the past ones.
-    fn fights_heading(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let text = self.text();
-        let active = self.page == Page::Fights;
-        menu_heading(text.menu.fights).justify_between().child(
-            heading_button("all-fights", IconName::List, active, text.fights.all_fights).on_click(
-                cx.listener(|this, _, window, cx| {
-                    this.go(Page::Fights, window, cx);
-                }),
-            ),
-        )
-    }
-
     /// The groups of pages, then every fight by day, which scroll together. Only the
     /// visible rows are drawn.
     fn menu_list(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1057,7 +1055,7 @@ impl Stats {
                     let line = match *row {
                         MenuRow::Account => this.account_heading(&model, cx).into_any_element(),
                         MenuRow::World => menu_heading(text.menu.world).into_any_element(),
-                        MenuRow::Fights => this.fights_heading(cx).into_any_element(),
+                        MenuRow::Fights => menu_heading(text.menu.fights).into_any_element(),
                         MenuRow::Page(page) => this.page_row(page, &model, cx).into_any_element(),
                         MenuRow::Day(day) => h_flex()
                             .size_full()
@@ -1978,7 +1976,7 @@ fn menu_slot() -> Div {
 }
 
 /// At the end of such a heading, in line with the times of the fights below.
-fn heading_button(id: &'static str, icon: IconName, active: bool, tip: &'static str) -> Press {
+fn heading_button(id: &'static str, icon: IconName, tip: &'static str) -> Press {
     press(id, tip)
         .size(px(HEADING_BUTTON))
         .mr(px((HEADING_ICON - HEADING_BUTTON) / 2.))
@@ -1986,14 +1984,9 @@ fn heading_button(id: &'static str, icon: IconName, active: bool, tip: &'static 
         .rounded(px(5.))
         .hover(|style| style.bg(theme::hover()))
         .child(
-            // A background would look like the mouse was still there.
             Icon::new(icon)
                 .size(px(HEADING_ICON))
-                .text_color(if active {
-                    theme::text()
-                } else {
-                    theme::muted()
-                }),
+                .text_color(theme::muted()),
         )
         .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
 }

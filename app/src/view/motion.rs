@@ -321,7 +321,7 @@ impl Page {
             Self::Wishes,
         ],
         &[Self::Exploration, Self::Map],
-        &[Self::Live, Self::Training],
+        &[Self::Fights, Self::Live, Self::Training],
     ];
 
     /// Nothing to see there without the game: its row is hidden until then. These pages
@@ -576,7 +576,7 @@ mod tests {
         assert_eq!(Page::Goals.top(), row(1.));
         assert_eq!(Page::Characters.top(), row(3.));
         assert_eq!(Page::Exploration.top(), row(9.));
-        assert_eq!(Page::Live.top(), row(12.));
+        assert_eq!(Page::Live.top(), row(13.));
         assert_eq!(Page::Settings.top(), None);
     }
 

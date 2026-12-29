@@ -78,6 +78,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `config/credits.toml`, `src/credits.rs` | What Aaru uses and who to thank: the acknowledgements in the settings and the table of `NOTICE.md`. |
 | `docs/game-update.md` | What to do when the game is updated, about every six weeks. |
 | `docs/releases.md` | Version numbers, how to publish, and the plan for installing updates. |
+| `src/github.rs` | Questions to GitHub about new versions and announcements, and how often. |
 | `src/updates.rs`, `.github/workflows/release.yml` | Finding, checking and installing a newer version, and the draft release made from a tag. |
 | `app/src/view/whats_new.rs` | What changed, shown after an update. It reads the release notes: their format is in `docs/releases.md`. |
 | `src/announcements.rs`, `app/src/view/notice.rs` | The line above the page, from Antoine's issues on GitHub. How to write one: `docs/releases.md`. |
@@ -289,7 +290,8 @@ Never confirmed live:
   a session (command 4213, answered by 4480 in about 20 ms), 2 to 27 times per capture on
   2026-12-27, with up to 23 minutes in between. No capture shows a change, nor what
   makes it ask. It is given per area (`area_type` 1), not per subzone;
-- dashes and jumps (`D`, `J`) against what was really played;
+- dashes and jumps (`D`, `J`) against what was really played, and walk cancels (`W`,
+  `DW`), whose rule is a first try (`docs/dev/rotation.md`);
 - the carry-over of the old "Genshin Helper" data, tested on sample files only;
 - Spiral Abyss and Imaginarium Theater on real traffic;
 - wishes appearing in the application as they are made;
