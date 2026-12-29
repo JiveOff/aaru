@@ -896,14 +896,19 @@ impl Stats {
     fn beta(&self) -> impl IntoElement {
         let text = self.text().map;
         let page = format!("{}/issues/new/choose", updates::REPOSITORY);
-        floating().top_4().right_4().px_3().py_1().child(
+        // The label is as far from the left as from the top, in corners with the same centre.
+        const AROUND: f32 = 4.;
+        const ROUND: f32 = 4.;
+        let frame = floating().top_4().right_4().p(px(AROUND)).pr(px(10.));
+        frame.rounded(px(ROUND + AROUND + 1.)).child(
             h_flex()
                 .gap_2()
                 .text_size(px(12.))
                 .child(
-                    div()
+                    h_flex()
+                        .h(px(20.))
                         .px(px(6.))
-                        .rounded(px(4.))
+                        .rounded(px(ROUND))
                         .text_size(px(11.))
                         .text_color(theme::accent())
                         .bg(theme::accent().opacity(0.14))
