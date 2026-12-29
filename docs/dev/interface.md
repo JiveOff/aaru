@@ -277,6 +277,8 @@ place there: `Layout::fight_radar`, the same as elsewhere until it is moved.
   game on 2026-12-30, but not with a wish. The result of a
   wish comes before its animation, so a new wish only counts after 60 s, with the next wish, or
   once the screen is opened again (`History::revealed`), not to spoil a 5-star.
+  A count that changes rolls to its new value (`Drawing::rolling`, asked by Antoine on
+  2026-12-30), and a mark of Radiance lights up slowly.
 - Nearby chests (`overlay/nearby.rs`, asked by Antoine on 2026-12-29), off by default: a radar
   with the north at the top, by default in the middle of the left edge, or marks in a circle
   around the center of the screen. The settings and the Map page have the same switch.

@@ -7,7 +7,7 @@ use aaru_core::wishes::{Banner, History, Radiance};
 use gpui_kit::{FontWeight, Styled as _, px, rgba};
 
 use super::node::{Node, div, h_flex, v_flex};
-use super::{Drawing, Model, faint, panel, theme};
+use super::{Drawing, Model, faint, panel, progress, theme};
 use crate::settings::Settings;
 use crate::text::Text;
 
@@ -23,6 +23,13 @@ const CELL_PADDING: f32 = 11.;
 /// Width of the cell of Radiance, without the pity.
 const ALONE: f32 = 78.;
 
+/// Seconds that a count takes to change, by one and by ten or more.
+const ROLL: [f32; 2] = [0.6, 1.2];
+/// Seconds that a mark of Radiance takes to light up.
+const LIGHTS: f32 = 0.8;
+/// Then everything is in place.
+pub(super) const CHANGE: f32 = 1.2;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Pity {
     /// Wishes since the last 5-star of each banner on offer.
@@ -33,6 +40,11 @@ pub(super) struct Pity {
 }
 
 impl Pity {
+    fn count(&self, banner: Banner) -> Option<u32> {
+        let mut counts = self.since.iter();
+        counts.find(|(b, _)| *b == banner).map(|(_, count)| *count)
+    }
+
     /// While the wish screen is open, with a history.
     pub(super) fn new(model: &Model, settings: &Settings, now: i64) -> Option<Self> {
         if model.wishes.wishes.is_empty() {
@@ -103,6 +115,18 @@ fn width(banner: Banner) -> f32 {
     }
 }
 
+/// Seconds that a count takes to change by this much.
+fn roll_length(by: u32) -> f32 {
+    ROLL[0] + (ROLL[1] - ROLL[0]) * (by as f32 / 10.).min(1.)
+}
+
+/// The count on display at this share of the way, and how much of a line it has gone up, giving
+/// way to the next one.
+fn between(before: u32, after: u32, share: f32) -> (u32, f32) {
+    let place = before as f32 + (after as f32 - before as f32) * share;
+    (place.floor() as u32, place.fract())
+}
+
 fn name(banner: Banner, text: &Text) -> &'static str {
     match banner {
         Banner::Character => text.overlay.pity_character,
@@ -120,7 +144,8 @@ impl Drawing<'_> {
             // About the characters only.
             let radiance = pity.radiance.filter(|_| *banner == Banner::Character);
             let name = name(*banner, self.text);
-            let cell = self.pity_cell(name, width(*banner), Some(*since), radiance);
+            let count = self.rolling(*banner, *since);
+            let cell = self.pity_cell(name, width(*banner), Some(count), radiance);
             if i > 0 {
                 let line = div().absolute().left_0().top_0().bottom_0();
                 cell.child(line.w(px(1.)).bg(rgba(0xffffff1c)))
@@ -146,7 +171,7 @@ impl Drawing<'_> {
         &self,
         name: &'static str,
         width: f32,
-        since: Option<u32>,
+        count: Option<Node>,
         radiance: Option<Radiance>,
     ) -> Node {
         let ui = self.ui;
@@ -160,11 +185,11 @@ impl Drawing<'_> {
             .text_size(ui.px(11.))
             .text_color(faint())
             .child(name);
-        let count = line(LINES[1])
+        let counts = line(LINES[1])
             .gap(ui.px(6.))
             .text_size(ui.px(17.))
             .font_weight(FontWeight::BOLD)
-            .children(since.map(|since| since.to_string()))
+            .children(count)
             .children(radiance.map(|radiance| self.radiance(radiance)));
         v_flex()
             .relative()
@@ -172,24 +197,57 @@ impl Drawing<'_> {
             .w(ui.px(width))
             .pl(ui.px(CELL_PADDING))
             .child(name)
-            .child(count)
+            .child(counts)
+    }
+
+    /// A new count comes from below as on a meter, through those in between. After a 5-star, it
+    /// goes back down.
+    fn rolling(&self, banner: Banner, count: u32) -> Node {
+        let ui = self.ui;
+        let before = self.motion.rolled.as_ref();
+        let before = before.and_then(|(pity, at)| Some((pity.count(banner)?, *at)));
+        let at_rest = || div().child(count.to_string());
+        let Some((before, at)) = before.filter(|(before, _)| *before != count) else {
+            return at_rest();
+        };
+        let share = progress(Some(at), roll_length(before.abs_diff(count)));
+        if share >= 1. {
+            return at_rest();
+        }
+        let (first, risen) = between(before, count, share);
+        let number = |number: u32, line: f32| {
+            let top = ui.px(line * LINES[1]);
+            div().absolute().left_0().top(top).child(number.to_string())
+        };
+        // Out of sight, zeros give their width: what follows only moves with one more digit or less.
+        let digits = (first + 1).to_string().len();
+        let widest = div().opacity(0.).child("0".repeat(digits));
+        div()
+            .relative()
+            .overflow_hidden()
+            .h(ui.px(LINES[1]))
+            .child(widest)
+            .child(number(first, -risen))
+            .child(number(first + 1, 1. - risen))
     }
 
     /// One mark for each 50/50 lost.
     fn radiance(&self, radiance: Radiance) -> Node {
         let ui = self.ui;
+        let before = self.motion.rolled.as_ref();
+        let (before, share) = before.map_or((None, 1.), |(pity, at)| {
+            (pity.radiance, progress(Some(*at), LIGHTS))
+        });
         let marks = (0..Radiance::CERTAIN).map(|mark| {
-            let lost = mark < radiance.losses;
-            let color = if lost {
-                theme::yellow()
-            } else {
-                rgba(0xffffff33).into()
-            };
+            let lit = |radiance: Radiance| f32::from(u8::from(mark < radiance.losses));
+            let (from, to) = (lit(before.unwrap_or(radiance)), lit(radiance));
+            let light = theme::yellow().opacity(from + (to - from) * share);
             div()
                 .w(ui.px(MARK[0]))
                 .h(ui.px(MARK[1]))
                 .rounded_full()
-                .bg(color)
+                .bg(rgba(0xffffff33))
+                .child(div().size_full().rounded_full().bg(light))
         });
         let more = radiance
             .at_least
@@ -203,6 +261,16 @@ mod tests {
     use aaru_core::decoder::Direction;
 
     use super::*;
+
+    #[test]
+    fn counts_roll_both_ways() {
+        assert_eq!(between(32, 42, 0.), (32, 0.));
+        assert_eq!(between(32, 42, 0.25), (34, 0.5));
+        assert_eq!(between(41, 0, 1.), (0, 0.));
+        assert_eq!(between(7, 6, 0.5), (6, 0.5));
+        assert!(roll_length(1) < roll_length(10));
+        assert!(roll_length(90).max(LIGHTS) <= CHANGE);
+    }
 
     #[test]
     fn shows_only_over_the_wish_screen() {

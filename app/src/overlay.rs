@@ -520,6 +520,8 @@ struct Motion {
     log: Fade<Log>,
     buffs: Fade<Buffs>,
     pity: Fade<Pity>,
+    /// The counts before, while they roll to the new ones.
+    rolled: Option<(Pity, Instant)>,
     /// It leaves when nothing is left to take, or when a fight begins.
     nearby: Fade<Nearby>,
     /// These two leave at once.
@@ -611,6 +613,11 @@ impl Motion {
         self.log.change(b.log.as_ref(), a.log.as_ref(), now);
         self.buffs.change(b.buffs.as_ref(), a.buffs.as_ref(), now);
         self.pity.change(b.pity.as_ref(), a.pity.as_ref(), now);
+        if let (Some(a), Some(b)) = (&before.pity, &after.pity)
+            && a != b
+        {
+            self.rolled = Some((a.clone(), now));
+        }
         self.nearby
             .change(b.nearby.as_ref(), a.nearby.as_ref(), now);
         self.training
@@ -635,12 +642,15 @@ impl Motion {
         for step in [&mut self.turn, &mut self.step] {
             step.take_if(|at| at.elapsed().as_secs_f32() >= NEW_STEP);
         }
+        self.rolled
+            .take_if(|(_, at)| at.elapsed().as_secs_f32() >= pity::CHANGE);
         // All of them, even once one is found to move.
         let elements = [
             self.damage.settle(),
             self.log.settle(),
             self.buffs.settle(),
             self.pity.settle(),
+            self.rolled.is_some(),
             self.nearby.settle(),
             self.training.settle(),
             self.lead.settle(),
