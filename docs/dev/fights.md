@@ -56,6 +56,16 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
 - The list stops during a pause or a victory screen (command 830, field 9 = 1),
   and the empty one then comes about 10 s late: if every enemy hit is dead, the
   fight is over 5 s after the last list. A restart can skip the empty list.
+- The time spent in a menu or in the pause is left out of the length of a fight, so of its
+  DPS (`src/combat/pauses.rs`, agreed by Antoine on 2026-12-29 as long as it is sure). A
+  pause only counts once it closes, and if enemies were listed just before it, then not for
+  2 s. An enemy listed, a hit or a skill more than 0.5 s after it opened cancels it: other
+  players are there, or its end was missed. In doubt, real time counts, so the DPS is never
+  inflated. Between two waves, or where the game lists no enemy, it stays real time too.
+- `Fight::pauses` keeps them and every other time stays real, so the fights saved before do
+  not change. `Fight::played` cuts them out for the page of the fight, gcsim and
+  genshin-fight. Totals go through `Tally::seconds`. The rule of the 60 s without a hit
+  still counts them: a longer pause cuts the fight in two.
 - Without any list, the old rule applies: 10 s without a hit. A loading screen
   always ends the fight. All of it is in `Combat::settle`.
 - A fight that is over resumes, up to 60 s after its last hit, if the same enemy
