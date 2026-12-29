@@ -22,6 +22,7 @@ use aaru_core::combat::{Element as Affinity, Fight, Kind, Source};
 use aaru_core::gcsim::{self, Turn};
 use aaru_core::gear;
 use aaru_core::names::Names;
+use aaru_core::roster::first_depot;
 use aaru_core::training::{self, LATE_MS, Progress, Rotation, Session, Step, Verdict, Wait};
 use chrono::Local;
 use gpui_kit::component::ActiveTheme as _;
@@ -362,11 +363,12 @@ impl Damage {
     }
 }
 
-/// Of a character's element.
+/// Of a character's element, also for one that is not in the account.
 fn color(model: &Model, avatar: u64) -> Hsla {
     let mut characters = model.roster.characters.iter();
     let depot = characters.find(|c| c.avatar == avatar).map(|c| c.depot);
-    let element = depot.and_then(gear::depot).and_then(|d| d.element());
+    let depot = gear::depot(depot.unwrap_or_else(|| first_depot(avatar)));
+    let element = depot.and_then(|d| d.element());
     element.map_or(theme::secondary(), theme::element)
 }
 
@@ -1454,8 +1456,9 @@ fn key_cap(key: char, size: f32, ui: Ui) -> Node {
 mod tests {
     // Not everything: `gpui_kit::test` would replace the usual `#[test]`.
     use super::{
-        Bars, Board, CUT, Keys, LOG, Log, Member, Model, Moment, Names, Played, Preview, Progress,
-        SMALLEST, Settings, Step, Talent, Training, Ui, Verdict, Wait, button, px, size, theme,
+        Bars, Board, CUT, DEMO, Keys, LOG, Log, Member, Model, Moment, Names, Played, Preview,
+        Progress, SMALLEST, Settings, Step, Talent, Training, Ui, Verdict, Wait, button, color, px,
+        size, theme,
     };
     use aaru_core::lang::Lang;
 
@@ -1490,6 +1493,16 @@ mod tests {
         assert_eq!(words[0], CUT);
         assert_eq!(words.last().unwrap(), "N5CD");
         assert!(words.len() > 5);
+    }
+
+    #[test]
+    fn colors_characters_that_are_not_in_the_account() {
+        let model = Model::new(&Settings::default()).unwrap();
+        for (avatar, element, _) in DEMO {
+            assert_eq!(color(&model, avatar), theme::element(element));
+        }
+        // The Traveler's element is not known without the account.
+        assert_eq!(color(&model, 10000005), theme::secondary());
     }
 
     #[test]
