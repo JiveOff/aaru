@@ -6,6 +6,7 @@ use super::*;
 
 /// Squares side by side in the list.
 const ACROSS: usize = 3;
+const TILE_WIDTH: f32 = 76.;
 
 enum Places {
     Asked,
@@ -262,10 +263,8 @@ impl Stats {
     /// The kinds as small squares, in lines of `ACROSS`.
     fn tiles(&self, labels: &[&Label], cx: &mut Context<Self>) -> Option<AnyElement> {
         let lines = labels.chunks(ACROSS).map(|line| {
-            let missing = ACROSS - line.len();
-            let empty = (0..missing).map(|_| div().flex_1().into_any_element());
             let tiles: Vec<_> = line.iter().map(|label| self.tile(label, cx)).collect();
-            h_flex().gap_1().children(tiles).children(empty)
+            h_flex().gap_1().children(tiles)
         });
         let lines: Vec<_> = lines.collect();
         let some = !lines.is_empty();
@@ -290,10 +289,10 @@ impl Stats {
         );
         press_column(format!("label-{id}"), label.name.clone())
             .selected(on)
-            .flex_1()
-            .min_w_0()
-            .h(px(74.))
-            .p_1()
+            .w(px(TILE_WIDTH))
+            .flex_shrink_0()
+            .h(px(84.))
+            .p(px(3.))
             .gap_1()
             .rounded(px(6.))
             .border_1()
@@ -309,11 +308,12 @@ impl Stats {
             .child(h_flex().h(px(32.)).justify_center().child(image))
             .child(
                 div()
-                    .h(px(28.))
+                    .w_full()
+                    .h(px(39.))
                     .text_center()
-                    .text_size(px(10.5))
-                    .line_height(px(14.))
-                    .line_clamp(2)
+                    .text_size(px(10.))
+                    .line_height(px(13.))
+                    .line_clamp(3)
                     .child(label.name.clone()),
             )
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
