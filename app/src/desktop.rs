@@ -1,4 +1,5 @@
-//! Linux: gives Aaru the right to read the network, and its place in the applications menu.
+//! Linux: gives Aaru the right to read the network, its place in the applications menu, and
+//! opens it with the computer.
 
 use std::env;
 use std::fs;
@@ -54,12 +55,60 @@ pub fn follow_move(program: &Path) {
     let Ok(entry) = fs::read_to_string(entry_file(&data)) else {
         return;
     };
-    let gone = entry
-        .lines()
-        .find_map(|line| line.strip_prefix("TryExec="))
-        .is_some_and(|path| !Path::new(&path.replace(r"\\", r"\")).exists());
-    if gone && let Err(e) = add_to_menu(program) {
+    if program_of(&entry).is_some_and(|path| !path.exists())
+        && let Err(e) = add_to_menu(program)
+    {
         eprintln!("cannot update the applications menu: {e:#}");
+    }
+}
+
+fn program_of(entry: &str) -> Option<PathBuf> {
+    let mut lines = entry.lines();
+    let path = lines.find_map(|line| line.strip_prefix("TryExec="))?;
+    Some(path.replace(r"\\", r"\").into())
+}
+
+/// The menu entry again, in the folder of what desktops open at login.
+pub mod startup {
+    use std::fs;
+    use std::io::ErrorKind;
+    use std::path::{Path, PathBuf};
+
+    use anyhow::{Context, Result};
+
+    use crate::startup::HIDDEN;
+
+    pub fn program() -> Result<Option<PathBuf>> {
+        let entry = match fs::read_to_string(file()?) {
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+            entry => entry?,
+        };
+        Ok(super::program_of(&entry).filter(|_| !turned_off(&entry)))
+    }
+
+    /// By the desktop's own settings.
+    pub(super) fn turned_off(entry: &str) -> bool {
+        let off = ["Hidden=true", "X-GNOME-Autostart-enabled=false"];
+        entry.lines().any(|line| off.contains(&line.trim()))
+    }
+
+    pub fn add(program: &Path) -> Result<()> {
+        let file = file()?;
+        fs::create_dir_all(file.parent().context("no folder")?)?;
+        fs::write(file, super::entry(program, &[HIDDEN])?)?;
+        Ok(())
+    }
+
+    pub fn remove() -> Result<()> {
+        match fs::remove_file(file()?) {
+            Err(e) if e.kind() != ErrorKind::NotFound => Err(e.into()),
+            _ => Ok(()),
+        }
+    }
+
+    fn file() -> Result<PathBuf> {
+        let folder = super::home_folder("XDG_CONFIG_HOME", ".config")?;
+        Ok(folder.join("autostart/aaru.desktop"))
     }
 }
 
@@ -82,19 +131,23 @@ fn write(data: &Path, program: &Path) -> Result<()> {
     fs::create_dir_all(data.join("applications"))?;
     // Plasma looks at the date of the folder: written in place, a new entry would go unseen.
     let new = file.with_extension("new");
-    fs::write(&new, entry(program)?)?;
+    fs::write(&new, entry(program, &[])?)?;
     fs::rename(new, file)?;
     Ok(())
 }
 
 fn data_folder() -> Result<PathBuf> {
+    home_folder("XDG_DATA_HOME", ".local/share")
+}
+
+fn home_folder(name: &str, usual: &str) -> Result<PathBuf> {
     let absolute = |name| {
         env::var_os(name)
             .map(PathBuf::from)
             .filter(|p| p.is_absolute())
     };
-    absolute("XDG_DATA_HOME")
-        .or_else(|| Some(absolute("HOME")?.join(".local/share")))
+    absolute(name)
+        .or_else(|| Some(absolute("HOME")?.join(usual)))
         .context("no home folder")
 }
 
@@ -103,7 +156,7 @@ fn entry_file(data: &Path) -> PathBuf {
     data.join("applications/aaru.desktop")
 }
 
-fn entry(program: &Path) -> Result<String> {
+fn entry(program: &Path, args: &[&str]) -> Result<String> {
     let program = program.to_str().context("the path is not in UTF-8")?;
     if program.contains(char::is_control) {
         bail!("a menu entry cannot hold this path");
@@ -119,6 +172,7 @@ fn entry(program: &Path) -> Result<String> {
             _ => command.push(c),
         }
     }
+    let args: String = args.iter().map(|arg| format!(" {arg}")).collect();
     Ok(format!(
         "[Desktop Entry]
 Type=Application
@@ -126,7 +180,7 @@ Name=Aaru
 Comment=Combat statistics for Genshin Impact
 Comment[fr]=Statistiques de combat pour Genshin Impact
 TryExec={value}
-Exec=\"{command}\"
+Exec=\"{command}\"{args}
 Icon=aaru
 Categories=Game;Utility;
 StartupWMClass=aaru
@@ -149,10 +203,16 @@ mod tests {
 
     #[test]
     fn a_strange_folder_stays_in_the_menu_entry() {
-        let entry = entry(Path::new(r#"/home/a b/100% "$x"\y/aaru"#)).unwrap();
-        assert!(entry.contains(r#"Exec="/home/a b/100%% \\"\\$x\\"\\\\y/aaru""#));
+        let entry = entry(Path::new(r#"/home/a b/100% "$x"\y/aaru"#), &["--hidden"]).unwrap();
+        assert!(entry.contains(r#"Exec="/home/a b/100%% \\"\\$x\\"\\\\y/aaru" --hidden"#));
+        assert_eq!(
+            program_of(&entry).unwrap(),
+            Path::new(r#"/home/a b/100% "$x"\y/aaru"#)
+        );
+        assert!(!startup::turned_off(&entry));
+        assert!(startup::turned_off(&format!("{entry}Hidden=true\n")));
         assert!(entry.contains("TryExec=/home/a b/100% \"$x\"\\\\y/aaru\n"));
-        assert!(super::entry(Path::new("/home/a\nExec=b/aaru")).is_err());
+        assert!(super::entry(Path::new("/home/a\nExec=b/aaru"), &[]).is_err());
     }
 
     #[test]

@@ -78,9 +78,10 @@ impl Stats {
     pub(super) fn choose_character(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.goal_view.adding = !self.goal_view.adding;
         self.reset_search(window, cx);
-        if self.goal_view.adding {
-            self.search
-                .update(cx, |search, cx| search.focus(window, cx));
+        if self.goal_view.adding
+            && let Some(search) = &self.search
+        {
+            search.update(cx, |search, cx| search.focus(window, cx));
         }
         cx.notify();
     }

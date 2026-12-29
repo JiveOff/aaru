@@ -2,7 +2,10 @@
 
 use crate::presence::{Card, Line, Picture, Piece, Presence, Visual};
 
+use gpui_kit::component::Disableable as _;
+
 use super::*;
+use crate::{startup, tray};
 
 pub(super) const MENU_WIDTH: f32 = 200.;
 const CONTENT_WIDTH: f32 = 640.;
@@ -206,6 +209,7 @@ impl Stats {
                 Some(text.settings.animations_detail),
                 animations,
             ))
+            .when(tray::AVAILABLE, |this| this.child(self.background(cx)))
             .child(setting(
                 text.settings.images,
                 Some(text.settings.images_detail),
@@ -239,6 +243,72 @@ impl Stats {
                 diagnostics,
             ))
             .child(small(text.settings.rights))
+    }
+
+    /// Aaru without its window.
+    fn background(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let text = self.text().tray;
+        let present = tray::present();
+        let stay = Switch::new("tray")
+            .accessibility_label(text.stay)
+            .checked(self.settings.tray)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.tray = *on;
+                this.save();
+                cx.notify();
+            }));
+        let startup = Switch::new("startup")
+            .accessibility_label(text.startup)
+            .checked(self.startup == Some(true))
+            .disabled(self.startup.is_none())
+            .on_change(cx.listener(|this, on: &bool, _, cx| this.set_startup(*on, cx)));
+        let detail = |usual, without| if present { usual } else { without };
+        v_flex()
+            .gap_6()
+            .child(setting(
+                text.stay,
+                Some(detail(text.stay_detail, text.stay_without)),
+                stay,
+            ))
+            .child(setting(
+                text.startup,
+                Some(detail(text.startup_detail, text.startup_without)),
+                startup,
+            ))
+    }
+
+    /// Whether Aaru opens with the computer: the system knows, not our settings.
+    pub(super) fn look_at_startup(&mut self, cx: &mut Context<Self>) {
+        self.with_startup(startup::is_on, cx);
+    }
+
+    fn set_startup(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.with_startup(move || startup::set(on).and_then(|()| startup::is_on()), cx);
+    }
+
+    /// Asks the system, which may take its time.
+    fn with_startup(
+        &mut self,
+        ask: impl FnOnce() -> Result<bool> + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let before = self.startup.take();
+        cx.spawn(async move |this, cx| {
+            let answer = cx.background_executor().spawn(async { ask() }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.startup = Some(answer.unwrap_or_else(|e| {
+                    // At launch, nobody asked for anything yet.
+                    match before {
+                        Some(_) => this.error = Some(format!("{e:#}")),
+                        None => eprintln!("opening with the computer: {e:#}"),
+                    }
+                    before.unwrap_or(false)
+                }));
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
     }
 
     /// What the figures count, and what is kept.

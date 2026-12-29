@@ -67,6 +67,7 @@ use crate::restart;
 use crate::settings::Settings;
 use crate::text::Text;
 use crate::theme;
+use crate::tray::Summary;
 
 use achievements::AchievementView;
 use artifacts::ArtifactView;
@@ -286,8 +287,12 @@ pub struct Stats {
     wish_view: WishView,
     fights_view: FightsView,
     training_view: TrainingView,
-    /// Search on the displayed page.
-    search: Entity<InputState>,
+    /// Search on the displayed page. Belongs to the window: `None` before the first one.
+    search: Option<Entity<InputState>>,
+    /// What listens to the window.
+    listening: Vec<Subscription>,
+    /// Whether Aaru opens with the computer, once the system has answered.
+    startup: Option<bool>,
     /// Scroll position of the long list on display.
     rows: UniformListScrollHandle,
     /// The same for the fights in the menu.
@@ -307,6 +312,8 @@ pub struct Stats {
     update_search: Option<Task<()>>,
     /// What the last update changed, until it is closed.
     whats_new: Option<WhatsNew>,
+    /// Whether that was looked for since Aaru started.
+    asked_whats_new: bool,
     news: News,
     /// Whether the menu shows a fight going on.
     fighting: bool,
@@ -330,13 +337,8 @@ impl Stats {
         zones: Zones,
         achievement_texts: Texts,
         settings: Settings,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let placeholder = Text::of(settings.language).search;
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
-        cx.subscribe(&search, |_, _, _: &InputEvent, cx| cx.notify())
-            .detach();
         cx.spawn(async move |this, cx| {
             let mut wait = REFRESH;
             let mut drawn = Instant::now();
@@ -420,7 +422,9 @@ impl Stats {
             wish_view: WishView::default(),
             fights_view: FightsView::default(),
             training_view: TrainingView::default(),
-            search,
+            search: None,
+            listening: Vec::new(),
+            startup: None,
             rows: UniformListScrollHandle::new(),
             menu: UniformListScrollHandle::new(),
             menu_rows: RefCell::default(),
@@ -432,6 +436,7 @@ impl Stats {
             allowing: Allowing::No,
             update_search: None,
             whats_new: None,
+            asked_whats_new: false,
             news: News::default(),
             fighting: false,
             moving: None,
@@ -446,16 +451,6 @@ impl Stats {
             version: 0,
         };
         stats.follow_animations(cx);
-        // Windows does not tell when its own choice changes.
-        cx.observe_window_activation(window, |this, _, cx| {
-            apply_system_reduce_motion(cx);
-            this.follow_animations(cx);
-        })
-        .detach();
-        // What had the focus is gone, with its page for example: without this, Tab would
-        // look for it and stay stuck.
-        cx.on_focus_lost(window, |_, window, cx| window.blur(cx))
-            .detach();
         cx.observe_keystrokes(|this, event, window, cx| {
             // With an action, it closed something else, such as a menu.
             if event.keystroke.key == "escape" && event.action.is_none() {
@@ -465,10 +460,51 @@ impl Stats {
         .detach();
         stats.open_overlay(cx);
         stats.look_for_updates(cx);
-        stats.look_for_news(window, cx);
         stats.look_for_announcements(cx);
         stats.look_for_upcoming(cx);
+        stats.look_at_startup(cx);
         stats
+    }
+
+    /// Call when the window opens: at launch, then each time it comes back from the
+    /// notification area. Everything else goes on without it.
+    pub fn enter_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let search = cx.new(|cx| InputState::new(window, cx));
+        self.listening = vec![
+            cx.subscribe(&search, |_, _, _: &InputEvent, cx| cx.notify()),
+            // Windows does not tell when its own choice changes.
+            cx.observe_window_activation(window, |this, _, cx| {
+                apply_system_reduce_motion(cx);
+                this.follow_animations(cx);
+            }),
+            // What had the focus is gone, with its page for example: without this, Tab
+            // would look for it and stay stuck.
+            cx.on_focus_lost(window, |_, window, cx| window.blur(cx)),
+        ];
+        self.search = Some(search);
+        self.reset_search(window, cx);
+        if matches!(self.stage, Stage::Loading) {
+            self.loader = Loader::new();
+        }
+        if !self.asked_whats_new {
+            self.asked_whats_new = true;
+            self.look_for_news(window, cx);
+        }
+    }
+
+    /// For the notification area and the taskbar.
+    pub fn summary(&self) -> Summary {
+        let model = self.engine.model();
+        let text = self.text();
+        let fighting = model.live_fight().is_some();
+        let (_, label) = status(&model.status, text);
+        Summary {
+            fighting,
+            failed: matches!(model.status, Status::Failed(_)),
+            tip: if fighting { text.tray.fighting } else { label },
+            open: text.tray.open,
+            quit: text.tray.quit,
+        }
     }
 
     pub fn settings(&self) -> &Settings {
@@ -619,7 +655,8 @@ impl Stats {
             Page::Fights | Page::Past(_) => text.fights.search_fights,
             _ => text.search,
         };
-        self.search.update(cx, |search, cx| {
+        let Some(search) = &self.search else { return };
+        search.update(cx, |search, cx| {
             search.set_placeholder(placeholder, window, cx);
             search.set_value("", window, cx);
         });
@@ -642,7 +679,8 @@ impl Stats {
 
     /// The search, ready to compare with lowercase names.
     fn query(&self, cx: &App) -> String {
-        self.search.read(cx).value().trim().to_lowercase()
+        let search = self.search.as_ref();
+        search.map_or_else(String::new, |s| s.read(cx).value().trim().to_lowercase())
     }
 
     /// After a change of filter, the long list starts again from the top.
@@ -1186,16 +1224,13 @@ impl Stats {
             .px_2()
             .border_b_1()
             .border_color(theme::border())
-            .child(
-                Input::new(&self.search)
-                    .appearance(false)
-                    .cleanable(true)
-                    .prefix(
-                        Icon::new(IconName::Search)
-                            .size(px(14.))
-                            .text_color(theme::muted()),
-                    ),
-            )
+            .children(self.search.as_ref().map(|search| {
+                Input::new(search).appearance(false).cleanable(true).prefix(
+                    Icon::new(IconName::Search)
+                        .size(px(14.))
+                        .text_color(theme::muted()),
+                )
+            }))
     }
 
     /// Left column of a page: search, then list.

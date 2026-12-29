@@ -38,6 +38,7 @@ both belong to HoYoverse.
 | [GPUI Kit](https://github.com/longbridge/gpui-kit) | Longbridge | dependency | Apache-2.0 |
 | [Lucide](https://github.com/lucide-icons/lucide) | Lucide Icons | dependency | ISC |
 | [discord-rich-presence](https://github.com/vionya/discord-rich-presence) | vionya | dependency | MIT |
+| [tray-icon](https://github.com/tauri-apps/tray-icon) | Tauri | dependency | MIT OR Apache-2.0 |
 | [tungstenite](https://github.com/snapview/tungstenite-rs) | snapview | dependency | MIT OR Apache-2.0 |
 | [Serde](https://github.com/serde-rs/serde) | serde-rs | dependency | MIT OR Apache-2.0 |
 | [Rust](https://github.com/rust-lang/rust) | The Rust Project | language | MIT OR Apache-2.0 |

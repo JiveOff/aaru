@@ -20,6 +20,9 @@ on:
       - app/build.rs
       - app/aaru.rc
       - app/Cargo.toml
+      - app/src/instance.rs
+      - app/src/startup.rs
+      - app/src/tray.rs
       - src/updates.rs
       - tools/ask_admin.ps1
 
@@ -73,6 +76,10 @@ jobs:
       # Default features only: neither `debug` nor `driver` in a published build.
       - name: Test
         run: cargo test --release --locked --workspace
+
+      # The task that opens Aaru with the computer: the runner is an administrator.
+      - name: Test with Windows' task scheduler
+        run: cargo test --release --locked -p aaru scheduler -- --ignored
 
       - name: Build
         run: cargo build --release --locked -p aaru

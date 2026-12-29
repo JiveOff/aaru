@@ -1,6 +1,7 @@
 //! Starting Aaru again, on the version that an update has just installed.
 
 use std::env;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
@@ -10,6 +11,7 @@ use anyhow::{Context, Result};
 use gpui_kit::App;
 
 use crate::engine::Engine;
+use crate::startup::HIDDEN;
 use crate::tools::Tools;
 
 /// Read at launch: an update renames or deletes the running program.
@@ -58,7 +60,8 @@ fn game_is_open() -> bool {
     false
 }
 
-/// Last step of quitting: the capture has stopped and everything is saved.
+/// Last step of quitting: the capture has stopped and everything is saved. Only a click in
+/// the window asks for it: the new one shows its own.
 pub fn start_if_wanted(engine: &Engine) {
     if !WANTED.swap(false, Ordering::Relaxed) {
         return;
@@ -66,7 +69,9 @@ pub fn start_if_wanted(engine: &Engine) {
     // The new one needs the port of the WebSocket.
     engine.set_tools(&Tools::default());
     if let Ok(program) = program() {
+        let mut args: Vec<OsString> = env::args_os().skip(1).collect();
+        args.retain(|arg| arg != HIDDEN);
         // Windows: as administrator too, it takes over the rights of this one.
-        let _ = Command::new(program).args(env::args_os().skip(1)).spawn();
+        let _ = Command::new(program).args(args).spawn();
     }
 }

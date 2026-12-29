@@ -86,6 +86,16 @@ The game must be an X11 window, as Wine and Proton make by default. With Wine's 
 driver (`PROTON_ENABLE_WAYLAND=1`) or inside gamescope, Aaru cannot tell where the game is,
 and shows no overlay.
 
+## In the background
+
+Two settings, in Settings > General, leave Aaru in the notification area once its window is
+closed, and open it there when you log in. They work as they are on KDE Plasma. GNOME has no
+such area without the AppIndicator extension (Ubuntu comes with it): closing the window then
+quits Aaru, and its window shows when you log in. A bare window manager may ignore the file
+that opens Aaru, `~/.config/autostart/aaru.desktop`.
+
+After an update, Aaru opens its window at login to ask for its right again.
+
 ## Tell us
 
 Use Aaru as you like. If something is wrong, or if it all works, tell us on
@@ -104,5 +114,5 @@ they hold your characters and wishes.
   there. Aaru changes nothing to that. It only listens to the network: it never touches the
   game, its files or its memory.
 - With a VPN or not, Aaru reads the traffic of every network connection of the computer.
-- To remove it: delete its folder, `~/.config/Aaru`, and in `~/.local/share` the files
+- To remove it: delete its folder, `~/.config/Aaru`, `~/.config/autostart/aaru.desktop`, and in `~/.local/share` the files
   `applications/aaru.desktop` and `icons/hicolor/scalable/apps/aaru.svg`.

@@ -24,6 +24,7 @@ mod stats;
 mod status;
 mod tools;
 mod training;
+mod tray;
 mod updates;
 mod wishes;
 
@@ -76,6 +77,7 @@ pub struct Text {
     pub status: &'static status::Status,
     pub tools: &'static tools::Tools,
     pub training: &'static training::Training,
+    pub tray: &'static tray::Tray,
     pub updates: &'static updates::Updates,
     pub wishes: &'static wishes::Wishes,
 }
@@ -126,6 +128,7 @@ static ENGLISH: Text = Text {
     status: &status::ENGLISH,
     tools: &tools::ENGLISH,
     training: &training::ENGLISH,
+    tray: &tray::ENGLISH,
     updates: &updates::ENGLISH,
     wishes: &wishes::ENGLISH,
 };
@@ -176,6 +179,7 @@ static FRENCH: Text = Text {
     status: &status::FRENCH,
     tools: &tools::FRENCH,
     training: &training::FRENCH,
+    tray: &tray::FRENCH,
     updates: &updates::FRENCH,
     wishes: &wishes::FRENCH,
 };

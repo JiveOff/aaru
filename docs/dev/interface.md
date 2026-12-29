@@ -1,6 +1,6 @@
 # Window and overlay
 
-Keyboard, animations, first launch and overlay.
+Keyboard, animations, first launch, overlay, and Aaru without its window.
 
 ## Keyboard and screen readers
 
@@ -65,6 +65,35 @@ An entrance and two questions (Discord, overlay) come before the waiting screen
   outside Windows) set to an empty folder. It does not come by itself with `--replay`.
 - What the questions show is made up. The overlay is the real one's drawing
   (`Preview::fighting`), larger than it is in the game to be readable.
+
+## Without its window
+
+Two settings, both off by default: closing the window leaves Aaru in the notification area,
+and Aaru opens there with the computer.
+
+- Hidden, the window does not exist: Wayland cannot hide one. `Stats` outlives it, with the
+  page on display, the overlay and Discord. What needs a window goes in
+  `Stats::enter_window`, called each time it opens, and not in `Stats::new`.
+- Aaru never stays without any way back: with no notification area, closing the window quits.
+  If the area goes away, or is still not there 20 s after a hidden start, the window opens.
+  It also opens when the capture fails.
+- The icon (`app/src/tray.rs`) comes from the `tray-icon` crate, which speaks D-Bus by itself
+  on Linux. `home::watch` looks at it every 100 ms, always between two updates: Windows
+  answers with messages to our windows.
+- Its crystal turns red during a fight, and so does the icon of the taskbar on Windows, with
+  `aaru-fight.ico`, resource 2 of `aaru.rc`. On Linux, the desktop takes the taskbar's icon
+  from the menu entry, so it stays blue. `aaru-fight.ico` and the `tray*.png` are made from
+  the `.svg`, framed as in `aaru.ico` (`viewBox="4 -3 248 248"`).
+- One Aaru at a time (`app/src/instance.rs`): opened again, it calls the first one, which shows
+  its window. One per data folder, and never with `--replay`. It is given up first when
+  quitting, or the Aaru started by an update would call the one that leaves.
+- With the computer (`app/src/startup.rs`): `--hidden`. On Windows, a scheduled task, "Aaru
+  (user)", since the registry and the Startup folder do not open a program that asks for
+  administrator rights. The scheduler's own defaults would stop it after three days, and not
+  start it on battery. On Linux, a file in `~/.config/autostart`. The system is asked each
+  time, nothing is kept in our settings. If Aaru's folder moved, opening Aaru corrects it.
+- Tried on 2026-12-29 in Plasma 6 on Wayland, restarting the session too. On Windows, only
+  the task itself is tested, by `release.yml`.
 
 ## Overlay
 

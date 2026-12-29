@@ -44,6 +44,8 @@ pub struct Settings {
     pub rotation: Option<String>,
     /// Movements in the window.
     pub animations: bool,
+    /// Closing the window leaves Aaru running, in the notification area.
+    pub tray: bool,
     /// Drawn over the game.
     pub overlay: bool,
     /// Whether the overlay also shows the next action of `rotation`.
@@ -75,6 +77,7 @@ impl Default for Settings {
             wonderland_timer: true,
             rotation: None,
             animations: true,
+            tray: false,
             overlay: false,
             overlay_training: true,
             overlay_log: true,
@@ -170,6 +173,7 @@ mod tests {
             wonderland_timer: false,
             rotation: Some("abc".into()),
             animations: false,
+            tray: true,
             overlay: true,
             overlay_training: false,
             overlay_log: false,
