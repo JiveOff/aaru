@@ -21,6 +21,37 @@ enum Outcome {
     Taken,
 }
 
+/// What the page of a fight shows.
+pub(super) struct FightView {
+    pub(super) biggest_first: bool,
+    /// Curves of the fight page, besides the team's.
+    pub(super) curves: Vec<curves::Player>,
+    /// Whether the team's curve is left out, as long as there is another one.
+    pub(super) team_curve_hidden: bool,
+    /// Whose buffs the fight page shows; otherwise whoever deals the most.
+    pub(super) buffs_of: Option<buffs::Holder>,
+    /// The hit whose buffs are shown.
+    pub(super) open_hit: Option<buffs::HitKey>,
+    /// The fight last read from disk.
+    pub(super) opened: Option<(i64, Details)>,
+    /// Whether exported fights include the team's gear.
+    pub(super) export_gear: bool,
+}
+
+impl Default for FightView {
+    fn default() -> Self {
+        Self {
+            biggest_first: false,
+            curves: Vec::new(),
+            team_curve_hidden: false,
+            buffs_of: None,
+            open_hit: None,
+            opened: None,
+            export_gear: true,
+        }
+    }
+}
+
 impl Stats {
     pub(super) fn fight(
         &self,
@@ -88,7 +119,11 @@ impl Stats {
         model: &Model,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let details = self.opened.as_ref().filter(|(at, _)| *at == summary.at);
+        let details = self
+            .fight_view
+            .opened
+            .as_ref()
+            .filter(|(at, _)| *at == summary.at);
         if let Some((_, Details::Found(fight))) = details {
             return self.fight(fight, model, false, cx);
         }
@@ -162,21 +197,30 @@ impl Stats {
 
     /// Reads a fight that is no longer in memory, unless it is already done.
     pub(super) fn open_details(&mut self, at: i64, model: &Model, cx: &mut Context<Self>) {
-        let opened = self.opened.as_ref().is_some_and(|(of, _)| *of == at);
+        let opened = self
+            .fight_view
+            .opened
+            .as_ref()
+            .is_some_and(|(of, _)| *of == at);
         if opened || model.fight(at).is_some() {
             return;
         }
-        self.opened = Some((at, Details::Reading));
+        self.fight_view.opened = Some((at, Details::Reading));
         let folder = accounts::file(model.uid, accounts::FIGHTS);
         let read = cx.background_spawn(async move { fight_store::load(&folder?, at).ok() });
         cx.spawn(async move |this, cx| {
             let fight = read.await;
             let _ = this.update(cx, |this, cx| {
                 // Another one may have been opened since.
-                if this.opened.as_ref().is_some_and(|(of, _)| *of == at) {
+                if this
+                    .fight_view
+                    .opened
+                    .as_ref()
+                    .is_some_and(|(of, _)| *of == at)
+                {
                     let details =
                         fight.map_or(Details::Missing, |fight| Details::Found(Box::new(fight)));
-                    this.opened = Some((at, details));
+                    this.fight_view.opened = Some((at, details));
                     cx.notify();
                 }
             });
@@ -198,9 +242,9 @@ impl Stats {
                 .child(small_text(text.with_gear.into()))
                 .child(
                     Switch::new("export-gear")
-                        .checked(self.export_gear)
+                        .checked(self.fight_view.export_gear)
                         .on_change(cx.listener(|this, on: &bool, _, cx| {
-                            this.export_gear = *on;
+                            this.fight_view.export_gear = *on;
                             cx.notify();
                         })),
                 )
@@ -219,7 +263,7 @@ impl Stats {
                 return;
             };
             (
-                fight_file::export(fight, &ENGLISH_NAMES, self.export_gear),
+                fight_file::export(fight, &ENGLISH_NAMES, self.fight_view.export_gear),
                 fight_file::file_name(fight, &ENGLISH_NAMES),
             )
         };
@@ -329,6 +373,7 @@ impl Stats {
     }
 
     /// The damage of each character, with the reactions they triggered.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn shares(
         &self,
         mut shares: Vec<Share>,
@@ -456,7 +501,7 @@ impl Stats {
                     .when_some(owned, |this, avatar| {
                         this.cursor_pointer()
                             .on_click(cx.listener(move |this, _, window, cx| {
-                                this.character = Some(avatar);
+                                this.character_view.shown = Some(avatar);
                                 this.go(Page::Characters, window, cx);
                             }))
                     })
@@ -620,7 +665,7 @@ impl Stats {
         biggest_first: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let active = self.biggest_first == biggest_first;
+        let active = self.fight_view.biggest_first == biggest_first;
         div()
             .id(label)
             .px_2()
@@ -636,7 +681,7 @@ impl Stats {
             .when(active, |this| this.bg(theme::selected()))
             .hover(|style| style.bg(theme::hover()))
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.biggest_first = biggest_first;
+                this.fight_view.biggest_first = biggest_first;
                 cx.notify();
             }))
             .child(label)
@@ -682,7 +727,7 @@ impl Stats {
         let taken = fight.taken.iter().rev().map(|h| (h, Outcome::Taken));
         let hits = dealt.chain(absorbed).chain(own).chain(taken);
         let mut hits: Vec<(&Hit, Outcome)> = hits.collect();
-        if self.biggest_first {
+        if self.fight_view.biggest_first {
             hits.sort_by(|(a, _), (b, _)| b.damage.total_cmp(&a.damage));
         } else {
             hits.sort_by_key(|(hit, _)| std::cmp::Reverse(hit.at));
@@ -693,7 +738,7 @@ impl Stats {
 
     /// Whether what is behind a hit is shown.
     fn is_open(&self, hit: &Hit, outcome: Outcome) -> bool {
-        has_buffs(hit, outcome) && self.open_hit == Some(buffs::key(hit))
+        has_buffs(hit, outcome) && self.fight_view.open_hit == Some(buffs::key(hit))
     }
 
     /// Takes the room of all these lines, and draws those in sight.
@@ -757,13 +802,14 @@ impl Stats {
 
     /// In memory, or read from disk.
     fn whole_fight<'a>(&'a self, at: i64, model: &'a Model) -> Option<&'a Fight> {
-        let opened = match &self.opened {
+        let opened = match &self.fight_view.opened {
             Some((of, Details::Found(fight))) if *of == at => Some(&**fight),
             _ => None,
         };
         model.fight(at).or(opened)
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn hit_line(
         &self,
         fight: &Fight,
@@ -792,7 +838,8 @@ impl Stats {
             .when(buffed, |this| {
                 this.cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.open_hit = (this.open_hit != Some(key)).then_some(key);
+                        this.fight_view.open_hit =
+                            (this.fight_view.open_hit != Some(key)).then_some(key);
                         cx.notify();
                     }))
             })

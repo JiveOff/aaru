@@ -164,14 +164,15 @@ impl Stats {
         let search = self.query(cx);
         let mut rows = Vec::new();
         for c in self.upcoming(model) {
-            let shown = self.affinity.is_none() || c.element == self.affinity;
+            let shown =
+                self.character_view.affinity.is_none() || c.element == self.character_view.affinity;
             if !shown || !c.name.to_lowercase().contains(&search) {
                 continue;
             }
             let avatar = c.avatar;
             let stars = "★".repeat(c.stars as usize);
             rows.push(
-                character_row(avatar, self.character == Some(avatar))
+                character_row(avatar, self.character_view.shown == Some(avatar))
                     .on_click(cx.listener(move |this, _, _, cx| this.select(Some(avatar), cx)))
                     .child(self.face(avatar, 30.))
                     .child(
@@ -213,7 +214,7 @@ impl Stats {
     ) -> Option<AnyElement> {
         let c = self
             .upcoming(model)
-            .find(|c| Some(c.avatar) == self.character)?;
+            .find(|c| Some(c.avatar) == self.character_view.shown)?;
         let text = self.text();
         let blocks = self.sheet_blocks();
         let avatar = c.avatar;

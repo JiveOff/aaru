@@ -52,7 +52,7 @@ impl Stats {
                         .small()
                         .label(text.try_again)
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.sheets.borrow_mut().remove(&address);
+                            this.character_view.sheets.borrow_mut().remove(&address);
                             cx.notify();
                         })),
                 )
@@ -70,11 +70,11 @@ impl Stats {
 
     /// What is at this address, asked for the first time it is needed.
     fn sheet_at(&self, address: &str, lumine: bool, cx: &mut Context<Self>) -> State {
-        if let Some(state) = self.sheets.borrow().get(address) {
+        if let Some(state) = self.character_view.sheets.borrow().get(address) {
             return state.clone();
         }
         let (lang, address) = (self.settings.language, address.to_owned());
-        let mut sheets = self.sheets.borrow_mut();
+        let mut sheets = self.character_view.sheets.borrow_mut();
         sheets.insert(address.clone(), State::Asked);
         let asked = address.clone();
         let answer = cx.background_spawn(async move { wiki::ask(&asked, lang, lumine) });
@@ -84,7 +84,10 @@ impl Stats {
                 Err(_) => State::Failed,
             };
             let _ = this.update(cx, |this, cx| {
-                this.sheets.borrow_mut().insert(address, state);
+                this.character_view
+                    .sheets
+                    .borrow_mut()
+                    .insert(address, state);
                 cx.notify();
             });
         })
@@ -94,6 +97,7 @@ impl Stats {
 
     /// The list on the left, the one chosen on the right. `look`: folder of the images,
     /// and colour.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn talents(
         &self,
         sheet: &Sheet,
@@ -120,7 +124,7 @@ impl Stats {
             .chain(constellations.map(|(i, t)| (t, format!("C{}", i + 1))))
             .collect();
         let first_constellation = all.len() - sheet.constellations.len();
-        let chosen = self.talent.min(all.len().saturating_sub(1));
+        let chosen = self.character_view.talent.min(all.len().saturating_sub(1));
         let mut rows = Vec::new();
         for (i, (talent, kind)) in all.iter().enumerate() {
             let locked = i >= first_constellation + c.constellations;
@@ -135,7 +139,7 @@ impl Stats {
                     .hover(|style| style.bg(theme::hover()))
                     .when(i == chosen, |this| this.bg(theme::selected()))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.talent = i;
+                        this.character_view.talent = i;
                         cx.notify();
                     }))
                     .child(

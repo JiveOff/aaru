@@ -129,8 +129,8 @@ license, and the images are downloaded instead of shipped.
 
 - **Rotations.** `data/rotations.json` holds about 6,000 rotations by KQM's
   contributors, with no terms of reuse, and KQM has not answered yet. The Training page
-  is off and the file is no longer in the repository ("Training" in
-  [HANDOFF.md](HANDOFF.md)), but it is still in the history. Antoine accepts that
+  is off and the file is no longer in the repository (see
+  [dev/training.md](dev/training.md)), but it is still in the history. Antoine accepts that
   (2026-12-28): what matters is that the executable does not have them. If KQM asks for
   it, everything goes.
 - **Pictures and video.** The README's pictures show Training in the menu, and the video

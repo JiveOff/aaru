@@ -266,6 +266,7 @@ impl Stats {
     #[cfg(not(target_os = "linux"))]
     fn allow(&mut self, _: &mut Context<Self>) {}
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn loading(
         &mut self,
         model: &Model,
@@ -487,7 +488,7 @@ impl Stats {
 
     fn open_account(&mut self, uid: Option<u64>, cx: &mut Context<Self>) {
         self.engine.open_account(uid);
-        self.character = None;
+        self.character_view.shown = None;
         self.page = Page::Overview;
         self.loader.choosing = false;
         self.open_app(None);
@@ -721,7 +722,7 @@ mod tests {
 
     #[test]
     fn the_logo_ends_as_the_overview_shows_it() {
-        // As in the mockup: 720 pixels, 216 of them outside on the right and 72 at
+        // As designed: 720 pixels, 216 of them outside on the right and 72 at
         // the bottom, in a window of 1280 by 800.
         let place = in_overview(size(px(1280.), px(766.)));
         assert_eq!((place.x, place.y), (640. - 144., 383. - 288.));

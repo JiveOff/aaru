@@ -4,7 +4,7 @@
     python3 tools/build_rotations.py
 
 Never commit that file: its rotations belong to their authors. Only builds made with
-`--features training` need it, see "Training" in docs/HANDOFF.md.
+`--features training` need it, see docs/dev/training.md.
 
 Source: the KQM Sim Database, https://db.kqm.gg. Each entry is a program for the
 simulator, with loops and conditions: only playing it tells which buttons are

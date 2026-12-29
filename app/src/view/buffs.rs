@@ -51,6 +51,7 @@ pub(super) fn affinity(fight: &Fight, model: &Model, avatar: u64) -> Option<Affi
 
 impl Stats {
     /// Below the chart, on the same axis: one tab per character, then the enemies.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn buffs(
         &self,
         fight: &Fight,
@@ -81,7 +82,7 @@ impl Stats {
         // At first, whoever deals the most.
         let best = fight.shares().into_iter().find_map(|s| s.source.entity());
         let has = |holder: Holder| tabs.iter().any(|(tab, ..)| *tab == holder);
-        let chosen = [self.buffs_of, best.map(Holder::Avatar)];
+        let chosen = [self.fight_view.buffs_of, best.map(Holder::Avatar)];
         let chosen = chosen.into_iter().flatten().find(|holder| has(*holder));
         let chosen = chosen.or_else(|| Some(tabs.first()?.0))?;
 
@@ -116,7 +117,7 @@ impl Stats {
                 .when(active, |this| this.bg(theme::selected()))
                 .hover(|style| style.bg(theme::hover()))
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.buffs_of = Some(holder);
+                    this.fight_view.buffs_of = Some(holder);
                     cx.notify();
                 }))
                 .child(face)
