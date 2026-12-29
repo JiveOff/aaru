@@ -231,7 +231,7 @@ type PastKey = (Option<u64>, usize, usize, Option<i64>, Option<i64>);
 /// A row of the part of the menu that scrolls. They all have the same height.
 enum MenuRow {
     Account,
-    Exploration,
+    World,
     Fights,
     Page(Page),
     Day(NaiveDate),
@@ -1018,10 +1018,9 @@ impl Stats {
                 let shown = rows.get(range).unwrap_or_default().iter();
                 let shown = shown.map(|row| {
                     let text = this.text();
-                    let explore = text.menu.exploration;
                     let line = match *row {
                         MenuRow::Account => this.account_heading(&model, cx).into_any_element(),
-                        MenuRow::Exploration => menu_heading(explore).into_any_element(),
+                        MenuRow::World => menu_heading(text.menu.world).into_any_element(),
                         MenuRow::Fights => this.fights_heading(cx).into_any_element(),
                         MenuRow::Page(page) => this.page_row(page, &model, cx).into_any_element(),
                         MenuRow::Day(day) => h_flex()
@@ -1099,7 +1098,7 @@ impl Stats {
         };
         let mut rows = vec![MenuRow::Account];
         rows.extend(pages(1));
-        rows.push(MenuRow::Exploration);
+        rows.push(MenuRow::World);
         rows.extend(pages(2));
         rows.push(MenuRow::Fights);
         rows.extend(pages(3));
