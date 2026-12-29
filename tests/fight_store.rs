@@ -101,3 +101,23 @@ fn keeps_whole_fights_until_they_are_too_old() {
     assert!(folder.join("notes.txt").exists());
     fs::remove_dir_all(&folder).unwrap();
 }
+
+#[test]
+fn a_pause_is_left_out_of_what_is_exported() {
+    let old: Fight = serde_json::from_str(SAVED).unwrap();
+    // Saved before the pauses were kept: nothing changes.
+    assert_eq!((old.pauses.len(), old.seconds()), (0, 1.0));
+    let mut fight = old;
+    let first = fight.started().unwrap();
+    fight.hits[1].at = first + 13_000;
+    assert_eq!(fight.seconds(), 13.0);
+    // What comes before the first hit does not count.
+    fight.pauses = vec![(first - 500, first), (first + 2000, first + 12_000)];
+    let fight: Fight = serde_json::from_str(&serde_json::to_string(&fight).unwrap()).unwrap();
+    assert_eq!(fight.seconds(), 3.0);
+    let names = aaru_core::names::Names::load(aaru_core::lang::Lang::English).unwrap();
+    let file = aaru_core::fight_file::export(&fight, &names, false);
+    let file: serde_json::Value = serde_json::from_str(&file.unwrap().unwrap()).unwrap();
+    let events = file["events"].as_array().unwrap();
+    assert_eq!(events.last().unwrap()["t"], 3000);
+}

@@ -210,6 +210,7 @@ impl Combat {
 
     /// Adds a hit to the fight going on, or to the one it opens.
     fn count(&mut self, hit: Hit, absorbed: f32) {
+        self.never_stopped(hit.at);
         let taken = matches!(self.kind(hit.target), Some(Kind::Avatar(_)));
         let avatar = match hit.source {
             Source::Avatar { avatar, .. } => Some(avatar),
