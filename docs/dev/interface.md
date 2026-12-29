@@ -123,6 +123,8 @@ One section for each subject (`Tab::MENU` in `app/src/view/settings.rs`), asked 
 - Third-party services: every switch for what Aaru asks to websites by itself.
 - Help: reporting a problem, diagnostic information, the introduction.
 - The license and the rights are in Acknowledgements.
+- The buoy beside Settings, at the bottom of the menu, opens Help. Settings opens the other
+  section last shown, never Help.
 
 "Report a problem" only opens GitHub's forms in the browser: nothing is sent.
 
