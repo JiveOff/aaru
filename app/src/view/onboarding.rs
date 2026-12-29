@@ -1,11 +1,11 @@
-//! First launch, when nothing was ever saved: an entrance, then three questions.
+//! First launch, when nothing was ever saved: an entrance, then a few questions.
 //! Each step goes through a door in the shape of the logo.
 
 use crate::accounts;
 use crate::assets::{LOGO, LOGO_FIGHT, LOGO_ICON};
 use crate::overlay::layout::Layout;
 use crate::overlay::{self, DEMO, FULL_SIZE, Preview};
-use crate::tray;
+use crate::{startup, tray};
 
 use super::loading::colored;
 use super::logo::{Place, doors};
@@ -81,7 +81,7 @@ impl Step {
         let questions = [
             (Self::Discord, true),
             (Self::Overlay, overlay::AVAILABLE),
-            (Self::Startup, tray::AVAILABLE),
+            (Self::Startup, startup::AVAILABLE),
         ];
         let asked = questions.into_iter().filter(|(_, available)| *available);
         asked.map(|(step, _)| step)

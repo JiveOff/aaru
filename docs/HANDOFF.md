@@ -78,7 +78,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `src/announcements.rs`, `app/src/view/notice.rs` | The line above the page, from Antoine's issues on GitHub. How to write one: `docs/releases.md`. |
 | `src/client.rs` | The version of the game, read when it logs in, and whether it is newer than `data/protocol.toml`. |
 | `app/src/home.rs`, `app/src/tray.rs` | The main window, which may close while Aaru runs, and the icon of the notification area. |
-| `app/src/startup.rs`, `app/src/instance.rs` | Opening Aaru with the computer, and one Aaru at a time. |
+| `app/src/startup.rs`, `app/src/instance.rs` | Opening Aaru with the computer (Linux only for now), and one Aaru at a time. |
 | `app/src/restart.rs`, `tools/sign_release.sh` | Starting again after an update, and signing a release with Antoine's GPG key. |
 | `src/bin/` | `record` (capture to file), `analyze` (explore a capture), `presence` (command-line presence), `listen` (what the WebSocket sends). |
 | `app/src/engine.rs` | Capture, fights and Discord, off the UI thread. |
@@ -248,8 +248,8 @@ Done and checked on recordings: everything listed under "What Aaru is".
 
 Never confirmed live:
 
-- on Windows, the icon of the notification area, the red one of the taskbar, and Aaru opened
-  with the computer (`docs/dev/interface.md`);
+- on Windows, the icon of the notification area and the red one of the taskbar
+  (`docs/dev/interface.md`);
 - updating on Linux by a player: tried in the cloud only (`docs/dev/linux.md`);
 - the page of all fights: tested on made-up fights only;
 - fights written to disk during a real session, and opened again after a restart;

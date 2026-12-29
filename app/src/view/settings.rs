@@ -257,7 +257,7 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
-        let startup = Switch::new("startup")
+        let switch = Switch::new("startup")
             .accessibility_label(text.startup)
             .checked(self.startup == Some(true))
             .disabled(self.startup.is_none())
@@ -270,11 +270,13 @@ impl Stats {
                 Some(detail(text.stay_detail, text.stay_without)),
                 stay,
             ))
-            .child(setting(
-                text.startup,
-                Some(detail(text.startup_detail, text.startup_without)),
-                startup,
-            ))
+            .when(startup::AVAILABLE, |this| {
+                this.child(setting(
+                    text.startup,
+                    Some(detail(text.startup_detail, text.startup_without)),
+                    switch,
+                ))
+            })
     }
 
     /// Whether Aaru opens with the computer: the system knows, not our settings.

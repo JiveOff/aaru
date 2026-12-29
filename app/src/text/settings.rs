@@ -60,11 +60,7 @@ pub(super) static ENGLISH: Settings = Settings {
     tools: "Tools",
     credits: "Acknowledgements",
     introduction: "Introduction",
-    introduction_detail: if AVAILABLE {
-        "The first screens and their three questions. Your data stays, your answers replace these three settings."
-    } else {
-        "The first screens and their question. Your data stays, your answer replaces this setting."
-    },
+    introduction_detail: "The first screens and their questions. Your data stays, your answers replace these settings.",
     introduction_again: "Play again",
     diagnostics: "Diagnostic information",
     diagnostics_detail: "For a GitHub issue: versions, system, graphics card, and counts of what was read. Nothing about your account.",
@@ -101,11 +97,7 @@ pub(super) static FRENCH: Settings = Settings {
     tools: "Outils",
     credits: "Remerciements",
     introduction: "Introduction",
-    introduction_detail: if AVAILABLE {
-        "Les premiers écrans et leurs trois questions. Tes données restent, tes réponses remplacent ces trois réglages."
-    } else {
-        "Les premiers écrans et leur question. Tes données restent, ta réponse remplace ce réglage."
-    },
+    introduction_detail: "Les premiers écrans et leurs questions. Tes données restent, tes réponses remplacent ces réglages.",
     introduction_again: "Revoir",
     diagnostics: "Informations de diagnostic",
     diagnostics_detail: "Pour une issue GitHub : versions, système, carte graphique et nombre de messages lus. Rien sur ton compte.",

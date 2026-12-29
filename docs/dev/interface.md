@@ -53,14 +53,14 @@ Keyboard, animations, first launch, overlay, and Aaru without its window.
 
 ## First launch
 
-An entrance and three questions (Discord, overlay, opening with the computer) come before the waiting screen
-(`app/src/view/onboarding.rs`), only when nothing was ever saved: neither
+An entrance and the questions (Discord, overlay, and on Linux opening with the
+computer) come before the waiting screen (`app/src/view/onboarding.rs`), only when nothing was ever saved: neither
 `settings.toml` nor an account (`accounts::first_launch`).
 
 - Nothing is saved, and Discord shows nothing, before the last answer. Left before
   the end, the questions come back at the next launch.
 - A button in the general settings plays it again, with `--replay` too. Accounts
-  stay, and the answers replace the three settings. The third one is asked to the system, which keeps it.
+  stay, and the answers replace the settings. The system keeps the one about the computer.
 - To see it as a new player does, start Aaru with `APPDATA` (`HOME`
   outside Windows) set to an empty folder. It does not come by itself with `--replay`.
 - What the questions show is made up. The overlay is the real one's drawing
@@ -69,7 +69,7 @@ An entrance and three questions (Discord, overlay, opening with the computer) co
 ## Without its window
 
 Two settings, both off by default: closing the window leaves Aaru in the notification area,
-and Aaru opens there with the computer.
+and, on Linux, Aaru opens there with the computer.
 
 - Hidden, the window does not exist: Wayland cannot hide one. `Stats` outlives it, with the
   page on display, the overlay and Discord. What needs a window goes in
@@ -87,13 +87,12 @@ and Aaru opens there with the computer.
 - One Aaru at a time (`app/src/instance.rs`): opened again, it calls the first one, which shows
   its window. One per data folder, and never with `--replay`. It is given up first when
   quitting, or the Aaru started by an update would call the one that leaves.
-- With the computer (`app/src/startup.rs`): `--hidden`. On Windows, a scheduled task, "Aaru
-  (user)", since the registry and the Startup folder do not open a program that asks for
-  administrator rights. The scheduler's own defaults would stop it after three days, and not
-  start it on battery. On Linux, a file in `~/.config/autostart`. The system is asked each
-  time, nothing is kept in our settings. If Aaru's folder moved, opening Aaru corrects it.
-- Tried on 2026-12-29 in Plasma 6 on Wayland, restarting the session too. On Windows, only
-  the task itself is tested, by `release.yml`.
+- With the computer (`app/src/startup.rs`): `--hidden`, from a file in
+  `~/.config/autostart`. The system is asked each time, nothing is kept in our settings. If
+  Aaru's folder moved, opening Aaru corrects it. On Windows, it will come with the installer:
+  until then, neither the setting nor the question shows (`startup::AVAILABLE`).
+- Tried on 2026-12-29 in Plasma 6 on Wayland, restarting the session too. Not on
+  Windows yet.
 
 ## Overlay
 
