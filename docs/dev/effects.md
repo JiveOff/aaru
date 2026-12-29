@@ -85,6 +85,10 @@ under a hit once clicked (`app/src/view/buffs.rs`).
   gadgets are said to have `Unique_AbilityCrash` (collision damage, no stat) in place of
   the real effect: never seen as the effect of a buff. If it happens, the buff keeps its
   amounts and its character, without a name.
+- Effects are followed outside fights too (`Combat::buffs`): a fight starts with those still
+  active on its first hit, each with the time when it was given. One that resumes gets what
+  was given in between (`buffs::catch_up`), and those that ended meanwhile end then. A buff
+  already over on the first hit is left out.
 - Some effects are taken off and put back every second: gaps under 300 ms are ignored.
 - Limits: the buffs of a hit are those active when it lands, while the game sometimes
   keeps the stats of the cast. The damage of a reaction counts as the attack that made

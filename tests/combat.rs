@@ -4,6 +4,7 @@ use aaru_core::buffs::Stat;
 use aaru_core::combat::{Applied, Combat, Count, Element, Move, Source};
 use aaru_core::endgame::Endgame;
 use aaru_core::fight_file;
+use aaru_core::gcsim;
 use aaru_core::history::Summary;
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
@@ -1562,6 +1563,61 @@ fn follows_who_buffs_whom() {
         "stats": [{ "stat": "atk", "value": 600.0 }]
     });
     assert_eq!(buffs, [&expected]);
+}
+
+/// A support comes in and leaves at once to pass a buff on, before anyone hits.
+#[test]
+fn keeps_the_changes_of_character_before_the_first_hit() {
+    let mut combat = combat();
+    let appear = |combat: &mut Combat, at, entity, id| {
+        let appear = group(p().appear.entity, &avatar(entity, id));
+        combat.command(at, p().appear.command, &appear);
+    };
+    let (odette, danica) = (10000150, 10000147);
+    let strike = |combat: &mut Combat, at, stamp| {
+        let body = hit(ODETTE, SLIME, 100.0, stamp, &[]);
+        combat.command(at, p().combat.command, &body);
+    };
+    let reports = p().reaction.command;
+    appear(&mut combat, 1000, DANICA, danica);
+    appear(&mut combat, 2000, ODETTE, odette);
+    appear(&mut combat, 50_000, DANICA, danica);
+    appear(&mut combat, 57_000, ODETTE, odette);
+    let given = changes(BENNETT_BURST, &[("Actor_AttackExtraDelta", 600.0)]);
+    combat.command(57_010, reports, &buff(ODETTE, 7, DANICA, 3, 2, &given));
+    strike(&mut combat, 60_000, 1);
+    strike(&mut combat, 61_000, 2);
+
+    let fight = &combat.fights[0];
+    // Too old: only who was there when the opening began.
+    assert_eq!(fight.field, [(50_000, DANICA), (57_000, ODETTE)]);
+    let stays = gcsim::stays_so_far(fight, 61_000);
+    let told: Vec<_> = stays.iter().map(|s| (s.avatar, s.words.len())).collect();
+    assert_eq!(told, [(danica, 0), (odette, 0)]);
+    // The buff shows from when it was given, while time and DPS start on the first hit.
+    assert_eq!(fight.opening(), Some(57_000));
+    assert_eq!(
+        fight.buff_lines(ODETTE, 61_000)[0].spans,
+        [(57_010, 61_000)]
+    );
+    assert_eq!((fight.started(), fight.seconds()), (Some(60_000), 1.0));
+    assert_eq!(fight.hit_buffs(&fight.hits[0])[0].len(), 1);
+
+    // Between two waves, once the fight looks over: it may go on.
+    combat.command(61_100, p().engaged.command, &engaged(&[]));
+    combat.settle(70_000);
+    assert!(combat.over());
+    combat.command(71_000, reports, &buff_end(ODETTE, 7));
+    appear(&mut combat, 72_000, DANICA, danica);
+    combat.command(72_500, reports, &buff(ODETTE, 9, DANICA, 3, 2, &given));
+    appear(&mut combat, 73_000, ODETTE, odette);
+    strike(&mut combat, 75_000, 3);
+    let [fight] = combat.fights.make_contiguous() else {
+        panic!("the same fight");
+    };
+    assert_eq!(fight.field[2..], [(72_000, DANICA), (73_000, ODETTE)]);
+    let buffs: Vec<_> = fight.buffs.iter().map(|b| (b.at, b.end)).collect();
+    assert_eq!(buffs, [(57_010, Some(71_000)), (72_500, None)]);
 }
 
 /// As seen on 7.3 with the Radiant Moongecko.

@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use super::{
     Applied, Cast, Combat, Element, EntityId, Giver, Kind, Move, Source, Triggered, running,
+    unfinished,
 };
 use crate::buffs::{self, Buff};
 use crate::holds;
@@ -67,7 +68,7 @@ impl Combat {
         self.buffs.retain(|b| b.end.is_none());
         let other = |g: &Giver| (g.target, g.number) != (target, number);
         self.givers.retain(other);
-        if let Some(fight) = running(&mut self.fights, self.end) {
+        if let Some(fight) = unfinished(&mut self.fights, self.end) {
             buffs::end(&mut fight.buffs, target, number, at);
         }
         if int(data, p.ended) == Some(1) || !buffs::follows(self.kind(target)) {
@@ -179,7 +180,7 @@ impl Combat {
         for giver in givers {
             let (target, number) = (giver.target, giver.number);
             buffs::end_bonuses(&mut self.buffs, target, number, at);
-            if let Some(fight) = running(&mut self.fights, self.end) {
+            if let Some(fight) = unfinished(&mut self.fights, self.end) {
                 buffs::end_bonuses(&mut fight.buffs, target, number, at);
             }
             self.give(at, giver);
