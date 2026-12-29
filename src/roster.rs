@@ -222,6 +222,9 @@ impl Roster {
         let Some(uid) = self.characters.first().map(|c| c.guid >> 32) else {
             return false;
         };
+        if let Some(avatars) = matches_avatars_all_data_notify(message) {
+            return self.join(uid, &avatars);
+        }
         // The library sets apart the lists of ten items or more.
         let items =
             matches_item_change_packet(&command).or_else(|| matches_items_all_data_notify(message));
@@ -248,6 +251,18 @@ impl Roster {
             changed |= self.stacks.remove(&guid).is_some() | self.items.remove(&guid).is_some();
         }
         changed
+    }
+
+    /// Characters obtained since login, sent the way they are at login. Those already
+    /// known are left alone: their stats may include the buffs of a fight.
+    fn join(&mut self, uid: u64, avatars: &[AvatarInfo]) -> bool {
+        let before = self.characters.len();
+        for info in avatars.iter().filter(|info| info.guid >> 32 == uid) {
+            if self.character(info.avatar_id.into()).is_none() {
+                self.characters.extend(Character::new(info));
+            }
+        }
+        self.characters.len() != before
     }
 
     /// A character or one of their talents raised: the only messages with both their
@@ -861,6 +876,62 @@ mod tests {
         assert_eq!(c.base_talents, [10, 9, 1]);
         assert_eq!(c.stat(MAX_HP), 47533.0);
         assert_eq!(c.stat(ATTACK), 0.0);
+    }
+
+    #[test]
+    fn adds_a_character_obtained_since_login() {
+        use auto_artifactarium::r#gen::protos::PropValue;
+        use protobuf::Message as _;
+
+        const UNNAMED: u16 = 1;
+        const AMBER: u32 = 10000021;
+        let of = |uid: u64, friendship| {
+            let mut info = AvatarInfo {
+                avatar_id: AMBER,
+                guid: uid << 32 | 9,
+                equip_guid_list: vec![uid << 32 | 8],
+                ..info(friendship)
+            };
+            let level = PropValue {
+                type_: LEVEL,
+                val: 1,
+                ..Default::default()
+            };
+            info.prop_map.insert(LEVEL, level);
+            info
+        };
+        let sent = |info: &AvatarInfo| {
+            let info = info.write_to_bytes().unwrap();
+            let length = [info.len() as u8 | 0x80, (info.len() >> 7) as u8];
+            [int(5, 1), vec![11 << 3 | 2], length.to_vec(), info].concat()
+        };
+        let first = AvatarInfo {
+            guid: 7 << 32 | 1,
+            ..info(10)
+        };
+        let mut roster = Roster {
+            characters: vec![Character::new(&first).unwrap()],
+            ..Roster::default()
+        };
+        // Another player's, then one lent by a quest.
+        assert!(!roster.command(0, UNNAMED, &sent(&of(8, 1))));
+        assert!(!roster.command(0, UNNAMED, &sent(&of(7, 0))));
+        assert_eq!(roster.characters.len(), 1);
+
+        // As seen when Amber joined: her bow goes in the bag, then she comes.
+        let bytes = |field: u8, content: Vec<u8>| {
+            [vec![field << 3 | 2, content.len() as u8], content].concat()
+        };
+        let bow = bytes(6, bytes(2, int(1, 1)));
+        let bow = [int(1, 15101), int(2, 7 << 32 | 8), bow].concat();
+        let bow = [int(13, 1), bytes(14, bow)].concat();
+        assert!(roster.command(0, UNNAMED, &bow));
+        assert!(roster.command(0, UNNAMED, &sent(&of(7, 1))));
+        assert!(!roster.command(0, UNNAMED, &sent(&of(7, 1))));
+        assert_eq!(roster.characters.len(), 2);
+        let amber = roster.character(AMBER.into()).unwrap();
+        assert_eq!(amber.level, 1);
+        assert_eq!(roster.weapon(amber).map(|w| w.id), Some(15101));
     }
 
     #[test]
