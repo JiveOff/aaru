@@ -67,6 +67,8 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
 - **Export** to [gcsim](https://gcsim.app), to compare a fight with its simulation, or to
   an [open file format](docs/fight-format.md).
 
+Co-op has not been tested yet: fights with other players may be wrong or incomplete.
+
 ### On top of the game
 
 - **Overlay** with your DPS, your team and the last actions you played, off by default.
