@@ -90,3 +90,27 @@ Training page has the same switch.
   to now, and any X11 program that passes for the game, in front:
   `(exec -a GenshinImpact.exe python3 some_window.py)`. Without a graphics card, KWin needs
   `KWIN_COMPOSE=Q` and Sway `WLR_RENDERER=pixman`.
+
+### For OBS
+
+The same overlay as a web page (`Settings::streaming`, off by default, port 22781), for
+streams that capture only the game. It has its own section in the settings, and shares
+its elements, places and animations with the one over the game.
+
+- It is drawn once: `Drawing` makes `Node`s (`app/src/overlay/node.rs`) with GPUI's
+  own style methods. A `Node` becomes a GPUI `Div`, or HTML for the page. A style that
+  is not written in HTML fails the test `the_whole_drawing_exists_in_html`: add it to
+  `Css::style`.
+- GPUI can run in a browser (`gpui_platform_web`, WebAssembly). Not chosen: the
+  drawing would need a crate and a build of its own, its fonts would have to be
+  shipped, and it needs WebGPU or WebGL, which OBS may have turned off.
+- `app/src/overlay/web.rs` draws while a page is open, at the size of each one, and
+  `src/page.rs` sends the result. The page only changes what differs. Movements come from
+  Aaru, frame by frame.
+- It does not hide when the game is not in front, since OBS still shows the game.
+- The address has no key: it would show in OBS. The page asks for its images and its
+  drawings by the name `127.0.0.1` or `localhost`, and from itself: anything else is refused.
+- OBS does not try again when a page cannot be opened, so Aaru has to be there first. Once
+  open, the page finds Aaru again by itself.
+- The letters come from the browser: compared with GPUI on Linux on 2026-12-29, the same
+  font gives the same layout within a few pixels. Never seen in OBS, nor on Windows.

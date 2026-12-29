@@ -15,6 +15,7 @@ pub(super) enum Tab {
     General,
     Fights,
     Overlay,
+    Streaming,
     Discord,
     Tools,
     Credits,
@@ -46,13 +47,14 @@ impl Stats {
             Tab::General => self.general(window, cx).into_any_element(),
             Tab::Fights => self.fight_settings(cx).into_any_element(),
             Tab::Overlay => self.overlay(model, cx).into_any_element(),
+            Tab::Streaming => self.streaming(model, cx).into_any_element(),
             Tab::Discord => self.discord(model, cx).into_any_element(),
             Tab::Tools => self.tools(model, cx).into_any_element(),
             Tab::Credits => self.credits().into_any_element(),
         };
         // The small screen and the two columns deserve the room.
         let width = match self.tab {
-            Tab::Overlay | Tab::Tools => placement::WIDTH,
+            Tab::Overlay | Tab::Streaming | Tab::Tools => placement::WIDTH,
             _ => CONTENT_WIDTH,
         };
         h_flex()
@@ -81,6 +83,12 @@ impl Stats {
                                 let icon = IconName::Layers;
                                 this.child(self.tab(Tab::Overlay, icon, text.overlay.tab, cx))
                             })
+                            .child(self.tab(
+                                Tab::Streaming,
+                                IconName::Radio,
+                                text.streaming.tab,
+                                cx,
+                            ))
                             .child(self.tab(
                                 Tab::Discord,
                                 IconName::MapPin,
@@ -304,6 +312,21 @@ impl Stats {
         };
         #[cfg(not(target_os = "linux"))]
         let detail = text.overlay.detail;
+        v_flex()
+            .gap_6()
+            .child(setting(text.overlay.name, Some(detail), shown))
+            .when(self.settings.overlay, |this| {
+                this.child(self.overlay_elements(model, cx))
+            })
+    }
+
+    /// What the overlay shows and where, over the game as in OBS.
+    pub(super) fn overlay_elements(
+        &self,
+        model: &Model,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let text = self.text();
         let training = Switch::new("overlay-training")
             .checked(self.settings.overlay_training)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
@@ -320,22 +343,19 @@ impl Stats {
             }));
         v_flex()
             .gap_6()
-            .child(setting(text.overlay.name, Some(detail), shown))
-            .when(self.settings.overlay, |this| {
-                this.when(TRAINING, |this| {
-                    this.child(setting(
-                        text.overlay.training,
-                        Some(text.overlay.training_detail),
-                        training,
-                    ))
-                })
-                .child(setting(
-                    text.overlay.log,
-                    Some(text.overlay.log_detail),
-                    log,
+            .when(TRAINING, |this| {
+                this.child(setting(
+                    text.overlay.training,
+                    Some(text.overlay.training_detail),
+                    training,
                 ))
-                .child(self.placement(model, cx))
             })
+            .child(setting(
+                text.overlay.log,
+                Some(text.overlay.log_detail),
+                log,
+            ))
+            .child(self.placement(model, cx))
     }
 
     pub(super) fn set_discord(&mut self, on: bool) {

@@ -178,6 +178,17 @@ fn highlights(code: &str, language: Language) -> Vec<(Range<usize>, HighlightSty
     found
 }
 
+pub(super) fn address_box(address: String) -> Div {
+    div()
+        .px_3()
+        .py(px(5.))
+        .rounded(px(6.))
+        .bg(theme::raised())
+        .border_1()
+        .border_color(theme::border())
+        .child(address)
+}
+
 impl Stats {
     pub(super) fn tools(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
@@ -246,16 +257,7 @@ impl Stats {
             .child(
                 h_flex()
                     .gap_2()
-                    .child(
-                        div()
-                            .px_3()
-                            .py(px(5.))
-                            .rounded(px(6.))
-                            .bg(theme::raised())
-                            .border_1()
-                            .border_color(theme::border())
-                            .child(self.hidden_address()),
-                    )
+                    .child(address_box(self.hidden_address()))
                     .child(self.copy_button(
                         "address",
                         text.tools.copy_address,

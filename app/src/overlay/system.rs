@@ -92,26 +92,8 @@ impl Follower {
         let Some(game) = self.game else {
             return Keys::default();
         };
-        // SAFETY: plain system calls, which answer 0 when they fail.
-        let layout = unsafe {
-            let thread = GetWindowThreadProcessId(game, std::ptr::null_mut());
-            GetKeyboardLayout(thread)
-        };
-        let printed = |scan: u32| {
-            // SAFETY: as above.
-            let code = unsafe {
-                let key = MapVirtualKeyExW(scan, MAPVK_VSC_TO_VK, layout);
-                MapVirtualKeyExW(key, MAPVK_VK_TO_CHAR, layout)
-            };
-            // The top bit marks accents waiting for a letter.
-            char::from_u32(code & 0xffff).filter(|c| !c.is_control())
-        };
-        let mut keys = Keys::default();
-        let places = [SKILL, BURST].into_iter().chain(SLOTS);
-        for (key, scan) in keys.all_mut().zip(places) {
-            *key = printed(scan).unwrap_or(*key);
-        }
-        keys
+        // SAFETY: a plain system call, which answers 0 when it fails.
+        keys(unsafe { GetWindowThreadProcessId(game, std::ptr::null_mut()) })
     }
 
     /// The inside of the game's window, on the screen.
@@ -166,6 +148,28 @@ impl Follower {
             SetLayeredWindowAttributes(self.own, 0, 255, LWA_ALPHA);
         }
     }
+}
+
+/// What is printed on the game's default keys, with the keyboard of this thread. 0: the
+/// calling one.
+pub fn keys(thread: u32) -> Keys {
+    // SAFETY: a plain system call, which answers 0 when it fails.
+    let layout = unsafe { GetKeyboardLayout(thread) };
+    let printed = |scan: u32| {
+        // SAFETY: as above.
+        let code = unsafe {
+            let key = MapVirtualKeyExW(scan, MAPVK_VSC_TO_VK, layout);
+            MapVirtualKeyExW(key, MAPVK_VK_TO_CHAR, layout)
+        };
+        // The top bit marks accents waiting for a letter.
+        char::from_u32(code & 0xffff).filter(|c| !c.is_control())
+    };
+    let mut keys = Keys::default();
+    let places = [SKILL, BURST].into_iter().chain(SLOTS);
+    for (key, scan) in keys.all_mut().zip(places) {
+        *key = printed(scan).unwrap_or(*key);
+    }
+    keys
 }
 
 /// The game is made with Unity, whose windows all have the same class.

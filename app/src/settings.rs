@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::accounts;
 use crate::overlay::layout::Layout;
+use crate::overlay::web::Streaming;
 use crate::presence::Presence;
 use crate::tools::Tools;
 
@@ -52,6 +53,8 @@ pub struct Settings {
     pub overlay_log: bool,
     /// Where its elements go. Tables come last in TOML: from this one on.
     pub overlay_layout: Layout,
+    /// The overlay as a web page, for OBS.
+    pub streaming: Streaming,
     /// What Discord shows.
     pub presence: Presence,
     /// The WebSocket for other tools.
@@ -79,6 +82,7 @@ impl Default for Settings {
             overlay_training: true,
             overlay_log: true,
             overlay_layout: Layout::default(),
+            streaming: Streaming::default(),
             presence: Presence::default(),
             tools: Tools::default(),
         }
@@ -176,6 +180,10 @@ mod tests {
             overlay_layout: Layout {
                 action: Layout::default().damage,
                 ..Layout::default()
+            },
+            streaming: Streaming {
+                on: true,
+                port: 1234,
             },
             presence: Presence {
                 first: vec![Piece::Team, Piece::Dps],

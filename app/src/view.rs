@@ -21,6 +21,7 @@ mod overview;
 mod placement;
 mod settings;
 mod skills;
+mod streaming;
 mod tools;
 mod training;
 mod upcoming;
@@ -61,6 +62,7 @@ use gpui_kit::*;
 use crate::assets::{LOGO_ICON, has_image, image};
 use crate::engine::{Engine, Model, Status};
 use crate::overlay;
+use crate::overlay::web::Stream;
 use crate::restart;
 use crate::settings::Settings;
 use crate::text::Text;
@@ -307,6 +309,8 @@ pub struct Stats {
     fighting: bool,
     /// Element of the overlay being moved in the settings.
     moving: Option<Moving>,
+    /// The overlay as a web page.
+    stream: Stream,
     /// On the settings page of the WebSocket.
     watched: Watched,
     stage: Stage,
@@ -429,6 +433,7 @@ impl Stats {
             news: News::default(),
             fighting: false,
             moving: None,
+            stream: Stream::default(),
             watched: Watched::default(),
             stage: match onboarding {
                 Some(_) => Stage::Onboarding,
@@ -441,6 +446,7 @@ impl Stats {
         };
         cx.set_reduce_motion(!stats.settings.animations);
         stats.open_overlay(cx);
+        stats.open_stream(cx);
         stats.look_for_updates(cx);
         stats.look_for_news(window, cx);
         stats.look_for_announcements(cx);
@@ -450,6 +456,10 @@ impl Stats {
 
     pub fn settings(&self) -> &Settings {
         &self.settings
+    }
+
+    pub fn stream(&self) -> &Stream {
+        &self.stream
     }
 
     pub fn names(&self) -> &Names {
@@ -490,6 +500,11 @@ impl Stats {
             .session
             .as_ref()
             .filter(|s| s.end.is_none())
+    }
+
+    /// Opens or closes the web page of the overlay, as the settings say.
+    fn open_stream(&mut self, cx: &mut Context<Self>) {
+        self.stream = Stream::new(&self.settings.streaming, &self.engine, cx);
     }
 
     /// Opens the overlay's window the first time it is wanted.
@@ -1277,6 +1292,7 @@ impl Stats {
         if overlay::AVAILABLE {
             chosen += &format!(", overlay {}", on(settings.overlay));
         }
+        chosen += &format!(", OBS {}", on(settings.streaming.on));
         let content = move |_: &mut App| {
             if let Some(graphics) = &graphics {
                 report::note("Graphics", graphics);

@@ -112,6 +112,8 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
   installs it. Aaru checks that it is signed by its author first, then shows what is new.
 - **Announcements**: a line at the top of the window when something is wrong, for example
   after a game update.
+- **The overlay in OBS**, off by default: the same one as a web page, for a Browser source,
+  when you capture only the game.
 - **A local WebSocket**, off by default, for your own overlays, web pages and scripts:
   each hit, reaction, buff, wish or achievement as it happens. See
   [its documentation](docs/websocket.md).
