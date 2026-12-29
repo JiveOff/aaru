@@ -144,7 +144,7 @@ hit on an enemy: the actions just before it come at the same time. All of them h
 |---|---|
 | `fight` | `started` of the fight |
 | `id` | Tells the event apart from the others of this fight |
-| `t` | Milliseconds since the first hit, negative before it |
+| `t` | Milliseconds since the first hit, negative before it. Pauses of the game count here, unlike in `seconds` |
 | `cancelled` | `true` if it did not happen after all |
 
 **An event may be sent again with the same `id`: it replaces the previous one.** The

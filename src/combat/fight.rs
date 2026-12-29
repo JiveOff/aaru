@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 use serde::{Deserialize, Serialize};
 
 use super::OPENING_MS;
+use super::pauses::paused;
 use crate::buffs::Buff;
 use crate::endgame::Endgame;
 use crate::origins::Origin;
@@ -385,6 +386,9 @@ pub struct Fight {
     /// The team's gear when the fight started: it may change later.
     pub gear: Option<Roster>,
     pub timer: Option<Timer>,
+    /// Start and end of each pause of the game, when it is sure that it stopped. The other
+    /// times still count them: see `played`.
+    pub pauses: Vec<(i64, i64)>,
 }
 
 /// Totals for one source of damage.
@@ -467,7 +471,10 @@ impl Fight {
             own: self.own.clone(),
             gear: self.gear.clone(),
             timer: None,
+            pauses: self.pauses.clone(),
         };
+        next.pauses.retain(|(_, end)| *end > at);
+        self.pauses.retain(|(start, _)| *start < at);
         next.casts.retain(|c| at - c.at <= OPENING_MS);
         next.motions.retain(|m| at - m.at <= OPENING_MS);
         // The last distance before still holds.
@@ -554,6 +561,8 @@ impl Fight {
             hits: &self.hits[..counted(&self.hits)],
             absorbed: &absorbed[..counted(absorbed)],
             timer,
+            pauses: &self.pauses,
+            first: self.started(),
         }
     }
 
@@ -647,6 +656,9 @@ pub struct Tally<'a> {
     /// Empty when what shields took does not count.
     absorbed: &'a [Hit],
     timer: Option<Timer>,
+    pauses: &'a [(i64, i64)],
+    /// `Fight::started`: the pauses before it still count.
+    first: Option<i64>,
 }
 
 impl<'a> Tally<'a> {
@@ -679,15 +691,17 @@ impl<'a> Tally<'a> {
         last(self.hits).max(last(self.absorbed))
     }
 
-    /// From the first to the last hit dealt, or on the game's timer; at least one
-    /// second.
+    /// From the first to the last hit dealt without the pauses, or on the game's timer; at
+    /// least one second.
     pub fn seconds(self) -> f64 {
         let stop = self.timer.and_then(|t| t.stop);
         let elapsed = match (stop, self.start(), self.last_at()) {
             (Some(stop), ..) => stop.elapsed,
             (None, Some(start), Some(last)) => {
                 let now = self.timer.and_then(|t| t.now);
-                now.map_or(last, |now| now.max(last)) - start
+                let end = now.map_or(last, |now| now.max(last));
+                let from = self.first.unwrap_or(end).max(start);
+                end - start - paused(self.pauses, from, end)
             }
             _ => return 0.0,
         };

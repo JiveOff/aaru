@@ -91,6 +91,7 @@ impl Stats {
         live: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let fight = &*fight.played();
         let tally = fight.tally(self.settings.count());
         let detail = fight.started().map(|at| self.when(at, fight.endgame));
         let enemies = history::enemies(fight);

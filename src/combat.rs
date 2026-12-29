@@ -6,6 +6,7 @@ mod entities;
 mod fight;
 mod hits;
 mod moves;
+mod pauses;
 mod stage;
 mod vitals;
 
@@ -183,6 +184,7 @@ impl Combat {
         };
         match command {
             Command::Scene => {
+                // A menu closed by this says nothing of when it was.
                 self.play_on(at);
                 // Entering, leaving or restarting: the next hit opens a fight.
                 self.end = End::Final;
@@ -439,7 +441,10 @@ impl Combat {
             Command::LocalGadget => self.local_gadget(at, message),
             Command::Abilities => self.added_abilities(message),
             Command::Reaction => self.reports(at, message),
-            Command::Cast => self.press(at, message),
+            Command::Cast => {
+                self.never_stopped(at);
+                self.press(at, message);
+            }
             Command::Stage => {
                 let p = &protocol::current().stage;
                 self.enter_stage(message.message(p.info).and_then(|m| m.int(p.id)));
