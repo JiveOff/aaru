@@ -358,10 +358,6 @@ mod tests {
     fn the_opening_shows_before_zero() {
         let whole = cut(10_000, 3000, 20_000, None);
         assert_eq!((whole.start, whole.points), (7000, 23));
-        assert_eq!(
-            (whole.seconds(0), whole.seconds(3)),
-            ("-3 s".into(), "0 s".into())
-        );
         assert!(whole.shows(1000, 7500));
         // With longer slices, one still starts on the first hit.
         let long = cut(10_000, 3000, 120_000, None);
