@@ -120,14 +120,20 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   to read on Linux. Written every 5 s at most, without holding the model.
 - `app/src/view/fights.rs` lists them all, with filters. A fight without a mode falls
   under "Open world and others": also domains, and fights from before the mode was noted.
-  The length filter (`lengths.rs`, asked by a tester to leave out runs started over)
-  looks at the length in the list, which depends on the settings (`Settings::count`).
+- `Settings::listing` chooses the fights that are listed, by length and by place: asked by
+  testers whose resets and small enemies filled the list. The others are hidden, never
+  erased, and the page has them under "Hidden". Nothing is hidden by default. The length is the one
+  the lists show, so it depends on `Settings::count`. Pinned fights and the one going on
+  always show. The choice is in the settings and in a window of that page
+  (`app/src/view/listing.rs`), and every list follows it: use `Model::listed`. Records, bests and
+  the number of attempts still count hidden fights.
 - `marks.json` tells which fights are pinned or deleted. Pinned: never cleaned up. If
   the file cannot be read, nothing is cleaned up at all.
 - Deleting only marks the fight: it leaves every list, record and best, and can be
   restored for 30 days. After that its details are erased at launch, but its line stays
-  in `history.jsonl`, which is never rewritten. Use `Model::kept` or `Model::recent`,
-  not `history`, for anything shown. A deleted fight that goes on comes back.
+  in `history.jsonl`, which is never rewritten. Use `Model::listed` for a list,
+  `Model::kept` or `Model::recent` for a figure, never `history`. A deleted fight that goes on
+  comes back.
 - An old fight is exported to gcsim with the gear it was played with.
 
 ## Timeline

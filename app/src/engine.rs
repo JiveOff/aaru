@@ -34,6 +34,7 @@ use anyhow::Result;
 
 use crate::accounts::{self, Files, Login, Saved};
 use crate::assets;
+use crate::listing::Listing;
 use crate::presence::Presence;
 use crate::settings::{self, Settings};
 use crate::tools::{self, Running, Tools};
@@ -130,6 +131,8 @@ pub struct Model {
     pub presence: Presence,
     /// `Settings::count`.
     pub count: Count,
+    /// `Settings::listing`.
+    pub listing: Listing,
     pub names: Names,
     /// The WebSocket for other tools.
     pub tools: Running,
@@ -172,6 +175,7 @@ impl Model {
             link: Link::default(),
             presence: settings.presence.clone(),
             count: settings.count(),
+            listing: settings.listing.clone(),
             tools: Running::default(),
             names: Names::load(settings.language)?,
             lang: settings.language,
@@ -394,6 +398,19 @@ impl Model {
         let past = self.kept().rev().filter(move |f| Some(f.at) != at);
         let past = past.map(Cow::Borrowed);
         current.map(Cow::Owned).into_iter().chain(past)
+    }
+
+    /// The same without those that the player's settings hide. A fight going on is never
+    /// hidden: its length is not known yet.
+    pub fn listed(&self) -> impl Iterator<Item = Cow<'_, Summary>> {
+        self.recent().filter(|fight| !self.is_hidden(fight))
+    }
+
+    pub fn is_hidden(&self, fight: &Summary) -> bool {
+        let seconds = fight.tally(self.count).seconds;
+        !self.listing.holds(fight.endgame, seconds)
+            && !self.marks.pinned.contains(&fight.at)
+            && self.live_fight().and_then(Fight::started) != Some(fight.at)
     }
 
     /// The totals of a fight.
@@ -771,12 +788,12 @@ fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::listing::Lengths;
 
-    #[test]
-    fn old_fights_against_birds_are_hidden() {
-        let fight = |at, enemies: &[u64]| Summary {
+    fn fight(at: i64, seconds: f64, enemies: &[u64]) -> Summary {
+        Summary {
             at,
-            seconds: 1.0,
+            seconds,
             total: 368.0,
             enemies: enemies.iter().map(|id| (*id, 1)).collect(),
             characters: Vec::new(),
@@ -785,21 +802,37 @@ mod tests {
             shields: None,
             timed: None,
             timed_shields: None,
-        };
+        }
+    }
+
+    #[test]
+    fn old_fights_against_birds_are_hidden() {
         const FINCH: u64 = 28030401;
         const SLIME: u64 = 20011001;
         let mut model = Model::new(&Settings::default()).unwrap();
         model.history = vec![
-            fight(1, &[FINCH]),
-            fight(2, &[FINCH, SLIME]),
-            fight(3, &[FINCH]),
+            fight(1, 1.0, &[FINCH]),
+            fight(2, 1.0, &[FINCH, SLIME]),
+            fight(3, 1.0, &[FINCH]),
             // Enemies that appeared before Aaru started are unknown.
-            fight(4, &[]),
+            fight(4, 1.0, &[]),
         ];
         model.marks.pinned.insert(3);
         let kept: Vec<i64> = model.kept().map(|f| f.at).collect();
         assert_eq!(kept, [2, 3, 4]);
         assert_eq!(model.history.len(), 4);
+    }
+
+    #[test]
+    fn hidden_fights_are_kept_and_pinned_ones_still_listed() {
+        let mut model = Model::new(&Settings::default()).unwrap();
+        model.history = vec![fight(1, 4.0, &[]), fight(2, 45.0, &[]), fight(3, 4.0, &[])];
+        let listed = |model: &Model| model.listed().map(|f| f.at).collect::<Vec<_>>();
+        assert_eq!(listed(&model), [3, 2, 1]);
+        model.listing.lengths = Lengths::from(30);
+        model.marks.pinned.insert(1);
+        assert_eq!(listed(&model), [2, 1]);
+        assert_eq!(model.kept().count(), 3);
     }
 
     #[test]

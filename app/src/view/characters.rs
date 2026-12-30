@@ -805,7 +805,7 @@ impl Stats {
         let text = self.text();
         let color = tint(c);
         let fights: Vec<_> = model
-            .recent()
+            .listed()
             // Lent by the game: same name, but not the player's.
             .filter(|f| !f.lent.contains(&c.avatar))
             .filter(|f| self.tally(f).part(c.avatar).is_some())

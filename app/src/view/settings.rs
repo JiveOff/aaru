@@ -509,8 +509,21 @@ impl Stats {
                 cx.notify();
             }))
         });
+        let listed = v_flex()
+            .gap_4()
+            .child(
+                v_flex()
+                    .child(
+                        div()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(text.fights.to_list),
+                    )
+                    .child(small(text.fights.to_list_detail)),
+            )
+            .child(self.listing(cx));
         v_flex()
             .gap_6()
+            .child(listed)
             .child(shields.row(
                 text.settings.count_shields,
                 Some(text.settings.count_shields_detail),

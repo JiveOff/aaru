@@ -15,7 +15,7 @@ mod fights;
 mod gauges;
 mod goals;
 mod inventory;
-mod lengths;
+mod listing;
 mod loading;
 mod logo;
 mod look;
@@ -47,7 +47,7 @@ use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
 use aaru_core::achievements::Texts;
-use aaru_core::combat::{Element as Affinity, Entity as Fighter, Fight, Kind, Source};
+use aaru_core::combat::{Count, Element as Affinity, Entity as Fighter, Fight, Kind, Source};
 use aaru_core::discord::Link;
 use aaru_core::gear;
 use aaru_core::github::Schedule;
@@ -63,6 +63,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::base::{Button as Press, apply_system_reduce_motion};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tooltip::Tooltip;
@@ -75,6 +76,7 @@ use gpui_kit::*;
 use crate::arrival::Arriving;
 use crate::assets::{LOGO_ICON, has_image};
 use crate::engine::{Engine, Model, Status};
+use crate::listing::Listing;
 use crate::overlay;
 use crate::overlay::web::Stream;
 use crate::pictures::{self, picture};
@@ -238,9 +240,23 @@ fn fade_out(list: &UniformListScrollHandle) -> impl IntoElement {
     canvas(|_, _, _| (), paint).absolute().inset_0()
 }
 
-/// Account, number of fights saved and deleted, the last one, the one in progress, and
-/// whether the pages that need the game are there.
-type PastKey = (Option<u64>, usize, usize, Option<i64>, Option<i64>, bool);
+/// What the part of the menu that scrolls depends on.
+#[derive(PartialEq)]
+struct PastKey {
+    account: Option<u64>,
+    /// Fights saved, deleted and pinned.
+    saved: usize,
+    deleted: usize,
+    pinned: usize,
+    last: Option<i64>,
+    /// The last one of this session, and whether it still goes on: it may be hidden after.
+    current: Option<i64>,
+    fighting: bool,
+    listing: Listing,
+    count: Count,
+    /// Whether the pages that need the game are there.
+    live: bool,
+}
 
 /// A row of the part of the menu that scrolls. They all have the same height.
 enum MenuRow {
@@ -1120,6 +1136,11 @@ impl Stats {
         let Some(fight) = model.summary(at) else {
             return div().into_any_element();
         };
+        let text = self.text();
+        let stats = cx.entity();
+        let pinned = model.marks.pinned.contains(&at);
+        // A fight still going on would come back at the next hit.
+        let live = model.live_fight().and_then(Fight::started) == Some(at);
         self.nav_with(
             ("fight", at as u64),
             enemy_icons(&fight.enemies),
@@ -1128,6 +1149,22 @@ impl Stats {
             Page::Past(at),
             cx,
         )
+        .context_menu(move |menu, _, _| {
+            let (pin, delete) = (stats.clone(), stats.clone());
+            let label = if pinned {
+                text.fights.unpin
+            } else {
+                text.fights.pin_short
+            };
+            let item = PopupMenuItem::new(label).icon(Icon::new(IconName::Pin));
+            let menu = menu.item(item.on_click(move |_, _, cx| {
+                pin.update(cx, |this, cx| this.pin_fight(at, cx));
+            }));
+            let item = PopupMenuItem::new(text.fights.delete).icon(Icon::new(IconName::Trash));
+            menu.item(item.disabled(live).on_click(move |_, _, cx| {
+                delete.update(cx, |this, cx| this.delete_fight(at, cx));
+            }))
+        })
         .into_any_element()
     }
 
@@ -1154,14 +1191,18 @@ impl Stats {
         let current = model.combat.fights.back().and_then(Fight::started);
         let last = model.history.last().map(|f| f.at);
         let live = self.shows_live(model);
-        let key = (
-            model.uid,
-            model.history.len(),
-            model.marks.deleted.len(),
+        let key = PastKey {
+            account: model.uid,
+            saved: model.history.len(),
+            deleted: model.marks.deleted.len(),
+            pinned: model.marks.pinned.len(),
             last,
             current,
+            fighting: model.live_fight().is_some(),
+            listing: model.listing.clone(),
+            count: model.count,
             live,
-        );
+        };
         if let Some((known, rows)) = &*self.menu_rows.borrow()
             && *known == key
         {
@@ -1179,7 +1220,7 @@ impl Stats {
         rows.push(MenuRow::Fights);
         rows.extend(pages(3));
         let mut before = None;
-        for fight in model.recent() {
+        for fight in model.listed() {
             let day = day_of(fight.at);
             if day != before {
                 rows.extend(day.map(MenuRow::Day));
@@ -1670,6 +1711,7 @@ impl Render for Stats {
         let model = engine.model();
         self.animated = !cx.reduce_motion();
         self.advance(&model, cx);
+        self.follow_ends(window, cx);
         let asking = matches!(self.stage, Stage::Onboarding);
         let title_bar = TitleBar::new()
             .child(
@@ -1688,6 +1730,7 @@ impl Render for Stats {
             .text_size(px(13.))
             .child(title_bar)
             .children(self.export_window(&model, cx))
+            .children(self.listing_window(&model, cx))
             .children(self.import_window(&model, window, cx))
             .children(self.hit_window(&model, cx))
             .children(self.whats_new(cx));
@@ -1752,7 +1795,15 @@ impl Render for Stats {
                     .h_full()
                     .opacity(self.enter(0.05))
                     .children(self.notice_line(&model, cx))
-                    .child(div().flex_1().min_h_0().w_full().child(self.turn(content))),
+                    .child(
+                        div()
+                            .relative()
+                            .flex_1()
+                            .min_h_0()
+                            .w_full()
+                            .child(self.turn(content))
+                            .children(self.undo(cx)),
+                    ),
             );
         let root = root.children(self.enlarged_screen(&model, window, cx));
         root.child(
