@@ -258,10 +258,13 @@ Antoine on 2026-12-29, from a mockup.
 - It becomes a `Buff` of the enemy on itself, so it is on the timeline, behind each hit and
   in the exports. `Fight::resists` adds every known change, the team's included: shown
   during the fight only, red above the usual value and green below.
-- Checked on 2026-12-30: the numbers and steps of 14 kinds of enemies fit their lists, and
+- Checked on 2026-12-30: the numbers and steps of 13 kinds of enemies fit their lists, and
   the armour of a Pyroslinger and a Hydrogunner, the protection of a Cryo Regisvine and the first part of an Iniquitous Baptist
   start and end when the damage changes. The amounts give the measured ratios.
-- When a number does not fit the list, or an amount depends on something not known, the
+- An effect listed twice only counts once (Cryo Regisvine). The Baptist's numbers are one
+  lower than in the data somewhere after 14: not explained, and nothing that matters comes
+  after.
+- When a number up to the last one that matters does not fit the list, or an amount depends on something not known, the
   usual values stay. The same for 5 of the 132 enemies' lists with such an effect, not linked
   to a monster by the game's data. `Actor_SubHurtDelta` (Kairagi) is left out: how it adds up
   is not known. A true shield (Abyss) is not a resistance: its hits deal nothing.

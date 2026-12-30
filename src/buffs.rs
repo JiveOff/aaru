@@ -865,11 +865,15 @@ impl OwnEffects {
     }
 
     /// Whether the game's data has such a step. If not, the numbers are not what we think.
+    /// Those after the last effect that matters do not tell: the Iniquitous Baptist's are
+    /// one lower from there on, for a reason we do not know.
     pub(crate) fn fits(self, number: u64, step: u64) -> bool {
         let Some(place) = number.checked_sub(self.first) else {
             return true;
         };
-        // Others can come after.
+        if self.config.resists.keys().all(|last| place > *last) {
+            return true;
+        }
         let steps = self.config.steps.get(place as usize);
         steps.is_none_or(|steps| *steps < 0 || (step as i64) < *steps)
     }

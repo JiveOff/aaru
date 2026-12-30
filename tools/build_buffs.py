@@ -333,7 +333,8 @@ def own_resists(tables, abilities, configs):
         name = next((n for n in (short, f"{short}_01") if n in configs), None)
         if name is None:
             continue
-        names = [a.get("abilityName") for a in configs[name].get("abilities") or []]
+        # One listed twice only counts once: seen on the Cryo Regisvine.
+        names = list(dict.fromkeys(a.get("abilityName") for a in configs[name].get("abilities") or []))
         own = {i: n for i, n in enumerate(names) if n not in unsure and effects.get(n, {}).get("steps")}
         if own:
             place = places.setdefault(name, len(places))
