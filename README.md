@@ -89,7 +89,9 @@ Click a picture to see it larger.
   and your buffs, your pity on the wish screen, and the chests around you. On your stream too.
 - **[Your account](docs/guide/account.md)**: characters, artifacts, achievements, wishes,
   currencies and inventory, with what is left to farm. Exports for the usual tools, such as
-  Genshin Optimizer and StarDB.
+  Genshin Optimizer and StarDB. Aaru reads and writes [UIGF](https://uigf.org) wish histories,
+  exports achievements in UIAF, and is listed among
+  [UIGF's partner projects](https://uigf.org/en/partnership-list.html).
 - **[The world](docs/guide/map.md)**: a live map with chests, quests and underground floors, and
   farming routes that guide you in game, some made by the players of
   [Qiqi's Notebook](https://qiqis-notebook.com).
