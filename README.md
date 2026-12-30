@@ -33,17 +33,34 @@ see one, [open an issue](https://github.com/JiveOff/aaru/issues/new/choose).
 
 https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
 
+> [!NOTE]
+> **This video shows an older version.** Since then, Aaru has gained [the world](#the-world),
+> with its map and farming routes, a better interface and a reworked overlay. The Training
+> page in the video is not released yet: it is coming soon.
+
 ## Features
+
+<details open>
+<summary>The overview</summary>
+<br>
 
 <p align="center">
   <img src="docs/images/overview.png" alt="Aaru's overview: the current team, the last fight and achievements almost done" width="830">
 </p>
 
+</details>
+
 ### Fights
 
+<details open>
+<summary>A fight</summary>
+<br>
+
 <p align="center">
-  <img src="docs/images/fight.png" alt="A fight in Aaru: DPS over time, the buffs of a character on the same timeline, damage and share of each character" width="830">
+  <img src="docs/images/fight.png" alt="A fight in Aaru: DPS over time, who is on the field, the energy of each character and the buffs, all on the same timeline" width="830">
 </p>
+
+</details>
 
 - **Test your builds** wherever you like. The DPS test worlds that players make in Miliastra
   Wonderland are great for it, some with an enemy that never dies: Aaru goes well with
@@ -54,17 +71,20 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
 - **Shields**: the damage absorbed by enemies' shields, and a switch to count it in the DPS
   or not.
 - **Where the damage comes from**: each attack, skill, burst, passive and reaction.
-- **Buffs and debuffs**: who buffs whom, when and by how much, on a timeline under the
-  DPS chart. Click a hit to see what was active when it landed, on your character and on
-  the enemy.
+- **A timeline of the fight** under the DPS chart: who is on the field and what they play,
+  the energy of each character, when their burst was ready, their HP, and the particles
+  wasted on a full gauge. Swaps and buffs from just before the first hit are there too. Zoom
+  in with Ctrl and the mouse wheel, or switch from the DPS to **each hit**, one by one.
+- **Buffs and debuffs** on the same timeline: who buffs whom, when and by how much. Click a
+  hit to see what was active when it landed, on your character and on the enemy.
 - **Your rotation**, written as it was played, for example
-  `Furina E > Skirk E N2Q N5D N5C N5D N5`.
+  `Furina E > Skirk E N2Q N5D N5C N5D N5`. It can show walk cancels too, such as `N3W`: this
+  is a first try, and can miss some.
 - **Reactions** triggered by each character, and the **resistances** of enemies.
 - **Endgame modes** are recognized: Spiral Abyss, Imaginarium Theater, Stygian Onslaught
-  and Miliastra Wonderland. In some DPS test worlds,
-  Aaru can follow the world's own timer.
-- **History**: find any past fight by enemy, character or mode, and pin the ones that
-  matter. Full details are kept for 30 days by default, or forever if you prefer.
+  and Miliastra Wonderland. In some DPS test worlds, Aaru can follow the world's own timer.
+- **History**: find any past fight by enemy, character, mode or duration, and pin the ones
+  that matter. Full details are kept for 30 days by default, or forever if you prefer.
 - **Export** to [gcsim](https://gcsim.app), to compare a fight with its simulation, or to
   an [open file format](docs/fight-format.md).
 
@@ -72,19 +92,44 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
 
 ### On top of the game
 
+<details open>
+<summary>The overlay in a fight, as previewed in the settings</summary>
+<br>
+
+<p align="center">
+  <img src="docs/images/overlay.png" alt="The preview of the overlay in Aaru's settings, with an example fight: the DPS of the team at the bottom left, the last actions at the top, the active buffs at the bottom" width="830">
+</p>
+
+</details>
+
 - **Overlay** with your DPS, your team and the last actions you played, off by default.
-  The chests left around you have their own switch, as a radar or a circle around your character, and Aaru can guide you along a farming route.
-  Drag its elements where you want them. The game has to be windowed or borderless.
+  Drag its elements where you want them. It hides in scenes and dialogues. The game has to
+  be windowed or borderless.
+- **Active buffs** on the character you play: where each one comes from, who gives it, and a
+  ring that empties with the time left. The amounts can show too.
+- **Pity on the wish screen**: your count on each banner, and the 50/50s lost in a row for
+  Capturing Radiance. A new wish only counts a little later, so that a 5-star is not spoiled.
+- **Nearby chests**, off by default: the chests, oculi and challenges left around you, on a
+  radar, in a circle around your character, or both.
+- **In your stream**: OBS's Game Capture only takes the game, not the overlay, which is
+  another window. Turn on "Overlay for OBS" in Settings > Overlay and streaming, then paste
+  its address in a Browser source: it shows on your stream too. Off by default.
 - **Training** is turned off for now. It follows a rotation with you and shows the next
-  action in the overlay, as in the video. Its rotations come from the
-  [KQM Sim Database](https://db.kqm.gg), and we are waiting for KQM's answer on using them
-  and keeping them in this repository.
+  action in the overlay, as in the video. Its rotations would come from the
+  [KQM Sim Database](https://db.kqm.gg). The versions we publish do not contain them, and
+  building Aaru does not fetch them, while we wait for KQM's answer on using them.
 
 ### Your account
+
+<details open>
+<summary>A character</summary>
+<br>
 
 <p align="center">
   <img src="docs/images/characters.png" alt="A character in Aaru: constellations, talents, stats, weapon and artifacts" width="830">
 </p>
+
+</details>
 
 - **Characters** with their stats, weapon and artifacts.
 - **Artifacts**: search them by set, slot, main stat or rarity, and sort them by crit value
@@ -93,23 +138,62 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
   similar tools.
 - **Achievements**: what is left to do, what is almost done, and an export for StarDB
   or in the [UIAF](https://uigf.org/en/standards/uiaf.html) format.
-- **Wishes**: pity, 50/50s and averages. New wishes appear as you make them. Aaru
+- **Wishes**: pity, 50/50s, averages, and how close Capturing Radiance is. New wishes appear as you make them. Aaru
   supports the [UIGF](https://uigf.org) format (StarDB), to import and export. It also
   imports paimon.moe files, and exports CSV for spreadsheets.
 - **Inventory**: materials, weapons and currencies, with a search.
-- **Export** in the GOOD format, as a file or to the clipboard: the whole account from the
-  menu or the overview, or only the lists of a page.
+- **Export the account** from the overview, in any of these formats, as a file or to the
+  clipboard. Each page also exports its own list.
 - **To do**: choose the characters and weapons to raise, and see what is missing from your
   bag.
-- **Exploration** of each area.
-- **Map**: where you are, live, on the game's official map, with the chests, oculi, challenges
-  and Seelies around you, and everything else that the official map has, from its puzzles to the
-  ores, with a search. It changes world with you, and draws where you went: this session,
-  this week or always. This stays on your PC, and can be erased or turned off.
-- **Farming routes** for regional specialties, ores and other materials: from which teleport
-  point to leave, among those you have, and what to gather in which order. The overlay can
-  guide you along them.
 - Several accounts, each with its own data: switch from the top of the menu.
+
+### The world
+
+<details open>
+<summary>The map</summary>
+<br>
+
+<p align="center">
+  <img src="docs/images/map.png" alt="The map in Aaru: the player near Mondstadt, with the chests, oculi and teleport points around, and the list of what to show" width="830">
+</p>
+
+</details>
+
+<details open>
+<summary>A farming route</summary>
+<br>
+
+<p align="center">
+  <img src="docs/images/route.png" alt="A farming route in Aaru: 118 Qingxin in 22 steps, listed on the left and drawn on the map of Liyue" width="830">
+</p>
+
+</details>
+
+<details open>
+<summary>The guide of a route, over the game</summary>
+<br>
+
+<p align="center">
+  <img src="docs/images/guide.png" alt="The guide of a farming route over the game: the next Clearwater Jade on a small map, 69 m away and 121 m lower, and the closest ones on a circle around Mavuika" width="830">
+</p>
+
+</details>
+
+- **Map**: where you are, live, on the game's official map, with the chests, oculi,
+  challenges and Seelies around you, who guards a chest and why it is locked. Everything
+  else that the official map has is there too, from its puzzles to the ores, with a search.
+  It changes world with you.
+- **Farming routes** for regional specialties, ores and other materials: from which teleport
+  point to leave, among those you have, and what to gather in which order. A guide can lead
+  you over the game, and what you gathered is left out until it grows back.
+- **Where you went**, drawn on the map: this session, this week or always. This stays on
+  your PC, and can be erased or turned off.
+- **Exploration** of each area, with its true percentage above 100% if you want it.
+
+The map, the routes and the exploration are in beta: a point can be missing or in the wrong
+place, and a route can be odd. If something looks wrong,
+[tell us](https://github.com/JiveOff/aaru/issues/new?template=2-map.yml), even for a small thing.
 
 ### Beyond Aaru
 
@@ -117,14 +201,13 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
   your server and even your DPS. You choose what goes on each line, or turn it all off. Aaru
   reconnects by itself when Discord restarts.
 - **In the background**: Aaru can stay in the notification area once its window is closed.
-  Its icon turns red during a fight. On Linux, it can also open there with the computer, to
-  be ready before the game. Both are off by default.
+  Its icon turns red during a fight. It can also open there with the computer, to be ready
+  before the game: on Windows, once it is installed in `Program Files`. Both are off by
+  default.
 - **New versions**: a dot at the bottom left tells you when one is out, and a click
   installs it. Aaru checks that it is signed by its author first, then shows what is new.
 - **Announcements**: a line at the top of the window when something is wrong, for example
   after a game update.
-- **The overlay in OBS**, off by default: the same one as a web page, for a Browser source,
-  when you capture only the game.
 - **A local WebSocket**, off by default, for your own overlays, web pages and scripts:
   each hit, reaction, buff, wish or achievement as it happens. See
   [its documentation](docs/websocket.md).
@@ -132,14 +215,14 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
 ## Getting started
 
 **[Download the latest version](https://github.com/JiveOff/aaru/releases/latest)**: the file
-ending in `windows-x64.zip`.
+ending in `setup.exe`.
 
 You need Windows 10 or later, and administrator rights, which Windows requires to read
-network traffic. There is nothing else to install: Aaru is a single executable, with no
-driver. So far it has only been tried on Windows 11.
+network traffic. Aaru is a single executable: it adds no driver and needs nothing else. So
+far it has only been tried on Windows 11.
 
-1. Unzip the file where you want to keep Aaru.
-2. Open `aaru.exe` and accept when Windows asks for administrator rights.
+1. Open the file and accept when Windows asks for administrator rights.
+2. Click **Install**, or **Open without installing** to have a look first.
 3. Then start Genshin Impact, let it load, and enter through the door on the title screen.
 4. That's it: your characters appear when the game connects, and your first fight with
    your first hit.
@@ -153,23 +236,42 @@ the file comes from this repository, see [Check a download](#check-a-download).
 
 A game update can break Aaru until it is adapted to it.
 
+### Install it or not
+
+Both work, with the same features except opening with the computer, and the same data. You
+can install later, in Settings > General.
+
+**We suggest installing it.** Aaru needs administrator rights each time it reads the game's
+traffic, and a program with such rights is better kept out of the Downloads folder, where
+any other program can change it. `Program Files`, where Aaru goes unless you choose another
+folder, can only be changed by an administrator. Aaru then opens from the Start menu.
+
+**Without installing**, you can also take the file ending in `windows-x64.zip`: unzip it
+where you want to keep Aaru, open `aaru.exe`, and choose **Open without installing**.
+
+**To remove it**, use Uninstall in Windows' list of installed apps, or in Aaru's settings.
+Your fights and wishes stay on your PC, unless you tick the box to delete them too. Without
+an installation, delete the file, and `%APPDATA%\Aaru` for your data.
+
 **On Linux**, there is an experimental version: the file ending in
-`linux-x64.tar.gz`, when the version has one. Its [guide](docs/linux.md) is inside.
+`linux-x64.tar.gz`, when the version has one. It can install itself too: its
+[guide](docs/linux.md) is inside.
 
 Something does not work, or a fight looks wrong?
 [Open an issue](https://github.com/JiveOff/aaru/issues/new/choose), with a screenshot.
 
 ### Check a download
 
-Each version comes with two proofs that nobody else can make. Both are checked on the
-`.zip` file, before unzipping it, with its version in place of `x.y.z`:
+Each version comes with two proofs that nobody else can make. Both are checked on the file
+you downloaded, before opening it, with its version in place of `x.y.z`. For the archives,
+put their name in place of the installer's:
 
-- **Signed by its author.** Download the `.zip.asc` file too, then, with
+- **Signed by its author.** Download the `.asc` file of the same name too, then, with
   [GnuPG](https://gnupg.org):
 
   ```
   curl -L https://github.com/JiveOff.gpg | gpg --import
-  gpg --verify aaru-x.y.z-windows-x64.zip.asc aaru-x.y.z-windows-x64.zip
+  gpg --verify aaru-x.y.z-setup.exe.asc aaru-x.y.z-setup.exe
   ```
 
   It must say "Good signature", with the fingerprint
@@ -178,7 +280,7 @@ Each version comes with two proofs that nobody else can make. Both are checked o
 - **Built from this source code**, by GitHub, with [GitHub CLI](https://cli.github.com):
 
   ```
-  gh attestation verify aaru-x.y.z-windows-x64.zip --repo JiveOff/aaru
+  gh attestation verify aaru-x.y.z-setup.exe --repo JiveOff/aaru
   ```
 
 An Aaru that shows "Unofficial build" at the bottom left was built by someone else, or by
@@ -246,7 +348,7 @@ Aaru has no server, no account and no telemetry. What it knows about you is stor
 | The activity you chose to show | Discord, through the application on your PC | While you play. Can be turned off |
 | Your wish history request, with the key the game created for it | HoYoverse's own service | Only when you click Update. Aaru never saves the key |
 | Requests for the game's images and the descriptions of talents | [gi.yatta.moe](https://gi.yatta.moe), a fan site | When they are shown. Can be turned off |
-| Requests for the images of the official map, its lists of points, its recommended routes, and what players wrote about a point | HoYoverse's sites | When you open the Map page, show a kind of points or a route, click a point or a chest, or show the map in the overlay. Turned off with the previous one |
+| Requests for the images of the official map, its lists of points, its recommended routes, and what players wrote about a point | HoYoverse's sites | When you open the Map page, show a kind of points or a route, click a point or a chest, see the question about nearby chests on the welcome screens, or show the map in the overlay. Turned off with the previous one |
 | A request for Aaru's latest version | GitHub | At launch, then every 5 minutes. Can be turned off |
 | A request for the notes of Aaru's versions | GitHub | At launch after an update, until you close the window that shows them. Turned off with the previous one |
 | A request for the announcements about Aaru | GitHub | At launch, then every 10 minutes. Can be turned off |
