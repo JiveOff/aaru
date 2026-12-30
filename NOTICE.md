@@ -50,6 +50,7 @@ both belong to HoYoverse.
 | Shizuka | - | thanks only | - |
 | [animegamedata2](https://gitlab.com/Dimbreath/animegamedata2) | Dimbreath | most of `data/`, made when building, not in this repository | © HoYoverse |
 | [Project Amber](https://gi.yatta.moe) | gi.yatta.moe | the game's images and the descriptions of talents, not in this repository | © HoYoverse |
+| [Qiqi's Notebook](https://qiqis-notebook.com) | its team and the authors of the routes | the routes made by players, not in this repository; its team agreed | none found |
 | [gcsim](https://github.com/genshinsim/gcsim) | genshinsim | `data/gcsim.json`: the names it knows | AGPL-3.0 |
 | [paimon.moe](https://github.com/MadeBaruna/paimon-moe) | Made Baruna | `data/banners.json`: past banners | MIT |
 | [genshin-anomaly](https://github.com/JoLoZ/genshin-anomaly) | JoLoZ | `config/exploration_max.toml`: the highest exploration known per area | Apache-2.0 |

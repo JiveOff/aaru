@@ -108,6 +108,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `data/`, `tools/sources.toml` | The game's data, not in Git since 2026-12-29 (asked by Antoine). `python3 tools/update.py` makes it, from the commits listed in `sources.toml`; `build.rs` says when to run it again. Never edit it by hand, nor commit it: change the script. |
 | `.github/workflows/data.yml` | Makes it for the other workflows, and keeps it in a cache until a script or a source changes. |
 | `docs/fight-format.md`, `src/fight_file.rs` | Open format for shared fights, and its export. |
+| `src/notebook.rs`, `app/src/view/map/players.rs` | The routes made by players, read live from Qiqi's Notebook with its team's agreement: see `dev/routes.md`. |
 | `src/images.rs`, `app/src/assets.rs` | The game's images: downloaded when first shown, then kept in `images`, beside an installed Aaru, otherwise in `%APPDATA%\Aaru`. |
 | `app/src/arrival.rs` | The grey shape in the place of an image that is not there yet, and how the image comes in. |
 | `app/src/pictures.rs` | The same images once decoded: show them with `picture`, never with `img` and a name, or GPUI keeps them until Aaru closes. |

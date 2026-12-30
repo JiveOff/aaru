@@ -40,6 +40,7 @@ pub mod map;
 pub mod marks;
 pub mod materials;
 pub mod names;
+pub mod notebook;
 pub mod origins;
 pub mod page;
 pub mod planner;

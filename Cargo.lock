@@ -9434,6 +9434,7 @@ checksum = "b019e091c7f0b7d69ff216293c10bfaffc2073516b55ee4bb38e897fbed17559"
 dependencies = [
  "base64 0.23.1",
  "der 0.8.3",
+ "flate2",
  "log",
  "native-tls",
  "percent-encoding",
