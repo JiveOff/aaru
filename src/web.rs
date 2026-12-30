@@ -1,6 +1,7 @@
 //! Requests to the Internet. Only these parts of Aaru make any: the wishes, the ledger, the
 //! images, the map, the descriptions of talents, the upcoming characters, the players' routes,
-//! the announcements, and the search for a new version with its download and its news.
+//! the announcements, the search for a new version with its download and its news, and the
+//! account sent to Teyvat.me (`teyvat`).
 
 use std::time::Duration;
 

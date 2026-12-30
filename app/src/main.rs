@@ -27,6 +27,7 @@ mod settings;
 mod setup;
 mod startup;
 mod text;
+mod teyvat;
 mod theme;
 mod tools;
 mod tray;

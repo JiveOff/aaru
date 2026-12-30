@@ -391,12 +391,14 @@ impl Model {
     fn apply(&mut self, at: i64, id: u16, message: &[u8]) {
         if self.roster.command(at, id, message) {
             self.unsaved.roster = true;
+            self.account_version += 1;
             let (player, bag) = (self.world.player, self.roster.materials());
             self.unsaved.harvest |= self.harvest.count(at, player, bag);
             self.touch();
         }
         if self.account.command(id, message) {
             self.unsaved.account = true;
+            self.account_version += 1;
             self.touch();
         }
         if let Some(uid) = self.account.uid().filter(|uid| self.uid != Some(*uid)) {
@@ -446,6 +448,7 @@ impl Model {
         self.ledger = saved_ledger(uid).unwrap_or_default().into();
         (self.unsaved.roster, self.unsaved.harvest) = (true, true);
         self.unsaved.account = true;
+        self.account_version += 1;
         self.keep(early);
         if marks != Marks::default() {
             self.marks.merge(marks);
