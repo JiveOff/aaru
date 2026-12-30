@@ -35,7 +35,7 @@ pub(super) enum Tab {
 
 impl Tab {
     /// In the order of the menu.
-    pub(super) const MENU: [Self; 10] = [
+    pub(super) const MENU: [Self; 11] = [
         Self::General,
         Self::Fights,
         Self::World,
