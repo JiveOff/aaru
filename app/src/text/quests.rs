@@ -61,8 +61,8 @@ pub(super) static ENGLISH: Quests = Quests {
 pub(super) static FRENCH: Quests = Quests {
     title: "Quêtes",
     world: "Quêtes du monde",
-    archon: "Quêtes d'Archon",
-    story: "Quêtes de légende",
+    archon: "Quêtes d'Archons",
+    story: "Quêtes d'histoire",
     elsewhere: "Ailleurs",
     search: "Chercher une quête",
     all: "Toutes",
