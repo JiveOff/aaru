@@ -186,10 +186,20 @@ pub(super) fn fighting(model: &Model) -> bool {
     !model.combat.fights.is_empty() && !model.combat.over()
 }
 
+/// The first hit on an enemy that cannot be hurt yet is taken back when the server answers:
+/// a fight only shows after that time.
+const ANSWERED_MS: i64 = 400;
+
 fn shown_fight(model: &Model, now: i64, kept_ms: i64) -> Option<(&Fight, bool)> {
-    let fight = model.combat.fights.back().filter(|f| !f.hits.is_empty())?;
-    let live = !model.combat.over();
-    let kept = live || now - fight.last_at()? <= kept_ms;
+    let fights = &model.combat.fights;
+    let begun = |f: &&Fight| !f.hits.is_empty() && now - f.hits[0].at >= ANSWERED_MS;
+    let fight = fights.iter().rev().find(begun)?;
+    let last = fights.back().is_some_and(|last| std::ptr::eq(last, fight));
+    let live = last && !model.combat.over();
+    // Still there when the next one began: it stays until that one shows.
+    let next = fights.back().filter(|_| !last).and_then(|f| f.hits.first());
+    let until = next.map_or(now, |hit| hit.at);
+    let kept = live || until - fight.last_at()? <= kept_ms;
     kept.then_some((fight, live))
 }
 
@@ -407,7 +417,8 @@ pub(super) fn on_display(engine: &Engine, stats: &Stats, fights: bool, pointer: 
                 Some(_) => Nearby::of_route(&model, settings),
                 None => Nearby::new(&model, stats.names(), settings),
             });
-            let buffs = Buffs::new(&model, settings, now);
+            let anytime = settings.overlay_buffs_anytime && guided;
+            let buffs = Buffs::new(&model, settings, anytime, now);
             let display = Display::new(&model, session, log, now);
             let display = Display {
                 damage: display.damage.filter(|_| fights),

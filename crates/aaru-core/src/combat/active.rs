@@ -7,6 +7,9 @@ use crate::combat::buffs::{self, Buff, Only, Origin};
 /// stays this long, or it would blink.
 pub(super) const LINGER_MS: i64 = 300;
 
+/// One there for longer than this without a ring is likely to stay for good.
+const LASTING_MS: i64 = 30_000;
+
 /// What one talent, weapon or set gives to the character played.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Active {
@@ -18,6 +21,8 @@ pub struct Active {
     pub lowers: bool,
     /// Nothing tells its end, even at its start.
     endless: bool,
+    /// When the last of its effects was given, or should have ended.
+    since: i64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -77,11 +82,15 @@ impl Combat {
     }
 
     fn together(&self, group: &[&Buff], now: i64) -> Active {
-        let fight = self.fights.back().filter(|_| !self.over());
+        let (fight, over) = (self.fights.back(), self.over());
         let now = self.stopped.map_or(now, |since| now.min(since));
         // The part that lasts the longest.
         let mut best: (&Buff, Option<Left>) = (group[0], None);
         for buff in group {
+            let given =
+                |b: &Buff| (b.at, b.target, b.number) == (buff.at, buff.target, buff.number);
+            // One given since then has nothing to do with it.
+            let fight = fight.filter(|fight| !over || fight.buffs.iter().any(given));
             let hits = fight.and_then(|fight| fight.hits_left(buff));
             let time = buff.time_left(now);
             let shares = [time.map(|(share, _)| share), hits];
@@ -96,12 +105,14 @@ impl Combat {
             }
         }
         let (buff, left) = best;
+        let since = group.iter().map(|b| b.lasts.map_or(b.at, |l| l.until));
         // One that was put back with another amount is not counted twice.
         let all_ended = group.iter().all(|b| b.end.is_some());
         let live = group.iter().filter(|b| all_ended || b.end.is_none());
         let stats = buffs::sum(live.flat_map(|b| &b.stats));
         let lowers = stats.iter().all(|(_, v)| v.is_some_and(|v| v < 0.));
         Active {
+            since: since.max().unwrap_or(buff.at),
             buff: buff.clone(),
             left,
             stats,
@@ -114,6 +125,12 @@ impl Combat {
 }
 
 impl Active {
+    /// Nothing worth watching outside a fight: a passive that never stops, or one whose end was
+    /// missed.
+    pub fn is_lasting(&self, now: i64) -> bool {
+        self.left.is_none() && now - self.since > LASTING_MS
+    }
+
     fn is_constant(&self, holder: EntityId) -> bool {
         let shared = matches!(
             self.buff.origin(),
