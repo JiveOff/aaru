@@ -112,6 +112,13 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
+        let anytime = Toggle::new("overlay-buffs-anytime")
+            .checked(self.settings.overlay_buffs_anytime)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.overlay_buffs_anytime = *on;
+                this.save();
+                cx.notify();
+            }));
         let amounts = Toggle::new("overlay-buff-amounts")
             .checked(self.settings.overlay_buff_amounts)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
@@ -134,6 +141,12 @@ impl Stats {
         let mut rows = Vec::new();
         if self.settings.shows_buffs() {
             rows = vec![
+                anytime
+                    .row(
+                        text.overlay.buffs_anytime,
+                        Some(text.overlay.buffs_anytime_detail),
+                    )
+                    .into_any_element(),
                 amounts
                     .row(
                         text.overlay.buff_amounts,
