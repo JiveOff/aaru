@@ -242,7 +242,10 @@ Antoine on 2026-12-29, from a mockup.
   Stygians, 0 to 200, then 0 on her burst (268 of 268 changes add up, everyone at 0).
 - On leaving a stage, the usual team is back before the fight is over: `Fight::fielded`
   keeps its HP, energy and swaps out.
-- Not known: who healed, who made a particle, other reasons than those listed. Mavuika
+- Who heals is in `[heal]`, one of the combat actions, kept in `Fight::heals`. Its numbers,
+  and the reasons 5, 102, 103 and 105 of `[change]`, come from other tools: to be checked on
+  recordings.
+- Not known: who made a particle, other reasons than those listed. Mavuika
   once got 112.5 at a stroke from a talent, not explained.
 - `Hit.boost`, the reaction that raised a hit (`amplified` and `added` in `[hit]`):
   replayed on three captures with Vaporize, Melt, Aggravate and Spread. Fights without

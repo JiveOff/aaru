@@ -490,6 +490,10 @@ fn cause_fields(cause: Cause) -> (&'static str, Option<&'static str>) {
         Cause::Orb(of) => ("orb", name(of)),
         Cause::Healing => ("healing", None),
         Cause::Drain => ("drain", None),
+        Cause::Fall => ("fall", None),
+        Cause::Item => ("item", None),
+        Cause::Revival => ("revival", None),
+        Cause::Statue => ("statue", None),
     }
 }
 

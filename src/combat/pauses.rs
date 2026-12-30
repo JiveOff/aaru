@@ -91,6 +91,7 @@ impl Fight {
             .for_each(|a| sooner(&mut a.at));
         fight.field.iter_mut().for_each(|(at, _)| sooner(at));
         fight.vitals.iter_mut().for_each(|v| sooner(&mut v.at));
+        fight.heals.iter_mut().for_each(|h| sooner(&mut h.at));
         for buff in &mut fight.buffs {
             sooner(&mut buff.at);
             buff.end.iter_mut().for_each(sooner);

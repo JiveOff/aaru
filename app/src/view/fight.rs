@@ -143,6 +143,7 @@ impl Stats {
                         ))
                         .children(self.absorbed(fight))
                         .children(self.self_inflicted(fight))
+                        .children(self.healing(fight))
                         .child(self.enemies(fight, live))
                         .children(self.rotation(fight, model, cx))
                         .child(self.hits(fight, cx))
@@ -625,6 +626,62 @@ impl Stats {
                 .child(cell(56.).child(fight.self_inflicted.len().to_string()))
                 .child(cell(64.).child("–"))
                 .child(cell(72.).child("–"))
+        })
+    }
+
+    /// HP given back to the team, below the characters: in total, then by whom.
+    fn healing(&self, fight: &Fight) -> Option<impl IntoElement + use<>> {
+        let text = self.text();
+        let healers = fight.healing();
+        let gained: f64 = healers.iter().map(|h| h.gained).sum();
+        let excess: f64 = healers.iter().map(|h| h.excess).sum();
+        let times: usize = healers.iter().map(|h| h.times).sum();
+        let in_excess = |amount: f64| format!("{} {}", text.number(amount), text.fight.in_excess);
+        (times > 0).then(|| {
+            v_flex()
+                .flex_shrink_0()
+                .text_color(theme::muted())
+                .child(
+                    row()
+                        .child(
+                            h_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .gap_3()
+                                .child(Icon::new(IconName::Heart).size(px(14.)))
+                                .child(text.fight.healing)
+                                .child(div().text_size(px(12.)).child(in_excess(excess))),
+                        )
+                        .child(cell(80.).child(text.number(gained)))
+                        .child(cell(64.).child("–"))
+                        .child(cell(56.).child("–"))
+                        .child(cell(56.).child(times.to_string()))
+                        .child(cell(64.).child("–"))
+                        .child(cell(72.).child("–")),
+                )
+                .child(
+                    h_flex()
+                        .pl(px(46.))
+                        .pr_5()
+                        .pb_2()
+                        .gap_4()
+                        .flex_wrap()
+                        .text_size(px(12.))
+                        .children(healers.into_iter().map(|healer| {
+                            h_flex()
+                                .gap_2()
+                                .children(match healer.source {
+                                    Source::Avatar { avatar, .. } => Some(portrait(avatar, 16.)),
+                                    _ => None,
+                                })
+                                .child(self.source(healer.source))
+                                .child(
+                                    div()
+                                        .text_color(theme::secondary())
+                                        .child(text.number(healer.gained)),
+                                )
+                        })),
+                )
         })
     }
 

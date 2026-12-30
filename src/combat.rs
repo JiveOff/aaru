@@ -475,7 +475,7 @@ impl Combat {
         }
     }
 
-    /// Hits and moves.
+    /// Hits, moves and healing.
     fn actions(&mut self, at: i64, message: Message) {
         let p = protocol::current();
         for entry in message.messages(p.combat.entry) {
@@ -485,6 +485,8 @@ impl Combat {
             let kind = entry.int(p.combat.kind);
             if kind == Some(p.combat.motion) {
                 self.motion(at, data);
+            } else if kind == Some(p.combat.heal) {
+                self.heal(at, data);
             } else if kind == Some(p.combat.hit)
                 && let Some(result) = data.message(p.hit.result)
             {
