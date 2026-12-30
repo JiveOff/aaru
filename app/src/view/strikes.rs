@@ -262,7 +262,7 @@ impl Stats {
             let total = aaru_core::buffs::sum(lines.iter().flat_map(|line| &line.stats));
             v_flex()
                 .child(small_text(text.buffs_on(&name)))
-                .child(text.buff_stats(&total))
+                .child(buffs::whole_parts(&text.buff_total(&total)))
         }))
     }
 }

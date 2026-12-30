@@ -222,7 +222,7 @@ impl Stats {
         let crowded = sides.is_none_or(|(left, right)| left.max(right) < NAMED);
         let inside = widest.filter(|i| crowded || width(spans[*i]) >= NAMED);
         let label = || {
-            self.buff_name(line).child(
+            self.buff_name(line).truncate().child(
                 div()
                     .flex_shrink_0()
                     .text_color(theme::secondary())
@@ -318,7 +318,7 @@ impl Stats {
         }
     }
 
-    /// Who gives it, and with what.
+    /// Who gives it, and with what. The name wraps, unless the caller truncates it.
     fn buff_name(&self, line: &Line) -> Div {
         let text = self.text();
         let name = self.buff_title(line);
@@ -340,7 +340,7 @@ impl Stats {
                 .text_color(theme::muted())
                 .into_any_element(),
             })
-            .child(div().min_w_0().truncate().child(name))
+            .child(div().min_w_0().overflow_hidden().child(name))
             .children(origin.map(|o| {
                 div()
                     .flex_shrink_0()
@@ -399,26 +399,28 @@ impl Stats {
                 .gap_1()
                 .child(small_text(text.buffs_on(&name)))
                 .child(
-                    div()
-                        .pb_1()
-                        .when(!empty, |this| this.font_weight(FontWeight::SEMIBOLD))
-                        .child(if empty {
-                            text.fight.no_buff.into()
-                        } else {
-                            self.text().buff_stats(&total)
-                        }),
+                    if empty {
+                        div().child(text.fight.no_buff)
+                    } else {
+                        whole_parts(&text.buff_total(&total)).font_weight(FontWeight::SEMIBOLD)
+                    }
+                    .pb_1(),
                 )
                 .children(lines.iter().map(|line| {
+                    // The name keeps its room: the amounts go below it when both do not fit.
                     h_flex()
                         .min_h(px(26.))
-                        .gap_3()
-                        .child(self.buff_name(line).flex_1())
+                        .py(px(3.))
+                        .flex_wrap()
+                        .gap_x_3()
+                        .child(self.buff_name(line).flex_shrink_0().max_w_full())
                         .child(
-                            div()
-                                .flex_shrink_0()
+                            whole_parts(&self.amounts(line))
+                                .max_w_full()
+                                .ml_auto()
+                                .justify_end()
                                 .text_size(px(12.))
-                                .text_color(theme::secondary())
-                                .child(self.amounts(line)),
+                                .text_color(theme::secondary()),
                         )
                 }))
         });
@@ -432,4 +434,13 @@ impl Stats {
             .bg(theme::raised())
             .children(columns)
     }
+}
+
+/// "ATK +45% · CRIT DMG +20%", going to the next line between two effects, never inside one.
+pub(super) fn whole_parts(amounts: &str) -> Div {
+    let parts = amounts.split_inclusive(" · ");
+    h_flex()
+        .flex_wrap()
+        .gap_x_1()
+        .children(parts.map(|part| div().child(part.trim_end().to_string())))
 }
