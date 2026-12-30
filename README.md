@@ -40,27 +40,48 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
 
 ## Features
 
-<details open>
-<summary>The overview</summary>
-<br>
+Click a picture to see it larger.
 
-<p align="center">
-  <img src="docs/images/overview.png" alt="Aaru's overview: the current team, the last fight and achievements almost done" width="830">
-</p>
-
-</details>
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/images/overview.png"><img src="docs/images/overview.png" alt="Aaru's overview: the current team, the last fight and achievements almost done"></a><br>
+      <sub>The overview</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/images/fight.png"><img src="docs/images/fight.png" alt="A fight in Aaru: DPS over time, who is on the field, the energy of each character and the buffs, all on the same timeline"></a><br>
+      <sub>A fight, second by second</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/images/characters.png"><img src="docs/images/characters.png" alt="A character in Aaru: constellations, talents, stats, weapon and artifacts"></a><br>
+      <sub>A character</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/images/overlay.png"><img src="docs/images/overlay.png" alt="The preview of the overlay in Aaru's settings, with an example fight: the DPS of the team at the bottom left, the last actions at the top, the active buffs at the bottom"></a><br>
+      <sub>The overlay in a fight, previewed in the settings</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/images/map.png"><img src="docs/images/map.png" alt="The map in Aaru: the player near Mondstadt, with the chests, oculi and teleport points around, and the list of what to show"></a><br>
+      <sub>The live map</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/images/route.png"><img src="docs/images/route.png" alt="A farming route in Aaru: 118 Qingxin in 22 steps, listed on the left and drawn on the map of Liyue"></a><br>
+      <sub>A farming route</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/images/guide.png"><img src="docs/images/guide.png" alt="The guide of a farming route over the game: the next Clearwater Jade on a small map, 69 m away and 121 m lower, and the closest ones on a circle around Mavuika"></a><br>
+      <sub>The guide of a route, over the game</sub>
+    </td>
+  </tr>
+</table>
 
 ### Fights
-
-<details open>
-<summary>A fight</summary>
-<br>
-
-<p align="center">
-  <img src="docs/images/fight.png" alt="A fight in Aaru: DPS over time, who is on the field, the energy of each character and the buffs, all on the same timeline" width="830">
-</p>
-
-</details>
 
 - **Test your builds** wherever you like. The DPS test worlds that players make in Miliastra
   Wonderland are great for it, some with an enemy that never dies: Aaru goes well with
@@ -94,16 +115,6 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
 
 ### On top of the game
 
-<details open>
-<summary>The overlay in a fight, as previewed in the settings</summary>
-<br>
-
-<p align="center">
-  <img src="docs/images/overlay.png" alt="The preview of the overlay in Aaru's settings, with an example fight: the DPS of the team at the bottom left, the last actions at the top, the active buffs at the bottom" width="830">
-</p>
-
-</details>
-
 - **Overlay** with your DPS, your team and the last actions you played, off by default.
   Drag its elements where you want them. It hides in scenes and dialogues. The game has to
   be windowed or borderless.
@@ -122,16 +133,6 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
   building Aaru does not fetch them, while we wait for KQM's answer on using them.
 
 ### Your account
-
-<details open>
-<summary>A character</summary>
-<br>
-
-<p align="center">
-  <img src="docs/images/characters.png" alt="A character in Aaru: constellations, talents, stats, weapon and artifacts" width="830">
-</p>
-
-</details>
 
 - **Characters** with their stats, weapon and artifacts.
 - **Artifacts**: search them by set, slot, main stat or rarity, and sort them by crit value
@@ -162,36 +163,6 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
   stays on your PC, and can be erased or turned off.
 
 ### The world
-
-<details open>
-<summary>The map</summary>
-<br>
-
-<p align="center">
-  <img src="docs/images/map.png" alt="The map in Aaru: the player near Mondstadt, with the chests, oculi and teleport points around, and the list of what to show" width="830">
-</p>
-
-</details>
-
-<details open>
-<summary>A farming route</summary>
-<br>
-
-<p align="center">
-  <img src="docs/images/route.png" alt="A farming route in Aaru: 118 Qingxin in 22 steps, listed on the left and drawn on the map of Liyue" width="830">
-</p>
-
-</details>
-
-<details open>
-<summary>The guide of a route, over the game</summary>
-<br>
-
-<p align="center">
-  <img src="docs/images/guide.png" alt="The guide of a farming route over the game: the next Clearwater Jade on a small map, 69 m away and 121 m lower, and the closest ones on a circle around Mavuika" width="830">
-</p>
-
-</details>
 
 - **Map**: where you are, live, on the game's official map, with the chests, oculi,
   challenges and Seelies around you, who guards a chest and why it is locked. Everything
