@@ -83,8 +83,9 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
 - **Reactions** triggered by each character, and the **resistances** of enemies.
 - **Endgame modes** are recognized: Spiral Abyss, Imaginarium Theater, Stygian Onslaught
   and Miliastra Wonderland. In some DPS test worlds, Aaru can follow the world's own timer.
-- **History**: find any past fight by enemy, character, mode or duration, and pin the ones
-  that matter. Full details are kept for 30 days by default, or forever if you prefer.
+- **History**: find any past fight by enemy, character or mode, and pin the ones that matter.
+  Choose which ones are listed, by length, place and enemy: the others are hidden, never
+  erased. Full details are kept for 30 days by default, or forever if you prefer.
 - **Export** to [gcsim](https://gcsim.app), to compare a fight with its simulation, or to
   an [open file format](docs/fight-format.md).
 
@@ -138,6 +139,8 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
   similar tools.
 - **Achievements**: what is left to do, what is almost done, and an export for StarDB
   or in the [UIAF](https://uigf.org/en/standards/uiaf.html) format.
+- **Quests**: World, Archon and Story Quests, with what is open, what is left and the
+  Primogems of each. For many World Quests, the game does not say what comes first.
 - **Wishes**: pity, 50/50s, averages, and how close Capturing Radiance is. New wishes appear as you make them. Aaru
   supports the [UIGF](https://uigf.org) format (StarDB), to import and export. It also
   imports paimon.moe files, and exports CSV for spreadsheets.
@@ -147,6 +150,8 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
 - **To do**: choose the characters and weapons to raise, and see what is missing from your
   bag.
 - Several accounts, each with its own data: switch from the top of the menu.
+- **Play sessions**: when you played each account, for how long and how many fights. This
+  stays on your PC, and can be erased or turned off.
 
 ### The world
 
@@ -183,10 +188,16 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
 - **Map**: where you are, live, on the game's official map, with the chests, oculi,
   challenges and Seelies around you, who guards a chest and why it is locked. Everything
   else that the official map has is there too, from its puzzles to the ores, with a search.
-  It changes world with you.
+  It changes world with you, shows the names of places, and the underground floor you are on.
+- **What you already found** is marked: the chests opened while Aaru is open, the World Quests
+  you finished, and the points you ticked on HoYoverse's interactive map, once you paste its
+  list. You can mark a point yourself too.
 - **Farming routes** for regional specialties, ores and other materials: from which teleport
   point to leave, among those you have, and what to gather in which order. A guide can lead
   you over the game, and what you gathered is left out until it grows back.
+- **Routes made by players**, from [Qiqi's Notebook](https://qiqis-notebook.com), with its
+  team's agreement: search them, follow them in game, or let Aaru find one for each material
+  that your goals still need.
 - **Where you went**, drawn on the map: this session, this week or always. This stays on
   your PC, and can be erased or turned off.
 - **Exploration** of each area, with its true percentage above 100% if you want it.
