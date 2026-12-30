@@ -92,6 +92,16 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
 
 ### On top of the game
 
+<details open>
+<summary>The overlay in a fight, as previewed in the settings</summary>
+<br>
+
+<p align="center">
+  <img src="docs/images/overlay.png" alt="The preview of the overlay in Aaru's settings, with an example fight: the DPS of the team at the bottom left, the last actions at the top, the active buffs at the bottom" width="830">
+</p>
+
+</details>
+
 - **Overlay** with your DPS, your team and the last actions you played, off by default.
   Drag its elements where you want them. It hides in scenes and dialogues. The game has to
   be windowed or borderless.
