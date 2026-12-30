@@ -366,7 +366,7 @@ impl Drawing<'_> {
         ways: &[(&Found, Way)],
     ) -> Node {
         let ui = self.ui;
-        let [left, top] = self.layout.radar.position(RADAR, self.screen);
+        let [left, top] = self.radar_position(RADAR);
         let metres_away = ring(span);
         let half = REACH * metres_away / span;
         let middle = DISC / 2.;
@@ -430,8 +430,8 @@ impl Drawing<'_> {
             .flex_col()
             .items_stretch()
             .absolute()
-            .left(ui.px(left))
-            .top(ui.px(top))
+            .left(ui.whole(left))
+            .top(ui.whole(top))
             .w(ui.px(RADAR[0]))
             .h(ui.px(RADAR[1]))
             .p(ui.px(PADDING))
