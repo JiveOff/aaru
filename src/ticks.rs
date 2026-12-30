@@ -1,5 +1,6 @@
 //! The points that the player ticked by hand on the official map. Aaru never asks the site for
-//! them: the player opens their own list in a browser, and pastes it.
+//! them: the player opens their own list in a browser, and pastes it. Those marked on Teyvat.me's
+//! map are added to them, see `teyvat_map`.
 
 use std::collections::BTreeMap;
 
@@ -7,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Deserializer;
 
 use crate::lang::Lang;
-use crate::map::{Kind, MAPS, Map};
+use crate::map::{Kind, Labels, MAPS, Map};
 use crate::routes::Kind as Gate;
 
 /// Answers the player that the browser is signed in as.
@@ -25,7 +26,7 @@ pub struct Ticks(BTreeMap<u32, Ticked>);
 pub struct Ticked {
     /// When they were pasted, in Unix milliseconds.
     pub at: i64,
-    /// The number of each point, and its kind on the site.
+    /// The number of each point, and its kind on the site, or 0.
     points: BTreeMap<u64, u64>,
 }
 
@@ -105,7 +106,40 @@ pub fn read(text: &str) -> Result<Pasted, Refusal> {
     }
 }
 
+impl Pasted {
+    /// Points of which only the numbers are known.
+    pub(crate) fn of(maps: BTreeMap<u32, Vec<u64>>) -> Self {
+        let unnamed = |points: Vec<u64>| points.into_iter().map(|point| (point, 0)).collect();
+        let maps = maps.into_iter();
+        Self(maps.map(|(map, points)| (map, unnamed(points))).collect())
+    }
+
+    pub fn maps(&self) -> impl Iterator<Item = &'static Map> {
+        MAPS.iter().filter(|map| self.0.contains_key(&map.id))
+    }
+
+    /// Says which points are chests and oculi, among others.
+    pub fn name(&mut self, map: &Map, labels: &Labels) {
+        for (point, label) in self.0.get_mut(&map.id).into_iter().flatten() {
+            if let Some(known) = labels.get(point) {
+                *label = *known;
+            }
+        }
+    }
+}
+
 impl Ticks {
+    /// Nothing is taken away: these come on top of what was known.
+    pub fn join(&mut self, points: Pasted, at: i64) {
+        for (map, points) in points.0 {
+            let ticked = self.0.entry(map).or_default();
+            ticked.at = at;
+            for (point, label) in points {
+                ticked.points.entry(point).or_insert(label);
+            }
+        }
+    }
+
     /// Each map pasted takes the place of what was known of it.
     pub fn add(&mut self, pasted: Pasted, at: i64) {
         let maps = pasted.0.into_iter();
@@ -186,6 +220,21 @@ mod tests {
         assert!(both.has(&MAPS[2], 5));
         both.remove(&MAPS[0]);
         assert!(both.of(&MAPS[0]).is_none() && !both.is_empty());
+    }
+
+    #[test]
+    fn points_from_elsewhere_are_added() {
+        let mut ticks = ticks(TEYVAT);
+        let mut more = Pasted::of([(2, vec![1, 8, 9]), (9, vec![5])].into());
+        assert_eq!(more.maps().count(), 2);
+        more.name(&MAPS[0], &Labels::from([(8, 17), (1, 44)]));
+        ticks.join(more, 20);
+        let teyvat = ticks.of(&MAPS[0]).unwrap();
+        // One more chest, and one more of an unknown kind.
+        let counts = teyvat.counts();
+        assert_eq!((counts.chests, counts.oculi, counts.others), (2, 1, 2));
+        assert_eq!((teyvat.at, teyvat.points[&1]), (20, 17));
+        assert!(ticks.has(&MAPS[2], 5));
     }
 
     #[test]

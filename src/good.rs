@@ -105,7 +105,7 @@ pub fn object(roster: &Roster, names: &Names) -> Value {
 
 /// Several items can have the same name, and so the same key: they are added up. Quest
 /// items are left out: some are named like a real material, and no tool wants them.
-fn materials(roster: &Roster, names: &Names) -> Map<String, Value> {
+pub(crate) fn materials(roster: &Roster, names: &Names) -> Map<String, Value> {
     let bag = roster.materials().into_iter();
     let bag = bag.filter(|(id, _)| materials::material(*id).is_some_and(|m| m.kind != Kind::Quest));
     let currencies = materials::CURRENCIES.into_iter();
@@ -121,7 +121,7 @@ fn materials(roster: &Roster, names: &Names) -> Map<String, Value> {
     counts
 }
 
-fn artifact(artifact: &Artifact, location: &str, names: &Names) -> Option<Value> {
+pub(crate) fn artifact(artifact: &Artifact, location: &str, names: &Names) -> Option<Value> {
     let kind = gear::artifact(artifact.id)?;
     let (main, _) = gear::main_stat(artifact.main, kind.stars, artifact.level)?;
     Some(json!({
@@ -147,7 +147,7 @@ fn substats(ids: &[u32]) -> Vec<Value> {
         .collect()
 }
 
-fn weapon(weapon: &Weapon, location: &str, names: &Names) -> Value {
+pub(crate) fn weapon(weapon: &Weapon, location: &str, names: &Names) -> Value {
     json!({
         "key": key(&names.weapon(weapon.id)),
         "level": weapon.level,
@@ -159,10 +159,14 @@ fn weapon(weapon: &Weapon, location: &str, names: &Names) -> Value {
 }
 
 pub fn character(avatar: u64, names: &Names) -> String {
-    if TRAVELERS.contains(&avatar) {
+    if is_traveler(avatar) {
         return "Traveler".into();
     }
     key(&names.avatar(avatar))
+}
+
+pub(crate) fn is_traveler(avatar: u64) -> bool {
+    TRAVELERS.contains(&avatar)
 }
 
 /// "Gladiator's Finale" -> "GladiatorsFinale"

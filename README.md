@@ -212,6 +212,11 @@ place, and a route can be odd. If something looks wrong,
   each hit, reaction, buff, wish or achievement as it happens. See
   [its documentation](docs/websocket.md).
 
+- **Your account on [Teyvat.me](https://teyvat.me)**, off by default: a fan site that follows
+  an account over time. With an import key that you make there, Aaru sends the parts you
+  choose each time you log into the game, or as they change with the live sync. This is a
+  first try.
+
 ## Getting started
 
 **[Download the latest version](https://github.com/JiveOff/aaru/releases/latest)**: the file
@@ -354,12 +359,18 @@ Aaru has no server, no account and no telemetry. What it knows about you is stor
 | A request for the notes of Aaru's versions | GitHub | At launch after an update, until you close the window that shows them, and when you open Release notes in the settings. Turned off with the previous one, unless you click to load them |
 | A request for the announcements about Aaru | GitHub | At launch, then every 10 minutes. Can be turned off |
 | The download of a new version | GitHub | Only when you click the orange dot |
+| Your UID and the parts of your account you chose, with your import key | [Teyvat.me](https://teyvat.me), a fan site | Only if you turn it on. Each time you log into the game, when you click Send now, and as your account changes if you turn on the live sync |
+| A token that you made on Teyvat.me, to read the points marked on its map | [Teyvat.me](https://teyvat.me) | Only when you paste it in "Import my points". It can read your whole account there: Aaru uses it once, then forgets it |
 
 Some settings, off by default, ask another site: each one names it.
 
 Like any site you visit, these see your IP address and what is asked for, which often
 tells gi.yatta.moe which characters you have, and HoYoverse which part of the map you
 look at.
+
+The import key for Teyvat.me is kept by Windows, in its Credential Manager, and not with your
+settings. On Linux, it is in a file that only you can read. What was sent stays on the site
+when you turn this off: it is deleted there.
 
 With the WebSocket on, programs on your PC that have its key can follow your game: fights,
 place, wishes, items. Only give it to tools you trust.

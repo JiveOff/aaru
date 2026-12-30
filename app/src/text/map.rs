@@ -1,6 +1,7 @@
 //! The texts of the Map page.
 
 use aaru_core::map::{Kind, MAPS, Map};
+use aaru_core::teyvat_map::Failure;
 use aaru_core::ticks::Refusal;
 use aaru_core::world::{Progress, State, Task};
 
@@ -23,6 +24,13 @@ pub struct ImportText {
     signed_out: &'static str,
     no_point: &'static str,
     unreadable: &'static str,
+    /// The same, from Teyvat.me.
+    pub teyvat: &'static str,
+    pub teyvat_page: &'static str,
+    pub asking: &'static str,
+    pub added: &'static str,
+    /// In the order of `failure`.
+    failures: [&'static str; 4],
     /// The badge of a point.
     pub ticked: &'static str,
     /// Followed by a date.
@@ -112,7 +120,7 @@ pub struct MapText {
 pub static ENGLISH: MapText = MapText {
     import: ImportText {
         open: "Import my points",
-        title: "Import from the official map",
+        title: "Import my points",
         sign_in: "1. Sign in to HoYoLAB on the official map, in your browser.",
         site: "HoYoverse's interactive map",
         copy: "2. Open the list of a map, copy the whole page (`Ctrl` `A`, then `Ctrl` `C`) and paste it here. Teyvat alone is fine.",
@@ -125,8 +133,18 @@ pub static ENGLISH: MapText = MapText {
         signed_out: "HoYoLAB says that you are not signed in. Sign in on the official map, then open the list again.",
         no_point: "This list is empty: nothing is ticked on this map.",
         unreadable: "This is not a whole list of points. Copy everything on the page. In Firefox, open its \"Raw Data\" tab first.",
+        teyvat: "Or from Teyvat.me's map: in its settings, make an API token without any right to write, copy it and paste it here. It can read your whole account there: Aaru uses it once, then forgets it.",
+        teyvat_page: "Settings of Teyvat.me",
+        asking: "Asking Teyvat.me for your points…",
+        added: "Your points of Teyvat.me were added.",
+        failures: [
+            "Teyvat.me refuses this token. Make another one there, for all your accounts.",
+            "This token does not reach the account on display. Its UID must be on Teyvat.me.",
+            "Nothing is marked on your map of Teyvat.me.",
+            "Teyvat.me did not answer as expected. Try again later.",
+        ],
         ticked: "Ticked",
-        ticked_detail: "Ticked by you on the official map, imported on",
+        ticked_detail: "Ticked by you on an online map, imported on",
     },
     title: "Map",
     nearest: "Left to take",
@@ -215,7 +233,7 @@ pub static ENGLISH: MapText = MapText {
 pub static FRENCH: MapText = MapText {
     import: ImportText {
         open: "Importer mes points",
-        title: "Importer depuis la carte officielle",
+        title: "Importer mes points",
         sign_in: "1. Connecte-toi à HoYoLAB sur la carte officielle, dans ton navigateur.",
         site: "Carte interactive d'HoYoverse",
         copy: "2. Ouvre la liste d'une carte, copie toute la page (`Ctrl` `A`, puis `Ctrl` `C`) et colle-la ici. Teyvat seul suffit pour commencer.",
@@ -228,8 +246,18 @@ pub static FRENCH: MapText = MapText {
         signed_out: "HoYoLAB dit que tu n'es pas connecté. Connecte-toi sur la carte officielle, puis rouvre la liste.",
         no_point: "Cette liste est vide : rien n'est coché sur cette carte.",
         unreadable: "Ce n'est pas une liste de points entière. Copie tout ce que la page affiche. Sur Firefox, ouvre d'abord son onglet « Données brutes ».",
+        teyvat: "Ou depuis la carte de Teyvat.me : dans ses réglages, crée un jeton d'API sans aucun droit d'écriture, copie-le et colle-le ici. Il peut lire tout ton compte là-bas : Aaru s'en sert une fois, puis l'oublie.",
+        teyvat_page: "Réglages de Teyvat.me",
+        asking: "Lecture de tes points sur Teyvat.me…",
+        added: "Tes points de Teyvat.me sont ajoutés.",
+        failures: [
+            "Teyvat.me refuse ce jeton. Crées-en un autre là-bas, pour tous tes comptes.",
+            "Ce jeton ne donne pas accès au compte affiché. Son UID doit être sur Teyvat.me.",
+            "Rien n'est coché sur ta carte de Teyvat.me.",
+            "Teyvat.me n'a pas répondu comme prévu. Réessaie plus tard.",
+        ],
         ticked: "Coché",
-        ticked_detail: "Coché par toi sur la carte officielle, importé le",
+        ticked_detail: "Coché par toi sur une carte en ligne, importé le",
     },
     title: "Carte",
     nearest: "Reste à prendre",
@@ -316,6 +344,15 @@ pub static FRENCH: MapText = MapText {
 };
 
 impl ImportText {
+    pub fn failure(&self, failure: Failure) -> &'static str {
+        self.failures[match failure {
+            Failure::Token => 0,
+            Failure::Account => 1,
+            Failure::Nothing => 2,
+            Failure::Site => 3,
+        }]
+    }
+
     pub fn refusal(&self, refusal: Refusal) -> &'static str {
         match refusal {
             Refusal::SignedOut => self.signed_out,
