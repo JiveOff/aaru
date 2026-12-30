@@ -18,6 +18,9 @@ pub struct Account {
     /// By scene, the teleport points unlocked, see `routes::Gate`.
     #[serde(default)]
     pub unlocked: HashMap<u64, BTreeSet<u64>>,
+    /// Finished quests. The game forgets some of them: seen on two, in two days.
+    #[serde(default)]
+    pub quests: BTreeSet<u64>,
     /// The logged-in player, to ignore other players' profiles. Not in the file:
     /// its folder is named after it.
     #[serde(skip)]
@@ -92,7 +95,9 @@ impl Account {
             | Command::AchievementsUpdate
             | Command::Exploration
             | Command::Unlocked
-            | Command::NewlyUnlocked),
+            | Command::NewlyUnlocked
+            | Command::Quests
+            | Command::QuestUpdate),
         ) = p.identify(id)
         else {
             return false;
@@ -136,6 +141,18 @@ impl Account {
                 let before = known.len();
                 known.extend(points);
                 known.len() != before
+            }
+            Command::Quests | Command::QuestUpdate => {
+                let entry = match command {
+                    Command::Quests => p.quests.entry,
+                    _ => p.quest_update.entry,
+                };
+                let quests = message.messages(entry);
+                let finished = quests.filter(|quest| quest.int(p.quest.finished) == Some(1));
+                let before = self.quests.len();
+                self.quests
+                    .extend(finished.filter_map(|quest| quest.int(p.quest.id)));
+                self.quests.len() != before
             }
             Command::Achievements => {
                 let all: HashMap<_, _> = entries(message, p.achievements.entry).collect();
@@ -200,6 +217,7 @@ impl Account {
         for (scene, points) in saved.unlocked {
             self.unlocked.entry(scene).or_default().extend(points);
         }
+        self.quests.extend(saved.quests);
     }
 
     /// True once this session's profile has arrived.
@@ -459,6 +477,35 @@ mod tests {
         // Sent again later on.
         assert!(account.command(p.exploration.command, &points(100)));
         assert_eq!(account.explored(1), Some(0.366));
+    }
+
+    #[test]
+    fn keeps_the_quests_finished() {
+        let p = protocol::current();
+        let quest = |id, finished: bool| {
+            let done = if finished {
+                int(p.quest.finished, 1)
+            } else {
+                Vec::new()
+            };
+            [int(p.quest.id, id), done].concat()
+        };
+        let mut account = Account::default();
+        let list = [quest(351, true), quest(360, false)];
+        let list = list.map(|quest| bytes(p.quests.entry, &quest)).concat();
+        assert!(account.command(p.quests.command, &list));
+        assert_eq!(account.quests, [351].into());
+        // Received, then finished.
+        let update = |finished| bytes(p.quest_update.entry, &quest(360, finished));
+        assert!(!account.command(p.quest_update.command, &update(false)));
+        assert!(account.command(p.quest_update.command, &update(true)));
+        // The next list can leave one out.
+        let list = bytes(p.quests.entry, &quest(360, true));
+        assert!(!account.command(p.quests.command, &list));
+        let mut again = Account::default();
+        again.command(p.quests.command, &list);
+        again.complete(account);
+        assert_eq!(again.quests, [351, 360].into());
     }
 
     #[test]

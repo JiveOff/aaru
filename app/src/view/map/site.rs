@@ -1,6 +1,7 @@
 //! Everything else that the official map has, by group: off until the player turns it on.
 
 use aaru_core::map::{Group, Label, Official, Place, Puzzle};
+use aaru_core::quests;
 use aaru_core::routes::{Gate, Kind as GateKind};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -141,6 +142,11 @@ impl MapView {
         (!note.is_empty()).then(|| note.clone())
     }
 
+    /// The game says that its quests are finished, or the player ticked it.
+    fn is_done(&self, model: &Model, id: u64) -> bool {
+        quests::is_done(id, &model.account.quests) || model.ticks.has(self.map, id)
+    }
+
     /// The points of the kinds turned on. From afar, those of a kind that are close to each
     /// other make a pile.
     pub(super) fn places(
@@ -154,7 +160,7 @@ impl MapView {
         let labels = labels.filter(|(_, label)| GateKind::of_label(label.id).is_none());
         labels.flat_map(move |(group, label)| {
             let is_chosen = |id| self.chosen == Some(Chosen::Place(label.id, id));
-            let is_ticked = |p: &&Place| model.ticks.has(self.map, p.id);
+            let is_ticked = |p: &&Place| self.is_done(model, p.id);
             let places = self.found(group, label.id).iter();
             let (ticked, places): (Vec<&Place>, Vec<&Place>) = places.partition(is_ticked);
             let ticked = if filters.opened { ticked } else { Vec::new() };
@@ -389,16 +395,23 @@ impl Stats {
             None => places.find(|place| place.id == id)?.at,
         };
         let rows = note_rows(note.is_some());
-        let ticked = model.ticks.has(view.map, id);
+        let finished = quests::is_done(id, &model.account.quests);
+        let ticked = finished || model.ticks.has(view.map, id);
         if ticked && !view.filters.opened {
             return None;
         }
-        let words = ticked.then(|| self.ticked_words(model)).flatten();
+        let text = self.text();
+        let words = match () {
+            () if finished => Some(secondary(text.map.quest_finished_detail)),
+            () if ticked => self.ticked_words(model),
+            () => None,
+        };
         let facts = self.facts(at, None).map(small_text);
         let body = words.into_iter().chain(note).chain(facts);
-        let text = self.text();
         let badge = if view.is_locked_gate(model, id) {
             text.map.is_locked
+        } else if finished {
+            text.map.quest_finished
         } else if ticked {
             text.map.import.ticked
         } else {
@@ -537,6 +550,10 @@ impl Stats {
             .on_click(cx.listener(move |this, _, _, cx| this.switch(toggle, cx)))
             .into_any_element()
     }
+}
+
+fn secondary(words: &'static str) -> Div {
+    div().text_color(theme::secondary()).child(words)
 }
 
 fn tile_block(lines: Vec<AnyElement>) -> AnyElement {
