@@ -64,7 +64,7 @@ fn with_keys(sentence: &str) -> Div {
             _ => div().child(part.to_owned()),
         }))
     });
-    h_flex().flex_wrap().gap_x(px(4.)).children(words)
+    h_flex().flex_wrap().gap_x(px(3.)).children(words)
 }
 
 fn open_button(id: impl Into<ElementId>, label: &'static str, page: String) -> Button {
