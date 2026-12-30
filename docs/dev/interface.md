@@ -222,8 +222,10 @@ and Aaru opens there with the computer.
   each deadline, noted in the account's `alerts.json`; for the fights, once for each length
   chosen, since some go every day. Only while Aaru waits for the game, and not when its window
   has the focus. A click opens the overview. It goes through an icon of its own in the
-  notification area, there for as long as it shows. With Do Not Disturb, Windows takes it back at
-  once (seen on 2026-12-30): it is only noted once it stayed a second, and tried again every hour.
+  notification area, and Windows erases it with that icon, even from the list of missed ones: on
+  2026-12-30 it left after 6.5 s, and nobody saw it. So the icon stays until a click, the game
+  opening, Aaru's window having the focus, or Aaru closing. Noted after a minute there, or a
+  click; otherwise tried again an hour later.
 - One Aaru at a time (`crates/aaru/src/instance.rs`): opened again, it calls the first one, which shows
   its window. One per data folder, and never with `--replay`. It is given up first when
   quitting, or the Aaru started by an update would call the one that leaves.

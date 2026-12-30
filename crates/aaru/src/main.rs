@@ -116,6 +116,7 @@ fn main() -> Result<()> {
             cx.on_app_quit(move |_| {
                 instance::release();
                 tray::remove();
+                alerts::hide();
                 quitting.shutdown();
                 restart::start_if_wanted(&quitting);
                 async {}

@@ -174,23 +174,8 @@ async fn watch(cx: &mut AsyncApp) {
         if let Some(window) = window {
             tray::follow_window(window, summary.fighting, cx);
         }
-        if alerts::AVAILABLE && Instant::now() >= next_alert {
-            told = cx.update(alert);
-            let wait = told.as_ref().map_or(ALERTS_EVERY, |_| ALERTS_APART);
-            next_alert = Instant::now() + wait;
-        }
-        // Otherwise it is tried again later.
-        if alerts::seen()
-            && let Some(alert) = told.take()
-        {
-            accounts::note_alert(&alert);
-        }
-        if alerts::clicked() {
-            cx.update(|cx| {
-                let stats = cx.global::<Home>().stats.clone();
-                stats.update(cx, |stats, cx| stats.open_reminders(cx));
-                show(cx);
-            });
+        if alerts::AVAILABLE {
+            follow_alerts(&mut told, &mut next_alert, cx);
         }
         let clicked = tray::follow(wanted.then_some(&summary));
         let asked = clicked.or(instance::asked());
@@ -209,12 +194,36 @@ async fn watch(cx: &mut AsyncApp) {
     }
 }
 
-/// Tells one thing that is about to be lost, if any. Not to who is looking at Aaru.
-fn alert(cx: &mut App) -> Option<Alert> {
-    if cx.active_window().is_some() {
-        return None;
+/// Tells one thing that is about to be lost, if any. `told`: not noted yet, so that it is tried
+/// again if nobody could see it.
+fn follow_alerts(told: &mut Option<Alert>, next: &mut Instant, cx: &mut AsyncApp) {
+    let (looking, waiting) = cx.update(|cx| {
+        let stats = cx.global::<Home>().stats.read(cx);
+        (cx.active_window().is_some(), stats.waits_for_game())
+    });
+    if alerts::showing() && (looking || !waiting) {
+        alerts::hide();
     }
-    let alert = cx.global::<Home>().stats.read(cx).next_alert()?;
-    alerts::show(alert.clone());
-    Some(alert)
+    let clicked = alerts::clicked();
+    if (alerts::seen() || clicked || looking)
+        && let Some(alert) = told.take()
+    {
+        accounts::note_alert(&alert);
+    }
+    if clicked {
+        cx.update(|cx| {
+            let stats = cx.global::<Home>().stats.clone();
+            stats.update(cx, |stats, cx| stats.open_reminders(cx));
+            show(cx);
+        });
+    }
+    if looking || alerts::showing() || Instant::now() < *next {
+        return;
+    }
+    *told = cx.update(|cx| cx.global::<Home>().stats.read(cx).next_alert());
+    if let Some(alert) = told {
+        alerts::show(alert.clone());
+    }
+    let wait = told.as_ref().map_or(ALERTS_EVERY, |_| ALERTS_APART);
+    *next = Instant::now() + wait;
 }

@@ -77,6 +77,10 @@ impl Stats {
             .collect()
     }
 
+    pub fn waits_for_game(&self) -> bool {
+        self.engine.model().status == Status::Waiting
+    }
+
     /// What to notify, while Aaru waits for the game.
     pub fn next_alert(&self) -> Option<Alert> {
         let model = self.engine.model();

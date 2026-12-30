@@ -28,11 +28,15 @@ pub fn first_new(alerts: Vec<Alert>, said: &Said) -> Option<Alert> {
     alerts.into_iter().find(is_new)
 }
 
+static SHOWING: AtomicBool = AtomicBool::new(false);
 static SEEN: AtomicBool = AtomicBool::new(false);
 static CLICKED: AtomicBool = AtomicBool::new(false);
 
-/// Whether one really showed since the last call. With Do Not Disturb, Windows takes it back
-/// at once.
+pub fn showing() -> bool {
+    SHOWING.load(Ordering::Relaxed)
+}
+
+/// Whether one stayed long enough since the last call, on screen or among the notifications.
 pub fn seen() -> bool {
     SEEN.swap(false, Ordering::Relaxed)
 }
@@ -42,54 +46,85 @@ pub fn clicked() -> bool {
     CLICKED.swap(false, Ordering::Relaxed)
 }
 
-/// Returns at once: a thread stays with it, see `seen` and `clicked`.
+/// Returns at once: a thread stays with it until it is clicked, or `hide`.
 #[cfg(windows)]
 pub fn show(alert: Alert) {
-    std::thread::spawn(move || system::show(&alert));
+    SHOWING.store(true, Ordering::Relaxed);
+    std::thread::spawn(move || {
+        system::show(&alert);
+        SHOWING.store(false, Ordering::Relaxed);
+    });
 }
 
 #[cfg(not(windows))]
 pub fn show(_: Alert) {}
 
-/// By an icon of the notification area, there for as long as the notification: the usual one
-/// may be off, and `tray-icon` cannot notify. It needs nothing installed, unlike WinRT's.
+#[cfg(windows)]
+pub use system::hide;
+
+#[cfg(not(windows))]
+pub fn hide() {}
+
+/// By an icon of the notification area: the usual one may be off, and `tray-icon` cannot
+/// notify. It needs nothing installed, unlike WinRT's. Windows erases the notification with its
+/// icon, even from the list of those that were missed: the icon stays until it has served.
 #[cfg(windows)]
 mod system {
-    use std::cell::Cell;
     use std::ptr;
-    use std::sync::atomic::Ordering;
-    use std::time::{Duration, Instant};
+    use std::sync::atomic::{AtomicPtr, Ordering};
 
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::Shell::{
         NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_LARGE_ICON, NIIF_NOSOUND,
-        NIIF_RESPECT_QUIET_TIME, NIIF_USER, NIM_ADD, NIM_DELETE, NIN_BALLOONHIDE, NIN_BALLOONSHOW,
-        NIN_BALLOONTIMEOUT, NIN_BALLOONUSERCLICK, NOTIFYICONDATAW, Shell_NotifyIconW,
+        NIIF_RESPECT_QUIET_TIME, NIIF_USER, NIM_ADD, NIM_DELETE, NIN_BALLOONUSERCLICK,
+        NOTIFYICONDATAW, Shell_NotifyIconW,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyWindow,
         DispatchMessageW, GetMessageW, HWND_MESSAGE, IMAGE_ICON, LR_DEFAULTCOLOR, LoadImageW,
-        MSGFLT_ALLOW, PostQuitMessage, RegisterClassW, SetTimer, WM_APP, WM_TIMER, WNDCLASSW,
+        MSGFLT_ALLOW, PostQuitMessage, RegisterClassW, SMTO_ABORTIFHUNG, SMTO_BLOCK,
+        SendMessageTimeoutW, SetTimer, WM_APP, WM_CLOSE, WM_LBUTTONUP, WM_TIMER, WNDCLASSW,
     };
     use windows_sys::w;
 
     use super::{Alert, CLICKED, SEEN};
 
     const FROM_ICON: u32 = WM_APP + 1;
-    /// Windows may never say that the notification is gone.
-    const LONGEST_MS: u32 = 5 * 60 * 1000;
-    /// Gone sooner, nobody saw it.
-    const SEEN_AFTER: Duration = Duration::from_secs(1);
-    /// Timers.
-    const LONGEST: usize = 1;
-    const STILL_THERE: usize = 2;
+    const SEEN_AFTER_MS: u32 = 60 * 1000;
+    const ICON_ID: u32 = 1;
     /// In `aaru.rc`.
     const ICON: usize = 1;
     const ICON_SIZE: i32 = 64;
 
-    thread_local! {
-        static ADDED: Cell<Option<Instant>> = const { Cell::new(None) };
+    static WINDOW: AtomicPtr<core::ffi::c_void> = AtomicPtr::new(ptr::null_mut());
+
+    /// Takes it back. Once this returns, the icon is gone: Aaru may close.
+    pub fn hide() {
+        let window = WINDOW.load(Ordering::Relaxed);
+        if !window.is_null() {
+            // SAFETY: a message to our own window, which fails without harm if it is gone.
+            unsafe {
+                SendMessageTimeoutW(
+                    window,
+                    WM_CLOSE,
+                    0,
+                    0,
+                    SMTO_ABORTIFHUNG | SMTO_BLOCK,
+                    1000,
+                    ptr::null_mut(),
+                );
+            }
+        }
+    }
+
+    fn icon_of(window: HWND) -> NOTIFYICONDATAW {
+        NOTIFYICONDATAW {
+            cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+            hWnd: window,
+            uID: ICON_ID,
+            ..Default::default()
+        }
     }
 
     /// Blocks until it is gone.
@@ -134,27 +169,24 @@ mod system {
                 LR_DEFAULTCOLOR,
             );
             let mut data = NOTIFYICONDATAW {
-                cbSize: size_of::<NOTIFYICONDATAW>() as u32,
-                hWnd: window,
-                uID: 1,
                 uFlags: NIF_ICON | NIF_INFO | NIF_MESSAGE | NIF_TIP,
                 uCallbackMessage: FROM_ICON,
                 hIcon: icon,
                 hBalloonIcon: icon,
                 dwInfoFlags: NIIF_USER | NIIF_LARGE_ICON | NIIF_NOSOUND | NIIF_RESPECT_QUIET_TIME,
-                ..Default::default()
+                ..icon_of(window)
             };
             super::fill(&mut data.szTip, "Aaru");
             super::fill(&mut data.szInfoTitle, &alert.title);
             super::fill(&mut data.szInfo, &alert.detail);
-            ADDED.set(Some(Instant::now()));
             if Shell_NotifyIconW(NIM_ADD, &raw const data) != 0 {
-                SetTimer(window, LONGEST, LONGEST_MS, None);
+                WINDOW.store(window, Ordering::Relaxed);
+                SetTimer(window, 1, SEEN_AFTER_MS, None);
                 let mut message = Default::default();
                 while GetMessageW(&raw mut message, ptr::null_mut(), 0, 0) > 0 {
                     DispatchMessageW(&raw const message);
                 }
-                Shell_NotifyIconW(NIM_DELETE, &raw const data);
+                WINDOW.store(ptr::null_mut(), Ordering::Relaxed);
             }
             DestroyWindow(window);
             if !icon.is_null() {
@@ -169,39 +201,26 @@ mod system {
         wide: WPARAM,
         long: LPARAM,
     ) -> LRESULT {
-        let gone = match message {
-            WM_TIMER if wide == STILL_THERE => {
-                SEEN.store(true, Ordering::Relaxed);
-                false
+        match message {
+            WM_TIMER => SEEN.store(true, Ordering::Relaxed),
+            FROM_ICON if [NIN_BALLOONUSERCLICK, WM_LBUTTONUP].contains(&(long as u32)) => {
+                CLICKED.store(true, Ordering::Relaxed);
+                end(window);
             }
-            WM_TIMER => true,
-            FROM_ICON => match long as u32 {
-                NIN_BALLOONSHOW => {
-                    // SAFETY: a timer of our own window.
-                    unsafe { SetTimer(window, STILL_THERE, SEEN_AFTER.as_millis() as u32, None) };
-                    false
-                }
-                NIN_BALLOONUSERCLICK => {
-                    SEEN.store(true, Ordering::Relaxed);
-                    CLICKED.store(true, Ordering::Relaxed);
-                    true
-                }
-                NIN_BALLOONTIMEOUT | NIN_BALLOONHIDE => {
-                    if ADDED.get().is_some_and(|at| at.elapsed() >= SEEN_AFTER) {
-                        SEEN.store(true, Ordering::Relaxed);
-                    }
-                    true
-                }
-                _ => false,
-            },
+            FROM_ICON => {}
+            WM_CLOSE => end(window),
             // SAFETY: what Windows gave, as it is.
             _ => return unsafe { DefWindowProcW(window, message, wide, long) },
-        };
-        if gone {
-            // SAFETY: ends the loop of this thread.
-            unsafe { PostQuitMessage(0) };
         }
         0
+    }
+
+    fn end(window: HWND) {
+        // SAFETY: gives our icon back, then ends the loop of this thread.
+        unsafe {
+            Shell_NotifyIconW(NIM_DELETE, &icon_of(window));
+            PostQuitMessage(0);
+        }
     }
 }
 
