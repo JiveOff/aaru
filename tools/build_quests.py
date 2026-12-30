@@ -3,7 +3,7 @@
 
     python3 tools/build_quests.py [commit]
 
-quests.json: [numbers, kind, region, chapter, start, before, rank, waits]. Several numbers when quests of the same
+quests.json: [numbers, kind, region, chapter, start, before, rank, waits, primogems]. Several numbers when quests of the same
 region have the same title: the game gives one of them, or the same one again. Regions are
 the game's cities, 0 elsewhere. The start is [scene, x, height, z], or null: where the game
 sends the player for the first step, only for the worlds of the official map. `before`: the
@@ -27,6 +27,7 @@ from build_zones import city_name_key
 from source import LANGUAGES, source, text_files, write
 
 QUESTS = "ExcelBinOutput/MainQuestExcelConfigData.json"
+REWARDS = "ExcelBinOutput/RewardExcelConfigData.json"
 CHAPTERS = "ExcelBinOutput/ChapterExcelConfigData.json"
 CITIES = "ExcelBinOutput/CityConfigData.json"
 # The mark over a quest to accept, then the steps of each quest, then where people stand.
@@ -43,6 +44,9 @@ WAITS = {"QUEST_CONTENT_TIME_VAR_PASS_DAY", "QUEST_CONTENT_QUEST_STATE_EQUAL"}
 KINDS = {None: "archon", "LQ": "story", "WQ": "world"}
 # Given again every week, or of an event.
 PASSING = {"MAINQUEST_TAG_REPUTATION", "MAINQUEST_TAG_ACTIVITY"}
+PRIMOGEM = 201
+# A second list of rewards, without a name. Not all of its numbers are rewards.
+MORE_REWARDS = "PJJOFEPKABF"
 # The first two digits of a World Quest's number go with a region: checked on the places of
 # the 531 quests of quest_points.toml, 7.3. The few that differ come after.
 REGIONS = {"70": 1, "71": 2, "72": 3, "73": 4, "74": 5, "75": 6, "76": 7, "77": 8}
@@ -161,6 +165,19 @@ def waits(game, quest):
             yield step["subId"]
 
 
+def primogems(quest, rewards):
+    # The two lists repeat each other.
+    return max(
+        sum(
+            item.get("itemCount", 0)
+            for number in quest.get(some, [])
+            for item in rewards.get(number, [])
+            if item.get("itemId") == PRIMOGEM
+        )
+        for some in ("rewardIdList", MORE_REWARDS)
+    )
+
+
 def day_before(game, quest, known):
     """The quests to have finished the day before."""
     for step in steps(game, quest):
@@ -203,7 +220,7 @@ def shown(quest, named, points):
 
 def main():
     commit = sys.argv[1] if len(sys.argv) > 1 else None
-    with source(commit, [QUESTS, CHAPTERS, CITIES, MARKS, STEPS, QUEST, *PEOPLE, *text_files()]) as game:
+    with source(commit, [QUESTS, REWARDS, CHAPTERS, CITIES, MARKS, STEPS, QUEST, *PEOPLE, *text_files()]) as game:
         texts = {language: game.text(language) for language in LANGUAGES}
         chapters = {c["id"]: c for c in game.read(CHAPTERS)}
         marks, places, points = game.read(MARKS), people(game), linked()
@@ -223,6 +240,7 @@ def main():
             return shown(quest, named, points) and not not_sent(quest)
 
         quests = game.read(QUESTS)
+        rewards = {r["rewardId"]: r["rewardItemList"] for r in game.read(REWARDS)}
         listed = [quest for quest in quests if is_shown(quest)]
         first = before(game, quests, marks, {quest["id"] for quest in listed})
         rows, same = [], {}
@@ -237,10 +255,11 @@ def main():
                 row[4] = row[4] or at
                 row[5] = sorted({*row[5], *first[number]} - {*row[0]})
                 row[7] += waits(game, number)
+                row[8] = max(row[8], primogems(quest, rewards))
                 continue
             row = [[number], kind, where, chapter if chapter in chapters else 0, at]
             row += [sorted(first[number]), chapters.get(chapter, {}).get("needPlayerLevel", 0)]
-            row.append(list(waits(game, number)))
+            row += [list(waits(game, number)), primogems(quest, rewards)]
             same[kind, where, title(quest)] = row
             rows.append((row, quest))
 
