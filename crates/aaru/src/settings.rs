@@ -154,7 +154,7 @@ impl Default for Settings {
             rotation: None,
             animations: true,
             tray: false,
-            alerts: true,
+            alerts: false,
             overlay: false,
             overlay_training: true,
             overlay_log: true,

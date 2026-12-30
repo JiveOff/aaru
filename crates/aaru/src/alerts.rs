@@ -59,13 +59,18 @@ pub fn show(alert: Alert) {
 #[cfg(not(any(windows, target_os = "linux")))]
 pub fn show(_: Alert) {}
 
-#[cfg(windows)]
-pub use system::forget;
 #[cfg(any(windows, target_os = "linux"))]
 pub use system::hide;
 
 #[cfg(not(any(windows, target_os = "linux")))]
 pub fn hide() {}
+
+/// Leaves nothing in the system: turned off, or Aaru is uninstalled.
+pub fn forget() {
+    hide();
+    #[cfg(windows)]
+    system::undeclare();
+}
 
 /// By WinRT: the icon of the notification area can notify too, but Windows never keeps those
 /// among the notifications. The name and the icon come from the registry: nothing has to be
@@ -173,10 +178,11 @@ mod system {
         Ok(())
     }
 
-    /// What `declare` did, when Aaru is uninstalled.
-    pub fn forget() {
-        let _ = clear();
+    pub fn undeclare() {
         let _ = CURRENT_USER.remove_tree(KEY);
+        if let Some(icon) = settings::file(ICON) {
+            let _ = fs::remove_file(icon);
+        }
     }
 
     fn toast(alert: &Alert) -> Result<ToastNotification> {

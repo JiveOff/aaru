@@ -197,6 +197,9 @@ impl Stats {
                     .on_change(cx.listener(|this, on: &bool, _, cx| {
                         this.settings.alerts = *on;
                         this.save();
+                        if !*on {
+                            alerts::forget();
+                        }
                         cx.notify();
                     }));
                 this.child(switch.row(text.alerts, Some(text.alerts_detail)))

@@ -201,8 +201,8 @@ danger zone, which must not be turned on by a click beside it.
 
 ## Without its window
 
-Two settings, both off by default: closing the window leaves Aaru in the notification area,
-and Aaru opens there with the computer.
+Three settings, off by default: closing the window leaves Aaru in the notification area, Aaru
+opens there with the computer, and it notifies before a loss.
 
 - Hidden, the window does not exist: Wayland cannot hide one. `Stats` outlives it, with the
   page on display, the overlay and Discord. What needs a window goes in
@@ -228,7 +228,7 @@ and Aaru opens there with the computer.
   - Windows: by WinRT. The icon of the notification area can notify too, but Windows erases
     those after 6.5 s, icon or not, and never lists them (seen on 2026-12-30). The name and the
     picture come from `HKCU\Software\Classes\AppUserModelId\JiveOff.Aaru`, written before each
-    one, and removed when Aaru is uninstalled.
+    one, and removed when the setting is turned off or Aaru uninstalled.
   - Linux: by D-Bus, `org.freedesktop.Notifications`.
 - One Aaru at a time (`crates/aaru/src/instance.rs`): opened again, it calls the first one, which shows
   its window. One per data folder, and never with `--replay`. It is given up first when
