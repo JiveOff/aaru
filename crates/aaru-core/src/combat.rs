@@ -50,6 +50,9 @@ const KEPT_SWAPS: usize = 64;
 /// An action this shortly before the first hit belongs to the fight.
 pub(crate) const OPENING_MS: i64 = 8_000;
 
+/// Effect, step, the amounts that the packets gave, and those worked out.
+pub type Compared = (u64, u64, Stats, Stats);
+
 #[derive(Clone, Debug, Default)]
 pub struct Combat {
     pub entities: HashMap<EntityId, Entity>,
@@ -96,7 +99,7 @@ pub struct Combat {
     played: VecDeque<(i64, EntityId)>,
     /// For `analyze`, when set: effect, step, then what the packets say it changes and what
     /// the game's data gives.
-    pub compared: Option<Vec<(u64, u64, Stats, Stats)>>,
+    pub compared: Option<Vec<Compared>>,
     /// Origin of projectiles and summons.
     made_by: HashMap<EntityId, Made>,
     /// Who owns the damage of a reaction that lasts, by enemy.

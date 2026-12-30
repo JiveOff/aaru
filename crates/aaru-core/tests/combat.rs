@@ -1,5 +1,7 @@
 //! Replays the cases seen on 7.3, with rebuilt messages.
 
+#![expect(clippy::unwrap_used, reason = "only a test")]
+
 use aaru_core::account::roster::Roster;
 use aaru_core::combat::buffs::Stat;
 use aaru_core::combat::endgame::Endgame;
@@ -1106,11 +1108,11 @@ fn follows_the_attacks_of_a_stance() {
     assert_eq!(fight.shares()[0].origins, [(Origin::Attack, 200.0)]);
 }
 
-#[test]
-#[expect(clippy::too_many_lines, reason = "older than the limit")]
-fn exports_a_fight_without_anything_personal() {
-    const FRIEND: u64 = 134226999;
-    const FRIEND_GUID: u64 = 987654321012;
+const FRIEND: u64 = 134226999;
+const FRIEND_GUID: u64 = 987654321012;
+
+/// Hits, reactions and gear, in a world where a friend is too.
+fn fight_with_a_friend() -> (Combat, u64) {
     let mut combat = combat();
     let roster: Roster = serde_json::from_value(serde_json::json!({
         "characters": [{
@@ -1172,7 +1174,12 @@ fn exports_a_fight_without_anything_personal() {
     combat.command(10_100, p().reaction.command, &reactions.concat());
     // Changed gear does not rewrite the past.
     combat.keep_gear(&Roster::default());
+    (combat, skill)
+}
 
+#[test]
+fn exports_a_fight_without_anything_personal() {
+    let (combat, skill) = fight_with_a_friend();
     let names = Names::load(Lang::English).unwrap();
     let fight = &combat.fights[0];
     let text = fight_file::export(fight, &names, true).unwrap().unwrap();

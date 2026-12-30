@@ -100,7 +100,6 @@ impl Stats {
 
     /// The list on the left, the one chosen on the right. `look`: folder of the images,
     /// and colour.
-    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn talents(
         &self,
         sheet: &Sheet,
@@ -131,44 +130,15 @@ impl Stats {
             .collect();
         let first_constellation = all.len() - sheet.constellations.len();
         let chosen = self.character_view.talent.min(all.len().saturating_sub(1));
-        let mut rows = Vec::new();
-        for (i, (talent, kind)) in all.iter().enumerate() {
+        let rows = all.iter().enumerate().map(|(i, (talent, kind))| {
             let locked = i >= first_constellation + c.constellations;
-            rows.push(
-                press(("talent-row", i), talent.name.clone())
-                    .h(px(ROW))
-                    .px_2()
-                    .gap(px(10.))
-                    .rounded(px(6.))
-                    .hover(|style| style.bg(theme::hover()))
-                    .when(i == chosen, |this| this.bg(theme::selected()))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.character_view.talent = i;
-                        cx.notify();
-                    }))
-                    .child(
-                        picture(folder, &talent.icon)
-                            .size(px(26.))
-                            .flex_shrink_0()
-                            .when(locked, |this| this.opacity(0.35)),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .when(locked, |this| this.text_color(theme::muted()))
-                            .child(talent.name.clone()),
-                    )
-                    .child(
-                        div()
-                            .flex_shrink_0()
-                            .text_size(px(11.))
-                            .text_color(theme::muted())
-                            .child(kind.clone()),
-                    ),
-            );
-        }
+            talent_row(i, talent, kind, (folder, i == chosen, locked)).on_click(cx.listener(
+                move |this, _, _, cx| {
+                    this.character_view.talent = i;
+                    cx.notify();
+                },
+            ))
+        });
         let details = all.get(chosen).map(|(talent, kind)| {
             let level = talent.slot.map(|slot| c.talents[slot]);
             let kind = match level {
@@ -216,6 +186,43 @@ impl Stats {
             .child(v_flex().w(px(LIST)).flex_shrink_0().children(rows))
             .children(details)
     }
+}
+
+/// `folder`: of its image.
+fn talent_row(
+    i: usize,
+    talent: &Talent,
+    kind: &str,
+    (folder, chosen, locked): (&str, bool, bool),
+) -> Press {
+    press(("talent-row", i), talent.name.clone())
+        .h(px(ROW))
+        .px_2()
+        .gap(px(10.))
+        .rounded(px(6.))
+        .hover(|style| style.bg(theme::hover()))
+        .when(chosen, |this| this.bg(theme::selected()))
+        .child(
+            picture(folder, &talent.icon)
+                .size(px(26.))
+                .flex_shrink_0()
+                .when(locked, |this| this.opacity(0.35)),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .when(locked, |this| this.text_color(theme::muted()))
+                .child(talent.name.clone()),
+        )
+        .child(
+            div()
+                .flex_shrink_0()
+                .text_size(px(11.))
+                .text_color(theme::muted())
+                .child(kind.to_owned()),
+        )
 }
 
 fn figure((name, value): &(String, String)) -> impl IntoElement + use<> {

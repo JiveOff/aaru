@@ -402,29 +402,12 @@ impl Stats {
             .children((0..missing).map(|_| div().flex_1()))
     }
 
-    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn member(&self, model: &Model, id: u64, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let text = self.text();
         let c = model.roster.played(id)?;
         let color = tint(c);
         let light = self.motion.team.light(id);
         let glow = self.motion.team.glow(id);
-        let element = gear::depot(c.depot).and_then(|d| d.element());
-        let fact = |label: &'static str, value: String| {
-            v_flex()
-                .child(
-                    div()
-                        .text_size(px(11.))
-                        .text_color(theme::muted())
-                        .child(label),
-                )
-                .child(div().font_weight(FontWeight::SEMIBOLD).child(value))
-        };
-        let crit = format!(
-            "{} / {}",
-            text.precise(c.stat(roster::CRIT_RATE)),
-            text.precise(c.stat(roster::CRIT_DAMAGE))
-        );
         Some(
             press(("member", id), self.names.avatar(id))
                 .relative()
@@ -489,49 +472,116 @@ impl Stats {
                     let tag = trial_tag(text.characters.trial).bg(theme::raised());
                     this.child(tag.absolute().top(px(12.)).right(px(12.)))
                 })
-                .child(
-                    v_flex()
-                        .absolute()
-                        .bottom(px(14.))
-                        .left(px(16.))
-                        .right(px(16.))
-                        .child(
-                            div()
-                                .truncate()
-                                .text_size(px(19.))
-                                .line_height(px(26.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(self.names.avatar(id)),
-                        )
-                        .child(
-                            h_flex()
-                                .gap(px(6.))
-                                .text_size(px(12.))
-                                .text_color(theme::secondary())
-                                .children(element.map(|e| element_icon(e, 16.)))
-                                .child(format!(
-                                    "{} {} · C{}",
-                                    text.full_level, c.level, c.constellations
-                                )),
-                        )
-                        .child(
-                            h_flex()
-                                .mt(px(10.))
-                                .pt(px(9.))
-                                .justify_between()
-                                .border_t_1()
-                                .border_color(theme::selected())
-                                .child(fact(
-                                    text.stats.hp,
-                                    text.number(c.stat(roster::MAX_HP).into()),
-                                ))
-                                .child(fact("CRIT", crit)),
-                        ),
-                ),
+                .child(self.member_name(c)),
         )
     }
 
-    #[expect(clippy::too_many_lines, reason = "older than the limit")]
+    /// Over the bottom of the picture.
+    fn member_name(&self, c: &roster::Character) -> Div {
+        let text = self.text();
+        let element = gear::depot(c.depot).and_then(|d| d.element());
+        let fact = |label: &'static str, value: String| {
+            v_flex()
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(theme::muted())
+                        .child(label),
+                )
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(value))
+        };
+        let crit = format!(
+            "{} / {}",
+            text.precise(c.stat(roster::CRIT_RATE)),
+            text.precise(c.stat(roster::CRIT_DAMAGE))
+        );
+        v_flex()
+            .absolute()
+            .bottom(px(14.))
+            .left(px(16.))
+            .right(px(16.))
+            .child(
+                div()
+                    .truncate()
+                    .text_size(px(19.))
+                    .line_height(px(26.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(self.names.avatar(c.avatar)),
+            )
+            .child(
+                h_flex()
+                    .gap(px(6.))
+                    .text_size(px(12.))
+                    .text_color(theme::secondary())
+                    .children(element.map(|e| element_icon(e, 16.)))
+                    .child(format!(
+                        "{} {} · C{}",
+                        text.full_level, c.level, c.constellations
+                    )),
+            )
+            .child(
+                h_flex()
+                    .mt(px(10.))
+                    .pt(px(9.))
+                    .justify_between()
+                    .border_t_1()
+                    .border_color(theme::selected())
+                    .child(fact(
+                        text.stats.hp,
+                        text.number(c.stat(roster::MAX_HP).into()),
+                    ))
+                    .child(fact("CRIT", crit)),
+            )
+    }
+
+    fn last_figures(&self, fight: &Summary, tally: &history::Tally, recent: Option<f64>) -> Div {
+        let text = self.text();
+        h_flex()
+            .items_baseline()
+            .gap(px(9.))
+            .mb(px(12.))
+            .when(recent.is_some(), |this| this.child(dot(theme::green())))
+            .child(
+                div()
+                    .text_size(px(28.))
+                    .line_height(px(36.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(text.number(tally.dps())),
+            )
+            .child(div().text_color(theme::muted()).child(text.dps))
+            .child(
+                faint(text.counted(tally.timed))
+                    .text_size(px(13.))
+                    .flex_shrink_0(),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(theme::muted())
+                    .child(format!(
+                        "· {} · {}",
+                        self.enemy_names(fight),
+                        text.seconds(tally.seconds)
+                    )),
+            )
+            .children(recent.map(|dps| {
+                h_flex()
+                    .flex_shrink_0()
+                    .items_baseline()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .text_size(px(17.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(theme::green())
+                            .child(text.number(dps)),
+                    )
+                    .child(small(text.overview.last_seconds))
+            }))
+    }
+
     fn last_fight(
         &self,
         model: &Model,
@@ -584,52 +634,7 @@ impl Stats {
         });
         v_flex()
             .child(title_row(title, Some(open)))
-            .child(
-                h_flex()
-                    .items_baseline()
-                    .gap(px(9.))
-                    .mb(px(12.))
-                    .when(live, |this| this.child(dot(theme::green())))
-                    .child(
-                        div()
-                            .text_size(px(28.))
-                            .line_height(px(36.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(text.number(tally.dps())),
-                    )
-                    .child(div().text_color(theme::muted()).child(text.dps))
-                    .child(
-                        faint(text.counted(tally.timed))
-                            .text_size(px(13.))
-                            .flex_shrink_0(),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_color(theme::muted())
-                            .child(format!(
-                                "· {} · {}",
-                                self.enemy_names(fight),
-                                text.seconds(tally.seconds)
-                            )),
-                    )
-                    .children(recent.map(|dps| {
-                        h_flex()
-                            .flex_shrink_0()
-                            .items_baseline()
-                            .gap(px(6.))
-                            .child(
-                                div()
-                                    .text_size(px(17.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(theme::green())
-                                    .child(text.number(dps)),
-                            )
-                            .child(small(text.overview.last_seconds))
-                    })),
-            )
+            .child(self.last_figures(fight, &tally, recent))
             .child(
                 h_flex()
                     .h(px(8.))

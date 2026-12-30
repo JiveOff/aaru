@@ -224,6 +224,22 @@ impl Model {
         }
     }
 
+    /// The game was closed.
+    #[cfg(any(windows, target_os = "linux"))]
+    pub(super) fn leave_game(&mut self) {
+        self.archive(0, true);
+        self.combat.reset();
+        self.tracker.reset();
+        self.world.leave();
+        self.harvest.leave();
+        self.trail.cut();
+        self.sessions.cut();
+        self.logout();
+        self.incomplete = false;
+        self.since = None;
+        self.place = None;
+    }
+
     /// A command from the game, for everything but the location.
     pub(super) fn command(&mut self, at: i64, dir: Direction, id: u16, message: &[u8]) {
         self.account_command(at, id, message);
