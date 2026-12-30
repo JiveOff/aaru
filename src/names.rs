@@ -79,6 +79,16 @@ impl Names {
         self.materials.get(&id).map(String::as_str)
     }
 
+    pub fn materials(&self) -> impl Iterator<Item = (u64, &str)> {
+        let all = self.materials.iter();
+        all.map(|(id, name)| (*id, name.as_str()))
+    }
+
+    pub fn monsters(&self) -> impl Iterator<Item = (u64, &str)> {
+        let all = self.monsters.iter();
+        all.map(|(id, name)| (*id, name.as_str()))
+    }
+
     pub fn monster(&self, id: u64) -> String {
         let name = self.monsters.get(&id).cloned();
         name.unwrap_or_else(|| match self.lang {

@@ -2,7 +2,7 @@
 
 use aaru_core::guide::{Guide, Now};
 use aaru_core::images::LABELS;
-use aaru_core::map::Map;
+use aaru_core::map::{Map, Place};
 use aaru_core::routes::Kind;
 use gpui_kit::assets::IconName;
 
@@ -29,8 +29,7 @@ pub(super) struct Lead {
     map: &'static Map,
     pub player: Option<Player>,
     name: String,
-    /// Of the kind of points, in `LABELS`.
-    image: Option<String>,
+    image: Option<Picture>,
     /// The one under way, from 1, and how many.
     step: (usize, usize),
     progress: (usize, usize),
@@ -41,6 +40,12 @@ pub(super) struct Lead {
     land: bool,
 }
 
+/// One of the game's images: its folder and its name.
+pub(super) type Picture = (&'static str, String);
+
+/// Where a stop is, and what is there.
+type Stop = ([f32; 2], Option<Picture>);
+
 #[derive(Clone, Debug, PartialEq)]
 enum Goal {
     /// `kind`: of the teleport point. `None`: no teleport, this is the first stop.
@@ -50,10 +55,12 @@ enum Goal {
         after: usize,
     },
     Walk {
-        next: Vec<[f32; 2]>,
-        done: Vec<[f32; 2]>,
+        next: Vec<Stop>,
+        done: Vec<Stop>,
         /// Of any step: gathered before, they stay there in gray.
-        empty: Vec<[f32; 2]>,
+        empty: Vec<Stop>,
+        /// What the next one is, on a route with things of several kinds.
+        name: Option<String>,
         /// Of the next one, once the game has shown it.
         height: Option<f32>,
         floor: String,
@@ -79,7 +86,7 @@ impl Lead {
             Now::Teleport(gate) => Goal::Go {
                 at: gate.map_or_else(|| guide.next()[0].at, |gate| gate.at),
                 kind: gate.map(|gate| gate.kind),
-                after: guide.next().len(),
+                after: guide.left_in_step(),
             },
             Now::Walk(_) => Goal::walk(guide, model),
         };
@@ -87,11 +94,7 @@ impl Lead {
             map: guide.map,
             player: player.filter(|player| player.scene == guide.map.scene),
             name: guide.name.clone(),
-            image: guide
-                .image
-                .as_deref()
-                .and_then(label_file)
-                .map(str::to_owned),
+            image: guide.image.as_deref().and_then(picture_of),
             step: (guide.step + 1, guide.steps.len()),
             progress: guide.progress(),
             skipped: guide.skipped(now),
@@ -124,18 +127,25 @@ impl Goal {
         let map = guide.map;
         let stops = guide.next();
         let floor = guide.atlas.floor(stops[0].floor).to_owned();
-        let mut next: Vec<_> = stops.iter().map(|stop| stop.at).collect();
-        let real = seen(guide, model, next[0]);
+        let shown = |stop: &Place| (stop.at, guide.image_at(stop.id).and_then(picture_of));
+        let mut next: Vec<_> = stops.iter().map(shown).collect();
+        let real = seen(guide, model, &stops[0]);
         if let Some(at) = real {
-            next[0] = map.place(at);
+            next[0].0 = map.place(at);
         }
         let done = guide.steps[guide.step].stops.iter();
         let done = done.filter(|stop| guide.is_done(stop.id));
         let empty = guide.steps.iter().flat_map(|step| &step.stops);
         let empty = empty.filter(|stop| guide.is_empty(stop.id));
         Self::Walk {
-            done: done.map(|stop| stop.at).collect(),
-            empty: empty.map(|stop| stop.at).collect(),
+            done: done.map(shown).collect(),
+            empty: empty.map(shown).collect(),
+            name: guide
+                .name_at(stops[0].id)
+                .map(|name| match guide.left(stops[0].id) {
+                    0 | 1 => name.to_owned(),
+                    count => format!("{name} × {count}"),
+                }),
             next,
             height: real.map(|at| at[1]),
             floor,
@@ -143,17 +153,21 @@ impl Goal {
     }
 }
 
-/// Its name in the folder of the site's icons.
-pub(super) fn label_file(image: &str) -> Option<&str> {
-    image.strip_prefix(LABELS)?.strip_prefix('/')
+/// From its whole name, such as "materials/100031".
+pub(super) fn picture_of(image: &str) -> Option<Picture> {
+    let (folder, name) = image.split_once('/')?;
+    let known = [LABELS, "materials", "monsters"];
+    let folder = known.into_iter().find(|known| *known == folder)?;
+    Some((folder, name.to_owned()))
 }
 
 /// Where the game says that something of the route is: it knows better than the map.
-pub(super) fn seen(guide: &Guide, model: &Model, stop: [f32; 2]) -> Option<[f32; 3]> {
+pub(super) fn seen(guide: &Guide, model: &Model, stop: &Place) -> Option<[f32; 3]> {
     let map = guide.map;
+    let item = guide.item_at(stop.id)?;
     let same = model.world.gathers();
-    let same = same.filter(|gather| Some(gather.item) == guide.item);
-    let same = same.map(|gather| (map.distance(map.place(gather.at), stop), gather.at));
+    let same = same.filter(|gather| gather.item == item);
+    let same = same.map(|gather| (map.distance(map.place(gather.at), stop.at), gather.at));
     let near = same.min_by(|a, b| a.0.total_cmp(&b.0));
     near.filter(|(away, _)| *away <= SAME).map(|(_, at)| at)
 }
@@ -165,13 +179,13 @@ fn away(from: Spot, to: Spot) -> f32 {
     (to[0] - from[0]).hypot(to[1] - from[1])
 }
 
-/// Stops with those too close to be told apart.
-fn piles(spots: impl Iterator<Item = Spot>) -> Vec<(Spot, usize)> {
-    let mut piles: Vec<(Spot, usize)> = Vec::new();
-    for spot in spots {
+/// Stops with those too close to be told apart: the first of each shows what it is.
+fn piles<T>(spots: impl Iterator<Item = (Spot, T)>) -> Vec<(Spot, T, usize)> {
+    let mut piles: Vec<(Spot, T, usize)> = Vec::new();
+    for (spot, what) in spots {
         match piles.iter_mut().find(|pile| away(pile.0, spot) < TOGETHER) {
-            Some(pile) => pile.1 += 1,
-            None => piles.push((spot, 1)),
+            Some(pile) => pile.2 += 1,
+            None => piles.push((spot, what, 1)),
         }
     }
     piles
@@ -181,13 +195,13 @@ impl Drawing<'_> {
     /// `player`: on their way to the last position known.
     pub(super) fn lead(&self, lead: &Lead, player: Option<Player>, shown: f32) -> Node {
         let (ui, text) = (self.ui, self.text);
-        let [left, top] = self.layout.radar.position(lead.size(), self.screen);
+        let [left, top] = self.radar_position(lead.size());
         let (done, all) = lead.progress;
         let head = h_flex()
             .h(ui.px(HEAD))
             .flex_shrink_0()
             .gap(ui.px(9.))
-            .children(lead.image.as_ref().map(|name| self.label(name, 30.)))
+            .children(lead.image.as_ref().map(|picture| self.label(picture, 30.)))
             .child(lines(lead.name.clone(), lead.stage(text), ui))
             .child(
                 div()
@@ -226,6 +240,7 @@ impl Drawing<'_> {
                 next,
                 done,
                 empty,
+                name,
                 height,
                 floor,
             } => {
@@ -240,9 +255,10 @@ impl Drawing<'_> {
                     None => text.more_here(next.len() - 1),
                 };
                 let from = player.map(|player| lead.map.place(player.at));
-                let far = from.map(|from| lead.map.distance(from, next[0]));
+                let title = name.clone().unwrap_or_else(|| text.routes.next.into());
+                let far = from.map(|from| lead.map.distance(from, next[0].0));
                 let line = line(ui)
-                    .child(lines(text.routes.next.into(), detail, ui))
+                    .child(lines(title, detail, ui))
                     .children(far.map(|far| {
                         div()
                             .flex_shrink_0()
@@ -258,7 +274,7 @@ impl Drawing<'_> {
                 .h(ui.px(HEAD))
                 .flex_shrink_0()
                 .gap(ui.px(9.))
-                .children(lead.image.as_ref().map(|name| self.label(name, 30.)))
+                .children(lead.image.as_ref().map(|picture| self.label(picture, 30.)))
                 .child(lines(text.routes.over.into(), text.gathered(done, all), ui)),
             _ => head,
         };
@@ -266,8 +282,8 @@ impl Drawing<'_> {
             .flex_col()
             .items_stretch()
             .absolute()
-            .left(ui.px(left))
-            .top(ui.px(top))
+            .left(ui.whole(left))
+            .top(ui.whole(top))
             .w(ui.px(lead.size()[0]))
             .h(ui.px(lead.size()[1]))
             .p(ui.px(PADDING))
@@ -278,11 +294,11 @@ impl Drawing<'_> {
             .child(bar)
     }
 
-    fn label(&self, name: &str, size: f32) -> Node {
+    fn label(&self, (folder, name): &Picture, size: f32) -> Node {
         let size = self.ui.px(size);
         div().flex_shrink_0().size(size).child(Child::Whole {
-            folder: LABELS,
-            name: name.to_owned(),
+            folder,
+            name: name.clone(),
             size,
         })
     }
@@ -306,8 +322,8 @@ impl Drawing<'_> {
                 .size(ui.px(2. * radius))
                 .rounded_full()
         };
-        let sign = match kind.and_then(|kind| label_file(kind.image())) {
-            Some(icon) => ring(18.).child(self.label(icon, 36.)),
+        let sign = match kind.and_then(|kind| picture_of(kind.image())) {
+            Some(icon) => ring(18.).child(self.label(&icon, 36.)),
             None => ring(5.).bg(theme::yellow()),
         };
         div()
@@ -326,15 +342,18 @@ impl Drawing<'_> {
         &self,
         lead: &Lead,
         player: Option<Player>,
-        next: &[[f32; 2]],
-        [done, empty]: [&[[f32; 2]]; 2],
+        next: &[Stop],
+        [done, empty]: [&[Stop]; 2],
     ) -> Node {
         let ui = self.ui;
         let middle = DISC / 2.;
-        let from = player.map_or(next[0], |player| lead.map.place(player.at));
-        let far = lead.map.distance(from, next[0]);
+        let from = player.map_or(next[0].0, |player| lead.map.place(player.at));
+        let far = lead.map.distance(from, next[0].0);
         let zoom = REACH / span(far) / lead.map.detail();
-        let spot = |at: &[f32; 2]| [0, 1].map(|axis| (at[axis] - from[axis]) * zoom);
+        let spot = |(at, what): &Stop| {
+            let spot = [0, 1].map(|axis| (at[axis] - from[axis]) * zoom);
+            (spot, what.clone())
+        };
         let inside = |spot: Spot| away([0.; 2], spot) <= REACH;
         let disc = div()
             .relative()
@@ -345,17 +364,19 @@ impl Drawing<'_> {
             .border_color(rgba(0xffffff1c))
             .children(lead.land.then(|| behind(lead.map, from, zoom, ui)));
         let gathered = piles(done.iter().map(spot)).into_iter();
-        let gathered = gathered.filter(|(at, _)| inside(*at));
-        let gathered =
-            gathered.map(|(at, _)| self.stop(lead, at, 24., theme::green()).opacity(0.5));
+        let gathered = gathered.filter(|(at, ..)| inside(*at));
+        let gathered = gathered.map(|(at, what, _)| {
+            self.stop(what.as_ref(), at, 24., theme::green())
+                .opacity(0.5)
+        });
         let empty = piles(empty.iter().map(spot)).into_iter();
-        let empty = empty.filter(|(at, _)| inside(*at));
-        let empty = empty.map(|(at, _)| self.empty(lead, at));
+        let empty = empty.filter(|(at, ..)| inside(*at));
+        let empty = empty.map(|(at, what, _)| self.empty(what.as_ref(), at));
         // The next one stays on the edge when it is too far.
-        let mut spots: Vec<Spot> = next.iter().map(spot).collect();
-        let out = away([0.; 2], spots[0]);
+        let mut spots: Vec<_> = next.iter().map(spot).collect();
+        let out = away([0.; 2], spots[0].0);
         if out > REACH {
-            spots[0] = spots[0].map(|v| v * REACH / out);
+            spots[0].0 = spots[0].0.map(|v| v * REACH / out);
         }
         let stops = piles(spots.into_iter());
         let dots = stops.windows(2).flat_map(|ends| dots(ends[0].0, ends[1].0));
@@ -379,14 +400,14 @@ impl Drawing<'_> {
             [-aside_x, -aside_y],
         ];
         let shown = stops.iter().enumerate().rev();
-        let shown = shown.filter(|(i, (at, _))| *i == 0 || inside(*at));
-        let shown = shown.map(|(i, (at, count))| {
+        let shown = shown.filter(|(i, (at, ..))| *i == 0 || inside(*at));
+        let shown = shown.map(|(i, (at, what, count))| {
             let (size, color) = match i {
                 0 => (34., theme::yellow()),
                 _ => (26., rgb(0xe8eaee).into()),
             };
             let count = (*count > 1).then(|| tag(*count, ui));
-            self.stop(lead, *at, size, color).children(count)
+            self.stop(what.as_ref(), *at, size, color).children(count)
         });
         let glow = div()
             .absolute()
@@ -421,7 +442,7 @@ impl Drawing<'_> {
     }
 
     /// Gathered before the route: gray, with a check.
-    fn empty(&self, lead: &Lead, at: Spot) -> Node {
+    fn empty(&self, what: Option<&Picture>, at: Spot) -> Node {
         let ui = self.ui;
         let gray = rgb(0x9a9ea8).into();
         let check = h_flex()
@@ -445,13 +466,13 @@ impl Drawing<'_> {
             .size(ui.px(21.))
             .rounded_full()
             .bg(rgba(0x3a3d44b0));
-        self.stop(lead, at, 24., gray)
+        self.stop(what, at, 24., gray)
             .child(veil)
             .child(check)
             .opacity(0.85)
     }
 
-    fn stop(&self, lead: &Lead, [x, y]: Spot, size: f32, color: Hsla) -> Node {
+    fn stop(&self, what: Option<&Picture>, [x, y]: Spot, size: f32, color: Hsla) -> Node {
         let ui = self.ui;
         let corner = |at: f32| ui.px(DISC / 2. + at - size / 2.);
         h_flex()
@@ -464,7 +485,7 @@ impl Drawing<'_> {
             .border(ui.px(1.5))
             .border_color(color)
             .bg(rgb(0x161718))
-            .children(lead.image.as_ref().map(|name| self.label(name, size * 0.7)))
+            .children(what.map(|picture| self.label(picture, size * 0.7)))
     }
 }
 
@@ -551,6 +572,7 @@ mod tests {
         size, span,
     };
     use crate::overlay::{Nearby, Shape};
+    use aaru_core::guide::Source;
     use aaru_core::lang::Lang;
     use aaru_core::map::{MAPS, Place};
     use aaru_core::routes::Step;
@@ -595,7 +617,7 @@ mod tests {
         let guide = Guide::new(
             map,
             Default::default(),
-            32,
+            Source::Label(32),
             Some(100_031),
             name,
             None,
@@ -647,6 +669,34 @@ mod tests {
     }
 
     #[test]
+    fn names_what_comes_next_on_a_player_s_route() {
+        use aaru_core::guide::{Need, Target};
+        let mut model = on_a_route();
+        model.world = in_teyvat();
+        let target = |need, name: &str, note: Option<&str>| Target {
+            need,
+            name: name.to_owned(),
+            image: Some("materials/100031".into()),
+            note: note.map(str::to_owned),
+        };
+        let targets = [
+            (0, target(Need::Gather(100_031, 3), "Qingxin", None)),
+            (40, target(Need::Reach, "Custom", Some("Climb here"))),
+            (80, target(Need::Pass(2), "Slime", None)),
+        ];
+        model.guide.as_mut().unwrap().targets = std::sync::Arc::new(targets.into());
+        walk_to(&mut model, -30.);
+        let lead = |model: &Model| html(Lead::new(model, &settings(), 0).unwrap());
+        let drawn = lead(&model);
+        assert!(drawn.contains(">Qingxin × 3</div>") && drawn.contains(">0 / 5</div>"));
+        walk_to(&mut model, 0.);
+        walk_to(&mut model, 28.);
+        assert!(lead(&model).contains(">Climb here</div>"));
+        walk_to(&mut model, 38.);
+        assert!(lead(&model).contains(">Slime × 2</div>"));
+    }
+
+    #[test]
     fn what_was_already_gathered_stays_in_gray() {
         let mut model = on_a_route();
         model.world = in_teyvat();
@@ -659,8 +709,8 @@ mod tests {
             if (next.len(), done.len(), empty.len()) == (2, 0, 1)));
         assert!(html(shown).contains(">1 / 3</div>"));
         let guide = model.guide.as_mut().unwrap();
-        guide.look_around(1000, &[], true);
-        assert!(guide.look_around(7000, &[], true));
+        guide.look_around(1000, &[], |_| true);
+        assert!(guide.look_around(7000, &[], |_| true));
         assert!(html(lead(&model, 7500)).contains(">1 déjà cueilli</div>"));
         assert!(html(lead(&model, 13_000)).contains(">Étape 1 sur 1</div>"));
     }
@@ -730,8 +780,8 @@ mod tests {
 
     #[test]
     fn close_stops_are_one_and_dots_stay_between_them() {
-        let stops = piles([[0., 0.], [5., 5.], [80., 0.]].into_iter());
-        assert_eq!(stops, [([0., 0.], 2), ([80., 0.], 1)]);
+        let stops = piles([([0., 0.], 'a'), ([5., 5.], 'b'), ([80., 0.], 'c')].into_iter());
+        assert_eq!(stops, [([0., 0.], 'a', 2), ([80., 0.], 'c', 1)]);
         assert!(dots([0., 0.], [80., 0.]).all(|at| at[0] > 13. && at[0] < 67.));
         assert_eq!(dots([0., 0.], [20., 0.]).count(), 0);
     }

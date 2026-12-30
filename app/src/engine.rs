@@ -272,11 +272,16 @@ impl Model {
         for what in picked {
             changed |= guide.picked(now, what);
         }
-        if let Some(item) = guide.item {
-            let grown = self.world.gathers().filter(|gather| gather.item == item);
-            let grown: Vec<_> = grown.map(|gather| guide.map.place(gather.at)).collect();
-            changed |= guide.look_around(now, &grown, self.harvest.is_announced(item));
-            changed |= guide.count(now, self.roster.count_of(item));
+        let items = guide.items();
+        if !items.is_empty() {
+            let grown = self.world.gathers();
+            let grown = grown.filter(|gather| items.contains(&gather.item));
+            let grown = grown.map(|gather| (gather.item, guide.map.place(gather.at)));
+            let grown: Vec<_> = grown.collect();
+            changed |= guide.look_around(now, &grown, |item| self.harvest.is_announced(item));
+            for item in items {
+                changed |= guide.count(now, item, self.roster.count_of(item));
+            }
         }
         if guide.now() == Now::Finished {
             guide.over.get_or_insert(now);
