@@ -36,6 +36,8 @@ pub(super) enum Layer {
     Opened,
     LikelyOpened,
     Unseen,
+    /// World Quests that the game has not opened.
+    ClosedQuests,
 }
 
 impl Layer {

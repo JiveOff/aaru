@@ -50,6 +50,7 @@ pub mod planner;
 pub mod proto;
 pub mod protobuf;
 pub mod protocol;
+pub mod quests;
 pub mod reactions;
 pub mod recorder;
 pub mod replay;
