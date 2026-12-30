@@ -4,6 +4,7 @@
 //! those in sight and drops the others: Teyvat whole would take gigabytes.
 
 mod draw;
+mod floors;
 mod import;
 mod ink;
 mod moves;
@@ -32,6 +33,7 @@ use super::*;
 use crate::assets::read_image;
 use crate::glide::Glide;
 use draw::{Mark, Picture, Scene, Sign, What};
+use floors::FloorView;
 pub(super) use import::ImportWindow;
 use moves::{Layer, Light, Moves, Toggle};
 use names::Names;
@@ -253,6 +255,7 @@ pub(super) struct MapView {
     names: HashMap<u64, Names>,
     lang: Option<Lang>,
     site: Site,
+    floors: FloorView,
     routes: RouteView,
     left: Option<Left>,
     player: Option<Glide>,
@@ -280,6 +283,7 @@ impl Default for MapView {
             names: HashMap::new(),
             lang: None,
             site: Site::default(),
+            floors: FloorView::default(),
             routes: RouteView::default(),
             left: None,
             player: None,
@@ -332,6 +336,7 @@ impl MapView {
         self.found = false;
         self.chosen = None;
         self.left = None;
+        self.floors.leave();
         self.routes.leave();
         self.moves.leave();
     }
@@ -368,6 +373,7 @@ impl MapView {
         if let Some(map) = self.player.and_then(|p| maps::of(p.to.scene)) {
             self.show(map);
         }
+        self.floors.follow();
         self.follow = true;
         if let (Some(camera), Some(centre)) = (self.camera, self.marker()) {
             self.go(Camera { centre, ..camera }, moves::FLIGHT, animated);
@@ -447,6 +453,7 @@ impl MapView {
             Toggle::Trail => filters.trail,
             Toggle::Names => filters.names,
             Toggle::Official => self.official().is_some(),
+            Toggle::Floor(id) => self.floors.is_on(id),
             Toggle::Group(id) => self.site.unfolded.contains(&id),
             Toggle::Materials(id) => self.is_unfolded(id),
             Toggle::Layer(layer) => match layer {
@@ -610,6 +617,8 @@ impl MapView {
             })
         };
         let moves = &self.moves;
+        let point = |id, which| chosen == Some(which) || self.floors.shows_point(id);
+        let there = |at, which| chosen == Some(which) || self.shows_place(at);
         let opened = |opened: bool| opened.then_some(Layer::Opened);
         let puzzles = left
             .puzzles
@@ -617,7 +626,8 @@ impl MapView {
             .filter(|p| filters.puzzles && (near || chosen == Some(Chosen::Puzzle(p.id))));
         let puzzles = puzzles.map(|p| (p, left.state(p.id)));
         let puzzles = puzzles.filter(|(_, state)| filters.opened || state.is_none());
-        let puzzles = puzzles.filter(|(p, _)| seen(p.at)).map(|(p, state)| Mark {
+        let puzzles = puzzles.filter(|(p, _)| seen(p.at) && point(p.id, Chosen::Puzzle(p.id)));
+        let puzzles = puzzles.map(|(p, state)| Mark {
             at: p.at,
             what: What::Puzzle,
             state,
@@ -627,7 +637,8 @@ impl MapView {
         });
         let spots = left.spots.iter().map(|s| (s, left.state(s.id)));
         let spots = spots.filter(|(s, state)| shows(&filters, s.kind, *state));
-        let spots = spots.filter(|(s, _)| seen(s.at)).map(|(s, state)| Mark {
+        let spots = spots.filter(|(s, _)| seen(s.at) && point(s.id, Chosen::Spot(s.id)));
+        let spots = spots.map(|(s, state)| Mark {
             at: s.at,
             what: What::Chest(s.kind),
             state,
@@ -639,7 +650,9 @@ impl MapView {
         let chests = chests
             .filter(|c| c.scene == self.map.scene && shows(&filters, c.kind, Some(c.shown())));
         let chests = chests.map(|c| (c, self.map.place(c.at)));
-        let chests = chests.filter(|(_, at)| seen(*at)).map(|(c, at)| {
+        let chests = chests.filter(|(_, at)| seen(*at));
+        let chests = chests.filter(|(c, _)| there(c.at, Chosen::Chest(c.group, c.config)));
+        let chests = chests.map(|(c, at)| {
             let state = Some(c.shown());
             let layers = [Some(Layer::Chests(c.kind)), Layer::of(state)];
             Mark {
@@ -651,31 +664,12 @@ impl MapView {
                 size: moves.size(&layers, at),
             }
         });
-        let challenges = model.world.challenges.iter();
-        let challenges = challenges.filter(|c| c.scene == self.map.scene);
-        let challenges = challenges
-            .filter(|c| shows_challenge(&filters, c))
-            .map(|c| (c, self.map.place(c.place())));
-        let challenges = challenges.filter(|(_, at)| seen(*at)).map(|(c, at)| {
-            let layers = [
-                Some(Layer::Challenges),
-                opened(c.progress == Progress::Done),
-            ];
-            Mark {
-                at,
-                what: What::Task(c.task),
-                state: Some(state_of(c)),
-                which: Chosen::Challenge(c.group, c.config),
-                chosen: chosen == Some(Chosen::Challenge(c.group, c.config)),
-                size: moves.size(&layers, at),
-            }
-        });
         let mut marks: Vec<Mark> = puzzles
             .chain(self.places(model, &filters, seen))
             .chain(self.gates(model, &filters, seen))
             .chain(spots)
             .chain(chests)
-            .chain(challenges)
+            .chain(self.challenges(model, &filters, seen))
             .chain(self.quest_mark(model))
             .filter(|mark| mark.size > 0.)
             .collect();
@@ -691,6 +685,55 @@ impl MapView {
         });
         marks
     }
+
+    fn challenges(
+        &self,
+        model: &Model,
+        filters: &MapFilters,
+        seen: impl Fn([f32; 2]) -> bool,
+    ) -> Vec<Mark> {
+        let chosen = self.chosen;
+        let challenges = model.world.challenges.iter();
+        let challenges = challenges.filter(|c| c.scene == self.map.scene);
+        let challenges = challenges
+            .filter(|c| shows_challenge(filters, c))
+            .map(|c| (c, self.map.place(c.place())));
+        let challenges = challenges.filter(|(_, at)| seen(*at));
+        let challenges = challenges.filter(|(c, _)| {
+            let which = Chosen::Challenge(c.group, c.config);
+            chosen == Some(which) || self.shows_place(c.place())
+        });
+        let challenges = challenges.map(|(c, at)| {
+            let layers = [
+                Some(Layer::Challenges),
+                (c.progress == Progress::Done).then_some(Layer::Opened),
+            ];
+            Mark {
+                at,
+                what: What::Task(c.task),
+                state: Some(state_of(c)),
+                which: Chosen::Challenge(c.group, c.config),
+                chosen: chosen == Some(Chosen::Challenge(c.group, c.config)),
+                size: self.moves.size(&layers, at),
+            }
+        });
+        challenges.collect()
+    }
+}
+
+/// Each apart, for its opacity.
+fn plan_layers(scene: &Rc<Scene>) -> Vec<Div> {
+    let layers = (0..scene.plans.len()).map(|i| {
+        let scene = scene.clone();
+        let on = scene.plans[i].on;
+        let paint = move |bounds, (), window: &mut Window, _: &mut App| {
+            scene.paint_plan(i, bounds, window);
+        };
+        let canvas = canvas(|_, _, _| (), paint).size_full();
+        // It ignores its own opacity.
+        div().absolute().size_full().opacity(on).child(canvas)
+    });
+    layers.collect()
 }
 
 fn shows(filters: &MapFilters, kind: ChestKind, state: Option<State>) -> bool {
@@ -737,6 +780,7 @@ impl Stats {
         self.prepare_route(model, cx);
         let camera = self.map_view.look();
         self.map_view.follow_changes(&camera, animated);
+        self.look_at_floors(model, &camera, cx);
         if self.map_view.moves.moving() {
             window.request_animation_frame();
         }
@@ -765,8 +809,8 @@ impl Stats {
         match toggle {
             Toggle::Group(id) => return self.unfold_group(id, cx),
             Toggle::Materials(id) => return self.unfold_materials(id, cx),
-            // It comes by itself.
-            Toggle::Official => return,
+            // They come by themselves.
+            Toggle::Official | Toggle::Floor(_) => return,
             Toggle::Trail => filters.trail ^= true,
             Toggle::Names => filters.names ^= true,
             Toggle::Layer(layer) => match layer {
@@ -887,6 +931,8 @@ impl Stats {
             }
         }
         let labels = self.label_pictures(now, cx);
+        let plans = self.plans(now, cx);
+        let shade = self.shade(&plans);
         self.map_view.forget_old_ones(cx);
         let names = self.map_view.names(window);
         let player = self.map_view.on_map();
@@ -895,6 +941,8 @@ impl Stats {
             camera,
             scale: window.scale_factor(),
             tiles,
+            plans,
+            shade,
             icons,
             labels,
             gates: self.map_view.routes.gates.clone(),
@@ -986,11 +1034,14 @@ impl Stats {
             div().absolute().size_full().child(canvas)
         };
         let trail = self.map_view.light(Toggle::Trail).on;
-        let names = self.map_view.light(Toggle::Names).on;
+        // Those of the surface: not over a floor.
+        let surface = 1. - scene.shade / floors::SHADE;
+        let names = self.map_view.light(Toggle::Names).on * surface;
         let parts = div()
             .absolute()
             .size_full()
             .child(part(Scene::paint_ground))
+            .children(plan_layers(&scene))
             .child(part(Scene::paint_trail).opacity(trail))
             .child(part(Scene::paint_marks))
             .child(part(Scene::paint_names).opacity(names))
@@ -1026,6 +1077,7 @@ impl Stats {
             .child(parts)
             .child(self.where_am_i(model, cx))
             .child(self.beta())
+            .children(self.floor_list(model, cx))
             .children(warning.map(|warning| {
                 floating()
                     .left_4()
@@ -1225,7 +1277,10 @@ impl Stats {
         let text = self.text().map;
         let zone = model.place.as_ref().map(|place| place.details.clone());
         let (color, label, detail) = match self.map_view.player {
-            Some(_) if self.map_view.on_map().is_some() => (draw::player(), text.here, zone),
+            Some(_) if self.map_view.on_map().is_some() => {
+                let detail = self.floor_name().or(zone);
+                (draw::player(), text.here, detail)
+            }
             Some(_) => (theme::muted(), text.elsewhere, None),
             None => (theme::muted(), text.not_playing, None),
         };
@@ -1921,6 +1976,7 @@ impl Stats {
             self.map_view.map.place(chest.at),
             Chosen::Chest(chest.group, chest.config),
         );
+        let (scene, inside) = (chest.scene, chest.at);
         menu_row(
             SharedString::from(format!("chest-{}-{}", chest.group, chest.config)),
             self.kind_name(chest.kind),
@@ -1938,6 +1994,8 @@ impl Stats {
         .on_click(cx.listener(move |this, _, _, cx| {
             this.map_view.chosen = Some(which);
             this.map_view.follow = false;
+            let floor = aaru_core::floors::at(scene, inside, None);
+            this.map_view.floors.open(floor);
             if let Some(camera) = this.map_view.camera {
                 let to = Camera {
                     centre: at,

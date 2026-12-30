@@ -387,6 +387,7 @@ mod tests {
         let history = History {
             timezone: 1,
             wishes,
+            read_at: None,
         };
         let (text, left_out) = csv(&history);
         assert_eq!(left_out, 2);

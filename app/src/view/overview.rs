@@ -74,6 +74,10 @@ impl Stats {
                     .pt(px(top))
                     .pb_8()
                     .child(slide(blocks.step(0), self.greeting(model, cx)))
+                    .children(
+                        self.reminders(model, cx)
+                            .map(|rows| slide(blocks.step(1), rows)),
+                    )
                     .map(|this| match model.combat.endgame {
                         // The lone character of the waiting room tells nothing.
                         Some(Endgame::Stygian(None)) => this.child(self.stygian_lobby(model)),
