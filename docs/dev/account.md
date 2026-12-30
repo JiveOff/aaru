@@ -118,6 +118,14 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
   starts to go, a line on the overview says so (`app/src/view/reminders.rs`). A wish seen live is
   not a reading: its ID is not the game's. Before 0.1.5 `wishes.json` did not tell when it was
   read, so the newest wish read stands for it.
+- CSV (`src/ledger_files.rs`): `id`, `currency` (`primogem`, `crystal`, `resin`), `amount` (negative
+  when spent), `reason`, `time` (`2026-12-24 22:38:13`, as the game gives it).
+  One bad line refuses the whole file. Spreadsheets round the 19 digits of an ID: many IDs that
+  look rounded are refused too, or the same line would come twice.
+- An imported line never replaces one already there, and the next reading replaces it. It is marked
+  `imported`, so that a reading does not stop at it: the file may have gaps. Its reason may be in
+  another language: it takes the words of the lines that both have, when they tell which is which.
+  `ledger.before-import.json` keeps what was there before the last import.
 - Weapons and artifacts have such a history too. Left out: far more lines, for little.
 
 ## Inventory
