@@ -535,7 +535,7 @@ pub struct Disappear {
 #[serde(deny_unknown_fields)]
 pub struct Seelie {
     pub guide: u64,
-    pub court: u64,
+    pub courts: Vec<u64>,
     pub arrived: u64,
     pub done: u64,
 }

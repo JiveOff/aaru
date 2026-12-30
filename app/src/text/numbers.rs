@@ -221,6 +221,18 @@ impl Text {
         }
     }
 
+    pub fn hidden_fights(&self, count: usize) -> String {
+        let number = self.number(count as f64);
+        match (self.lang, count) {
+            (Lang::English, 0) => "No hidden fight".into(),
+            (Lang::English, 1) => "1 hidden fight".into(),
+            (Lang::English, _) => format!("{number} hidden fights"),
+            (Lang::French, 0) => "Aucun combat masqué".into(),
+            (Lang::French, 1) => "1 combat masqué".into(),
+            (Lang::French, _) => format!("{number} combats masqués"),
+        }
+    }
+
     pub fn exact_seconds(&self, seconds: f64) -> String {
         match self.lang {
             Lang::English => format!("{seconds:.2} s"),

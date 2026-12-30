@@ -17,6 +17,7 @@ mod glide;
 mod goals;
 mod home;
 mod instance;
+mod listing;
 mod overlay;
 mod pictures;
 mod presence;

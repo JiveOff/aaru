@@ -18,6 +18,7 @@ pub mod exploration;
 pub mod fight_file;
 pub mod fight_store;
 pub mod fonts;
+pub mod found;
 #[cfg(windows)]
 pub mod game;
 #[cfg(target_os = "linux")]

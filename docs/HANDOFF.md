@@ -60,6 +60,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `src/tracker.rs`, `src/zones.rs`, `src/endgame.rs` | Location and game mode. |
 | `src/trail.rs`, `app/src/view/map/trail.rs` | Where the player went: the file, and its lines on the map. |
 | `src/quests.rs`, `config/quest_points.toml` | Which World Quests the points of the official map stand for. |
+| `src/found.rs` | The points that the player marked as found on the Map page. |
 | `src/ticks.rs`, `app/src/view/map/import.rs` | The points that the player ticked on the official map, and the window to paste them. `src/teyvat_map.rs` reads those of Teyvat.me's map. |
 | `src/routes.rs`, `src/water.rs`, `src/guide.rs` | Farming routes, the water that they avoid, and the player along one of them. |
 | `src/combat.rs`, `src/origins.rs`, `src/steps.rs` | Fights, where damage comes from, which hit of a string. `combat/` has a file for each kind of news: hits, effects, moves, entities, DPS tests, and `fight.rs` for the fight as kept. |
