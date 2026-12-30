@@ -156,6 +156,7 @@ impl MapView {
             let is_chosen = |id| self.chosen == Some(Chosen::Place(label.id, id));
             let is_ticked = |p: &&Place| model.ticks.has(self.map, p.id);
             let places = self.found(group, label.id).iter();
+            let places = places.filter(move |p| is_chosen(p.id) || self.floors.shows_point(p.id));
             let (ticked, places): (Vec<&Place>, Vec<&Place>) = places.partition(is_ticked);
             let ticked = if filters.opened { ticked } else { Vec::new() };
             let all = [(places, None), (ticked, Some(State::Opened))].into_iter();
@@ -202,6 +203,10 @@ impl MapView {
         };
         let gates = self.site.gates.get(&self.map.scene).into_iter().flatten();
         let gates = gates.filter(|gate| on(gate.kind).is_some() && gate.is_known(unlocked));
+        let gates = gates.filter(|gate| {
+            let is_chosen = matches!(self.chosen, Some(Chosen::Place(_, id)) if id == gate.id);
+            is_chosen || self.floors.shows_point(gate.id)
+        });
         let gates = gates.map(|gate| (gate, gate.is_open(unlocked) == Some(false)));
         let mut shown = spread(gates.clone().collect(), zoom);
         // The one chosen stays when the map moves away.

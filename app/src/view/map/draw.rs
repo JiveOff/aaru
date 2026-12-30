@@ -2,6 +2,7 @@
 
 use aaru_core::routes::Kind as GateKind;
 
+use super::floors::Plan;
 use super::*;
 
 pub(super) type Picture = Arc<RenderImage>;
@@ -58,6 +59,9 @@ pub(super) struct Scene {
     /// Pixels of the screen for a unit of GPUI.
     pub scale: f32,
     pub tiles: Vec<(Tile, Picture)>,
+    /// Of the floors under the ground: over the background, `shade` darker.
+    pub plans: Vec<Plan>,
+    pub shade: f32,
     pub icons: HashMap<ChestKind, Picture>,
     /// By group of the official map.
     pub labels: HashMap<u64, Picture>,
@@ -152,7 +156,19 @@ impl Scene {
                 self.paint_tile(*tile, picture, bounds, window);
             }
             // The chests must stand out.
-            window.paint_quad(fill(bounds, black().opacity(0.18)));
+            window.paint_quad(fill(bounds, black().opacity(0.18 + self.shade)));
+        });
+    }
+
+    pub(super) fn paint_plan(&self, plan: usize, bounds: Bounds<Pixels>, window: &mut Window) {
+        let plan = &self.plans[plan];
+        let [first, last] = plan
+            .corners
+            .map(|corner| self.camera.place(corner, bounds, self.scale));
+        let place = Bounds::from_corners(first, last);
+        inside(bounds, window, |window| {
+            let picture = plan.picture.clone();
+            let _ = window.paint_image(place, place, Corners::default(), picture, 0, false);
         });
     }
 

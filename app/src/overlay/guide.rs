@@ -1,13 +1,17 @@
 //! Along a farming route: where to teleport, then what to gather around the player.
 
+use aaru_core::floors;
 use aaru_core::guide::{Guide, Now};
 use aaru_core::images::LABELS;
 use aaru_core::map::{Map, Place};
 use aaru_core::routes::Kind;
 use gpui_kit::assets::IconName;
 
-use super::land::Land;
-use super::nearby::{DISC, LEVEL, LINE, LINE_GAP, PADDING, RADAR, REACH, arrow, metres, polygon};
+use super::land::{Land, Plan};
+use super::nearby::{
+    DISC, Elsewhere, LEVEL, LINE, LINE_GAP, PADDING, RADAR, REACH, arrow, elsewhere, floor_tag,
+    metres, polygon,
+};
 use super::*;
 
 const HEAD: f32 = 34.;
@@ -38,6 +42,8 @@ pub(super) struct Lead {
     goal: Goal,
     /// The map is wanted behind the disc.
     land: bool,
+    /// The plan of the floor that the player is on, over it.
+    plan: Option<Arc<Plan>>,
 }
 
 /// One of the game's images: its folder and its name.
@@ -64,6 +70,8 @@ enum Goal {
         /// Of the next one, once the game has shown it.
         height: Option<f32>,
         floor: String,
+        /// When the player is not on that floor.
+        elsewhere: Option<Elsewhere>,
     },
     Over,
 }
@@ -80,7 +88,11 @@ impl Lead {
         if fighting || inside || over {
             return None;
         }
-        let player = model.world.player;
+        let player = model.world.player.filter(|p| p.scene == guide.map.scene);
+        let known = settings
+            .images
+            .then(|| floors::of(guide.map, settings.language));
+        let known = known.flatten();
         let goal = match guide.now() {
             Now::Finished => Goal::Over,
             Now::Teleport(gate) => Goal::Go {
@@ -88,18 +100,25 @@ impl Lead {
                 kind: gate.map(|gate| gate.kind),
                 after: guide.left_in_step(),
             },
-            Now::Walk(_) => Goal::walk(guide, model),
+            Now::Walk(_) => Goal::walk(guide, model, known.as_deref()),
         };
+        let land = settings.overlay_map && settings.images;
+        let floor = known.as_ref().zip(player).filter(|_| land);
+        let floor = floor.and_then(|(known, player)| {
+            let floor = known.around(model.world.floor, guide.map.place(player.at));
+            floor.map(Plan::of)
+        });
         Some(Self {
+            plan: floor,
             map: guide.map,
-            player: player.filter(|player| player.scene == guide.map.scene),
+            player,
             name: guide.name.clone(),
             image: guide.image.as_deref().and_then(picture_of),
             step: (guide.step + 1, guide.steps.len()),
             progress: guide.progress(),
             skipped: guide.skipped(now),
             goal,
-            land: settings.overlay_map && settings.images,
+            land,
         })
     }
 
@@ -123,7 +142,7 @@ impl Lead {
 }
 
 impl Goal {
-    fn walk(guide: &Guide, model: &Model) -> Self {
+    fn walk(guide: &Guide, model: &Model, known: Option<&floors::Floors>) -> Self {
         let map = guide.map;
         let stops = guide.next();
         let floor = guide.atlas.floor(stops[0].floor).to_owned();
@@ -133,6 +152,11 @@ impl Goal {
         if let Some(at) = real {
             next[0].0 = map.place(at);
         }
+        let there = stops[0].floor;
+        let there = (there != 0).then_some(there);
+        let elsewhere = known
+            .filter(|_| model.world.player.is_some())
+            .and_then(|known| elsewhere(known, model.world.floor, there));
         let done = guide.steps[guide.step].stops.iter();
         let done = done.filter(|stop| guide.is_done(stop.id));
         let empty = guide.steps.iter().flat_map(|step| &step.stops);
@@ -149,6 +173,7 @@ impl Goal {
             next,
             height: real.map(|at| at[1]),
             floor,
+            elsewhere,
         }
     }
 }
@@ -243,6 +268,7 @@ impl Drawing<'_> {
                 name,
                 height,
                 floor,
+                elsewhere,
             } => {
                 let player = player.or(lead.player);
                 let up = height.zip(player).map(|(height, p)| height - p.at[1]);
@@ -253,6 +279,10 @@ impl Drawing<'_> {
                     None if !floor.is_empty() => floor.clone(),
                     None if next.len() == 1 => text.routes.last.into(),
                     None => text.more_here(next.len() - 1),
+                };
+                let detail = match elsewhere {
+                    Some(there) => format!("{} · {detail}", there.words(text)),
+                    None => detail,
                 };
                 let from = player.map(|player| lead.map.place(player.at));
                 let title = name.clone().unwrap_or_else(|| text.routes.next.into());
@@ -266,7 +296,11 @@ impl Drawing<'_> {
                             .font_weight(FontWeight::BOLD)
                             .child(metres(far))
                     }));
-                vec![self.walk(lead, player, next, [done, empty]), line]
+                let gone = [&done[..], &empty[..]];
+                vec![
+                    self.walk(lead, player, next, gone, elsewhere.as_ref()),
+                    line,
+                ]
             }
         };
         let head = match lead.goal {
@@ -313,6 +347,7 @@ impl Drawing<'_> {
             zoom: f32::from(ui.px(middle / AROUND / lead.map.detail())),
             side: ui.px(DISC),
             radius: ui.px(8.),
+            plan: None,
         };
         let ring = |radius: f32| {
             div()
@@ -344,6 +379,7 @@ impl Drawing<'_> {
         player: Option<Player>,
         next: &[Stop],
         [done, empty]: [&[Stop]; 2],
+        elsewhere: Option<&Elsewhere>,
     ) -> Node {
         let ui = self.ui;
         let middle = DISC / 2.;
@@ -362,7 +398,10 @@ impl Drawing<'_> {
             .rounded_full()
             .border_1()
             .border_color(rgba(0xffffff1c))
-            .children(lead.land.then(|| behind(lead.map, from, zoom, ui)));
+            .children(
+                lead.land
+                    .then(|| behind(lead.map, lead.plan.clone(), from, zoom, ui)),
+            );
         let gathered = piles(done.iter().map(spot)).into_iter();
         let gathered = gathered.filter(|(at, ..)| inside(*at));
         let gathered = gathered.map(|(at, what, _)| {
@@ -407,7 +446,10 @@ impl Drawing<'_> {
                 _ => (26., rgb(0xe8eaee).into()),
             };
             let count = (*count > 1).then(|| tag(*count, ui));
-            self.stop(what.as_ref(), *at, size, color).children(count)
+            let floor = elsewhere.filter(|_| i == 0);
+            self.stop(what.as_ref(), *at, size, color)
+                .children(count)
+                .children(floor.and_then(|floor| floor_tag(floor, ui)))
         });
         let glow = div()
             .absolute()
@@ -528,13 +570,20 @@ fn span(far: f32) -> f32 {
 }
 
 /// The map under what is drawn on the disc, darkened: that must stand out.
-pub(super) fn behind(map: &'static Map, centre: [f32; 2], zoom: f32, ui: Ui) -> Node {
+pub(super) fn behind(
+    map: &'static Map,
+    plan: Option<Arc<Plan>>,
+    centre: [f32; 2],
+    zoom: f32,
+    ui: Ui,
+) -> Node {
     let land = Land {
         map,
         centre,
         zoom: f32::from(ui.px(zoom)),
         side: ui.px(DISC),
         radius: ui.px(DISC / 2.),
+        plan,
     };
     div().absolute().left_0().top_0().opacity(0.5).child(land)
 }
