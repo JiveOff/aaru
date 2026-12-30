@@ -150,8 +150,8 @@ impl Stats {
             .hover(|style| style.bg(theme::hover()))
             .on_click(cx.listener(move |this, _, window, cx| match reminder {
                 Reminder::Currencies => {
-                    this.go(Page::Inventory, window, cx);
-                    this.open_coin(Some(Coin::Primogem), window, cx);
+                    this.coin = Coin::Primogem;
+                    this.go(Page::Currencies, window, cx);
                 }
                 Reminder::Wishes => this.go(Page::Wishes, window, cx),
             }))

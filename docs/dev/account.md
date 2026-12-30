@@ -102,6 +102,7 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
 
 ## History of the currencies
 
+- The Currencies page of the menu, under Wishes (`crates/aaru/src/view/ledger.rs`).
 - When the player opens Feedback, the game asks its server for a key (`GetAuthkeyRsp`,
   recognized by its shape in the library). `crates/aaru/src/ledger.rs` uses it once, in a thread of its
   own, and drops it. The same with the wish history, which updates the wishes.

@@ -56,19 +56,11 @@ impl Stats {
     ) -> AnyElement {
         let text = self.text();
         let all = self.items(model);
-        if all.is_empty() && model.ledger.is_empty() {
+        if all.is_empty() {
             return self.nothing_yet(IconName::Backpack, text.inventory.empty);
         }
         let search = self.query(cx);
-        let shelves = self.shelves(&all, model, cx);
-        if let Some(coin) = self.coin {
-            return h_flex()
-                .size_full()
-                .items_start()
-                .child(shelves)
-                .child(self.ledger(coin, model, cx))
-                .into_any_element();
-        }
+        let shelves = self.shelves(&all, cx);
         let shown = all.into_iter().filter(|item| {
             self.shelf.is_none_or(|shelf| item.shelf == shelf)
                 && item.name.to_lowercase().contains(&search)
@@ -84,7 +76,7 @@ impl Stats {
                     .min_w_0()
                     .h_full()
                     .child(self.inventory_header(cx))
-                    .child(self.currencies(model))
+                    .child(self.held_currencies(model))
                     .child(grid),
             )
             .into_any_element()
@@ -125,7 +117,7 @@ impl Stats {
         items
     }
 
-    fn shelves(&self, all: &[Item], model: &Model, cx: &mut Context<Self>) -> AnyElement {
+    fn shelves(&self, all: &[Item], cx: &mut Context<Self>) -> AnyElement {
         let text = self.text();
         let mut counts: HashMap<Shelf, usize> = HashMap::new();
         for item in all {
@@ -133,19 +125,13 @@ impl Stats {
         }
         let total = text.number(all.len() as f64);
         let mut rows = vec![
-            all_row(
-                text.inventory.all_items,
-                total,
-                self.shelf.is_none() && self.coin.is_none(),
-            )
-            .on_click(cx.listener(|this, _, window, cx| {
-                this.shelf = None;
-                this.open_coin(None, window, cx);
-                this.filtered(cx);
-            }))
-            .into_any_element(),
+            all_row(text.inventory.all_items, total, self.shelf.is_none())
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.shelf = None;
+                    this.filtered(cx);
+                }))
+                .into_any_element(),
         ];
-        rows.extend(self.coin_rows(model, cx));
         let ascension = Kind::ASCENSION.map(Shelf::Ascension);
         let others = Kind::OTHERS.map(Shelf::Other);
         let groups = [
@@ -171,9 +157,8 @@ impl Stats {
                         .gap_0()
                         .child(div().flex_1().min_w_0().truncate().child(shelf.label(text)))
                         .child(small_text(text.number(count as f64)))
-                        .on_click(cx.listener(move |this, _, window, cx| {
+                        .on_click(cx.listener(move |this, _, _, cx| {
                             this.shelf = (!active).then_some(shelf);
-                            this.open_coin(None, window, cx);
                             this.filtered(cx);
                         }))
                         .into_any_element(),
@@ -193,7 +178,7 @@ impl Stats {
             .child(self.good_buttons(export::INVENTORY, cx))
     }
 
-    fn currencies(&self, model: &Model) -> impl IntoElement {
+    fn held_currencies(&self, model: &Model) -> impl IntoElement {
         let text = self.text();
         let shown = [
             materials::MORA,

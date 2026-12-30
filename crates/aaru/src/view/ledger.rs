@@ -1,4 +1,4 @@
-//! What the player earned and spent, in the Inventory page: by week, by source, line by line.
+//! What the player earned and spent, on the Currencies page: by week, by source, line by line.
 
 use aaru_core::account::materials;
 use aaru_core::wishes::ledger::{self, Coin, Totals, Week};
@@ -54,49 +54,33 @@ fn picture_of(coin: Coin) -> u64 {
 }
 
 impl Stats {
-    pub(super) fn coin_rows(&self, model: &Model, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    pub(super) fn currencies(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
         let text = self.text();
         let rows = Coin::ALL.map(|coin| {
-            let active = self.coin == Some(coin);
             let name = text.coin(coin);
             let count = model.roster.currency(picture_of(coin));
             menu_row(
                 name,
                 name,
                 picture("materials", picture_of(coin)).size(px(18.)),
-                active,
+                self.coin == coin,
             )
             .child(div().flex_1().min_w_0().truncate().child(name))
             .children(count.map(|count| small_text(text.number(count as f64))))
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.shelf = None;
-                this.open_coin((!active).then_some(coin), window, cx);
-                this.change_blocks();
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.coin = coin;
                 this.filtered(cx);
             }))
-            .into_any_element()
         });
-        let title = small(text.ledger.history).px_2().pt_3().pb_1();
-        std::iter::once(title.into_any_element())
-            .chain(rows)
-            .collect()
+        h_flex()
+            .size_full()
+            .items_start()
+            .child(self.side_list(rows.into()))
+            .child(self.ledger(self.coin, model, cx))
+            .into_any_element()
     }
 
-    /// `None` goes back to the bag. The search is not for the same things there.
-    pub(super) fn open_coin(
-        &mut self,
-        coin: Option<Coin>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let same = self.coin.is_some() == coin.is_some();
-        self.coin = coin;
-        if !same {
-            self.reset_search(window, cx);
-        }
-    }
-
-    pub(super) fn ledger(&self, coin: Coin, model: &Model, cx: &mut Context<Self>) -> AnyElement {
+    fn ledger(&self, coin: Coin, model: &Model, cx: &mut Context<Self>) -> AnyElement {
         let known = &model.ledger;
         if known.is_empty() {
             return v_flex()
@@ -169,7 +153,7 @@ impl Stats {
             .icon(Icon::new(icon))
             .label(label)
             .dropdown_caret(true)
-            .disabled(model.is_reading_ledger())
+            .disabled(model.is_reading_ledger() || model.uid.is_none())
             .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
                 let (import, export) = (stats.clone(), stats.clone());
                 menu.item(

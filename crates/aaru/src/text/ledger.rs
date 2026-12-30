@@ -7,7 +7,7 @@ use aaru_core::wishes::ledger_files::Unreadable;
 use super::Text;
 
 pub struct Ledger {
-    pub history: &'static str,
+    pub title: &'static str,
     pub month: &'static str,
     pub half_year: &'static str,
     pub all: &'static str,
@@ -43,7 +43,7 @@ pub struct Ledger {
 }
 
 pub(super) static ENGLISH: Ledger = Ledger {
-    history: "History",
+    title: "Currencies",
     month: "30 days",
     half_year: "6 months",
     all: "Everything",
@@ -76,7 +76,7 @@ pub(super) static ENGLISH: Ledger = Ledger {
 };
 
 pub(super) static FRENCH: Ledger = Ledger {
-    history: "Historique",
+    title: "Monnaies",
     month: "30 jours",
     half_year: "6 mois",
     all: "Tout",
