@@ -113,8 +113,10 @@
   quests that have both, 223 are less than 50 m apart, 36 more than 300 m or in another world:
   past 150 m the point is of a later step, and the game's data wins (`MapView::point_of_start`).
 - Whether a quest can be done now (`Quest::status`): only the game knows. The conditions to
-  receive one are not in its public data. Received and not finished (`Account::open_quests`): yes,
-  "Open", and yellow on the map. Otherwise, the quest before it (`before` in `build_quests.py`)
+  receive one are not in its public data. Received and not finished (`Account::open_quests`):
+  "Open", and yellow on the map, or "Waiting" when each of its steps to do now
+  (`Account::quest_steps`) only waits for the next day or for another step. A step can also need
+  something that the data does not tell: "Open" does not promise that it can be done at once. Otherwise, the quest before it (`before` in `build_quests.py`)
   or the Adventure Rank of its chapter, when they are known. Never say that another one can be done.
   Checked on the order in which one account received its quests: 466 of 472 links. A quest before it
   is known for most Archon and Story Quests, but only for 100 World Quests of 912.

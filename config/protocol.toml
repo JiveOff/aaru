@@ -451,6 +451,22 @@ entry = 9
 id = 10
 finished = 11
 
+# The steps of the quests not finished, at login: one message for all of them.
+[quest_steps]
+command = 5424
+entry = 7
+
+# The same, one at a time, when it changes.
+[quest_step_update]
+command = 22427
+entry = 9
+
+# A step, in both: its number is the one of the quest, then two digits. State: 1 received, 2 to
+# do now, 3 done, 4 rare, maybe failed.
+[quest_step]
+id = 1
+state = 2
+
 # Team: member = { entity = entity description, avatar_guid }.
 [team]
 command = 6295

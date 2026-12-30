@@ -24,6 +24,9 @@ pub struct Account {
     /// Those received and not finished.
     #[serde(default)]
     pub open_quests: BTreeSet<u64>,
+    /// The steps to do now.
+    #[serde(default)]
+    pub quest_steps: BTreeSet<u64>,
     /// The logged-in player, to ignore other players' profiles. Not in the file:
     /// its folder is named after it.
     #[serde(skip)]
@@ -100,7 +103,9 @@ impl Account {
             | Command::Unlocked
             | Command::NewlyUnlocked
             | Command::Quests
-            | Command::QuestUpdate),
+            | Command::QuestUpdate
+            | Command::QuestSteps
+            | Command::QuestStepUpdate),
         ) = p.identify(id)
         else {
             return false;
@@ -145,28 +150,9 @@ impl Account {
                 known.extend(points);
                 known.len() != before
             }
-            Command::Quests | Command::QuestUpdate => {
-                let entry = match command {
-                    Command::Quests => p.quests.entry,
-                    _ => p.quest_update.entry,
-                };
-                let quests = message.messages(entry);
-                let before = (self.quests.len(), self.open_quests.clone());
-                if command == Command::Quests {
-                    self.open_quests.clear();
-                }
-                for quest in quests {
-                    let Some(id) = quest.int(p.quest.id) else {
-                        continue;
-                    };
-                    if quest.int(p.quest.finished) == Some(1) {
-                        self.quests.insert(id);
-                    } else {
-                        self.open_quests.insert(id);
-                    }
-                }
-                self.open_quests.retain(|id| !self.quests.contains(id));
-                before != (self.quests.len(), self.open_quests.clone())
+            Command::Quests | Command::QuestUpdate => self.read_quests(command, message),
+            Command::QuestSteps | Command::QuestStepUpdate => {
+                self.read_quest_steps(command, message)
             }
             Command::Achievements => {
                 let all: HashMap<_, _> = entries(message, p.achievements.entry).collect();
@@ -185,6 +171,57 @@ impl Account {
                 changed || self.achievements.len() != before
             }
         }
+    }
+
+    /// The quests received, and those finished.
+    fn read_quests(&mut self, command: Command, message: Message) -> bool {
+        let p = protocol::current();
+        let entry = match command {
+            Command::Quests => p.quests.entry,
+            _ => p.quest_update.entry,
+        };
+        let quests = message.messages(entry);
+        let before = (self.quests.len(), self.open_quests.clone());
+        if command == Command::Quests {
+            self.open_quests.clear();
+        }
+        for quest in quests {
+            let Some(id) = quest.int(p.quest.id) else {
+                continue;
+            };
+            if quest.int(p.quest.finished) == Some(1) {
+                self.quests.insert(id);
+            } else {
+                self.open_quests.insert(id);
+            }
+        }
+        self.open_quests.retain(|id| !self.quests.contains(id));
+        before != (self.quests.len(), self.open_quests.clone())
+    }
+
+    /// The steps of the quests that are not finished.
+    fn read_quest_steps(&mut self, command: Command, message: Message) -> bool {
+        let p = protocol::current();
+        const TO_DO: u64 = 2;
+        let before = self.quest_steps.clone();
+        let entry = match command {
+            Command::QuestSteps => {
+                self.quest_steps.clear();
+                p.quest_steps.entry
+            }
+            _ => p.quest_step_update.entry,
+        };
+        for step in message.messages(entry) {
+            let Some(id) = step.int(p.quest_step.id) else {
+                continue;
+            };
+            if step.int(p.quest_step.state) == Some(TO_DO) {
+                self.quest_steps.insert(id);
+            } else {
+                self.quest_steps.remove(&id);
+            }
+        }
+        before != self.quest_steps
     }
 
     /// The teleport points unlocked there. `None` before the game has said any.
@@ -236,6 +273,9 @@ impl Account {
             self.open_quests = saved.open_quests;
         }
         self.open_quests.retain(|id| !self.quests.contains(id));
+        if self.quest_steps.is_empty() {
+            self.quest_steps = saved.quest_steps;
+        }
     }
 
     /// True once this session's profile has arrived.
@@ -526,6 +566,22 @@ mod tests {
         again.command(p.quests.command, &list);
         again.complete(account);
         assert_eq!(again.quests, [351, 360].into());
+    }
+
+    #[test]
+    fn follows_the_steps_of_quests() {
+        let p = protocol::current();
+        let step = |id, state| [int(p.quest_step.id, id), int(p.quest_step.state, state)].concat();
+        let mut account = Account::default();
+        let list = [step(7320307, 2), step(7320301, 1)];
+        let list = list.map(|step| bytes(p.quest_steps.entry, &step)).concat();
+        assert!(account.command(p.quest_steps.command, &list));
+        assert_eq!(account.quest_steps, [7320307].into());
+        for (id, state) in [(7320307, 3), (7320301, 2)] {
+            let update = bytes(p.quest_step_update.entry, &step(id, state));
+            assert!(account.command(p.quest_step_update.command, &update));
+        }
+        assert_eq!(account.quest_steps, [7320301].into());
     }
 
     #[test]

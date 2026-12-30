@@ -31,6 +31,8 @@ struct Row(
     /// The quests before it, then the Adventure Rank.
     Vec<u64>,
     u64,
+    /// The steps that only wait.
+    Vec<u64>,
 );
 
 /// What the player can do about a quest.
@@ -39,6 +41,8 @@ pub enum Status {
     Done,
     /// Received and not finished: the only sure sign that it can be done now.
     Open,
+    /// Received too, but for the next day, or for another quest.
+    Waiting,
     /// The Adventure Rank it needs.
     Rank(u64),
     /// Another one comes first.
@@ -60,6 +64,7 @@ pub struct Quest {
     pub point: Option<(u64, u64)>,
     before: Vec<u64>,
     rank: u64,
+    waits: Vec<u64>,
 }
 
 /// On the site: the group "Experience", and World Quests in it.
@@ -79,17 +84,33 @@ impl Quest {
         self.ids.iter().any(|id| finished.contains(id))
     }
 
-    pub fn is_open(&self, account: &Account) -> bool {
+    /// Received and not finished.
+    pub fn is_received(&self, account: &Account) -> bool {
         let is_open = |id| account.open_quests.contains(id);
         !self.is_done(&account.quests) && self.ids.iter().any(is_open)
+    }
+
+    /// Whether the player has nothing to do until something else happens. False when the game
+    /// has not told the steps.
+    fn is_waiting(&self, account: &Account) -> bool {
+        let is_own = |step: &&u64| self.ids.contains(&(**step / 100));
+        let mut steps = account.quest_steps.iter().filter(is_own);
+        !account.quest_steps.is_empty() && steps.all(|step| self.waits.contains(step))
+    }
+
+    pub fn is_open(&self, account: &Account) -> bool {
+        matches!(self.status(account), Status::Open)
     }
 
     pub fn status(&self, account: &Account) -> Status {
         if self.is_done(&account.quests) {
             return Status::Done;
         }
-        if self.is_open(account) {
-            return Status::Open;
+        if self.is_received(account) {
+            return match self.is_waiting(account) {
+                true => Status::Waiting,
+                false => Status::Open,
+            };
         }
         let mut before = self.before.iter().filter_map(|id| find(*id));
         if let Some(first) = before.find(|quest| !quest.is_done(&account.quests)) {
@@ -105,7 +126,7 @@ impl Quest {
     /// received ones count.
     pub fn is_shown(&self, account: &Account) -> bool {
         let is_placed = self.point.is_some() || self.start.is_some() || self.chapter != 0;
-        is_placed || self.is_done(&account.quests) || self.is_open(account)
+        is_placed || self.is_done(&account.quests) || self.is_received(account)
     }
 }
 
@@ -113,7 +134,7 @@ impl Quest {
 pub static QUESTS: LazyLock<Vec<Quest>> = LazyLock::new(|| {
     let rows: Vec<Row> =
         serde_json::from_str(include_str!("../data/quests.json")).expect("data/quests.json");
-    let quest = |Row(ids, kind, region, chapter, start, before, rank): Row| Quest {
+    let quest = |Row(ids, kind, region, chapter, start, before, rank, waits): Row| Quest {
         point: best_point(&ids),
         ids,
         kind,
@@ -122,6 +143,7 @@ pub static QUESTS: LazyLock<Vec<Quest>> = LazyLock::new(|| {
         start: start.map(|(scene, x, y, z)| (scene, [x, y, z])),
         before,
         rank,
+        waits,
     };
     rows.into_iter().map(quest).collect()
 });
@@ -279,6 +301,12 @@ mod tests {
         assert!(matches!(next.status(&account), Status::Unknown));
         account.open_quests.insert(73204);
         assert!(matches!(next.status(&account), Status::Open));
+        // Two others of the same story: one to do, one that waits for its own next step.
+        account.open_quests.insert(73207);
+        account.quest_steps = [7320410, 7320709].into();
+        assert!(matches!(next.status(&account), Status::Open));
+        let later = super::find(73207).unwrap();
+        assert!(matches!(later.status(&account), Status::Waiting));
         account.quests.insert(73204);
         assert!(matches!(next.status(&account), Status::Done));
         for quest in QUESTS.iter() {

@@ -3,12 +3,12 @@
 
     python3 tools/build_quests.py [commit]
 
-quests.json: [numbers, kind, region, chapter, start, before, rank]. Several numbers when quests of the same
+quests.json: [numbers, kind, region, chapter, start, before, rank, waits]. Several numbers when quests of the same
 region have the same title: the game gives one of them, or the same one again. Regions are
 the game's cities, 0 elsewhere. The start is [scene, x, height, z], or null: where the game
 sends the player for the first step, only for the worlds of the official map. `before`: the
 quests to do first that the data tells; the game's own conditions are not in it. `rank`: the
-Adventure Rank of the chapter, or 0.
+Adventure Rank of the chapter, or 0. `waits`: the steps with nothing for the player to do.
 
 Left out: hidden quests, commissions, those of events, that most players can no longer do, and
 hangouts, that the game does not send with the other quests.
@@ -39,6 +39,7 @@ PEOPLE = {
 }
 POINTS = Path(__file__).resolve().parent.parent / "config" / "quest_points.toml"
 
+WAITS = {"QUEST_CONTENT_TIME_VAR_PASS_DAY", "QUEST_CONTENT_QUEST_STATE_EQUAL"}
 KINDS = {None: "archon", "LQ": "story", "WQ": "world"}
 # Given again every week, or of an event.
 PASSING = {"MAINQUEST_TAG_REPUTATION", "MAINQUEST_TAG_ACTIVITY"}
@@ -147,12 +148,22 @@ def reaches(following, quest, wanted):
     return False
 
 
-def waits(game, quest, known):
-    """The quests to have finished the day before."""
+def steps(game, quest):
     path = f"{QUEST}{quest}.json"
-    if not (game.root / path).exists():
-        return
-    for step in game.read(path).get("subQuests", []):
+    return game.read(path).get("subQuests", []) if (game.root / path).exists() else []
+
+
+def waits(game, quest):
+    """The steps that end by themselves, the next day or with another step."""
+    for step in steps(game, quest):
+        kinds = {wanted.get("type") for wanted in step.get("finishCond", [])}
+        if kinds and kinds <= WAITS:
+            yield step["subId"]
+
+
+def day_before(game, quest, known):
+    """The quests to have finished the day before."""
+    for step in steps(game, quest):
         for wanted in step.get("finishCond", []):
             if wanted.get("type") == "QUEST_CONTENT_TIME_VAR_PASS_DAY":
                 number = wanted["param"][0]
@@ -174,7 +185,7 @@ def before(game, quests, marks, shown):
     found = {quest: some for quest, some in leading.items() if len(some) == 1}
     for quest in shown:
         some = found.setdefault(quest, set())
-        some |= set(waits(game, quest, known))
+        some |= set(day_before(game, quest, known))
         groups = marks.get(str(quest), {}).get("condition", [])
         # Several groups are alternatives.
         for wanted in groups[0] if len(groups) == 1 else []:
@@ -225,9 +236,11 @@ def main():
                 row[0].append(number)
                 row[4] = row[4] or at
                 row[5] = sorted({*row[5], *first[number]} - {*row[0]})
+                row[7] += waits(game, number)
                 continue
             row = [[number], kind, where, chapter if chapter in chapters else 0, at]
             row += [sorted(first[number]), chapters.get(chapter, {}).get("needPlayerLevel", 0)]
+            row.append(list(waits(game, number)))
             same[kind, where, title(quest)] = row
             rows.append((row, quest))
 
