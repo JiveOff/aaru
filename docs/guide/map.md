@@ -1,0 +1,43 @@
+# The world
+
+[All pages](README.md)
+
+The map, the routes and the exploration are in beta: a point can be missing or in the wrong
+place, and a route can be odd. If something looks wrong,
+[tell us](https://github.com/JiveOff/aaru/issues/new?template=2-map.yml), even for a small thing.
+
+<p align="center">
+  <img src="../images/map.png" alt="The map in Aaru: the player near Mondstadt, with the chests, oculi and teleport points around, and the list of what to show" width="830">
+</p>
+
+## The map
+
+- **Map**: where you are, live, on the game's official map, with the chests, oculi,
+  challenges and Seelies around you, who guards a chest and why it is locked. Everything
+  else that the official map has is there too, from its puzzles to the ores, with a search.
+  Under the ground, it shows the plan of the floor you are on, or of the one you pick.
+  It changes world with you.
+- **Names** of nations, regions and places on the map, which can be turned off.
+- **What you already found** is marked: the chests opened while Aaru is open, the World Quests
+  you finished, and the points you ticked on HoYoverse's interactive map, once you paste its
+  list. You can mark a point yourself too.
+- **Where you went**, drawn on the map: this session, this week or always. This stays on
+  your PC, and can be erased or turned off.
+- **Exploration** of each area, with its true percentage above 100% if you want it.
+
+## Farming routes
+
+<p align="center">
+  <img src="../images/route.png" alt="A farming route in Aaru: 118 Qingxin in 22 steps, listed on the left and drawn on the map of Liyue" width="830">
+</p>
+
+- **Farming routes** for regional specialties, ores and other materials: from which teleport
+  point to leave, among those you have, and what to gather in which order. A guide can lead
+  you over the game, and what you gathered is left out until it grows back.
+- **Routes made by players**, from [Qiqi's Notebook](https://qiqis-notebook.com), with its
+  team's agreement: search them, follow them in game, or let Aaru find one for each material
+  that your goals still need.
+
+<p align="center">
+  <img src="../images/guide.png" alt="The guide of a farming route over the game: the next Clearwater Jade on a small map, 69 m away and 121 m lower, and the closest ones on a circle around Mavuika" width="830">
+</p>

@@ -1,0 +1,43 @@
+# Your account
+
+[All pages](README.md)
+
+<p align="center">
+  <img src="../images/characters.png" alt="A character in Aaru: constellations, talents, stats, weapon and artifacts" width="830">
+</p>
+
+## Characters and progress
+
+- **Characters** with their stats, weapon and artifacts.
+- **Artifacts**: search them by set, slot, main stat or rarity, and sort them by crit value
+  or by any stat. Substats that are not unlocked yet show too. Exported in the
+  [GOOD](https://frzyc.github.io/genshin-optimizer/) format, for Genshin Optimizer and
+  similar tools.
+- **Achievements**: what is left to do, what is almost done, and an export for StarDB
+  or in the [UIAF](https://uigf.org/en/standards/uiaf.html) format.
+- **Quests**: World, Archon and Story Quests, with what is open, what is left and the
+  Primogems of each. For many World Quests, the game does not say what comes first.
+- **To do**: choose the characters and weapons to raise, and see what is missing from your
+  bag.
+
+## Wishes and history
+
+- **Wishes**: pity, 50/50s, averages, and how close Capturing Radiance is. New wishes appear as you make them. Aaru
+  supports the [UIGF](https://uigf.org) format (StarDB), to import and export. It also
+  imports paimon.moe files, and exports CSV for spreadsheets.
+- **Inventory**: materials, weapons and currencies, with a search. Open Feedback in game, and
+  Aaru also shows where your primogems, crystals and resin came from and went. This history
+  can be exported as CSV, and imported from a file with the same columns: `id`, `currency`
+  (`primogem`, `crystal` or `resin`), `amount` (negative when spent), `reason` and `time`
+  (`2026-12-24 22:38:13`). Keep the IDs as text: spreadsheets round numbers that long.
+- **What the game forgets**: it only keeps your wishes for a year, and the history of your
+  primogems for six months. Aaru keeps what it has read, and tells you on the overview when to
+  open them in game to lose nothing.
+
+## Several accounts, and export
+
+- Several accounts, each with its own data: switch from the top of the menu.
+- **Export the account** from the overview, in any of these formats, as a file or to the
+  clipboard. Each page also exports its own list.
+- **Play sessions**: when you played each account, for how long and how many fights. This
+  stays on your PC, and can be erased or turned off.

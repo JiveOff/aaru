@@ -140,7 +140,7 @@ version 3 only, for the versions after 0.1.3: a closed copy of those is not allo
   it, everything goes.
 - **Pictures and video.** The README's pictures show Training in the menu, and the video
   shows the page and the next action in the overlay, which published builds do not have.
-  The maintainer keeps them (2026-12-28), and the README says that Training is turned off.
+  The maintainer keeps them (2026-12-28), and the README and `guide/overlay.md` say that Training is turned off.
 - **History.** Everything becomes readable: every commit, branch, pull request and CI
   log. Checked on 2026-12-28: no capture, UID, nickname, WebSocket key, wish key or
   address of the PC. The commits do carry the maintainer's email addresses, and the
@@ -170,7 +170,7 @@ This gives no right to the images: it remains tolerated use.
   the folder where Aaru is installed, or in `%APPDATA%\Aaru\images`. The maintainer's choice: nobody downloads the 310 MB of the full set,
   and the site sees about the same as for a visit.
 - The requests carry no identifier. The site sees an IP address and which images are
-  asked for, which often means the player's characters: the README says so, and a
+  asked for, which often means the player's characters: `guide/data.md` says so, and a
   switch in the Third-party services settings turns the downloads off.
 - Aaru works without images, and tries again later when the site does not answer.
 - Aaru runs as administrator, so nothing from the site is kept as received: HTTPS only,

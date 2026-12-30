@@ -35,6 +35,7 @@ Read only the one your work touches, and write what you learn there rather than 
 
 | File | What it holds |
 |---|---|
+| [guide/](guide/README.md) | The guide for players, one page per subject. A change they can see goes there with its code; the README only keeps the main lines. A new request to a site goes in [guide/data.md](guide/data.md), and in the README's "Your data". |
 | [linux.md](dev/linux.md) | The experimental version. For testers: [linux.md](linux.md). |
 | [rotation.md](dev/rotation.md) | How attacks become `N1`, `E` or `Q`, and how far the gcsim export is from the game. |
 | [fights.md](dev/fights.md) | How long a fight lasts, when it ends, what counts, and how past fights are kept. |
