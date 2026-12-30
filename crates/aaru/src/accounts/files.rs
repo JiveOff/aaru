@@ -103,9 +103,10 @@ pub fn saved_wishes(uid: u64) -> io::Result<History> {
     Ok(history)
 }
 
-/// So that this deadline is not said again.
+/// So that this deadline is not said again. Its account may have been deleted since.
 pub fn note_alert(alert: &Alert) {
-    let Some(path) = file(Some(alert.uid), ALERTS) else {
+    let path = file(Some(alert.uid), ALERTS);
+    let Some(path) = path.filter(|path| path.parent().is_some_and(Path::is_dir)) else {
         return;
     };
     let mut said: Said = read(Some(path.clone()));
