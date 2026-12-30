@@ -134,7 +134,6 @@ struct Live {
     watching: bool,
 }
 
-/// Answer to a delta.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Followed {
     ok: bool,

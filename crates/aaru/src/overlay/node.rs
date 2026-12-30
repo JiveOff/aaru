@@ -247,7 +247,6 @@ fn escape(text: &str, html: &mut String) {
     }
 }
 
-/// What a box takes from the one it is in.
 #[derive(Clone, Copy)]
 struct Around {
     size: Pixels,

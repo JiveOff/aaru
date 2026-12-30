@@ -19,7 +19,6 @@ use crate::names::Names;
 /// Most changes in a delta. Beyond, a whole file is sent instead.
 pub const MOST_CHANGES: usize = 2000;
 
-/// What the player chooses to share or not.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Part {
@@ -60,7 +59,6 @@ impl Part {
     }
 }
 
-/// Why a file is sent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reason {
     Login,
@@ -195,7 +193,6 @@ impl Shared {
         list.map_or(&[], Vec::as_slice)
     }
 
-    /// Totals of the whole account, for the site's charts.
     fn sum(&self) -> Value {
         let materials = self.file.get("materials").and_then(Value::as_object);
         let count = |key| materials.and_then(|m| m.get(key)?.as_u64()).unwrap_or(0);

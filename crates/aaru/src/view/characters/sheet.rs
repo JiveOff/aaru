@@ -13,7 +13,6 @@ const HERO_HEIGHT: f32 = 430.;
 
 const ART: (f32, f32) = (1400., 700.);
 
-/// The artwork comes from the right.
 const ART_SLIDE: f32 = 48.;
 
 const SHOWN_FIGHTS: usize = 12;

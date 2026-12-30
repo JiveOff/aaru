@@ -1,7 +1,6 @@
 //! Aaru's icon in the notification area, whose crystal turns red during a fight. On Windows,
 //! the taskbar's too.
 
-/// What the icon tells.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Summary {
     pub fighting: bool,
@@ -12,7 +11,6 @@ pub struct Summary {
     pub quit: &'static str,
 }
 
-/// What the player clicked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asked {
     Open,

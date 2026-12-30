@@ -10,7 +10,6 @@ use crate::accounts;
 /// The last version that did not write down which news were read.
 const BEFORE_NEWS: &str = "0.1.1";
 const WIDTH: f32 = 540.;
-/// The rest scrolls.
 const MAX_HEIGHT: f32 = 420.;
 
 pub(super) struct WhatsNew {

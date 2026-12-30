@@ -14,12 +14,10 @@ use super::wishes::star_color;
 use super::*;
 
 const TILE: (f32, f32) = (196., 56.);
-/// Numbers in the millions.
 const MORA_WIDTH: f32 = 228.;
 /// On the overview.
 const SHOWN_GOALS: usize = 3;
 const SHOWN_NEEDS: usize = 6;
-/// Least width of a character to choose.
 const CHOICE_WIDTH: f32 = 210.;
 
 pub(super) struct GoalView {

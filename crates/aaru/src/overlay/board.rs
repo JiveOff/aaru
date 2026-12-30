@@ -35,7 +35,6 @@ pub(super) struct Board {
     pub(super) layout: Layout,
     animated: bool,
     pub(super) motion: Motion,
-    /// The player, between two of their positions.
     pub(super) walk: Option<Glide>,
     /// How far the radar shows, and when it last moved.
     pub(super) zoom: Option<(f32, Instant)>,

@@ -19,7 +19,6 @@ pub struct Active {
     pub stats: buffs::Stats,
     /// It only lowers stats.
     pub lowers: bool,
-    /// Nothing tells its end, even at its start.
     endless: bool,
     /// When the last of its effects was given, or should have ended.
     since: i64,

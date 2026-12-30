@@ -49,7 +49,6 @@ pub(super) struct Display {
     pub(super) in_fight: bool,
 }
 
-/// The last actions, oldest first.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Log {
     pub(super) turns: Vec<Played>,
@@ -95,7 +94,6 @@ pub(super) struct Training {
     pub(super) next: Vec<Step>,
 }
 
-/// When to play the next step.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Moment {
     /// Nothing played yet: the player decides.
@@ -267,7 +265,6 @@ impl Played {
     }
 }
 
-/// A talent, set apart from the attacks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Talent {
     Skill { held: bool },

@@ -114,7 +114,6 @@ impl Roster {
         true
     }
 
-    /// These characters and what they wear, nothing else.
     pub fn only(&self, avatars: &[u64]) -> Self {
         let played = avatars.iter().filter_map(|avatar| self.played(*avatar));
         let characters: Vec<Character> = played.cloned().collect();
@@ -168,7 +167,6 @@ impl Roster {
         sets
     }
 
-    /// The whole inventory, equipped or not, in any order.
     pub fn all_artifacts(&self) -> impl Iterator<Item = Owned<'_>> {
         let owners = self.owners();
         self.items

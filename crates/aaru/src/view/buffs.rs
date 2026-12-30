@@ -54,7 +54,6 @@ impl Axis {
     }
 }
 
-/// Whose buffs are shown.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Holder {
     Avatar(EntityId),
@@ -75,7 +74,6 @@ pub(super) fn affinity(fight: &Fight, model: &Model, avatar: u64) -> Option<Affi
 
 impl Stats {
     /// Below the chart, on the same axis: one tab per character, then the enemies.
-    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn buffs(
         &self,
         fight: &Fight,
@@ -112,38 +110,11 @@ impl Stats {
 
         let buttons = tabs.iter().enumerate().map(|(i, (holder, avatar, _))| {
             let holder = *holder;
-            let active = holder == chosen;
-            let (face, name) = match holder {
-                Holder::Avatar(_) => (
-                    portrait(*avatar, 18.).into_any_element(),
-                    self.names.avatar(*avatar),
-                ),
-                Holder::Enemies => (
-                    Icon::new(IconName::Crosshair)
-                        .size(px(14.))
-                        .into_any_element(),
-                    text.enemies.into(),
-                ),
-            };
-            press(("buffs-of", i), name.clone())
-                .px_2()
-                .py(px(2.))
-                .gap(px(6.))
-                .rounded(px(5.))
-                .text_size(px(12.))
-                .text_color(if active {
-                    theme::text()
-                } else {
-                    theme::muted()
-                })
-                .when(active, |this| this.bg(theme::selected()))
-                .hover(|style| style.bg(theme::hover()))
+            self.buff_tab(i, holder, *avatar, holder == chosen)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.fight_view.buffs_of = Some(holder);
                     cx.notify();
                 }))
-                .child(face)
-                .child(name)
         });
         let compact = self.settings.compact_buffs;
         let fold = gauges::fold("compact-buffs", text.fight.buffs, !compact);
@@ -198,6 +169,37 @@ impl Stats {
             .gap(px(if compact { 0. } else { 4. }))
             .children(rows);
         Some(v_flex().child(header).child(rows))
+    }
+
+    fn buff_tab(&self, i: usize, holder: Holder, avatar: u64, active: bool) -> Press {
+        let text = self.text();
+        let (face, name) = match holder {
+            Holder::Avatar(_) => (
+                portrait(avatar, 18.).into_any_element(),
+                self.names.avatar(avatar),
+            ),
+            Holder::Enemies => (
+                Icon::new(IconName::Crosshair)
+                    .size(px(14.))
+                    .into_any_element(),
+                text.enemies.into(),
+            ),
+        };
+        press(("buffs-of", i), name.clone())
+            .px_2()
+            .py(px(2.))
+            .gap(px(6.))
+            .rounded(px(5.))
+            .text_size(px(12.))
+            .text_color(if active {
+                theme::text()
+            } else {
+                theme::muted()
+            })
+            .when(active, |this| this.bg(theme::selected()))
+            .hover(|style| style.bg(theme::hover()))
+            .child(face)
+            .child(name)
     }
 
     /// A bar per span; when compact, a thin line whose name shows under the mouse.
@@ -411,7 +413,6 @@ impl Stats {
             )
     }
 
-    /// The other characters behind a hit.
     pub(super) fn helpers(&self, fight: &Fight, hit: &Hit) -> impl IntoElement + use<> {
         let lines = fight.hit_buffs(hit);
         let mut others: Vec<u64> = Vec::new();

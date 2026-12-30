@@ -11,7 +11,6 @@ use gpui_kit::base::{ReduceMotionPreference, set_reduce_motion_preference};
 
 use super::*;
 
-/// Length of a movement, in seconds.
 const LENGTH: f32 = 0.24;
 /// Between two blocks that appear one after the other.
 const STAGGER: f32 = 0.035;
@@ -73,7 +72,6 @@ impl Entrance {
 /// `AARU_FRAMES=<file>`, each one adds a line there. Numbers only.
 struct Measure {
     file: std::path::PathBuf,
-    /// Time between two frames.
     gaps: Vec<Duration>,
 }
 
@@ -167,7 +165,6 @@ impl Motion {
     }
 }
 
-/// A row that the background and the mark go to.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Spot {
     /// `Page::Settings` is the row at the bottom.
@@ -273,7 +270,6 @@ impl Marks {
     }
 }
 
-/// What slides from one row to another.
 #[derive(Clone, Default)]
 struct Marker {
     target: Option<Spot>,

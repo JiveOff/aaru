@@ -134,7 +134,6 @@ impl Engine {
         teyvat::send_now(&self.model);
     }
 
-    /// Stops the capture and clears the Discord activity.
     pub fn shutdown(&self) {
         self.stop.store(true, Ordering::Relaxed);
         self.set_images(false);

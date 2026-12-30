@@ -31,7 +31,6 @@ pub fn follow(name: &'static str, state: &str) {
     report.follow(name, state);
 }
 
-/// Called about once a second by the capture.
 #[cfg_attr(not(any(windows, target_os = "linux")), expect(dead_code))]
 pub(crate) fn game(open: Option<bool>) {
     if open == Some(true) {

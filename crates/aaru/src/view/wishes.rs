@@ -597,7 +597,6 @@ pub(super) struct WishPage {
     not_ready: usize,
     /// Each banner's wishes, and those since its last 5-star.
     banners: Vec<(Banner, usize, u32)>,
-    /// Figures of the banner on display.
     shown: usize,
     fives: usize,
     fours: usize,

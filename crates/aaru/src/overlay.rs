@@ -80,7 +80,6 @@ const DAMAGE_PADDING: f32 = 14.;
 
 const DAMAGE_WIDTH: f32 = 330.;
 
-/// The action to play.
 const ACTION: [f32; 2] = [236., 92.];
 
 const SHOWN_BEFORE: usize = 3;
@@ -127,7 +126,6 @@ impl Keys {
     }
 }
 
-/// The window over the game.
 pub struct Overlay {
     engine: Arc<Engine>,
     stats: WeakEntity<Stats>,

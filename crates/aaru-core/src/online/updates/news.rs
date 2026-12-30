@@ -6,7 +6,6 @@ use serde::Deserialize;
 
 use super::{VERSION, numbers};
 
-/// What a version changed, in Markdown.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct News {
     pub version: String,

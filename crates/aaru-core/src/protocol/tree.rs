@@ -67,7 +67,6 @@ impl<'a> Message<'a> {
         out
     }
 
-    /// All submessages of a repeated field.
     pub fn messages(self, field: u32) -> impl Iterator<Item = Message<'a>> {
         self.fields().filter_map(move |(f, v)| match v {
             Value::Bytes(b) if f == field => Message::new(b),

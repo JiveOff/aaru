@@ -21,10 +21,8 @@ use crate::settings::Settings;
 use crate::text::Text;
 use crate::theme;
 
-/// Length of the made-up fight, in seconds.
 const DEMO_SECONDS: i64 = 29;
 
-/// Team of the made-up fight: avatar, element and DPS.
 pub const DEMO: [(u64, Affinity, f64); 4] = [
     (10000106, Affinity::Pyro, 61_200.),
     (10000107, Affinity::Cryo, 14_900.),

@@ -9,7 +9,6 @@ use super::*;
 
 #[derive(Default)]
 enum Answer {
-    /// Not asked yet.
     #[default]
     None,
     Asking,

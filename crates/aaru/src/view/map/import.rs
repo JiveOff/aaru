@@ -20,7 +20,6 @@ pub(in crate::view) struct ImportWindow {
     teyvat: Teyvat,
 }
 
-/// The points of Teyvat.me's map.
 #[derive(Clone, Copy, Default, PartialEq)]
 enum Teyvat {
     #[default]

@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::text::Text;
 
-/// Where a fight took place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Place {
@@ -111,7 +110,6 @@ impl Lengths {
     }
 }
 
-/// What is done with the fights against an enemy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Treatment {
     Usual,

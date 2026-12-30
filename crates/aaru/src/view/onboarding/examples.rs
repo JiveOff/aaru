@@ -31,10 +31,8 @@ const WISHES_AROUND: f32 = 640.;
 
 const WISHES_SHAPE: f32 = 0.56;
 
-/// Rounding of these examples.
 const CORNER: f32 = 8.;
 
-/// Between two pictures to tick.
 const CARDS_GAP: f32 = 16.;
 
 /// How much of the screen each way to show the chests shows.

@@ -47,7 +47,6 @@ const PONG: u8 = 4;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Status {
-    /// First line.
     pub details: Option<String>,
     pub state: Option<String>,
     pub large: Option<Image>,
@@ -67,7 +66,6 @@ pub enum Update {
     Show(Status),
 }
 
-/// The connection to Discord.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Link {
     #[default]

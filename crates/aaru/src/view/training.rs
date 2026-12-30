@@ -7,10 +7,8 @@ use aaru_core::combat::training::{self, Past, Progress, Rotation, Session, Step,
 use super::*;
 
 const ROW: f32 = 60.;
-/// Steps shown around the current one.
 const SHOWN_BEFORE: usize = 14;
 const SHOWN_AFTER: usize = 14;
-/// Steps announced next to the current one.
 const SHOWN_THEN: usize = 3;
 
 #[derive(Default)]
@@ -177,7 +175,6 @@ impl Stats {
         }))
     }
 
-    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn practice(
         &self,
         rotation: &'static Rotation,
@@ -200,8 +197,6 @@ impl Stats {
         let running = attempt.as_deref().filter(|f| !f.hits.is_empty());
         let shown = running.or(review.as_ref().map(|(fight, _)| &**fight));
         let tally = shown.map(|fight| fight.tally(model.count));
-        let timed = tally.is_some_and(Tally::timed);
-        let dps = tally.map(Tally::dps);
         let score = match (running, &review) {
             (Some(_), _) => Some(progress.score()),
             (None, Some((_, review))) => Some(review.score()),
@@ -209,51 +204,6 @@ impl Stats {
         };
         let names = rotation.team.iter().map(|a| self.names.avatar(*a));
         let title = names.collect::<Vec<_>>().join(", ");
-        let none = || "–".to_owned();
-        let tiles = [
-            (
-                text.training.simulated_dps,
-                text.number(rotation.dps),
-                Some(text.training.simulated_gear),
-            ),
-            (
-                text.training.your_dps,
-                dps.map_or_else(none, |d| text.number(d)),
-                None,
-            ),
-            (
-                text.training.steps_played,
-                score.map_or_else(none, |(done, all)| format!("{done} / {all}")),
-                None,
-            ),
-            (
-                text.training.loop_time,
-                rotation
-                    .loop_time()
-                    .map_or_else(none, |t| text.seconds(t as f64 / 1000.)),
-                rotation
-                    .loop_time()
-                    .is_none()
-                    .then_some(text.training.no_loop),
-            ),
-        ];
-        let tiles = tiles.into_iter().map(|(label, value, detail)| {
-            v_flex()
-                .flex_1()
-                .px_5()
-                .py_3()
-                .child(
-                    h_flex()
-                        .gap(px(6.))
-                        .whitespace_nowrap()
-                        .child(small_text(label.into()))
-                        .children(
-                            (label == text.training.your_dps).then(|| faint(text.counted(timed))),
-                        ),
-                )
-                .child(big(value))
-                .children(detail.map(|d| small_text(d.into())))
-        });
         let other_team = started && !team.is_empty() && !rotation.is_for(&team);
 
         let header = page_header(title)
@@ -272,7 +222,7 @@ impl Stats {
                             .items_start()
                             .border_b_1()
                             .border_color(theme::border())
-                            .children(tiles),
+                            .children(self.figures(rotation, tally, score)),
                     )
                     .when(other_team, |this| {
                         this.child(
@@ -305,6 +255,62 @@ impl Stats {
                     .overflow_y_scrollbar(),
             ),
         )
+    }
+
+    fn figures(
+        &self,
+        rotation: &Rotation,
+        tally: Option<Tally>,
+        score: Option<(usize, usize)>,
+    ) -> impl Iterator<Item = Div> + use<> {
+        let text = self.text();
+        let timed = tally.is_some_and(Tally::timed);
+        let dps = tally.map(Tally::dps);
+        let none = || "–".to_owned();
+        let tiles = [
+            (
+                text.training.simulated_dps,
+                text.number(rotation.dps),
+                Some(text.training.simulated_gear),
+            ),
+            (
+                text.training.your_dps,
+                dps.map_or_else(none, |d| text.number(d)),
+                None,
+            ),
+            (
+                text.training.steps_played,
+                score.map_or_else(none, |(done, all)| format!("{done} / {all}")),
+                None,
+            ),
+            (
+                text.training.loop_time,
+                rotation
+                    .loop_time()
+                    .map_or_else(none, |t| text.seconds(t as f64 / 1000.)),
+                rotation
+                    .loop_time()
+                    .is_none()
+                    .then_some(text.training.no_loop),
+            ),
+        ];
+        tiles.into_iter().map(move |(label, value, detail)| {
+            v_flex()
+                .flex_1()
+                .px_5()
+                .py_3()
+                .child(
+                    h_flex()
+                        .gap(px(6.))
+                        .whitespace_nowrap()
+                        .child(small_text(label.into()))
+                        .children(
+                            (label == text.training.your_dps).then(|| faint(text.counted(timed))),
+                        ),
+                )
+                .child(big(value))
+                .children(detail.map(|d| small_text(d.into())))
+        })
     }
 
     fn strip(&self, progress: &Progress) -> impl IntoElement {
@@ -413,7 +419,6 @@ impl Stats {
             .children(author.map(small_text))
     }
 
-    /// Only what went wrong.
     fn review(&self, progress: &Progress) -> impl IntoElement {
         let text = self.text();
         let wrong: Vec<&Past> = progress

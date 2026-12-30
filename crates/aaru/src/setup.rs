@@ -72,7 +72,6 @@ pub struct Installed {
     pub version: String,
 }
 
-/// What the window is for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Task {
     /// `known`: someone who already uses Aaru without having installed it.
@@ -85,7 +84,6 @@ pub enum Task {
     Uninstall,
 }
 
-/// Where this program is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
     /// Not installed, or on a system where it is not needed.
@@ -241,7 +239,6 @@ pub fn install(folder: &Path, desktop: bool) -> Result<PathBuf> {
     Ok(program)
 }
 
-/// Where the game's images are kept.
 pub fn images() -> Option<PathBuf> {
     if place() == Place::Anywhere {
         return settings::file(IMAGES);

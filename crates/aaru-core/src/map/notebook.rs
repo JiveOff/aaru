@@ -62,7 +62,6 @@ const FRESH: Duration = Duration::from_secs(10 * 60);
 /// How many kinds of points are asked for one item before giving up.
 const TRIED: usize = 2;
 
-/// What was read from the site, and where it is kept.
 pub struct Notebook {
     /// `None`: nothing is written.
     folder: Option<PathBuf>,

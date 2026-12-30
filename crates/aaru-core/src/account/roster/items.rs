@@ -13,7 +13,6 @@ pub enum Item {
     Artifact(Artifact),
 }
 
-/// So many of the same material.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Stack {
     pub(super) id: u64,

@@ -32,7 +32,6 @@ pub(super) static ROTATIONS: LazyLock<Vec<Rotation>> =
 pub struct Step {
     pub avatar: u64,
     pub word: String,
-    /// Since the start of the rotation, in milliseconds.
     pub at: i64,
 }
 
@@ -132,7 +131,6 @@ impl Rotation {
         steps.collect()
     }
 
-    /// Length of a loop, in milliseconds.
     pub fn loop_time(&self) -> Option<i64> {
         self.repeat.map(|(_, lasts)| lasts)
     }

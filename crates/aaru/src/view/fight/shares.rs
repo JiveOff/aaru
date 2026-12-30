@@ -6,7 +6,6 @@ use aaru_core::combat::reactions::Reaction;
 use crate::view::*;
 
 impl Stats {
-    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn shares(
         &self,
         mut shares: Vec<Share>,
@@ -40,109 +39,116 @@ impl Stats {
                     .child(cell(72.).child(text.best)),
             )
             .children(shares.into_iter().map(|share| {
-                let known = share.source != Source::Unattributed;
-                let color = if known {
-                    theme::accent()
-                } else {
-                    theme::muted()
-                };
-                let origins = share.origins.iter().map(|(origin, damage)| {
-                    h_flex()
-                        .gap_2()
-                        .child(dot(theme::origin(*origin)))
-                        .child(text.origin(*origin))
-                        .child(
-                            div()
-                                .text_color(theme::secondary())
-                                .child(text.number(*damage)),
-                        )
-                        .child(text.percent(damage / share.damage.max(1.0)))
-                });
-                let origins = known.then_some(origins).into_iter().flatten();
                 let own = reactions.iter().position(|(s, _)| *s == share.source);
                 let own = own.map(|index| reactions.swap_remove(index).1);
-                // Always on a line of its own.
-                let triggered = own.map(|own| {
-                    h_flex()
-                        .w_full()
-                        .gap_x_4()
-                        .flex_wrap()
-                        .children(own.into_iter().map(|(reaction, count)| {
-                            h_flex()
-                                .gap_1()
-                                .child(
-                                    div()
-                                        .text_color(theme::reaction(reaction))
-                                        .child(text.reaction(reaction)),
-                                )
-                                .child(format!("×{count}"))
-                        }))
-                });
-                let details = (known || triggered.is_some()).then(|| {
-                    h_flex()
-                        .pl(px(56.))
-                        .pr_5()
-                        .pb_2()
-                        .gap_x_4()
-                        .flex_wrap()
-                        .text_size(px(12.))
-                        .text_color(theme::muted())
-                        .children(origins)
-                        .children(triggered)
-                });
-                let line = row()
-                    .child(
-                        h_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .gap_3()
-                            .child(match share.source {
-                                Source::Avatar { avatar, .. } => {
-                                    portrait(avatar, 24.).into_any_element()
-                                }
-                                _ => Icon::new(IconName::Sparkles)
-                                    .size(px(14.))
-                                    .mx(px(5.))
-                                    .text_color(theme::muted())
-                                    .into_any_element(),
-                            })
-                            .child(
-                                div()
-                                    .w(px(190.))
-                                    .truncate()
-                                    .child(self.source(share.source)),
-                            )
-                            .child(bar((share.damage / best) as f32, color)),
-                    )
-                    .child(cell(80.).child(text.number(share.damage)))
-                    .child(cell(64.).child(text.number(share.damage / seconds)))
-                    .child(cell(56.).child(text.percent(share.damage / total)))
-                    .child(cell(56.).child(share.hits.to_string()))
-                    .child(
-                        cell(64.)
-                            .child(text.percent(share.crits as f64 / share.hits.max(1) as f64)),
-                    )
-                    .child(cell(72.).child(text.number(f64::from(share.best))));
-                let owned = match share.source {
-                    Source::Avatar {
-                        avatar, team: true, ..
-                    } => Some(avatar),
-                    _ => None,
-                };
-                let id = ("share", share.source.entity().unwrap_or_default());
-                press_if(owned.is_some(), id, self.source(share.source))
-                    .flex_col()
-                    .items_stretch()
-                    .when_some(owned, |this, avatar| {
-                        this.on_click(cx.listener(move |this, _, window, cx| {
-                            this.open_played(avatar, window, cx);
-                        }))
-                    })
-                    .flex_shrink_0()
-                    .hover(|style| style.bg(theme::hover()))
-                    .child(line)
-                    .children(details)
+                self.share(&share, own, (best, total, seconds), cx)
             }))
+    }
+
+    /// `best`: the damage of the first one, for the length of the bars.
+    fn share(
+        &self,
+        share: &Share,
+        reactions: Option<Vec<(Reaction, usize)>>,
+        (best, total, seconds): (f64, f64, f64),
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let text = self.text();
+        let known = share.source != Source::Unattributed;
+        let color = if known {
+            theme::accent()
+        } else {
+            theme::muted()
+        };
+        let origins = share.origins.iter().map(|(origin, damage)| {
+            h_flex()
+                .gap_2()
+                .child(dot(theme::origin(*origin)))
+                .child(text.origin(*origin))
+                .child(
+                    div()
+                        .text_color(theme::secondary())
+                        .child(text.number(*damage)),
+                )
+                .child(text.percent(damage / share.damage.max(1.0)))
+        });
+        let origins = known.then_some(origins).into_iter().flatten();
+        // Always on a line of its own.
+        let triggered = reactions.map(|own| {
+            h_flex()
+                .w_full()
+                .gap_x_4()
+                .flex_wrap()
+                .children(own.into_iter().map(|(reaction, count)| {
+                    h_flex()
+                        .gap_1()
+                        .child(
+                            div()
+                                .text_color(theme::reaction(reaction))
+                                .child(text.reaction(reaction)),
+                        )
+                        .child(format!("×{count}"))
+                }))
+        });
+        let details = (known || triggered.is_some()).then(|| {
+            h_flex()
+                .pl(px(56.))
+                .pr_5()
+                .pb_2()
+                .gap_x_4()
+                .flex_wrap()
+                .text_size(px(12.))
+                .text_color(theme::muted())
+                .children(origins)
+                .children(triggered)
+        });
+        let line = row()
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_3()
+                    .child(match share.source {
+                        Source::Avatar { avatar, .. } => portrait(avatar, 24.).into_any_element(),
+                        _ => Icon::new(IconName::Sparkles)
+                            .size(px(14.))
+                            .mx(px(5.))
+                            .text_color(theme::muted())
+                            .into_any_element(),
+                    })
+                    .child(
+                        div()
+                            .w(px(190.))
+                            .truncate()
+                            .child(self.source(share.source)),
+                    )
+                    .child(bar((share.damage / best) as f32, color)),
+            )
+            .child(cell(80.).child(text.number(share.damage)))
+            .child(cell(64.).child(text.number(share.damage / seconds)))
+            .child(cell(56.).child(text.percent(share.damage / total)))
+            .child(cell(56.).child(share.hits.to_string()))
+            .child(cell(64.).child(text.percent(share.crits as f64 / share.hits.max(1) as f64)))
+            .child(cell(72.).child(text.number(f64::from(share.best))));
+        let owned = match share.source {
+            Source::Avatar {
+                avatar, team: true, ..
+            } => Some(avatar),
+            _ => None,
+        };
+        let id = ("share", share.source.entity().unwrap_or_default());
+        press_if(owned.is_some(), id, self.source(share.source))
+            .flex_col()
+            .items_stretch()
+            .when_some(owned, |this, avatar| {
+                this.on_click(cx.listener(move |this, _, window, cx| {
+                    this.open_played(avatar, window, cx);
+                }))
+            })
+            .flex_shrink_0()
+            .hover(|style| style.bg(theme::hover()))
+            .child(line)
+            .children(details)
     }
 
     /// What the enemies' shields took, below the characters: in total, then by whom.

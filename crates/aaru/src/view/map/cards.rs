@@ -218,7 +218,6 @@ impl Stats {
         (!model.ticks.has(map, id)).then(|| model.found.has(map, id))
     }
 
-    /// Why a point of the official map shows as found.
     fn words_on(&self, model: &Model, which: Chosen) -> Option<Div> {
         if self.can_mark(model, which) == Some(true) {
             Some(self.marked_words())

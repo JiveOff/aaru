@@ -4,7 +4,6 @@ use super::rotation::{Action, rotation, rotation_so_far, rotation_start};
 use crate::combat::{Fight, Move};
 use crate::names::Names;
 
-/// What a character does before another one takes over.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Turn {
     pub avatar: u64,
@@ -40,7 +39,6 @@ pub fn turns(actions: &[Action], walks: bool) -> Vec<Turn> {
     turns.collect()
 }
 
-/// A stay on the field, and what was done during it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stay {
     pub from: i64,
