@@ -313,6 +313,12 @@ data_caster = 8
 property = 11
 property_value = 1
 property_name = 9
+# With this other `kind`, and the same `head`: how much of its time a step has left, in percent,
+# and how much of it goes away in a second. Sent when it is given again, without a new start,
+# and when hits slow it down. Without a rate, it is not a time: the shield of an enemy, for one.
+timer = 16
+left = 3
+rate = 7
 
 # What the player's client reports about effects: entry = { target, data, kind }.
 # With this `kind`, `data` is a reaction triggered on the target, or an element
