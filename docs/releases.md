@@ -53,6 +53,9 @@ notes of each version installed since then, so its title must not change:
 Anything else, which Aaru does not show.
 ```
 
+The same section of every published version is in the settings, under Release notes
+(`updates::all_news`, `app/src/view/releases.rs`).
+
 - The title is exactly `## What's new`, on its own line. Capitals and the kind of
   apostrophe do not matter. The section stops at the next `## ` title, so use `###` inside.
 - Without this section, or with an empty one, Aaru shows nothing for that version. The

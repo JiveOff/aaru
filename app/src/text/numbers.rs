@@ -120,6 +120,15 @@ impl Text {
         }
     }
 
+    /// With its year, wherever it is not among others.
+    pub fn date(&self, day: NaiveDate) -> String {
+        let format = match self.lang {
+            Lang::English => "%b %-d, %Y",
+            Lang::French => "%d/%m/%Y",
+        };
+        day.format(format).to_string()
+    }
+
     /// How long fights are kept; 0: forever.
     pub fn days(&self, days: u32) -> String {
         match (self.lang, days) {
