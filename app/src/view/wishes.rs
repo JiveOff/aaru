@@ -117,40 +117,41 @@ impl Stats {
 
     fn no_wishes(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
         let text = self.text();
+        let how = if self.settings.read_pages {
+            text.wishes.how
+        } else {
+            text.ledger.turned_off
+        };
+        let page = match model.wish_outcome {
+            Outcome::Nothing => self.nothing(IconName::Sparkles, text.wishes.open_history, how),
+            _ => v_flex()
+                .size_full()
+                .items_center()
+                .justify_center()
+                .gap_2()
+                .text_center()
+                .children(self.wish_state(model))
+                .children(self.wish_outcome(model))
+                .when(self.animated && is_reading(model), |this| {
+                    this.child(swept_line())
+                })
+                .child(div().max_w(px(420.)).text_color(theme::muted()).child(
+                    if is_reading(model) {
+                        text.wishes.go_on
+                    } else {
+                        how
+                    },
+                ))
+                .into_any_element(),
+        };
         v_flex()
             .size_full()
-            .items_center()
-            .justify_center()
-            .gap_2()
             .child(
-                Icon::new(IconName::Sparkles)
-                    .size(px(24.))
-                    .text_color(theme::muted()),
+                page_header(text.wishes.all_wishes.into())
+                    .child(div().flex_1())
+                    .child(self.transfer_menu(model, cx)),
             )
-            .child(
-                div()
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(text.wishes.empty),
-            )
-            .child(
-                div()
-                    .max_w(px(420.))
-                    .text_center()
-                    .text_color(theme::muted())
-                    .child(text.wishes.how),
-            )
-            .child(
-                h_flex()
-                    .pt_2()
-                    .gap_2()
-                    .child(self.read_button(model, cx).framed())
-                    .child(self.link_button(model, cx))
-                    .child(self.import_button(model, cx)),
-            )
-            .children(self.wish_outcome(model))
-            .when(self.animated && is_reading(model), |this| {
-                this.child(swept_line())
-            })
+            .child(div().flex_1().min_h_0().child(page))
             .into_any_element()
     }
 
@@ -229,25 +230,42 @@ impl Stats {
         )
         .children(chips)
         .child(div().flex_1())
+        .children(self.wish_state(model))
         .child(self.transfer_menu(model, cx))
-        .child(self.read_button(model, cx).quiet())
         .when(self.animated && is_reading(model), |this| {
             this.relative().child(sweep())
         })
     }
 
-    fn read_button(&self, model: &Model, cx: &mut Context<Self>) -> Button {
-        let reading = is_reading(model);
-        Button::new("read-wishes")
-            .icon(Icon::new(IconName::RefreshCw))
-            .label(self.text().wishes.read_wishes)
-            .loading(reading)
-            .disabled(reading)
-            .on_click(cx.listener(|this, _, _, cx| {
-                let engine = this.engine.clone();
-                let read = async move { engine.read_wishes() };
-                cx.background_executor().spawn(read).detach();
-            }))
+    /// When they were read, or what is going on.
+    fn wish_state(&self, model: &Model) -> Option<Div> {
+        let text = self.text();
+        let count = |n: usize| text.number(n as f64);
+        let (color, message) = match model.wish_outcome {
+            Outcome::Reading(n) => (
+                theme::yellow(),
+                format!("{} {}", text.wishes.reading_wishes, count(n)),
+            ),
+            Outcome::Added(0) => (theme::muted(), text.wishes.no_new_wish.into()),
+            Outcome::Added(n) => (
+                theme::green(),
+                format!("{} {}", text.wishes.added, count(n)),
+            ),
+            Outcome::Nothing => (
+                theme::muted(),
+                self.last_reading(model.wishes.read_at, text.wishes.open_again)?,
+            ),
+            _ => return None,
+        };
+        Some(small_text(message).text_color(color).truncate())
+    }
+
+    /// From the page that the game's browser kept: for who opened it before Aaru, or without the
+    /// automatic reading.
+    fn read_kept_page(&mut self, cx: &mut Context<Self>) {
+        let engine = self.engine.clone();
+        let read = async move { engine.read_wishes() };
+        cx.background_executor().spawn(read).detach();
     }
 
     /// What is done now and then, in one menu.
@@ -261,7 +279,12 @@ impl Stats {
             (IconName::ArrowDownUp, text.wishes.transfer)
         };
         let export = |format| format!("{} {format}", text.wishes.export);
-        let choices: [(IconName, SharedString, Act); 4] = [
+        let choices: [(IconName, SharedString, Act); 5] = [
+            (
+                IconName::RefreshCw,
+                text.wishes.read_kept_page.into(),
+                Self::read_kept_page,
+            ),
             (
                 IconName::Link,
                 text.wishes.copy_link.into(),
@@ -298,20 +321,6 @@ impl Stats {
         self.copied.is_some_and(|(button, _)| button == LINK)
     }
 
-    fn link_button(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
-        let (icon, label) = if self.link_copied() {
-            (IconName::Check, self.text().export.copied)
-        } else {
-            (IconName::Link, self.text().wishes.copy_link)
-        };
-        Button::new(LINK)
-            .framed()
-            .icon(Icon::new(icon))
-            .label(label)
-            .disabled(is_reading(model))
-            .on_click(cx.listener(|this, _, _, cx| this.copy_link(cx)))
-    }
-
     /// The address opens the wishes to whoever has it: it only goes to the
     /// clipboard, and only on request.
     fn copy_link(&mut self, cx: &mut Context<Self>) {
@@ -329,15 +338,6 @@ impl Stats {
             });
         })
         .detach();
-    }
-
-    fn import_button(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
-        Button::new("import-wishes")
-            .framed()
-            .icon(Icon::new(IconName::Download))
-            .label(self.text().wishes.import)
-            .disabled(is_reading(model))
-            .on_click(cx.listener(|this, _, _, cx| this.import(cx)))
     }
 
     fn import(&mut self, cx: &mut Context<Self>) {
@@ -387,16 +387,7 @@ impl Stats {
         let text = self.text();
         let count = |n: usize| text.number(n as f64);
         let (color, message) = match &model.wish_outcome {
-            Outcome::Nothing => return None,
-            Outcome::Reading(n) => (
-                theme::muted(),
-                format!("{} {}", text.wishes.reading_wishes, count(*n)),
-            ),
-            Outcome::Added(0) => (theme::muted(), text.wishes.no_new_wish.into()),
-            Outcome::Added(n) => (
-                theme::green(),
-                format!("{} {}", text.wishes.added, count(*n)),
-            ),
+            Outcome::Nothing | Outcome::Reading(_) | Outcome::Added(_) => return None,
             Outcome::Shared(accounts) => {
                 let each = accounts
                     .iter()

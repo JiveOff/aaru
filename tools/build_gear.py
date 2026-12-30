@@ -145,6 +145,7 @@ def main():
                 "element": skills.get(burst),
                 "skills": ids,
                 "groups": [groups.get(i, 0) for i in ids],
+                "talents": d.get("talents", []),
             }
 
     # Grows with every release, also between characters of the same day, unlike the IDs.

@@ -147,6 +147,9 @@ pub struct Depot {
     /// Attack, skill, burst.
     pub skills: [u32; 3],
     pub groups: [u32; 3],
+    /// The numbers of its constellations, in order.
+    #[serde(default)]
+    pub talents: Vec<u64>,
 }
 
 #[derive(Deserialize)]

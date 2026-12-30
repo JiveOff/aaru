@@ -5,6 +5,12 @@ pub struct Quests {
     pub world: &'static str,
     pub archon: &'static str,
     pub story: &'static str,
+    pub homework: &'static str,
+    pub revelation: &'static str,
+    /// Of Linnea.
+    pub naturalist: &'static str,
+    /// Of Sandrone.
+    pub tea_party: &'static str,
     /// The World Quests of no region.
     pub elsewhere: &'static str,
     pub search: &'static str,
@@ -18,6 +24,8 @@ pub struct Quests {
     pub is_todo: &'static str,
     pub is_done: &'static str,
     pub first: &'static str,
+    /// Before a character and a level.
+    pub needs: &'static str,
     /// Of a point whose quests are all finished.
     pub point_done: &'static str,
     /// Of a place that the official map does not have.
@@ -39,6 +47,10 @@ pub(super) static ENGLISH: Quests = Quests {
     world: "World Quests",
     archon: "Archon Quests",
     story: "Story Quests",
+    homework: "Witch's Homework",
+    revelation: "Witch's Revelation",
+    naturalist: "Linnea's research",
+    tea_party: "Sandrone's tea parties",
     elsewhere: "Elsewhere",
     search: "Search quests",
     all: "All",
@@ -50,6 +62,7 @@ pub(super) static ENGLISH: Quests = Quests {
     is_todo: "To do",
     is_done: "Finished",
     first: "First:",
+    needs: "Needs",
     point_done: "You have finished every quest of this point.",
     approximate: "Start given by the game's data: the official map does not show it.",
     on_map: "Show on the map",
@@ -66,6 +79,10 @@ pub(super) static FRENCH: Quests = Quests {
     world: "Quêtes du monde",
     archon: "Quêtes d'Archons",
     story: "Quêtes d'histoire",
+    homework: "Devoir de la sorcière",
+    revelation: "Révélation de la sorcière",
+    naturalist: "Recherches de Linnea",
+    tea_party: "Goûterons de Sandrone",
     elsewhere: "Ailleurs",
     search: "Chercher une quête",
     all: "Toutes",
@@ -77,6 +94,7 @@ pub(super) static FRENCH: Quests = Quests {
     is_todo: "À faire",
     is_done: "Terminée",
     first: "D'abord :",
+    needs: "Il faut",
     point_done: "Tu as terminé toutes les quêtes de ce point.",
     approximate: "Départ d'après les données du jeu : la carte officielle ne le montre pas.",
     on_map: "Voir sur la carte",

@@ -467,6 +467,69 @@ fn keeps_what_a_shield_absorbs_apart() {
 }
 
 #[test]
+fn forgets_the_damage_of_hits_that_took_no_hp() {
+    let mut combat = combat();
+    let command = p().combat.command;
+    let answered = |combat: &mut Combat, at, stamp, server: f32, absorbed: f32| {
+        let sent = float(p().hit.sent_damage, 500.0);
+        let amount = float(p().hit.absorbed, absorbed);
+        combat.command(
+            at,
+            command,
+            &hit(ODETTE, SLIME, 500.0, stamp, std::slice::from_ref(&sent)),
+        );
+        combat.command(
+            at + 40,
+            command,
+            &hit(ODETTE, SLIME, server, stamp, &[sent, amount]),
+        );
+    };
+    answered(&mut combat, 1000, 1, 500.0, 0.0);
+    // The HP are locked: as seen on an Abyss Lector, the answer has no damage.
+    answered(&mut combat, 2000, 2, 0.0, 0.0);
+    // Here a shield took it all.
+    answered(&mut combat, 3000, 3, 0.0, 300.0);
+    // No answer yet: the amount of the player's game stays.
+    combat.command(4000, command, &hit(ODETTE, SLIME, 70.0, 4, &[]));
+    let fight = &combat.fights[0];
+    assert_eq!((fight.hits.len(), fight.total()), (2, 570.0));
+    assert_eq!((fight.absorbed.len(), fight.total_absorbed()), (1, 300.0));
+}
+
+#[test]
+fn keeps_hits_on_locked_hp_with_the_shields() {
+    let mut combat = combat();
+    let command = p().combat.command;
+    let hp = |combat: &mut Combat, at, value: f32| {
+        let prop = [int(p().prop.id, PROP_HP), float(p().prop.value, value)];
+        let update = [group(p().props.prop, &prop), int(p().props.entity, SLIME)].concat();
+        combat.command(at, p().props.command, &update);
+    };
+    let twice = |combat: &mut Combat, at, stamp| {
+        for at in [at, at + 40] {
+            combat.command(at, command, &hit(ODETTE, SLIME, 500.0, stamp, &[]));
+        }
+    };
+    // The HP come after the copy, then before it.
+    twice(&mut combat, 1000, 1);
+    hp(&mut combat, 1041, 900.0);
+    hp(&mut combat, 2026, 400.0);
+    twice(&mut combat, 2000, 2);
+    // Two hits at once, one of which took HP.
+    twice(&mut combat, 3000, 3);
+    twice(&mut combat, 3000, 4);
+    hp(&mut combat, 3040, 300.0);
+    // The copy of a hit that the enemy died from can come last.
+    hp(&mut combat, 4000, 0.0);
+    twice(&mut combat, 4000, 5);
+    twice(&mut combat, 4100, 6);
+    combat.command(6000, command, &hit(ODETTE, SLIME, 70.0, 7, &[]));
+    let fight = &combat.fights[0];
+    assert_eq!((fight.hits.len(), fight.total()), (6, 2570.0));
+    assert_eq!((fight.absorbed.len(), fight.total_absorbed()), (1, 500.0));
+}
+
+#[test]
 fn keeps_damage_taken_apart() {
     let mut combat = combat();
     combat.command(1000, p().combat.command, &hit(SLIME, ODETTE, 980.0, 1, &[]));
@@ -1497,6 +1560,21 @@ fn buff(target: u64, instance: u64, caster: u64, number: u64, step: u64, data: &
     group(p().reaction.entry, &entry)
 }
 
+/// What is left of an effect, in percent, and how much goes away each second.
+fn timer(target: u64, instance: u64, left: f32, rate: f32) -> Vec<u8> {
+    let mut data = vec![float(p().effect.left, left)];
+    if rate > 0.0 {
+        data.push(float(p().effect.rate, rate));
+    }
+    let entry = [
+        int(p().reaction.kind, p().effect.timer),
+        int(p().reaction.target, target),
+        group(p().effect.head, &[int(p().effect.instance, instance)]),
+        group(p().reaction.data, &data),
+    ];
+    group(p().reaction.entry, &entry)
+}
+
 fn buff_end(target: u64, instance: u64) -> Vec<u8> {
     let entry = [
         int(p().reaction.kind, p().effect.kind),
@@ -2032,6 +2110,54 @@ fn shows_a_second_part_that_comes_later() {
     start(&mut combat, 4000, 10, 16, &[("Actor_AttackDelta", 300.0)]);
     let both = [(600.0, 17_000), (300.0, 17_000)];
     assert_eq!(amounts(&combat, 4000), both);
+    // The step that lasts is given again: both follow, and so does what comes later.
+    combat.command(10_000, reports, &timer(DANICA, 7, 100.0, 5.0));
+    let both = [(600.0, 20_000), (300.0, 20_000)];
+    assert_eq!(amounts(&combat, 10_000), both);
+    combat.command(25_000, reports, &buff_end(DANICA, 9));
+    start(
+        &mut combat,
+        25_000,
+        11,
+        15,
+        &[("Actor_AttackExtraDelta", 600.0)],
+    );
+    assert_eq!(amounts(&combat, 25_000).len(), 2);
+    assert!(amounts(&combat, 25_000).iter().all(|(_, ms)| *ms == 5000));
+}
+
+#[test]
+fn a_buff_given_again_starts_its_ring_again() {
+    let mut combat = combat();
+    enter_field(&mut combat, 100, DANICA, 10000147);
+    let reports = p().reaction.command;
+    let pyro = [("Actor_FireAddHurtDelta", 0.2)];
+    // One of twenty seconds, and a zone.
+    let data = changes("Avatar_Citlali_ElementalArt_Handler", &pyro);
+    combat.command(1000, reports, &buff(DANICA, 7, ODETTE, 3, 15, &data));
+    let data = changes(BENNETT_BURST, &[("Actor_AttackExtraDelta", 600.0)]);
+    combat.command(1000, reports, &buff(DANICA, 8, ODETTE, 3, 2, &data));
+    let left = |combat: &Combat, at| combat.active_buffs(at)[0].left.map(|l| (l.share, l.ms));
+    assert_eq!(left(&combat, 16_000), Some((0.25, Some(5_000))));
+    combat.command(16_000, reports, &timer(DANICA, 7, 100.0, 5.0));
+    assert_eq!(left(&combat, 16_000), Some((1.0, Some(20_000))));
+    assert_eq!(left(&combat, 26_000), Some((0.5, Some(10_000))));
+    // Hits slow it down, then it goes on.
+    combat.command(26_000, reports, &timer(DANICA, 7, 50.0, 0.5));
+    assert_eq!(left(&combat, 28_000).map(|(share, _)| share), Some(0.49));
+    combat.command(28_000, reports, &timer(DANICA, 7, 49.0, 5.0));
+    assert_eq!(left(&combat, 28_000), Some((0.49, Some(9_800))));
+    // Told as the game stops: nothing is lost in the menu.
+    combat.command(28_000, p().menu.command, &int(p().menu.open, 1));
+    combat.command(28_300, reports, &timer(DANICA, 7, 49.0, 5.0));
+    combat.command(40_000, p().menu.command, &[]);
+    assert_eq!(left(&combat, 40_000), Some((0.49, Some(9_800))));
+    // Not a time: a gauge, one of another target, and a zone.
+    combat.command(40_000, reports, &timer(DANICA, 7, 10.0, 0.0));
+    combat.command(40_000, reports, &timer(ODETTE, 7, 10.0, 5.0));
+    combat.command(40_000, reports, &timer(DANICA, 8, 100.0, 100.0));
+    assert_eq!(left(&combat, 40_000), Some((0.49, Some(9_800))));
+    assert_eq!(combat.active_buffs(40_000)[1].left, None);
 }
 
 #[test]
@@ -2784,4 +2910,62 @@ fn razors_wolf_is_known_by_its_animation() {
     assert_eq!([0, 1].map(lines), [0, 1]);
     let [lines, _] = fight.hit_buffs(&fight.hits[1]);
     assert_eq!(lines[0].stats, [(Stat::FlatDamage, Some(1000.0))]);
+}
+
+#[test]
+fn tells_who_heals() {
+    let mut combat = combat();
+    let heal = |from, to, amount, gained: f32| {
+        let h = &p().heal;
+        let mut data = vec![
+            int(h.source, from),
+            int(h.target, to),
+            float(h.amount, amount),
+        ];
+        if gained > 0.0 {
+            data.push(float(h.gained, gained));
+        }
+        let data = group(p().combat.data, &data);
+        let kind = int(p().combat.kind, p().combat.heal);
+        group(p().combat.entry, &[data, kind])
+    };
+    let command = p().combat.command;
+    // Before the fight.
+    combat.command(500, command, &heal(ODETTE, DANICA, 50.0, 50.0));
+    combat.command(1000, command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
+    combat.command(1100, command, &heal(ODETTE, DANICA, 300.0, 200.0));
+    combat.command(1200, command, &heal(ODETTE, ODETTE, 300.0, 0.0));
+    combat.command(1300, command, &heal(DANICA, DANICA, 250.0, 250.0));
+    // An enemy.
+    combat.command(1400, command, &heal(SLIME, SLIME, 900.0, 900.0));
+    // The game itself, with and without anything gained.
+    combat.command(1500, command, &heal(WORLD, DANICA, 1e9, 0.0));
+    combat.command(1510, command, &heal(WORLD, DANICA, 1e9, 20.0));
+    // Food.
+    let h = &p().heal;
+    let food = [
+        int(h.source, DANICA),
+        int(h.target, DANICA),
+        float(h.amount, 700.0),
+        float(h.gained, 600.0),
+        group(h.tag, &[h.food.as_bytes().to_vec()]),
+    ];
+    let kind = int(p().combat.kind, p().combat.heal);
+    let food = group(p().combat.entry, &[group(p().combat.data, &food), kind]);
+    combat.command(1600, command, &food);
+
+    let healing = combat.fights[0].healing();
+    let totals: Vec<_> = healing
+        .iter()
+        .map(|h| (h.gained, h.excess, h.times, h.food))
+        .collect();
+    let expected = [
+        (600.0, 100.0, 1, true),
+        (250.0, 0.0, 1, false),
+        (200.0, 400.0, 2, false),
+        (20.0, 0.0, 1, false),
+    ];
+    assert_eq!(totals, expected);
+    assert_eq!(healing[0].source, Source::Unattributed);
+    assert_eq!(healing[2].source, odette());
 }

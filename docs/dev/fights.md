@@ -207,6 +207,16 @@ Antoine on 2026-12-29, from a mockup.
 - A hit on an enemy's shield takes no HP: `damage` is missing, and `[hit] absorbed`
   holds the amount. `Fight::absorbed` keeps these hits apart, and they keep the fight
   going.
+- The server's copy of a hit without `damage` nor `absorbed` took nothing: the HP are locked.
+  An Abyss Lector (2026-12-30) stays at 15% while its shield goes up, and 19 hits of the
+  player's game, 1.3 million damage, came back empty. They are forgotten. The hit that reaches
+  the lock is not cut by the server: it still counts whole.
+- Other locks keep the damage in the server's copy, as Maguu Kenki changing phase at 70%
+  (2026-12-30, 13 hits). Nothing in the hit tells it. The sign is that no HP message (6587,
+  1010) comes with the copy: `combat/locked.rs` then moves the hit to `Fight::absorbed`.
+  Checked on about 4,730 hits of 14 captures: no other hit is in this case, once those on
+  enemies already at 0 HP are left out. One HP message serves one hit, and comes from 16 ms
+  before the copy to 1 ms after. Never seen in co-op.
 - `Settings::count_shields` (on by default) adds them to the damage, the DPS and the
   duration wherever Aaru shows them. Always go through `Fight::tally` or
   `Summary::tally` for a figure on display. The history keeps both, so that the setting
@@ -242,7 +252,21 @@ Antoine on 2026-12-29, from a mockup.
   Stygians, 0 to 200, then 0 on her burst (268 of 268 changes add up, everyone at 0).
 - On leaving a stage, the usual team is back before the fight is over: `Fight::fielded`
   keeps its HP, energy and swaps out.
-- Not known: who healed, who made a particle, other reasons than those listed. Mavuika
+- Who heals is in `[heal]`, one of the combat actions, kept in `Fight::heals`: the character,
+  or an object whose owner leads to them. Checked on 2026-12-30 on 12 recordings: 332 of 332
+  have the amount of the `[change]` that comes within 1 ms, and none comes twice. It also
+  comes at full HP, and for the characters off the field.
+- Food is known by its tag. It counts as healing, as `Heal::food`, but is nobody's (asked by
+  Antoine).
+- Clorinde can be healed without gaining HP, because of her Bond of Life, and Arlecchino too,
+  with her burst among others (Antoine). The packet does not tell it from a heal at full HP:
+  hence "Not received" on screen for both.
+- Healing has a block of its own on the page, never in the table of the damage (Antoine).
+- One heal of 150 is from nobody known, on a character at 0 HP (Maguu Kenki): maybe a dish
+  that revives. It is shown as "Other".
+- What nobody gives without any HP gained is left out: up to 1,000,000,000 at the start of a
+  stage.
+- Not known: who made a particle, other reasons than those listed. Mavuika
   once got 112.5 at a stroke from a talent, not explained.
 - `Hit.boost`, the reaction that raised a hit (`amplified` and `added` in `[hit]`):
   replayed on three captures with Vaporize, Melt, Aggravate and Spread. Fights without

@@ -1,18 +1,22 @@
 //! Reading the account's history when the player opens it in game, off every other thread.
 
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use aaru_core::decoder::Direction;
-use aaru_core::ledger::{self, Ledger, Reading};
+use aaru_core::ledger::{self, Coin, Ledger, Line, Reading};
+use aaru_core::ledger_files::{self, Unreadable};
 use aaru_core::report;
 use aaru_core::web_key::{Page, WebKey};
 use aaru_core::wish_log::{self, Link, Problem};
 use chrono::Local;
 
 use crate::accounts;
-use crate::engine::{Model, lock};
+use crate::engine::{Engine, Model, lock};
 use crate::wishes;
 
 /// The game may ask for the key several times for one page.
@@ -25,6 +29,9 @@ pub enum Outcome {
     /// Lines received so far.
     Reading(usize),
     Done,
+    /// Lines of a file that were not known.
+    Added(usize),
+    Unreadable(Unreadable),
     Failed(Problem),
     NotSaved,
 }
@@ -53,9 +60,7 @@ pub fn watch(
             }
         }
         Page::Feedback => {
-            if !matches!(model.ledger_outcome, Outcome::Reading(_))
-                && model.page_read(Page::Feedback)
-            {
+            if !model.is_reading_ledger() && model.page_read(Page::Feedback) {
                 model.ledger_outcome = Outcome::Reading(0);
                 model.touch();
                 let shared = shared.clone();
@@ -67,7 +72,60 @@ pub fn watch(
     }
 }
 
+impl Engine {
+    /// Adds the lines of a file to the account on display. Not to be called on the UI thread.
+    pub fn import_ledger(&self, path: &Path) {
+        let uid = {
+            let mut model = self.model();
+            // Whoever finishes last would erase what the other one saved.
+            let (Some(uid), false) = (model.uid, model.is_reading_ledger()) else {
+                return;
+            };
+            model.ledger_outcome = Outcome::Reading(0);
+            uid
+        };
+        let text = fs::read_to_string(path).map_err(|_| Unreadable::Columns);
+        let outcome = match text.and_then(|text| ledger_files::read(&text)) {
+            Ok(lines) => add(self.shared(), uid, lines),
+            Err(why) => Outcome::Unreadable(why),
+        };
+        let mut model = self.model();
+        model.ledger_outcome = outcome;
+        model.touch();
+    }
+}
+
+fn add(model: &Mutex<Model>, uid: u64, lines: BTreeMap<Coin, Vec<Line>>) -> Outcome {
+    let Ok(mut ledger) = accounts::saved_ledger(uid) else {
+        return Outcome::NotSaved;
+    };
+    ledger.timezone = aaru_core::wishes::timezone(uid);
+    let added = ledger.import(lines);
+    if added == 0 {
+        return Outcome::Added(0);
+    }
+    let Some(path) = accounts::file(Some(uid), accounts::LEDGER) else {
+        return Outcome::NotSaved;
+    };
+    // The wrong file cannot be taken out again: what was there before it stays beside.
+    if path.exists() && fs::copy(&path, path.with_extension("before-import.json")).is_err() {
+        return Outcome::NotSaved;
+    }
+    if ledger.save(&path).is_err() {
+        return Outcome::NotSaved;
+    }
+    let mut model = lock(model);
+    if model.uid == Some(uid) {
+        model.ledger = Arc::new(ledger);
+    }
+    Outcome::Added(added)
+}
+
 impl Model {
+    pub fn is_reading_ledger(&self) -> bool {
+        matches!(self.ledger_outcome, Outcome::Reading(_))
+    }
+
     /// Whether to read this page now: not twice in a row.
     fn page_read(&mut self, page: Page) -> bool {
         let now = Instant::now();

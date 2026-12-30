@@ -105,6 +105,8 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
 - When the player opens Feedback, the game asks its server for a key (`GetAuthkeyRsp`,
   recognized by its shape in the library). `app/src/ledger.rs` uses it once, in a thread of its
   own, and drops it. The same with the wish history, which updates the wishes.
+- The Wishes page has no Update button since 0.1.5: opening the history in game is enough. "Read
+  from the game's cache", in its menu, is for who opened it before Aaru, or turned the switch off.
 - Tried in the game on 2026-12-30 with the name "csc" (`feedback` in `protocol.toml`): it reads.
   If the game ever changes it, nothing happens, and the copied diagnostic gives the new one under
   "Web page". Still to check: whether the time is on the server's clock.
@@ -118,6 +120,14 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
   starts to go, a line on the overview says so (`app/src/view/reminders.rs`). A wish seen live is
   not a reading: its ID is not the game's. Before 0.1.5 `wishes.json` did not tell when it was
   read, so the newest wish read stands for it.
+- CSV (`src/ledger_files.rs`): `id`, `currency` (`primogem`, `crystal`, `resin`), `amount` (negative
+  when spent), `reason`, `time` (`2026-12-24 22:38:13`, as the game gives it).
+  One bad line refuses the whole file. Spreadsheets round the 19 digits of an ID: many IDs that
+  look rounded are refused too, or the same line would come twice.
+- An imported line never replaces one already there, and the next reading replaces it. It is marked
+  `imported`, so that a reading does not stop at it: the file may have gaps. Its reason may be in
+  another language: it takes the words of the lines that both have, when they tell which is which.
+  `ledger.before-import.json` keeps what was there before the last import.
 - Weapons and artifacts have such a history too. Left out: far more lines, for little.
 
 ## Inventory
@@ -152,6 +162,10 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
 
 ## Raising characters
 
+- A constellation unlocked while playing is read in `[constellation]`. Its numbers come from
+  other tools and were never seen in a recording: Antoine keeps it to try it live. If the
+  count does not move when one is unlocked, look there first. The levels that it adds to a
+  talent only come at the next login.
 - `src/planner.rs` turns goals into what is missing. The goals share the bag in the
   order the player chose: what the first one takes, crafting included, is gone for the
   next. Prices are in `data/raising.json`; checked on 2026-12-27 against paimon.moe's

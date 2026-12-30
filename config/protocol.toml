@@ -95,6 +95,19 @@ kind = 5
 # Values of `kind`.
 hit = 1
 motion = 7
+heal = 16
+
+# HP given to a character: { who gives it, who gets it, amount, what was really gained }.
+# The last one is left out at full HP. On 332 of 332, in 12 recordings, it is the amount
+# that `change` gives.
+[heal]
+source = 1
+target = 7
+amount = 15
+gained = 4
+# What gives it, in letters: this one is food.
+tag = 10
+food = "ReHPFoodHeal"
 
 # Movement data: { entity, info = { position, state } }.
 [motion]
@@ -313,6 +326,12 @@ data_caster = 8
 property = 11
 property_value = 1
 property_name = 9
+# With this other `kind`, and the same `head`: how much of its time a step has left, in percent,
+# and how much of it goes away in a second. Sent when it is given again, without a new start,
+# and when hits slow it down. Without a rate, it is not a time: the shield of an enemy, for one.
+timer = 16
+left = 3
+rate = 7
 
 # What the player's client reports about effects: entry = { target, data, kind }.
 # With this `kind`, `data` is a reaction triggered on the target, or an element
@@ -370,6 +389,13 @@ constellation = 11
 key = 1
 value = 2
 
+# The player unlocks a constellation: `talent` is its number, in `depots` of
+# `data/gear.json`. These numbers come from other tools: not seen in a capture yet.
+[constellation]
+command = 24001
+avatar_guid = 7
+talent = 13
+
 # A character's recomputed stats, combat buffs included: entry = { id, value }.
 [stats]
 command = 2799
@@ -386,10 +412,16 @@ command = 28590
 entity = 10
 prop = 1
 amount = 6
-# Why the HP changed. Other values were seen, not understood.
+# Why the HP changed: also a hit by a character (1) or by an enemy (2). 3 and 111 were
+# seen, not understood.
 hp_reason = 2
+# Seen once, most likely a fall.
+fallen = 5
 drained = 8
+# By food too.
 healed = 101
+# By a Statue of The Seven. Seen twice.
+statue = 105
 # Why the energy changed: spent by a burst, a particle or an orb picked up, or given by
 # a talent.
 energy_reason = 9

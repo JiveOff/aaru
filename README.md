@@ -69,7 +69,8 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
 - **Live DPS**, for the team and each character: damage, share, crit rate, best hit.
   It runs from the first hit to the last.
 - **Shields**: the damage absorbed by enemies' shields, and a switch to count it in the DPS
-  or not.
+  or not. The same goes for hits on an enemy whose HP are locked, between two phases.
+- **Healing**: who heals, how much HP it gave back, and how much was not received.
 - **Where the damage comes from**: each attack, skill, burst, passive and reaction.
 - **A timeline of the fight** under the DPS chart: who is on the field and what they play,
   the energy of each character, when their burst was ready, their HP, and the particles
@@ -145,7 +146,10 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
   supports the [UIGF](https://uigf.org) format (StarDB), to import and export. It also
   imports paimon.moe files, and exports CSV for spreadsheets.
 - **Inventory**: materials, weapons and currencies, with a search. Open Feedback in game, and
-  Aaru also shows where your primogems, crystals and resin came from and went.
+  Aaru also shows where your primogems, crystals and resin came from and went. This history
+  can be exported as CSV, and imported from a file with the same columns: `id`, `currency`
+  (`primogem`, `crystal` or `resin`), `amount` (negative when spent), `reason` and `time`
+  (`2026-12-24 22:38:13`). Keep the IDs as text: spreadsheets round numbers that long.
 - **What the game forgets**: it only keeps your wishes for a year, and the history of your
   primogems for six months. Aaru keeps what it has read, and tells you on the overview when to
   open them in game to lose nothing.
@@ -337,8 +341,9 @@ What it **does**, besides reading packets:
 - look for the game's name in Windows' list of running programs, to know when it is open;
 - with the overlay on, draw a separate window above the game's, and read the position of
   the game's window to follow it;
-- when you update your wishes, read the game's log and the cache of its built-in browser
-  to find the link to your history, then ask HoYoverse's own service for it;
+- when you ask to read your wishes from the game's cache, or to copy their link, read the
+  game's log and the cache of its built-in browser to find the link to your history, then
+  ask HoYoverse's own service for it;
 - when you open Feedback or the wish history in game, find the key of that page in the
   packets, ask the same service for your history, then forget the key.
 
@@ -370,7 +375,7 @@ Aaru has no server, no account and no telemetry. What it knows about you is stor
 | What | To | When |
 |---|---|---|
 | The activity you chose to show | Discord, through the application on your PC | While you play. Can be turned off |
-| Requests for your wishes, and for the history of your primogems, crystals and resin, with the key the game got for it | HoYoverse's own service | When you click Update on the Wishes page, and when you open Feedback or the wish history in game. The second can be turned off. Aaru never saves the key |
+| Requests for your wishes, and for the history of your primogems, crystals and resin, with the key the game got for it | HoYoverse's own service | When you ask for it in the menu of the Wishes page, and when you open Feedback or the wish history in game. The second can be turned off. Aaru never saves the key |
 | Requests for the game's images and the descriptions of talents | [gi.yatta.moe](https://gi.yatta.moe), a fan site | When they are shown. Can be turned off |
 | Requests for the images of the official map, its lists of points, its place names, the plans of its underground floors, its recommended routes, and what players wrote about a point | HoYoverse's sites | When you open the Map page, show a kind of points or a route, click a point or a chest, see the question about nearby chests on the welcome screens, or show the map in the overlay. Turned off with the previous one |
 | Requests for the routes made by players: lists, what you search, what your goals need, the routes you open, and the points they go through | [Qiqi's Notebook](https://qiqis-notebook.com), a fan site whose team agreed | When you choose "By players" in the Routes tab. Can be turned off |

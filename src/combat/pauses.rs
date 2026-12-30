@@ -47,13 +47,14 @@ impl Combat {
         let missed = |from: i64| (at - from.max(since)).max(0);
         let buffs = self.buffs.iter_mut().map(|b| &mut b.lasts);
         let givers = self.givers.iter_mut().map(|g| &mut g.lasts);
-        for Lasts { from, until } in buffs.chain(givers).flatten() {
+        let timers = self.started.values_mut().map(|s| &mut s.timer);
+        for Lasts { from, until } in buffs.chain(givers).chain(timers).flatten() {
             let missed = missed(*from);
             *from += missed;
             *until += missed;
         }
         for started in self.started.values_mut() {
-            *started += missed(*started);
+            started.at += missed(started.at);
         }
     }
 }
@@ -91,6 +92,7 @@ impl Fight {
             .for_each(|a| sooner(&mut a.at));
         fight.field.iter_mut().for_each(|(at, _)| sooner(at));
         fight.vitals.iter_mut().for_each(|v| sooner(&mut v.at));
+        fight.heals.iter_mut().for_each(|h| sooner(&mut h.at));
         for buff in &mut fight.buffs {
             sooner(&mut buff.at);
             buff.end.iter_mut().for_each(sooner);
