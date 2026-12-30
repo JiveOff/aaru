@@ -436,6 +436,7 @@ impl MapView {
                 Layer::Puzzles => filters.puzzles,
                 Layer::Opened => filters.opened,
                 Layer::Unseen => filters.unseen,
+                Layer::ClosedQuests => filters.closed_quests,
             },
         }
     }
@@ -458,7 +459,7 @@ impl MapView {
         let points = self.labels_on().filter(|m| self.has_places(*m));
         let points = points.map(|(_, label)| Layer::Points(label.id));
         kinds
-            .chain([Layer::Challenges, Layer::Opened])
+            .chain([Layer::Challenges, Layer::Opened, Layer::ClosedQuests])
             .chain(official)
             .filter(|layer| self.is_on(Toggle::Layer(*layer)))
             .chain(points)
@@ -515,6 +516,7 @@ impl MapView {
                 Layer::Puzzles => filters.puzzles = true,
                 Layer::Opened => filters.opened = true,
                 Layer::Unseen => filters.unseen = true,
+                Layer::ClosedQuests => filters.closed_quests = true,
             }
         }
         filters
@@ -736,6 +738,7 @@ impl Stats {
                 Layer::Puzzles => filters.puzzles ^= true,
                 Layer::Opened => filters.opened ^= true,
                 Layer::Unseen => filters.unseen ^= true,
+                Layer::ClosedQuests => filters.closed_quests ^= true,
             },
         }
         self.keep_filters(cx);

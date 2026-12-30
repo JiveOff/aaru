@@ -1,13 +1,22 @@
 //! A quest that the player opened from another page, and the World Quests of the official map.
 
 use aaru_core::map::Label;
-use aaru_core::quests::{self, GROUP, LABEL, Quest};
+use aaru_core::quests::{self, GROUP, LABEL, Quest, Status};
 
 use super::draw::What;
 use super::*;
 
 /// In metres, between a point of the site and where the game starts the same quest.
 const SAME_PLACE: f32 = 150.;
+
+/// Drawn like a chest: ready when it can be done now.
+fn state(status: Status) -> Option<State> {
+    match status {
+        Status::Done => Some(State::Opened),
+        Status::Open => Some(State::Ready),
+        _ => None,
+    }
+}
 
 impl MapView {
     /// The quest opened from another page.
@@ -73,11 +82,10 @@ impl MapView {
 
     pub(super) fn quest_mark(&self, model: &Model) -> Option<Mark> {
         let (quest, at) = (self.quest()?, self.quest_place()?);
-        let done = quest.is_done(&model.account.quests);
         Some(Mark {
             at,
             what: What::Place(LABEL, 1),
-            state: done.then_some(State::Opened),
+            state: state(quest.status(&model.account)),
             which: Chosen::Quest(quest.id()),
             chosen: true,
             size: 1.,
@@ -136,10 +144,15 @@ impl Stats {
             Some(self.found_among(done, label.count as usize)),
             cx,
         );
-        vec![
-            menu_heading(self.text().quests.on_the_map).into_any_element(),
-            row,
-        ]
+        let text = self.text().quests;
+        let heading = menu_heading(text.on_the_map).into_any_element();
+        let is_on = self.map_view.filters.shows_point(LABEL);
+        let closed = (is_on && !model.account.quests.is_empty()).then(|| {
+            let toggle = Toggle::Layer(Layer::ClosedQuests);
+            let dot = dot(draw::color(None));
+            self.filter_row("map-quests-closed", toggle, dot, text.closed, None, cx)
+        });
+        [heading, row].into_iter().chain(closed).collect()
     }
 
     /// Beside the quest opened from another page.
@@ -153,18 +166,24 @@ impl Stats {
         let view = &self.map_view;
         let (quest, at) = (view.quest()?, view.quest_place()?);
         let text = self.text().quests;
-        let done = quest.is_done(&model.account.quests);
-        let state = done.then_some(State::Opened);
-        let badge = if done { text.is_done } else { text.is_todo };
+        let status = quest.status(&model.account);
+        let badge = match status {
+            Status::Done => text.is_done,
+            Status::Open => text.is_open,
+            _ => text.is_todo,
+        };
+        let first = matches!(status, Status::After(_) | Status::Rank(_));
+        let first = self.status_words(status).filter(|_| first);
         let title = self.quest_texts.title(quest).to_owned();
         let chapter = self.quest_texts.chapter(quest);
         let approximate = view.point_of_start().is_none().then_some(text.approximate);
         let rows = note_rows(note.is_some() || approximate.is_some());
         let body = chapter.map(|chapter| div().text_color(theme::secondary()).child(chapter));
-        let body = body.into_iter().chain(note);
+        let body = body.into_iter().chain(first.map(small_text));
+        let body = body.chain(note);
         let body = body.chain(approximate.map(small));
         let body = body.chain(self.facts(at, None).map(small_text));
-        let head = (title.into(), badge, draw::color(state));
+        let head = (title.into(), badge, draw::color(state(status)));
         let on_screen = camera.place(at, view.bounds.get(), scale);
         Some(self.card(on_screen, at, head, rows, body))
     }
@@ -172,16 +191,18 @@ impl Stats {
     /// The quests of a point, each with its state.
     pub(super) fn quest_lines(&self, model: &Model, point: u64) -> Vec<Div> {
         let quests = quests::at(point).into_iter().map(|quest| {
-            let done = quest.is_done(&model.account.quests);
+            let status = quest.status(&model.account);
+            let done = matches!(status, Status::Done);
             h_flex()
                 .gap_2()
                 .items_start()
                 .child(div().pt(px(3.)).child(check(done)))
                 .child(
-                    div()
+                    v_flex()
                         .min_w_0()
                         .when(done, |this| this.text_color(theme::secondary()))
-                        .child(self.quest_texts.title(quest).to_owned()),
+                        .child(self.quest_texts.title(quest).to_owned())
+                        .children(self.status_words(status).map(small_text)),
                 )
         });
         quests.collect()

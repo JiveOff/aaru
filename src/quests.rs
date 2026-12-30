@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 use anyhow::Result;
 use serde::Deserialize;
 
+use crate::account::Account;
 use crate::lang::Lang;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -27,7 +28,24 @@ struct Row(
     u64,
     /// Scene, then coordinates.
     Option<(u64, f32, f32, f32)>,
+    /// The quests before it, then the Adventure Rank.
+    Vec<u64>,
+    u64,
 );
+
+/// What the player can do about a quest.
+#[derive(Clone, Copy)]
+pub enum Status {
+    Done,
+    /// Received and not finished: the only sure sign that it can be done now.
+    Open,
+    /// The Adventure Rank it needs.
+    Rank(u64),
+    /// Another one comes first.
+    After(&'static Quest),
+    /// The game's conditions are not in its public data.
+    Unknown,
+}
 
 pub struct Quest {
     /// Several when others have the same title: the game gives one of them.
@@ -40,6 +58,8 @@ pub struct Quest {
     pub start: Option<(u64, [f32; 3])>,
     /// Its point on the official map: scene, then number.
     pub point: Option<(u64, u64)>,
+    before: Vec<u64>,
+    rank: u64,
 }
 
 /// On the site: the group "Experience", and World Quests in it.
@@ -59,11 +79,33 @@ impl Quest {
         self.ids.iter().any(|id| finished.contains(id))
     }
 
+    pub fn is_open(&self, account: &Account) -> bool {
+        let is_open = |id| account.open_quests.contains(id);
+        !self.is_done(&account.quests) && self.ids.iter().any(is_open)
+    }
+
+    pub fn status(&self, account: &Account) -> Status {
+        if self.is_done(&account.quests) {
+            return Status::Done;
+        }
+        if self.is_open(account) {
+            return Status::Open;
+        }
+        let mut before = self.before.iter().filter_map(|id| find(*id));
+        if let Some(first) = before.find(|quest| !quest.is_done(&account.quests)) {
+            return Status::After(first);
+        }
+        match &account.profile {
+            Some(profile) if profile.rank < self.rank => Status::Rank(self.rank),
+            _ => Status::Unknown,
+        }
+    }
+
     /// Many quests that the game does not place anywhere can no longer be done: only the
-    /// finished ones count.
-    pub fn is_shown(&self, finished: &BTreeSet<u64>) -> bool {
+    /// received ones count.
+    pub fn is_shown(&self, account: &Account) -> bool {
         let is_placed = self.point.is_some() || self.start.is_some() || self.chapter != 0;
-        is_placed || self.is_done(finished)
+        is_placed || self.is_done(&account.quests) || self.is_open(account)
     }
 }
 
@@ -71,13 +113,15 @@ impl Quest {
 pub static QUESTS: LazyLock<Vec<Quest>> = LazyLock::new(|| {
     let rows: Vec<Row> =
         serde_json::from_str(include_str!("../data/quests.json")).expect("data/quests.json");
-    let quest = |Row(ids, kind, region, chapter, start): Row| Quest {
+    let quest = |Row(ids, kind, region, chapter, start, before, rank): Row| Quest {
         point: best_point(&ids),
         ids,
         kind,
         region,
         chapter,
         start: start.map(|(scene, x, y, z)| (scene, [x, y, z])),
+        before,
+        rank,
     };
     rows.into_iter().map(quest).collect()
 });
@@ -136,6 +180,11 @@ pub fn is_done(point: u64, finished: &BTreeSet<u64>) -> bool {
     let quests = POINTS.get(&point).map(|point| &point.quests);
     let is_finished = |wanted: &Wanted| wanted.ids().iter().any(|id| finished.contains(id));
     quests.is_some_and(|quests| !quests.is_empty() && quests.iter().all(is_finished))
+}
+
+/// Whether something can be done now at this point.
+pub fn is_open(point: u64, account: &Account) -> bool {
+    at(point).iter().any(|quest| quest.is_open(account))
 }
 
 /// The quests of a point, without those that Aaru has no name for.
@@ -202,7 +251,8 @@ impl Texts {
 
 #[cfg(test)]
 mod tests {
-    use super::{Kind, POINTS, QUESTS, Texts, at, is_done, points_done};
+    use super::{Kind, POINTS, QUESTS, Status, Texts, at, is_done, points_done};
+    use crate::account::Account;
     use crate::lang::Lang;
     use crate::map;
 
@@ -220,11 +270,32 @@ mod tests {
     }
 
     #[test]
-    fn a_quest_without_a_place_shows_once_finished() {
+    fn says_what_comes_before_a_quest() {
+        // The Exile: Blooming, then A Gifted Rose: Prickly as Thorns.
+        let next = super::find(73204).unwrap();
+        let mut account = Account::default();
+        assert!(matches!(next.status(&account), Status::After(quest) if quest.id() == 73203));
+        account.quests.insert(73203);
+        assert!(matches!(next.status(&account), Status::Unknown));
+        account.open_quests.insert(73204);
+        assert!(matches!(next.status(&account), Status::Open));
+        account.quests.insert(73204);
+        assert!(matches!(next.status(&account), Status::Done));
+        for quest in QUESTS.iter() {
+            assert!(!quest.before.iter().any(|id| quest.ids.contains(id)));
+        }
+    }
+
+    #[test]
+    fn a_quest_without_a_place_shows_once_received() {
         let lost = |q: &&super::Quest| q.point.is_none() && q.start.is_none() && q.chapter == 0;
         let quest = QUESTS.iter().find(lost).unwrap();
-        assert!(!quest.is_shown(&[].into()));
-        assert!(quest.is_shown(&[quest.id()].into()));
+        let mut account = Account::default();
+        assert!(!quest.is_shown(&account));
+        account.open_quests.insert(quest.id());
+        assert!(quest.is_shown(&account));
+        account.quests.insert(quest.id());
+        assert!(quest.is_shown(&account));
     }
 
     #[test]

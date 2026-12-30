@@ -1,13 +1,22 @@
 //! Quests page: kinds and regions on the left, list on the right.
 
-use aaru_core::quests::{self, Kind, QUESTS, Quest};
+use aaru_core::quests::{self, Kind, QUESTS, Quest, Status};
 
 use aaru_core::achievements::Achievement;
 
-use super::achievements::{Show, check};
+use super::achievements::check;
 use super::*;
 
 const ROW: f32 = 60.;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Show {
+    All,
+    /// Those that the game has opened.
+    Open,
+    Todo,
+    Done,
+}
 
 /// What the list shows.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -48,7 +57,7 @@ impl Default for QuestView {
 fn count(model: &Model, among: Among) -> (usize, usize) {
     let finished = &model.account.quests;
     let quests = QUESTS.iter().filter(|quest| among.has(quest));
-    let quests = quests.filter(|quest| quest.is_shown(finished));
+    let quests = quests.filter(|quest| quest.is_shown(&model.account));
     quests.fold((0, 0), |(done, all), quest| {
         let is_done = quest.is_done(finished);
         (done + usize::from(is_done), all + 1)
@@ -150,6 +159,7 @@ impl Stats {
         let text = self.text();
         let choices = [
             (Show::All, text.quests.all),
+            (Show::Open, text.quests.open),
             (Show::Todo, text.quests.todo),
             (Show::Done, text.quests.done),
         ];
@@ -204,13 +214,14 @@ impl Stats {
         let is_done = |quest: &&Quest| quest.is_done(&model.account.quests);
         let shown = |quest: &&Quest| match self.quest_view.show {
             Show::All => true,
+            Show::Open => quest.is_open(&model.account),
             Show::Todo => !is_done(quest),
             Show::Done => is_done(quest),
         };
         let quests = QUESTS.iter().filter(|q| self.quest_view.among.has(q));
-        let quests = quests.filter(|q| q.is_shown(&model.account.quests));
+        let quests = quests.filter(|q| q.is_shown(&model.account));
         let mut list: Vec<&Quest> = quests.filter(shown).filter(matches).collect();
-        list.sort_by_key(is_done);
+        list.sort_by_key(|quest| (is_done(quest), !quest.is_open(&model.account)));
         list
     }
 
@@ -273,8 +284,52 @@ impl Stats {
                             .child(detail.join(" · ")),
                     ),
             )
+            .children(self.quest_status(model, quest, cx))
             .children(self.map_button(quest, cx))
             .into_any_element()
+    }
+
+    /// What to do about a quest that is not finished, when that is known.
+    fn quest_status(
+        &self,
+        model: &Model,
+        quest: &'static Quest,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let status = quest.status(&model.account);
+        let words = self.status_words(status)?;
+        Some(match status {
+            Status::After(first) => press(("quest-first", quest.id()), words.clone())
+                .flex_shrink_0()
+                .max_w(px(260.))
+                .px_2()
+                .py_1()
+                .rounded(px(6.))
+                .hover(|style| style.bg(theme::selected()))
+                .on_click(
+                    cx.listener(move |this, _, window, cx| this.show_quest(first, window, cx)),
+                )
+                .child(small_text(words).truncate())
+                .into_any_element(),
+            Status::Open => small_text(words)
+                .flex_shrink_0()
+                .text_color(theme::accent())
+                .into_any_element(),
+            _ => small_text(words).flex_shrink_0().into_any_element(),
+        })
+    }
+
+    pub(super) fn status_words(&self, status: Status) -> Option<String> {
+        let text = self.text();
+        match status {
+            Status::Open => Some(text.quests.is_open.to_owned()),
+            Status::After(first) => {
+                let title = self.quest_texts.title(first);
+                Some(format!("{} {title}", text.quests.first))
+            }
+            Status::Rank(rank) => Some(format!("{} {rank}", text.adventure_rank)),
+            Status::Done | Status::Unknown => None,
+        }
     }
 
     /// Opens the map where a quest starts, when that is known.
@@ -325,9 +380,7 @@ impl Stats {
         achievement: &Achievement,
     ) -> Option<&'static Quest> {
         let quests = achievement.quests.iter().filter_map(|id| quests::find(*id));
-        let quests: Vec<_> = quests
-            .filter(|q| q.is_shown(&model.account.quests))
-            .collect();
+        let quests: Vec<_> = quests.filter(|q| q.is_shown(&model.account)).collect();
         let left = quests.iter().find(|q| !q.is_done(&model.account.quests));
         left.or(quests.first()).copied()
     }

@@ -21,6 +21,9 @@ pub struct Account {
     /// Finished quests. The game forgets some of them: seen on two, in two days.
     #[serde(default)]
     pub quests: BTreeSet<u64>,
+    /// Those received and not finished.
+    #[serde(default)]
+    pub open_quests: BTreeSet<u64>,
     /// The logged-in player, to ignore other players' profiles. Not in the file:
     /// its folder is named after it.
     #[serde(skip)]
@@ -148,11 +151,22 @@ impl Account {
                     _ => p.quest_update.entry,
                 };
                 let quests = message.messages(entry);
-                let finished = quests.filter(|quest| quest.int(p.quest.finished) == Some(1));
-                let before = self.quests.len();
-                self.quests
-                    .extend(finished.filter_map(|quest| quest.int(p.quest.id)));
-                self.quests.len() != before
+                let before = (self.quests.len(), self.open_quests.clone());
+                if command == Command::Quests {
+                    self.open_quests.clear();
+                }
+                for quest in quests {
+                    let Some(id) = quest.int(p.quest.id) else {
+                        continue;
+                    };
+                    if quest.int(p.quest.finished) == Some(1) {
+                        self.quests.insert(id);
+                    } else {
+                        self.open_quests.insert(id);
+                    }
+                }
+                self.open_quests.retain(|id| !self.quests.contains(id));
+                before != (self.quests.len(), self.open_quests.clone())
             }
             Command::Achievements => {
                 let all: HashMap<_, _> = entries(message, p.achievements.entry).collect();
@@ -218,6 +232,10 @@ impl Account {
             self.unlocked.entry(scene).or_default().extend(points);
         }
         self.quests.extend(saved.quests);
+        if self.open_quests.is_empty() {
+            self.open_quests = saved.open_quests;
+        }
+        self.open_quests.retain(|id| !self.quests.contains(id));
     }
 
     /// True once this session's profile has arrived.
@@ -495,10 +513,12 @@ mod tests {
         let list = list.map(|quest| bytes(p.quests.entry, &quest)).concat();
         assert!(account.command(p.quests.command, &list));
         assert_eq!(account.quests, [351].into());
+        assert_eq!(account.open_quests, [360].into());
         // Received, then finished.
         let update = |finished| bytes(p.quest_update.entry, &quest(360, finished));
         assert!(!account.command(p.quest_update.command, &update(false)));
         assert!(account.command(p.quest_update.command, &update(true)));
+        assert!(account.open_quests.is_empty());
         // The next list can leave one out.
         let list = bytes(p.quests.entry, &quest(360, true));
         assert!(!account.command(p.quests.command, &list));

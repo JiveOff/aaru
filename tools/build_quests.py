@@ -3,10 +3,12 @@
 
     python3 tools/build_quests.py [commit]
 
-quests.json: [numbers, kind, region, chapter, start]. Several numbers when quests of the same
+quests.json: [numbers, kind, region, chapter, start, before, rank]. Several numbers when quests of the same
 region have the same title: the game gives one of them, or the same one again. Regions are
 the game's cities, 0 elsewhere. The start is [scene, x, height, z], or null: where the game
-sends the player for the first step, only for the worlds of the official map.
+sends the player for the first step, only for the worlds of the official map. `before`: the
+quests to do first that the data tells; the game's own conditions are not in it. `rank`: the
+Adventure Rank of the chapter, or 0.
 
 Left out: hidden quests, commissions, those of events, that most players can no longer do, and
 hangouts, that the game does not send with the other quests.
@@ -30,6 +32,7 @@ CITIES = "ExcelBinOutput/CityConfigData.json"
 # The mark over a quest to accept, then the steps of each quest, then where people stand.
 MARKS = "BinOutput/WQAcceptHintMark/WQAcceptHintMark.json"
 STEPS = "BinOutput/QuestBrief/"
+QUEST = "BinOutput/Quest/"
 PEOPLE = {
     "BinOutput/Scene/SceneNpcBorn/": "scene{}_npcborn.json",
     "BinOutput/Scene/SceneNpcBornNoGroup/": "scene{}_npcborn_nogroup.json",
@@ -131,6 +134,55 @@ def start(quest, game, marks, places):
     return [found[0], *map(round, found[1])]
 
 
+def reaches(following, quest, wanted):
+    """Whether the quests that follow this one lead there."""
+    seen, left = set(), [quest]
+    while left:
+        for after in following.get(left.pop(), []):
+            if after == wanted:
+                return True
+            if after not in seen:
+                seen.add(after)
+                left.append(after)
+    return False
+
+
+def waits(game, quest, known):
+    """The quests to have finished the day before."""
+    path = f"{QUEST}{quest}.json"
+    if not (game.root / path).exists():
+        return
+    for step in game.read(path).get("subQuests", []):
+        for wanted in step.get("finishCond", []):
+            if wanted.get("type") == "QUEST_CONTENT_TIME_VAR_PASS_DAY":
+                number = wanted["param"][0]
+                yield number if number in known else number // 100
+
+
+def before(game, quests, marks, shown):
+    """By quest, those to do first. Checked on the order in which an account received them: 466
+    of 472 links. Left out, too often wrong there: the previous chapter, the dialogues, the
+    quests named by the steps, the order of the numbers."""
+    known = {quest["id"] for quest in quests}
+    following = {q["id"]: [i for i in q.get("suggestTrackMainQuestList", []) if i] for q in quests}
+    leading = {}
+    for quest in shown:
+        for after in following[quest]:
+            if after in shown and not reaches(following, after, quest):
+                leading.setdefault(after, set()).add(quest)
+    # With several, they are side quests that send the player back to the main one.
+    found = {quest: some for quest, some in leading.items() if len(some) == 1}
+    for quest in shown:
+        some = found.setdefault(quest, set())
+        some |= set(waits(game, quest, known))
+        groups = marks.get(str(quest), {}).get("condition", [])
+        # Several groups are alternatives.
+        for wanted in groups[0] if len(groups) == 1 else []:
+            if wanted.get("type") == "QUEST_COND_STATE_EQUAL" and wanted["param"][1] == 3:
+                some.add(wanted["param"][0] // 100)
+    return {quest: some & shown - {quest} for quest, some in found.items()}
+
+
 def shown(quest, named, points):
     if quest.get("showType") == "QUEST_HIDDEN" or not named or quest.get("type") not in KINDS:
         return False
@@ -140,7 +192,7 @@ def shown(quest, named, points):
 
 def main():
     commit = sys.argv[1] if len(sys.argv) > 1 else None
-    with source(commit, [QUESTS, CHAPTERS, CITIES, MARKS, STEPS, *PEOPLE, *text_files()]) as game:
+    with source(commit, [QUESTS, CHAPTERS, CITIES, MARKS, STEPS, QUEST, *PEOPLE, *text_files()]) as game:
         texts = {language: game.text(language) for language in LANGUAGES}
         chapters = {c["id"]: c for c in game.read(CHAPTERS)}
         marks, places, points = game.read(MARKS), people(game), linked()
@@ -155,11 +207,15 @@ def main():
 
         cities = {c["cityId"]: c for c in game.read(CITIES)}
         city = city_name_key(cities.values(), texts["en"])
-        rows, same = [], {}
-        for quest in game.read(QUESTS):
+        def is_shown(quest):
             named = all(title(quest, language) for language in LANGUAGES)
-            if not shown(quest, named, points) or not_sent(quest):
-                continue
+            return shown(quest, named, points) and not not_sent(quest)
+
+        quests = game.read(QUESTS)
+        listed = [quest for quest in quests if is_shown(quest)]
+        first = before(game, quests, marks, {quest["id"] for quest in listed})
+        rows, same = [], {}
+        for quest in listed:
             number, chapter = quest["id"], quest.get("chapterId", 0)
             kind = KINDS[quest.get("type")]
             # The other kinds are in the order of their chapters.
@@ -168,14 +224,16 @@ def main():
             if row := same.get((kind, where, title(quest))):
                 row[0].append(number)
                 row[4] = row[4] or at
+                row[5] = sorted({*row[5], *first[number]} - {*row[0]})
                 continue
             row = [[number], kind, where, chapter if chapter in chapters else 0, at]
+            row += [sorted(first[number]), chapters.get(chapter, {}).get("needPlayerLevel", 0)]
             same[kind, where, title(quest)] = row
             rows.append((row, quest))
 
         def order(both):
             row, quest = both
-            numbers, _, where, chapter, _ = row
+            numbers, _, where, chapter, *_ = row
             return where == 0, where, chapter == 0, chapter, quest.get("series", 0), numbers[0]
 
         rows.sort(key=order)
@@ -202,7 +260,8 @@ def main():
     write("quests.json", [json.dumps([row for row, _ in rows], separators=(",", ":"))])
     for kind in KINDS.values():
         some = [row for row, _ in rows if row[1] == kind]
-        print(kind, len(some), "of which", sum(row[4] is not None for row in some), "with a start")
+        print(kind, len(some), "of which", sum(row[4] is not None for row in some), "with a start,",
+              sum(bool(row[5]) for row in some), "after another")
 
 
 if __name__ == "__main__":

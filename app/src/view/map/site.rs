@@ -1,7 +1,7 @@
 //! Everything else that the official map has, by group: off until the player turns it on.
 
 use aaru_core::map::{Group, Label, Official, Place, Puzzle};
-use aaru_core::quests;
+use aaru_core::quests::{self, LABEL};
 use aaru_core::routes::{Gate, Kind as GateKind};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -176,7 +176,17 @@ impl MapView {
             let places = places.filter(move |place| Some(place.id) != own);
             let (ticked, places): (Vec<&Place>, Vec<&Place>) = places.partition(is_ticked);
             let ticked = if filters.opened { ticked } else { Vec::new() };
-            let all = [(places, None), (ticked, Some(State::Opened))].into_iter();
+            let is_open = |p: &&Place| label.id == LABEL && quests::is_open(p.id, &model.account);
+            let (open, places): (Vec<&Place>, Vec<&Place>) = places.into_iter().partition(is_open);
+            let is_quest = label.id == LABEL;
+            let closed = (is_quest && !filters.closed_quests).then(Vec::new);
+            let places = closed.unwrap_or(places);
+            let all = [
+                (places, None),
+                (open, Some(State::Ready)),
+                (ticked, Some(State::Opened)),
+            ];
+            let all = all.into_iter();
             let all = all.flat_map(move |(places, state)| {
                 let (chosen, places): (Vec<&Place>, Vec<&Place>) =
                     places.into_iter().partition(|p| is_chosen(p.id));
@@ -188,7 +198,12 @@ impl MapView {
             let all = all.filter(move |(at, ..)| seen(*at));
             all.map(move |(at, ids, state)| {
                 let which = Chosen::Place(label.id, ids[0]);
-                let layers = [Some(Layer::Points(label.id)), state.map(|_| Layer::Opened)];
+                let of_state = match state {
+                    Some(State::Opened) => Some(Layer::Opened),
+                    None if label.id == LABEL => Some(Layer::ClosedQuests),
+                    _ => None,
+                };
+                let layers = [Some(Layer::Points(label.id)), of_state];
                 Mark {
                     at,
                     what: What::Place(label.id, ids.len()),
@@ -414,6 +429,10 @@ impl Stats {
         if ticked && !view.filters.opened {
             return None;
         }
+        let open = quests::is_open(id, &model.account);
+        if !(ticked || open || label.id != LABEL || view.filters.closed_quests) {
+            return None;
+        }
         let text = self.text();
         let words = match () {
             () if finished => Some(secondary(text.quests.point_done)),
@@ -430,12 +449,17 @@ impl Stats {
             text.quests.is_done
         } else if ticked {
             text.map.import.ticked
+        } else if open {
+            text.quests.is_open
         } else {
             text.map.official
         };
         let name = Gate::endgame_number(id).and_then(|number| text.routes.endgame(number));
         let name = name.map_or_else(|| label.name.clone().into(), SharedString::from);
-        let state = ticked.then_some(State::Opened);
+        let state = match () {
+            () if ticked => Some(State::Opened),
+            () => open.then_some(State::Ready),
+        };
         let head = (name, badge, draw::color(state));
         let on_screen = camera.place(at, view.bounds.get(), scale);
         Some(self.card(on_screen, at, head, rows, body))
