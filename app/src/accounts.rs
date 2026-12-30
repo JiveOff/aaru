@@ -12,14 +12,19 @@ use std::time::SystemTime;
 use aaru_core::account::{Account, Profile};
 use aaru_core::combat::Fight;
 use aaru_core::fight_store;
+use aaru_core::found::Found;
 use aaru_core::harvest::Harvest;
 use aaru_core::history;
+use aaru_core::map::Map;
 use aaru_core::marks::Marks;
+use aaru_core::passed::Passed;
 use aaru_core::protocol::{self, Command};
 use aaru_core::roster::{self, Roster};
+use aaru_core::sessions::Sessions;
 use aaru_core::ticks::Ticks;
 use aaru_core::wish_files;
 use aaru_core::wishes::{self, History};
+use aaru_core::world::World;
 use chrono::Local;
 use serde::de::DeserializeOwned;
 
@@ -41,8 +46,14 @@ pub const CHALLENGES: &str = "challenges.json";
 pub const HARVEST: &str = "gathered.json";
 /// What they ticked on the official map.
 pub const TICKS: &str = "ticks.json";
+/// What they marked as found in Aaru.
+pub const FOUND: &str = "found.json";
+/// Where the game would have sent the Mora chests left.
+pub const PASSED: &str = "passed.json";
 /// Where the player went.
 pub const TRAIL: &str = "trail.jsonl";
+/// When it was played.
+pub const SESSIONS: &str = "sessions.json";
 /// A folder: the fights with all their details.
 pub const FIGHTS: &str = "fights";
 
@@ -122,6 +133,10 @@ fn delete_outdated(folder: &Path, days: u32, now: i64) {
         let fights = folder.join(within(saved.uid, FIGHTS));
         fight_store::delete_if(&fights, |at| marks.is_outdated(at, days, now));
     }
+}
+
+fn saved_sessions(uid: Option<u64>) -> Sessions {
+    file(uid, SESSIONS).map_or_else(Sessions::default, |path| Sessions::load(&path))
 }
 
 fn saved_marks(uid: Option<u64>) -> Marks {
@@ -218,6 +233,9 @@ impl Model {
         let now = Local::now().timestamp_millis();
         self.harvest.complete(read(file(uid, HARVEST)), now);
         self.ticks = read(file(uid, TICKS));
+        self.found = read(file(uid, FOUND));
+        self.passed = read(file(uid, PASSED));
+        self.sessions = saved_sessions(uid);
         self.goals = read(file(uid, GOALS));
         if let Some(path) = file(uid, HISTORY) {
             self.history = history::load(&path, KEPT_HISTORY);
@@ -230,8 +248,10 @@ impl Model {
     fn clear(&mut self) {
         self.archive(0, true);
         self.trail.cut();
+        self.sessions.cut();
         write(self.take_unsaved());
         self.trail.forget();
+        self.sessions = Sessions::default();
         self.combat.fights.clear();
         self.history.clear();
         self.marks = Marks::default();
@@ -241,6 +261,8 @@ impl Model {
         self.world.forget();
         self.harvest = Harvest::default();
         self.ticks = Ticks::default();
+        self.found = Found::default();
+        self.passed = Passed::default();
         self.guide = None;
         self.goals.clear();
         self.wishes = History::default();
@@ -284,6 +306,16 @@ impl Model {
         if self.login.done {
             self.apply(at, id, message);
             self.wish(at, id, message);
+        }
+    }
+
+    /// The game sent something, at this time in Unix seconds.
+    #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+    pub fn play(&mut self, now: i64) {
+        // Before the profile, the account on display may be another one's.
+        let known = self.login.done && self.uid.is_some();
+        if known && self.keeps_sessions && self.sessions.follow(now) {
+            self.touch();
         }
     }
 
@@ -358,6 +390,7 @@ impl Model {
             (self.unsaved.roster, self.unsaved.account) = (false, false);
             (self.unsaved.chests, self.unsaved.harvest) = (false, false);
             self.trail.forget();
+            self.unsaved.passed = false;
             self.clear();
             (self.roster, self.account) = (roster, account);
         }
@@ -377,6 +410,9 @@ impl Model {
             let now = Local::now().timestamp_millis();
             self.harvest.complete(read(saved(HARVEST)), now);
             self.ticks = read(saved(TICKS));
+            self.found = read(saved(FOUND));
+            self.passed.complete(read(saved(PASSED)));
+            self.sessions = saved_sessions(Some(uid));
             self.goals = read(file(Some(uid), GOALS));
             if let Some(path) = file(Some(uid), HISTORY) {
                 self.history = history::load(&path, KEPT_HISTORY);
@@ -416,29 +452,69 @@ impl Model {
     /// Changes what is ticked on the official map, and saves it at once.
     pub fn tick(&mut self, change: impl FnOnce(&mut Ticks)) {
         change(&mut self.ticks);
+        self.save_now(TICKS, serde_json::to_vec(&self.ticks));
+        self.touch();
+    }
+
+    /// Marks a point of the official map as found, or takes it back.
+    pub fn mark_point(&mut self, map: &Map, point: u64, found: bool) {
+        self.found.mark(map, point, found);
+        self.save_now(FOUND, serde_json::to_vec(&self.found));
+        self.touch();
+    }
+
+    fn save_now(&self, name: &str, json: serde_json::Result<Vec<u8>>) {
         if self.persistent
             && self.uid.is_some()
-            && let Some(path) = file(self.uid, TICKS)
-            && let Ok(json) = serde_json::to_vec(&self.ticks)
+            && let Some(path) = file(self.uid, name)
+            && let Ok(json) = json
         {
             write(Files {
                 files: vec![(path, json)],
                 fights: None,
             });
         }
+    }
+
+    /// Whether the player says that they have this point, here or on the official map.
+    pub fn has_point(&self, map: &Map, point: u64) -> bool {
+        self.ticks.has(map, point) || self.found.has(map, point)
+    }
+
+    /// The same as `mark_point`, for a chest or a challenge that the game has shown.
+    pub fn mark_seen(&mut self, change: impl FnOnce(&mut World)) {
+        change(&mut self.world);
+        self.unsaved.chests = true;
         self.touch();
     }
 
     /// Forgets where the player went, on the disk as well.
     pub fn erase_trail(&mut self) -> io::Result<()> {
+        for name in [TRAIL, PASSED].into_iter().filter(|_| self.persistent) {
+            if let Some(path) = file(self.uid, name)
+                && let Err(e) = fs::remove_file(path)
+                && e.kind() != io::ErrorKind::NotFound
+            {
+                return Err(e);
+            }
+        }
+        self.trail.forget();
+        self.passed = Passed::default();
+        self.unsaved.passed = false;
+        self.touch();
+        Ok(())
+    }
+
+    /// Forgets when the game was played, on the disk as well.
+    pub fn erase_sessions(&mut self) -> io::Result<()> {
         if self.persistent
-            && let Some(path) = file(self.uid, TRAIL)
+            && let Some(path) = file(self.uid, SESSIONS)
             && let Err(e) = fs::remove_file(path)
             && e.kind() != io::ErrorKind::NotFound
         {
             return Err(e);
         }
-        self.trail.forget();
+        self.sessions = Sessions::default();
         self.touch();
         Ok(())
     }
@@ -554,6 +630,23 @@ mod tests {
     }
 
     #[test]
+    fn sessions_wait_for_the_player_and_leave_with_the_account() {
+        let mut model = model();
+        // Still the last account used.
+        model.uid = Some(1);
+        model.play(1_000);
+        assert!(model.sessions.list().is_empty());
+        model.login.done = true;
+        model.play(1_000);
+        model.keeps_sessions = false;
+        model.play(1_010);
+        assert_eq!(model.sessions.list().len(), 1);
+        assert_eq!(model.sessions.list()[0].to, 1_000);
+        model.clear();
+        assert!(model.sessions.list().is_empty());
+    }
+
+    #[test]
     fn the_points_ticked_leave_with_the_account() {
         let mut model = model();
         model.uid = Some(1);
@@ -561,8 +654,11 @@ mod tests {
         let pasted = aaru_core::ticks::read(list).unwrap();
         model.tick(|ticks| ticks.add(pasted, 10));
         assert!(!model.ticks.is_empty());
+        let teyvat = &aaru_core::map::MAPS[0];
+        model.mark_point(teyvat, 6, true);
+        assert!(model.has_point(teyvat, 5) && model.has_point(teyvat, 6));
         model.clear();
-        assert!(model.ticks.is_empty());
+        assert!(!model.has_point(teyvat, 5) && !model.has_point(teyvat, 6));
     }
 
     #[test]

@@ -22,7 +22,9 @@
   the map shows it (`World::challenges`). Command 8557 ends one; its field 7 is 1 on success.
 - A Seelie (`seelie`) waits away from its court, which is in the same group: 0 empty, 201 when
   it arrives, 203 2 s later, with the chest. The map shows it where it was first seen, then its
-  court. Seen twice; a group with several Seelies was not.
+  court. Seen twice; a group with several Seelies was not. The same Seelie has three courts
+  (`courts`): the one of the desert of Sumeru was missing, and its Seelies stayed to do. Seelies of
+  another kind (warming, Electro) are not followed.
 - An oculus is followed like a chest (`Kind::Oculus`, by the item it gives): sent while it is to
   take, removed with reason 6 when picked up (5: too far), then never sent again. Only the
   Anemoculus was seen (2026-12-29); the objects of the others come from their name.
@@ -33,6 +35,11 @@
 - `data/chests.json` (`tools/build_chests.py`) gives the kind of each object of the game. Many
   objects of type `Chest` are not chests: investigation spots, runes.
 - Chests are saved per account, in `chests.json`, challenges in `challenges.json`. Positions are the game's.
+
+- How far the game sends an object depends on its `visionLevel` in `GadgetExcelConfigData`:
+  without one, 80 to 100 m on each axis (squares of 20 m); `LITTLE_REMOTE`, 160 to 200 m (squares
+  of 40 m). Unguarded chests and Mora chests are in the first case, locked chests and most
+  starters of challenges in the second. The range of the radar only hides what is farther.
 
 ## Where the player went
 
@@ -70,7 +77,10 @@
 - The Mora chests are not with the other chests of the site but in the group 51, "Experience", as
   eight kinds by region (`MORA_CHESTS`): 2,008 in Teyvat. Asking that group too makes 5.8 MB
   instead of 2.6. The ten seen in game, in Fontaine, Sumeru and Natlan, are 2 to 7 m from a point of
-  the right kind. The wood (70217012), Nod-Krai, Frost Moon and Snezhnaya are known by name only.
+  the right kind. Nod-Krai, Frost Moon and Snezhnaya are known by name only.
+- The floating crates are search points (`SearchPoint_OnWater`, 70210105), "Wooden Mora Chest" on the
+  site: of 289 placed in the open world, 258 are 25 m at most from one of its points. Never seen in
+  a recording, nor their opening.
   Too many: off until turned on (`MapFilters::mora`), on the map and on the radar; still counted.
 - Everything else on that map is listed by the page under the groups of the site, folded, with
   their names and numbers, so a new kind appears by itself. All but the teleport points are off at first, and kept in the settings: the points of
@@ -91,6 +101,43 @@
 - Checked against field 15 of 5429 for a full account, 942 numbers in Teyvat: all 28 special ones
   are shown. The rest that is not on the map is boats, shops, doors and one point without an icon.
   Field 3 lists ended events and places of quests: not read.
+- World Quests (label 52, 652 points on the seven maps, 2026-12-30): the site does not say which
+  quest a point is. `config/quest_points.toml` does for 544 of them: numbers found from the
+  titles in the players' notes and from where the game starts the quests, read over by hand.
+  `tools/quests/match.py` guesses those of the points added since: run it after a game update.
+- The game gives every quest of the player at login (26811, Archon, legend and hidden ones too,
+  hardly any commission), then one at a time (27103) when received and when finished: together,
+  they made exactly the next login's list. Two finished quests left the list in two days, so
+  `Account::quests` never forgets one, and a quest that is not there may still be done.
+- A point whose quests are all finished is drawn like one ticked by hand, and hidden with
+  "Opened". Its card names its quests, then has the player's note. Their row is under the oculi, not in
+  the group "Experience".
+- Quests page (`app/src/view/quests.rs`): `data/quests.json` has every quest that a player can
+  look for, without the hidden ones, the commissions, the weekly requests and the past events.
+  Hangouts are left out too: none is in the list of the login. A World Quest that the game places
+  nowhere only shows once received: half of these are absent from a very advanced account. Some of
+  the others are of past events too, and nothing says so in the data: they stay "to do".
+  The same title twice in a region is one row: the game gives one of them.
+- Where a quest starts: its point on the official map, or the first step of the quest in the
+  game's data (the mark over it, a place, an object, or a person who does not move). On the 300
+  quests that have both, 223 are less than 50 m apart, 36 more than 300 m or in another world:
+  past 150 m the point is of a later step, and the game's data wins (`MapView::point_of_start`).
+- Whether a quest can be done now (`Quest::status`): only the game knows. The conditions to
+  receive one are not in its public data. Received and not finished (`Account::open_quests`):
+  "Open", and yellow on the map, or "Waiting" when each of its steps to do now
+  (`Account::quest_steps`) only waits for the next day or for another step. A step can also need
+  something that the data does not tell: "Open" does not promise that it can be done at once. Otherwise, the quest before it (`before` in `build_quests.py`)
+  or the Adventure Rank of its chapter, when they are known. Never say that another one can be done.
+  Checked on the order in which one account received its quests: 466 of 472 links. A quest before it
+  is known for most Archon and Story Quests, but only for 100 World Quests of 912.
+- Primogems of a quest: its own reward in the data, the same as in the game, on game8.co and on the
+  wiki for the 9 quests looked at. Not in it: chests, achievements, and the bonus for ending an
+  Archon Quest during its version (500 and more).
+- "Not open yet", under World Quests: hides the points where the game has opened nothing.
+- A quest opened from another page is `Chosen::Quest`: drawn even when the World Quests are off.
+- An achievement of `TRIGGER_FINISH_QUEST_*` or `TRIGGER_FINISH_PARENT_QUEST_*` has the numbers of its
+  quests (`Achievement::quests`). It may be for one step or one choice: a finished quest does not
+  mean that the achievement is done. No button for those of hidden quests and commissions.
 - `v1/map/point/info` gives what a player wrote about a point, often nothing: asked when the
   point is chosen. For a chest locked by something unknown, it is the one of the nearest puzzle, 25 m at most, which also says
   what may lock it when the game does not: "Sealed Chest" at 6 m from the one under brambles.
@@ -115,6 +162,29 @@
   Teleport points are left out: the game tells which ones the player has.
 - A ticked point shows as opened, only where the game has shown nothing: a chest that the game
   sends takes the place of its point (`Map::unseen`). A point that is not ticked proves nothing.
+
+## Probably opened
+
+- Only for the Mora chests: any other can be hidden by a puzzle, and one opened before Aaru is never
+  sent. `State::LikelyOpened` is for display: never save it, an older Aaru could not read the file.
+- `World::settled` gives the player once they have been followed for 5 s without a teleport nor a
+  silence. `src/passed.rs` then keeps their cell of 20 m, in `passed.json` for each account: under the
+  same switch as the trail, and erased with it.
+- A point of the official map that the game has not shown, 3 cells at most from one of these, is
+  probably opened. The game sends up to 4: one is left for points placed by hand. Not below the
+  surface (`Spot::floor`): the effect of the height is not known.
+- A Mora chest already sent, still to take, but absent for a player who is near is `missing`.
+- The game has the last word: sent again, the chest is to take. Turning the opened chests off or on
+  does the same to these; their own switch shows them alone.
+
+## Points marked as found
+
+- A button on the card of a chest, an oculus, a puzzle, a challenge or a Seelie. The other points of
+  the official map have none: most of them grow back.
+- A point that the game has not shown goes in `found.json` (`src/found.rs`), apart from `ticks.json`:
+  pasting a list again would erase it.
+- What the game has shown keeps its state from before in `marked`, to take it back. The game has
+  the last word: sent again, a chest is to take again.
 
 ## Not done
 

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Builds data/materials.json: what the inventory can hold, by kind.
+"""Builds data/materials.json, what the inventory can hold, by kind, and data/drops.json, the
+enemies that drop the materials, from the Adventurer's Handbook.
 
     python3 tools/build_materials.py [commit]
 
-Same source as build_zones.py. Overwrites data/materials.json.
+Same source as build_zones.py. Overwrites both files.
 """
 
 import json
@@ -12,6 +13,9 @@ import sys
 from source import source, text_files, write
 
 FILE = "ExcelBinOutput/MaterialExcelConfigData.json"
+HANDBOOK = "ExcelBinOutput/InvestigationMonsterConfigData.json"
+REWARDS = "ExcelBinOutput/RewardPreviewExcelConfigData.json"
+MONSTERS = "ExcelBinOutput/MonsterExcelConfigData.json"
 # Same names as `Kind` in src/materials.rs, by the English description of the type.
 DESCRIBED = {
     "Character EXP Material": "exp",
@@ -72,18 +76,43 @@ def kind(material, english):
     return DESCRIBED.get(described) or TYPED.get(typed)
 
 
+def drops(game, items):
+    """Groups of items of the same enemies, with the numbers of these enemies."""
+    rewards = {
+        reward["id"]: [item["id"] for item in reward["previewItems"] if item.get("id")]
+        for reward in game.read(REWARDS)
+        if "id" in reward
+    }
+    looks = {monster["id"]: monster.get("describeId") for monster in game.read(MONSTERS)}
+    dropped = {}
+    for entry in game.read(HANDBOOK):
+        found = {looks.get(monster) for monster in entry["monsterIdList"]} - {None, 0}
+        for item in rewards.get(entry.get("rewardPreviewId"), []):
+            if items.get(item, {}).get("kind") == "enemies":
+                dropped.setdefault(item, set()).update(found)
+    groups = {}
+    for item, found in sorted(dropped.items()):
+        groups.setdefault(frozenset(found), []).append(item)
+    return [
+        {"items": group, "enemies": sorted(id_ for id_, look in looks.items() if look in found)}
+        for found, group in groups.items()
+    ]
+
+
 def main():
     commit = sys.argv[1] if len(sys.argv) > 1 else None
-    with source(commit, [FILE, *text_files(["en"])]) as game:
+    with source(commit, [FILE, HANDBOOK, REWARDS, MONSTERS, *text_files(["en"])]) as game:
         materials, english = game.read(FILE), game.text("en")
-    items, counts = {}, {}
-    for m in sorted(materials, key=lambda m: m["id"]):
-        if found := kind(m, english):
-            items[m["id"]] = {"kind": found, "stars": m.get("rankLevel", 1)}
-            counts[found] = counts.get(found, 0) + 1
+        items, counts = {}, {}
+        for m in sorted(materials, key=lambda m: m["id"]):
+            if found := kind(m, english):
+                items[m["id"]] = {"kind": found, "stars": m.get("rankLevel", 1)}
+                counts[found] = counts.get(found, 0) + 1
+        groups = drops(game, items)
     rows = ",\n".join(f'"{id_}":{json.dumps(item, separators=(",", ":"))}' for id_, item in items.items())
     write("materials.json", [f'{{"commit":"{game.commit}","items":{{\n{rows}\n}}}}'])
-    print(counts)
+    write("drops.json", [json.dumps(groups, separators=(",", ":"))])
+    print(counts, f"{len(groups)} groups of drops")
 
 
 if __name__ == "__main__":

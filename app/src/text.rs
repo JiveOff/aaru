@@ -20,7 +20,9 @@ mod numbers;
 mod onboarding;
 mod overlay;
 mod overview;
+mod quests;
 mod routes;
+mod sessions;
 mod settings;
 mod setup;
 mod stats;
@@ -78,9 +80,11 @@ pub struct Text {
     pub menu: &'static menu::Menu,
     pub onboarding: &'static onboarding::Onboarding,
     pub overlay: &'static overlay::Overlay,
+    pub quests: &'static quests::Quests,
     pub routes: &'static routes::RouteText,
     pub streaming: &'static streaming::Streaming,
     pub overview: &'static overview::Overview,
+    pub sessions: &'static sessions::Sessions,
     pub settings: &'static settings::Settings,
     pub setup: &'static setup::Setup,
     pub stats: &'static stats::Stats,
@@ -135,9 +139,11 @@ static ENGLISH: Text = Text {
     menu: &menu::ENGLISH,
     onboarding: &onboarding::ENGLISH,
     overlay: &overlay::ENGLISH,
+    quests: &quests::ENGLISH,
     routes: &routes::ENGLISH,
     streaming: &streaming::ENGLISH,
     overview: &overview::ENGLISH,
+    sessions: &sessions::ENGLISH,
     settings: &settings::ENGLISH,
     setup: &setup::ENGLISH,
     stats: &stats::ENGLISH,
@@ -192,9 +198,11 @@ static FRENCH: Text = Text {
     menu: &menu::FRENCH,
     onboarding: &onboarding::FRENCH,
     overlay: &overlay::FRENCH,
+    quests: &quests::FRENCH,
     routes: &routes::FRENCH,
     streaming: &streaming::FRENCH,
     overview: &overview::FRENCH,
+    sessions: &sessions::FRENCH,
     settings: &settings::FRENCH,
     setup: &setup::FRENCH,
     stats: &stats::FRENCH,
@@ -278,6 +286,10 @@ mod tests {
             Text::of(Lang::English).buff_stats(&stats),
             "ATK +45% · ATK +1,200 · CRIT Rate · Pyro, Cryo RES −20% · Geo DMG +25.6%"
         );
+        assert_eq!(
+            Text::of(Lang::English).buff_total(&stats[1..3].to_vec()),
+            "ATK +1,200 · CRIT Rate ?"
+        );
         assert!(
             Text::of(Lang::French)
                 .buff_stats(&stats)
@@ -318,6 +330,12 @@ mod tests {
         assert_eq!(en.area_explored(0.876), "87% explored");
         assert_eq!(fr.area_explored(1.0), "100 % d’exploration");
         assert_eq!(en.long_duration(725), "12 min");
+        let day = |y, m, d| chrono::NaiveDate::from_ymd_opt(y, m, d).unwrap();
+        let today = day(2026, 12, 30);
+        assert_eq!(fr.long_day(day(2026, 12, 29), today), "Hier");
+        assert_eq!(fr.long_day(day(2026, 12, 28), today), "Lundi 28 décembre");
+        assert_eq!(en.long_day(day(2026, 12, 28), today), "Monday 28 December");
+        assert_eq!(fr.long_day(day(2025, 3, 1), today), "Samedi 1er mars 2025");
         assert_eq!(en.long_duration(5_045), "1 h 24");
         assert_eq!(en.stat(Stat::CriticalHurt, 0.466), "46.6%");
         assert_eq!(fr.stat(Stat::CriticalHurt, 0.466), "46,6 %");
