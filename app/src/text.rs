@@ -21,6 +21,7 @@ mod onboarding;
 mod overlay;
 mod overview;
 mod routes;
+mod sessions;
 mod settings;
 mod setup;
 mod stats;
@@ -80,6 +81,7 @@ pub struct Text {
     pub routes: &'static routes::RouteText,
     pub streaming: &'static streaming::Streaming,
     pub overview: &'static overview::Overview,
+    pub sessions: &'static sessions::Sessions,
     pub settings: &'static settings::Settings,
     pub setup: &'static setup::Setup,
     pub stats: &'static stats::Stats,
@@ -136,6 +138,7 @@ static ENGLISH: Text = Text {
     routes: &routes::ENGLISH,
     streaming: &streaming::ENGLISH,
     overview: &overview::ENGLISH,
+    sessions: &sessions::ENGLISH,
     settings: &settings::ENGLISH,
     setup: &setup::ENGLISH,
     stats: &stats::ENGLISH,
@@ -192,6 +195,7 @@ static FRENCH: Text = Text {
     routes: &routes::FRENCH,
     streaming: &streaming::FRENCH,
     overview: &overview::FRENCH,
+    sessions: &sessions::FRENCH,
     settings: &settings::FRENCH,
     setup: &setup::FRENCH,
     stats: &stats::FRENCH,
@@ -318,6 +322,12 @@ mod tests {
         assert_eq!(en.area_explored(0.876), "87% explored");
         assert_eq!(fr.area_explored(1.0), "100 % d’exploration");
         assert_eq!(en.long_duration(725), "12 min");
+        let day = |y, m, d| chrono::NaiveDate::from_ymd_opt(y, m, d).unwrap();
+        let today = day(2026, 12, 30);
+        assert_eq!(fr.long_day(day(2026, 12, 29), today), "Hier");
+        assert_eq!(fr.long_day(day(2026, 12, 28), today), "Lundi 28 décembre");
+        assert_eq!(en.long_day(day(2026, 12, 28), today), "Monday 28 December");
+        assert_eq!(fr.long_day(day(2025, 3, 1), today), "Samedi 1er mars 2025");
         assert_eq!(en.long_duration(5_045), "1 h 24");
         assert_eq!(en.stat(Stat::CriticalHurt, 0.466), "46.6%");
         assert_eq!(fr.stat(Stat::CriticalHurt, 0.466), "46,6 %");
