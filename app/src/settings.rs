@@ -5,12 +5,15 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use aaru_core::combat::Count;
+use aaru_core::guide::Source;
 use aaru_core::lang::Lang;
+use aaru_core::notebook::Listed;
 use aaru_core::routes::Kind as Gate;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::accounts;
+use crate::listing::Listing;
 use crate::overlay::buffs::Ring;
 use crate::overlay::layout::Layout;
 use crate::overlay::nearby::Chests;
@@ -30,6 +33,8 @@ pub struct Settings {
     pub images: bool,
     /// Show the characters of the next version, asked to another site.
     pub upcoming: bool,
+    /// Ask Qiqi's Notebook for the routes of players.
+    pub notebook: bool,
     /// Exploration above 100%, on its page.
     pub true_exploration: bool,
     /// Look for a new version on GitHub.
@@ -47,6 +52,8 @@ pub struct Settings {
     pub keep_fights: u32,
     /// Keep where the player goes, for the map.
     pub trails: bool,
+    /// Keep when the game was played.
+    pub sessions: bool,
     /// Whether what the enemies' shields took counts in the damage and the DPS.
     pub count_shields: bool,
     /// Buffs below the chart: thin lines, without their names.
@@ -97,6 +104,8 @@ pub struct Settings {
     pub overlay_map: bool,
     /// Where its elements go. Tables come last in TOML: from this one on.
     pub overlay_layout: Layout,
+    /// Past fights that are listed.
+    pub listing: Listing,
     /// What is left to take around the player. Off, the guide of a route is hidden too.
     pub overlay_chests: Chests,
     /// The overlay as a web page, for OBS.
@@ -116,6 +125,7 @@ impl Default for Settings {
             discord: true,
             images: true,
             upcoming: false,
+            notebook: true,
             true_exploration: false,
             updates: true,
             news_read: None,
@@ -125,6 +135,7 @@ impl Default for Settings {
             closed_announcement: None,
             keep_fights: 30,
             trails: true,
+            sessions: true,
             count_shields: true,
             compact_buffs: false,
             show_walks: false,
@@ -147,6 +158,7 @@ impl Default for Settings {
             game_size: None,
             overlay_map: true,
             overlay_layout: Layout::default(),
+            listing: Listing::default(),
             overlay_chests: Chests::default(),
             streaming: Streaming::default(),
             presence: Presence::default(),
@@ -160,6 +172,7 @@ impl Default for Settings {
 #[serde(default)]
 pub struct MapFilters {
     pub opened: bool,
+    pub likely_opened: bool,
     pub unseen: bool,
     pub challenges: bool,
     pub puzzles: bool,
@@ -177,12 +190,16 @@ pub struct MapFilters {
     /// by default: settings saved before it did not say whether they were wanted.
     pub hidden: BTreeSet<Kind>,
     pub mora: bool,
+    /// Routes that the player keeps at hand: kinds of points, then those of players.
+    pub favorite_labels: BTreeSet<u64>,
+    pub favorite_routes: Vec<Listed>,
 }
 
 impl Default for MapFilters {
     fn default() -> Self {
         Self {
             opened: true,
+            likely_opened: true,
             unseen: true,
             challenges: true,
             puzzles: true,
@@ -193,11 +210,38 @@ impl Default for MapFilters {
             gates_off: BTreeSet::new(),
             hidden: BTreeSet::new(),
             mora: false,
+            favorite_labels: BTreeSet::new(),
+            favorite_routes: Vec::new(),
         }
     }
 }
 
 impl MapFilters {
+    pub fn is_favorite(&self, route: &Source) -> bool {
+        match route {
+            Source::Label(label) => self.favorite_labels.contains(label),
+            Source::Notebook(id) => self.favorite_routes.iter().any(|r| r.id == *id),
+        }
+    }
+
+    /// Keeps this route, or not any more. `listed`: what to show of a player's route.
+    pub fn turn_favorite(&mut self, route: &Source, listed: Option<Listed>) {
+        let kept = self.is_favorite(route);
+        match route {
+            Source::Label(label) if kept => {
+                self.favorite_labels.remove(label);
+            }
+            Source::Label(label) => {
+                self.favorite_labels.insert(*label);
+            }
+            Source::Notebook(id) if kept => self.favorite_routes.retain(|r| r.id != *id),
+            Source::Notebook(id) => {
+                let listed = listed.filter(|listed| listed.id == *id);
+                self.favorite_routes.extend(listed);
+            }
+        }
+    }
+
     /// Whether a kind of chests or oculi is on.
     pub fn shows_kind(&self, kind: Kind) -> bool {
         match kind {
@@ -342,6 +386,7 @@ fn adopt(user: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::listing::{Lengths, Place};
     use crate::overlay::nearby::Shape;
     use crate::presence::Piece;
 
@@ -352,6 +397,7 @@ mod tests {
             discord: false,
             images: false,
             upcoming: true,
+            notebook: false,
             true_exploration: true,
             updates: false,
             news_read: Some("0.1.2".into()),
@@ -360,6 +406,7 @@ mod tests {
             closed_announcement: Some(71),
             keep_fights: 0,
             trails: false,
+            sessions: false,
             count_shields: false,
             compact_buffs: true,
             show_walks: true,
@@ -386,6 +433,12 @@ mod tests {
                 fight_radar: Some(Layout::default().log),
                 ..Layout::default()
             },
+            listing: Listing {
+                hidden: [Place::Elsewhere, Place::Theater].into(),
+                hidden_enemies: [21010101].into(),
+                shown_enemies: [26270301].into(),
+                lengths: Lengths { from: 30, to: 120 },
+            },
             overlay_chests: Chests {
                 on: true,
                 shape: Shape::Circle,
@@ -404,6 +457,7 @@ mod tests {
             },
             map: MapFilters {
                 opened: false,
+                likely_opened: false,
                 trail: false,
                 complete_routes: true,
                 points: [141, 29].into(),

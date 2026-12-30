@@ -242,7 +242,8 @@ impl Stats {
     }
 
     /// Keeps `under_mouse` right, and lights what is there through the whole timeline. A click
-    /// opens the hits there: `hits` has those of each stop, or nothing with the curves.
+    /// on the chart opens the hits there: `hits` has those of each stop, or nothing with the
+    /// curves. Not below the chart: this layer covers the buttons there too.
     fn follow_mouse(
         &self,
         stops: Rc<[Stop]>,
@@ -251,6 +252,7 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let shown = self.fight_view.under_mouse;
+        let was_on_chart = self.fight_view.on_chart;
         let lit = shown.and_then(|i| stops.get(i)).copied();
         let stats = cx.entity();
         let under = move |mouse: Point<Pixels>, hitbox: &Hitbox, window: &Window| {
@@ -263,30 +265,36 @@ impl Stats {
             nearest(x / bounds.size.width.as_f32().max(1.), &stops)
         };
         canvas(
-            |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
-            move |bounds, hitbox, window, cx| {
+            |bounds, window, _| {
+                let chart = Bounds::new(bounds.origin, size(bounds.size.width, px(HEIGHT)));
+                [bounds, chart].map(|area| window.insert_hitbox(area, HitboxBehavior::Normal))
+            },
+            move |bounds, [hitbox, chart], window, cx| {
                 zoom::listen(axis, &hitbox, &stats, window);
                 if let Some(hits) = shown.and_then(|i| hits.get(i)) {
-                    window.set_cursor_style(CursorStyle::PointingHand, &hitbox);
-                    open_on_click(hits.clone(), &hitbox, &stats, window);
+                    window.set_cursor_style(CursorStyle::PointingHand, &chart);
+                    open_on_click(hits.clone(), &chart, &stats, window);
                 }
-                let correct = move |now: Option<usize>, cx: &mut App| {
-                    if now != shown {
+                let correct = move |now: Option<usize>, on_chart: bool, cx: &mut App| {
+                    if (now, on_chart) != (shown, was_on_chart) {
                         stats.update(cx, |this, cx| {
                             this.fight_view.under_mouse = now;
+                            this.fight_view.on_chart = on_chart;
                             cx.notify();
                         });
                     }
                 };
                 // The page may have moved under a mouse that did not.
                 let now = under(window.mouse_position(), &hitbox, window);
-                if now != shown {
+                let on_chart = chart.is_hovered(window);
+                if (now, on_chart) != (shown, was_on_chart) {
                     let correct = correct.clone();
-                    window.defer(cx, move |_, cx| correct(now, cx));
+                    window.defer(cx, move |_, cx| correct(now, on_chart, cx));
                 }
                 window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
                     if phase == DispatchPhase::Bubble {
-                        correct(under(event.position, &hitbox, window), cx);
+                        let on_chart = chart.is_hovered(window);
+                        correct(under(event.position, &hitbox, window), on_chart, cx);
                     }
                 });
                 if let Some(stop) = lit {

@@ -18,6 +18,7 @@ pub mod exploration;
 pub mod fight_file;
 pub mod fight_store;
 pub mod fonts;
+pub mod found;
 #[cfg(windows)]
 pub mod game;
 #[cfg(target_os = "linux")]
@@ -41,8 +42,10 @@ pub mod map;
 pub mod marks;
 pub mod materials;
 pub mod names;
+pub mod notebook;
 pub mod origins;
 pub mod page;
+pub mod passed;
 pub mod planner;
 pub mod proto;
 pub mod protobuf;
@@ -56,6 +59,7 @@ pub mod roster;
 pub mod routes;
 pub mod server;
 pub mod session;
+pub mod sessions;
 pub mod steps;
 pub mod ticks;
 pub mod tracker;

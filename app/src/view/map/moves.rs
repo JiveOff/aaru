@@ -5,6 +5,7 @@
 
 use super::super::motion::{glide, smooth};
 use super::*;
+use aaru_core::guide::Source;
 
 /// How long a point takes to grow, then to leave.
 const GROW: f32 = 0.26;
@@ -33,9 +34,22 @@ pub(super) enum Layer {
     Challenges,
     Puzzles,
     Opened,
+    LikelyOpened,
     Unseen,
     /// World Quests that the game has not opened.
     ClosedQuests,
+}
+
+impl Layer {
+    /// The one that goes with the state of a chest, or of a point of the official map.
+    pub(super) fn of(state: Option<State>) -> Option<Self> {
+        match state {
+            Some(State::Opened) => Some(Self::Opened),
+            Some(State::LikelyOpened) => Some(Self::LikelyOpened),
+            Some(_) => None,
+            None => Some(Self::Unseen),
+        }
+    }
 }
 
 /// What can be turned on in the list.
@@ -189,7 +203,7 @@ pub(in crate::view) struct Moves {
     chosen: Option<Chosen>,
     card: Option<f32>,
     /// The route on display, in the same way.
-    route: Option<u64>,
+    route: Option<Source>,
     path: Option<f32>,
 }
 
@@ -333,10 +347,10 @@ impl Moves {
         }
     }
 
-    pub(super) fn follow_route(&mut self, route: Option<u64>, animated: bool) {
+    pub(super) fn follow_route(&mut self, route: Option<Source>, animated: bool) {
         if self.route != route {
-            self.route = route;
             self.path = (animated && route.is_some()).then_some(0.);
+            self.route = route;
         }
     }
 

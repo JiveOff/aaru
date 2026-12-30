@@ -1,15 +1,43 @@
 //! Requests to the Internet. Only these parts of Aaru make any: the wish history, the
-//! images, the map, the descriptions of talents, the upcoming characters, the announcements,
-//! and the search for a new version with its download and its news.
+//! images, the map, the descriptions of talents, the upcoming characters, the players' routes,
+//! the announcements, and the search for a new version with its download and its news.
 
 use std::time::Duration;
 
 use anyhow::Result;
-use ureq::Agent;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+use ureq::typestate::WithoutBody;
+use ureq::{Agent, RequestBuilder};
 
 /// The heaviest answers are about 1 MB.
 const MAX_BYTES: u64 = 4 * 1024 * 1024;
+
+/// Sites made by players: they can see which program asks, and where to write about it. The
+/// others only read "Aaru".
+const FAN_SITES: [&str; 3] = [
+    "https://gi.yatta.moe/",
+    "https://api.lunaris.moe/",
+    "https://api.qiqis-notebook.com/",
+];
+const PLAIN: &str = "Aaru";
+const FULL: &str = concat!(
+    "Aaru/",
+    env!("CARGO_PKG_VERSION"),
+    " (+",
+    env!("CARGO_PKG_REPOSITORY"),
+    ")"
+);
+
+/// What Aaru calls itself for this address.
+fn name_for(address: &str) -> &'static str {
+    let known = FAN_SITES.iter().any(|site| address.starts_with(site));
+    if known { FULL } else { PLAIN }
+}
+
+pub fn get(agent: &Agent, address: &str) -> RequestBuilder<WithoutBody> {
+    let request = agent.get(address);
+    request.header("User-Agent", name_for(address))
+}
 
 /// A page of data. The request holds the address, and nothing else about the player.
 pub fn download(address: &str) -> Result<Vec<u8>> {
@@ -18,9 +46,31 @@ pub fn download(address: &str) -> Result<Vec<u8>> {
 
 /// The same, for an answer known to be heavier.
 pub fn download_up_to(address: &str, max: u64) -> Result<Vec<u8>> {
-    let mut answer = agent(Duration::from_secs(20)).get(address).call()?;
+    let mut answer = get(&agent(Duration::from_secs(20)), address).call()?;
     let body = answer.body_mut().with_config().limit(max);
     Ok(body.read_to_vec()?)
+}
+
+/// An answer, and the mark that the site gives to this version of it.
+pub struct Marked {
+    pub body: Vec<u8>,
+    pub mark: Option<String>,
+}
+
+/// The same, unless it is still the version with this mark: `None`, and almost nothing sent.
+pub fn download_if_new(address: &str, mark: Option<&str>, max: u64) -> Result<Option<Marked>> {
+    let mut request = get(&agent(Duration::from_secs(60)), address);
+    if let Some(mark) = mark {
+        request = request.header("If-None-Match", mark);
+    }
+    let mut answer = request.call()?;
+    if answer.status() == 304 {
+        return Ok(None);
+    }
+    let mark = answer.headers().get("etag");
+    let mark = mark.and_then(|mark| Some(mark.to_str().ok()?.to_owned()));
+    let body = answer.body_mut().with_config().limit(max).read_to_vec()?;
+    Ok(Some(Marked { body, mark }))
 }
 
 /// The same, for a page that wants its question in JSON.
@@ -56,8 +106,26 @@ pub fn agent(timeout: Duration) -> Agent {
         .tls_config(tls)
         .https_only(true)
         .max_redirects(0)
-        .user_agent("Aaru")
+        .user_agent(PLAIN)
         .timeout_global(Some(timeout))
         .build()
         .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_fan_sites_read_the_version() {
+        let name = name_for("https://api.qiqis-notebook.com/v1/gateway/routes");
+        assert!(name.starts_with("Aaru/") && name.ends_with("(+https://github.com/JiveOff/aaru)"));
+        for other in [
+            "https://sg-public-api-static.hoyolab.com/common",
+            "https://api.github.com/repos",
+            "https://api.qiqis-notebook.com.example.org/",
+        ] {
+            assert_eq!(name_for(other), "Aaru");
+        }
+    }
 }

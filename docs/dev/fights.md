@@ -120,14 +120,22 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   to read on Linux. Written every 5 s at most, without holding the model.
 - `app/src/view/fights.rs` lists them all, with filters. A fight without a mode falls
   under "Open world and others": also domains, and fights from before the mode was noted.
-  The length filter (`lengths.rs`, asked by a tester to leave out runs started over)
-  looks at the length in the list, which depends on the settings (`Settings::count`).
+- `Settings::listing` chooses the fights that are listed, by length, place and enemy: asked by
+  testers whose resets and small enemies filled the list. The others are hidden, never
+  erased, and the page has them under "Hidden". Nothing is hidden by default. A fight
+  goes by its enemies only if all of them are hidden, and one enemy that always shows is enough
+  to list it. The length is the one
+  the lists show, so it depends on `Settings::count`. Pinned fights and the one going on
+  always show. The choice is in the settings and in a window of that page
+  (`app/src/view/listing.rs`), and every list follows it: use `Model::listed`. Records, bests and
+  the number of attempts still count hidden fights.
 - `marks.json` tells which fights are pinned or deleted. Pinned: never cleaned up. If
   the file cannot be read, nothing is cleaned up at all.
 - Deleting only marks the fight: it leaves every list, record and best, and can be
   restored for 30 days. After that its details are erased at launch, but its line stays
-  in `history.jsonl`, which is never rewritten. Use `Model::kept` or `Model::recent`,
-  not `history`, for anything shown. A deleted fight that goes on comes back.
+  in `history.jsonl`, which is never rewritten. Use `Model::listed` for a list,
+  `Model::kept` or `Model::recent` for a figure, never `history`. A deleted fight that goes on
+  comes back.
 - An old fight is exported to gcsim with the gear it was played with.
 
 ## Timeline
@@ -173,7 +181,12 @@ Antoine on 2026-12-29, from a mockup.
   one at the very same time.
 - A click on a hit opens it over the page, with the lines and the buffs of the list below
   (`Stats::hit_window`): that list may be far, and stops after a while. Hits too close to be
-  told apart open together, the biggest unfolded. A drag of the zoomed timeline opens nothing.
+  told apart open together, the biggest unfolded. A drag of the zoomed timeline opens nothing,
+  nor does a click below the chart: the layer that follows the mouse covers the buttons there.
+- In the list of buffs of a hit, the name is never cut and the effects are always below it,
+  everything on the left (asked by Antoine). A line never ends inside an effect. In the sums,
+  `?` marks a stat for which one amount is unknown (`Text::buff_total`): "CRIT DMG" alone
+  looked like a line cut short.
 - Zoom (`zoom.rs`): Ctrl + wheel around the mouse, down to 10 s, then Shift + wheel or
   dragging to move. The wheel alone still scrolls the page. The curves and every line
   below share the `Axis`, so they zoom together, and a minute or less shown is cut into

@@ -15,7 +15,7 @@ mod fights;
 mod gauges;
 mod goals;
 mod inventory;
-mod lengths;
+mod listing;
 mod loading;
 mod logo;
 mod look;
@@ -27,6 +27,8 @@ mod overview;
 mod placement;
 mod press;
 mod quests;
+mod releases;
+mod sessions;
 mod settings;
 pub mod setup;
 mod skills;
@@ -48,7 +50,7 @@ use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
 use aaru_core::achievements::Texts;
-use aaru_core::combat::{Element as Affinity, Entity as Fighter, Fight, Kind, Source};
+use aaru_core::combat::{Count, Element as Affinity, Entity as Fighter, Fight, Kind, Source};
 use aaru_core::discord::Link;
 use aaru_core::gear;
 use aaru_core::github::Schedule;
@@ -65,6 +67,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::base::{Button as Press, apply_system_reduce_motion};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tooltip::Tooltip;
@@ -77,6 +80,7 @@ use gpui_kit::*;
 use crate::arrival::Arriving;
 use crate::assets::{LOGO_ICON, has_image};
 use crate::engine::{Engine, Model, Status};
+use crate::listing::Listing;
 use crate::overlay;
 use crate::overlay::web::Stream;
 use crate::pictures::{self, picture};
@@ -104,6 +108,8 @@ use overview::shown_team;
 use placement::Placement;
 use press::{press, press_column, press_if};
 use quests::QuestView;
+use releases::Releases;
+use sessions::SessionsView;
 use settings::Tab;
 use skills::Sheets;
 use toggle::Toggle;
@@ -242,9 +248,23 @@ fn fade_out(list: &UniformListScrollHandle) -> impl IntoElement {
     canvas(|_, _, _| (), paint).absolute().inset_0()
 }
 
-/// Account, number of fights saved and deleted, the last one, the one in progress, and
-/// whether the pages that need the game are there.
-type PastKey = (Option<u64>, usize, usize, Option<i64>, Option<i64>, bool);
+/// What the part of the menu that scrolls depends on.
+#[derive(PartialEq)]
+struct PastKey {
+    account: Option<u64>,
+    /// Fights saved, deleted and pinned.
+    saved: usize,
+    deleted: usize,
+    pinned: usize,
+    last: Option<i64>,
+    /// The last one of this session, and whether it still goes on: it may be hidden after.
+    current: Option<i64>,
+    fighting: bool,
+    listing: Listing,
+    count: Count,
+    /// Whether the pages that need the game are there.
+    live: bool,
+}
 
 /// A row of the part of the menu that scrolls. They all have the same height.
 enum MenuRow {
@@ -330,6 +350,8 @@ pub struct Stats {
     map_view: MapView,
     /// Search on the displayed page. Belongs to the window: `None` without one.
     search: Option<Entity<InputState>>,
+    /// The same among the enemies whose fights can be hidden.
+    enemy_search: Option<Entity<InputState>>,
     /// What listens to the window.
     listening: Vec<Subscription>,
     /// Whether Aaru opens with the computer, once the system has answered.
@@ -353,6 +375,7 @@ pub struct Stats {
     update_search: Option<Task<()>>,
     /// What the last update changed, until it is closed.
     whats_new: Option<WhatsNew>,
+    releases: Releases,
     export_window: Option<ExportWindow>,
     import_window: Option<ImportWindow>,
     /// Whether the window has opened since Aaru started.
@@ -366,6 +389,7 @@ pub struct Stats {
     stream: Stream,
     /// On the settings page of the WebSocket.
     watched: Watched,
+    sessions_view: SessionsView,
     stage: Stage,
     /// Kept until Aaru closes for someone who has just been through it.
     onboarding: Option<Onboarding>,
@@ -481,6 +505,7 @@ impl Stats {
             fights_view: FightsView::default(),
             training_view: TrainingView::default(),
             search: None,
+            enemy_search: None,
             listening: Vec::new(),
             startup: None,
             rows: UniformListScrollHandle::new(),
@@ -494,6 +519,7 @@ impl Stats {
             allowing: Allowing::No,
             update_search: None,
             whats_new: None,
+            releases: Releases::default(),
             export_window: None,
             import_window: None,
             opened_once: false,
@@ -502,6 +528,7 @@ impl Stats {
             placement: Placement::default(),
             stream: Stream::default(),
             watched: Watched::default(),
+            sessions_view: SessionsView::default(),
             stage: match onboarding {
                 Some(_) => Stage::Onboarding,
                 None => Stage::Loading,
@@ -532,8 +559,10 @@ impl Stats {
     /// notification area. Everything else goes on without it.
     pub fn enter_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let search = cx.new(|cx| InputState::new(window, cx));
+        let enemies = cx.new(|cx| InputState::new(window, cx));
         self.listening = vec![
             cx.subscribe(&search, |_, _, _: &InputEvent, cx| cx.notify()),
+            cx.subscribe(&enemies, |_, _, _: &InputEvent, cx| cx.notify()),
             // Windows does not tell when its own choice changes.
             cx.observe_window_activation(window, |this, _, cx| {
                 apply_system_reduce_motion(cx);
@@ -544,6 +573,7 @@ impl Stats {
             cx.on_focus_lost(window, |_, window, cx| window.blur(cx)),
         ];
         self.search = Some(search);
+        self.enemy_search = Some(enemies);
         self.reset_search(window, cx);
         if matches!(self.stage, Stage::Loading) {
             self.loader = Loader::new();
@@ -560,6 +590,7 @@ impl Stats {
     /// The window is closed, and Aaru goes on in the notification area.
     pub fn leave_window(&mut self, cx: &mut App) {
         self.search = None;
+        self.enemy_search = None;
         self.close_map(cx);
     }
 
@@ -758,16 +789,23 @@ impl Stats {
             Page::Quests => text.quests.search,
             Page::Wishes => text.wishes.search_wishes,
             Page::Training => text.training.search_rotations,
+            Page::Map if self.map_view.players_open() => text.routes.search_players,
             Page::Map if self.map_view.routes_open() => text.routes.search,
             Page::Map => text.map.search,
             Page::Fights | Page::Past(_) => text.fights.search_fights,
             _ => text.search,
         };
-        let Some(search) = &self.search else { return };
-        search.update(cx, |search, cx| {
-            search.set_placeholder(placeholder, window, cx);
-            search.set_value("", window, cx);
-        });
+        let fields = [
+            (&self.search, placeholder),
+            (&self.enemy_search, text.fights.search_enemies),
+        ];
+        for (search, placeholder) in fields {
+            let Some(search) = search else { continue };
+            search.update(cx, |search, cx| {
+                search.set_placeholder(placeholder, window, cx);
+                search.set_value("", window, cx);
+            });
+        }
     }
 
     /// Downloads and decodes the team's pictures as soon as it is known, whatever
@@ -1136,6 +1174,11 @@ impl Stats {
         let Some(fight) = model.summary(at) else {
             return div().into_any_element();
         };
+        let text = self.text();
+        let stats = cx.entity();
+        let pinned = model.marks.pinned.contains(&at);
+        // A fight still going on would come back at the next hit.
+        let live = model.live_fight().and_then(Fight::started) == Some(at);
         self.nav_with(
             ("fight", at as u64),
             enemy_icons(&fight.enemies),
@@ -1144,6 +1187,22 @@ impl Stats {
             Page::Past(at),
             cx,
         )
+        .context_menu(move |menu, _, _| {
+            let (pin, delete) = (stats.clone(), stats.clone());
+            let label = if pinned {
+                text.fights.unpin
+            } else {
+                text.fights.pin_short
+            };
+            let item = PopupMenuItem::new(label).icon(Icon::new(IconName::Pin));
+            let menu = menu.item(item.on_click(move |_, _, cx| {
+                pin.update(cx, |this, cx| this.pin_fight(at, cx));
+            }));
+            let item = PopupMenuItem::new(text.fights.delete).icon(Icon::new(IconName::Trash));
+            menu.item(item.disabled(live).on_click(move |_, _, cx| {
+                delete.update(cx, |this, cx| this.delete_fight(at, cx));
+            }))
+        })
         .into_any_element()
     }
 
@@ -1165,19 +1224,58 @@ impl Stats {
         }
     }
 
+    fn page_content(
+        &mut self,
+        model: &Model,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let fights = &model.combat.fights;
+        let last = fights.back().filter(|f| f.last_at().is_some());
+        let last = last.filter(|f| f.started().is_none_or(|at| !model.marks.is_deleted(at)));
+        match self.page {
+            Page::Overview => self.overview(model, cx),
+            Page::Characters => self.characters(model, window, cx),
+            Page::Artifacts => self.artifacts(model, window, cx),
+            Page::Inventory => self.inventory(model, window, cx),
+            Page::Goals => self.to_do(model, window, cx),
+            Page::Achievements => self.achievements(model, cx),
+            Page::Quests => self.quests(model, cx),
+            Page::Wishes => self.wishes(model, cx),
+            Page::Training => self.training(model, cx),
+            Page::Exploration => self.exploration(model, window, cx),
+            Page::Map => self.map(model, window, cx),
+            Page::Fights => self.fights(model, cx),
+            Page::Settings => self.settings_page(model, window, cx),
+            Page::Live => match last {
+                Some(fight) => self.fight(fight, model, true, cx),
+                None => self.empty(&model.status),
+            },
+            Page::Past(at) => match (model.fight(at), model.summary(at)) {
+                (Some(fight), _) => self.fight(fight, model, false, cx),
+                (None, Some(summary)) => self.past_fight(&summary, model, cx),
+                (None, None) => self.empty(&model.status),
+            },
+        }
+    }
+
     /// Worked out again only when a fight is added, or when the game comes or goes.
     fn menu_rows(&self, model: &Model) -> Rc<[MenuRow]> {
         let current = model.combat.fights.back().and_then(Fight::started);
         let last = model.history.last().map(|f| f.at);
         let live = self.shows_live(model);
-        let key = (
-            model.uid,
-            model.history.len(),
-            model.marks.deleted.len(),
+        let key = PastKey {
+            account: model.uid,
+            saved: model.history.len(),
+            deleted: model.marks.deleted.len(),
+            pinned: model.marks.pinned.len(),
             last,
             current,
+            fighting: model.live_fight().is_some(),
+            listing: model.listing.clone(),
+            count: model.count,
             live,
-        );
+        };
         if let Some((known, rows)) = &*self.menu_rows.borrow()
             && *known == key
         {
@@ -1195,7 +1293,7 @@ impl Stats {
         rows.push(MenuRow::Fights);
         rows.extend(pages(3));
         let mut before = None;
-        for fight in model.recent() {
+        for fight in model.listed() {
             let day = day_of(fight.at);
             if day != before {
                 rows.extend(day.map(MenuRow::Day));
@@ -1257,8 +1355,8 @@ impl Stats {
         .detach();
     }
 
-    /// Name, version and commit. With a newer version, an orange dot, and a click
-    /// installs it.
+    /// Name, version and commit. A click opens the release notes or, with a newer version
+    /// and its orange dot, installs it.
     fn build_info(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let (label, tip) = match (self.installing, &self.update) {
@@ -1285,7 +1383,7 @@ impl Stats {
         };
         let build = label.map_or_else(build, str::to_owned);
         let clickable = !matches!(self.installing, Installing::Running | Installing::Refused);
-        press_if(tip.is_some() && clickable, "about", format!("Aaru {build}"))
+        press_if(clickable, "about", format!("Aaru {build}"))
             .h(px(if OFFICIAL { 36. } else { 50. }))
             .flex_shrink_0()
             .px_4()
@@ -1306,6 +1404,14 @@ impl Stats {
                     )
                     .when(!OFFICIAL, |this| this.child(text.status.unofficial)),
             )
+            .when(tip.is_none(), |this| {
+                let notes = text.updates.release_notes;
+                this.hover(|style| style.bg(theme::hover()))
+                    .tooltip(move |window, cx| Tooltip::new(notes).build(window, cx))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.open_settings(Tab::Releases, window, cx);
+                    }))
+            })
             .when_some(tip, |this, tip| {
                 this.child(dot(theme::orange()))
                     .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
@@ -1686,6 +1792,7 @@ impl Render for Stats {
         let model = engine.model();
         self.animated = !cx.reduce_motion();
         self.advance(&model, cx);
+        self.follow_ends(window, cx);
         let asking = matches!(self.stage, Stage::Onboarding);
         let title_bar = TitleBar::new()
             .child(
@@ -1704,6 +1811,7 @@ impl Render for Stats {
             .text_size(px(13.))
             .child(title_bar)
             .children(self.export_window(&model, cx))
+            .children(self.listing_window(&model, window, cx))
             .children(self.import_window(&model, window, cx))
             .children(self.hit_window(&model, cx))
             .children(self.whats_new(cx));
@@ -1723,33 +1831,7 @@ impl Render for Stats {
         if let Page::Past(at) = self.page {
             self.open_details(at, &model, cx);
         }
-        let fights = &model.combat.fights;
-        let last = fights.back().filter(|f| f.last_at().is_some());
-        let last = last.filter(|f| f.started().is_none_or(|at| !model.marks.is_deleted(at)));
-        let content = match self.page {
-            Page::Overview => self.overview(&model, cx),
-            Page::Characters => self.characters(&model, window, cx),
-            Page::Artifacts => self.artifacts(&model, window, cx),
-            Page::Inventory => self.inventory(&model, window, cx),
-            Page::Goals => self.to_do(&model, window, cx),
-            Page::Achievements => self.achievements(&model, cx),
-            Page::Quests => self.quests(&model, cx),
-            Page::Wishes => self.wishes(&model, cx),
-            Page::Training => self.training(&model, cx),
-            Page::Exploration => self.exploration(&model, window, cx),
-            Page::Map => self.map(&model, window, cx),
-            Page::Fights => self.fights(&model, cx),
-            Page::Settings => self.settings_page(&model, window, cx),
-            Page::Live => match last {
-                Some(fight) => self.fight(fight, &model, true, cx),
-                None => self.empty(&model.status),
-            },
-            Page::Past(at) => match (model.fight(at), model.summary(at)) {
-                (Some(fight), _) => self.fight(fight, &model, false, cx),
-                (None, Some(summary)) => self.past_fight(&summary, &model, cx),
-                (None, None) => self.empty(&model.status),
-            },
-        };
+        let content = self.page_content(&model, window, cx);
         let menu = self.enter(0.);
         let app = h_flex()
             .size_full()
@@ -1769,7 +1851,15 @@ impl Render for Stats {
                     .h_full()
                     .opacity(self.enter(0.05))
                     .children(self.notice_line(&model, cx))
-                    .child(div().flex_1().min_h_0().w_full().child(self.turn(content))),
+                    .child(
+                        div()
+                            .relative()
+                            .flex_1()
+                            .min_h_0()
+                            .w_full()
+                            .child(self.turn(content))
+                            .children(self.undo(cx)),
+                    ),
             );
         let root = root.children(self.enlarged_screen(&model, window, cx));
         root.child(
@@ -2068,6 +2158,12 @@ fn cell(width: f32) -> Div {
 
 fn dot(color: Hsla) -> impl IntoElement {
     div().size(px(7.)).flex_shrink_0().rounded_full().bg(color)
+}
+
+/// For what is not sure.
+fn hollow_dot(color: Hsla) -> impl IntoElement {
+    let ring = div().size(px(7.)).flex_shrink_0().rounded_full();
+    ring.border_1().border_color(color)
 }
 
 fn bar(ratio: f32, color: Hsla) -> impl IntoElement {
