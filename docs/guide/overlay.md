@@ -14,7 +14,8 @@ This picture is the preview of the overlay in the settings, with an example figh
   Drag its elements where you want them. It hides in scenes and dialogues. The game has to
   be windowed or borderless.
 - **Active buffs** on the character you play: where each one comes from, who gives it, and a
-  ring that empties with the time left. The amounts can show too.
+  ring that empties with the time left. The amounts can show too. They stay after a fight
+  until they end, unless you turn off "Outside fights too".
 
 ## Wishes and exploration
 
