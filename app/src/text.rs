@@ -21,6 +21,7 @@ mod numbers;
 mod onboarding;
 mod overlay;
 mod overview;
+mod quests;
 mod routes;
 mod sessions;
 mod settings;
@@ -80,6 +81,7 @@ pub struct Text {
     pub menu: &'static menu::Menu,
     pub onboarding: &'static onboarding::Onboarding,
     pub overlay: &'static overlay::Overlay,
+    pub quests: &'static quests::Quests,
     pub routes: &'static routes::RouteText,
     pub streaming: &'static streaming::Streaming,
     pub overview: &'static overview::Overview,
@@ -138,6 +140,7 @@ static ENGLISH: Text = Text {
     menu: &menu::ENGLISH,
     onboarding: &onboarding::ENGLISH,
     overlay: &overlay::ENGLISH,
+    quests: &quests::ENGLISH,
     routes: &routes::ENGLISH,
     streaming: &streaming::ENGLISH,
     overview: &overview::ENGLISH,
@@ -196,6 +199,7 @@ static FRENCH: Text = Text {
     menu: &menu::FRENCH,
     onboarding: &onboarding::FRENCH,
     overlay: &overlay::FRENCH,
+    quests: &quests::FRENCH,
     routes: &routes::FRENCH,
     streaming: &streaming::FRENCH,
     overview: &overview::FRENCH,

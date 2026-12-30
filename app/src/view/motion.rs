@@ -414,6 +414,7 @@ impl Page {
             Self::Artifacts,
             Self::Inventory,
             Self::Achievements,
+            Self::Quests,
             Self::Wishes,
         ],
         &[Self::Exploration, Self::Map],

@@ -25,6 +25,16 @@ def clean(text, progress):
     return " ".join(text.split())
 
 
+def quests(achievement):
+    """The numbers of the quests that give it. A step has the number of its quest, then two digits."""
+    trigger = achievement.get("triggerConfig", {})
+    kind = trigger.get("triggerType", "")
+    if not kind.startswith(("TRIGGER_FINISH_QUEST_", "TRIGGER_FINISH_PARENT_QUEST_")):
+        return []
+    numbers = [int(n) for p in trigger["paramList"] for n in p.split(",") if n]
+    return sorted({n if "PARENT" in kind else n // 100 for n in numbers})
+
+
 def main():
     commit = sys.argv[1] if len(sys.argv) > 1 else None
     with source(commit, [*FILES.values(), *text_files()]) as game:
@@ -53,6 +63,7 @@ def main():
                     for i in rewards.get(a["finishRewardId"], [])
                     if i.get("itemId") == PRIMOGEM
                 ),
+                "quests": quests(a),
                 "previous": a.get("preStageAchievementId", 0),
             }
             for a in achievements

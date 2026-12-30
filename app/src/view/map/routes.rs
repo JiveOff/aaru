@@ -100,6 +100,10 @@ type Reach = (u64, usize, Vec<u64>);
 
 impl RouteView {
     /// Another world: its materials are not the same.
+    pub(super) fn close(&mut self) {
+        self.open = false;
+    }
+
     pub(super) fn leave(&mut self) {
         self.chosen = None;
         self.players.chosen = None;

@@ -8,6 +8,7 @@ mod import;
 mod ink;
 mod moves;
 mod players;
+mod quest;
 mod routes;
 mod site;
 mod trail;
@@ -24,6 +25,7 @@ use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 
 use crate::settings::MapFilters;
 
+use super::achievements::check;
 use super::motion::slide;
 use super::*;
 use crate::assets::read_image;
@@ -31,7 +33,7 @@ use crate::glide::Glide;
 use draw::{Mark, Picture, Scene, Sign, What};
 pub(super) use import::ImportWindow;
 use moves::{Layer, Light, Moves, Toggle};
-use routes::RouteView;
+use routes::{RouteView, label_picture};
 use site::Site;
 use trail::{Drawn, TrailView};
 
@@ -174,6 +176,8 @@ enum Chosen {
     Puzzle(u64),
     /// Its group on the official map, and its number.
     Place(u64, u64),
+    /// Opened from another page, by its number in the game.
+    Quest(u64),
 }
 
 /// A challenge won is like a chest opened: nothing is left to do there.
@@ -235,6 +239,8 @@ pub(super) struct MapView {
     drag: Option<(Point<Pixels>, f32)>,
     bounds: Rc<Cell<Bounds<Pixels>>>,
     chosen: Option<Chosen>,
+    /// Where the map went for the quest chosen.
+    aimed: Option<[f32; 2]>,
     /// Whose map it is.
     account: Option<u64>,
     /// As in the settings.
@@ -263,6 +269,7 @@ impl Default for MapView {
             drag: None,
             bounds: Rc::default(),
             chosen: None,
+            aimed: None,
             account: None,
             filters: MapFilters::default(),
             trail: TrailView::default(),
@@ -445,6 +452,7 @@ impl MapView {
                 Layer::Opened => filters.opened,
                 Layer::LikelyOpened => filters.likely_opened,
                 Layer::Unseen => filters.unseen,
+                Layer::ClosedQuests => filters.closed_quests,
             },
         }
     }
@@ -468,6 +476,7 @@ impl MapView {
         let points = points.map(|(_, label)| Layer::Points(label.id));
         kinds
             .chain([Layer::Challenges, Layer::Opened, Layer::LikelyOpened])
+            .chain([Layer::ClosedQuests])
             .chain(official)
             .filter(|layer| self.is_on(Toggle::Layer(*layer)))
             .chain(points)
@@ -525,6 +534,7 @@ impl MapView {
                 Layer::Opened => filters.opened = true,
                 Layer::LikelyOpened => filters.likely_opened = true,
                 Layer::Unseen => filters.unseen = true,
+                Layer::ClosedQuests => filters.closed_quests = true,
             }
         }
         filters
@@ -661,6 +671,7 @@ impl MapView {
             .chain(spots)
             .chain(chests)
             .chain(challenges)
+            .chain(self.quest_mark(model))
             .filter(|mark| mark.size > 0.)
             .collect();
         marks.sort_by_key(|mark| {
@@ -715,6 +726,7 @@ impl Stats {
         self.ask_spots(cx);
         self.ask_places(cx);
         self.map_view.look_at_gates(model);
+        self.map_view.aim_at_quest(animated);
         self.look_for_gates(cx);
         self.prepare_route(model, cx);
         let camera = self.map_view.look();
@@ -772,6 +784,7 @@ impl Stats {
                 }
                 Layer::LikelyOpened => filters.likely_opened ^= true,
                 Layer::Unseen => filters.unseen ^= true,
+                Layer::ClosedQuests => filters.closed_quests ^= true,
             },
         }
         self.keep_filters(cx);
@@ -1270,6 +1283,7 @@ impl Stats {
             Chosen::Place(label, id) => {
                 return self.place_card(model, camera, scale, label, id, note);
             }
+            Chosen::Quest(_) => return self.quest_card(model, camera, scale, note),
             Chosen::Spot(id) => {
                 let left = self.map_view.left.as_ref()?;
                 let spot = left.spots.iter().find(|s| s.id == id)?;
@@ -1486,7 +1500,7 @@ impl Stats {
                 model.mark_seen(|world| world.mark_challenge(group, config, found));
             }
             Chosen::Spot(id) | Chosen::Puzzle(id) => model.mark_point(map, id, found),
-            Chosen::Place(..) => {}
+            Chosen::Place(..) | Chosen::Quest(_) => {}
         }
         drop(model);
         self.map_view.left = None;
@@ -1523,9 +1537,15 @@ impl Stats {
             .gap_1()
             .child(
                 h_flex()
-                    .justify_between()
+                    .items_start()
                     .gap_2()
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(title),
+                    )
                     .child(
                         div()
                             .flex_shrink_0()
@@ -1708,6 +1728,7 @@ impl Stats {
             rows.push(menu_heading(text.oculi).into_any_element());
             rows.extend(oculi);
         }
+        rows.extend(self.arriving(self.quest_rows(model, cx)));
         rows.push(menu_heading(text.states).into_any_element());
         rows.extend(self.state_rows(model, cx));
         rows
