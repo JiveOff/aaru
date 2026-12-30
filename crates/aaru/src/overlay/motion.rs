@@ -25,7 +25,6 @@ pub(super) const CROSS: f32 = 0.45;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Bar {
     pub(super) avatar: u64,
-    /// Row, from the top.
     pub(super) row: f32,
     /// Length, from 0 to 1.
     pub(super) length: f32,

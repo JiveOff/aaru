@@ -51,7 +51,6 @@ pub(super) type Read = (Listed, Answer<Arc<Route>>);
 
 #[derive(Default)]
 pub(super) struct Players {
-    /// Shown instead of the materials.
     pub(super) open: bool,
     site: Option<Arc<Notebook>>,
     kinds: Option<Answer<Arc<Kinds>>>,

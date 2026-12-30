@@ -47,7 +47,6 @@ pub(super) struct Buffs {
     ring: Ring,
 }
 
-/// What the colour of a ring tells.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Ring {

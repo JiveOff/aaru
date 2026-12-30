@@ -15,7 +15,6 @@ const SKIPPED: u32 = 4;
 
 const EXTRA: u32 = 4;
 
-/// A step of the rotation that is behind the player.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Past {
     pub expected: Step,
@@ -35,7 +34,6 @@ pub enum Verdict {
     Unseen,
 }
 
-/// Where the player is in a rotation.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Progress {
     pub past: Vec<Past>,

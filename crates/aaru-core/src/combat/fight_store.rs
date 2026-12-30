@@ -45,7 +45,6 @@ pub fn load(folder: &Path, at: i64) -> Result<Fight> {
     serde_json::from_slice(&json).with_context(|| path.display().to_string())
 }
 
-/// The fights kept, by the time of their first hit.
 pub fn list(folder: &Path) -> BTreeSet<i64> {
     let entries = fs::read_dir(folder).into_iter().flatten().flatten();
     let kept = entries.filter_map(|entry| {
@@ -55,7 +54,6 @@ pub fn list(folder: &Path) -> BTreeSet<i64> {
     kept.collect()
 }
 
-/// Deletes the fights chosen by the time of their first hit.
 pub fn delete_if(folder: &Path, chosen: impl Fn(i64) -> bool) {
     for at in list(folder).into_iter().filter(|at| chosen(*at)) {
         let _ = fs::remove_file(path(folder, at));

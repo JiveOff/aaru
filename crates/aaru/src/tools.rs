@@ -95,7 +95,6 @@ pub struct Running {
 }
 
 impl Running {
-    /// Call for everything the game sends or receives.
     pub fn packet(&mut self, decoded: &Decoded) {
         self.packets.send(self.server.as_deref(), decoded);
     }
@@ -141,7 +140,6 @@ impl Running {
     }
 }
 
-/// Starts, stops or restarts the server.
 pub fn apply(model: &Mutex<Model>, tools: &Tools) {
     // Unlocked meanwhile: stopping waits for a thread.
     let old = lock(model).tools.server.take();

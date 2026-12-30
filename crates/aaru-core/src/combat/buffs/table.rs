@@ -188,7 +188,6 @@ pub(super) struct Given {
     /// Not for whoever gives it.
     #[serde(default)]
     others: bool,
-    /// How many hits it is for.
     pub(super) count: Option<Vec<Token>>,
     #[serde(default)]
     pub(super) shared: bool,
@@ -270,7 +269,6 @@ pub(super) enum Token {
 
 pub(super) struct Table {
     pub(super) enemies: Enemies,
-    /// By hash of the property's name.
     pub(super) stats: HashMap<u64, Stat>,
     pub(super) effects: HashMap<u64, Effect>,
     /// The kinds of attacks each effect makes, as bits.
@@ -317,7 +315,6 @@ pub(crate) fn computed(
     Some(tidy(stats.collect()))
 }
 
-/// The step that gives this one, whose time it follows.
 pub(crate) fn driver(effect: u64, number: u64) -> Option<u64> {
     let (_, step) = step(effect, number)?;
     step.driver.as_ref().map(|(driver, _)| *driver)

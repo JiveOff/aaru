@@ -9,7 +9,6 @@ use crate::combat::{Cause, Element, Fight, Gait, Gauge, OPENING_MS, Timer, buffs
 /// The server tells the HP left this soon after a hit.
 const LAST_HP_MS: i64 = 1_000;
 
-/// Who is on the field, HP, energy, and the elements applied.
 pub(super) fn state_events(
     fight: &Fight,
     refs: &mut Refs,

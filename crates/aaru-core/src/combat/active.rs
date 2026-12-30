@@ -16,7 +16,6 @@ pub struct Active {
     pub stats: buffs::Stats,
     /// It only lowers stats.
     pub lowers: bool,
-    /// Nothing tells its end, even at its start.
     endless: bool,
 }
 

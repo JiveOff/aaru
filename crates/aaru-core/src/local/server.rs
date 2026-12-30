@@ -50,13 +50,11 @@ pub const EVENTS: [&str; 13] = [
 ];
 /// What a client that asks for nothing gets: all there was at first.
 const USUAL: [&str; 3] = ["state", "fight", "fight_end"];
-/// Subprotocols a client may ask for when it connects.
 const JSON: &str = "aaru.json";
 const PROTOBUF: &str = "aaru.protobuf";
 const MAX_CONNECTIONS: usize = 32;
 /// Messages waiting for a client; beyond that, it is disconnected.
 const MAX_WAITING: usize = 4096;
-/// Largest message accepted from a client, in bytes.
 const MAX_RECEIVED: usize = 64 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(5);
 /// How often a client that receives nothing is checked for a goodbye.
@@ -85,7 +83,6 @@ struct Shared {
     key: String,
     /// Lets in what runs on this computer without the key.
     keyless: bool,
-    /// Whether clients may ask for the game's packets.
     packets: bool,
     stop: AtomicBool,
     connections: AtomicUsize,

@@ -26,7 +26,6 @@ const AGAIN: Duration = Duration::from_secs(60);
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Volume {
-    /// Middle and radius.
     Ball {
         ball: [f32; 4],
     },
@@ -134,7 +133,6 @@ impl Layer {
 
 #[derive(Default)]
 struct Known {
-    /// By scene of the game.
     layers: HashMap<u64, Vec<Layer>>,
     /// As the game writes them: -1 for B1, 2 for L2.
     levels: HashMap<u64, i32>,
@@ -198,7 +196,6 @@ pub fn at(scene: u64, at: [f32; 3], before: Option<u64>) -> Option<u64> {
     }
 }
 
-/// A floor and its plan.
 #[derive(Debug, PartialEq)]
 pub struct Floor {
     pub id: u64,

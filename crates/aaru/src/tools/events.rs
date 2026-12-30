@@ -71,7 +71,6 @@ type Told<T> = Vec<(u64, T)>;
 
 #[derive(Default)]
 pub struct Follower {
-    /// Its first hit.
     started: Option<i64>,
     pub numbers: Numbers,
     count: u64,
@@ -364,7 +363,6 @@ fn action(cast: &Cast, names: &Names) -> Value {
     })
 }
 
-/// What a character has reached.
 #[derive(Clone, PartialEq)]
 struct Level {
     level: u32,

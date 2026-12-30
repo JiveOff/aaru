@@ -45,7 +45,6 @@ const RELEASE_MS: i64 = 5_000;
 /// The game lists the enemies fighting every second: beyond this, it has stopped.
 const LISTED_MS: i64 = 3_000;
 const KEPT_FIGHTS: usize = 20;
-/// Changes of character remembered while no fight goes on.
 const KEPT_SWAPS: usize = 64;
 /// An action this shortly before the first hit belongs to the fight.
 pub(crate) const OPENING_MS: i64 = 8_000;
@@ -56,9 +55,7 @@ pub type Compared = (u64, u64, Stats, Stats);
 #[derive(Clone, Debug, Default)]
 pub struct Combat {
     pub entities: HashMap<EntityId, Entity>,
-    /// Team entities, in order.
     pub team: Vec<EntityId>,
-    /// Character currently played.
     pub on_field: Option<u64>,
     /// Current game mode, to keep up to date from `Tracker`.
     pub endgame: Option<Endgame>,
@@ -72,7 +69,6 @@ pub struct Combat {
     latest: HashMap<u64, EntityId>,
     /// Every entity that has been in the team since login.
     own: HashSet<EntityId>,
-    /// Hash of each effect, by caster and number.
     abilities: HashMap<(EntityId, u64), u64>,
     /// The enemies that can change their own resistances.
     own_effects: HashMap<EntityId, OwnEffects>,
@@ -116,13 +112,11 @@ pub struct Combat {
     locked: locked::Locked,
 }
 
-/// The last time a step of an effect was put on someone.
 #[derive(Clone, Copy, Debug)]
 struct Started {
     at: i64,
     /// On whom, and the game's number for it there. `None` once that number is another's.
     place: Option<(EntityId, u64)>,
-    /// Its time, once the game has told it.
     timer: Option<Lasts>,
 }
 
@@ -130,10 +124,8 @@ struct Started {
 #[derive(Clone, Copy, Debug)]
 struct Giver {
     target: EntityId,
-    /// The game's number for it on that target.
     number: u64,
     caster: EntityId,
-    /// Number of the effect on its caster.
     ability: Option<u64>,
     source: Source,
     effect: u64,
@@ -141,17 +133,13 @@ struct Giver {
     lasts: Option<Lasts>,
 }
 
-/// What created a projectile or a summon.
 #[derive(Clone, Copy, Debug)]
 struct Made {
     origin: Option<Origin>,
-    /// Hash of the effect that created it.
     ability: Option<u64>,
-    /// The game's type of object.
     kind: Option<u64>,
 }
 
-/// Whether the last fight is over.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum End {
     #[default]
@@ -162,7 +150,6 @@ enum End {
     Final,
 }
 
-/// Whether enemies are fighting, as last told by the game.
 #[derive(Clone, Copy, Debug, Default)]
 enum Engaged {
     #[default]
@@ -450,7 +437,6 @@ impl Combat {
             .filter(|f| !f.hits.is_empty())
     }
 
-    /// Ends the current fight: the next hit opens a new one.
     pub fn split(&mut self) {
         if self.fights.back().is_some_and(|f| f.last_at().is_some()) {
             self.push_fight();

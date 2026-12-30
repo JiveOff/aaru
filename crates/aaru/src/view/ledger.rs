@@ -16,7 +16,6 @@ use super::*;
 
 const SAVE: &str = "save-ledger";
 const ROW: f32 = 34.;
-/// Height of the bars, both ways together.
 const CHART: f32 = 130.;
 /// Weeks on the chart, unless everything is asked for: six months.
 const WEEKS: usize = 26;

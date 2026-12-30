@@ -2,7 +2,6 @@
 
 use serde::{Deserialize, Serialize};
 
-/// How far a character is from the nearest enemy.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Distance {
     pub at: i64,
@@ -10,7 +9,6 @@ pub struct Distance {
     pub meters: f32,
 }
 
-/// How a character moves, as the game tells it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Gait {
     Still,
@@ -26,7 +24,6 @@ pub enum Gait {
     Other,
 }
 
-/// The way a character moves from this moment on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Motion {
     pub at: i64,
@@ -68,8 +65,6 @@ impl Timer {
 /// What the figures on display count, as chosen in the settings.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Count {
-    /// What the enemies' shields took.
     pub shields: bool,
-    /// The game's timer, for the fights that have one.
     pub timer: bool,
 }

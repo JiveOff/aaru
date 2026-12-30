@@ -6,7 +6,6 @@ use super::sum;
 use crate::combat::origins::Origin;
 use crate::combat::pauses::paused;
 
-/// Totals for one source of damage.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Share {
     pub source: Source,
@@ -14,12 +13,10 @@ pub struct Share {
     pub hits: usize,
     pub crits: usize,
     pub best: f32,
-    /// Damage by origin, highest first.
     pub origins: Vec<(Origin, f64)>,
 }
 
 impl Share {
-    /// Without any damage yet.
     pub fn new(source: Source) -> Self {
         Self {
             source,

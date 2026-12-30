@@ -18,7 +18,6 @@ enum Show {
     Done,
 }
 
-/// What the list shows.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Among {
     Kind(Kind),

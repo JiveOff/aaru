@@ -47,11 +47,9 @@ const WELCOMING: Place = Place {
     y: -102.,
     size: 210.,
 };
-/// The logo's arrival after the first questions.
 const ARRIVAL: f32 = 0.8;
 /// Close enough to the target for the elements lit to stop moving.
 const SETTLED: f32 = 0.005;
-/// The card of an account to choose.
 const CHOICE: (f32, f32) = (300., 143.);
 
 pub(super) enum Stage {
@@ -711,7 +709,6 @@ pub(super) fn halo(place: Place, light: f32) -> Div {
                 ]))
 }
 
-/// An element: grey when off, coloured with a halo when lit.
 fn glyph(element: Affinity, light: f32) -> impl IntoElement {
     let color = theme::element(element);
     let name = element.key().unwrap_or_default();

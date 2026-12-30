@@ -18,7 +18,6 @@ use serde::de::DeserializeOwned;
 use super::{ACCOUNT, FIGHTS, HISTORY, LEDGER, MARKS, ROSTER, SESSIONS, WISHES};
 use crate::settings;
 
-/// An account with saved data.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Saved {
     /// `None` for the data saved before accounts were told apart.
@@ -46,7 +45,6 @@ pub(super) fn read<T: DeserializeOwned + Default>(path: Option<PathBuf>) -> T {
 #[derive(Default)]
 pub struct Files {
     pub files: Vec<(PathBuf, Vec<u8>)>,
-    /// The account's folder of fights, and those to add.
     pub fights: Option<(PathBuf, Vec<Fight>)>,
 }
 

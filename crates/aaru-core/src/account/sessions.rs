@@ -35,7 +35,6 @@ impl Played {
 #[derive(Default)]
 pub struct Sessions {
     list: Vec<Played>,
-    /// Not in the file yet.
     changed: bool,
     due: bool,
     /// End of the last session in the file.

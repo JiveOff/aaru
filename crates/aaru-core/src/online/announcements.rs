@@ -24,7 +24,6 @@ const MAX_LENGTH: usize = 240;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Announcement {
-    /// The issue's number.
     pub number: u64,
     english: String,
     french: Option<String>,

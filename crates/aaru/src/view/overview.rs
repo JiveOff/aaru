@@ -203,7 +203,6 @@ impl Stats {
             }))
     }
 
-    /// Abyss, Theater or Stygian: progress, the boss and its HP.
     fn challenge(&self, model: &Model, at: Endgame) -> impl IntoElement {
         let text = self.text();
         let names = endgame::texts(self.settings.language);
@@ -305,7 +304,6 @@ impl Stats {
             }))
     }
 
-    /// Stygian waiting room: the season's three bosses.
     fn stygian_lobby(&self, model: &Model) -> impl IntoElement {
         let text = self.text();
         let names = endgame::texts(self.settings.language);

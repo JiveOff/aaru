@@ -56,7 +56,6 @@ fn embedded() -> Protocol {
     Protocol::parse(include_str!("../../../config/protocol.toml")).expect("config/protocol.toml")
 }
 
-/// A command Aaru knows how to read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
     Area,
@@ -311,7 +310,6 @@ pub struct Stage {
 #[serde(deny_unknown_fields)]
 pub struct DpsTest {
     pub id: u64,
-    /// Key of the timer that measures the DPS.
     pub timer: u64,
     /// The first hit starts the timer, and counts.
     #[serde(default)]

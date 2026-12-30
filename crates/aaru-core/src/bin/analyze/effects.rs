@@ -14,7 +14,6 @@ use base64::prelude::*;
 
 use super::{Line, MAX_VALUE};
 
-/// Longest list of fields printed for one message.
 const MAX_EFFECT_FIELDS: usize = 200;
 
 /// Prints messages about effects without the player's identifiers.
@@ -24,7 +23,6 @@ pub(super) struct Effects {
     roster: Roster,
     pub(super) dir: String,
     pub(super) time: String,
-    /// Entries of the reports, by kind.
     kinds: BTreeMap<u64, usize>,
 }
 

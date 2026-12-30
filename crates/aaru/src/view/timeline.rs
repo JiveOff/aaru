@@ -54,7 +54,6 @@ pub(super) const GUTTER: f32 = 48.;
 pub(super) const MARGIN: f32 = 14.;
 /// Part of the width below which a stay has no room for a portrait.
 const FACED: f32 = 0.025;
-/// Height of a line of actions: two fit in a stay.
 const LINE: f32 = 14.;
 /// Width of what is lit under the mouse, at least.
 const LIT: f32 = 10.;

@@ -155,7 +155,6 @@ const REFRESH_TRAINING: Duration = Duration::from_millis(30);
 /// Opacity of an artifact's substat not unlocked yet.
 const INACTIVE: f32 = 0.6;
 
-/// Width of the menu and history.
 const SIDEBAR_WIDTH: f32 = 232.;
 
 const COPIED_FOR: Duration = Duration::from_secs(2);
@@ -245,7 +244,6 @@ pub struct Stats {
     /// "Export" button last used: whether the file was written, and when.
     exported: Option<(&'static str, bool, Instant)>,
     overlay_open: bool,
-    /// Newer version published on GitHub.
     update: Option<String>,
     installing: Installing,
     allowing: Allowing,

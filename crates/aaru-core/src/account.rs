@@ -47,10 +47,8 @@ pub struct Account {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Profile {
     pub nickname: String,
-    /// Adventure Rank.
     pub rank: u64,
     pub signature: String,
-    /// Background chosen in game (the namecard).
     pub card: u64,
     pub picture: u64,
 }
@@ -120,7 +118,6 @@ impl Account {
         self.exploration.get(&area).copied().unwrap_or_default()
     }
 
-    /// The logged-in player, once their profile has arrived.
     pub fn uid(&self) -> Option<u64> {
         self.uid
     }

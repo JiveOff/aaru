@@ -16,7 +16,6 @@ const ROW: f32 = 40.;
 const TEAM_WIDTH: f32 = 4. * 24. + 3. * 3.;
 const UNDO_FOR: Duration = Duration::from_secs(10);
 
-/// Which fights the page is about.
 #[derive(Clone, Copy, Default, PartialEq)]
 enum Shelf {
     #[default]
@@ -26,7 +25,6 @@ enum Shelf {
     Deleted,
 }
 
-/// What the player chose on this page.
 #[derive(Clone, Default, PartialEq)]
 pub(super) struct Filter {
     place: Option<Place>,
@@ -55,7 +53,6 @@ impl Filter {
 pub(super) struct FightsKey {
     version: u64,
     language: Lang,
-    /// It changes how long some fights lasted.
     count: Count,
     listing: Listing,
     filter: Filter,
@@ -95,7 +92,6 @@ pub(super) struct FightsView {
     pub(super) filter: Filter,
     /// That page as last worked out, and from what.
     pub(super) page: RefCell<Option<(FightsKey, Rc<FightsPage>)>>,
-    /// The fight just deleted, and when.
     pub(super) deleted: Option<(i64, Instant)>,
     /// Of the lengths listed, once shown.
     pub(super) ends: OnceCell<Ends>,

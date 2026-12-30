@@ -156,7 +156,6 @@ pub static MAPS: [Map; 7] = [
 /// How far the site's points, placed by hand, may be from the real chest.
 const REACH: f32 = 25.;
 
-/// A world, drawn apart from the others.
 #[derive(Debug, PartialEq)]
 pub struct Map {
     /// Its number in the game, and on the site.
@@ -178,7 +177,6 @@ pub struct Map {
     shift: [f32; 2],
 }
 
-/// The map of this scene of the game.
 pub fn of(scene: u64) -> Option<&'static Map> {
     MAPS.iter().find(|map| map.scene == scene)
 }
@@ -378,7 +376,6 @@ impl Map {
     }
 }
 
-/// A chest or an oculus of the official map.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spot {
     pub id: u64,

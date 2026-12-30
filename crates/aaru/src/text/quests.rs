@@ -21,7 +21,6 @@ pub struct Quests {
     pub is_todo: &'static str,
     pub is_done: &'static str,
     pub first: &'static str,
-    /// Before a character and a level.
     pub needs: &'static str,
     pub point_done: &'static str,
     /// Of a place that the official map does not have.

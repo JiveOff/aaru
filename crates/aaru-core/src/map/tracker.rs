@@ -8,7 +8,6 @@ use crate::map::zones::{UNKNOWN_REGION, Zones};
 use crate::protocol::tree::Message;
 use crate::protocol::{self, Command, PROP_LEVEL};
 
-/// What is shown on Discord.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shown {
     pub details: String,

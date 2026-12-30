@@ -22,7 +22,6 @@ use crate::map::{Map, Place};
 /// In metres, on the map. The player has arrived at the start of a step, or beside it.
 const ARRIVED: f32 = 80.;
 
-/// They are far from everything in it: they went elsewhere.
 const LOST: f32 = 500.;
 
 /// On a stop, whose place was put by hand; then gone from it.
@@ -51,7 +50,6 @@ const LOOK_EVERY: i64 = 500;
 /// Both signs of the same thing come in this time, in milliseconds.
 const TOGETHER: i64 = 1500;
 
-/// Which route it is.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Source {
     /// Of a kind of points of the official map, by its number there.
@@ -60,7 +58,6 @@ pub enum Source {
     Notebook(String),
 }
 
-/// What a stop asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Need {
     /// So many of this item, to count.
@@ -95,7 +92,6 @@ pub struct Guide {
     /// For the stops that ask for something else than one `item`.
     pub targets: Arc<HashMap<u64, Target>>,
     pub steps: Vec<Step>,
-    /// The one under way.
     pub step: usize,
     /// The player is there, and not still to teleport.
     pub here: bool,
@@ -114,7 +110,6 @@ pub struct Guide {
     seen: Option<([f32; 2], i64)>,
     /// The last ones left out without going there, and when.
     skipped: Option<(i64, usize)>,
-    /// How many of each item were in the bag.
     owned: HashMap<u64, u64>,
     /// The last things counted by one sign, that the other can still tell.
     told: Vec<(u64, Sign, i64)>,
@@ -130,7 +125,6 @@ enum Sign {
     Taken,
 }
 
-/// What the player has to do now.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Now<'a> {
     /// `None`: nothing unlocked near enough, they have to walk to the first stop.
@@ -474,7 +468,6 @@ impl Guide {
         at.is_some_and(|at| self.gather(now, item, Sign::Bag, at))
     }
 
-    /// The game took this away. True if it was on the route.
     pub fn picked(&mut self, now: i64, what: Gather) -> bool {
         if !self.items().contains(&what.item) || self.at.is_none() {
             return false;
@@ -527,7 +520,6 @@ impl Guide {
         self.go_on();
     }
 
-    /// To the next step, once this one is over.
     fn go_on(&mut self) {
         if self.is_over(self.step) {
             let count = self.steps.len();

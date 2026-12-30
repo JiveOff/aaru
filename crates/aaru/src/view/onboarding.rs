@@ -13,7 +13,6 @@ use crate::assets::LOGO_ICON;
 use crate::overlay::DEMO;
 use crate::{accounts, overlay, startup, tray};
 
-/// Moments of a step, in seconds.
 const LEAVING: f32 = 0.2;
 
 const ZOOM: f32 = 0.95;
@@ -22,13 +21,11 @@ const CONTENT_IN: f32 = 0.3;
 
 const BLOCK: f32 = 0.5;
 
-/// Between two blocks.
 const STAGGER: f32 = 0.045;
 
 /// Everything has arrived.
 const SETTLED: f32 = 1.1;
 
-/// How much larger each door is than the next one.
 const DOOR: f32 = 2.3;
 
 /// Doors drawn at once, the smallest ones not reached yet included.
@@ -52,7 +49,6 @@ const QUESTION: f32 = 416.;
 
 const GAP: f32 = 80.;
 
-/// Width of what shows on the right.
 const EXAMPLE: (f32, f32) = (400., 592.);
 
 const BUFFS: &str = "buffs";

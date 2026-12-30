@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 use crate::combat::Element;
 use crate::combat::origins::Origin;
 
-/// Named as in the game data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum Stat {
@@ -280,7 +279,6 @@ pub fn main_stat(id: u32, stars: u64, level: u32) -> Option<(Stat, f32)> {
     Some((stat, *values.get(level.checked_sub(1)? as usize)?))
 }
 
-/// An artifact's substat.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sub {
     pub stat: Stat,

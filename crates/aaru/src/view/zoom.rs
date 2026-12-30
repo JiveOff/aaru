@@ -6,13 +6,10 @@ use gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue}
 use super::buffs::Axis;
 use super::*;
 
-/// Beyond this, the timeline switches to longer slices.
 const MAX_SLICES: i64 = 60;
-/// The least shown, in milliseconds.
 const LEAST: f64 = 10_000.;
 /// How far the wheel turns to halve what is shown.
 const HALVED: f32 = 180.;
-/// Lengths offered, in seconds.
 const LENGTHS: [f64; 3] = [60., 30., 10.];
 
 /// Milliseconds since the start of the fight, not rounded: small moves add up. Negative
@@ -130,7 +127,6 @@ impl FightView {
         self.drag = zoom.map(|zoom| Drag { from: mouse, zoom });
     }
 
-    /// Whether the timeline moved.
     fn drag(&mut self, axis: Axis, event: &MouseMoveEvent, width: Pixels) -> bool {
         // The button may have been released outside the window.
         let held = event.pressed_button == Some(MouseButton::Left);
@@ -198,14 +194,12 @@ pub(super) struct Ends {
     _moved: Subscription,
 }
 
-/// On the slider, in whole seconds.
 fn ends((from, to): Range) -> (f32, f32) {
     let seconds = |at: f64| (at / 1000.).round() as f32;
     (seconds(from), seconds(to))
 }
 
 impl Stats {
-    /// What the timeline shows, whole or not.
     fn shown_range(&self, axis: Axis) -> Range {
         let range = self.fight_view.range(axis.origin);
         range.unwrap_or(whole(axis))

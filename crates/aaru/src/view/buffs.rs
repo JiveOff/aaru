@@ -54,7 +54,6 @@ impl Axis {
     }
 }
 
-/// Whose buffs are shown.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Holder {
     Avatar(EntityId),
@@ -414,7 +413,6 @@ impl Stats {
             )
     }
 
-    /// The other characters behind a hit.
     pub(super) fn helpers(&self, fight: &Fight, hit: &Hit) -> impl IntoElement + use<> {
         let lines = fight.hit_buffs(hit);
         let mut others: Vec<u64> = Vec::new();

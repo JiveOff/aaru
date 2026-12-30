@@ -92,7 +92,6 @@ pub struct Model {
     pub found: Found,
     /// Where the game would have sent them the Mora chests left, unless `trails` is off.
     pub passed: Passed,
-    /// The farming route that the player follows. Never saved.
     pub guide: Option<Guide>,
     pub goals: Vec<Goal>,
     /// Of the upcoming characters, once their page is known.
@@ -134,9 +133,7 @@ pub struct Model {
     /// [`Decoded::Incomplete`]: aaru_core::capture::decoder::Decoded::Incomplete
     pub(super) incomplete: bool,
     pub discord: bool,
-    /// The connection to Discord.
     pub link: Link,
-    /// What Discord shows.
     pub presence: Presence,
     /// `Settings::count`.
     pub count: Count,

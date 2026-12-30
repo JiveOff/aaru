@@ -7,10 +7,8 @@ use aaru_core::combat::training::{self, Past, Progress, Rotation, Session, Step,
 use super::*;
 
 const ROW: f32 = 60.;
-/// Steps shown around the current one.
 const SHOWN_BEFORE: usize = 14;
 const SHOWN_AFTER: usize = 14;
-/// Steps announced next to the current one.
 const SHOWN_THEN: usize = 3;
 
 #[derive(Default)]
@@ -259,7 +257,6 @@ impl Stats {
         )
     }
 
-    /// The simulation beside what the player did.
     fn figures(
         &self,
         rotation: &Rotation,
@@ -422,7 +419,6 @@ impl Stats {
             .children(author.map(small_text))
     }
 
-    /// Only what went wrong.
     fn review(&self, progress: &Progress) -> impl IntoElement {
         let text = self.text();
         let wrong: Vec<&Past> = progress

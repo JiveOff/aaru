@@ -11,7 +11,6 @@ use chrono::Local;
 use crate::accounts;
 use crate::engine::{Engine, Model, lock};
 
-/// What the last action on the wishes gave.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Outcome {
     #[default]
@@ -27,7 +26,6 @@ pub enum Outcome {
     NotSaved,
 }
 
-/// The files Aaru writes.
 #[derive(Clone, Copy)]
 pub enum Format {
     Uigf,
@@ -156,7 +154,6 @@ fn add(model: &Mutex<Model>, accounts: Vec<wish_files::Account>, read_at: Option
     }
 }
 
-/// Returns how many wishes are new.
 fn save(account: wish_files::Account, read_at: Option<i64>) -> Result<usize> {
     let path = accounts::file(Some(account.uid), accounts::WISHES);
     let path = path.context("user folder not found")?;

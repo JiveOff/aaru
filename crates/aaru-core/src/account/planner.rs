@@ -21,7 +21,6 @@ pub const LEVEL_CAPS: [u32; 7] = [20, 40, 50, 60, 70, 80, 90];
 
 pub const TALENT_CAP: u32 = 10;
 
-/// What the player wants a character to become.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Goal {
     pub avatar: u64,
@@ -41,7 +40,6 @@ pub struct WeaponGoal {
     pub level: u32,
 }
 
-/// So much of a material.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Need {
     /// Experience is counted in the largest books or ores.

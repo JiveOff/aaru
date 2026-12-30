@@ -97,7 +97,6 @@ impl Follower {
         keys(unsafe { GetWindowThreadProcessId(game, std::ptr::null_mut()) })
     }
 
-    /// The inside of the game's window, on the screen.
     fn place(&mut self) -> Option<RECT> {
         let game = self.game()?;
         // SAFETY: plain system calls. The structures they fill outlive them.

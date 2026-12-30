@@ -46,7 +46,6 @@ impl Period {
 pub enum Luck {
     Won,
     Lost,
-    /// Featured, because the previous one was lost.
     Guaranteed,
 }
 

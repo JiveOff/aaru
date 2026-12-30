@@ -24,7 +24,6 @@ const TRIED: usize = 4;
 /// The closest ones can all be across the water.
 const LOOKED: usize = 24;
 
-/// What separates two places.
 #[derive(Clone, Copy)]
 pub(super) struct Ground<'a> {
     pub(super) map: &'a Map,

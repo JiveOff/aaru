@@ -71,7 +71,6 @@ impl Kind {
         oculus.or_else(|| KINDS.get(&id).copied())
     }
 
-    /// From the number of a group of points on the site.
     pub(crate) fn of_label(id: u64) -> Option<Self> {
         Some(match id {
             17 => Self::Common,
@@ -105,7 +104,6 @@ impl Kind {
 /// The kind of each point, by their numbers on the site.
 pub type Labels = HashMap<u64, u64>;
 
-/// What the site has on a map.
 #[derive(Debug, Default)]
 pub struct Official {
     pub spots: Vec<Spot>,
@@ -125,7 +123,6 @@ impl Official {
         nearest(map, chest, self.puzzles.iter().map(|p| (p, p.at)))
     }
 
-    /// Its point on the site.
     pub fn spot(&self, map: &Map, chest: &Chest) -> Option<&Spot> {
         let same = self.spots.iter().filter(|spot| spot.kind == chest.kind);
         nearest(map, chest, same.map(|s| (s, s.at)))
@@ -160,7 +157,6 @@ pub struct Group {
     pub labels: Vec<Label>,
 }
 
-/// Points of the same kind.
 #[derive(Debug, PartialEq)]
 pub struct Label {
     pub id: u64,
@@ -239,7 +235,6 @@ pub(super) fn points(answer: &[u8]) -> Result<Vec<Point>> {
 }
 
 impl Official {
-    /// Without any point yet.
     pub(super) fn named(labels: &[u8]) -> Result<Self> {
         #[derive(Deserialize)]
         struct Answer {

@@ -12,7 +12,6 @@ const TOGETHER: usize = 16;
 /// Of a line, seen from close then with the whole map in sight, in pixels of the screen.
 const WIDTH: f32 = 2.5;
 const THINNEST: f32 = 1.2;
-/// On each side.
 const EDGE: f32 = 1.4;
 /// Points closer than this, in pixels of the image, are not all drawn.
 const APART: f32 = 0.7;

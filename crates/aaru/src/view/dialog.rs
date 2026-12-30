@@ -4,9 +4,7 @@ use gpui_kit::component::FocusTrapElement as _;
 
 use super::*;
 
-/// Between the edge of the window and all it holds.
 const MARGIN: f32 = 24.;
-/// Between its title, its content and its buttons.
 const GAP: f32 = 18.;
 const APPEARS: Duration = Duration::from_millis(200);
 

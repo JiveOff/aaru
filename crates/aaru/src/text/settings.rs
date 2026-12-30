@@ -34,7 +34,6 @@ pub struct Settings {
     pub trails: &'static str,
     pub trails_detail: &'static str,
     pub license: &'static str,
-    /// Before a link.
     pub source: &'static str,
     pub rights: &'static str,
     pub tools: &'static str,

@@ -1,7 +1,6 @@
 //! Updates of Aaru, their notes, and announcements.
 
 pub struct Updates {
-    /// Followed by a version.
     pub ready: &'static str,
     pub updating: &'static str,
     pub updating_detail: &'static str,

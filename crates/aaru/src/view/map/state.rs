@@ -55,7 +55,6 @@ impl Left {
 pub(super) struct Decoded {
     /// `None` while it is being decoded.
     pub(super) picture: Option<Picture>,
-    /// Last time it was drawn.
     pub(super) used: Instant,
 }
 
@@ -68,7 +67,6 @@ pub(super) fn forget(decoded: Decoded, cx: &mut App) {
 
 pub(in crate::view) struct MapView {
     pub(super) map: &'static Map,
-    /// Scene of the game where the player was last.
     pub(super) scene: Option<u64>,
     pub(super) camera: Option<Camera>,
     /// The camera has already gone to the player once.

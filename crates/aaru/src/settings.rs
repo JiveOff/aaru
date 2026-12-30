@@ -39,7 +39,6 @@ const OLD_FOLDER: &str = "Genshin Helper";
 pub struct Settings {
     pub language: Lang,
     pub discord: bool,
-    /// Download the game's images.
     pub images: bool,
     pub upcoming: bool,
     /// Ask Qiqi's Notebook for the routes of players.
@@ -48,7 +47,6 @@ pub struct Settings {
     pub true_exploration: bool,
     /// Read the wishes and the history of the account when the player opens them in game.
     pub read_pages: bool,
-    /// Look for a new version on GitHub.
     pub updates: bool,
     /// Last version whose news were read, or the first one used. `None` before 0.1.2.
     pub news_read: Option<String>,
@@ -115,7 +113,6 @@ pub struct Settings {
     pub overlay_chests: Chests,
     /// The overlay as a web page, for OBS.
     pub streaming: Streaming,
-    /// What Discord shows.
     pub presence: Presence,
     pub map: MapFilters,
     pub tools: Tools,

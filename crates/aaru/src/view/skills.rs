@@ -13,7 +13,6 @@ use super::*;
 const LIST: f32 = 316.;
 const ROW: f32 = 40.;
 
-/// The answers, by address.
 pub(super) type Sheets = HashMap<String, State>;
 
 #[derive(Clone)]

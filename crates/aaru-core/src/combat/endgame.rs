@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::lang::Lang;
 
-/// The current mode, and how far along it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Endgame {
     Abyss {
@@ -45,7 +44,6 @@ pub struct Table {
 
 #[derive(Deserialize)]
 struct Season {
-    /// YYYY-MM-DD
     start: String,
     /// In battle order; 0: unknown.
     bosses: Vec<u64>,
@@ -134,7 +132,6 @@ pub struct Texts {
     chamber: String,
     battle: String,
     difficulties: Vec<String>,
-    /// By start date.
     seasons: HashMap<String, String>,
     bosses: HashMap<u64, String>,
 }

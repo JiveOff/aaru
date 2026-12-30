@@ -541,7 +541,6 @@ impl Drawing<'_> {
 #[derive(Clone, Copy)]
 pub(super) struct Ui {
     pub(super) scale: f32,
-    /// The screen's pixels in one of GPUI's.
     pub(super) density: f32,
 }
 

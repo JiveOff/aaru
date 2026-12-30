@@ -56,7 +56,6 @@ const STILL: f32 = 4.;
 /// A zoom smaller than this, in powers of two, is done at once.
 const SMALL_STEP: f32 = 0.15;
 
-/// What an official map has, once asked.
 enum Spots {
     Asked,
     Found(Rc<Official>),

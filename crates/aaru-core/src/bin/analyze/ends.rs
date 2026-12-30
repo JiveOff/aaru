@@ -33,7 +33,6 @@ pub(super) struct Event {
     monsters: Vec<(String, u64)>,
 }
 
-/// Splits batches and combat entries.
 fn unpack(at: i64, dir: &str, id: u16, message: Message, out: &mut Vec<Event>) {
     let p = protocol::current();
     if id == p.union.command {
@@ -109,7 +108,6 @@ struct Session {
     fights: Vec<Fight>,
     /// When each fight was declared over; `None`: only by the next hit.
     overs: Vec<Option<i64>>,
-    /// First and last hit of each fight.
     spans: Vec<(i64, i64)>,
     events: Vec<Event>,
     /// How many times each command came, by `Event::name`.
