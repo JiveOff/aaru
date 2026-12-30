@@ -25,6 +25,7 @@ use aaru_core::protocol;
 use aaru_core::replay::{self, Entry};
 use aaru_core::report;
 use aaru_core::roster::Roster;
+use aaru_core::sessions::Sessions;
 use aaru_core::ticks::Ticks;
 use aaru_core::tracker::{Shown, Tracker};
 use aaru_core::trail::Trail;
@@ -89,6 +90,10 @@ pub struct Model {
     pub trail: Trail,
     /// `Settings::trails`.
     pub trails: bool,
+    /// When the account was played, unless `keeps_sessions` is off.
+    pub sessions: Sessions,
+    /// `Settings::sessions`.
+    pub keeps_sessions: bool,
     /// What they ticked on the official map, once they pasted it.
     pub ticks: Ticks,
     /// The farming route that the player follows. Never saved.
@@ -159,6 +164,8 @@ impl Model {
             harvest: Harvest::default(),
             trail: Trail::default(),
             trails: settings.trails,
+            sessions: Sessions::default(),
+            keeps_sessions: settings.sessions,
             ticks: Ticks::default(),
             guide: None,
             goals: Vec::new(),
@@ -269,11 +276,16 @@ impl Model {
         for what in picked {
             changed |= guide.picked(now, what);
         }
-        if let Some(item) = guide.item {
-            let grown = self.world.gathers().filter(|gather| gather.item == item);
-            let grown: Vec<_> = grown.map(|gather| guide.map.place(gather.at)).collect();
-            changed |= guide.look_around(now, &grown, self.harvest.is_announced(item));
-            changed |= guide.count(now, self.roster.count_of(item));
+        let items = guide.items();
+        if !items.is_empty() {
+            let grown = self.world.gathers();
+            let grown = grown.filter(|gather| items.contains(&gather.item));
+            let grown = grown.map(|gather| (gather.item, guide.map.place(gather.at)));
+            let grown: Vec<_> = grown.collect();
+            changed |= guide.look_around(now, &grown, |item| self.harvest.is_announced(item));
+            for item in items {
+                changed |= guide.count(now, item, self.roster.count_of(item));
+            }
         }
         if guide.now() == Now::Finished {
             guide.over.get_or_insert(now);
@@ -388,6 +400,9 @@ impl Model {
         // Added to its file at once: erased, it must not come back.
         if let Some(path) = accounts::file(Some(uid), accounts::TRAIL) {
             let _ = self.trail.save(&path);
+        }
+        if let Some(path) = accounts::file(Some(uid), accounts::SESSIONS) {
+            let _ = self.sessions.save(&path);
         }
         let folder = accounts::file(Some(uid), accounts::FIGHTS);
         Files {
@@ -701,6 +716,7 @@ fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
                             }
                             if dir == Direction::Sent {
                                 model.read_version(&message);
+                                model.play(at / 1000);
                             }
                             if !model.incomplete {
                                 model.tracker.command(dir, id, &message);
@@ -745,6 +761,7 @@ fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
                 model.world.leave();
                 model.harvest.leave();
                 model.trail.cut();
+                model.sessions.cut();
                 model.logout();
                 model.incomplete = false;
                 model.since = None;
@@ -779,6 +796,7 @@ fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
         let mut model = lock(model);
         model.archive(0, true);
         model.trail.cut();
+        model.sessions.cut();
         model.take_unsaved()
     };
     accounts::write(files);

@@ -41,7 +41,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | [effects.md](dev/effects.md) | Who triggered a reaction, and who buffs whom. |
 | [training.md](dev/training.md) | The Training page, off in published builds. |
 | [interface.md](dev/interface.md) | Keyboard, animations, first launch, overlay, and Aaru without its window. |
-| [account.md](dev/account.md) | Wishes, achievements, inventory, goals, and one folder per account. |
+| [account.md](dev/account.md) | Wishes, play sessions, achievements, inventory, goals, and one folder per account. |
 | [listening.md](dev/listening.md) | The WebSocket's debug mode, and what it withholds. |
 | [map.md](dev/map.md) | The Map page: chests, position, where the player went, and the official map. |
 | [routes.md](dev/routes.md) | Farming routes: where they come from, the teleport points, and the guide over the game. |
@@ -58,6 +58,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `src/session.rs`, `src/game.rs` | When the game opens and closes, from its packets and the system's process list. |
 | `src/tracker.rs`, `src/zones.rs`, `src/endgame.rs` | Location and game mode. |
 | `src/trail.rs`, `app/src/view/map/trail.rs` | Where the player went: the file, and its lines on the map. |
+| `src/sessions.rs`, `app/src/view/sessions.rs` | When each account was played, and the list in the settings. |
 | `src/ticks.rs`, `app/src/view/map/import.rs` | The points that the player ticked on the official map, and the window to paste them. |
 | `src/routes.rs`, `src/water.rs`, `src/guide.rs` | Farming routes, the water that they avoid, and the player along one of them. |
 | `src/combat.rs`, `src/origins.rs`, `src/steps.rs` | Fights, where damage comes from, which hit of a string. `combat/` has a file for each kind of news: hits, effects, moves, entities, DPS tests, and `fight.rs` for the fight as kept. |
@@ -84,6 +85,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `src/github.rs` | Questions to GitHub about new versions and announcements, and how often. |
 | `src/updates.rs`, `.github/workflows/release.yml` | Finding, checking and installing a newer version, and the draft release made from a tag. |
 | `app/src/view/whats_new.rs` | What changed, shown after an update. It reads the release notes: their format is in `docs/releases.md`. |
+| `app/src/view/releases.rs` | The notes of every version, in the settings. |
 | `src/announcements.rs`, `app/src/view/notice.rs` | The line above the page, from Antoine's issues on GitHub. How to write one: `docs/releases.md`. |
 | `src/client.rs` | The version of the game, read when it logs in, and whether it is newer than `config/protocol.toml`. |
 | `app/src/home.rs`, `app/src/tray.rs` | The main window, which may close while Aaru runs, and the icon of the notification area. |
@@ -111,6 +113,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `data/`, `tools/sources.toml` | The game's data, not in Git since 2026-12-29 (asked by Antoine). `python3 tools/update.py` makes it, from the commits listed in `sources.toml`; `build.rs` says when to run it again. Never edit it by hand, nor commit it: change the script. |
 | `.github/workflows/data.yml` | Makes it for the other workflows, and keeps it in a cache until a script or a source changes. |
 | `docs/fight-format.md`, `src/fight_file.rs` | Open format for shared fights, and its export. |
+| `src/notebook.rs`, `app/src/view/map/players.rs` | The routes made by players, read live from Qiqi's Notebook with its team's agreement: see `dev/routes.md`. |
 | `src/images.rs`, `app/src/assets.rs` | The game's images: downloaded when first shown, then kept in `images`, beside an installed Aaru, otherwise in `%APPDATA%\Aaru`. |
 | `app/src/arrival.rs` | The grey shape in the place of an image that is not there yet, and how the image comes in. |
 | `app/src/pictures.rs` | The same images once decoded: show them with `picture`, never with `img` and a name, or GPUI keeps them until Aaru closes. |

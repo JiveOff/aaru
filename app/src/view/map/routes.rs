@@ -3,13 +3,14 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use aaru_core::guide::Guide;
+use aaru_core::guide::{Guide, Need, Source, Target};
 use aaru_core::images::LABELS;
 use aaru_core::map::{Label, Place};
 use aaru_core::routes::{self as core, Atlas, Kind as GateKind, ORES, SPECIALTIES, Step};
 use aaru_core::water::{self, Water};
 use gpui_kit::component::Disableable as _;
 
+use super::players::{Players, main_image};
 use super::*;
 use crate::assets::get_image;
 use crate::view::settings::choices;
@@ -18,21 +19,21 @@ use moves::unfold;
 /// Of the site: other plants, food and wood.
 const OTHERS: [u64; 2] = [60, 173];
 const GROUPS: [u64; 4] = [SPECIALTIES, ORES, OTHERS[0], OTHERS[1]];
-const ROW: f32 = 44.;
+pub(super) const ROW: f32 = 44.;
 const NUMBER: f32 = 22.;
 /// Around a route shown whole, in pixels of the screen.
 const MARGIN: f32 = 70.;
 /// A step is not shown from closer than this.
 const NEAREST: f32 = 1.4;
 
-enum Answer<T> {
+pub(super) enum Answer<T> {
     Asked,
     Failed,
     Found(T),
 }
 
 impl<T> Answer<T> {
-    fn new(found: anyhow::Result<T>, what: &str) -> Self {
+    pub(super) fn new(found: anyhow::Result<T>, what: &str) -> Self {
         match found {
             Ok(found) => Self::Found(found),
             Err(e) => {
@@ -42,7 +43,7 @@ impl<T> Answer<T> {
         }
     }
 
-    fn found(&self) -> Option<&T> {
+    pub(super) fn found(&self) -> Option<&T> {
         match self {
             Self::Found(found) => Some(found),
             _ => None,
@@ -54,10 +55,10 @@ impl<T> Answer<T> {
 type Official = Arc<Vec<Vec<Place>>>;
 
 /// What a route depends on.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 struct Key {
     scene: u64,
-    label: u64,
+    source: Source,
     /// Aaru's own, and not the site's.
     complete: bool,
     /// How many teleport points the player has here.
@@ -76,8 +77,9 @@ pub(super) struct RouteView {
     atlases: HashMap<u64, Answer<Arc<Atlas>>>,
     /// By scene and kind of points.
     official: HashMap<(u64, u64), Answer<Official>>,
-    /// The kind of points whose route is open.
-    chosen: Option<u64>,
+    /// The one that is open.
+    chosen: Option<Source>,
+    pub(super) players: Players,
     /// Of Teyvat. `None` until a route needs it.
     water: Option<Answer<Arc<Water>>>,
     /// `None` while it is being made.
@@ -100,6 +102,7 @@ impl RouteView {
     /// Another world: its materials are not the same.
     pub(super) fn leave(&mut self) {
         self.chosen = None;
+        self.players.chosen = None;
         self.made = None;
         self.step = None;
     }
@@ -108,22 +111,58 @@ impl RouteView {
         self.atlases.retain(|_, a| !matches!(a, Answer::Failed));
         self.official.retain(|_, a| !matches!(a, Answer::Failed));
         self.water.take_if(|water| matches!(water, Answer::Failed));
+        self.players.forget_failures();
+        self.close_forgotten();
     }
 
     /// Names of floors are in a language.
     pub(super) fn forget_names(&mut self) {
         self.atlases.clear();
+        self.players.forget_names();
+        self.close_forgotten();
     }
 
-    fn choose(&mut self, label: u64) {
+    /// Back to the list when nothing is known any more of the player's route on display.
+    fn close_forgotten(&mut self) {
+        if matches!(self.chosen, Some(Source::Notebook(_))) && self.players.chosen.is_none() {
+            self.leave();
+        }
+    }
+
+    /// Their site must not be asked any more.
+    pub(super) fn close_players(&mut self) {
+        self.players.open = false;
+        self.players.chosen = None;
+        self.close_forgotten();
+    }
+
+    pub(super) fn choose(&mut self, route: Source) {
         self.leave();
-        self.chosen = Some(label);
+        self.chosen = Some(route);
         self.aim = true;
     }
 
-    /// The kind of points whose route is drawn.
-    pub(super) fn on_display(&self) -> Option<u64> {
-        self.chosen
+    pub(super) fn chosen(&self) -> Option<Source> {
+        self.chosen.clone()
+    }
+
+    pub(super) fn has_chosen(&self) -> bool {
+        self.chosen.is_some()
+    }
+
+    pub(super) fn is_chosen(&self, route: &Source) -> bool {
+        self.chosen.as_ref() == Some(route)
+    }
+
+    /// Of the route on display, when a player made it.
+    pub(super) fn author(&self) -> Option<&str> {
+        let chosen = self.players.chosen.as_ref().filter(|_| self.open)?;
+        Some(chosen.0.author())
+    }
+
+    /// The route that is drawn.
+    pub(super) fn on_display(&self) -> Option<Source> {
+        self.chosen()
             .filter(|_| self.open && self.made.as_ref().is_some_and(|made| made.1.is_some()))
     }
 
@@ -138,7 +177,13 @@ impl RouteView {
 
 /// The route on display.
 struct Open<'a> {
-    label: &'a Label,
+    source: Source,
+    name: &'a str,
+    image: Option<String>,
+    /// How many points there are before the steps are known.
+    count: usize,
+    /// What the stops of a player's route are.
+    targets: Option<&'a Arc<HashMap<u64, Target>>>,
     steps: &'a [Step],
     step: Option<usize>,
     /// When it is the one that guides the player.
@@ -155,6 +200,39 @@ impl Open<'_> {
                 .iter()
                 .all(|stop| !self.is_left(stop)),
         }
+    }
+
+    fn image_at(&self, stop: u64) -> Option<&str> {
+        match self.targets {
+            Some(targets) => targets.get(&stop)?.image.as_deref(),
+            None => self.image.as_deref(),
+        }
+    }
+
+    /// How many things are there.
+    fn size(&self, stop: &Place) -> usize {
+        let target = self.targets.and_then(|targets| targets.get(&stop.id));
+        match target.map(|target| target.need) {
+            Some(Need::Gather(_, count) | Need::Pass(count)) => count,
+            Some(Need::Reach) => 0,
+            None => 1,
+        }
+    }
+
+    /// The same, without those already gathered.
+    fn left(&self, stop: &Place) -> usize {
+        match self.guide {
+            Some(guide) if guide.is_left(stop.id) => guide.left(stop.id),
+            _ => self.size(stop),
+        }
+    }
+
+    /// There are only things to gather.
+    fn is_harvest(&self) -> bool {
+        self.targets.is_none_or(|targets| {
+            let mut all = targets.values();
+            all.all(|target| !matches!(target.need, Need::Pass(_)))
+        })
     }
 
     fn state(&self, stop: &Place) -> draw::Stop {
@@ -227,52 +305,80 @@ impl MapView {
     }
 
     pub(super) fn chosen_material(&self) -> Option<(u64, &Label)> {
-        let chosen = self.routes.chosen.filter(|_| self.routes.open)?;
-        self.materials().find(|(_, label)| label.id == chosen)
+        let Some(Source::Label(chosen)) = &self.routes.chosen else {
+            return None;
+        };
+        let mut all = self.materials().filter(|_| self.routes.open);
+        all.find(|(_, label)| label.id == *chosen)
     }
 
     fn open_route<'a>(&'a self, model: &'a Model) -> Option<Open<'a>> {
-        let (_, label) = self.chosen_material()?;
+        let source = self.routes.chosen().filter(|_| self.routes.open)?;
+        let (name, image, count, targets) = match &source {
+            Source::Label(_) => {
+                let (_, label) = self.chosen_material()?;
+                let count = label.count as usize;
+                (label.name.as_str(), label.image.clone(), count, None)
+            }
+            Source::Notebook(id) => {
+                let (listed, _) = self.routes.players.chosen.as_ref()?;
+                let route = self.routes.players.route(id).map(|(_, route)| route);
+                let image = route.and_then(|route| main_image(route));
+                let targets = route.map(|route| &route.targets);
+                (listed.title.as_str(), image, 0, targets)
+            }
+        };
         let guide = model.guide.as_ref();
-        let guide = guide.filter(|guide| guide.map == self.map && guide.label == label.id);
-        Some(match guide {
-            Some(guide) => Open {
-                label,
-                steps: &guide.steps,
-                step: Some(guide.step),
-                guide: Some(guide),
-                growing: &self.routes.growing,
-            },
-            None => Open {
-                label,
-                steps: self.routes.steps().map_or(&[], |steps| steps),
-                step: self.routes.step,
-                guide: None,
-                growing: &self.routes.growing,
-            },
+        let guide = guide.filter(|guide| guide.map == self.map && guide.source == source);
+        let (steps, step) = match guide {
+            Some(guide) => (&guide.steps[..], Some(guide.step)),
+            None => (
+                self.routes.steps().map_or(&[][..], |steps| steps),
+                self.routes.step,
+            ),
+        };
+        Some(Open {
+            source,
+            name,
+            image,
+            count,
+            targets,
+            steps,
+            step,
+            guide,
+            growing: &self.routes.growing,
         })
     }
 
     pub(super) fn drawn_route(&mut self, model: &Model, now: Instant) -> Option<draw::Route> {
         let open = self.open_route(model)?;
-        let image = open.label.image.clone();
+        let picture = |stop: &Place| {
+            let decoded = self.pictures.get(open.image_at(stop.id)?)?;
+            decoded.picture.clone()
+        };
         let walks = open.steps.iter().enumerate().map(|(i, step)| draw::Walk {
             start: step.start.as_ref().map(|gate| (gate.at, gate.kind)),
             locked: step.locked.as_ref().map(|gate| (gate.at, gate.kind)),
             stops: step
                 .stops
                 .iter()
-                .map(|stop| (stop.at, open.state(stop)))
+                .map(|stop| (stop.at, open.state(stop), open.left(stop), picture(stop)))
                 .collect(),
             over: open.is_over(i),
         });
         let (walks, current) = (walks.collect(), open.step);
+        let stops = open.steps.iter().flat_map(|step| &step.stops);
+        let names: HashSet<_> = stops.filter_map(|stop| open.image_at(stop.id)).collect();
+        let names: Vec<_> = names.into_iter().map(str::to_owned).collect();
+        for name in names {
+            // Among those on display.
+            self.picture(&name, now);
+        }
         let made = self.routes.made.as_ref();
         Some(draw::Route {
             walks,
             current,
             official: made.is_some_and(|(key, _)| !key.complete),
-            picture: image.and_then(|name| self.picture(&name, now)),
         })
     }
 
@@ -331,6 +437,8 @@ impl Stats {
         if !self.map_view.routes.open || !self.settings.images {
             return;
         }
+        self.prepare_players(model, cx);
+        self.want_stops(model, cx);
         if !self.map_view.routes.atlases.contains_key(&map.scene) {
             let lang = self.settings.language;
             let atlases = &mut self.map_view.routes.atlases;
@@ -377,6 +485,21 @@ impl Stats {
         }
     }
 
+    /// The pictures of what the route on display goes to.
+    fn want_stops(&mut self, model: &Model, cx: &mut Context<Self>) {
+        let names: HashSet<String> = match self.map_view.open_route(model) {
+            Some(open) => {
+                let targets = open.targets.iter().flat_map(|targets| targets.values());
+                let images = targets.filter_map(|target| target.image.clone());
+                images.chain(open.image).collect()
+            }
+            None => return,
+        };
+        for name in names {
+            self.want(&name, cx);
+        }
+    }
+
     /// Reads where the water is.
     fn look_for_water(&mut self, cx: &mut Context<Self>) {
         let map = self.map_view.map;
@@ -391,14 +514,34 @@ impl Stats {
     }
 
     fn look_at_growth(&mut self, model: &Model) {
-        let routes = &self.map_view.routes;
-        let item = routes.chosen.and_then(core::item_of);
-        let growing = item.zip(routes.steps()).map(|(item, steps)| {
-            let stops = steps.iter().flat_map(|step| &step.stops);
-            let now = Local::now().timestamp_millis();
-            model.harvest.growing(self.map_view.map, item, stops, now)
-        });
+        let steps = self.map_view.routes.steps();
+        let growing = steps.map(|steps| self.growing(model, steps));
         self.map_view.routes.growing = growing.unwrap_or_default();
+    }
+
+    /// The stops of the route on display where nothing has grown back.
+    fn growing(&self, model: &Model, steps: &[Step]) -> HashSet<u64> {
+        let map = self.map_view.map;
+        let stops = steps.iter().flat_map(|step| &step.stops);
+        let now = Local::now().timestamp_millis();
+        match &self.map_view.routes.chosen {
+            Some(Source::Label(label)) => core::item_of(*label)
+                .map(|item| model.harvest.growing(map, item, stops, now))
+                .unwrap_or_default(),
+            Some(Source::Notebook(id)) => {
+                let Some((_, route)) = self.map_view.routes.players.route(id) else {
+                    return HashSet::new();
+                };
+                let stops = stops.filter_map(|stop| match route.targets.get(&stop.id)?.need {
+                    Need::Gather(item, count) => Some((*stop, item, count)),
+                    _ => None,
+                });
+                model
+                    .harvest
+                    .growing_at(map, &stops.collect::<Vec<_>>(), now)
+            }
+            None => HashSet::new(),
+        }
     }
 
     pub(super) fn look_for_gates(&mut self, cx: &mut Context<Self>) {
@@ -424,6 +567,10 @@ impl Stats {
     fn make_route(&mut self, model: &Model, cx: &mut Context<Self>) {
         let view = &self.map_view;
         let map = view.map;
+        if let Some(Source::Notebook(id)) = &view.routes.chosen {
+            let id = id.clone();
+            return self.follow_player_route(model, &id);
+        }
         let Some((group, label)) = view.chosen_material() else {
             return;
         };
@@ -458,7 +605,7 @@ impl Stats {
         let unlocked = model.account.unlocked(map.scene);
         let key = Key {
             scene: map.scene,
-            label,
+            source: Source::Label(label),
             complete: official.is_none(),
             unlocked: unlocked.map(|points| points.len()),
             water: water.is_some(),
@@ -474,10 +621,10 @@ impl Stats {
                 None => core::compute(map, &places, &atlas.gates, unlocked, water),
             }
         };
-        let before = view.routes.made.as_ref().map(|made| made.0);
+        let before = view.routes.made.as_ref().map(|made| &made.0);
         let other_way = before
-            .is_some_and(|before| (before.label, before.complete) == (key.label, !key.complete));
-        self.map_view.routes.made = Some((key, None));
+            .is_some_and(|before| before.source == key.source && before.complete != key.complete);
+        self.map_view.routes.made = Some((key.clone(), None));
         self.look_for(asked, cx, move |this, steps| {
             let routes = &mut this.map_view.routes;
             if let Some((made, waiting)) = &mut routes.made
@@ -488,11 +635,11 @@ impl Stats {
                 let mut model = this.engine.model();
                 let stops = steps.iter().flat_map(|step| &step.stops);
                 let now = Local::now().timestamp_millis();
-                let growing = core::item_of(key.label)
+                let growing = core::item_of(label)
                     .map(|item| model.harvest.growing(map, item, stops, now))
                     .unwrap_or_default();
                 let guide = model.guide.as_mut().filter(|_| other_way);
-                let guide = guide.filter(|g| (g.map.scene, g.label) == (key.scene, key.label));
+                let guide = guide.filter(|g| g.map.scene == key.scene && g.source == key.source);
                 if let Some(guide) = guide {
                     guide.leave_out(growing);
                     guide.change(steps.clone());
@@ -506,7 +653,29 @@ impl Stats {
         });
     }
 
-    fn look_for<T: Send + 'static>(
+    /// The steps of a player's route, for the teleport points of this one: nothing to look for.
+    fn follow_player_route(&mut self, model: &Model, id: &str) {
+        let routes = &self.map_view.routes;
+        let map = self.map_view.map;
+        let Some((atlas, (_, route))) = routes.atlas(map.scene).zip(routes.players.route(id))
+        else {
+            return;
+        };
+        let unlocked = model.account.unlocked(map.scene);
+        let key = Key {
+            scene: map.scene,
+            source: Source::Notebook(id.to_owned()),
+            complete: true,
+            unlocked: unlocked.map(|points| points.len()),
+            water: false,
+        };
+        if routes.made.as_ref().is_none_or(|made| made.0 != key) {
+            let steps = atlas.follow(map, route.walks(map), unlocked);
+            self.map_view.routes.made = Some((key, Some(steps.into())));
+        }
+    }
+
+    pub(super) fn look_for<T: Send + 'static>(
         &self,
         asked: impl Future<Output = T> + Send + 'static,
         cx: &mut Context<Self>,
@@ -577,13 +746,24 @@ impl Stats {
         let guided = model.guide.as_ref().filter(|guide| guide.map == view.map);
         let guided = guided.and_then(|guide| {
             let mut all = view.materials();
-            all.find(|(_, label)| label.id == guide.label)
+            all.find(|(_, label)| guide.source == Source::Label(label.id))
         });
         if let Some((_, label)) = guided {
             rows.push(menu_heading(text.routes.under_way).into_any_element());
             rows.push(self.material_row(model, label, None, cx));
         }
-        let missing = missing(model);
+        let favorites = &self.settings.map.favorite_labels;
+        let favorites = view
+            .materials()
+            .filter(|(_, label)| favorites.contains(&label.id));
+        let favorites: Vec<_> = favorites.collect();
+        if !favorites.is_empty() {
+            rows.push(menu_heading(text.routes.favorites).into_any_element());
+        }
+        for (_, label) in favorites {
+            rows.push(self.row_of("favorite", model, label, None, cx));
+        }
+        let missing = missing(model, core::is_gathered);
         if !missing.is_empty() && view.official().is_some() {
             rows.push(menu_heading(text.routes.goals).into_any_element());
         }
@@ -649,10 +829,30 @@ impl Stats {
         missing: Option<u64>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let guide = model.guide.as_ref();
+        let guided = guide.is_some_and(|guide| guide.source == Source::Label(label.id));
+        let kind = match missing {
+            _ if guided => "under-way",
+            Some(_) => "goal",
+            None => "material",
+        };
+        self.row_of(kind, model, label, missing, cx)
+    }
+
+    /// `kind`: which list it is in.
+    fn row_of(
+        &self,
+        kind: &'static str,
+        model: &Model,
+        label: &Label,
+        missing: Option<u64>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let text = self.text();
         let id = label.id;
         let guide = model.guide.as_ref();
-        let guide = guide.filter(|guide| guide.map == self.map_view.map && guide.label == id);
+        let guide = guide
+            .filter(|guide| guide.map == self.map_view.map && guide.source == Source::Label(id));
         let detail = match (guide, missing) {
             (Some(guide), _) => {
                 let (done, all) = guide.progress();
@@ -662,11 +862,6 @@ impl Stats {
                 small_text(text.missing_items(count)).text_color(theme::accent())
             }
             (None, None) => small_text(text.to_gather(label.count as usize)),
-        };
-        let kind = match (guide, missing) {
-            (Some(_), _) => "under-way",
-            (None, Some(_)) => "goal",
-            _ => "material",
         };
         press(format!("route-{kind}-{id}"), label.name.clone())
             .h(px(ROW))
@@ -687,7 +882,7 @@ impl Stats {
             }))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.map_view.routes.forget_failures();
-                this.map_view.routes.choose(id);
+                this.map_view.routes.choose(Source::Label(id));
                 this.change_blocks();
                 cx.notify();
             }))
@@ -735,10 +930,17 @@ impl Stats {
             }));
         let count = match open.guide.map(Guide::progress) {
             Some((done, all)) => text.gathered(done, all),
-            None if open.steps.is_empty() => text.to_gather(open.label.count as usize),
+            None if open.steps.is_empty() && open.count == 0 => String::new(),
+            None if open.steps.is_empty() => text.to_gather(open.count),
             None => {
-                let all = open.steps.iter().map(|step| step.stops.len()).sum();
-                format!("{} · {}", text.to_gather(all), text.steps(open.steps.len()))
+                let stops = open.steps.iter().flat_map(|step| &step.stops);
+                let all = stops.map(|stop| open.size(stop)).sum();
+                let all = if open.is_harvest() {
+                    text.to_gather(all)
+                } else {
+                    text.things(all)
+                };
+                format!("{all} · {}", text.steps(open.steps.len()))
             }
         };
         let head = h_flex()
@@ -747,8 +949,12 @@ impl Stats {
             .pt_4()
             .pb_3()
             .gap_3()
-            .child(label_picture(open.label.image.as_deref(), 38.))
-            .child(two_lines(open.label.name.clone(), small_text(count)));
+            .child(label_picture(open.image.as_deref(), 38.))
+            .child(two_lines(open.name.to_owned(), small_text(count)))
+            .children(self.favorite_button(cx));
+        let player = self.map_view.routes.players.chosen.as_ref();
+        let credit = player
+            .map(|(listed, route)| self.player_credit(listed, route.found().map(|route| &**route)));
         let steps = open.steps.iter().enumerate();
         let blocks = self.blocks();
         let rows = steps.map(|(i, step)| {
@@ -766,6 +972,7 @@ impl Stats {
                 .border_color(theme::border())
                 .child(back)
                 .child(head)
+                .children(credit)
                 .children(self.sources(&open, cx))
                 .children(self.guide_switch(&open, model.linked(), cx))
                 .child(
@@ -784,13 +991,16 @@ impl Stats {
     fn waiting(&self) -> AnyElement {
         let text = self.text().routes;
         let view = &self.map_view;
-        let failed = view.chosen_material().is_some_and(|(group, _)| {
-            view.has_failed(group)
-                || matches!(
-                    view.routes.atlases.get(&view.map.scene),
-                    Some(Answer::Failed)
-                )
-        });
+        let player = view.routes.players.chosen.as_ref();
+        if player.is_some_and(|(_, route)| matches!(route, Answer::Failed)) {
+            return note(text.site_failed);
+        }
+        let failed = matches!(
+            view.routes.atlases.get(&view.map.scene),
+            Some(Answer::Failed)
+        ) || view
+            .chosen_material()
+            .is_some_and(|(group, _)| view.has_failed(group));
         note(match () {
             () if !self.settings.images => text.no_images,
             () if failed => text.failed,
@@ -800,6 +1010,9 @@ impl Stats {
 
     /// The official route or Aaru's own, and what it is.
     fn sources(&self, open: &Open, cx: &mut Context<Self>) -> Option<Div> {
+        let Source::Label(label) = open.source else {
+            return None;
+        };
         let text = self.text().routes;
         let routes = &self.map_view.routes;
         let (key, _) = routes.made.as_ref()?;
@@ -818,7 +1031,7 @@ impl Stats {
                     this.keep_filters(cx);
                 }))
         };
-        let both = atlas.has_official(open.label.id).then(|| {
+        let both = atlas.has_official(label).then(|| {
             let chips = vec![source(text.official, false), source(text.complete, true)];
             choices("route-source", chips)
         });
@@ -895,18 +1108,19 @@ impl Stats {
         let mut model = engine.model();
         let view = &self.map_view;
         let atlas = view.routes.atlas(view.map.scene).cloned();
-        let label = view.chosen_material().map(|(_, label)| label);
         let steps = view.routes.steps().cloned();
-        if on && let (Some(atlas), Some(label), Some(steps)) = (atlas, label, steps) {
-            let mut guide = Guide::new(
-                view.map,
-                atlas,
-                label.id,
-                core::item_of(label.id),
-                label.name.clone(),
-                label.image.clone(),
-                steps.to_vec(),
-            );
+        let open = view.open_route(&model).map(|open| {
+            let item = match open.source {
+                Source::Label(label) => core::item_of(label),
+                Source::Notebook(_) => None,
+            };
+            let targets = open.targets.cloned().unwrap_or_default();
+            (open.source, open.name.to_owned(), open.image, item, targets)
+        });
+        if on && let (Some(atlas), Some(open), Some(steps)) = (atlas, open, steps) {
+            let (source, name, image, item, targets) = open;
+            let mut guide = Guide::new(view.map, atlas, source, item, name, image, steps.to_vec());
+            guide.targets = targets;
             guide.leave_out(view.routes.growing.clone());
             guide.follow(model.world.player);
             match view.routes.step {
@@ -916,11 +1130,11 @@ impl Stats {
             model.guide = Some(guide);
             model.touch();
             drop(model);
+            self.map_view.routes.players.remember_guided();
             self.open_overlay(cx);
         } else if let Some(guide) = model.guide.take() {
             // Stopped from the list, it may not be the route on display.
-            let chosen = (view.map.scene, view.routes.chosen);
-            if chosen == (guide.map.scene, Some(guide.label)) {
+            if view.map == guide.map && view.routes.is_chosen(&guide.source) {
                 self.map_view.routes.step = Some(guide.step);
             }
             model.touch();
@@ -1004,7 +1218,15 @@ impl Stats {
         };
         let number = step_number(index, over, current);
         let left = step.stops.iter().filter(|stop| over || open.is_left(stop));
-        let title = text.to_gather(left.count());
+        let left = left.map(|stop| match open.guide {
+            Some(guide) if !over => guide.left(stop.id),
+            _ => open.size(stop),
+        });
+        let title = if open.is_harvest() {
+            text.to_gather(left.sum())
+        } else {
+            text.things(left.sum())
+        };
         // The one that it starts from, or the one to unlock.
         let gate = start.or(step.locked.as_ref()).map(|gate| {
             let icon = label_picture(Some(gate.kind.image()), 24.);
@@ -1065,11 +1287,11 @@ impl Stats {
     }
 }
 
-/// What the goals still need among what can be gathered, the most first.
-fn missing(model: &Model) -> Vec<(u64, u64)> {
+/// What the goals still need among these items, the most first.
+pub(super) fn missing(model: &Model, wanted: impl Fn(u64) -> bool) -> Vec<(u64, u64)> {
     let mut all: BTreeMap<u64, u64> = BTreeMap::new();
     for (_, plan) in model.plans() {
-        for need in plan.missing().filter(|need| core::is_gathered(need.item)) {
+        for need in plan.missing().filter(|need| wanted(need.item)) {
             *all.entry(need.item).or_default() += need.missing();
         }
     }
@@ -1078,14 +1300,14 @@ fn missing(model: &Model) -> Vec<(u64, u64)> {
     all
 }
 
-fn note(text: &'static str) -> AnyElement {
+pub(super) fn note(text: &'static str) -> AnyElement {
     div()
         .p_2()
         .child(small(text).whitespace_normal())
         .into_any_element()
 }
 
-fn two_lines(title: String, detail: Div) -> Div {
+pub(super) fn two_lines(title: String, detail: Div) -> Div {
     v_flex()
         .flex_1()
         .min_w_0()
@@ -1093,11 +1315,16 @@ fn two_lines(title: String, detail: Div) -> Div {
         .child(detail.truncate())
 }
 
-fn label_picture(image: Option<&str>, size: f32) -> AnyElement {
-    let name = image.and_then(|image| image.strip_prefix(LABELS)?.strip_prefix('/'));
+pub(super) fn label_picture(image: Option<&str>, size: f32) -> AnyElement {
+    let image = image.and_then(|image| {
+        let (folder, name) = image.split_once('/')?;
+        let known = [LABELS, "materials", "monsters"];
+        let folder = known.into_iter().find(|known| *known == folder)?;
+        Some((folder, name))
+    });
     let place = h_flex().size(px(size)).flex_shrink_0().justify_center();
-    match name {
-        Some(name) => place.child(picture(LABELS, name).size(px(size))),
+    match image {
+        Some((folder, name)) => place.child(picture(folder, name).size(px(size))),
         None => place.child(menu_icon(IconName::MapPin)),
     }
     .into_any_element()

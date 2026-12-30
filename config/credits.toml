@@ -85,6 +85,14 @@ en = "The game's images and the descriptions of talents"
 fr = "Les images du jeu et les descriptions des aptitudes"
 
 [[data]]
+name = "Qiqi's Notebook"
+by = "its team and the authors of the routes"
+url = "https://qiqis-notebook.com"
+files = "the routes made by players, not in this repository; its team agreed"
+en = "The farming routes made by players, read with the agreement of the site's team"
+fr = "Les routes de farm des joueurs, lues avec l'accord de l'équipe du site"
+
+[[data]]
 name = "gcsim"
 by = "genshinsim"
 url = "https://github.com/genshinsim/gcsim"

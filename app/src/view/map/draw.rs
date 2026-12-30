@@ -79,8 +79,6 @@ pub(super) struct Route {
     pub current: Option<usize>,
     /// Recommended by the site.
     pub official: bool,
-    /// Of what is gathered.
-    pub picture: Option<Picture>,
 }
 
 /// One of its steps.
@@ -88,7 +86,8 @@ pub(super) struct Walk {
     pub start: Option<([f32; 2], GateKind)>,
     /// Closer, but the player has not unlocked it.
     pub locked: Option<([f32; 2], GateKind)>,
-    pub stops: Vec<([f32; 2], Stop)>,
+    /// With how many things are there, and their picture.
+    pub stops: Vec<([f32; 2], Stop, usize, Option<Picture>)>,
     pub over: bool,
 }
 
@@ -99,6 +98,9 @@ pub(super) enum Stop {
     Done,
     Left,
 }
+
+/// Between two dots of the line from a step to the next, in pixels.
+const DOTS: f32 = 9.;
 
 /// What the map's own images show around the land, to go on beyond its edges.
 fn sea() -> Hsla {
@@ -308,6 +310,8 @@ fn paint_dot(mark: &Mark, middle: Point<Pixels>, zoom: f32, behind: bool, window
 /// Stops closer than this on the screen are drawn as one.
 const TOGETHER: f32 = 24.;
 
+type Pile = (Point<Pixels>, usize, usize, Stop, Option<Picture>);
+
 impl Route {
     fn paint(
         &self,
@@ -326,35 +330,44 @@ impl Route {
         // Under the rest: the way that a locked teleport point would give.
         for (i, walk) in self.walks.iter().enumerate() {
             let first = walk.stops.first().filter(|_| !walk.over);
-            if let Some(((gate, _), (stop, _))) = walk.locked.zip(first) {
+            if let Some(((gate, _), (stop, ..))) = walk.locked.zip(first) {
                 let current = Some(i) == self.current;
                 paint_dashes(place(gate), place(*stop), current, window);
             }
         }
+        // Then what is not walked: from the end of a step to the teleport point of the next.
+        for (i, pair) in self.walks.windows(2).enumerate() {
+            let [from, to] = pair else { continue };
+            let start = to.start.map(|(at, _)| at);
+            let to = start.or_else(|| to.stops.first().map(|stop| stop.0));
+            if let Some(((from, ..), to)) = from.stops.last().zip(to) {
+                paint_dots(place(*from), place(to), self.color(i + 1), bounds, window);
+            }
+        }
         for (i, walk) in others.chain(current) {
             let current = Some(i) == self.current;
-            let color = match () {
-                () if current => theme::yellow(),
-                () if walk.over => theme::green().opacity(0.6),
-                () => white().opacity(if self.current.is_some() { 0.6 } else { 0.9 }),
-            };
-            // Each pile: where, how many are left, how many in all, and the best of them.
-            let mut piles: Vec<(Point<Pixels>, usize, usize, Stop)> = Vec::new();
+            let color = self.color(i);
+            // Each pile: where, how many are left, how many in all, the best of them, and its
+            // picture.
+            let mut piles: Vec<Pile> = Vec::new();
             let mut path: Vec<Point<Pixels>> = Vec::new();
             path.extend(walk.start.map(|(at, _)| place(at)));
-            for (at, stop) in &walk.stops {
+            for (at, stop, count, picture) in &walk.stops {
                 let at = place(*at);
                 let same = piles.iter_mut().find(|pile| away(pile.0, at) < TOGETHER);
                 let pile = match same {
                     Some(pile) => pile,
                     None => {
-                        piles.push((at, 0, 0, *stop));
+                        piles.push((at, 0, 0, *stop, picture.clone()));
                         piles.last_mut().expect("just added")
                     }
                 };
-                pile.1 += usize::from(*stop == Stop::Left);
-                pile.3 = pile.3.max(*stop);
-                pile.2 += 1;
+                pile.1 += if *stop == Stop::Left { *count } else { 0 };
+                if *stop > pile.3 {
+                    pile.3 = *stop;
+                    pile.4.clone_from(picture);
+                }
+                pile.2 += count;
                 if path.last() != Some(&pile.0) {
                     path.push(pile.0);
                 }
@@ -367,7 +380,7 @@ impl Route {
                     paint_arrow(ends[0], ends[1], width * 2., color, window);
                 }
             }
-            for (at, left, all, state) in piles {
+            for (at, left, all, state, picture) in piles {
                 if !bounds.dilate(px(BADGE)).contains(&at) {
                     continue;
                 }
@@ -377,7 +390,8 @@ impl Route {
                     Stop::Left => color,
                 };
                 if near || current {
-                    self.paint_pile(at, (left, all), color, current, window, cx);
+                    let count = (state == Stop::Left).then_some((left, all));
+                    paint_pile(at, count, picture, (color, current), window, cx);
                 } else {
                     window.paint_quad(disc(at, 4., black().opacity(0.6)));
                     window.paint_quad(disc(at, 3., color));
@@ -387,37 +401,11 @@ impl Route {
         self.paint_starts(gates, &place, window, cx);
     }
 
-    fn paint_pile(
-        &self,
-        at: Point<Pixels>,
-        (left, all): (usize, usize),
-        color: Hsla,
-        current: bool,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        let radius = if current { BADGE } else { BADGE - 3. };
-        window.paint_quad(
-            disc(at, radius, theme::background().opacity(0.88))
-                .border_widths(px(if current { 2. } else { 1.5 }))
-                .border_color(color),
-        );
-        if let Some(picture) = &self.picture {
-            let place = around(at, radius * 0.7);
-            let picture = picture.clone();
-            let corners = Corners::default();
-            let _ = window.paint_image(place, place, corners, picture, 0, left == 0);
-        }
-        if left == 0 {
-            let corner = at + point(px(radius * 0.7), px(radius * 0.7));
-            paint_check(corner, color, window);
-        } else if all > 1 {
-            paint_count(
-                left,
-                at + point(px(radius * 0.8), px(-radius * 0.8)),
-                window,
-                cx,
-            );
+    fn color(&self, step: usize) -> Hsla {
+        match () {
+            () if Some(step) == self.current => theme::yellow(),
+            () if self.walks[step].over => theme::green().opacity(0.6),
+            () => white().opacity(if self.current.is_some() { 0.6 } else { 0.9 }),
         }
     }
 
@@ -469,6 +457,43 @@ impl Route {
                 paint_label((step + 1).to_string(), at, colors, window, cx);
             }
         }
+    }
+}
+
+/// `count`: how many are left, out of how many. `None`: it is over.
+fn paint_pile(
+    at: Point<Pixels>,
+    count: Option<(usize, usize)>,
+    picture: Option<Picture>,
+    (color, current): (Hsla, bool),
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let radius = if current { BADGE } else { BADGE - 3. };
+    window.paint_quad(
+        disc(at, radius, theme::background().opacity(0.88))
+            .border_widths(px(if current { 2. } else { 1.5 }))
+            .border_color(color),
+    );
+    if let Some(picture) = picture {
+        let place = around(at, radius * 0.7);
+        let corners = Corners::default();
+        let _ = window.paint_image(place, place, corners, picture, 0, count.is_none());
+    } else {
+        window.paint_quad(disc(at, radius * 0.3, color));
+    }
+    let Some((left, all)) = count else {
+        let corner = at + point(px(radius * 0.7), px(radius * 0.7));
+        paint_check(corner, color, window);
+        return;
+    };
+    if all > 1 {
+        paint_count(
+            left,
+            at + point(px(radius * 0.8), px(-radius * 0.8)),
+            window,
+            cx,
+        );
     }
 }
 
@@ -538,6 +563,51 @@ fn paint_dashes(from: Point<Pixels>, to: Point<Pixels>, current: bool, window: &
             window.paint_path(line, color.opacity(shown));
         }
     }
+}
+
+/// From a step to the next one.
+fn paint_dots(
+    from: Point<Pixels>,
+    to: Point<Pixels>,
+    color: Hsla,
+    bounds: Bounds<Pixels>,
+    window: &mut Window,
+) {
+    let length = away(from, to);
+    let Some([first, last]) = in_sight(from, to, bounds.dilate(px(DOTS))) else {
+        return;
+    };
+    // Counted from the start of the line, so that they do not slide when the map moves.
+    let steps = |part: f32| part * length / DOTS;
+    for dot in steps(first).ceil() as usize..=steps(last) as usize {
+        let at = from + (to - from) * (dot as f32 * DOTS / length.max(1.));
+        window.paint_quad(disc(at, 2.9, black().opacity(0.45)));
+        window.paint_quad(disc(at, 1.8, color));
+    }
+    if length > 60. {
+        paint_arrow(from, to, 4.5, color, window);
+    }
+}
+
+/// The part of a line that is in these bounds, from 0 to 1: up close, most of it is far away.
+fn in_sight(from: Point<Pixels>, to: Point<Pixels>, bounds: Bounds<Pixels>) -> Option<[f32; 2]> {
+    let (corner, end, by) = (bounds.origin, bounds.bottom_right(), to - from);
+    let mut part = [0_f32, 1.];
+    for (from, by, low, high) in [
+        (from.x, by.x, corner.x, end.x),
+        (from.y, by.y, corner.y, end.y),
+    ] {
+        let (by, low, high) = (by.as_f32(), (low - from).as_f32(), (high - from).as_f32());
+        if by == 0. {
+            if low > 0. || high < 0. {
+                return None;
+            }
+            continue;
+        }
+        let (a, b) = (low / by, high / by);
+        part = [part[0].max(a.min(b)), part[1].min(a.max(b))];
+    }
+    (part[0] <= part[1]).then_some(part)
 }
 
 fn locked_color() -> Hsla {
@@ -643,5 +713,25 @@ fn paint_player(sign: &Sign, middle: Point<Pixels>, window: &mut Window) {
         if let Some(path) = shape(grow) {
             window.paint_path(path, color);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{bounds, point, px, size};
+
+    use super::in_sight;
+
+    #[test]
+    fn dots_only_what_is_in_sight() {
+        let window = bounds(point(px(100.), px(100.)), size(px(200.), px(100.)));
+        let sight = |from: [f32; 2], to: [f32; 2]| {
+            let [from, to] = [from, to].map(|[x, y]| point(px(x), px(y)));
+            in_sight(from, to, window)
+        };
+        assert_eq!(sight([0., 150.], [400., 150.]), Some([0.25, 0.75]));
+        assert_eq!(sight([150., 150.], [200., 180.]), Some([0., 1.]));
+        assert_eq!(sight([0., 50.], [400., 50.]), None);
+        assert_eq!(sight([0., 150.], [50., 150.]), None);
     }
 }

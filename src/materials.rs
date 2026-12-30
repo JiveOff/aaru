@@ -1,6 +1,6 @@
 //! What the bag holds besides weapons and artifacts, from `data/materials.json`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use serde::Deserialize;
@@ -83,9 +83,44 @@ pub fn material(id: u64) -> Option<Material> {
     TABLE.items.get(&id).copied()
 }
 
+#[derive(Deserialize)]
+struct Drops {
+    items: Vec<u64>,
+    enemies: Vec<u64>,
+}
+
+/// The enemies that drop each item.
+static DROPS: LazyLock<HashMap<u64, HashSet<u64>>> = LazyLock::new(|| {
+    let groups: Vec<Drops> =
+        serde_json::from_str(include_str!("../data/drops.json")).expect("data/drops.json");
+    let mut drops: HashMap<u64, HashSet<u64>> = HashMap::new();
+    for group in groups {
+        for item in group.items {
+            drops.entry(item).or_default().extend(&group.enemies);
+        }
+    }
+    drops
+});
+
+pub fn is_dropped(item: u64) -> bool {
+    DROPS.contains_key(&item)
+}
+
+pub fn is_dropped_by(item: u64, enemy: u64) -> bool {
+    DROPS.get(&item).is_some_and(|all| all.contains(&enemy))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn knows_who_drops_what() {
+        // Slime Condensate, from an Anemo Slime and not from a Hilichurl.
+        assert!(is_dropped_by(112002, 20010101));
+        assert!(!is_dropped_by(112002, 21010101));
+        assert!(!is_dropped(100021));
+    }
 
     #[test]
     fn sorts_materials_by_kind() {

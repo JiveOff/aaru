@@ -162,7 +162,12 @@ One section for each subject (`Tab::MENU` in `app/src/view/settings.rs`), asked 
 
 - General: the application itself (language, animations, background, installation).
 - World: what is recorded and counted about the world. What the Map page shows is chosen there.
+- Play sessions: when the game was played. Not in the menu on the left, already long.
 - Third-party services: every switch for what Aaru asks to websites by itself.
+- Release notes: what each version of Aaru changed, the latest one open. A click on the version
+  at the bottom left opens it too, unless an update waits there. GitHub is asked when the
+  section opens, once for as long as Aaru runs, and again when a newer version is out. With
+  "Look for updates" off, only a click on the button asks.
 - Help: reporting a problem, diagnostic information, the introduction.
 - The license and the rights are in Acknowledgements.
 - The buoy beside Settings, at the bottom of the menu, opens Help. Settings opens the other
@@ -240,7 +245,8 @@ Map page). Off, the guide is hidden and its switch is disabled, but the route go
 as it was. While a route is followed, the lists of the Map page have a line to stop it. The window is there for any switch (`Stats::wants_overlay`).
 OBS always has the DPS, and the others with their switch.
 The chests kept during fights (`Chests::in_fights`) are an element of the fight scene, with their own
-place there: `Layout::fight_radar`, the same as elsewhere until it is moved.
+place there: `Layout::fight_radar`, the same as elsewhere until it is moved. They slide from one to
+the other (`Crossing`), in OBS too, and are there at once without animations.
 
 - Nothing is injected. `Follower` finds the game's window (Unity's window class,
   owned by the process seen in the system's list), reads its position, and covers
@@ -287,8 +293,8 @@ place there: `Layout::fight_radar`, the same as elsewhere until it is moved.
   each change of banner, always empty: which banner is on display cannot be known. It goes when
   the menu closes for 0.5 s (`World::wish_screen`), as nothing else tells the closing. Seen in the
   game on 2026-12-30, but not with a wish. The result of a
-  wish comes before its animation, so a new wish only counts after 60 s, with the next wish, or
-  once the screen is opened again (`History::revealed`), not to spoil a 5-star.
+  wish comes before its animation, and the count moves at once, even for a 5-star: Antoine does not
+  want to wait (2026-12-30).
   A count that changes rolls to its new value (`Drawing::rolling`, asked by Antoine on
   2026-12-30), and a mark of Radiance lights up slowly.
   For one wish in ten (Antoine chose it), drawn from its time and never from its result, the emote GAMBA of 7TV

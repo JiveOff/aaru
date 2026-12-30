@@ -27,6 +27,8 @@ mod onboarding;
 mod overview;
 mod placement;
 mod press;
+mod releases;
+mod sessions;
 mod settings;
 pub mod setup;
 mod skills;
@@ -103,6 +105,8 @@ use onboarding::Onboarding;
 use overview::shown_team;
 use placement::Placement;
 use press::{press, press_column, press_if};
+use releases::Releases;
+use sessions::SessionsView;
 use settings::Tab;
 use skills::Sheets;
 use toggle::Toggle;
@@ -352,6 +356,7 @@ pub struct Stats {
     update_search: Option<Task<()>>,
     /// What the last update changed, until it is closed.
     whats_new: Option<WhatsNew>,
+    releases: Releases,
     export_window: Option<ExportWindow>,
     import_window: Option<ImportWindow>,
     /// Whether the window has opened since Aaru started.
@@ -365,6 +370,7 @@ pub struct Stats {
     stream: Stream,
     /// On the settings page of the WebSocket.
     watched: Watched,
+    sessions_view: SessionsView,
     stage: Stage,
     /// Kept until Aaru closes for someone who has just been through it.
     onboarding: Option<Onboarding>,
@@ -492,6 +498,7 @@ impl Stats {
             allowing: Allowing::No,
             update_search: None,
             whats_new: None,
+            releases: Releases::default(),
             export_window: None,
             import_window: None,
             opened_once: false,
@@ -500,6 +507,7 @@ impl Stats {
             placement: Placement::default(),
             stream: Stream::default(),
             watched: Watched::default(),
+            sessions_view: SessionsView::default(),
             stage: match onboarding {
                 Some(_) => Stage::Onboarding,
                 None => Stage::Loading,
@@ -755,6 +763,7 @@ impl Stats {
             Page::Achievements => text.achievements.search_achievements,
             Page::Wishes => text.wishes.search_wishes,
             Page::Training => text.training.search_rotations,
+            Page::Map if self.map_view.players_open() => text.routes.search_players,
             Page::Map if self.map_view.routes_open() => text.routes.search,
             Page::Map => text.map.search,
             Page::Fights | Page::Past(_) => text.fights.search_fights,
@@ -1249,8 +1258,8 @@ impl Stats {
         .detach();
     }
 
-    /// Name, version and commit. With a newer version, an orange dot, and a click
-    /// installs it.
+    /// Name, version and commit. A click opens the release notes or, with a newer version
+    /// and its orange dot, installs it.
     fn build_info(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let (label, tip) = match (self.installing, &self.update) {
@@ -1277,7 +1286,7 @@ impl Stats {
         };
         let build = label.map_or_else(build, str::to_owned);
         let clickable = !matches!(self.installing, Installing::Running | Installing::Refused);
-        press_if(tip.is_some() && clickable, "about", format!("Aaru {build}"))
+        press_if(clickable, "about", format!("Aaru {build}"))
             .h(px(if OFFICIAL { 36. } else { 50. }))
             .flex_shrink_0()
             .px_4()
@@ -1298,6 +1307,14 @@ impl Stats {
                     )
                     .when(!OFFICIAL, |this| this.child(text.status.unofficial)),
             )
+            .when(tip.is_none(), |this| {
+                let notes = text.updates.release_notes;
+                this.hover(|style| style.bg(theme::hover()))
+                    .tooltip(move |window, cx| Tooltip::new(notes).build(window, cx))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.open_settings(Tab::Releases, window, cx);
+                    }))
+            })
             .when_some(tip, |this, tip| {
                 this.child(dot(theme::orange()))
                     .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))

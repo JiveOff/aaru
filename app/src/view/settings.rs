@@ -23,24 +23,28 @@ pub(super) enum Tab {
     General,
     Fights,
     World,
+    Sessions,
     Overlay,
     Discord,
     ThirdParty,
     Tools,
+    Releases,
     Help,
     Credits,
 }
 
 impl Tab {
     /// In the order of the menu.
-    pub(super) const MENU: [Self; 9] = [
+    pub(super) const MENU: [Self; 11] = [
         Self::General,
         Self::Fights,
         Self::World,
+        Self::Sessions,
         Self::Overlay,
         Self::Discord,
         Self::ThirdParty,
         Self::Tools,
+        Self::Releases,
         Self::Help,
         Self::Credits,
     ];
@@ -50,10 +54,12 @@ impl Tab {
             Self::General => IconName::Settings,
             Self::Fights => IconName::Swords,
             Self::World => IconName::Map,
+            Self::Sessions => IconName::Clock,
             Self::Overlay => IconName::Layers,
             Self::Discord => IconName::MapPin,
             Self::ThirdParty => IconName::Globe,
             Self::Tools => IconName::Link,
+            Self::Releases => IconName::FileText,
             Self::Help => IconName::LifeBuoy,
             Self::Credits => IconName::Heart,
         }
@@ -64,10 +70,12 @@ impl Tab {
             Self::General => text.settings.general,
             Self::Fights => text.menu.fights,
             Self::World => text.menu.world,
+            Self::Sessions => text.sessions.title,
             Self::Overlay => text.overlay.tab,
             Self::Discord => text.discord.presence,
             Self::ThirdParty => text.settings.third_party,
             Self::Tools => text.settings.tools,
+            Self::Releases => text.updates.release_notes,
             Self::Help => text.settings.help,
             Self::Credits => text.settings.credits,
         }
@@ -100,10 +108,12 @@ impl Stats {
             Tab::General => self.general(cx).into_any_element(),
             Tab::Fights => self.fight_settings(cx).into_any_element(),
             Tab::World => self.world_settings(cx).into_any_element(),
+            Tab::Sessions => self.sessions(model, cx).into_any_element(),
             Tab::Overlay => self.overlay(model, window, cx).into_any_element(),
             Tab::Discord => self.discord(model, cx).into_any_element(),
             Tab::ThirdParty => self.third_party(cx).into_any_element(),
             Tab::Tools => self.tools(model, cx).into_any_element(),
+            Tab::Releases => self.releases_page(cx).into_any_element(),
             Tab::Help => self.help(window, cx).into_any_element(),
             Tab::Credits => self.credits().into_any_element(),
         };
@@ -194,6 +204,9 @@ impl Stats {
             self.tab = tab;
             self.watched.changing_key = false;
             self.change_blocks();
+        }
+        if tab == Tab::Releases {
+            self.look_for_releases(cx);
         }
         cx.notify();
     }
@@ -292,6 +305,14 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
+        let notebook = Toggle::new("notebook")
+            .checked(self.settings.notebook)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.notebook = *on;
+                this.map_view.close_players();
+                this.save();
+                cx.notify();
+            }));
         let look_for_updates = Toggle::new("updates")
             .checked(self.settings.updates)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
@@ -315,6 +336,7 @@ impl Stats {
                 text.settings.read_pages,
                 Some(text.settings.read_pages_detail),
             ))
+            .child(notebook.row(text.settings.notebook, Some(text.settings.notebook_detail)))
             .when(updates::AVAILABLE, |this| {
                 this.child(
                     look_for_updates.row(text.settings.updates, Some(text.settings.updates_detail)),
