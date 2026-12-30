@@ -81,6 +81,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `src/github.rs` | Questions to GitHub about new versions and announcements, and how often. |
 | `src/updates.rs`, `.github/workflows/release.yml` | Finding, checking and installing a newer version, and the draft release made from a tag. |
 | `app/src/view/whats_new.rs` | What changed, shown after an update. It reads the release notes: their format is in `docs/releases.md`. |
+| `app/src/view/releases.rs` | The notes of every version, in the settings. |
 | `src/announcements.rs`, `app/src/view/notice.rs` | The line above the page, from Antoine's issues on GitHub. How to write one: `docs/releases.md`. |
 | `src/client.rs` | The version of the game, read when it logs in, and whether it is newer than `config/protocol.toml`. |
 | `app/src/home.rs`, `app/src/tray.rs` | The main window, which may close while Aaru runs, and the icon of the notification area. |

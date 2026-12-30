@@ -27,13 +27,14 @@ pub(super) enum Tab {
     Discord,
     ThirdParty,
     Tools,
+    Releases,
     Help,
     Credits,
 }
 
 impl Tab {
     /// In the order of the menu.
-    pub(super) const MENU: [Self; 9] = [
+    pub(super) const MENU: [Self; 10] = [
         Self::General,
         Self::Fights,
         Self::World,
@@ -41,6 +42,7 @@ impl Tab {
         Self::Discord,
         Self::ThirdParty,
         Self::Tools,
+        Self::Releases,
         Self::Help,
         Self::Credits,
     ];
@@ -54,6 +56,7 @@ impl Tab {
             Self::Discord => IconName::MapPin,
             Self::ThirdParty => IconName::Globe,
             Self::Tools => IconName::Link,
+            Self::Releases => IconName::FileText,
             Self::Help => IconName::LifeBuoy,
             Self::Credits => IconName::Heart,
         }
@@ -68,6 +71,7 @@ impl Tab {
             Self::Discord => text.discord.presence,
             Self::ThirdParty => text.settings.third_party,
             Self::Tools => text.settings.tools,
+            Self::Releases => text.updates.release_notes,
             Self::Help => text.settings.help,
             Self::Credits => text.settings.credits,
         }
@@ -104,6 +108,7 @@ impl Stats {
             Tab::Discord => self.discord(model, cx).into_any_element(),
             Tab::ThirdParty => self.third_party(cx).into_any_element(),
             Tab::Tools => self.tools(model, cx).into_any_element(),
+            Tab::Releases => self.releases_page(cx).into_any_element(),
             Tab::Help => self.help(window, cx).into_any_element(),
             Tab::Credits => self.credits().into_any_element(),
         };
@@ -194,6 +199,9 @@ impl Stats {
             self.tab = tab;
             self.watched.changing_key = false;
             self.change_blocks();
+        }
+        if tab == Tab::Releases {
+            self.look_for_releases(cx);
         }
         cx.notify();
     }
