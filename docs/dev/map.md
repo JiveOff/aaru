@@ -115,8 +115,11 @@
 - Quests page (`app/src/view/quests.rs`): `data/quests.json` has every quest that a player can
   look for, without the hidden ones, the commissions, the weekly requests and the past events.
   Hangouts are left out too: none is in the list of the login. A World Quest that the game places
-  nowhere only shows once received: half of these are absent from a very advanced account. Some of
-  the others are of past events too, and nothing says so in the data: they stay "to do".
+  nowhere only shows once received: half of these are absent from a very advanced account. So do
+  those that most players cannot do (`apart` in `build_quests.py`): of past events, named by a table
+  of events, by none of what stays in the game, and not on the official map; and those for who owns a
+  character. None of the 47 found by the tables was finished on a very advanced account.
+  When the game gives one quest or another, the one that did not come is not shown.
   The same title twice in a region is one row: the game gives one of them.
 - Where a quest starts: its point on the official map, or the first step of the quest in the
   game's data (the mark over it, a place, an object, or a person who does not move). On the 300

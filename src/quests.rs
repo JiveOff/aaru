@@ -35,6 +35,8 @@ struct Row(
     Vec<u64>,
     /// Primogems.
     u64,
+    /// Whether most players cannot do it.
+    bool,
 );
 
 /// What the player can do about a quest.
@@ -69,6 +71,10 @@ pub struct Quest {
     waits: Vec<u64>,
     /// Its reward. The chests on the way are not in it.
     pub primogems: u64,
+    /// Of a past event, or only for who owns a character.
+    is_apart: bool,
+    /// The ones that the game can give in its place.
+    instead: Vec<u64>,
 }
 
 /// On the site: the group "Experience", and World Quests in it.
@@ -126,11 +132,17 @@ impl Quest {
         }
     }
 
-    /// Many quests that the game does not place anywhere can no longer be done: only the
-    /// received ones count.
+    /// The ones that the player cannot do only count once received: those of past events, of
+    /// characters, and most of those that the game does not place anywhere.
     pub fn is_shown(&self, account: &Account) -> bool {
         let is_placed = self.point.is_some() || self.start.is_some() || self.chapter != 0;
-        is_placed || self.is_done(&account.quests) || self.is_received(account)
+        let can_come = is_placed && !self.is_apart && !self.is_replaced(&account.quests);
+        can_come || self.is_done(&account.quests) || self.is_received(account)
+    }
+
+    /// Whether the game gave another one instead.
+    fn is_replaced(&self, finished: &BTreeSet<u64>) -> bool {
+        self.instead.iter().any(|id| finished.contains(id))
     }
 }
 
@@ -139,17 +151,21 @@ pub static QUESTS: LazyLock<Vec<Quest>> = LazyLock::new(|| {
     let rows: Vec<Row> =
         serde_json::from_str(include_str!("../data/quests.json")).expect("data/quests.json");
     let quest =
-        |Row(ids, kind, region, chapter, start, before, rank, waits, primogems): Row| Quest {
-            point: best_point(&ids),
-            ids,
-            kind,
-            region,
-            chapter,
-            start: start.map(|(scene, x, y, z)| (scene, [x, y, z])),
-            before,
-            rank,
-            waits,
-            primogems,
+        |Row(ids, kind, region, chapter, start, before, rank, waits, primogems, is_apart): Row| {
+            Quest {
+                point: best_point(&ids),
+                instead: given_instead(&ids),
+                ids,
+                kind,
+                region,
+                chapter,
+                start: start.map(|(scene, x, y, z)| (scene, [x, y, z])),
+                before,
+                rank,
+                waits,
+                primogems,
+                is_apart,
+            }
         };
     rows.into_iter().map(quest).collect()
 });
@@ -200,6 +216,14 @@ fn best_point(ids: &[u64]) -> Option<(u64, u64)> {
     let points = POINTS.iter().filter(|(_, point)| has(point));
     let best = points.min_by_key(|(id, point)| (point.quests.len(), **id));
     best.map(|(id, point)| (point.scene, *id))
+}
+
+fn given_instead(ids: &[u64]) -> Vec<u64> {
+    let wanted = POINTS.values().flat_map(|point| &point.quests);
+    let wanted = wanted.map(Wanted::ids);
+    let either = wanted.filter(|either| either.iter().any(|id| ids.contains(id)));
+    let others = either.flatten().filter(|id| !ids.contains(id));
+    others.copied().collect()
 }
 
 /// Whether nothing is left to do at this point: all its quests are among the finished ones.
@@ -343,6 +367,36 @@ mod tests {
         assert!(quest.is_shown(&account));
         account.quests.insert(quest.id());
         assert!(quest.is_shown(&account));
+    }
+
+    #[test]
+    fn a_quest_that_cannot_be_done_shows_once_received() {
+        // Theater Mechanicus twice, Mondstadters in Liyue, The Illumiscreen, a tea party of
+        // Sandrone, and the Witch's Revelation of Cyno.
+        for id in [72656, 40000, 41343, 41357, 74249, 74693] {
+            let quest = super::find(id).unwrap();
+            let mut account = Account::default();
+            assert!(!quest.is_shown(&account), "{id}");
+            account.open_quests.insert(id);
+            assert!(quest.is_shown(&account));
+        }
+        // An event that stayed, one behind another quest, and what opens the Witch's Homework.
+        for id in [10500, 73209, 70690] {
+            assert!(super::find(id).unwrap().is_shown(&Account::default()));
+        }
+    }
+
+    #[test]
+    fn a_quest_given_instead_of_another_replaces_it() {
+        // Not to be Missed, or Time Waits For No Man.
+        let mut account = Account::default();
+        let quest = super::find(20602).unwrap();
+        assert!(quest.is_shown(&account));
+        account.quests.insert(20603);
+        assert!(!quest.is_shown(&account));
+        // Another number for The Festering Fang.
+        account.quests.insert(70102);
+        assert!(super::find(75197).unwrap().is_done(&account.quests));
     }
 
     #[test]
