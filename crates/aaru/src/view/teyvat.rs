@@ -5,6 +5,7 @@ use aaru_core::export::teyvat::{KEYS, Key, page};
 use gpui_kit::component::Disableable as _;
 use gpui_kit::component::checkbox::Checkbox;
 
+use super::map::ImportFrom;
 use super::settings::{block, setting, with_choices};
 use super::tools::address_box;
 use super::*;
@@ -102,7 +103,7 @@ impl Stats {
             .label(text.map.import.open)
             .on_click(cx.listener(|this, _, window, cx| {
                 this.go(Page::Map, window, cx);
-                this.open_import(window, cx);
+                this.open_import(ImportFrom::Teyvat, window, cx);
             }));
         Some(setting(
             text.teyvat.points,

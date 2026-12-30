@@ -87,10 +87,10 @@ Click a picture to see it larger.
   worlds of Miliastra Wonderland. Past fights are kept, and export to [gcsim](https://gcsim.app).
 - **[On top of the game](docs/guide/overlay.md)**: an overlay with your DPS, your last actions
   and your buffs, your pity on the wish screen, and the chests around you. On your stream too.
-- **[Your account](docs/guide/account.md)**: characters, artifacts, achievements, quests,
-  wishes and inventory, with what is left to farm. Exports for the usual tools, such as Genshin
-  Optimizer and StarDB.
-- **[The world](docs/guide/map.md)**: a live map with chests, oculi and underground floors, and
+- **[Your account](docs/guide/account.md)**: characters, artifacts, achievements, wishes,
+  currencies and inventory, with what is left to farm. Exports for the usual tools, such as
+  Genshin Optimizer and StarDB.
+- **[The world](docs/guide/map.md)**: a live map with chests, quests and underground floors, and
   farming routes that guide you in game, some made by the players of
   [Qiqi's Notebook](https://qiqis-notebook.com).
 - **[Beyond the window](docs/guide/beyond.md)**: where you are and who you play on Discord, and a

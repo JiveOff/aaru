@@ -40,7 +40,7 @@ pub(super) const MENU_MARGIN: f32 = 6.;
 const PROFILE_HEIGHTS: (f32, f32) = (60., 112.);
 
 /// What the menu needs besides the account, with a past fight in sight.
-const MENU_HEIGHT: f32 = 590. + MENU_PITCH;
+const MENU_HEIGHT: f32 = 590. + MENU_PITCH * 2.;
 
 /// Height of the settings row, over the bottom of the past fights.
 pub(super) const SETTINGS_ROW: f32 = MENU_ROW + SETTINGS_PADDING * 2.;
@@ -358,6 +358,7 @@ impl Stats {
                 text.menu.wishes,
                 count(model.wishes.wishes.len()),
             ),
+            Page::Currencies => (IconName::Coins, text.ledger.title, None),
             Page::Exploration => {
                 let ratio = exploration::explored(model);
                 let detail = ratio.map(|ratio| text.explored(ratio));

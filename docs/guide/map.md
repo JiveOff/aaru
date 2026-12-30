@@ -19,8 +19,11 @@ place, and a route can be odd. If something looks wrong,
   It changes world with you.
 - **Names** of nations, regions and places on the map, which can be turned off.
 - **What you already found** is marked: the chests opened while Aaru is open, the World Quests
-  you finished, and the points you ticked on HoYoverse's interactive map, once you paste its
-  list. You can mark a point yourself too.
+  you finished, and the points you ticked on HoYoverse's interactive map or on
+  [Teyvat.me](https://teyvat.me)'s, once you import them. You can mark a point yourself too.
+- **Quests**, on a page of their own: World, Archon and Story Quests, with what is open,
+  what is left and the Primogems of each. For many World Quests, the game does not say what
+  comes first.
 - **Where you went**, drawn on the map: this session, this week or always. This stays on
   your PC, and can be erased or turned off.
 - **Exploration** of each area, with its true percentage above 100% if you want it.

@@ -13,6 +13,11 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
   one is saved and cleared.
 - The list under the player's name (`view/accounts.rs`) shows another account. While the
   game provides one, the others are greyed out: what it sends would go to the wrong one.
+- Settings, Accounts deletes everything kept about one, after a confirmation. The folder is first
+  renamed `<UID>-<time>.deleted`, all or nothing, then removed in the background, or at the next
+  launch if Aaru was closed too early. Not for the account being played, which would be
+  written again. A new file must be added to `ALL` in `crates/aaru/src/accounts.rs`: it is how
+  the data from before the split, beside the settings, is told apart.
 - When a login starts while saved data is on display, the window goes back to the loading
   screen until the profile arrives (`Stats::advance`), once per login: the pages would
   change piece by piece. It then opens on the same page.
@@ -102,6 +107,7 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
 
 ## History of the currencies
 
+- The Currencies page of the menu, under Wishes (`crates/aaru/src/view/ledger.rs`).
 - When the player opens Feedback, the game asks its server for a key (`GetAuthkeyRsp`,
   recognized by its shape in the library). `crates/aaru/src/ledger.rs` uses it once, in a thread of its
   own, and drops it. The same with the wish history, which updates the wishes.

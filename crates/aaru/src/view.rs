@@ -68,6 +68,7 @@ use aaru_core::names::Names;
 use aaru_core::online::github::Schedule;
 use aaru_core::online::updates;
 use aaru_core::wishes::ledger::Coin;
+use accounts::AccountsView;
 use achievements::AchievementView;
 use artifacts::ArtifactView;
 use characters::CharacterView;
@@ -180,6 +181,7 @@ enum Page {
     Quests,
     Training,
     Wishes,
+    Currencies,
     Exploration,
     Map,
     Settings,
@@ -218,8 +220,8 @@ pub struct Stats {
     soon: Soon,
     artifact_view: ArtifactView,
     shelf: Option<Shelf>,
-    /// The history on display instead of the bag.
-    coin: Option<Coin>,
+    /// On the page of the currencies.
+    coin: Coin,
     period: ledger::Period,
     goal_view: GoalView,
     achievement_view: AchievementView,
@@ -260,6 +262,7 @@ pub struct Stats {
     placement: Placement,
     stream: Stream,
     watched: Watched,
+    accounts_view: AccountsView,
     sessions_view: SessionsView,
     stage: Stage,
     /// Kept until Aaru closes for someone who has just been through it.
@@ -304,7 +307,7 @@ impl Stats {
             soon: Soon::default(),
             artifact_view: ArtifactView::default(),
             shelf: None,
-            coin: None,
+            coin: Coin::Primogem,
             period: ledger::Period::default(),
             goal_view: GoalView::default(),
             achievement_view: AchievementView::default(),
@@ -337,6 +340,7 @@ impl Stats {
             placement: Placement::default(),
             stream: Stream::default(),
             watched: Watched::default(),
+            accounts_view: AccountsView::default(),
             sessions_view: SessionsView::default(),
             stage: match onboarding {
                 Some(_) => Stage::Onboarding,
@@ -629,11 +633,11 @@ impl Stats {
         let text = self.text();
         let placeholder = match self.page {
             Page::Artifacts => text.artifacts.search_sets,
-            Page::Inventory if self.coin.is_some() => text.ledger.search,
             Page::Inventory => text.inventory.search_items,
             Page::Achievements => text.achievements.search_achievements,
             Page::Quests => text.quests.search,
             Page::Wishes => text.wishes.search_wishes,
+            Page::Currencies => text.ledger.search,
             Page::Training => text.training.search_rotations,
             Page::Map if self.map_view.players_open() => text.routes.search_players,
             Page::Map if self.map_view.routes_open() => text.routes.search,
@@ -735,6 +739,7 @@ impl Stats {
             Page::Achievements => self.achievements(model, cx),
             Page::Quests => self.quests(model, cx),
             Page::Wishes => self.wishes(model, cx),
+            Page::Currencies => self.currencies(model, cx),
             Page::Training => self.training(model, cx),
             Page::Exploration => self.exploration(model, window, cx),
             Page::Map => self.map(model, window, cx),
@@ -786,6 +791,7 @@ impl Render for Stats {
             .children(self.export_window(&model, cx))
             .children(self.listing_window(&model, window, cx))
             .children(self.import_window(&model, window, cx))
+            .children(self.delete_window(cx))
             .children(self.hit_window(&model, cx))
             .children(self.whats_new(cx));
         if asking {
