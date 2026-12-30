@@ -41,8 +41,24 @@ without Antoine's agreement.
   use. Antoine asked them for one. Only `Site::sign` and the addresses would change.
 - A personal token (`gdt_pat_`) can send a file, but not the deltas.
 
+## The points of its map
+
+`src/teyvat_map.rs` adds what the player marked on the site's map to `ticks.json`, including what
+they brought there from the official map. It never takes a point away.
+
+- Only `GET /api/v1/accounts/{id}/map-marks` gives them, and only to a personal token: neither the
+  import key nor signing in can. The token reads everything the player has there, so the window of
+  the Map page takes it from the clipboard, never shows it, and drops it after two requests.
+- The site numbers the points itself. `tools/build_marks.py` takes its table to the numbers of the
+  official map (`self-host/map-import-ids.json`, MIT). A number is never given again, so an old table
+  only lacks the newest points: they are left out in silence.
+- That table has neither waypoints, statues nor domains, apart from 17 gates of Teyvat.
+- The site does not say what a point is. With the images on, the official map's list tells which are
+  chests and oculi; otherwise they all count among the "other points", and still show as ticked.
+- Pasting a list of the official map replaces that whole map, with the points that came from here.
+
 ## Trying it
 
 A debug build with `AARU_TEYVAT_PORT=<port>` sends to `http://127.0.0.1:<port>/api` instead,
-recordings included. The tests of `src/teyvat.rs` and `app/src/teyvat.rs` have a small server
+recordings included, and reads the points of the map there. The tests of `src/teyvat.rs`, `src/teyvat_map.rs` and `app/src/teyvat.rs` have a small server
 of their own.

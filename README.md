@@ -359,6 +359,7 @@ Aaru has no server, no account and no telemetry. What it knows about you is stor
 | A request for the announcements about Aaru | GitHub | At launch, then every 10 minutes. Can be turned off |
 | The download of a new version | GitHub | Only when you click the orange dot |
 | Your UID and the parts of your account you chose, with your import key | [Teyvat.me](https://teyvat.me), a fan site | Only if you turn it on. Each time you log into the game, when you click Send now, and as your account changes if you turn on the live sync |
+| A token that you made on Teyvat.me, to read the points marked on its map | [Teyvat.me](https://teyvat.me) | Only when you paste it in "Import my points". It can read your whole account there: Aaru uses it once, then forgets it |
 
 Some settings, off by default, ask another site: each one names it.
 
