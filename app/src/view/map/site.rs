@@ -145,6 +145,7 @@ impl MapView {
     /// other make a pile.
     pub(super) fn places(
         &self,
+        model: &Model,
         filters: &MapFilters,
         seen: impl Fn([f32; 2]) -> bool + Copy,
     ) -> impl Iterator<Item = Mark> {
@@ -152,23 +153,31 @@ impl MapView {
         let labels = self.labels_among(filters);
         let labels = labels.filter(|(_, label)| GateKind::of_label(label.id).is_none());
         labels.flat_map(move |(group, label)| {
-            let layer = [Some(Layer::Points(label.id))];
             let is_chosen = |id| self.chosen == Some(Chosen::Place(label.id, id));
+            let is_ticked = |p: &&Place| model.ticks.has(self.map, p.id);
             let places = self.found(group, label.id).iter();
-            let (chosen, places): (Vec<&Place>, Vec<&Place>) =
-                places.partition(|p| is_chosen(p.id));
-            let piles = piles(&places, zoom).into_iter();
-            let chosen = chosen.into_iter().map(|p| (p.at, vec![p.id]));
-            let all = piles.chain(chosen).filter(move |(at, _)| seen(*at));
-            all.map(move |(at, ids)| {
+            let (ticked, places): (Vec<&Place>, Vec<&Place>) = places.partition(is_ticked);
+            let ticked = if filters.opened { ticked } else { Vec::new() };
+            let all = [(places, None), (ticked, Some(State::Opened))].into_iter();
+            let all = all.flat_map(move |(places, state)| {
+                let (chosen, places): (Vec<&Place>, Vec<&Place>) =
+                    places.into_iter().partition(|p| is_chosen(p.id));
+                let piles = piles(&places, zoom).into_iter();
+                let chosen = chosen.into_iter().map(|p| (p.at, vec![p.id]));
+                let all: Vec<_> = piles.chain(chosen).collect();
+                all.into_iter().map(move |(at, ids)| (at, ids, state))
+            });
+            let all = all.filter(move |(at, ..)| seen(*at));
+            all.map(move |(at, ids, state)| {
                 let which = Chosen::Place(label.id, ids[0]);
+                let layers = [Some(Layer::Points(label.id)), state.map(|_| Layer::Opened)];
                 Mark {
                     at,
                     what: What::Place(label.id, ids.len()),
-                    state: None,
+                    state,
                     which,
                     chosen: is_chosen(ids[0]),
-                    size: self.moves.size(&layer, at),
+                    size: self.moves.size(&layers, at),
                 }
             })
         })
@@ -380,16 +389,25 @@ impl Stats {
             None => places.find(|place| place.id == id)?.at,
         };
         let rows = note_rows(note.is_some());
-        let body = note.into_iter().chain(self.facts(at, None).map(small_text));
+        let ticked = model.ticks.has(view.map, id);
+        if ticked && !view.filters.opened {
+            return None;
+        }
+        let words = ticked.then(|| self.ticked_words(model)).flatten();
+        let facts = self.facts(at, None).map(small_text);
+        let body = words.into_iter().chain(note).chain(facts);
         let text = self.text();
         let badge = if view.is_locked_gate(model, id) {
             text.map.is_locked
+        } else if ticked {
+            text.map.import.ticked
         } else {
             text.map.official
         };
         let name = Gate::endgame_number(id).and_then(|number| text.routes.endgame(number));
         let name = name.map_or_else(|| label.name.clone().into(), SharedString::from);
-        let head = (name, badge, draw::color(None));
+        let state = ticked.then_some(State::Opened);
+        let head = (name, badge, draw::color(state));
         let on_screen = camera.place(at, view.bounds.get(), scale);
         Some(self.card(on_screen, at, head, rows, body))
     }

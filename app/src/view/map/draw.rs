@@ -287,17 +287,21 @@ fn paint_dot(mark: &Mark, middle: Point<Pixels>, zoom: f32, behind: bool, window
     let radius = match mark.state {
         None if is_faint(mark) => (DOT - 1.) * (0.4 + 0.6 * near),
         None => DOT,
-        Some(State::Opened) => DOT,
+        Some(State::Opened) => DOT * (0.4 + 0.6 * near),
         Some(_) => DOT + 1.5,
     } * mark.size;
+    // What is left to take always stands out, not what is done.
+    let done = mark.state == Some(State::Opened);
+    let strength = if done { near * near } else { 1. };
     if mark.state.is_some() {
-        window.paint_quad(disc(middle, radius + 1., black().opacity(0.7)));
+        window.paint_quad(disc(middle, radius + 1., black().opacity(0.7 * strength)));
     }
     let color = color(mark.state);
     let color = match mark.state {
         None if is_faint(mark) => {
             color.opacity((0.25 + 0.6 * near) * if behind { 0.4 } else { 1. })
         }
+        _ if done => color.opacity(0.35 + 0.65 * near),
         _ => color,
     };
     window.paint_quad(disc(middle, radius, color));

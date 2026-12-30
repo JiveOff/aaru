@@ -386,7 +386,7 @@ impl Kind {
     }
 
     /// From the number of a group of points on the site.
-    fn of_label(id: u64) -> Option<Self> {
+    pub(crate) fn of_label(id: u64) -> Option<Self> {
         Some(match id {
             17 => Self::Common,
             44 => Self::Exquisite,

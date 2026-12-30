@@ -176,6 +176,15 @@ en = "Buttons, switches and lists"
 fr = "Les boutons, les interrupteurs et les listes"
 
 [[libraries]]
+name = "Inter"
+by = "The Inter Project Authors"
+url = "https://github.com/rsms/inter"
+license = "OFL-1.1"
+files = "`src/fonts/`, see `config/LICENSE-inter`"
+en = "The font"
+fr = "La police"
+
+[[libraries]]
 name = "Lucide"
 by = "Lucide Icons"
 url = "https://github.com/lucide-icons/lucide"

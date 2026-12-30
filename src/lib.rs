@@ -17,6 +17,7 @@ pub mod endgame;
 pub mod exploration;
 pub mod fight_file;
 pub mod fight_store;
+pub mod fonts;
 #[cfg(windows)]
 pub mod game;
 #[cfg(target_os = "linux")]
@@ -56,6 +57,7 @@ pub mod routes;
 pub mod server;
 pub mod session;
 pub mod steps;
+pub mod ticks;
 pub mod tracker;
 pub mod trail;
 pub mod training;
