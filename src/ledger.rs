@@ -24,7 +24,7 @@ const PAGE: usize = 20;
 const MAX_PAGES: usize = 1000;
 /// Read again each time, in case a record came late.
 const OVERLAP: TimeDelta = TimeDelta::days(1);
-const TIME: &str = "%Y-%m-%d %H:%M:%S";
+pub(crate) const TIME: &str = "%Y-%m-%d %H:%M:%S";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -56,6 +56,9 @@ pub struct Line {
     pub amount: i64,
     /// In the language it was asked in.
     pub reason: String,
+    /// From a file, until the game's service gives it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub imported: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,23 +135,35 @@ impl Ledger {
         weeks
     }
 
-    /// The last record too old to be read again.
+    /// The last record too old to be read again. A file may have gaps, so its lines do not
+    /// count.
     fn known(&self, coin: Coin) -> u64 {
-        let lines = self.lines(coin);
-        let Some(last) = lines.last() else {
+        let read = || self.lines(coin).iter().filter(|line| !line.imported);
+        let Some(last) = read().next_back() else {
             return 0;
         };
-        let old = lines.partition_point(|line| line.time < last.time - OVERLAP);
-        lines[..old].iter().map(|line| line.id).max().unwrap_or(0)
+        let old = read().take_while(|line| line.time < last.time - OVERLAP);
+        old.map(|line| line.id).max().unwrap_or(0)
     }
 
     /// The new lines take the place of those that have the same ID.
     fn merge(&mut self, coin: Coin, new: Vec<Line>) {
-        let lines = self.lines.entry(coin).or_default();
-        let old = std::mem::take(lines);
-        let by_id = old.into_iter().chain(new).map(|line| (line.id, line));
-        lines.extend(by_id.collect::<BTreeMap<_, _>>().into_values());
-        lines.sort_by_key(|line| (line.time, line.id));
+        let old = self.lines.remove(&coin).unwrap_or_default();
+        self.lines.insert(coin, join(old, new));
+    }
+
+    /// Adds the lines of a file, and tells how many are new. Those already there stay as they
+    /// are.
+    pub fn import(&mut self, file: BTreeMap<Coin, Vec<Line>>) -> usize {
+        let mut added = 0;
+        for (coin, lines) in file {
+            let known = self.lines.remove(&coin).unwrap_or_default();
+            let before = known.len();
+            let all = join(lines, known);
+            added += all.len() - before;
+            self.lines.insert(coin, all);
+        }
+        added
     }
 
     /// Empty if there is no file yet. The game forgets old records, so a damaged file is set
@@ -175,6 +190,33 @@ impl Ledger {
             .and_then(|()| fs::rename(&part, path))
             .with_context(|| path.display().to_string())
     }
+}
+
+/// `better` wins for the same ID. The other lines then take its words, when the lines in both
+/// tell which reason is which: they may be in another language.
+fn join(lines: Vec<Line>, better: Vec<Line>) -> Vec<Line> {
+    let mut by_id: BTreeMap<u64, Line> = lines.into_iter().map(|line| (line.id, line)).collect();
+    // `None` if it stands for several reasons.
+    let mut words: HashMap<String, Option<String>> = HashMap::new();
+    for line in &better {
+        if let Some(other) = by_id.remove(&line.id) {
+            let word = words
+                .entry(other.reason)
+                .or_insert_with(|| Some(line.reason.clone()));
+            if word.as_ref() != Some(&line.reason) {
+                *word = None;
+            }
+        }
+    }
+    for line in by_id.values_mut() {
+        if let Some(Some(word)) = words.get(&line.reason) {
+            line.reason.clone_from(word);
+        }
+    }
+    by_id.extend(better.into_iter().map(|line| (line.id, line)));
+    let mut lines: Vec<Line> = by_id.into_values().collect();
+    lines.sort_by_key(|line| (line.time, line.id));
+    lines
 }
 
 fn monday(day: NaiveDate) -> NaiveDate {
@@ -330,6 +372,7 @@ fn line(entry: &Value) -> Option<Line> {
         time: NaiveDateTime::parse_from_str(time?, TIME).ok()?,
         amount: number(&entry["add_num"])?,
         reason: entry["reason"].as_str()?.trim().to_owned(),
+        imported: false,
     })
 }
 
@@ -446,6 +489,43 @@ mod tests {
             assert!(lines[..200].iter().all(|l| l.reason.starts_with("en ")));
             assert!(lines[200..].iter().all(|l| !l.reason.is_empty()));
         }
+    }
+
+    fn from_file(ids: std::ops::RangeInclusive<u64>, reason: &str) -> BTreeMap<Coin, Vec<Line>> {
+        let lines = ids.map(|id| Line {
+            id,
+            time: at(id),
+            amount: 1,
+            reason: format!("{reason} {}", id % 2),
+            imported: true,
+        });
+        BTreeMap::from([(Coin::Primogem, lines.collect())])
+    }
+
+    #[test]
+    fn a_file_never_replaces_what_was_read() {
+        let (read, _) = read_with(fake(200), Lang::English, &Ledger::default());
+        let mut ledger = read.ledger.clone();
+        assert_eq!(ledger.import(from_file(190..=210, "id")), 10);
+        let lines = ledger.lines(Coin::Primogem);
+        assert_eq!(lines[..200], *read.ledger.lines(Coin::Primogem));
+        // Said as the others are, from the lines in both.
+        assert_eq!(lines[200].reason, "en 1");
+        assert_eq!(ledger.import(from_file(190..=210, "id")), 0);
+    }
+
+    #[test]
+    fn a_file_hides_nothing_from_the_next_reading() {
+        let mut ledger = Ledger::default();
+        ledger.import(from_file(150..=180, "id"));
+        ledger.import(from_file(201..=300, "id"));
+        let (reading, _) = read_with(fake(200), Lang::English, &ledger);
+        let lines = reading.ledger.lines(Coin::Primogem);
+        let ids: Vec<u64> = lines.iter().map(|line| line.id).collect();
+        assert_eq!(ids, (1..=300).collect::<Vec<_>>());
+        // The service's lines took the place of the file's, and lent their words to the rest.
+        assert!(lines[..200].iter().all(|line| !line.imported));
+        assert!(lines.iter().all(|line| line.reason.starts_with("en ")));
     }
 
     #[test]

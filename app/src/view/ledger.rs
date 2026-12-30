@@ -1,15 +1,21 @@
 //! What the player earned and spent, in the Inventory page: by week, by source, line by line.
 
 use aaru_core::ledger::{self, Coin, Totals, Week};
+use aaru_core::ledger_files;
 use aaru_core::materials;
 use aaru_core::wish_log::Problem;
 use chrono::{DateTime, Datelike, Days, NaiveDateTime, TimeDelta, Utc};
+
+use gpui_kit::component::Disableable as _;
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 
 use crate::ledger::Outcome;
 
 use super::sweep::{sweep, swept_line};
 use super::*;
 
+/// Of the button that exports, which tells how it went.
+const SAVE: &str = "save-ledger";
 const ROW: f32 = 34.;
 /// Height of the bars, both ways together.
 const CHART: f32 = 130.;
@@ -37,8 +43,8 @@ impl Period {
     }
 }
 
-fn is_reading(model: &Model) -> bool {
-    matches!(model.ledger_outcome, Outcome::Reading(_))
+pub(super) fn file_name() -> String {
+    format!("aaru-history-{}.csv", Local::now().format("%Y-%m-%d"))
 }
 
 fn picture_of(coin: Coin) -> u64 {
@@ -100,7 +106,11 @@ impl Stats {
                 .flex_1()
                 .min_w_0()
                 .h_full()
-                .child(page_header(self.text().coin(coin).into()))
+                .child(
+                    page_header(self.text().coin(coin).into())
+                        .child(div().flex_1())
+                        .child(self.ledger_transfer(model, cx)),
+                )
                 .child(self.no_ledger(model))
                 .into_any_element();
         }
@@ -147,6 +157,62 @@ impl Stats {
             .into_any_element()
     }
 
+    fn ledger_transfer(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
+        let text = self.text();
+        let stats = cx.entity();
+        let (icon, label) = self.save_state(SAVE, text.wishes.transfer);
+        let icon = if label == text.wishes.transfer {
+            IconName::ArrowDownUp
+        } else {
+            icon
+        };
+        let empty = model.ledger.is_empty();
+        Button::new("ledger-transfer")
+            .quiet()
+            .icon(Icon::new(icon))
+            .label(label)
+            .dropdown_caret(true)
+            .disabled(model.is_reading_ledger())
+            .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
+                let (import, export) = (stats.clone(), stats.clone());
+                menu.item(
+                    PopupMenuItem::new(text.wishes.import)
+                        .icon(Icon::new(IconName::Download))
+                        .on_click(move |_, _, cx| import.update(cx, Self::import_ledger)),
+                )
+                .item(
+                    PopupMenuItem::new(text.ledger.export)
+                        .icon(Icon::new(IconName::Upload))
+                        .disabled(empty)
+                        .on_click(move |_, _, cx| export.update(cx, Self::export_ledger)),
+                )
+            })
+    }
+
+    fn export_ledger(&mut self, cx: &mut Context<Self>) {
+        let ledger = self.engine.model().ledger.clone();
+        self.save_file(SAVE, &file_name(), Some(ledger_files::csv(&ledger)), cx);
+    }
+
+    fn import_ledger(&mut self, cx: &mut Context<Self>) {
+        let engine = self.engine.clone();
+        let chosen = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: None,
+        });
+        cx.background_executor()
+            .spawn(async move {
+                if let Ok(Ok(Some(paths))) = chosen.await
+                    && let Some(path) = paths.first()
+                {
+                    engine.import_ledger(path);
+                }
+            })
+            .detach();
+    }
+
     fn no_ledger(&self, model: &Model) -> AnyElement {
         let text = &self.text().ledger;
         let how = if self.settings.read_pages {
@@ -164,7 +230,7 @@ impl Stats {
                 .justify_center()
                 .gap_2()
                 .children(self.ledger_state(model))
-                .when(self.animated && is_reading(model), |this| {
+                .when(self.animated && model.is_reading_ledger(), |this| {
                     this.child(swept_line())
                 })
                 .child(
@@ -196,7 +262,8 @@ impl Stats {
             .children(chips)
             .child(div().flex_1())
             .children(self.ledger_state(model))
-            .when(self.animated && is_reading(model), |this| {
+            .child(self.ledger_transfer(model, cx))
+            .when(self.animated && model.is_reading_ledger(), |this| {
                 this.relative().child(sweep())
             })
     }
@@ -211,6 +278,12 @@ impl Stats {
             }
             Outcome::Failed(problem) => (theme::red(), text.ledger_problem(problem)),
             Outcome::NotSaved => (theme::red(), text.ledger.not_saved.into()),
+            Outcome::Unreadable(why) => (theme::red(), text.unreadable_ledger(why)),
+            Outcome::Added(0) => (theme::muted(), text.ledger.nothing_new.into()),
+            Outcome::Added(count) => {
+                let count = text.number(count as f64);
+                (theme::green(), format!("{} {count}", text.ledger.added))
+            }
             Outcome::Nothing | Outcome::Done => {
                 let at = DateTime::from_timestamp_millis(model.ledger.read_at?)?;
                 let at = at.with_timezone(&Local);

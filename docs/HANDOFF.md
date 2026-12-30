@@ -80,6 +80,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `src/web_key.rs` | The key of a web page that the player opens in game, read in the packets. |
 | `src/ledger.rs`, `app/src/ledger.rs`, `app/src/view/ledger.rs` | Primogems, crystals and resin earned and spent: reading and keeping them, when to read, and the page. |
 | `src/wish_files.rs` | UIGF (StarDB), paimon.moe and CSV files. |
+| `src/ledger_files.rs` | CSV files of the primogems, crystals and resin. |
 | `src/server.rs`, `app/src/tools.rs`, `app/src/tools/` | WebSocket for other tools: the server, and what it sends. Documented in `docs/websocket.md`. |
 | `src/leyline.rs`, `src/teyvat.rs`, `app/src/teyvat.rs`, `src/secret.rs` | The account sent to Teyvat.me, see [dev/teyvat.md](dev/teyvat.md): the file, the requests, when they go, and where the key is kept. |
 | `docs/aaru.proto`, `build.rs`, `src/protobuf.rs` | The same messages in protobuf, made from the JSON by following the `.proto`. A new field must be added there: a test of the app fails otherwise. |
