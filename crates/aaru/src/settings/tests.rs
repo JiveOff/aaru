@@ -41,6 +41,7 @@ fn survives_a_round_trip_and_missing_fields() {
         overlay_log: false,
         overlay_actions: Some(true),
         overlay_buffs: Some(false),
+        overlay_buffs_anytime: false,
         overlay_buff_amounts: true,
         overlay_buff_ring: Ring::Time,
         overlay_pity: Some(false),

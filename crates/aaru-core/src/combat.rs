@@ -207,6 +207,7 @@ impl Combat {
     pub fn command(&mut self, at: i64, id: u16, message: &[u8]) -> bool {
         self.settle(at);
         self.set_locked_apart(at);
+        self.count_unanswered(at);
         let Some(command) = protocol::current().identify(id) else {
             return false;
         };
