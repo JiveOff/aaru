@@ -122,6 +122,7 @@
   - those of a character that the account does not own (`characters`), all from the tables: Witch's
     Homework and Witch's Revelation, at level 70, Linnea's archive, Sandrone's tea parties. Owned but
     not at the level, the page says which one is needed.
+    They have kinds of their own (`Kind`), out of the World Quests, each shown once it has something;
   When the game gives one quest or another, the one that did not come is not shown.
   The same title twice in a region is one row: the game gives one of them.
 - Where a quest starts: its point on the official map, or the first step of the quest in the

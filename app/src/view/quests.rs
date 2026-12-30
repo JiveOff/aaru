@@ -92,6 +92,10 @@ impl Stats {
             Among::Kind(Kind::World) => text.world.into(),
             Among::Kind(Kind::Archon) => text.archon.into(),
             Among::Kind(Kind::Story) => text.story.into(),
+            Among::Kind(Kind::Homework) => text.homework.into(),
+            Among::Kind(Kind::Revelation) => text.revelation.into(),
+            Among::Kind(Kind::Naturalist) => text.naturalist.into(),
+            Among::Kind(Kind::TeaParty) => text.tea_party.into(),
             Among::Region(region) => {
                 let name = self.quest_texts.region(region).map(str::to_owned);
                 name.map_or(text.elsewhere.into(), Into::into)
@@ -104,7 +108,16 @@ impl Stats {
         let world = [Among::Kind(Kind::World)].into_iter();
         let world = world.chain(regions.map(Among::Region));
         let others = [Kind::Archon, Kind::Story].map(Among::Kind);
-        let rows = world.chain(others).map(|among| {
+        // Those of a character that the player does not own are left out.
+        let of_characters = [
+            Kind::Homework,
+            Kind::Revelation,
+            Kind::Naturalist,
+            Kind::TeaParty,
+        ];
+        let of_characters = of_characters.map(Among::Kind).into_iter();
+        let of_characters = of_characters.filter(|among| count(model, *among).1 > 0);
+        let rows = world.chain(others).chain(of_characters).map(|among| {
             let (done, all) = count(model, among);
             let active = self.quest_view.among == among;
             let color = if done == all {
