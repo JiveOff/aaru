@@ -1,4 +1,4 @@
-//! Windows' notifications, for what the player is about to lose for good.
+//! Notifications of the desktop, for what the player is about to lose for good.
 //!
 //! Each deadline is said once. Never while the game is open, nor over Aaru's own window,
 //! whose overview says the same.
@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-pub const AVAILABLE: bool = cfg!(windows);
+pub const AVAILABLE: bool = cfg!(any(windows, target_os = "linux"));
 
 /// The last deadline said of each kind, in the account's folder.
 pub type Said = BTreeMap<String, i64>;
@@ -47,7 +47,7 @@ pub fn clicked() -> bool {
 }
 
 /// Returns at once: a thread stays with it until it is clicked, or `hide`.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub fn show(alert: Alert) {
     SHOWING.store(true, Ordering::Relaxed);
     std::thread::spawn(move || {
@@ -56,13 +56,13 @@ pub fn show(alert: Alert) {
     });
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn show(_: Alert) {}
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub use system::hide;
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn hide() {}
 
 /// By an icon of the notification area: the usual one may be off, and `tray-icon` cannot
@@ -221,6 +221,114 @@ mod system {
             Shell_NotifyIconW(NIM_DELETE, &icon_of(window));
             PostQuitMessage(0);
         }
+    }
+}
+
+/// By D-Bus, as every desktop understands. Most keep it in a list until it is dismissed.
+#[cfg(target_os = "linux")]
+mod system {
+    use std::collections::HashMap;
+    use std::sync::atomic::Ordering;
+    use std::sync::{Mutex, PoisonError};
+    use std::thread;
+    use std::time::Duration;
+
+    use anyhow::Result;
+    use zbus::blocking::{Connection, Proxy};
+    use zbus::zvariant::Value;
+
+    use super::{Alert, CLICKED, SEEN, SHOWING};
+
+    const SERVICE: &str = "org.freedesktop.Notifications";
+    const PATH: &str = "/org/freedesktop/Notifications";
+    const SEEN_AFTER: Duration = Duration::from_secs(60);
+    /// Why one is closed: it only left the screen.
+    const EXPIRED: u32 = 1;
+
+    static CURRENT: Mutex<Option<(Proxy<'static>, u32)>> = Mutex::new(None);
+
+    fn take_current() -> Option<(Proxy<'static>, u32)> {
+        let mut current = CURRENT.lock().unwrap_or_else(PoisonError::into_inner);
+        current.take()
+    }
+
+    fn is_current(id: u32) -> bool {
+        let current = CURRENT.lock().unwrap_or_else(PoisonError::into_inner);
+        current.as_ref().is_some_and(|(_, shown)| *shown == id)
+    }
+
+    /// Takes it back, without waiting for an answer.
+    pub fn hide() {
+        if let Some((desktop, id)) = take_current() {
+            let _ = desktop.call_noreply("CloseNotification", &(id,));
+            SHOWING.store(false, Ordering::Relaxed);
+        }
+    }
+
+    /// Blocks until it is gone.
+    pub fn show(alert: &Alert) {
+        if let Err(e) = follow(alert) {
+            eprintln!("cannot notify: {e:#}");
+        }
+        take_current();
+    }
+
+    fn follow(alert: &Alert) -> Result<()> {
+        let desktop = Proxy::new(&Connection::session()?, SERVICE, PATH, SERVICE)?;
+        let can: Vec<String> = desktop.call("GetCapabilities", &())?;
+        let keeps = can.iter().any(|name| name == "persistence");
+        // Before it shows: nothing must be missed.
+        let signals = desktop.receive_all_signals()?;
+        let hints = HashMap::from([
+            // The icon and the name, from the entry of the menu.
+            ("desktop-entry", Value::from("aaru")),
+            ("suppress-sound", Value::from(true)),
+        ]);
+        let id: u32 = desktop.call(
+            "Notify",
+            &(
+                "Aaru",
+                0_u32,
+                "aaru",
+                &alert.title,
+                &alert.detail,
+                // What a click on it does. Its name is not shown.
+                ["default", "Aaru"].as_slice(),
+                hints,
+                -1_i32,
+            ),
+        )?;
+        *CURRENT.lock().unwrap_or_else(PoisonError::into_inner) = Some((desktop, id));
+        thread::spawn(move || {
+            thread::sleep(SEEN_AFTER);
+            if is_current(id) {
+                SEEN.store(true, Ordering::Relaxed);
+            }
+        });
+        for signal in signals {
+            let header = signal.header();
+            let body = signal.body();
+            match header.member().map(|name| name.as_str()) {
+                Some("ActionInvoked") if body.deserialize::<(u32, &str)>()?.0 == id => {
+                    CLICKED.store(true, Ordering::Relaxed);
+                    hide();
+                    break;
+                }
+                Some("NotificationClosed") => {
+                    let (closed, why): (u32, u32) = body.deserialize()?;
+                    if closed != id || (why == EXPIRED && keeps) {
+                        continue;
+                    }
+                    // By the player, unless `hide` came first.
+                    if is_current(id) {
+                        SEEN.store(true, Ordering::Relaxed);
+                    }
+                    break;
+                }
+                _ => {}
+            }
+        }
+        Ok(())
     }
 }
 

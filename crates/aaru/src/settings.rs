@@ -85,7 +85,7 @@ pub struct Settings {
     pub rotation: Option<String>,
     pub animations: bool,
     pub tray: bool,
-    /// Notifications of Windows before something is lost.
+    /// Notifications of the desktop before something is lost.
     pub alerts: bool,
     /// The DPS and what goes along, over the game. The nearby chests and the farming routes have
     /// their own switch: `overlay_chests.on`.
