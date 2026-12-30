@@ -17,23 +17,43 @@ pub enum Element {
     Action,
     /// Last actions played.
     Log,
-    /// Chests around the player.
+    /// Chests around the player, or the guide of a route.
     Radar,
+    /// The same during a fight, where it can have another place.
+    FightRadar,
     /// Buffs on the character played.
     Buffs,
     /// Over the wish screen.
     Pity,
 }
 
-impl Element {
-    pub const ALL: [Self; 6] = [
-        Self::Damage,
-        Self::Action,
-        Self::Log,
-        Self::Radar,
-        Self::Buffs,
-        Self::Pity,
-    ];
+/// When elements are on display: only how the settings are sorted. Each element decides by itself
+/// when it shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Scene {
+    Exploration,
+    #[default]
+    Fight,
+    Wishes,
+}
+
+impl Scene {
+    pub const ALL: [Self; 3] = [Self::Exploration, Self::Fight, Self::Wishes];
+
+    /// The last one is on top.
+    pub const fn elements(self) -> &'static [Element] {
+        match self {
+            Self::Exploration => &[Element::Radar],
+            Self::Fight => &[
+                Element::FightRadar,
+                Element::Damage,
+                Element::Log,
+                Element::Buffs,
+                Element::Action,
+            ],
+            Self::Wishes => &[Element::Pity],
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,6 +63,8 @@ pub struct Layout {
     pub action: Place,
     pub log: Place,
     pub radar: Place,
+    /// During a fight. `None`: the same place.
+    pub fight_radar: Option<Place>,
     pub buffs: Place,
     pub pity: Place,
 }
@@ -107,6 +129,7 @@ impl Default for Layout {
                     gap: 0,
                 },
             },
+            fight_radar: None,
             buffs: place(Edge::Middle, 0, 142),
             pity: Place {
                 x: Spot {
@@ -134,12 +157,23 @@ impl Layout {
         layout
     }
 
+    /// Puts back the elements of a scene where they are by default.
+    pub fn reset(&mut self, scene: Scene) {
+        for element in scene.elements() {
+            match element {
+                Element::FightRadar => self.fight_radar = None,
+                element => *self.place_mut(*element) = Self::default().place(*element),
+            }
+        }
+    }
+
     pub fn place(&self, element: Element) -> Place {
         match element {
             Element::Damage => self.damage,
             Element::Action => self.action,
             Element::Log => self.log,
             Element::Radar => self.radar,
+            Element::FightRadar => self.fight_radar.unwrap_or(self.radar),
             Element::Buffs => self.buffs,
             Element::Pity => self.pity,
         }
@@ -151,6 +185,7 @@ impl Layout {
             Element::Action => &mut self.action,
             Element::Log => &mut self.log,
             Element::Radar => &mut self.radar,
+            Element::FightRadar => self.fight_radar.get_or_insert(self.radar),
             Element::Buffs => &mut self.buffs,
             Element::Pity => &mut self.pity,
         }
@@ -166,7 +201,7 @@ impl Place {
         ]
     }
 
-    fn nearest(position: [f32; 2], size: [f32; 2], screen: [f32; 2]) -> Self {
+    pub fn nearest(position: [f32; 2], size: [f32; 2], screen: [f32; 2]) -> Self {
         Self {
             x: Spot::nearest(position[0], size[0], screen[0]),
             y: Spot::nearest(position[1], size[1], screen[1]),
@@ -290,6 +325,23 @@ mod tests {
         };
         assert_eq!(right.position(DAMAGE, SCREEN)[0], 1622.);
         assert_eq!(right.position(DAMAGE, [2580., 1080.])[0], 2282.);
+    }
+
+    #[test]
+    fn the_chests_have_their_own_place_in_fights_once_moved() {
+        let mut layout = Layout::default();
+        layout.radar.x.gap = 100;
+        assert_eq!(layout.place(Element::FightRadar), layout.radar);
+        layout.place_mut(Element::FightRadar).x.gap = 300;
+        layout.damage.x.gap = 50;
+        assert_eq!((layout.radar.x.gap, layout.radar.y.gap), (100, 0));
+        assert_eq!(layout.place(Element::FightRadar).x.gap, 300);
+        // One scene leaves the others alone.
+        layout.reset(Scene::Fight);
+        assert_eq!(layout.place(Element::FightRadar), layout.radar);
+        assert_eq!((layout.damage.x.gap, layout.radar.x.gap), (28, 100));
+        layout.reset(Scene::Exploration);
+        assert_eq!(layout, Layout::default());
     }
 
     #[test]

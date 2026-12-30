@@ -9,6 +9,7 @@ use std::sync::LazyLock;
 use serde::{Deserialize, Serialize};
 
 use crate::combat::{Element, EntityId, Fight, Hit, Kind, Source};
+use crate::gear;
 use crate::ids::by_id;
 use crate::lang::Lang;
 use crate::origins::{self, hash};
@@ -596,6 +597,25 @@ impl Fight {
         turns.filter(|(from, to)| from < to).collect()
     }
 
+    /// An enemy's resistances at that time, in `gear::RESISTS` order: what the server told
+    /// when it appeared, then what every effect on it changes. Those with an amount we do
+    /// not know are left out.
+    pub fn resists(&self, enemy: EntityId, at: i64) -> Option<[f32; 8]> {
+        let mut values = self.enemies.get(&enemy)?.resists?;
+        let active = self.buffs.iter();
+        let active = active.filter(|b| b.target == enemy && b.is_active(at));
+        for (stat, value) in active.flat_map(|b| &b.stats) {
+            let element = gear::RESISTS.iter().position(|e| match stat {
+                Stat::ElementResist(element) => element == e,
+                _ => false,
+            });
+            if let Some(element) = element {
+                values[element] += value.unwrap_or_default();
+            }
+        }
+        Some(values)
+    }
+
     /// What was changing the attacker's stats, then the enemy's, when a hit landed. The
     /// game sometimes keeps the stats of the moment when the attack was made: the packets
     /// do not tell.
@@ -795,11 +815,81 @@ pub fn sum<'a>(stats: impl Iterator<Item = &'a (Stat, Option<f32>)>) -> Stats {
 
 #[derive(Deserialize)]
 struct File {
+    enemies: Enemies,
     stats: HashMap<String, Stat>,
     effects: HashMap<String, Effect>,
     attacks: HashMap<String, Vec<Attack>>,
     #[serde(deserialize_with = "by_id")]
     gadgets: HashMap<u64, Vec<Attack>>,
+}
+
+/// The enemies that change their own resistances: armour, stages...
+#[derive(Deserialize)]
+struct Enemies {
+    /// How many effects come first for each affix.
+    #[serde(deserialize_with = "by_id")]
+    affixes: HashMap<u64, u64>,
+    /// Place in `configs`.
+    #[serde(deserialize_with = "by_id")]
+    monsters: HashMap<u64, usize>,
+    configs: Vec<Config>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Config {
+    /// How many steps each effect has, -1 if it is not known.
+    steps: Vec<i64>,
+    /// The effects that matter here, by place.
+    #[serde(deserialize_with = "by_id")]
+    resists: HashMap<u64, String>,
+}
+
+/// The number of an enemy's first effect, without affixes. Checked on 13 kinds of enemies.
+const FIRST_EFFECT: u64 = 2;
+
+/// Finds an enemy's effects from their numbers alone: the packets do not name those it
+/// puts on itself.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct OwnEffects {
+    config: &'static Config,
+    first: u64,
+}
+
+impl OwnEffects {
+    pub(crate) fn new(monster: u64, affixes: &[u64]) -> Option<Self> {
+        let enemies = &TABLE.enemies;
+        let config = enemies.configs.get(*enemies.monsters.get(&monster)?)?;
+        let before = affixes.iter().filter_map(|a| enemies.affixes.get(a));
+        let first = FIRST_EFFECT + before.sum::<u64>();
+        Some(Self { config, first })
+    }
+
+    /// Whether the game's data has such a step. If not, the numbers are not what we think.
+    /// Those after the last effect that matters do not tell: the Iniquitous Baptist's are
+    /// one lower from there on, for a reason we do not know.
+    pub(crate) fn fits(self, number: u64, step: u64) -> bool {
+        let Some(place) = number.checked_sub(self.first) else {
+            return true;
+        };
+        if self.config.resists.keys().all(|last| place > *last) {
+            return true;
+        }
+        let steps = self.config.steps.get(place as usize);
+        steps.is_none_or(|steps| *steps < 0 || (step as i64) < *steps)
+    }
+
+    pub(crate) fn has(self, effect: u64) -> bool {
+        self.config
+            .resists
+            .values()
+            .any(|name| hash(name) == effect)
+    }
+
+    /// Hash of the effect's name, for those that change resistances.
+    pub(crate) fn effect(self, number: u64) -> Option<u64> {
+        let place = number.checked_sub(self.first)?;
+        self.config.resists.get(&place).map(|name| hash(name))
+    }
 }
 
 #[derive(Deserialize)]
@@ -890,6 +980,7 @@ enum Token {
 }
 
 struct Table {
+    enemies: Enemies,
     /// By hash of the property's name.
     stats: HashMap<u64, Stat>,
     effects: HashMap<u64, Effect>,
@@ -912,6 +1003,7 @@ static TABLE: LazyLock<Table> = LazyLock::new(|| {
     let attacks = attacks.map(|(name, kinds)| (hash(name), bits(kinds)));
     let gadgets = file.gadgets.iter().map(|(id, kinds)| (*id, bits(kinds)));
     Table {
+        enemies: file.enemies,
         stats: stats.map(|(name, stat)| (hash(name), *stat)).collect(),
         effects: effects.collect(),
         attacks: attacks.collect(),
