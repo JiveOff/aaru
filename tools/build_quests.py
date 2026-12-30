@@ -3,13 +3,13 @@
 
     python3 tools/build_quests.py [commit]
 
-quests.json: [numbers, kind, region, chapter, start, before, rank, waits, primogems, apart]. Several numbers when quests of the same
+quests.json: [numbers, kind, region, chapter, start, before, rank, waits, primogems, over, character]. Several numbers when quests of the same
 region have the same title: the game gives one of them, or the same one again. Regions are
 the game's cities, 0 elsewhere. The start is [scene, x, height, z], or null: where the game
 sends the player for the first step, only for the worlds of the official map. `before`: the
 quests to do first that the data tells; the game's own conditions are not in it. `rank`: the
 Adventure Rank of the chapter, or 0. `waits`: the steps with nothing for the player to do.
-`apart`: of a past event, or only for who owns a character: shown once received.
+`over`: of a past event, see `over`. `character`: the one to own, then its level or 0, or null.
 
 Left out: hidden quests, commissions, those of events, that most players can no longer do, and
 hangouts, that the game does not send with the other quests.
@@ -69,17 +69,20 @@ ELSEWHERE = {
     **dict.fromkeys([70050, 70815, 70822, 70823, 72802], 2),
     40060: 3,
     **dict.fromkeys([70100, 74667], 8),
-    # Another number for The Festering Fang.
-    75197: 1,
 }
-# Without anything in the tables that says so: the events Of Drink A-Dreaming and Sightseeing With
-# Friends, then "Gliding Training at Windrise", a test of Amber's story.
-PAST = {70510, 73355, 482}
-# Of characters: the tea parties of Sandrone, Linnea's archive, the Witch's Homework, the Witch's
-# Revelations. The quests that open the last two are for everyone.
-TEA = f"{TABLES}MarionetteTeaTimeQuestExcelConfigData.json"
-OF_CHARACTERS = {76218, *range(76170, 76173), *range(76188, 76202)}
-OF_CHARACTERS |= {*range(10003, 10011), 70074, 70092, 70096, *range(74692, 74699)}
+# Nothing in the tables says it: the end of the event Of Drink A-Dreaming, then "Gliding Training at
+# Windrise", a test of Amber's story.
+PAST = {70510, 482}
+# What to do first, by quest.
+FIRST = f"{TABLES}MainQuestFmtQuestRelateExcelConfigData.json"
+AVATARS = f"{TABLES}AvatarExcelConfigData.json"
+ITEMS = f"{TABLES}MaterialExcelConfigData.json"
+# The quests that need a character. The game keeps the names of some fields to itself: the level is
+# the one that its own text gives, "Lv. 70 or higher".
+WITCHES = f"{TABLES}AvatarEnhanceTopicExcelConfigData.json"
+WITCHES_LEVEL = "OJCKEJLDJPP"
+NATURALIST = f"{TABLES}NaturalistHandBookExcelConfigData.json"
+TEA = f"{TABLES}MarionetteTeaTimeOverallExcelConfigData.json"
 # In the English name of a chapter: hangouts, and quests of the developers.
 NOT_SENT = re.compile("Hangout|Beta Testing")
 # How far apart, in metres, the places of the same person may be to know where they are.
@@ -259,13 +262,45 @@ def named_by(game, pattern, known):
     return found
 
 
-def over(game, listed, titles, points):
-    """The World Quests of past events that the game does not mark as such: an event names them,
-    nothing that stays in the game does, and they are not on the official map. The quests of a
+def after_event(game, quests):
+    """The quests that come after one that the game marks as of an event."""
+    of_event = {
+        q["id"]
+        for q in quests
+        if q.get("activityId") or q.get("mainQuestTag") == "MAINQUEST_TAG_ACTIVITY"
+    }
+    # The field without a readable name: several quests, to finish first.
+    for row in game.read(FIRST):
+        if of_event & set(row.get("MBMBIAELMGP", [])):
+            yield row["mainQuestID"]
+
+
+def characters(game, text):
+    """By quest, the character to own, then its level or 0."""
+    found = {}
+    for row in game.read(WITCHES):
+        found[row["questId"] // 100] = [row["avatarId"], row[WITCHES_LEVEL]]
+    for row in game.read(NATURALIST):
+        steps = (n for path, n in numbers(row) if n > 1000000 and n != row["avatarId"])
+        found |= {n // 100: [row["avatarId"], 0] for n in steps}
+    # The tea parties have an item for which only the name says whose it is.
+    names = {a["id"]: text.get(str(a["nameTextMapHash"])) for a in game.read(AVATARS)}
+    items = {i["id"]: text.get(str(i["nameTextMapHash"]), "") for i in game.read(ITEMS)}
+    for row in game.read(TEA):
+        item = items[row["itemId"]]
+        owner = min(a for a, name in names.items() if name and item.startswith(f"{name}'s "))
+        found |= {n // 100: [owner, 0] for _, n in numbers(row) if n > 1000000}
+    return found
+
+
+def over(game, quests, listed, titles, points):
+    """The World Quests of past events that the game does not mark as such: an event or one of its
+    quests names them, nothing that stays in the game does, and they are not on the official map. The quests of a
     chapter stay, unless it has several and all of them are of an event."""
     # The oldest numbers are short, and look like others.
     known = {q["id"] for q in listed if KINDS[q.get("type")] == "world" and q["id"] >= 10000}
-    found = named_by(game, EVENTS, known) - named_by(game, LASTING, known) - points
+    found = named_by(game, EVENTS, known) | (known & set(after_event(game, quests)))
+    found -= named_by(game, LASTING, known) | points
     chapters = {}
     for quest in listed:
         chapters.setdefault(titles.get(quest.get("chapterId")), set()).add(quest["id"])
@@ -285,6 +320,7 @@ def shown(quest, named, points):
 def main():
     commit = sys.argv[1] if len(sys.argv) > 1 else None
     paths = [QUESTS, REWARDS, CHAPTERS, CITIES, MARKS, STEPS, QUEST, *PEOPLE, *TABLES_READ]
+    paths += [FIRST, AVATARS, ITEMS, WITCHES, NATURALIST, TEA]
     with source(commit, paths + text_files()) as game:
         texts = {language: game.text(language) for language in LANGUAGES}
         chapters = {c["id"]: c for c in game.read(CHAPTERS)}
@@ -310,8 +346,8 @@ def main():
         first = before(game, quests, marks, {quest["id"] for quest in listed})
         # The same title can have several numbers.
         titles = {n: texts["en"].get(str(c["chapterTitleTextMapHash"])) for n, c in chapters.items()}
-        apart = over(game, listed, titles, points) | PAST | OF_CHARACTERS
-        apart |= {quest["parentQuestId"] for quest in game.read(TEA)}
+        past = over(game, quests, listed, titles, points) | PAST
+        needed = characters(game, texts["en"])
         rows, same = [], {}
         for quest in listed:
             number, chapter = quest["id"], quest.get("chapterId", 0)
@@ -325,11 +361,12 @@ def main():
                 row[5] = sorted({*row[5], *first[number]} - {*row[0]})
                 row[7] += waits(game, number)
                 row[8] = max(row[8], primogems(quest, rewards))
-                row[9] &= number in apart
+                row[9] &= number in past
                 continue
             row = [[number], kind, where, chapter if chapter in chapters else 0, at]
             row += [sorted(first[number]), chapters.get(chapter, {}).get("needPlayerLevel", 0)]
-            row += [list(waits(game, number)), primogems(quest, rewards), number in apart]
+            row += [list(waits(game, number)), primogems(quest, rewards)]
+            row += [number in past, needed.get(number)]
             same[kind, where, title(quest)] = row
             rows.append((row, quest))
 
