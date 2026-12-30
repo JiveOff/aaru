@@ -33,7 +33,7 @@ pub(crate) fn smooth(time: f32, (start, length): (f32, f32)) -> f32 {
 
 /// The same, from 0 to 1 of the time, for what leaves one place for another: it
 /// starts gently too, and slows down for most of the way.
-pub(super) fn glide(time: f32) -> f32 {
+pub(crate) fn glide(time: f32) -> f32 {
     1. - (1. - time.clamp(0., 1.).powf(1.5)).powi(4)
 }
 
