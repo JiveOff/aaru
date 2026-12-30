@@ -933,7 +933,9 @@ impl Stats {
             let paint = move |bounds, (), window: &mut Window, cx: &mut App| {
                 part(&scene, bounds, window, cx)
             };
-            canvas(|_, _, _| (), paint).absolute().size_full()
+            // A canvas ignores its own opacity.
+            let canvas = canvas(|_, _, _| (), paint).size_full();
+            div().absolute().size_full().child(canvas)
         };
         let trail = self.map_view.light(Toggle::Trail).on;
         let names = self.map_view.light(Toggle::Names).on;
