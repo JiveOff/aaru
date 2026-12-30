@@ -107,9 +107,14 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
 
 - `history.jsonl` has one line of totals per fight, never deleted: records and the
   menu are made from it. `fights/<time of the first hit>.json.gz` is the whole fight,
-  read only when it is opened. `Settings::keep_fights` (30 days; 0: forever) deletes
+  read only when it is opened. `Settings::keep_fights` (90 days; 0: forever) deletes
   these files when Aaru starts, not when the setting is changed: a wrong click can
-  be undone.
+  be undone. Up to 0.1.4 the default was 30 days, saved as such: a saved 30 becomes 90,
+  unless `keep_fights_chosen` says that it was picked since.
+- A week before the first details go, a line on the overview says so
+  (`crates/aaru/src/view/reminders.rs`), less when they are kept less than a month. Pinned, deleted and
+  hidden fights do not count, nor those that only have their totals. Once closed, it comes back
+  when another length is chosen.
 - The file is `combat::Fight` as it is, not the open format: that one leaves out what
   the page needs. A new field in `Fight` needs nothing. One in `Hit`, `Cast`, `Entity`
   or `Distance` needs `#[serde(default)]`, and no variant may be renamed: the test

@@ -1,4 +1,4 @@
-//! What the game is about to forget.
+//! What is about to be lost.
 
 use aaru_core::lang::Lang;
 use chrono::NaiveDate;
@@ -37,6 +37,41 @@ impl Text {
             (Lang::French, true) => {
                 format!("Le jeu en oublie depuis le {day}. Ouvre {place} pour garder le reste.")
             }
+        }
+    }
+
+    pub fn expiring_fights(&self, count: usize) -> String {
+        match (self.lang, count) {
+            (Lang::English, 1) => "1 fight expires soon".into(),
+            (Lang::French, 1) => "1 combat expire bientôt".into(),
+            (Lang::English, _) => format!("{count} fights expire soon"),
+            (Lang::French, _) => format!("{count} combats expirent bientôt"),
+        }
+    }
+
+    /// `late`: they only wait for Aaru to start again.
+    pub fn expiring_fights_detail(&self, day: NaiveDate, late: bool) -> String {
+        let day = self.date(day);
+        match (self.lang, late) {
+            (Lang::English, false) => {
+                format!("Their details go from {day}, the totals stay.")
+            }
+            (Lang::French, false) => {
+                format!("Leur détail disparaît à partir du {day}, les totaux restent.")
+            }
+            (Lang::English, true) => {
+                "Their details go the next time Aaru starts, the totals stay.".into()
+            }
+            (Lang::French, true) => {
+                "Leur détail disparaît au prochain lancement d'Aaru, les totaux restent.".into()
+            }
+        }
+    }
+
+    pub fn keep_fights_longer(&self) -> &'static str {
+        match self.lang {
+            Lang::English => "Change how long",
+            Lang::French => "Changer la durée",
         }
     }
 }

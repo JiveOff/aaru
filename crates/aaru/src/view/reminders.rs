@@ -1,4 +1,5 @@
-//! On the overview, what the game is about to forget for lack of having been read.
+//! On the overview, what is about to be lost: what the game forgets for lack of having been
+//! read, and the details of old fights.
 
 use aaru_core::wishes::ledger::Coin;
 use aaru_core::wishes::wish_log::Problem;
@@ -10,6 +11,8 @@ use super::*;
 const DAY: i64 = 24 * 3600 * 1000;
 /// How long before the first loss.
 const WARNING: i64 = 30 * DAY;
+/// The same for the fights, a quarter of the time they are kept at most.
+const FIGHTS_WARNING: i64 = 7 * DAY;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reminder {
@@ -35,6 +38,11 @@ impl Reminder {
     }
 }
 
+/// How long before the first fight goes.
+fn fights_warning(days: u32) -> i64 {
+    FIGHTS_WARNING.min(i64::from(days) * DAY / 4)
+}
+
 impl Stats {
     /// Nothing for who never read these histories.
     pub(super) fn reminders(&self, model: &Model, cx: &mut Context<Self>) -> Option<Div> {
@@ -57,9 +65,10 @@ impl Stats {
         let rows = due.into_iter().filter_map(|(reminder, lost)| {
             let day = day_of(lost?)?;
             let late = lost? <= now;
-            Some(self.reminder(reminder, day, late, cx))
+            Some(self.reminder(reminder, day, late, cx).into_any_element())
         });
-        let rows: Vec<_> = rows.collect();
+        let mut rows: Vec<_> = rows.collect();
+        rows.extend(self.expiring_fights(model, now, cx));
         (!rows.is_empty()).then(|| {
             v_flex()
                 .flex_shrink_0()
@@ -67,6 +76,58 @@ impl Stats {
                 .gap(px(2.))
                 .children(rows)
         })
+    }
+
+    /// Closed, it stays so until another length is chosen: who plays every day would
+    /// always have it.
+    fn expiring_fights(
+        &self,
+        model: &Model,
+        now: i64,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let days = self.settings.keep_fights;
+        if self.settings.closed_expiry == Some(days) {
+            return None;
+        }
+        let (count, first) = model.expiring(days, now + fights_warning(days))?;
+        let lost = first + i64::from(days) * DAY;
+        let text = self.text();
+        let row = h_flex()
+            .py(px(2.))
+            .gap(px(8.))
+            .text_size(px(12.5))
+            .child(clock())
+            .child(div().flex_shrink_0().child(text.expiring_fights(count)))
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(theme::muted())
+                    .child(text.expiring_fights_detail(day_of(lost)?, lost <= now)),
+            )
+            .child(
+                Button::new("keep-fights-longer")
+                    .framed()
+                    .flex_shrink_0()
+                    .label(text.keep_fights_longer())
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.open_settings(Tab::Fights, window, cx);
+                    })),
+            )
+            .child(
+                Button::new("close-expiry")
+                    .quiet()
+                    .flex_shrink_0()
+                    .icon(Icon::new(IconName::X))
+                    .tooltip(text.close)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.settings.closed_expiry = Some(days);
+                        this.save();
+                        cx.notify();
+                    })),
+            );
+        Some(row.into_any_element())
     }
 
     fn reminder(
@@ -94,12 +155,7 @@ impl Stats {
                 }
                 Reminder::Wishes => this.go(Page::Wishes, window, cx),
             }))
-            .child(
-                Icon::new(IconName::Clock)
-                    .size(px(14.))
-                    .flex_shrink_0()
-                    .text_color(theme::orange()),
-            )
+            .child(clock())
             .child(div().flex_shrink_0().child(title))
             .child(
                 div()
@@ -111,9 +167,22 @@ impl Stats {
     }
 }
 
+fn clock() -> Icon {
+    Icon::new(IconName::Clock)
+        .size(px(14.))
+        .flex_shrink_0()
+        .text_color(theme::orange())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{DAY, Reminder};
+    use super::{DAY, Reminder, fights_warning};
+
+    #[test]
+    fn a_short_time_does_not_warn_of_every_fight() {
+        assert_eq!(fights_warning(90), 7 * DAY);
+        assert!(fights_warning(7) < 2 * DAY);
+    }
 
     #[test]
     fn warns_a_month_before_the_first_loss() {

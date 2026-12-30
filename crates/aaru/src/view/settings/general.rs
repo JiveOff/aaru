@@ -333,6 +333,7 @@ impl Stats {
             let active = self.settings.keep_fights == days;
             chip(text.days(days), active).on_click(cx.listener(move |this, _, _, cx| {
                 this.settings.keep_fights = days;
+                this.settings.keep_fights_chosen = true;
                 this.save();
                 cx.notify();
             }))

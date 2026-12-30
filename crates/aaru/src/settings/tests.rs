@@ -21,6 +21,8 @@ fn survives_a_round_trip_and_missing_fields() {
         announcements: false,
         closed_announcement: Some(71),
         keep_fights: 0,
+        keep_fights_chosen: true,
+        closed_expiry: Some(90),
         trails: false,
         sessions: false,
         count_shields: false,
@@ -99,6 +101,17 @@ fn survives_a_round_trip_and_missing_fields() {
     // Saved by 0.1.1, where it was the default.
     let old = toml::from_str::<Settings>("wonderland_timer = false").unwrap();
     assert!(old.wonderland_timer);
+}
+
+#[test]
+fn fights_never_expire_sooner_than_before() {
+    let days = |text: &str| Settings::read(text).unwrap().keep_fights;
+    // The old default, then the other choices of back then.
+    assert_eq!(days("keep_fights = 30"), 90);
+    for kept in [0, 7, 90, 365] {
+        assert_eq!(days(&format!("keep_fights = {kept}")), kept);
+    }
+    assert_eq!(days("keep_fights = 30\nkeep_fights_chosen = true"), 30);
 }
 
 #[test]

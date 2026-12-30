@@ -1,6 +1,7 @@
 //! What Aaru knows at a given time.
 
 use std::borrow::Cow;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 #[cfg(any(windows, target_os = "linux"))]
 use std::time::Instant;
@@ -107,6 +108,8 @@ pub struct Model {
     /// player deleted: see `kept`.
     pub history: Vec<Summary>,
     pub marks: Marks,
+    /// Those of past sessions that still had their details when the account was loaded.
+    pub detailed: BTreeSet<i64>,
     /// Saved on each change, even when replaying: it does not come from the
     /// capture.
     pub wishes: History,
@@ -172,6 +175,7 @@ impl Model {
             since: None,
             history: Vec::new(),
             marks: Marks::default(),
+            detailed: BTreeSet::new(),
             wishes: History::default(),
             uid: None,
             saved: Vec::new(),
@@ -440,6 +444,18 @@ impl Model {
         !self.listing.holds(fight, seconds)
             && !self.marks.pinned.contains(&fight.at)
             && self.live_fight().and_then(Fight::started) != Some(fight.at)
+    }
+
+    /// How many listed fights will be too old at `then` for their details to be kept `days`
+    /// days, and the first of them.
+    pub fn expiring(&self, days: u32, then: i64) -> Option<(usize, i64)> {
+        let mut fights = self.kept().filter(|f| {
+            self.detailed.contains(&f.at)
+                && self.marks.is_outdated(f.at, days, then)
+                && !self.is_hidden(f)
+        });
+        let first = fights.next()?.at;
+        Some((1 + fights.count(), first))
     }
 
     pub fn summary(&self, at: i64) -> Option<Cow<'_, Summary>> {

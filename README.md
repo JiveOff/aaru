@@ -84,7 +84,7 @@ https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
 - **Endgame modes** are recognized: Spiral Abyss, Imaginarium Theater, Stygian Onslaught
   and Miliastra Wonderland. In some DPS test worlds, Aaru can follow the world's own timer.
 - **History**: find any past fight by enemy, character, mode or duration, and pin the ones
-  that matter. Full details are kept for 30 days by default, or forever if you prefer.
+  that matter. Full details are kept for 90 days by default, or forever if you prefer.
 - **Export** to [gcsim](https://gcsim.app), to compare a fight with its simulation, or to
   an [open file format](docs/fight-format.md).
 

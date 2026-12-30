@@ -1,5 +1,6 @@
 //! The files of an account.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 use std::{fs, io};
@@ -90,6 +91,10 @@ pub(super) fn saved_sessions(uid: Option<u64>) -> Sessions {
 pub(super) fn saved_marks(uid: Option<u64>) -> Marks {
     let marks = file(uid, MARKS).and_then(|path| Marks::load(&path).ok());
     marks.unwrap_or_default()
+}
+
+pub(super) fn saved_fights(uid: Option<u64>) -> BTreeSet<i64> {
+    file(uid, FIGHTS).map_or_else(BTreeSet::new, |folder| fight_store::list(&folder))
 }
 
 pub fn saved_wishes(uid: u64) -> io::Result<History> {
