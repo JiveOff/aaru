@@ -314,8 +314,8 @@ impl History {
     }
 
     /// Without the wishes just made, while the game may still be playing their animation: the
-    /// pity would tell what they give. Another wish, or the wish screen opened again, means that
-    /// it is over. `opened`: when that screen opened. In Unix milliseconds.
+    /// pity would tell what they give. Another wish, or the wish screen or a menu opened again,
+    /// means that it is over. `opened`: when that was. In Unix milliseconds.
     pub fn revealed(&self, opened: i64, now: i64) -> Cow<'_, Self> {
         let clock = |at| server_time(at, self.timezone);
         let live = self.wishes.iter().filter(|w| w.live).map(|w| w.time);

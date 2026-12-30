@@ -77,7 +77,9 @@ impl Pity {
             None => banners::has_chronicled(now, model.wishes.timezone),
         };
         let lucky = model.world.wished.filter(|(at, _)| is_lucky(*at));
-        let pity = Self::of(&model.wishes.revealed(opened, now), chronicled);
+        // The game tells it again when an animation ends or is skipped, and for the shop.
+        let seen = model.world.menu_opened.map_or(opened, |at| at.max(opened));
+        let pity = Self::of(&model.wishes.revealed(seen, now), chronicled);
         Self { lucky, ..pity }.wanted(settings)
     }
 
@@ -436,5 +438,33 @@ mod tests {
         assert!(example.size()[0] < pity.size()[0]);
         model.world.leave();
         assert_eq!(Pity::new(&model, &settings, 1_000), None);
+    }
+
+    #[test]
+    fn counts_a_wish_once_its_animation_is_skipped() {
+        let settings = Settings {
+            overlay_pity: Some(true),
+            ..Settings::default()
+        };
+        let mut model = Model::new(&settings).unwrap();
+        let opened = 1_798_600_000_000;
+        let open_menu = |model: &mut Model, at| {
+            model.world.command(at, Direction::Sent, 830, &[0x48, 1]);
+        };
+        open_menu(&mut model, opened);
+        model.world.command(opened, Direction::Sent, 27996, &[]);
+        // The second one, 20 s later.
+        let wishes = r#"{"timezone": 1, "wishes": [
+            {"id": 1, "gacha": 302, "time": "2026-12-01T12:00:00", "stars": 3, "item": 0},
+            {"id": 0, "gacha": 302, "time": "2026-12-30T04:07:00", "stars": 3, "item": 0, "live": true}
+        ]}"#;
+        model.wishes = serde_json::from_str(wishes).unwrap();
+        let count = |model: &Model, at| {
+            let pity = Pity::new(model, &settings, at).unwrap();
+            pity.count(Banner::Weapon)
+        };
+        assert_eq!(count(&model, opened + 24_000), Some(1), "not told yet");
+        open_menu(&mut model, opened + 25_000);
+        assert_eq!(count(&model, opened + 25_000), Some(2));
     }
 }
