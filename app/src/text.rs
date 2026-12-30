@@ -14,6 +14,7 @@ mod fight;
 mod fights;
 mod goals;
 mod inventory;
+mod ledger;
 mod map;
 mod menu;
 mod numbers;
@@ -76,6 +77,7 @@ pub struct Text {
     pub fights: &'static fights::Fights,
     pub goals: &'static goals::Goals,
     pub inventory: &'static inventory::Inventory,
+    pub ledger: &'static ledger::Ledger,
     pub map: &'static map::MapText,
     pub menu: &'static menu::Menu,
     pub onboarding: &'static onboarding::Onboarding,
@@ -135,6 +137,7 @@ static ENGLISH: Text = Text {
     fights: &fights::ENGLISH,
     goals: &goals::ENGLISH,
     inventory: &inventory::ENGLISH,
+    ledger: &ledger::ENGLISH,
     map: &map::ENGLISH,
     menu: &menu::ENGLISH,
     onboarding: &onboarding::ENGLISH,
@@ -194,6 +197,7 @@ static FRENCH: Text = Text {
     fights: &fights::FRENCH,
     goals: &goals::FRENCH,
     inventory: &inventory::FRENCH,
+    ledger: &ledger::FRENCH,
     map: &map::FRENCH,
     menu: &menu::FRENCH,
     onboarding: &onboarding::FRENCH,
