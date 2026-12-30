@@ -72,6 +72,9 @@ impl MapView {
             return;
         }
         self.aimed = place;
+        let point = self.point_of_start().map(|(id, _)| id);
+        let floor = point.and_then(|id| self.floors.of_point(id));
+        self.floors.open(floor);
         if let Some(centre) = place {
             let zoom = self.camera.map_or(AROUND, |camera| camera.zoom.max(AROUND));
             let map = self.map;

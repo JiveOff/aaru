@@ -1,9 +1,10 @@
 //! The official map behind the radar and the guide: a round or square piece of it.
 
 use std::fmt::Write as _;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use aaru_core::floors::Floor;
 use aaru_core::images;
 use aaru_core::map::{Map, TILE};
 use gpui_kit::{
@@ -32,7 +33,31 @@ pub struct Land {
     pub side: Pixels,
     /// Of its corners.
     pub radius: Pixels,
+    /// Of the floor that the player is on, over the darkened map.
+    pub plan: Option<Arc<Plan>>,
 }
+
+#[derive(Debug, PartialEq)]
+pub struct Plan {
+    /// For `images`.
+    pub image: String,
+    /// Its left, top, right and bottom on the map.
+    pub area: [f32; 4],
+}
+
+impl Plan {
+    pub fn of(floor: &Floor) -> Arc<Self> {
+        Arc::new(Self {
+            image: floor.image.clone(),
+            area: floor.area,
+        })
+    }
+}
+
+/// What the plan of a floor leaves of the light of the map.
+const SHADE: f32 = 0.34;
+/// In `Piece::there`, after the images.
+const PLAN: u16 = 1 << (ACROSS * ACROSS);
 
 /// The images that it needs: the place of the first one, on the map.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -59,8 +84,13 @@ impl Grid {
         TILE * 2f32.powi(self.level as i32)
     }
 
+    fn there(self, plan: Option<&Plan>) -> u16 {
+        let plan = plan.is_some_and(|plan| has_image(&plan.image));
+        self.tiles_there() | if plan { PLAN } else { 0 }
+    }
+
     /// Which images are there. The others are asked for.
-    fn there(self) -> u16 {
+    fn tiles_there(self) -> u16 {
         let names = self.names().enumerate();
         let there = names.filter(|(_, (.., name))| {
             let name = name.as_ref();
@@ -70,7 +100,7 @@ impl Grid {
     }
 
     /// One image out of them all, away from the window's thread.
-    fn compose(self) -> Option<RenderImage> {
+    fn compose(self, plan: Option<&Plan>) -> Option<RenderImage> {
         let across = SIDE * ACROSS;
         let mut pixels = vec![0; across * across * 4];
         for (column, row, name) in self.names() {
@@ -86,8 +116,73 @@ impl Grid {
                 pixels[start..start + line.len()].copy_from_slice(line);
             }
         }
+        let picture = plan.filter(|plan| has_image(&plan.image));
+        let picture = picture.and_then(|plan| Some((plan, opened(&plan.image)?)));
+        if let Some((plan, picture)) = picture {
+            self.lay(plan.area, picture.buffer(), &mut pixels);
+        }
         images::drawn(across as u32, pixels).map(|frame| RenderImage::new([frame]))
     }
+}
+
+impl Grid {
+    /// The plan over the darkened map. `area`: as in `Plan`.
+    fn lay(self, area: [f32; 4], picture: &images::RgbaImage, pixels: &mut [u8]) {
+        let across = SIDE * ACROSS;
+        let step = self.side() / TILE;
+        let [left, top, right, bottom] = area;
+        let scale = [
+            picture.width() as f32 / (right - left),
+            picture.height() as f32 / (bottom - top),
+        ];
+        // From afar, a pixel here stands for several of the plan.
+        let count = (step * scale[0]).round().clamp(1., 4.) as usize;
+        for (i, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            for value in &mut pixel[..3] {
+                *value = (f32::from(*value) * SHADE) as u8;
+            }
+            let at = |axis: usize, place: usize, part: usize| {
+                let part = (part as f32 + 0.5) / count as f32;
+                let first = self.first[axis] as f32 * self.side();
+                let from = first + (place as f32 + part) * step - area[axis];
+                (from * scale[axis]).floor()
+            };
+            let mut sum = [0.; 4];
+            for part in 0..count * count {
+                let x = at(0, i % across, part % count);
+                let y = at(1, i / across, part / count);
+                if x < 0. || y < 0. {
+                    continue;
+                }
+                let Some(found) = picture.get_pixel_checked(x as u32, y as u32) else {
+                    continue;
+                };
+                let alpha = f32::from(found.0[3]) / 255.;
+                for (sum, value) in sum.iter_mut().zip(&found.0[..3]) {
+                    *sum += f32::from(*value) * alpha;
+                }
+                sum[3] += alpha;
+            }
+            let parts = (count * count) as f32;
+            let clear = 1. - sum[3] / parts;
+            for (value, sum) in pixel.iter_mut().zip(&sum[..3]) {
+                *value = (f32::from(*value) * clear + sum / parts) as u8;
+            }
+            pixel[3] = pixel[3].max((255. * (1. - clear)) as u8);
+        }
+    }
+}
+
+/// The last plan read: the next piece often needs the same.
+fn opened(name: &str) -> Option<Arc<images::Frame>> {
+    static LAST: Mutex<Option<(String, Arc<images::Frame>)>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+    if last.as_ref().is_none_or(|(known, _)| known != name) {
+        *last = None;
+        let plan = images::decode(&read_image(name)?, false)?;
+        *last = Some((name.to_owned(), Arc::new(plan)));
+    }
+    last.as_ref().map(|(_, plan)| plan.clone())
 }
 
 impl Land {
@@ -134,13 +229,25 @@ impl Land {
                 );
             }
         }
+        if let Some(plan) = self.plan.as_ref().filter(|plan| has_image(&plan.image)) {
+            let [left, top] =
+                [0, 1].map(|axis| (plan.area[axis] - self.centre[axis]) * self.zoom + side / 2.);
+            let [wide, high] =
+                [0, 1].map(|axis| (plan.area[axis + 2] - plan.area[axis]) * self.zoom);
+            let _ = write!(
+                html,
+                "<div style=\"position:absolute;left:0;top:0;width:100%;height:100%;background:rgba(0,0,0,{:.2})\"></div><img src=\"/images/{}\" style=\"position:absolute;left:{left:.2}px;top:{top:.2}px;width:{wide:.2}px;height:{high:.2}px;max-width:none;border-radius:0\">",
+                1. - SHADE,
+                plan.image
+            );
+        }
         *html += "</div>";
     }
 
     fn paint(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
         let wanted = self.grid();
         // The one before stays until the new one is made.
-        let Some((grid, picture)) = piece(wanted, cx) else {
+        let Some((grid, picture)) = piece(wanted, self.plan.as_ref(), cx) else {
             return;
         };
         let corner = point(px(self.corner(grid, 0, 0)), px(self.corner(grid, 1, 0)));
@@ -175,6 +282,7 @@ impl From<Land> for Child {
 
 struct Piece {
     grid: Grid,
+    plan: Option<Arc<Plan>>,
     /// The images it is made of, one bit for each.
     there: u16,
     /// `None` until it is made.
@@ -190,13 +298,15 @@ struct Pieces(Vec<Piece>);
 impl Global for Pieces {}
 
 /// The piece wanted, or else the last one of the same map.
-fn piece(wanted: Grid, cx: &mut App) -> Option<(Grid, Arc<RenderImage>)> {
+fn piece(wanted: Grid, plan: Option<&Arc<Plan>>, cx: &mut App) -> Option<(Grid, Arc<RenderImage>)> {
     let now = Instant::now();
     let pieces = &mut cx.default_global::<Pieces>().0;
-    let place = pieces.iter().position(|piece| piece.grid == wanted);
+    let is_it = |piece: &Piece| piece.grid == wanted && piece.plan.as_ref() == plan;
+    let place = pieces.iter().position(is_it);
     let place = place.unwrap_or_else(|| {
         pieces.push(Piece {
             grid: wanted,
+            plan: plan.cloned(),
             there: 0,
             picture: None,
             making: false,
@@ -207,21 +317,24 @@ fn piece(wanted: Grid, cx: &mut App) -> Option<(Grid, Arc<RenderImage>)> {
     });
     let piece = &mut pieces[place];
     piece.used = now;
-    if !piece.making && piece.there.count_ones() < (ACROSS * ACROSS) as u32 {
-        look(wanted, cx);
+    let all = (PLAN - 1) | if plan.is_some() { PLAN } else { 0 };
+    if !piece.making && piece.there != all {
+        look(wanted, plan.cloned(), cx);
     }
     let pieces = &cx.default_global::<Pieces>().0;
     let made = pieces
         .iter()
         .filter(|piece| piece.grid.folder == wanted.folder && piece.picture.is_some());
-    let best = made.max_by_key(|piece| (piece.grid == wanted, piece.used))?;
+    let best = made.max_by_key(|piece| (is_it(piece), piece.used))?;
     Some((best.grid, best.picture.clone()?))
 }
 
 /// Makes it with the images that are there, now and once more have come.
-fn look(wanted: Grid, cx: &mut App) {
+fn look(wanted: Grid, plan: Option<Arc<Plan>>, cx: &mut App) {
+    let same = plan.clone();
+    let is_it = move |piece: &&mut Piece| piece.grid == wanted && piece.plan == same;
     let pieces = &mut cx.default_global::<Pieces>().0;
-    let Some(piece) = pieces.iter_mut().find(|piece| piece.grid == wanted) else {
+    let Some(piece) = pieces.iter_mut().find(&is_it) else {
         return;
     };
     piece.making = true;
@@ -230,13 +343,18 @@ fn look(wanted: Grid, cx: &mut App) {
     cx.spawn(async move |cx| {
         cx.background_executor().timer(wait).await;
         let make = async move {
-            let there = wanted.there();
-            (there, (there != before).then(|| wanted.compose()).flatten())
+            let there = wanted.there(plan.as_deref());
+            (
+                there,
+                (there != before)
+                    .then(|| wanted.compose(plan.as_deref()))
+                    .flatten(),
+            )
         };
         let (there, picture) = cx.background_executor().spawn(make).await;
         cx.update(|cx| {
             let pieces = &mut cx.default_global::<Pieces>().0;
-            let Some(piece) = pieces.iter_mut().find(|piece| piece.grid == wanted) else {
+            let Some(piece) = pieces.iter_mut().find(&is_it) else {
                 return;
             };
             piece.making = false;
@@ -263,8 +381,30 @@ fn look(wanted: Grid, cx: &mut App) {
 
 #[cfg(test)]
 mod tests {
-    use super::{ACROSS, Land, px};
+    use super::{ACROSS, Grid, Land, SIDE, px};
     use aaru_core::map::MAPS;
+
+    #[test]
+    fn the_plan_lies_where_it_is_on_the_map() {
+        let grid = Grid {
+            folder: "",
+            level: 1,
+            first: [10, 20],
+        };
+        // Two pixels for one of the map, half of it see-through.
+        let picture = aaru_core::images::RgbaImage::from_fn(400, 200, |x, _| {
+            [200, 100, 0, if x < 200 { 255 } else { 0 }].into()
+        });
+        let corner = [10. * 512. + 100., 20. * 512. + 40.];
+        let area = [corner[0], corner[1], corner[0] + 200., corner[1] + 100.];
+        let across = SIDE * ACROSS;
+        let mut pixels = vec![100; across * across * 4];
+        grid.lay(area, &picture, &mut pixels);
+        let at = |x: usize, y: usize| &pixels[(y * across + x) * 4..][..3];
+        let dark = [34, 34, 34];
+        assert_eq!([at(50, 20), at(99, 69)], [[200, 100, 0]; 2]);
+        assert_eq!([at(49, 20), at(50, 19), at(100, 20), at(99, 70)], [dark; 4]);
+    }
 
     #[test]
     fn the_images_cover_the_piece() {
@@ -276,6 +416,7 @@ mod tests {
                     zoom,
                     side: px(222.),
                     radius: px(111.),
+                    plan: None,
                 };
                 let grid = land.grid();
                 for axis in [0, 1] {

@@ -59,6 +59,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `src/session.rs`, `src/game.rs` | When the game opens and closes, from its packets and the system's process list. |
 | `src/tracker.rs`, `src/zones.rs`, `src/endgame.rs` | Location and game mode. |
 | `src/trail.rs`, `app/src/view/map/trail.rs` | Where the player went: the file, and its lines on the map. |
+| `src/floors.rs`, `config/floors.toml` | The floors under the ground: which one a place is on, and their plans. |
 | `src/quests.rs`, `config/quest_points.toml` | Which World Quests the points of the official map stand for. |
 | `src/regions.rs`, `app/src/view/map/names.rs` | The names of the nations, regions and places on the map. |
 | `src/found.rs` | The points that the player marked as found on the Map page. |
