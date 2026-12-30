@@ -2763,3 +2763,25 @@ fn a_bonus_for_some_attacks_goes_by_the_effect_of_the_hit() {
     let with: Vec<_> = fight.hits.iter().map(of).collect();
     assert_eq!(with, [bonus.clone(), None, bonus, None]);
 }
+
+/// The wolf hits with animations of its own.
+#[test]
+fn razors_wolf_is_known_by_its_animation() {
+    let mut combat = combat();
+    let mut passive = ability("Avatar_Razor_HexenzirkelSkill", 12).concat();
+    passive.extend(param("Wolf_DamageUp", 0.5));
+    passive.extend(param("FIGHT_PROP_CUR_ATTACK", 2000.0));
+    add_ability(&mut combat, ODETTE, passive);
+    let start = buff(ODETTE, 5, ODETTE, 12, 2, &[]);
+    combat.command(900, p().reaction.command, &start);
+    for (stamp, animation) in ["ATK01", "ATK01_Lycan"].into_iter().enumerate() {
+        let extra = [int(p().hit.event, hash(animation))];
+        let body = hit(ODETTE, SLIME, 100.0, stamp as u64, &extra);
+        combat.command(1000 + stamp as i64 * 100, p().combat.command, &body);
+    }
+    let fight = &combat.fights[0];
+    let lines = |i: usize| fight.hit_buffs(&fight.hits[i])[0].len();
+    assert_eq!([0, 1].map(lines), [0, 1]);
+    let [lines, _] = fight.hit_buffs(&fight.hits[1]);
+    assert_eq!(lines[0].stats, [(Stat::FlatDamage, Some(1000.0))]);
+}

@@ -29,6 +29,7 @@ MONSTER_ABILITIES = ABILITIES + "MonsterAbilities/"
 MONSTERS = "BinOutput/Monster/"
 TALENTS = "BinOutput/Talent/"
 GADGETS = "BinOutput/Gadget/"
+AVATARS = "BinOutput/Avatar/"
 COMBAT = "BinOutput/Common/ConfigGlobalCombat.json"
 GADGET_IDS = "ExcelBinOutput/GadgetExcelConfigData.json"
 TABLES = {
@@ -131,7 +132,7 @@ ENEMY_VALUES = {
     "_ABILITY_Venti_Constellation_6_MonsterFlag": ("Hurricane_FX", ["UNIQUE_Hurricane_Twisted_Wind"]),
 }
 # Attacks that have a tag of their own.
-OWN_TAGS = {"Nicole_AngelAttack_Tag"}
+OWN_TAGS = {"Nicole_AngelAttack_Tag", "Razor_WolfDamage"}
 # Set on whoever gives the effect, once and for good.
 CASTER_VALUES = {"_ABILITY_Venti_Is_Hexenzirkel"}
 # What Stellar-Conduct's field gives for 0 to 12 stacks, and where the game's data has it.
@@ -284,6 +285,21 @@ def makers(hits, tags, kind):
     return out
 
 
+def tagged_events(avatar, tags):
+    """The animations of a character whose hits have one of these tags, maybe besides their
+    usual one: the name of that second list changes with each version."""
+    events = (avatar.get("combat") or {}).get("animEvents") or {}
+    out = []
+    for name, event in events.items():
+        attack = event.get("attackInfo") or {}
+        own = [attack.get("attackTag")]
+        for inner in attack.values():
+            own += inner if isinstance(inner, list) else []
+        if any(tag in own for tag in tags):
+            out.append(name)
+    return sorted(out)
+
+
 def amplified(mixin, params):
     """What it adds to a reaction, and to which one. These two names change with each version."""
     reactions, value = None, None
@@ -299,9 +315,9 @@ def amplified(mixin, params):
     return None
 
 
-def bonuses(modifier, params, hits):
+def bonuses(modifier, params, hits, avatar):
     """What an effect adds to the hits themselves, and to which ones. `hits` are those of each
-    effect of the same character."""
+    effect of the same character, whose settings are `avatar`."""
     out = []
     for mixin in modifier.get("modifierMixins") or []:
         if mixin.get("$type") not in MIXINS:
@@ -313,9 +329,13 @@ def bonuses(modifier, params, hits):
         kind = limit.pop("type", None)
         if kind or tags and tags == [t for t in tags if t in OWN_TAGS]:
             # Without a tag, every attack counts, others' too.
-            if not (made_by := makers(hits, tags, kind)):
+            made_by = makers(hits, tags, kind)
+            events = [] if kind else tagged_events(avatar, tags)
+            if not made_by and not events:
                 continue
             limit["made_by"] = made_by
+            if events:
+                limit["events"] = events
         if tags:
             both = [k for k in attacks(tags) if k in limit.get("attacks", ATTACKS)]
             limit["attacks"] = both
@@ -514,10 +534,17 @@ def sources(tables, english):
 
 def main():
     commit = sys.argv[1] if len(sys.argv) > 1 else None
-    paths = [ABILITIES + p for p in PLACES] + [MONSTER_ABILITIES, MONSTERS, TALENTS, GADGETS, GADGET_IDS, COMBAT]
+    paths = [ABILITIES + p for p in PLACES] + [MONSTER_ABILITIES, MONSTERS, TALENTS, GADGETS, AVATARS, GADGET_IDS, COMBAT]
     paths += [*TABLES.values(), *text_files()]
     with source(commit, paths) as game:
-        effects = [c for place in PLACES for c in configs(game.root / ABILITIES / place)]
+        effects = []
+        for place in PLACES:
+            folder = game.root / ABILITIES / place
+            for path in sorted(folder.rglob("*.json")) if folder.is_dir() else [folder]:
+                # ConfigAbility_Avatar_Razor.json goes with ConfigAvatar_Razor.json.
+                own = game.root / AVATARS / path.name.replace("ConfigAbility_Avatar_", "ConfigAvatar_")
+                avatar = json.loads(own.read_text("utf-8")) if own.is_file() else {}
+                effects.append((json.loads(path.read_text("utf-8")), avatar))
         talents = [c for c in configs(game.root / TALENTS) if isinstance(c, dict)]
         gadgets = {k: v for c in configs(game.root / GADGETS) if isinstance(c, dict) for k, v in c.items()}
         gadget_ids = {row["id"]: row.get("jsonName") for row in game.read(GADGET_IDS)}
@@ -548,7 +575,7 @@ def main():
 
     out, names, made = {}, {}, {}
     places = {}
-    for config in effects:
+    for config, avatar in effects:
         config = [entry.get("Default") or entry for entry in config] if isinstance(config, list) else []
         hits = {a.get("abilityName"): list(hits_of(a)) for a in config}
         for ability in config:
@@ -565,7 +592,7 @@ def main():
                 # Elsewhere it is only a part: Blizzard Strayer gives more on Frozen enemies.
                 alone = name.startswith("TeamResonance_")
                 own = set(ability.get("abilitySpecials") or {})
-                extra = [b for b in bonuses(modifier, own, hits) if alone or not b.get("on_cryo")]
+                extra = [b for b in bonuses(modifier, own, hits, avatar) if alone or not b.get("on_cryo")]
                 for gives, table in FIELD_TABLES.get(title, {}).items():
                     extra.append({"stat": gives, "value": [FIELD_STACKS], "table": tables_of_field[table]})
                 if not props and not extra:

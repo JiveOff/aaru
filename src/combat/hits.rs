@@ -3,7 +3,7 @@
 use super::{
     Combat, Element, End, EntityId, Fight, Hit, HitKey, Kind, OPENING_MS, Seen, Source, Timer,
 };
-use crate::buffs::Buff;
+use crate::buffs::{self, Buff};
 use crate::origins::{self, Origin};
 use crate::protocol;
 use crate::reactions::Reaction;
@@ -206,6 +206,7 @@ impl Combat {
                 .into_iter()
                 .find_map(|field| Reaction::boosting(result.int(field)?)),
             on_cryo: self.cryo.contains_key(&target),
+            event: result.int(p.hit.event).filter(|e| buffs::uses_event(*e)),
         }
     }
 

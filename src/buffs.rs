@@ -3,7 +3,7 @@
 //! The packets name the effect, its caster and its target. When the two differ, they also
 //! give what it changes and by how much; otherwise, it is worked out from the game's data.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
@@ -1043,6 +1043,9 @@ struct Given {
     against: Option<(String, Vec<u64>)>,
     /// The effects that make the hits, and with which elements: any of them if it is empty.
     made_by: Option<HashMap<String, Vec<String>>>,
+    /// The animations that make them too.
+    #[serde(default)]
+    events: Vec<String>,
     /// The reaction that must raise the hit.
     boosted: Option<String>,
 }
@@ -1077,6 +1080,9 @@ impl Given {
     /// Whether one of its effects made this hit. When only the one that threw a projectile is
     /// told, its kind can still show that it is not the right one.
     fn made(&self, hit: &Hit) -> bool {
+        if hit.event.is_some() && self.events.iter().any(|e| Some(hash(e)) == hit.event) {
+            return true;
+        }
         let kinds = self.attacks.iter().fold(0, |bits, kind| bits | kind.bit());
         let made_by = self.made_by.iter().flatten();
         let mut made_by = made_by.filter(|(name, _)| Some(hash(name)) == hit.ability);
@@ -1357,6 +1363,18 @@ pub(crate) fn is_cryo(effect: u64) -> bool {
     static NAMES: LazyLock<[u64; 2]> =
         LazyLock::new(|| ["ElementAbility_Ice", "ElementAbility_Freeze"].map(hash));
     NAMES.contains(&effect)
+}
+
+/// Whether a bonus is for the hits of this animation.
+pub(crate) fn uses_event(event: u64) -> bool {
+    static EVENTS: LazyLock<HashSet<u64>> = LazyLock::new(|| {
+        let steps = TABLE.effects.values().flat_map(|e| e.steps.values());
+        let events = steps
+            .flat_map(|s| &s.bonuses)
+            .flat_map(|given| &given.events);
+        events.map(|event| hash(event)).collect()
+    });
+    EVENTS.contains(&event)
 }
 
 /// Whether this can be buffed or weakened in a way that matters here.

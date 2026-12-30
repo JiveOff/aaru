@@ -388,6 +388,7 @@ pub mod tests {
             gadget: Some(41_089_001),
             boost: Some(Reaction::Vaporize),
             on_cryo: true,
+            event: None,
         }
     }
 

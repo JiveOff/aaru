@@ -94,9 +94,10 @@ under a hit once clicked (`app/src/view/buffs.rs`).
     sets on it (`ENEMY_VALUES` in `tools/build_buffs.py`): Mona's constellations 4 and 6, Venti's 6.
   - `made_by`: the game goes by a tag or a type of attack, which the packets do not give, so it
     is for the effects whose hits all have it. Albedo's blossoms, Nicole's projections (not the
-    Pyro ones of her burst, which also hits once by itself), Navia's blade, Dehya's field.
+    Pyro ones of her burst, which also hits once by itself), Razor's wolf (by its animations,
+    `events`), Navia's blade, Dehya's field.
   - `boosted`: the reaction that raises the hit. Mona's stars, all used by one Vaporize.
-  - Left out: Razor's wolf (no hit has its tag), Klee's constellation 4 (two attacks, one without
+  - Left out: Klee's constellation 4 (two attacks, one without
     the bonus), Albedo's 4 (it goes by the amount of element of the hit).
 - The team's resonances start in command 27029, with the abilities, not in 6247.
 - Furina's burst: each time the count changes, kind 4 gives it, then the effect is taken
