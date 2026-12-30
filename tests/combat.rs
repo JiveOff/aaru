@@ -2145,6 +2145,23 @@ fn an_enemy_can_appear_protected() {
     assert_eq!(fight.resists(OTHER, 2000), Some([0.1; 8]));
 }
 
+/// Seen on an Iniquitous Baptist: its numbers no longer fit after those that matter.
+#[test]
+fn a_later_effect_that_does_not_match_changes_nothing() {
+    let mut combat = pyroslinger(&[]);
+    combat.command(
+        2000,
+        p().reaction.command,
+        &buff(OTHER, 7, OTHER, 5, 5, &[]),
+    );
+    combat.command(
+        2100,
+        p().reaction.command,
+        &buff(OTHER, 8, OTHER, 7, 60, &[]),
+    );
+    assert_eq!(combat.fights[0].resists(OTHER, 2200), Some([1.1; 8]));
+}
+
 #[test]
 fn an_enemy_that_does_not_match_the_data_keeps_its_resistances() {
     let mut combat = pyroslinger(&[]);
