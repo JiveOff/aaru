@@ -205,6 +205,8 @@ pub struct World {
     pub player: Option<Player>,
     /// The bag, the map or the pause is open.
     pub menu: bool,
+    /// When the game last told that one opened. After a wish, it means that its animation is over.
+    pub menu_opened: Option<i64>,
     /// Since when it is closed, once it has been open.
     menu_closed: Option<i64>,
     /// When the wish screen opened, or last changed banner. It may be closed since then: see `wish_screen`.
@@ -395,6 +397,7 @@ impl World {
             // Another menu than the wish screen, maybe.
             self.wish_screen = self.wish_screen(at);
             self.menu_closed = None;
+            self.menu_opened = Some(at);
         } else {
             self.menu_closed = self.menu_closed.or(Some(at));
         }
