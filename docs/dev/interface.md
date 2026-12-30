@@ -162,6 +162,7 @@ One section for each subject (`Tab::MENU` in `app/src/view/settings.rs`), asked 
 
 - General: the application itself (language, animations, background, installation).
 - World: what is recorded and counted about the world. What the Map page shows is chosen there.
+- Play sessions: when the game was played. Not in the menu on the left, already long.
 - Third-party services: every switch for what Aaru asks to websites by itself.
 - Help: reporting a problem, diagnostic information, the introduction.
 - The license and the rights are in Acknowledgements.

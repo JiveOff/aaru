@@ -23,6 +23,7 @@ pub(super) enum Tab {
     General,
     Fights,
     World,
+    Sessions,
     Overlay,
     Discord,
     ThirdParty,
@@ -33,10 +34,11 @@ pub(super) enum Tab {
 
 impl Tab {
     /// In the order of the menu.
-    pub(super) const MENU: [Self; 9] = [
+    pub(super) const MENU: [Self; 10] = [
         Self::General,
         Self::Fights,
         Self::World,
+        Self::Sessions,
         Self::Overlay,
         Self::Discord,
         Self::ThirdParty,
@@ -50,6 +52,7 @@ impl Tab {
             Self::General => IconName::Settings,
             Self::Fights => IconName::Swords,
             Self::World => IconName::Map,
+            Self::Sessions => IconName::Clock,
             Self::Overlay => IconName::Layers,
             Self::Discord => IconName::MapPin,
             Self::ThirdParty => IconName::Globe,
@@ -64,6 +67,7 @@ impl Tab {
             Self::General => text.settings.general,
             Self::Fights => text.menu.fights,
             Self::World => text.menu.world,
+            Self::Sessions => text.sessions.title,
             Self::Overlay => text.overlay.tab,
             Self::Discord => text.discord.presence,
             Self::ThirdParty => text.settings.third_party,
@@ -100,6 +104,7 @@ impl Stats {
             Tab::General => self.general(cx).into_any_element(),
             Tab::Fights => self.fight_settings(cx).into_any_element(),
             Tab::World => self.world_settings(cx).into_any_element(),
+            Tab::Sessions => self.sessions(model, cx).into_any_element(),
             Tab::Overlay => self.overlay(model, window, cx).into_any_element(),
             Tab::Discord => self.discord(model, cx).into_any_element(),
             Tab::ThirdParty => self.third_party(cx).into_any_element(),
