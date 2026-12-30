@@ -333,7 +333,7 @@ impl Combat {
                         ..hit
                     });
                 }
-                return;
+                break;
             }
         } else if after.damage != before.damage {
             for fight in self.fights.iter_mut().rev() {
