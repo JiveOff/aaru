@@ -150,7 +150,7 @@ impl MapView {
         };
         let world = &model.world;
         let chests = world.chests.iter().filter(|c| c.scene == self.map.scene);
-        let chests = chests.filter(|c| shows(filters, c.kind, Some(c.state)) && holds(c.at));
+        let chests = chests.filter(|c| shows(filters, c.kind, Some(c.shown())) && holds(c.at));
         let challenges = world.challenges.iter();
         let challenges = challenges.filter(|c| c.scene == self.map.scene);
         let challenges = challenges.filter(|c| shows_challenge(filters, c) && holds(c.place()));
@@ -165,7 +165,7 @@ impl MapView {
         });
         let points = self.labels_on().flat_map(|(group, label)| {
             let places = self.found(group, label.id).iter().map(|p| p.id);
-            places.filter(|id| filters.opened || !model.ticks.has(self.map, *id))
+            places.filter(|id| filters.opened || !self.is_done(model, *id))
         });
         let points = left.chain(points).filter(|id| is_there(*id));
         chests.count() + challenges.count() + points.count()

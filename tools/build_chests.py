@@ -18,7 +18,8 @@ LEVELS = {"1": "common", "2": "exquisite", "3": "precious", "4": "precious", "5"
 CHEST = re.compile(r"SceneObj_(?:Essence)?Chest_(?!Test|Drop).*Lv(\d)")
 # One by region. The junk ones are the wood and the stone pile: five of the latter, seen in Sumeru,
 # are 2 to 7 m from a "Stone Pile Mora Chest" of the official map.
-MORA = re.compile(r"(?:Crude|Junk)Chest_\d+$")
+# The search points on water are the floating crates, "Wooden Mora Chest" there.
+MORA = re.compile(r"(?:Crude|Junk)Chest_\d+$|SearchPoint_OnWater$")
 # What their kind is on the map is not known.
 OTHER = re.compile(r"SceneObj_Chest_(Relic\d*|Hero\w*|Calibur\w*|Carlibur\w*|TreasureMap)$")
 

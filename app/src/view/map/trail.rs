@@ -415,42 +415,51 @@ impl Stats {
                 cx,
             ))
             .when(on, |this| {
-                this.child(h_flex().flex_wrap().px_1().children(periods))
-                    .child(self.erase_row(cx))
+                let line = h_flex().flex_wrap().px_1().pt_1().children(periods);
+                let ask = (!view.erasing).then(|| self.erase_button(cx));
+                this.child(line.children(ask)).children(self.erase_row(cx))
             })
             .when(!self.settings.trails, |this| {
                 this.child(small(text.trail_off).px_2().pt_1())
             })
     }
 
-    fn erase_row(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    /// After the periods.
+    fn erase_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let ask = Button::new("erase-trail").label(self.text().map.erase);
+        div()
+            .ml_1()
+            .child(ask.framed().on_click(cx.listener(|this, _, _, cx| {
+                this.map_view.trail.erasing = true;
+                cx.notify();
+            })))
+    }
+
+    /// Asks again, or says that it failed.
+    fn erase_row(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let text = self.text().map;
         let view = &self.map_view.trail;
         let button = |id, label| Button::new(id).label(label);
         let row = h_flex().px_1().py_1().gap_2();
         if !view.erasing {
-            let ask = button("erase-trail", text.erase).framed();
-            return row
-                .child(ask.on_click(cx.listener(|this, _, _, cx| {
-                    this.map_view.trail.erasing = true;
-                    cx.notify();
-                })))
-                .children(view.failed.then(|| small(text.not_erased)));
+            return view.failed.then(|| row.child(small(text.not_erased)));
         }
         // Not under the mouse, for a double click to change nothing.
         let keep = button("keep-trail", self.text().tools.cancel).framed();
         let erase = button("erase-trail-now", text.erase_now).risky();
-        row.child(keep.on_click(cx.listener(|this, _, _, cx| {
-            this.map_view.trail.erasing = false;
-            cx.notify();
-        })))
-        .child(erase.on_click(cx.listener(|this, _, _, cx| {
-            let erased = this.engine.model().erase_trail();
-            let view = &mut this.map_view.trail;
-            view.erasing = false;
-            view.failed = erased.is_err();
-            cx.notify();
-        })))
+        let row = row
+            .child(keep.on_click(cx.listener(|this, _, _, cx| {
+                this.map_view.trail.erasing = false;
+                cx.notify();
+            })))
+            .child(erase.on_click(cx.listener(|this, _, _, cx| {
+                let erased = this.engine.model().erase_trail();
+                let view = &mut this.map_view.trail;
+                view.erasing = false;
+                view.failed = erased.is_err();
+                cx.notify();
+            })));
+        Some(row)
     }
 }
 

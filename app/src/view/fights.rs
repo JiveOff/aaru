@@ -1,50 +1,30 @@
 //! All fights: characters on the left, fights on the right, with filters.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
-use std::mem::discriminant;
+use std::cell::OnceCell;
+use std::collections::{BTreeMap, HashMap};
 
 use aaru_core::combat::Count;
-use aaru_core::endgame::{self, Endgame};
 use aaru_core::history::Summary;
 
-use super::lengths::{Ends, Lengths};
+use super::listing::{Ends, ListingWindow};
 use super::*;
+use crate::listing::{Listing, Place};
 
 const ROW: f32 = 40.;
 /// Places in a team, so that the columns stay aligned.
 const TEAM_WIDTH: f32 = 4. * 24. + 3. * 3.;
-/// How long a deletion can be undone from the bottom of the page.
+/// How long a deletion can be undone from the bottom of the window.
 const UNDO_FOR: Duration = Duration::from_secs(10);
 
-/// Where a fight took place.
-#[derive(Clone, Copy, PartialEq)]
-pub(super) enum Place {
-    /// The open world and domains, or not known: Aaru did not always note it.
-    Elsewhere,
-    /// Only the mode counts, not how far along it was.
-    Mode(Endgame),
-}
-
-impl Place {
-    const ALL: [Self; 5] = [
-        Self::Elsewhere,
-        Self::Mode(Endgame::Abyss {
-            floor: 0,
-            chamber: 0,
-        }),
-        Self::Mode(Endgame::Theater),
-        Self::Mode(Endgame::Stygian(None)),
-        Self::Mode(Endgame::Wonderland),
-    ];
-
-    fn holds(self, endgame: Option<Endgame>) -> bool {
-        match (self, endgame) {
-            (Self::Elsewhere, None) => true,
-            (Self::Mode(mode), Some(at)) => discriminant(&mode) == discriminant(&at),
-            _ => false,
-        }
-    }
+/// Which fights the page is about.
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Shelf {
+    #[default]
+    Listed,
+    /// By the settings, see `Listing`.
+    Hidden,
+    Deleted,
 }
 
 /// What the player chose on this page.
@@ -53,16 +33,13 @@ pub(super) struct Filter {
     place: Option<Place>,
     /// All of them in the same team.
     characters: Vec<u64>,
-    pub(super) lengths: Lengths,
-    /// The deleted fights, instead of the others.
-    deleted: bool,
+    shelf: Shelf,
 }
 
 impl Filter {
-    /// `seconds` as the list shows them.
-    fn holds(&self, fight: &Summary, seconds: f64) -> bool {
-        self.lengths.holds(seconds)
-            && self.place.is_none_or(|place| place.holds(fight.endgame))
+    fn holds(&self, fight: &Summary) -> bool {
+        let here = Place::of(fight.endgame);
+        self.place.is_none_or(|place| place == here)
             && self.characters.iter().all(|id| fight.part(*id).is_some())
     }
 
@@ -83,6 +60,7 @@ pub(super) struct FightsKey {
     language: Lang,
     /// It changes how long some fights lasted.
     count: Count,
+    listing: Listing,
     filter: Filter,
     search: String,
 }
@@ -97,13 +75,25 @@ enum Row {
     },
 }
 
+/// To choose what becomes of its fights.
+pub(super) struct Foe {
+    pub(super) name: String,
+    /// Those that have this name.
+    pub(super) ids: Vec<u64>,
+    /// In how many fights.
+    pub(super) fights: usize,
+}
+
 pub(super) struct FightsPage {
-    /// Fights shown, and deleted ones that can be brought back.
+    /// Fights shown, those that the settings hide, and deleted ones that can be brought back.
     shown: usize,
+    pub(super) hidden: usize,
     deleted: usize,
     /// Characters of the fights shown, most used first, and in how many fights.
     characters: Vec<(u64, usize)>,
     rows: Rc<[Row]>,
+    /// The most often fought first.
+    pub(super) foes: Vec<Foe>,
 }
 
 /// Filters of the page of all fights, and what they give.
@@ -114,14 +104,16 @@ pub(super) struct FightsView {
     pub(super) page: RefCell<Option<(FightsKey, Rc<FightsPage>)>>,
     /// The fight just deleted, and when.
     pub(super) deleted: Option<(i64, Instant)>,
-    /// While the box of the lengths is open.
-    pub(super) ends: Option<Ends>,
+    /// Of the lengths listed, once shown.
+    pub(super) ends: OnceCell<Ends>,
+    /// The window that chooses the fights listed, while it is open.
+    pub(super) window: Option<ListingWindow>,
 }
 
 impl Stats {
     pub(super) fn fights(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
         let page = self.fights_page(model, cx);
-        let nothing = page.shown == 0 && page.deleted == 0;
+        let nothing = page.shown == 0 && page.hidden == 0 && page.deleted == 0;
         if nothing && self.fights_view.filter == Filter::default() && self.query(cx).is_empty() {
             let (icon, _, detail) = self.explain(&model.status);
             return self.nothing(icon, self.text().no_fight, detail);
@@ -132,25 +124,24 @@ impl Stats {
             .child(self.fighters(&page, cx))
             .child(
                 v_flex()
-                    .relative()
                     .flex_1()
                     .min_w_0()
                     .h_full()
                     .child(self.fights_header(&page, cx))
                     .child(self.places(cx))
                     .child(self.fights_columns())
-                    .child(self.fights_list(&page, cx))
-                    .children(self.undo(cx)),
+                    .child(self.fights_list(&page, cx)),
             )
             .into_any_element()
     }
 
     /// Worked out again only when something changes: there may be thousands.
-    fn fights_page(&self, model: &Model, cx: &App) -> Rc<FightsPage> {
+    pub(super) fn fights_page(&self, model: &Model, cx: &App) -> Rc<FightsPage> {
         let key = FightsKey {
             version: model.version,
             language: self.settings.language,
             count: self.settings.count(),
+            listing: self.settings.listing.clone(),
             filter: self.fights_view.filter.clone(),
             search: self.query(cx),
         };
@@ -172,18 +163,17 @@ impl Stats {
             let fights = model.history.iter().rev();
             fights.filter(|f| marks.is_restorable(f.at, now))
         };
-        let fights: Vec<Cow<Summary>> = if self.fights_view.filter.deleted {
-            deleted().map(Cow::Borrowed).collect()
-        } else {
-            model.recent().collect()
-        };
         let filter = &self.fights_view.filter;
+        let hidden = || model.recent().filter(|fight| model.is_hidden(fight));
+        let fights: Vec<Cow<Summary>> = match filter.shelf {
+            Shelf::Listed => model.listed().collect(),
+            Shelf::Hidden => hidden().collect(),
+            Shelf::Deleted => deleted().map(Cow::Borrowed).collect(),
+        };
         let shown: Vec<&Summary> = fights
             .iter()
             .map(|fight| &**fight)
-            .filter(|fight| {
-                filter.holds(fight, self.tally(fight).seconds) && self.found(fight, search)
-            })
+            .filter(|fight| filter.holds(fight) && self.found(fight, search))
             .collect();
 
         // Those chosen can always be removed, even when nothing is left.
@@ -225,10 +215,36 @@ impl Stats {
         }
         FightsPage {
             shown: shown.len(),
+            hidden: hidden().count(),
             deleted: deleted().count(),
             characters,
             rows: rows.into(),
+            foes: self.foes(model),
         }
+    }
+
+    fn foes(&self, model: &Model) -> Vec<Foe> {
+        // Those chosen can always be changed, even if this account never met them.
+        let listing = &self.settings.listing;
+        let chosen = listing.hidden_enemies.iter().chain(&listing.shown_enemies);
+        let mut counts: BTreeMap<u64, usize> = chosen.map(|id| (*id, 0)).collect();
+        for (id, _) in model.kept().flat_map(|fight| &fight.enemies) {
+            *counts.entry(*id).or_default() += 1;
+        }
+        let mut foes: BTreeMap<String, Foe> = BTreeMap::new();
+        for (id, fights) in counts {
+            let name = self.names.monster(id);
+            let foe = foes.entry(name.clone()).or_insert_with(|| Foe {
+                name,
+                ids: Vec::new(),
+                fights: 0,
+            });
+            foe.ids.push(id);
+            foe.fights += fights;
+        }
+        let mut foes: Vec<Foe> = foes.into_values().collect();
+        foes.sort_by_key(|foe| std::cmp::Reverse(foe.fights));
+        foes
     }
 
     /// The search looks at the enemies and at the team.
@@ -287,31 +303,43 @@ impl Stats {
 
     fn fights_header(&self, page: &FightsPage, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let text = self.text();
-        let deleted = self.fights_view.filter.deleted;
-        let label = format!("{} ({})", text.fights.deleted_fights, page.deleted);
+        let shelf = self.fights_view.filter.shelf;
+        let shelves = [
+            (Shelf::Hidden, text.fights.hidden_fights, page.hidden),
+            (Shelf::Deleted, text.fights.deleted_fights, page.deleted),
+        ];
+        let shelves = shelves
+            .into_iter()
+            .filter(|(this, _, count)| *count > 0 || *this == shelf);
+        let shelves = shelves.map(|(this, label, count)| {
+            let label = format!("{label} ({})", text.number(count as f64));
+            let next = if this == shelf { Shelf::Listed } else { this };
+            chip(label, this == shelf).on_click(cx.listener(move |stats, _, _, cx| {
+                stats.fights_view.filter.shelf = next;
+                stats.filtered(cx);
+            }))
+        });
+        let shelves: Vec<_> = shelves.collect();
         page_header(text.fights.all_fights.into())
             .child(small_text(text.number(page.shown as f64)))
             .child(div().flex_1())
-            .child(self.lengths(cx))
-            .when(deleted || page.deleted > 0, |this| {
-                this.child(chip(label, deleted).on_click(cx.listener(|this, _, _, cx| {
-                    this.fights_view.filter.deleted = !this.fights_view.filter.deleted;
-                    this.filtered(cx);
-                })))
-            })
+            .child(self.listing_button(cx))
+            .children(shelves)
     }
 
     fn places(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let text = self.text();
-        let modes = endgame::texts(self.settings.language);
         let mut chips = Vec::new();
         for place in [None].into_iter().chain(Place::ALL.map(Some)) {
             let label = match place {
                 None => text.fights.everywhere.to_owned(),
-                Some(Place::Elsewhere) => text.fights.elsewhere.to_owned(),
-                Some(Place::Mode(mode)) => modes.title(&mode),
+                Some(place) => self.place_name(place),
             };
             let active = self.fights_view.filter.place == place;
+            let hidden = place.is_some_and(|place| self.settings.listing.hidden.contains(&place));
+            if hidden && !active && self.fights_view.filter.shelf == Shelf::Listed {
+                continue;
+            }
             chips.push(
                 chip(label, active).on_click(cx.listener(move |this, _, _, cx| {
                     this.fights_view.filter.place = place;
@@ -475,24 +503,14 @@ impl Stats {
         let pin = mark_button(("pin", id), IconName::Pin, label, pinned);
         let pin = pin.on_click(cx.listener(move |this, _, _, cx| {
             cx.stop_propagation();
-            this.engine.model().mark(|marks| {
-                if !marks.pinned.remove(&at) {
-                    marks.pinned.insert(at);
-                }
-            });
-            cx.notify();
+            this.pin_fight(at, cx);
         }));
         // A fight still going on would come back at the next hit.
         let delete = (!live).then(|| {
             let delete = mark_button(("delete", id), IconName::Trash, text.fights.delete, false);
             delete.on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
-                let now = Local::now().timestamp_millis();
-                this.engine.model().mark(|marks| {
-                    marks.deleted.insert(at, now);
-                });
-                this.fights_view.deleted = Some((at, Instant::now()));
-                cx.notify();
+                this.delete_fight(at, cx);
             }))
         });
         let delete = delete.map_or_else(
@@ -501,6 +519,25 @@ impl Stats {
             IntoElement::into_any_element,
         );
         vec![pin.into_any_element(), delete]
+    }
+
+    /// Or no longer.
+    pub(super) fn pin_fight(&mut self, at: i64, cx: &mut Context<Self>) {
+        self.engine.model().mark(|marks| {
+            if !marks.pinned.remove(&at) {
+                marks.pinned.insert(at);
+            }
+        });
+        cx.notify();
+    }
+
+    pub(super) fn delete_fight(&mut self, at: i64, cx: &mut Context<Self>) {
+        let now = Local::now().timestamp_millis();
+        self.engine.model().mark(|marks| {
+            marks.deleted.insert(at, now);
+        });
+        self.fights_view.deleted = Some((at, Instant::now()));
+        cx.notify();
     }
 
     fn restore_fight(&mut self, at: i64, cx: &mut Context<Self>) {
@@ -527,7 +564,7 @@ impl Stats {
     }
 
     /// Takes back the last deletion.
-    fn undo(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+    pub(super) fn undo(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let (at, _) = self.fights_view.deleted?;
         let text = self.text();
         Some(
@@ -608,7 +645,7 @@ mod tests {
     // Not everything: `gpui_kit::test` would replace the usual `#[test]`.
     use super::{Filter, Place, Summary};
 
-    fn fight(endgame: serde_json::Value, team: &[u64]) -> Summary {
+    fn fight(team: &[u64]) -> Summary {
         let part = |id: &u64| {
             serde_json::json!({
                 "avatar": id, "damage": 1.0, "hits": 1, "crits": 0, "best": 1.0, "origins": [],
@@ -617,43 +654,22 @@ mod tests {
         let team: Vec<_> = team.iter().map(part).collect();
         serde_json::from_value(serde_json::json!({
             "at": 1, "seconds": 1.0, "total": 1.0, "enemies": [], "characters": team,
-            "endgame": endgame,
         }))
         .unwrap()
     }
 
     #[test]
-    fn each_fight_belongs_to_one_place() {
-        let stygian = serde_json::json!({
-            "Stygian": {"difficulty": 5, "battle": 1, "boss": 1},
-        });
-        let fights = [
-            serde_json::Value::Null,
-            serde_json::json!({"Abyss": {"floor": 12, "chamber": 3}}),
-            "Theater".into(),
-            stygian,
-            "Wonderland".into(),
-        ]
-        .map(|endgame| fight(endgame, &[]));
-        for (i, place) in Place::ALL.into_iter().enumerate() {
-            let held = fights.iter().map(|fight| place.holds(fight.endgame));
-            let expected = (0..fights.len()).map(|j| i == j);
-            assert!(held.eq(expected));
-        }
-    }
-
-    #[test]
     fn every_character_chosen_must_be_there() {
-        let fight = fight(serde_json::Value::Null, &[1, 2, 3]);
+        let fight = fight(&[1, 2, 3]);
         let mut filter = Filter::default();
-        assert!(filter.holds(&fight, 1.));
+        assert!(filter.holds(&fight));
         filter.toggle(1);
         filter.toggle(3);
-        assert!(filter.holds(&fight, 1.));
+        assert!(filter.holds(&fight));
         filter.toggle(4);
-        assert!(!filter.holds(&fight, 1.));
+        assert!(!filter.holds(&fight));
         filter.toggle(4);
-        filter.place = Some(Place::ALL[1]);
-        assert!(!filter.holds(&fight, 1.));
+        filter.place = Some(Place::Abyss);
+        assert!(!filter.holds(&fight));
     }
 }
