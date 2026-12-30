@@ -279,12 +279,8 @@ place there: `Layout::fight_radar`, the same as elsewhere until it is moved.
   each change of banner, always empty: which banner is on display cannot be known. It goes when
   the menu closes for 0.5 s (`World::wish_screen`), as nothing else tells the closing. Seen in the
   game on 2026-12-30, but not with a wish. The result of a
-  wish comes before its animation, so a new wish only counts after 60 s, with the next wish, or
-  once the game tells again that this screen or a menu is open (`History::revealed`), not to spoil
-  a 5-star. After three recorded wishes, `[menu]` came at 5, 30 and 39 s: twice on its own, about 2 s
-  before the player did something else, then for the shop. Antoine skips the animations and wants the
-  count at once then (2026-12-30). Not known yet: whether it can come while the items are still
-  being shown.
+  wish comes before its animation, and the count moves at once, even for a 5-star: Antoine does not
+  want to wait (2026-12-30).
   A count that changes rolls to its new value (`Drawing::rolling`, asked by Antoine on
   2026-12-30), and a mark of Radiance lights up slowly.
   For one wish in ten (Antoine chose it), drawn from its time and never from its result, the emote GAMBA of 7TV
