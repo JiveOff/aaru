@@ -522,6 +522,8 @@ struct Motion {
     pity: Fade<Pity>,
     /// The counts before, while they roll to the new ones.
     rolled: Option<(Pity, Instant)>,
+    /// A lucky wish, see `Pity::lucky`.
+    gamba: Option<Instant>,
     /// It leaves when nothing is left to take, or when a fight begins.
     nearby: Fade<Nearby>,
     /// These two leave at once.
@@ -617,6 +619,9 @@ impl Motion {
             && a != b
         {
             self.rolled = Some((a.clone(), now));
+            if b.lucky.is_some() && a.lucky != b.lucky {
+                self.gamba = Some(now);
+            }
         }
         self.nearby
             .change(b.nearby.as_ref(), a.nearby.as_ref(), now);
@@ -644,6 +649,8 @@ impl Motion {
         }
         self.rolled
             .take_if(|(_, at)| at.elapsed().as_secs_f32() >= pity::CHANGE);
+        self.gamba
+            .take_if(|at| at.elapsed().as_secs_f32() >= pity::GAMBA);
         // All of them, even once one is found to move.
         let elements = [
             self.damage.settle(),
@@ -651,6 +658,7 @@ impl Motion {
             self.buffs.settle(),
             self.pity.settle(),
             self.rolled.is_some(),
+            self.gamba.is_some(),
             self.nearby.settle(),
             self.training.settle(),
             self.lead.settle(),
@@ -1135,6 +1143,7 @@ impl Drawing<'_> {
             .buffs
             .draw(buffs, |b, shown| self.buffs(b).opacity(shown));
         let pity = display.pity.as_ref();
+        let gamba = pity.and_then(|pity| self.gamba(pity));
         let pity = motion
             .pity
             .draw(pity, |p, shown| self.pity(p).opacity(shown));
@@ -1142,7 +1151,7 @@ impl Drawing<'_> {
         let training = motion
             .training
             .draw(training, |t, shown| self.training(t, shown));
-        [nearby, lead, damage, log, buffs, pity, training]
+        [nearby, lead, damage, log, buffs, gamba, pity, training]
             .into_iter()
             .flatten()
             .collect()

@@ -6,8 +6,9 @@ use aaru_core::banners;
 use aaru_core::wishes::{Banner, History, Radiance};
 use gpui_kit::{FontWeight, Styled as _, px, rgba};
 
-use super::node::{Node, div, h_flex, v_flex};
+use super::node::{Child, Node, div, h_flex, v_flex};
 use super::{Drawing, Model, faint, panel, progress, theme};
+use crate::assets::{EMOTES, GAMBA as GAMBA_EMOTE, GAMBA_FRAMES};
 use crate::settings::Settings;
 use crate::text::Text;
 
@@ -30,6 +31,23 @@ const LIGHTS: f32 = 0.8;
 /// Then everything is in place.
 pub(super) const CHANGE: f32 = 1.2;
 
+/// Wishes out of 100 for which Pepe comes to pull the lever of a slot machine, a 7TV emote
+/// (easter egg asked by Antoine on 2026-12-30).
+const LUCKY: i64 = 20;
+/// Seconds that it stays, then of one pull of the lever.
+pub(super) const GAMBA: f32 = 1.8;
+const GAMBA_LOOP: f32 = 0.9;
+/// Seconds to pop up, past its size, and to pop away.
+const POP: [f32; 2] = [0.4, 0.2];
+/// Side of a frame, with room around the drawing to rock, and how far it goes over the counts.
+const GAMBA_WIDE: f32 = 68.;
+const GAMBA_OVER: f32 = 8.;
+/// The coins: how many, when the two bursts leave, how long they fly and how large they are.
+const COINS: u32 = 18;
+const BURSTS: [f32; 2] = [0.12, 0.95];
+const FLIGHT: f32 = 0.8;
+const COIN: f32 = 6.;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Pity {
     /// Wishes since the last 5-star of each banner on offer.
@@ -37,6 +55,8 @@ pub(super) struct Pity {
     since: Vec<(Banner, u32)>,
     /// `None`: not wanted, or the history does not tell.
     radiance: Option<Radiance>,
+    /// When the last wish was made, if Pepe comes to pull the lever for it.
+    pub(super) lucky: Option<i64>,
 }
 
 impl Pity {
@@ -55,7 +75,9 @@ impl Pity {
             Some(banners) => banners.contains(&Banner::Chronicled),
             None => banners::has_chronicled(now, model.wishes.timezone),
         };
-        Self::of(&model.wishes.revealed(opened, now), chronicled).wanted(settings)
+        let lucky = model.world.wished.filter(|at| is_lucky(*at));
+        let pity = Self::of(&model.wishes.revealed(opened, now), chronicled);
+        Self { lucky, ..pity }.wanted(settings)
     }
 
     /// What the settings ask for. `None`: nothing.
@@ -77,6 +99,7 @@ impl Pity {
                 .map(|banner| (banner, history.pulls(banner).since_five))
                 .collect(),
             radiance: history.radiance(),
+            lucky: None,
         }
     }
 
@@ -92,6 +115,7 @@ impl Pity {
                 losses: 2,
                 at_least: false,
             }),
+            lucky: None,
         }
     }
 
@@ -113,6 +137,39 @@ fn width(banner: Banner) -> f32 {
         Banner::Weapon => 64.,
         _ => 79.,
     }
+}
+
+/// The millisecond of the wish draws lots. It says nothing about the result, which is not looked
+/// at: no spoiler.
+fn is_lucky(at: i64) -> bool {
+    at.rem_euclid(100) < LUCKY
+}
+
+/// The frame of the emote after this many seconds, and its size: it pops up past its own, and
+/// swells before it goes.
+fn pull(since: f32) -> (u32, f32) {
+    let frame = (since / GAMBA_LOOP).fract() * GAMBA_FRAMES as f32;
+    let back = |share: f32| {
+        let left = share.clamp(0., 1.) - 1.;
+        1. + 3.4 * left.powi(3) + 2.4 * left.powi(2)
+    };
+    let size = back(since / POP[0]) * back((GAMBA - since) / POP[1]);
+    (frame as u32, size.max(0.))
+}
+
+/// Where a coin is from the middle of the emote, how wide it looks as it spins, and its opacity.
+fn coin(coin: u32, since: f32) -> Option<([f32; 2], f32, f32)> {
+    let flown = since - BURSTS[coin as usize % BURSTS.len()];
+    if !(0. ..FLIGHT).contains(&flown) {
+        return None;
+    }
+    // Spread evenly, but not in order.
+    let spread = |step: u32| (coin * step % COINS) as f32 / (COINS - 1) as f32;
+    let aside = (spread(7) - 0.5) * 170. * flown;
+    let fall = -(80. + 90. * spread(5)) * flown + 190. * flown * flown;
+    let wide = (flown * 14. + coin as f32).cos().abs().max(0.25);
+    let light = ((FLIGHT - flown) / 0.25).min(1.);
+    Some(([aside, fall], wide, light))
 }
 
 /// Seconds that a count takes to change by this much.
@@ -165,6 +222,52 @@ impl Drawing<'_> {
             .justify_center()
             .children(cells)
             .children(alone)
+    }
+
+    /// Beside the counts, on the side of the screen's middle.
+    pub(super) fn gamba(&self, pity: &Pity) -> Option<Node> {
+        let ui = self.ui;
+        let since = self.motion.gamba?.elapsed().as_secs_f32();
+        let (frame, size) = pull(since);
+        let [left, top] = self.layout.pity.position(pity.size(), self.screen);
+        let [wide, high] = pity.size();
+        let aside = GAMBA_WIDE / 2. - GAMBA_OVER;
+        let left = if left >= GAMBA_WIDE {
+            left - aside
+        } else {
+            left + wide + aside
+        };
+        let side = GAMBA_WIDE * size;
+        let film = Child::Film {
+            folder: EMOTES,
+            name: GAMBA_EMOTE,
+            size: [ui.px(side), ui.px(side * GAMBA_FRAMES as f32)],
+        };
+        let film = div()
+            .absolute()
+            .left_0()
+            .top(ui.px(-side * frame as f32))
+            .child(film);
+        // From the middle of the emote.
+        let place = |[x, y]: [f32; 2], [wide, high]: [f32; 2]| {
+            div()
+                .absolute()
+                .left(ui.px(x - wide / 2.))
+                .top(ui.px(y - high / 2.))
+                .w(ui.px(wide))
+                .h(ui.px(high))
+        };
+        let coins = (0..COINS).filter_map(|i| {
+            let (at, wide, light) = coin(i, since)?;
+            let coin = place(at, [COIN * wide, COIN]);
+            Some(coin.rounded_full().bg(theme::yellow().opacity(light)))
+        });
+        let emote = place([0., 0.], [side, side]).overflow_hidden().child(film);
+        let middle = div()
+            .absolute()
+            .left(ui.px(left))
+            .top(ui.px(top + high / 2.));
+        Some(middle.children(coins).child(emote))
     }
 
     fn pity_cell(
@@ -270,6 +373,15 @@ mod tests {
         assert_eq!(between(7, 6, 0.5), (6, 0.5));
         assert!(roll_length(1) < roll_length(10));
         assert!(roll_length(90).max(LIGHTS) <= CHANGE);
+    }
+
+    #[test]
+    fn one_wish_in_five_is_lucky() {
+        assert_eq!((0..1_000).filter(|at| is_lucky(*at)).count(), 200);
+        assert!(pull(0.).1 < 0.01 && pull(GAMBA).1 < 0.01);
+        assert!(pull(0.25).1 > 1.05, "it pops");
+        assert_eq!(pull(1.35), (15, 1.));
+        assert!((0..COINS).all(|i| coin(i, 0.).is_none() && coin(i, GAMBA).is_none()));
     }
 
     #[test]
