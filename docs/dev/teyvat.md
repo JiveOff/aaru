@@ -53,7 +53,8 @@ they brought there from the official map. It never takes a point away.
 - That table has neither waypoints, statues nor domains, apart from 17 gates of Teyvat.
 - The site does not say what a point is. With the images on, the official map's list tells which are
   chests and oculi; otherwise they all count among the "other points", and still show as ticked.
-- The page of the settings has a button that opens that window on the Map page.
+- The page of the settings has a button that opens that window on its Teyvat.me tab. HoYoLAB is the
+  other tab, open by default. What is pasted decides: a token or a list opens its own tab.
 - Pasting a list of the official map replaces that whole map, with the points that came from here.
 
 ### The other way, not done

@@ -27,7 +27,7 @@ use aaru_core::map::{Kind as ChestKind, MAPS, Map, Official};
 use aaru_core::online::images;
 use draw::{Mark, Picture, Scene, Sign, What};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
-pub(super) use import::ImportWindow;
+pub(super) use import::{ImportFrom, ImportWindow};
 use moves::{Layer, Light, Toggle};
 use routes::label_picture;
 use trail::Drawn;
