@@ -258,38 +258,22 @@ impl Stats {
                 .into_any_element();
         }
         let count = list.len();
-        let rows = cx.processor(move |this, range: Range<usize>, _, _| {
+        let rows = cx.processor(move |this, range: Range<usize>, _, cx| {
             let engine = this.engine.clone();
             let model = engine.model();
             range
                 .filter_map(|i| list.get(i))
-                .map(|a| this.achievement(&model, a))
+                .map(|a| this.achievement(&model, a, cx))
                 .collect::<Vec<_>>()
         });
         self.long_list("achievements", count, rows)
     }
 
-    fn achievement(&self, model: &Model, a: &Achievement) -> AnyElement {
+    fn achievement(&self, model: &Model, a: &Achievement, cx: &mut Context<Self>) -> AnyElement {
         let text = self.text();
         let progress = model.account.achievements.get(&a.id);
         let done = progress.is_some_and(|p| p.done);
         let current = progress.map_or(0, |p| p.current).min(a.progress);
-        let check = h_flex()
-            .size(px(16.))
-            .flex_shrink_0()
-            .justify_center()
-            .rounded_full()
-            .map(|this| {
-                if done {
-                    this.bg(theme::green()).child(
-                        Icon::new(IconName::Check)
-                            .size(px(11.))
-                            .text_color(theme::background()),
-                    )
-                } else {
-                    this.border_1().border_color(theme::muted().opacity(0.5))
-                }
-            });
         let date = progress.and_then(|p| p.at).filter(|_| done);
         h_flex()
             .id(("achievement", a.id))
@@ -298,7 +282,7 @@ impl Stats {
             .px_6()
             .gap_4()
             .hover(|style| style.bg(theme::hover()))
-            .child(check)
+            .child(check(done))
             .child(
                 v_flex()
                     .flex_1()
@@ -320,6 +304,7 @@ impl Stats {
                             .child(self.achievement_texts.description(a.id).to_owned()),
                     ),
             )
+            .children(self.quest_buttons(model, a, cx))
             .child(v_flex().w(px(130.)).flex_shrink_0().gap(px(5.)).when(
                 !done && a.progress > 1,
                 |this| {
@@ -344,4 +329,38 @@ impl Stats {
             )
             .into_any_element()
     }
+
+    /// Its quest, then the map: nothing for the achievements of something else.
+    fn quest_buttons(
+        &self,
+        model: &Model,
+        a: &Achievement,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        let quest = self.quest_of(model, a)?;
+        let open = Button::new(("achievement-quest", a.id))
+            .quiet()
+            .icon(Icon::new(IconName::BookOpen))
+            .tooltip(self.text().quests.of_achievement)
+            .on_click(cx.listener(move |this, _, window, cx| this.show_quest(quest, window, cx)));
+        let buttons = h_flex().flex_shrink_0().gap_1().child(open);
+        Some(buttons.children(self.map_button(quest, cx)))
+    }
+}
+
+/// A round box, ticked once it is done.
+pub(super) fn check(done: bool) -> Div {
+    let check = h_flex()
+        .size(px(16.))
+        .flex_shrink_0()
+        .justify_center()
+        .rounded_full();
+    if !done {
+        return check.border_1().border_color(theme::muted().opacity(0.5));
+    }
+    check.bg(theme::green()).child(
+        Icon::new(IconName::Check)
+            .size(px(11.))
+            .text_color(theme::background()),
+    )
 }

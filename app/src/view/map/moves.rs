@@ -34,6 +34,8 @@ pub(super) enum Layer {
     Puzzles,
     Opened,
     Unseen,
+    /// World Quests that the game has not opened.
+    ClosedQuests,
 }
 
 /// What can be turned on in the list.

@@ -27,6 +27,9 @@ pub struct Achievement {
     /// Number to reach.
     pub progress: u64,
     pub primogems: u64,
+    /// The game gives it at a step of one of these quests, or at the end of one.
+    #[serde(default)]
+    pub quests: Vec<u64>,
 }
 
 pub static TABLE: LazyLock<Table> = LazyLock::new(|| {

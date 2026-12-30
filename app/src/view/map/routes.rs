@@ -98,6 +98,10 @@ type Reach = (u64, usize, Vec<u64>);
 
 impl RouteView {
     /// Another world: its materials are not the same.
+    pub(super) fn close(&mut self) {
+        self.open = false;
+    }
+
     pub(super) fn leave(&mut self) {
         self.chosen = None;
         self.made = None;
@@ -1093,7 +1097,7 @@ fn two_lines(title: String, detail: Div) -> Div {
         .child(detail.truncate())
 }
 
-fn label_picture(image: Option<&str>, size: f32) -> AnyElement {
+pub(super) fn label_picture(image: Option<&str>, size: f32) -> AnyElement {
     let name = image.and_then(|image| image.strip_prefix(LABELS)?.strip_prefix('/'));
     let place = h_flex().size(px(size)).flex_shrink_0().justify_center();
     match name {
