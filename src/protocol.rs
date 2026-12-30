@@ -89,6 +89,10 @@ pub enum Command {
     Exploration,
     Unlocked,
     NewlyUnlocked,
+    Quests,
+    QuestUpdate,
+    QuestSteps,
+    QuestStepUpdate,
     Team,
     Props,
     Profile,
@@ -145,6 +149,12 @@ pub struct Protocol {
     pub exploration: Exploration,
     pub unlocked: Unlocked,
     pub newly_unlocked: Unlocked,
+    pub quests: Quests,
+    pub quest_update: Quests,
+    pub quest: Quest,
+    pub quest_steps: Quests,
+    pub quest_step_update: Quests,
+    pub quest_step: QuestStep,
     pub team: Team,
     pub props: Props,
     pub prop: Prop,
@@ -153,6 +163,7 @@ pub struct Protocol {
     pub new_card: NewCard,
     pub new_signature: NewSignature,
     pub wish: Wish,
+    pub web_key: WebKeys,
     pub achievements: Achievements,
     pub achievements_update: AchievementsUpdate,
     pub achievement: Achievement,
@@ -190,7 +201,7 @@ impl Protocol {
         items.filter(|(id, _)| *id != self.union.command).collect()
     }
 
-    fn commands(&self) -> [(u16, Command); 44] {
+    fn commands(&self) -> [(u16, Command); 48] {
         [
             (self.area.command, Command::Area),
             (self.scene.command, Command::Scene),
@@ -225,6 +236,10 @@ impl Protocol {
             (self.exploration.command, Command::Exploration),
             (self.unlocked.command, Command::Unlocked),
             (self.newly_unlocked.command, Command::NewlyUnlocked),
+            (self.quests.command, Command::Quests),
+            (self.quest_update.command, Command::QuestUpdate),
+            (self.quest_steps.command, Command::QuestSteps),
+            (self.quest_step_update.command, Command::QuestStepUpdate),
             (self.team.command, Command::Team),
             (self.props.command, Command::Props),
             (self.profile.command, Command::Profile),
@@ -483,6 +498,27 @@ pub struct Unlocked {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct Quests {
+    pub command: u16,
+    pub entry: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Quest {
+    pub id: u32,
+    pub finished: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct QuestStep {
+    pub id: u32,
+    pub state: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Rocks {
     pub gadget: u64,
 }
@@ -601,6 +637,13 @@ pub struct Equip {
     pub item_guid: u32,
     pub avatar_guid: u32,
     pub slot: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WebKeys {
+    pub wishes: String,
+    pub feedback: String,
 }
 
 #[derive(Debug, Deserialize)]

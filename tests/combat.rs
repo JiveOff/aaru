@@ -2548,3 +2548,240 @@ fn tells_where_energy_and_hp_come_from() {
     ]);
     assert_eq!(serde_json::Value::from(told), expected);
 }
+
+#[test]
+fn stellar_conduct_follows_the_stacks_of_its_field() {
+    const FIELD: &str = "TeamAbility_StarSuperconductor";
+    const STACKS: &str = "_StarSuperconductor_AllCountGV_OnAvatar";
+    const TEAM: u64 = 150994945;
+    let [electro, cryo, hydro] = [4, 5, 2];
+    let mut combat = combat();
+    let reports = p().reaction.command;
+    let windows = [(1000, &[0.0][..]), (5000, &[6.0, 7.0])];
+    for (at, stacks) in windows {
+        for count in stacks {
+            combat.command(at, reports, &shared_param(ODETTE, STACKS, *count));
+            for step in [4, 5] {
+                combat.command(at, reports, &buff_end(ODETTE, step));
+                let start = buff(ODETTE, step, TEAM, 9, step, &changes(FIELD, &[]));
+                combat.command(at, reports, &start);
+            }
+        }
+        for element in [electro, cryo, hydro] {
+            let stamp = at as u64 + element;
+            let body = hit(
+                ODETTE,
+                SLIME,
+                100.0,
+                stamp,
+                &[int(p().hit.element, element)],
+            );
+            combat.command(at + 100 + element as i64, p().combat.command, &body);
+        }
+    }
+    let fight = &combat.fights[0];
+    let of = |i: usize| -> Vec<_> {
+        let [lines, _] = fight.hit_buffs(&fight.hits[i]);
+        let stats = lines
+            .iter()
+            .flat_map(|l| l.stats.iter().map(|s| (*s, l.level)));
+        stats.collect()
+    };
+    let multiplier = Stat::ReactionMultiplier(Reaction::StellarConduct);
+    for (first, bonus, times, level) in [(0, 0.2, 1.0, 0), (3, 0.35, 1.75, 7)] {
+        for (hit, element) in [(first, Element::Electro), (first + 1, Element::Cryo)] {
+            let expected = [(Stat::ElementDamage(element), bonus), (multiplier, times)];
+            let expected = expected.map(|(stat, value)| ((stat, Some(value)), Some(level)));
+            assert_eq!(of(hit), expected);
+        }
+        assert_eq!(of(first + 2), []);
+    }
+}
+
+#[test]
+fn cryo_resonance_needs_cryo_before_the_hit() {
+    const RESONANCE: &str = "TeamResonance_Ice_Lv2";
+    let mut combat = combat();
+    let mut added = ability(RESONANCE, 9).concat();
+    added.extend(param("TeamResonance_Ice_Lv2_BonusCritical", 0.15));
+    add_ability(&mut combat, ODETTE, added);
+    let start = [
+        int(p().reaction.kind, p().effect.kind),
+        int(p().reaction.target, ODETTE),
+        group(
+            p().effect.head,
+            &[int(p().effect.instance, 30), int(p().effect.number, 9)],
+        ),
+        group(p().reaction.data, &[]),
+    ];
+    let start = group(p().abilities.entry, &start);
+    combat.command(0, p().abilities.command, &start);
+
+    let reports = p().reaction.command;
+    let strike = |combat: &mut Combat, at, stamp| {
+        let body = hit(ODETTE, SLIME, 100.0, stamp, &[]);
+        combat.command(at, p().combat.command, &body);
+    };
+    let put = |combat: &mut Combat, at, instance, element| {
+        let start = buff(SLIME, instance, ODETTE, 3, 0, &changes(element, &[]));
+        combat.command(at, reports, &start);
+    };
+    put(&mut combat, 900, 6, "ElementAbility_StickElectric");
+    strike(&mut combat, 1000, 1);
+    // Its own Cryo, in the same millisecond.
+    put(&mut combat, 1000, 7, "ElementAbility_Ice");
+    strike(&mut combat, 2000, 2);
+    put(&mut combat, 2000, 8, "ElementAbility_Freeze");
+    combat.command(2000, reports, &buff_end(SLIME, 7));
+    strike(&mut combat, 3000, 3);
+    combat.command(3000, reports, &buff_end(SLIME, 8));
+    strike(&mut combat, 4000, 4);
+
+    let fight = &combat.fights[0];
+    let on_cryo: Vec<_> = fight.hits.iter().map(|h| h.on_cryo).collect();
+    assert_eq!(on_cryo, [false, true, true, false]);
+    let buffs = |i: usize| fight.hit_buffs(&fight.hits[i])[0].len();
+    assert_eq!([0, 1, 2, 3].map(buffs), [0, 1, 1, 0]);
+    let [lines, _] = fight.hit_buffs(&fight.hits[1]);
+    assert_eq!(lines[0].stats, [(Stat::CritRate, Some(0.15))]);
+    assert!(lines[0].on_cryo);
+}
+
+const MONA_HEXEREI: &str = "Avatar_Mona_HexenzirkelSkill";
+const OMEN: &str = "Avatar_Mona_StarChart";
+
+#[test]
+fn a_bonus_against_an_omen_needs_it_on_the_enemy() {
+    let mut combat = combat();
+    let reports = p().reaction.command;
+    let mut skill = ability(MONA_HEXEREI, 12).concat();
+    skill.extend(param("C4_BonusCriticalHurt", 0.15));
+    add_ability(&mut combat, DANICA, skill);
+    let strike = |combat: &mut Combat, at, target, stamp| {
+        let body = hit(ODETTE, target, 100.0, stamp, &[]);
+        combat.command(at, p().combat.command, &body);
+    };
+    combat.command(900, reports, &buff(ODETTE, 5, DANICA, 12, 9, &[]));
+    strike(&mut combat, 1000, SLIME, 1);
+    let start = buff(SLIME, 6, DANICA, 3, 12, &changes(OMEN, &[]));
+    combat.command(1500, reports, &start);
+    strike(&mut combat, 2000, SLIME, 2);
+    strike(&mut combat, 2100, OTHER, 3);
+    combat.command(2500, reports, &buff_end(SLIME, 6));
+    strike(&mut combat, 3000, SLIME, 4);
+
+    let fight = &combat.fights[0];
+    let of = |hit| fight.hit_buffs(hit)[0].len();
+    let with: Vec<_> = fight.hits.iter().map(of).collect();
+    assert_eq!(with, [0, 1, 0, 0]);
+    let [lines, _] = fight.hit_buffs(&fight.hits[1]);
+    assert_eq!(lines[0].stats, [(Stat::CritDamage, Some(0.15))]);
+    assert_eq!(
+        lines[0].buff.against(Lang::English),
+        Some("Stellaris Phantasm")
+    );
+}
+
+/// Mona keeps the effect without the constellation: its amount is never told.
+#[test]
+fn a_bonus_for_some_hits_needs_its_amount() {
+    let mut combat = combat();
+    add_ability(&mut combat, DANICA, ability(MONA_HEXEREI, 12).concat());
+    let start = buff(ODETTE, 5, DANICA, 12, 9, &[]);
+    combat.command(900, p().reaction.command, &start);
+    let body = hit(ODETTE, SLIME, 100.0, 1, &[]);
+    combat.command(1000, p().combat.command, &body);
+    assert!(combat.fights[0].buffs.is_empty());
+}
+
+#[test]
+fn monas_stars_go_to_the_next_vaporize_of_another() {
+    const STARS: &str = "_ABILITY_Mona_HexenzirkelSkill_Buff_Count";
+    let mut combat = combat();
+    let reports = p().reaction.command;
+    let mut skill = ability(MONA_HEXEREI, 12).concat();
+    skill.extend(param("BuffDamageUp", 0.05));
+    add_ability(&mut combat, DANICA, skill);
+    combat.command(800, reports, &shared_param(DANICA, STARS, 3.0));
+    for (character, instance) in [(ODETTE, 5), (DANICA, 6)] {
+        let start = buff(character, instance, DANICA, 12, 3, &[]);
+        combat.command(900, reports, &start);
+    }
+    let vaporize = [int(p().hit.amplified, 2)];
+    let hits = [
+        (1000, DANICA, &vaporize[..]),
+        (1100, ODETTE, &[]),
+        (1200, ODETTE, &vaporize),
+        (1300, ODETTE, &vaporize),
+    ];
+    for (stamp, (at, from, extra)) in hits.into_iter().enumerate() {
+        let body = hit(from, SLIME, 100.0, stamp as u64, extra);
+        combat.command(at, p().combat.command, &body);
+    }
+    let fight = &combat.fights[0];
+    let of = |hit| {
+        let [lines, _] = fight.hit_buffs(hit);
+        lines.first().map(|line| line.stats.clone())
+    };
+    let bonus = vec![(Stat::ReactionDamage(Reaction::Vaporize), Some(0.05 * 3.0))];
+    let with: Vec<_> = fight.hits.iter().map(of).collect();
+    assert_eq!(with, [None, None, Some(bonus), None]);
+}
+
+/// Nicole's burst has one Pyro hit of its own: the packets do not tell it from the others.
+#[test]
+fn a_bonus_for_some_attacks_goes_by_the_effect_of_the_hit() {
+    let mut combat = combat();
+    let mut passive = ability("Avatar_Nicole_PermanentSkill_3", 12).concat();
+    passive.extend(param("Ratio", 3.0));
+    passive.extend(param("FIGHT_PROP_CUR_ATTACK", 2000.0));
+    add_ability(&mut combat, DANICA, passive);
+    let others = [
+        (13, "Avatar_Nicole_ElementalBurst"),
+        (14, "Avatar_Nicole_Constellation_2"),
+        (15, "Avatar_Nicole_ElementalArt"),
+    ];
+    for (number, name) in others {
+        add_ability(&mut combat, DANICA, ability(name, number).concat());
+    }
+    let start = buff(ODETTE, 5, DANICA, 12, 2, &[]);
+    combat.command(900, p().reaction.command, &start);
+    let [pyro, cryo] = [1, 5];
+    let hits = [(13, cryo), (13, pyro), (14, pyro), (15, pyro)];
+    for (stamp, (number, element)) in hits.into_iter().enumerate() {
+        let mut extra = cast(DANICA, number).to_vec();
+        extra.push(int(p().hit.element, element));
+        let body = hit(ODETTE, SLIME, 100.0, stamp as u64, &extra);
+        combat.command(1000 + stamp as i64 * 100, p().combat.command, &body);
+    }
+    let fight = &combat.fights[0];
+    let of = |hit| {
+        let [lines, _] = fight.hit_buffs(hit);
+        lines.first().map(|line| line.stats.clone())
+    };
+    let bonus = Some(vec![(Stat::FlatDamage, Some(6000.0))]);
+    let with: Vec<_> = fight.hits.iter().map(of).collect();
+    assert_eq!(with, [bonus.clone(), None, bonus, None]);
+}
+
+/// The wolf hits with animations of its own.
+#[test]
+fn razors_wolf_is_known_by_its_animation() {
+    let mut combat = combat();
+    let mut passive = ability("Avatar_Razor_HexenzirkelSkill", 12).concat();
+    passive.extend(param("Wolf_DamageUp", 0.5));
+    passive.extend(param("FIGHT_PROP_CUR_ATTACK", 2000.0));
+    add_ability(&mut combat, ODETTE, passive);
+    let start = buff(ODETTE, 5, ODETTE, 12, 2, &[]);
+    combat.command(900, p().reaction.command, &start);
+    for (stamp, animation) in ["ATK01", "ATK01_Lycan"].into_iter().enumerate() {
+        let extra = [int(p().hit.event, hash(animation))];
+        let body = hit(ODETTE, SLIME, 100.0, stamp as u64, &extra);
+        combat.command(1000 + stamp as i64 * 100, p().combat.command, &body);
+    }
+    let fight = &combat.fights[0];
+    let lines = |i: usize| fight.hit_buffs(&fight.hits[i])[0].len();
+    assert_eq!([0, 1].map(lines), [0, 1]);
+    let [lines, _] = fight.hit_buffs(&fight.hits[1]);
+    assert_eq!(lines[0].stats, [(Stat::FlatDamage, Some(1000.0))]);
+}

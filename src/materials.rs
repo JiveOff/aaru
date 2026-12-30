@@ -5,6 +5,7 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
+pub const RESIN: u64 = 106;
 pub const PRIMOGEM: u64 = 201;
 pub const MORA: u64 = 202;
 pub const GENESIS_CRYSTAL: u64 = 203;

@@ -42,6 +42,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | [training.md](dev/training.md) | The Training page, off in published builds. |
 | [interface.md](dev/interface.md) | Keyboard, animations, first launch, overlay, and Aaru without its window. |
 | [account.md](dev/account.md) | Wishes, play sessions, achievements, inventory, goals, and one folder per account. |
+| [teyvat.md](dev/teyvat.md) | Sending the account to Teyvat.me: what goes, when, and what the site expects. Reading the points of its map. |
 | [listening.md](dev/listening.md) | The WebSocket's debug mode, and what it withholds. |
 | [map.md](dev/map.md) | The Map page: chests, position, where the player went, and the official map. |
 | [routes.md](dev/routes.md) | Farming routes: where they come from, the teleport points, and the guide over the game. |
@@ -58,10 +59,11 @@ Read only the one your work touches, and write what you learn there rather than 
 | `src/session.rs`, `src/game.rs` | When the game opens and closes, from its packets and the system's process list. |
 | `src/tracker.rs`, `src/zones.rs`, `src/endgame.rs` | Location and game mode. |
 | `src/trail.rs`, `app/src/view/map/trail.rs` | Where the player went: the file, and its lines on the map. |
+| `src/quests.rs`, `config/quest_points.toml` | Which World Quests the points of the official map stand for. |
 | `src/regions.rs`, `app/src/view/map/names.rs` | The names of the nations, regions and places on the map. |
 | `src/found.rs` | The points that the player marked as found on the Map page. |
 | `src/sessions.rs`, `app/src/view/sessions.rs` | When each account was played, and the list in the settings. |
-| `src/ticks.rs`, `app/src/view/map/import.rs` | The points that the player ticked on the official map, and the window to paste them. |
+| `src/ticks.rs`, `app/src/view/map/import.rs` | The points that the player ticked on the official map, and the window to paste them. `src/teyvat_map.rs` reads those of Teyvat.me's map. |
 | `src/routes.rs`, `src/water.rs`, `src/guide.rs` | Farming routes, the water that they avoid, and the player along one of them. |
 | `src/combat.rs`, `src/origins.rs`, `src/steps.rs` | Fights, where damage comes from, which hit of a string. `combat/` has a file for each kind of news: hits, effects, moves, entities, DPS tests, and `fight.rs` for the fight as kept. |
 | `src/history.rs`, `src/fight_store.rs` | Past fights: totals of all of them, and the recent ones whole. |
@@ -74,8 +76,11 @@ Read only the one your work touches, and write what you learn there rather than 
 | `src/wishes.rs` | Wish history: storage, merging, pity. |
 | `src/banners.rs` | What event banners featured: 50/50 won or lost. |
 | `src/wish_log.rs` | Reads it from the game's web service. |
+| `src/web_key.rs` | The key of a web page that the player opens in game, read in the packets. |
+| `src/ledger.rs`, `app/src/ledger.rs`, `app/src/view/ledger.rs` | Primogems, crystals and resin earned and spent: reading and keeping them, when to read, and the page. |
 | `src/wish_files.rs` | UIGF (StarDB), paimon.moe and CSV files. |
 | `src/server.rs`, `app/src/tools.rs`, `app/src/tools/` | WebSocket for other tools: the server, and what it sends. Documented in `docs/websocket.md`. |
+| `src/leyline.rs`, `src/teyvat.rs`, `app/src/teyvat.rs`, `src/secret.rs` | The account sent to Teyvat.me, see [dev/teyvat.md](dev/teyvat.md): the file, the requests, when they go, and where the key is kept. |
 | `docs/aaru.proto`, `build.rs`, `src/protobuf.rs` | The same messages in protobuf, made from the JSON by following the `.proto`. A new field must be added there: a test of the app fails otherwise. |
 | `LICENSE`, `NOTICE.md` | GPL-3.0-only for the code after 0.1.3, and what it does not cover. |
 | `about.toml`, `about.hbs`, `deny.toml` | Licenses a dependency may have, and the file of their texts that goes with a published build. |

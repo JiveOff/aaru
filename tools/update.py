@@ -71,7 +71,7 @@ def newest():
     commit, _, title = latest()
     old = sources()
     changes = {old["game"]["commit"]: commit, old["game"]["title"]: title}
-    for name in ("banners", "gcsim"):
+    for name in ("banners", "gcsim", "marks"):
         listed = subprocess.run(
             ["git", "ls-remote", old[name]["url"], "HEAD"], check=True, stdout=subprocess.PIPE
         )

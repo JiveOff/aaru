@@ -18,6 +18,7 @@ use aaru_core::guide::{Guide, Now};
 use aaru_core::harvest::Harvest;
 use aaru_core::history::{self, Summary};
 use aaru_core::lang::Lang;
+use aaru_core::ledger::Ledger;
 use aaru_core::marks::Marks;
 use aaru_core::names::Names;
 use aaru_core::passed::Passed;
@@ -27,9 +28,11 @@ use aaru_core::replay::{self, Entry};
 use aaru_core::report;
 use aaru_core::roster::Roster;
 use aaru_core::sessions::Sessions;
+use aaru_core::teyvat::Key;
 use aaru_core::ticks::Ticks;
 use aaru_core::tracker::{Shown, Tracker};
 use aaru_core::trail::Trail;
+use aaru_core::web_key::Page;
 use aaru_core::wishes::History;
 use aaru_core::world::{Gather, World};
 use aaru_core::zones::Zones;
@@ -37,9 +40,11 @@ use anyhow::Result;
 
 use crate::accounts::{self, Files, Login, Saved};
 use crate::assets;
+use crate::ledger;
 use crate::listing::Listing;
 use crate::presence::Presence;
 use crate::settings::{self, Settings};
+use crate::teyvat::{self, Sender, Sending};
 use crate::tools::{self, Running, Tools};
 use crate::wishes::Outcome;
 
@@ -123,6 +128,12 @@ pub struct Model {
     /// capture.
     pub wishes: History,
     pub wish_outcome: Outcome,
+    pub ledger: Arc<Ledger>,
+    pub ledger_outcome: ledger::Outcome,
+    /// `Settings::read_pages`.
+    pub read_pages: bool,
+    /// When the pages opened in game were last read.
+    pub pages_read: Vec<(Page, Instant)>,
     /// False when replaying: nothing is written to disk.
     pub persistent: bool,
     /// Changed since the last save.
@@ -148,6 +159,10 @@ pub struct Model {
     pub names: Names,
     /// The WebSocket for other tools.
     pub tools: Running,
+    /// What goes to Teyvat.me.
+    pub teyvat: Sender,
+    /// Changes with the characters, the bag and the rest of the account.
+    pub account_version: u64,
     /// Changes whenever there is something new to display.
     pub version: u64,
     tracker: Tracker,
@@ -181,6 +196,10 @@ impl Model {
             saved: Vec::new(),
             login: Login::default(),
             wish_outcome: Outcome::default(),
+            ledger: Arc::default(),
+            ledger_outcome: ledger::Outcome::default(),
+            read_pages: settings.read_pages,
+            pages_read: Vec::new(),
             persistent: false,
             unsaved: Unsaved::default(),
             place: None,
@@ -193,6 +212,8 @@ impl Model {
             count: settings.count(),
             listing: settings.listing.clone(),
             tools: Running::default(),
+            teyvat: Sender::default(),
+            account_version: 0,
             names: Names::load(settings.language)?,
             lang: settings.language,
             version: 0,
@@ -629,6 +650,10 @@ impl Engine {
         .with_images(settings))
     }
 
+    pub fn shared(&self) -> &Mutex<Model> {
+        &self.model
+    }
+
     pub fn model(&self) -> MutexGuard<'_, Model> {
         lock(&self.model)
     }
@@ -655,6 +680,18 @@ impl Engine {
         tools::apply(&self.model, tools);
     }
 
+    pub fn set_teyvat(&self, sending: &Sending) {
+        teyvat::apply(&self.model, sending);
+    }
+
+    pub fn set_teyvat_key(&self, key: Option<Key>) -> Result<()> {
+        teyvat::set_key(&self.model, key)
+    }
+
+    pub fn send_to_teyvat(&self) {
+        teyvat::send_now(&self.model);
+    }
+
     /// Stops the capture and clears the Discord activity.
     pub fn shutdown(&self) {
         self.stop.store(true, Ordering::Relaxed);
@@ -673,6 +710,8 @@ impl Engine {
 fn serve(model: &Arc<Mutex<Model>>, stop: &Arc<AtomicBool>, settings: &Settings) {
     tools::apply(model, &settings.tools);
     tools::spawn(model.clone(), stop.clone());
+    teyvat::apply(model, &settings.teyvat);
+    teyvat::spawn(model.clone(), stop.clone());
 }
 
 pub fn lock(model: &Mutex<Model>) -> MutexGuard<'_, Model> {
@@ -708,6 +747,7 @@ fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
     let mut session = None;
     let mut sent = Update::Off;
     let mut saved = Instant::now();
+    let shared = model;
     let result = live::run(stop, |event| {
         let closed = matches!(event, Event::Closed);
         let mut model = lock(model);
@@ -737,6 +777,7 @@ fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
                             }
                             model.combat.endgame = model.tracker.endgame();
                             model.command(at, dir, id, &message);
+                            ledger::watch(shared, &mut model, dir, id, &message);
                         }
                         Decoded::KeyError(e) => {
                             if client::is_unknown(&e) {
