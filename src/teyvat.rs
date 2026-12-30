@@ -159,8 +159,8 @@ impl Site {
         }
     }
 
-    /// A site on this computer, to try things without sending anything to the real one.
-    #[cfg(any(test, debug_assertions))]
+    /// A site on this computer, to try things without sending anything to the real one. In
+    /// every build: the tests of the app also run on an optimized one.
     pub fn local(key: Key, port: u16) -> Self {
         Self {
             address: format!("http://127.0.0.1:{port}/api"),

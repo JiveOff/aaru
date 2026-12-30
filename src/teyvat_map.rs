@@ -83,7 +83,6 @@ pub fn ask(token: &Token, uid: u64) -> Result<Pasted, Failure> {
 }
 
 /// The same, from a site on this computer.
-#[cfg(any(test, debug_assertions))]
 pub fn ask_locally(port: u16, token: &Token, uid: u64) -> Result<Pasted, Failure> {
     let config = Agent::config_builder().timeout_global(Some(TIMEOUT));
     let agent = Agent::new_with_config(config.proxy(None).build());
