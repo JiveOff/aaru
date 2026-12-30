@@ -72,9 +72,9 @@ ELSEWHERE = {
     # Another number for The Festering Fang.
     75197: 1,
 }
-# Of past events, without anything in the tables that says so: Of Drink A-Dreaming, then
-# Sightseeing With Friends.
-PAST = {70510, 73355}
+# Without anything in the tables that says so: the events Of Drink A-Dreaming and Sightseeing With
+# Friends, then "Gliding Training at Windrise", a test of Amber's story.
+PAST = {70510, 73355, 482}
 # Of characters: the tea parties of Sandrone, Linnea's archive, the Witch's Homework, the Witch's
 # Revelations. The quests that open the last two are for everyone.
 TEA = f"{TABLES}MarionetteTeaTimeQuestExcelConfigData.json"

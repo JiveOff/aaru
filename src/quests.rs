@@ -372,8 +372,8 @@ mod tests {
     #[test]
     fn a_quest_that_cannot_be_done_shows_once_received() {
         // Theater Mechanicus twice, Mondstadters in Liyue, The Illumiscreen, a tea party of
-        // Sandrone, and the Witch's Revelation of Cyno.
-        for id in [72656, 40000, 41343, 41357, 74249, 74693] {
+        // Sandrone, the Witch's Revelation of Cyno, and Gliding Training at Windrise.
+        for id in [72656, 40000, 41343, 41357, 74249, 74693, 482] {
             let quest = super::find(id).unwrap();
             let mut account = Account::default();
             assert!(!quest.is_shown(&account), "{id}");
