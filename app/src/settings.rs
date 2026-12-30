@@ -37,9 +37,9 @@ pub struct Settings {
     pub notebook: bool,
     /// Exploration above 100%, on its page.
     pub true_exploration: bool,
-    /// Look for a new version on GitHub.
-    /// Reads the wishes and the history of the account when the player opens them in game.
+    /// Read the wishes and the history of the account when the player opens them in game.
     pub read_pages: bool,
+    /// Look for a new version on GitHub.
     pub updates: bool,
     /// Last version whose news were read, or the first one used. `None` before 0.1.2.
     pub news_read: Option<String>,

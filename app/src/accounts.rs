@@ -149,15 +149,15 @@ fn saved_marks(uid: Option<u64>) -> Marks {
     marks.unwrap_or_default()
 }
 
-pub fn saved_wishes(uid: u64) -> History {
-    let mut history =
-        file(Some(uid), WISHES).map_or_else(History::default, |path| History::load(&path));
+pub fn saved_wishes(uid: u64) -> io::Result<History> {
+    let path = file(Some(uid), WISHES);
+    let mut history = path.map_or_else(|| Ok(History::default()), |path| History::load(&path))?;
     wish_files::identify(&mut history);
-    history
+    Ok(history)
 }
 
-pub fn saved_ledger(uid: u64) -> Ledger {
-    file(Some(uid), LEDGER).map_or_else(Ledger::default, |path| Ledger::load(&path))
+pub fn saved_ledger(uid: u64) -> io::Result<Ledger> {
+    file(Some(uid), LEDGER).map_or_else(|| Ok(Ledger::default()), |path| Ledger::load(&path))
 }
 
 /// Nothing was ever saved here: neither settings nor an account.
@@ -250,8 +250,13 @@ impl Model {
             self.history = history::load(&path, KEPT_HISTORY);
         }
         self.marks = saved_marks(uid);
-        self.wishes = uid.map(saved_wishes).unwrap_or_default();
-        self.ledger = uid.map(saved_ledger).unwrap_or_default().into();
+        self.wishes = uid
+            .and_then(|uid| saved_wishes(uid).ok())
+            .unwrap_or_default();
+        self.ledger = uid
+            .and_then(|uid| saved_ledger(uid).ok())
+            .unwrap_or_default()
+            .into();
     }
 
     /// Saves what the account on display still has to, then forgets it.
@@ -339,6 +344,13 @@ impl Model {
         let made = wishes::made(at, id, message, uid);
         if made.is_empty() {
             return;
+        }
+        if self.persistent && self.wishes.wishes.is_empty() {
+            // The file may have been locked when the account was loaded.
+            let Ok(saved) = saved_wishes(uid) else {
+                return;
+            };
+            self.wishes = saved;
         }
         if self.wishes.wishes.is_empty() {
             self.wishes.timezone = wishes::timezone(uid);
@@ -430,8 +442,8 @@ impl Model {
             self.marks = saved_marks(Some(uid));
         }
         self.uid = Some(uid);
-        self.wishes = saved_wishes(uid);
-        self.ledger = saved_ledger(uid).into();
+        self.wishes = saved_wishes(uid).unwrap_or_default();
+        self.ledger = saved_ledger(uid).unwrap_or_default().into();
         (self.unsaved.roster, self.unsaved.harvest) = (true, true);
         self.unsaved.account = true;
         self.keep(early);

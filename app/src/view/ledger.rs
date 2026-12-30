@@ -430,6 +430,7 @@ impl Text {
             Problem::Offline => self.wishes.offline.into(),
             Problem::TooFast => self.wishes.too_fast.into(),
             Problem::Refused(Some(code)) => format!("{} ({code})", self.wishes.refused),
+            Problem::Saved => self.ledger.not_saved.into(),
             Problem::Refused(None) | Problem::Empty => self.wishes.refused.into(),
         }
     }

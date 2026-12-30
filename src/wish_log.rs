@@ -41,6 +41,8 @@ pub enum Problem {
     Refused(Option<i64>),
     /// This account has no wish on record.
     Empty,
+    /// What was read before cannot be opened, so nothing new is kept.
+    Saved,
 }
 
 /// Address of the history, key included. `Debug` hides it on purpose.
