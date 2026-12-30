@@ -171,6 +171,9 @@ Antoine on 2026-12-29, from a mockup.
   what is shown (about 3 pixels): zooming takes them apart. A hit alone also has the sum of
   the buffs behind it. Its number in the string ("N3") is only given when `Fight::casts` has
   one at the very same time.
+- A click on a hit opens it over the page, with the lines and the buffs of the list below
+  (`Stats::hit_window`): that list may be far, and stops after a while. Hits too close to be
+  told apart open together, the biggest unfolded. A drag of the zoomed timeline opens nothing.
 - Zoom (`zoom.rs`): Ctrl + wheel around the mouse, down to 10 s, then Shift + wheel or
   dragging to move. The wheel alone still scrolls the page. The curves and every line
   below share the `Axis`, so they zoom together, and a minute or less shown is cut into

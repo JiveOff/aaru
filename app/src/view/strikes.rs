@@ -3,13 +3,17 @@
 use aaru_core::combat::{Hit, Move, Tally};
 use aaru_core::origins::Origin;
 
-use super::buffs::Axis;
+use super::buffs::{self, Axis, HitKey};
 use super::curves::Curves;
+use super::dialog::dialog_scroll;
+use super::fight::Outcome;
 use super::*;
 
 /// Of a hit on the chart, and of one under the mouse.
 const WIDTH: f32 = 2.;
 const WIDER: f32 = 4.;
+/// Of the window with the details of hits.
+const WINDOW: f32 = 880.;
 /// Described beside the mouse, at most.
 const NAMED: usize = 3;
 /// Hits closer than this part of the chart are one for the mouse: about 3 pixels.
@@ -20,6 +24,13 @@ pub(super) struct Strike<'a> {
     color: Hsla,
     /// Someone else's, while a character is chosen.
     faded: bool,
+}
+
+/// A window with one or several hits of the timeline, and the buffs of the one chosen.
+pub(super) struct HitWindow {
+    hits: Rc<[HitKey]>,
+    focus: FocusHandle,
+    scroll: ScrollHandle,
 }
 
 /// Whether a hit is drawn, and then whether it is faded. The boxes are those of the
@@ -113,6 +124,78 @@ impl Stats {
             .children(named)
             .children((others > 0).then(|| small_text(text.more_hits(others))))
             .children(buffs)
+            .child(faint(text.fight.click_hit))
+    }
+
+    /// `hits`: biggest first. That one starts unfolded.
+    pub(super) fn open_hits(
+        &mut self,
+        hits: Rc<[HitKey]>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let focus = cx.focus_handle();
+        // For Escape.
+        focus.focus(window, cx);
+        self.fight_view.open_hit = hits.first().copied();
+        self.fight_view.hit_window = Some(HitWindow {
+            hits,
+            focus,
+            scroll: ScrollHandle::new(),
+        });
+        cx.notify();
+    }
+
+    fn close_hits(&mut self, cx: &mut Context<Self>) {
+        self.fight_view.hit_window = None;
+        self.fight_view.open_hit = None;
+        cx.notify();
+    }
+
+    /// The same lines as in the list of the page, which may be far below, or not have them:
+    /// it stops after a while.
+    pub(super) fn hit_window(
+        &self,
+        model: &Model,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        let HitWindow {
+            hits: keys,
+            focus,
+            scroll,
+        } = self.fight_view.hit_window.as_ref()?;
+        let fight = &*self.displayed(model)?.played();
+        let dealt = fight.hits.iter().map(|hit| (hit, Outcome::Dealt));
+        let absorbed = fight.absorbed.iter().map(|hit| (hit, Outcome::Absorbed));
+        let hits = dealt.chain(absorbed);
+        let mut hits: Vec<(&Hit, Outcome)> = hits
+            .filter(|(hit, _)| keys.contains(&buffs::key(hit)))
+            .collect();
+        hits.sort_by(|(a, _), (b, _)| b.damage.total_cmp(&a.damage));
+        let text = self.text();
+        let title = match hits.len() {
+            0 => return None,
+            1 => text.fight.hit.to_owned(),
+            count => text.hits_at_once(count),
+        };
+        let lines = hits.into_iter().enumerate().map(|(i, (hit, outcome))| {
+            let line = self.hit_line(fight, hit, outcome, i, cx);
+            let open = self.is_open(hit, outcome);
+            let details = open.then(|| self.hit_details(fight, hit));
+            v_flex().child(line).children(details)
+        });
+        let lines = v_flex().children(lines.collect::<Vec<_>>());
+        let panel = self
+            .dialog_panel(WINDOW, title, Self::close_hits, cx)
+            .child(dialog_scroll("hit-lines", 440., scroll, lines));
+        Some(self.dialog(
+            "hit-window",
+            focus,
+            Self::close_hits,
+            |_, _, _| (),
+            panel,
+            cx,
+        ))
     }
 
     fn strike(&self, fight: &Fight, strike: &Strike) -> impl IntoElement + use<> {
