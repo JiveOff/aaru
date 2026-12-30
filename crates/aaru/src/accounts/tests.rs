@@ -277,6 +277,22 @@ fn cleaning_spares_pinned_fights() {
 }
 
 #[test]
+fn only_fights_with_details_to_lose_expire() {
+    let mut model = logged_in();
+    let day = |n: i64| n * DAY_MS;
+    model.keep((1..=6).map(|n| fight(day(n))).collect());
+    // The first one only has its totals left.
+    model.detailed = (2..=6).map(day).collect();
+    model.mark(|marks| {
+        marks.pinned.insert(day(2));
+        marks.deleted.insert(day(3), day(6));
+    });
+    assert_eq!(model.expiring(90, day(94)), None);
+    assert_eq!(model.expiring(90, day(96)), Some((2, day(4))));
+    assert_eq!(model.expiring(0, day(900)), None);
+}
+
+#[test]
 fn older_data_goes_to_its_own_account_only() {
     let folder = std::env::temp_dir().join(format!("accounts-{}", std::process::id()));
     fs::create_dir_all(&folder).unwrap();

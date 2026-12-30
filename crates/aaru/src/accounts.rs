@@ -30,7 +30,7 @@ use chrono::Local;
 pub use self::files::{
     Files, Saved, delete_old_fights, file, first_launch, saved_ledger, saved_wishes, write,
 };
-use self::files::{adopt, folder, list, read, saved_marks, saved_sessions};
+use self::files::{adopt, folder, list, read, saved_fights, saved_marks, saved_sessions};
 use crate::engine::{Engine, KEPT_HISTORY, Model, Status};
 use crate::ledger::Outcome;
 
@@ -114,6 +114,7 @@ impl Model {
             self.history = history::load(&path, KEPT_HISTORY);
         }
         self.marks = saved_marks(uid);
+        self.detailed = saved_fights(uid);
         self.wishes = uid
             .and_then(|uid| saved_wishes(uid).ok())
             .unwrap_or_default();
@@ -133,6 +134,7 @@ impl Model {
         self.combat.fights.clear();
         self.history.clear();
         self.marks = Marks::default();
+        self.detailed.clear();
         self.unsaved = Default::default();
         self.roster = Roster::default();
         self.account = Account::default();
@@ -304,6 +306,7 @@ impl Model {
                 self.history = history::load(&path, KEPT_HISTORY);
             }
             self.marks = saved_marks(Some(uid));
+            self.detailed = saved_fights(Some(uid));
         }
         self.uid = Some(uid);
         self.wishes = saved_wishes(uid).unwrap_or_default();

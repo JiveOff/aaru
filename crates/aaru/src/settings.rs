@@ -61,6 +61,10 @@ pub struct Settings {
     pub closed_announcement: Option<u64>,
     /// Days during which fights keep all their details; 0: forever.
     pub keep_fights: u32,
+    /// Whether the player picked it. Up to 0.1.4, 30 days was the default, and saved as such.
+    pub keep_fights_chosen: bool,
+    /// The `keep_fights` for which the warning about the fights that expire was closed.
+    pub closed_expiry: Option<u32>,
     pub trails: bool,
     /// Keep when the game was played.
     pub sessions: bool,
@@ -134,7 +138,9 @@ impl Default for Settings {
             asked: ["discord", "overlay"].map(String::from).into(),
             announcements: true,
             closed_announcement: None,
-            keep_fights: 30,
+            keep_fights: 90,
+            keep_fights_chosen: false,
+            closed_expiry: None,
             trails: true,
             sessions: true,
             count_shields: true,
@@ -336,8 +342,16 @@ impl Settings {
         }
         file(FILE)
             .and_then(|path| fs::read_to_string(path).ok())
-            .and_then(|text| toml::from_str(&text).ok())
+            .and_then(|text| Self::read(&text).ok())
             .unwrap_or_default()
+    }
+
+    fn read(text: &str) -> Result<Self, toml::de::Error> {
+        let mut settings: Self = toml::from_str(text)?;
+        if settings.keep_fights == 30 && !settings.keep_fights_chosen {
+            settings.keep_fights = Self::default().keep_fights;
+        }
+        Ok(settings)
     }
 
     pub fn save(&self) -> Result<()> {

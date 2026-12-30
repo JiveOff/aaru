@@ -3,6 +3,7 @@
 //! These files stay on this computer: they hold what `fight_file` leaves out, such
 //! as the identifiers of the player's gear.
 
+use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -44,13 +45,19 @@ pub fn load(folder: &Path, at: i64) -> Result<Fight> {
     serde_json::from_slice(&json).with_context(|| path.display().to_string())
 }
 
+/// The fights kept, by the time of their first hit.
+pub fn list(folder: &Path) -> BTreeSet<i64> {
+    let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+    let kept = entries.filter_map(|entry| {
+        let name = entry.file_name();
+        name.to_str()?.strip_suffix(EXTENSION)?.parse().ok()
+    });
+    kept.collect()
+}
+
 /// Deletes the fights chosen by the time of their first hit.
 pub fn delete_if(folder: &Path, chosen: impl Fn(i64) -> bool) {
-    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
-        let name = entry.file_name();
-        let at = name.to_str().and_then(|name| name.strip_suffix(EXTENSION));
-        if at.is_some_and(|at| at.parse().is_ok_and(&chosen)) {
-            let _ = fs::remove_file(entry.path());
-        }
+    for at in list(folder).into_iter().filter(|at| chosen(*at)) {
+        let _ = fs::remove_file(path(folder, at));
     }
 }
