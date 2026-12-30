@@ -173,7 +173,12 @@ Antoine on 2026-12-29, from a mockup.
   one at the very same time.
 - A click on a hit opens it over the page, with the lines and the buffs of the list below
   (`Stats::hit_window`): that list may be far, and stops after a while. Hits too close to be
-  told apart open together, the biggest unfolded. A drag of the zoomed timeline opens nothing.
+  told apart open together, the biggest unfolded. A drag of the zoomed timeline opens nothing,
+  nor does a click below the chart: the layer that follows the mouse covers the buttons there.
+- In the list of buffs of a hit, the name is never cut and the effects are always below it,
+  everything on the left (asked by Antoine). A line never ends inside an effect. In the sums,
+  `?` marks a stat for which one amount is unknown (`Text::buff_total`): "CRIT DMG" alone
+  looked like a line cut short.
 - Zoom (`zoom.rs`): Ctrl + wheel around the mouse, down to 10 s, then Shift + wheel or
   dragging to move. The wheel alone still scrolls the page. The curves and every line
   below share the `Axis`, so they zoom together, and a minute or less shown is cut into
