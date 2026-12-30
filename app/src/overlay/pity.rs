@@ -33,15 +33,16 @@ pub(super) const CHANGE: f32 = 1.2;
 
 /// Wishes out of 100 for which Pepe comes to pull the lever of a slot machine, a 7TV emote
 /// (easter egg asked by Antoine on 2026-12-30).
-const LUCKY: i64 = 20;
+const LUCKY: i64 = 10;
 /// Seconds that it stays, then of one pull of the lever.
 pub(super) const GAMBA: f32 = 1.8;
 const GAMBA_LOOP: f32 = 0.9;
+/// Then the counts can be seen again.
+pub(super) const GAMBA_HIDES: f32 = 1.65;
 /// Seconds to pop up, past its size, and to pop away.
 const POP: [f32; 2] = [0.4, 0.2];
-/// Side of a frame, with room around the drawing to rock, and how far it goes over the counts.
-const GAMBA_WIDE: f32 = 68.;
-const GAMBA_OVER: f32 = 8.;
+/// Side of a frame, with room around the drawing to rock.
+const GAMBA_WIDE: f32 = 72.;
 /// The coins: how many, when the two bursts leave, how long they fly and how large they are.
 const COINS: u32 = 18;
 const BURSTS: [f32; 2] = [0.12, 0.95];
@@ -55,8 +56,8 @@ pub(super) struct Pity {
     since: Vec<(Banner, u32)>,
     /// `None`: not wanted, or the history does not tell.
     radiance: Option<Radiance>,
-    /// When the last wish was made, if Pepe comes to pull the lever for it.
-    pub(super) lucky: Option<i64>,
+    /// When the last wish was made and on which banner, if Pepe comes to pull the lever for it.
+    pub(super) lucky: Option<(i64, Banner)>,
 }
 
 impl Pity {
@@ -75,7 +76,7 @@ impl Pity {
             Some(banners) => banners.contains(&Banner::Chronicled),
             None => banners::has_chronicled(now, model.wishes.timezone),
         };
-        let lucky = model.world.wished.filter(|at| is_lucky(*at));
+        let lucky = model.world.wished.filter(|(at, _)| is_lucky(*at));
         let pity = Self::of(&model.wishes.revealed(opened, now), chronicled);
         Self { lucky, ..pity }.wanted(settings)
     }
@@ -117,6 +118,16 @@ impl Pity {
             }),
             lucky: None,
         }
+    }
+
+    /// Middle of the cell of this banner, from the left. Nothing if it is not there.
+    fn middle(&self, banner: Banner) -> Option<f32> {
+        if self.since.is_empty() {
+            return (banner == Banner::Character).then(|| self.size()[0] / 2.);
+        }
+        let place = self.since.iter().position(|(b, _)| *b == banner)?;
+        let before: f32 = self.since[..place].iter().map(|(b, _)| width(*b)).sum();
+        Some(PADDING[0] + before + width(banner) / 2.)
     }
 
     pub(super) fn size(&self) -> [f32; 2] {
@@ -224,19 +235,14 @@ impl Drawing<'_> {
             .children(alone)
     }
 
-    /// Beside the counts, on the side of the screen's middle.
+    /// Over the count of the banner of the wish (asked by Antoine on 2026-12-30).
     pub(super) fn gamba(&self, pity: &Pity) -> Option<Node> {
         let ui = self.ui;
         let since = self.motion.gamba?.elapsed().as_secs_f32();
         let (frame, size) = pull(since);
         let [left, top] = self.layout.pity.position(pity.size(), self.screen);
-        let [wide, high] = pity.size();
-        let aside = GAMBA_WIDE / 2. - GAMBA_OVER;
-        let left = if left >= GAMBA_WIDE {
-            left - aside
-        } else {
-            left + wide + aside
-        };
+        let left = left + pity.middle(pity.lucky?.1)?;
+        let high = pity.size()[1];
         let side = GAMBA_WIDE * size;
         let film = Child::Film {
             folder: EMOTES,
@@ -376,10 +382,14 @@ mod tests {
     }
 
     #[test]
-    fn one_wish_in_five_is_lucky() {
-        assert_eq!((0..1_000).filter(|at| is_lucky(*at)).count(), 200);
+    fn one_wish_in_ten_is_lucky() {
+        assert_eq!((0..1_000).filter(|at| is_lucky(*at)).count(), 100);
         assert!(pull(0.).1 < 0.01 && pull(GAMBA).1 < 0.01);
         assert!(pull(0.25).1 > 1.05, "it pops");
+        let example = Pity::example();
+        assert_eq!(example.middle(Banner::Character), Some(47.));
+        assert_eq!(example.middle(Banner::Weapon), Some(122.));
+        assert_eq!(example.middle(Banner::Chronicled), None);
         assert_eq!(pull(1.35), (15, 1.));
         assert!((0..COINS).all(|i| coin(i, 0.).is_none() && coin(i, GAMBA).is_none()));
     }

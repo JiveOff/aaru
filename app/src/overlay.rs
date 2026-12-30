@@ -618,10 +618,13 @@ impl Motion {
         if let (Some(a), Some(b)) = (&before.pity, &after.pity)
             && a != b
         {
-            self.rolled = Some((a.clone(), now));
-            if b.lucky.is_some() && a.lucky != b.lucky {
+            let lucky = b.lucky.is_some() && a.lucky != b.lucky;
+            if lucky {
                 self.gamba = Some(now);
             }
+            // Out of sight under the emote, the counts wait until it goes.
+            let wait = if lucky { pity::GAMBA_HIDES } else { 0. };
+            self.rolled = Some((a.clone(), now + Duration::from_secs_f32(wait)));
         }
         self.nearby
             .change(b.nearby.as_ref(), a.nearby.as_ref(), now);
@@ -1143,6 +1146,7 @@ impl Drawing<'_> {
             .buffs
             .draw(buffs, |b, shown| self.buffs(b).opacity(shown));
         let pity = display.pity.as_ref();
+        // Over the counts.
         let gamba = pity.and_then(|pity| self.gamba(pity));
         let pity = motion
             .pity
@@ -1151,7 +1155,7 @@ impl Drawing<'_> {
         let training = motion
             .training
             .draw(training, |t, shown| self.training(t, shown));
-        [nearby, lead, damage, log, buffs, gamba, pity, training]
+        [nearby, lead, damage, log, buffs, pity, gamba, training]
             .into_iter()
             .flatten()
             .collect()

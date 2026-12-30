@@ -209,8 +209,8 @@ pub struct World {
     menu_closed: Option<i64>,
     /// When the wish screen opened, or last changed banner. It may be closed since then: see `wish_screen`.
     wish_screen: Option<i64>,
-    /// When the last wish was made, by one or by ten.
-    pub wished: Option<i64>,
+    /// When the last wish was made, by one or by ten, and on which banner.
+    pub wished: Option<(i64, Banner)>,
     /// The banners on offer, once that screen has been opened. `None` too if not understood.
     pub banners: Option<Vec<Banner>>,
     /// When the game last told where the player is, or that they attack: some attacks stop
@@ -403,7 +403,9 @@ impl World {
     /// The game opens the wish screen, or its server answers with the banners on offer or a result.
     fn wish(&mut self, at: i64, dir: Direction, command: Option<Command>, message: Message) {
         if command == Some(Command::Wish) {
-            self.wished = Some(at);
+            let banner = message.int(protocol::current().wish.banner);
+            let banner = banner.and_then(|code| Banner::of(u16::try_from(code).ok()?));
+            self.wished = banner.map(|banner| (at, banner));
         } else if dir == Direction::Received {
             self.banners = wishes::offered(message);
         } else {
@@ -1180,8 +1182,8 @@ mod tests {
             assert_eq!(world.wish_screen(at + 5_000), Some(at));
             // A wish, as recorded.
             menu(&mut world, at + 5_000, false);
-            received(&mut world, at + 5_030, 24736, &[]);
-            assert_eq!(world.wished, Some(at + 5_030));
+            received(&mut world, at + 5_030, 24736, &int(15, 302));
+            assert_eq!(world.wished, Some((at + 5_030, Banner::Weapon)));
             menu(&mut world, at + 5_110, true);
             menu(&mut world, at + 7_622, false);
             menu(&mut world, at + 7_622, true);
