@@ -29,6 +29,7 @@ MONSTER_ABILITIES = ABILITIES + "MonsterAbilities/"
 MONSTERS = "BinOutput/Monster/"
 TALENTS = "BinOutput/Talent/"
 GADGETS = "BinOutput/Gadget/"
+COMBAT = "BinOutput/Common/ConfigGlobalCombat.json"
 GADGET_IDS = "ExcelBinOutput/GadgetExcelConfigData.json"
 TABLES = {
     name: f"ExcelBinOutput/{name}ExcelConfigData.json"
@@ -121,6 +122,17 @@ ATTACKS = ["normal", "charged", "plunge", "skill", "burst"]
 # Set on the character while Vodyanitsa's stacks go to the reaction instead. Conditions on
 # other values are not known to be sent each time they change: those bonuses are left out.
 KNOWN_VALUES = {"_ABILITY_Vodyanitsa_StarSwirl_AlterMark"}
+# What Stellar-Conduct's field gives for 0 to 12 stacks, and where the game's data has it.
+FIELD_TABLES = {
+    "TeamAbility_StarSuperconductor_Buff_AddHurt": {
+        "cryo_damage": "Actor_IceAddHurtDelta",
+        "electro_damage": "Actor_ElecAddHurtDelta",
+    },
+    "TeamAbility_StarSuperconductor_Buff_DamageFactors": {
+        "stellar_conduct_multiplier": "StarSuperconductorIce",
+    },
+}
+FIELD_STACKS = "_StarSuperconductor_AllCountGV_OnAvatar"
 
 # A constellation only raises what a talent already gives.
 ORDER = ["reaction", "moonsign", "resonance", "skill", "burst", "attack", "passive", "c1", "c2", "c3", "c4", "c5", "c6", "weapon", "set"]
@@ -188,6 +200,10 @@ def limits(predicates):
             if None in elements or "elements" in out:
                 return None
             out["elements"] = elements
+        elif kind == "ByAny" and kinds == {"ByHasElement"}:
+            if {t.get("element") for t in inner} != {"Ice", "Frozen"}:
+                return None
+            out["on_cryo"] = True
         elif kind == "ByAttackTags":
             out["attacks"] = attacks(test["attackTags"])
         elif kind == "ByNot" and kinds == {"ByAttackTags"}:
@@ -240,6 +256,23 @@ def bonuses(modifier):
             if value := mixin.get(field):
                 out.append({"stat": stat, "value": formula(value)} | limit)
     return out
+
+
+def field_tables(config):
+    """The tables of FIELD_TABLES, by name. The names around them change with each version."""
+    found = {}
+    names = {name for tables in FIELD_TABLES.values() for name in tables.values()}
+
+    def look(value):
+        for name, inner in value.items() if isinstance(value, dict) else []:
+            if name in names and isinstance(inner, list) and len(inner) == 13:
+                found[name] = inner
+            look(inner)
+
+    look(config)
+    if names != found.keys():
+        sys.exit(f"Stellar-Conduct: no table for {sorted(names - found.keys())}")
+    return found
 
 
 def given(actions):
@@ -396,13 +429,14 @@ def sources(tables, english):
 
 def main():
     commit = sys.argv[1] if len(sys.argv) > 1 else None
-    paths = [ABILITIES + p for p in PLACES] + [MONSTER_ABILITIES, MONSTERS, TALENTS, GADGETS, GADGET_IDS]
+    paths = [ABILITIES + p for p in PLACES] + [MONSTER_ABILITIES, MONSTERS, TALENTS, GADGETS, GADGET_IDS, COMBAT]
     paths += [*TABLES.values(), *text_files()]
     with source(commit, paths) as game:
         effects = [c for place in PLACES for c in configs(game.root / ABILITIES / place)]
         talents = [c for c in configs(game.root / TALENTS) if isinstance(c, dict)]
         gadgets = {k: v for c in configs(game.root / GADGETS) if isinstance(c, dict) for k, v in c.items()}
         gadget_ids = {row["id"]: row.get("jsonName") for row in game.read(GADGET_IDS)}
+        tables_of_field = field_tables(game.read(COMBAT))
         abilities = list(configs(game.root / MONSTER_ABILITIES))
         monsters = {
             path.stem.removeprefix("ConfigMonster_"): json.loads(path.read_text("utf-8"))
@@ -439,7 +473,11 @@ def main():
             for step, (title, modifier) in enumerate(sorted((ability.get("modifiers") or {}).items())):
                 properties = modifier.get("properties") or {}
                 props = {prop: formula(value) for prop, value in properties.items() if stat(prop)}
-                extra = bonuses(modifier)
+                # Elsewhere it is only a part: Blizzard Strayer gives more on Frozen enemies.
+                alone = name.startswith("TeamResonance_")
+                extra = [b for b in bonuses(modifier) if alone or not b.get("on_cryo")]
+                for gives, table in FIELD_TABLES.get(title, {}).items():
+                    extra.append({"stat": gives, "value": [FIELD_STACKS], "table": tables_of_field[table]})
                 if not props and not extra:
                     continue
                 values = [*props.values(), *(b["value"] for b in extra), *(b.get("count", []) for b in extra)]

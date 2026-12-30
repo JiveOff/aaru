@@ -174,6 +174,13 @@ impl Text {
 
     /// "+45%"
     pub fn buff_amount(&self, stat: buffs::Stat, value: f32) -> String {
+        if let buffs::Stat::ReactionMultiplier(_) = stat {
+            let times = format!("×{}", (value * 100.0).round() / 100.0);
+            return match self.lang {
+                Lang::English => times,
+                Lang::French => times.replace('.', ","),
+            };
+        }
         let sign = if value < 0.0 { '−' } else { '+' };
         let size = f64::from(value.abs());
         let amount = if stat.is_flat() {
@@ -222,6 +229,7 @@ impl Text {
                     Lang::French => format!("{} {reaction}", self.stats.bonus),
                 };
             }
+            Stat::ReactionMultiplier(reaction) => return self.reaction(reaction),
             Stat::Atk | Stat::AtkRatio => self.stats.atk,
             Stat::Hp | Stat::HpRatio => self.stats.hp,
             Stat::Def | Stat::DefRatio => self.stats.def,
@@ -281,6 +289,15 @@ impl Text {
             (Lang::English, _) => format!("{count} hits"),
             (Lang::French, 1) => "1 coup".into(),
             (Lang::French, _) => format!("{count} coups"),
+        }
+    }
+
+    pub fn buff_level(&self, count: u32) -> String {
+        let plural = if count == 1 { "" } else { "s" };
+        match self.lang {
+            Lang::English => format!("{count} stack{plural}"),
+            Lang::French if count == 0 => "0 cumul".into(),
+            Lang::French => format!("{count} cumul{plural}"),
         }
     }
 

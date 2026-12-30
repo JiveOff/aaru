@@ -297,6 +297,7 @@ fn blow(
         "element": fight_file::element(hit.element),
         "origin": hit.origin,
         "summon": hit.indirect,
+        "on_cryo": hit.on_cryo,
     })
 }
 
@@ -327,6 +328,8 @@ fn given(fight: &Fight, buff: &Buff, numbers: &mut Numbers, names: &Names, lang:
         "effect": buff.effect,
         "on_field": buff.bonus.and_then(|bonus| bonus.on_field),
         "hits": buff.stacks().and_then(|stacks| stacks.count),
+        "stacks": buff.bonus.and_then(|bonus| bonus.level),
+        "on_cryo": buff.bonus.is_some_and(|bonus| bonus.on_cryo),
         "stats": stats.collect::<Vec<_>>(),
     })
 }
@@ -748,6 +751,7 @@ pub mod tests {
                 shared: false,
                 since: buff.at,
             }),
+            ..Limits::default()
         });
         fight.buffs = vec![buff];
         let events = follower.look([fight].iter(), (&names, Lang::English), hit.at + 100);

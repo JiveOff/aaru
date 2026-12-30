@@ -356,6 +356,12 @@ impl Stats {
         if line.varies {
             amounts = format!("{amounts} {}", text.fight.at_most);
         }
+        if let Some(level) = line.level {
+            amounts = format!("{amounts} · {}", text.buff_level(level));
+        }
+        if line.on_cryo {
+            amounts = format!("{amounts} · {}", text.fight.on_cryo);
+        }
         if let Some(hits) = line.hits {
             amounts = format!("{amounts} · {}", text.buff_hits(hits));
         }

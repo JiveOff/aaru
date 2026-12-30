@@ -2548,3 +2548,101 @@ fn tells_where_energy_and_hp_come_from() {
     ]);
     assert_eq!(serde_json::Value::from(told), expected);
 }
+
+#[test]
+fn stellar_conduct_follows_the_stacks_of_its_field() {
+    const FIELD: &str = "TeamAbility_StarSuperconductor";
+    const STACKS: &str = "_StarSuperconductor_AllCountGV_OnAvatar";
+    const TEAM: u64 = 150994945;
+    let [electro, cryo, hydro] = [4, 5, 2];
+    let mut combat = combat();
+    let reports = p().reaction.command;
+    let windows = [(1000, &[0.0][..]), (5000, &[6.0, 7.0])];
+    for (at, stacks) in windows {
+        for count in stacks {
+            combat.command(at, reports, &shared_param(ODETTE, STACKS, *count));
+            for step in [4, 5] {
+                combat.command(at, reports, &buff_end(ODETTE, step));
+                let start = buff(ODETTE, step, TEAM, 9, step, &changes(FIELD, &[]));
+                combat.command(at, reports, &start);
+            }
+        }
+        for element in [electro, cryo, hydro] {
+            let stamp = at as u64 + element;
+            let body = hit(
+                ODETTE,
+                SLIME,
+                100.0,
+                stamp,
+                &[int(p().hit.element, element)],
+            );
+            combat.command(at + 100 + element as i64, p().combat.command, &body);
+        }
+    }
+    let fight = &combat.fights[0];
+    let of = |i: usize| -> Vec<_> {
+        let [lines, _] = fight.hit_buffs(&fight.hits[i]);
+        let stats = lines
+            .iter()
+            .flat_map(|l| l.stats.iter().map(|s| (*s, l.level)));
+        stats.collect()
+    };
+    let multiplier = Stat::ReactionMultiplier(Reaction::StellarConduct);
+    for (first, bonus, times, level) in [(0, 0.2, 1.0, 0), (3, 0.35, 1.75, 7)] {
+        for (hit, element) in [(first, Element::Electro), (first + 1, Element::Cryo)] {
+            let expected = [(Stat::ElementDamage(element), bonus), (multiplier, times)];
+            let expected = expected.map(|(stat, value)| ((stat, Some(value)), Some(level)));
+            assert_eq!(of(hit), expected);
+        }
+        assert_eq!(of(first + 2), []);
+    }
+}
+
+#[test]
+fn cryo_resonance_needs_cryo_before_the_hit() {
+    const RESONANCE: &str = "TeamResonance_Ice_Lv2";
+    let mut combat = combat();
+    let mut added = ability(RESONANCE, 9).concat();
+    added.extend(param("TeamResonance_Ice_Lv2_BonusCritical", 0.15));
+    add_ability(&mut combat, ODETTE, added);
+    let start = [
+        int(p().reaction.kind, p().effect.kind),
+        int(p().reaction.target, ODETTE),
+        group(
+            p().effect.head,
+            &[int(p().effect.instance, 30), int(p().effect.number, 9)],
+        ),
+        group(p().reaction.data, &[]),
+    ];
+    let start = group(p().abilities.entry, &start);
+    combat.command(0, p().abilities.command, &start);
+
+    let reports = p().reaction.command;
+    let strike = |combat: &mut Combat, at, stamp| {
+        let body = hit(ODETTE, SLIME, 100.0, stamp, &[]);
+        combat.command(at, p().combat.command, &body);
+    };
+    let put = |combat: &mut Combat, at, instance, element| {
+        let start = buff(SLIME, instance, ODETTE, 3, 0, &changes(element, &[]));
+        combat.command(at, reports, &start);
+    };
+    put(&mut combat, 900, 6, "ElementAbility_StickElectric");
+    strike(&mut combat, 1000, 1);
+    // Its own Cryo, in the same millisecond.
+    put(&mut combat, 1000, 7, "ElementAbility_Ice");
+    strike(&mut combat, 2000, 2);
+    put(&mut combat, 2000, 8, "ElementAbility_Freeze");
+    combat.command(2000, reports, &buff_end(SLIME, 7));
+    strike(&mut combat, 3000, 3);
+    combat.command(3000, reports, &buff_end(SLIME, 8));
+    strike(&mut combat, 4000, 4);
+
+    let fight = &combat.fights[0];
+    let on_cryo: Vec<_> = fight.hits.iter().map(|h| h.on_cryo).collect();
+    assert_eq!(on_cryo, [false, true, true, false]);
+    let buffs = |i: usize| fight.hit_buffs(&fight.hits[i])[0].len();
+    assert_eq!([0, 1, 2, 3].map(buffs), [0, 1, 1, 0]);
+    let [lines, _] = fight.hit_buffs(&fight.hits[1]);
+    assert_eq!(lines[0].stats, [(Stat::CritRate, Some(0.15))]);
+    assert!(lines[0].on_cryo);
+}
