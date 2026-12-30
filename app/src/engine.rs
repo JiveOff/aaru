@@ -25,6 +25,7 @@ use aaru_core::protocol;
 use aaru_core::replay::{self, Entry};
 use aaru_core::report;
 use aaru_core::roster::Roster;
+use aaru_core::sessions::Sessions;
 use aaru_core::ticks::Ticks;
 use aaru_core::tracker::{Shown, Tracker};
 use aaru_core::trail::Trail;
@@ -88,6 +89,10 @@ pub struct Model {
     pub trail: Trail,
     /// `Settings::trails`.
     pub trails: bool,
+    /// When the account was played, unless `keeps_sessions` is off.
+    pub sessions: Sessions,
+    /// `Settings::sessions`.
+    pub keeps_sessions: bool,
     /// What they ticked on the official map, once they pasted it.
     pub ticks: Ticks,
     /// What they marked as found, one point at a time.
@@ -156,6 +161,8 @@ impl Model {
             harvest: Harvest::default(),
             trail: Trail::default(),
             trails: settings.trails,
+            sessions: Sessions::default(),
+            keeps_sessions: settings.sessions,
             ticks: Ticks::default(),
             found: Found::default(),
             guide: None,
@@ -388,6 +395,9 @@ impl Model {
         // Added to its file at once: erased, it must not come back.
         if let Some(path) = accounts::file(Some(uid), accounts::TRAIL) {
             let _ = self.trail.save(&path);
+        }
+        if let Some(path) = accounts::file(Some(uid), accounts::SESSIONS) {
+            let _ = self.sessions.save(&path);
         }
         let folder = accounts::file(Some(uid), accounts::FIGHTS);
         Files {
@@ -709,6 +719,7 @@ fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
                             }
                             if dir == Direction::Sent {
                                 model.read_version(&message);
+                                model.play(at / 1000);
                             }
                             if !model.incomplete {
                                 model.tracker.command(dir, id, &message);
@@ -752,6 +763,7 @@ fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
                 model.world.leave();
                 model.harvest.leave();
                 model.trail.cut();
+                model.sessions.cut();
                 model.logout();
                 model.incomplete = false;
                 model.since = None;
@@ -786,6 +798,7 @@ fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
         let mut model = lock(model);
         model.archive(0, true);
         model.trail.cut();
+        model.sessions.cut();
         model.take_unsaved()
     };
     accounts::write(files);

@@ -27,6 +27,7 @@ mod overview;
 mod placement;
 mod press;
 mod releases;
+mod sessions;
 mod settings;
 pub mod setup;
 mod skills;
@@ -105,6 +106,7 @@ use overview::shown_team;
 use placement::Placement;
 use press::{press, press_column, press_if};
 use releases::Releases;
+use sessions::SessionsView;
 use settings::Tab;
 use skills::Sheets;
 use toggle::Toggle;
@@ -381,6 +383,7 @@ pub struct Stats {
     stream: Stream,
     /// On the settings page of the WebSocket.
     watched: Watched,
+    sessions_view: SessionsView,
     stage: Stage,
     /// Kept until Aaru closes for someone who has just been through it.
     onboarding: Option<Onboarding>,
@@ -516,6 +519,7 @@ impl Stats {
             placement: Placement::default(),
             stream: Stream::default(),
             watched: Watched::default(),
+            sessions_view: SessionsView::default(),
             stage: match onboarding {
                 Some(_) => Stage::Onboarding,
                 None => Stage::Loading,

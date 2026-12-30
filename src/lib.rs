@@ -57,6 +57,7 @@ pub mod roster;
 pub mod routes;
 pub mod server;
 pub mod session;
+pub mod sessions;
 pub mod steps;
 pub mod ticks;
 pub mod tracker;

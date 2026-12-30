@@ -108,7 +108,7 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
 - **Active buffs** on the character you play: where each one comes from, who gives it, and a
   ring that empties with the time left. The amounts can show too.
 - **Pity on the wish screen**: your count on each banner, and the 50/50s lost in a row for
-  Capturing Radiance. A new wish only counts a little later, so that a 5-star is not spoiled.
+  Capturing Radiance.
 - **Nearby chests**, off by default: the chests, oculi and challenges left around you, on a
   radar, in a circle around your character, or both.
 - **In your stream**: OBS's Game Capture only takes the game, not the overlay, which is

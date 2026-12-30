@@ -120,6 +120,54 @@ impl Text {
         }
     }
 
+    /// "Today", "Monday 28 December"
+    pub fn long_day(&self, day: NaiveDate, today: NaiveDate) -> String {
+        if (0..=1).contains(&(today - day).num_days()) {
+            return self.day(day, today);
+        }
+        let year = if day.year() == today.year() {
+            String::new()
+        } else {
+            format!(" {}", day.year())
+        };
+        if self.lang == Lang::English {
+            return format!("{}{year}", day.format("%A %-d %B"));
+        }
+        const DAYS: [&str; 7] = [
+            "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche",
+        ];
+        const MONTHS: [&str; 12] = [
+            "janvier",
+            "février",
+            "mars",
+            "avril",
+            "mai",
+            "juin",
+            "juillet",
+            "août",
+            "septembre",
+            "octobre",
+            "novembre",
+            "décembre",
+        ];
+        let name = DAYS[day.weekday().num_days_from_monday() as usize];
+        let month = MONTHS[day.month0() as usize];
+        let number = match day.day() {
+            1 => "1er".to_owned(),
+            number => number.to_string(),
+        };
+        format!("{name} {number} {month}{year}")
+    }
+
+    /// "1 fight", "3 fights"
+    pub fn fight_count(&self, count: usize) -> String {
+        let plural = if count > 1 { "s" } else { "" };
+        match self.lang {
+            Lang::English => format!("{count} fight{plural}"),
+            Lang::French => format!("{count} combat{plural}"),
+        }
+    }
+
     /// With its year, wherever it is not among others.
     pub fn date(&self, day: NaiveDate) -> String {
         let format = match self.lang {

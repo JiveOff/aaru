@@ -52,6 +52,8 @@ pub struct Settings {
     pub keep_fights: u32,
     /// Keep where the player goes, for the map.
     pub trails: bool,
+    /// Keep when the game was played.
+    pub sessions: bool,
     /// Whether what the enemies' shields took counts in the damage and the DPS.
     pub count_shields: bool,
     /// Buffs below the chart: thin lines, without their names.
@@ -133,6 +135,7 @@ impl Default for Settings {
             closed_announcement: None,
             keep_fights: 30,
             trails: true,
+            sessions: true,
             count_shields: true,
             compact_buffs: false,
             show_walks: false,
@@ -398,6 +401,7 @@ mod tests {
             closed_announcement: Some(71),
             keep_fights: 0,
             trails: false,
+            sessions: false,
             count_shields: false,
             compact_buffs: true,
             show_walks: true,
