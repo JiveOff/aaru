@@ -28,6 +28,7 @@ mod setup;
 mod stats;
 mod status;
 mod streaming;
+mod teyvat;
 mod tools;
 mod training;
 mod tray;
@@ -88,6 +89,7 @@ pub struct Text {
     pub setup: &'static setup::Setup,
     pub stats: &'static stats::Stats,
     pub status: &'static status::Status,
+    pub teyvat: &'static teyvat::Teyvat,
     pub tools: &'static tools::Tools,
     pub training: &'static training::Training,
     pub tray: &'static tray::Tray,
@@ -146,6 +148,7 @@ static ENGLISH: Text = Text {
     setup: &setup::ENGLISH,
     stats: &stats::ENGLISH,
     status: &status::ENGLISH,
+    teyvat: &teyvat::ENGLISH,
     tools: &tools::ENGLISH,
     training: &training::ENGLISH,
     tray: &tray::ENGLISH,
@@ -204,6 +207,7 @@ static FRENCH: Text = Text {
     setup: &setup::FRENCH,
     stats: &stats::FRENCH,
     status: &status::FRENCH,
+    teyvat: &teyvat::FRENCH,
     tools: &tools::FRENCH,
     training: &training::FRENCH,
     tray: &tray::FRENCH,

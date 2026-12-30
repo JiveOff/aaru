@@ -34,6 +34,7 @@ pub mod setup;
 mod skills;
 mod streaming;
 mod strikes;
+mod teyvat;
 mod timeline;
 mod toggle;
 mod tools;
@@ -112,6 +113,7 @@ use releases::Releases;
 use sessions::SessionsView;
 use settings::Tab;
 use skills::Sheets;
+use teyvat::KeyField;
 use toggle::Toggle;
 use tools::Watched;
 use training::TrainingView;
@@ -352,6 +354,8 @@ pub struct Stats {
     search: Option<Entity<InputState>>,
     /// The same among the enemies whose fights can be hidden.
     enemy_search: Option<Entity<InputState>>,
+    /// For the key of Teyvat.me, in the settings. The same.
+    teyvat_key: Option<KeyField>,
     /// What listens to the window.
     listening: Vec<Subscription>,
     /// Whether Aaru opens with the computer, once the system has answered.
@@ -506,6 +510,7 @@ impl Stats {
             training_view: TrainingView::default(),
             search: None,
             enemy_search: None,
+            teyvat_key: None,
             listening: Vec::new(),
             startup: None,
             rows: UniformListScrollHandle::new(),
@@ -574,6 +579,7 @@ impl Stats {
         ];
         self.search = Some(search);
         self.enemy_search = Some(enemies);
+        self.teyvat_key = Some(KeyField::new(window, cx));
         self.reset_search(window, cx);
         if matches!(self.stage, Stage::Loading) {
             self.loader = Loader::new();
@@ -591,6 +597,7 @@ impl Stats {
     pub fn leave_window(&mut self, cx: &mut App) {
         self.search = None;
         self.enemy_search = None;
+        self.teyvat_key = None;
         self.close_map(cx);
     }
 
