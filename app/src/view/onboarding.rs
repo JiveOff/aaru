@@ -46,12 +46,21 @@ const EXAMPLE: (f32, f32) = (400., 592.);
 /// Where the picture of the game is on a screen of `FULL_SIZE`: left, top, width and height.
 /// It only has what the examples show.
 const GAME_PLACE: [f32; 4] = [0., 140., 1360., 940.];
-/// How much of the screen the DPS and the buffs show: their numbers have to be readable.
+/// How much of the screen the DPS and the buffs show, their numbers have to be readable, then
+/// the last actions.
 const FIGHT_AROUND: f32 = 420.;
+const LOG_AROUND: f32 = 768.;
+/// Height of these pictures, for their width.
+const FIGHT_SHAPE: f32 = 0.62;
+const LOG_SHAPE: f32 = 0.142;
+/// The same for the pity, over the wish screen.
+const WISHES_AROUND: f32 = 640.;
+const WISHES_SHAPE: f32 = 0.56;
 /// Rounding of these examples.
 const CORNER: f32 = 8.;
-/// The two ways to show the chests, and how much of the screen each one shows.
+/// Between two pictures to tick.
 const CARDS_GAP: f32 = 16.;
+/// How much of the screen each way to show the chests shows.
 const RADAR_AROUND: f32 = 350.;
 const CIRCLE_AROUND: f32 = 800.;
 /// The corner of a desktop: its bar, the clock, and what the mouse shows over Aaru's icon.
@@ -80,8 +89,10 @@ pub(super) fn dim_sand() -> Hsla {
 enum Step {
     Entrance,
     Discord,
-    Overlay,
-    Chests,
+    /// One for each scene of the overlay, in the order of its settings.
+    Exploration,
+    Combat,
+    Wishes,
     Startup,
     /// The waiting screen has taken over.
     Done,
@@ -92,39 +103,58 @@ impl Step {
     fn questions() -> impl Iterator<Item = Self> {
         let questions = [
             (Self::Discord, true),
-            (Self::Overlay, overlay::AVAILABLE),
-            (Self::Chests, overlay::AVAILABLE),
+            (Self::Exploration, overlay::AVAILABLE),
+            (Self::Combat, overlay::AVAILABLE),
+            (Self::Wishes, overlay::AVAILABLE),
             (Self::Startup, startup::available()),
         ];
         let asked = questions.into_iter().filter(|(_, available)| *available);
         asked.map(|(step, _)| step)
     }
 
-    /// In the settings, once asked: it must not change. Empty for what is not a question.
-    fn key(self) -> &'static str {
+    /// What it offers, in the settings once offered: they must not change. Something new to
+    /// offer brings its question back after an update.
+    fn offers(self) -> &'static [&'static str] {
         match self {
-            Self::Discord => "discord",
-            Self::Overlay => "overlay",
-            Self::Chests => "chests",
-            Self::Startup => "startup",
-            Self::Entrance | Self::Done => "",
+            Self::Discord => &["discord"],
+            Self::Exploration => &["chests"],
+            // With the last actions, which came with the DPS in 0.1.3.
+            Self::Combat => &["overlay", BUFFS],
+            Self::Wishes => &["pity"],
+            Self::Startup => &["startup"],
+            Self::Entrance | Self::Done => &[],
         }
     }
 
-    /// Whether the player already turned it on in the settings.
-    fn is_on(self, settings: &Settings) -> bool {
+    /// Above the question: when what it offers is over the game.
+    fn scene(self, text: &Text) -> Option<&'static str> {
         match self {
-            Self::Discord => settings.discord,
-            Self::Overlay => settings.overlay || settings.shows_buffs(),
-            Self::Chests => settings.overlay_chests.on,
-            // Without an answer from the system, nothing to offer. In a thread: Windows wants
-            // its own way to be asked, other than the window's.
-            Self::Startup => {
-                let on = std::thread::spawn(startup::is_on).join();
-                on.is_ok_and(|on| on.unwrap_or(true))
-            }
-            Self::Entrance | Self::Done => true,
+            Self::Exploration => Some(text.onboarding.exploring),
+            Self::Combat => Some(text.onboarding.fighting),
+            Self::Wishes => Some(text.onboarding.wishing),
+            _ => None,
         }
+    }
+}
+
+const BUFFS: &str = "buffs";
+
+/// Whether the player already chose it in the settings.
+fn chosen(offer: &str, settings: &Settings) -> bool {
+    match offer {
+        "discord" => settings.discord,
+        "overlay" => settings.overlay,
+        "chests" => settings.overlay_chests.on,
+        // Until then, these follow the DPS.
+        BUFFS => settings.overlay_buffs.is_some(),
+        "pity" => settings.overlay_pity.is_some(),
+        // Without an answer from the system, nothing to offer. In a thread: Windows wants
+        // its own way to be asked, other than the window's.
+        "startup" => {
+            let on = std::thread::spawn(startup::is_on).join();
+            on.is_ok_and(|on| on.unwrap_or(true))
+        }
+        _ => true,
     }
 }
 
@@ -142,8 +172,12 @@ pub(super) struct Onboarding {
     from: f32,
     /// Whether Aaru has to open with the computer. The system keeps it, not the settings.
     startup: Option<bool>,
-    /// Whether the DPS and the buffs are ticked.
-    over_fights: [bool; 2],
+    /// What an update did not bring in its questions: the player already decided.
+    known: Vec<&'static str>,
+    /// Whether the last actions, the DPS and the buffs are ticked.
+    over_fights: [bool; 3],
+    /// Whether the pity and Radiance are.
+    over_wishes: [bool; 2],
     /// Without animations, everything is in place at once.
     still: bool,
 }
@@ -159,15 +193,30 @@ impl Onboarding {
         Self::asking(Step::questions().collect(), still)
     }
 
-    /// Only the questions of `new`, which has at least one.
-    fn after_update(new: Vec<Step>, still: bool) -> Self {
-        let step = new.first().copied().unwrap_or(Step::Done);
+    /// Only the questions with something of `new`, which has at least one.
+    fn after_update(new: &[&'static str], settings: &Settings, still: bool) -> Self {
+        let questions: Vec<Step> = Step::questions()
+            .filter(|step| step.offers().iter().any(|offer| new.contains(offer)))
+            .collect();
+        let offers = questions.iter().flat_map(|step| step.offers());
+        let known: Vec<_> = offers.copied().filter(|o| !new.contains(o)).collect();
+        let step = questions.first().copied().unwrap_or(Step::Done);
+        let mut over_fights = [true; 3];
+        if known.contains(&"overlay") {
+            over_fights = [
+                settings.shows_actions(settings.overlay),
+                settings.overlay,
+                true,
+            ];
+        }
         Self {
             update: true,
             step,
+            known,
+            over_fights,
             // Through one door.
             from: f32::from(step as u8) - 1.,
-            ..Self::asking(new, still)
+            ..Self::asking(questions, still)
         }
     }
 
@@ -186,7 +235,9 @@ impl Onboarding {
             before: None,
             from: 0.,
             startup: None,
-            over_fights: [true; 2],
+            known: vec![],
+            over_fights: [true; 3],
+            over_wishes: [true; 2],
             still,
         }
     }
@@ -204,6 +255,11 @@ impl Onboarding {
         let before = before.take_while(|step| (*step as u8) < self.step as u8);
         let entrance = (!self.update).then_some(Step::Entrance);
         before.last().or(entrance)
+    }
+
+    /// Whether the player already decided on a part of this question.
+    fn adds(&self, step: Step) -> bool {
+        step.offers().iter().any(|offer| self.known.contains(offer))
     }
 
     /// Such as "1 / 3". Nothing for a question on its own.
@@ -272,7 +328,8 @@ fn light(door: usize, step: Step) -> f32 {
     let light = LIGHTS.get(size).copied().unwrap_or_default();
     match step {
         Step::Entrance => light,
-        Step::Discord | Step::Overlay | Step::Chests | Step::Startup if size > 1 => light / 2.,
+        Step::Done => 0.,
+        _ if size > 1 => light / 2.,
         _ => 0.,
     }
 }
@@ -294,8 +351,9 @@ impl Stats {
     ) -> Option<AnyElement> {
         let onboarding = self.onboarding.as_ref()?;
         let (step, time) = (onboarding.step, onboarding.time());
-        // The chests' example is still. Discord's only changes each second, see `ticking`.
-        if !onboarding.still && (!matches!(step, Step::Discord | Step::Chests) || time < SETTLED) {
+        // These examples are still. Discord's only changes each second, see `ticking`.
+        let calm = matches!(step, Step::Discord | Step::Exploration | Step::Wishes);
+        if !onboarding.still && (!calm || time < SETTLED) {
             window.request_animation_frame();
         }
         let logo = match (step, onboarding.before) {
@@ -355,14 +413,12 @@ impl Stats {
             return false;
         }
         let asked = &self.settings.asked;
-        let new: Vec<Step> = Step::questions()
-            .filter(|step| !asked.contains(step.key()))
-            .collect();
-        let (used, new): (Vec<_>, Vec<_>) =
-            new.into_iter().partition(|step| step.is_on(&self.settings));
+        let offers = Step::questions().flat_map(|step| step.offers()).copied();
+        let new = offers.filter(|offer| !asked.contains(*offer));
+        let (used, new): (Vec<_>, Vec<_>) = new.partition(|offer| chosen(offer, &self.settings));
         if !used.is_empty() {
             // Turned off later, they must not come back as something new.
-            let used = used.into_iter().map(|step| step.key().to_owned());
+            let used = used.into_iter().map(str::to_owned);
             self.settings.asked.extend(used);
             self.save();
         }
@@ -370,7 +426,7 @@ impl Stats {
             return false;
         }
         let still = cx.reduce_motion();
-        self.onboarding = Some(Onboarding::after_update(new, still));
+        self.onboarding = Some(Onboarding::after_update(&new, &self.settings, still));
         self.stage = Stage::Onboarding;
         true
     }
@@ -412,13 +468,21 @@ impl Stats {
         let next = onboarding.next();
         match onboarding.step {
             Step::Discord => self.settings.discord = yes,
-            Step::Overlay => {
-                let [damage, buffs] = onboarding.over_fights.map(|ticked| yes && ticked);
+            Step::Exploration => self.settings.overlay_chests.on = yes,
+            // The rest stays as it was.
+            Step::Combat if !yes && onboarding.adds(Step::Combat) => {
+                self.settings.overlay_buffs = Some(false);
+            }
+            Step::Combat => {
+                let [log, damage, buffs] = onboarding.over_fights.map(|ticked| yes && ticked);
                 self.settings.overlay = damage;
+                self.settings.overlay_actions = Some(log);
                 self.settings.overlay_buffs = Some(buffs);
             }
-            Step::Chests => {
-                self.settings.overlay_chests.on = yes;
+            Step::Wishes => {
+                let [pity, radiance] = onboarding.over_wishes.map(|ticked| yes && ticked);
+                self.settings.overlay_pity = Some(pity);
+                self.settings.overlay_radiance = Some(radiance);
             }
             Step::Startup => onboarding.startup = Some(yes),
             Step::Entrance | Step::Done => return,
@@ -432,8 +496,8 @@ impl Stats {
             return;
         };
         let (startup, update) = (onboarding.startup, onboarding.update);
-        let asked = onboarding.questions.iter();
-        let asked = asked.map(|step| step.key().to_owned());
+        let asked = onboarding.questions.iter().flat_map(|step| step.offers());
+        let asked = asked.map(|offer| (*offer).to_owned());
         self.settings.asked.extend(asked);
         self.stage = Stage::Loading;
         self.loader = Loader::new();
@@ -465,20 +529,7 @@ impl Stats {
                 let example = self.discord_example(time, example);
                 self.question(step, texts, yes, time, example, cx)
             }
-            Step::Overlay => {
-                let texts = [
-                    text.onboarding.ask_overlay,
-                    text.onboarding.ask_overlay_detail,
-                ];
-                let chosen = self
-                    .onboarding
-                    .as_ref()
-                    .map_or([true; 2], |o| o.over_fights);
-                let yes = text.onboarding.overlay_yes(chosen);
-                let example = self.overlay_example(time, example, cx);
-                self.question(step, texts, yes, time, example, cx)
-            }
-            Step::Chests => {
+            Step::Exploration => {
                 let texts = [
                     text.onboarding.ask_chests,
                     text.onboarding.ask_chests_detail,
@@ -487,6 +538,31 @@ impl Stats {
                     .onboarding
                     .chests_yes(self.settings.overlay_chests.shape);
                 let example = self.chests_example(example, cx);
+                self.question(step, texts, yes, time, example, cx)
+            }
+            Step::Combat => {
+                let adds = self.onboarding.as_ref().is_some_and(|o| o.adds(step));
+                let texts = if adds {
+                    [text.onboarding.add_buffs, text.onboarding.add_buffs_detail]
+                } else {
+                    [
+                        text.onboarding.ask_overlay,
+                        text.onboarding.ask_overlay_detail,
+                    ]
+                };
+                let chosen = self.over_fights();
+                let yes = if adds && chosen[2] {
+                    text.onboarding.add_buffs_yes
+                } else {
+                    text.onboarding.overlay_yes(chosen)
+                };
+                let example = self.overlay_example(time, example, cx);
+                self.question(step, texts, yes, time, example, cx)
+            }
+            Step::Wishes => {
+                let texts = [text.onboarding.ask_pity, text.onboarding.ask_pity_detail];
+                let yes = text.onboarding.pity_yes(self.over_wishes());
+                let example = self.wishes_example(example, cx);
                 self.question(step, texts, yes, time, example, cx)
             }
             Step::Startup => {
@@ -593,7 +669,13 @@ impl Stats {
         let onboarding = self.onboarding.as_ref();
         let update = onboarding.is_some_and(|o| o.update);
         let place = onboarding.and_then(|o| o.place(step));
-        let answers = [("yes", yes, true), ("no", text.onboarding.not_now, false)];
+        let scene = step.scene(text);
+        let no = if onboarding.is_some_and(|o| o.adds(step)) {
+            text.onboarding.as_before
+        } else {
+            text.onboarding.not_now
+        };
+        let answers = [("yes", yes, true), ("no", no, false)];
         let answers = answers.map(|(id, label, yes)| {
             answer(id, label).on_click(cx.listener(move |this, _, window, cx| {
                 this.answer(yes, window, cx);
@@ -602,15 +684,7 @@ impl Stats {
         let question = v_flex()
             .w(px(QUESTION))
             .flex_shrink_0()
-            .children(update.then(|| {
-                let new = div()
-                    .mb(px(10.))
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(theme::accent())
-                    .child(text.onboarding.new);
-                slide(block(0), new)
-            }))
+            .children(above(text, update, scene).map(|above| slide(block(0), above)))
             .child(slide(
                 block(0),
                 div()
@@ -634,10 +708,12 @@ impl Stats {
             ))
             .child(slide(
                 block(3),
-                div()
+                v_flex()
                     .mt(px(18.))
+                    .gap(px(2.))
                     .text_size(px(12.))
                     .text_color(dim_sand())
+                    .children(scene.map(|_| text.onboarding.windowed))
                     .child(text.onboarding.change_later),
             ));
         let back = onboarding.and_then(Onboarding::back);
@@ -768,56 +844,103 @@ impl Stats {
         )
     }
 
-    /// The real DPS and the real buffs, side by side over a rough copy of the game. Each one
-    /// can be ticked.
+    fn over_fights(&self) -> [bool; 3] {
+        let onboarding = self.onboarding.as_ref();
+        onboarding.map_or([true; 3], |o| o.over_fights)
+    }
+
+    fn over_wishes(&self) -> [bool; 2] {
+        let onboarding = self.onboarding.as_ref();
+        onboarding.map_or([true; 2], |o| o.over_wishes)
+    }
+
+    /// The real last actions, DPS and buffs over a rough copy of the game, placed as they are
+    /// there. Each one can be ticked.
     fn overlay_example(&self, time: f32, width: f32, cx: &mut Context<Self>) -> Div {
         let time = if self.animated { time } else { 0. };
-        let side = (width - CARDS_GAP) / 2.;
-        let scale = side / FIGHT_AROUND;
         let text = self.text();
-        let chosen = self
+        let chosen = self.over_fights();
+        let adds = self
             .onboarding
             .as_ref()
-            .map_or([true; 2], |o| o.over_fights);
+            .is_some_and(|o| o.adds(Step::Combat));
+        let half = (width - CARDS_GAP) / 2.;
         let parts = [
-            (Part::Damage, text.onboarding.damage),
-            (Part::Buffs, text.onboarding.buffs),
+            (
+                0,
+                Part::Log,
+                text.onboarding.actions,
+                [width, width * LOG_SHAPE],
+                LOG_AROUND,
+            ),
+            (
+                1,
+                Part::Damage,
+                text.onboarding.damage,
+                [half, half * FIGHT_SHAPE],
+                FIGHT_AROUND,
+            ),
+            (
+                2,
+                Part::Buffs,
+                text.onboarding.buffs,
+                [half, half * FIGHT_SHAPE],
+                FIGHT_AROUND,
+            ),
         ];
-        let cards = parts.into_iter().enumerate().map(|(i, (part, name))| {
+        let [log, damage, buffs] = parts.map(|(at, part, name, size, around)| {
             let preview = Preview::fighting(text, &self.names, time).only(part);
-            let layout = Layout::default();
-            let size = preview.size(part).unwrap_or_default();
-            let place = layout.place(part).position(size, FULL_SIZE.into());
-            // Nothing from outside the screen.
-            let left = |axis: usize, screen: f32| {
-                let left = place[axis] + (size[axis] - FIGHT_AROUND) / 2.;
-                px(-left.clamp(0., screen - FIGHT_AROUND) * scale)
-            };
-            let screen = game_screen(Scene::Fight, FULL_SIZE.into(), scale)
-                .absolute()
-                .left(left(0, FULL_SIZE.0))
-                .top(left(1, FULL_SIZE.1))
-                .child(preview.draw(layout, FULL_SIZE.into(), scale));
-            let picture = div()
-                .relative()
-                .size(px(side))
-                .rounded(px(CORNER))
-                .overflow_hidden()
-                .child(screen)
-                .child(rounding());
-            card(name, chosen[i], picture).on_click(cx.listener(move |this, _, _, cx| {
+            let picture = piece(size, around, &preview, part, None);
+            let new = (adds && part == Part::Buffs).then_some(text.onboarding.new_here);
+            card(name, chosen[at], new, picture).on_click(cx.listener(move |this, _, _, cx| {
                 if let Some(onboarding) = &mut this.onboarding {
-                    onboarding.over_fights = ticking(onboarding.over_fights, i);
+                    onboarding.over_fights = ticking(onboarding.over_fights, at);
                 }
                 cx.notify();
             }))
         });
-        let cards = h_flex()
-            .w(px(width))
+        let below = h_flex()
             .items_start()
             .gap(px(CARDS_GAP))
-            .children(cards);
+            .child(damage)
+            .child(buffs);
+        let cards = v_flex()
+            .w(px(width))
+            .gap(px(CARDS_GAP))
+            .child(log)
+            .child(below);
         made_up(cards, text.onboarding.overlay_example)
+    }
+
+    /// The real pity, in the corner of a wish screen: its lines can be ticked.
+    fn wishes_example(&self, width: f32, cx: &mut Context<Self>) -> Div {
+        let text = self.text();
+        let chosen = self.over_wishes();
+        let preview = Preview::wishing(text, chosen);
+        let size = [width, width * WISHES_SHAPE];
+        let banner = picture("splash", DEMO[0].0)
+            .absolute()
+            .size_full()
+            .object_fit(ObjectFit::Cover);
+        let picture = piece(
+            size,
+            WISHES_AROUND,
+            &preview,
+            Part::Pity,
+            Some(banner.into_any_element()),
+        );
+        let lines = [(0, text.onboarding.pity), (1, text.wishes.radiance)];
+        let ticks = lines.map(|(at, name)| {
+            tick(name, chosen[at], None).on_click(cx.listener(move |this, _, _, cx| {
+                if let Some(onboarding) = &mut this.onboarding {
+                    onboarding.over_wishes = ticking(onboarding.over_wishes, at);
+                }
+                cx.notify();
+            }))
+        });
+        let ticks = h_flex().justify_center().gap(px(40.)).children(ticks);
+        let example = v_flex().gap(px(10.)).child(picture).child(ticks);
+        made_up(example, text.onboarding.pity_example)
     }
 
     /// The real radar and the real circle, side by side over the game. Each one can be ticked.
@@ -836,7 +959,7 @@ impl Stats {
             let chosen = self.settings.overlay_chests.shape;
             let ticked = chosen == shape || chosen == Shape::Both;
             let picture = in_game([side; 2], middle, side / around, &preview);
-            card(name, ticked, picture).on_click(cx.listener(move |this, _, _, cx| {
+            card(name, ticked, None, picture).on_click(cx.listener(move |this, _, _, cx| {
                 let chosen = &mut this.settings.overlay_chests.shape;
                 *chosen = chosen.ticking(shape);
                 cx.notify();
@@ -876,7 +999,7 @@ impl Stats {
             .px(px(22.))
             .gap(px(16.))
             .justify_end()
-            .bg(rgba(0x0b0e15d9))
+            .bg(rgba(0x0c0c0cd9))
             .child(
                 h_flex()
                     .justify_center()
@@ -921,19 +1044,34 @@ impl Stats {
             .h(px(width * 0.56))
             .rounded(px(8.))
             .overflow_hidden()
-            .bg(linear_gradient(
-                180.,
-                linear_color_stop(rgb(0x2b3a55), 0.),
-                linear_color_stop(rgb(0x1a2130), 1.),
-            ))
+            .bg(theme::scenery())
             .child(bar)
             .child(bubble)
     }
 }
 
-/// A picture to tick, with its name.
-fn card(name: &'static str, ticked: bool, picture: Div) -> Press {
-    let tick = h_flex()
+/// Over a question: whether an update brought it, and when the overlay shows it.
+fn above(text: &Text, update: bool, scene: Option<&'static str>) -> Option<Div> {
+    let dim = |words: &'static str| div().text_color(dim_sand()).child(words);
+    let words = match (update, scene) {
+        (true, Some(scene)) => vec![dim(text.onboarding.new), dim("·"), div().child(scene)],
+        (true, None) => vec![div().child(text.onboarding.new)],
+        (false, Some(scene)) => vec![div().child(scene)],
+        (false, None) => return None,
+    };
+    let above = h_flex()
+        .gap(px(6.))
+        .mb(px(10.))
+        .text_size(px(13.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(theme::accent())
+        .children(words);
+    Some(above)
+}
+
+/// Something to tick, by its name. `new`: said beside it.
+fn tick(name: &'static str, ticked: bool, new: Option<&'static str>) -> Press {
+    let mark = h_flex()
         .justify_center()
         .size(px(18.))
         .rounded(px(5.))
@@ -943,24 +1081,81 @@ fn card(name: &'static str, ticked: bool, picture: Div) -> Press {
             let mark = Icon::new(IconName::Check).size(px(13.));
             this.bg(sand()).text_color(rgb(0x1d1a12)).child(mark)
         });
+    let new = new.map(|new| {
+        div()
+            .px(px(6.))
+            .rounded(px(5.))
+            .border_1()
+            .border_color(theme::accent().opacity(0.4))
+            .text_size(px(11.))
+            .text_color(theme::accent())
+            .child(new)
+    });
     press(name, name)
         .role(Role::CheckBox)
         .aria_toggled(ticked.into())
-        .flex_col()
-        .gap(px(10.))
         .text_color(pale_sand())
         .hover(|style| style.text_color(sand()))
-        .child(picture.when(!ticked, |this| this.opacity(0.45)))
-        .child(h_flex().gap(px(8.)).child(tick).child(name))
+        .child(h_flex().gap(px(8.)).child(mark).child(name).children(new))
 }
 
-/// Once one of the two is ticked, or no longer is. There is always one.
-fn ticking(mut chosen: [bool; 2], one: usize) -> [bool; 2] {
+/// The same with its picture, above.
+fn card(name: &'static str, ticked: bool, new: Option<&'static str>, picture: Div) -> Press {
+    tick(name, ticked, new)
+        .flex_col_reverse()
+        .gap(px(10.))
+        .child(picture.when(!ticked, |this| this.opacity(0.45)))
+}
+
+/// Once one of them is ticked, or no longer is. There is always one.
+fn ticking<const N: usize>(mut chosen: [bool; N], one: usize) -> [bool; N] {
     chosen[one] = !chosen[one];
-    if chosen == [false; 2] {
+    if chosen == [false; N] {
         chosen[one] = true;
     }
     chosen
+}
+
+/// A piece of the screen around this element of the overlay, `around` wide. `behind`: over the
+/// whole piece, or a rough copy of the game.
+fn piece(
+    size: [f32; 2],
+    around: f32,
+    preview: &Preview,
+    part: Part,
+    behind: Option<AnyElement>,
+) -> Div {
+    let scale = size[0] / around;
+    let layout = Layout::default();
+    let element = preview.size(part).unwrap_or_default();
+    let place = layout.place(part).position(element, FULL_SIZE.into());
+    // Nothing from outside the screen.
+    let from = |axis: usize, screen: f32| {
+        let shown = size[axis] / scale;
+        let from = place[axis] + (element[axis] - shown) / 2.;
+        px(-from.clamp(0., screen - shown) * scale)
+    };
+    let width = px(FULL_SIZE.0 * scale);
+    let screen = if behind.is_some() {
+        div().w(width).h(px(FULL_SIZE.1 * scale))
+    } else {
+        game_screen(Scene::Fight, FULL_SIZE.into(), scale)
+    };
+    let screen = screen
+        .absolute()
+        .left(from(0, FULL_SIZE.0))
+        .top(from(1, FULL_SIZE.1))
+        .child(preview.draw(layout, FULL_SIZE.into(), scale));
+    div()
+        .relative()
+        .w(px(size[0]))
+        .h(px(size[1]))
+        .rounded(px(CORNER))
+        .overflow_hidden()
+        .bg(theme::scenery())
+        .children(behind)
+        .child(screen)
+        .child(rounding())
 }
 
 /// `note`: says that what is on the picture is not real.
@@ -997,7 +1192,7 @@ fn in_game(size: [f32; 2], middle: [f32; 2], scale: f32, overlay: &Preview) -> D
         .h(px(size[1]))
         .rounded(px(CORNER))
         .overflow_hidden()
-        .bg(rgb(0x1a2130))
+        .bg(theme::scenery())
         .child(game)
         .child(overlay)
         .child(rounding())
@@ -1041,16 +1236,17 @@ fn answer(id: &'static str, label: &'static str) -> Press {
 
 #[cfg(test)]
 mod tests {
-    use super::{DOORS, Onboarding, Step, beat, light};
+    use super::{BUFFS, DOORS, Onboarding, Step, beat, chosen, light, overlay, ticking};
     use crate::settings::Settings;
 
     #[test]
     fn a_door_follows_another() {
         // One step further, each door has taken the place of the next one.
         for (step, after) in [
-            (Step::Discord, Step::Overlay),
-            (Step::Overlay, Step::Chests),
-            (Step::Chests, Step::Startup),
+            (Step::Discord, Step::Exploration),
+            (Step::Exploration, Step::Combat),
+            (Step::Combat, Step::Wishes),
+            (Step::Wishes, Step::Startup),
         ] {
             for door in 0..DOORS - 1 {
                 assert_eq!(light(door + 1, step), light(door, after), "{door}");
@@ -1079,24 +1275,56 @@ mod tests {
 
     #[test]
     fn an_update_only_asks_what_it_brought() {
-        let new = vec![Step::Chests, Step::Startup];
-        let mut asking = Onboarding::after_update(new, true);
-        assert!(asking.step == Step::Chests && asking.back().is_none());
-        assert_eq!(asking.place(Step::Chests).unwrap(), "1 / 2");
+        let settings = Settings {
+            overlay: true,
+            overlay_log: false,
+            ..Settings::default()
+        };
+        let after = |new: &[&'static str]| Onboarding::after_update(new, &settings, true);
+        let mut asking = after(&["chests", BUFFS, "pity"]);
+        assert!(asking.step == Step::Exploration && asking.back().is_none());
+        assert!(!asking.adds(Step::Exploration) && !asking.adds(Step::Wishes));
+        assert_eq!(asking.place(Step::Exploration).unwrap(), "1 / 3");
         asking.go(asking.next());
-        assert!(asking.step == Step::Startup && asking.back() == Some(Step::Chests));
-        assert!(asking.next() == Step::Done);
+        // The DPS and the last actions as the player left them.
+        assert!(asking.step == Step::Combat && asking.adds(Step::Combat));
+        assert_eq!(asking.over_fights, [false, true, true]);
+        assert!(asking.back() == Some(Step::Exploration));
+        asking.go(asking.next());
+        assert!(asking.step == Step::Wishes && asking.next() == Step::Done);
         // A question on its own has no place to tell.
-        let alone = Onboarding::after_update(vec![Step::Startup], true);
-        assert!(alone.place(Step::Startup).is_none() && alone.next() == Step::Done);
+        let alone = after(&["pity"]);
+        assert!(alone.place(Step::Wishes).is_none() && alone.next() == Step::Done);
     }
 
     #[test]
     fn those_of_0_1_3_count_as_asked() {
         let asked = Settings::default().asked;
-        let old = [Step::Discord, Step::Overlay];
-        assert_eq!(asked, old.map(|step| step.key().to_owned()).into());
-        assert!(!asked.contains(Step::Chests.key()) && !asked.contains(Step::Startup.key()));
+        assert_eq!(asked, ["discord", "overlay"].map(String::from).into());
+        let all = Step::questions().flat_map(|step| step.offers());
+        let new = all.filter(|offer| !asked.contains(**offer));
+        let new: Vec<_> = new.copied().filter(|offer| *offer != "startup").collect();
+        if overlay::AVAILABLE {
+            assert_eq!(new, ["chests", BUFFS, "pity"]);
+        }
+    }
+
+    #[test]
+    fn what_was_chosen_in_the_settings_is_not_offered() {
+        let mut settings = Settings {
+            overlay: true,
+            ..Settings::default()
+        };
+        // They follow the DPS: nobody chose them yet.
+        assert!(settings.shows_buffs() && !chosen(BUFFS, &settings));
+        settings.overlay_buffs = Some(false);
+        assert!(chosen(BUFFS, &settings) && !chosen("pity", &settings));
+    }
+
+    #[test]
+    fn one_is_always_ticked() {
+        assert_eq!(ticking([true, true], 0), [false, true]);
+        assert_eq!(ticking([false, true], 1), [false, true]);
     }
 
     #[test]

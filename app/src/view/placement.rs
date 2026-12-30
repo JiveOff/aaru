@@ -176,11 +176,7 @@ pub(super) fn game_screen(scene: Scene, screen: [f32; 2], scale: f32) -> Div {
         .h(px(screen[1] * scale))
         .rounded(px(8.))
         .overflow_hidden()
-        .bg(linear_gradient(
-            180.,
-            linear_color_stop(rgb(0x2b3a55), 0.),
-            linear_color_stop(rgb(0x1a2130), 1.),
-        ))
+        .bg(theme::scenery())
         .children(game)
 }
 
@@ -385,9 +381,9 @@ impl Stats {
 
     /// To the setting of an element, which lights up.
     fn go_to_setting(&mut self, part: Part, cx: &mut Context<Self>) {
-        // They only have a setting along with the DPS.
+        // It only has a setting along with the DPS.
         let part = match part {
-            Part::Log | Part::Action if !self.shows_fights() => Part::Damage,
+            Part::Action if !self.shows_fights() => Part::Damage,
             part => part,
         };
         self.placement.enlarged = false;
