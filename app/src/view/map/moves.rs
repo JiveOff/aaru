@@ -57,6 +57,7 @@ impl Layer {
 pub(super) enum Toggle {
     Layer(Layer),
     Trail,
+    Names,
     /// What the official map adds to the list, once it is there.
     Official,
     /// Groups that unfold: of points, and of materials.

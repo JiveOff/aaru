@@ -7,6 +7,7 @@ mod draw;
 mod import;
 mod ink;
 mod moves;
+mod names;
 mod players;
 mod quest;
 mod routes;
@@ -33,6 +34,7 @@ use crate::glide::Glide;
 use draw::{Mark, Picture, Scene, Sign, What};
 pub(super) use import::ImportWindow;
 use moves::{Layer, Light, Moves, Toggle};
+use names::Names;
 use routes::{RouteView, label_picture};
 use site::Site;
 use trail::{Drawn, TrailView};
@@ -248,6 +250,7 @@ pub(super) struct MapView {
     trail: TrailView,
     /// By scene, with the names of the puzzles in this language.
     spots: HashMap<u64, Spots>,
+    names: HashMap<u64, Names>,
     lang: Option<Lang>,
     site: Site,
     routes: RouteView,
@@ -274,6 +277,7 @@ impl Default for MapView {
             filters: MapFilters::default(),
             trail: TrailView::default(),
             spots: HashMap::new(),
+            names: HashMap::new(),
             lang: None,
             site: Site::default(),
             routes: RouteView::default(),
@@ -441,6 +445,7 @@ impl MapView {
         let filters = &self.filters;
         match toggle {
             Toggle::Trail => filters.trail,
+            Toggle::Names => filters.names,
             Toggle::Official => self.official().is_some(),
             Toggle::Group(id) => self.site.unfolded.contains(&id),
             Toggle::Materials(id) => self.is_unfolded(id),
@@ -724,6 +729,7 @@ impl Stats {
             window.request_animation_frame();
         }
         self.ask_spots(cx);
+        self.ask_names(cx);
         self.ask_places(cx);
         self.map_view.look_at_gates(model);
         self.map_view.aim_at_quest(animated);
@@ -762,6 +768,7 @@ impl Stats {
             // It comes by itself.
             Toggle::Official => return,
             Toggle::Trail => filters.trail ^= true,
+            Toggle::Names => filters.names ^= true,
             Toggle::Layer(layer) => match layer {
                 Layer::Chests(kind) => filters.turn_kind(kind),
                 Layer::Points(id) => {
@@ -803,6 +810,7 @@ impl Stats {
         let lang = self.settings.language;
         if self.map_view.lang.replace(lang) != Some(lang) {
             self.map_view.spots.clear();
+            self.map_view.names.clear();
             self.map_view.site.notes.clear();
             self.map_view.routes.forget_names();
         }
@@ -840,7 +848,7 @@ impl Stats {
         marks: Vec<Mark>,
         trail: Drawn,
         route: Option<draw::Route>,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Scene {
         let bounds = self.map_view.bounds.get();
@@ -880,8 +888,10 @@ impl Stats {
         }
         let labels = self.label_pictures(now, cx);
         self.map_view.forget_old_ones(cx);
+        let names = self.map_view.names(window);
         let player = self.map_view.on_map();
         Scene {
+            names,
             camera,
             scale: window.scale_factor(),
             tiles,
@@ -971,15 +981,19 @@ impl Stats {
             let paint = move |bounds, (), window: &mut Window, cx: &mut App| {
                 part(&scene, bounds, window, cx)
             };
-            canvas(|_, _, _| (), paint).absolute().size_full()
+            // A canvas ignores its own opacity.
+            let canvas = canvas(|_, _, _| (), paint).size_full();
+            div().absolute().size_full().child(canvas)
         };
         let trail = self.map_view.light(Toggle::Trail).on;
+        let names = self.map_view.light(Toggle::Names).on;
         let parts = div()
             .absolute()
             .size_full()
             .child(part(Scene::paint_ground))
             .child(part(Scene::paint_trail).opacity(trail))
             .child(part(Scene::paint_marks))
+            .child(part(Scene::paint_names).opacity(names))
             .child(part(Scene::paint_route).opacity(self.map_view.moves.path()))
             .child(part(Scene::paint_player));
         let warning = match self.map_view.spots.get(&self.map_view.map.scene) {
@@ -1742,7 +1756,7 @@ impl Stats {
             .collect()
     }
 
-    fn state_rows(&self, model: &Model, cx: &mut Context<Self>) -> [AnyElement; 5] {
+    fn state_rows(&self, model: &Model, cx: &mut Context<Self>) -> [AnyElement; 6] {
         let text = self.text().map;
         let view = &self.map_view;
         let puzzles = view.left.as_ref().map(|left| {
@@ -1788,6 +1802,14 @@ impl Stats {
                 Toggle::Layer(Layer::Unseen),
                 dot(draw::color(None)),
                 text.unseen,
+                None,
+                cx,
+            ),
+            self.filter_row(
+                "map-names",
+                Toggle::Names,
+                menu_icon(IconName::Type),
+                text.names,
                 None,
                 cx,
             ),

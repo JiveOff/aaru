@@ -60,6 +60,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `src/tracker.rs`, `src/zones.rs`, `src/endgame.rs` | Location and game mode. |
 | `src/trail.rs`, `app/src/view/map/trail.rs` | Where the player went: the file, and its lines on the map. |
 | `src/quests.rs`, `config/quest_points.toml` | Which World Quests the points of the official map stand for. |
+| `src/regions.rs`, `app/src/view/map/names.rs` | The names of the nations, regions and places on the map. |
 | `src/found.rs` | The points that the player marked as found on the Map page. |
 | `src/sessions.rs`, `app/src/view/sessions.rs` | When each account was played, and the list in the settings. |
 | `src/ticks.rs`, `app/src/view/map/import.rs` | The points that the player ticked on the official map, and the window to paste them. `src/teyvat_map.rs` reads those of Teyvat.me's map. |
