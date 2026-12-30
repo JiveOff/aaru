@@ -19,7 +19,7 @@ const BREATH: f32 = 2.;
 const DEPTH: f32 = 0.5;
 /// Between two drawings of a shape that breathes. The game is running at the same time, and
 /// this is too slow for more to be seen.
-const TICK: Duration = Duration::from_millis(33);
+pub const TICK: Duration = Duration::from_millis(33);
 /// Light of the shape, over any background.
 const LIGHT: f32 = 0.09;
 /// Corners of a small shape, when the image says nothing of its own.
@@ -117,7 +117,7 @@ fn shape(awaited: f32, moves: bool) -> f32 {
 }
 
 /// Draws the view again later, once for all its shapes.
-fn draw_again(after: Duration, window: &Window, cx: &mut App) {
+pub fn draw_again(after: Duration, window: &Window, cx: &mut App) {
     let view = window.current_view();
     if !cx.default_global::<Arrivals>().ticking.insert(view) {
         return;

@@ -35,6 +35,7 @@ pub mod setup;
 mod skills;
 mod streaming;
 mod strikes;
+mod sweep;
 mod teyvat;
 mod timeline;
 mod toggle;

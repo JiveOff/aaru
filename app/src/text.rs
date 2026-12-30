@@ -340,6 +340,14 @@ mod tests {
         assert_eq!(fr.long_day(day(2026, 12, 28), today), "Lundi 28 décembre");
         assert_eq!(en.long_day(day(2026, 12, 28), today), "Monday 28 December");
         assert_eq!(fr.long_day(day(2025, 3, 1), today), "Samedi 1er mars 2025");
+        let july = day(2026, 7, 3);
+        assert_eq!(fr.span(july, today), "Du 3 juillet au 30 décembre 2026");
+        assert_eq!(en.span(july, today), "From 3 July to 30 December 2026");
+        assert_eq!(
+            fr.span(day(2025, 12, 1), today),
+            "Du 1er décembre 2025 au 30 décembre 2026"
+        );
+        assert_eq!(fr.span(today, today), "30 décembre 2026");
         assert_eq!(en.long_duration(5_045), "1 h 24");
         assert_eq!(en.stat(Stat::CriticalHurt, 0.466), "46.6%");
         assert_eq!(fr.stat(Stat::CriticalHurt, 0.466), "46,6 %");

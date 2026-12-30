@@ -10,6 +10,7 @@ use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 
 use crate::wishes::{Format, Outcome};
 
+use super::sweep::{sweep, swept_line};
 use super::*;
 
 const ROW: f32 = 48.;
@@ -147,6 +148,9 @@ impl Stats {
                     .child(self.import_button(model, cx)),
             )
             .children(self.wish_outcome(model))
+            .when(self.animated && is_reading(model), |this| {
+                this.child(swept_line())
+            })
             .into_any_element()
     }
 
@@ -227,6 +231,9 @@ impl Stats {
         .child(div().flex_1())
         .child(self.transfer_menu(model, cx))
         .child(self.read_button(model, cx).quiet())
+        .when(self.animated && is_reading(model), |this| {
+            this.relative().child(sweep())
+        })
     }
 
     fn read_button(&self, model: &Model, cx: &mut Context<Self>) -> Button {

@@ -6,6 +6,29 @@ use chrono::{Datelike, NaiveDate};
 
 use super::Text;
 
+const MONTHS: [&str; 12] = [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre",
+];
+
+fn french_day(day: NaiveDate) -> String {
+    let month = MONTHS[day.month0() as usize];
+    match day.day() {
+        1 => format!("1er {month}"),
+        number => format!("{number} {month}"),
+    }
+}
+
 impl Text {
     /// One decimal, only when it matters: "25.6%", "20%".
     pub(super) fn short_percent(&self, ratio: f64) -> String {
@@ -136,27 +159,27 @@ impl Text {
         const DAYS: [&str; 7] = [
             "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche",
         ];
-        const MONTHS: [&str; 12] = [
-            "janvier",
-            "février",
-            "mars",
-            "avril",
-            "mai",
-            "juin",
-            "juillet",
-            "août",
-            "septembre",
-            "octobre",
-            "novembre",
-            "décembre",
-        ];
         let name = DAYS[day.weekday().num_days_from_monday() as usize];
-        let month = MONTHS[day.month0() as usize];
-        let number = match day.day() {
-            1 => "1er".to_owned(),
-            number => number.to_string(),
+        format!("{name} {}{year}", french_day(day))
+    }
+
+    /// "From 3 July to 30 December 2026"
+    pub fn span(&self, from: NaiveDate, to: NaiveDate) -> String {
+        let named = |day: NaiveDate| match self.lang {
+            Lang::English => day.format("%-d %B").to_string(),
+            Lang::French => french_day(day),
         };
-        format!("{name} {number} {month}{year}")
+        let (start, end) = (named(from), named(to));
+        let first = if from.year() == to.year() {
+            String::new()
+        } else {
+            format!(" {}", from.year())
+        };
+        match self.lang {
+            _ if from == to => format!("{end} {}", to.year()),
+            Lang::English => format!("From {start}{first} to {end} {}", to.year()),
+            Lang::French => format!("Du {start}{first} au {end} {}", to.year()),
+        }
     }
 
     /// "1 fight", "3 fights"

@@ -104,9 +104,9 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
 - When the player opens Feedback, the game asks its server for a key (`GetAuthkeyRsp`,
   recognized by its shape in the library). `app/src/ledger.rs` uses it once, in a thread of its
   own, and drops it. The same with the wish history, which updates the wishes.
-- **Not seen yet in the game**: the name of the page (`feedback` in `protocol.toml`, "csc" in
-  other tools), whether the time is on the server's clock, and what the reasons look like. If
-  the name is wrong, nothing happens, and the copied diagnostic gives it under "Web page".
+- Tried in the game on 2026-12-30 with the name "csc" (`feedback` in `protocol.toml`): it reads.
+  If the game ever changes it, nothing happens, and the copied diagnostic gives the new one under
+  "Web page". Still to check: whether the time is on the server's clock.
 - The service is the one Starward uses (`hk4e_self_help_query`): 20 lines per answer, newest
   first, for six months according to HoYoverse's support. `hk4e-api-os.hoyoverse.com`, found in
   older tools, is said not to answer anymore.

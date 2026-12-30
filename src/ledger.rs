@@ -94,6 +94,11 @@ impl Ledger {
         self.lines.values().all(Vec::is_empty)
     }
 
+    /// The lines are not in this language: the next reading asks for them again.
+    pub fn translatable(&self, lang: Lang) -> bool {
+        self.lang.is_some_and(|known| known != lang)
+    }
+
     pub fn lines(&self, coin: Coin) -> &[Line] {
         self.lines.get(&coin).map_or(&[], Vec::as_slice)
     }
@@ -416,6 +421,8 @@ mod tests {
         let lines = french.ledger.lines(Coin::Primogem);
         assert_eq!(lines.len(), 50);
         assert!(lines.iter().all(|line| line.reason.starts_with("fr ")));
+        assert!(english.ledger.translatable(Lang::French));
+        assert!(!french.ledger.translatable(Lang::French));
     }
 
     #[test]

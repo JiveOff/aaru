@@ -24,6 +24,8 @@ pub struct Ledger {
     pub how: &'static str,
     pub turned_off: &'static str,
     pub open_again: &'static str,
+    /// The lines are in the language of before.
+    pub translate: &'static str,
     /// Before the number of lines.
     pub reading: &'static str,
     pub go_on: &'static str,
@@ -50,6 +52,7 @@ pub(super) static ENGLISH: Ledger = Ledger {
     how: "Paimon menu, then Feedback. Aaru asks HoYoverse for your last six months, then forgets the key that allows it.",
     turned_off: "First turn on the reading of your history in the settings, under Third-party services.",
     open_again: "Open Feedback again to update",
+    translate: "Open Feedback again to have it in English",
     reading: "Lines read:",
     go_on: "You can close Feedback and keep playing.",
     expired: "The game's key no longer works. Open Feedback again.",
@@ -75,6 +78,7 @@ pub(super) static FRENCH: Ledger = Ledger {
     how: "Menu Paimon, puis Feedback. Aaru demande tes six derniers mois à HoYoverse, puis oublie la clé qui le permet.",
     turned_off: "Active d'abord la lecture de ton historique dans les réglages, dans Services tiers.",
     open_again: "Rouvre Feedback pour actualiser",
+    translate: "Rouvre Feedback pour l'avoir en français",
     reading: "Lignes lues :",
     go_on: "Tu peux fermer Feedback et continuer à jouer.",
     expired: "La clé du jeu ne marche plus. Rouvre Feedback.",

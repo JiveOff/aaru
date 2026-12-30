@@ -7,6 +7,7 @@ use chrono::{DateTime, Datelike, Days, NaiveDateTime, TimeDelta, Utc};
 
 use crate::ledger::Outcome;
 
+use super::sweep::{sweep, swept_line};
 use super::*;
 
 const ROW: f32 = 34.;
@@ -34,6 +35,10 @@ impl Period {
             Self::All => None,
         }
     }
+}
+
+fn is_reading(model: &Model) -> bool {
+    matches!(model.ledger_outcome, Outcome::Reading(_))
 }
 
 fn picture_of(coin: Coin) -> u64 {
@@ -107,13 +112,24 @@ impl Stats {
         let lines = known.since(coin, from);
         let totals = ledger::totals(lines);
         let start = from.max(known.lines(coin).first().map(|line| line.time));
-        let days = start.map_or(1, |start| (now.date() - start.date()).num_days() + 1);
+        // What came after the last reading is not known.
+        let read = known.read_at.and_then(DateTime::from_timestamp_millis);
+        let zone = TimeDelta::hours(known.timezone.into());
+        let end = read.map_or(now, |at| at.naive_utc() + zone).date();
+        let start = start.map_or(end, |start| start.date()).min(end);
+        let days = (end - start).num_days() + 1;
         v_flex()
             .flex_1()
             .min_w_0()
             .h_full()
             .child(self.ledger_header(coin, model, cx))
-            .child(self.ledger_figures(coin, &totals, days.max(1)))
+            .child(
+                small_text(self.text().span(start, end))
+                    .flex_shrink_0()
+                    .px_6()
+                    .pt(px(16.)),
+            )
+            .child(self.ledger_figures(coin, &totals, days))
             .child(self.ledger_chart(&known.weeks(coin), from))
             .child(
                 h_flex()
@@ -145,6 +161,9 @@ impl Stats {
                 .justify_center()
                 .gap_2()
                 .children(self.ledger_state(model))
+                .when(self.animated && is_reading(model), |this| {
+                    this.child(swept_line())
+                })
                 .child(
                     div()
                         .text_color(theme::muted())
@@ -174,6 +193,9 @@ impl Stats {
             .children(chips)
             .child(div().flex_1())
             .children(self.ledger_state(model))
+            .when(self.animated && is_reading(model), |this| {
+                this.relative().child(sweep())
+            })
     }
 
     /// When it was read, or what is going on.
@@ -191,7 +213,12 @@ impl Stats {
                 let at = at.with_timezone(&Local);
                 let day = text.day(at.date_naive(), Local::now().date_naive());
                 let at = format!("{day} {}", at.format("%H:%M"));
-                (theme::muted(), format!("{at} · {}", text.ledger.open_again))
+                let again = if model.ledger.translatable(self.settings.language) {
+                    text.ledger.translate
+                } else {
+                    text.ledger.open_again
+                };
+                (theme::muted(), format!("{at} · {again}"))
             }
         };
         Some(small_text(message).text_color(color).truncate())
@@ -232,7 +259,7 @@ impl Stats {
         h_flex()
             .flex_shrink_0()
             .px_6()
-            .pt(px(20.))
+            .pt(px(10.))
             .pb(px(16.))
             .gap(px(44.))
             .children(figures)
@@ -257,14 +284,21 @@ impl Stats {
                 (n as f32 * scale).max(2.)
             }
         };
-        let mut month = None;
+        let (mut month, mut year) = (None, None);
         // A label needs the room of several weeks.
         let every = weeks.len().div_ceil(WEEKS + WEEKS / 2).max(1) as u32;
         let columns = weeks.iter().map(|week| {
             let inside = from.is_none_or(|from| week.monday + Days::new(7) > from.date());
             let new = month.replace(week.monday.month()) != Some(week.monday.month());
             let named = new && week.monday.month0() % every == 0;
-            let label = named.then(|| text.month(week.monday.month0()));
+            let label = named.then(|| {
+                let month = text.month(week.monday.month0());
+                if year.replace(week.monday.year()) == Some(week.monday.year()) {
+                    month.to_owned()
+                } else {
+                    format!("{month} {}", week.monday.year())
+                }
+            });
             let bar = |height: f32, color: Hsla| {
                 div()
                     .w_full()
@@ -290,7 +324,7 @@ impl Stats {
                 .child(
                     div()
                         .h(px(18.))
-                        .children(label.map(|label| small(label).whitespace_nowrap())),
+                        .children(label.map(|label| small_text(label).whitespace_nowrap())),
                 )
         });
         v_flex()
@@ -373,7 +407,10 @@ impl Stats {
             let lines = shown[range].iter().map(|i| &lines[*i]);
             lines
                 .map(|line| {
-                    let day = text.day(line.time.date(), now.date());
+                    let day = match (now.date() - line.time.date()).num_days() {
+                        0..=1 => text.day(line.time.date(), now.date()),
+                        _ => line.time.format("%d/%m/%Y").to_string(),
+                    };
                     let amount = text.number(line.amount.unsigned_abs() as f64);
                     let (sign, color) = match line.amount {
                         1.. => ("+", theme::green()),
