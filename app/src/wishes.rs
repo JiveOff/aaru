@@ -65,7 +65,9 @@ impl Engine {
         }
         let text = std::fs::read_to_string(path);
         let accounts = text.map_err(Into::into).and_then(|t| wish_files::read(&t));
-        let outcome = accounts.map_or(Outcome::Unreadable, |accounts| add(self.shared(), accounts));
+        let outcome = accounts.map_or(Outcome::Unreadable, |accounts| {
+            add(self.shared(), accounts, None)
+        });
         report(self.shared(), outcome);
     }
 
@@ -102,8 +104,9 @@ pub fn read(model: &Mutex<Model>, links: impl FnOnce() -> Result<Vec<Link>, Prob
             report(model, Outcome::Reading(count));
         })
     };
+    let now = Local::now().timestamp_millis();
     let outcome = match read() {
-        Ok(account) => add(model, vec![account]),
+        Ok(account) => add(model, vec![account], Some(now)),
         Err(problem) => Outcome::Failed(problem),
     };
     report(model, outcome);
@@ -128,12 +131,14 @@ fn report(model: &Mutex<Model>, outcome: Outcome) {
 
 /// Each account's wishes go to its own folder. The one on display does not
 /// change, unless there is none.
-fn add(model: &Mutex<Model>, accounts: Vec<wish_files::Account>) -> Outcome {
+///
+/// `read_at` is for what comes from the game, not from a file.
+fn add(model: &Mutex<Model>, accounts: Vec<wish_files::Account>, read_at: Option<i64>) -> Outcome {
     let mut model = lock(model);
     let mut added = Vec::new();
     for account in accounts {
         let uid = account.uid;
-        match save(account) {
+        match save(account, read_at) {
             Ok(count) => added.push((uid, count)),
             Err(_) => return Outcome::NotSaved,
         }
@@ -155,11 +160,12 @@ fn add(model: &Mutex<Model>, accounts: Vec<wish_files::Account>) -> Outcome {
 }
 
 /// Returns how many wishes are new.
-fn save(account: wish_files::Account) -> Result<usize> {
+fn save(account: wish_files::Account, read_at: Option<i64>) -> Result<usize> {
     let path = accounts::file(Some(account.uid), accounts::WISHES);
     let path = path.context("user folder not found")?;
     let mut history = accounts::saved_wishes(account.uid)?;
     history.timezone = account.timezone;
+    history.read_at = read_at.or(history.read_at);
     let added = history.merge(account.wishes);
     history.save(&path)?;
     Ok(added)

@@ -29,6 +29,7 @@ mod placement;
 mod press;
 mod quests;
 mod releases;
+mod reminders;
 mod sessions;
 mod settings;
 pub mod setup;
@@ -45,6 +46,8 @@ mod upcoming;
 mod whats_new;
 mod wishes;
 mod zoom;
+
+pub use reminders::Reminder;
 
 use std::cell::RefCell;
 use std::ops::Range;

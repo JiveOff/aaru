@@ -115,7 +115,10 @@ impl Stats {
         // What came after the last reading is not known.
         let read = known.read_at.and_then(DateTime::from_timestamp_millis);
         let zone = TimeDelta::hours(known.timezone.into());
-        let end = read.map_or(now, |at| at.naive_utc() + zone).date();
+        let end = read.map_or(now, |at| at.naive_utc() + zone);
+        // A reading cut short may have brought some of the currencies.
+        let newest = known.lines(coin).last().map(|line| line.time);
+        let end = newest.map_or(end, |newest| newest.max(end)).date();
         let start = start.map_or(end, |start| start.date()).min(end);
         let days = (end - start).num_days() + 1;
         v_flex()

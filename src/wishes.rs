@@ -208,6 +208,9 @@ pub struct History {
     pub timezone: i32,
     /// Oldest to newest.
     pub wishes: Vec<Wish>,
+    /// Unix milliseconds of the last time the game's own history was read.
+    #[serde(default)]
+    pub read_at: Option<i64>,
 }
 
 /// A wish and how many it took since the previous one as rare.
@@ -364,6 +367,15 @@ impl History {
     pub fn newest(&self, banner: Banner) -> Option<u64> {
         let real = self.of(banner).filter(|w| w.is_real());
         real.map(|w| w.id).max()
+    }
+
+    /// When the game's history was last read, or the least it can be: files of before 0.1.5 do
+    /// not tell. Wishes seen live do not count.
+    pub fn last_read(&self) -> Option<i64> {
+        let newest = self.wishes.iter().rev().find(|wish| wish.is_real());
+        let zone = TimeDelta::hours(self.timezone.into());
+        let newest = newest.map(|wish| (wish.time - zone).and_utc().timestamp_millis());
+        self.read_at.max(newest)
     }
 
     /// Adds wishes just made.
