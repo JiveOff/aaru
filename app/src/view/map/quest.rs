@@ -88,7 +88,7 @@ impl MapView {
         Some(Mark {
             at,
             what: What::Place(LABEL, 1),
-            state: state(quest.status(&model.account)),
+            state: state(quest.status(&model.account, &model.roster)),
             which: Chosen::Quest(quest.id()),
             chosen: true,
             size: 1.,
@@ -169,14 +169,17 @@ impl Stats {
         let view = &self.map_view;
         let (quest, at) = (view.quest()?, view.quest_place()?);
         let text = self.text().quests;
-        let status = quest.status(&model.account);
+        let status = quest.status(&model.account, &model.roster);
         let badge = match status {
             Status::Done => text.is_done,
             Status::Open => text.is_open,
             Status::Waiting => text.waiting,
             _ => text.is_todo,
         };
-        let first = matches!(status, Status::After(_) | Status::Rank(_));
+        let first = matches!(
+            status,
+            Status::After(_) | Status::Rank(_) | Status::Level(..)
+        );
         let first = self.status_words(status).filter(|_| first);
         let title = self.quest_texts.title(quest).to_owned();
         let chapter = self.quest_texts.chapter(quest);
@@ -198,7 +201,7 @@ impl Stats {
     /// The quests of a point, each with its state.
     pub(super) fn quest_lines(&self, model: &Model, point: u64) -> Vec<Div> {
         let quests = quests::at(point).into_iter().map(|quest| {
-            let status = quest.status(&model.account);
+            let status = quest.status(&model.account, &model.roster);
             let done = matches!(status, Status::Done);
             h_flex()
                 .gap_2()

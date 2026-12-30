@@ -115,8 +115,14 @@
 - Quests page (`app/src/view/quests.rs`): `data/quests.json` has every quest that a player can
   look for, without the hidden ones, the commissions, the weekly requests and the past events.
   Hangouts are left out too: none is in the list of the login. A World Quest that the game places
-  nowhere only shows once received: half of these are absent from a very advanced account. Some of
-  the others are of past events too, and nothing says so in the data: they stay "to do".
+  nowhere only shows once received: half of these are absent from a very advanced account. So do:
+  - those of past events (`over` in `build_quests.py`): named by a table of events or behind a quest
+    of an event, named by no table of what stays in the game, and not on the official map. None was
+    finished on a very advanced account. Two are named by hand (`PAST`);
+  - those of a character that the account does not own (`characters`), all from the tables: Witch's
+    Homework and Witch's Revelation, at level 70, Linnea's archive, Sandrone's tea parties. Owned but
+    not at the level, the page says which one is needed.
+  When the game gives one quest or another, the one that did not come is not shown.
   The same title twice in a region is one row: the game gives one of them.
 - Where a quest starts: its point on the official map, or the first step of the quest in the
   game's data (the mark over it, a place, an object, or a person who does not move). On the 300

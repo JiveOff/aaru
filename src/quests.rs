@@ -9,6 +9,7 @@ use serde::Deserialize;
 
 use crate::account::Account;
 use crate::lang::Lang;
+use crate::roster::Roster;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -35,6 +36,10 @@ struct Row(
     Vec<u64>,
     /// Primogems.
     u64,
+    /// Whether its event is over.
+    bool,
+    /// The character to own, and its level or 0.
+    Option<(u64, u32)>,
 );
 
 /// What the player can do about a quest.
@@ -47,6 +52,8 @@ pub enum Status {
     Waiting,
     /// The Adventure Rank it needs.
     Rank(u64),
+    /// The character, and the level that it needs.
+    Level(u64, u32),
     /// Another one comes first.
     After(&'static Quest),
     /// The game's conditions are not in its public data.
@@ -69,6 +76,10 @@ pub struct Quest {
     waits: Vec<u64>,
     /// Its reward. The chests on the way are not in it.
     pub primogems: u64,
+    is_over: bool,
+    character: Option<(u64, u32)>,
+    /// The ones that the game can give in its place.
+    instead: Vec<u64>,
 }
 
 /// On the site: the group "Experience", and World Quests in it.
@@ -103,10 +114,10 @@ impl Quest {
     }
 
     pub fn is_open(&self, account: &Account) -> bool {
-        matches!(self.status(account), Status::Open)
+        self.is_received(account) && !self.is_waiting(account)
     }
 
-    pub fn status(&self, account: &Account) -> Status {
+    pub fn status(&self, account: &Account, roster: &Roster) -> Status {
         if self.is_done(&account.quests) {
             return Status::Done;
         }
@@ -120,17 +131,33 @@ impl Quest {
         if let Some(first) = before.find(|quest| !quest.is_done(&account.quests)) {
             return Status::After(first);
         }
+        let level_of = |avatar| roster.character(avatar).map_or(0, |c| c.level);
+        if let Some((avatar, level)) = self.character
+            && level_of(avatar) < level
+        {
+            return Status::Level(avatar, level);
+        }
         match &account.profile {
             Some(profile) if profile.rank < self.rank => Status::Rank(self.rank),
             _ => Status::Unknown,
         }
     }
 
-    /// Many quests that the game does not place anywhere can no longer be done: only the
-    /// received ones count.
-    pub fn is_shown(&self, account: &Account) -> bool {
+    /// The ones that the player cannot do only count once received: those of past events, of a
+    /// character that they do not own, and most of those that the game does not place anywhere.
+    pub fn is_shown(&self, account: &Account, roster: &Roster) -> bool {
         let is_placed = self.point.is_some() || self.start.is_some() || self.chapter != 0;
-        is_placed || self.is_done(&account.quests) || self.is_received(account)
+        let has = |(avatar, _)| roster.character(avatar).is_some();
+        let can_come = is_placed
+            && !self.is_over
+            && self.character.is_none_or(has)
+            && !self.is_replaced(&account.quests);
+        can_come || self.is_done(&account.quests) || self.is_received(account)
+    }
+
+    /// Whether the game gave another one instead.
+    fn is_replaced(&self, finished: &BTreeSet<u64>) -> bool {
+        self.instead.iter().any(|id| finished.contains(id))
     }
 }
 
@@ -138,9 +165,22 @@ impl Quest {
 pub static QUESTS: LazyLock<Vec<Quest>> = LazyLock::new(|| {
     let rows: Vec<Row> =
         serde_json::from_str(include_str!("../data/quests.json")).expect("data/quests.json");
-    let quest =
-        |Row(ids, kind, region, chapter, start, before, rank, waits, primogems): Row| Quest {
+    let quest = |Row(
+        ids,
+        kind,
+        region,
+        chapter,
+        start,
+        before,
+        rank,
+        waits,
+        primogems,
+        is_over,
+        character,
+    ): Row| {
+        Quest {
             point: best_point(&ids),
+            instead: given_instead(&ids),
             ids,
             kind,
             region,
@@ -150,7 +190,10 @@ pub static QUESTS: LazyLock<Vec<Quest>> = LazyLock::new(|| {
             rank,
             waits,
             primogems,
-        };
+            is_over,
+            character,
+        }
+    };
     rows.into_iter().map(quest).collect()
 });
 
@@ -200,6 +243,14 @@ fn best_point(ids: &[u64]) -> Option<(u64, u64)> {
     let points = POINTS.iter().filter(|(_, point)| has(point));
     let best = points.min_by_key(|(id, point)| (point.quests.len(), **id));
     best.map(|(id, point)| (point.scene, *id))
+}
+
+fn given_instead(ids: &[u64]) -> Vec<u64> {
+    let wanted = POINTS.values().flat_map(|point| &point.quests);
+    let wanted = wanted.map(Wanted::ids);
+    let either = wanted.filter(|either| either.iter().any(|id| ids.contains(id)));
+    let others = either.flatten().filter(|id| !ids.contains(id));
+    others.copied().collect()
 }
 
 /// Whether nothing is left to do at this point: all its quests are among the finished ones.
@@ -283,6 +334,7 @@ mod tests {
     use crate::account::Account;
     use crate::lang::Lang;
     use crate::map;
+    use crate::roster::{Character, Roster};
 
     #[test]
     fn a_point_is_done_with_all_its_quests() {
@@ -302,19 +354,36 @@ mod tests {
         // The Exile: Blooming, then A Gifted Rose: Prickly as Thorns.
         let next = super::find(73204).unwrap();
         let mut account = Account::default();
-        assert!(matches!(next.status(&account), Status::After(quest) if quest.id() == 73203));
+        assert!(
+            matches!(next.status(&account, &Roster::default()), Status::After(quest) if quest.id() == 73203)
+        );
         account.quests.insert(73203);
-        assert!(matches!(next.status(&account), Status::Unknown));
+        assert!(matches!(
+            next.status(&account, &Roster::default()),
+            Status::Unknown
+        ));
         account.open_quests.insert(73204);
-        assert!(matches!(next.status(&account), Status::Open));
+        assert!(matches!(
+            next.status(&account, &Roster::default()),
+            Status::Open
+        ));
         // Two others of the same story: one to do, one that waits for its own next step.
         account.open_quests.insert(73207);
         account.quest_steps = [7320410, 7320709].into();
-        assert!(matches!(next.status(&account), Status::Open));
+        assert!(matches!(
+            next.status(&account, &Roster::default()),
+            Status::Open
+        ));
         let later = super::find(73207).unwrap();
-        assert!(matches!(later.status(&account), Status::Waiting));
+        assert!(matches!(
+            later.status(&account, &Roster::default()),
+            Status::Waiting
+        ));
         account.quests.insert(73204);
-        assert!(matches!(next.status(&account), Status::Done));
+        assert!(matches!(
+            next.status(&account, &Roster::default()),
+            Status::Done
+        ));
         for quest in QUESTS.iter() {
             assert!(!quest.before.iter().any(|id| quest.ids.contains(id)));
         }
@@ -338,11 +407,58 @@ mod tests {
         let lost = |q: &&super::Quest| q.point.is_none() && q.start.is_none() && q.chapter == 0;
         let quest = QUESTS.iter().find(lost).unwrap();
         let mut account = Account::default();
-        assert!(!quest.is_shown(&account));
+        assert!(!quest.is_shown(&account, &Roster::default()));
         account.open_quests.insert(quest.id());
-        assert!(quest.is_shown(&account));
+        assert!(quest.is_shown(&account, &Roster::default()));
         account.quests.insert(quest.id());
-        assert!(quest.is_shown(&account));
+        assert!(quest.is_shown(&account, &Roster::default()));
+    }
+
+    #[test]
+    fn a_quest_that_cannot_be_done_shows_once_received() {
+        // Theater Mechanicus twice, Mondstadters in Liyue, The Illumiscreen, Reunite, My Shroom
+        // Buddies!, a tea party of Sandrone, and Gliding Training at Windrise.
+        for id in [72656, 40000, 41343, 41357, 73355, 74249, 482] {
+            let quest = super::find(id).unwrap();
+            let mut account = Account::default();
+            assert!(!quest.is_shown(&account, &Roster::default()), "{id}");
+            account.open_quests.insert(id);
+            assert!(quest.is_shown(&account, &Roster::default()));
+        }
+        // An event that stayed, one behind another quest, and what opens the Witch's Homework.
+        for id in [10500, 73209, 70690] {
+            assert!(
+                super::find(id)
+                    .unwrap()
+                    .is_shown(&Account::default(), &Roster::default())
+            );
+        }
+    }
+
+    #[test]
+    fn a_quest_of_a_character_counts_once_they_are_owned() {
+        // The Witch's Homework of Razor, and the Witch's Revelation of Cyno.
+        let (razor, cyno) = (super::find(10008).unwrap(), super::find(74693).unwrap());
+        let mut account = Account::default();
+        account.quests.extend([70690, 74691]);
+        let mut roster = Roster::default();
+        roster.characters.push(Character::newcomer(10000020));
+        roster.characters[0].level = 69;
+        assert!(razor.is_shown(&account, &roster) && !cyno.is_shown(&account, &roster));
+        let status = razor.status(&account, &roster);
+        assert!(matches!(status, Status::Level(10000020, 70)));
+        roster.characters[0].level = 70;
+        assert!(matches!(razor.status(&account, &roster), Status::Unknown));
+    }
+
+    #[test]
+    fn a_quest_given_instead_of_another_replaces_it() {
+        // Not to be Missed, or Time Waits For No Man.
+        let mut account = Account::default();
+        let quest = super::find(20602).unwrap();
+        assert!(quest.is_shown(&account, &Roster::default()));
+        account.quests.insert(20603);
+        assert!(!quest.is_shown(&account, &Roster::default()));
     }
 
     #[test]
