@@ -106,7 +106,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `crates/aaru/src/engine.rs` | Capture, fights and Discord, off the UI thread. |
 | `crates/aaru/src/accounts.rs` | One folder per account, and the one on display. |
 | `crates/aaru/src/view.rs`, `crates/aaru/src/view/` | The window, one file per page. What a page alone remembers goes in a struct of its own there (`FightView`, `WishView`…), not in `Stats`. |
-| `crates/aaru/src/view/accounts.rs` | The account at the top of the menu, and the list to switch. |
+| `crates/aaru/src/view/accounts.rs` | The account at the top of the menu, the list to switch, and the one in the settings to delete. |
 | `crates/aaru/src/view/motion.rs` | Movements in the window: pages, blocks, menu highlight. |
 | `crates/aaru/src/view/map/moves.rs` | Movements in the Map page: points, list, camera. |
 | `crates/aaru/src/view/onboarding.rs`, `logo.rs` | First launch, and the logo drawn as shapes. |

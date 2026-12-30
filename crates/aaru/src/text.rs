@@ -3,6 +3,7 @@
 //!
 //! Each page has its file, with both languages. What several pages share is here.
 
+mod accounts;
 mod achievements;
 mod artifacts;
 mod characters;
@@ -87,6 +88,7 @@ pub struct Text {
     pub routes: &'static routes::RouteText,
     pub streaming: &'static streaming::Streaming,
     pub overview: &'static overview::Overview,
+    pub accounts: &'static accounts::Accounts,
     pub sessions: &'static sessions::Sessions,
     pub settings: &'static settings::Settings,
     pub setup: &'static setup::Setup,
@@ -147,6 +149,7 @@ static ENGLISH: Text = Text {
     routes: &routes::ENGLISH,
     streaming: &streaming::ENGLISH,
     overview: &overview::ENGLISH,
+    accounts: &accounts::ENGLISH,
     sessions: &sessions::ENGLISH,
     settings: &settings::ENGLISH,
     setup: &setup::ENGLISH,
@@ -207,6 +210,7 @@ static FRENCH: Text = Text {
     routes: &routes::FRENCH,
     streaming: &streaming::FRENCH,
     overview: &overview::FRENCH,
+    accounts: &accounts::FRENCH,
     sessions: &sessions::FRENCH,
     settings: &settings::FRENCH,
     setup: &setup::FRENCH,

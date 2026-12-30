@@ -9,7 +9,7 @@ mod files;
 mod tests;
 
 use std::sync::Arc;
-use std::{fs, io};
+use std::{fs, io, thread};
 
 use aaru_core::account::roster::Roster;
 use aaru_core::account::sessions::Sessions;
@@ -28,13 +28,16 @@ use aaru_core::{protocol, wishes};
 use chrono::Local;
 
 pub use self::files::{
-    Files, Saved, delete_old_fights, file, first_launch, note_alert, saved_ledger, saved_wishes,
-    write,
+    Files, Holding, Saved, delete_old_fights, file, finish_deleting, first_launch, holding,
+    note_alert, saved_ledger, saved_wishes, write,
 };
-use self::files::{adopt, folder, list, read, saved_fights, saved_marks, saved_sessions};
+use self::files::{
+    adopt, folder, list, read, saved_fights, saved_marks, saved_sessions, set_aside,
+};
 use crate::alerts::Said;
 use crate::engine::{Engine, KEPT_HISTORY, Model, Status};
 use crate::ledger::Outcome;
+use crate::wishes::Outcome as WishOutcome;
 
 pub const ROSTER: &str = "characters.json";
 
@@ -74,6 +77,12 @@ pub const SESSIONS: &str = "sessions.json";
 
 /// A folder: the fights with all their details.
 pub const FIGHTS: &str = "fights";
+
+/// Everything kept about an account. A new file must be added here.
+const ALL: [&str; 17] = [
+    ROSTER, ACCOUNT, HISTORY, GOALS, MARKS, WISHES, LEDGER, CHESTS, CHALLENGES, HARVEST, TICKS,
+    FOUND, PASSED, TRAIL, SESSIONS, FIGHTS, ALERTS,
+];
 
 /// The game sends everything at once when a player logs in, in no known order.
 const LOGIN_MS: i64 = 15_000;
@@ -427,6 +436,49 @@ impl Model {
     /// one.
     pub fn can_choose(&self) -> bool {
         !self.login.done && self.status != Status::Replay
+    }
+
+    /// Whether the game is providing this account.
+    pub fn is_playing(&self, uid: Option<u64>) -> bool {
+        self.login.done && self.uid == uid
+    }
+
+    /// Not the account being played, nor any before the game tells which one it is, nor
+    /// while a history is being read: they would be written again at once.
+    pub fn can_delete(&self, uid: Option<u64>) -> bool {
+        let known = !self.login.done || self.uid.is_some();
+        let reading =
+            self.is_reading_ledger() || matches!(self.wish_outcome, WishOutcome::Reading(_));
+        self.persistent
+            && self.status != Status::Replay
+            && known
+            && !self.is_playing(uid)
+            && !reading
+    }
+
+    /// Deletes everything Aaru kept about this account. If it was on display, the last one
+    /// used among the others replaces it.
+    pub fn delete_account(&mut self, uid: Option<u64>) -> io::Result<()> {
+        if !self.can_delete(uid) {
+            return Err(io::ErrorKind::ResourceBusy.into());
+        }
+        let shown = self.uid == uid;
+        if shown {
+            // Writes what was left to save: later, it would bring the folder back.
+            self.clear();
+        }
+        let aside = folder()
+            .ok_or_else(|| io::ErrorKind::NotFound.into())
+            .and_then(|folder| set_aside(&folder, uid));
+        self.refresh_saved();
+        if shown {
+            let next = self.saved.first().and_then(|saved| saved.uid);
+            self.restore(if aside.is_ok() { next } else { uid });
+        }
+        let aside = aside?;
+        // There may be thousands of fights.
+        thread::spawn(move || fs::remove_dir_all(aside));
+        Ok(())
     }
 }
 

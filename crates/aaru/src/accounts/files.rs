@@ -9,15 +9,19 @@ use aaru_core::account::roster::Roster;
 use aaru_core::account::sessions::Sessions;
 use aaru_core::account::{Account, Profile};
 use aaru_core::combat::marks::Marks;
-use aaru_core::combat::{Fight, fight_store};
+use aaru_core::combat::{Fight, fight_store, history};
 use aaru_core::wishes::ledger::Ledger;
 use aaru_core::wishes::{History, wish_files};
 use chrono::Local;
 use serde::de::DeserializeOwned;
 
-use super::{ACCOUNT, ALERTS, FIGHTS, HISTORY, LEDGER, MARKS, ROSTER, SESSIONS, WISHES};
+use super::{ACCOUNT, ALERTS, ALL, FIGHTS, HISTORY, LEDGER, MARKS, ROSTER, SESSIONS, WISHES};
 use crate::alerts::{Alert, Said};
+use crate::engine::KEPT_HISTORY;
 use crate::settings;
+
+/// End of the name of a folder that is being deleted.
+const DELETED: &str = ".deleted";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Saved {
@@ -121,6 +125,72 @@ pub fn note_alert(alert: &Alert) {
 
 pub fn saved_ledger(uid: u64) -> io::Result<Ledger> {
     file(Some(uid), LEDGER).map_or_else(|| Ok(Ledger::default()), |path| Ledger::load(&path))
+}
+
+/// What the player would lose with this account, and could not get back.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Holding {
+    pub wishes: usize,
+    pub fights: usize,
+}
+
+pub fn holding(uid: Option<u64>) -> Holding {
+    let wishes = file(uid, WISHES).and_then(|path| History::load(&path).ok());
+    let marks = saved_marks(uid);
+    let fights = file(uid, HISTORY).map(|path| history::load(&path, KEPT_HISTORY));
+    let fights = fights.unwrap_or_default();
+    Holding {
+        wishes: wishes.map_or(0, |history| history.wishes.len()),
+        fights: fights.iter().filter(|f| !marks.is_deleted(f.at)).count(),
+    }
+}
+
+/// Renames the folder of an account, which is then as good as deleted, and gives its new
+/// name. All or nothing: on Windows, this fails if one of its files is open.
+pub(super) fn set_aside(folder: &Path, uid: Option<u64>) -> io::Result<PathBuf> {
+    let now = Local::now().timestamp_millis();
+    let aside = folder.join(format!("{}-{now}{DELETED}", uid.unwrap_or_default()));
+    if let Some(uid) = uid {
+        fs::rename(folder.join(uid.to_string()), &aside)?;
+        return Ok(aside);
+    }
+    // The settings and the folders of the accounts are beside these files.
+    fs::create_dir(&aside)?;
+    let mut moved = Vec::new();
+    for name in ALL {
+        match fs::rename(folder.join(name), aside.join(name)) {
+            Ok(()) => moved.push(name),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => {
+                for name in moved {
+                    let _ = fs::rename(aside.join(name), folder.join(name));
+                }
+                let _ = fs::remove_dir(&aside);
+                return Err(e);
+            }
+        }
+    }
+    Ok(aside)
+}
+
+/// Deletes what `set_aside` left, if Aaru was closed too early.
+pub fn finish_deleting() {
+    if let Some(folder) = folder() {
+        delete_set_aside(&folder);
+    }
+}
+
+pub(super) fn delete_set_aside(folder: &Path) {
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        let ours = name.to_str().and_then(|name| {
+            let (uid, at) = name.strip_suffix(DELETED)?.split_once('-')?;
+            uid.parse::<u64>().ok().zip(at.parse::<i64>().ok())
+        });
+        if ours.is_some() {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
 }
 
 /// Nothing was ever saved here: neither settings nor an account.

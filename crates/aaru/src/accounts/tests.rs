@@ -4,7 +4,7 @@ use aaru_core::combat::endgame::Endgame;
 use aaru_core::combat::history::Summary;
 use aaru_core::combat::marks::DAY_MS;
 
-use super::files::{delete_outdated, nothing_saved};
+use super::files::{delete_outdated, delete_set_aside, nothing_saved};
 use super::*;
 use crate::settings;
 use crate::settings::Settings;
@@ -325,4 +325,62 @@ fn older_data_goes_to_its_own_account_only() {
     assert_eq!(found[0].profile.as_ref().unwrap().nickname, "Lumine");
     assert!(folder.join("1").join(HISTORY).exists());
     fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn deleting_an_account_leaves_the_others_and_the_settings() {
+    let user = std::env::temp_dir().join(format!("aaru-delete-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&user);
+    let files = [
+        settings::FILE,
+        "images/1.webp",
+        "1/account.json",
+        "1/fights/5.json.gz",
+        "2/account.json",
+        ACCOUNT,
+        "fights/5.json.gz",
+    ];
+    for name in files {
+        let path = user.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "{}").unwrap();
+    }
+    let left = || files.map(|name| user.join(name).exists());
+
+    let aside = set_aside(&user, Some(1)).unwrap();
+    assert!(aside.join("fights/5.json.gz").exists());
+    assert_eq!(left(), [true, true, false, false, true, true, true]);
+    assert!(list(&user).iter().all(|saved| saved.uid != Some(1)));
+    assert!(set_aside(&user, Some(1)).is_err());
+
+    set_aside(&user, None).unwrap();
+    assert_eq!(left(), [true, true, false, false, true, false, false]);
+
+    fs::create_dir(user.join("mine.deleted")).unwrap();
+    delete_set_aside(&user);
+    let mut names: Vec<_> = fs::read_dir(&user)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["2", "images", "mine.deleted", settings::FILE]);
+    fs::remove_dir_all(&user).unwrap();
+}
+
+#[test]
+fn the_account_being_played_cannot_be_deleted() {
+    let mut model = model();
+    model.uid = Some(1);
+    assert!(!model.can_delete(Some(1)));
+    model.persistent = true;
+    assert!(model.can_delete(Some(1)));
+    model.login.done = true;
+    assert!(!model.can_delete(Some(1)) && model.can_delete(Some(2)));
+    assert!(model.delete_account(Some(1)).is_err());
+    // Someone logs in: the game has not told who yet.
+    model.uid = None;
+    assert!(!model.can_delete(Some(1)));
+    model.uid = Some(1);
+    model.wish_outcome = WishOutcome::Reading(0);
+    assert!(!model.can_delete(Some(2)));
 }
