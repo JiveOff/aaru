@@ -73,7 +73,7 @@ pub struct Combat {
     /// Cryo and Frozen on enemies: the game's numbers for them.
     cryo: HashMap<EntityId, Vec<u64>>,
     /// When each step of an effect was last put on someone, by caster and effect.
-    started: HashMap<(EntityId, u64, u64), i64>,
+    started: HashMap<(EntityId, u64, u64), Started>,
     /// Since when a menu stops the game.
     stopped: Option<i64>,
     /// Those that have just ended.
@@ -109,6 +109,16 @@ pub struct Combat {
     engaged: Engaged,
     seen: VecDeque<Seen>,
     locked: locked::Locked,
+}
+
+/// The last time a step of an effect was put on someone.
+#[derive(Clone, Copy, Debug)]
+struct Started {
+    at: i64,
+    /// On whom, and the game's number for it there. `None` once that number is another's.
+    place: Option<(EntityId, u64)>,
+    /// Its time, once the game has told it.
+    timer: Option<Lasts>,
 }
 
 /// A step of an effect whose bonuses can change while it runs.
