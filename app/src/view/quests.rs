@@ -57,7 +57,7 @@ impl Default for QuestView {
 fn count(model: &Model, among: Among) -> (usize, usize) {
     let finished = &model.account.quests;
     let quests = QUESTS.iter().filter(|quest| among.has(quest));
-    let quests = quests.filter(|quest| quest.is_shown(&model.account));
+    let quests = quests.filter(|quest| quest.is_shown(&model.account, &model.roster));
     quests.fold((0, 0), |(done, all), quest| {
         let is_done = quest.is_done(finished);
         (done + usize::from(is_done), all + 1)
@@ -178,7 +178,7 @@ impl Stats {
     fn quests_summary(&self, model: &Model) -> impl IntoElement + use<> {
         let (mut done, mut count, mut left, mut earned) = (0, 0, 0, 0);
         let quests = QUESTS.iter().filter(|q| self.quest_view.among.has(q));
-        for quest in quests.filter(|q| q.is_shown(&model.account)) {
+        for quest in quests.filter(|q| q.is_shown(&model.account, &model.roster)) {
             count += 1;
             if quest.is_done(&model.account.quests) {
                 done += 1;
@@ -212,7 +212,7 @@ impl Stats {
             Show::Done => is_done(quest),
         };
         let quests = QUESTS.iter().filter(|q| self.quest_view.among.has(q));
-        let quests = quests.filter(|q| q.is_shown(&model.account));
+        let quests = quests.filter(|q| q.is_shown(&model.account, &model.roster));
         let mut list: Vec<&Quest> = quests.filter(shown).filter(matches).collect();
         list.sort_by_key(|quest| {
             let account = &model.account;
@@ -303,7 +303,7 @@ impl Stats {
         quest: &'static Quest,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let status = quest.status(&model.account);
+        let status = quest.status(&model.account, &model.roster);
         let words = self.status_words(status)?;
         Some(match status {
             Status::After(first) => press(("quest-first", quest.id()), words.clone())
@@ -336,6 +336,13 @@ impl Stats {
                 Some(format!("{} {title}", text.quests.first))
             }
             Status::Rank(rank) => Some(format!("{} {rank}", text.adventure_rank)),
+            Status::Level(avatar, level) => {
+                let name = self.names.avatar(avatar);
+                Some(format!(
+                    "{} {name} {} {level}",
+                    text.quests.needs, text.level
+                ))
+            }
             Status::Done | Status::Unknown => None,
         }
     }
@@ -388,7 +395,9 @@ impl Stats {
         achievement: &Achievement,
     ) -> Option<&'static Quest> {
         let quests = achievement.quests.iter().filter_map(|id| quests::find(*id));
-        let quests: Vec<_> = quests.filter(|q| q.is_shown(&model.account)).collect();
+        let quests: Vec<_> = quests
+            .filter(|q| q.is_shown(&model.account, &model.roster))
+            .collect();
         let left = quests.iter().find(|q| !q.is_done(&model.account.quests));
         left.or(quests.first()).copied()
     }
