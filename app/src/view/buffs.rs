@@ -1,6 +1,6 @@
 //! Effects that change stats during a fight: when, by whom, and those behind a hit.
 
-use aaru_core::buffs::{Line, sum};
+use aaru_core::buffs::{Line, Only, sum};
 use aaru_core::combat::{EntityId, Hit};
 
 use super::*;
@@ -360,6 +360,24 @@ impl Stats {
         let mut amounts = text.buff_stats(&line.stats);
         if line.varies {
             amounts = format!("{amounts} {}", text.fight.at_most);
+        }
+        if let Some(level) = line.level {
+            amounts = format!("{amounts} · {}", text.buff_level(level));
+        }
+        if line.on_cryo {
+            amounts = format!("{amounts} · {}", text.fight.on_cryo);
+        }
+        // For a reaction, the stat already tells.
+        let only = match line.only {
+            Some(Only::Against) => {
+                let talent = line.buff.against(self.settings.language);
+                talent.map(|talent| text.buff_against(talent))
+            }
+            Some(Only::SomeAttacks) => Some(text.fight.some_attacks.into()),
+            Some(Only::Boosted) | None => None,
+        };
+        if let Some(only) = only {
+            amounts = format!("{amounts} · {only}");
         }
         if let Some(hits) = line.hits {
             amounts = format!("{amounts} · {}", text.buff_hits(hits));

@@ -74,6 +74,32 @@ under a hit once clicked (`app/src/view/buffs.rs`).
 - Vodyanitsa's skill goes to Stellar Swirl instead for some characters
   (`_ABILITY_Vodyanitsa_StarSwirl_AlterMark`): that part, 6,500, is not shown.
 - Amounts that depend on a character's stats (`FIGHT_PROP_*`) use the latest `[stats]`.
+- Stellar-Conduct's field (`TeamAbility_StarSuperconductor`): the game sends the number of stacks
+  to each character (`_StarSuperconductor_AllCountGV_OnAvatar`, 0 to 12), then puts the effect
+  back, about every 4 s. The amounts come from two tables of the game's data (`FIELD_TABLES` in
+  `tools/build_buffs.py`): Cryo and Electro damage, and the multiplier of the reaction. The
+  number can be sent twice at once, one apart: the last one counts. Checked on two captures: 31
+  pairs of hits before and after a change have exactly the ratio of the multipliers. The 20 to
+  40% bonus was not checked alone, and co-op was not seen.
+- Cryo resonance needs Cryo or Frozen on the enemy (`on_cryo`; not done for sets and
+  constellations): `Combat::cryo`
+  follows `ElementAbility_Ice` and `ElementAbility_Freeze` on each enemy. It is read when the
+  player's client sends the hit: by the server's echo, it has changed for 1 hit in 6. The Cryo of
+  the hit itself comes after it, so it does not count. On 1,470 hits, such targets give 11 to 12
+  points more CRIT Rate; Electro on them, none.
+- Some bonuses need more than a kind of hit (`Only`; what they need is in `data/buffs.json`),
+  mostly Hexerei's. None was seen in a capture. Their amount must be known: Mona has the step of
+  her constellation 4 without having it.
+  - `against`: the enemy must be under another effect. The game tests a value that this effect
+    sets on it (`ENEMY_VALUES` in `tools/build_buffs.py`): Mona's constellations 4 and 6, Venti's 6.
+  - `made_by`: the game goes by a tag or a type of attack, which the packets do not give, so it
+    is for the effects whose hits all have it. Albedo's blossoms, Nicole's projections (not the
+    Pyro ones of her burst, which also hits once by itself), Razor's wolf (by its animations,
+    `events`), Navia's blade, Dehya's field.
+  - `boosted`: the reaction that raises the hit. Mona's stars, all used by one Vaporize.
+  - Left out: Klee's constellation 4 (two attacks, one without
+    the bonus), Albedo's 4 (it goes by the amount of element of the hit).
+- The team's resonances start in command 27029, with the abilities, not in 6247.
 - Furina's burst: each time the count changes, kind 4 gives it, then the effect is taken
   off and put back on everyone. A line whose amount changed shows the highest, marked
   "(max)"; a hit shows the amount of its moment.

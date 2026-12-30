@@ -83,6 +83,7 @@ the game was paused, when it is sure of it.
 | `ability_hash` | no | The hash of that name, when the name is not known |
 | `gadget` | no | The game's type ID of the summon or projectile that hit |
 | `reaction` | no | The reaction that raised this damage: `vaporize`, `melt`, `aggravate` or `spread` |
+| `on_cryo` | no | `true` if the enemy already had Cryo on it, or was Frozen, before this hit |
 
 A hit whose `from` and `to` are the same enemy is damage it does to itself, such as
 a broken shield. It is not the team's damage.
@@ -167,13 +168,17 @@ did not tell. The damage of a hit is in its `hit`.
 | `ability_hash` | no | The hash of that name, when the name is not known |
 | `on_field` | no | `true` if it only counts while its holder is on the field, `false` if only while off it |
 | `hits` | no | How many hits it is for |
+| `stacks` | no | How many stacks give these amounts, for Stellar-Conduct's field: 0 to 12 |
+| `on_cryo` | no | `true` if it only counts for hits with `on_cryo` |
+| `only` | no | For some hits only: `against` if the enemy must be under another effect of the same character, `some_attacks` if only a part of the character's attacks get it, `boosted` if a reaction must raise the hit |
 | `stats` | yes | What changes: a list of `stat`, and `value` if the amount is known. With `attacks` or `elements`, only for these hits |
 
 `t` can be long before the fight. Percentages are ratios: `-0.2` is 20% less. The
 stats are `atk`, `hp`, `def` and `em` in points, and as ratios `atk%`, `hp%`, `def%`,
 `ignored_def`, `crit_rate`, `crit_damage`, `recharge`, `healing`, `healing_received`,
-`attack_speed`, `damage`, `flat_damage` in points, `resist`, `<element>_damage`, `<element>_resist` and
-`<reaction>_reaction`, with the elements of `hit` and the reactions of `reaction`.
+`attack_speed`, `damage`, `flat_damage` in points, `resist`, `<element>_damage`, `<element>_resist`,
+`<reaction>_reaction` and `<reaction>_multiplier` (what its whole damage is multiplied by: 1.5 is
+50% more), with the elements of `hit` and the reactions of `reaction`.
 
 `attacks` is a list of `normal`, `charged`, `plunge`, `skill` and `burst`, and `elements`
 of the elements of `hit`, or `physical`. Characters can share the `hits` of one buff: it
