@@ -268,6 +268,17 @@ mod tests {
     }
 
     #[test]
+    fn a_multiplier_is_not_a_percentage() {
+        let stats = vec![(
+            buffs::Stat::ReactionMultiplier(aaru_core::reactions::Reaction::StellarConduct),
+            Some(1.45),
+        )];
+        let of = |lang| Text::of(lang).buff_stats(&stats);
+        assert_eq!(of(Lang::English), "Stellar-Conduct ×1.45");
+        assert!(of(Lang::French).ends_with(" ×1,45"));
+    }
+
+    #[test]
     fn buffs_are_short() {
         use buffs::Stat;
         let stats = vec![

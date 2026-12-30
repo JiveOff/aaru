@@ -205,6 +205,7 @@ impl Combat {
             boost: [p.hit.amplified, p.hit.added]
                 .into_iter()
                 .find_map(|field| Reaction::boosting(result.int(field)?)),
+            on_cryo: self.cryo.contains_key(&target),
         }
     }
 

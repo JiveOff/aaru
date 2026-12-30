@@ -42,7 +42,13 @@ impl Combat {
         let lingers = |b: &&Buff| b.end.is_none_or(|end| now - end < LINGER_MS);
         let all = self.buffs.iter().chain(&self.ended).filter(lingers);
         let mut groups: Vec<Vec<&Buff>> = Vec::new();
-        for buff in all.filter(|b| b.target == holder && b.on_field() != Some(false)) {
+        // Stellar-Conduct's field gives its own again every 4 s.
+        let shown = |b: &&Buff| {
+            b.target == holder
+                && b.on_field() != Some(false)
+                && b.bonus.is_none_or(|bonus| bonus.level.is_none())
+        };
+        for buff in all.filter(shown) {
             match groups.iter_mut().find(|g| g[0].comes_with(buff)) {
                 Some(group) => group.push(buff),
                 None => groups.push(vec![buff]),

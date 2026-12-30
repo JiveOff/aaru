@@ -69,6 +69,8 @@ pub struct Combat {
     shared_params: HashMap<(EntityId, u64), (f32, i64)>,
     /// What is on characters and enemies now, in a fight or not.
     buffs: Vec<Buff>,
+    /// Cryo and Frozen on enemies: the game's numbers for them.
+    cryo: HashMap<EntityId, Vec<u64>>,
     /// When each step of an effect was last put on someone, by caster and effect.
     started: HashMap<(EntityId, u64, u64), i64>,
     /// Since when a menu stops the game.
@@ -447,7 +449,7 @@ impl Combat {
             Command::Appear => self.appear(at, message),
             Command::LocalGadget => self.local_gadget(at, message),
             Command::FirstEffects => self.first_effects(at, message),
-            Command::Abilities => self.added_abilities(message),
+            Command::Abilities => self.added_abilities(at, message),
             Command::Reaction => self.reports(at, message),
             Command::Cast => {
                 self.never_stopped(at);

@@ -65,6 +65,9 @@ pub struct Hit {
     /// The reaction that raised its damage.
     #[serde(default)]
     pub boost: Option<Reaction>,
+    /// Cryo or Frozen was already on the target.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub on_cryo: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

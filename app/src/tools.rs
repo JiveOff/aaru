@@ -387,6 +387,7 @@ pub mod tests {
             ability: Some(4_294_967_295),
             gadget: Some(41_089_001),
             boost: Some(Reaction::Vaporize),
+            on_cryo: true,
         }
     }
 
