@@ -1654,9 +1654,9 @@ impl Stats {
             .border_r_1()
             .border_color(theme::border())
             .child(self.map_tabs(cx))
-            .children((!routes).then(|| self.import_row(model, cx)).flatten())
             .children(routes.then(|| self.makers(cx)).flatten())
             .child(self.search_box())
+            .children((!routes).then(|| self.import_row(model, cx)).flatten())
             .children(model.linked().then(|| self.in_game(cx)).flatten())
             .children(self.guide_row(model, cx))
             .child(
