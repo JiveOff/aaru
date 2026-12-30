@@ -194,12 +194,30 @@ impl Stats {
         }
     }
 
+    /// The emblem of a region, or a compass for what has none.
+    pub(super) fn region_icon(&self, region: Option<&str>, size: f32) -> AnyElement {
+        let image = region.and_then(|name| self.zones.image(name));
+        // The link ends with the name of the file.
+        let file = image.and_then(|url| url.rsplit('/').next()?.strip_suffix(".png"));
+        if let Some(file) = file {
+            let emblem = picture(if size < 30. { "emblems" } else { "regions" }, file)
+                .size(px(size))
+                .flex_shrink_0();
+            return emblem.into_any_element();
+        }
+        let compass = Icon::new(IconName::Compass).size(px(size * 0.6));
+        h_flex()
+            .size(px(size))
+            .flex_shrink_0()
+            .justify_center()
+            .child(compass.text_color(theme::muted()))
+            .into_any_element()
+    }
+
     fn region(&self, region: &Region) -> impl IntoElement {
         let average = mean(region.areas.iter().map(|a| a.1.ratio));
         let done = region.areas.iter().all(|a| a.1.done);
         let beyond = self.settings.true_exploration;
-        let image = self.zones.image(region.name);
-        let file = image.and_then(|url| url.rsplit('/').next()?.strip_suffix(".png"));
         let lines = region.areas.iter().map(|(name, progress)| {
             let (figure, width) = if beyond {
                 (self.beyond(*progress), 108.)
@@ -237,22 +255,7 @@ impl Stats {
             .child(
                 h_flex()
                     .gap_3()
-                    .child(match file {
-                        Some(file) => picture("regions", file)
-                            .size(px(34.))
-                            .flex_shrink_0()
-                            .into_any_element(),
-                        None => h_flex()
-                            .size(px(34.))
-                            .flex_shrink_0()
-                            .justify_center()
-                            .child(
-                                Icon::new(IconName::Compass)
-                                    .size(px(20.))
-                                    .text_color(theme::muted()),
-                            )
-                            .into_any_element(),
-                    })
+                    .child(self.region_icon(Some(region.name), 34.))
                     .child(
                         div()
                             .flex_1()

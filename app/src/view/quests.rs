@@ -126,15 +126,18 @@ impl Stats {
                 theme::accent()
             };
             let name = self.among_name(among);
+            let icon = match among {
+                Among::Region(region) => {
+                    Some(self.region_icon(self.quest_texts.region(region), 24.))
+                }
+                Among::Kind(_) => None,
+            };
             press(format!("quests-{name}"), name.clone())
                 .flex_shrink_0()
                 .pr_2()
                 // The regions are inside the World Quests.
-                .pl(px(if matches!(among, Among::Region(_)) {
-                    20.
-                } else {
-                    8.
-                }))
+                .pl(px(if icon.is_some() { 14. } else { 8. }))
+                .gap(px(10.))
                 .py(px(7.))
                 .rounded(px(6.))
                 .hover(|style| style.bg(theme::hover()))
@@ -144,6 +147,7 @@ impl Stats {
                     this.quest_view.pointed = None;
                     this.filtered(cx);
                 }))
+                .children(icon)
                 .child(
                     v_flex()
                         .flex_1()

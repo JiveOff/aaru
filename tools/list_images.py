@@ -28,6 +28,8 @@ WIDTHS = {
     "constellations": 52,
     "achievements": 64,
     "regions": 104,
+    # The same, drawn small: the window does not shrink a large image well.
+    "emblems": 48,
     "bosses": 144,
     "monsters": 48,
     "pictures": 128,
@@ -95,6 +97,7 @@ def main():
     for url in zones["images"].values():
         path = url.removeprefix(f"{SITE}/").removesuffix(".png")
         jobs[f"regions/{path.rsplit('/', 1)[-1]}"] = path
+        jobs[f"emblems/{path.rsplit('/', 1)[-1]}"] = path
     for id_, boss in json.loads((DATA / "endgame.json").read_text())["bosses"].items():
         jobs[f"bosses/{id_}"] = f"monster/{boss['icon']}"
     for icon in set(json.loads((DATA / "gear.json").read_text())["monster_icons"].values()):
