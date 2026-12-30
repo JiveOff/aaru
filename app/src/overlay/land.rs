@@ -140,7 +140,7 @@ impl Grid {
         ];
         // From afar, a pixel here stands for several of the plan.
         let count = (step * scale[0]).round().clamp(1., 4.) as usize;
-        for (i, pixel) in pixels.chunks_exact_mut(4).enumerate() {
+        for (i, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             for value in &mut pixel[..3] {
                 *value = (f32::from(*value) * SHADE) as u8;
             }
@@ -177,8 +177,8 @@ impl Grid {
 }
 
 /// The last plan read: the next piece often needs the same.
-fn opened(name: &str) -> Option<Arc<image::Frame>> {
-    static LAST: Mutex<Option<(String, Arc<image::Frame>)>> = Mutex::new(None);
+fn opened(name: &str) -> Option<Arc<images::Frame>> {
+    static LAST: Mutex<Option<(String, Arc<images::Frame>)>> = Mutex::new(None);
     let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
     if last.as_ref().is_none_or(|(known, _)| known != name) {
         *last = None;
@@ -320,7 +320,7 @@ fn piece(wanted: Grid, plan: Option<&Arc<Plan>>, cx: &mut App) -> Option<(Grid, 
     });
     let piece = &mut pieces[place];
     piece.used = now;
-    let all = PLAN - 1 | if plan.is_some() { PLAN } else { 0 };
+    let all = (PLAN - 1) | if plan.is_some() { PLAN } else { 0 };
     if !piece.making && piece.there != all {
         look(wanted, plan.cloned(), cx);
     }
