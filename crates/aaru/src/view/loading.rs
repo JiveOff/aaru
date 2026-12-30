@@ -511,6 +511,18 @@ impl Stats {
         cx.notify();
     }
 
+    /// The overview has them, for the account on display. The window may be closed.
+    pub fn open_reminders(&mut self, cx: &mut Context<Self>) {
+        if self.page == Page::Map {
+            self.close_map(cx);
+        }
+        self.page = Page::Overview;
+        if matches!(self.stage, Stage::Loading) {
+            self.open_app(None);
+        }
+        cx.notify();
+    }
+
     /// The accounts with saved data. `status` tells what the game is doing.
     fn choice(&self, model: &Model, status: &'static str, cx: &mut Context<Self>) -> AnyElement {
         let text = self.text();

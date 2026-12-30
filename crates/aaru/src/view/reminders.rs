@@ -4,6 +4,7 @@
 use aaru_core::wishes::ledger::Coin;
 use aaru_core::wishes::wish_log::Problem;
 
+use crate::alerts::{self, Alert};
 use crate::wishes;
 
 use super::*;
@@ -13,6 +14,8 @@ const DAY: i64 = 24 * 3600 * 1000;
 const WARNING: i64 = 30 * DAY;
 /// The same for the fights, a quarter of the time they are kept at most.
 const FIGHTS_WARNING: i64 = 7 * DAY;
+/// And before a notification.
+const ALERT: i64 = 3 * DAY;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reminder {
@@ -30,11 +33,18 @@ impl Reminder {
         }
     }
 
-    /// When what followed the last reading starts to be forgotten, if that is soon or past.
-    /// All in Unix milliseconds.
-    fn due(self, read_at: Option<i64>, now: i64) -> Option<i64> {
+    const fn key(self) -> &'static str {
+        match self {
+            Self::Currencies => "currencies",
+            Self::Wishes => "wishes",
+        }
+    }
+
+    /// When what followed the last reading starts to be forgotten, if that is less than
+    /// `before` away, or past. All in Unix milliseconds.
+    fn due(self, read_at: Option<i64>, before: i64, now: i64) -> Option<i64> {
         let lost = read_at? + self.kept();
-        (now >= lost - WARNING).then_some(lost)
+        (now >= lost - before).then_some(lost)
     }
 }
 
@@ -44,27 +54,88 @@ fn fights_warning(days: u32) -> i64 {
 }
 
 impl Stats {
-    /// Nothing for who never read these histories.
-    pub(super) fn reminders(&self, model: &Model, cx: &mut Context<Self>) -> Option<Div> {
-        let now = Local::now().timestamp_millis();
+    /// The histories that lose something in less than `before`, and when. Nothing for who
+    /// never read them.
+    fn histories_due(&self, model: &Model, before: i64, now: i64) -> Vec<(Reminder, i64)> {
         // Without the switch, opening Feedback would change nothing.
         let read_at = model.ledger.read_at.filter(|_| self.settings.read_pages);
         let reading = model.is_reading_ledger();
-        let currencies = Reminder::Currencies.due(read_at.filter(|_| !reading), now);
+        let currencies = Reminder::Currencies.due(read_at.filter(|_| !reading), before, now);
         // Read, but with no wish left there.
         let up_to_date = matches!(
             model.wish_outcome,
             wishes::Outcome::Reading(_) | wishes::Outcome::Failed(Problem::Empty)
         );
         let read_at = model.wishes.last_read().filter(|_| !up_to_date);
-        let wishes = Reminder::Wishes.due(read_at, now);
+        let wishes = Reminder::Wishes.due(read_at, before, now);
         let due = [
             (Reminder::Currencies, currencies),
             (Reminder::Wishes, wishes),
         ];
-        let rows = due.into_iter().filter_map(|(reminder, lost)| {
-            let day = day_of(lost?)?;
-            let late = lost? <= now;
+        let due = due.into_iter();
+        due.filter_map(|(reminder, lost)| Some((reminder, lost?)))
+            .collect()
+    }
+
+    /// What to notify, once Aaru waits for the game. It is then noted as said.
+    pub fn next_alert(&self) -> Option<Alert> {
+        let model = self.engine.model();
+        if !self.settings.alerts || !model.persistent || model.status != Status::Waiting {
+            return None;
+        }
+        model.uid?;
+        let now = Local::now().timestamp_millis();
+        let alerts = self.alerts(&model, now);
+        if alerts.is_empty() {
+            return None;
+        }
+        let alert = alerts::first_new(alerts, &model.alerts_said())?;
+        model.say(&alert);
+        Some(alert)
+    }
+
+    fn alerts(&self, model: &Model, now: i64) -> Vec<Alert> {
+        let text = self.text();
+        let histories = self.histories_due(model, ALERT, now).into_iter();
+        let histories = histories.filter_map(|(reminder, lost)| {
+            Some(Alert {
+                kind: reminder.key(),
+                deadline: lost,
+                title: text.reminder(reminder).into(),
+                detail: text.reminder_detail(reminder, day_of(lost)?, lost <= now),
+            })
+        });
+        let days = self.settings.keep_fights;
+        let fights = self.fights_due(model, ALERT, now);
+        let fights = fights.and_then(|(count, lost)| {
+            Some(Alert {
+                kind: "fights",
+                // Some go every day: once for each length chosen.
+                deadline: days.into(),
+                title: text.expiring_fights(count),
+                detail: text.expiring_fights_detail(day_of(lost)?, lost <= now),
+            })
+        });
+        histories.chain(fights).collect()
+    }
+
+    /// How many fights lose their details in less than `before`, and when the first one does.
+    /// Closed, it stays so until another length is chosen: who plays every day would always
+    /// have it.
+    fn fights_due(&self, model: &Model, before: i64, now: i64) -> Option<(usize, i64)> {
+        let days = self.settings.keep_fights;
+        if self.settings.closed_expiry == Some(days) {
+            return None;
+        }
+        let (count, first) = model.expiring(days, now + before.min(fights_warning(days)))?;
+        Some((count, first + i64::from(days) * DAY))
+    }
+
+    pub(super) fn reminders(&self, model: &Model, cx: &mut Context<Self>) -> Option<Div> {
+        let now = Local::now().timestamp_millis();
+        let due = self.histories_due(model, WARNING, now).into_iter();
+        let rows = due.filter_map(|(reminder, lost)| {
+            let (day, late) = (day_of(lost)?, lost <= now);
             Some(self.reminder(reminder, day, late, cx).into_any_element())
         });
         let mut rows: Vec<_> = rows.collect();
@@ -78,8 +149,6 @@ impl Stats {
         })
     }
 
-    /// Closed, it stays so until another length is chosen: who plays every day would
-    /// always have it.
     fn expiring_fights(
         &self,
         model: &Model,
@@ -87,11 +156,7 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let days = self.settings.keep_fights;
-        if self.settings.closed_expiry == Some(days) {
-            return None;
-        }
-        let (count, first) = model.expiring(days, now + fights_warning(days))?;
-        let lost = first + i64::from(days) * DAY;
+        let (count, lost) = self.fights_due(model, FIGHTS_WARNING, now)?;
         let text = self.text();
         let row = h_flex()
             .py(px(2.))
@@ -176,7 +241,7 @@ fn clock() -> Icon {
 
 #[cfg(test)]
 mod tests {
-    use super::{DAY, Reminder, fights_warning};
+    use super::{DAY, Reminder, WARNING, fights_warning};
 
     #[test]
     fn a_short_time_does_not_warn_of_every_fight() {
@@ -186,13 +251,13 @@ mod tests {
 
     #[test]
     fn warns_a_month_before_the_first_loss() {
-        let due = |reminder: Reminder, days| reminder.due(Some(0), days * DAY);
+        let due = |reminder: Reminder, days| reminder.due(Some(0), WARNING, days * DAY);
         assert_eq!(due(Reminder::Currencies, 149), None);
         assert_eq!(due(Reminder::Currencies, 150), Some(180 * DAY));
         assert_eq!(due(Reminder::Currencies, 400), Some(180 * DAY));
         assert_eq!(due(Reminder::Wishes, 334), None);
         assert_eq!(due(Reminder::Wishes, 335), Some(365 * DAY));
         // Never read.
-        assert_eq!(Reminder::Wishes.due(None, 400 * DAY), None);
+        assert_eq!(Reminder::Wishes.due(None, WARNING, 400 * DAY), None);
     }
 }

@@ -217,6 +217,12 @@ and Aaru opens there with the computer.
   `aaru-fight.ico`, resource 2 of `aaru.rc`. On Linux, the desktop takes the taskbar's icon
   from the menu entry, so it stays blue. `aaru-fight.ico` and the `tray*.png` are made from
   the `.svg`, framed as in `aaru.ico` (`viewBox="4 -3 248 248"`).
+- On Windows, a notification tells what is about to be lost (`crates/aaru/src/alerts.rs`), three
+  days before: the lines of the overview say the same, sooner (`view/reminders.rs`). Once for
+  each deadline, noted in the account's `alerts.json`; for the fights, once for each length
+  chosen, since some go every day. Only while Aaru waits for the game, and not when its window
+  has the focus. A click opens the overview. It goes through an icon of its own in the
+  notification area, there for as long as it shows.
 - One Aaru at a time (`crates/aaru/src/instance.rs`): opened again, it calls the first one, which shows
   its window. One per data folder, and never with `--replay`. It is given up first when
   quitting, or the Aaru started by an update would call the one that leaves.

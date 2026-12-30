@@ -31,6 +31,7 @@ pub use self::files::{
     Files, Saved, delete_old_fights, file, first_launch, saved_ledger, saved_wishes, write,
 };
 use self::files::{adopt, folder, list, read, saved_fights, saved_marks, saved_sessions};
+use crate::alerts::{Alert, Said};
 use crate::engine::{Engine, KEPT_HISTORY, Model, Status};
 use crate::ledger::Outcome;
 
@@ -64,6 +65,9 @@ pub const FOUND: &str = "found.json";
 pub const PASSED: &str = "passed.json";
 
 pub const TRAIL: &str = "trail.jsonl";
+
+/// The deadlines that a notification told.
+pub const ALERTS: &str = "alerts.json";
 
 pub const SESSIONS: &str = "sessions.json";
 
@@ -350,6 +354,16 @@ impl Model {
         self.found.mark(map, point, found);
         self.save_now(FOUND, serde_json::to_vec(&self.found));
         self.touch();
+    }
+
+    pub fn alerts_said(&self) -> Said {
+        read(file(self.uid, ALERTS))
+    }
+
+    pub fn say(&self, alert: &Alert) {
+        let mut said = self.alerts_said();
+        said.insert(alert.kind.into(), alert.deadline);
+        self.save_now(ALERTS, serde_json::to_vec(&said));
     }
 
     fn save_now(&self, name: &str, json: serde_json::Result<Vec<u8>>) {
