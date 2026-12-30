@@ -3,7 +3,7 @@
 use aaru_core::ledger::Coin;
 use aaru_core::wish_log::Problem;
 
-use crate::{ledger, wishes};
+use crate::wishes;
 
 use super::*;
 
@@ -41,7 +41,7 @@ impl Stats {
         let now = Local::now().timestamp_millis();
         // Without the switch, opening Feedback would change nothing.
         let read_at = model.ledger.read_at.filter(|_| self.settings.read_pages);
-        let reading = matches!(model.ledger_outcome, ledger::Outcome::Reading(_));
+        let reading = model.is_reading_ledger();
         let currencies = Reminder::Currencies.due(read_at.filter(|_| !reading), now);
         // Read, but with no wish left there.
         let up_to_date = matches!(

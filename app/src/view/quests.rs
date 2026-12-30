@@ -225,11 +225,15 @@ impl Stats {
             Show::Done => is_done(quest),
         };
         let quests = QUESTS.iter().filter(|q| self.quest_view.among.has(q));
-        let quests = quests.filter(|q| q.is_shown(&model.account, &model.roster));
+        let out_of_reach = |q: &Quest| q.is_out_of_reach(&model.account, &model.roster);
+        let all = self.quest_view.show == Show::All;
+        let quests = quests
+            .filter(|q| q.is_shown(&model.account, &model.roster) || (all && out_of_reach(q)));
         let mut list: Vec<&Quest> = quests.filter(shown).filter(matches).collect();
         list.sort_by_key(|quest| {
             let account = &model.account;
             (
+                out_of_reach(quest),
                 is_done(quest),
                 !quest.is_open(account),
                 !quest.is_received(account),
@@ -267,6 +271,7 @@ impl Stats {
         let detail = chapter.into_iter().chain([description]);
         let detail: Vec<_> = detail.filter(|words| !words.is_empty()).collect();
         let pointed = self.quest_view.pointed == Some(quest.id());
+        let out_of_reach = quest.is_out_of_reach(&model.account, &model.roster);
         h_flex()
             .id(("quest", quest.id()))
             .h(px(ROW))
@@ -275,6 +280,7 @@ impl Stats {
             .gap_4()
             .hover(|style| style.bg(theme::hover()))
             .when(pointed, |this| this.bg(theme::selected()))
+            .when(out_of_reach, |this| this.opacity(0.45))
             .child(check(done))
             .child(
                 v_flex()
