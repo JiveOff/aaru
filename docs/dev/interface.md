@@ -13,6 +13,14 @@ Keyboard, animations, first launch, overlay, and Aaru without its window.
 - Escape closes what is open over a page: `Stats::step_back`. Menus and the search box
   close by themselves first.
 
+## Font
+
+Inter everywhere, on Windows and Linux, in the overlay and on its page for OBS (chosen by Antoine
+on pictures, 2026-12-30). Its files are in the executable: `src/fonts.rs`, given to GPUI by
+`theme::apply`. `src/fonts/make.py` makes them: letters of European languages only, the system
+draws the others, and all digits as wide as each other, so no feature has to be asked for.
+Four weights: 400, 500, 600 and 700. For another one, add its file. They have no hinting.
+
 ## Buttons
 
 A `Button` takes one of four looks, from `app/src/view/look.rs`, and never another variant or
@@ -394,7 +402,7 @@ animations.
   `Css::style`.
 - GPUI can run in a browser (`gpui_platform_web`, WebAssembly). Not chosen: the
   drawing would need a crate and a build of its own, its fonts would have to be
-  shipped, and it needs WebGPU or WebGL, which OBS may have turned off.
+  added to its build, and it needs WebGPU or WebGL, which OBS may have turned off.
 - `app/src/overlay/web.rs` draws while a page is open, at the size of each one, and
   `src/page.rs` sends the result. The page only changes what differs. Movements come from
   Aaru, frame by frame.
@@ -403,5 +411,6 @@ animations.
   drawings by the name `127.0.0.1` or `localhost`, and from itself: anything else is refused.
 - OBS does not try again when a page cannot be opened, so Aaru has to be there first. Once
   open, the page finds Aaru again by itself.
-- The letters come from the browser: compared with GPUI on Linux on 2026-12-29, the same
-  font gives the same layout within a few pixels. Never seen in OBS, nor on Windows.
+- The browser draws the letters, with the same Inter, sent by `src/page.rs`. Compared with GPUI
+  on Linux on 2026-12-29, the same font gives the same layout within a few pixels. Never seen
+  in OBS, nor on Windows.
