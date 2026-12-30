@@ -4,7 +4,7 @@ use gpui_kit::component::FocusTrapElement as _;
 
 use super::*;
 
-const MARGIN: f32 = 24.;
+pub(super) const MARGIN: f32 = 24.;
 const GAP: f32 = 18.;
 const APPEARS: Duration = Duration::from_millis(200);
 
