@@ -116,24 +116,21 @@ impl Grid {
                 pixels[start..start + line.len()].copy_from_slice(line);
             }
         }
-        if let Some(plan) = plan {
-            self.lay(plan, &mut pixels);
+        let picture = plan.filter(|plan| has_image(&plan.image));
+        let picture = picture.and_then(|plan| Some((plan, opened(&plan.image)?)));
+        if let Some((plan, picture)) = picture {
+            self.lay(plan.area, picture.buffer(), &mut pixels);
         }
         images::drawn(across as u32, pixels).map(|frame| RenderImage::new([frame]))
     }
 }
 
 impl Grid {
-    /// The plan over the darkened map, once it is there.
-    fn lay(self, plan: &Plan, pixels: &mut [u8]) {
-        let picture = has_image(&plan.image)
-            .then(|| opened(&plan.image))
-            .flatten();
-        let Some(picture) = picture else { return };
-        let picture = picture.buffer();
+    /// The plan over the darkened map. `area`: as in `Plan`.
+    fn lay(self, area: [f32; 4], picture: &image::RgbaImage, pixels: &mut [u8]) {
         let across = SIDE * ACROSS;
         let step = self.side() / TILE;
-        let [left, top, right, bottom] = plan.area;
+        let [left, top, right, bottom] = area;
         let scale = [
             picture.width() as f32 / (right - left),
             picture.height() as f32 / (bottom - top),
@@ -147,7 +144,7 @@ impl Grid {
             let at = |axis: usize, place: usize, part: usize| {
                 let part = (part as f32 + 0.5) / count as f32;
                 let first = self.first[axis] as f32 * self.side();
-                let from = first + (place as f32 + part) * step - plan.area[axis];
+                let from = first + (place as f32 + part) * step - area[axis];
                 (from * scale[axis]).floor()
             };
             let mut sum = [0.; 4];
@@ -384,8 +381,30 @@ fn look(wanted: Grid, plan: Option<Arc<Plan>>, cx: &mut App) {
 
 #[cfg(test)]
 mod tests {
-    use super::{ACROSS, Land, px};
+    use super::{ACROSS, Grid, Land, SIDE, px};
     use aaru_core::map::MAPS;
+
+    #[test]
+    fn the_plan_lies_where_it_is_on_the_map() {
+        let grid = Grid {
+            folder: "",
+            level: 1,
+            first: [10, 20],
+        };
+        // Two pixels for one of the map, half of it see-through.
+        let picture = image::RgbaImage::from_fn(400, 200, |x, _| {
+            image::Rgba([200, 100, 0, if x < 200 { 255 } else { 0 }])
+        });
+        let corner = [10. * 512. + 100., 20. * 512. + 40.];
+        let area = [corner[0], corner[1], corner[0] + 200., corner[1] + 100.];
+        let across = SIDE * ACROSS;
+        let mut pixels = vec![100; across * across * 4];
+        grid.lay(area, &picture, &mut pixels);
+        let at = |x: usize, y: usize| &pixels[(y * across + x) * 4..][..3];
+        let dark = [34, 34, 34];
+        assert_eq!([at(50, 20), at(99, 69)], [[200, 100, 0]; 2]);
+        assert_eq!([at(49, 20), at(50, 19), at(100, 20), at(99, 70)], [dark; 4]);
+    }
 
     #[test]
     fn the_images_cover_the_piece() {
