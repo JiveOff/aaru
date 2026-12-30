@@ -22,7 +22,9 @@
   the map shows it (`World::challenges`). Command 8557 ends one; its field 7 is 1 on success.
 - A Seelie (`seelie`) waits away from its court, which is in the same group: 0 empty, 201 when
   it arrives, 203 2 s later, with the chest. The map shows it where it was first seen, then its
-  court. Seen twice; a group with several Seelies was not.
+  court. Seen twice; a group with several Seelies was not. The same Seelie has three courts
+  (`courts`): the one of the desert of Sumeru was missing, and its Seelies stayed to do. Seelies of
+  another kind (warming, Electro) are not followed.
 - An oculus is followed like a chest (`Kind::Oculus`, by the item it gives): sent while it is to
   take, removed with reason 6 when picked up (5: too far), then never sent again. Only the
   Anemoculus was seen (2026-12-29); the objects of the others come from their name.
@@ -33,6 +35,11 @@
 - `data/chests.json` (`tools/build_chests.py`) gives the kind of each object of the game. Many
   objects of type `Chest` are not chests: investigation spots, runes.
 - Chests are saved per account, in `chests.json`, challenges in `challenges.json`. Positions are the game's.
+
+- How far the game sends an object depends on its `visionLevel` in `GadgetExcelConfigData`:
+  without one, 80 to 100 m on each axis (squares of 20 m); `LITTLE_REMOTE`, 160 to 200 m (squares
+  of 40 m). Unguarded chests and Mora chests are in the first case, locked chests and most
+  starters of challenges in the second. The range of the radar only hides what is farther.
 
 ## Where the player went
 
@@ -70,7 +77,10 @@
 - The Mora chests are not with the other chests of the site but in the group 51, "Experience", as
   eight kinds by region (`MORA_CHESTS`): 2,008 in Teyvat. Asking that group too makes 5.8 MB
   instead of 2.6. The ten seen in game, in Fontaine, Sumeru and Natlan, are 2 to 7 m from a point of
-  the right kind. The wood (70217012), Nod-Krai, Frost Moon and Snezhnaya are known by name only.
+  the right kind. Nod-Krai, Frost Moon and Snezhnaya are known by name only.
+- The floating crates are search points (`SearchPoint_OnWater`, 70210105), "Wooden Mora Chest" on the
+  site: of 289 placed in the open world, 258 are 25 m at most from one of its points. Never seen in
+  a recording, nor their opening.
   Too many: off until turned on (`MapFilters::mora`), on the map and on the radar; still counted.
 - Everything else on that map is listed by the page under the groups of the site, folded, with
   their names and numbers, so a new kind appears by itself. All but the teleport points are off at first, and kept in the settings: the points of
@@ -114,6 +124,15 @@
   Teleport points are left out: the game tells which ones the player has.
 - A ticked point shows as opened, only where the game has shown nothing: a chest that the game
   sends takes the place of its point (`Map::unseen`). A point that is not ticked proves nothing.
+
+## Points marked as found
+
+- A button on the card of a chest, an oculus, a puzzle, a challenge or a Seelie. The other points of
+  the official map have none: most of them grow back.
+- A point that the game has not shown goes in `found.json` (`src/found.rs`), apart from `ticks.json`:
+  pasting a list again would erase it.
+- What the game has shown keeps its state from before in `marked`, to take it back. The game has
+  the last word: sent again, a chest is to take again.
 
 ## Not done
 

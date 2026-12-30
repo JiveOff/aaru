@@ -13,6 +13,7 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::accounts;
+use crate::listing::Listing;
 use crate::overlay::buffs::Ring;
 use crate::overlay::layout::Layout;
 use crate::overlay::nearby::Chests;
@@ -103,6 +104,8 @@ pub struct Settings {
     pub overlay_map: bool,
     /// Where its elements go. Tables come last in TOML: from this one on.
     pub overlay_layout: Layout,
+    /// Past fights that are listed.
+    pub listing: Listing,
     /// What is left to take around the player. Off, the guide of a route is hidden too.
     pub overlay_chests: Chests,
     /// The overlay as a web page, for OBS.
@@ -155,6 +158,7 @@ impl Default for Settings {
             game_size: None,
             overlay_map: true,
             overlay_layout: Layout::default(),
+            listing: Listing::default(),
             overlay_chests: Chests::default(),
             streaming: Streaming::default(),
             presence: Presence::default(),
@@ -377,6 +381,7 @@ fn adopt(user: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::listing::{Lengths, Place};
     use crate::overlay::nearby::Shape;
     use crate::presence::Piece;
 
@@ -422,6 +427,12 @@ mod tests {
                 action: Layout::default().damage,
                 fight_radar: Some(Layout::default().log),
                 ..Layout::default()
+            },
+            listing: Listing {
+                hidden: [Place::Elsewhere, Place::Theater].into(),
+                hidden_enemies: [21010101].into(),
+                shown_enemies: [26270301].into(),
+                lengths: Lengths { from: 30, to: 120 },
             },
             overlay_chests: Chests {
                 on: true,

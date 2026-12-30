@@ -629,6 +629,7 @@ mod tests {
             guards: Vec::new(),
             challenge: false,
             cover: None,
+            marked: None,
         }
     }
 
@@ -679,6 +680,7 @@ mod tests {
             from: None,
             progress: Progress::Done,
             seen: 0,
+            marked: None,
         };
         let left = |c: &Challenge| {
             MAPS[0]
@@ -732,6 +734,8 @@ mod tests {
         assert_eq!(Kind::of_gadget(73003003), Some(Kind::Mora));
         assert_eq!(Kind::of_gadget(70330342), Some(Kind::Mora));
         // An investigation spot.
+        // A crate on water, but not the other search points.
+        assert_eq!(Kind::of_gadget(70210105), Some(Kind::Mora));
         assert_eq!(Kind::of_gadget(70210101), None);
     }
 

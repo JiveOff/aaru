@@ -39,7 +39,7 @@ impl Stats {
         }
         let now = Local::now().timestamp_millis();
         let live = model.live_fight();
-        let mut fights = model.recent();
+        let mut fights = model.listed();
         let last = fights.next();
         let last = last.as_deref();
         let earlier: Vec<_> = fights.take(EARLIER).collect();
@@ -136,10 +136,12 @@ impl Stats {
         let today = Local::now().date_naive();
         let fights = model.recent();
         let fights = fights.take_while(|f| day_of(f.at) == Some(today));
+        // The best hit may be in a hidden one.
         let (count, best) = fights.fold((0, 0f32), |(count, best), fight| {
             let tally = self.tally(&fight);
             let hits = tally.characters.iter().map(|part| part.best);
-            (count + 1, hits.fold(best, f32::max))
+            let listed = usize::from(!model.is_hidden(&fight));
+            (count + listed, hits.fold(best, f32::max))
         });
         let facts = [
             played.map(|s| (text.overview.session, text.long_duration(s))),

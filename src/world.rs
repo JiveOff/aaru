@@ -58,6 +58,9 @@ pub struct Chest {
     /// What to remove to unlock it.
     #[serde(default)]
     pub cover: Option<Cover>,
+    /// Marked as opened by the player: what it was before. The game has the last word.
+    #[serde(default)]
+    pub marked: Option<State>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,6 +151,9 @@ pub struct Challenge {
     pub progress: Progress,
     /// In Unix milliseconds, the last time the game sent it.
     pub seen: i64,
+    /// As for a chest.
+    #[serde(default)]
+    pub marked: Option<Progress>,
 }
 
 impl Challenge {
@@ -279,6 +285,26 @@ impl World {
                 Some(known) => known.opened = known.opened.or(chest.opened),
                 None => self.chests.push(chest),
             }
+        }
+    }
+
+    /// The player says that a chest is opened, or takes it back.
+    pub fn mark_chest(&mut self, group: u64, config: u64, found: bool) {
+        if let Some(chest) = self.find(group, config) {
+            mark(&mut chest.state, &mut chest.marked, State::Opened, found);
+        }
+    }
+
+    /// The same for a challenge or a Seelie.
+    pub fn mark_challenge(&mut self, group: u64, config: u64, found: bool) {
+        let mut challenges = self.challenges.iter_mut();
+        if let Some(known) = challenges.find(|c| (c.group, c.config) == (group, config)) {
+            mark(
+                &mut known.progress,
+                &mut known.marked,
+                Progress::Done,
+                found,
+            );
         }
     }
 
@@ -538,6 +564,7 @@ impl World {
             from: None,
             progress: Progress::ToDo,
             seen: at,
+            marked: None,
         };
         if number == protocol::current().seelie.guide {
             found.from = Some(place);
@@ -578,6 +605,7 @@ impl World {
             guards: Vec::new(),
             challenge: self.earned.contains(&group),
             cover,
+            marked: None,
         };
         if let Some(known) = self.find(group, config) {
             chest.opened = known.opened;
@@ -656,13 +684,14 @@ impl World {
         if let Some(known) = challenges.find(|c| (c.group, c.config) == (group, config)) {
             let progress = progress(known.task, message.int(p.state));
             known.seen = at;
+            known.marked = None;
             return std::mem::replace(&mut known.progress, progress) != progress;
         }
         let state = state(message.int(p.state));
         self.set(at, group, config, state)
     }
 
-    /// An oculus that goes away was picked up, or is too far.
+    /// An oculus or a Mora chest that goes away was taken, or is too far.
     fn take(&mut self, at: i64, message: Message) -> bool {
         let p = &protocol::current().disappear;
         let taken = message.int(p.reason) == Some(p.taken);
@@ -677,9 +706,9 @@ impl World {
                 away.push(gather);
             }
             let known = self.around.remove(&id).filter(|_| taken);
-            let oculus = known.and_then(|(group, config)| self.find(group, config));
-            let oculus = oculus.filter(|c| matches!(c.kind, Kind::Oculus(_)));
-            if let Some((group, config)) = oculus.map(|c| (c.group, c.config)) {
+            let found = known.and_then(|(group, config)| self.find(group, config));
+            let found = found.filter(|c| matches!(c.kind, Kind::Oculus(_) | Kind::Mora));
+            if let Some((group, config)) = found.map(|c| (c.group, c.config)) {
                 changed |= self.set(at, group, config, State::Opened);
             }
         }
@@ -695,11 +724,15 @@ impl World {
     }
 
     fn set(&mut self, at: i64, group: u64, config: u64, state: State) -> bool {
-        let Some(chest) = self.find(group, config).filter(|c| c.state != state) else {
+        let Some(chest) = self
+            .find(group, config)
+            .filter(|c| c.state != state || c.marked.is_some())
+        else {
             return false;
         };
         chest.state = state;
         chest.seen = at;
+        chest.marked = None;
         if state == State::Opened {
             chest.opened = Some(at);
         }
@@ -767,6 +800,14 @@ impl World {
     }
 }
 
+fn mark<T: Copy + PartialEq>(now: &mut T, before: &mut Option<T>, done: T, found: bool) {
+    if found && *now != done {
+        *before = Some(std::mem::replace(now, done));
+    } else if !found && let Some(before) = before.take() {
+        *now = before;
+    }
+}
+
 /// A coordinate at zero is left out.
 fn position(message: Message, field: u32) -> Option<[f32; 3]> {
     let place = message.message(field)?;
@@ -780,7 +821,7 @@ fn task(gadget: u64) -> Option<Task> {
     if p.challenge.starters.contains(&gadget) {
         return Some(Task::Challenge);
     }
-    (gadget == p.seelie.court).then_some(Task::Seelie)
+    p.seelie.courts.contains(&gadget).then_some(Task::Seelie)
 }
 
 fn progress(task: Task, value: Option<u64>) -> Progress {
@@ -999,6 +1040,63 @@ mod tests {
                 assert_eq!(world.challenges[0].place()[0], 50.);
             }
         }
+    }
+
+    #[test]
+    fn a_seelie_of_the_desert_is_known_as_soon_as_its_court_is() {
+        let object = |id, kind, config, state, x| {
+            let gadget = [
+                int(1, kind),
+                int(2, 133310463),
+                int(3, config),
+                int(6, state),
+            ];
+            let parts = [int(2, id), message(4, &[at(x, 0.)]), message(13, &gadget)];
+            message(7, &parts)
+        };
+        let mut world = in_teyvat();
+        received(&mut world, 1, 23648, &object(8, 70710010, 2, 0, 100.));
+        // As saved while its court was not known, then sent once it is done.
+        let saved = std::mem::take(&mut world.challenges);
+        world.complete(Vec::new(), saved);
+        received(&mut world, 2, 23648, &object(9, 70330331, 1, 203, 50.));
+        assert_eq!(world.challenges.len(), 1);
+        assert_eq!(world.challenges[0].progress, Progress::Done);
+        assert_eq!(world.challenges[0].place()[0], 50.);
+    }
+
+    #[test]
+    fn a_mora_chest_that_goes_away_was_taken() {
+        let gadget = [int(1, 70210105), int(2, 133401001), int(3, 1)];
+        let parts = [int(2, 7), message(4, &[at(0., 0.)]), message(13, &gadget)];
+        let mut world = in_teyvat();
+        for (reason, state) in [(5, State::Ready), (6, State::Opened)] {
+            received(&mut world, 1, 23648, &message(7, &parts));
+            let gone = [int(5, reason), int(11, 7)].concat();
+            received(&mut world, 2, 21033, &gone);
+            assert_eq!(world.chests[0].state, state);
+        }
+    }
+
+    #[test]
+    fn the_game_has_the_last_word_on_what_the_player_marks() {
+        let mut world = in_teyvat();
+        received(&mut world, 1, 23648, &chest(77, 101));
+        let key = (133319035, 35002);
+        world.mark_chest(key.0, key.1, true);
+        assert_eq!(world.chests[0].state, State::Opened);
+        world.mark_chest(key.0, key.1, false);
+        assert_eq!(world.chests[0].state, State::Locked);
+        world.mark_chest(key.0, key.1, true);
+        received(&mut world, 2, 23648, &chest(77, 0));
+        assert_eq!(world.chests[0].state, State::Ready);
+        world.mark_chest(key.0, key.1, true);
+        let opened = [int(7, key.0), int(13, key.1), int(14, 3)].concat();
+        assert!(received(&mut world, 3, 6884, &opened));
+        assert_eq!(world.chests[0].opened, Some(3));
+        // Nothing left to take back.
+        world.mark_chest(key.0, key.1, false);
+        assert_eq!(world.chests[0].state, State::Opened);
     }
 
     #[test]
