@@ -78,7 +78,7 @@ been under AGPL-3.0 since 2026-09-19.
 `config/exploration_max.toml` is adapted from genshin-anomaly's table, with the changes
 listed at its top. Its license, Apache-2.0, is in `config/LICENSE-genshin-anomaly`.
 
-The fonts of `src/fonts/` are Inter, cut down by `tools/build_font.py`. They stay under the SIL Open
+The fonts of `src/fonts/` are Inter, cut down by `src/fonts/make.py`. They stay under the SIL Open
 Font License 1.1, also inside the executable: see `config/LICENSE-inter`.
 
 `.claude/skills/gpui-kit/` is a copy of GPUI Kit's own guide, under Apache-2.0: see its

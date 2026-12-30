@@ -1,6 +1,6 @@
-"""Makes the fonts of src/fonts/ from Inter's release. Only to run for a new version of Inter.
+"""Makes the fonts of this folder from Inter's release. Only to run for a new version of Inter.
 
-python3 -m pip install fonttools && python3 tools/build_font.py
+python3 -m pip install fonttools && python3 src/fonts/make.py
 
 Keeps the letters of European languages, for a small executable: Windows and Linux draw the
 others with their own fonts. All digits get the same width, for columns to line up and figures
@@ -33,7 +33,7 @@ KEPT = [
 ]
 # Without Inter's contextual forms, which change what is written: "->" becomes an arrow.
 FEATURES = ["ccmp", "kern", "locl", "mark", "mkmk"]
-ROOT = Path(__file__).parent.parent
+FONTS = Path(__file__).parent
 
 
 def same_width(font):
@@ -70,9 +70,9 @@ def main():
         maker = subset.Subsetter(options)
         maker.populate(unicodes=KEPT)
         maker.subset(font)
-        font.save(ROOT / f"src/fonts/Inter-{weight}.ttf")
+        font.save(FONTS / f"Inter-{weight}.ttf")
     license = archive.read("LICENSE.txt").decode()
-    (ROOT / "config/LICENSE-inter").write_text(license.replace("\r\n", "\n"))
+    (FONTS.parent.parent / "config/LICENSE-inter").write_text(license.replace("\r\n", "\n"))
 
 
 if __name__ == "__main__":

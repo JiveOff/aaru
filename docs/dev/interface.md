@@ -17,7 +17,7 @@ Keyboard, animations, first launch, overlay, and Aaru without its window.
 
 Inter everywhere, on Windows and Linux, in the overlay and on its page for OBS (chosen by Antoine
 on pictures, 2026-12-30). Its files are in the executable: `src/fonts.rs`, given to GPUI by
-`theme::apply`. `tools/build_font.py` makes them: letters of European languages only, the system
+`theme::apply`. `src/fonts/make.py` makes them: letters of European languages only, the system
 draws the others, and all digits as wide as each other, so no feature has to be asked for.
 Four weights: 400, 500, 600 and 700. For another one, add its file. They have no hinting.
 

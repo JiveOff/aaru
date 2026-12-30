@@ -1,5 +1,5 @@
 //! Inter, the letters of the window, of the overlay and of its web page: the same everywhere.
-//! Made by `tools/build_font.py`, which says what is left out.
+//! Made by `src/fonts/make.py`, which says what is left out.
 
 pub const FAMILY: &str = "Inter";
 
