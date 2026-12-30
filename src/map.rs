@@ -222,6 +222,14 @@ impl Map {
         Ok(places)
     }
 
+    /// Which points are chests and oculi.
+    pub fn ask_labels(&self) -> Result<Labels> {
+        let url = self.address(POINTS, Lang::English);
+        let url = format!("{url}&label_ids={CHESTS},{SPECIAL},{EXPERIENCE}");
+        let points = points(&web::download_up_to(&url, HEAVIEST)?)?;
+        Ok(points.iter().map(|p| (p.id, p.label_id)).collect())
+    }
+
     /// What a player wrote about a point, often nothing.
     pub fn ask_note(&self, point: u64, lang: Lang) -> Result<String> {
         let url = self.address(POINT, lang) + &format!("&point_id={point}");
@@ -434,6 +442,9 @@ impl Kind {
         (CHESTS_FOLDER, name.to_owned())
     }
 }
+
+/// The kind of each point, by their numbers on the site.
+pub type Labels = HashMap<u64, u64>;
 
 /// What the site has on a map.
 #[derive(Debug, Default)]

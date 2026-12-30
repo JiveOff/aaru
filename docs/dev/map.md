@@ -169,6 +169,18 @@
 - The overlay shows the plan behind the radar and the guide, and the floor of what is on another
   one. OBS has the same.
 
+## Names on the map
+
+- `src/regions.rs` asks the site for its names (`v1/map/map_anchor/list`), in the player's language:
+  the regions of each map, and the places inside, each with the rectangle that it covers. The name goes
+  in the middle of it. Never saved. A kind of `area_id` is a nation, which the site does not name: the
+  name comes from `zones.toml`, by the name of any of its regions. Only Teyvat has nations.
+- `app/src/view/map/names.rs` shows the nations below 0.06 pixel for one of the map, the regions up
+  to 0.3, then the places. A region that the site does not divide stays with the places.
+- A name waits until no wider one is in its way: the zoom from which it has room is worked out once,
+  so that nothing comes or goes while the map is dragged. They are drawn over the points, which can
+  still be clicked through them.
+
 ## Points ticked on the official map
 
 - `src/ticks.rs` reads what the player pastes: the page `v1/map/point/mark_map_point_list` of a map,
@@ -179,6 +191,7 @@
 - Its `point_id` is the `id` of the points of the site: checked on a real list of 4,602 points of
   Teyvat, 2026-12-30, all known. `fresh_end_time` was in 2042 for all of them: not read.
 - Kept per account in `ticks.json`, number and kind of each point. Pasting a map again replaces it.
+  Those of Teyvat.me's map are added to them: see [teyvat.md](teyvat.md).
   Teleport points are left out: the game tells which ones the player has.
 - A ticked point shows as opened, only where the game has shown nothing: a chest that the game
   sends takes the place of its point (`Map::unseen`). A point that is not ticked proves nothing.

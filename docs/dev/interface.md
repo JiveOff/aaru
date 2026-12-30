@@ -88,6 +88,8 @@ IDs do not follow them. The Traveler has none, and counts as the oldest.
   most, and only in sight. Without animations, it is still and nothing fades. The overlay and
   the elements of the loading screen have no shape (`without_shape`). The Map page draws its
   own images, without any of this.
+- While the wishes or the history are read, a light goes along the bottom of the page's header
+  (`app/src/view/sweep.rs`), 30 times per second at most, and not at all without animations.
 - The Map page moves with `app/src/view/map/moves.rs`. The points of a kind come together,
   from the middle of the window to its edges: only the kind has a clock (`Wave`), and the
   size of a point follows from its place on the map. So thousands of them cost nothing more, and
@@ -164,6 +166,8 @@ One section for each subject (`Tab::MENU` in `app/src/view/settings.rs`), asked 
 - World: what is recorded and counted about the world. What the Map page shows is chosen there.
 - Play sessions: when the game was played. Not in the menu on the left, already long.
 - Third-party services: every switch for what Aaru asks to websites by itself.
+- Teyvat.me: sending the account there. A section of its own, chosen by Antoine on a mockup
+  (2026-12-30): it sends data, when the third-party services are only asked for some.
 - Release notes: what each version of Aaru changed, the latest one open. A click on the version
   at the bottom left opens it too, unless an update waits there. GitHub is asked when the
   section opens, once for as long as Aaru runs, and again when a newer version is out. With

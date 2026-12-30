@@ -52,7 +52,8 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
 - Back within 5 minutes, it is the same session, without the time away: a cut connection, a
   crash. After 30 s without a message, that time does not count, a computer asleep included.
 - Saved once a minute and at the end, to a file renamed once complete: nothing else could give
-  these sessions back.
+  these sessions back. A damaged file is set aside as `sessions.damaged.json`. One that cannot be
+  read is left alone, and read again before the next save.
 - With the game already open when Aaru starts, nothing is counted before the next login: the
   player is not known. The fights shown beside a session are those of the history.
 
@@ -98,6 +99,21 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
 - Seen in a capture: a single wish and a ten-pull on the character banner, with
   3-star weapons and a 4-star character. Never seen: a 4-star weapon, a 5-star, a
   character the player did not have, other banners.
+
+## History of the currencies
+
+- When the player opens Feedback, the game asks its server for a key (`GetAuthkeyRsp`,
+  recognized by its shape in the library). `app/src/ledger.rs` uses it once, in a thread of its
+  own, and drops it. The same with the wish history, which updates the wishes.
+- Tried in the game on 2026-12-30 with the name "csc" (`feedback` in `protocol.toml`): it reads.
+  If the game ever changes it, nothing happens, and the copied diagnostic gives the new one under
+  "Web page". Still to check: whether the time is on the server's clock.
+- The service is the one Starward uses (`hk4e_self_help_query`): 20 lines per answer, newest
+  first, for six months according to HoYoverse's support. `hk4e-api-os.hoyoverse.com`, found in
+  older tools, is said not to answer anymore.
+- `ledger.json` keeps what the service forgets. The reasons are texts, in the language they were
+  asked in: after a change of language, everything still available is read again.
+- Weapons and artifacts have such a history too. Left out: far more lines, for little.
 
 ## Inventory
 

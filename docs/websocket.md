@@ -159,7 +159,7 @@ core: `number` (from 1, to tell two of the same kind apart in this fight), `id` 
 
 | Event | Fields |
 |---|---|
-| `hit` | `from`, `to`, `damage` (what the enemy lost), `absorbed` (what its shield took, in a `hit` of its own), `crit`, `element`, `origin`, `summon`, and `buffs`: the `id` of each [buff](#buffs) on the attacker or on the enemy at that moment |
+| `hit` | `from`, `to`, `damage` (what the enemy lost), `absorbed` (what its shield took, in a `hit` of its own), `crit`, `element`, `origin`, `summon`, `on_cryo` (the enemy already had Cryo on it, or was Frozen), and `buffs`: the `id` of each [buff](#buffs) on the attacker or on the enemy at that moment |
 | `action` | `by` (a character), `action`, `step`, `skill`, and `held`: `true` once a held skill is recognized, which Aaru only can for some characters |
 | `reaction` | `from`, `to`, `reaction`, and `reaction_id` when it has no known name |
 | `application` | `from`, `to`, `element` |
@@ -188,6 +188,9 @@ starts at the same moment.
 | `stats` | What it changes: `stat`, such as `atk%`, `crit_rate`, `pyro_damage` or `cryo_resist`, and `value`: 0.2 is 20%, `null` if unknown. `atk`, `hp`, `def`, `em` and `flat_damage` are in points. With `attacks` or `elements`, only for these hits |
 | `on_field` | `true` if it only counts while `to` is on the field, `false` if only while off it, `null` if always |
 | `hits` | How many hits it is for, or `null`. The buff ends with the last one. Characters can share them: each has a `buff` of its own |
+| `stacks` | How many stacks give these amounts, for Stellar-Conduct's field: 0 to 12, or `null` |
+| `on_cryo` | `true` if it only counts for hits with `on_cryo` |
+| `only` | For some hits only: `against` if the enemy must be under another effect of the same character, `some_attacks` if only a part of the character's attacks get it, `boosted` if a reaction must raise the hit, or `null` |
 
 The `buffs` of a hit are all those active when it landed, whether they matter to it or
 not. Those for a number of hits, or for some attacks only, are there when they count for

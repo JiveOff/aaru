@@ -5,7 +5,7 @@ use aaru_core::floors::{self as core, Floor, Floors};
 use super::*;
 
 /// What is not on the plan of the floor shown, darkened.
-const SHADE: f32 = 0.66;
+pub(super) const SHADE: f32 = 0.66;
 /// To look again for the floors that were asked.
 const AGAIN: Duration = Duration::from_millis(500);
 const LIST: f32 = 280.;

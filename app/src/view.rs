@@ -15,6 +15,7 @@ mod fights;
 mod gauges;
 mod goals;
 mod inventory;
+mod ledger;
 mod listing;
 mod loading;
 mod logo;
@@ -34,6 +35,8 @@ pub mod setup;
 mod skills;
 mod streaming;
 mod strikes;
+mod sweep;
+mod teyvat;
 mod timeline;
 mod toggle;
 mod tools;
@@ -90,6 +93,7 @@ use crate::text::Text;
 use crate::theme;
 use crate::tray::Summary;
 
+use aaru_core::ledger::Coin;
 use achievements::AchievementView;
 use artifacts::ArtifactView;
 use characters::CharacterView;
@@ -112,6 +116,7 @@ use releases::Releases;
 use sessions::SessionsView;
 use settings::Tab;
 use skills::Sheets;
+use teyvat::KeyField;
 use toggle::Toggle;
 use tools::Watched;
 use training::TrainingView;
@@ -341,6 +346,9 @@ pub struct Stats {
     artifact_view: ArtifactView,
     /// Filter of the Inventory page.
     shelf: Option<Shelf>,
+    /// The history on display instead of the bag.
+    coin: Option<Coin>,
+    period: ledger::Period,
     goal_view: GoalView,
     achievement_view: AchievementView,
     quest_view: QuestView,
@@ -352,6 +360,8 @@ pub struct Stats {
     search: Option<Entity<InputState>>,
     /// The same among the enemies whose fights can be hidden.
     enemy_search: Option<Entity<InputState>>,
+    /// For the key of Teyvat.me, in the settings. The same.
+    teyvat_key: Option<KeyField>,
     /// What listens to the window.
     listening: Vec<Subscription>,
     /// Whether Aaru opens with the computer, once the system has answered.
@@ -498,6 +508,8 @@ impl Stats {
             soon: Soon::default(),
             artifact_view: ArtifactView::default(),
             shelf: None,
+            coin: None,
+            period: ledger::Period::default(),
             goal_view: GoalView::default(),
             achievement_view: AchievementView::default(),
             quest_view: QuestView::default(),
@@ -506,6 +518,7 @@ impl Stats {
             training_view: TrainingView::default(),
             search: None,
             enemy_search: None,
+            teyvat_key: None,
             listening: Vec::new(),
             startup: None,
             rows: UniformListScrollHandle::new(),
@@ -574,6 +587,7 @@ impl Stats {
         ];
         self.search = Some(search);
         self.enemy_search = Some(enemies);
+        self.teyvat_key = Some(KeyField::new(window, cx));
         self.reset_search(window, cx);
         if matches!(self.stage, Stage::Loading) {
             self.loader = Loader::new();
@@ -591,6 +605,7 @@ impl Stats {
     pub fn leave_window(&mut self, cx: &mut App) {
         self.search = None;
         self.enemy_search = None;
+        self.teyvat_key = None;
         self.close_map(cx);
     }
 
@@ -784,6 +799,7 @@ impl Stats {
         let text = self.text();
         let placeholder = match self.page {
             Page::Artifacts => text.artifacts.search_sets,
+            Page::Inventory if self.coin.is_some() => text.ledger.search,
             Page::Inventory => text.inventory.search_items,
             Page::Achievements => text.achievements.search_achievements,
             Page::Quests => text.quests.search,
