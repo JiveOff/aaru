@@ -14,6 +14,7 @@ mod fight;
 mod fights;
 mod goals;
 mod inventory;
+mod ledger;
 mod map;
 mod menu;
 mod numbers;
@@ -28,6 +29,7 @@ mod setup;
 mod stats;
 mod status;
 mod streaming;
+mod teyvat;
 mod tools;
 mod training;
 mod tray;
@@ -75,6 +77,7 @@ pub struct Text {
     pub fights: &'static fights::Fights,
     pub goals: &'static goals::Goals,
     pub inventory: &'static inventory::Inventory,
+    pub ledger: &'static ledger::Ledger,
     pub map: &'static map::MapText,
     pub menu: &'static menu::Menu,
     pub onboarding: &'static onboarding::Onboarding,
@@ -88,6 +91,7 @@ pub struct Text {
     pub setup: &'static setup::Setup,
     pub stats: &'static stats::Stats,
     pub status: &'static status::Status,
+    pub teyvat: &'static teyvat::Teyvat,
     pub tools: &'static tools::Tools,
     pub training: &'static training::Training,
     pub tray: &'static tray::Tray,
@@ -133,6 +137,7 @@ static ENGLISH: Text = Text {
     fights: &fights::ENGLISH,
     goals: &goals::ENGLISH,
     inventory: &inventory::ENGLISH,
+    ledger: &ledger::ENGLISH,
     map: &map::ENGLISH,
     menu: &menu::ENGLISH,
     onboarding: &onboarding::ENGLISH,
@@ -146,6 +151,7 @@ static ENGLISH: Text = Text {
     setup: &setup::ENGLISH,
     stats: &stats::ENGLISH,
     status: &status::ENGLISH,
+    teyvat: &teyvat::ENGLISH,
     tools: &tools::ENGLISH,
     training: &training::ENGLISH,
     tray: &tray::ENGLISH,
@@ -191,6 +197,7 @@ static FRENCH: Text = Text {
     fights: &fights::FRENCH,
     goals: &goals::FRENCH,
     inventory: &inventory::FRENCH,
+    ledger: &ledger::FRENCH,
     map: &map::FRENCH,
     menu: &menu::FRENCH,
     onboarding: &onboarding::FRENCH,
@@ -204,6 +211,7 @@ static FRENCH: Text = Text {
     setup: &setup::FRENCH,
     stats: &stats::FRENCH,
     status: &status::FRENCH,
+    teyvat: &teyvat::FRENCH,
     tools: &tools::FRENCH,
     training: &training::FRENCH,
     tray: &tray::FRENCH,
@@ -265,6 +273,17 @@ mod tests {
             Text::of(Lang::English).buff_stats(&all.to_vec()),
             "RES +100%"
         );
+    }
+
+    #[test]
+    fn a_multiplier_is_not_a_percentage() {
+        let stats = vec![(
+            buffs::Stat::ReactionMultiplier(aaru_core::reactions::Reaction::StellarConduct),
+            Some(1.45),
+        )];
+        let of = |lang| Text::of(lang).buff_stats(&stats);
+        assert_eq!(of(Lang::English), "Stellar-Conduct ×1.45");
+        assert!(of(Lang::French).ends_with(" ×1,45"));
     }
 
     #[test]

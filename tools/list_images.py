@@ -44,6 +44,7 @@ ELEMENTS = {
     "geo": "Rock",
 }
 PROFILE = [f"ExcelBinOutput/{n}ExcelConfigData.json" for n in ("Material", "ProfilePicture")]
+RESIN = 106
 TABLES = ("Avatar", "AvatarSkillDepot", "AvatarSkill", "AvatarTalent", "Weapon", "Reliquary")
 
 
@@ -84,7 +85,7 @@ def main():
     bag = json.loads((DATA / "materials.json").read_text())["items"]
     for m in materials:
         # The currencies are not in the bag.
-        if str(m["id"]) in bag or 201 <= m["id"] <= 204:
+        if str(m["id"]) in bag or 201 <= m["id"] <= 204 or m["id"] == RESIN:
             jobs[f"materials/{m['id']}"] = m["icon"]
 
     # Large elements, for the loading screen.

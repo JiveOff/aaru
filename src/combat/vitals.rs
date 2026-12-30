@@ -201,6 +201,8 @@ mod tests {
             ability: None,
             gadget: None,
             boost: None,
+            on_cryo: false,
+            event: None,
         }
     }
 

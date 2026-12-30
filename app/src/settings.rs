@@ -20,6 +20,7 @@ use crate::overlay::nearby::Chests;
 use crate::overlay::web::Streaming;
 use crate::presence::Presence;
 use crate::setup;
+use crate::teyvat::Sending;
 use crate::tools::Tools;
 use aaru_core::map::Kind;
 use aaru_core::roster::Sort;
@@ -38,6 +39,8 @@ pub struct Settings {
     /// Exploration above 100%, on its page.
     pub true_exploration: bool,
     /// Look for a new version on GitHub.
+    /// Reads the wishes and the history of the account when the player opens them in game.
+    pub read_pages: bool,
     pub updates: bool,
     /// Last version whose news were read, or the first one used. `None` before 0.1.2.
     pub news_read: Option<String>,
@@ -116,6 +119,8 @@ pub struct Settings {
     pub map: MapFilters,
     /// The WebSocket for other tools.
     pub tools: Tools,
+    /// The account, to Teyvat.me.
+    pub teyvat: Sending,
 }
 
 impl Default for Settings {
@@ -127,6 +132,7 @@ impl Default for Settings {
             upcoming: false,
             notebook: true,
             true_exploration: false,
+            read_pages: true,
             updates: true,
             news_read: None,
             // Those there were up to 0.1.3, which did not write it down.
@@ -164,6 +170,7 @@ impl Default for Settings {
             presence: Presence::default(),
             map: MapFilters::default(),
             tools: Tools::default(),
+            teyvat: Sending::default(),
         }
     }
 }
@@ -178,6 +185,8 @@ pub struct MapFilters {
     pub puzzles: bool,
     /// The points of the World Quests that the game has not opened yet.
     pub closed_quests: bool,
+    /// Names of the regions and of the places.
+    pub names: bool,
     /// Where the player went.
     pub trail: bool,
     /// Aaru's own route is wanted even when the site has one, whatever the material.
@@ -204,6 +213,7 @@ impl Default for MapFilters {
             challenges: true,
             puzzles: true,
             closed_quests: true,
+            names: true,
             trail: true,
             complete_routes: false,
             points: BTreeSet::new(),
@@ -385,6 +395,8 @@ fn adopt(user: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use aaru_core::leyline::Part;
+
     use super::*;
     use crate::listing::{Lengths, Place};
     use crate::overlay::nearby::Shape;
@@ -399,6 +411,7 @@ mod tests {
             upcoming: true,
             notebook: false,
             true_exploration: true,
+            read_pages: false,
             updates: false,
             news_read: Some("0.1.2".into()),
             asked: ["discord".into(), "from the future".into()].into(),
@@ -470,6 +483,11 @@ mod tests {
                 on: true,
                 key: "abc".into(),
                 ..Tools::default()
+            },
+            teyvat: Sending {
+                on: true,
+                live: true,
+                parts: vec![Part::Weapons],
             },
         };
         let text = toml::to_string(&settings).unwrap();

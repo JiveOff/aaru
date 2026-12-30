@@ -59,6 +59,12 @@ impl Zones {
         self.zones.get(&area_id)
     }
 
+    /// The region that has a zone of this name.
+    pub fn nation(&self, zone: &str) -> Option<&str> {
+        let zone = self.zones.values().find(|z| z.name == zone);
+        zone.map(|z| z.region.as_str())
+    }
+
     /// https link to a region's image, or its name in the Discord application.
     pub fn image(&self, region: &str) -> Option<&str> {
         self.images.get(region).map(String::as_str)
