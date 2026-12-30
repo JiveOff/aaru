@@ -165,6 +165,10 @@ One section for each subject (`Tab::MENU` in `app/src/view/settings.rs`), asked 
 - Third-party services: every switch for what Aaru asks to websites by itself.
 - Teyvat.me: sending the account there. A section of its own, chosen by Antoine on a mockup
   (2026-12-30): it sends data, when the third-party services are only asked for some.
+- Release notes: what each version of Aaru changed, the latest one open. A click on the version
+  at the bottom left opens it too, unless an update waits there. GitHub is asked when the
+  section opens, once for as long as Aaru runs, and again when a newer version is out. With
+  "Look for updates" off, only a click on the button asks.
 - Help: reporting a problem, diagnostic information, the introduction.
 - The license and the rights are in Acknowledgements.
 - The buoy beside Settings, at the bottom of the menu, opens Help. Settings opens the other

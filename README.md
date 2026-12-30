@@ -355,7 +355,7 @@ Aaru has no server, no account and no telemetry. What it knows about you is stor
 | Requests for the game's images and the descriptions of talents | [gi.yatta.moe](https://gi.yatta.moe), a fan site | When they are shown. Can be turned off |
 | Requests for the images of the official map, its lists of points, its recommended routes, and what players wrote about a point | HoYoverse's sites | When you open the Map page, show a kind of points or a route, click a point or a chest, see the question about nearby chests on the welcome screens, or show the map in the overlay. Turned off with the previous one |
 | A request for Aaru's latest version | GitHub | At launch, then every 5 minutes. Can be turned off |
-| A request for the notes of Aaru's versions | GitHub | At launch after an update, until you close the window that shows them. Turned off with the previous one |
+| A request for the notes of Aaru's versions | GitHub | At launch after an update, until you close the window that shows them, and when you open Release notes in the settings. Turned off with the previous one, unless you click to load them |
 | A request for the announcements about Aaru | GitHub | At launch, then every 10 minutes. Can be turned off |
 | The download of a new version | GitHub | Only when you click the orange dot |
 | Your UID and the parts of your account you chose, with your import key | [Teyvat.me](https://teyvat.me), a fan site | Only if you turn it on. Each time you log into the game, when you click Send now, and as your account changes if you turn on the live sync |

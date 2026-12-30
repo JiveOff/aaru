@@ -28,6 +28,7 @@ pub(super) enum Tab {
     ThirdParty,
     Teyvat,
     Tools,
+    Releases,
     Help,
     Credits,
 }
@@ -43,6 +44,7 @@ impl Tab {
         Self::ThirdParty,
         Self::Teyvat,
         Self::Tools,
+        Self::Releases,
         Self::Help,
         Self::Credits,
     ];
@@ -57,6 +59,7 @@ impl Tab {
             Self::ThirdParty => IconName::Globe,
             Self::Teyvat => IconName::CloudUpload,
             Self::Tools => IconName::Link,
+            Self::Releases => IconName::FileText,
             Self::Help => IconName::LifeBuoy,
             Self::Credits => IconName::Heart,
         }
@@ -72,6 +75,7 @@ impl Tab {
             Self::ThirdParty => text.settings.third_party,
             Self::Teyvat => "Teyvat.me",
             Self::Tools => text.settings.tools,
+            Self::Releases => text.updates.release_notes,
             Self::Help => text.settings.help,
             Self::Credits => text.settings.credits,
         }
@@ -109,6 +113,7 @@ impl Stats {
             Tab::ThirdParty => self.third_party(cx).into_any_element(),
             Tab::Teyvat => self.teyvat(model, cx).into_any_element(),
             Tab::Tools => self.tools(model, cx).into_any_element(),
+            Tab::Releases => self.releases_page(cx).into_any_element(),
             Tab::Help => self.help(window, cx).into_any_element(),
             Tab::Credits => self.credits().into_any_element(),
         };
@@ -199,6 +204,9 @@ impl Stats {
             self.tab = tab;
             self.watched.changing_key = false;
             self.change_blocks();
+        }
+        if tab == Tab::Releases {
+            self.look_for_releases(cx);
         }
         cx.notify();
     }

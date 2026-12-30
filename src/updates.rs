@@ -10,6 +10,7 @@ use std::io::{Cursor, Read};
 use std::path::Path;
 
 use anyhow::{Context, Result, bail, ensure};
+use chrono::{DateTime, Utc};
 use flate2::read::GzDecoder;
 use pgp::composed::{Deserializable, DetachedSignature};
 use pgp::packet::{Packet, PacketParser};
@@ -132,12 +133,14 @@ fn numbers(version: &str) -> Option<[u32; 3]> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct News {
     pub version: String,
+    pub published: Option<DateTime<Utc>>,
     pub text: String,
 }
 
 #[derive(Deserialize)]
 struct Release {
     tag_name: String,
+    published_at: Option<DateTime<Utc>>,
     #[serde(default)]
     draft: bool,
     #[serde(default)]
@@ -151,32 +154,46 @@ pub fn news_since(version: &str) -> Option<Vec<News>> {
     if numbers(version)? >= numbers(VERSION)? {
         return Some(Vec::new());
     }
-    let releases = crate::github::ask("/releases?per_page=100").ok()?;
-    news_between(version, VERSION, &releases)
+    news_between(version, VERSION, &ask_for_releases().ok()?)
+}
+
+/// What each published version changed, latest first, newer ones than this build included.
+pub fn all_news() -> Result<Vec<News>> {
+    let published = every_version(&ask_for_releases()?)?;
+    Ok(published.into_iter().filter_map(|(_, news)| news).collect())
+}
+
+fn ask_for_releases() -> Result<Vec<u8>> {
+    crate::github::ask("/releases?per_page=100")
 }
 
 fn news_between(before: &str, now: &str, releases: &[u8]) -> Option<Vec<News>> {
     let (before, now) = (numbers(before)?, numbers(now)?);
-    let releases: Vec<Release> = serde_json::from_slice(releases).ok()?;
+    let mut published = every_version(releases).ok()?;
+    published.retain(|(number, _)| (before < *number) && (*number <= now));
+    if published.first()?.0 != now {
+        return None;
+    }
+    Some(published.into_iter().filter_map(|(_, news)| news).collect())
+}
+
+/// Every version, latest first, with its news if its notes have any.
+fn every_version(releases: &[u8]) -> Result<Vec<([u32; 3], Option<News>)>> {
+    let releases: Vec<Release> = serde_json::from_slice(releases)?;
     let published = releases.iter().filter(|r| !r.draft && !r.prerelease);
     let mut published: Vec<_> = published
         .filter_map(|r| {
             let version = r.tag_name.strip_prefix('v')?;
-            Some((numbers(version)?, version, r.body.as_deref()))
+            let news = r.body.as_deref().and_then(whats_new).map(|text| News {
+                version: version.to_owned(),
+                published: r.published_at,
+                text,
+            });
+            Some((numbers(version)?, news))
         })
-        .filter(|(number, ..)| (before < *number) && (*number <= now))
         .collect();
-    published.sort_by_key(|(number, ..)| std::cmp::Reverse(*number));
-    if published.first()?.0 != now {
-        return None;
-    }
-    let news = published.into_iter().filter_map(|(_, version, notes)| {
-        Some(News {
-            version: version.to_owned(),
-            text: whats_new(notes?)?,
-        })
-    });
-    Some(news.collect())
+    published.sort_by_key(|(number, _)| std::cmp::Reverse(*number));
+    Ok(published)
 }
 
 /// The "What's new" section of a release's notes, up to the next title of its level.
@@ -451,6 +468,30 @@ mod tests {
         assert_eq!(between("0.1.1", "0.1.3", &releases), Some(Vec::new()));
         // Not published yet: to ask again later.
         assert_eq!(between("0.1.1", "0.1.11", &releases), None);
+    }
+
+    #[test]
+    fn lists_every_published_version_with_its_date() {
+        let mut dated = release("v0.1.9", "## What's new\nnine");
+        dated["published_at"] = "2026-12-28T13:09:00Z".into();
+        let mut draft = release("v0.3.0", "## What's new\nnot yet");
+        draft["draft"] = true.into();
+        draft["published_at"] = serde_json::Value::Null;
+        let releases = [
+            dated,
+            draft,
+            release("nightly", "## What's new\nno number"),
+            release("v0.1.3", "Only fixes."),
+            release("v0.1.10", "## What's new\nten"),
+        ];
+        let published = every_version(&serde_json::to_vec(&releases).unwrap()).unwrap();
+        let numbers: Vec<_> = published.iter().map(|(number, _)| *number).collect();
+        assert_eq!(numbers, [[0, 1, 10], [0, 1, 9], [0, 1, 3]]);
+        assert_eq!(published[2].1, None);
+        let nine = published[1].1.as_ref().unwrap();
+        assert_eq!((&*nine.version, &*nine.text), ("0.1.9", "nine"));
+        assert_eq!(nine.published, "2026-12-28T13:09:00Z".parse().ok());
+        assert!(every_version(b"{}").is_err());
     }
 
     #[test]
