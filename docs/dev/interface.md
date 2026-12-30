@@ -163,6 +163,7 @@ One section for each subject (`Tab::MENU` in `crates/aaru/src/view/settings.rs`)
 2026-12-29 so that General does not collect everything. A new setting goes with its subject:
 
 - General: the application itself (language, animations, background, installation).
+- Accounts: those Aaru has data for, and deleting one.
 - World: what is recorded and counted about the world. What the Map page shows is chosen there.
 - Play sessions: when the game was played. Not in the menu on the left, already long.
 - Third-party services: every switch for what Aaru asks to websites by itself.
