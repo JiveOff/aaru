@@ -1,6 +1,8 @@
 //! Exports: writing a file, and what the game sent about the account in the GOOD format.
 
 use aaru_core::good::{self, Part};
+use aaru_core::ledger::Coin;
+use aaru_core::ledger_files;
 use aaru_core::wish_files;
 use gpui_kit::component::Disableable as _;
 use gpui_kit::component::popover::Popover;
@@ -51,10 +53,19 @@ enum Kind {
     Stardb,
     Uigf,
     Csv,
+    /// The currencies.
+    Ledger,
 }
 
 impl Kind {
-    const ALL: [Self; 5] = [Self::Good, Self::Uiaf, Self::Stardb, Self::Uigf, Self::Csv];
+    const ALL: [Self; 6] = [
+        Self::Good,
+        Self::Uiaf,
+        Self::Stardb,
+        Self::Uigf,
+        Self::Csv,
+        Self::Ledger,
+    ];
 
     fn name(self) -> &'static str {
         match self {
@@ -62,7 +73,7 @@ impl Kind {
             Self::Uiaf => "UIAF",
             Self::Stardb => "StarDB",
             Self::Uigf => "UIGF",
-            Self::Csv => "CSV",
+            Self::Csv | Self::Ledger => "CSV",
         }
     }
 
@@ -81,6 +92,7 @@ impl Kind {
             Self::Uiaf | Self::Stardb => ("aaru-achievements", "json"),
             Self::Uigf => ("aaru-wishes", "json"),
             Self::Csv => ("aaru-wishes", "csv"),
+            Self::Ledger => return super::ledger::file_name(),
         };
         format!("{name}-{}.{extension}", Local::now().format("%Y-%m-%d"))
     }
@@ -97,6 +109,7 @@ impl Kind {
             Self::Stardb => model.account.stardb(),
             Self::Uigf => wish_files::uigf(model.uid?, &model.wishes, now).0,
             Self::Csv => wish_files::csv(&model.wishes).0,
+            Self::Ledger => ledger_files::csv(&model.ledger),
         })
     }
 }
@@ -112,6 +125,7 @@ struct Held {
     parts: String,
     achievements: usize,
     wishes: usize,
+    ledger: usize,
 }
 
 impl Held {
@@ -120,6 +134,7 @@ impl Held {
             Kind::Good => true,
             Kind::Uiaf | Kind::Stardb => self.achievements > 0,
             Kind::Uigf | Kind::Csv => self.wishes > 0,
+            Kind::Ledger => self.ledger > 0,
         }
     }
 }
@@ -133,7 +148,11 @@ impl Export {
 
 impl Stats {
     /// Icon and name of a button that saves, which tell for a while how it went.
-    fn save_state(&self, id: &'static str, label: &'static str) -> (IconName, &'static str) {
+    pub(super) fn save_state(
+        &self,
+        id: &'static str,
+        label: &'static str,
+    ) -> (IconName, &'static str) {
         let text = self.text();
         match self.exported {
             Some((button, true, _)) if button == id => (IconName::Check, text.export.exported),
@@ -343,6 +362,10 @@ impl Stats {
             parts: parts.join(" · "),
             achievements: achievements.filter(|p| p.done).count(),
             wishes: wishes.filter(|wish| wish_files::is_ready(wish)).count(),
+            ledger: Coin::ALL
+                .map(|coin| model.ledger.lines(coin).len())
+                .iter()
+                .sum(),
         }
     }
 
@@ -375,7 +398,9 @@ impl Stats {
             .child(row(Kind::Stardb))
             .child(group(text.menu.wishes, number(held.wishes)).mt(px(12.)))
             .child(row(Kind::Uigf))
-            .child(row(Kind::Csv));
+            .child(row(Kind::Csv))
+            .child(group(text.export.currencies, number(held.ledger)).mt(px(12.)))
+            .child(row(Kind::Ledger));
 
         let engine = self.engine.clone();
         let content = move |_: &mut App| kind.content(&engine).unwrap_or_default();
@@ -421,6 +446,7 @@ impl Stats {
             Kind::Stardb => text.export.for_stardb,
             Kind::Uigf => text.export.for_uigf,
             Kind::Csv => text.export.for_csv,
+            Kind::Ledger => text.export.for_ledger,
         };
         let dot = h_flex()
             .size(px(14.))
@@ -436,7 +462,7 @@ impl Stats {
             .when(chosen, |this| {
                 this.child(div().size(px(6.)).rounded_full().bg(theme::accent()))
             });
-        press_if(usable, kind.name(), kind.name())
+        press_if(usable, ("format", kind as usize), kind.name())
             .w_full()
             .h(px(46.))
             .px(px(10.))
