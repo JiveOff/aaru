@@ -45,7 +45,7 @@ use crate::view::motion::smooth;
 
 use buffs::{Buffs, Ring};
 use guide::Lead;
-use layout::{Edge, Element as Part, Layout};
+use layout::{Edge, Element as Part, Layout, Scene};
 use nearby::{Chests, Nearby, Shape};
 use node::{Child, Node, div, h_flex, v_flex};
 use pity::Pity;
@@ -140,7 +140,7 @@ impl Keys {
 
 /// Everything on display, to redraw only when it changes.
 #[derive(Clone, Debug, Default, PartialEq)]
-struct Scene {
+struct Display {
     damage: Option<Damage>,
     log: Option<Log>,
     buffs: Option<Buffs>,
@@ -148,6 +148,8 @@ struct Scene {
     nearby: Option<Nearby>,
     lead: Option<Lead>,
     pity: Option<Pity>,
+    /// The chests or the guide are there during a fight, where they have another place.
+    in_fight: bool,
 }
 
 /// The last actions, oldest first.
@@ -228,7 +230,7 @@ impl Moment {
     }
 }
 
-impl Scene {
+impl Display {
     /// `log`: to show the last actions too, with the walk cancels or not.
     fn new(
         model: &Model,
@@ -244,6 +246,7 @@ impl Scene {
             training: session.and_then(|session| Training::new(model, session, now)),
             nearby: None,
             lead: None,
+            in_fight: false,
         }
     }
 
@@ -253,6 +256,18 @@ impl Scene {
             lead,
             ..self
         }
+    }
+
+    /// Where its elements go. The buffs make room for the next action.
+    fn arranged(&self, layout: Layout) -> Layout {
+        let mut layout = match self.training {
+            Some(_) => layout.above_action(),
+            None => layout,
+        };
+        if self.in_fight {
+            layout.radar = layout.place(Part::FightRadar);
+        }
+        layout
     }
 
     fn player(&self) -> Option<Player> {
@@ -501,113 +516,159 @@ impl Bars {
 /// When things appeared or left. `None`: long ago.
 #[derive(Default)]
 struct Motion {
-    damage: Option<Instant>,
-    /// The finished fight that is fading out.
-    gone: Option<(Damage, Instant)>,
-    log: Option<Instant>,
-    log_gone: Option<(Log, Instant)>,
-    buffs: Option<Instant>,
-    buffs_gone: Option<(Buffs, Instant)>,
+    damage: Fade<Damage>,
+    log: Fade<Log>,
+    buffs: Fade<Buffs>,
+    pity: Fade<Pity>,
+    /// The counts before, while they roll to the new ones.
+    rolled: Option<(Pity, Instant)>,
+    /// A lucky wish, see `Pity::lucky`.
+    gamba: Option<Instant>,
+    /// It leaves when nothing is left to take, or when a fight begins.
+    nearby: Fade<Nearby>,
+    /// These two leave at once.
+    training: Fade<Training>,
+    lead: Fade<Lead>,
     /// Another character's turn.
     turn: Option<Instant>,
-    training: Option<Instant>,
     /// Another action to play.
     step: Option<Instant>,
-    nearby: Option<Instant>,
-    lead: Option<Instant>,
-    /// Nothing is left to take, or a fight begins: it fades out.
-    nearby_gone: Option<(Nearby, Instant)>,
-    pity: Option<Instant>,
-    pity_gone: Option<(Pity, Instant)>,
     bars: Bars,
 }
 
+/// An element that comes and goes.
+struct Fade<T> {
+    came: Option<Instant>,
+    /// What it showed last, and when it left.
+    gone: Option<(T, Instant)>,
+}
+
+impl<T> Default for Fade<T> {
+    fn default() -> Self {
+        Self {
+            came: None,
+            gone: None,
+        }
+    }
+}
+
+impl<T: Clone> Fade<T> {
+    /// True if it has just come.
+    fn change(&mut self, before: Option<&T>, after: Option<&T>, now: Instant) -> bool {
+        match (before, after) {
+            (None, Some(_)) => {
+                *self = Self {
+                    came: Some(now),
+                    gone: None,
+                };
+                true
+            }
+            (Some(gone), None) => {
+                self.gone = Some((gone.clone(), now));
+                false
+            }
+            _ => false,
+        }
+    }
+
+    /// Forgets what is over. True as long as it moves.
+    fn settle(&mut self) -> bool {
+        let over = |at: Instant, length| at.elapsed().as_secs_f32() >= length;
+        self.came.take_if(|at| over(*at, APPEAR));
+        self.gone.take_if(|(_, at)| over(*at, DISAPPEAR));
+        self.came.is_some() || self.gone.is_some()
+    }
+
+    /// How much of it has come into place, from 0 to 1.
+    fn shown(&self) -> f32 {
+        progress(self.came, APPEAR)
+    }
+
+    /// What is on display, or was until now.
+    fn last<'a>(&'a self, item: Option<&'a T>) -> Option<&'a T> {
+        item.or(self.gone.as_ref().map(|(gone, _)| gone))
+    }
+
+    /// `draw` is given how much of it has come into place. What left fades where it was.
+    fn draw(&self, item: Option<&T>, draw: impl Fn(&T, f32) -> Node) -> Option<Node> {
+        match (item, &self.gone) {
+            (Some(item), _) => Some(draw(item, self.shown())),
+            (None, Some((gone, at))) => {
+                let left = 1. - progress(Some(*at), DISAPPEAR);
+                Some(draw(gone, 1.).opacity(left))
+            }
+            (None, None) => None,
+        }
+    }
+}
+
 impl Motion {
-    fn change(&mut self, before: &Scene, after: &Scene) {
+    fn change(&mut self, before: &Display, after: &Display) {
         let now = Instant::now();
-        match (&before.damage, &after.damage) {
-            (None, Some(_)) => {
-                self.damage = Some(now);
-                self.gone = None;
-                self.bars = Bars::default();
+        let (b, a) = (before, after);
+        if self
+            .damage
+            .change(b.damage.as_ref(), a.damage.as_ref(), now)
+        {
+            self.bars = Bars::default();
+        }
+        self.log.change(b.log.as_ref(), a.log.as_ref(), now);
+        self.buffs.change(b.buffs.as_ref(), a.buffs.as_ref(), now);
+        self.pity.change(b.pity.as_ref(), a.pity.as_ref(), now);
+        if let (Some(a), Some(b)) = (&before.pity, &after.pity)
+            && a != b
+        {
+            let lucky = b.lucky.is_some() && a.lucky != b.lucky;
+            if lucky {
+                self.gamba = Some(now);
             }
-            (Some(gone), None) => self.gone = Some((gone.clone(), now)),
-            _ => {}
+            // Out of sight under the emote, the counts wait until it goes.
+            let wait = if lucky { pity::GAMBA_HIDES } else { 0. };
+            self.rolled = Some((a.clone(), now + Duration::from_secs_f32(wait)));
         }
-        match (&before.log, &after.log) {
-            (None, Some(_)) => {
-                self.log = Some(now);
-                self.log_gone = None;
-            }
-            (Some(gone), None) => self.log_gone = Some((gone.clone(), now)),
-            (Some(a), Some(b)) if a.newest() < b.newest() => self.turn = Some(now),
-            _ => {}
+        self.nearby
+            .change(b.nearby.as_ref(), a.nearby.as_ref(), now);
+        self.training
+            .change(b.training.as_ref(), a.training.as_ref(), now);
+        self.lead.change(b.lead.as_ref(), a.lead.as_ref(), now);
+        self.training.gone = None;
+        self.lead.gone = None;
+        if let (Some(a), Some(b)) = (&before.log, &after.log)
+            && a.newest() < b.newest()
+        {
+            self.turn = Some(now);
         }
-        match (&before.buffs, &after.buffs) {
-            (None, Some(_)) => {
-                self.buffs = Some(now);
-                self.buffs_gone = None;
-            }
-            (Some(gone), None) => self.buffs_gone = Some((gone.clone(), now)),
-            _ => {}
-        }
-        match (&before.pity, &after.pity) {
-            (None, Some(_)) => {
-                self.pity = Some(now);
-                self.pity_gone = None;
-            }
-            (Some(gone), None) => self.pity_gone = Some((gone.clone(), now)),
-            _ => {}
-        }
-        match (&before.nearby, &after.nearby) {
-            (None, Some(_)) => {
-                self.nearby = Some(now);
-                self.nearby_gone = None;
-            }
-            (Some(gone), None) => self.nearby_gone = Some((gone.clone(), now)),
-            _ => {}
-        }
-        if before.lead.is_none() && after.lead.is_some() {
-            self.lead = Some(now);
-        }
-        match (&before.training, &after.training) {
-            (None, Some(_)) => self.training = Some(now),
-            (Some(a), Some(b)) if (&a.now, &a.next) != (&b.now, &b.next) => self.step = Some(now),
-            _ => {}
+        if let (Some(a), Some(b)) = (&before.training, &after.training)
+            && (&a.now, &a.next) != (&b.now, &b.next)
+        {
+            self.step = Some(now);
         }
     }
 
     /// Forgets what is over. True as long as something moves.
     fn settle(&mut self) -> bool {
-        let over = |at: Instant, length| at.elapsed().as_secs_f32() >= length;
-        self.damage.take_if(|at| over(*at, APPEAR));
-        self.gone.take_if(|(_, at)| over(*at, DISAPPEAR));
-        self.log.take_if(|at| over(*at, APPEAR));
-        self.log_gone.take_if(|(_, at)| over(*at, DISAPPEAR));
-        self.buffs.take_if(|at| over(*at, APPEAR));
-        self.buffs_gone.take_if(|(_, at)| over(*at, DISAPPEAR));
-        self.pity.take_if(|at| over(*at, APPEAR));
-        self.pity_gone.take_if(|(_, at)| over(*at, DISAPPEAR));
-        self.turn.take_if(|at| over(*at, NEW_STEP));
-        self.training.take_if(|at| over(*at, APPEAR));
-        self.step.take_if(|at| over(*at, NEW_STEP));
-        self.lead.take_if(|at| over(*at, APPEAR));
-        self.nearby.take_if(|at| over(*at, APPEAR));
-        self.nearby_gone.take_if(|(_, at)| over(*at, DISAPPEAR));
-        self.damage.is_some()
-            || self.gone.is_some()
-            || self.log.is_some()
-            || self.log_gone.is_some()
-            || self.buffs.is_some()
-            || self.buffs_gone.is_some()
-            || self.pity.is_some()
-            || self.pity_gone.is_some()
+        for step in [&mut self.turn, &mut self.step] {
+            step.take_if(|at| at.elapsed().as_secs_f32() >= NEW_STEP);
+        }
+        self.rolled
+            .take_if(|(_, at)| at.elapsed().as_secs_f32() >= pity::CHANGE);
+        self.gamba
+            .take_if(|at| at.elapsed().as_secs_f32() >= pity::GAMBA);
+        // All of them, even once one is found to move.
+        let elements = [
+            self.damage.settle(),
+            self.log.settle(),
+            self.buffs.settle(),
+            self.pity.settle(),
+            self.rolled.is_some(),
+            self.gamba.is_some(),
+            self.nearby.settle(),
+            self.training.settle(),
+            self.lead.settle(),
+        ];
+        elements.contains(&true)
             || self.turn.is_some()
-            || self.training.is_some()
             || self.step.is_some()
-            || self.nearby.is_some()
-            || self.lead.is_some()
-            || self.nearby_gone.is_some()
             || self.bars.moved.is_some()
     }
 }
@@ -652,7 +713,7 @@ impl Training {
 
 /// What is on display, and how it moves. Each place that shows it has its own.
 struct Board {
-    scene: Scene,
+    display: Display,
     keys: Keys,
     text: &'static Text,
     layout: Layout,
@@ -669,7 +730,7 @@ struct Board {
 impl Default for Board {
     fn default() -> Self {
         Self {
-            scene: Scene::default(),
+            display: Display::default(),
             keys: Keys::default(),
             text: Text::of(Settings::default().language),
             layout: Layout::default(),
@@ -687,7 +748,7 @@ impl Board {
     /// things are gone at once. True if it changes.
     fn update(
         &mut self,
-        scene: Option<Scene>,
+        display: Option<Display>,
         keys: Keys,
         settings: &Settings,
         animated: bool,
@@ -695,23 +756,23 @@ impl Board {
         let text = Text::of(settings.language);
         let layout = settings.overlay_layout;
         self.animated = animated;
-        let shown = scene.is_some();
-        let mut scene = scene.unwrap_or_default();
-        if let (Some(buffs), Some(before)) = (&mut scene.buffs, &self.scene.buffs) {
+        let shown = display.is_some();
+        let mut display = display.unwrap_or_default();
+        if let (Some(buffs), Some(before)) = (&mut display.buffs, &self.display.buffs) {
             buffs.follow(before);
         }
         if !shown || !self.animated {
             self.motion = Motion::default();
-        } else if scene != self.scene {
-            self.motion.change(&self.scene, &scene);
+        } else if display != self.display {
+            self.motion.change(&self.display, &display);
         }
-        self.follow(scene.player(), shown);
-        let changed = scene != self.scene
+        self.follow(display.player(), shown);
+        let changed = display != self.display
             || keys != self.keys
             || layout != self.layout
             || !std::ptr::eq(text, self.text);
         if changed {
-            (self.scene, self.keys, self.text) = (scene, keys, text);
+            (self.display, self.keys, self.text) = (display, keys, text);
             self.layout = layout;
         }
         changed
@@ -723,7 +784,7 @@ impl Board {
             self.walk = None;
         }
         // In place at once when it appears.
-        if !shown || self.scene.nearby.is_none() {
+        if !shown || self.display.nearby.is_none() {
             self.zoom = None;
         }
         if let Some(player) = player
@@ -737,14 +798,14 @@ impl Board {
     /// The player is between two positions, or the radar zooms. Drawn at `REFRESH`, not at
     /// every frame: it lasts as long as the walk, and the game needs the graphics card.
     fn walking(&self) -> bool {
-        let zooms = self.scene.nearby.as_ref().is_some_and(|nearby| {
+        let zooms = self.display.nearby.as_ref().is_some_and(|nearby| {
             let target = nearby.span(self.player().unwrap_or(nearby.player));
             self.zoom.is_some_and(|(span, _)| span != target)
         });
         let walks = self
             .walk
             .is_some_and(|walk| walk.progress() < 1. || walk.turns());
-        zooms || walks && self.scene.player().is_some()
+        zooms || walks && self.display.player().is_some()
     }
 
     /// Where to draw the player now.
@@ -758,7 +819,7 @@ impl Board {
 
     /// Another target can be the nearest at once: the radar takes its time.
     fn zoom(&mut self) {
-        let Some(nearby) = &self.scene.nearby else {
+        let Some(nearby) = &self.display.nearby else {
             return;
         };
         let target = nearby.span(self.player().unwrap_or(nearby.player));
@@ -776,28 +837,10 @@ impl Board {
         self.zoom = Some((span, Instant::now()));
     }
 
-    fn nearby(&self, drawing: &Drawing) -> Option<Node> {
-        let gone = self.motion.nearby_gone.as_ref();
-        let (nearby, shown) = match (&self.scene.nearby, gone) {
-            (Some(nearby), _) => (nearby, progress(self.motion.nearby, APPEAR)),
-            (None, Some((gone, at))) => (gone, 1. - progress(Some(*at), DISAPPEAR)),
-            (None, None) => return None,
-        };
-        let player = self.player().unwrap_or(nearby.player);
-        let span = self.zoom.map_or(nearby.span(player), |(span, _)| span);
-        let log = self.scene.log.as_ref();
-        let log = log.or(self.motion.log_gone.as_ref().map(|(log, _)| log));
-        let buffs = self.scene.buffs.as_ref();
-        let acting = self.scene.training.is_some();
-        let lead = self.scene.lead.as_ref();
-        let taken = drawing.taken(self.scene.damage.as_ref(), log, buffs, acting, nearby, lead);
-        Some(drawing.nearby(nearby, player, span, &taken).opacity(shown))
-    }
-
     /// Call before drawing. True as long as something moves.
     fn advance(&mut self) -> bool {
         self.zoom();
-        if let Some(damage) = &self.scene.damage {
+        if let Some(damage) = &self.display.damage {
             self.motion.bars.update(&damage.team, self.animated);
         } else {
             self.motion.bars.moved = None;
@@ -808,7 +851,7 @@ impl Board {
 
     /// The circle around the character is wide: it turns at every frame.
     fn circles(&self) -> bool {
-        let shape = self.scene.nearby.as_ref().map(|nearby| nearby.shape);
+        let shape = self.display.nearby.as_ref().map(|nearby| nearby.shape);
         shape.is_some_and(Shape::has_circle) && self.walk.is_some_and(|walk| walk.turns())
     }
 
@@ -822,58 +865,21 @@ impl Board {
             text: self.text,
             keys: self.keys,
             motion: &self.motion,
-            layout: arranged(self.layout, self.scene.training.is_some()),
+            layout: self.display.arranged(self.layout),
             ui,
             screen: [game.width, game.height].map(|l| l / ui.px(1.)),
         };
-        let shown = progress(self.motion.damage, APPEAR);
-        let damage = self.scene.damage.as_ref();
-        let damage = damage.map(|d| drawing.damage(d, shown));
-        let shown = progress(self.motion.log, APPEAR);
-        let log = self.scene.log.as_ref().map(|log| drawing.log(log, shown));
-        // They fade where they are.
-        let left = |since: Instant| 1. - progress(Some(since), DISAPPEAR);
-        let gone_damage = self.motion.gone.as_ref();
-        let gone_damage = gone_damage.map(|(d, at)| drawing.damage(d, 1.).opacity(left(*at)));
-        let gone_log = self.motion.log_gone.as_ref();
-        let gone_log = gone_log.map(|(log, at)| drawing.log(log, 1.).opacity(left(*at)));
-        let shown = progress(self.motion.buffs, APPEAR);
-        let buffs = self.scene.buffs.as_ref();
-        let buffs = buffs.map(|b| drawing.buffs(b).opacity(shown));
-        let gone_buffs = self.motion.buffs_gone.as_ref();
-        let gone_buffs = gone_buffs.map(|(b, at)| drawing.buffs(b).opacity(left(*at)));
-        let shown = progress(self.motion.pity, APPEAR);
-        let pity = self.scene.pity.as_ref();
-        let pity = pity.map(|p| drawing.pity(p).opacity(shown));
-        let gone_pity = self.motion.pity_gone.as_ref();
-        let gone_pity = gone_pity.map(|(p, at)| drawing.pity(p).opacity(left(*at)));
-        let training = self.scene.training.as_ref();
         div()
             .absolute()
             .w(game.width)
             .h(game.height)
             .text_color(theme::text())
             .text_size(ui.px(13.))
-            // Under the others, which matter more in a fight.
-            .children(self.nearby(&drawing))
-            .children(self.scene.lead.as_ref().map(|lead| {
-                let player = lead.player.and_then(|_| self.player());
-                drawing.lead(lead, player, progress(self.motion.lead, APPEAR))
-            }))
-            .children(damage.or(gone_damage))
-            .children(log.or(gone_log))
-            .children(buffs.or(gone_buffs))
-            .children(pity.or(gone_pity))
-            .children(training.map(|t| drawing.training(t)))
-    }
-}
-
-/// The buffs make room for the next action.
-fn arranged(layout: Layout, training: bool) -> Layout {
-    if training {
-        layout.above_action()
-    } else {
-        layout
+            .children(drawing.elements(
+                &self.display,
+                self.player(),
+                self.zoom.map(|(span, _)| span),
+            ))
     }
 }
 
@@ -916,10 +922,11 @@ impl Pointer {
 
 /// What the game shows now, with the elements chosen in the settings. `fights`: with the DPS
 /// and what goes along. `pointer`: see [`Pointer`].
-fn scene(engine: &Engine, stats: &Stats, fights: bool, pointer: bool) -> Scene {
+fn on_display(engine: &Engine, stats: &Stats, fights: bool, pointer: bool) -> Display {
     let settings = stats.settings();
-    let session = stats.session().filter(|_| settings.overlay_training);
-    let log = settings.overlay_log;
+    let session = stats.session();
+    let session = session.filter(|_| fights && settings.overlay_training);
+    let log = settings.shows_actions(fights);
     let log = log.then(|| (stats.names(), settings.show_walks));
     let model = engine.model();
     match model.status {
@@ -929,9 +936,9 @@ fn scene(engine: &Engine, stats: &Stats, fights: bool, pointer: bool) -> Scene {
             let pity = Pity::new(&model, settings, now);
             // A recording is read at once, long after.
             if model.status == Status::Playing && model.world.watching(now) {
-                return Scene {
+                return Display {
                     pity,
-                    ..Scene::default()
+                    ..Display::default()
                 };
             }
             // What guides the player on their way. The figures are also read in menus.
@@ -941,20 +948,22 @@ fn scene(engine: &Engine, stats: &Stats, fights: bool, pointer: bool) -> Scene {
                 Some(_) => Nearby::of_route(&model, settings),
                 None => Nearby::new(&model, stats.names(), settings),
             });
-            let scene = if fights {
-                Scene::new(&model, session, log, now)
-            } else {
-                Scene::default()
-            };
             let buffs = Buffs::new(&model, settings, now);
-            let scene = Scene {
+            let display = Display::new(&model, session, log, now);
+            let display = Display {
+                damage: display.damage.filter(|_| fights),
                 buffs,
                 pity,
-                ..scene
+                ..display
             };
-            scene.with(nearby.flatten(), lead)
+            let nearby = nearby.flatten();
+            let guided = nearby.is_some() || lead.is_some();
+            Display {
+                in_fight: guided && fighting(&model),
+                ..display.with(nearby, lead)
+            }
         }
-        _ => Scene::default(),
+        _ => Display::default(),
     }
 }
 
@@ -965,6 +974,8 @@ pub struct Overlay {
     board: Board,
     /// Where the game is in this window: left, top, width and height, in shares of it.
     area: [f32; 4],
+    /// Size of the game's picture, once told to `stats`.
+    game: Option<[u32; 2]>,
 }
 
 /// On Linux, it depends on what the overlay needs.
@@ -1049,6 +1060,7 @@ impl Overlay {
             stats,
             board: Board::default(),
             area: WHOLE,
+            game: None,
         }
     }
 
@@ -1058,6 +1070,18 @@ impl Overlay {
             self.area = area;
             cx.notify();
         }
+    }
+
+    /// The preview of the settings has the shape of the game's picture.
+    fn tell_size(&mut self, game: Size<Pixels>, density: f32, cx: &mut Context<Self>) {
+        let size = [game.width, game.height].map(|side| (side / px(1.) * density).round() as u32);
+        if self.game.replace(size) == Some(size) {
+            return;
+        }
+        let stats = self.stats.clone();
+        cx.defer(move |cx| {
+            let _ = stats.update(cx, |stats, cx| stats.saw_game(size, cx));
+        });
     }
 
     /// Tells whether the overlay is wanted, and whether it changes all the time.
@@ -1073,18 +1097,18 @@ impl Overlay {
         };
         let stats = stats.read(cx);
         let settings = stats.settings();
-        let scene = shown.then(|| scene(&self.engine, stats, settings.overlay, pointer));
+        let display = shown.then(|| on_display(&self.engine, stats, settings.overlay, pointer));
         let wanted = stats.wants_overlay();
-        let changed = self.board.update(scene, keys, settings, stats.animated());
+        let changed = self.board.update(display, keys, settings, stats.animated());
         let walking = self.board.walking();
         if changed || walking {
             cx.notify();
         }
-        (wanted, walking || self.board.scene.moving())
+        (wanted, walking || self.board.display.moving())
     }
 }
 
-/// How to draw a scene, over the game or in the settings.
+/// How to draw the elements, over the game or in the settings.
 struct Drawing<'a> {
     text: &'static Text,
     keys: Keys,
@@ -1095,22 +1119,54 @@ struct Drawing<'a> {
 }
 
 impl Drawing<'_> {
+    /// Everything on display, what matters most on top. `player` and `span`: where to draw the
+    /// player and how far the radar shows, when they move.
+    fn elements(&self, display: &Display, player: Option<Player>, span: Option<f32>) -> Vec<Node> {
+        let motion = self.motion;
+        let nearby = motion
+            .nearby
+            .draw(display.nearby.as_ref(), |nearby, shown| {
+                let player = player.unwrap_or(nearby.player);
+                let span = span.unwrap_or_else(|| nearby.span(player));
+                let taken = self.taken(display, nearby);
+                self.nearby(nearby, player, span, &taken).opacity(shown)
+            });
+        let lead = motion.lead.draw(display.lead.as_ref(), |lead, shown| {
+            let player = lead.player.map(|own| player.unwrap_or(own));
+            self.lead(lead, player, shown)
+        });
+        let damage = display.damage.as_ref();
+        let damage = motion.damage.draw(damage, |d, shown| self.damage(d, shown));
+        let log = display.log.as_ref();
+        let log = motion.log.draw(log, |log, shown| self.log(log, shown));
+        let buffs = display.buffs.as_ref();
+        let buffs = motion
+            .buffs
+            .draw(buffs, |b, shown| self.buffs(b).opacity(shown));
+        let pity = display.pity.as_ref();
+        // Over the counts.
+        let gamba = pity.and_then(|pity| self.gamba(pity));
+        let pity = motion
+            .pity
+            .draw(pity, |p, shown| self.pity(p).opacity(shown));
+        let training = display.training.as_ref();
+        let training = motion
+            .training
+            .draw(training, |t, shown| self.training(t, shown));
+        [nearby, lead, damage, log, buffs, pity, gamba, training]
+            .into_iter()
+            .flatten()
+            .collect()
+    }
+
     /// Where the other elements are: left, top, width and height. The marks of the circle
     /// stay away from them.
-    fn taken(
-        &self,
-        damage: Option<&Damage>,
-        log: Option<&Log>,
-        buffs: Option<&Buffs>,
-        acting: bool,
-        nearby: &Nearby,
-        lead: Option<&Lead>,
-    ) -> Vec<[f32; 4]> {
+    fn taken(&self, display: &Display, nearby: &Nearby) -> Vec<[f32; 4]> {
         let area = |place: layout::Place, size: [f32; 2]| {
             let [left, top] = place.position(size, self.screen);
             [left, top, size[0], size[1]]
         };
-        let log = log.map(|log| {
+        let log = self.motion.log.last(display.log.as_ref()).map(|log| {
             let [left, top, room, height] = area(self.layout.log, LOG);
             let width = log.width().min(room);
             let left = match self.layout.log.x.from {
@@ -1120,11 +1176,15 @@ impl Drawing<'_> {
             };
             [left, top, width, height]
         });
+        let damage = display.damage.as_ref();
         let damage = damage.map(|d| area(self.layout.damage, d.size()));
-        let action = acting.then(|| area(self.layout.action, ACTION));
+        let action = display.training.as_ref();
+        let action = action.map(|_| area(self.layout.action, ACTION));
         let radar = nearby.shape.has_radar();
         let radar = radar.then(|| area(self.layout.radar, nearby::RADAR));
+        let lead = display.lead.as_ref();
         let lead = lead.map(|lead| area(self.layout.radar, lead.size()));
+        let buffs = display.buffs.as_ref();
         let buffs = buffs.map(|buffs| area(self.layout.buffs, buffs.size()));
         [damage, log, buffs, action, radar, lead]
             .into_iter()
@@ -1342,7 +1402,7 @@ impl Drawing<'_> {
             )
     }
 
-    fn training(&self, training: &Training) -> Node {
+    fn training(&self, training: &Training, shown: f32) -> Node {
         let ui = self.ui;
         let [left, top] = self.layout.action.position(ACTION, self.screen);
         let right = left + ACTION[0];
@@ -1359,7 +1419,6 @@ impl Drawing<'_> {
         // The rotation moves on to the left. Only what surrounds the action to
         // play fades in: that one can be read at once.
         let step = progress(self.motion.step, NEW_STEP);
-        let shown = progress(self.motion.training, APPEAR);
         let slide = (1. - step) * 26.;
         let side = |top: f32, height: f32| {
             h_flex()
@@ -1539,6 +1598,9 @@ impl Render for Overlay {
         let [left, top, width, height] = self.area;
         let game = size(viewport.width * width, viewport.height * height);
         self.board.density = window.scale_factor();
+        if self.board.display != Display::default() {
+            self.tell_size(game, window.scale_factor(), cx);
+        }
         if self.board.advance() {
             window.request_animation_frame();
         }
@@ -1572,14 +1634,7 @@ const DEMO_WORDS: [&[&str]; 4] = [
 /// The overlay as the settings show it, on a small screen.
 pub struct Preview {
     text: &'static Text,
-    damage: Option<Damage>,
-    log: Option<Log>,
-    buffs: Option<Buffs>,
-    training: Option<Training>,
-    nearby: Option<Nearby>,
-    /// The real one, when the player follows a route.
-    lead: Option<Lead>,
-    pity: Option<Pity>,
+    display: Display,
     motion: Motion,
 }
 
@@ -1626,41 +1681,56 @@ impl Preview {
         let now = steps.next().filter(|_| fights && settings.overlay_training);
         Self {
             text,
-            damage: fights.then(|| Damage {
-                live: true,
-                seconds: DEMO_SECONDS,
-                dps: team.iter().map(|m| m.dps).sum(),
-                total: team.iter().map(|m| m.damage).sum(),
-                enemy: model.combat.fights.back().and_then(toughest),
-                team,
-            }),
-            log: (fights && settings.overlay_log).then_some(log),
-            buffs: settings.shows_buffs().then(|| {
-                Buffs::example(
-                    text,
-                    settings.overlay_buff_amounts,
-                    settings.overlay_buff_ring,
-                )
-            }),
-            training: now.map(|now| Training {
-                past: past.into_iter().map(|s| (s, Verdict::Good)).collect(),
-                now,
-                moment: Moment::Soon(8, 0.6),
-                switch: None,
-                next: steps.take(SHOWN_AFTER).collect(),
-            }),
-            nearby: match &lead {
-                Some(_) => Nearby::of_route(model, settings),
-                None => Nearby::example(settings),
+            display: Display {
+                damage: fights.then(|| Damage {
+                    live: true,
+                    seconds: DEMO_SECONDS,
+                    dps: team.iter().map(|m| m.dps).sum(),
+                    total: team.iter().map(|m| m.damage).sum(),
+                    enemy: model.combat.fights.back().and_then(toughest),
+                    team,
+                }),
+                log: settings.shows_actions(fights).then_some(log),
+                buffs: settings.shows_buffs().then(|| {
+                    Buffs::example(
+                        text,
+                        settings.overlay_buff_amounts,
+                        settings.overlay_buff_ring,
+                    )
+                }),
+                training: now.map(|now| Training {
+                    past: past.into_iter().map(|s| (s, Verdict::Good)).collect(),
+                    now,
+                    moment: Moment::Soon(8, 0.6),
+                    switch: None,
+                    next: steps.take(SHOWN_AFTER).collect(),
+                }),
+                nearby: match &lead {
+                    Some(_) => Nearby::of_route(model, settings),
+                    None => Nearby::example(settings),
+                },
+                lead,
+                pity: Pity::example().wanted(settings),
+                in_fight: false,
             },
-            lead,
-            pity: settings.shows_pity().then(Pity::example),
             motion,
         }
     }
 
+    /// The elements of a scene of the settings.
+    pub fn of_scene(scene: Scene, model: &Model, settings: &Settings, names: &Names) -> Self {
+        let in_fights = settings.overlay_chests.in_fights;
+        let preview = Self::new(model, settings, names);
+        let mut preview = preview.keep(|part| match part {
+            Part::Radar if scene == Scene::Fight => in_fights,
+            part => scene.elements().contains(&part),
+        });
+        preview.display.in_fight = scene == Scene::Fight;
+        preview
+    }
+
     /// A made-up fight that goes on, for someone who has not played yet.
-    pub fn fighting(text: &'static Text, time: f32) -> Self {
+    pub fn fighting(text: &'static Text, names: &Names, time: f32) -> Self {
         let team = |time: f32| {
             let members = DEMO.into_iter().enumerate();
             let members = members.map(|(i, (avatar, element, dps))| {
@@ -1678,36 +1748,53 @@ impl Preview {
         let mut motion = Motion::default();
         motion.bars.approach(&team(time), 1.);
         let team = team((time * 3.).floor() / 3.);
+        let turns = DEMO.into_iter().zip(DEMO_WORDS).enumerate();
+        let turns = turns.map(|(index, ((avatar, element, _), words))| Played {
+            avatar,
+            name: names.avatar(avatar),
+            color: theme::element(element),
+            words: words.iter().map(|word| (*word).into()).collect(),
+            index,
+            current: index + 1 == DEMO.len(),
+        });
         Self {
             text,
-            damage: Some(Damage {
-                live: true,
-                seconds: DEMO_SECONDS + time as i64,
-                dps: team.iter().map(|m| m.dps).sum(),
-                total: team.iter().map(|m| m.damage).sum(),
-                enemy: None,
-                team,
-            }),
-            log: None,
-            buffs: Some(Buffs::example(text, false, Ring::Element).after(time)),
-            training: None,
-            nearby: None,
-            lead: None,
-            pity: None,
+            display: Display {
+                damage: Some(Damage {
+                    live: true,
+                    seconds: DEMO_SECONDS + time as i64,
+                    dps: team.iter().map(|m| m.dps).sum(),
+                    total: team.iter().map(|m| m.damage).sum(),
+                    enemy: None,
+                    team,
+                }),
+                log: Some(Log::fitting(turns.collect())),
+                buffs: Some(Buffs::example(text, false, Ring::Element).after(time)),
+                ..Display::default()
+            },
             motion,
         }
     }
 
     /// Without its other elements.
     pub fn only(self, part: Part) -> Self {
+        self.keep(|other| other == part)
+    }
+
+    /// The nearby chests and the guide count as `Part::Radar`.
+    fn keep(self, wanted: impl Fn(Part) -> bool) -> Self {
+        let all = self.display;
         Self {
-            damage: self.damage.filter(|_| part == Part::Damage),
-            log: self.log.filter(|_| part == Part::Log),
-            buffs: self.buffs.filter(|_| part == Part::Buffs),
-            training: self.training.filter(|_| part == Part::Action),
-            nearby: self.nearby.filter(|_| part == Part::Radar),
-            lead: self.lead.filter(|_| part == Part::Radar),
-            pity: self.pity.filter(|_| part == Part::Pity),
+            display: Display {
+                damage: all.damage.filter(|_| wanted(Part::Damage)),
+                log: all.log.filter(|_| wanted(Part::Log)),
+                buffs: all.buffs.filter(|_| wanted(Part::Buffs)),
+                training: all.training.filter(|_| wanted(Part::Action)),
+                nearby: all.nearby.filter(|_| wanted(Part::Radar)),
+                lead: all.lead.filter(|_| wanted(Part::Radar)),
+                pity: all.pity.filter(|_| wanted(Part::Pity)),
+                in_fight: all.in_fight,
+            },
             ..self
         }
     }
@@ -1726,42 +1813,45 @@ impl Preview {
         };
         Self {
             text: Text::of(settings.language),
-            damage: None,
-            log: None,
-            buffs: None,
-            training: None,
-            nearby: Nearby::example(&settings),
-            lead: None,
-            pity: None,
+            display: Display {
+                nearby: Nearby::example(&settings),
+                ..Display::default()
+            },
             motion: Motion::default(),
         }
     }
 
-    fn scene(self) -> Scene {
-        let scene = Scene {
-            damage: self.damage,
-            log: self.log,
-            buffs: self.buffs,
-            training: self.training,
-            pity: self.pity,
-            ..Scene::default()
+    /// The pity and the count of Radiance, or one of them, over a wish screen.
+    pub fn wishing(text: &'static Text, [pity, radiance]: [bool; 2]) -> Self {
+        let settings = Settings {
+            overlay_pity: Some(pity),
+            overlay_radiance: Some(radiance),
+            ..Settings::default()
         };
-        scene.with(self.nearby, self.lead)
+        Self {
+            text,
+            display: Display {
+                pity: Pity::example().wanted(&settings),
+                ..Display::default()
+            },
+            motion: Motion::default(),
+        }
     }
 
     /// Its size, if it is on display.
     pub fn size(&self, part: Part) -> Option<[f32; 2]> {
+        let display = &self.display;
         match part {
-            Part::Damage => self.damage.as_ref().map(Damage::size),
-            Part::Action => self.training.is_some().then_some(ACTION),
-            Part::Log => self.log.is_some().then_some(LOG),
-            Part::Buffs => self.buffs.as_ref().map(Buffs::size),
-            Part::Pity => self.pity.as_ref().map(Pity::size),
-            Part::Radar => {
-                if let Some(lead) = &self.lead {
+            Part::Damage => display.damage.as_ref().map(Damage::size),
+            Part::Action => display.training.is_some().then_some(ACTION),
+            Part::Log => display.log.is_some().then_some(LOG),
+            Part::Buffs => display.buffs.as_ref().map(Buffs::size),
+            Part::Pity => display.pity.as_ref().map(Pity::size),
+            Part::Radar | Part::FightRadar => {
+                if let Some(lead) = &display.lead {
                     return Some(lead.size());
                 }
-                let radar = self.nearby.as_ref().filter(|n| n.shape.has_radar());
+                let radar = display.nearby.as_ref().filter(|n| n.shape.has_radar());
                 radar.is_some().then_some(nearby::RADAR)
             }
         }
@@ -1769,11 +1859,11 @@ impl Preview {
 
     /// Where its elements go.
     pub fn arranged(&self, layout: Layout) -> Layout {
-        arranged(layout, self.training.is_some())
+        self.display.arranged(layout)
     }
 
-    /// `scale`: of a screen of `FULL_SIZE`.
-    pub fn draw(&self, layout: Layout, scale: f32) -> Node {
+    /// `layout`: as from `arranged`. `scale`: of a screen of this size, usually `FULL_SIZE`.
+    pub fn draw(&self, layout: Layout, screen: [f32; 2], scale: f32) -> Node {
         let ui = Ui { scale, density: 1. };
         let drawing = Drawing {
             text: self.text,
@@ -1781,26 +1871,16 @@ impl Preview {
             motion: &self.motion,
             layout,
             ui,
-            screen: FULL_SIZE.into(),
+            screen,
         };
-        let training = self.training.as_ref();
+        // As far as chosen, without the zoom.
+        let span = self.display.nearby.as_ref().map(|nearby| nearby.range);
         div()
             .absolute()
             .inset_0()
             .text_color(theme::text())
             .text_size(ui.px(13.))
-            .children(self.lead.as_ref().map(|l| drawing.lead(l, l.player, 1.)))
-            .children(self.nearby.as_ref().map(|n| {
-                let (damage, log) = (self.damage.as_ref(), self.log.as_ref());
-                let (buffs, acting) = (self.buffs.as_ref(), training.is_some());
-                let taken = drawing.taken(damage, log, buffs, acting, n, self.lead.as_ref());
-                drawing.nearby(n, n.player, n.range, &taken)
-            }))
-            .children(self.damage.as_ref().map(|d| drawing.damage(d, 1.)))
-            .children(self.log.as_ref().map(|log| drawing.log(log, 1.)))
-            .children(self.buffs.as_ref().map(|buffs| drawing.buffs(buffs)))
-            .children(self.pity.as_ref().map(|pity| drawing.pity(pity)))
-            .children(training.map(|t| drawing.training(t)))
+            .children(drawing.elements(&self.display, None, span))
     }
 }
 
@@ -1906,9 +1986,10 @@ fn key_cap(key: char, size: f32, ui: Ui) -> Node {
 mod tests {
     // Not everything: `gpui_kit::test` would replace the usual `#[test]`.
     use super::{
-        Bars, Board, CUT, Chests, DEMO, Duration, Glide, Instant, Keys, LOG, Log, Member, Model,
-        Moment, Names, Nearby, POINTER, Part, Played, Pointer, Preview, Progress, SMALLEST, Scene,
-        Settings, Shape, Step, Talent, Training, Ui, Verdict, Wait, button, color, px, size, theme,
+        Bars, Board, CUT, Chests, DEMO, Display, Duration, Glide, Instant, Keys, LOG, Layout, Log,
+        Member, Model, Moment, Names, Nearby, POINTER, Part, Played, Pointer, Preview, Progress,
+        SMALLEST, Scene, Settings, Shape, Step, Talent, Training, Ui, Verdict, Wait, button, color,
+        px, size, theme,
     };
     use aaru_core::lang::Lang;
 
@@ -1965,7 +2046,8 @@ mod tests {
             };
             let pity = area(Part::Pity).unwrap();
             assert_eq!([width - pity[2], pity[1]], [28., 92.]);
-            for part in Part::ALL.into_iter().filter(|part| *part != Part::Pity) {
+            let others = [Scene::Exploration, Scene::Fight].map(Scene::elements);
+            for part in others.concat() {
                 let Some(other) = area(part) else { continue };
                 let apart = (0..2).any(|i| pity[i] >= other[i + 2] || other[i] >= pity[i + 2]);
                 assert!(apart, "{part:?} at {width}");
@@ -2065,11 +2147,11 @@ mod tests {
         let mut nearby = Nearby::example(&settings);
         let mut board = Board::default();
         let show = |board: &mut Board, nearby| {
-            let scene = Scene {
+            let display = Display {
                 nearby,
-                ..Scene::default()
+                ..Display::default()
             };
-            board.update(Some(scene), Keys::default(), &settings, true)
+            board.update(Some(display), Keys::default(), &settings, true)
         };
         assert!(show(&mut board, nearby.clone()));
         // In place at once.
@@ -2109,14 +2191,55 @@ mod tests {
             settings.streaming.on = obs;
             let model = Model::new(&settings).unwrap();
             let names = Names::load(settings.language).unwrap();
-            let scene = Preview::new(&model, &settings, &names).scene();
-            let fight = [scene.damage.is_some(), scene.log.is_some()];
+            let display = Preview::new(&model, &settings, &names).display;
+            let fight = [display.damage.is_some(), display.log.is_some()];
             assert_eq!(settings.over_game(), overlay || chests);
-            (fight, scene.nearby.is_some())
+            (fight, display.nearby.is_some())
         };
         assert_eq!(parts(true, false, false), ([true; 2], false));
         assert_eq!(parts(false, true, false), ([false; 2], true));
         assert_eq!(parts(false, true, true), ([true; 2], true));
+    }
+
+    #[test]
+    fn a_scene_of_the_settings_has_its_own_elements() {
+        let names = Names::load(Lang::English).unwrap();
+        let settings = Settings::default().with_all_elements();
+        let model = Model::new(&settings).unwrap();
+        let scene = |scene, settings: &Settings| {
+            let preview = Preview::of_scene(scene, &model, settings, &names);
+            let parts = [
+                Part::Damage,
+                Part::Log,
+                Part::Buffs,
+                Part::Radar,
+                Part::Pity,
+            ];
+            parts.map(|part| preview.size(part).is_some())
+        };
+        let exploration = scene(Scene::Exploration, &settings);
+        assert_eq!(exploration, [false, false, false, true, false]);
+        let fight = scene(Scene::Fight, &settings);
+        assert_eq!(fight, [true, true, true, true, false]);
+        let wishes = scene(Scene::Wishes, &settings);
+        assert_eq!(wishes, [false, false, false, false, true]);
+        let mut settings = settings;
+        settings.overlay_chests.in_fights = false;
+        assert!(!scene(Scene::Fight, &settings)[3] && scene(Scene::Exploration, &settings)[3]);
+    }
+
+    #[test]
+    fn the_chests_change_place_during_a_fight() {
+        let mut layout = Layout::default();
+        layout.place_mut(Part::FightRadar).x.gap = 500;
+        let place = |in_fight| {
+            let display = Display {
+                in_fight,
+                ..Display::default()
+            };
+            display.arranged(layout).radar.x.gap
+        };
+        assert_eq!([place(false), place(true)], [60, 500]);
     }
 
     #[test]
@@ -2129,10 +2252,10 @@ mod tests {
             };
             let model = Model::new(&settings).unwrap();
             let names = Names::load(settings.language).unwrap();
-            let scene = Preview::new(&model, &settings, &names).scene();
-            assert_eq!(scene.damage.is_some(), overlay);
-            assert_eq!(settings.over_game(), overlay || scene.buffs.is_some());
-            scene.buffs.is_some()
+            let display = Preview::new(&model, &settings, &names).display;
+            assert_eq!(display.damage.is_some(), overlay);
+            assert_eq!(settings.over_game(), overlay || display.buffs.is_some());
+            display.buffs.is_some()
         };
         assert!(shown(true, None) && !shown(false, None));
         assert!(shown(false, Some(true)) && !shown(true, Some(false)));
@@ -2151,8 +2274,8 @@ mod tests {
         settings.overlay_chests.range = 100;
         let model = Model::new(&settings).unwrap();
         let names = Names::load(settings.language).unwrap();
-        let mut scene = Preview::new(&model, &settings, &names).scene();
-        let turn = &mut scene.log.as_mut().unwrap().turns[0];
+        let mut display = Preview::new(&model, &settings, &names).display;
+        let turn = &mut display.log.as_mut().unwrap().turns[0];
         turn.name = "<b>&".into();
         turn.words[0] = "hE".into();
         let step = |word: &str| Step {
@@ -2160,7 +2283,7 @@ mod tests {
             word: word.into(),
             at: 0,
         };
-        scene.training = Some(Training {
+        display.training = Some(Training {
             past: vec![(step("N3C"), Verdict::Good)],
             now: step("hE"),
             moment: Moment::Soon(8, 0.6),
@@ -2168,7 +2291,7 @@ mod tests {
             next: vec![step("Q"), step("N1")],
         });
         let mut board = Board::default();
-        board.update(Some(scene), Keys::default(), &settings, true);
+        board.update(Some(display), Keys::default(), &settings, true);
         let html = |width, height| board.draw(size(px(width), px(height))).html(px(16.));
         let full = html(1920., 1080.);
         for text in [

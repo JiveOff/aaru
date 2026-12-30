@@ -194,6 +194,8 @@ monster_id = 1
 # The same group as the chest it guards.
 monster_group = 2
 monster_config = 3
+# What makes it special (packed list), from the game's table of the same name.
+monster_affix = 6
 gadget = 13
 gadget_owner = 4
 gadget_kind = 1
@@ -275,6 +277,12 @@ gadget = 70220021
 command = 6884
 group = 7
 config = 13
+
+# Sent by the player's client under a second after an entity appears: the steps of effects
+# it starts with. `entry` is that of `[reaction]`.
+[first_effects]
+command = 22324
+entry = 10
 
 # Effects added during play: entry = { entity, data = { added = ability } }.
 [abilities]

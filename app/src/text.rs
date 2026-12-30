@@ -246,9 +246,18 @@ impl Text {
 mod tests {
     use aaru_core::buffs;
     use aaru_core::combat::Element;
-    use aaru_core::gear::Stat;
+    use aaru_core::gear::{self, Stat};
 
     use super::*;
+
+    #[test]
+    fn all_resistances_are_one() {
+        let all = gear::RESISTS.map(|e| (buffs::Stat::ElementResist(e), Some(1.0)));
+        assert_eq!(
+            Text::of(Lang::English).buff_stats(&all.to_vec()),
+            "RES +100%"
+        );
+    }
 
     #[test]
     fn buffs_are_short() {

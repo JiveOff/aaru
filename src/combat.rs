@@ -16,7 +16,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 pub use active::{Active, Left};
 pub use fight::*;
 
-use crate::buffs::{self, Buff, Lasts, Stats};
+use crate::buffs::{self, Buff, Lasts, OwnEffects, Stats};
 use crate::endgame::Endgame;
 use crate::origins::Origin;
 use crate::protocol::{self, Command, DpsTest};
@@ -61,6 +61,8 @@ pub struct Combat {
     own: HashSet<EntityId>,
     /// Hash of each effect, by caster and number.
     abilities: HashMap<(EntityId, u64), u64>,
+    /// The enemies that can change their own resistances.
+    own_effects: HashMap<EntityId, OwnEffects>,
     /// Amounts of these effects, by hash of their name.
     params: HashMap<(EntityId, u64), HashMap<u64, f32>>,
     /// Amounts shared by the effects of an entity, and when they were told.
@@ -232,6 +234,7 @@ impl Combat {
             | Command::Engaged
             | Command::Appear
             | Command::LocalGadget
+            | Command::FirstEffects
             | Command::Abilities
             | Command::Reaction
             | Command::Team
@@ -263,8 +266,12 @@ impl Combat {
 
     /// The last of these monsters to appear.
     pub fn latest(&self, monsters: &[u64]) -> Option<&Entity> {
+        self.entities.get(&self.latest_id(monsters)?)
+    }
+
+    pub fn latest_id(&self, monsters: &[u64]) -> Option<EntityId> {
         let ids = monsters.iter().filter_map(|m| self.latest.get(m));
-        self.entities.get(ids.max()?)
+        ids.max().copied()
     }
 
     /// Team characters, in order.
@@ -439,6 +446,7 @@ impl Combat {
             Command::Engaged => self.engaged(at, message),
             Command::Appear => self.appear(at, message),
             Command::LocalGadget => self.local_gadget(at, message),
+            Command::FirstEffects => self.first_effects(at, message),
             Command::Abilities => self.added_abilities(message),
             Command::Reaction => self.reports(at, message),
             Command::Cast => {

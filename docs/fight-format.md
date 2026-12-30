@@ -50,7 +50,8 @@ its `name`, `fighting_spirit` (Mavuika) or `serpents_subtlety` (Skirk), and `bur
 amount the burst needs. `enemies` entries have a `ref`, the monster's `id`, and
 optionally `level`, `max_hp` and `resistances`. Two enemies of the same kind are two
 entries. `resistances` gives, for `physical` and each element, the enemy's own
-resistance: 0.1 is 10%. It leaves out what the team's effects take away.
+resistance: 0.1 is 10%. It leaves out what the team's effects take away, and what the
+enemy's own phases add (armour): both are `buff` events.
 
 `ref` is a short name used by the events. It is only valid inside the file.
 
