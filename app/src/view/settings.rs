@@ -98,7 +98,7 @@ impl Stats {
         let text = self.text();
         let content = match self.tab {
             Tab::General => self.general(cx).into_any_element(),
-            Tab::Fights => self.fight_settings(cx).into_any_element(),
+            Tab::Fights => self.fight_settings(model, cx).into_any_element(),
             Tab::World => self.world_settings(cx).into_any_element(),
             Tab::Overlay => self.overlay(model, window, cx).into_any_element(),
             Tab::Discord => self.discord(model, cx).into_any_element(),
@@ -475,7 +475,7 @@ impl Stats {
     }
 
     /// What the figures count, and what is kept.
-    fn fight_settings(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn fight_settings(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let text = self.text();
         let shields = Toggle::new("count-shields")
             .checked(self.settings.count_shields)
@@ -520,7 +520,7 @@ impl Stats {
                     )
                     .child(small(text.fights.to_list_detail)),
             )
-            .child(self.listing(cx));
+            .child(self.listing(model, cx));
         v_flex()
             .gap_6()
             .child(listed)

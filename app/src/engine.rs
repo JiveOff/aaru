@@ -408,7 +408,7 @@ impl Model {
 
     pub fn is_hidden(&self, fight: &Summary) -> bool {
         let seconds = fight.tally(self.count).seconds;
-        !self.listing.holds(fight.endgame, seconds)
+        !self.listing.holds(fight, seconds)
             && !self.marks.pinned.contains(&fight.at)
             && self.live_fight().and_then(Fight::started) != Some(fight.at)
     }

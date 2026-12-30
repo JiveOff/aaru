@@ -340,6 +340,8 @@ pub struct Stats {
     map_view: MapView,
     /// Search on the displayed page. Belongs to the window: `None` without one.
     search: Option<Entity<InputState>>,
+    /// The same among the enemies whose fights can be hidden.
+    enemy_search: Option<Entity<InputState>>,
     /// What listens to the window.
     listening: Vec<Subscription>,
     /// Whether Aaru opens with the computer, once the system has answered.
@@ -488,6 +490,7 @@ impl Stats {
             fights_view: FightsView::default(),
             training_view: TrainingView::default(),
             search: None,
+            enemy_search: None,
             listening: Vec::new(),
             startup: None,
             rows: UniformListScrollHandle::new(),
@@ -539,8 +542,10 @@ impl Stats {
     /// notification area. Everything else goes on without it.
     pub fn enter_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let search = cx.new(|cx| InputState::new(window, cx));
+        let enemies = cx.new(|cx| InputState::new(window, cx));
         self.listening = vec![
             cx.subscribe(&search, |_, _, _: &InputEvent, cx| cx.notify()),
+            cx.subscribe(&enemies, |_, _, _: &InputEvent, cx| cx.notify()),
             // Windows does not tell when its own choice changes.
             cx.observe_window_activation(window, |this, _, cx| {
                 apply_system_reduce_motion(cx);
@@ -551,6 +556,7 @@ impl Stats {
             cx.on_focus_lost(window, |_, window, cx| window.blur(cx)),
         ];
         self.search = Some(search);
+        self.enemy_search = Some(enemies);
         self.reset_search(window, cx);
         if matches!(self.stage, Stage::Loading) {
             self.loader = Loader::new();
@@ -567,6 +573,7 @@ impl Stats {
     /// The window is closed, and Aaru goes on in the notification area.
     pub fn leave_window(&mut self, cx: &mut App) {
         self.search = None;
+        self.enemy_search = None;
         self.close_map(cx);
     }
 
@@ -768,11 +775,17 @@ impl Stats {
             Page::Fights | Page::Past(_) => text.fights.search_fights,
             _ => text.search,
         };
-        let Some(search) = &self.search else { return };
-        search.update(cx, |search, cx| {
-            search.set_placeholder(placeholder, window, cx);
-            search.set_value("", window, cx);
-        });
+        let fields = [
+            (&self.search, placeholder),
+            (&self.enemy_search, text.fights.search_enemies),
+        ];
+        for (search, placeholder) in fields {
+            let Some(search) = search else { continue };
+            search.update(cx, |search, cx| {
+                search.set_placeholder(placeholder, window, cx);
+                search.set_value("", window, cx);
+            });
+        }
     }
 
     /// Downloads and decodes the team's pictures as soon as it is known, whatever
@@ -1183,6 +1196,40 @@ impl Stats {
                 self.page = Page::Past(at);
                 self.reset_search(window, cx);
             }
+        }
+    }
+
+    fn page_content(
+        &mut self,
+        model: &Model,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let fights = &model.combat.fights;
+        let last = fights.back().filter(|f| f.last_at().is_some());
+        let last = last.filter(|f| f.started().is_none_or(|at| !model.marks.is_deleted(at)));
+        match self.page {
+            Page::Overview => self.overview(model, cx),
+            Page::Characters => self.characters(model, window, cx),
+            Page::Artifacts => self.artifacts(model, window, cx),
+            Page::Inventory => self.inventory(model, window, cx),
+            Page::Goals => self.to_do(model, window, cx),
+            Page::Achievements => self.achievements(model, cx),
+            Page::Wishes => self.wishes(model, cx),
+            Page::Training => self.training(model, cx),
+            Page::Exploration => self.exploration(model, window, cx),
+            Page::Map => self.map(model, window, cx),
+            Page::Fights => self.fights(model, cx),
+            Page::Settings => self.settings_page(model, window, cx),
+            Page::Live => match last {
+                Some(fight) => self.fight(fight, model, true, cx),
+                None => self.empty(&model.status),
+            },
+            Page::Past(at) => match (model.fight(at), model.summary(at)) {
+                (Some(fight), _) => self.fight(fight, model, false, cx),
+                (None, Some(summary)) => self.past_fight(&summary, model, cx),
+                (None, None) => self.empty(&model.status),
+            },
         }
     }
 
@@ -1730,7 +1777,7 @@ impl Render for Stats {
             .text_size(px(13.))
             .child(title_bar)
             .children(self.export_window(&model, cx))
-            .children(self.listing_window(&model, cx))
+            .children(self.listing_window(&model, window, cx))
             .children(self.import_window(&model, window, cx))
             .children(self.hit_window(&model, cx))
             .children(self.whats_new(cx));
@@ -1750,32 +1797,7 @@ impl Render for Stats {
         if let Page::Past(at) = self.page {
             self.open_details(at, &model, cx);
         }
-        let fights = &model.combat.fights;
-        let last = fights.back().filter(|f| f.last_at().is_some());
-        let last = last.filter(|f| f.started().is_none_or(|at| !model.marks.is_deleted(at)));
-        let content = match self.page {
-            Page::Overview => self.overview(&model, cx),
-            Page::Characters => self.characters(&model, window, cx),
-            Page::Artifacts => self.artifacts(&model, window, cx),
-            Page::Inventory => self.inventory(&model, window, cx),
-            Page::Goals => self.to_do(&model, window, cx),
-            Page::Achievements => self.achievements(&model, cx),
-            Page::Wishes => self.wishes(&model, cx),
-            Page::Training => self.training(&model, cx),
-            Page::Exploration => self.exploration(&model, window, cx),
-            Page::Map => self.map(&model, window, cx),
-            Page::Fights => self.fights(&model, cx),
-            Page::Settings => self.settings_page(&model, window, cx),
-            Page::Live => match last {
-                Some(fight) => self.fight(fight, &model, true, cx),
-                None => self.empty(&model.status),
-            },
-            Page::Past(at) => match (model.fight(at), model.summary(at)) {
-                (Some(fight), _) => self.fight(fight, &model, false, cx),
-                (None, Some(summary)) => self.past_fight(&summary, &model, cx),
-                (None, None) => self.empty(&model.status),
-            },
-        };
+        let content = self.page_content(&model, window, cx);
         let menu = self.enter(0.);
         let app = h_flex()
             .size_full()

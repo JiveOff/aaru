@@ -2,12 +2,12 @@
 
 use std::borrow::Cow;
 use std::cell::OnceCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use aaru_core::combat::Count;
 use aaru_core::history::Summary;
 
-use super::listing::Ends;
+use super::listing::{Ends, ListingWindow};
 use super::*;
 use crate::listing::{Listing, Place};
 
@@ -75,6 +75,15 @@ enum Row {
     },
 }
 
+/// To choose what becomes of its fights.
+pub(super) struct Foe {
+    pub(super) name: String,
+    /// Those that have this name.
+    pub(super) ids: Vec<u64>,
+    /// In how many fights.
+    pub(super) fights: usize,
+}
+
 pub(super) struct FightsPage {
     /// Fights shown, those that the settings hide, and deleted ones that can be brought back.
     shown: usize,
@@ -83,6 +92,8 @@ pub(super) struct FightsPage {
     /// Characters of the fights shown, most used first, and in how many fights.
     characters: Vec<(u64, usize)>,
     rows: Rc<[Row]>,
+    /// The most often fought first.
+    pub(super) foes: Vec<Foe>,
 }
 
 /// Filters of the page of all fights, and what they give.
@@ -96,7 +107,7 @@ pub(super) struct FightsView {
     /// Of the lengths listed, once shown.
     pub(super) ends: OnceCell<Ends>,
     /// The window that chooses the fights listed, while it is open.
-    pub(super) window: Option<FocusHandle>,
+    pub(super) window: Option<ListingWindow>,
 }
 
 impl Stats {
@@ -208,7 +219,32 @@ impl Stats {
             deleted: deleted().count(),
             characters,
             rows: rows.into(),
+            foes: self.foes(model),
         }
+    }
+
+    fn foes(&self, model: &Model) -> Vec<Foe> {
+        // Those chosen can always be changed, even if this account never met them.
+        let listing = &self.settings.listing;
+        let chosen = listing.hidden_enemies.iter().chain(&listing.shown_enemies);
+        let mut counts: BTreeMap<u64, usize> = chosen.map(|id| (*id, 0)).collect();
+        for (id, _) in model.kept().flat_map(|fight| &fight.enemies) {
+            *counts.entry(*id).or_default() += 1;
+        }
+        let mut foes: BTreeMap<String, Foe> = BTreeMap::new();
+        for (id, fights) in counts {
+            let name = self.names.monster(id);
+            let foe = foes.entry(name.clone()).or_insert_with(|| Foe {
+                name,
+                ids: Vec::new(),
+                fights: 0,
+            });
+            foe.ids.push(id);
+            foe.fights += fights;
+        }
+        let mut foes: Vec<Foe> = foes.into_values().collect();
+        foes.sort_by_key(|foe| std::cmp::Reverse(foe.fights));
+        foes
     }
 
     /// The search looks at the enemies and at the team.

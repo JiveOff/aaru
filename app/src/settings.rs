@@ -390,6 +390,8 @@ mod tests {
             },
             listing: Listing {
                 hidden: [Place::Elsewhere, Place::Theater].into(),
+                hidden_enemies: [21010101].into(),
+                shown_enemies: [26270301].into(),
                 lengths: Lengths { from: 30, to: 120 },
             },
             overlay_chests: Chests {

@@ -120,9 +120,11 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   to read on Linux. Written every 5 s at most, without holding the model.
 - `app/src/view/fights.rs` lists them all, with filters. A fight without a mode falls
   under "Open world and others": also domains, and fights from before the mode was noted.
-- `Settings::listing` chooses the fights that are listed, by length and by place: asked by
+- `Settings::listing` chooses the fights that are listed, by length, place and enemy: asked by
   testers whose resets and small enemies filled the list. The others are hidden, never
-  erased, and the page has them under "Hidden". Nothing is hidden by default. The length is the one
+  erased, and the page has them under "Hidden". Nothing is hidden by default. A fight
+  goes by its enemies only if all of them are hidden, and one enemy that always shows is enough
+  to list it. The length is the one
   the lists show, so it depends on `Settings::count`. Pinned fights and the one going on
   always show. The choice is in the settings and in a window of that page
   (`app/src/view/listing.rs`), and every list follows it: use `Model::listed`. Records, bests and

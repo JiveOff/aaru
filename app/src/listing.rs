@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 
 use aaru_core::endgame::Endgame;
+use aaru_core::history::Summary;
 use serde::{Deserialize, Serialize};
 
 use crate::text::Text;
@@ -111,18 +112,60 @@ impl Lengths {
     }
 }
 
+/// What is done with the fights against an enemy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Treatment {
+    /// The lengths and places decide.
+    Usual,
+    /// Hidden, unless another enemy was there.
+    Hidden,
+    Shown,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Listing {
     pub hidden: BTreeSet<Place>,
+    pub hidden_enemies: BTreeSet<u64>,
+    /// Their fights are listed whatever the rest says.
+    pub shown_enemies: BTreeSet<u64>,
     /// A table, so last in TOML.
     pub lengths: Lengths,
 }
 
 impl Listing {
     /// `seconds` as the lists show them.
-    pub fn holds(&self, endgame: Option<Endgame>, seconds: f64) -> bool {
-        self.lengths.holds(seconds) && !self.hidden.contains(&Place::of(endgame))
+    pub fn holds(&self, fight: &Summary, seconds: f64) -> bool {
+        let mut enemies = fight.enemies.iter().map(|(id, _)| id);
+        if enemies.clone().any(|id| self.shown_enemies.contains(id)) {
+            return true;
+        }
+        let known = !fight.enemies.is_empty();
+        self.lengths.holds(seconds)
+            && !self.hidden.contains(&Place::of(fight.endgame))
+            && !(known && enemies.all(|id| self.hidden_enemies.contains(id)))
+    }
+
+    pub fn treatment(&self, enemy: u64) -> Treatment {
+        if self.shown_enemies.contains(&enemy) {
+            Treatment::Shown
+        } else if self.hidden_enemies.contains(&enemy) {
+            Treatment::Hidden
+        } else {
+            Treatment::Usual
+        }
+    }
+
+    pub fn treat(&mut self, enemies: &[u64], treatment: Treatment) {
+        for enemy in enemies {
+            self.hidden_enemies.remove(enemy);
+            self.shown_enemies.remove(enemy);
+        }
+        match treatment {
+            Treatment::Usual => {}
+            Treatment::Hidden => self.hidden_enemies.extend(enemies),
+            Treatment::Shown => self.shown_enemies.extend(enemies),
+        }
     }
 
     pub fn toggle(&mut self, place: Place) {
@@ -176,20 +219,58 @@ mod tests {
         assert_eq!(label(30, 60).unwrap(), "30 s – 1 min");
     }
 
+    fn fight(endgame: Option<Endgame>, enemies: &[u64]) -> Summary {
+        Summary {
+            at: 1,
+            seconds: 1.0,
+            total: 1.0,
+            enemies: enemies.iter().map(|id| (*id, 1)).collect(),
+            characters: Vec::new(),
+            lent: Vec::new(),
+            endgame,
+            shields: None,
+            timed: None,
+            timed_shields: None,
+        }
+    }
+
     #[test]
     fn a_fight_needs_both_its_place_and_its_length() {
-        let stygian = Some(Endgame::Stygian(None));
-        assert!(Listing::default().holds(None, 0.5));
+        let stygian = fight(Some(Endgame::Stygian(None)), &[]);
+        let outside = fight(None, &[]);
+        assert!(Listing::default().holds(&outside, 0.5));
         let mut listing = Listing {
             lengths: Lengths::from(30),
             ..Listing::default()
         };
         listing.toggle(Place::Elsewhere);
-        assert!(listing.holds(stygian, 45.));
-        assert!(!listing.holds(stygian, 12.));
-        assert!(!listing.holds(None, 45.));
+        assert!(listing.holds(&stygian, 45.));
+        assert!(!listing.holds(&stygian, 12.));
+        assert!(!listing.holds(&outside, 45.));
         listing.toggle(Place::Elsewhere);
-        assert!(listing.holds(None, 45.));
+        assert!(listing.holds(&outside, 45.));
+    }
+
+    #[test]
+    fn enemies_can_be_hidden_or_always_shown() {
+        let mut listing = Listing {
+            lengths: Lengths::from(30),
+            ..Listing::default()
+        };
+        listing.treat(&[1, 2], Treatment::Hidden);
+        assert!(!listing.holds(&fight(None, &[1, 2]), 45.));
+        // Something else was there.
+        assert!(listing.holds(&fight(None, &[1, 3]), 45.));
+        // Appeared before Aaru started.
+        assert!(listing.holds(&fight(None, &[]), 45.));
+        listing.treat(&[3], Treatment::Shown);
+        listing.toggle(Place::Elsewhere);
+        assert!(listing.holds(&fight(None, &[1, 3]), 2.));
+        listing.treat(&[3], Treatment::Hidden);
+        assert_eq!(listing.treatment(3), Treatment::Hidden);
+        assert!(!listing.shown_enemies.contains(&3));
+        listing.treat(&[1, 2, 3], Treatment::Usual);
+        assert!(listing.hidden_enemies.is_empty());
     }
 
     #[test]

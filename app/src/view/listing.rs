@@ -5,12 +5,26 @@ use gpui_kit::component::Disableable as _;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue};
 
+use super::dialog::dialog_scroll;
+use super::fights::Foe;
 use super::settings::{block, choices};
 use super::*;
-use crate::listing::{Lengths, Listing, Place};
+use crate::listing::{Lengths, Listing, Place, Treatment};
 
 /// Shortest lengths offered, to leave out what was started over.
 const LEASTS: [u32; 4] = [10, 30, 60, 120];
+
+/// Enemies in sight, and the height of each.
+const FOES: usize = 5;
+const FOE: f32 = 34.;
+/// Height of the application that the choices cannot take: the title bar and what is around them.
+const AROUND: f32 = 250.;
+
+/// It is open.
+pub(super) struct ListingWindow {
+    focus: FocusHandle,
+    scroll: ScrollHandle,
+}
 
 /// The slider of the two ends.
 pub(super) struct Ends {
@@ -70,13 +84,14 @@ impl Stats {
         }
     }
 
-    /// The lengths, then the places.
-    pub(super) fn listing(&self, cx: &mut Context<Self>) -> Div {
+    /// The lengths, the places, then the enemies.
+    pub(super) fn listing(&self, model: &Model, cx: &mut Context<Self>) -> Div {
         let text = self.text();
         v_flex()
             .gap_5()
             .child(block(text.duration, self.listed_lengths(cx)))
             .child(block(text.fights.places, self.listed_places(cx)))
+            .child(block(text.enemies, self.listed_foes(model, cx)))
     }
 
     fn listed_lengths(&self, cx: &mut Context<Self>) -> Div {
@@ -100,7 +115,6 @@ impl Stats {
             to => text.length(to),
         };
         v_flex()
-            .max_w(px(432.))
             .gap_3()
             .child(
                 h_flex()
@@ -115,18 +129,16 @@ impl Stats {
     }
 
     fn listed_places(&self, cx: &mut Context<Self>) -> Div {
-        v_flex().children(Place::ALL.map(|place| {
+        h_flex().flex_wrap().children(Place::ALL.map(|place| {
             let name = self.place_name(place);
             let listed = !self.settings.listing.hidden.contains(&place);
             press(("listed-place", place as u64), name.clone())
                 .role(Role::CheckBox)
                 .selected(listed)
+                .w(relative(0.5))
                 .h(px(30.))
-                .px(px(8.))
-                .mx(px(-8.))
                 .gap(px(10.))
                 .rounded(px(CORNER))
-                .hover(|style| style.bg(theme::hover()))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     let mut listing = this.settings.listing.clone();
                     listing.toggle(place);
@@ -136,6 +148,67 @@ impl Stats {
                 .child(Checkbox::new("listed").checked(listed).tab_stop(false))
                 .child(name)
         }))
+    }
+
+    fn listed_foes(&self, model: &Model, cx: &mut Context<Self>) -> Div {
+        let text = self.text();
+        let page = self.fights_page(model, cx);
+        let search = self.enemy_search.as_ref();
+        let query = search.map_or_else(String::new, |s| s.read(cx).value().trim().to_lowercase());
+        let found = page.foes.iter().enumerate();
+        let found = found.filter(|(_, foe)| foe.name.to_lowercase().contains(&query));
+        let found: Vec<usize> = found.map(|(place, _)| place).collect();
+        let count = found.len();
+        let draw = cx.processor(move |this: &mut Self, range: Range<usize>, _, cx| {
+            let shown = found.get(range).unwrap_or_default().iter();
+            let shown = shown.filter_map(|place| page.foes.get(*place));
+            shown.map(|foe| this.foe_row(foe, cx)).collect::<Vec<_>>()
+        });
+        let list = if count == 0 {
+            small(text.nothing_here).into_any_element()
+        } else {
+            uniform_list("foes", count, draw)
+                .size_full()
+                .into_any_element()
+        };
+        v_flex()
+            .gap_2()
+            .child(small(text.fights.enemies_detail))
+            .children(search.map(|search| Input::new(search).cleanable(true)))
+            // Always as high: the window would move while the player types.
+            .child(div().h(px(FOE * FOES as f32)).child(list))
+    }
+
+    fn foe_row(&self, foe: &Foe, cx: &mut Context<Self>) -> AnyElement {
+        let text = self.text();
+        let Some(&first) = foe.ids.first() else {
+            return div().into_any_element();
+        };
+        let now = self.settings.listing.treatment(first);
+        let treatments = [
+            (Treatment::Usual, text.fights.usual),
+            (Treatment::Hidden, text.fights.hide),
+            (Treatment::Shown, text.fights.always_show),
+        ];
+        let treatments = treatments.map(|(treatment, label)| {
+            let ids = foe.ids.clone();
+            chip(label, treatment == now).on_click(cx.listener(move |this, _, _, cx| {
+                let mut listing = this.settings.listing.clone();
+                listing.treat(&ids, treatment);
+                this.keep_listing(listing, cx);
+            }))
+        });
+        h_flex()
+            .id(("foe", first))
+            .h(px(FOE))
+            .w_full()
+            .gap_2()
+            .child(enemy_icons(&[(first, 1)]))
+            .child(div().min_w_0().truncate().child(foe.name.clone()))
+            .child(small_text(text.number(foe.fights as f64)))
+            .child(div().flex_1())
+            .child(choices("treatment", treatments.into()).flex_shrink_0())
+            .into_any_element()
     }
 
     pub(super) fn place_name(&self, place: Place) -> String {
@@ -154,7 +227,8 @@ impl Stats {
                 let focus = cx.focus_handle();
                 // For Escape.
                 focus.focus(window, cx);
-                this.fights_view.window = Some(focus);
+                let scroll = ScrollHandle::new();
+                this.fights_view.window = Some(ListingWindow { focus, scroll });
                 cx.notify();
             }))
     }
@@ -167,9 +241,11 @@ impl Stats {
     pub(super) fn listing_window(
         &self,
         model: &Model,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
-        let focus = self.fights_view.window.as_ref()?;
+        let ListingWindow { focus, scroll } = self.fights_view.window.as_ref()?;
+        let room = f32::from(inner_size(window).height) - AROUND;
         let text = self.text();
         let hidden = self.fights_page(model, cx).hidden;
         let all = Button::new("list-all")
@@ -179,9 +255,14 @@ impl Stats {
             .disabled(self.settings.listing == Listing::default())
             .on_click(cx.listener(|this, _, _, cx| this.keep_listing(Listing::default(), cx)));
         let panel = self
-            .dialog_panel(480., text.fights.to_list, Self::close_listing, cx)
+            .dialog_panel(560., text.fights.to_list, Self::close_listing, cx)
             .child(small(text.fights.to_list_detail))
-            .child(self.listing(cx))
+            .child(dialog_scroll(
+                "listing",
+                room,
+                scroll,
+                self.listing(model, cx),
+            ))
             .child(
                 h_flex()
                     .justify_between()
