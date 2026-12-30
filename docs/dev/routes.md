@@ -3,9 +3,9 @@
 Asked by Antoine on 2026-12-29. A route is a list of steps: a teleport point, then what to
 gather from there, in order.
 
-- `src/routes.rs` asks and makes them, `src/guide.rs` follows the player along one,
-  `app/src/view/map/routes.rs` is the "Routes" tab of the Map page, and
-  `app/src/overlay/guide.rs` the panel over the game, at the place of the radar.
+- `crates/aaru-core/src/map/routes.rs` asks and makes them, `crates/aaru-core/src/map/guide.rs` follows the player along one,
+  `crates/aaru/src/view/map/routes.rs` is the "Routes" tab of the Map page, and
+  `crates/aaru/src/overlay/guide.rs` the panel over the game, at the place of the radar.
 - The site recommends 55 (`get_recommend_path`, then `get_share_map_spots`, which wants
   `map_id` as a string): Teyvat's specialties only, without the last ones, and without part of
   the points (118 of the 175 Qingxin). The titles are poor translations: the page uses the name
@@ -19,7 +19,7 @@ gather from there, in order.
   The dark lines of the map do not tell them: over 413 pairs of teleport points of Mondstadt and
   Liyue, 40 to 500 m apart, the number of lines between two has next to nothing to do with their
   difference in height (correlation of 0.1), on 2026-12-29.
-- `src/water.rs` tells the water of Teyvat by its colour on the site's images of the background
+- `crates/aaru-core/src/map/water.rs` tells the water of Teyvat by its colour on the site's images of the background
   (288 of 256 pixels, 8 m each, 2 MB). A walk with more than 60 m of water in one go counts as
   very long, so another start or order replaces it. Over all 166 kinds of points, legs across
   more than 60 m of water went from 199 to 11, the last ones towards islands. Snow,
@@ -76,7 +76,7 @@ gather from there, in order.
   goes past all of them at once and says how many (`Guide::look_around`); if one is announced
   later, it comes back. Only for the items known to be announced
   (`Harvest::is_announced`), and never for Withering Purpurbloom.
-- `src/harvest.rs` keeps what is gathered or mined, even without a route, in `gathered.json` of
+- `crates/aaru-core/src/map/harvest.rs` keeps what is gathered or mined, even without a route, in `gathered.json` of
   the account. A route leaves it out until it grows back. Without a route, an ore counts when it
   goes away beside the player, then the bag gets more of it: not tried in game.
 - It grows back after 24 hours (iron), 48 or 72 (other ores), 46 (specialties), then it is erased with
@@ -99,7 +99,7 @@ Read live from [Qiqi's Notebook](https://qiqis-notebook.com): a new route needs 
 its team, agreed on Discord on 2026-12-30 ("we are a public resource"). They were promised a credit with a
 link back, and a proper user agent: `web::FAN_SITES` get `Aaru/<version> (+<repository>)`.
 
-- `src/notebook.rs` asks and converts, `app/src/view/map/players.rs` shows. Their API is not documented:
+- `crates/aaru-core/src/map/notebook.rs` asks and converts, `crates/aaru/src/view/map/players.rs` shows. Their API is not documented:
   what follows was seen on 2026-12-29 and can change.
 - `/v1/gateway/routes`: 20 a page, the last changed first, `sort=Views`, `verified=true`. Their host keeps the
   answers close: the same addresses as their own site must be asked. `/v1/api/routes?query=`: the search, in the titles only,

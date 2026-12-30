@@ -36,8 +36,8 @@ Who triggered a reaction, and who buffs whom.
 
 ## Buffs
 
-`src/buffs.rs`, in `Fight.buffs`. Shown below the DPS chart, on the same axis, and
-under a hit once clicked (`app/src/view/buffs.rs`).
+`crates/aaru-core/src/combat/buffs.rs`, in `Fight.buffs`. Shown below the DPS chart, on the same axis, and
+under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
 
 - `[effect]` in `config/protocol.toml` (command 6247, kind 1) reports each step of an
   effect put on someone or taken off. The two are paired by target and `instance`. The

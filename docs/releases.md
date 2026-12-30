@@ -9,10 +9,10 @@ since 2026-12-28, and the first version is 0.1.0.
 
 - One number for everything, `version` under `[workspace.package]` in the root
   `Cargo.toml`: the window, the properties of `aaru.exe`, the WebSocket, the exported
-  fights and wishes. Always three numbers, never a suffix: `src/updates.rs` ignores
+  fights and wishes. Always three numbers, never a suffix: `crates/aaru-core/src/online/updates.rs` ignores
   anything else.
 - Before 1.0.0, raise the second number for something new and the third for fixes only.
-- The commit comes from Git when building (`app/build.rs`), or from `AARU_COMMIT` when
+- The commit comes from Git when building (`crates/aaru/build.rs`), or from `AARU_COMMIT` when
   the sources were copied without their Git folder, as on the PC. If neither is there,
   only the version is shown.
 - "Unofficial build" shows under it, unless `AARU_OFFICIAL` is set when building. Only the
@@ -39,7 +39,7 @@ To publish, with Antoine's agreement each time:
 ### Release notes
 
 After an update, Aaru shows what changed since the version used before
-(`updates::news_since`, `app/src/view/whats_new.rs`). It only takes one section of the
+(`updates::news_since`, `crates/aaru/src/view/whats_new.rs`). It only takes one section of the
 notes of each version installed since then, so its title must not change:
 
 ```markdown
@@ -54,7 +54,7 @@ Anything else, which Aaru does not show.
 ```
 
 The same section of every published version is in the settings, under Release notes
-(`updates::all_news`, `app/src/view/releases.rs`).
+(`updates::all_news`, `crates/aaru/src/view/releases.rs`).
 
 - The title is exactly `## What's new`, on its own line. Capitals and the kind of
   apostrophe do not matter. The section stops at the next `## ` title, so use `###` inside.
@@ -84,7 +84,7 @@ field by field. The game's raw packets never leave it.
 | `driver` feature | never | only to check the interface |
 | `record`, `analyze`, `presence`, `listen` | not shipped | as needed |
 
-- `server::DEBUG` is the switch. The tests in `tests/server.rs` check that a normal
+- `server::DEBUG` is the switch. The tests in `crates/aaru-core/tests/server.rs` check that a normal
   build refuses packets even when they are asked for and turned on.
 - Never build a release with `--all-features`: it would bring `debug`, `driver` and
   `training`.
@@ -184,7 +184,7 @@ This gives no right to the images: it remains tolerated use.
 
 Asked for by Antoine: light, and nothing like the usual assistants. There is no other
 program: `aaru-<version>-setup.exe` is `aaru.exe` itself, as in the archive.
-`app/src/setup.rs` decides and does, `app/src/view/setup.rs` is the window.
+`crates/aaru/src/setup.rs` decides and does, `crates/aaru/src/view/setup.rs` is the window.
 
 - An official build opened outside its folder offers to copy itself to
   `C:\Program Files\Aaru`, or to an `Aaru` folder inside the one that is chosen. Other builds
@@ -205,7 +205,7 @@ program: `aaru-<version>-setup.exe` is `aaru.exe` itself, as in the archive.
   folder of the program (`setup::images`), which takes those of an Aaru used before without
   being installed, and they go with it.
 - **Uninstalling closes Aaru**: it is asked to quit as with its own button, through
-  `app/src/instance.rs`, then stopped if it is still there after 10 s. Installing or
+  `crates/aaru/src/instance.rs`, then stopped if it is still there after 10 s. Installing or
   replacing only says that Aaru is open: closing it could lose a session of the game.
 - **After an update** of an Aaru that is not installed, its next launch offers to install it,
   unless "Open without installing" was already clicked there.
@@ -244,7 +244,7 @@ first versions are published unsigned, with their hash, and the question comes b
 once Aaru has some users. The signature of updates is separate, see below.
 
 The properties of `aaru.exe` give its name, version, license and the HoYoverse notice:
-`app/aaru.rc`, filled in by `app/build.rs`.
+`crates/aaru/aaru.rc`, filled in by `crates/aaru/build.rs`.
 
 ### What GitHub signs by itself
 
@@ -267,7 +267,7 @@ weakness, since a workflow can use it. Only a key kept outside GitHub covers tha
 ## Announcements
 
 Asked for by Antoine: a line above the page, for example when a new version of the game is
-out and Aaru is not ready. Built in `src/announcements.rs` and `app/src/view/notice.rs`.
+out and Aaru is not ready. Built in `crates/aaru-core/src/online/announcements.rs` and `crates/aaru/src/view/notice.rs`.
 
 - To publish one, open
   [this form](https://github.com/JiveOff/aaru/issues/new?template=4-announcement.yml&labels=announcement):
@@ -286,13 +286,13 @@ out and Aaru is not ready. Built in `src/announcements.rs` and `app/src/view/not
 
 Asked for by Antoine: Aaru updates itself from GitHub's releases.
 
-Built, in `src/updates.rs`, `Stats::look_for_updates` and `app/src/restart.rs`:
+Built, in `crates/aaru-core/src/online/updates.rs`, `Stats::look_for_updates` and `crates/aaru/src/restart.rs`:
 
 1. At launch, then every 5 minutes while it runs, Aaru asks
    `GET https://api.github.com/repos/<owner>/<repo>/releases/latest`. No account, no
    identifier, not even the version of this copy. Any failure is silent. A
    switch in the Third-party services settings turns it off.
-   How often is in `src/github.rs`, shared with the announcements (every 10 minutes).
+   How often is in `crates/aaru-core/src/online/github.rs`, shared with the announcements (every 10 minutes).
    Without an account, GitHub answers 60 requests an hour to one address: a running Aaru
    makes 18. The wait doubles after a failure, up to an hour. A refusal (403 or 429) stops
    both for an hour, and with fewer than 20 answers left the announcements slow down to
@@ -319,7 +319,7 @@ never leaves the device and GitHub does not have it, so a stolen GitHub account 
 push a program to installed copies.
 
 - The signature was checked against a real one of this key (a commit), and against
-  archives signed by a throwaway key (`tests/update/`).
+  archives signed by a throwaway key (`crates/aaru-core/tests/update/`).
 - Tried for real on 2026-12-28, from 0.1.0 to 0.1.1 on Antoine's PC: one click, and Aaru
   started again on the new version. Not tried: an update while Genshin is open.
 - **A second YubiKey holds the same key**, checked on 2026-12-28 by signing with it: losing

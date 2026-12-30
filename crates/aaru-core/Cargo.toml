@@ -1,0 +1,67 @@
+[package]
+name = "aaru-core"
+version.workspace = true
+edition = "2024"
+license = "GPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[features]
+# Lets the WebSocket give the game's packets, which hold the account's data. Never in
+# a build made for others.
+debug = []
+# The Training page and its catalogue, data/rotations.json, which is not in the
+# repository. Never in a build made for others until KQM agrees.
+training = []
+
+[dependencies]
+anyhow = "1"
+# A copy of tawan475's fork, which also reads compressed messages, with limits of ours: see
+# its AARU.md.
+auto-artifactarium = { path = "../../vendor/auto-artifactarium" }
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+discord-rich-presence = "1.2"
+etherparse = "0.16"
+flate2 = "1.1"
+getrandom = "0.4"
+image = { version = "0.25", default-features = false, features = ["png", "webp"] }
+# Checks who signed an update.
+pgp = { version = "0.23", default-features = false }
+# The game's messages, in the version that auto-artifactarium uses.
+protobuf = "3.7"
+prost-reflect = { version = "0.16", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+# Numbers go through JSON to protobuf without losing a digit.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+# Opens the archive of an update on Linux.
+tar = { version = "0.4", default-features = false }
+toml = "0.9"
+tracing = "0.1"
+tracing-subscriber = "0.3"
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+# Opens the archive of an update.
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+csv = "1"
+
+[target.'cfg(windows)'.dependencies]
+pktmon = "0.6.2"
+# Encryption and certificates come from Windows.
+ureq = { version = "3.6", default-features = false, features = ["gzip", "native-tls-no-default"] }
+windows-sys = { version = "0.61", features = ["Wdk_System_SystemServices", "Win32_Foundation", "Win32_Globalization", "Win32_Security_Credentials", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_ToolHelp", "Win32_System_LibraryLoader", "Win32_System_Pipes", "Win32_System_SystemInformation"] }
+
+[target.'cfg(not(windows))'.dependencies]
+# Encryption goes inside the executable, and certificates come from the system.
+ureq = { version = "3.6", default-features = false, features = ["gzip", "rustls", "platform-verifier"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+rustix = { version = "1.1", features = ["process", "thread"] }
+socket2 = { version = "0.6", features = ["all"] }
+
+[lints]
+workspace = true
+
+[build-dependencies]
+flate2 = "1.1"
+protox = "0.10"

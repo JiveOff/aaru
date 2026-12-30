@@ -31,10 +31,10 @@ up in the executable.
 The application downloads the images from gi.yatta.moe when they are shown, and the official
 map with its lists of points from HoYoverse's own sites: this repository only has the images
 visible in the screenshots of `docs/images/`, and one screenshot of the game,
-`app/assets/onboarding/game.webp`, which is also in the executable: it is behind the
+`crates/aaru/assets/onboarding/game.webp`, which is also in the executable: it is behind the
 radar and the circle in the first launch's question about the chests.
 
-The emote in `app/assets/emotes/` is not Aaru's either, and the GPL gives no right to it.
+The emote in `crates/aaru/assets/emotes/` is not Aaru's either, and the GPL gives no right to it.
 
 The video in the README shows the game, and its music is "Nephrite of Deshret" by HOYO-MiX:
 both belong to HoYoverse.
@@ -65,7 +65,7 @@ both belong to HoYoverse.
 | [Teyvat.me](https://teyvat.me) | tawan475 | thanks only | MIT |
 | [GPUI](https://github.com/zed-industries/gpui) | Zed Industries | dependency | Apache-2.0 |
 | [GPUI Kit](https://github.com/longbridge/gpui-kit) | Longbridge | dependency | Apache-2.0 |
-| [Inter](https://github.com/rsms/inter) | The Inter Project Authors | `src/fonts/`, see `config/LICENSE-inter` | OFL-1.1 |
+| [Inter](https://github.com/rsms/inter) | The Inter Project Authors | `crates/aaru-core/src/fonts/`, see `config/LICENSE-inter` | OFL-1.1 |
 | [Lucide](https://github.com/lucide-icons/lucide) | Lucide Icons | dependency | ISC |
 | [discord-rich-presence](https://github.com/vionya/discord-rich-presence) | vionya | dependency | MIT |
 | [tray-icon](https://github.com/tauri-apps/tray-icon) | Tauri | dependency | MIT OR Apache-2.0 |
@@ -81,7 +81,7 @@ been under AGPL-3.0 since 2026-09-19.
 `config/exploration_max.toml` is adapted from genshin-anomaly's table, with the changes
 listed at its top. Its license, Apache-2.0, is in `config/LICENSE-genshin-anomaly`.
 
-The fonts of `src/fonts/` are Inter, cut down by `src/fonts/make.py`. They stay under the SIL Open
+The fonts of `crates/aaru-core/src/fonts/` are Inter, cut down by `crates/aaru-core/src/fonts/make.py`. They stay under the SIL Open
 Font License 1.1, also inside the executable: see `config/LICENSE-inter`.
 
 `tools/build_marks.py` takes the table of the points of Teyvat.me's map. Its license, MIT, is in

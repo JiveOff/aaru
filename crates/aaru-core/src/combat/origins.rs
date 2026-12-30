@@ -1,0 +1,84 @@
+//! Where a hit comes from: attack, skill, burst… The game refers to its effects
+//! by a hash of their internal name, see `data/origins.toml`.
+
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+use serde::{Deserialize, Serialize};
+
+use crate::ids::by_id;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Origin {
+    /// Normal, charged or plunging.
+    Attack,
+    Skill,
+    Burst,
+    /// Passive talent or constellation.
+    Passive,
+    /// Effect missing from the table.
+    Other,
+}
+
+#[derive(Deserialize)]
+struct File {
+    abilities: HashMap<String, Origin>,
+    #[serde(deserialize_with = "by_id")]
+    gadgets: HashMap<u64, Origin>,
+}
+
+struct Origins {
+    abilities: HashMap<u64, (String, Origin)>,
+    gadgets: HashMap<u64, Origin>,
+}
+
+static ORIGINS: LazyLock<Origins> = LazyLock::new(|| {
+    let file: File =
+        toml::from_str(include_str!("../../../../data/origins.toml")).expect("data/origins.toml");
+    Origins {
+        abilities: file
+            .abilities
+            .into_iter()
+            .map(|(name, origin)| (hash(&name), (name, origin)))
+            .collect(),
+        gadgets: file.gadgets,
+    }
+});
+
+/// Hash of an effect name, as found in the packets.
+pub fn hash(name: &str) -> u64 {
+    let hash = name.bytes().fold(0u32, |hash, byte| {
+        hash.wrapping_mul(131).wrapping_add(u32::from(byte))
+    });
+    u64::from(hash)
+}
+
+pub fn ability(hash: u64) -> Option<Origin> {
+    ORIGINS.abilities.get(&hash).map(|(_, origin)| *origin)
+}
+
+/// The effect's internal name, if it is in the table.
+pub fn name(hash: u64) -> Option<&'static str> {
+    ORIGINS.abilities.get(&hash).map(|(name, _)| name.as_str())
+}
+
+pub fn gadget(id: u64) -> Option<Origin> {
+    ORIGINS.gadgets.get(&id).copied()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Hashes seen in a real session.
+    #[test]
+    fn matches_the_hashes_seen_in_packets() {
+        assert_eq!(hash("Default"), 1178079449);
+        assert_eq!(ability(1522849190), Some(Origin::Attack)); // Skirk
+        assert_eq!(ability(1850807351), Some(Origin::Passive)); // Yae Miko
+        assert_eq!(gadget(42114003), Some(Origin::Burst)); // Skirk
+        let rain_sword = hash("Avatar_Xingqiu_Minazuki_Attack01");
+        assert_eq!(ability(rain_sword), Some(Origin::Burst));
+    }
+}

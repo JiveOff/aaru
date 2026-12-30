@@ -10,16 +10,16 @@ on:
       - .github/workflows/linux.yml
       - .github/workflows/data.yml
       - tools/pack_linux.sh
-      - app/src/desktop.rs
-      - app/src/setup.rs
-      - app/src/setup/linux.rs
-      - app/src/overlay/linux.rs
-      - app/src/overlay/x11.rs
-      - src/capture_linux.rs
-      - src/game_linux.rs
-      - src/report.rs
-      - src/updates.rs
-      - src/wish_log/wine.rs
+      - crates/aaru/src/desktop.rs
+      - crates/aaru/src/setup.rs
+      - crates/aaru/src/setup/linux.rs
+      - crates/aaru/src/overlay/linux.rs
+      - crates/aaru/src/overlay/x11.rs
+      - crates/aaru-core/src/capture/linux.rs
+      - crates/aaru-core/src/capture/game/linux.rs
+      - crates/aaru-core/src/capture/report.rs
+      - crates/aaru-core/src/online/updates.rs
+      - crates/aaru-core/src/wishes/wish_log/wine.rs
 
 permissions:
   contents: read

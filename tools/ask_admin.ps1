@@ -3,7 +3,7 @@
 #
 #   powershell -ExecutionPolicy Bypass -File tools\ask_admin.ps1 target\release\aaru.exe
 #
-# Done after the build rather than by app/build.rs for two reasons: GPUI already puts its
+# Done after the build rather than by crates/aaru/build.rs for two reasons: GPUI already puts its
 # own manifest in the executable, and two cannot be linked together; and what the build
 # makes for tests must run without a prompt.
 param([Parameter(Mandatory)][string]$Program)

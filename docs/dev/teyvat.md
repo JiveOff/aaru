@@ -9,7 +9,7 @@ arrived. Do not send anything to the real site from a test, nor without Antoine'
 
 ## What goes
 
-- `src/leyline.rs` makes the file: GOOD version 3 with the site's additions, called Leyline
+- `crates/aaru-core/src/export/leyline.rs` makes the file: GOOD version 3 with the site's additions, called Leyline
   (`gi_*`). `source` says "Aaru": never pass for Teyvat.me Capture.
 - The player chooses the parts (`Part`). Those left out are named in `gi_off`, for the site not
   to take them for empty. The UID always goes, since it says whose account it is. The profile
@@ -20,11 +20,11 @@ arrived. Do not send anything to the real site from a test, nor without Antoine'
 
 ## When
 
-- `app/src/teyvat.rs`: only while the game is connected, never a saved account nor a
+- `crates/aaru/src/teyvat.rs`: only while the game is connected, never a saved account nor a
   recording. The whole file once per login, once the account has not changed for 5 s.
 - With the live sync, then only what changes: `Shared::changes` gives a "GOOD-X-delta". At most
   one every 15 s, or 5 s when the site says that one of its pages shows the account.
-- `Sync` in `src/teyvat.rs` decides, without clock nor network of its own. A delta that failed goes
+- `Sync` in `crates/aaru-core/src/export/teyvat.rs` decides, without clock nor network of its own. A delta that failed goes
   again as it was: the site may have stored it, and ignores another one with the same number.
   When the site is lost, or asks for it (`collapse`), the whole file goes again.
 - Before the first file of a login, `verify-key` tells whose key it is. A key for a single
@@ -33,7 +33,7 @@ arrived. Do not send anything to the real site from a test, nor without Antoine'
 ## The key
 
 - An import key, made by the player on the site: `gdt_uk_` for all their accounts (Settings), or
-  `gdt_ik_` for one. Kept by `src/secret.rs`: the Credential Manager of Windows, elsewhere a file
+  `gdt_ik_` for one. Kept by `crates/aaru-core/src/online/secret.rs`: the Credential Manager of Windows, elsewhere a file
   with mode 0600. Its `Debug` hides it. Removed with the data when Aaru is uninstalled.
 - Signing in (OAuth, with PKCE and `http://127.0.0.1:<port>/callback`) would replace it. On
   2026-12-30, the site only accepts the client identifier of Teyvat.me Capture, which is not ours to
@@ -42,7 +42,7 @@ arrived. Do not send anything to the real site from a test, nor without Antoine'
 
 ## The points of its map
 
-`src/teyvat_map.rs` adds what the player marked on the site's map to `ticks.json`, including what
+`crates/aaru-core/src/map/teyvat_map.rs` adds what the player marked on the site's map to `ticks.json`, including what
 they brought there from the official map. It never takes a point away.
 
 - Only `GET /api/v1/accounts/{id}/map-marks` gives them, and only to a personal token: neither the
@@ -70,5 +70,5 @@ they brought there from the official map. It never takes a point away.
 ## Trying it
 
 A debug build with `AARU_TEYVAT_PORT=<port>` sends to `http://127.0.0.1:<port>/api` instead,
-recordings included, and reads the points of the map there. The tests of `src/teyvat.rs`, `src/teyvat_map.rs` and `app/src/teyvat.rs` have a small server
+recordings included, and reads the points of the map there. The tests of `crates/aaru-core/src/export/teyvat.rs`, `crates/aaru-core/src/map/teyvat_map.rs` and `crates/aaru/src/teyvat.rs` have a small server
 of their own.

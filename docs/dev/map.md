@@ -1,6 +1,6 @@
 # Map page and chests
 
-- `src/world.rs` follows what the server announces around the player: chests (`appear`),
+- `crates/aaru-core/src/map/world.rs` follows what the server announces around the player: chests (`appear`),
   their state (`object_state`), their opening (`chest_opened`), and the player's position,
   which the game itself sends about twice a second in its combat batches.
 - A chest is known by its group and config numbers: the same for everyone, at every login.
@@ -43,7 +43,7 @@
 
 ## Where the player went
 
-- `src/trail.rs` keeps the position in `trail.jsonl`, one file per account: a stretch per
+- `crates/aaru-core/src/map/trail.rs` keeps the position in `trail.jsonl`, one file per account: a stretch per
   line, ended by a teleport, a loading screen or two minutes. Only the points that change
   the line stay, 1.5 m at most from the walk. A setting turns it off, and the page erases it.
 - 17 KB for an hour, measured on a made-up walk (runs and fights, nearly no pause), not on a
@@ -54,23 +54,23 @@
   a saurian that sends no position leaves a gap, or a straight line under 60 m.
 - In someone else's world, the walk is recorded too: it is still the player's.
 - Drawn in advance on transparent images laid over the map, away from the window's thread
-  (`app/src/view/map/ink.rs`): as shapes, 1,000 hours took a second for each frame. What
-  was walked since they were made is drawn as shapes. `app/src/view/map/trail.rs` decides
+  (`crates/aaru/src/view/map/ink.rs`): as shapes, 1,000 hours took a second for each frame. What
+  was walked since they were made is drawn as shapes. `crates/aaru/src/view/map/trail.rs` decides
   which images to show: the ones before stay until those of the new zoom are all there.
 
 ## The official map
 
-- One map per world (`MAPS` in `src/map.rs`), found from the scene number of the game. The page
+- One map per world (`MAPS` in `crates/aaru-core/src/map.rs`), found from the scene number of the game. The page
   changes map when the player arrives in another world; a domain leaves the last one. A menu
   shows the others by hand.
 - `scale` and `shift` were fitted on the waypoints: their position in the game comes from
   `BinOutput/Scene/Point/scene<N>_point.json` of animegamedata2, the one on the map from the
   site (`label_ids=3`). Checked in game: Teyvat, and the change of world. The Temple of Space is drawn at 0.95 pixel
   for a metre, the Frost Moon at 0.57.
-- `src/map.rs` turns the game's coordinates into the map's, and matches its chests with those
+- `crates/aaru-core/src/map.rs` turns the game's coordinates into the map's, and matches its chests with those
   of the game: same kind, 25 m at most. Its points were placed by hand.
 - The background is made of 256-pixel images at five levels, downloaded like the other images
-  (`src/images.rs`), in a folder named after the version of the map. When HoYoverse changes
+  (`crates/aaru-core/src/online/images.rs`), in a folder named after the version of the map. When HoYoverse changes
   the map, its version changes too: update `MAPS`, all its numbers coming from the site's
   `v3/map/info` (`detail_v2`).
 - The list of chests is asked the first time a map is shown, never saved.
@@ -94,7 +94,7 @@
   have them, and never gray before Aaru has seen a login. Below half a pixel for a metre, one
   stands for each square of 18 pixels at least, a statue or a special one first (`spread`).
 - The other kinds of that group are the special points: Jade Chamber, palaces, meeting points...
-  (`SPECIALS` in `src/routes.rs`, with their icons: a new kind of the site must be added there).
+  (`SPECIALS` in `crates/aaru-core/src/map/routes.rs`, with their icons: a new kind of the site must be added there).
   They show only when the account has them, asked by Antoine the same day, and so does their kind
   in the list. The site leaves out the Spiral Abyss, the Imaginarium Theater and the Stygian
   Onslaught: these come from the game's data (`ENDGAME`), when unlocked too.
@@ -112,7 +112,7 @@
 - A point whose quests are all finished is drawn like one ticked by hand, and hidden with
   "Opened". Its card names its quests, then has the player's note. Their row is under the oculi, not in
   the group "Experience".
-- Quests page (`app/src/view/quests.rs`): `data/quests.json` has every quest that a player can
+- Quests page (`crates/aaru/src/view/quests.rs`): `data/quests.json` has every quest that a player can
   look for, without the hidden ones, the commissions, the weekly requests and the past events.
   Hangouts are left out too: none is in the list of the login. A World Quest that the game places
   nowhere only shows once received: half of these are absent from a very advanced account. So do:
@@ -153,13 +153,13 @@
 - The puzzles are the group 186 of the site, whose names are asked too, in the player's language.
   The game does not say whether most are solved: the map only shows where they are. A challenge
   or a Seelie that the game has shown replaces its point.
-- `app/src/view/map.rs` decodes the images in sight, 256 KB each, and paints them itself: not
+- `crates/aaru/src/view/map.rs` decodes the images in sight, 256 KB each, and paints them itself: not
   through `picture`, as GPUI's elements cannot draw their edge. The same rule applies: 32 MB
   kept (`pictures::too_many`), besides those on display, and nothing once the page is left.
 
 ## Floors under the ground
 
-`src/floors.rs`, with the page in `app/src/view/map/floors.rs`.
+`crates/aaru-core/src/map/floors.rs`, with the page in `crates/aaru/src/view/map/floors.rs`.
 
 - The volumes of the floors are in the game's files (`MultilayerMapRegion`):
   `tools/build_floors.py` writes them to `data/floors.json`. The highest priority wins, then
@@ -180,11 +180,11 @@
 
 ## Names on the map
 
-- `src/regions.rs` asks the site for its names (`v1/map/map_anchor/list`), in the player's language:
+- `crates/aaru-core/src/map/regions.rs` asks the site for its names (`v1/map/map_anchor/list`), in the player's language:
   the regions of each map, and the places inside, each with the rectangle that it covers. The name goes
   in the middle of it. Never saved. A kind of `area_id` is a nation, which the site does not name: the
   name comes from `zones.toml`, by the name of any of its regions. Only Teyvat has nations.
-- `app/src/view/map/names.rs` shows the nations below 0.06 pixel for one of the map, the regions up
+- `crates/aaru/src/view/map/names.rs` shows the nations below 0.06 pixel for one of the map, the regions up
   to 0.3, then the places. A region that the site does not divide stays with the places.
 - A name waits until no wider one is in its way: the zoom from which it has room is worked out once,
   so that nothing comes or goes while the map is dragged. They are drawn over the points, which can
@@ -192,9 +192,9 @@
 
 ## Points ticked on the official map
 
-- `src/ticks.rs` reads what the player pastes: the page `v1/map/point/mark_map_point_list` of a map,
+- `crates/aaru-core/src/map/ticks.rs` reads what the player pastes: the page `v1/map/point/mark_map_point_list` of a map,
   which answers the account that the browser is signed in as. The player opens it, copies it and
-  pastes it in the window of `app/src/view/map/import.rs`. Aaru never asks for it, and has neither
+  pastes it in the window of `crates/aaru/src/view/map/import.rs`. Aaru never asks for it, and has neither
   the password nor the cookies: do not change that. HoYoLAB is signed in to from the page of the map.
 - Asked signed out, it answers `retcode` -2004. An empty list does not say which map it is for.
 - Its `point_id` is the `id` of the points of the site: checked on a real list of 4,602 points of
@@ -210,7 +210,7 @@
 - Only for the Mora chests: any other can be hidden by a puzzle, and one opened before Aaru is never
   sent. `State::LikelyOpened` is for display: never save it, an older Aaru could not read the file.
 - `World::settled` gives the player once they have been followed for 5 s without a teleport nor a
-  silence. `src/passed.rs` then keeps their cell of 20 m, in `passed.json` for each account: under the
+  silence. `crates/aaru-core/src/map/passed.rs` then keeps their cell of 20 m, in `passed.json` for each account: under the
   same switch as the trail, and erased with it.
 - A point of the official map that the game has not shown, 3 cells at most from one of these, is
   probably opened. The game sends up to 4: one is left for points placed by hand. Not below the
@@ -223,7 +223,7 @@
 
 - A button on the card of a chest, an oculus, a puzzle, a challenge or a Seelie. The other points of
   the official map have none: most of them grow back.
-- A point that the game has not shown goes in `found.json` (`src/found.rs`), apart from `ticks.json`:
+- A point that the game has not shown goes in `found.json` (`crates/aaru-core/src/map/found.rs`), apart from `ticks.json`:
   pasting a list again would erase it.
 - What the game has shown keeps its state from before in `marked`, to take it back. The game has
   the last word: sent again, a chest is to take again.

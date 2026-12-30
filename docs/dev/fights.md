@@ -57,7 +57,7 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   and the empty one then comes about 10 s late: if every enemy hit is dead, the
   fight is over 5 s after the last list. A restart can skip the empty list.
 - The time spent in a menu or in the pause is left out of the length of a fight, so of its
-  DPS (`src/combat/pauses.rs`, agreed by Antoine on 2026-12-29 as long as it is sure). A
+  DPS (`crates/aaru-core/src/combat/pauses.rs`, agreed by Antoine on 2026-12-29 as long as it is sure). A
   pause only counts once it closes, and if enemies were listed just before it, then not for
   2 s. An enemy listed, a hit or a skill more than 0.5 s after it opened cancels it: other
   players are there, or its end was missed. In doubt, real time counts, so the DPS is never
@@ -118,7 +118,7 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
 - A fight without a file (older, deleted) opens on its totals.
 - Cost on a made-up fight of 3 minutes and 3,600 hits: 160 KB, 5 ms to write and 4 ms
   to read on Linux. Written every 5 s at most, without holding the model.
-- `app/src/view/fights.rs` lists them all, with filters. A fight without a mode falls
+- `crates/aaru/src/view/fights.rs` lists them all, with filters. A fight without a mode falls
   under "Open world and others": also domains, and fights from before the mode was noted.
 - `Settings::listing` chooses the fights that are listed, by length, place and enemy: asked by
   testers whose resets and small enemies filled the list. The others are hidden, never
@@ -127,7 +127,7 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   to list it. The length is the one
   the lists show, so it depends on `Settings::count`. Pinned fights and the one going on
   always show. The choice is in the settings and in a window of that page
-  (`app/src/view/listing.rs`), and every list follows it: use `Model::listed`. Records, bests and
+  (`crates/aaru/src/view/listing.rs`), and every list follows it: use `Model::listed`. Records, bests and
   the number of attempts still count hidden fights.
 - `marks.json` tells which fights are pinned or deleted. Pinned: never cleaned up. If
   the file cannot be read, nothing is cleaned up at all.
@@ -140,7 +140,7 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
 
 ## Timeline
 
-`app/src/view/timeline.rs` puts everything on one axis (`buffs::Axis`): the DPS curves
+`crates/aaru/src/view/timeline.rs` puts everything on one axis (`buffs::Axis`): the DPS curves
 (`curves.rs`), who was on the field, energy and HP (`gauges.rs`), and the buffs. Asked by
 Antoine on 2026-12-29, from a mockup.
 
@@ -236,7 +236,7 @@ Antoine on 2026-12-29, from a mockup.
 
 ## HP and energy
 
-`src/combat/vitals.rs`, in `Fight.vitals`, exported as `hp`, `energy` and `special_energy`.
+`crates/aaru-core/src/combat/vitals.rs`, in `Fight.vitals`, exported as `hp`, `energy` and `special_energy`.
 
 - The character on the field and the enemies are told by `[props]`, the rest of the team
   by `[stats]`, with the account's number for the character: `avatar_guid` in `[team]`
@@ -278,7 +278,7 @@ Antoine on 2026-12-29, from a mockup.
 ## Enemy resistances
 
 - The server describes each enemy with its resistances (`PROP_RESISTS` in
-  `src/protocol.rs`), so a boss of a new version needs no table. The table in
+  `crates/aaru-core/src/protocol.rs`), so a boss of a new version needs no table. The table in
   `data/gear.json` is only for the gcsim export of fights that lack them.
 - They are the enemy's own values. In every capture up to 7.3, no packet ever
   changed them during a fight: what Viridescent Venerer, Xilonen or Superconduct

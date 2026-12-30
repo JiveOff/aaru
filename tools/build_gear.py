@@ -51,7 +51,7 @@ def real(avatar):
     return avatar.get("useType") == "AVATAR_FORMAL" and avatar["id"] < 10000900
 
 
-# Same as `RESISTS` in src/gear.rs.
+# Same as `RESISTS` in crates/aaru-core/src/account/gear.rs.
 RESISTS = [f"{e}SubHurt" for e in ("physical", "fire", "water", "grass", "elec", "ice", "wind", "rock")]
 # The icon name tells what a button casts.
 CASTS = {"Skill_A_": "attack", "Skill_S_": "skill", "Skill_E_": "burst"}

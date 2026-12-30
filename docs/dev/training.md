@@ -30,7 +30,7 @@ training, it follows the rotation while they fight, then reviews the last fight.
   their times. It keeps the opening and one loop when the rotation repeats,
   everything otherwise.
 - A step is one button, or one string of attacks with what ends it (`N3C`). The
-  Python tool and `steps` in `src/training.rs` must cut them the same way.
+  Python tool and `steps` in `crates/aaru-core/src/combat/training.rs` must cut them the same way.
 - `Progress` aligns what was played with the rotation, cheapest reading first, so
   a skipped or extra button does not lose the player. `Progress::next` is what an
   overlay shows, and `Progress::wait` when to play it.

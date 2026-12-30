@@ -84,7 +84,7 @@ auto-artifactarium exists (`vendor/auto-artifactarium/AARU.md`). Then record aga
 ## 4. Finding the numbers
 
 The recording holds account data: it stays on the PC and is read there, with `analyze`
-(its modes are described at the top of `src/bin/analyze.rs`). It prints numbers only.
+(its modes are described at the top of `crates/aaru-core/src/bin/analyze.rs`). It prints numbers only.
 
 1. Start with `area`: `analyze <file> A B` ranks the pairs of messages that carry the
    same zone on each side.
