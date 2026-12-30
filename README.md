@@ -188,7 +188,8 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
 - **Map**: where you are, live, on the game's official map, with the chests, oculi,
   challenges and Seelies around you, who guards a chest and why it is locked. Everything
   else that the official map has is there too, from its puzzles to the ores, with a search.
-  It changes world with you, shows the names of places, and the underground floor you are on.
+  It changes world with you.
+- **Names** of nations, regions and places on the map, which can be turned off.
 - **What you already found** is marked: the chests opened while Aaru is open, the World Quests
   you finished, and the points you ticked on HoYoverse's interactive map, once you paste its
   list. You can mark a point yourself too.
