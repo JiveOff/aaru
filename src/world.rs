@@ -58,6 +58,9 @@ pub struct Chest {
     /// What to remove to unlock it.
     #[serde(default)]
     pub cover: Option<Cover>,
+    /// Marked as opened by the player: what it was before. The game has the last word.
+    #[serde(default)]
+    pub marked: Option<State>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,6 +151,9 @@ pub struct Challenge {
     pub progress: Progress,
     /// In Unix milliseconds, the last time the game sent it.
     pub seen: i64,
+    /// As for a chest.
+    #[serde(default)]
+    pub marked: Option<Progress>,
 }
 
 impl Challenge {
@@ -279,6 +285,26 @@ impl World {
                 Some(known) => known.opened = known.opened.or(chest.opened),
                 None => self.chests.push(chest),
             }
+        }
+    }
+
+    /// The player says that a chest is opened, or takes it back.
+    pub fn mark_chest(&mut self, group: u64, config: u64, found: bool) {
+        if let Some(chest) = self.find(group, config) {
+            mark(&mut chest.state, &mut chest.marked, State::Opened, found);
+        }
+    }
+
+    /// The same for a challenge or a Seelie.
+    pub fn mark_challenge(&mut self, group: u64, config: u64, found: bool) {
+        let mut challenges = self.challenges.iter_mut();
+        if let Some(known) = challenges.find(|c| (c.group, c.config) == (group, config)) {
+            mark(
+                &mut known.progress,
+                &mut known.marked,
+                Progress::Done,
+                found,
+            );
         }
     }
 
@@ -538,6 +564,7 @@ impl World {
             from: None,
             progress: Progress::ToDo,
             seen: at,
+            marked: None,
         };
         if number == protocol::current().seelie.guide {
             found.from = Some(place);
@@ -578,6 +605,7 @@ impl World {
             guards: Vec::new(),
             challenge: self.earned.contains(&group),
             cover,
+            marked: None,
         };
         if let Some(known) = self.find(group, config) {
             chest.opened = known.opened;
@@ -656,6 +684,7 @@ impl World {
         if let Some(known) = challenges.find(|c| (c.group, c.config) == (group, config)) {
             let progress = progress(known.task, message.int(p.state));
             known.seen = at;
+            known.marked = None;
             return std::mem::replace(&mut known.progress, progress) != progress;
         }
         let state = state(message.int(p.state));
@@ -695,11 +724,15 @@ impl World {
     }
 
     fn set(&mut self, at: i64, group: u64, config: u64, state: State) -> bool {
-        let Some(chest) = self.find(group, config).filter(|c| c.state != state) else {
+        let Some(chest) = self
+            .find(group, config)
+            .filter(|c| c.state != state || c.marked.is_some())
+        else {
             return false;
         };
         chest.state = state;
         chest.seen = at;
+        chest.marked = None;
         if state == State::Opened {
             chest.opened = Some(at);
         }
@@ -764,6 +797,14 @@ impl World {
                 self.released = None;
             }
         }
+    }
+}
+
+fn mark<T: Copy + PartialEq>(now: &mut T, before: &mut Option<T>, done: T, found: bool) {
+    if found && *now != done {
+        *before = Some(std::mem::replace(now, done));
+    } else if !found && let Some(before) = before.take() {
+        *now = before;
     }
 }
 
@@ -1035,6 +1076,27 @@ mod tests {
             received(&mut world, 2, 21033, &gone);
             assert_eq!(world.chests[0].state, state);
         }
+    }
+
+    #[test]
+    fn the_game_has_the_last_word_on_what_the_player_marks() {
+        let mut world = in_teyvat();
+        received(&mut world, 1, 23648, &chest(77, 101));
+        let key = (133319035, 35002);
+        world.mark_chest(key.0, key.1, true);
+        assert_eq!(world.chests[0].state, State::Opened);
+        world.mark_chest(key.0, key.1, false);
+        assert_eq!(world.chests[0].state, State::Locked);
+        world.mark_chest(key.0, key.1, true);
+        received(&mut world, 2, 23648, &chest(77, 0));
+        assert_eq!(world.chests[0].state, State::Ready);
+        world.mark_chest(key.0, key.1, true);
+        let opened = [int(7, key.0), int(13, key.1), int(14, 3)].concat();
+        assert!(received(&mut world, 3, 6884, &opened));
+        assert_eq!(world.chests[0].opened, Some(3));
+        // Nothing left to take back.
+        world.mark_chest(key.0, key.1, false);
+        assert_eq!(world.chests[0].state, State::Opened);
     }
 
     #[test]

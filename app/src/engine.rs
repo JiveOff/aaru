@@ -13,6 +13,7 @@ use aaru_core::combat::{Combat, Count, Fight};
 use aaru_core::decoder::Direction;
 use aaru_core::discord::Link;
 use aaru_core::endgame::{Endgame, Stygian};
+use aaru_core::found::Found;
 use aaru_core::guide::{Guide, Now};
 use aaru_core::harvest::Harvest;
 use aaru_core::history::{self, Summary};
@@ -89,6 +90,8 @@ pub struct Model {
     pub trails: bool,
     /// What they ticked on the official map, once they pasted it.
     pub ticks: Ticks,
+    /// What they marked as found, one point at a time.
+    pub found: Found,
     /// The farming route that the player follows. Never saved.
     pub guide: Option<Guide>,
     /// What to raise, by priority.
@@ -154,6 +157,7 @@ impl Model {
             trail: Trail::default(),
             trails: settings.trails,
             ticks: Ticks::default(),
+            found: Found::default(),
             guide: None,
             goals: Vec::new(),
             prices: Prices::new(),

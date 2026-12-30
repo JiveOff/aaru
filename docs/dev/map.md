@@ -125,6 +125,15 @@
 - A ticked point shows as opened, only where the game has shown nothing: a chest that the game
   sends takes the place of its point (`Map::unseen`). A point that is not ticked proves nothing.
 
+## Points marked as found
+
+- A button on the card of a chest, an oculus, a puzzle, a challenge or a Seelie. The other points of
+  the official map have none: most of them grow back.
+- A point that the game has not shown goes in `found.json` (`src/found.rs`), apart from `ticks.json`:
+  pasting a list again would erase it.
+- What the game has shown keeps its state from before in `marked`, to take it back. The game has
+  the last word: sent again, a chest is to take again.
+
 ## Not done
 
 Chests opened and oculi taken before Aaru, unless they were ticked on the official map; which chest a puzzle gives.
