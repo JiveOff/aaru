@@ -349,6 +349,7 @@ Aaru has no server, no account and no telemetry. What it knows about you is stor
 | Your wish history request, with the key the game created for it | HoYoverse's own service | Only when you click Update. Aaru never saves the key |
 | Requests for the game's images and the descriptions of talents | [gi.yatta.moe](https://gi.yatta.moe), a fan site | When they are shown. Can be turned off |
 | Requests for the images of the official map, its lists of points, its recommended routes, and what players wrote about a point | HoYoverse's sites | When you open the Map page, show a kind of points or a route, click a point or a chest, see the question about nearby chests on the welcome screens, or show the map in the overlay. Turned off with the previous one |
+| Requests for the routes made by players: lists, what you search, what your goals need, the routes you open, and the points they go through | [Qiqi's Notebook](https://qiqis-notebook.com), a fan site whose team agreed | When you choose "By players" in the Routes tab. Can be turned off |
 | A request for Aaru's latest version | GitHub | At launch, then every 5 minutes. Can be turned off |
 | A request for the notes of Aaru's versions | GitHub | At launch after an update, until you close the window that shows them. Turned off with the previous one |
 | A request for the announcements about Aaru | GitHub | At launch, then every 10 minutes. Can be turned off |
