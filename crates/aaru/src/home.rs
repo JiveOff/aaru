@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 use gpui_kit::component::TitleBar;
 use gpui_kit::*;
 
+use crate::accounts;
+use crate::alerts::{self, Alert};
 use crate::tray::{self, Asked};
 use crate::view::Stats;
 use crate::{instance, overlay};
@@ -19,6 +21,9 @@ const LOOK_EVERY: Duration = Duration::from_millis(100);
 /// Hidden without an icon for that long, Aaru shows its window. When the computer starts,
 /// the desktop takes some time to be ready.
 const LOST: Duration = Duration::from_secs(20);
+/// Between two looks at what is about to be lost, and between two notifications, seen or not.
+const ALERTS_EVERY: Duration = Duration::from_secs(60);
+const ALERTS_APART: Duration = Duration::from_secs(3600);
 
 struct Home {
     stats: Entity<Stats>,
@@ -154,6 +159,8 @@ fn closed(cx: &mut App, id: WindowId) {
 async fn watch(cx: &mut AsyncApp) {
     let mut alone: Option<Instant> = None;
     let mut failed = false;
+    let mut told: Option<Alert> = None;
+    let mut next_alert = Instant::now() + ALERTS_EVERY;
     loop {
         cx.background_executor().timer(LOOK_EVERY).await;
         let (summary, wanted, window) = cx.update(|cx| {
@@ -166,6 +173,9 @@ async fn watch(cx: &mut AsyncApp) {
         #[cfg(windows)]
         if let Some(window) = window {
             tray::follow_window(window, summary.fighting, cx);
+        }
+        if alerts::AVAILABLE {
+            follow_alerts(&mut told, &mut next_alert, cx);
         }
         let clicked = tray::follow(wanted.then_some(&summary));
         let asked = clicked.or(instance::asked());
@@ -182,4 +192,38 @@ async fn watch(cx: &mut AsyncApp) {
             None => {}
         }
     }
+}
+
+/// Tells one thing that is about to be lost, if any. `told`: not noted yet, so that it is tried
+/// again if nobody could see it.
+fn follow_alerts(told: &mut Option<Alert>, next: &mut Instant, cx: &mut AsyncApp) {
+    let (looking, waiting) = cx.update(|cx| {
+        let stats = cx.global::<Home>().stats.read(cx);
+        (cx.active_window().is_some(), stats.waits_for_game())
+    });
+    if alerts::showing() && (looking || !waiting) {
+        alerts::hide();
+    }
+    let clicked = alerts::clicked();
+    if (alerts::seen() || clicked || looking)
+        && let Some(alert) = told.take()
+    {
+        accounts::note_alert(&alert);
+    }
+    if clicked {
+        cx.update(|cx| {
+            let stats = cx.global::<Home>().stats.clone();
+            stats.update(cx, |stats, cx| stats.open_reminders(cx));
+            show(cx);
+        });
+    }
+    if looking || alerts::showing() || Instant::now() < *next {
+        return;
+    }
+    *told = cx.update(|cx| cx.global::<Home>().stats.read(cx).next_alert());
+    if let Some(alert) = told {
+        alerts::show(alert.clone());
+    }
+    let wait = told.as_ref().map_or(ALERTS_EVERY, |_| ALERTS_APART);
+    *next = Instant::now() + wait;
 }

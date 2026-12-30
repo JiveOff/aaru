@@ -4,7 +4,7 @@ use super::{block, choices, setting};
 use crate::presence::{Picture, Presence};
 use crate::setup::Place;
 use crate::view::*;
-use crate::{setup, startup, tray};
+use crate::{alerts, setup, startup, tray};
 
 /// Choices for `Settings::keep_fights`.
 const KEEP_FIGHTS: [u32; 5] = [7, 30, 90, 365, 0];
@@ -191,6 +191,19 @@ impl Stats {
         v_flex()
             .gap_6()
             .child(stay.row(text.stay, Some(detail(text.stay_detail, text.stay_without))))
+            .when(alerts::AVAILABLE, |this| {
+                let switch = Toggle::new("alerts")
+                    .checked(self.settings.alerts)
+                    .on_change(cx.listener(|this, on: &bool, _, cx| {
+                        this.settings.alerts = *on;
+                        this.save();
+                        if !*on {
+                            alerts::forget();
+                        }
+                        cx.notify();
+                    }));
+                this.child(switch.row(text.alerts, Some(text.alerts_detail)))
+            })
             .when(startup::available(), |this| {
                 this.child(switch.row(
                     text.startup,

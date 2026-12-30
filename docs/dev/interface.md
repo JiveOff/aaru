@@ -202,8 +202,8 @@ danger zone, which must not be turned on by a click beside it.
 
 ## Without its window
 
-Two settings, both off by default: closing the window leaves Aaru in the notification area,
-and Aaru opens there with the computer.
+Three settings, off by default: closing the window leaves Aaru in the notification area, Aaru
+opens there with the computer, and it notifies before a loss.
 
 - Hidden, the window does not exist: Wayland cannot hide one. `Stats` outlives it, with the
   page on display, the overlay and Discord. What needs a window goes in
@@ -218,6 +218,19 @@ and Aaru opens there with the computer.
   `aaru-fight.ico`, resource 2 of `aaru.rc`. On Linux, the desktop takes the taskbar's icon
   from the menu entry, so it stays blue. `aaru-fight.ico` and the `tray*.png` are made from
   the `.svg`, framed as in `aaru.ico` (`viewBox="4 -3 248 248"`).
+- A notification tells what is about to be lost (`crates/aaru/src/alerts.rs`), three
+  days before: the lines of the overview say the same, sooner (`view/reminders.rs`). Once for
+  each deadline, noted in the account's `alerts.json`; for the fights, once for each length
+  chosen, since some go every day. Only while Aaru waits for the game, and not when its window
+  has the focus. A click opens the overview. It stays among the notifications of the desktop
+  until a click, the game opening, Aaru's window having the focus, or Aaru closing. Noted once
+  the desktop has kept it for a minute, once dismissed or clicked; otherwise tried again an
+  hour later.
+  - Windows: by WinRT. The icon of the notification area can notify too, but Windows erases
+    those after 6.5 s, icon or not, and never lists them (seen on 2026-12-30). The name and the
+    picture come from `HKCU\Software\Classes\AppUserModelId\JiveOff.Aaru`, written before each
+    one, and removed when the setting is turned off or Aaru uninstalled.
+  - Linux: by D-Bus, `org.freedesktop.Notifications`.
 - One Aaru at a time (`crates/aaru/src/instance.rs`): opened again, it calls the first one, which shows
   its window. One per data folder, and never with `--replay`. It is given up first when
   quitting, or the Aaru started by an update would call the one that leaves.
