@@ -24,6 +24,7 @@ pub struct Fight {
     pub resistances: &'static str,
     pub self_inflicted: &'static str,
     pub healing: &'static str,
+    pub food: &'static str,
     /// After an amount of healing.
     pub in_excess: &'static str,
     pub absorbed: &'static str,
@@ -79,6 +80,7 @@ pub(super) static ENGLISH: Fight = Fight {
     resistances: "Resistances",
     self_inflicted: "Self-inflicted",
     healing: "Healing",
+    food: "Food",
     in_excess: "in excess",
     absorbed: "Absorbed by shields",
     on_shield: "shield",
@@ -131,6 +133,7 @@ pub(super) static FRENCH: Fight = Fight {
     resistances: "Résistances",
     self_inflicted: "Auto-infligés",
     healing: "Soins",
+    food: "Nourriture",
     in_excess: "en trop",
     absorbed: "Absorbés par les boucliers",
     on_shield: "bouclier",

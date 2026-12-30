@@ -674,7 +674,11 @@ impl Stats {
                                     Source::Avatar { avatar, .. } => Some(portrait(avatar, 16.)),
                                     _ => None,
                                 })
-                                .child(self.source(healer.source))
+                                .child(if healer.food {
+                                    text.fight.food.to_string()
+                                } else {
+                                    self.source(healer.source)
+                                })
                                 .child(
                                     div()
                                         .text_color(theme::secondary())

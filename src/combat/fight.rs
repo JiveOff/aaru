@@ -260,8 +260,9 @@ pub enum Cause {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Heal {
     pub at: i64,
-    /// Whoever gives it, or placed what does.
+    /// Whoever gives it, or placed what does. Nobody for food.
     pub source: Source,
+    pub food: bool,
     pub target: EntityId,
     /// What was given, whether or not there was room for it.
     pub amount: f32,
@@ -273,6 +274,7 @@ pub struct Heal {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Healing {
     pub source: Source,
+    pub food: bool,
     pub gained: f64,
     /// Given to characters who had no room for it.
     pub excess: f64,
@@ -585,14 +587,16 @@ impl Fight {
         self.tally(Count::default()).shares()
     }
 
-    /// Healing per character, most HP gained first.
+    /// Healing per character, and by food, most HP gained first.
     pub fn healing(&self) -> Vec<Healing> {
         let mut totals: Vec<Healing> = Vec::new();
         for heal in &self.heals {
-            let index = totals.iter().position(|t| t.source == heal.source);
+            let same = |t: &Healing| (t.source, t.food) == (heal.source, heal.food);
+            let index = totals.iter().position(same);
             let index = index.unwrap_or_else(|| {
                 totals.push(Healing {
                     source: heal.source,
+                    food: heal.food,
                     gained: 0.0,
                     excess: 0.0,
                     times: 0,

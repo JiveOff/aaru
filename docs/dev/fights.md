@@ -246,8 +246,10 @@ Antoine on 2026-12-29, from a mockup.
   or an object whose owner leads to them. Checked on 2026-12-30 on 12 recordings: 332 of 332
   have the amount of the `[change]` that comes within 1 ms, and none comes twice. It also
   comes at full HP, and for the characters off the field.
-- Two are left out: food, known by its tag, and what nobody gives without any HP gained, up
-  to 1,000,000,000 at the start of a stage.
+- Food is known by its tag. It counts as healing, as `Heal::food`, but is nobody's (asked by
+  Antoine).
+- What nobody gives without any HP gained is left out: up to 1,000,000,000 at the start of a
+  stage.
 - Constellations unlocked while playing are not followed: 24001 is said to tell them (guid
   7, constellation 13), but no recording has one. To record when Antoine unlocks one.
 - Not known: who made a particle, other reasons than those listed. Mavuika

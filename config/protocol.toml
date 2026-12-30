@@ -105,7 +105,7 @@ source = 1
 target = 7
 amount = 15
 gained = 4
-# What gives it, in letters: this one is food, which nobody of the team gives.
+# What gives it, in letters: this one is food.
 tag = 10
 food = "ReHPFoodHeal"
 

@@ -2821,7 +2821,7 @@ fn tells_who_heals() {
         int(h.source, DANICA),
         int(h.target, DANICA),
         float(h.amount, 700.0),
-        float(h.gained, 700.0),
+        float(h.gained, 600.0),
         group(h.tag, &[h.food.as_bytes().to_vec()]),
     ];
     let kind = int(p().combat.kind, p().combat.heal);
@@ -2831,9 +2831,15 @@ fn tells_who_heals() {
     let healing = combat.fights[0].healing();
     let totals: Vec<_> = healing
         .iter()
-        .map(|h| (h.gained, h.excess, h.times))
+        .map(|h| (h.gained, h.excess, h.times, h.food))
         .collect();
-    let expected = [(250.0, 0.0, 1), (200.0, 400.0, 2), (20.0, 0.0, 1)];
+    let expected = [
+        (600.0, 100.0, 1, true),
+        (250.0, 0.0, 1, false),
+        (200.0, 400.0, 2, false),
+        (20.0, 0.0, 1, false),
+    ];
     assert_eq!(totals, expected);
-    assert_eq!(healing[1].source, odette());
+    assert_eq!(healing[0].source, Source::Unattributed);
+    assert_eq!(healing[2].source, odette());
 }

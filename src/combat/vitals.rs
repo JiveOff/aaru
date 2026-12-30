@@ -69,7 +69,7 @@ impl Combat {
 }
 
 impl Combat {
-    /// Someone gives HP to a character of the team. Food is left out.
+    /// Someone gives HP to a character of the team, or food does.
     pub(super) fn heal(&mut self, at: i64, message: Message) {
         let p = &protocol::current().heal;
         let (Some(healer), Some(target)) = (message.int(p.source), message.int(p.target)) else {
@@ -78,18 +78,20 @@ impl Combat {
         let amount = message.float(p.amount).unwrap_or_default();
         let gained = message.float(p.gained).unwrap_or_default();
         let food = (p.tag, Value::Bytes(p.food.as_bytes()));
-        if !(amount.is_finite() && gained.is_finite() && amount > 0.0)
-            || message.fields().any(|field| field == food)
-        {
+        let food = message.fields().any(|field| field == food);
+        if !(amount.is_finite() && gained.is_finite() && amount > 0.0) {
             return;
         }
-        let source = if healer == target {
+        let source = if food {
+            Source::Unattributed
+        } else if healer == target {
             self.source(healer)
         } else {
             self.origin(healer, target).0
         };
         // The game itself fills up the team with absurd amounts, as at the start of a stage.
         let amount = match source {
+            _ if food => amount,
             Source::Unattributed if gained <= 0.0 => return,
             Source::Unattributed => gained,
             _ => amount,
@@ -100,6 +102,7 @@ impl Combat {
             fight.heals.push(Heal {
                 at,
                 source,
+                food,
                 target,
                 amount,
                 gained,
