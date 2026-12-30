@@ -15,9 +15,10 @@ documentation and commits. The only exceptions are the French game names in
 - Read-only. No injection, no memory reading, no proxy, no packet modified or
   sent to the game.
 - No data leaves the machine, apart from the activity sent to the local Discord
-  client, and the wish history request: sent to the game's own web service, only
-  when the user clicks. Its key gives access to the account's wishes: never log
-  it, save it or send it elsewhere. The game's images and the
+  client, and the requests for the wishes and the account's history: sent to the game's
+  own web service, only when the user clicks or opens the page in game (Feedback, wish
+  history), with a switch for the second. Their key gives access to the account's
+  history: never log it, save it, export it or send it elsewhere. The game's images and the
   descriptions of talents are asked to gi.yatta.moe when they are shown, and GitHub
   is asked for Aaru's latest version, for its release notes after an update, and for
   announcements: no identifier in these requests, and a switch to turn off each of the

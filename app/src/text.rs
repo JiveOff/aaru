@@ -14,6 +14,7 @@ mod fight;
 mod fights;
 mod goals;
 mod inventory;
+mod ledger;
 mod map;
 mod menu;
 mod numbers;
@@ -76,6 +77,7 @@ pub struct Text {
     pub fights: &'static fights::Fights,
     pub goals: &'static goals::Goals,
     pub inventory: &'static inventory::Inventory,
+    pub ledger: &'static ledger::Ledger,
     pub map: &'static map::MapText,
     pub menu: &'static menu::Menu,
     pub onboarding: &'static onboarding::Onboarding,
@@ -135,6 +137,7 @@ static ENGLISH: Text = Text {
     fights: &fights::ENGLISH,
     goals: &goals::ENGLISH,
     inventory: &inventory::ENGLISH,
+    ledger: &ledger::ENGLISH,
     map: &map::ENGLISH,
     menu: &menu::ENGLISH,
     onboarding: &onboarding::ENGLISH,
@@ -194,6 +197,7 @@ static FRENCH: Text = Text {
     fights: &fights::FRENCH,
     goals: &goals::FRENCH,
     inventory: &inventory::FRENCH,
+    ledger: &ledger::FRENCH,
     map: &map::FRENCH,
     menu: &menu::FRENCH,
     onboarding: &onboarding::FRENCH,
@@ -347,6 +351,14 @@ mod tests {
         assert_eq!(fr.long_day(day(2026, 12, 28), today), "Lundi 28 décembre");
         assert_eq!(en.long_day(day(2026, 12, 28), today), "Monday 28 December");
         assert_eq!(fr.long_day(day(2025, 3, 1), today), "Samedi 1er mars 2025");
+        let july = day(2026, 7, 3);
+        assert_eq!(fr.span(july, today), "Du 3 juillet au 30 décembre 2026");
+        assert_eq!(en.span(july, today), "From 3 July to 30 December 2026");
+        assert_eq!(
+            fr.span(day(2025, 12, 1), today),
+            "Du 1er décembre 2025 au 30 décembre 2026"
+        );
+        assert_eq!(fr.span(today, today), "30 décembre 2026");
         assert_eq!(en.long_duration(5_045), "1 h 24");
         assert_eq!(en.stat(Stat::CriticalHurt, 0.466), "46.6%");
         assert_eq!(fr.stat(Stat::CriticalHurt, 0.466), "46,6 %");

@@ -15,6 +15,7 @@ mod fights;
 mod gauges;
 mod goals;
 mod inventory;
+mod ledger;
 mod listing;
 mod loading;
 mod logo;
@@ -34,6 +35,7 @@ pub mod setup;
 mod skills;
 mod streaming;
 mod strikes;
+mod sweep;
 mod teyvat;
 mod timeline;
 mod toggle;
@@ -91,6 +93,7 @@ use crate::text::Text;
 use crate::theme;
 use crate::tray::Summary;
 
+use aaru_core::ledger::Coin;
 use achievements::AchievementView;
 use artifacts::ArtifactView;
 use characters::CharacterView;
@@ -343,6 +346,9 @@ pub struct Stats {
     artifact_view: ArtifactView,
     /// Filter of the Inventory page.
     shelf: Option<Shelf>,
+    /// The history on display instead of the bag.
+    coin: Option<Coin>,
+    period: ledger::Period,
     goal_view: GoalView,
     achievement_view: AchievementView,
     quest_view: QuestView,
@@ -502,6 +508,8 @@ impl Stats {
             soon: Soon::default(),
             artifact_view: ArtifactView::default(),
             shelf: None,
+            coin: None,
+            period: ledger::Period::default(),
             goal_view: GoalView::default(),
             achievement_view: AchievementView::default(),
             quest_view: QuestView::default(),
@@ -791,6 +799,7 @@ impl Stats {
         let text = self.text();
         let placeholder = match self.page {
             Page::Artifacts => text.artifacts.search_sets,
+            Page::Inventory if self.coin.is_some() => text.ledger.search,
             Page::Inventory => text.inventory.search_items,
             Page::Achievements => text.achievements.search_achievements,
             Page::Quests => text.quests.search,

@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
+use std::io;
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -444,15 +445,17 @@ pub fn number(wishes: &mut [Wish]) {
 
 impl History {
     /// Empty if there is no file yet. The game forgets old wishes, so a damaged
-    /// file is set aside rather than overwritten.
-    pub fn load(path: &Path) -> Self {
-        let Ok(json) = fs::read(path) else {
-            return Self::default();
+    /// file is set aside rather than overwritten. After an error, nothing must be saved there.
+    pub fn load(path: &Path) -> io::Result<Self> {
+        let json = match fs::read(path) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
+            json => json?,
         };
-        serde_json::from_slice(&json).unwrap_or_else(|_| {
-            let _ = fs::rename(path, path.with_extension("damaged.json"));
-            Self::default()
-        })
+        if let Ok(saved) = serde_json::from_slice(&json) {
+            return Ok(saved);
+        }
+        fs::rename(path, path.with_extension("damaged.json"))?;
+        Ok(Self::default())
     }
 
     /// Never leaves a half-written file behind.
@@ -817,13 +820,13 @@ mod tests {
     fn survives_the_disk_and_sets_a_damaged_file_aside() {
         let folder = std::env::temp_dir().join(format!("wishes-{}", std::process::id()));
         let path = folder.join("wishes.json");
-        assert_eq!(History::load(&path), History::default());
+        assert_eq!(History::load(&path).unwrap(), History::default());
         let mut history = History::default();
         history.merge(vec![real(1, 5)]);
         history.save(&path).unwrap();
-        assert_eq!(History::load(&path), history);
+        assert_eq!(History::load(&path).unwrap(), history);
         fs::write(&path, "{").unwrap();
-        assert_eq!(History::load(&path), History::default());
+        assert_eq!(History::load(&path).unwrap(), History::default());
         assert!(folder.join("wishes.damaged.json").exists());
         fs::remove_dir_all(&folder).unwrap();
     }

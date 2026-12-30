@@ -150,6 +150,14 @@ en = "The GOOD format, for characters and artifacts"
 fr = "Le format GOOD, pour les persos et les artéfacts"
 
 [[tools]]
+name = "Starward"
+by = "Scighost"
+url = "https://github.com/Scighost/Starward"
+license = "MIT"
+en = "Showed where the history of primogems and resin is"
+fr = "A montré où trouver l'historique des primo-gemmes et de la résine"
+
+[[tools]]
 name = "UIGF"
 by = "UIGF-org"
 url = "https://uigf.org"
