@@ -636,7 +636,7 @@ impl Stats {
         let gained: f64 = healers.iter().map(|h| h.gained).sum();
         let excess: f64 = healers.iter().map(|h| h.excess).sum();
         let times: usize = healers.iter().map(|h| h.times).sum();
-        let in_excess = |amount: f64| format!("{} {}", text.number(amount), text.fight.in_excess);
+        let missed = format!("{} {}", text.number(excess), text.fight.not_received);
         (times > 0).then(|| {
             v_flex()
                 .flex_shrink_0()
@@ -650,7 +650,7 @@ impl Stats {
                                 .gap_3()
                                 .child(Icon::new(IconName::Heart).size(px(14.)))
                                 .child(text.fight.healing)
-                                .child(div().text_size(px(12.)).child(in_excess(excess))),
+                                .child(div().text_size(px(12.)).child(missed)),
                         )
                         .child(cell(80.).child(text.number(gained)))
                         .child(cell(64.).child("–"))
@@ -674,10 +674,10 @@ impl Stats {
                                     Source::Avatar { avatar, .. } => Some(portrait(avatar, 16.)),
                                     _ => None,
                                 })
-                                .child(if healer.food {
-                                    text.fight.food.to_string()
-                                } else {
-                                    self.source(healer.source)
+                                .child(match healer.source {
+                                    _ if healer.food => text.fight.food.to_string(),
+                                    Source::Unattributed => text.fight.other_healing.to_string(),
+                                    source => self.source(source),
                                 })
                                 .child(
                                     div()

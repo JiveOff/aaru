@@ -276,7 +276,8 @@ pub struct Healing {
     pub source: Source,
     pub food: bool,
     pub gained: f64,
-    /// Given to characters who had no room for it.
+    /// Given without any HP gained: they were full, or the character makes something else
+    /// of it, as Clorinde does.
     pub excess: f64,
     pub times: usize,
 }

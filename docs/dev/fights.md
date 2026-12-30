@@ -258,6 +258,10 @@ Antoine on 2026-12-29, from a mockup.
   comes at full HP, and for the characters off the field.
 - Food is known by its tag. It counts as healing, as `Heal::food`, but is nobody's (asked by
   Antoine).
+- Clorinde's skill gives her heals that gain nothing, most likely turned into her Bond of
+  Life: hence "not received" on screen, rather than "in excess".
+- One heal of 150 is from nobody known, on a character at 0 HP (Maguu Kenki): maybe a dish
+  that revives. It is shown as "Other".
 - What nobody gives without any HP gained is left out: up to 1,000,000,000 at the start of a
   stage.
 - Not known: who made a particle, other reasons than those listed. Mavuika
