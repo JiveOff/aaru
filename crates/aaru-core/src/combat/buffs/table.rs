@@ -1,0 +1,506 @@
+//! The effects of the game, from `data/buffs.json`.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::LazyLock;
+
+use serde::Deserialize;
+
+use super::stat::{Attack, Bonus, Scope, Stat, element_bit, element_key};
+use super::{Lasts, Limits, Only, Stacks, Stats};
+use crate::combat::origins::hash;
+use crate::combat::{Hit, Kind};
+use crate::ids::by_id;
+use crate::lang::Lang;
+
+/// What lasts less is a zone, which gives it again as long as the character is inside: that is
+/// not when it will end.
+const ZONE_MS: f32 = 3_000.;
+
+/// The number of an enemy's first effect, without affixes. Checked on 13 kinds of enemies.
+const FIRST_EFFECT: u64 = 2;
+
+pub(super) static TABLE: LazyLock<Table> = LazyLock::new(|| {
+    let file: File = serde_json::from_str(include_str!("../../../../../data/buffs.json"))
+        .expect("data/buffs.json");
+    let stats = file.stats.iter();
+    let effects = file.effects.into_iter().map(|(name, effect)| {
+        let hash = hash(&name);
+        (hash, Effect { name, ..effect })
+    });
+    let bits = |kinds: &Vec<Attack>| kinds.iter().fold(0, |bits, kind| bits | kind.bit());
+    let attacks = file.attacks.iter();
+    let attacks = attacks.map(|(name, kinds)| (hash(name), bits(kinds)));
+    let gadgets = file.gadgets.iter().map(|(id, kinds)| (*id, bits(kinds)));
+    Table {
+        enemies: file.enemies,
+        stats: stats.map(|(name, stat)| (hash(name), *stat)).collect(),
+        effects: effects.collect(),
+        attacks: attacks.collect(),
+        gadgets: gadgets.collect(),
+    }
+});
+
+/// English, French.
+static NAMES: LazyLock<(Names, Names)> = LazyLock::new(|| {
+    let names = |text| {
+        let names: HashMap<String, String> = serde_json::from_str(text).expect("buffs.json");
+        let names = names.into_iter();
+        names
+            .filter_map(|(id, name)| Some((id.parse().ok()?, name)))
+            .collect()
+    };
+    (
+        names(include_str!("../../../../../data/en/buffs.json")),
+        names(include_str!("../../../../../data/fr/buffs.json")),
+    )
+});
+
+/// Character stats that amounts are worked out from: their numbers in the game.
+const FIGHT_PROPS: [(&str, u64); 6] = [
+    ("FIGHT_PROP_BASE_ATTACK", 4),
+    ("FIGHT_PROP_HEAL_ADD", 26),
+    ("FIGHT_PROP_ELEMENT_MASTERY", 28),
+    ("FIGHT_PROP_MAX_HP", 2000),
+    ("FIGHT_PROP_CUR_ATTACK", 2001),
+    ("FIGHT_PROP_CUR_DEFENSE", 2002),
+];
+
+#[derive(Deserialize)]
+pub(super) struct File {
+    pub(super) enemies: Enemies,
+    pub(super) stats: HashMap<String, Stat>,
+    pub(super) effects: HashMap<String, Effect>,
+    pub(super) attacks: HashMap<String, Vec<Attack>>,
+    #[serde(deserialize_with = "by_id")]
+    pub(super) gadgets: HashMap<u64, Vec<Attack>>,
+}
+
+/// The enemies that change their own resistances: armour, stages...
+#[derive(Deserialize)]
+pub(super) struct Enemies {
+    /// How many effects come first for each affix.
+    #[serde(deserialize_with = "by_id")]
+    affixes: HashMap<u64, u64>,
+    /// Place in `configs`.
+    #[serde(deserialize_with = "by_id")]
+    monsters: HashMap<u64, usize>,
+    configs: Vec<Config>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct Config {
+    /// How many steps each effect has, -1 if it is not known.
+    pub(super) steps: Vec<i64>,
+    /// The effects that matter here, by place.
+    #[serde(deserialize_with = "by_id")]
+    pub(super) resists: HashMap<u64, String>,
+}
+
+/// Finds an enemy's effects from their numbers alone: the packets do not name those it
+/// puts on itself.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct OwnEffects {
+    config: &'static Config,
+    first: u64,
+}
+
+impl OwnEffects {
+    pub(crate) fn new(monster: u64, affixes: &[u64]) -> Option<Self> {
+        let enemies = &TABLE.enemies;
+        let config = enemies.configs.get(*enemies.monsters.get(&monster)?)?;
+        let before = affixes.iter().filter_map(|a| enemies.affixes.get(a));
+        let first = FIRST_EFFECT + before.sum::<u64>();
+        Some(Self { config, first })
+    }
+
+    /// Whether the game's data has such a step. If not, the numbers are not what we think.
+    /// Those after the last effect that matters do not tell: the Iniquitous Baptist's are
+    /// one lower from there on, for a reason we do not know.
+    pub(crate) fn fits(self, number: u64, step: u64) -> bool {
+        let Some(place) = number.checked_sub(self.first) else {
+            return true;
+        };
+        if self.config.resists.keys().all(|last| place > *last) {
+            return true;
+        }
+        let steps = self.config.steps.get(place as usize);
+        steps.is_none_or(|steps| *steps < 0 || (step as i64) < *steps)
+    }
+
+    pub(crate) fn has(self, effect: u64) -> bool {
+        self.config
+            .resists
+            .values()
+            .any(|name| hash(name) == effect)
+    }
+
+    /// Hash of the effect's name, for those that change resistances.
+    pub(crate) fn effect(self, number: u64) -> Option<u64> {
+        let place = number.checked_sub(self.first)?;
+        self.config.resists.get(&place).map(|name| hash(name))
+    }
+}
+
+#[derive(Deserialize)]
+pub(super) struct Effect {
+    #[serde(skip)]
+    pub(super) name: String,
+    params: HashMap<String, f32>,
+    #[serde(deserialize_with = "by_id")]
+    pub(super) steps: HashMap<u64, Step>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct Step {
+    props: HashMap<String, Vec<Token>>,
+    pub(super) from: Option<String>,
+    pub(super) name: Option<u64>,
+    /// Image of the talent.
+    pub(super) icon: Option<String>,
+    /// In seconds.
+    pub(super) lasts: Option<Vec<Token>>,
+    /// The step that gives this one again and again, and how long that one lasts.
+    driver: Option<(u64, Vec<Token>)>,
+    /// Adds up with itself.
+    #[serde(default)]
+    pub(super) stacks: bool,
+    #[serde(default)]
+    pub(super) bonuses: Vec<Given>,
+}
+
+impl Step {
+    pub(super) fn given(&self, only: Only) -> Option<&Given> {
+        self.bonuses.iter().find(|given| given.only() == Some(only))
+    }
+}
+
+/// What an effect adds to the hits themselves: the packets never tell it.
+#[derive(Deserialize)]
+pub(super) struct Given {
+    stat: Stat,
+    value: Vec<Token>,
+    /// The amount for each `value`, from 0.
+    table: Option<Vec<f32>>,
+    #[serde(default)]
+    pub(super) attacks: Vec<Attack>,
+    #[serde(default)]
+    pub(super) elements: Vec<String>,
+    /// Only on the field, or only off it.
+    pub(super) field: Option<bool>,
+    /// Not for whoever gives it.
+    #[serde(default)]
+    others: bool,
+    /// How many hits it is for.
+    pub(super) count: Option<Vec<Token>>,
+    #[serde(default)]
+    pub(super) shared: bool,
+    #[serde(default)]
+    pub(super) on_cryo: bool,
+    /// What a value of whoever has it must be. It is 0 until the game tells it.
+    when: Option<(String, f32)>,
+    /// An effect that must be on the enemy, in one of these steps.
+    pub(super) against: Option<(String, Vec<u64>)>,
+    /// The effects that make the hits, and with which elements: any of them if it is empty.
+    made_by: Option<HashMap<String, Vec<String>>>,
+    /// The animations that make them too.
+    #[serde(default)]
+    events: Vec<String>,
+    /// The reaction that must raise the hit.
+    pub(super) boosted: Option<String>,
+}
+
+impl Given {
+    /// One for each element when it is only about them, as for the stats of a character.
+    pub(super) fn stats(&self) -> Option<Vec<Stat>> {
+        let mut scope = Scope::default();
+        for attack in &self.attacks {
+            scope.attacks |= attack.bit();
+        }
+        for name in &self.elements {
+            scope.elements |= element_bit(name)?;
+        }
+        Some(match self.stat {
+            stat if scope == Scope::default() => vec![stat],
+            Stat::Damage if scope.attacks == 0 => {
+                scope.elements().map(Stat::ElementDamage).collect()
+            }
+            stat => vec![Stat::Limited(Bonus::new(stat)?, scope)],
+        })
+    }
+
+    pub(super) fn only(&self) -> Option<Only> {
+        self.against
+            .as_ref()
+            .map(|_| Only::Against)
+            .or_else(|| self.made_by.as_ref().map(|_| Only::SomeAttacks))
+            .or_else(|| self.boosted.as_ref().map(|_| Only::Boosted))
+    }
+
+    /// Whether one of its effects made this hit. When only the one that threw a projectile is
+    /// told, its kind can still show that it is not the right one.
+    pub(super) fn made(&self, hit: &Hit) -> bool {
+        if hit.event.is_some() && self.events.iter().any(|e| Some(hash(e)) == hit.event) {
+            return true;
+        }
+        let kinds = self.attacks.iter().fold(0, |bits, kind| bits | kind.bit());
+        let made_by = self.made_by.iter().flatten();
+        let mut made_by = made_by.filter(|(name, _)| Some(hash(name)) == hit.ability);
+        (kinds == 0 || Attack::bits(hit) & kinds != 0)
+            && made_by.any(|(_, elements)| {
+                elements.is_empty() || elements.iter().any(|e| e == element_key(hit.element))
+            })
+    }
+
+    fn uses(&self, param: u64) -> bool {
+        let tokens = self.value.iter().chain(self.count.iter().flatten());
+        let names = tokens.filter_map(|token| match token {
+            Token::Name(name) => Some(name),
+            Token::Number(_) => None,
+        });
+        let mut names = names.chain(self.when.iter().map(|(name, _)| name));
+        names.any(|name| hash(name) == param)
+    }
+}
+
+/// Part of a formula, in reverse Polish notation.
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub(super) enum Token {
+    Number(f32),
+    Name(String),
+}
+
+pub(super) struct Table {
+    pub(super) enemies: Enemies,
+    /// By hash of the property's name.
+    pub(super) stats: HashMap<u64, Stat>,
+    pub(super) effects: HashMap<u64, Effect>,
+    /// The kinds of attacks each effect makes, as bits.
+    pub(super) attacks: HashMap<u64, u8>,
+    /// The same for projectiles and summons, by the game's type of object.
+    pub(super) gadgets: HashMap<u64, u8>,
+}
+
+pub(super) type Names = HashMap<u64, String>;
+
+pub(super) fn names(lang: Lang) -> &'static Names {
+    match lang {
+        Lang::English => &NAMES.0,
+        Lang::French => &NAMES.1,
+    }
+}
+
+pub(super) fn step(effect: u64, step: u64) -> Option<(&'static Effect, &'static Step)> {
+    let effect = TABLE.effects.get(&effect)?;
+    Some((effect, effect.steps.get(&step)?))
+}
+
+/// What the packets say an effect changes: hashes of the properties, and amounts. Those
+/// that change nothing are left out.
+pub(crate) fn told(properties: impl Iterator<Item = (u64, f32)>) -> Stats {
+    let stats = properties.filter(|(_, value)| *value != 0.0);
+    let stats = stats.filter_map(|(name, value)| Some((*TABLE.stats.get(&name)?, Some(value))));
+    tidy(stats.collect())
+}
+
+/// The same from the game's data. `param` gives the parameters known, by hash.
+pub(crate) fn computed(
+    effect: u64,
+    number: u64,
+    param: impl Fn(u64) -> Option<f32>,
+) -> Option<Stats> {
+    let (effect, step) = step(effect, number)?;
+    let value = |name: &str| param(hash(name)).or_else(|| effect.params.get(name).copied());
+    let stats = step.props.iter().filter_map(|(name, formula)| {
+        let stat = *TABLE.stats.get(&hash(name))?;
+        Some((stat, evaluate(formula, value)))
+    });
+    let stats = stats.filter(|(_, value)| *value != Some(0.0));
+    Some(tidy(stats.collect()))
+}
+
+/// The step that gives this one, whose time it follows.
+pub(crate) fn driver(effect: u64, number: u64) -> Option<u64> {
+    let (_, step) = step(effect, number)?;
+    step.driver.as_ref().map(|(driver, _)| *driver)
+}
+
+/// Until when an effect put on now lasts, if the game's data tells. `started` tells when
+/// another step of the same effect was put on: Furina's burst gives its bonus again each time
+/// it changes, but ends with the step that does so.
+pub(crate) fn lasts(
+    effect: u64,
+    number: u64,
+    at: i64,
+    param: impl Fn(u64) -> Option<f32>,
+    started: impl Fn(u64) -> Option<(i64, Option<Lasts>)>,
+) -> Option<Lasts> {
+    let (effect, step) = step(effect, number)?;
+    let value = |name: &str| param(hash(name)).or_else(|| effect.params.get(name).copied());
+    let lasts = |from: i64, formula: &[Token]| {
+        let ms = evaluate(formula, value)? * 1000.;
+        let until = from + ms as i64;
+        (ms >= ZONE_MS && until > at).then_some(Lasts { from, until })
+    };
+    let driver = step.driver.as_ref();
+    let driver = driver.and_then(|(driver, formula)| {
+        let (from, timer) = started(*driver)?;
+        let timer = timer.filter(|timer| timer.until > at);
+        timer.or_else(|| lasts(from, formula))
+    });
+    driver.or_else(|| lasts(at, step.lasts.as_ref()?))
+}
+
+/// Where the amounts of a bonus come from, by hash of their name.
+pub(crate) trait Known {
+    fn param(&self, name: u64) -> Option<f32>;
+    /// A value of whoever has the bonus.
+    fn theirs(&self, name: u64) -> Option<f32>;
+    /// When the game last told this parameter.
+    fn told_at(&self, name: u64) -> Option<i64>;
+}
+
+/// What a step adds to the hits themselves, sorted by what limits it. `own` when it is on
+/// whoever gives it.
+pub(crate) fn bonuses(
+    effect: u64,
+    number: u64,
+    at: i64,
+    own: bool,
+    known: &impl Known,
+) -> Vec<(Stats, Limits)> {
+    let mut sorted: Vec<(Stats, Limits)> = Vec::new();
+    let Some((effect, step)) = step(effect, number) else {
+        return sorted;
+    };
+    let value = |name: &str| {
+        let param = known.param(hash(name));
+        param.or_else(|| effect.params.get(name).copied())
+    };
+    for given in &step.bonuses {
+        let fits = given
+            .when
+            .as_ref()
+            .is_none_or(|(name, wanted)| known.theirs(hash(name)).unwrap_or_default() == *wanted);
+        let (amount, level) = match &given.table {
+            // The game counts on whoever has the bonus.
+            Some(table) => {
+                let level = evaluate(&given.value, |name| known.theirs(hash(name)));
+                let level = level.map(|level| level.round() as u32);
+                let amount = level.and_then(|level| table.get(level as usize).copied());
+                (amount, level)
+            }
+            None => (evaluate(&given.value, value), None),
+        };
+        let stacks = given.count.as_ref().map(|count| Stacks {
+            count: evaluate(count, value).map(|count| count.round() as u32),
+            shared: given.shared,
+            since: match &count[..] {
+                [Token::Name(name)] => known.told_at(hash(name)).unwrap_or(at),
+                _ => at,
+            },
+        });
+        let only = given.only();
+        // Some are there without the talent that sets their amount.
+        let nothing = amount == Some(0.0)
+            || amount.is_none() && only.is_some()
+            || stacks.is_some_and(|s| s.count == Some(0));
+        if !fits || nothing || (own && given.others) {
+            continue;
+        }
+        let stats = given.stats().unwrap_or_default();
+        let stats = stats.into_iter().map(|stat| (stat, amount));
+        let limits = Limits {
+            on_field: given.field,
+            stacks,
+            level,
+            on_cryo: given.on_cryo,
+            only,
+        };
+        match sorted.iter_mut().find(|(_, known)| *known == limits) {
+            Some((known, _)) => known.extend(stats),
+            None => sorted.push((stats.collect(), limits)),
+        }
+    }
+    sorted
+}
+
+/// Whether a step adds something to the hits themselves.
+pub(crate) fn has_bonuses(effect: u64, number: u64) -> bool {
+    step(effect, number).is_some_and(|(_, step)| !step.bonuses.is_empty())
+}
+
+/// Whether it comes from the elements of the team.
+pub(crate) fn is_resonance(effect: u64, number: u64) -> bool {
+    let from = step(effect, number).and_then(|(_, step)| step.from.as_deref());
+    from == Some("resonance")
+}
+
+/// Whether that depends on this parameter.
+pub(crate) fn depends(effect: u64, number: u64, param: u64) -> bool {
+    let step = step(effect, number).map(|(_, step)| step);
+    step.is_some_and(|step| step.bonuses.iter().any(|given| given.uses(param)))
+}
+
+/// The number of the stat that a parameter stands for.
+pub(crate) fn fight_prop(param: u64) -> Option<u64> {
+    let mut props = FIGHT_PROPS.into_iter();
+    props
+        .find(|(name, _)| hash(name) == param)
+        .map(|(_, id)| id)
+}
+
+/// Several properties can be one stat, such as each kind of Swirl.
+fn tidy(mut stats: Stats) -> Stats {
+    stats.sort_by_key(|(stat, _)| stat.key());
+    stats.dedup();
+    stats
+}
+
+/// `None` if a parameter is unknown.
+fn evaluate(formula: &[Token], value: impl Fn(&str) -> Option<f32>) -> Option<f32> {
+    let mut stack = Vec::new();
+    for token in formula {
+        let result = match token {
+            Token::Number(number) => *number,
+            Token::Name(name) => match name.as_str() {
+                "ADD" | "SUB" | "MUL" | "DIV" => {
+                    let (b, a): (f32, f32) = (stack.pop()?, stack.pop()?);
+                    match name.as_str() {
+                        "ADD" => a + b,
+                        "SUB" => a - b,
+                        "MUL" => a * b,
+                        _ => a / b,
+                    }
+                }
+                name => value(name)?,
+            },
+        };
+        stack.push(result);
+    }
+    stack.pop().filter(|value| value.is_finite())
+}
+
+/// Whether an effect is Cryo or Frozen on an enemy.
+pub(crate) fn is_cryo(effect: u64) -> bool {
+    static NAMES: LazyLock<[u64; 2]> =
+        LazyLock::new(|| ["ElementAbility_Ice", "ElementAbility_Freeze"].map(hash));
+    NAMES.contains(&effect)
+}
+
+/// Whether a bonus is for the hits of this animation.
+pub(crate) fn uses_event(event: u64) -> bool {
+    static EVENTS: LazyLock<HashSet<u64>> = LazyLock::new(|| {
+        let steps = TABLE.effects.values().flat_map(|e| e.steps.values());
+        let events = steps
+            .flat_map(|s| &s.bonuses)
+            .flat_map(|given| &given.events);
+        events.map(|event| hash(event)).collect()
+    });
+    EVENTS.contains(&event)
+}
+
+/// Whether this can be buffed or weakened in a way that matters here.
+pub(crate) fn follows(kind: Option<Kind>) -> bool {
+    matches!(kind, Some(Kind::Avatar(_) | Kind::Monster(_)))
+}

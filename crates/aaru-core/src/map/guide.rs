@@ -8,6 +8,9 @@
 //! The stops of a player's route are of any kind, and one of them can be several things to
 //! gather: see `Target`.
 
+#[cfg(test)]
+mod tests;
+
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -18,23 +21,33 @@ use crate::map::{Map, Place};
 
 /// In metres, on the map. The player has arrived at the start of a step, or beside it.
 const ARRIVED: f32 = 80.;
+
 /// They are far from everything in it: they went elsewhere.
 const LOST: f32 = 500.;
+
 /// On a stop, whose place was put by hand; then gone from it.
 const ON_IT: f32 = 10.;
+
 const GONE: f32 = 25.;
+
 /// Everything that grows this close is announced: the game sends squares of 20 m, up to the
 /// fourth from the player's, so 80 m at least on each side.
 const CLEAR: f32 = 70.;
+
 /// Farther than this between two looks, the player has teleported. What is around does not
 /// come all at once then: this long, in milliseconds.
 const JUMP: f32 = 50.;
+
 const SETTLED: i64 = 5000;
+
 /// The same for what gets close while they walk.
 const NOTICED: i64 = 1500;
+
 /// Those left out in this time are told together, and for as long.
 const TOLD: i64 = 5000;
+
 const LOOK_EVERY: i64 = 500;
+
 /// Both signs of the same thing come in this time, in milliseconds.
 const TOGETHER: i64 = 1500;
 
@@ -538,248 +551,5 @@ impl Guide {
                 self.begin(next);
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::map::MAPS;
-
-    /// Metres from an ordinary place of Teyvat.
-    fn place(id: u64, north: f32) -> Place {
-        Place {
-            id,
-            at: MAPS[0].place([1000. + north, 0., 1000.]),
-            floor: 0,
-        }
-    }
-
-    fn step(stops: &[(u64, f32)]) -> Step {
-        Step {
-            start: None,
-            locked: None,
-            stops: stops.iter().map(|(id, north)| place(*id, *north)).collect(),
-            length: 300.,
-        }
-    }
-
-    fn guide(item: Option<u64>) -> Guide {
-        let steps = vec![
-            step(&[(1, 0.), (2, 60.), (3, 120.)]),
-            step(&[(4, 3000.), (5, 3050.)]),
-        ];
-        Guide::new(
-            &MAPS[0],
-            Arc::default(),
-            Source::Label(32),
-            item,
-            "Qingxin".into(),
-            None,
-            steps,
-        )
-    }
-
-    fn go(guide: &mut Guide, north: f32) {
-        guide.follow(Some(Player {
-            scene: 3,
-            at: [1000. + north, 200., 1000.],
-            facing: 0.,
-        }));
-    }
-
-    fn next(guide: &Guide) -> Option<u64> {
-        guide.next().first().map(|stop| stop.id)
-    }
-
-    #[test]
-    fn counts_with_the_bag_then_goes_to_the_next_step() {
-        let mut guide = guide(Some(100_031));
-        assert_eq!(guide.now(), Now::Teleport(None));
-        guide.count(10_000, 100_031, 7);
-        go(&mut guide, -500.);
-        assert_eq!(guide.now(), Now::Teleport(None));
-        go(&mut guide, -5.);
-        assert_eq!(guide.now(), Now::Walk(place(1, 0.)));
-        assert!(guide.count(20_000, 100_031, 8));
-        // Fewer: some were used. Nor does the same count change anything.
-        assert!(!guide.count(30_000, 100_031, 2) && !guide.count(40_000, 100_031, 2));
-        assert_eq!(next(&guide), Some(2));
-        // The third one is taken first: the second one comes after.
-        go(&mut guide, 118.);
-        assert!(guide.count(50_000, 100_031, 3));
-        assert_eq!(next(&guide), Some(2));
-        go(&mut guide, 62.);
-        assert!(guide.count(60_000, 100_031, 4));
-        assert_eq!((guide.step, guide.now()), (1, Now::Teleport(None)));
-        assert_eq!(guide.progress(), (3, 5));
-        go(&mut guide, 3000.);
-        assert!(guide.count(70_000, 100_031, 5));
-        go(&mut guide, 3050.);
-        assert!(guide.count(80_000, 100_031, 6));
-        assert_eq!(guide.now(), Now::Finished);
-        guide.choose(0);
-        assert_eq!((guide.progress(), next(&guide)), ((2, 5), Some(1)));
-    }
-
-    #[test]
-    fn two_signs_of_the_same_thing_count_once() {
-        let mut guide = guide(Some(100_031));
-        guide.count(0, 100_031, 0);
-        go(&mut guide, 0.);
-        let plant = |north: f32| Gather {
-            item: 100_031,
-            at: [1000. + north, 180., 1000.],
-        };
-        assert!(guide.picked(10, plant(2.)));
-        assert!(!guide.count(11, 100_031, 1));
-        go(&mut guide, 60.);
-        // Another plant than the one looked for.
-        let other = Gather {
-            item: 1,
-            ..plant(60.)
-        };
-        assert!(!guide.picked(20, other));
-        assert!(guide.count(20, 100_031, 2) && !guide.picked(21, plant(60.)));
-        assert_eq!((guide.progress(), next(&guide)), ((2, 5), Some(3)));
-    }
-
-    #[test]
-    fn goes_past_what_is_not_there() {
-        let mut guide = guide(Some(100_031));
-        go(&mut guide, 0.);
-        go(&mut guide, 15.);
-        assert_eq!(next(&guide), Some(1));
-        go(&mut guide, 40.);
-        assert_eq!((next(&guide), guide.progress().0), (Some(2), 1));
-        assert!(guide.is_empty(1) && !guide.is_done(1));
-        // Without an item to count, going there is enough.
-        let mut guide = self::guide(None);
-        go(&mut guide, 0.);
-        go(&mut guide, 40.);
-        assert_eq!((next(&guide), guide.progress().0), (Some(2), 1));
-    }
-
-    #[test]
-    fn leaves_out_what_was_gathered_before() {
-        let mut guide = guide(Some(100_031));
-        guide.leave_out([1, 2, 3].into());
-        guide.start();
-        assert_eq!((guide.step, guide.progress()), (1, (3, 5)));
-        // Chosen by the player: they want to look anyway.
-        guide.choose(0);
-        assert_eq!((next(&guide), guide.progress().0), (Some(1), 0));
-        // One of them is there after all.
-        guide.leave_out([1, 2].into());
-        go(&mut guide, 60.);
-        assert_eq!(next(&guide), Some(3));
-        assert!(guide.look_around(1000, &[(100_031, place(0, 62.).at)], |_| false));
-        assert_eq!(next(&guide), Some(2));
-    }
-
-    #[test]
-    fn goes_past_what_the_game_does_not_announce() {
-        let mut guide = guide(Some(100_031));
-        go(&mut guide, 5.);
-        let third = [(100_031, place(0, 125.).at)];
-        // The item was never announced: it says nothing.
-        for now in [1000, 9000] {
-            assert!(!guide.look_around(now, &third, |_| false));
-        }
-        // The first two are close enough, the third one is announced.
-        assert!(guide.look_around(9500, &third, |_| true));
-        assert_eq!((next(&guide), guide.progress().0), (Some(3), 2));
-        assert_eq!(
-            [9500, 14_500, 14_501].map(|now| guide.skipped(now)),
-            [Some(2), Some(2), None]
-        );
-        // It takes some time after a teleport.
-        go(&mut guide, 118.);
-        assert!(!guide.look_around(20_000, &[], |_| true));
-        assert!(!guide.look_around(20_100, &[], |_| true));
-        assert!(!guide.look_around(22_000, &third, |_| true));
-        assert!(!guide.look_around(24_000, &[], |_| true));
-        assert!(guide.look_around(29_000, &[], |_| true));
-        assert_eq!((guide.step, guide.here), (1, false));
-    }
-
-    #[test]
-    fn stops_are_judged_from_afar_and_whatever_their_step() {
-        let mut guide = guide(Some(100_031));
-        // Around the end of the second step, which is not the one under way.
-        go(&mut guide, 3115.);
-        for now in [1000, 3000, 5000] {
-            assert!(!guide.look_around(now, &[], |_| true));
-        }
-        assert!(guide.look_around(6000, &[], |_| true));
-        assert!(guide.is_empty(5) && guide.is_left(4) && !guide.here);
-        // No need to wait as long while walking there.
-        go(&mut guide, 3069.);
-        assert!(!guide.look_around(7000, &[], |_| true));
-        assert!(guide.look_around(8500, &[], |_| true));
-        assert_eq!((guide.is_over(1), guide.skipped(8500)), (true, Some(2)));
-        // One of them shows up after all.
-        assert!(guide.look_around(9000, &[(100_031, place(0, 3001.).at)], |_| true));
-        assert!(guide.is_left(4) && guide.is_empty(5));
-    }
-
-    #[test]
-    fn a_teleport_elsewhere_starts_the_step_again() {
-        let mut guide = guide(Some(100_031));
-        go(&mut guide, 0.);
-        assert!(guide.here);
-        // A detour is not a departure.
-        go(&mut guide, -300.);
-        assert!(guide.here);
-        go(&mut guide, -2000.);
-        assert!(!guide.here);
-        guide.follow(None);
-        assert_eq!(guide.now(), Now::Teleport(None));
-    }
-
-    fn target(need: Need) -> Target {
-        Target {
-            need,
-            name: String::new(),
-            image: None,
-            note: None,
-        }
-    }
-
-    #[test]
-    fn a_stop_can_be_several_things_or_a_place_to_go_through() {
-        let mut guide = guide(None);
-        let needs = [
-            (1, Need::Gather(100_031, 2)),
-            (2, Need::Reach),
-            (3, Need::Gather(101_001, 3)),
-            (4, Need::Pass(4)),
-            (5, Need::Gather(100_031, 1)),
-        ];
-        guide.targets = Arc::new(needs.map(|(id, need)| (id, target(need))).into());
-        assert_eq!(guide.progress(), (0, 10));
-        go(&mut guide, 0.);
-        let bag = |guide: &mut Guide, now, item, owned| guide.count(now, item, owned);
-        bag(&mut guide, 0, 100_031, 0);
-        bag(&mut guide, 0, 101_001, 0);
-        assert!(bag(&mut guide, 10_000, 100_031, 1));
-        assert_eq!((next(&guide), guide.left(1)), (Some(1), 1));
-        // Another item of the route is not taken for this one.
-        assert!(!bag(&mut guide, 10_100, 101_001, 1));
-        assert!(bag(&mut guide, 20_000, 100_031, 2));
-        assert_eq!((next(&guide), guide.progress()), (Some(2), (2, 10)));
-        // There at once, and it counts for nothing.
-        go(&mut guide, 58.);
-        assert_eq!((next(&guide), guide.progress()), (Some(3), (2, 10)));
-        // Only one of the three was there.
-        go(&mut guide, 118.);
-        assert!(bag(&mut guide, 30_000, 101_001, 2));
-        go(&mut guide, 160.);
-        assert!(guide.is_done(3) && guide.step == 1);
-        go(&mut guide, 3000.);
-        assert_eq!(next(&guide), Some(4));
-        go(&mut guide, 3030.);
-        assert!(guide.is_done(4));
-        assert_eq!(guide.progress(), (9, 10));
     }
 }

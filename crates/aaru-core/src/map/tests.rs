@@ -1,0 +1,186 @@
+use super::official::NOTE;
+use super::*;
+use crate::map::world::{Progress, State};
+
+const LABELS_ANSWER: &[u8] = br#"{"data":{"tree":[
+        {"id":13,"name":"Chest","children":[{"id":17,"name":"Common","point_count":2}]},
+        {"id":4,"name":"Special","children":[{"id":5,"name":"Anemoculus","point_count":66},
+            {"id":366,"name":"Fontaine Mora Chest","point_count":297},
+            {"id":141,"name":"Agate","point_count":80,"icon":"https://elsewhere/a.png"},
+            {"id":325,"name":"Key","point_count":0}]},
+        {"id":186,"name":"Puzzle","children":[
+            {"id":77,"name":"Small puzzle"},{"id":64,"name":"Time trial"}]}]}}"#;
+
+fn chest(kind: Kind, x: f32, z: f32) -> Chest {
+    Chest {
+        group: 1,
+        config: 1,
+        scene: 3,
+        kind,
+        at: [x, 0., z],
+        state: State::Ready,
+        seen: 0,
+        opened: None,
+        guards: Vec::new(),
+        challenge: false,
+        cover: None,
+        marked: None,
+        missing: false,
+    }
+}
+
+#[test]
+fn places_a_known_chest_near_its_point() {
+    // Seen in Sumeru; the site has an exquisite chest 12 m away, at (-6631, 1012).
+    let answer = br#"{"data":{"point_list":[
+            {"id":53335,"label_id":44,"x_pos":-6631,"y_pos":1012},
+            {"id":51919,"label_id":17,"x_pos":-6640,"y_pos":1003},
+            {"id":2,"label_id":77,"x_pos":-6631,"y_pos":1012},
+            {"id":3,"label_id":64,"x_pos":-6631,"y_pos":1012},
+            {"id":4,"label_id":5,"x_pos":-6631,"y_pos":1012},
+            {"id":5,"label_id":596,"x_pos":-14728,"y_pos":1911},
+            {"id":6,"label_id":127,"x_pos":-14728,"y_pos":1911},
+            {"id":1,"label_id":3,"x_pos":0,"y_pos":0}]}}"#;
+    let teyvat = &MAPS[0];
+    let official = teyvat.read(answer, LABELS_ANSWER).unwrap();
+    let spots = &official.spots;
+    assert_eq!(spots.len(), 4);
+    assert_eq!((spots[3].id, spots[3].kind), (5, Kind::Mora));
+    let seen = [chest(Kind::Exquisite, 1324., 5888.)];
+    assert!((10. ..14.).contains(&teyvat.distance(teyvat.place(seen[0].at), spots[0].at)));
+    let left = teyvat.unseen(spots, &seen);
+    // Another kind is nearer, but it is another chest.
+    assert_eq!(left.iter().map(|s| s.id).collect::<Vec<_>>(), [5, 51919, 4]);
+}
+
+#[test]
+fn a_mora_chest_not_sent_to_a_player_who_went_by_is_probably_opened() {
+    let answer = br#"{"data":{"point_list":[
+            {"id":1,"label_id":596,"x_pos":-6631,"y_pos":1012},
+            {"id":2,"label_id":596,"x_pos":-6631,"y_pos":1012,"point_group":{"floor_id":7}},
+            {"id":3,"label_id":17,"x_pos":-6631,"y_pos":1012},
+            {"id":4,"label_id":596,"x_pos":-6731,"y_pos":1012}]}}"#;
+    let teyvat = &MAPS[0];
+    let spots = teyvat.read(answer, LABELS_ANSWER).unwrap().spots;
+    let mut passed = Passed::default();
+    let likely = |passed: &Passed| {
+        let likely = teyvat.likely_opened(&spots, passed);
+        likely.map(|s| s.id).collect::<Vec<_>>()
+    };
+    assert!(likely(&passed).is_empty());
+    passed.add(3, [1324., 200., 5868.]);
+    assert_eq!(likely(&passed), [1]);
+}
+
+#[test]
+fn a_challenge_replaces_its_puzzle() {
+    let answer = br#"{"data":{"point_list":[
+            {"id":1,"label_id":17,"x_pos":0,"y_pos":0},
+            {"id":2,"label_id":77,"x_pos":-6631,"y_pos":1012},
+            {"id":3,"label_id":64,"x_pos":-6631,"y_pos":1012}]}}"#;
+    let official = MAPS[0].read(answer, LABELS_ANSWER).unwrap();
+    assert_eq!(official.name(&official.puzzles[0]), "Small puzzle");
+    // Neither the oculi, which have their rows, nor what this map does not have.
+    let [group] = &official.groups[..] else {
+        panic!("{:?}", official.groups);
+    };
+    assert_eq!(group.labels.len(), 1);
+    assert_eq!((group.labels[0].id, &group.labels[0].image), (141, &None));
+    let mut challenge = Challenge {
+        group: 1,
+        config: 1,
+        scene: 3,
+        at: [1324., 0., 5888.],
+        task: Task::Challenge,
+        from: None,
+        progress: Progress::Done,
+        seen: 0,
+        marked: None,
+    };
+    let left = |c: &Challenge| {
+        MAPS[0]
+            .unmet(&official.puzzles, std::slice::from_ref(c))
+            .len()
+    };
+    assert_eq!(left(&challenge), 1);
+    challenge.at[0] += 100.;
+    assert_eq!(left(&challenge), 2);
+}
+
+#[test]
+fn waypoints_fall_on_those_of_the_site() {
+    // Scene, position in the game, and the point of the site.
+    for (scene, [x, z], [px, py]) in [
+        (5, [-463., 1405.], [-1204.9, 730.5]),
+        (103, [-214., 1308.], [-845.2, 363.8]),
+        (103, [303., -557.], [923.5, -131.7]),
+        (102, [-2151., -1201.], [4664., 882.3]),
+    ] {
+        let map = of(scene).unwrap();
+        let point = [px + map.origin[0], py + map.origin[1]];
+        let off = map.distance(map.place([x, 0., z]), point);
+        assert!(off < 15., "{scene}: {off}");
+        let back = map.ground(map.place([x, 0., z]));
+        assert!((back[0] - x).abs() < 0.1 && (back[2] - z).abs() < 0.1);
+    }
+    assert!(of(20001).is_none());
+}
+
+#[test]
+fn an_empty_answer_is_a_failure() {
+    assert!(
+        MAPS[0]
+            .read(br#"{"retcode":-1,"data":null}"#, LABELS_ANSWER)
+            .is_err()
+    );
+    assert!(
+        MAPS[0]
+            .read(br#"{"data":{"point_list":[]}}"#, LABELS_ANSWER)
+            .is_err()
+    );
+}
+
+#[test]
+fn knows_chests_from_what_looks_like_them() {
+    assert_eq!(Kind::of_gadget(70211012), Some(Kind::Exquisite));
+    assert_eq!(Kind::of_gadget(70217027), Some(Kind::Mora));
+    assert_eq!(Kind::of_gadget(70590004), Some(Kind::Oculus(107001)));
+    // Seen in Natlan and in Sumeru, where they are not called the same.
+    assert_eq!(Kind::of_gadget(73003003), Some(Kind::Mora));
+    assert_eq!(Kind::of_gadget(70330342), Some(Kind::Mora));
+    // An investigation spot.
+    // A crate on water, but not the other search points.
+    assert_eq!(Kind::of_gadget(70210105), Some(Kind::Mora));
+    assert_eq!(Kind::of_gadget(70210101), None);
+}
+
+#[test]
+fn the_site_tells_what_locks_a_chest() {
+    // The chest under brambles of 2026-12-29, and the point beside it.
+    let answer = br#"{"data":{"point_list":[
+            {"id":564,"label_id":17,"x_pos":510.5,"y_pos":205.5},
+            {"id":2755,"label_id":77,"x_pos":474,"y_pos":224.05},
+            {"id":4461,"label_id":64,"x_pos":441,"y_pos":191}]}}"#;
+    let official = MAPS[0].read(answer, LABELS_ANSWER).unwrap();
+    let locked = chest(Kind::Common, 2098.9, -1221.);
+    let beside = official.beside(&MAPS[0], &locked).unwrap();
+    assert_eq!(official.name(beside), "Small puzzle");
+    assert!(official.spot(&MAPS[0], &locked).is_none());
+}
+
+#[test]
+fn a_note_is_short() {
+    let answer = |text: &str| format!(r#"{{"data":{{"info":{{"content":"{text}"}}}}}}"#);
+    assert_eq!(
+        note(answer(" Defeat\\n3 slimes ").as_bytes()).unwrap(),
+        "Defeat 3 slimes"
+    );
+    assert_eq!(
+        note(answer(&"é".repeat(999)).as_bytes())
+            .unwrap()
+            .chars()
+            .count(),
+        NOTE + 1
+    );
+    assert!(note(br#"{"data":null}"#).is_err());
+}

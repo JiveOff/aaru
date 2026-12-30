@@ -1,5 +1,7 @@
 //! A real browser's requests against the page of the overlay.
 
+#![expect(clippy::unwrap_used, reason = "only a test")]
+
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};

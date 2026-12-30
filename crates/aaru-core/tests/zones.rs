@@ -1,5 +1,7 @@
 //! IDs seen in a real session (7.3), at the places the game announced.
 
+#![expect(clippy::unwrap_used, reason = "only a test")]
+
 use aaru_core::lang::Lang;
 use aaru_core::map::zones::Zones;
 

@@ -1,5 +1,7 @@
 //! Synthetic frames in the game's format: no data from a real session.
 
+#![expect(clippy::unwrap_used, reason = "only a test")]
+
 use aaru_core::capture::decoder::load_keys;
 use aaru_core::capture::health::Health;
 use aaru_core::capture::recorder::Recorder;

@@ -1,5 +1,7 @@
 //! A game already connected when the capture starts. Synthetic frames only.
 
+#![expect(clippy::unwrap_used, reason = "only a test")]
+
 use std::thread;
 use std::time::Duration;
 

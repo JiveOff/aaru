@@ -11,533 +11,56 @@
 //! - a route is kept too, until its list says that it changed;
 //! - when they refuse or fail, Aaru leaves them alone for a while.
 
+mod kinds;
+mod question;
+mod route;
+
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::account::gear;
-use crate::account::materials;
+use self::kinds::{KeptKinds, kinds};
+pub use self::kinds::{Kind, Kinds, What, givers};
+pub use self::question::{Listed, Page, Question, Sort};
+use self::question::{data, is_id, page};
+pub use self::route::Route;
+use self::route::{Drawn, Mark, Points, spots};
 use crate::lang::Lang;
-use crate::map::guide::{Need, Target};
-use crate::map::routes::Walk;
-use crate::map::{self, Map, Place};
 use crate::names::Names;
-use crate::online::web::{self, Marked};
+use crate::online::web;
+use crate::online::web::Marked;
 
 pub const SITE: &str = "https://qiqis-notebook.com";
+
 const API: &str = "https://api.qiqis-notebook.com/v1";
+
 /// All of their points: 8.5 MB before they are compressed.
 const HEAVIEST: u64 = 64 * 1024 * 1024;
+
 /// Of a page of a list, or of a route.
 const LIGHT: u64 = 2 * 1024 * 1024;
-/// A route longer than this is not one.
-const MOST_POINTS: usize = 5000;
+
 const HOUR: i64 = 3_600_000;
+
 const WEEK: i64 = 7 * 24 * HOUR;
+
 /// A route can have a point newer than those kept, or one that does not exist any more.
 const DAY: i64 = 24 * HOUR;
+
 /// How long to leave them alone after a refusal.
 const CLOSED: Duration = Duration::from_secs(5 * 60);
+
 /// A list already read is shown again without asking.
 const FRESH: Duration = Duration::from_secs(10 * 60);
+
 /// How many kinds of points are asked for one item before giving up.
 const TRIED: usize = 2;
-/// Added to the place in the route of a point that a player put themselves.
-const OWN: u64 = 1 << 40;
-
-/// Which routes a list has.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum Sort {
-    #[default]
-    Viewed,
-    Recent,
-    /// By the site's team.
-    Verified,
-}
-
-impl Sort {
-    pub const ALL: [Self; 3] = [Self::Viewed, Self::Recent, Self::Verified];
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
-pub struct Question {
-    pub sort: Sort,
-    /// In the titles. Empty: every route.
-    pub words: String,
-    /// Only the routes with this kind of points.
-    pub with: Option<String>,
-}
-
-impl Question {
-    /// `page`: from 1.
-    fn address(&self, page: usize) -> String {
-        let sort = match self.sort {
-            Sort::Viewed => "&sort=Views",
-            Sort::Recent => "",
-            Sort::Verified => "&verified=true",
-        };
-        let with = self.with.as_deref().map(escaped);
-        let with = with.map_or(String::new(), |with| format!("&values={with}"));
-        // Without words, what their site asks: the answer is already close.
-        if self.words.is_empty() {
-            format!("{API}/gateway/routes?page={page}&game=Genshin{with}{sort}")
-        } else {
-            let words = escaped(&self.words);
-            format!("{API}/api/routes?page={page}&query={words}&game=Genshin{with}{sort}")
-        }
-    }
-}
-
-/// For an address.
-fn escaped(text: &str) -> String {
-    let mut escaped = String::new();
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || byte == b'_' {
-            escaped.push(byte.into());
-        } else {
-            escaped.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    escaped
-}
-
-#[derive(Deserialize)]
-struct Answer<T> {
-    data: T,
-}
-
-fn data<T: serde::de::DeserializeOwned>(answer: &[u8]) -> Result<T> {
-    let answer: Answer<T> = serde_json::from_slice(answer)?;
-    Ok(answer.data)
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-struct Author {
-    #[serde(rename = "displayName", default)]
-    name: String,
-}
-
-/// A route in a list.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Listed {
-    #[serde(rename = "_id")]
-    pub id: String,
-    pub title: String,
-    #[serde(default)]
-    author: Option<Author>,
-    #[serde(default)]
-    pub views: u64,
-    #[serde(default)]
-    pub verified: bool,
-    /// The kinds of its points, in the order they come.
-    #[serde(default)]
-    pub values: Vec<String>,
-    /// It changes with the route.
-    #[serde(rename = "updatedAt", default)]
-    pub updated: String,
-}
-
-impl Listed {
-    pub fn author(&self) -> &str {
-        self.author.as_ref().map_or("", |author| &author.name)
-    }
-
-    /// Its page on the site.
-    pub fn address(&self) -> String {
-        format!("{SITE}/route/{}", self.id)
-    }
-
-    /// Whether at least half of the kinds of points in it are these: many routes pass by a
-    /// few slimes or flowers without being made for them.
-    fn is_for(&self, givers: &[String], kinds: &Kinds) -> bool {
-        let is_gate = |value: &&String| kinds.get(*value).is_some_and(|k| k.what == What::Gate);
-        let (wanted, others): (Vec<&String>, Vec<_>) = self
-            .values
-            .iter()
-            .filter(|value| !is_gate(value))
-            .partition(|value| givers.contains(value));
-        !wanted.is_empty() && wanted.len() >= others.len()
-    }
-
-    /// The day of the last change, such as "2026-12-29".
-    pub fn day(&self) -> &str {
-        self.updated.get(..10).unwrap_or_default()
-    }
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
-pub struct Page {
-    pub routes: Vec<Listed>,
-    /// How many there are.
-    #[serde(rename = "totalPages", default)]
-    pub pages: usize,
-    #[serde(rename = "totalDocuments", default)]
-    pub total: usize,
-}
-
-fn page(answer: &[u8]) -> Result<Page> {
-    let mut page: Page = data(answer)?;
-    page.routes.retain(|route| is_id(&route.id));
-    for route in &mut page.routes {
-        route.title = one_line(&route.title);
-        if let Some(author) = &mut route.author {
-            author.name = one_line(&author.name);
-        }
-    }
-    Ok(page)
-}
-
-/// It goes into addresses and names of files.
-fn is_id(text: &str) -> bool {
-    text.len() == 24 && text.bytes().all(|byte| byte.is_ascii_hexdigit())
-}
-
-fn one_line(text: &str) -> String {
-    let words: Vec<_> = text.split(char::is_whitespace).collect();
-    let words = words.into_iter().filter(|word| !word.is_empty());
-    words.collect::<Vec<_>>().join(" ")
-}
-
-/// What is at a point.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub enum What {
-    /// Where to teleport.
-    Gate,
-    /// For the bag.
-    Item(u64),
-    /// An enemy or an animal, by its number in the game.
-    Monster(u64),
-    /// Named by the site, in English.
-    Other,
-}
-
-/// A kind of points of the site.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Kind {
-    pub name: String,
-    pub what: What,
-}
-
-impl Kind {
-    pub fn name(&self, names: &Names) -> String {
-        match self.what {
-            What::Item(id) => names.material(id).map(str::to_owned),
-            What::Monster(id) => Some(names.monster(id)),
-            _ => None,
-        }
-        .unwrap_or_else(|| self.name.clone())
-    }
-
-    /// For `images`.
-    pub fn image(&self) -> Option<String> {
-        match self.what {
-            What::Item(id) => Some(format!("materials/{id}")),
-            What::Monster(id) => Some(format!("monsters/{}", gear::monster_icon(id)?)),
-            _ => None,
-        }
-    }
-}
-
-/// By the site's name for it, such as "i_899".
-pub type Kinds = HashMap<String, Kind>;
-
-/// The kinds of points that give an item: itself, or the enemies that drop it.
-pub fn givers(kinds: &Kinds, item: u64) -> Vec<String> {
-    let mut givers: Vec<_> = kinds
-        .iter()
-        .filter_map(|(value, kind)| match kind.what {
-            What::Item(id) if id == item => Some((id, value)),
-            What::Monster(id) if materials::is_dropped_by(item, id) => Some((id, value)),
-            _ => None,
-        })
-        .collect();
-    givers.sort();
-    givers.into_iter().map(|(_, value)| value.clone()).collect()
-}
-
-fn kinds(answer: &[u8]) -> Result<Kinds> {
-    #[derive(Deserialize)]
-    struct Entry {
-        name: String,
-        value: String,
-        #[serde(rename = "markerType", default)]
-        sort: String,
-        #[serde(default)]
-        category: String,
-    }
-    let entries: Vec<Entry> = data(answer)?;
-    let kinds = entries.into_iter().map(|entry| {
-        let what = match (entry.sort.as_str(), entry.category.as_str()) {
-            (_, "Waypoints") => What::Gate,
-            ("Enemies", _) | (_, "Animals") => KNOWN
-                .monsters
-                .get(&key(&entry.name))
-                .map_or(What::Other, |id| What::Monster(*id)),
-            _ => KNOWN
-                .items
-                .get(&key(&entry.name))
-                .map_or(What::Other, |id| What::Item(*id)),
-        };
-        let name = one_line(&entry.name);
-        (entry.value, Kind { name, what })
-    });
-    Ok(kinds.collect())
-}
-
-/// The game's numbers, by English name.
-struct Known {
-    items: HashMap<String, u64>,
-    monsters: HashMap<String, u64>,
-}
-
-static KNOWN: LazyLock<Known> = LazyLock::new(|| {
-    let names = Names::load(Lang::English).expect("data/en/names.toml");
-    // Several can have the same name: the first one is the real thing.
-    let first = |all: &mut dyn Iterator<Item = (u64, &str)>| {
-        let mut first: HashMap<String, u64> = HashMap::new();
-        for (id, name) in all {
-            let known = first.entry(key(name)).or_insert(id);
-            *known = id.min(*known);
-        }
-        first
-    };
-    let with_icon = |(id, _): &(u64, &str)| gear::monster_icon(*id).is_some();
-    Known {
-        items: first(&mut names.materials()),
-        monsters: first(&mut names.monsters().filter(with_icon)),
-    }
-});
-
-/// Names are not written in the same way everywhere: "Rukkhashava Mushrooms" is one mushroom
-/// there.
-fn key(name: &str) -> String {
-    let letters = name.chars().filter(|c| c.is_alphanumeric());
-    let key: String = letters.flat_map(char::to_lowercase).collect();
-    key.strip_suffix('s').map(str::to_owned).unwrap_or(key)
-}
-
-/// A point of the site.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-struct Spot {
-    kind: String,
-    x: f32,
-    y: f32,
-    layer: u64,
-    count: usize,
-}
-
-/// What is kept of all their points.
-#[derive(Debug, Default, Serialize, Deserialize)]
-struct Points {
-    mark: Option<String>,
-    /// When they were asked, in milliseconds.
-    asked: i64,
-    spots: HashMap<u64, Spot>,
-}
-
-fn spots(answer: &[u8]) -> Result<HashMap<u64, Spot>> {
-    #[derive(Deserialize)]
-    struct Entry {
-        #[serde(rename = "markerId")]
-        id: u64,
-        value: String,
-        x: f32,
-        y: f32,
-        layer: u64,
-        #[serde(default)]
-        quantity: Option<f64>,
-    }
-    // One that is badly written does not take the others away.
-    let entries: Vec<Value> = data(answer)?;
-    let entries = entries
-        .into_iter()
-        .filter_map(|entry| Entry::deserialize(entry).ok());
-    let spots: HashMap<_, _> = entries
-        .map(|entry| {
-            let spot = Spot {
-                kind: entry.value,
-                x: entry.x,
-                y: entry.y,
-                layer: entry.layer,
-                count: entry
-                    .quantity
-                    .map_or(1, |count| count.clamp(1., 99.) as usize),
-            };
-            (entry.id, spot)
-        })
-        .collect();
-    ensure!(!spots.is_empty(), "no points");
-    Ok(spots)
-}
-
-#[derive(Debug, Default, Serialize, Deserialize)]
-struct KeptKinds {
-    mark: Option<String>,
-    asked: i64,
-    /// Their numbers in the game can come with a new Aaru.
-    version: String,
-    kinds: Kinds,
-}
-
-/// A point of a route.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(untagged)]
-enum Mark {
-    Known(u64),
-    /// Put by the player, with a name of their own.
-    Own {
-        name: String,
-        value: String,
-        x: f32,
-        y: f32,
-        layer: u64,
-    },
-    Unreadable(serde::de::IgnoredAny),
-}
-
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-struct Drawn {
-    markers: Vec<Mark>,
-}
-
-/// A route, with what is at each of its points.
-#[derive(Debug, Default)]
-pub struct Route {
-    /// By world, in the order of the route.
-    walks: Vec<(u64, Vec<Walk>)>,
-    pub targets: Arc<HashMap<u64, Target>>,
-    /// How many points could not be found.
-    pub missing: usize,
-}
-
-/// The game's world for a layer of the site, then what to multiply and to add to go from the
-/// game to the site: x from `z`, y from `x`. Fitted on their teleport points and the game's:
-/// half of them are within 4 m.
-const LAYERS: [(u64, u64, [f32; 2], [f32; 2]); 7] = [
-    (0, 3, [0.9997, 0.9997], [-338.2, -897.0]),
-    (1, 5, [0.9995, 0.9991], [-212.7, -268.5]),
-    (2, 6, [1.0029, 1.0012], [-627.8, -807.9]),
-    (3, 11, [0.9975, 0.9931], [-3496.3, -1413.2]),
-    (7, 101, [0.9998, 0.9984], [474.5, 382.7]),
-    (12, 103, [0.9527, 0.9494], [-395.8, -156.8]),
-    (14, 102, [0.574, 0.5732], [1462.2, 831.6]),
-];
-
-fn place(layer: u64, [x, y]: [f32; 2]) -> Option<(&'static Map, [f32; 2])> {
-    let known = LAYERS.iter().find(|(known, ..)| *known == layer)?;
-    let (_, scene, scale, shift) = known;
-    let map = map::of(*scene)?;
-    let (west, north) = ((x - shift[0]) / scale[0], (y - shift[1]) / scale[1]);
-    let at = map.place([north, 0., west]);
-    at.iter().all(|v| v.is_finite()).then_some((map, at))
-}
-
-impl Route {
-    fn new(drawn: Drawn, spots: &HashMap<u64, Spot>, kinds: &Kinds, names: &Names) -> Self {
-        let mut route = Self::default();
-        let mut targets = HashMap::new();
-        // The teleport point that the next stops start from.
-        let mut from: Option<(u64, [f32; 2])> = None;
-        let mut fresh = true;
-        for (i, mark) in drawn.markers.into_iter().take(MOST_POINTS).enumerate() {
-            let (id, spot, own) = match mark {
-                Mark::Known(id) => (id, spots.get(&id).cloned(), None),
-                Mark::Own {
-                    name,
-                    value,
-                    x,
-                    y,
-                    layer,
-                } => {
-                    let spot = Spot {
-                        kind: value,
-                        x,
-                        y,
-                        layer,
-                        count: 1,
-                    };
-                    (OWN + i as u64, Some(spot), Some(one_line(&name)))
-                }
-                Mark::Unreadable(_) => (0, None, None),
-            };
-            let placed = spot.and_then(|spot| Some((place(spot.layer, [spot.x, spot.y])?, spot)));
-            let Some(((map, at), spot)) = placed else {
-                route.missing += 1;
-                continue;
-            };
-            let kind = kinds.get(&spot.kind);
-            if kind.is_some_and(|kind| kind.what == What::Gate) {
-                from = Some((map.scene, at));
-                fresh = true;
-                continue;
-            }
-            // Already in the route: it is gathered once.
-            if targets.contains_key(&id) {
-                continue;
-            }
-            let need = match kind.map(|kind| &kind.what) {
-                Some(What::Item(item)) => Need::Gather(*item, spot.count),
-                Some(What::Monster(_)) => Need::Pass(spot.count),
-                _ if own.is_some() => Need::Reach,
-                _ => Need::Pass(spot.count),
-            };
-            let target = Target {
-                need,
-                name: kind.map(|kind| kind.name(names)).unwrap_or_default(),
-                image: kind.and_then(Kind::image),
-                note: own.filter(|name| !name.is_empty()),
-            };
-            targets.insert(id, target);
-            let world = route
-                .walks
-                .iter()
-                .position(|(scene, _)| *scene == map.scene);
-            let world = world.unwrap_or_else(|| {
-                route.walks.push((map.scene, Vec::new()));
-                route.walks.len() - 1
-            });
-            let walks = &mut route.walks[world].1;
-            if fresh || walks.is_empty() {
-                let from = from.filter(|(scene, _)| *scene == map.scene);
-                let from = from.map(|(_, at)| at);
-                walks.push(Walk {
-                    from,
-                    stops: Vec::new(),
-                });
-                fresh = false;
-            }
-            // The site has numbers for its floors, not the same as the official map's.
-            let stop = Place { id, at, floor: 0 };
-            walks.last_mut().expect("just added").stops.push(stop);
-        }
-        route.targets = Arc::new(targets);
-        route
-    }
-
-    /// The world with the most of its stops.
-    pub fn main_world(&self) -> Option<&'static Map> {
-        let stops = |walks: &[Walk]| walks.iter().map(|walk| walk.stops.len()).sum::<usize>();
-        let (scene, _) = self.walks.iter().max_by_key(|(_, walks)| stops(walks))?;
-        map::of(*scene)
-    }
-
-    pub fn walks(&self, map: &Map) -> Vec<Walk> {
-        let walks = self.walks.iter().find(|(scene, _)| *scene == map.scene);
-        walks.map(|(_, walks)| walks.clone()).unwrap_or_default()
-    }
-
-    /// Steps in the other worlds.
-    pub fn elsewhere(&self, map: &Map) -> usize {
-        let others = self.walks.iter().filter(|(scene, _)| *scene != map.scene);
-        others.map(|(_, walks)| walks.len()).sum()
-    }
-}
 
 /// What was read from the site, and where it is kept.
 pub struct Notebook {
@@ -752,6 +275,7 @@ impl Notebook {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::map::guide::Need;
 
     const KINDS: &str = r#"{"data":[
         {"name":"Teleporter","value":"i_105","markerType":"Others","category":"Waypoints"},

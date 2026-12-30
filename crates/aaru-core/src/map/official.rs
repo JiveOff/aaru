@@ -1,0 +1,291 @@
+//! The points of the official map.
+
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+use anyhow::{Context, Result};
+use serde::Deserialize;
+
+use super::{Map, PUZZLES, REACH, Spot};
+use crate::map::world::Chest;
+use crate::online::images;
+use crate::online::images::CHESTS as CHESTS_FOLDER;
+
+const MORA_CHESTS: [u64; 8] = [129, 359, 329, 366, 596, 723, 819, 838];
+
+/// Characters of a note that fit on a card.
+pub(super) const NOTE: usize = 280;
+
+pub(super) static KINDS: LazyLock<HashMap<u64, Kind>> = LazyLock::new(|| {
+    let kinds: HashMap<Kind, Vec<u64>> =
+        serde_json::from_str(include_str!("../../../../data/chests.json"))
+            .expect("data/chests.json");
+    let one_by_one = |(kind, ids): (Kind, Vec<u64>)| ids.into_iter().map(move |id| (id, kind));
+    kinds.into_iter().flat_map(one_by_one).collect()
+});
+
+/// Of a chest or an oculus, as on the official map.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize, serde::Serialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    Common,
+    Exquisite,
+    Precious,
+    Luxurious,
+    Remarkable,
+    /// The small ones that only hold Mora.
+    Mora,
+    Other,
+    /// The item it gives.
+    Oculus(u64),
+}
+
+impl Kind {
+    /// Item, object of the game, and group of points on the site. Only the first object was
+    /// seen in game: the others are known by their name.
+    pub const OCULI: [(u64, u64, u64); 8] = [
+        (107001, 70590004, 5),
+        (107003, 70590021, 6),
+        (107014, 70590041, 194),
+        (107017, 70590063, 403),
+        (107023, 70590074, 508),
+        (107028, 70590086, 626),
+        (107030, 70590088, 694),
+        (107035, 73094157, 833),
+    ];
+
+    /// Those of the chests.
+    pub const ALL: [Self; 7] = [
+        Self::Common,
+        Self::Exquisite,
+        Self::Precious,
+        Self::Luxurious,
+        Self::Remarkable,
+        Self::Mora,
+        Self::Other,
+    ];
+
+    /// `None` when this object of the game is not a chest.
+    pub fn of_gadget(id: u64) -> Option<Self> {
+        let oculus = Self::OCULI.iter().find(|(_, gadget, _)| *gadget == id);
+        let oculus = oculus.map(|(item, ..)| Self::Oculus(*item));
+        oculus.or_else(|| KINDS.get(&id).copied())
+    }
+
+    /// From the number of a group of points on the site.
+    pub(crate) fn of_label(id: u64) -> Option<Self> {
+        Some(match id {
+            17 => Self::Common,
+            44 => Self::Exquisite,
+            45 => Self::Precious,
+            46 => Self::Luxurious,
+            269 => Self::Remarkable,
+            _ if MORA_CHESTS.contains(&id) => Self::Mora,
+            _ => {
+                let oculus = Self::OCULI.iter().find(|(.., label)| *label == id);
+                return oculus.map(|(item, ..)| Self::Oculus(*item));
+            }
+        })
+    }
+
+    /// Folder and name of its image, for `images`.
+    pub fn image(self) -> (&'static str, String) {
+        let name = match self {
+            Self::Oculus(item) => return ("materials", item.to_string()),
+            Self::Common | Self::Other => "common",
+            Self::Exquisite => "exquisite",
+            Self::Precious => "precious",
+            Self::Luxurious => "luxurious",
+            Self::Remarkable => "remarkable",
+            Self::Mora => "mora",
+        };
+        (CHESTS_FOLDER, name.to_owned())
+    }
+}
+
+/// The kind of each point, by their numbers on the site.
+pub type Labels = HashMap<u64, u64>;
+
+/// What the site has on a map.
+#[derive(Debug, Default)]
+pub struct Official {
+    pub spots: Vec<Spot>,
+    pub puzzles: Vec<Puzzle>,
+    pub(super) names: HashMap<u64, String>,
+    /// Everything else, by group: what the site has on this map.
+    pub groups: Vec<Group>,
+}
+
+impl Official {
+    pub fn name(&self, puzzle: &Puzzle) -> &str {
+        self.names.get(&puzzle.label).map_or("", String::as_str)
+    }
+
+    /// The puzzle beside a chest: the only word on what locks it, when the game says nothing.
+    pub fn beside(&self, map: &Map, chest: &Chest) -> Option<&Puzzle> {
+        nearest(map, chest, self.puzzles.iter().map(|p| (p, p.at)))
+    }
+
+    /// Its point on the site.
+    pub fn spot(&self, map: &Map, chest: &Chest) -> Option<&Spot> {
+        let same = self.spots.iter().filter(|spot| spot.kind == chest.kind);
+        nearest(map, chest, same.map(|s| (s, s.at)))
+    }
+}
+
+pub(super) fn nearest<T>(
+    map: &Map,
+    chest: &Chest,
+    points: impl Iterator<Item = (T, [f32; 2])>,
+) -> Option<T> {
+    let here = map.place(chest.at);
+    let points = points.map(|(point, at)| (point, map.distance(here, at)));
+    let near = points.filter(|(_, away)| *away <= REACH);
+    near.min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(point, _)| point)
+}
+
+/// What gives a chest once it is solved. Most are never announced by the game.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Puzzle {
+    pub id: u64,
+    pub(super) label: u64,
+    pub at: [f32; 2],
+}
+
+/// Points of the same family, such as the animals.
+#[derive(Debug, PartialEq)]
+pub struct Group {
+    pub id: u64,
+    pub name: String,
+    pub labels: Vec<Label>,
+}
+
+/// Points of the same kind.
+#[derive(Debug, PartialEq)]
+pub struct Label {
+    pub id: u64,
+    pub name: String,
+    pub count: u64,
+    /// For `images`.
+    pub image: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Place {
+    pub id: u64,
+    pub at: [f32; 2],
+    /// Its floor on the site, 0 at the surface. The site knows no height.
+    pub floor: u64,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub(crate) struct Point {
+    pub(crate) id: u64,
+    pub(crate) label_id: u64,
+    pub(super) x_pos: f32,
+    pub(super) y_pos: f32,
+    #[serde(default)]
+    pub(super) point_group: Option<Floor>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub(crate) struct Floor {
+    #[serde(default)]
+    pub(super) floor_id: u64,
+}
+
+impl Point {
+    pub(super) fn floor(&self) -> u64 {
+        self.point_group.map_or(0, |floor| floor.floor_id)
+    }
+}
+
+/// Cut when it is too long for a card.
+pub(super) fn note(answer: &[u8]) -> Result<String> {
+    #[derive(Deserialize)]
+    struct Answer {
+        data: Option<Data>,
+    }
+    #[derive(Deserialize)]
+    struct Data {
+        info: Info,
+    }
+    #[derive(Deserialize)]
+    struct Info {
+        #[serde(default)]
+        content: String,
+    }
+    let answer: Answer = serde_json::from_slice(answer)?;
+    let content = answer.data.context("no point")?.info.content;
+    let mut words = content.split_whitespace().collect::<Vec<_>>().join(" ");
+    if let Some((end, _)) = words.char_indices().nth(NOTE) {
+        words.truncate(end);
+        words.push('…');
+    }
+    Ok(words)
+}
+
+pub(super) fn points(answer: &[u8]) -> Result<Vec<Point>> {
+    #[derive(Deserialize)]
+    struct Answer {
+        data: Option<Data>,
+    }
+    #[derive(Deserialize)]
+    struct Data {
+        point_list: Vec<Point>,
+    }
+    let answer: Answer = serde_json::from_slice(answer)?;
+    Ok(answer.data.context("no points")?.point_list)
+}
+
+impl Official {
+    /// Without any point yet.
+    pub(super) fn named(labels: &[u8]) -> Result<Self> {
+        #[derive(Deserialize)]
+        struct Answer {
+            data: Option<Data>,
+        }
+        #[derive(Deserialize)]
+        struct Data {
+            tree: Vec<Node>,
+        }
+        #[derive(Deserialize)]
+        struct Node {
+            id: u64,
+            name: String,
+            #[serde(default)]
+            icon: String,
+            #[serde(default)]
+            point_count: u64,
+            #[serde(default)]
+            children: Vec<Node>,
+        }
+        let answer: Answer = serde_json::from_slice(labels)?;
+        let mut official = Self::default();
+        for group in answer.data.context("no labels")?.tree {
+            if group.id == PUZZLES {
+                let names = group.children.into_iter().map(|n| (n.id, n.name));
+                official.names = names.collect();
+                continue;
+            }
+            // The chests and the oculi have their own rows, and some kinds are not here.
+            let labels = group.children.into_iter();
+            let labels = labels.filter(|n| n.point_count > 0 && Kind::of_label(n.id).is_none());
+            let labels = labels.map(|n| Label {
+                id: n.id,
+                name: n.name,
+                count: n.point_count,
+                image: images::label_name(&n.icon),
+            });
+            let labels: Vec<Label> = labels.collect();
+            if !labels.is_empty() {
+                let (id, name) = (group.id, group.name);
+                official.groups.push(Group { id, name, labels });
+            }
+        }
+        Ok(official)
+    }
+}

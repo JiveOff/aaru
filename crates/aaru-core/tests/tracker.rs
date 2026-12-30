@@ -1,5 +1,7 @@
 //! Replays the sequences seen on 7.3, with rebuilt messages.
 
+#![expect(clippy::unwrap_used, reason = "only a test")]
+
 use aaru_core::capture::decoder::Direction::{Received, Sent};
 use aaru_core::combat::endgame::Endgame;
 use aaru_core::lang::Lang;

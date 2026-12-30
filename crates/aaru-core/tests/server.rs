@@ -1,5 +1,7 @@
 //! A real client against the WebSocket server.
 
+#![expect(clippy::unwrap_used, reason = "only a test")]
+
 use std::net::TcpStream;
 
 use aaru_core::capture::decoder::{Decoded, Direction};

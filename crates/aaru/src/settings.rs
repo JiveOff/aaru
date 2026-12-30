@@ -1,29 +1,38 @@
 //! Settings, kept between launches in the user's folder.
 
+#[cfg(test)]
+mod tests;
+
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use aaru_core::account::roster::Sort;
 use aaru_core::combat::Count;
 use aaru_core::lang::Lang;
+use aaru_core::map::Kind;
 use aaru_core::map::guide::Source;
 use aaru_core::map::notebook::Listed;
 use aaru_core::map::routes::Kind as Gate;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
-use crate::accounts;
 use crate::listing::Listing;
 use crate::overlay::buffs::Ring;
 use crate::overlay::layout::Layout;
 use crate::overlay::nearby::Chests;
 use crate::overlay::web::Streaming;
 use crate::presence::Presence;
-use crate::setup;
 use crate::teyvat::Sending;
 use crate::tools::Tools;
-use aaru_core::account::roster::Sort;
-use aaru_core::map::Kind;
+use crate::{accounts, setup};
+
+pub const FILE: &str = "settings.toml";
+
+const FOLDER: &str = "Aaru";
+
+/// The application's name until December 2026.
+const OLD_FOLDER: &str = "Genshin Helper";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -362,11 +371,6 @@ impl Settings {
     }
 }
 
-pub const FILE: &str = "settings.toml";
-const FOLDER: &str = "Aaru";
-/// The application's name until December 2026.
-const OLD_FOLDER: &str = "Genshin Helper";
-
 fn user_folder() -> Option<PathBuf> {
     Some(match std::env::var_os("APPDATA") {
         Some(folder) => PathBuf::from(folder),
@@ -391,166 +395,4 @@ fn adopt(user: &Path) -> Result<()> {
         fs::rename(&old, &new).with_context(|| format!("cannot rename {}", old.display()))?;
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use aaru_core::export::leyline::Part;
-
-    use super::*;
-    use crate::listing::{Lengths, Place};
-    use crate::overlay::nearby::Shape;
-    use crate::presence::Piece;
-
-    #[test]
-    fn survives_a_round_trip_and_missing_fields() {
-        let settings = Settings {
-            language: Lang::French,
-            discord: false,
-            images: false,
-            upcoming: true,
-            notebook: false,
-            true_exploration: true,
-            read_pages: false,
-            updates: false,
-            news_read: Some("0.1.2".into()),
-            asked: ["discord".into(), "from the future".into()].into(),
-            announcements: false,
-            closed_announcement: Some(71),
-            keep_fights: 0,
-            trails: false,
-            sessions: false,
-            count_shields: false,
-            compact_buffs: true,
-            show_walks: true,
-            show_energy: false,
-            show_health: true,
-            wonderland_timer: false,
-            characters_by: Sort::Friendship,
-            rotation: Some("abc".into()),
-            animations: false,
-            tray: true,
-            overlay: true,
-            overlay_training: false,
-            overlay_log: false,
-            overlay_actions: Some(true),
-            overlay_buffs: Some(false),
-            overlay_buff_amounts: true,
-            overlay_buff_ring: Ring::Time,
-            overlay_pity: Some(false),
-            overlay_radiance: Some(true),
-            game_size: Some([3440, 1440]),
-            overlay_map: false,
-            overlay_layout: Layout {
-                action: Layout::default().damage,
-                fight_radar: Some(Layout::default().log),
-                ..Layout::default()
-            },
-            listing: Listing {
-                hidden: [Place::Elsewhere, Place::Theater].into(),
-                hidden_enemies: [21010101].into(),
-                shown_enemies: [26270301].into(),
-                lengths: Lengths { from: 30, to: 120 },
-            },
-            overlay_chests: Chests {
-                on: true,
-                shape: Shape::Circle,
-                range: 50,
-                in_fights: true,
-            },
-            streaming: Streaming {
-                on: true,
-                port: 1234,
-            },
-            presence: Presence {
-                first: vec![Piece::Team, Piece::Dps],
-                second: Vec::new(),
-                favorite: Some(10000114),
-                ..Presence::default()
-            },
-            map: MapFilters {
-                opened: false,
-                likely_opened: false,
-                trail: false,
-                complete_routes: true,
-                points: [141, 29].into(),
-                gates_off: [3].into(),
-                hidden: [Kind::Common, Kind::Oculus(107001)].into(),
-                mora: true,
-                ..MapFilters::default()
-            },
-            tools: Tools {
-                on: true,
-                key: "abc".into(),
-                ..Tools::default()
-            },
-            teyvat: Sending {
-                on: true,
-                live: true,
-                parts: vec![Part::Weapons],
-            },
-        };
-        let text = toml::to_string(&settings).unwrap();
-        assert_eq!(toml::from_str::<Settings>(&text).unwrap(), settings);
-        assert_eq!(toml::from_str::<Settings>("").unwrap(), Settings::default());
-        // Saved by 0.1.1, where it was the default.
-        let old = toml::from_str::<Settings>("wonderland_timer = false").unwrap();
-        assert!(old.wonderland_timer);
-    }
-
-    #[test]
-    fn keeps_what_the_old_name_saved() {
-        let user = std::env::temp_dir().join(format!("aaru-{}", std::process::id()));
-        let write = |folder: &str, text: &str| {
-            fs::create_dir_all(user.join(folder)).unwrap();
-            fs::write(user.join(folder).join("history.jsonl"), text).unwrap();
-        };
-        let read = || fs::read_to_string(user.join(FOLDER).join("history.jsonl")).unwrap();
-        write(OLD_FOLDER, "old");
-        adopt(&user).unwrap();
-        assert_eq!(read(), "old");
-        assert!(!user.join(OLD_FOLDER).exists());
-        // Already taken over: nothing is overwritten.
-        write(OLD_FOLDER, "other");
-        adopt(&user).unwrap();
-        assert_eq!(read(), "old");
-        fs::remove_dir_all(&user).unwrap();
-    }
-
-    #[test]
-    fn mora_chests_are_off_until_turned_on() {
-        // Settings saved before the switch keep their other choices.
-        let saved = "hidden = [\"common\"]\nopened = false";
-        let mut chests: MapFilters = toml::from_str(saved).unwrap();
-        assert!(!chests.shows_kind(Kind::Mora) && !chests.shows_kind(Kind::Common));
-        assert!(chests.shows_kind(Kind::Exquisite) && !chests.opened);
-        chests.turn_kind(Kind::Mora);
-        chests.turn_kind(Kind::Common);
-        assert!(chests.shows_kind(Kind::Mora) && chests.shows_kind(Kind::Common));
-    }
-
-    #[test]
-    fn teleport_points_are_on_until_turned_off() {
-        let mut filters: MapFilters = toml::from_str("points = [32]").unwrap();
-        assert!([2, 3, 154, 32].iter().all(|id| filters.shows_point(*id)));
-        assert!(!filters.shows_point(33));
-        filters.turn_point(3);
-        filters.turn_point(32);
-        assert!(![3, 32].iter().any(|id| filters.shows_point(*id)));
-        filters.turn_point(3);
-        assert!(filters.shows_point(3));
-    }
-
-    #[test]
-    fn the_last_actions_do_not_appear_by_themselves() {
-        // As 0.1.3 left it for someone who never wanted the overlay.
-        let mut settings: Settings = toml::from_str("overlay = false\noverlay_log = true").unwrap();
-        assert!(!settings.shows_actions(settings.overlay) && !settings.over_game());
-        assert!(settings.shows_actions(true));
-        settings.overlay_actions = Some(true);
-        assert!(settings.shows_actions(settings.overlay) && settings.over_game());
-        // Turned off back then, with the DPS on.
-        let settings: Settings = toml::from_str("overlay = true\noverlay_log = false").unwrap();
-        assert!(!settings.shows_actions(settings.overlay));
-    }
 }

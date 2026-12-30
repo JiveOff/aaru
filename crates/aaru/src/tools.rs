@@ -1,6 +1,8 @@
 //! What other tools receive over the WebSocket, see `docs/websocket.md`.
 
 mod events;
+#[cfg(test)]
+pub mod tests;
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -10,9 +12,9 @@ use std::time::Duration;
 
 use aaru_core::capture::decoder::Decoded;
 use aaru_core::combat::{Fight, Kind, Source};
-use aaru_core::export::fight_file;
-use aaru_core::export::good;
-use aaru_core::local::server::{self, Packets, Server};
+use aaru_core::export::{fight_file, good};
+use aaru_core::local::server;
+use aaru_core::local::server::{Packets, Server};
 use aaru_core::names::Names;
 use chrono::{DateTime, Local};
 use serde::{Deserialize, Serialize};
@@ -23,6 +25,7 @@ use crate::engine::{Model, Status, lock};
 use crate::view::ENGLISH_NAMES;
 
 const LOOK_EVERY: Duration = Duration::from_millis(200);
+
 /// Messages kept of each type, to show them in the settings.
 const REMEMBERED: usize = 60;
 
@@ -350,199 +353,4 @@ fn fight_end(fight: &Fight) -> Option<Value> {
         "started": fight.started()?,
         "log": serde_json::from_str::<Value>(&log).ok()?,
     }))
-}
-
-#[cfg(test)]
-pub mod tests {
-    use aaru_core::combat::buffs::{Buff, Stat};
-    use aaru_core::combat::endgame::{Endgame, Stygian};
-    use aaru_core::combat::origins::{self, Origin};
-    use aaru_core::combat::reactions::Reaction;
-    use aaru_core::combat::{
-        Applied, Cast, Cause, Distance, Element, Entity, Gait, Gauge, Hit, Motion, Move, Stop,
-        Timer, Triggered, Vital,
-    };
-    use aaru_core::lang::Lang;
-    use aaru_core::local::protobuf;
-    use aaru_core::map::tracker::Shown;
-
-    use super::events::tests::every_event;
-    use super::*;
-    use crate::settings::Settings;
-
-    pub const AVATAR: u64 = 10_000_089;
-    const MONSTER: u64 = 20_011_001;
-
-    fn hit(at: i64, source: Source, target: u64) -> Hit {
-        Hit {
-            at,
-            attacker: 1,
-            owner: 1,
-            source,
-            indirect: true,
-            target,
-            damage: 1234.5,
-            crit: true,
-            element: Element::Hydro,
-            origin: Origin::Skill,
-            ability: Some(4_294_967_295),
-            gadget: Some(41_089_001),
-            boost: Some(Reaction::Vaporize),
-            on_cryo: true,
-            event: None,
-        }
-    }
-
-    const RUN: Motion = Motion {
-        at: 1_001_200,
-        avatar: AVATAR,
-        gait: Gait::Run,
-    };
-
-    /// With as many fields as possible.
-    pub fn a_fight() -> Fight {
-        let own = Source::Avatar {
-            entity: 1,
-            avatar: AVATAR,
-            team: true,
-        };
-        let enemy = Entity {
-            kind: Kind::Monster(MONSTER),
-            level: Some(100),
-            hp: Some(12.5),
-            max_hp: Some(4_000_000.),
-            resists: Some([0.1; 8]),
-        };
-        let cast = |kind| Cast {
-            at: 999_000,
-            avatar: AVATAR,
-            kind,
-            paid: false,
-            skill: Some(10_892),
-            held: false,
-        };
-        let vital = |entity, gauge, value| Vital {
-            at: 1_000_000,
-            entity,
-            gauge,
-            value,
-            max: Some(value),
-            change: Some(1.5),
-            cause: Some(Cause::Particle(Some(Element::Cryo))),
-        };
-        let triggered = |reaction| Triggered {
-            at: 1_003_000,
-            source: own,
-            target: 2,
-            reaction,
-        };
-        Fight {
-            hits: vec![
-                hit(1_000_000, own, 2),
-                hit(1_004_000, Source::Unattributed, 2),
-            ],
-            absorbed: vec![hit(1_001_500, own, 2)],
-            taken: vec![hit(1_002_000, Source::Monster(MONSTER), 1)],
-            enemies: [(2, enemy)].into(),
-            endgame: Some(Endgame::Abyss {
-                floor: 12,
-                chamber: 3,
-            }),
-            team: vec![AVATAR],
-            casts: vec![cast(Move::Skill), cast(Move::Normal(2))],
-            distances: vec![Distance {
-                at: 1_001_000,
-                avatar: AVATAR,
-                meters: 2.5,
-            }],
-            motions: vec![RUN],
-            reactions: vec![
-                triggered(Reaction::StellarConduct),
-                triggered(Reaction::Unknown(90)),
-            ],
-            applications: vec![Applied {
-                at: 1_002_500,
-                source: own,
-                target: 2,
-                element: Element::Hydro,
-            }],
-            buffs: vec![Buff {
-                at: 1_001_000,
-                end: Some(1_006_000),
-                target: 2,
-                number: 3,
-                source: own,
-                effect: Some(origins::hash("Ability_Fischl_Skill_E_CrowQueen")),
-                step: 12,
-                stats: vec![
-                    (Stat::ElementResist(Element::Electro), Some(-0.25)),
-                    (Stat::AtkRatio, None),
-                ],
-                bonus: None,
-                lasts: None,
-            }],
-            own: [(1, AVATAR)].into(),
-            field: vec![(999_500, 1)],
-            vitals: vec![
-                vital(1, Gauge::Hp, 20_000.0),
-                vital(1, Gauge::Energy, 60.0),
-                vital(1, Gauge::Special, 12.5),
-                vital(2, Gauge::Hp, 4_000_000.0),
-            ],
-            timer: Some(Timer {
-                start: 999_000,
-                stop: Some(Stop {
-                    elapsed: 5_500,
-                    last_hit: 1_004_000,
-                }),
-                now: None,
-            }),
-            ..Fight::default()
-        }
-    }
-
-    fn without_nulls(json: Value) -> Value {
-        match json {
-            Value::Object(fields) => {
-                let known = fields.into_iter().filter(|(_, value)| !value.is_null());
-                known.map(|(k, v)| (k, without_nulls(v))).collect()
-            }
-            Value::Array(items) => items.into_iter().map(without_nulls).collect(),
-            other => other,
-        }
-    }
-
-    /// If this fails after adding a field, add it to `docs/aaru.proto` and to
-    /// `docs/websocket.md`.
-    #[test]
-    fn every_message_is_the_same_in_protobuf() {
-        let mut model = Model::new(&Settings::default()).unwrap();
-        let names = Names::load(Lang::English).unwrap();
-        let empty = state(&model);
-        model.since = Some(1_798_390_861);
-        model.place = Some(Shown {
-            details: "Liyue".into(),
-            state: Some("Qingce Village".into()),
-            image: None,
-            area: Some(5),
-        });
-        model.combat.on_field = Some(AVATAR);
-        model.combat.endgame = Some(Endgame::Stygian(Some(Stygian {
-            difficulty: Some(5),
-            battle: Some(2),
-            boss: 1,
-        })));
-        let mut full = state(&model);
-        full["team"] = json!([character(AVATAR, &names)]);
-        let messages = [
-            empty,
-            full,
-            fight(&a_fight(), true, &names, &mut Numbers::default()).unwrap(),
-            fight_end(&a_fight()).unwrap(),
-        ];
-        for message in messages.into_iter().chain(every_event(&names)) {
-            let bytes = protobuf::encode(&message.to_string(), true).unwrap();
-            assert_eq!(protobuf::decode(&bytes).unwrap(), without_nulls(message));
-        }
-    }
 }
