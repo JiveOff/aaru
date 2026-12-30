@@ -20,7 +20,6 @@ enum Answer {
 #[derive(Default)]
 pub(super) struct Releases {
     answer: Answer,
-    /// The versions whose notes are open.
     open: HashSet<String>,
 }
 
@@ -111,7 +110,6 @@ impl Stats {
         v_flex().items_start().gap_3().child(small(why)).child(ask)
     }
 
-    /// A version, which a click opens or closes.
     fn release(&self, news: &News, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let text = self.text();
         let open = self.releases.open.contains(&news.version);

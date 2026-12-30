@@ -16,7 +16,6 @@ pub struct Credits {
     /// Reading the game's packets.
     pub game: Vec<Credit>,
     pub data: Vec<Credit>,
-    /// Tools that Aaru exchanges files with, or learned from.
     pub tools: Vec<Credit>,
     pub libraries: Vec<Credit>,
 }
@@ -30,7 +29,6 @@ pub struct Credit {
     pub url: Option<String>,
     /// None: the project states none.
     pub license: Option<String>,
-    /// What comes from it in the repository, for NOTICE.md.
     pub files: Option<String>,
     en: String,
     fr: String,
@@ -43,7 +41,6 @@ impl Credits {
 }
 
 impl Credit {
-    /// What Aaru owes it.
     pub fn role(&self, lang: Lang) -> &str {
         match lang {
             Lang::English => &self.en,

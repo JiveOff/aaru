@@ -32,9 +32,7 @@ static KNOWN: LazyLock<Known> = LazyLock::new(|| {
 /// What is at a point.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum What {
-    /// Where to teleport.
     Gate,
-    /// For the bag.
     Item(u64),
     /// An enemy or an animal, by its number in the game.
     Monster(u64),

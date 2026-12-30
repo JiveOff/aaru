@@ -46,19 +46,15 @@ pub(super) struct Lead {
     /// The one under way, from 1, and how many.
     step: (usize, usize),
     progress: (usize, usize),
-    /// How many were just left out, already gathered.
     skipped: Option<usize>,
     goal: Goal,
-    /// The map is wanted behind the disc.
     land: bool,
-    /// The plan of the floor that the player is on, over it.
     plan: Option<Arc<Plan>>,
 }
 
 /// One of the game's images: its folder and its name.
 pub(super) type Picture = (&'static str, String);
 
-/// Where a stop is, and what is there.
 type Stop = ([f32; 2], Option<Picture>);
 
 #[derive(Clone, Debug, PartialEq)]
@@ -74,7 +70,6 @@ enum Goal {
         done: Vec<Stop>,
         /// Of any step: gathered before, they stay there in gray.
         empty: Vec<Stop>,
-        /// What the next one is, on a route with things of several kinds.
         name: Option<String>,
         /// Of the next one, once the game has shown it.
         height: Option<f32>,
@@ -206,7 +201,6 @@ pub(super) fn seen(guide: &Guide, model: &Model, stop: &Place) -> Option<[f32; 3
     near.filter(|(away, _)| *away <= SAME).map(|(_, at)| at)
 }
 
-/// On the disc, from its middle.
 type Spot = [f32; 2];
 
 fn away(from: Spot, to: Spot) -> f32 {
@@ -350,7 +344,6 @@ impl Drawing<'_> {
         })
     }
 
-    /// The map around the teleport point.
     fn place(&self, lead: &Lead, at: [f32; 2], kind: Option<Kind>) -> Node {
         let ui = self.ui;
         let middle = DISC / 2.;

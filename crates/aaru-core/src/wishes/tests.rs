@@ -304,7 +304,6 @@ fn nothing_is_counted_twice_hours_later() {
 
 #[test]
 fn reads_the_banners_on_offer() {
-    // Always on two bytes.
     let int = |field: u8, value: u16| [field << 3, value as u8 | 0x80, (value >> 7) as u8];
     let list = |codes: &[u16]| {
         let entries = codes.iter().zip(1..).flat_map(|(code, order)| {
@@ -336,11 +335,9 @@ fn counts_the_wishes_after_a_five_star_in_a_ten_pull() {
     };
     let start = 1_700_000_000_000;
     assert_eq!(wish(start, &items), 10);
-    // The fourth one.
     items[3] = 1002;
     assert_eq!(wish(start + 60_000, &items), 6);
     assert_eq!(wish(start + 90_000, &[11301]), 7);
-    // The last one.
     items = [11301; 10];
     items[9] = 1002;
     assert_eq!(wish(start + 120_000, &items), 0);

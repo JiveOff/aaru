@@ -224,7 +224,6 @@ fn image(folder: &str, name: &str, size: [Pixels; 2], more: &str, html: &mut Str
     }
 }
 
-/// The icon's own file, whose lines take the color of the text.
 fn svg(icon: &IconName, tint: Hsla, size: Pixels) -> String {
     let file = Files.load(&icon.path()).ok().flatten();
     let file = file.and_then(|file| String::from_utf8(file.into_owned()).ok());

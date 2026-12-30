@@ -1,11 +1,10 @@
 # Sending the account to Teyvat.me
 
-A fan site that follows an account over time (https://teyvat.me). A first try, asked by Antoine
-on 2026-12-30, off by default. Its contract: https://teyvat.me/developers, and its public code
+A fan site that follows an account over time (https://teyvat.me). A first try, off by default. Its contract: https://teyvat.me/developers, and its public code
 (github.com/tawan475/teyvat.me-tracker, MIT), read at commit `13ce38f`.
 
-Antoine tried it on Windows, with the real game and the real site, on 2026-12-30: the account
-arrived. Do not send anything to the real site from a test, nor without Antoine's agreement.
+The maintainer tried it on Windows, with the real game and the real site, on 2026-12-30: the account
+arrived. Do not send anything to the real site from a test, nor without the maintainer's agreement.
 
 ## What goes
 
@@ -37,7 +36,7 @@ arrived. Do not send anything to the real site from a test, nor without Antoine'
   with mode 0600. Its `Debug` hides it. Removed with the data when Aaru is uninstalled.
 - Signing in (OAuth, with PKCE and `http://127.0.0.1:<port>/callback`) would replace it. On
   2026-12-30, the site only accepts the client identifier of Teyvat.me Capture, which is not ours to
-  use. Antoine asked them for one. Only `Site::sign` and the addresses would change.
+  use. The maintainer asked them for one. Only `Site::sign` and the addresses would change.
 - A personal token (`gdt_pat_`) can send a file, but not the deltas.
 
 ## The points of its map

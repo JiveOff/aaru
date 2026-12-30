@@ -16,7 +16,6 @@ const CROWN: u64 = 104319;
 
 const HERO: u64 = 104003;
 
-/// A new character and her weapon, with this in the bag.
 fn roster(level: u32, ascension: u32, talents: [u32; 3], mora: u64, bag: &[(u64, u64)]) -> Roster {
     let stacks: HashMap<String, serde_json::Value> = bag
         .iter()
@@ -61,7 +60,6 @@ fn everything_from_the_start() {
     let roster = roster(1, 0, [1; 3], 0, &[]);
     let plans = plan(&[goal(90, [10; 3])], &roster, &Prices::new());
     let plan = &plans[0];
-    // Levels, ascensions, talents.
     let mora = 8_362_650 / 5 + 420_000 + 3 * 1_652_500;
     assert_eq!(need(plan, MORA), (mora, 0, 0));
     assert_eq!(need(plan, HERO), (419, 0, 0));
@@ -153,7 +151,6 @@ fn only_what_is_left() {
     assert_eq!(need(&plans[0], BOOKS[2]), (12, 0, 0));
     assert_eq!(need(&plans[0], MORA).0, 450_000);
     assert_eq!(need(&plans[0], HERO).0, 0);
-    // Unknown to the player.
     let other = Goal {
         avatar: 1,
         ..goal(90, [10; 3])
@@ -167,7 +164,6 @@ fn talents_raise_the_level_they_need() {
     let wanted = goal(20, [1, 2, 1]);
     assert_eq!(wanted.least_level(), 40);
     let plans = plan(&[wanted], &roster, &Prices::new());
-    // Two ascensions.
     assert_eq!(need(&plans[0], PERPETUAL_HEART).0, 2);
     assert_eq!(goal(90, [1; 3]).least_level(), 1);
     assert_eq!(goal(1, [10, 1, 1]).least_level(), 80);

@@ -106,7 +106,6 @@ impl Combat {
         }
     }
 
-    /// Mostly HP.
     pub(super) fn changed_stats(&mut self, at: i64, message: Message) {
         let p = &protocol::current().stats;
         let owned = message.int(p.avatar_guid);

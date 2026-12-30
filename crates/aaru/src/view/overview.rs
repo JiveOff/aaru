@@ -376,7 +376,6 @@ impl Stats {
             .child(h_flex().gap(px(10.)).children(cards))
     }
 
-    /// A fight's game mode, next to its enemies.
     pub(super) fn mode_tag(&self, fight: &Summary) -> Option<Div> {
         let at = fight.endgame?;
         let names = endgame::texts(self.settings.language);
@@ -699,7 +698,6 @@ impl Stats {
             .children(rows)
     }
 
-    /// Achievements in progress, most advanced first.
     fn almost_there(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let account = &model.account;
@@ -812,7 +810,6 @@ fn line<T: Styled>(line: T) -> T {
         .border_color(theme::border())
 }
 
-/// The resistances of a boss at this moment of the fight.
 fn resists_now(model: &Model, boss: u64) -> Option<[f32; 8]> {
     let id = model.combat.latest_id(endgame::TABLE.monsters(boss))?;
     model.live_fight()?.resists(id, i64::MAX)

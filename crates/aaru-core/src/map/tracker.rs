@@ -22,7 +22,6 @@ pub struct Shown {
 pub struct Image {
     /// https link, or name in the Discord application.
     pub key: String,
-    /// Hover text.
     pub text: String,
 }
 
@@ -138,7 +137,6 @@ impl Tracker {
         }
     }
 
-    /// The boss gives the battle, and its level the difficulty.
     fn boss(&mut self, message: Message) {
         let p = protocol::current();
         let today = endgame::today();
@@ -276,7 +274,6 @@ impl Tracker {
     }
 }
 
-/// Level of an entity that appears.
 pub(crate) fn level(entity: Message) -> Option<u64> {
     let p = protocol::current();
     entity

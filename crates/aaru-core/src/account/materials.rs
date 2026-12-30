@@ -34,7 +34,6 @@ pub enum Kind {
     WeaponAscension,
     Ingredients,
     Food,
-    /// Ores, wood, fish, seeds...
     Materials,
     Gadgets,
     Precious,
@@ -42,7 +41,6 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// To raise characters and weapons.
     pub const ASCENSION: [Self; 8] = [
         Self::Exp,
         Self::Gems,

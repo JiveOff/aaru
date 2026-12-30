@@ -53,7 +53,6 @@ pub(super) struct Drawn {
 #[derive(Clone)]
 struct Slice {
     label: SharedString,
-    /// One value per curve drawn.
     dps: Vec<f64>,
 }
 
@@ -63,7 +62,6 @@ fn shown(team_hidden: bool, chosen: &[Player], players: &[Player]) -> (bool, Vec
     (!team_hidden || !players.contains(&true), players)
 }
 
-/// Told apart by a lighter shade when an element comes back.
 fn shade(color: Hsla, before: usize) -> Hsla {
     Hsla {
         l: color.l + (0.95 - color.l) * (before as f32 * 0.55).min(0.85),
@@ -154,7 +152,6 @@ impl Stats {
         )
     }
 
-    /// The curves, or each hit.
     fn chart_button(
         &self,
         label: &'static str,
@@ -171,7 +168,6 @@ impl Stats {
         ))
     }
 
-    /// The title, what to draw, and a box to tick per curve.
     pub(super) fn curves_header(
         &self,
         curves: &Curves,
@@ -267,7 +263,6 @@ pub(super) fn chart(drawn: &[Drawn], points: usize, top: f64) -> impl IntoElemen
     })
 }
 
-/// The top of the chart, and the round values worth a line across it.
 pub(super) fn scale(highest: f64) -> (f64, Vec<f64>) {
     let top = highest.max(1.0) * 1.08;
     let unit = 10f64.powf((top / LEVELS as f64).log10().floor());
@@ -278,7 +273,6 @@ pub(super) fn scale(highest: f64) -> (f64, Vec<f64>) {
     (top, levels.filter(|level| *level <= top).collect())
 }
 
-/// A box to tick, in the colour of its curve.
 fn tick(id: usize, name: SharedString, on: bool, color: Hsla) -> Press {
     press(("curve", id), name)
         .role(Role::CheckBox)

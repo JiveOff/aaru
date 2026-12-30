@@ -16,7 +16,6 @@ use crate::combat::Fight;
 
 const EXTENSION: &str = ".json.gz";
 
-/// A fight is known by the time of its first hit.
 fn path(folder: &Path, at: i64) -> PathBuf {
     folder.join(format!("{at}{EXTENSION}"))
 }

@@ -14,7 +14,6 @@ const CARD: f32 = 270.;
 const GUARD_ROW: f32 = 24.;
 
 impl Stats {
-    /// Beside the chest that was clicked.
     pub(super) fn chosen_card(
         &self,
         camera: &Camera,
@@ -319,7 +318,6 @@ impl Stats {
             .into_any_element()
     }
 
-    /// A row for each kind of monster around a locked chest.
     pub(super) fn guards(&self, chest: Option<&Chest>) -> Vec<Div> {
         let guards = chest.map(Chest::guards).unwrap_or_default().into_iter();
         // Several numbers can be the same monster, for the player.

@@ -1,6 +1,6 @@
 //! The buffs on the character played: what each one comes from, who gives it, and a ring
 //! that empties until it ends. No text by default: it is looked at in the middle of a fight.
-//! The amounts are an option (both asked by Antoine on 2026-12-29).
+//! The amounts are an option.
 
 use std::f32::consts::TAU;
 
@@ -51,10 +51,8 @@ pub(super) struct Buffs {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Ring {
-    /// Who gives the buff.
     #[default]
     Element,
-    /// How long it still lasts.
     Time,
 }
 
@@ -62,16 +60,13 @@ pub enum Ring {
 struct Tile {
     image: Option<Image>,
     giver: Option<Image>,
-    /// The giver's element.
     color: Hsla,
     lowers: bool,
     /// In `STEPS`. `None`: nobody knows when it ends.
     left: Option<u8>,
-    /// How much, and of what.
     amount: Option<[String; 2]>,
 }
 
-/// Folder and name.
 type Image = (&'static str, String);
 
 impl Buffs {
@@ -102,7 +97,6 @@ impl Buffs {
         self.small |= before.small && self.tiles.len() + 1 >= LARGE.0;
     }
 
-    /// Made up, for the settings.
     pub(super) fn example(text: &Text, amounts: bool, ring: Ring) -> Self {
         let [mavuika, citlali, xilonen, bennett] =
             DEMO.map(|(avatar, element, _)| (avatar, theme::element(element)));
@@ -252,7 +246,6 @@ impl Tile {
     }
 }
 
-/// From green to red, through yellow in the middle.
 fn faded(share: f32) -> Hsla {
     let [red, yellow, green] = [0., 0.125, 0.4];
     let hue = if share > 0.5 {
@@ -380,7 +373,6 @@ fn tile(tile: &Tile, colors: Ring, side: f32, ui: Ui) -> Node {
         }))
 }
 
-/// From the top, clockwise.
 fn ring(share: f32, side: f32, color: Hsla, ui: Ui) -> Polygon {
     let parts = (share * STEPS / 2.).ceil().max(1.) as usize;
     let at = |radius: f32, part: usize| {

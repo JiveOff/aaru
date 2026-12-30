@@ -45,7 +45,6 @@ pub(super) struct Placement {
     pub(super) scene: Scene,
     /// Among `FORMATS`. `None`: the game's.
     format: Option<usize>,
-    /// Over the whole window.
     enlarged: bool,
     moving: Option<Moving>,
     lit: Option<Lit>,
@@ -56,16 +55,13 @@ pub(super) struct Placement {
 }
 
 impl Placement {
-    /// True if it was enlarged.
     pub(super) fn shrink(&mut self) -> bool {
         std::mem::take(&mut self.enlarged)
     }
 }
 
-/// The element whose setting is lit up.
 struct Lit {
     part: Part,
-    /// The page has to go there first.
     sought: bool,
     since: Instant,
     _end: Task<()>,
@@ -77,7 +73,6 @@ fn at_full_size([width, height]: [f32; 2]) -> [f32; 2] {
     [width / scale, height / scale]
 }
 
-/// Its usual name, or its size.
 fn format_name([width, height]: [u32; 2]) -> String {
     let ratio = |[width, height]: [f32; 2]| width / height;
     let own = ratio([width as f32, height as f32]);
@@ -91,7 +86,6 @@ fn format_name([width, height]: [u32; 2]) -> String {
     )
 }
 
-/// The element in the player's hand.
 pub(super) struct Moving {
     part: Part,
     /// From its corner to the mouse.
@@ -279,7 +273,6 @@ impl Stats {
         }
     }
 
-    /// The shape of the screen, and the small screen itself.
     pub(super) fn placement(
         &self,
         model: &Model,
@@ -379,7 +372,6 @@ impl Stats {
         Some(deferred(layer))
     }
 
-    /// To the setting of an element, which lights up.
     fn go_to_setting(&mut self, part: Part, cx: &mut Context<Self>) {
         // It only has a setting along with the DPS.
         let part = match part {
@@ -516,7 +508,6 @@ struct SmallScreen {
     stats: WeakEntity<Stats>,
     text: &'static Text,
     scene: Scene,
-    /// What is on, and everything there could be.
     shown: Preview,
     all: Preview,
     layout: Layout,
@@ -527,7 +518,6 @@ struct SmallScreen {
 }
 
 impl SmallScreen {
-    /// Its size, and whether it is on.
     fn size(&self, part: Part) -> Option<([f32; 2], bool)> {
         if let Some(size) = self.shown.size(part) {
             return Some((size, true));
@@ -537,7 +527,6 @@ impl SmallScreen {
         Some((size, false))
     }
 
-    /// What the player takes hold of, over the drawing of an element.
     fn handle(&self, part: Part) -> Option<impl IntoElement + use<>> {
         let scale = self.scale;
         let (size, on) = self.size(part)?;

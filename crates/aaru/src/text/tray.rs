@@ -3,7 +3,6 @@
 pub struct Tray {
     pub open: &'static str,
     pub quit: &'static str,
-    /// Under the mouse.
     pub fighting: &'static str,
     pub stay: &'static str,
     pub stay_detail: &'static str,

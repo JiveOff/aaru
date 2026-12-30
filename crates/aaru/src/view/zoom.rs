@@ -59,7 +59,6 @@ fn cut(origin: i64, lead: i64, total: i64, range: Option<Range>) -> Axis {
     }
 }
 
-/// All of the timeline.
 fn whole(axis: Axis) -> Range {
     (-axis.lead as f64, axis.total as f64)
 }
@@ -76,7 +75,6 @@ fn scale(range: Option<Range>, whole: Range, by: f64, at: f64) -> Option<Range> 
     Some((from, from + wanted))
 }
 
-/// Moves by a part of what is shown.
 fn slide((from, to): Range, whole: Range, by: f64) -> Range {
     let span = to - from;
     let from = (from + by * span).clamp(whole.0, (whole.1 - span).max(whole.0));
@@ -147,7 +145,6 @@ impl FightView {
     }
 }
 
-/// Listens to the wheel and to the mouse over the timeline.
 pub(super) fn listen(axis: Axis, hitbox: &Hitbox, stats: &Entity<Stats>, window: &mut Window) {
     let bounds = hitbox.bounds;
     let (over, view) = (hitbox.clone(), stats.clone());
@@ -196,7 +193,6 @@ fn between(before: Range, (from, to): Range, whole: Range) -> Option<Range> {
     (to - from < whole.1 - whole.0).then_some((from, to))
 }
 
-/// The slider of the two ends, while its box is open.
 pub(super) struct Ends {
     slider: Entity<SliderState>,
     _moved: Subscription,

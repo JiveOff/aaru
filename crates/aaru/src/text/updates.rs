@@ -11,7 +11,6 @@ pub struct Updates {
     pub failed_detail: &'static str,
     pub refused: &'static str,
     pub refused_detail: &'static str,
-    /// Of the versions installed by an update.
     pub whats_new: &'static str,
     pub release_notes: &'static str,
     pub notes_detail: &'static str,

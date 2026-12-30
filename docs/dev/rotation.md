@@ -47,11 +47,11 @@ How attacks become `N1`, `E` or `Q`, and how far the gcsim export is from the ga
   checked against a run whose walks are known**, neither rule nor 0.6 s. The run to check is
   a tester's, 2026-12-29, but its export has no motion: `N2Q 2N2DW N3W 2N2DW N3W N2DW N2CDW
   N2DW N3W N2DW N2CDW N3`. To look at one: `analyze <file> --walks x`. Hidden by
-  default (Antoine): a switch beside "Copy for gcsim" shows them in the rotation, the
+  default: a switch beside "Copy for gcsim" shows them in the rotation, the
   timeline and the overlay (`Settings::show_walks`). The exports always have them.
 - Read in the game data but not checked in game (2026-12-27): Danica, Mualani,
   Wanderer, Clorinde, Chasca, Ifa and Kinich after their skill, and every aimed
-  shot. Xilonen's `E` then `N2` was seen right in game by Antoine. If attacks are still missing, suspect shifted ranks first.
+  shot. Xilonen's `E` then `N2` was seen right in game by the maintainer. If attacks are still missing, suspect shifted ranks first.
 - Kinich circles faster than the 1 s (`SAME_MS` in `crates/aaru-core/src/export/gcsim.rs`) that separates
   two identical attacks: several loops count as one.
 - Time away from enemies counts beyond 8 m (`FAR` in `crates/aaru-core/src/combat/fight.rs`).
@@ -69,7 +69,7 @@ replayed, so how much each error weighed there is unknown. What was found, on
 - bosses used to be exported as freezable, worth 2 to 8% too much with
   cryo teams. Fixed with `freeze_resist`;
 - `CAST` is sent on every press, and the export ignores energy, so a burst
-  pressed without energy was simulated for free. Antoine does mash it. Such
+  pressed without energy was simulated for free. The maintainer does mash it. Such
   presses are now left out when the character's burst dealt damage elsewhere in
   the fight but not after that press (`failed_bursts` in `crates/aaru-core/src/export/gcsim.rs`). Bursts
   that never deal damage are kept as before, and so are variants such as the one

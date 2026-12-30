@@ -18,7 +18,6 @@ use crate::map::MAPS;
 use crate::map::ticks::Pasted;
 use crate::online::web;
 
-/// Where the player makes a token.
 pub const TOKENS: &str = "https://teyvat.me/app/settings";
 const TIMEOUT: Duration = Duration::from_secs(30);
 const HEAVIEST: u64 = 4 * 1024 * 1024;
@@ -77,12 +76,10 @@ struct Scene {
     marked: Vec<u64>,
 }
 
-/// What the player marked for this account.
 pub fn ask(token: &Token, uid: u64) -> Result<Pasted, Failure> {
     ask_at(&format!("{SITE}/api/v1"), web::agent(TIMEOUT), token, uid)
 }
 
-/// The same, from a site on this computer.
 pub fn ask_locally(port: u16, token: &Token, uid: u64) -> Result<Pasted, Failure> {
     let config = Agent::config_builder().timeout_global(Some(TIMEOUT));
     let agent = Agent::new_with_config(config.proxy(None).build());
@@ -171,7 +168,6 @@ mod tests {
         Token::new(" gdt_pat_1_not-a-real-one\n").unwrap()
     }
 
-    /// Answers each request in turn, and gives what they ask for.
     fn ask_once(answers: &[(&str, &str)], uid: u64) -> (Result<Pasted, Failure>, Vec<String>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();

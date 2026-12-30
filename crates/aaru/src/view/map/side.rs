@@ -133,7 +133,6 @@ impl Stats {
         rows
     }
 
-    /// Rows that come with the official map.
     fn arriving(&self, rows: Vec<AnyElement>) -> Vec<AnyElement> {
         let light = self.map_view.light(Toggle::Official);
         let rows = rows.into_iter().enumerate();
@@ -201,7 +200,6 @@ impl Stats {
         ]
     }
 
-    /// How many there are on this map.
     pub(super) fn likely_opened(&self, model: &Model) -> Option<String> {
         let view = &self.map_view;
         let chests = model.world.chests.iter();
@@ -295,7 +293,6 @@ impl Stats {
             .into_any_element()
     }
 
-    /// A chest left to take. A click goes to it.
     fn chest_row(
         &self,
         chest: &Chest,

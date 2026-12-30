@@ -55,7 +55,6 @@ pub struct Vital {
 /// Why HP or energy changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Cause {
-    /// Energy spent.
     Burst,
     /// Energy given by a talent, without a particle.
     Talent,
@@ -67,9 +66,7 @@ pub enum Cause {
     Healing,
     /// HP taken by an effect of the team, such as Furina's.
     Drain,
-    /// HP lost by falling.
     Fall,
-    /// HP given by a Statue of The Seven.
     Statue,
 }
 

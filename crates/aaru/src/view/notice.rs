@@ -1,4 +1,4 @@
-//! What Antoine announces on GitHub, and a game more recent than Aaru: a line above the
+//! The announcements from GitHub, and a game more recent than Aaru: a line above the
 //! page, and a small sign beside the window's buttons, which stays once it is closed.
 
 use aaru_core::capture::client::Newer;

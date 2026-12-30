@@ -11,14 +11,11 @@ use crate::view::dialog::dialog_scroll;
 const WIDTH: f32 = 540.;
 /// Height of the window that the steps cannot take: the title bar and what is around them.
 const AROUND_STEPS: f32 = 320.;
-/// Where the player signs in, for the lists to be theirs.
 const SITE: &str = "https://act.hoyolab.com/ys/app/interactive-map/index.html";
 
-/// It is open.
 pub(in crate::view) struct ImportWindow {
     focus: FocusHandle,
     scroll: ScrollHandle,
-    /// What was wrong with the last thing pasted.
     refusal: Option<Refusal>,
     teyvat: Teyvat,
 }
@@ -52,7 +49,6 @@ fn row(first: bool) -> Div {
     })
 }
 
-/// A key of the keyboard, as it looks.
 fn keycap(name: &str) -> Div {
     div()
         .px(px(5.))
@@ -343,7 +339,6 @@ impl Stats {
         parts.join(" · ")
     }
 
-    /// On the card of a point ticked by the player.
     pub(super) fn ticked_words(&self, model: &Model) -> Option<Div> {
         let ticked = model.ticks.of(self.map_view.map)?;
         let day = clock(ticked.at, "%d/%m/%Y");

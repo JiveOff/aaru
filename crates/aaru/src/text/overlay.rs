@@ -26,7 +26,6 @@ pub struct Overlay {
     pub buff_rings: [&'static str; 2],
     pub chests: &'static str,
     pub chests_detail: &'static str,
-    /// On the Map page, where the room is short.
     pub chests_here: &'static str,
     pub chests_shape: &'static str,
     pub chests_shape_detail: &'static str,
@@ -199,7 +198,6 @@ pub(super) static FRENCH: Overlay = Overlay {
 };
 
 impl Overlay {
-    /// In place of an element that is off, in the settings.
     pub fn off(&self, element: Element) -> &'static str {
         let place = match element {
             Element::Radar | Element::FightRadar => 0,

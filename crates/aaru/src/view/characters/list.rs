@@ -188,7 +188,6 @@ impl Stats {
             })
     }
 
-    /// A team member, larger than the others.
     fn mate(
         &self,
         c: &Character,
@@ -258,7 +257,6 @@ pub(in crate::view) fn affinity(c: &Character) -> Option<Affinity> {
     gear::depot(c.depot)?.element()
 }
 
-/// A row of the list of characters.
 pub(in crate::view) fn character_row(avatar: u64, name: String, active: bool) -> Press {
     press(("character", avatar), name)
         .h(px(40.))

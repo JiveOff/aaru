@@ -13,7 +13,6 @@ const BADGE: f32 = 14.;
 const DOT: f32 = 3.;
 /// How far outside the window a mark can still show, in pixels of the screen.
 pub(super) const OUTSIDE: f32 = 2. * BADGE;
-/// Of a challenge or a Seelie.
 pub(super) fn icon(task: Task) -> IconName {
     match task {
         Task::Challenge => IconName::Trophy,
@@ -50,7 +49,6 @@ pub(super) struct Mark {
     pub size: f32,
 }
 
-/// The player.
 pub(super) struct Sign {
     pub at: [f32; 2],
     pub facing: f32,
@@ -80,7 +78,6 @@ pub(super) struct Scene {
 /// The icons of the teleport points, and in gray for those that are locked.
 pub(super) type Gates = HashMap<GateKind, [Picture; 2]>;
 
-/// A farming route.
 pub(super) struct Route {
     pub walks: Vec<Walk>,
     pub current: Option<usize>,
@@ -88,7 +85,6 @@ pub(super) struct Route {
     pub official: bool,
 }
 
-/// One of its steps.
 pub(super) struct Walk {
     pub start: Option<([f32; 2], GateKind)>,
     /// Closer, but the player has not unlocked it.
@@ -100,7 +96,6 @@ pub(super) struct Walk {
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Stop {
-    /// Already gathered before the route.
     Empty,
     Done,
     Left,
@@ -126,7 +121,6 @@ pub(super) fn color(state: Option<State>) -> Hsla {
     }
 }
 
-/// How far from its middle a mark can be clicked.
 pub(super) fn reach(zoom: f32) -> f32 {
     if zoom >= PICTURES_FROM {
         BADGE + 2.
@@ -441,7 +435,6 @@ impl Route {
         }
     }
 
-    /// The teleport points, with the number of the steps that leave from them.
     fn paint_starts(
         &self,
         gates: &Gates,
@@ -597,7 +590,6 @@ fn paint_dashes(from: Point<Pixels>, to: Point<Pixels>, current: bool, window: &
     }
 }
 
-/// From a step to the next one.
 fn paint_dots(
     from: Point<Pixels>,
     to: Point<Pixels>,
@@ -646,7 +638,6 @@ fn locked_color() -> Hsla {
     rgb(0xa9adb8).into()
 }
 
-/// In the middle of a line, towards its end.
 fn paint_arrow(
     from: Point<Pixels>,
     to: Point<Pixels>,

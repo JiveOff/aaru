@@ -25,7 +25,6 @@ impl Global for Pictures {}
 
 struct Decoded {
     item: ImageCacheItem,
-    /// Last time it was drawn or asked for.
     used: Instant,
     /// 0 until it is decoded.
     bytes: usize,
@@ -59,7 +58,6 @@ pub fn picture(folder: &str, name: impl std::fmt::Display) -> Arriving {
     })
 }
 
-/// Decodes an image that will soon be shown.
 pub fn prepare(folder: &str, name: impl std::fmt::Display, cx: &mut App) {
     entry(&image(&format!("{folder}/{name}")).into(), cx, |picture| {
         picture.item.get()

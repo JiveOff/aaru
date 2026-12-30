@@ -16,13 +16,10 @@ use crate::engine::{Engine, Model, lock};
 pub enum Outcome {
     #[default]
     Nothing,
-    /// Wishes received so far.
     Reading(usize),
-    /// New wishes of the account on display.
     Added(usize),
     /// New wishes per account, when others than the one on display had some.
     Shared(Vec<(u64, usize)>),
-    /// Wishes left out of the file.
     Exported(usize),
     Failed(Problem),
     /// The file is not a wish history, or is damaged.

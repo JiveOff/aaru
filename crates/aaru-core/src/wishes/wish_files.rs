@@ -56,7 +56,6 @@ pub fn stars(item: u64) -> Option<u8> {
     stars.and_then(|s| u8::try_from(s).ok())
 }
 
-/// Finds again, by name, the items that were unknown when they were saved.
 pub fn identify(history: &mut History) {
     for wish in history.wishes.iter_mut().filter(|w| w.item == 0) {
         if let Some(id) = item(&wish.name) {

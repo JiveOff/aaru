@@ -91,7 +91,6 @@ fn away(point: [f32; 2], from: [f32; 2], to: [f32; 2]) -> f32 {
     distance(point, nearest)
 }
 
-/// The stretch being walked.
 struct Current {
     /// With the points that are sure.
     stretch: Stretch,
@@ -184,7 +183,6 @@ impl Trail {
         }
     }
 
-    /// Ends the stretch being walked.
     pub fn cut(&mut self) {
         if let Some(mut current) = self.current.take() {
             current.keep_last();
@@ -213,7 +211,6 @@ impl Trail {
         last.map_or(0, |stretch| stretch.session)
     }
 
-    /// The scene of the one being walked, and its points.
     pub fn current(&self) -> Option<(u64, Vec<[f32; 2]>)> {
         let current = self.current.as_ref()?;
         let sure = current.stretch.path.iter().map(|at| metres(*at));

@@ -28,7 +28,6 @@ struct Item {
     picture: (&'static str, u64),
     name: String,
     stars: u64,
-    /// How many, or the level of a weapon.
     detail: String,
     owner: Option<u64>,
 }
@@ -92,7 +91,6 @@ impl Stats {
             .into_any_element()
     }
 
-    /// Everything in the bag, in the order shown.
     fn items(&self, model: &Model) -> Vec<Item> {
         let text = self.text();
         let materials = model.roster.materials().into_iter();

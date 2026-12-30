@@ -10,7 +10,6 @@ pub struct Fight {
     pub new_fight: &'static str,
     pub coop: &'static str,
     pub totals_only: &'static str,
-    /// How the DPS is counted.
     pub first_to_last: &'static str,
     pub on_timer: &'static str,
     pub buffs: &'static str,
@@ -25,7 +24,6 @@ pub struct Fight {
     pub self_inflicted: &'static str,
     pub healing: &'static str,
     pub food: &'static str,
-    /// Healing from nobody known.
     pub other_healing: &'static str,
     /// Columns of the healing: HP gained, HP given for nothing, how many times.
     pub hp_restored: &'static str,
@@ -39,7 +37,6 @@ pub struct Fight {
     pub unknown_target: &'static str,
     pub hits: &'static str,
     pub hit: &'static str,
-    /// Beside the mouse, on the timeline.
     pub click_hit: &'static str,
     pub recent: &'static str,
     pub biggest: &'static str,
@@ -180,7 +177,6 @@ pub(super) static FRENCH: Fight = Fight {
 };
 
 impl Text {
-    /// How the DPS is counted.
     pub fn counted(&self, timed: bool) -> &'static str {
         if timed {
             self.fight.on_timer
@@ -236,7 +232,6 @@ impl Text {
         }
     }
 
-    /// Those left out of a list.
     pub fn more_hits(&self, count: usize) -> String {
         let s = if count > 1 { "s" } else { "" };
         match self.lang {

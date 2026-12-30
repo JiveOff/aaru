@@ -52,7 +52,6 @@ pub(super) struct Drawing<'a> {
 }
 
 impl Drawing<'_> {
-    /// Left and top of the chests or the guide, of this size.
     pub(super) fn radar_position(&self, size: [f32; 2]) -> [f32; 2] {
         let [usual, fight] = self.radar.map(|place| place.position(size, self.screen));
         [0, 1].map(|axis| usual[axis] + (fight[axis] - usual[axis]) * self.crossed)
@@ -412,7 +411,6 @@ impl Drawing<'_> {
             )
     }
 
-    /// The same character's steps follow a single picture.
     pub(super) fn tiles(&self, steps: Vec<(&Step, Hsla)>) -> Node {
         let ui = self.ui;
         let mut before = None;
@@ -511,7 +509,6 @@ impl Drawing<'_> {
             )
     }
 
-    /// The key to press, or the attacks as they are written in rotations.
     pub(super) fn word(&self, word: &str, height: f32, color: Hsla) -> Node {
         let ui = self.ui;
         let key = match word.chars().last() {
@@ -605,7 +602,6 @@ pub(super) fn panel(ui: Ui, opacity: f32) -> Node {
         .bg(background.opacity(opacity))
 }
 
-/// A burst is filled, a skill outlined, with a thick line under it when held.
 fn talent_tag(word: &str, talent: Talent, color: Hsla, ui: Ui) -> Node {
     let tag = h_flex()
         .relative()

@@ -13,7 +13,6 @@ fn kinds(events: &[Event]) -> Vec<&'static str> {
     events.iter().map(|(kind, _)| *kind).collect()
 }
 
-/// One account that gains a bit of everything.
 fn gains() -> Vec<Event> {
     let mut model = Model::new(&Settings::default()).unwrap();
     let words = Words::load(Lang::English).unwrap();
@@ -81,7 +80,6 @@ fn gains() -> Vec<Event> {
     events
 }
 
-/// As many events as there are types, for the test of the protobuf messages.
 pub fn every_event(names: &Names) -> Vec<Value> {
     let mut follower = Follower::default();
     let mut events = follower.look([a_fight()].iter(), (names, Lang::English), i64::MAX);

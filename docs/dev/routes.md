@@ -1,6 +1,6 @@
 # Farming routes
 
-Asked by Antoine on 2026-12-29. A route is a list of steps: a teleport point, then what to
+Asked by the maintainer on 2026-12-29. A route is a list of steps: a teleport point, then what to
 gather from there, in order.
 
 - `crates/aaru-core/src/map/routes.rs` asks and makes them, `crates/aaru-core/src/map/guide.rs` follows the player along one,
@@ -64,7 +64,7 @@ gather from there, in order.
 
 - `disappear` with reason 6 names what was picked up: 18 of 18 plants and foods on recordings.
   The bag changes at the same moment. Either one is enough, and both together count once.
-- An ore: the bag tells, seen in game by Antoine on 2026-12-29. No recording has one being
+- An ore: the bag tells, seen in game by the maintainer on 2026-12-29. No recording has one being
   mined, nor a Qingxin.
 - Going within 10 m of a stop, then 25 m away without gathering: it was not there, and the
   guide goes on. For what has no known item (group 60 and wood), that counts as gathered.

@@ -24,7 +24,6 @@ impl Model {
         self.goals.iter().find(|goal| goal.avatar == avatar)
     }
 
-    /// Replaces this character's goal, or adds it at the end.
     pub fn set_goal(&mut self, goal: Goal) {
         match self.goals.iter_mut().find(|g| g.avatar == goal.avatar) {
             Some(old) => *old = goal,
@@ -41,7 +40,6 @@ impl Model {
         self.goals_changed();
     }
 
-    /// Puts a goal before or after its neighbour.
     pub fn move_goal(&mut self, avatar: u64, up: bool) {
         // Those reached are not shown: the neighbour would be one of them.
         self.drop_reached(Some(avatar));

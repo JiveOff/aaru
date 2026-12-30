@@ -63,7 +63,6 @@ pub fn ask(what: &str) -> Result<Vec<u8>> {
     Ok(body.read_to_vec()?)
 }
 
-/// When to ask the same question again.
 pub struct Schedule {
     every: Duration,
     gives_way: bool,
@@ -94,7 +93,6 @@ impl Schedule {
         self.after(answered, remaining).max(closed)
     }
 
-    /// Longer after each failure.
     fn after(&mut self, answered: bool, remaining: Option<u32>) -> Duration {
         let short = remaining.is_some_and(|left| left < KEPT_FOR_UPDATES);
         self.wait = if self.gives_way && short {

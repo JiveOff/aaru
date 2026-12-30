@@ -9,7 +9,6 @@ use super::*;
 use crate::settings;
 use crate::settings::Settings;
 
-/// A protobuf writer, just enough for these tests.
 fn int(field: u32, mut value: u64) -> Vec<u8> {
     let mut out = Vec::new();
     let mut key = u64::from(field) << 3;
@@ -63,7 +62,6 @@ fn the_first_launch_is_the_one_without_any_data() {
     // The images are there from the first minute, and are not the player's.
     fs::create_dir_all(user.join("images")).unwrap();
     assert!(nothing_saved(&user));
-    // Data from before the settings, or before accounts were told apart.
     for name in [settings::FILE, "123/characters.json", HISTORY] {
         let path = user.join(name);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -88,7 +86,6 @@ fn logged_in() -> Model {
 #[test]
 fn sessions_wait_for_the_player_and_leave_with_the_account() {
     let mut model = model();
-    // Still the last account used.
     model.uid = Some(1);
     model.play(1_000);
     assert!(model.sessions.list().is_empty());

@@ -16,17 +16,13 @@ use crate::accounts;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Outcome {
     Dealt,
-    /// By an enemy's shield.
     Absorbed,
     Taken,
 }
 
-/// What the page of a fight shows.
 pub(super) struct FightView {
     pub(super) biggest_first: bool,
-    /// Curves of the fight page, besides the team's.
     pub(super) curves: Vec<curves::Player>,
-    /// Whether the team's curve is left out, as long as there is another one.
     pub(super) team_curve_hidden: bool,
     /// Whether the timeline draws each hit rather than the curves.
     pub(super) each_hit: bool,
@@ -36,19 +32,15 @@ pub(super) struct FightView {
     pub(super) under_mouse: Option<usize>,
     /// The mouse is on the chart itself, where a click opens a hit.
     pub(super) on_chart: bool,
-    /// The part of the timeline shown, and the move under way.
     pub(super) zoom: Option<zoom::Zoom>,
     pub(super) drag: Option<zoom::Drag>,
     pub(super) ends: Option<zoom::Ends>,
-    /// Hits of the timeline opened with a click, over the page.
     pub(super) hit_window: Option<strikes::HitWindow>,
     /// Where the mouse went down on the timeline: a click, unless it moves.
     pub(super) pressed: Option<Point<Pixels>>,
-    /// The hit whose buffs are shown.
     pub(super) open_hit: Option<buffs::HitKey>,
     /// The fight last read from disk.
     pub(super) opened: Option<(i64, Details)>,
-    /// Whether exported fights include the team's gear.
     pub(super) export_gear: bool,
 }
 
@@ -331,7 +323,6 @@ impl Stats {
             )
     }
 
-    /// What was played, to copy for gcsim or KeqingMains.
     fn rotation(
         &self,
         fight: &Fight,

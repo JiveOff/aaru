@@ -22,7 +22,6 @@ pub(super) const AFFINITIES: [Affinity; 7] = [
     Affinity::Geo,
 ];
 
-/// What the Characters page shows.
 #[derive(Default)]
 pub(super) struct CharacterView {
     /// Displayed character; otherwise the first in the list.
@@ -74,7 +73,6 @@ impl Stats {
             .into_any_element()
     }
 
-    /// Changes the character on display, the first in the list by default.
     pub(super) fn select(&mut self, character: Option<u64>, cx: &mut Context<Self>) {
         self.pick(character, false, cx);
     }

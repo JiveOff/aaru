@@ -29,7 +29,6 @@ const FAR: f32 = 1.5;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Layer {
     Chests(ChestKind),
-    /// A kind of points of the official map.
     Points(u64),
     Challenges,
     Puzzles,
@@ -60,7 +59,6 @@ pub(super) enum Toggle {
     Names,
     /// What the official map adds to the list, once it is there.
     Official,
-    /// The plan of a floor.
     Floor(u64),
     /// Groups that unfold: of points, and of materials.
     Group(u64),
@@ -142,7 +140,6 @@ impl Light {
         self.turn.is_some()
     }
 
-    /// Arrival of a line of the group that unfolds.
     pub(super) fn line(&self, place: usize) -> f32 {
         match self.turn {
             Some(turn) if turn.on => {
@@ -197,7 +194,6 @@ impl Flight {
 
 #[derive(Default)]
 pub(in crate::view) struct Moves {
-    /// The layers on display at the last frame.
     shown: HashSet<Layer>,
     waves: HashMap<Layer, Wave>,
     turns: HashMap<Toggle, Turn>,
@@ -205,7 +201,6 @@ pub(in crate::view) struct Moves {
     /// What was clicked on the map, and its card since then.
     chosen: Option<Chosen>,
     card: Option<f32>,
-    /// The route on display, in the same way.
     route: Option<Source>,
     path: Option<f32>,
 }
@@ -310,7 +305,6 @@ impl Moves {
         }
     }
 
-    /// Takes over from wherever the camera is.
     pub(super) fn fly(&mut self, from: Camera, to: Camera, length: f32, window: Size<Pixels>) {
         let zoom = from.zoom.min(to.zoom);
         let away = (to.centre[0] - from.centre[0]).hypot(to.centre[1] - from.centre[1]);
@@ -328,7 +322,6 @@ impl Moves {
         self.flight = None;
     }
 
-    /// Where the camera goes.
     pub(super) fn aim(&self) -> Option<Camera> {
         self.flight.map(|flight| flight.to)
     }

@@ -17,7 +17,6 @@ pub const UNKNOWN_REGION: &str = "Teyvat";
 pub struct Zones {
     #[serde(skip)]
     pub lang: Lang,
-    /// Shown in a domain.
     dungeon: String,
     #[serde(deserialize_with = "by_id")]
     scenes: HashMap<u64, String>,
@@ -36,7 +35,6 @@ pub struct Zone {
 }
 
 impl Zones {
-    /// The project's table, embedded in the program.
     pub fn project(lang: Lang) -> Result<Self> {
         let zones: Self = toml::from_str(match lang {
             Lang::English => include_str!("../../../../data/en/zones.toml"),
@@ -59,7 +57,6 @@ impl Zones {
         self.zones.get(&area_id)
     }
 
-    /// The region that has a zone of this name.
     pub fn nation(&self, zone: &str) -> Option<&str> {
         let zone = self.zones.values().find(|z| z.name == zone);
         zone.map(|z| z.region.as_str())

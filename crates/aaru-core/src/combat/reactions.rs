@@ -31,12 +31,10 @@ pub enum Reaction {
     LunarCrystallize,
     StellarConduct,
     StellarSwirl,
-    /// Added by a game update.
     Unknown(u64),
 }
 
 impl Reaction {
-    /// All of those with a name.
     pub(crate) const NAMED: [Self; 21] = [
         Self::Overloaded,
         Self::Vaporize,

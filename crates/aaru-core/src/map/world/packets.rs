@@ -14,8 +14,7 @@ use crate::{protocol, wishes};
 /// The end of a dialogue also puts characters in place: it does not start another.
 const PLACED_MS: i64 = 4000;
 
-/// From the end of a loading screen to the game's picture, seen by Antoine to be late by 1
-/// to 2 s. The player walks 2 to 4 s after it.
+/// From the end of a loading screen to the game's picture, which is 1 to 2 s late. The player walks 2 to 4 s after it.
 pub(super) const LOADED_MS: i64 = 1500;
 
 /// The longest one seen took 5.6 s. Its end may have been missed.
@@ -26,7 +25,6 @@ pub(super) const LOADING_MS: i64 = 30_000;
 pub(super) const REOPENED_MS: i64 = 500;
 
 impl World {
-    /// True if a chest or a challenge changed.
     pub fn command(&mut self, at: i64, dir: Direction, id: u16, message: &[u8]) -> bool {
         let p = protocol::current();
         let mut changed = false;
@@ -174,7 +172,6 @@ impl World {
         self.gathers.clear();
     }
 
-    /// Something to gather, if it is.
     fn grow(&mut self, id: u64, gadget: Message, place: [f32; 3]) {
         let p = &protocol::current().entity;
         let gather = gadget.message(p.gadget_gather);
@@ -485,7 +482,6 @@ impl World {
     }
 }
 
-/// A coordinate at zero is left out.
 fn position(message: Message, field: u32) -> Option<[f32; 3]> {
     let place = message.message(field)?;
     let place = [1, 2, 3].map(|axis| place.float(axis).unwrap_or_default());

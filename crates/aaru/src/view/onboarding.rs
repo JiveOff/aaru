@@ -57,7 +57,6 @@ const EXAMPLE: (f32, f32) = (400., 592.);
 
 const BUFFS: &str = "buffs";
 
-/// The colours of the logo's sandstone, rather than those of the pages.
 pub(super) fn sand() -> Hsla {
     rgb(0xf2e2ba).into()
 }
@@ -74,17 +73,14 @@ pub(super) fn dim_sand() -> Hsla {
 enum Step {
     Entrance,
     Discord,
-    /// One for each scene of the overlay, in the order of its settings.
     Exploration,
     Combat,
     Wishes,
     Startup,
-    /// The waiting screen has taken over.
     Done,
 }
 
 impl Step {
-    /// Those that this system can do, in order.
     fn questions() -> impl Iterator<Item = Self> {
         let questions = [
             (Self::Discord, true),
@@ -123,13 +119,11 @@ impl Step {
 }
 
 pub(super) struct Onboarding {
-    /// Those to ask, in order.
     questions: Vec<Step>,
     /// Whether they are here because of an update: no entrance, the player knows Aaru.
     pub(super) update: bool,
     started: Instant,
     step: Step,
-    /// When it began.
     since: Instant,
     before: Option<Step>,
     /// How many doors were behind when it began.
@@ -245,7 +239,6 @@ impl Onboarding {
         self.since = Instant::now();
     }
 
-    /// Doors gone through so far, the current one in part.
     fn behind(&self) -> f32 {
         let to = f32::from(self.step as u8);
         self.from + (to - self.from) * glide(self.time() / ZOOM)
@@ -270,13 +263,11 @@ impl Onboarding {
         doors(shown.collect())
     }
 
-    /// What stays of it over the waiting screen, for a moment.
     pub(super) fn fading(&self) -> bool {
         self.step == Step::Done && self.time() < ZOOM
     }
 }
 
-/// A logo or a door of this size around the point where they open.
 fn around(size: f32) -> Place {
     Place {
         x: 0.,
@@ -395,7 +386,6 @@ impl Stats {
         true
     }
 
-    /// The last question and the doors, which give way to the waiting screen.
     pub(super) fn threshold(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
         let onboarding = self.onboarding.as_ref().filter(|o| o.fading())?;
         let time = onboarding.time();

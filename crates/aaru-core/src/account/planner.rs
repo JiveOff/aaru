@@ -17,7 +17,6 @@ use crate::account::gear;
 use crate::account::materials::MORA;
 use crate::account::roster::{Character, Roster};
 
-/// Highest level at each ascension.
 pub const LEVEL_CAPS: [u32; 7] = [20, 40, 50, 60, 70, 80, 90];
 
 pub const TALENT_CAP: u32 = 10;
@@ -62,7 +61,6 @@ impl Need {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Plan {
-    /// Mora first, then in the order of the inventory.
     pub needs: Vec<Need>,
 }
 
@@ -72,7 +70,6 @@ impl Plan {
         self.needs.is_empty()
     }
 
-    /// Everything is in the bag, or can be crafted.
     pub fn ready(&self) -> bool {
         self.missing().next().is_none()
     }
@@ -82,12 +79,10 @@ impl Plan {
     }
 }
 
-/// Whether raising this character has a known price.
 pub fn can_raise(avatar: u64) -> bool {
     TABLE.avatars.contains_key(&avatar)
 }
 
-/// The same for these talents.
 pub fn has_talents(depot: u64) -> bool {
     gear::depot(depot).is_some_and(|d| d.groups.iter().all(|g| TABLE.talents.contains_key(g)))
 }
@@ -124,7 +119,6 @@ impl Goal {
         steps.map(|step| step.ascension).max().unwrap_or(0)
     }
 
-    /// From these levels to those wanted.
     fn talent_steps(&self, from: [u32; 3]) -> impl Iterator<Item = &'static TalentStep> {
         // The steps of a character still unknown call for the usual ascensions.
         let groups = gear::depot(self.depot).map_or([MODEL_GROUP; 3], |depot| depot.groups);
@@ -134,7 +128,6 @@ impl Goal {
         })
     }
 
-    /// Everything still to spend, before looking in the bag.
     fn cost(&self, roster: &Roster, prices: &Prices) -> Cost {
         let mut cost = Cost::default();
         let price = prices.get(&self.avatar);
@@ -190,7 +183,6 @@ fn between<T>(steps: &[T], from: u32, to: u32) -> &[T] {
     steps.get(place(from)..place(to)).unwrap_or_default()
 }
 
-/// Experience to go from a level, already begun, to another.
 fn remaining(levels: &[u64], from: u32, begun: u32, to: u32) -> u64 {
     let total: u64 = between(levels, from, to).iter().sum();
     total.saturating_sub(begun.into())

@@ -10,7 +10,6 @@ use super::{GROUPS, ROW, label_picture, note, two_lines};
 use crate::view::map::*;
 
 impl Stats {
-    /// Every material, those of the goals first.
     pub(in crate::view::map) fn material_rows(
         &self,
         model: &Model,
@@ -181,7 +180,6 @@ impl Stats {
             .into_any_element()
     }
 
-    /// A material of the goals that grows in another world.
     fn absent_row(&self, item: u64, count: u64) -> AnyElement {
         let text = self.text();
         let name = self.names.material(item).unwrap_or_default().to_owned();
@@ -198,7 +196,6 @@ impl Stats {
     }
 }
 
-/// What the goals still need among these items, the most first.
 pub(in crate::view::map) fn missing(
     model: &Model,
     wanted: impl Fn(u64) -> bool,

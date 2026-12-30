@@ -25,7 +25,7 @@ use crate::theme;
 use crate::view::Stats;
 
 /// A finished fight stays this long after its last hit, and its last actions less, in
-/// milliseconds: Antoine found 15 s too long.
+/// milliseconds.
 const KEPT_MS: i64 = 6_000;
 
 const LOG_KEPT_MS: i64 = 2_000;
@@ -73,7 +73,6 @@ pub(super) struct Damage {
     pub(super) seconds: i64,
     pub(super) dps: f64,
     pub(super) total: f64,
-    /// Icon of the toughest enemy.
     pub(super) enemy: Option<&'static str>,
     pub(super) team: Vec<Member>,
 }
@@ -155,7 +154,6 @@ impl Display {
         }
     }
 
-    /// Where its elements go. The buffs make room for the next action.
     pub(super) fn arranged(&self, layout: Layout) -> Layout {
         let mut layout = match self.training {
             Some(_) => layout.above_action(),
@@ -172,12 +170,10 @@ impl Display {
         lead.or(self.nearby.as_ref().map(|nearby| nearby.player))
     }
 
-    /// The chests or the guide.
     pub(super) fn has_radar(&self) -> bool {
         self.nearby.is_some() || self.lead.is_some()
     }
 
-    /// Whether it changes all the time.
     pub(super) fn moving(&self) -> bool {
         self.training.is_some()
             || self.buffs.is_some()
@@ -190,7 +186,6 @@ pub(super) fn fighting(model: &Model) -> bool {
     !model.combat.fights.is_empty() && !model.combat.over()
 }
 
-/// The fight on display, and whether it goes on.
 fn shown_fight(model: &Model, now: i64, kept_ms: i64) -> Option<(&Fight, bool)> {
     let fight = model.combat.fights.back().filter(|f| !f.hits.is_empty())?;
     let live = !model.combat.over();
@@ -220,7 +215,6 @@ impl Log {
         Some(Self::fitting(turns.collect()))
     }
 
-    /// The most recent ones that fit.
     pub(super) fn fitting(mut turns: Vec<Played>) -> Self {
         let room = LOG[0] - LOG_PADDING * 2. - 2.;
         while turns.len() > 1 && turns.iter().map(Played::width).sum::<f32>() > room {

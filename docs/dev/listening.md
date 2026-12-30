@@ -3,7 +3,7 @@
 The WebSocket's debug mode, and what it withholds.
 
 - Debug mode only exists in builds made with `--features aaru/debug`, added to the
-  build command of [HANDOFF.md](../HANDOFF.md). Antoine's decision: a build made for others
+  build command of [HANDOFF.md](../HANDOFF.md). The maintainer's decision: a build made for others
   never has it, since packets hold too much about the player. Only send what is chosen
   field by field.
 - With Settings, Tools and its debug mode on, `listen --packets` on the PC prints

@@ -36,7 +36,6 @@ pub(super) struct Left {
     pub(super) from: (Option<u64>, u64, usize, usize, Option<i64>),
     pub(super) spots: Rc<[Spot]>,
     pub(super) puzzles: Rc<[Puzzle]>,
-    /// Those that the player ticked on the official map, or marked here.
     pub(super) ticked: Rc<HashSet<u64>>,
     pub(super) likely_opened: Rc<HashSet<u64>>,
     /// How much of this world the player had been through.
@@ -68,7 +67,6 @@ pub(super) fn forget(decoded: Decoded, cx: &mut App) {
 }
 
 pub(in crate::view) struct MapView {
-    /// The one shown.
     pub(super) map: &'static Map,
     /// Scene of the game where the player was last.
     pub(super) scene: Option<u64>,
@@ -80,7 +78,6 @@ pub(in crate::view) struct MapView {
     pub(super) drag: Option<(Point<Pixels>, f32)>,
     pub(super) bounds: Rc<Cell<Bounds<Pixels>>>,
     pub(super) chosen: Option<Chosen>,
-    /// Where the map went for the quest chosen.
     pub(super) aimed: Option<[f32; 2]>,
     /// Whose map it is.
     pub(super) account: Option<u64>,
@@ -138,7 +135,6 @@ impl MapView {
         }
     }
 
-    /// An image, if it is decoded. It is then among those on display.
     pub(super) fn picture(&mut self, name: &str, now: Instant) -> Option<Picture> {
         let decoded = self.pictures.get_mut(name)?;
         decoded.used = now;
@@ -163,7 +159,6 @@ impl MapView {
         self.player.map(|glide| glide.to) != player
     }
 
-    /// Changes world.
     pub(super) fn show(&mut self, map: &'static Map) {
         if self.map == map {
             return;
@@ -178,7 +173,6 @@ impl MapView {
         self.moves.leave();
     }
 
-    /// The routes of players are listed.
     pub(in crate::view) fn players_open(&self) -> bool {
         self.routes.open && self.routes.players.open
     }
@@ -205,7 +199,6 @@ impl MapView {
         }
     }
 
-    /// Back to the player, in whatever world they are.
     pub(super) fn go_to_player(&mut self, animated: bool) {
         if let Some(map) = self.player.and_then(|p| maps::of(p.to.scene)) {
             self.show(map);
@@ -240,12 +233,10 @@ impl MapView {
             .filter(|p| p.to.scene == self.map.scene)
     }
 
-    /// Where their marker is now, when they are on the map shown.
     pub(super) fn marker(&self) -> Option<[f32; 2]> {
         self.on_map().map(|p| self.map.place(p.at()))
     }
 
-    /// The camera for this frame.
     pub(super) fn look(&mut self) -> Camera {
         let player = self.marker();
         let start = Camera {
@@ -274,7 +265,6 @@ impl MapView {
         camera
     }
 
-    /// Whether this chest is among those to show.
     pub(super) fn shows(&self, kind: ChestKind, state: Option<State>) -> bool {
         shows(&self.filters, kind, state)
     }
@@ -283,7 +273,6 @@ impl MapView {
         shows_challenge(&self.filters, challenge)
     }
 
-    /// Whether this is on in the list.
     pub(super) fn is_on(&self, toggle: Toggle) -> bool {
         let filters = &self.filters;
         match toggle {
@@ -306,7 +295,6 @@ impl MapView {
         }
     }
 
-    /// The same, little by little when it has just changed.
     pub(super) fn light(&self, toggle: Toggle) -> Light {
         self.moves.light(toggle, self.is_on(toggle))
     }
@@ -332,7 +320,6 @@ impl MapView {
             .collect()
     }
 
-    /// Height of the window, for what unfolds in the list.
     pub(super) fn room(&self) -> f32 {
         self.bounds.get().size.height.as_f32()
     }
@@ -348,7 +335,6 @@ impl MapView {
         self.moves.follow_route(route, animated);
     }
 
-    /// The filters, with what is still leaving the map.
     pub(super) fn filters_drawn(&self) -> MapFilters {
         let mut filters = self.filters.clone();
         if self.routes.open {
@@ -558,7 +544,6 @@ impl MapView {
     }
 }
 
-/// Each apart, for its opacity.
 pub(super) fn plan_layers(scene: &Rc<Scene>) -> Vec<Div> {
     let layers = (0..scene.plans.len()).map(|i| {
         let scene = scene.clone();

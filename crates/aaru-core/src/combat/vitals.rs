@@ -69,7 +69,6 @@ impl Combat {
 }
 
 impl Combat {
-    /// Someone gives HP to a character of the team, or food does.
     pub(super) fn heal(&mut self, at: i64, message: Message) {
         let p = &protocol::current().heal;
         let (Some(healer), Some(target)) = (message.int(p.source), message.int(p.target)) else {
@@ -110,7 +109,6 @@ impl Combat {
         }
     }
 
-    /// Why the HP or the energy of a character just changed.
     pub(super) fn explain(&mut self, at: i64, message: Message) {
         let p = &protocol::current().change;
         let gauge = message.int(p.prop).and_then(Gauge::of);
@@ -171,7 +169,6 @@ impl Fight {
         avatar.is_some_and(|avatar| self.team.is_empty() || self.team.contains(avatar))
     }
 
-    /// Keeps what changed for this entity.
     pub(super) fn note(&mut self, at: i64, id: EntityId, gauges: &Gauges) {
         let Some(known) = gauges.get(&id) else {
             return;

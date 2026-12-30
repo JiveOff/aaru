@@ -50,7 +50,6 @@ impl Lang {
 
     pub const ALL: [Self; 2] = [Self::English, Self::French];
 
-    /// Its name in the language itself.
     pub fn name(self) -> &'static str {
         match self {
             Self::English => "English",

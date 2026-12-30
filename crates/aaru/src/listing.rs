@@ -39,7 +39,6 @@ impl Place {
         }
     }
 
-    /// The mode on its own, for its name.
     pub fn mode(self) -> Option<Endgame> {
         Some(match self {
             Self::Elsewhere => return None,
@@ -115,7 +114,6 @@ impl Lengths {
 /// What is done with the fights against an enemy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Treatment {
-    /// The lengths and places decide.
     Usual,
     /// Hidden, unless another enemy was there.
     Hidden,
@@ -127,9 +125,7 @@ pub enum Treatment {
 pub struct Listing {
     pub hidden: BTreeSet<Place>,
     pub hidden_enemies: BTreeSet<u64>,
-    /// Their fights are listed whatever the rest says.
     pub shown_enemies: BTreeSet<u64>,
-    /// A table, so last in TOML.
     pub lengths: Lengths,
 }
 

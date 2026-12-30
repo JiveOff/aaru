@@ -136,7 +136,6 @@ impl Server {
         self.address.port()
     }
 
-    /// How many clients are listening.
     pub fn clients(&self) -> usize {
         self.shared.state().clients.len()
     }
@@ -160,7 +159,6 @@ impl Server {
         self.shared.state().event(kind, &message.into());
     }
 
-    /// Sends a line about a packet to those who asked for them.
     fn packet(&self, line: impl FnOnce() -> Option<String>) {
         let mut state = self.shared.state();
         if state.clients.iter().any(|c| c.packets)
@@ -170,7 +168,6 @@ impl Server {
         }
     }
 
-    /// Disconnects everyone and frees the port.
     pub fn stop(&self) {
         let thread = self
             .thread

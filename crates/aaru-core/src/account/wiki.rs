@@ -35,7 +35,6 @@ pub struct Talent {
 }
 
 impl Talent {
-    /// Its damage, duration, cost... at this level, or at the closest one known.
     pub fn figures(&self, level: u32) -> &[(String, String)] {
         let last = self.levels.len().saturating_sub(1);
         let place = (level.max(1) as usize - 1).min(last);

@@ -251,7 +251,6 @@ impl Map {
         Ok(places)
     }
 
-    /// Which points are chests and oculi.
     pub fn ask_labels(&self) -> Result<Labels> {
         let url = self.address(POINTS, Lang::English);
         let url = format!("{url}&label_ids={CHESTS},{SPECIAL},{EXPERIENCE}");
@@ -282,7 +281,6 @@ impl Map {
         [x + self.origin[0], y + self.origin[1]]
     }
 
-    /// The chests, the oculi, the puzzles, and the names of everything else.
     pub fn ask(&self, lang: Lang) -> Result<Official> {
         let labels = web::download(&self.address(LABELS, lang))?;
         let points = self.address(POINTS, lang);
@@ -361,7 +359,6 @@ impl Map {
         left
     }
 
-    /// Chests left to take, nearest first when the player is there.
     pub fn to_take<'a>(
         &self,
         chests: &'a [Chest],

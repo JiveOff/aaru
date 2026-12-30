@@ -10,11 +10,9 @@ pub(super) const LINGER_MS: i64 = 300;
 /// What one talent, weapon or set gives to the character played.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Active {
-    /// One of its effects, for its source and its image.
     pub buff: Buff,
     /// What is left of it. `None` when the game's data does not tell how long it lasts.
     pub left: Option<Left>,
-    /// What it changes now, all its effects together.
     pub stats: buffs::Stats,
     /// It only lowers stats.
     pub lowers: bool,

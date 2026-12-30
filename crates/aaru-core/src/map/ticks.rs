@@ -11,7 +11,6 @@ use crate::lang::Lang;
 use crate::map::routes::Kind as Gate;
 use crate::map::{Kind, Labels, MAPS, Map};
 
-/// Answers the player that the browser is signed in as.
 const PAGE: &str =
     "https://sg-public-api.hoyolab.com/common/map_user/ys_obc/v1/map/point/mark_map_point_list";
 /// What the site answers to someone who is not signed in.
@@ -51,7 +50,6 @@ pub enum Refusal {
     Unreadable,
 }
 
-/// The page that shows the player's own list for this map.
 pub fn page(map: &Map, lang: Lang) -> String {
     map.address(PAGE, lang)
 }
@@ -118,7 +116,6 @@ impl Pasted {
         MAPS.iter().filter(|map| self.0.contains_key(&map.id))
     }
 
-    /// Says which points are chests and oculi, among others.
     pub fn name(&mut self, map: &Map, labels: &Labels) {
         for (point, label) in self.0.get_mut(&map.id).into_iter().flatten() {
             if let Some(known) = labels.get(point) {
@@ -140,7 +137,6 @@ impl Ticks {
         }
     }
 
-    /// Each map pasted takes the place of what was known of it.
     pub fn add(&mut self, pasted: Pasted, at: i64) {
         let maps = pasted.0.into_iter();
         self.0
@@ -159,7 +155,6 @@ impl Ticks {
         self.0.get(&map.id)
     }
 
-    /// Whether this point of the map is ticked.
     pub fn has(&self, map: &Map, point: u64) -> bool {
         self.of(map).is_some_and(|t| t.points.contains_key(&point))
     }

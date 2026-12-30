@@ -92,7 +92,6 @@ fn keeps_the_last_actions_that_fit() {
     let log = shown(vec![short(0), short(1), played(2, &long)]);
     assert_eq!(log.newest(), Some(2));
     assert_eq!(log.turns.len(), 1);
-    // Its last actions are the ones that stay.
     let endless = ["E", "N5CD"].repeat(20);
     let log = shown(vec![played(0, &endless)]);
     let words = &log.turns[0].words;
@@ -376,7 +375,6 @@ fn the_whole_drawing_exists_in_html() {
     assert!(full.contains("<polygon fill=\"rgba(76,194,255,1)\""));
     assert!(full.contains("<svg style=\"display:block;width:"));
     assert_eq!(full.matches("<svg").count(), full.matches("</svg>").count());
-    // Twice as large, down to the text.
     assert!(full.contains("font-size:13px;line-height:21px;"));
     assert!(html(3840., 2160.).contains("font-size:26px;line-height:42px;"));
 }

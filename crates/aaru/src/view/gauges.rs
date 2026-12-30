@@ -22,7 +22,6 @@ impl Section {
     }
 }
 
-/// One character's gauge.
 pub(super) struct Row<'a> {
     avatar: u64,
     color: Hsla,
@@ -55,7 +54,6 @@ impl Row<'_> {
         self.changes.iter().rev().find_map(|v| v.max)
     }
 
-    /// The last amount known before this time.
     fn at(&self, time: i64) -> Option<&Vital> {
         let known = self.changes.partition_point(|v| v.at < time);
         self.changes.get(known.max(1) - 1).copied()
@@ -105,7 +103,6 @@ fn is_burst(vital: &Vital) -> bool {
     vital.cause == Some(Cause::Burst)
 }
 
-/// A particle or an orb, and which.
 fn pickup(vital: &Vital) -> Option<Cause> {
     vital
         .cause
@@ -160,7 +157,6 @@ pub(super) fn rows<'a>(fight: &'a Fight, section: Section, curves: &Curves) -> V
 }
 
 impl Stats {
-    /// A section that folds, with a line per character.
     pub(super) fn gauges(
         &self,
         section: Section,
@@ -264,7 +260,6 @@ impl Stats {
             )
     }
 
-    /// Each gauge during a slice of the chart, for the box beside the line.
     pub(super) fn gauge_news(
         &self,
         section: Section,
@@ -354,7 +349,6 @@ pub(super) fn fold(id: &'static str, label: &'static str, open: bool) -> Press {
         .child(small(label).font_weight(FontWeight::MEDIUM))
 }
 
-/// Filled up to each level, brighter while the burst is ready.
 fn area(steps: Vec<Step>, color: Hsla) -> impl IntoElement {
     canvas(
         |_, _, _| (),

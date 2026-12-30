@@ -26,13 +26,11 @@ pub const KEPT_HISTORY: usize = 10_000;
 pub struct Engine {
     model: Arc<Mutex<Model>>,
     stop: Arc<AtomicBool>,
-    /// Stops the download of the images.
     stop_images: Mutex<Arc<AtomicBool>>,
     thread: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl Engine {
-    /// Live capture.
     pub fn live(settings: &Settings) -> Result<Self> {
         let mut model = Model::new(settings)?;
         model.persistent = true;
@@ -108,7 +106,6 @@ impl Engine {
         self
     }
 
-    /// Starts or stops downloading the images shown.
     pub fn set_images(&self, on: bool) {
         let mut stop = self
             .stop_images

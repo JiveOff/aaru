@@ -18,7 +18,6 @@ pub(super) struct Camera {
     pub(super) zoom: f32,
 }
 
-/// The zoom that shows the whole map in a small window.
 pub(super) fn farthest(map: &Map) -> f32 {
     SMALLEST / map.size[0].max(map.size[1])
 }
@@ -74,7 +73,6 @@ impl Camera {
         level.clamp(0., self.map.coarsest as f32) as u32
     }
 
-    /// Columns and rows of the images in sight, at this level.
     pub(super) fn tiles(&self, level: u32, bounds: Bounds<Pixels>) -> Vec<Tile> {
         let side = maps::TILE * 2f32.powi(level as i32);
         let first = self.under(bounds.origin, bounds);
@@ -99,7 +97,6 @@ impl Camera {
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) struct Tile {
-    /// Folder of its images.
     pub(super) map: &'static str,
     pub(super) level: u32,
     pub(super) x: u32,

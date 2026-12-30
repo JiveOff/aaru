@@ -38,13 +38,11 @@ pub struct Challenge {
     pub progress: Progress,
     /// In Unix milliseconds, the last time the game sent it.
     pub seen: i64,
-    /// As for a chest.
     #[serde(default)]
     pub marked: Option<Progress>,
 }
 
 impl Challenge {
-    /// Where to go.
     pub fn place(&self) -> [f32; 3] {
         self.from
             .filter(|_| self.progress == Progress::ToDo)

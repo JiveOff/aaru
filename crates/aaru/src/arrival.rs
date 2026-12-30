@@ -33,7 +33,6 @@ static CLOCK: LazyLock<Instant> = LazyLock::new(Instant::now);
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum State {
     Ready,
-    /// Being downloaded or decoded.
     Coming,
     /// Nobody knows when: no network, downloads turned off, or an image that does not exist.
     Absent,
@@ -43,7 +42,6 @@ pub enum State {
 #[derive(Default)]
 struct Arrivals {
     known: HashMap<SharedString, Arrival>,
-    /// Views about to be drawn again.
     ticking: HashSet<EntityId>,
 }
 
@@ -51,7 +49,6 @@ impl Global for Arrivals {}
 
 struct Arrival {
     awaited: Instant,
-    /// When it was there, if it is.
     here: Option<Instant>,
     /// Opacity of the shape when it was last drawn: it leaves from there.
     shape: f32,

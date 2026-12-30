@@ -16,7 +16,6 @@ use base64::prelude::*;
 
 use super::{Line, MAX_FIELDS_SHOWN, MAX_VALUE};
 
-/// Entity IDs of monsters.
 const MONSTERS: std::ops::Range<u64> = 0x1000_0000..0x1100_0000;
 
 /// What `--ends` looks at after a last hit, in milliseconds.
@@ -25,7 +24,6 @@ const AFTER_MS: i64 = 15_000;
 /// Beyond this many occurrences, a command is background noise.
 const MAX_NOISE: usize = 400;
 
-/// A command, taken out of its batch.
 pub(super) struct Event {
     pub(super) at: i64,
     /// "sent 1234", or "sent 1234/7" for a combat entry of kind 7.
@@ -106,7 +104,6 @@ pub(super) fn flatten(message: Message, prefix: &str, out: &mut Event) {
     }
 }
 
-/// Looks for what ends a fight, besides hits stopping.
 #[expect(clippy::too_many_lines, reason = "older than the limit")]
 pub(super) fn ends(path: &str, wanted: Option<usize>) -> Result<()> {
     protocol::load_project()?;

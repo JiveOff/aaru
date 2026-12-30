@@ -19,7 +19,6 @@ fn state(status: Status) -> Option<State> {
 }
 
 impl MapView {
-    /// The quest opened from another page.
     fn quest(&self) -> Option<&'static Quest> {
         match self.chosen {
             Some(Chosen::Quest(id)) => quests::find(id),
@@ -27,7 +26,6 @@ impl MapView {
         }
     }
 
-    /// Its point on the official map, when it is on this one.
     pub(super) fn quest_point(&self) -> Option<u64> {
         let (scene, id) = self.quest()?.point?;
         (scene == self.map.scene).then_some(id)
@@ -38,7 +36,6 @@ impl MapView {
         self.quest_point().map(|_| GROUP)
     }
 
-    /// For its picture.
     pub(super) fn quest_label(&self) -> Option<(u64, &Label)> {
         self.quest()?;
         self.label(LABEL)
@@ -158,7 +155,6 @@ impl Stats {
         [heading, row].into_iter().chain(closed).collect()
     }
 
-    /// Beside the quest opened from another page.
     pub(super) fn quest_card(
         &self,
         model: &Model,
@@ -198,7 +194,6 @@ impl Stats {
         Some(self.card(on_screen, at, head, rows, body))
     }
 
-    /// The quests of a point, each with its state.
     pub(super) fn quest_lines(&self, model: &Model, point: u64) -> Vec<Div> {
         let quests = quests::at(point).into_iter().map(|quest| {
             let status = quest.status(&model.account, &model.roster);

@@ -22,7 +22,6 @@ use crate::{accounts, ledger, settings, teyvat, tools};
 #[cfg(any(windows, target_os = "linux"))]
 const SAVE_EVERY: Duration = Duration::from_secs(5);
 
-/// The user's own packet numbers, if there are any.
 pub(super) fn load_protocol() -> Result<()> {
     settings::file("protocol.toml").map_or(Ok(()), |path| protocol::load(&path))
 }

@@ -116,7 +116,6 @@ impl Stats {
             .into_any_element()
     }
 
-    /// To complete with its look.
     pub(super) fn copy_button(
         &self,
         id: &'static str,
@@ -172,7 +171,6 @@ impl Stats {
             }))
     }
 
-    /// The fight's enemies, most numerous first.
     pub(super) fn title(&self, enemies: &[(u64, usize)]) -> String {
         let names = enemies.iter().map(|(id, n)| (self.names.monster(*id), *n));
         let names: Vec<String> = most_numerous(names)
@@ -289,7 +287,6 @@ pub(super) fn round(face: Arriving, size: f32) -> impl IntoElement {
         .child(face.size(px(size)).rounded_full())
 }
 
-/// Profile picture chosen in game.
 pub(super) fn avatar_picture(id: u64, size: f32) -> impl IntoElement {
     div()
         .size(px(size))
@@ -300,7 +297,6 @@ pub(super) fn avatar_picture(id: u64, size: f32) -> impl IntoElement {
         .child(picture("pictures", id).size(px(size)).rounded_full())
 }
 
-/// An element's icon, or a grey dot for physical damage.
 pub(super) fn element_icon(element: Affinity, size: f32) -> AnyElement {
     match element.key() {
         Some(name) => picture("elements", name)
@@ -328,13 +324,11 @@ pub(super) fn small(label: &'static str) -> Div {
     small_text(label.to_owned())
 }
 
-/// A remark beside a label.
 pub(super) fn faint(label: &'static str) -> Div {
     // Any fainter cannot be read by everyone: 4.5 to 1 at least.
     small(label).opacity(0.88)
 }
 
-/// First row of a side list, which removes its filter.
 pub(super) fn all_row(label: &'static str, count: String, active: bool) -> Press {
     press("all-rows", label)
         .min_h(px(36.))
@@ -421,7 +415,6 @@ pub(super) fn as_row<T: Styled>(row: T) -> T {
     row.h(px(ROW)).flex_shrink_0().px_5().gap_3()
 }
 
-/// Column of figures, right-aligned.
 pub(super) fn cell(width: f32) -> Div {
     h_flex().w(px(width)).flex_shrink_0().justify_end()
 }

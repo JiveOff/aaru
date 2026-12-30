@@ -133,7 +133,6 @@ fn a_disconnection_counts_unless_the_game_connects_again() {
     let (mut session, now) = (Session::default(), Instant::now());
     session.check(now, Some(true));
     packet(&mut session, now, 10, LOGIN);
-    // Leaving the teapot.
     received(&mut session, now, 20, CUT);
     assert_eq!(packet(&mut session, now, 20, LOGIN).0, Some(10));
     assert_eq!(session.check(after(now, 5), Some(true)), []);

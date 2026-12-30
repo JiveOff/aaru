@@ -18,7 +18,6 @@ const ICONS: &str = "icons/hicolor";
 const CLOSED: i32 = 126;
 /// What it says instead with Plasma's window, under the same code as when no window can open.
 const REFUSED: &str = "Not authorized";
-/// In the menu entry of an installed Aaru, before its version.
 const INSTALLED: &str = "X-Aaru-Version=";
 
 /// The `allow` of an Aaru that is open. The menu gets it too, unless another one is installed.
@@ -84,7 +83,6 @@ fn program_of(entry: &str) -> Option<PathBuf> {
     Some(path.replace(r"\\", r"\").into())
 }
 
-/// The program of the menu entry and its version, when Aaru was installed.
 pub fn installed() -> Option<(PathBuf, String)> {
     let entry = fs::read_to_string(entry_file(&data_folder().ok()?)).ok()?;
     installed_in(&entry)
@@ -97,7 +95,6 @@ fn installed_in(entry: &str) -> Option<(PathBuf, String)> {
     Some((program_of(entry)?, version.trim().to_owned()))
 }
 
-/// The menu entry again, in the folder of what desktops open at login.
 pub mod startup {
     use std::fs;
     use std::io::ErrorKind;
@@ -115,7 +112,6 @@ pub mod startup {
         Ok(super::program_of(&entry).filter(|_| !turned_off(&entry)))
     }
 
-    /// By the desktop's own settings.
     pub(super) fn turned_off(entry: &str) -> bool {
         let off = ["Hidden=true", "X-GNOME-Autostart-enabled=false"];
         entry.lines().any(|line| off.contains(&line.trim()))

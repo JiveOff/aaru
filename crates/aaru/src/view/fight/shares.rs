@@ -6,7 +6,6 @@ use aaru_core::combat::reactions::Reaction;
 use crate::view::*;
 
 impl Stats {
-    /// The damage of each character, with the reactions they triggered.
     #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn shares(
         &self,

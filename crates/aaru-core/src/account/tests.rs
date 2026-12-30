@@ -53,7 +53,6 @@ fn keeps_the_players_own_profile() {
     let shown = account.profile.clone().unwrap();
     assert_eq!((shown.nickname.as_str(), shown.card), ("Lumine", 210294));
     assert_eq!(shown.picture, 7101);
-    // Another account logs in.
     account.command(p.avatars.command, &[]);
     assert!(!account.connected());
     assert!(account.command(p.profile.command, &profile(2, "Paimon")));
@@ -84,7 +83,6 @@ fn follows_changes_made_in_game() {
     assert_eq!((shown.picture, shown.card), (7300, 210301));
     assert_eq!(shown.signature, "Ad astra");
     assert_eq!(shown.nickname, "Lumine");
-    // The signature is erased.
     assert!(account.command(p.new_signature.command, &[]));
     assert_eq!(account.profile.unwrap().signature, "");
 }
@@ -238,7 +236,6 @@ fn reads_the_progress_saved_before_rewards_were_told_apart() {
     };
     assert!(!account.knows_rewards());
     assert!(account.uiaf(0).contains(r#""status":2"#));
-    // The whole list arrives.
     let p = protocol::current();
     let entry = [int(p.achievement.id, 80001), int(p.achievement.status, 3)].concat();
     account.command(p.achievements.command, &bytes(p.achievements.entry, &entry));

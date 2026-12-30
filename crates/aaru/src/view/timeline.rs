@@ -18,7 +18,6 @@ struct Stop {
     place: f32,
 }
 
-/// The slices of the curves.
 fn slices(axis: Axis) -> impl Iterator<Item = Stop> {
     let last = (axis.points.max(2) - 1) as f32;
     (0..axis.points).map(move |i| {
@@ -159,7 +158,6 @@ impl Stats {
         )
     }
 
-    /// The value of a line of the chart, beside it.
     fn level(&self, level: f64, top: f64) -> impl IntoElement + use<> {
         div()
             .absolute()
@@ -306,7 +304,6 @@ impl Stats {
         .inset_0()
     }
 
-    /// The value of each curve.
     fn slice(&self, drawn: &[Drawn], index: usize) -> impl IntoElement + use<> {
         let lines = drawn.iter().map(|curve| {
             h_flex()
@@ -375,7 +372,6 @@ impl Stats {
     }
 }
 
-/// Stays that touch the chart.
 fn shown(stays: Vec<Stay>, axis: Axis) -> Vec<Stay> {
     let end = axis.start + axis.step * axis.points as i64;
     let seen = stays.into_iter();
@@ -408,7 +404,6 @@ fn opening(axis: Axis) -> Option<impl IntoElement> {
     })
 }
 
-/// The width of the axis, over the whole height of its parent.
 fn across() -> Div {
     div()
         .absolute()
@@ -422,7 +417,6 @@ fn height(value: f64, top: f64) -> f32 {
     HEIGHT * (1.0 - (value / top) as f32)
 }
 
-/// On each curve.
 fn dots(drawn: &[Drawn], index: usize, axis: Axis, top: f64) -> impl IntoElement {
     let place = index as f32 / (axis.points.max(2) - 1) as f32;
     let dots = drawn.iter().map(move |curve| {
@@ -499,7 +493,6 @@ fn fit(words: &[String], width: f32, measure: impl Fn(&str) -> f32) -> Vec<Strin
     lines
 }
 
-/// Lines across the chart, and one down it for each change of character.
 fn backdrop(levels: Vec<f64>, swaps: Vec<f32>) -> impl IntoElement {
     canvas(
         |_, _, _| (),
@@ -553,7 +546,6 @@ fn open_on_click(hits: Rc<[HitKey]>, hitbox: &Hitbox, stats: &Entity<Stats>, win
     });
 }
 
-/// From where it starts to where it ends, with an edge on both sides.
 fn light(stop: Stop, axis: Axis, bounds: Bounds<Pixels>, window: &mut Window) {
     let x = |place: f32| bounds.left() + bounds.size.width * place;
     let middle = x(stop.place);

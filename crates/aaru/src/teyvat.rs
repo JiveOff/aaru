@@ -41,7 +41,6 @@ const KEY: &str = "teyvat.me";
 #[serde(default)]
 pub struct Sending {
     pub on: bool,
-    /// Also what changes, as it does.
     pub live: bool,
     /// Those that go. A part added by a later version stays off until it is chosen.
     pub parts: Vec<Part>,
@@ -73,7 +72,6 @@ pub enum State {
     /// Aaru tries again by itself.
     Later(String),
     Tomorrow,
-    /// The key is for another account than the one being played.
     OtherAccount,
     Failed(String),
 }
@@ -87,10 +85,8 @@ pub struct Sender {
     /// Port of a site on this computer in place of the real one, in debug builds. It also
     /// takes a recording.
     local: Option<u16>,
-    /// The player wants it to go now.
     asked: bool,
     pub state: State,
-    /// Where it last went.
     pub destination: Option<Destination>,
 }
 
@@ -174,7 +170,6 @@ pub fn set_key(model: &Arc<Mutex<Model>>, key: Option<Key>) -> Result<()> {
     Ok(())
 }
 
-/// With the rest of the player's data, when Aaru is removed.
 pub fn forget_key(folder: &Path) -> Result<()> {
     secret::delete(KEY, folder)
 }
@@ -233,7 +228,6 @@ type Login = (u64, Option<i64>, Option<u64>);
 #[derive(Default)]
 struct Watch {
     login: Option<(Login, Sync)>,
-    /// The key was found to be right for this account.
     checked: bool,
     /// `Model::account_version` when last looked at.
     seen: u64,

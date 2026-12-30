@@ -65,7 +65,6 @@ struct Wanted {
     today: NaiveDate,
 }
 
-/// The walks on the images.
 struct Batch {
     /// Never the same for two of them.
     number: u64,
@@ -218,7 +217,6 @@ fn forget(image: Image, cx: &mut App) {
     }
 }
 
-/// What to draw for this frame.
 #[derive(Default)]
 pub(super) struct Drawn {
     images: Vec<(Square, Picture)>,
@@ -336,7 +334,6 @@ impl Stats {
         view.making = Some((wanted, making));
     }
 
-    /// Asks for the images in sight that are missing, and gives those to paint.
     fn trail_images(
         &mut self,
         camera: &Camera,
@@ -424,7 +421,6 @@ impl Stats {
             })
     }
 
-    /// After the periods.
     fn erase_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let ask = Button::new("erase-trail").label(self.text().map.erase);
         div()
@@ -435,7 +431,6 @@ impl Stats {
             })))
     }
 
-    /// Asks again, or says that it failed.
     fn erase_row(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let text = self.text().map;
         let view = &self.map_view.trail;
@@ -464,7 +459,6 @@ impl Stats {
 }
 
 impl MapView {
-    /// The stretch being walked, on the map shown.
     fn walking(&self, model: &Model) -> Option<Vec<[f32; 2]>> {
         let (scene, path) = model.trail.current()?;
         let map = self.map;

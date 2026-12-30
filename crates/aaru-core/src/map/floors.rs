@@ -227,7 +227,6 @@ impl Floor {
 /// Everything under the ground of a map.
 #[derive(Debug, Default)]
 pub struct Floors {
-    /// A place after the other, each with its floors from the highest.
     places: Vec<Vec<Floor>>,
     of_points: HashMap<u64, u64>,
 }
@@ -237,7 +236,6 @@ impl Floors {
         self.places.iter().flatten().find(|floor| floor.id == id)
     }
 
-    /// This floor, if its plan covers this place of the map.
     pub fn around(&self, id: Option<u64>, at: [f32; 2]) -> Option<&Floor> {
         self.get(id?).filter(|floor| floor.has(at, 0.))
     }
@@ -247,14 +245,12 @@ impl Floors {
         self.of_points.get(&id).copied()
     }
 
-    /// The floors of the place that has this one.
     pub fn beside(&self, id: u64) -> &[Floor] {
         let mut places = self.places.iter();
         let place = places.find(|place| place.iter().any(|floor| floor.id == id));
         place.map_or(&[], Vec::as_slice)
     }
 
-    /// The floors of the smallest place that is there.
     pub fn under(&self, at: [f32; 2]) -> &[Floor] {
         let here = self.places.iter().filter_map(|place| {
             let floors = place.iter().filter(|floor| floor.has(at, 0.));
@@ -341,7 +337,6 @@ impl Floors {
     }
 }
 
-/// From its label, to sort the floors.
 fn height(label: &str) -> i32 {
     let level = label.get(1..).and_then(|n| n.parse().ok()).unwrap_or(0);
     if label.starts_with('B') {

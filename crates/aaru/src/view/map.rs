@@ -63,7 +63,6 @@ enum Spots {
     Failed,
 }
 
-/// On the map of the world the player is in. Nowhere for a domain.
 fn spot(player: &Player) -> [f32; 2] {
     maps::of(player.scene).map_or([0.; 2], |map| map.place(player.at))
 }
@@ -131,7 +130,6 @@ impl Stats {
             .into_any_element()
     }
 
-    /// A click on something of the list that is on or off.
     fn switch(&mut self, toggle: Toggle, cx: &mut Context<Self>) {
         let animated = self.animated();
         let view = &mut self.map_view;
@@ -216,7 +214,6 @@ impl Stats {
         .detach();
     }
 
-    /// Gathers what the page draws, and asks for the pictures that are missing.
     fn scene(
         &mut self,
         camera: Camera,
@@ -577,7 +574,6 @@ impl Stats {
             )
     }
 
-    /// The world shown, which can be another than the player's.
     fn world_menu(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let text = self.text().map;
         let stats = cx.entity();

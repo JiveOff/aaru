@@ -49,7 +49,6 @@ impl Question {
     }
 }
 
-/// For an address.
 fn escaped(text: &str) -> String {
     let mut escaped = String::new();
     for byte in text.bytes() {
@@ -90,7 +89,6 @@ pub struct Listed {
     pub views: u64,
     #[serde(default)]
     pub verified: bool,
-    /// The kinds of its points, in the order they come.
     #[serde(default)]
     pub values: Vec<String>,
     /// It changes with the route.
@@ -129,7 +127,6 @@ impl Listed {
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 pub struct Page {
     pub routes: Vec<Listed>,
-    /// How many there are.
     #[serde(rename = "totalPages", default)]
     pub pages: usize,
     #[serde(rename = "totalDocuments", default)]
@@ -148,7 +145,6 @@ pub(super) fn page(answer: &[u8]) -> Result<Page> {
     Ok(page)
 }
 
-/// It goes into addresses and names of files.
 pub(super) fn is_id(text: &str) -> bool {
     text.len() == 24 && text.bytes().all(|byte| byte.is_ascii_hexdigit())
 }

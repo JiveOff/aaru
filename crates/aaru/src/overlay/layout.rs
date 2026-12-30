@@ -10,20 +10,14 @@ const MARGINS: [f32; 2] = [28., 20.];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Element {
-    /// DPS and team.
     Damage,
     /// Next action of the rotation. Its place is that of the action to play:
     /// the steps before and after it go around.
     Action,
-    /// Last actions played.
     Log,
-    /// Chests around the player, or the guide of a route.
     Radar,
-    /// The same during a fight, where it can have another place.
     FightRadar,
-    /// Buffs on the character played.
     Buffs,
-    /// Over the wish screen.
     Pity,
 }
 
@@ -85,11 +79,9 @@ pub struct Spot {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Edge {
-    /// Left or top.
     Start,
     /// From the middle of the screen to the middle of the element.
     Middle,
-    /// Right or bottom.
     End,
 }
 
@@ -157,7 +149,6 @@ impl Layout {
         layout
     }
 
-    /// Puts back the elements of a scene where they are by default.
     pub fn reset(&mut self, scene: Scene) {
         for element in scene.elements() {
             match element {
@@ -241,10 +232,8 @@ impl Spot {
     }
 }
 
-/// An element being dragged.
 pub struct Dragged {
     pub size: [f32; 2],
-    /// Place it has by default.
     pub usual: Place,
     /// Position and size of the other elements on display.
     pub others: Vec<([f32; 2], [f32; 2])>,

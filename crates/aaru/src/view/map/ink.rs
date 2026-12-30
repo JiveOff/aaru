@@ -28,7 +28,6 @@ pub(super) fn thickness(level: i32, scale: f32) -> (f32, f32) {
     (width * scale, EDGE * near.max(0.4) * scale)
 }
 
-/// Stretches that follow each other, on the map.
 pub(super) struct Lines {
     points: Vec<[f32; 2]>,
     /// The points of each stretch, or of several without a gap.
@@ -37,7 +36,6 @@ pub(super) struct Lines {
     last: [f32; 2],
 }
 
-/// Where this stretch goes on the map.
 pub(super) fn on_map(map: &Map, stretch: &Stretch) -> impl Iterator<Item = [f32; 2]> {
     let points = stretch.path.iter();
     points.map(|at| map.place([at[0] as f32, 0., at[1] as f32]))

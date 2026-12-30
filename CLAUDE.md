@@ -23,7 +23,7 @@ documentation and commits. The only exceptions are the French game names in
   is asked for Aaru's latest version, for its release notes after an update, and for
   announcements: no identifier in these requests, and a switch to turn off each of the
   three, the release notes going with the version. An update is only downloaded when the user clicks, and
-  only installed if Antoine's key has signed it.
+  only installed if the maintainer's key has signed it.
   The Map page asks HoYoverse's sites for the background, the points, the names and the floors
   of its official map, when it is opened, with the switch of the images, then for the players' note of a point that
   is clicked: no identifier either, and never put these files in the repository. The Routes tab asks them for
@@ -46,7 +46,7 @@ documentation and commits. The only exceptions are the French game names in
 - Captures contain session and account data: `captures/` goes into
   `.gitignore` from the very first commit. Never commit them.
 - Claude Code runs in a **normal** terminal. Capturing requires administrator
-  rights: Antoine runs the binary in a separate administrator terminal. Claude
+  rights: the maintainer runs the binary in a separate administrator terminal. Claude
   then reads the files in `captures/`.
 
 ## License

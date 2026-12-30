@@ -23,7 +23,6 @@ pub(super) static KNOWN: LazyLock<Known> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../../../../../data/gcsim.json")).expect("data/gcsim.json")
 });
 
-/// Names gcsim accepts.
 #[derive(Deserialize)]
 pub(super) struct Known {
     pub(super) characters: HashSet<String>,

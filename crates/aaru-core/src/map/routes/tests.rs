@@ -228,7 +228,6 @@ fn knows_what_the_points_give() {
 
 #[test]
 fn many_points_do_not_take_long() {
-    // As many as the iron of Teyvat, spread as if by chance.
     let spread = |seed: u64| (seed * 7919 % 10_007) as f32;
     let places: Vec<Place> = (0..1600)
         .map(|i| place(i, spread(i), spread(i * 31 + 7)))

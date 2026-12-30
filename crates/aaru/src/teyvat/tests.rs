@@ -30,7 +30,6 @@ fn playing(port: u16) -> Model {
     model
 }
 
-/// Answers each request in turn, and gives their first lines.
 fn answers(listener: TcpListener, answers: &[&str]) -> thread::JoinHandle<Vec<String>> {
     let answers: Vec<String> = answers.iter().map(|&answer| answer.to_owned()).collect();
     thread::spawn(move || {
@@ -63,7 +62,6 @@ fn answers(listener: TcpListener, answers: &[&str]) -> thread::JoinHandle<Vec<St
     })
 }
 
-/// Looks as if the account had been quiet for long enough.
 fn look(watch: &mut Watch, model: &Mutex<Model>) {
     watch.look(model);
     if let Some(changed) = &mut watch.changed {

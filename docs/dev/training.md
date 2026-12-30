@@ -2,7 +2,7 @@
 
 The Training page, off in published builds.
 
-Off since 2026-12-28, asked by Antoine: Aaru can be published before KQM answers
+Off since 2026-12-28: Aaru can be published before KQM answers
 about its rotations. The code is always compiled and linted, but only a build made
 with `--features aaru/training` has the page, its setting, the next action in the
 overlay and the catalogue (`training::AVAILABLE`). Such a build is for our own
@@ -24,7 +24,7 @@ training, it follows the rotation while they fight, then reviews the last fight.
   application. DPS and team in the overlay do not depend on it.
 - The catalogue is built by `tools/build_rotations.py` from the KQM Sim Database
   (https://db.kqm.gg, about 6,000 entries). The application itself asks nothing of
-  that site. No terms of reuse were found there, and Antoine asked KQM on 2026-12-27.
+  that site. No terms of reuse were found there, and the maintainer asked KQM on 2026-12-27.
 - An entry is a program with loops and conditions. The tool plays each one once in
   the KQM edition of gcsim (`tools/rotations/main.go`) and keeps the buttons and
   their times. It keeps the opening and one loop when the rotation repeats,

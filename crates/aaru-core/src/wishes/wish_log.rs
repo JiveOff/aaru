@@ -37,7 +37,6 @@ pub enum Problem {
     Expired,
     Offline,
     TooFast,
-    /// The service answered something else, with its code if there is one.
     Refused(Option<i64>),
     /// This account has no wish on record.
     Empty,
@@ -73,7 +72,6 @@ impl Link {
         Self(key.address("/gacha_info/api/getGachaLog"))
     }
 
-    /// The address itself, to be pasted into another tool.
     pub fn reveal(&self) -> &str {
         &self.0
     }
@@ -161,7 +159,6 @@ fn game_folder(log: &str) -> Option<PathBuf> {
     })
 }
 
-/// The browser gets a new folder with each of its versions.
 fn latest_cache(folder: &Path) -> Option<PathBuf> {
     let versions = fs::read_dir(folder).ok()?.flatten();
     let caches = versions.map(|v| v.path().join("Cache/Cache_Data/data_2"));
@@ -199,7 +196,6 @@ where
     A: FnMut(&str) -> Result<Value, Problem>,
     P: FnMut(Duration),
 {
-    /// The first link whose key still works.
     pub fn working(&mut self, links: Vec<Link>) -> Result<Link, Problem> {
         for link in links {
             match self.page(&link, Banner::Character, 0) {
@@ -276,7 +272,6 @@ where
         self.call(&link.page(banner, after))
     }
 
-    /// The data of an answer.
     pub(crate) fn call(&mut self, url: &str) -> Result<Value, Problem> {
         for _ in 0..TRIES {
             let mut answer = (self.ask)(url)?;

@@ -11,13 +11,10 @@ use crate::ids::by_id;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Origin {
-    /// Normal, charged or plunging.
     Attack,
     Skill,
     Burst,
-    /// Passive talent or constellation.
     Passive,
-    /// Effect missing from the table.
     Other,
 }
 
@@ -46,7 +43,6 @@ static ORIGINS: LazyLock<Origins> = LazyLock::new(|| {
     }
 });
 
-/// Hash of an effect name, as found in the packets.
 pub fn hash(name: &str) -> u64 {
     let hash = name.bytes().fold(0u32, |hash, byte| {
         hash.wrapping_mul(131).wrapping_add(u32::from(byte))
@@ -58,7 +54,6 @@ pub fn ability(hash: u64) -> Option<Origin> {
     ORIGINS.abilities.get(&hash).map(|(_, origin)| *origin)
 }
 
-/// The effect's internal name, if it is in the table.
 pub fn name(hash: u64) -> Option<&'static str> {
     ORIGINS.abilities.get(&hash).map(|(name, _)| name.as_str())
 }

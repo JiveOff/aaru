@@ -41,7 +41,6 @@ impl Session {
         at >= self.start && self.end.is_none_or(|end| at <= end)
     }
 
-    /// The part of a fight that belongs to it.
     fn part<'a>(&self, fight: Cow<'a, Fight>) -> Option<Cow<'a, Fight>> {
         let casts = &fight.casts;
         if casts.iter().all(|c| self.covers(c.at)) && fight.hits.iter().all(|h| self.covers(h.at)) {
@@ -62,7 +61,6 @@ impl Session {
         attempt.and_then(|fight| self.part(fight))
     }
 
-    /// The last fight that is over, with the rotation's team.
     pub fn last<'a>(&self, combat: &'a Combat) -> Option<Cow<'a, Fight>> {
         let ours = combat.finished().filter(|f| self.rotation.is_for(&f.team));
         ours.map(Cow::Borrowed)

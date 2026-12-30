@@ -12,7 +12,6 @@ use super::onboarding::{dim_sand, pale_sand, sand};
 use super::*;
 
 const WINDOW: Size<Pixels> = size(px(460.), px(600.));
-/// The logo, from the middle of the window.
 const LOGO: Place = Place {
     x: 0.,
     y: -128.,
@@ -48,7 +47,6 @@ enum Step {
     /// Whether the data must really go.
     Sure,
     Working,
-    /// Aaru is opening.
     Leaving,
     Removed,
 }
@@ -60,7 +58,6 @@ struct Setup {
     task: Task,
     language: Lang,
     step: Step,
-    /// When it began.
     since: Instant,
     folder: PathBuf,
     desktop: bool,
@@ -70,7 +67,6 @@ struct Setup {
     error: Option<SharedString>,
 }
 
-/// Opens this window alone, and returns when it is closed.
 pub fn run(task: Task, settings: &Settings) {
     let (language, animations) = (settings.language, settings.animations);
     overlay::application(settings)
@@ -164,7 +160,6 @@ impl Setup {
         .detach();
     }
 
-    /// The next step, when it is time.
     fn advance(&mut self, animated: bool, cx: &mut Context<Self>) {
         let waited = |time: f32| !animated || self.time() > time;
         match self.step {
@@ -192,7 +187,6 @@ impl Setup {
         self.go(Step::Ask, cx);
     }
 
-    /// Opens Aaru, and goes through the door.
     fn leave(&mut self, program: &std::path::Path, cx: &mut Context<Self>) {
         match setup::open(program, self.language) {
             Ok(()) => self.go(Step::Leaving, cx),
@@ -230,7 +224,6 @@ impl Setup {
         .detach();
     }
 
-    /// How much of the crystal is lit. It empties when Aaru goes away.
     fn filled(&self, animated: bool) -> f32 {
         let moved = match self.step {
             Step::Ask | Step::Sure => 0.,
@@ -421,14 +414,12 @@ impl Setup {
             .children(self.problem())
     }
 
-    /// The button that does what the window is for.
     fn go_button(&self, label: &'static str, cx: &mut Context<Self>) -> Press {
         pill("go", label, true)
             .mt(px(14.))
             .on_click(cx.listener(|this, _, _, cx| this.work(cx)))
     }
 
-    /// Back to the question, or out.
     fn cancel(&self, cx: &mut Context<Self>) -> Press {
         pill("cancel", self.text().setup.cancel, false)
             .mt(px(10.))
@@ -547,7 +538,6 @@ impl Setup {
         )
     }
 
-    /// Moves the window, and closes it.
     fn title_bar(&self) -> impl IntoElement {
         let close = self.text().close;
         div()
@@ -648,7 +638,6 @@ fn note(text: impl Into<SharedString>, color: Hsla) -> Div {
         .child(text.into())
 }
 
-/// Said before the desktop asks for it.
 fn password(text: &'static str) -> Option<Div> {
     LINUX.then(|| note(text, dim_sand()).max_w(px(WIDTH)).mt(px(14.)))
 }

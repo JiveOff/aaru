@@ -398,7 +398,6 @@ pub(super) fn spins(fight: &Fight, start: i64, actions: &[Action]) -> usize {
     landed(fight).filter(turn).count()
 }
 
-/// The next action is the hit that ends the spin.
 pub(super) fn ends_spin(actions: &[Action]) -> bool {
     matches!(actions, [charge, next, ..]
         if (charge.avatar, next.avatar) == (MAVUIKA, MAVUIKA) && next.kind == Move::Charged)

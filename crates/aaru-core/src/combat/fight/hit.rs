@@ -25,7 +25,6 @@ pub struct Hit {
     pub ability: Option<u64>,
     /// Type of the summon or projectile that hit.
     pub gadget: Option<u64>,
-    /// The reaction that raised its damage.
     #[serde(default)]
     pub boost: Option<Reaction>,
     /// Cryo or Frozen was already on the target.
@@ -41,7 +40,6 @@ pub enum Source {
     Avatar {
         entity: EntityId,
         avatar: u64,
-        /// False for other players' characters.
         team: bool,
     },
     Monster(u64),

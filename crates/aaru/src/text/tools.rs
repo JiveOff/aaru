@@ -104,7 +104,6 @@ pub(super) static FRENCH: Tools = Tools {
 };
 
 impl Text {
-    /// Name and description of an event of the WebSocket.
     pub fn event(&self, event: &str) -> (&'static str, &'static str) {
         match self.lang {
             Lang::English => match event {

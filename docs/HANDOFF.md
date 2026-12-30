@@ -19,12 +19,12 @@ Formerly "Genshin Helper", in a folder called `rust-rp`. The only trace left is
 `OLD_FOLDER` in `crates/aaru/src/settings.rs`, which must stay: it carries over the
 user's history and settings.
 
-## Working with Antoine
+## Working with the maintainer
 
 - Speak French, informally ("tu"), in plain words. Everything written in the
   repository is in English.
 - Show a picture of anything visual. For a large new screen, make a mockup first:
-  it is sent to Antoine in private, and never goes in the repository.
+  it is sent to the maintainer in private, and never goes in the repository.
 - Ask before replacing or closing the application on the PC, before force
   pushing, and before committing or pushing when not asked to.
 - Say plainly what was only tested on recordings and what was seen live.
@@ -51,7 +51,9 @@ Read only the one your work touches, and write what you learn there rather than 
 
 | Path | Role |
 |---|---|
-| `src/` | `aaru-core`: capture, decoding, game state. No UI. |
+| `crates/aaru-core/` | The engine, without any interface. One folder for each subject: `capture`, `protocol`, `combat`, `account`, `map`, `wishes`, `export` (gcsim, GOOD, UIAF, fight files), `online` (what Aaru asks on the Internet), `local` (Discord, WebSocket). |
+| `crates/aaru/` | The application: window, overlay, tray, settings. |
+| `x.rs` and `x/` | A module and its parts, one for each responsibility: a type lives with its `impl`, long tests in `x/tests.rs`. |
 | `config/protocol.toml`, `crates/aaru-core/src/protocol.rs` | Every command ID and field number, and how they are loaded. Change on each patch. |
 | `crates/aaru-core/src/capture/live.rs`, `crates/aaru-core/src/capture.rs` | Live capture loop (Windows and Linux). |
 | `crates/aaru-core/src/capture/linux.rs`, `crates/aaru-core/src/capture/game/linux.rs`, `crates/aaru-core/src/wishes/wish_log/wine.rs` | What is specific to Linux, see [dev/linux.md](dev/linux.md). |
@@ -93,12 +95,12 @@ Read only the one your work touches, and write what you learn there rather than 
 | `crates/aaru-core/src/online/updates.rs`, `.github/workflows/release.yml` | Finding, checking and installing a newer version, and the draft release made from a tag. |
 | `crates/aaru/src/view/whats_new.rs` | What changed, shown after an update. It reads the release notes: their format is in `docs/releases.md`. |
 | `crates/aaru/src/view/releases.rs` | The notes of every version, in the settings. |
-| `crates/aaru-core/src/online/announcements.rs`, `crates/aaru/src/view/notice.rs` | The line above the page, from Antoine's issues on GitHub. How to write one: `docs/releases.md`. |
+| `crates/aaru-core/src/online/announcements.rs`, `crates/aaru/src/view/notice.rs` | The line above the page, from the maintainer's issues on GitHub. How to write one: `docs/releases.md`. |
 | `crates/aaru-core/src/capture/client.rs` | The version of the game, read when it logs in, and whether it is newer than `config/protocol.toml`. |
 | `crates/aaru/src/home.rs`, `crates/aaru/src/tray.rs` | The main window, which may close while Aaru runs, and the icon of the notification area. |
 | `crates/aaru/src/startup.rs`, `crates/aaru/src/instance.rs` | Opening Aaru with the computer, and one Aaru at a time. |
 | `crates/aaru/src/setup.rs`, `crates/aaru/src/view/setup.rs` | Installing Aaru on Windows and removing it, and the window for it. See `docs/releases.md`. |
-| `crates/aaru/src/restart.rs`, `tools/sign_release.sh` | Starting again after an update, and signing a release with Antoine's GPG key. |
+| `crates/aaru/src/restart.rs`, `tools/sign_release.sh` | Starting again after an update, and signing a release with the maintainer's GPG key. |
 | `crates/aaru-core/src/bin/` | `record` (capture to file), `analyze` (explore a capture), `presence` (command-line presence), `listen` (what the WebSocket sends). |
 | `crates/aaru/src/engine.rs` | Capture, fights and Discord, off the UI thread. |
 | `crates/aaru/src/accounts.rs` | One folder per account, and the one on display. |
@@ -117,15 +119,15 @@ Read only the one your work touches, and write what you learn there rather than 
 | `crates/aaru/src/text.rs`, `crates/aaru/src/text/` | All interface text, English and French: a file for each page, with both languages. `text.rs` has what several pages share. |
 | `.claude/skills/gpui-kit/` | How to use GPUI Kit, by its authors, copied as is from the commit of the version Aaru uses (`skills/gpui-kit` in its repository, 1.1.0, `69b14e8`). Copy it again when `gpui-kit` changes version. |
 | `config/` | What is written by hand: packet numbers, credits, and the highest exploration known per area. |
-| `data/`, `tools/sources.toml` | The game's data, not in Git since 2026-12-29 (asked by Antoine). `python3 tools/update.py` makes it, from the commits listed in `sources.toml`; `crates/aaru-core/build.rs` says when to run it again. Never edit it by hand, nor commit it: change the script. |
+| `data/`, `tools/sources.toml` | The game's data, not in Git since 2026-12-29. `python3 tools/update.py` makes it, from the commits listed in `sources.toml`; `crates/aaru-core/build.rs` says when to run it again. Never edit it by hand, nor commit it: change the script. |
 | `.github/workflows/data.yml` | Makes it for the other workflows, and keeps it in a cache until a script or a source changes. |
 | `docs/fight-format.md`, `crates/aaru-core/src/export/fight_file.rs` | Open format for shared fights, and its export. |
 | `crates/aaru-core/src/map/notebook.rs`, `crates/aaru/src/view/map/players.rs` | The routes made by players, read live from Qiqi's Notebook with its team's agreement: see `dev/routes.md`. |
 | `crates/aaru-core/src/online/images.rs`, `crates/aaru/src/assets.rs` | The game's images: downloaded when first shown, then kept in `images`, beside an installed Aaru, otherwise in `%APPDATA%\Aaru`. |
 | `crates/aaru/src/arrival.rs` | The grey shape in the place of an image that is not there yet, and how the image comes in. |
 | `crates/aaru/src/pictures.rs` | The same images once decoded: show them with `picture`, never with `img` and a name, or GPUI keeps them until Aaru closes. |
-| `crates/aaru-core/src/account/wiki.rs`, `crates/aaru/src/view/skills.rs` | What talents and constellations do, asked to gi.yatta.moe when a character's page is opened. Never written to disk: Antoine does not want this data stored. |
-| `crates/aaru-core/src/account/upcoming.rs`, `crates/aaru/src/view/upcoming.rs` | The setting that asks api.lunaris.moe, off by default. Its answers and images stay in memory, and nothing is asked while it is off. Do not mention it in the README (Antoine). Its prices are checked against the usual ones (`planner::Price`): if they differ, no plan is shown. |
+| `crates/aaru-core/src/account/wiki.rs`, `crates/aaru/src/view/skills.rs` | What talents and constellations do, asked to gi.yatta.moe when a character's page is opened. Never written to disk: the maintainer does not want this data stored. |
+| `crates/aaru-core/src/account/upcoming.rs`, `crates/aaru/src/view/upcoming.rs` | The setting that asks api.lunaris.moe, off by default. Its answers and images stay in memory, and nothing is asked while it is off. Do not mention it in the README. Its prices are checked against the usual ones (`planner::Price`): if they differ, no plan is shown. |
 | `crates/aaru/build.rs`, `crates/aaru/aaru.rc` | The properties of `aaru.exe`: name, version, rights. |
 | `captures/` | Git-ignored. |
 
@@ -133,7 +135,7 @@ Read only the one your work touches, and write what you learn there rather than 
 
 Development happens on a Mac; the application is built, tested and run on a
 Windows PC over SSH. The PC has no Python, and its copy of the project is
-not a Git checkout: sources are pushed as a tar archive. The address is not stored here: ask Antoine.
+not a Git checkout: sources are pushed as a tar archive. The address is not stored here: ask the maintainer.
 Below, `$PC` is `user@host`; the project is in `Dev\Genshin\aaru` under the
 user's home folder. Run everything from the repository root on the Mac.
 
@@ -149,7 +151,7 @@ Before the first build, and when the compiler asks for it: `python3 tools/update
 Push, format and lint:
 
 ```bash
-COPYFILE_DISABLE=1 tar cf - .cargo Cargo.toml Cargo.lock CLAUDE.md .gitignore crates/aaru-core/build.rs config docs data keys src tests app tools vendor | ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& tar xf - && cargo fmt --all & cargo clippy --release --workspace --all-targets'
+COPYFILE_DISABLE=1 tar cf - .cargo Cargo.toml Cargo.lock CLAUDE.md .gitignore config crates data docs keys tools vendor | ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && set CARGO_TARGET_DIR=target\check&& tar xf - && cargo fmt --all & cargo clippy --release --workspace --all-targets'
 ```
 
 Test and build (501 tests):
@@ -171,10 +173,10 @@ folder to read it from.
 committing:
 
 ```bash
-ssh "$PC" 'tar cf - -C Dev\Genshin\aaru Cargo.lock src tests app' | tar xf -
+ssh "$PC" 'tar cf - -C Dev\Genshin\aaru Cargo.lock crates' | tar xf -
 ```
 
-`target\check` is for building; the version Antoine opens is in
+`target\check` is for building; the version the maintainer opens is in
 `target\release`. Copy `aaru.exe` there only once the running one is closed.
 
 ### CI
@@ -293,7 +295,7 @@ Never confirmed live:
 - the page of all fights: tested on made-up fights only;
 - fights written to disk during a real session, and opened again after a restart;
 - the overlay when the game's window is moved or resized, its AZERTY keys, and its
-  elements once moved from their default place (Antoine saw the rest in game);
+  elements once moved from their default place (the maintainer saw the rest in game);
 - the Training page: neither the delay between a press and the next button being
   shown, nor the review of a real fight;
 - the screens for a game that is already open, and its closing seen from the
@@ -330,7 +332,7 @@ Known limits:
 Aaru is published through GitHub releases and updates itself. How to publish, and what a
 published build must not contain, are in [releases.md](releases.md).
 
-Other ideas Antoine mentioned or set aside, in no order:
+Other ideas the maintainer mentioned or set aside, in no order:
 
 - a target DPS computed with the player's own gear on the Training page;
 - compare with KQM-standard artifacts in gcsim;

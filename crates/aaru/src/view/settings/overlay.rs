@@ -71,7 +71,6 @@ impl Stats {
         rows
     }
 
-    /// What goes along with the DPS.
     fn fight_elements(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let text = self.text();
         let training = Toggle::new("overlay-training")
@@ -185,7 +184,6 @@ impl Stats {
         ]
     }
 
-    /// Behind the radar and the guide of a route.
     fn map_choice(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let text = self.text();
         let map = Toggle::new("overlay-map")

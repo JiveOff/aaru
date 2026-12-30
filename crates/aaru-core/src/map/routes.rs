@@ -104,7 +104,6 @@ impl Step {
         }
     }
 
-    /// The player has to unlock a teleport point first.
     pub fn is_locked(&self) -> bool {
         self.start.is_none() && self.locked.is_some()
     }
@@ -134,7 +133,6 @@ pub fn item_of(label: u64) -> Option<u64> {
     known.map(|(_, item)| *item)
 }
 
-/// Whether a route can be made for this item.
 pub fn is_gathered(item: u64) -> bool {
     ITEMS.iter().any(|(_, known)| *known == item)
 }

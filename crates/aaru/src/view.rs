@@ -160,7 +160,6 @@ const SIDEBAR_WIDTH: f32 = 232.;
 
 const COPIED_FOR: Duration = Duration::from_secs(2);
 
-/// Version and commit.
 pub fn build() -> String {
     COMMIT.map_or_else(
         || updates::VERSION.to_owned(),
@@ -171,11 +170,8 @@ pub fn build() -> String {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Page {
     Overview,
-    /// The current fight, or the last one.
     Live,
-    /// A past fight, identified by the time of its first hit.
     Past(i64),
-    /// All of them.
     Fights,
     Characters,
     Artifacts,
@@ -190,7 +186,6 @@ enum Page {
     Settings,
 }
 
-/// What a fight's file holds.
 enum Details {
     Reading,
     Found(Box<Fight>),
@@ -202,7 +197,6 @@ enum Details {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Allowing {
     No,
-    /// The desktop is asking for the password.
     Running,
     /// This desktop cannot ask: a command does it.
     Failed,
@@ -217,16 +211,13 @@ pub struct Stats {
     settings: Settings,
     /// See `follow_animations`: brought up to date before each frame.
     animated: bool,
-    /// Section open in the settings.
     tab: Tab,
-    /// Last failure, shown in the settings.
     error: Option<String>,
     page: Page,
     fight_view: FightView,
     character_view: CharacterView,
     soon: Soon,
     artifact_view: ArtifactView,
-    /// Filter of the Inventory page.
     shelf: Option<Shelf>,
     /// The history on display instead of the bag.
     coin: Option<Coin>,
@@ -240,17 +231,12 @@ pub struct Stats {
     map_view: MapView,
     /// Search on the displayed page. Belongs to the window: `None` without one.
     search: Option<Entity<InputState>>,
-    /// The same among the enemies whose fights can be hidden.
     enemy_search: Option<Entity<InputState>>,
-    /// For the key of Teyvat.me, in the settings. The same.
     teyvat_key: Option<KeyField>,
-    /// What listens to the window.
     listening: Vec<Subscription>,
     /// Whether Aaru opens with the computer, once the system has answered.
     startup: Option<bool>,
-    /// Scroll position of the long list on display.
     rows: UniformListScrollHandle,
-    /// The same for the fights in the menu.
     menu: UniformListScrollHandle,
     /// The fights in the menu as last worked out, and from what.
     menu_rows: RefCell<Option<(PastKey, Rc<[MenuRow]>)>>,
@@ -263,7 +249,6 @@ pub struct Stats {
     update: Option<String>,
     installing: Installing,
     allowing: Allowing,
-    /// Looks for it; dropping it stops the search.
     update_search: Option<Task<()>>,
     /// What the last update changed, until it is closed.
     whats_new: Option<WhatsNew>,
@@ -273,13 +258,9 @@ pub struct Stats {
     /// Whether the window has opened since Aaru started.
     opened_once: bool,
     news: News,
-    /// Whether the menu shows a fight going on.
     fighting: bool,
-    /// The overlay in the settings.
     placement: Placement,
-    /// The overlay as a web page.
     stream: Stream,
-    /// On the settings page of the WebSocket.
     watched: Watched,
     sessions_view: SessionsView,
     stage: Stage,
@@ -483,7 +464,6 @@ impl Stats {
         }
     }
 
-    /// The window is closed, and Aaru goes on in the notification area.
     pub fn leave_window(&mut self, cx: &mut App) {
         self.search = None;
         self.enemy_search = None;
@@ -491,7 +471,6 @@ impl Stats {
         self.close_map(cx);
     }
 
-    /// For the notification area and the taskbar.
     pub fn summary(&self) -> Summary {
         let model = self.engine.model();
         let text = self.text();
@@ -518,7 +497,6 @@ impl Stats {
         &self.names
     }
 
-    /// The training under way.
     pub fn session(&self) -> Option<&Session> {
         self.training_view
             .session
@@ -526,7 +504,6 @@ impl Stats {
             .filter(|s| s.end.is_none())
     }
 
-    /// Opens or closes the web page of the overlay, as the settings say.
     fn open_stream(&mut self, cx: &mut Context<Self>) {
         self.stream = Stream::new(&self.settings.streaming, &self.engine, cx);
     }
@@ -536,7 +513,6 @@ impl Stats {
         self.settings.over_game()
     }
 
-    /// Opens the overlay's window the first time it is wanted.
     fn open_overlay(&mut self, cx: &mut Context<Self>) {
         if overlay::AVAILABLE && !self.overlay_open && self.wants_overlay() {
             self.overlay_open = true;
@@ -544,7 +520,6 @@ impl Stats {
         }
     }
 
-    /// The same setting on the Training page and in the settings.
     fn overlay_switch(&self, cx: &mut Context<Self>) -> Toggle {
         Toggle::new("overlay")
             .checked(self.settings.overlay)
@@ -621,7 +596,6 @@ impl Stats {
         cx.notify();
     }
 
-    /// Opens a page, with an empty search.
     fn go(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         if self.page != page {
             if self.animated {
@@ -687,7 +661,6 @@ impl Stats {
         }
     }
 
-    /// The search, ready to compare with lowercase names.
     fn query(&self, cx: &App) -> String {
         let search = self.search.as_ref();
         search.map_or_else(String::new, |s| s.read(cx).value().trim().to_lowercase())

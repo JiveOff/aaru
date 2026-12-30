@@ -57,7 +57,6 @@ const PLAYED: [(u64, u64); 3] = [(44, 10000106), (45, 10000103), (43, 10000107)]
 
 const PLAYED_FOR: i64 = 3;
 
-/// Whether the player already chose it in the settings.
 pub(super) fn chosen(offer: &str, settings: &Settings) -> bool {
     match offer {
         "discord" => settings.discord,

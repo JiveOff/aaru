@@ -37,7 +37,6 @@ const MENU: (f32, f32) = (0.45, 0.55);
 const BLOCKS_IN: f32 = 0.55;
 /// Light of the outline on the way: moment and light.
 const OUTLINE: [(f32, f32); 4] = [(0., 0.), (0.22, 0.5), (0.42, 0.25), (0.75, LOGO_LIGHT)];
-/// Where the logo waits, then welcomes.
 const WAITING: Place = Place {
     x: 0.,
     y: -125.,
@@ -60,7 +59,6 @@ pub(super) enum Stage {
     Onboarding,
     /// Waiting for the game, then for the profile.
     Loading,
-    /// The profile has just arrived.
     Welcome(Instant),
     /// The application, and since when it has been shown.
     Open(Instant),
@@ -72,13 +70,9 @@ pub(super) struct Loader {
     playing: Option<Instant>,
     /// Number of elements lit, from 0 to 7.
     lit: f32,
-    /// The list of saved accounts is on display.
     pub(super) choosing: bool,
-    /// Where the logo left from when the application opened, if it was shown.
     left: Option<Place>,
-    /// This screen was already shown for the login under way.
     waited: bool,
-    /// The account on display when the application gave way to this screen.
     before: Option<Option<u64>>,
 }
 
@@ -116,7 +110,6 @@ impl Stats {
         matches!(self.stage, Stage::Open(_)) && (self.enter(0.05) < 1. || self.flying())
     }
 
-    /// Whether the logo is on its way to the overview.
     pub(super) fn flying(&self) -> bool {
         matches!(self.stage, Stage::Open(at) if at.elapsed().as_secs_f32() < FLIGHT)
             && self.loader.left.is_some()
@@ -140,7 +133,6 @@ impl Stats {
         self.bring_blocks(self.loader.left.map_or(0., |_| BLOCKS_IN));
     }
 
-    /// Returning, or here for the first time.
     pub(super) fn welcome_text(&self) -> &'static str {
         match &self.onboarding {
             Some(onboarding) if !onboarding.update => self.text().status.first_welcome,
@@ -184,7 +176,6 @@ impl Stats {
         )
     }
 
-    /// Moves on to the next step when it is time.
     pub(super) fn advance(&mut self, model: &Model, cx: &mut Context<Self>) {
         let now = Instant::now();
         let logging_in = model.status == Status::Playing && !model.account.connected();
@@ -651,7 +642,6 @@ impl Stats {
         )
     }
 
-    /// The welcome, under the logo.
     fn name(&self, model: &Model, t: f32) -> Div {
         let profile = model.account.profile.as_ref();
         let late = (NAME_IN.0 + 0.07, NAME_IN.1);
@@ -703,12 +693,10 @@ fn light_at(t: f32) -> f32 {
     })
 }
 
-/// The logo in colour, with a blue halo around its pyramid.
 pub(super) fn colored(place: Place, light: f32) -> Div {
     halo(place, light).child(img(LOGO).size_full().opacity(light))
 }
 
-/// What the crystal lights up around it.
 pub(super) fn halo(place: Place, light: f32) -> Div {
     let halo = theme::element(Affinity::Hydro).opacity(0.22 * light);
     place

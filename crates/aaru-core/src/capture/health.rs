@@ -37,7 +37,6 @@ struct Inner {
 }
 
 impl Health {
-    /// Installs this layer as the global trace subscriber.
     pub fn install(&self) {
         tracing_subscriber::registry()
             .with(self.clone().with_filter(LevelFilter::WARN))

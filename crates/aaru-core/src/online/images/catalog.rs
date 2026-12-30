@@ -33,7 +33,6 @@ pub const UPCOMING_SPLASH: &str = "upcoming-splash";
 
 pub const UPCOMING_TALENTS: &str = "upcoming-talents";
 
-/// Folder of the images of the chests, and where they are.
 pub const CHESTS: &str = "chests";
 
 const CHESTS_SITE: &str = "https://act-webstatic.hoyoverse.com/map_manage";
@@ -67,7 +66,6 @@ const CHEST_FILES: [(&str, &str); 6] = [
     ),
 ];
 
-/// Folder of the icons that the official map gives to its points.
 pub const LABELS: &str = "labels";
 
 /// Where they are: the first letter of a name here says which site.

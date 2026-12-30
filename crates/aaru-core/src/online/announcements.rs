@@ -1,7 +1,7 @@
-//! News about Aaru, shown at the top of the window. Antoine writes it as an issue of
-//! this repository with the label "announcement", and closes the issue to take it down.
+//! News about Aaru, shown at the top of the window: an issue that
+//! the maintainer opens here with the label "announcement", and closes to take it down.
 //!
-//! Anyone can open an issue: only his are read, and only as plain text.
+//! Anyone can open an issue: only theirs are read, and only as plain text.
 
 use anyhow::Result;
 use serde::Deserialize;
@@ -9,7 +9,7 @@ use serde::Deserialize;
 use crate::lang::Lang;
 use crate::online::updates;
 
-/// Antoine's account on GitHub. The name can change hands, not the number.
+/// The maintainer's account. The name can change hands, not the number.
 const AUTHOR: &str = "JiveOff";
 const AUTHOR_ID: u64 = 24_374_817;
 const LABEL: &str = "announcement";
@@ -45,7 +45,6 @@ impl Announcement {
     }
 }
 
-/// The announcement to show now, if there is one.
 pub fn ask() -> Result<Option<Announcement>> {
     let issues = crate::online::github::ask(&format!(
         "/issues?state=open&labels={LABEL}&creator={AUTHOR}&per_page=10"
@@ -161,9 +160,8 @@ mod tests {
         assert_eq!(found.page(), "https://github.com/JiveOff/aaru/issues/71");
     }
 
-    /// Whoever opens an issue, whatever its label and the name on it.
     #[test]
-    fn only_antoine_announces() {
+    fn only_the_maintainer_announces() {
         let mut other = issue(72);
         other["user"]["id"] = json!(1);
         assert_eq!(read(std::slice::from_ref(&other)), None);

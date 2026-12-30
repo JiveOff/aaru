@@ -4,7 +4,6 @@ pub struct Exploration {
     pub empty: &'static str,
     pub areas_done: &'static str,
     pub beyond: &'static str,
-    /// In the settings, away from the page.
     pub beyond_setting: &'static str,
     pub beyond_detail: &'static str,
     pub areas_at_max: &'static str,

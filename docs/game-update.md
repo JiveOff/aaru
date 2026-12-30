@@ -20,7 +20,7 @@ request, no name of what is new, and no newer
 | Highest exploration known per area | `config/exploration_max.toml` | By hand, once genshin-anomaly has the new areas. It has none of the special ones: those come from the highest points known. If it is no longer kept up, leave the table as it is: an area without a line only shows its true percentage |
 | Packet numbers | `config/protocol.toml` | **Needs a recording made on the PC**, once the patch is out |
 | Key of the login | `keys/gi.json` | Only if `record` asks for it |
-| Publishing | `docs/releases.md` | Only Antoine can push the tag and sign |
+| Publishing | `docs/releases.md` | Only the maintainer can push the tag and sign |
 
 ## 1. Before the patch: try the data
 

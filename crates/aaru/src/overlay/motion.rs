@@ -100,11 +100,8 @@ pub(super) struct Motion {
     /// These two leave at once.
     pub(super) training: Fade<Training>,
     pub(super) lead: Fade<Lead>,
-    /// These two have another place in fights.
     pub(super) crossing: Option<Crossing>,
-    /// Another character's turn.
     pub(super) turn: Option<Instant>,
-    /// Another action to play.
     pub(super) step: Option<Instant>,
     pub(super) bars: Bars,
 }
@@ -117,7 +114,6 @@ pub(super) struct Crossing {
     pub(super) at: Instant,
 }
 
-/// An element that comes and goes.
 pub(super) struct Fade<T> {
     came: Option<Instant>,
     /// What it showed last, and when it left.
@@ -134,7 +130,6 @@ impl<T> Default for Fade<T> {
 }
 
 impl<T: Clone> Fade<T> {
-    /// True if it has just come.
     pub(super) fn change(&mut self, before: Option<&T>, after: Option<&T>, now: Instant) -> bool {
         match (before, after) {
             (None, Some(_)) => {

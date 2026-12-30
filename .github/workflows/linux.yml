@@ -19,6 +19,7 @@ on:
       - crates/aaru-core/src/capture/game/linux.rs
       - crates/aaru-core/src/capture/report.rs
       - crates/aaru-core/src/online/updates.rs
+      - crates/aaru-core/src/online/updates/**
       - crates/aaru-core/src/wishes/wish_log/wine.rs
 
 permissions:

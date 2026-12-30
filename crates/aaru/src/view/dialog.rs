@@ -10,9 +10,7 @@ const MARGIN: f32 = 24.;
 const GAP: f32 = 18.;
 const APPEARS: Duration = Duration::from_millis(200);
 
-/// What closes it.
 type Close = fn(&mut Stats, &mut Context<Stats>);
-/// What the other keys do.
 type Keys = fn(&mut Stats, &KeyDownEvent, &mut Context<Stats>);
 
 /// A long content, which scrolls: its bar goes in the margin, for the text to end where the
@@ -38,7 +36,6 @@ pub(super) fn dialog_scroll(
 }
 
 impl Stats {
-    /// Its frame, with the title and the cross.
     pub(super) fn dialog_panel(
         &self,
         width: f32,

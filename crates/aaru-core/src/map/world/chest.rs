@@ -63,11 +63,8 @@ pub struct Chest {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Cover {
-    /// To break.
     Rocks,
-    /// To burn.
     Brambles,
-    /// To melt.
     Ice,
 }
 
@@ -94,7 +91,6 @@ impl State {
 }
 
 impl Chest {
-    /// What to show of it.
     pub fn shown(&self) -> State {
         match self.state {
             State::Opened => State::Opened,
@@ -103,7 +99,6 @@ impl Chest {
         }
     }
 
-    /// Each kind of monster that guards it, and how many.
     pub fn guards(&self) -> Vec<(u64, usize)> {
         let mut kinds: Vec<(u64, usize)> = Vec::new();
         for (_, kind) in self.guards.iter().filter(|_| self.state == State::Locked) {

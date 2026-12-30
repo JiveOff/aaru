@@ -16,7 +16,6 @@ use super::{Command, Line, MAX_FIELDS_SHOWN, MAX_VALUE, Marker, Time};
 /// (ID sent, ID received) -> times and shared integers.
 pub(super) type Pairs<'a> = BTreeMap<(u16, u16), Vec<(Time, &'a Vec<u64>)>>;
 
-/// Fields whose last value before each marker depends on the side.
 pub(super) fn by_side(commands: &[Command], markers: &[Marker], a: &str, b: &str) -> Result<()> {
     let crossings: Vec<usize> = (0..markers.len())
         .filter(|&i| markers[i].label == a || markers[i].label == b)
@@ -235,7 +234,6 @@ pub(super) fn floats(commands: &[Command], from: &str, to: &str) {
     }
 }
 
-/// Fields where the wanted numbers appear, most promising first.
 pub(super) fn find(commands: &[Command], targets: &[u64]) {
     type Key<'a> = (u16, &'a str, &'static str, &'a [u32]);
     let mut fields: BTreeMap<Key, (BTreeSet<u64>, usize)> = BTreeMap::new();
@@ -292,7 +290,6 @@ pub(super) fn clock(time: Time) -> String {
     time.format("%H:%M:%S%.3f").to_string()
 }
 
-/// Markers are set after the action, so show the next one.
 pub(super) fn context(markers: &[Marker], time: Time) -> String {
     match markers.iter().find(|m| m.time >= time) {
         Some(m) => {

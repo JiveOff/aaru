@@ -1,6 +1,5 @@
-//! The pity over the wish screen, with the count of Capturing Radiance (place and look chosen by
-//! Antoine on 2026-12-29). The game never tells which banner is on display: all of them are there,
-//! side by side (Antoine chose this form among two on 2026-12-30).
+//! The pity over the wish screen, with the count of Capturing Radiance. The game
+//! never tells which banner is on display: all of them are there, side by side.
 
 use aaru_core::wishes::banners;
 use aaru_core::wishes::{Banner, History, Radiance};
@@ -31,8 +30,7 @@ const LIGHTS: f32 = 0.8;
 /// Then everything is in place.
 pub(super) const CHANGE: f32 = 1.2;
 
-/// Wishes out of 100 for which Pepe comes to pull the lever of a slot machine, a 7TV emote
-/// (easter egg asked by Antoine on 2026-12-30).
+/// Wishes out of 100 for which Pepe comes to pull the lever of a slot machine, a 7TV emote.
 const LUCKY: i64 = 10;
 /// Seconds that it stays, then of one pull of the lever.
 pub(super) const GAMBA: f32 = 1.8;
@@ -66,7 +64,6 @@ impl Pity {
         counts.find(|(b, _)| *b == banner).map(|(_, count)| *count)
     }
 
-    /// While the wish screen is open, with a history.
     pub(super) fn new(model: &Model, settings: &Settings, now: i64) -> Option<Self> {
         if model.wishes.wishes.is_empty() {
             return None;
@@ -104,7 +101,6 @@ impl Pity {
         }
     }
 
-    /// Made up, for the settings.
     pub(super) fn example() -> Self {
         Self {
             since: vec![
@@ -235,7 +231,6 @@ impl Drawing<'_> {
             .children(alone)
     }
 
-    /// Over the count of the banner of the wish (asked by Antoine on 2026-12-30).
     pub(super) fn gamba(&self, pity: &Pity) -> Option<Node> {
         let ui = self.ui;
         let since = self.motion.gamba?.elapsed().as_secs_f32();

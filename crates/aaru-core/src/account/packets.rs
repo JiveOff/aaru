@@ -8,7 +8,6 @@ use crate::protocol::Command;
 use crate::protocol::tree::{Message, Value};
 
 impl Account {
-    /// True if anything changed.
     pub fn command(&mut self, id: u16, message: &[u8]) -> bool {
         let p = protocol::current();
         let Some(
@@ -93,7 +92,6 @@ impl Account {
         }
     }
 
-    /// The quests received, and those finished.
     fn read_quests(&mut self, command: Command, message: Message) -> bool {
         let p = protocol::current();
         let entry = match command {
@@ -178,7 +176,6 @@ impl Account {
         first || changed
     }
 
-    /// The player changed one part of their profile.
     fn edit(&mut self, command: Command, message: Message) -> bool {
         let p = protocol::current();
         // Before this session's profile, the one on display may be another account's.

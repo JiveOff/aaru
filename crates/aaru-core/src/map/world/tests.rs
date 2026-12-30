@@ -156,7 +156,6 @@ fn a_chest_can_be_the_reward_of_a_challenge() {
     }
     received(&mut world, 4, 23648, &message(7, &parts));
     assert_eq!(world.challenges.len(), 1);
-    // The chest is still followed.
     assert_eq!(world.chests[0].state, State::Locked);
 }
 
@@ -257,7 +256,6 @@ fn a_mora_chest_that_no_longer_comes_was_probably_opened() {
     assert!(!walk(&mut world, 10_000, 200.));
     assert!(walk(&mut world, 20_000, 10.));
     assert_eq!(world.chests[0].shown(), State::LikelyOpened);
-    // What is saved can be read by older versions.
     assert_eq!(world.chests[0].state, State::Ready);
     serde_json::to_vec(&world.chests).unwrap();
     assert!(received(&mut world, 30_000, 23648, &crate_));
@@ -391,7 +389,6 @@ fn knows_when_the_player_only_watches() {
     assert!(world.watching(52_710));
     world.command(52_720, Direction::Sent, 20286, &[]);
     assert!(!world.watching(52_720));
-    // Silences of ordinary play.
     stand(&mut world, 52_800, 37);
     assert!(!world.watching(60_000));
     stand(&mut world, 60_000, 2);
@@ -408,7 +405,6 @@ fn knows_when_the_player_only_watches() {
     assert!(world.watching(62_999 + LOADED_MS) && !world.watching(63_000 + LOADED_MS));
     stand(&mut world, 64_600, 2);
     assert!(!world.watching(64_600));
-    // Its end was missed.
     received(&mut world, 65_000, 28255, &[]);
     assert!(world.watching(65_000) && !world.watching(65_000 + LOADING_MS));
     // The Wonderland does not tell it.
@@ -464,7 +460,6 @@ fn follows_the_wish_screen_until_its_menu_closes() {
             menu(&mut world, at, true);
         }
         assert_eq!(world.wish_screen(at + 5_000), Some(at));
-        // A wish, as recorded.
         menu(&mut world, at + 5_000, false);
         received(&mut world, at + 5_030, 24736, &int(15, 302));
         assert_eq!(world.wished, Some((at + 5_030, Banner::Weapon)));
@@ -475,7 +470,6 @@ fn follows_the_wish_screen_until_its_menu_closes() {
         menu(&mut world, at + 10_000, false);
         assert_eq!(world.wish_screen(at + 10_100), Some(at));
         assert_eq!(world.wish_screen(at + 10_000 + REOPENED_MS), None);
-        // The bag, later.
         menu(&mut world, at + 15_000, true);
         assert_eq!(world.wish_screen(at + 15_000), None);
     }

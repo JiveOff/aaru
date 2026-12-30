@@ -45,7 +45,6 @@ use crate::{accounts, ledger};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Status {
     Starting,
-    /// Capture ready, game closed.
     Waiting,
     /// The game is open, but not connected: on its login screen.
     Opened,
@@ -68,7 +67,6 @@ pub struct Unsaved {
     pub chests: bool,
     pub harvest: bool,
     pub passed: bool,
-    /// Finished fights, whole.
     pub fights: Vec<Fight>,
 }
 
@@ -77,7 +75,6 @@ pub struct Model {
     pub combat: Combat,
     pub roster: Roster,
     pub account: Account,
-    /// Around the player, and the chests they have been near.
     pub world: World,
     /// What they gathered, until it grows back.
     pub harvest: Harvest,
@@ -91,13 +88,11 @@ pub struct Model {
     pub keeps_sessions: bool,
     /// What they ticked on the official map, once they pasted it.
     pub ticks: Ticks,
-    /// What they marked as found, one point at a time.
     pub found: Found,
     /// Where the game would have sent them the Mora chests left, unless `trails` is off.
     pub passed: Passed,
     /// The farming route that the player follows. Never saved.
     pub guide: Option<Guide>,
-    /// What to raise, by priority.
     pub goals: Vec<Goal>,
     /// Of the upcoming characters, once their page is known.
     pub prices: Prices,
@@ -106,7 +101,6 @@ pub struct Model {
     /// The account all of this belongs to. `None` before anything is known, or
     /// for data saved when Aaru did not tell accounts apart.
     pub uid: Option<u64>,
-    /// Accounts with saved data, latest first.
     pub saved: Vec<Saved>,
     pub login: Login,
     /// Finished fights, oldest to newest, past sessions included, even those the
@@ -146,9 +140,7 @@ pub struct Model {
     /// `Settings::listing`.
     pub listing: Listing,
     pub names: Names,
-    /// The WebSocket for other tools.
     pub tools: Running,
-    /// What goes to Teyvat.me.
     pub teyvat: Sender,
     /// Changes with the characters, the bag and the rest of the account.
     pub account_version: u64,
@@ -280,7 +272,6 @@ impl Model {
         });
     }
 
-    /// Follows the player along their route.
     fn lead(&mut self, now: i64) {
         let picked = self.world.take_picked();
         self.keep_harvest(now, &picked);
@@ -359,7 +350,6 @@ impl Model {
         })
     }
 
-    /// Number of attempts at the same place and best DPS.
     pub fn record(&self, at: Endgame) -> Option<(usize, f64)> {
         let here = || self.kept().filter(|f| f.endgame == Some(at));
         let best = here()
@@ -427,7 +417,6 @@ impl Model {
         }
     }
 
-    /// Finished fights, newest to oldest, starting with the current one.
     pub fn recent(&self) -> impl Iterator<Item = Cow<'_, Summary>> {
         // The current fight is not in the history yet, or not up to date there if
         // it resumed.
@@ -453,7 +442,6 @@ impl Model {
             && self.live_fight().and_then(Fight::started) != Some(fight.at)
     }
 
-    /// The totals of a fight.
     pub fn summary(&self, at: i64) -> Option<Cow<'_, Summary>> {
         // The current fight may have resumed since it was archived.
         let current = self.combat.fights.back();

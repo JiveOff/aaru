@@ -28,7 +28,6 @@ const LINES: usize = 80;
 /// What the user looks at, on this page only: tools choose their own events.
 pub struct Watched {
     events: BTreeSet<&'static str>,
-    /// The messages on display when the user paused.
     paused: Option<Vec<Passed>>,
     /// Number of the message whose content is shown.
     opened: Option<u64>,
@@ -50,7 +49,6 @@ impl Default for Watched {
 }
 
 impl Watched {
-    /// In the order of the documentation.
     fn events(&self) -> Vec<&'static str> {
         let all = server::EVENTS.into_iter();
         all.filter(|event| self.events.contains(event)).collect()
@@ -71,7 +69,6 @@ impl Language {
         }
     }
 
-    /// A small tool that prints these events.
     fn example(self, address: &str, events: &[&'static str]) -> String {
         let joint = if address.contains('?') { '&' } else { '?' };
         let url = format!("{address}{joint}events={}", events.join(","));
@@ -113,7 +110,6 @@ impl Language {
     }
 }
 
-/// What to print of an event, in JavaScript and in Python.
 fn fields(event: &str) -> (&'static str, &'static str) {
     match event {
         "state" => ("e.status, e.place?.name", r#"e["status"], e["place"]"#),
@@ -155,7 +151,6 @@ fn color(event: &str) -> Hsla {
     }
 }
 
-/// Strings, keywords and comments, for the few forms the examples use.
 fn highlights(code: &str, language: Language) -> Vec<(Range<usize>, HighlightStyle)> {
     let mut found = Vec::new();
     let mut start = 0;
@@ -412,7 +407,6 @@ impl Stats {
             .child(panel().w_full().h(px(PANEL)).overflow_hidden().child(body))
     }
 
-    /// One message, whose content opens on a click.
     fn passed(&self, passed: &Passed, cx: &Context<Self>) -> AnyElement {
         let mono = cx.theme().mono_font_family.clone();
         let number = passed.number;
@@ -477,7 +471,6 @@ impl Stats {
             .into_any_element()
     }
 
-    /// A message in a few words.
     fn told(&self, message: &Value) -> String {
         let text = self.text();
         let name = |of: &str| {

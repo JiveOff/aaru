@@ -29,7 +29,6 @@ const FULL: &str = concat!(
     ")"
 );
 
-/// What Aaru calls itself for this address.
 fn name_for(address: &str) -> &'static str {
     let known = FAN_SITES.iter().any(|site| address.starts_with(site));
     if known { FULL } else { PLAIN }
@@ -45,7 +44,6 @@ pub fn download(address: &str) -> Result<Vec<u8>> {
     download_up_to(address, MAX_BYTES)
 }
 
-/// The same, for an answer known to be heavier.
 pub fn download_up_to(address: &str, max: u64) -> Result<Vec<u8>> {
     let mut answer = get(&agent(Duration::from_secs(20)), address).call()?;
     let body = answer.body_mut().with_config().limit(max);
@@ -74,7 +72,6 @@ pub fn download_if_new(address: &str, mark: Option<&str>, max: u64) -> Result<Op
     Ok(Some(Marked { body, mark }))
 }
 
-/// The same, for a page that wants its question in JSON.
 pub fn ask(address: &str, question: &serde_json::Value) -> Result<Vec<u8>> {
     let request = agent(Duration::from_secs(20)).post(address);
     let request = request.header("Content-Type", "application/json");

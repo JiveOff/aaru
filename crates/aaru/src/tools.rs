@@ -71,7 +71,6 @@ impl Tools {
     }
 }
 
-/// A message that went out, or would have if a tool had asked for it.
 #[derive(Clone)]
 pub struct Passed {
     /// Goes up with each message.
@@ -101,12 +100,10 @@ impl Running {
         self.packets.send(self.server.as_deref(), decoded);
     }
 
-    /// How many tools are connected.
     pub fn clients(&self) -> usize {
         self.server.as_ref().map_or(0, |server| server.clients())
     }
 
-    /// The last messages of these types, latest first.
     pub fn passed(&self, kinds: &[&'static str]) -> Vec<&Passed> {
         let kinds = kinds.iter().filter_map(|kind| self.passed.get(kind));
         let mut passed: Vec<&Passed> = kinds.flatten().collect();
@@ -171,7 +168,6 @@ pub fn spawn(model: Arc<Mutex<Model>>, stop: Arc<AtomicBool>) {
     });
 }
 
-/// What the tools have been told.
 #[derive(Default)]
 struct Watch {
     /// Generation of the server and version of the model.

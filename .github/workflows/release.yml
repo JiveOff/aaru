@@ -28,6 +28,7 @@ on:
       - crates/aaru/src/startup/windows.rs
       - crates/aaru/src/tray.rs
       - crates/aaru-core/src/online/updates.rs
+      - crates/aaru-core/src/online/updates/**
       - tools/ask_admin.ps1
 
 permissions:
@@ -180,7 +181,7 @@ jobs:
           name: aaru-linux-x64
 
       # GitHub signs which workflow and commit the archive comes from. Only offered to
-      # public repositories on Antoine's plan.
+      # public repositories on the maintainer's plan.
       - uses: actions/attest@v4
         if: ${{ !github.event.repository.private }}
         with:

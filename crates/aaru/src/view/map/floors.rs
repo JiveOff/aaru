@@ -6,7 +6,6 @@ use super::*;
 
 /// What is not on the plan of the floor shown, darkened.
 pub(super) const SHADE: f32 = 0.66;
-/// To look again for the floors that were asked.
 const AGAIN: Duration = Duration::from_millis(500);
 const LIST: f32 = 280.;
 
@@ -24,7 +23,6 @@ impl Level {
         floor.map_or(Self::Surface, Self::Floor)
     }
 
-    /// Whether it shows what is on this floor.
     pub(super) fn has(self, floor: Option<u64>) -> bool {
         self == Self::All || self == Self::of(floor)
     }
@@ -53,7 +51,6 @@ pub(super) struct Plan {
 }
 
 impl FloorView {
-    /// Back to the floor of the player.
     pub(super) fn follow(&mut self) {
         self.picked = None;
     }
@@ -77,7 +74,6 @@ impl FloorView {
         self.shown.has(self.of_point(id))
     }
 
-    /// Goes to the floor of what was chosen in the list.
     pub(super) fn open(&mut self, floor: Option<u64>) {
         let level = Level::of(floor);
         if self.known.is_some() && !(self.shown == Level::All && floor.is_none()) {
@@ -140,7 +136,6 @@ impl MapView {
         }
     }
 
-    /// How many of the points turned on are on this floor.
     fn count_on(&self, floor: &Floor, model: &Model) -> usize {
         let filters = &self.filters;
         let is_there = |id| self.floors.of_point(id) == Some(floor.id);
@@ -173,7 +168,6 @@ impl MapView {
 }
 
 impl Stats {
-    /// Looks for the floors of the map shown, and for the one to show.
     pub(super) fn look_at_floors(
         &mut self,
         model: &Model,
@@ -199,7 +193,6 @@ impl Stats {
         }
     }
 
-    /// The plans to draw, and starts what moves when the floor changes.
     pub(super) fn plans(&mut self, now: Instant, cx: &mut Context<Self>) -> Vec<Plan> {
         let animated = self.animated();
         let known = self.map_view.floors.known.clone();
@@ -248,7 +241,6 @@ impl Stats {
         plans
     }
 
-    /// How dark the surface is under these plans.
     pub(super) fn shade(&self, plans: &[Plan]) -> f32 {
         // From one floor to another, it stays dark.
         let steady = self.map_view.floors.plan.is_some() && plans.len() > 1;

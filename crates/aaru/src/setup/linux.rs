@@ -39,7 +39,6 @@ pub fn running(program: &Path) -> Vec<u32> {
     all.into_iter().map(|(id, _)| id).collect()
 }
 
-/// The other Aaru of this user, and their programs.
 fn others() -> Vec<(u32, PathBuf)> {
     let Ok(all) = fs::read_dir("/proc") else {
         return Vec::new();

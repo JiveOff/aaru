@@ -25,7 +25,6 @@ pub(super) fn press(id: impl Into<ElementId>, name: impl Into<SharedString>) -> 
         })
 }
 
-/// The same with its content from top to bottom.
 pub(super) fn press_column(id: impl Into<ElementId>, name: impl Into<SharedString>) -> Press {
     press(id, name).flex_col().items_stretch()
 }

@@ -26,7 +26,6 @@ const REST: Duration = Duration::from_secs(60);
 pub enum Outcome {
     #[default]
     Nothing,
-    /// Lines received so far.
     Reading(usize),
     Done,
     /// Lines of a file that were not known.

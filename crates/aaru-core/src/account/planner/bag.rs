@@ -42,7 +42,6 @@ impl Cost {
     }
 }
 
-/// What is left in the bag as the goals take from it.
 pub(super) struct Bag {
     pub(super) mora: u64,
     pub(super) items: BTreeMap<u64, u64>,
@@ -61,7 +60,6 @@ impl Bag {
         taken
     }
 
-    /// How many of an item the lower ranks can make.
     fn craftable(&self, item: u64) -> u64 {
         TABLE.crafting.get(&item).map_or(0, |(from, count, _)| {
             (self.count(*from) + self.craftable(*from)) / count

@@ -22,7 +22,6 @@ enum Show {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Among {
     Kind(Kind),
-    /// World Quests of a region.
     Region(u64),
 }
 
@@ -35,7 +34,6 @@ impl Among {
     }
 }
 
-/// Filters of the Quests page.
 pub(super) struct QuestView {
     among: Among,
     show: Show,
@@ -53,7 +51,6 @@ impl Default for QuestView {
     }
 }
 
-/// How many are finished, then how many there are.
 fn count(model: &Model, among: Among) -> (usize, usize) {
     let finished = &model.account.quests;
     let quests = QUESTS.iter().filter(|quest| among.has(quest));
@@ -211,7 +208,6 @@ impl Stats {
             .child(div().px_6().pb(px(12.)).child(remark))
     }
 
-    /// Those of the list, what is left to do first.
     fn quests_shown(&self, model: &Model, search: &str) -> Vec<&'static Quest> {
         let texts = &self.quest_texts;
         let finds = |words: &str| words.to_lowercase().contains(search);
@@ -370,7 +366,6 @@ impl Stats {
         }
     }
 
-    /// Opens the map where a quest starts, when that is known.
     pub(super) fn map_button(
         &self,
         quest: &'static Quest,
@@ -387,7 +382,6 @@ impl Stats {
         Some(button)
     }
 
-    /// Opens this page on a quest.
     pub(super) fn show_quest(
         &mut self,
         quest: &'static Quest,

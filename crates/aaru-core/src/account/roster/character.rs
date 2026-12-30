@@ -184,7 +184,6 @@ impl Character {
         })
     }
 
-    /// Properties sent again, as a map.
     pub(super) fn set_properties(&mut self, message: Message) {
         for (_, value) in message.fields() {
             let Value::Bytes(entry) = value else {

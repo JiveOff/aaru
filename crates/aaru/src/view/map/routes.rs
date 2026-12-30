@@ -55,7 +55,6 @@ impl<T> Answer<T> {
     }
 }
 
-/// The stops of each step.
 type Official = Arc<Vec<Vec<Place>>>;
 
 /// What a route depends on.
@@ -65,9 +64,7 @@ struct Key {
     source: Source,
     /// Aaru's own, and not the site's.
     complete: bool,
-    /// How many teleport points the player has here.
     unlocked: Option<usize>,
-    /// Whether it goes around the water.
     water: bool,
 }
 
@@ -81,7 +78,6 @@ pub(super) struct RouteView {
     atlases: HashMap<u64, Answer<Arc<Atlas>>>,
     /// By scene and kind of points.
     official: HashMap<(u64, u64), Answer<Official>>,
-    /// The one that is open.
     chosen: Option<Source>,
     pub(super) players: Players,
     /// Of Teyvat. `None` until a route needs it.
@@ -123,7 +119,6 @@ impl RouteView {
         self.close_forgotten();
     }
 
-    /// Names of floors are in a language.
     pub(super) fn forget_names(&mut self) {
         self.atlases.clear();
         self.players.forget_names();
@@ -168,7 +163,6 @@ impl RouteView {
         Some(chosen.0.author())
     }
 
-    /// The route that is drawn.
     pub(super) fn on_display(&self) -> Option<Source> {
         self.chosen()
             .filter(|_| self.open && self.made.as_ref().is_some_and(|made| made.1.is_some()))
@@ -183,7 +177,6 @@ impl RouteView {
     }
 }
 
-/// The route on display.
 struct Open<'a> {
     source: Source,
     name: &'a str,
@@ -194,7 +187,6 @@ struct Open<'a> {
     targets: Option<&'a Arc<HashMap<u64, Target>>>,
     steps: &'a [Step],
     step: Option<usize>,
-    /// When it is the one that guides the player.
     guide: Option<&'a Guide>,
     growing: &'a HashSet<u64>,
 }
@@ -217,7 +209,6 @@ impl Open<'_> {
         }
     }
 
-    /// How many things are there.
     fn size(&self, stop: &Place) -> usize {
         let target = self.targets.and_then(|targets| targets.get(&stop.id));
         match target.map(|target| target.need) {
@@ -260,7 +251,6 @@ impl Open<'_> {
 }
 
 impl MapView {
-    /// The kinds of points with a route, with their group.
     fn materials(&self) -> impl Iterator<Item = (u64, &Label)> {
         let groups = self.official().map_or(&[][..], |official| &official.groups);
         let groups = GROUPS
@@ -407,7 +397,6 @@ impl MapView {
         nearest.map(|(i, _)| i)
     }
 
-    /// Shows these places whole.
     fn aim(&mut self, places: impl Iterator<Item = [f32; 2]>, animated: bool) {
         let mut corners = [[f32::MAX; 2], [f32::MIN; 2]];
         for at in places {
@@ -439,7 +428,6 @@ impl MapView {
 }
 
 impl Stats {
-    /// The two halves of the page.
     pub(super) fn map_tabs(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let text = self.text().routes;
         let open = self.map_view.routes.open;

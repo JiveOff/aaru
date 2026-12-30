@@ -69,7 +69,6 @@ impl Numbers {
 /// Something of a fight already told, and its number in that fight.
 type Told<T> = Vec<(u64, T)>;
 
-/// Follows a fight, hit by hit.
 #[derive(Default)]
 pub struct Follower {
     /// Its first hit.
@@ -82,7 +81,6 @@ pub struct Follower {
     reactions: Told<Triggered>,
     applications: Told<Applied>,
     buffs: Told<Buff>,
-    /// The end of a buff is still to be told.
     pub waiting: bool,
 }
 
@@ -390,7 +388,6 @@ impl Level {
     }
 }
 
-/// What the account had at the last look.
 struct Known {
     uid: u64,
     since: Instant,
@@ -423,7 +420,6 @@ impl Known {
     }
 }
 
-/// Follows what the player gets, outside fights.
 #[derive(Default)]
 pub struct Gains(Option<Known>);
 

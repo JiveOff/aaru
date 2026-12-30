@@ -7,9 +7,7 @@ pub struct Quests {
     pub story: &'static str,
     pub homework: &'static str,
     pub revelation: &'static str,
-    /// Of Linnea.
     pub naturalist: &'static str,
-    /// Of Sandrone.
     pub tea_party: &'static str,
     /// The World Quests of no region.
     pub elsewhere: &'static str,
@@ -18,7 +16,6 @@ pub struct Quests {
     pub todo: &'static str,
     pub done: &'static str,
     pub open: &'static str,
-    /// The badge of one.
     pub is_open: &'static str,
     pub waiting: &'static str,
     pub is_todo: &'static str,
@@ -26,17 +23,13 @@ pub struct Quests {
     pub first: &'static str,
     /// Before a character and a level.
     pub needs: &'static str,
-    /// Of a point whose quests are all finished.
     pub point_done: &'static str,
     /// Of a place that the official map does not have.
     pub approximate: &'static str,
     pub on_map: &'static str,
-    /// The button of an achievement.
     pub of_achievement: &'static str,
-    /// In the list of the map.
     pub on_the_map: &'static str,
     pub closed: &'static str,
-    /// Under the totals.
     pub primogems: &'static str,
     pub empty: &'static str,
     pub empty_detail: &'static str,

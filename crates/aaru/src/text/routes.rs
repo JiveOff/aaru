@@ -7,15 +7,12 @@ use aaru_core::map::routes::{ENDGAME, Kind};
 use super::Text;
 
 pub struct RouteText {
-    /// The two halves of the Map page.
     pub map: &'static str,
     pub routes: &'static str,
     pub search: &'static str,
-    /// The two kinds of routes.
     pub by_material: &'static str,
     pub by_players: &'static str,
     pub search_players: &'static str,
-    /// To look for a route.
     pub more_letters: &'static str,
     pub list_loading: &'static str,
     pub site_failed: &'static str,
@@ -49,9 +46,7 @@ pub struct RouteText {
     pub not_known: &'static str,
     pub locked: &'static str,
     pub no_start: &'static str,
-    /// All that is there waits for a teleport point.
     pub to_unlock: &'static str,
-    /// The same, for the narrow list of the steps.
     pub start_locked: &'static str,
     pub growing: &'static str,
     pub too_far: &'static str,
@@ -195,7 +190,6 @@ impl RouteText {
         }
     }
 
-    /// The name of a domain that the official map leaves out.
     pub fn endgame(&self, number: u64) -> Option<&'static str> {
         let place = ENDGAME.iter().position(|known| *known == number)?;
         Some(self.endgame[place])
@@ -256,7 +250,6 @@ impl Text {
         }
     }
 
-    /// In the corner of the map.
     pub fn route_rights(&self, author: &str) -> String {
         match self.lang {
             Lang::English => format!("Route: {author}, Qiqi's Notebook · Map © HoYoverse"),

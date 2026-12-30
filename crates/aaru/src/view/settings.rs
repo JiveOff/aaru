@@ -35,7 +35,6 @@ pub(super) enum Tab {
 }
 
 impl Tab {
-    /// In the order of the menu.
     pub(super) const MENU: [Self; 12] = [
         Self::General,
         Self::Fights,
@@ -202,14 +201,12 @@ impl Stats {
         cx.notify();
     }
 
-    /// From anywhere, at one of the sections.
     pub(super) fn open_settings(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
         self.turn_to(tab, cx);
         self.go(Page::Settings, window, cx);
     }
 }
 
-/// A setting and its control, on one row.
 pub(super) fn setting(
     title: &'static str,
     detail: Option<&'static str>,
@@ -242,7 +239,6 @@ pub(super) fn with_choices(setting: impl IntoElement, rows: Vec<AnyElement>) -> 
     v_flex().gap_4().child(setting).children(under)
 }
 
-/// A setting whose choices take the full width.
 pub(super) fn block(title: &'static str, content: impl IntoElement) -> impl IntoElement {
     v_flex()
         .gap_2()

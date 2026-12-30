@@ -74,7 +74,6 @@ static POINTS: LazyLock<HashMap<u64, Point>> = LazyLock::new(|| {
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     Archon,
-    /// Of a character.
     Story,
     World,
     /// Those that need a character, World Quests in the game.
@@ -93,14 +92,11 @@ struct Row(
     u64,
     /// Scene, then coordinates.
     Option<(u64, f32, f32, f32)>,
-    /// The quests before it, then the Adventure Rank.
     Vec<u64>,
     u64,
     /// The steps that only wait.
     Vec<u64>,
-    /// Primogems.
     u64,
-    /// Whether its event is over.
     bool,
     /// The character to own, and its level or 0.
     Option<(u64, u32)>,
@@ -114,11 +110,9 @@ pub enum Status {
     Open,
     /// Received too, but for the next day, or for another quest.
     Waiting,
-    /// The Adventure Rank it needs.
     Rank(u64),
     /// The character, and the level that it needs.
     Level(u64, u32),
-    /// Another one comes first.
     After(&'static Quest),
     /// The game's conditions are not in its public data.
     Unknown,
@@ -275,7 +269,6 @@ pub fn is_done(point: u64, finished: &BTreeSet<u64>) -> bool {
     quests.is_some_and(|quests| !quests.is_empty() && quests.iter().all(is_finished))
 }
 
-/// Whether something can be done now at this point.
 pub fn is_open(point: u64, account: &Account) -> bool {
     at(point).iter().any(|quest| quest.is_open(account))
 }
@@ -292,7 +285,6 @@ pub fn at(point: u64) -> Vec<&'static Quest> {
     quests
 }
 
-/// How many points of this scene are done.
 pub fn points_done(scene: u64, finished: &BTreeSet<u64>) -> usize {
     let here = POINTS.iter().filter(|(_, point)| point.scene == scene);
     here.filter(|(id, _)| is_done(**id, finished)).count()

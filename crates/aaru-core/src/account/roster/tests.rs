@@ -12,7 +12,7 @@ use crate::account::materials;
 
 const NEUVILLETTE: u32 = 10000087;
 
-/// Sands of the same set, all +0, as Antoine saw them: the Mastery ones were lost
+/// Sands of the same set, all +0: the Mastery ones were lost
 /// among those without any.
 #[test]
 fn a_main_stat_comes_before_the_same_substat() {
@@ -255,7 +255,6 @@ fn shows_a_lent_character_while_they_play() {
     let fight: Roster = serde_json::from_value(serde_json::to_value(&fight).unwrap()).unwrap();
     assert_eq!(fight.lent_avatars().next(), Some(u64::from(NEUVILLETTE)));
     assert!(fight.weapon(&fight.characters[0]).is_some());
-    // Neither counted nor saved.
     assert_eq!(roster.characters.len(), 1);
     assert_eq!(roster.all_weapons().count(), 0);
     assert_eq!(serde_json::to_value(&roster).unwrap(), before);
@@ -433,7 +432,6 @@ fn follows_the_bag() {
     use protobuf::Message as _;
 
     const UID: u64 = 700_000_000;
-    // Wolfhook, and a sword.
     const HOOK: u32 = 100021;
     const SWORD: u32 = 11509;
     /// An ID that no known message has.

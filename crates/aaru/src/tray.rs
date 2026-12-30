@@ -7,7 +7,6 @@ pub struct Summary {
     pub fighting: bool,
     /// The capture stopped: the window has to say it.
     pub failed: bool,
-    /// Under the mouse.
     pub tip: &'static str,
     pub open: &'static str,
     pub quit: &'static str,
@@ -59,7 +58,6 @@ mod system {
         static STATE: RefCell<State> = RefCell::default();
     }
 
-    /// Shows the icon as it should be, or removes it, and tells what was clicked.
     pub fn follow(wanted: Option<&Summary>) -> Option<Asked> {
         STATE.with_borrow_mut(|state| {
             let Some(summary) = wanted else {

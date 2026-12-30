@@ -13,10 +13,8 @@ const SHOWN_AFTER: usize = 14;
 /// Steps announced next to the current one.
 const SHOWN_THEN: usize = 3;
 
-/// What the Training page follows.
 #[derive(Default)]
 pub(super) struct TrainingView {
-    /// The training under way, or the last one, on the rotation chosen.
     pub(super) session: Option<Session>,
     /// Actions of the current attempt when the Training page was last drawn.
     pub(super) attempt: Option<(i64, usize)>,
@@ -147,7 +145,6 @@ impl Stats {
         }
     }
 
-    /// Starts and stops the training.
     fn session_button(
         &self,
         rotation: &'static Rotation,
@@ -310,7 +307,6 @@ impl Stats {
         )
     }
 
-    /// The buttons from left to right, with the one to press now in the middle.
     fn strip(&self, progress: &Progress) -> impl IntoElement {
         let step = |step, key, new_turn| self.step(step, key, new_turn);
         let side = || h_flex().flex_1().min_w_0().gap(px(6.)).overflow_hidden();
@@ -334,7 +330,6 @@ impl Stats {
             .child(side().children(next))
     }
 
-    /// The whole rotation, to look at it.
     fn whole(&self, rotation: &Rotation) -> impl IntoElement {
         let steps = rotation.steps();
         let steps = steps.iter().enumerate().map(|(i, step)| {

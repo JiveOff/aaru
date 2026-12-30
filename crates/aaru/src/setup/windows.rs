@@ -37,7 +37,6 @@ use windows_registry::LOCAL_MACHINE;
 
 use super::{Installed, PROGRAM, UNINSTALL, same};
 
-/// The line of Aaru among the installed apps.
 const APP: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Aaru";
 const SHORTCUT: &str = "Aaru.lnk";
 

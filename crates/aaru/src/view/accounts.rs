@@ -10,7 +10,6 @@ use super::*;
 /// The menu's width without what surrounds the list: margins, padding and borders.
 const LIST_WIDTH: f32 = SIDEBAR_WIDTH - 27.;
 const LIST_HEIGHT: f32 = 320.;
-/// The header as a whole, for what changes under the mouse.
 const FRONT: &str = "account-front";
 
 impl Stats {
@@ -134,7 +133,6 @@ impl Stats {
             )
     }
 
-    /// The one on display first, then the others, latest first.
     fn account_list<M: EventEmitter<DismissEvent>>(
         &self,
         menu: &Entity<M>,
@@ -251,7 +249,6 @@ impl Stats {
         cx.notify();
     }
 
-    /// Replaces the account on display.
     pub(super) fn show_account(&mut self, uid: Option<u64>) {
         self.engine.open_account(uid);
         self.forget_choices();
@@ -269,7 +266,6 @@ impl Stats {
     }
 }
 
-/// Saved accounts besides the one on display.
 fn others(model: &Model) -> impl Iterator<Item = &Saved> {
     model.saved.iter().filter(|saved| saved.uid != model.uid)
 }

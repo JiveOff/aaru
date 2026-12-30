@@ -42,7 +42,6 @@ pub enum Origin {
     Constellation(u8),
     Weapon(u64),
     Set(u64),
-    /// Two characters of the same element in the team.
     Resonance,
     Reaction,
     Moonsign,
@@ -128,11 +127,9 @@ pub struct Limits {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Only {
-    /// On enemies under another effect.
     Against,
     /// Made by some effects of the character.
     SomeAttacks,
-    /// Raised by a reaction.
     Boosted,
 }
 
@@ -152,7 +149,6 @@ impl Only {
 pub struct Stacks {
     /// `None` if it is not known.
     pub count: Option<u32>,
-    /// The whole team takes from the same ones.
     pub shared: bool,
     /// When they were given.
     pub since: i64,
@@ -232,7 +228,6 @@ impl Buff {
         step(self.effect?, self.step).map(|(_, step)| step)
     }
 
-    /// Name of the talent, weapon, set or reaction it comes from.
     pub fn name(&self, lang: Lang) -> Option<&'static str> {
         names(lang).get(&self.known()?.name?).map(String::as_str)
     }

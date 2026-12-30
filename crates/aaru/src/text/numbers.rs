@@ -129,7 +129,6 @@ impl Text {
         out
     }
 
-    /// Heading of the fights of one day.
     pub fn day(&self, day: NaiveDate, today: NaiveDate) -> String {
         let (now, before) = match self.lang {
             Lang::English => ("Today", "Yesterday"),

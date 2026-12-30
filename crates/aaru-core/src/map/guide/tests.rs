@@ -89,7 +89,6 @@ fn two_signs_of_the_same_thing_count_once() {
     assert!(guide.picked(10, plant(2.)));
     assert!(!guide.count(11, 100_031, 1));
     go(&mut guide, 60.);
-    // Another plant than the one looked for.
     let other = Gather {
         item: 1,
         ..plant(60.)

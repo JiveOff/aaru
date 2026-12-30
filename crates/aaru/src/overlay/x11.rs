@@ -158,7 +158,6 @@ impl Server {
         })
     }
 
-    /// Reads what seldom changes.
     fn look(&mut self, now: bool) -> Result<()> {
         if !now {
             return Ok(());

@@ -16,7 +16,6 @@ pub struct Wishes {
     pub banner_chronicled: &'static str,
     pub banner_standard: &'static str,
     pub banner_beginner: &'static str,
-    /// The menu of the next four.
     pub transfer: &'static str,
     pub read_kept_page: &'static str,
     pub copy_link: &'static str,

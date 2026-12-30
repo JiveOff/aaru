@@ -16,7 +16,6 @@ fn whole() -> Shared {
     shared(&roster(), &account(), &Part::ALL)
 }
 
-/// The same account, with so much Mora.
 fn with_mora(mora: u64) -> Shared {
     let mut json = serde_json::to_value(roster()).unwrap();
     json["wallet"]["202"] = json!(mora);
@@ -44,7 +43,6 @@ fn reason(message: Option<Message>) -> String {
     }
 }
 
-/// Answers one request, then gives its head and its content.
 fn site(status: &'static str, answer: Value) -> (u16, JoinHandle<(String, Vec<u8>)>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -139,7 +137,6 @@ fn refusals_say_what_to_do() {
         panic!();
     };
     assert_eq!(why, "422 Because");
-    // Nobody there.
     assert!(matches!(
         Site::local(key(), 1).owner(),
         Err(Refusal::Later(_))
@@ -185,7 +182,6 @@ fn the_same_delta_goes_again_after_a_failure() {
     sync.answered(20_000, &Err(Refusal::Later(String::new())));
     assert_eq!(sync.next(34_999, true, &with_mora(3)), None);
     assert_eq!(sync.next(35_000, true, &with_mora(3)), first);
-    // It had been stored after all.
     sync.answered(
         35_000,
         &followed(json!({ "ok": true, "duplicate": true, "seq": 1 })),

@@ -15,8 +15,7 @@ Keyboard, animations, first launch, overlay, and Aaru without its window.
 
 ## Font
 
-Inter everywhere, on Windows and Linux, in the overlay and on its page for OBS (chosen by Antoine
-on pictures, 2026-12-30). Its files are in the executable: `crates/aaru-core/src/fonts.rs`, given to GPUI by
+Inter everywhere, on Windows and Linux, in the overlay and on its page for OBS. Its files are in the executable: `crates/aaru-core/src/fonts.rs`, given to GPUI by
 `theme::apply`. `crates/aaru-core/src/fonts/make.py` makes them: letters of European languages only, the system
 draws the others, and all digits as wide as each other, so no feature has to be asked for.
 Four weights: 400, 500, 600 and 700. For another one, add its file. They have no hinting.
@@ -24,7 +23,7 @@ Four weights: 400, 500, 600 and 700. For another one, add its file. They have no
 ## Buttons
 
 A `Button` takes one of four looks, from `crates/aaru/src/view/look.rs`, and never another variant or
-size of the library (rule of Antoine, 2026-12-29: the settings had three kinds side by side):
+size of the library (rule of the maintainer, 2026-12-29: the settings had three kinds side by side):
 
 - `quiet()`, **in a bar at the top of a page**: very subtle, no border, no background until the
   mouse is over it, like "Save as GOOD". Also a line at the edge of the window (a notice, the
@@ -36,7 +35,7 @@ size of the library (rule of Antoine, 2026-12-29: the settings had three kinds s
   Never in a bar, never two at once.
 - `risky()`: red, only to confirm what cannot be undone. The button that asks for it is `framed()`.
 
-All have the same size, icons alone included: Antoine found the small ones hard to click
+All have the same size, icons alone included: the maintainer found the small ones hard to click
 (2026-12-29). Never `.small()` nor `.xsmall()`. What can stand beside a button (an address,
 `choices`, a `chip`) has the same height and corners, `CONTROL` and `CORNER`: a pixel more is seen.
 
@@ -46,7 +45,7 @@ several is a `chip`, inside `choices`. The installer and the first launch have t
 ## Windows over the page
 
 The export of the account and the news of an update use `crates/aaru/src/view/dialog.rs`, and so should
-any other. One margin all around, 24 px (Antoine found them too narrow on the sides,
+any other. One margin all around, 24 px (the maintainer found them too narrow on the sides,
 2026-12-29): title, text, highlighted rows and buttons start and end on the same two lines. The
 bar of what scrolls goes in the margin, see `dialog_scroll`.
 
@@ -153,21 +152,21 @@ In both cases:
   outside Windows) set to an empty folder. It does not come by itself with `--replay`.
 - What the questions show is made up. The overlay is the real one's drawing (`Preview`): a fight
   over a drawn screen, the pity over a character's wish art, downloaded like the other images, larger than it is in the game to be readable, the chests over a
-  screenshot of the game by Antoine (`crates/aaru/assets/onboarding/game.webp`), cut to what they show,
+  screenshot of the game by the maintainer (`crates/aaru/assets/onboarding/game.webp`), cut to what they show,
   without any identifier. A line under each says that they are an example. The radar's map is
   the real one of that place, downloaded like any other: HoYoverse's map never goes in the
   repository.
 
 ## Settings
 
-One section for each subject (`Tab::MENU` in `crates/aaru/src/view/settings.rs`), asked by Antoine on
+One section for each subject (`Tab::MENU` in `crates/aaru/src/view/settings.rs`), asked by the maintainer on
 2026-12-29 so that General does not collect everything. A new setting goes with its subject:
 
 - General: the application itself (language, animations, background, installation).
 - World: what is recorded and counted about the world. What the Map page shows is chosen there.
 - Play sessions: when the game was played. Not in the menu on the left, already long.
 - Third-party services: every switch for what Aaru asks to websites by itself.
-- Teyvat.me: sending the account there. A section of its own, chosen by Antoine on a mockup
+- Teyvat.me: sending the account there. A section of its own, chosen by the maintainer on a mockup
   (2026-12-30): it sends data, when the third-party services are only asked for some.
 - Release notes: what each version of Aaru changed, the latest one open. A click on the version
   at the bottom left opens it too, unless an update waits there. GitHub is asked when the
@@ -183,13 +182,13 @@ What only matters once a switch is on goes under it, along a line on the left:
 that they are never under a switch that is off.
 
 Overlay and streaming starts with OBS, whose address stays in sight, then sorts the elements by
-scene (asked by Antoine on 2026-12-29): `layout::Scene`, for exploration, fights and wishes. A scene
-is only a way to sort the settings and the preview, as Antoine insisted: no switch for a scene, no
+scene: `layout::Scene`, for exploration, fights and wishes. A scene
+is only a way to sort the settings and the preview, as the maintainer insisted: no switch for a scene, no
 priority, one address for OBS. Its preview and its rows have the same width, 800 px at most. In the
 preview (`crates/aaru/src/view/placement.rs`), an element is dragged into place, or clicked to go to its
 switch, which lights up. One that is off is a dotted outline with its name. The shape of the screen
 is chosen above it, by default that of the game when the overlay was last over it
-(`Settings::game_size`): Antoine has an ultra-wide screen. It only changes the preview, since a place
+(`Settings::game_size`): the maintainer has an ultra-wide screen. It only changes the preview, since a place
 is counted from the edges. Enlarge gives it the whole window.
 
 A setting that is on or off is a `Toggle` (`crates/aaru/src/view/toggle.rs`), and `Toggle::row` puts it at
@@ -238,7 +237,7 @@ the bottom left, last actions played, by default at the top under a boss's life 
 timer, and next action of the rotation during a training, by default under the character. Off by default. It has its own section in the settings, and the
 Training page has the same switch.
 
-What is over the game has six switches, which ignore each other (asked by Antoine on
+What is over the game has six switches, which ignore each other (asked by the maintainer on
 2026-12-29): `Settings::overlay` for the DPS and all that goes with it, up to the rotation,
 `overlay_actions` for the last actions (never used, it follows the DPS: `shows_actions`),
 `overlay_buffs` for the active buffs (never used, it follows the DPS: `shows_buffs`),
@@ -277,19 +276,18 @@ the other (`Crossing`), in OBS too, and are there at once without animations.
   the width of a text once drawn: `Played::width` estimates it to keep what fits. A burst
   pressed without energy shows for 5 s, then goes away (`failed_bursts`). Seen over the
   game on 2026-12-28, with Skirk's `hE`.
-- Buffs on the character played (`overlay/buffs.rs`, asked by a tester, place and look chosen by
-  Antoine on 2026-12-29), by default under the character, above the next action of a training. One
+- Buffs on the character played (`overlay/buffs.rs`, asked by a tester), by default under the character, above the next action of a training. One
   tile for each talent, weapon or set (`Combat::active_buffs`), with the giver's face and a ring
   that empties, in the colour of the giver's element, or from green to red with the time left (`Ring`). Always
   red for what weakens. The ring is only
   there to be seen: a buff goes when the game takes it off. It stops while a menu or the pause is
-  open (`[menu]`), as the game does (told by Antoine on 2026-12-29), and goes on from there
+  open (`[menu]`), as the game does, and goes on from there
   (`Combat::play_on`). With other players nothing stops: an enemy listed over 0.5 s after the
   menu opened (`[engaged]`) tells it, and the ring catches up. Not seen over the game yet. They get smaller over 6, then make rows. No text, but for
   an option, off by default: the amount that matters most to damage, live. Left out: what a character
   gives itself without a known end, as most of it never stops (Mavuika's passive too), the
   resonances and Moonsign.
-- Pity (`overlay/pity.rs`, asked by Antoine on 2026-12-29), by default at the top right, under the
+- Pity (`overlay/pity.rs`), by default at the top right, under the
   primogems of the wish screen: one count for each banner, with Radiance beside the characters, from the wish history. Nothing
   without a history. The Chronicled Wish only shows while it is on offer: from the list that
   the game sends (`[wish] list`, `wishes::offered`), or from `banners.json` if that list is not
@@ -298,19 +296,16 @@ the other (`Crossing`), in OBS too, and are there at once without animations.
   each change of banner, always empty: which banner is on display cannot be known. It goes when
   the menu closes for 0.5 s (`World::wish_screen`), as nothing else tells the closing. Seen in the
   game on 2026-12-30, but not with a wish. The result of a
-  wish comes before its animation, and the count moves at once, even for a 5-star: Antoine does not
+  wish comes before its animation, and the count moves at once, even for a 5-star: the maintainer does not
   want to wait (2026-12-30).
-  A count that changes rolls to its new value (`Drawing::rolling`, asked by Antoine on
-  2026-12-30), and a mark of Radiance lights up slowly.
-  For one wish in ten (Antoine chose it), drawn from its time and never from its result, the emote GAMBA of 7TV
-  pops up over the count of the wish's banner and pulls its lever for 1.8 s, with coins (`Drawing::gamba`, easter egg asked by Antoine on
-  2026-12-30). Its 30 frames are one image, `crates/aaru/assets/emotes/gamba.webp`, in the program:
-  Antoine wants no request to 7TV. It is not under Aaru's license (`NOTICE.md`). Not without animations.
-- Nearby chests (`overlay/nearby.rs`, asked by Antoine on 2026-12-29), off by default: a radar
+  A count that changes rolls to its new value (`Drawing::rolling`), and a mark of Radiance lights up slowly.
+  For one wish in ten (the maintainer chose it), drawn from its time and never from its result, the emote GAMBA of 7TV
+  pops up over the count of the wish's banner and pulls its lever for 1.8 s, with coins (`Drawing::gamba`, easter egg). Its 30 frames are one image, `crates/aaru/assets/emotes/gamba.webp`, in the program:
+  the maintainer wants no request to 7TV. It is not under Aaru's license (`NOTICE.md`). Not without animations.
+- Nearby chests (`overlay/nearby.rs`), off by default: a radar
   with the north at the top, by default in the middle of the left edge, or marks in a circle
   around the center of the screen. The settings and the Map page have the same switch.
-  Within 150 m by default (Antoine,
-  after a chest at 108 m that a range of 100 left out). It shows what the game has announced and that is not taken, with the
+  Within 150 m by default: a range of 100 left out a chest at 108 m. It shows what the game has announced and that is not taken, with the
   Map page's filters for chests, oculi and challenges. Not the other points of the official map:
   this close, a chest that the game does not announce is most likely opened already.
 - The official map is behind the radar and the guide of a farming route (`overlay/land.rs`), with
@@ -326,16 +321,16 @@ the other (`Crossing`), in OBS too, and are there at once without animations.
   the circle, every frame while they turn.
 - GPUI rounds each part of a drawing to the screen's pixels on its own: what moves is put on a
   whole pixel (`Ui::whole`), or a picture shakes in its frame.
-- A finished fight stays 6 s after its last hit, its last actions 2 s (Antoine, 2026-12-29: 15 s
+- A finished fight stays 6 s after its last hit, its last actions 2 s (the maintainer, 2026-12-29: 15 s
   was too long). The marks of the circle fade out where another element is.
   Those in nearly the same direction move apart, their tips still show the way.
-  They get smaller and fainter with the distance (Antoine), counted from the nearest one.
-- The radar zooms by itself on the nearest target, from 40 m to 10 m away (asked by Antoine on
+  They get smaller and fainter with the distance, counted from the nearest one.
+- The radar zooms by itself on the nearest target, from 40 m to 10 m away (asked by the maintainer on
   2026-12-29): down to 18 m from the middle to the edge. The span only depends on the distance,
   so it cannot go back and forth, and it takes half a second when another target becomes the
   nearest. What is further stays at the edge, dimmed. The ring keeps a round number of metres.
 - The whole overlay, over the game and for OBS, hides while the player only watches (asked by
-  Antoine on 2026-12-29), see `World::watching`:
+  the maintainer on 2026-12-29), see `World::watching`:
   - In scenes: the game tells the position about twice a second even when the player stands
     still, and stops while a scene plays. Two scenes recorded live: 31.6 s and 65.7 s without any.
     It also stops 10 to 66 times an hour in ordinary play, nearly always after motion state 37,
@@ -355,11 +350,11 @@ the other (`Crossing`), in OBS too, and are there at once without animations.
     own. The game told a menu was open (`[menu]`) all along, so the nearby chests hide.
 - The nearby chests hide in menus and in the pause (`[menu]`), and as soon as Windows shows the
   mouse's pointer over the game for 0.7 s: it does in every dialogue and menu, not while
-  exploring, unless Alt is held (told by Antoine on 2026-12-29). This covers the dialogues
+  exploring, unless Alt is held. This covers the dialogues
   without a start. It only counts once it was seen hidden, and most likely says nothing with a
   controller. On Linux, the X server gives the pointer's image, which Wine empties to hide it: tried
   with a small program in Wine 9 on X11, not with the game nor Xwayland. The figures of a
-  fight stay there: it is when they are read (Antoine's choice). The chests also hide during fights, in domains and in someone else's world. Seen over the game by Antoine on
+  fight stay there: it is when they are read. The chests also hide during fights, in domains and in someone else's world. Seen over the game by the maintainer on
   2026-12-29 (the radar).
 - Keys are the game's default ones, named after the player's keyboard layout (`A`
   for the burst on AZERTY). Keys changed in the game are not known.

@@ -89,13 +89,13 @@
   materials of Teyvat, makes 6 MB.
 - Below one pixel for a metre, the points of a kind that are close to each other are drawn as a
   pile with their number (`piles` in `site.rs`); a click on it zooms in.
-- The teleport points (labels 2, 3 and 154) are the exception, asked by Antoine on 2026-12-29: on
+- The teleport points (labels 2, 3 and 154) are the exception: on
   until turned off (`MapFilters::gates_off`), with their own icon, gray when the account does not
   have them, and never gray before Aaru has seen a login. Below half a pixel for a metre, one
   stands for each square of 18 pixels at least, a statue or a special one first (`spread`).
 - The other kinds of that group are the special points: Jade Chamber, palaces, meeting points...
   (`SPECIALS` in `crates/aaru-core/src/map/routes.rs`, with their icons: a new kind of the site must be added there).
-  They show only when the account has them, asked by Antoine the same day, and so does their kind
+  They show only when the account has them, and so does their kind
   in the list. The site leaves out the Spiral Abyss, the Imaginarium Theater and the Stygian
   Onslaught: these come from the game's data (`ENDGAME`), when unlocked too.
 - Checked against field 15 of 5429 for a full account, 942 numbers in Teyvat: all 28 special ones

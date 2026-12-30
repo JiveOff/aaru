@@ -18,10 +18,8 @@ use crate::tools::Tools;
 /// Read at launch: an update renames or deletes the running program.
 static PROGRAM: OnceLock<PathBuf> = OnceLock::new();
 static WANTED: AtomicBool = AtomicBool::new(false);
-/// Starts again to install itself.
 static TO_INSTALL: AtomicBool = AtomicBool::new(false);
 
-/// Call first, at launch.
 pub fn prepare() {
     if let Ok(program) = env::current_exe() {
         let _ = PROGRAM.set(program);
@@ -32,7 +30,6 @@ pub fn prepare() {
     }
 }
 
-/// The file to replace, and to start again.
 pub fn program() -> Result<&'static Path> {
     let program = PROGRAM.get().context("the program's own path is unknown")?;
     Ok(program)

@@ -97,7 +97,6 @@ fn a_client_may_ask_for_protobuf() {
     assert_eq!(next(&mut text), waiting);
 }
 
-/// The example of the format has every kind of event.
 #[test]
 fn a_whole_fight_goes_through_protobuf_unchanged() {
     let example = include_str!("../../../docs/fight-format.example.json");

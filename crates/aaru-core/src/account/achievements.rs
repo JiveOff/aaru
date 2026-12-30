@@ -10,7 +10,6 @@ use crate::lang::Lang;
 
 #[derive(Deserialize)]
 pub struct Table {
-    /// Categories, in game order.
     pub goals: Vec<Goal>,
     pub achievements: Vec<Achievement>,
 }

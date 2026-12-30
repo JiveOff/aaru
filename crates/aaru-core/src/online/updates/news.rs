@@ -54,7 +54,6 @@ pub(super) fn news_between(before: &str, now: &str, releases: &[u8]) -> Option<V
     Some(published.into_iter().filter_map(|(_, news)| news).collect())
 }
 
-/// Every version, latest first, with its news if its notes have any.
 pub(super) fn every_version(releases: &[u8]) -> Result<Vec<([u32; 3], Option<News>)>> {
     let releases: Vec<Release> = serde_json::from_slice(releases)?;
     let published = releases.iter().filter(|r| !r.draft && !r.prerelease);

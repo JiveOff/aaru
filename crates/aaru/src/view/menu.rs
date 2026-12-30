@@ -113,7 +113,6 @@ fn fade_out(list: &UniformListScrollHandle) -> impl IntoElement {
     canvas(|_, _, _| (), paint).absolute().inset_0()
 }
 
-/// What the part of the menu that scrolls depends on.
 #[derive(PartialEq)]
 pub(super) struct PastKey {
     pub(super) account: Option<u64>,
@@ -146,7 +145,6 @@ pub(super) enum MenuRow {
 }
 
 impl MenuRow {
-    /// The page it opens.
     pub(super) fn page(&self) -> Option<Page> {
         match *self {
             Self::Page(page) => Some(page),
@@ -315,7 +313,6 @@ impl Stats {
         }
     }
 
-    /// The pages that stay in sight.
     fn menu_top(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let rows = Page::MENU[0].iter();
         v_flex()
@@ -647,7 +644,6 @@ pub(super) fn menu_heading(label: &'static str) -> Div {
         )
 }
 
-/// Where a row of the menu goes, whatever it is.
 fn menu_slot() -> Div {
     div().w_full().flex_shrink_0().h(px(MENU_PITCH)).px_2()
 }

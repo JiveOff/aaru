@@ -14,7 +14,6 @@ use crate::listing::{Listing, Place};
 const ROW: f32 = 40.;
 /// Places in a team, so that the columns stay aligned.
 const TEAM_WIDTH: f32 = 4. * 24. + 3. * 3.;
-/// How long a deletion can be undone from the bottom of the window.
 const UNDO_FOR: Duration = Duration::from_secs(10);
 
 /// Which fights the page is about.
@@ -31,7 +30,6 @@ enum Shelf {
 #[derive(Clone, Default, PartialEq)]
 pub(super) struct Filter {
     place: Option<Place>,
-    /// All of them in the same team.
     characters: Vec<u64>,
     shelf: Shelf,
 }
@@ -53,7 +51,6 @@ impl Filter {
     }
 }
 
-/// What the page depends on.
 #[derive(PartialEq)]
 pub(super) struct FightsKey {
     version: u64,
@@ -75,10 +72,8 @@ enum Row {
     },
 }
 
-/// To choose what becomes of its fights.
 pub(super) struct Foe {
     pub(super) name: String,
-    /// Those that have this name.
     pub(super) ids: Vec<u64>,
     /// In how many fights.
     pub(super) fights: usize,
@@ -92,11 +87,9 @@ pub(super) struct FightsPage {
     /// Characters of the fights shown, most used first, and in how many fights.
     characters: Vec<(u64, usize)>,
     rows: Rc<[Row]>,
-    /// The most often fought first.
     pub(super) foes: Vec<Foe>,
 }
 
-/// Filters of the page of all fights, and what they give.
 #[derive(Default)]
 pub(super) struct FightsView {
     pub(super) filter: Filter,
@@ -106,7 +99,6 @@ pub(super) struct FightsView {
     pub(super) deleted: Option<(i64, Instant)>,
     /// Of the lengths listed, once shown.
     pub(super) ends: OnceCell<Ends>,
-    /// The window that chooses the fights listed, while it is open.
     pub(super) window: Option<ListingWindow>,
 }
 
@@ -247,7 +239,6 @@ impl Stats {
         foes
     }
 
-    /// The search looks at the enemies and at the team.
     fn found(&self, fight: &Summary, search: &str) -> bool {
         if search.is_empty() {
             return true;
@@ -551,7 +542,6 @@ impl Stats {
         cx.notify();
     }
 
-    /// Whether the offer to undo has just expired.
     pub(super) fn forget_deleted(&mut self) -> bool {
         let over = self
             .fights_view
@@ -563,7 +553,6 @@ impl Stats {
         over
     }
 
-    /// Takes back the last deletion.
     pub(super) fn undo(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let (at, _) = self.fights_view.deleted?;
         let text = self.text();

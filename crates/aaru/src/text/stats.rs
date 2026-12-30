@@ -301,7 +301,6 @@ impl Text {
         }
     }
 
-    /// A bonus for hits on enemies under this talent.
     pub fn buff_against(&self, talent: &str) -> String {
         match self.lang {
             Lang::English => format!("enemies under {talent}"),
@@ -365,7 +364,6 @@ impl Text {
         .into()
     }
 
-    /// Short name, for gear cards.
     pub fn stat_name(&self, stat: Stat) -> String {
         if let Some(element) = stat.element() {
             return self.element_bonus(element);
@@ -393,7 +391,6 @@ impl Text {
         }
     }
 
-    /// "Hydro DMG", "DGT Hydro"
     pub fn element_bonus(&self, element: Element) -> String {
         match self.lang {
             Lang::English => format!("{} {}", self.element(element), self.stats.bonus),

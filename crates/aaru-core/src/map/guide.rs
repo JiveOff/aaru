@@ -79,14 +79,12 @@ pub struct Target {
     pub name: String,
     /// For `images`.
     pub image: Option<String>,
-    /// What the player wrote there.
     pub note: Option<String>,
 }
 
 #[derive(Clone, Debug)]
 pub struct Guide {
     pub map: &'static Map,
-    /// For the names of the floors.
     pub atlas: Arc<Atlas>,
     pub source: Source,
     pub name: String,
@@ -121,7 +119,6 @@ pub struct Guide {
     /// The last things counted by one sign, that the other can still tell.
     told: Vec<(u64, Sign, i64)>,
     at: Option<[f32; 2]>,
-    /// The stop they are on.
     on: Option<Place>,
     /// Place in the step of the last one gathered or left.
     last: Option<usize>,
@@ -191,14 +188,12 @@ impl Guide {
         self.growing = growing;
     }
 
-    /// From the first step with something to gather.
     pub fn start(&mut self) {
         let mut all = 0..self.steps.len();
         let first = all.find(|step| !self.is_over(*step) && !self.steps[*step].is_locked());
         self.begin(first.unwrap_or(0));
     }
 
-    /// Gathered along this route.
     pub fn is_done(&self, stop: u64) -> bool {
         self.done.contains(&stop)
     }
@@ -218,7 +213,6 @@ impl Guide {
         (now - when <= TOLD).then_some(count)
     }
 
-    /// What this stop asks for.
     pub fn need(&self, stop: u64) -> Need {
         let usual = || {
             self.item
@@ -229,7 +223,6 @@ impl Guide {
             .map_or_else(usual, |target| target.need)
     }
 
-    /// What to gather there, if it is something to gather.
     pub fn item_at(&self, stop: u64) -> Option<u64> {
         match self.need(stop) {
             Need::Gather(item, _) => Some(item),
@@ -258,7 +251,6 @@ impl Guide {
         }
     }
 
-    /// How many are left there.
     pub fn left(&self, stop: u64) -> usize {
         let taken = self.taken.get(&stop).copied().unwrap_or_default();
         if self.is_left(stop) {
@@ -268,7 +260,6 @@ impl Guide {
         }
     }
 
-    /// Every item of the route.
     pub fn items(&self) -> HashSet<u64> {
         let targets = self
             .targets
@@ -280,7 +271,6 @@ impl Guide {
         targets.chain(self.item).collect()
     }
 
-    /// Gathered now or before, out of how many on the route.
     pub fn progress(&self) -> (usize, usize) {
         let all = self.steps.iter().flat_map(|step| &step.stops);
         let count = all.clone().map(|stop| self.size(stop.id)).sum();
@@ -288,7 +278,6 @@ impl Guide {
         (count - left, count)
     }
 
-    /// What is left to gather in the step under way.
     pub fn left_in_step(&self) -> usize {
         self.next().iter().map(|stop| self.left(stop.id)).sum()
     }
@@ -320,7 +309,6 @@ impl Guide {
         }
     }
 
-    /// Goes to this step. One that is over starts again.
     pub fn choose(&mut self, step: usize) {
         if step >= self.steps.len() {
             return;
@@ -355,7 +343,6 @@ impl Guide {
         before != (self.step, self.here, self.absent.len(), self.done.len())
     }
 
-    /// Whether the player is in the step.
     fn look(&mut self) {
         let Some(step) = self.steps.get(self.step) else {
             return;

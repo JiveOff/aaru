@@ -33,7 +33,6 @@ impl Passed {
         rows.entry(x).or_default().insert(z)
     }
 
-    /// Whether the player went by, near enough.
     pub fn by(&self, scene: u64, at: [f32; 3]) -> bool {
         let [x, z] = cell(at);
         let near = |v: i32| v.saturating_sub(NEAR)..=v.saturating_add(NEAR);
@@ -43,7 +42,6 @@ impl Passed {
         })
     }
 
-    /// Adds what was saved before.
     pub fn complete(&mut self, saved: Self) {
         for (scene, rows) in saved.0 {
             let known = self.0.entry(scene).or_default();
@@ -53,7 +51,6 @@ impl Passed {
         }
     }
 
-    /// Number of cells in this scene.
     pub fn count(&self, scene: u64) -> usize {
         let rows = self.0.get(&scene).into_iter().flatten();
         rows.map(|(_, cells)| cells.len()).sum()

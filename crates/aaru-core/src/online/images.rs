@@ -70,7 +70,6 @@ struct Wanted {
     queue: Vec<String>,
     /// Everything asked for so far, or that the site does not have.
     known: HashSet<String>,
-    /// In the queue, or being downloaded.
     coming: HashSet<String>,
     /// Someone is downloading: the setting may be off.
     served: bool,
@@ -82,7 +81,6 @@ struct Wanted {
 }
 
 impl Store {
-    /// The images already there. An unreadable folder is an empty one.
     pub fn open(folder: &Path) -> Self {
         let mut ready = HashSet::new();
         let mut wanted = Wanted::default();
@@ -207,7 +205,6 @@ impl Store {
         wanted.queue.pop()
     }
 
-    /// True if the image is now there.
     fn fetch(&self, name: &str, ask: impl Fn(&str) -> Answer) -> bool {
         let Some((url, width)) = find(name) else {
             return false;

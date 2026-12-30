@@ -24,7 +24,6 @@ pub(super) static KINDS: LazyLock<HashMap<u64, Kind>> = LazyLock::new(|| {
     kinds.into_iter().flat_map(one_by_one).collect()
 });
 
-/// Of a chest or an oculus, as on the official map.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize, serde::Serialize,
 )]
@@ -38,7 +37,6 @@ pub enum Kind {
     /// The small ones that only hold Mora.
     Mora,
     Other,
-    /// The item it gives.
     Oculus(u64),
 }
 
@@ -56,7 +54,6 @@ impl Kind {
         (107035, 73094157, 833),
     ];
 
-    /// Those of the chests.
     pub const ALL: [Self; 7] = [
         Self::Common,
         Self::Exquisite,

@@ -11,7 +11,6 @@ use super::settings::{block, choices};
 use super::*;
 use crate::listing::{Lengths, Listing, Place, Treatment};
 
-/// Shortest lengths offered, to leave out what was started over.
 const LEASTS: [u32; 4] = [10, 30, 60, 120];
 
 /// Enemies in sight, and the height of each.
@@ -20,13 +19,11 @@ const FOE: f32 = 34.;
 /// Height of the application that the choices cannot take: the title bar and what is around them.
 const AROUND: f32 = 250.;
 
-/// It is open.
 pub(super) struct ListingWindow {
     focus: FocusHandle,
     scroll: ScrollHandle,
 }
 
-/// The slider of the two ends.
 pub(super) struct Ends {
     slider: Entity<SliderState>,
     _moved: Subscription,
@@ -84,7 +81,6 @@ impl Stats {
         }
     }
 
-    /// The lengths, the places, then the enemies.
     pub(super) fn listing(&self, model: &Model, cx: &mut Context<Self>) -> Div {
         let text = self.text();
         v_flex()

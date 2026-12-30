@@ -39,7 +39,6 @@ impl Combat {
         self.stopped = self.stopped.filter(|since| at - since <= LATE_MS);
     }
 
-    /// The buffs last longer, by the time spent in the menu.
     pub(super) fn play_on(&mut self, at: i64) {
         let Some(since) = self.stopped.take() else {
             return;

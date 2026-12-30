@@ -38,9 +38,7 @@ pub struct Table {
     abyss: HashMap<u64, (u8, u8)>,
     theater: Vec<u64>,
     stygian: Vec<u64>,
-    /// Displayed enemy level, by difficulty.
     levels: Vec<u64>,
-    /// Oldest to newest.
     seasons: Vec<Season>,
     bosses: HashMap<u64, Boss>,
 }
@@ -55,7 +53,6 @@ struct Season {
 
 #[derive(Deserialize)]
 struct Boss {
-    /// Its image name on gi.yatta.moe.
     icon: String,
     monsters: Vec<u64>,
 }
@@ -163,7 +160,6 @@ impl Texts {
         self.bosses.get(&boss).map_or("", String::as_str)
     }
 
-    /// Name of the current Stygian season.
     pub fn season(&self, today: &str) -> Option<&str> {
         let start = &TABLE.season(today)?.start;
         self.seasons.get(start).map(String::as_str)
@@ -203,7 +199,6 @@ impl Texts {
         parts.join(" · ")
     }
 
-    /// The boss, or the floor and chamber.
     pub fn detail(&self, at: &Endgame) -> Option<String> {
         match at {
             Endgame::Abyss { floor, chamber } => Some(self.chamber(*floor, *chamber)),

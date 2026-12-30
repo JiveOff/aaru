@@ -112,16 +112,11 @@ fn summary(gaps: &[Duration]) -> Option<String> {
     ))
 }
 
-/// What is moving in the window, outside the loading screen.
 pub(super) struct Motion {
-    /// When the last frame was drawn, if something was moving.
     frame: Option<Instant>,
     page: Entrance,
-    /// The blocks and lists inside the page.
     blocks: Entrance,
-    /// The character's details.
     sheet: Entrance,
-    /// In the menu, then in the list of the settings.
     pub(super) menu: Marks,
     pub(super) tabs: Marks,
     pub(super) team: Team,
@@ -212,7 +207,6 @@ impl Place {
 /// the one on display when the mouse leaves; a mark that stays on the latter.
 #[derive(Clone, Default)]
 pub(super) struct Marks {
-    /// The row under the mouse.
     pub(super) pointed: Option<Spot>,
     /// The row whose context menu is open, and that menu. It stays lit wherever the mouse goes.
     pub(super) held: Option<(Spot, EntityId)>,
@@ -282,7 +276,6 @@ impl Marks {
 /// What slides from one row to another.
 #[derive(Clone, Default)]
 struct Marker {
-    /// Where it goes, if it is shown at all.
     target: Option<Spot>,
     /// Place and opacity at the start and at the end of the movement.
     from: (Place, f32),
@@ -315,7 +308,6 @@ impl Marker {
         }
     }
 
-    /// Its place and its opacity.
     fn now(&self) -> (Place, f32) {
         let done = self.time.map_or(1., |time| smooth(time, (0., SLIDE)));
         let (from, to) = (self.from, self.to);
@@ -331,7 +323,6 @@ impl Marker {
     }
 }
 
-/// What changes in the team on display, in the overview.
 #[derive(Default)]
 pub(super) struct Team {
     members: Vec<(u64, Entrance)>,
@@ -348,7 +339,6 @@ impl Default for Entrance {
 }
 
 impl Team {
-    /// Compares the team with the one of the previous frame.
     fn follow(&mut self, team: &[u64], on_field: Option<u64>) {
         // The page has its own entrance.
         let first = self.members.is_empty();
@@ -403,7 +393,6 @@ impl Team {
         }
     }
 
-    /// A brief glow on the card of the character who has just come in.
     pub(super) fn glow(&self, id: u64) -> f32 {
         if self.on_field == Some(id) {
             1. - self.turn.step(LAST_STEP)
@@ -436,7 +425,6 @@ impl Page {
         matches!(self, Self::Live | Self::Training)
     }
 
-    /// Whether this version has it at all.
     pub(super) fn exists(self) -> bool {
         TRAINING || self != Self::Training
     }
@@ -477,17 +465,14 @@ impl Stats {
         }
     }
 
-    /// The blocks and lists of the page on display.
     pub(super) fn blocks(&self) -> Entrance {
         self.motion.blocks
     }
 
-    /// The details of the character on display.
     pub(super) fn sheet_blocks(&self) -> Entrance {
         self.motion.sheet
     }
 
-    /// The page slides in a little, from left to right.
     pub(super) fn turn(&self, content: impl IntoElement) -> Div {
         let shown = self.motion.page.step(0);
         // Never quite empty: a blank frame between two pages reads as a blink.
@@ -609,7 +594,6 @@ impl Stats {
         canvas(|_, _, _| (), paint).absolute().inset_0()
     }
 
-    /// Over the end of the list, where it fades out, and behind the settings row.
     pub(super) fn menu_marks_above(&self) -> impl IntoElement + use<> {
         let marks = self.motion.menu.clone();
         let scroll = self.menu.0.borrow().base_handle.clone();
@@ -626,7 +610,6 @@ impl Stats {
         canvas(|_, _, _| (), paint).absolute().inset_0()
     }
 
-    /// Behind the list of the settings.
     pub(super) fn tab_marks(&self) -> impl IntoElement + use<> {
         let marks = self.motion.tabs.clone();
         let paint = move |rows: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
@@ -635,7 +618,6 @@ impl Stats {
         canvas(|_, _, _| (), paint).absolute().inset_0()
     }
 
-    /// The inside of the page comes in again.
     pub(super) fn change_blocks(&mut self) {
         self.bring_blocks(0.);
     }
@@ -647,7 +629,6 @@ impl Stats {
         }
     }
 
-    /// Another character is on display.
     pub(super) fn change_sheet(&mut self) {
         if self.animated {
             self.motion.sheet = Entrance::STARTS;
@@ -684,7 +665,6 @@ pub(super) fn follow(wanted: bool, cx: &mut App) {
     set_reduce_motion_preference(preference, cx);
 }
 
-/// A block that comes from the left.
 pub(super) fn slide(shown: f32, child: impl IntoElement) -> Div {
     div()
         .flex_shrink_0()
@@ -694,7 +674,6 @@ pub(super) fn slide(shown: f32, child: impl IntoElement) -> Div {
         .child(child)
 }
 
-/// A row, or a block of details, that comes up into place.
 pub(super) fn rise(shown: f32, child: impl IntoElement) -> Div {
     div()
         .flex_shrink_0()

@@ -31,9 +31,7 @@ pub struct Land {
     /// Pixels of the screen for one of the map.
     pub zoom: f32,
     pub side: Pixels,
-    /// Of its corners.
     pub radius: Pixels,
-    /// Of the floor that the player is on, over the darkened map.
     pub plan: Option<Arc<Plan>>,
 }
 
@@ -99,7 +97,6 @@ impl Grid {
         there.map(|(i, _)| 1 << i).sum()
     }
 
-    /// One image out of them all, away from the window's thread.
     fn compose(self, plan: Option<&Plan>) -> Option<RenderImage> {
         let across = SIDE * ACROSS;
         let mut pixels = vec![0; across * across * 4];
@@ -199,7 +196,6 @@ impl Land {
         }
     }
 
-    /// From its corner to that of the image in this column and row.
     fn corner(&self, grid: Grid, axis: usize, place: usize) -> f32 {
         let at = (grid.first[axis] + place as i32) as f32 * grid.side();
         (at - self.centre[axis]) * self.zoom + f32::from(self.side) / 2.
@@ -297,7 +293,6 @@ struct Pieces(Vec<Piece>);
 
 impl Global for Pieces {}
 
-/// The piece wanted, or else the last one of the same map.
 fn piece(wanted: Grid, plan: Option<&Arc<Plan>>, cx: &mut App) -> Option<(Grid, Arc<RenderImage>)> {
     let now = Instant::now();
     let pieces = &mut cx.default_global::<Pieces>().0;

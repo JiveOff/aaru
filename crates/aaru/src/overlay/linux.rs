@@ -26,7 +26,6 @@ use crate::view::Stats;
 use super::x11::{Follower, Place};
 use super::{Overlay, Pointer, REFRESH, REFRESH_IDLE, WHOLE};
 
-/// After a failure to open the window.
 const TRY_AGAIN: Duration = Duration::from_secs(5);
 
 /// How the overlay goes over the game.
@@ -49,7 +48,6 @@ fn way() -> Way {
     }
 }
 
-/// Whether the overlay, just turned on, waits for Aaru to be started again.
 pub fn needs_restart() -> bool {
     way() == Way::NotNow
 }
@@ -76,7 +74,6 @@ pub fn application(settings: &Settings) -> Application {
     }
 }
 
-/// Whether the desktop has layer-shell.
 fn has_layers() -> bool {
     struct Listed;
     impl Dispatch<WlRegistry, GlobalListContents> for Listed {
@@ -102,7 +99,6 @@ fn has_layers() -> bool {
 
 struct Shown {
     window: WindowHandle<Overlay>,
-    /// Name of the screen that a layer covers.
     screen: Option<String>,
     /// Of the X11 window.
     id: Option<u32>,
@@ -222,7 +218,6 @@ fn common() -> WindowOptions {
     }
 }
 
-/// Over a whole screen, panels included.
 fn layer(screen: Option<&str>, cx: &App) -> WindowOptions {
     // How GPUI identifies screens. Without an answer, the desktop chooses.
     let id = screen.map(|name| Uuid::new_v5(&Uuid::NAMESPACE_DNS, name.as_bytes()));

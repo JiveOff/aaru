@@ -202,7 +202,6 @@ impl Stats {
             .child(v_flex().min_w_0().child(name).children(detail.map(small)))
     }
 
-    /// How the last attempt went, and what can be done.
     fn teyvat_state(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let text = self.text().teyvat;
         let sender = &model.teyvat;

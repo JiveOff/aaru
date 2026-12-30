@@ -60,7 +60,6 @@ pub enum Stat {
     ElementDamage(Element),
     ElementResist(Element),
     ReactionDamage(Reaction),
-    /// What the whole damage of a reaction is multiplied by.
     ReactionMultiplier(Reaction),
     /// Damage added to a hit, before what multiplies it.
     FlatDamage,
@@ -88,7 +87,6 @@ impl Bonus {
         })
     }
 
-    /// The same for every hit.
     pub fn stat(self) -> Stat {
         match self {
             Self::Damage => Stat::Damage,
@@ -245,7 +243,6 @@ impl Stat {
         }
     }
 
-    /// What it changes, and for which hits.
     pub fn parts(self) -> (Self, Scope) {
         match self {
             Self::Limited(bonus, scope) => (bonus.stat(), scope),
@@ -260,7 +257,6 @@ impl Stat {
         }
     }
 
-    /// The same, for another element maybe.
     pub fn same_kind(self, other: Self) -> bool {
         std::mem::discriminant(&self) == std::mem::discriminant(&other)
     }

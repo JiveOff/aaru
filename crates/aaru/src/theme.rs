@@ -112,7 +112,6 @@ pub fn reaction(reaction: Reaction) -> Hsla {
     }
 }
 
-/// How a step of a rotation was played.
 pub fn verdict(verdict: Verdict) -> Hsla {
     match verdict {
         Verdict::Good => green(),
@@ -147,7 +146,7 @@ pub fn apply(cx: &mut App) {
         theme.button_primary = accent();
         theme.button_primary_hover = accent().blend(gpui_kit::white().opacity(0.2));
         theme.button_primary_active = accent().blend(gpui_kit::black().opacity(0.15));
-        // Barely above the background: Antoine wants the window to stay black.
+        // Barely above the background: the window stays black.
         theme.input = edge();
         theme.button = raised();
         theme.button_hover = rgb(0x202123).into();

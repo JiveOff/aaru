@@ -13,9 +13,7 @@ const LAST_HIT_MS: i64 = 150;
 /// What one talent, weapon or set of a character gives to a target: all its steps.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Line<'a> {
-    /// One of its effects, for the names.
     pub buff: &'a Buff,
-    /// At their highest.
     pub stats: Stats,
     /// It was lower at times, as with Furina's burst.
     pub varies: bool,
@@ -129,7 +127,6 @@ impl Fight {
         self.takers(buff, stacks).is_some_and(|t| t.contains(&hit))
     }
 
-    /// The same, whatever was used before.
     fn reaches(&self, buff: &Buff, hit: &Hit) -> bool {
         let on_field = buff.bonus.and_then(|b| b.on_field);
         buff.target == hit.owner
@@ -223,7 +220,6 @@ impl Fight {
         Some(1. - used / stacks.count? as f32)
     }
 
-    /// When the last hit of a limited bonus was used.
     pub fn used_up(&self, buff: &Buff) -> Option<i64> {
         let stacks = buff.stacks()?;
         let takers = self.takers(buff, stacks)?;

@@ -167,7 +167,6 @@ impl Stats {
             .into_any_element()
     }
 
-    /// The same on the Exploration page and in the settings.
     pub(super) fn beyond_switch(&self, cx: &mut Context<Self>) -> Toggle {
         Toggle::new("true-exploration")
             .checked(self.settings.true_exploration)

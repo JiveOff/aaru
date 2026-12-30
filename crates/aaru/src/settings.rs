@@ -41,7 +41,6 @@ pub struct Settings {
     pub discord: bool,
     /// Download the game's images.
     pub images: bool,
-    /// Show the characters of the next version, asked to another site.
     pub upcoming: bool,
     /// Ask Qiqi's Notebook for the routes of players.
     pub notebook: bool,
@@ -62,7 +61,6 @@ pub struct Settings {
     pub closed_announcement: Option<u64>,
     /// Days during which fights keep all their details; 0: forever.
     pub keep_fights: u32,
-    /// Keep where the player goes, for the map.
     pub trails: bool,
     /// Keep when the game was played.
     pub sessions: bool,
@@ -72,7 +70,6 @@ pub struct Settings {
     pub compact_buffs: bool,
     /// Walk cancels in the rotation, the timeline and the overlay. The exports always have them.
     pub show_walks: bool,
-    /// Sections of a fight's timeline that are unfolded.
     pub show_energy: bool,
     pub show_health: bool,
     /// Whether a DPS test of the Miliastra Wonderland is counted on its own timer.
@@ -81,18 +78,14 @@ pub struct Settings {
     pub wonderland_timer: bool,
     /// How the characters are listed, below the team.
     pub characters_by: Sort,
-    /// Rotation chosen on the Training page.
     pub rotation: Option<String>,
-    /// Movements in the window.
     pub animations: bool,
-    /// Closing the window leaves Aaru running, in the notification area.
     pub tray: bool,
     /// The DPS and what goes along, over the game. The nearby chests and the farming routes have
     /// their own switch: `overlay_chests.on`.
     pub overlay: bool,
     /// Whether the overlay also shows the next action of `rotation`.
     pub overlay_training: bool,
-    /// Whether the overlay also shows the last actions played.
     pub overlay_log: bool,
     /// The same, once chosen apart from the DPS: see `shows_actions`. Up to 0.1.3, `overlay_log`
     /// was on for everyone, and only counted with the DPS.
@@ -100,9 +93,7 @@ pub struct Settings {
     /// The buffs on the character played, over the game. Another switch than that of the DPS,
     /// which they follow until it is used: see `shows_buffs`.
     pub overlay_buffs: Option<bool>,
-    /// With their amounts.
     pub overlay_buff_amounts: bool,
-    /// Colour of their rings.
     pub overlay_buff_ring: Ring,
     /// The pity over the wish screen. It follows the DPS too, until it is used: see
     /// `shows_pity`.
@@ -112,11 +103,9 @@ pub struct Settings {
     pub overlay_radiance: Option<bool>,
     /// Size of the game's picture when the overlay was last over it, for the preview.
     pub game_size: Option<[u32; 2]>,
-    /// Whether the official map is behind the radar and the guide of a route.
     pub overlay_map: bool,
     /// Where its elements go. Tables come last in TOML: from this one on.
     pub overlay_layout: Layout,
-    /// Past fights that are listed.
     pub listing: Listing,
     /// What is left to take around the player. Off, the guide of a route is hidden too.
     pub overlay_chests: Chests,
@@ -124,11 +113,8 @@ pub struct Settings {
     pub streaming: Streaming,
     /// What Discord shows.
     pub presence: Presence,
-    /// What the Map page shows.
     pub map: MapFilters,
-    /// The WebSocket for other tools.
     pub tools: Tools,
-    /// The account, to Teyvat.me.
     pub teyvat: Sending,
 }
 
@@ -194,13 +180,10 @@ pub struct MapFilters {
     pub puzzles: bool,
     /// The points of the World Quests that the game has not opened yet.
     pub closed_quests: bool,
-    /// Names of the regions and of the places.
     pub names: bool,
-    /// Where the player went.
     pub trail: bool,
     /// Aaru's own route is wanted even when the site has one, whatever the material.
     pub complete_routes: bool,
-    /// Kinds of points of the official map, by their number there.
     pub points: BTreeSet<u64>,
     /// Among them, the teleport points left out: they are on by default.
     pub gates_off: BTreeSet<u64>,
@@ -261,7 +244,6 @@ impl MapFilters {
         }
     }
 
-    /// Whether a kind of chests or oculi is on.
     pub fn shows_kind(&self, kind: Kind) -> bool {
         match kind {
             Kind::Mora => self.mora,
@@ -269,7 +251,6 @@ impl MapFilters {
         }
     }
 
-    /// Turns it on, or off.
     pub fn turn_kind(&mut self, kind: Kind) {
         if kind == Kind::Mora {
             self.mora ^= true;
@@ -278,7 +259,6 @@ impl MapFilters {
         }
     }
 
-    /// Whether a kind of points of the official map is on.
     pub fn shows_point(&self, label: u64) -> bool {
         match Gate::of_label(label) {
             Some(_) => !self.gates_off.contains(&label),
@@ -286,7 +266,6 @@ impl MapFilters {
         }
     }
 
-    /// Turns it on, or off.
     pub fn turn_point(&mut self, label: u64) {
         let turned = match Gate::of_label(label) {
             Some(_) => &mut self.gates_off,
@@ -326,7 +305,6 @@ impl Settings {
         self.overlay_radiance.unwrap_or_else(|| self.shows_pity())
     }
 
-    /// The same choices, with every element of the overlay on.
     pub fn with_all_elements(&self) -> Self {
         let mut settings = self.clone();
         settings.overlay = true;
@@ -378,7 +356,6 @@ fn user_folder() -> Option<PathBuf> {
     })
 }
 
-/// A file in the application's folder, specific to the user.
 pub fn file(name: &str) -> Option<PathBuf> {
     Some(user_folder()?.join(FOLDER).join(name))
 }

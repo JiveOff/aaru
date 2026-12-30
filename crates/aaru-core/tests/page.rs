@@ -44,7 +44,6 @@ fn next(socket: &mut Socket) -> String {
     socket.read().unwrap().to_text().unwrap().to_owned()
 }
 
-/// Pages come and go on their own threads.
 fn wait_for(page: &Page, screens: &[Screen]) {
     let started = Instant::now();
     while page.screens() != screens {

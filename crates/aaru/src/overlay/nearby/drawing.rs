@@ -147,7 +147,6 @@ impl Drawing<'_> {
             .children(ways.first().map(|(found, way)| self.nearest(found, *way)))
     }
 
-    /// The nearest one in words.
     pub(super) fn nearest(&self, found: &Found, way: Way) -> Node {
         let (map, ui) = (self.text.map, self.ui);
         let detail = if way.up.abs() < LEVEL {
@@ -323,7 +322,6 @@ pub(super) fn ring(span: f32) -> f32 {
     rings.find(|ring| *ring <= span / 2.).unwrap_or(span / 2.)
 }
 
-/// Its picture in a disc, with a sign when it is higher or lower.
 fn badge(found: &Found, way: Way, size: f32, ui: Ui) -> Node {
     let height = (way.up.abs() >= LEVEL).then(|| {
         let turn = if way.up > 0. { 0. } else { 180. };

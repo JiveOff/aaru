@@ -16,7 +16,6 @@ const KEPT_CASTS: usize = 128;
 const KEPT_MOTIONS: usize = 128;
 
 impl Combat {
-    /// A talent button pressed.
     pub(super) fn press(&mut self, at: i64, message: Message) {
         let p = protocol::current();
         let skill = message.int(p.cast.skill);
@@ -91,7 +90,6 @@ impl Combat {
         self.measure(at);
     }
 
-    /// Records how a character of the team moves, if it changed.
     fn gait(&mut self, at: i64, id: EntityId, gait: Gait) {
         let Some(Kind::Avatar(avatar)) = self.kind(id) else {
             return;
@@ -110,7 +108,6 @@ impl Combat {
         }
     }
 
-    /// Records the distance to the nearest enemy of the current fight.
     pub(super) fn measure(&mut self, at: i64) {
         let Some((here, _)) = self.mover.and_then(|id| self.places.get(&id)).copied() else {
             return;

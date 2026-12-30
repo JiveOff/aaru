@@ -4,7 +4,6 @@
 use std::fs;
 use std::path::Path;
 
-/// The global and Chinese versions.
 const NAMES: [&str; 2] = ["GenshinImpact.exe", "YuanShen.exe"];
 /// Linux cuts the names of programs.
 const NAME_LENGTH: usize = 15;

@@ -12,7 +12,6 @@ use crate::assets::get_image;
 use crate::view::map::*;
 
 impl Stats {
-    /// Gets everything that the route on display needs, a piece at a time.
     pub(in crate::view::map) fn prepare_route(&mut self, model: &Model, cx: &mut Context<Self>) {
         let map = self.map_view.map;
         if !self.map_view.routes.open || !self.settings.images {
@@ -66,7 +65,6 @@ impl Stats {
         }
     }
 
-    /// The pictures of what the route on display goes to.
     fn want_stops(&mut self, model: &Model, cx: &mut Context<Self>) {
         let names: HashSet<String> = match self.map_view.open_route(model) {
             Some(open) => {
@@ -81,7 +79,6 @@ impl Stats {
         }
     }
 
-    /// Reads where the water is.
     fn look_for_water(&mut self, cx: &mut Context<Self>) {
         let map = self.map_view.map;
         if self.map_view.routes.water.is_some() || !water::is_known(map) {

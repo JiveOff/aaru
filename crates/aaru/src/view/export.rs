@@ -12,10 +12,8 @@ use super::*;
 /// What can be exported: always whole lists, whatever a page's filters, see `Part`.
 #[derive(Clone, Copy)]
 pub(super) struct Export {
-    /// Of its buttons.
     save: &'static str,
     copy: &'static str,
-    /// Start of the file's name.
     file: &'static str,
     parts: &'static [Part],
 }
@@ -53,7 +51,6 @@ enum Kind {
     Stardb,
     Uigf,
     Csv,
-    /// The currencies.
     Ledger,
 }
 
@@ -114,13 +111,11 @@ impl Kind {
     }
 }
 
-/// The window that exports the account, when it is open.
 pub(super) struct ExportWindow {
     kind: Kind,
     focus: FocusHandle,
 }
 
-/// What there is to export.
 struct Held {
     parts: String,
     achievements: usize,
@@ -147,7 +142,6 @@ impl Export {
 }
 
 impl Stats {
-    /// Icon and name of a button that saves, which tell for a while how it went.
     pub(super) fn save_state(
         &self,
         id: &'static str,
@@ -296,7 +290,6 @@ impl Stats {
             })
     }
 
-    /// On the overview, to open the window of the exports.
     pub(super) fn export_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         Button::new("open-export")
             .framed()
@@ -325,7 +318,6 @@ impl Stats {
         }
     }
 
-    /// The arrows go from one format to the next that has something to export.
     fn export_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
         let Some(open) = &self.export_window else {
             return;
@@ -369,7 +361,6 @@ impl Stats {
         }
     }
 
-    /// A format to choose, then to save or copy it.
     pub(super) fn export_window(
         &self,
         model: &Model,

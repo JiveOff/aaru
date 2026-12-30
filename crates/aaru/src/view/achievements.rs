@@ -13,7 +13,6 @@ pub(super) enum Show {
     Done,
 }
 
-/// Filters of the Achievements page.
 pub(super) struct AchievementView {
     pub(super) goal: Option<u64>,
     pub(super) show: Show,
@@ -190,7 +189,6 @@ impl Stats {
         self.progress_summary((done, count), (left, earned))
     }
 
-    /// How many are done among how many, then the primogems left and earned.
     pub(super) fn progress_summary(
         &self,
         (done, count): (u32, u32),

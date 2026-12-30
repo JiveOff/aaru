@@ -24,7 +24,6 @@ struct Home {
     stats: Entity<Stats>,
     window: Option<AnyWindowHandle>,
     opening: bool,
-    /// Where the window was when it closed.
     bounds: Option<WindowBounds>,
     /// Started without its window: the icon shows whatever the setting.
     started_hidden: bool,
@@ -49,7 +48,6 @@ pub fn start(stats: Entity<Stats>, hidden: bool, cx: &mut App) {
     cx.spawn(async move |cx| watch(cx).await).detach();
 }
 
-/// Opens the window, or brings it to the front.
 fn show(cx: &mut App) {
     let home = cx.global_mut::<Home>();
     if let Some(window) = home.window {
@@ -153,7 +151,6 @@ fn closed(cx: &mut App, id: WindowId) {
     stats.update(cx, |stats, cx| stats.leave_window(cx));
 }
 
-/// Looks after the icon as long as Aaru runs.
 async fn watch(cx: &mut AsyncApp) {
     let mut alone: Option<Instant> = None;
     let mut failed = false;

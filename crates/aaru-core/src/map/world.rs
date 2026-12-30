@@ -62,7 +62,6 @@ pub struct World {
     pub player: Option<Player>,
     /// The floor they are on, on the official map. `None` at the surface.
     pub floor: Option<u64>,
-    /// The bag, the map or the pause is open.
     pub menu: bool,
     /// Since when it is closed, once it has been open.
     menu_closed: Option<i64>,
@@ -83,7 +82,6 @@ pub struct World {
     back: Option<i64>,
     /// When the loading screen goes away, at the latest.
     loading: Option<i64>,
-    /// In a dialogue that holds the player.
     talking: bool,
     /// The last end of a dialogue, or of a step of a quest.
     talked: Option<i64>,
@@ -96,9 +94,7 @@ pub struct World {
     around: HashMap<u64, (u64, u64)>,
     /// Those that came since the last loading screen: a chest can come after its guards.
     monsters: Vec<Monster>,
-    /// Groups that hold a challenge.
     earned: HashSet<u64>,
-    /// Groups with a pile of rocks.
     rocks: HashSet<u64>,
     avatars: HashSet<u64>,
     /// What there is to gather around, by number of the moment.
@@ -121,13 +117,11 @@ impl World {
         };
     }
 
-    /// Another account.
     pub fn forget(&mut self) {
         self.chests.clear();
         self.challenges.clear();
     }
 
-    /// Adds what was saved before. The ones already here are more recent.
     pub fn complete(&mut self, saved: Vec<Chest>, challenges: Vec<Challenge>) {
         for challenge in challenges {
             let known = (challenge.group, challenge.config);
@@ -143,7 +137,6 @@ impl World {
         }
     }
 
-    /// The player says that a chest is opened, or takes it back.
     pub fn mark_chest(&mut self, group: u64, config: u64, found: bool) {
         if let Some(chest) = self.find(group, config) {
             chest.missing = false;
@@ -151,7 +144,6 @@ impl World {
         }
     }
 
-    /// The same for a challenge or a Seelie.
     pub fn mark_challenge(&mut self, group: u64, config: u64, found: bool) {
         let mut challenges = self.challenges.iter_mut();
         if let Some(known) = challenges.find(|c| (c.group, c.config) == (group, config)) {

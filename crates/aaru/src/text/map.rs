@@ -24,14 +24,12 @@ pub struct ImportText {
     signed_out: &'static str,
     no_point: &'static str,
     unreadable: &'static str,
-    /// The same, from Teyvat.me.
     pub teyvat: &'static str,
     pub teyvat_page: &'static str,
     pub asking: &'static str,
     pub added: &'static str,
     /// In the order of `failure`.
     failures: [&'static str; 4],
-    /// The badge of a point.
     pub ticked: &'static str,
     /// Followed by a date.
     pub ticked_detail: &'static str,
@@ -54,7 +52,6 @@ pub struct MapText {
     pub mark: &'static str,
     pub unmark: &'static str,
     pub marked: &'static str,
-    /// The badge of a puzzle marked by the player.
     pub found: &'static str,
     pub is_locked: &'static str,
     pub locked: &'static str,
@@ -72,7 +69,6 @@ pub struct MapText {
     pub oculus_detail: &'static str,
     taken: &'static str,
     pub puzzles: &'static str,
-    /// One of them, whatever its kind.
     pub puzzle: &'static str,
     pub puzzle_detail: &'static str,
     pub challenges: &'static str,
@@ -88,11 +84,9 @@ pub struct MapText {
     /// Followed by a time.
     pub seen_at: &'static str,
     pub opened_at: &'static str,
-    /// Its letter, on a compass.
     pub north: &'static str,
     pub higher: &'static str,
     pub lower: &'static str,
-    /// Under the ground.
     pub floors: &'static str,
     pub all_floors: &'static str,
     pub surface: &'static str,
@@ -399,7 +393,6 @@ impl MapText {
         }
     }
 
-    /// How to get its chest.
     pub fn reward(&self, task: Task) -> &'static str {
         match task {
             Task::Challenge => self.reward,
@@ -420,7 +413,6 @@ impl MapText {
         place.map_or("", |place| self.chests[place])
     }
 
-    /// One chest, unlike the names of the filters.
     pub fn state(&self, kind: Kind, state: Option<State>) -> &'static str {
         match state {
             Some(State::Opened) if matches!(kind, Kind::Oculus(_)) => self.taken,

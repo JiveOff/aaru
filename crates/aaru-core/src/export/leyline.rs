@@ -23,14 +23,11 @@ pub const MOST_CHANGES: usize = 2000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Part {
-    /// With their friendship and experience.
     Characters,
     Weapons,
     Artifacts,
     Materials,
-    /// Nickname, signature, namecard and picture.
     Profile,
-    /// Adventure Rank.
     Rank,
     Achievements,
     Exploration,
@@ -220,7 +217,6 @@ impl Shared {
         })
     }
 
-    /// Everything a delta can tell, by its path there.
     fn entries(&self) -> BTreeMap<Vec<String>, Value> {
         let mut entries = BTreeMap::new();
         let path = |parts: &[&str]| parts.iter().map(|&part| part.to_owned()).collect();
@@ -275,7 +271,6 @@ fn fields(path: &[String], old: &Value, new: &Value, changes: &mut Vec<Value>) {
     }
 }
 
-/// The Traveler goes with their element.
 fn key(character: &Character, names: &Names) -> String {
     let mut key = good::character(character.avatar, names);
     if good::is_traveler(character.avatar)

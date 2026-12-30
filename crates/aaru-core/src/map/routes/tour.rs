@@ -89,7 +89,6 @@ impl<'a> Gates<'a> {
         }
     }
 
-    /// The one to unlock before going there.
     pub(super) fn before(&self, ground: Ground, place: &Place) -> Option<&'a Gate> {
         let ground = ground.on(place.floor);
         let open = ground.nearest(&on(&self.open, place.floor), place.at);
@@ -183,7 +182,6 @@ fn groups(ground: Ground, mut left: Vec<Place>) -> Vec<Vec<Place>> {
     groups
 }
 
-/// The best start among the closest ones, and the order from there.
 fn tour<'a>(
     ground: Ground,
     stops: Vec<Place>,
@@ -212,7 +210,6 @@ fn tour<'a>(
     }
 }
 
-/// The closest ones to something.
 pub(super) fn closest<'a>(
     gates: impl Iterator<Item = &'a Gate>,
     count: usize,

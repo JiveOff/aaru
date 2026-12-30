@@ -17,9 +17,7 @@ const MAX_CHARS: usize = 128;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Piece {
-    /// Region or game mode.
     Place,
-    /// Exact zone, or boss.
     Area,
     /// How much of the area is explored. Only in the open world.
     Exploration,
@@ -72,7 +70,6 @@ pub struct Presence {
     pub large: Picture,
     pub small: Picture,
     pub favorite: Option<u64>,
-    /// Play time.
     pub time: bool,
 }
 
@@ -104,7 +101,6 @@ impl Presence {
         }
     }
 
-    /// Adds the piece at the end of the line, or removes it.
     pub fn toggle(&mut self, line: Line, piece: Piece) {
         let pieces = self.line_mut(line);
         if pieces.contains(&piece) {

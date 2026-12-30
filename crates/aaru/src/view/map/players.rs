@@ -22,7 +22,6 @@ const CLOSE: f32 = 300.;
 /// Each one is a request.
 const MOST_GOALS: usize = 12;
 
-/// The pages read so far of one list.
 #[derive(Default)]
 struct List {
     question: Question,
@@ -41,7 +40,6 @@ impl List {
     }
 }
 
-/// What a goal needs the most among the items that come from the same points.
 struct Wanted {
     givers: Vec<String>,
     item: u64,
@@ -63,7 +61,6 @@ pub(super) struct Players {
     goals: HashMap<Vec<String>, Answer<Option<Listed>>>,
     /// What is being typed, asked for once it stays.
     typed: Option<Question>,
-    /// The one on display, then the one that guides the player.
     pub(super) chosen: Option<Read>,
     pub(super) guided: Option<Read>,
 }
@@ -83,7 +80,6 @@ impl Players {
             .take_if(|(_, route)| matches!(route, Answer::Failed));
     }
 
-    /// The names of things are in a language.
     pub(super) fn forget_names(&mut self) {
         self.chosen = None;
     }
@@ -93,7 +89,6 @@ impl Players {
         Some((listed, route.found()?))
     }
 
-    /// To go back to the one that guides the player.
     pub(super) fn remember_guided(&mut self) {
         let chosen = self.chosen.as_ref();
         self.guided = chosen.and_then(|(listed, route)| {
@@ -120,7 +115,6 @@ impl Players {
         wanted
     }
 
-    /// Of the first thing in it.
     fn image(&self, listed: &Listed) -> Option<String> {
         let kinds = self.kinds.as_ref()?.found()?;
         let of = listed.values.iter().filter_map(|value| kinds.get(value));
@@ -244,7 +238,6 @@ impl Stats {
         self.ask_page(cx);
     }
 
-    /// The next page of the list.
     fn ask_page(&mut self, cx: &mut Context<Self>) {
         let players = &mut self.map_view.routes.players;
         if !players.list.has_more() {
@@ -320,7 +313,6 @@ impl Stats {
         cx.notify();
     }
 
-    /// Where most of the route is.
     fn show_world_of(&mut self, route: &Route) {
         let Some(map) = route.main_world() else {
             return;
@@ -336,7 +328,6 @@ impl Stats {
         self.map_view.follow = false;
     }
 
-    /// The materials, or what players made.
     pub(super) fn makers(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         if !self.has_players() || !self.settings.images {
             return None;

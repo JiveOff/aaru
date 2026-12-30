@@ -13,7 +13,6 @@ pub struct Onboarding {
     pub exploring: &'static str,
     pub fighting: &'static str,
     pub wishing: &'static str,
-    /// Under these questions.
     pub windowed: &'static str,
     pub ask_overlay: &'static str,
     pub ask_overlay_detail: &'static str,
@@ -22,7 +21,6 @@ pub struct Onboarding {
     pub actions: &'static str,
     pub damage: &'static str,
     pub buffs: &'static str,
-    /// Under their pictures.
     pub overlay_example: &'static str,
     /// When only the buffs are new.
     pub add_buffs: &'static str,
@@ -164,7 +162,6 @@ pub(super) static FRENCH: Onboarding = Onboarding {
 };
 
 impl Onboarding {
-    /// Whether the last actions, the DPS and the buffs are ticked.
     pub fn overlay_yes(&self, chosen: [bool; 3]) -> &'static str {
         let place = match chosen.iter().filter(|ticked| **ticked).count() {
             3 => 4,
@@ -174,7 +171,6 @@ impl Onboarding {
         self.overlay_yes[place]
     }
 
-    /// Whether the pity and Radiance are ticked.
     pub fn pity_yes(&self, chosen: [bool; 2]) -> &'static str {
         let place = match chosen {
             [true, true] => 2,

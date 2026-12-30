@@ -133,7 +133,6 @@ impl Combat {
         false
     }
 
-    /// Which hit of a string the character just made, if it is one.
     fn attack(&mut self, at: i64, strike: &Strike, result: Message) {
         let p = &protocol::current().hit;
         let event = result.int(p.event).and_then(steps::event);
@@ -285,7 +284,6 @@ impl Combat {
         }
     }
 
-    /// What is on the team and the enemies now.
     pub(super) fn concerning_buffs(&self) -> Vec<Buff> {
         let concerned = |b: &&Buff| {
             self.team.contains(&b.target) || matches!(self.kind(b.target), Some(Kind::Monster(_)))

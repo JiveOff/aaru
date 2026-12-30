@@ -59,7 +59,6 @@ pub struct Line {
     pub time: NaiveDateTime,
     /// Negative when spent.
     pub amount: i64,
-    /// In the language it was asked in.
     pub reason: String,
     /// From a file, until the game's service gives it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -72,7 +71,6 @@ pub struct Ledger {
     pub timezone: i32,
     /// Unix milliseconds of the last complete reading.
     pub read_at: Option<i64>,
-    /// Language of the reasons.
     lang: Option<Lang>,
     /// Oldest to newest.
     lines: BTreeMap<Coin, Vec<Line>>,
@@ -111,13 +109,11 @@ impl Ledger {
         self.lines.get(&coin).map_or(&[], Vec::as_slice)
     }
 
-    /// From this time on.
     pub fn since(&self, coin: Coin, from: Option<NaiveDateTime>) -> &[Line] {
         let lines = self.lines(coin);
         &lines[lines.partition_point(|line| Some(line.time) < from)..]
     }
 
-    /// Every week from the first line to the last, empty ones included.
     pub fn weeks(&self, coin: Coin) -> Vec<Week> {
         let mut weeks: Vec<Week> = Vec::new();
         for line in self.lines(coin) {
@@ -253,7 +249,6 @@ fn by_reason<'a>(lines: impl Iterator<Item = (&'a Line, i64)>) -> (i64, Vec<(Str
     (reasons.iter().map(|(_, n)| n).sum(), reasons)
 }
 
-/// What a reading gave.
 #[derive(Debug)]
 pub struct Reading {
     pub uid: u64,

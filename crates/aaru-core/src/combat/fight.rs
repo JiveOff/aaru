@@ -55,7 +55,6 @@ pub struct Entity {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Heal {
     pub at: i64,
-    /// Whoever gives it, or placed what does. Nobody for food.
     pub source: Source,
     pub food: bool,
     pub target: EntityId,
@@ -87,18 +86,14 @@ pub struct Healing {
 pub struct Fight {
     pub hits: Vec<Hit>,
     pub taken: Vec<Hit>,
-    /// Damage enemies deal to themselves, left out of the team's totals.
     pub self_inflicted: Vec<Hit>,
     /// What the enemies' shields took, as told by the packets: no HP was lost, so
     /// only `tally` counts it, on demand.
     pub absorbed: Vec<Hit>,
     /// Enemies hit, with up-to-date HP.
     pub enemies: BTreeMap<EntityId, Entity>,
-    /// Game mode at the first hit.
     pub endgame: Option<Endgame>,
-    /// Team characters at the first hit, in order.
     pub team: Vec<u64>,
-    /// Actions performed, including just before the first hit.
     pub casts: Vec<Cast>,
     /// Distance from the active character to the nearest enemy, each time it
     /// changes.
@@ -256,12 +251,10 @@ impl Fight {
         self.hits.first().map(|h| h.at)
     }
 
-    /// Totals per character, highest damage first.
     pub fn shares(&self) -> Vec<Share> {
         self.tally(Count::default()).shares()
     }
 
-    /// Healing per character, and by food, most HP gained first.
     pub fn healing(&self) -> Vec<Healing> {
         let mut totals: Vec<Healing> = Vec::new();
         for heal in &self.heals {
@@ -286,7 +279,6 @@ impl Fight {
         totals
     }
 
-    /// Totals per character for what the enemies' shields took.
     pub fn absorbed_shares(&self) -> Vec<Share> {
         shares(self.absorbed.iter())
     }
@@ -343,7 +335,6 @@ impl Fight {
         counts
     }
 
-    /// Enemies hit, most recent first.
     pub fn targets(&self) -> Vec<EntityId> {
         let mut hits: Vec<&Hit> = self.hits.iter().chain(&self.absorbed).collect();
         hits.sort_by_key(|h| h.at);
@@ -356,7 +347,6 @@ impl Fight {
         targets
     }
 
-    /// First hit, dealt or taken.
     pub(super) fn first_at(&self) -> Option<i64> {
         let lists = [
             &self.hits,

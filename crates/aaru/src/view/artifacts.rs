@@ -41,7 +41,6 @@ const MAIN_STATS: [Stat; 15] = [
     Stat::PhysicalAddHurt,
 ];
 
-/// Filters and order of the Artifacts page.
 pub(super) struct ArtifactView {
     pub(super) set: Option<u64>,
     pub(super) slot: Option<usize>,
@@ -522,7 +521,6 @@ impl Stats {
     }
 }
 
-/// A line of choices, after what they are for.
 fn chip_row(id: &'static str, label: &'static str, chips: Vec<Press>) -> Stateful<Div> {
     h_flex()
         // The same stat can be on two lines.

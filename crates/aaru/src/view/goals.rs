@@ -22,13 +22,10 @@ const SHOWN_NEEDS: usize = 6;
 /// Least width of a character to choose.
 const CHOICE_WIDTH: f32 = 210.;
 
-/// What the "to do" page is doing.
 pub(super) struct GoalView {
-    /// Choosing a character to add to the "to do" page.
     pub(super) adding: bool,
     /// The one whose goal is being set there.
     pub(super) editing: Option<u64>,
-    /// Scroll position of its cards.
     pub(super) cards: ScrollHandle,
 }
 
@@ -74,7 +71,6 @@ impl Stats {
             .into_any_element()
     }
 
-    /// Opens the choice of a character, or closes it.
     pub(super) fn choose_character(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.goal_view.adding = !self.goal_view.adding;
         self.reset_search(window, cx);
@@ -167,7 +163,6 @@ impl Stats {
             .into_any_element()
     }
 
-    /// The new card opens at the end of the list, ready to be set.
     fn add_goal(&mut self, goal: Goal, window: &mut Window, cx: &mut Context<Self>) {
         self.goal_view.editing = Some(goal.avatar);
         self.choose_character(window, cx);
@@ -617,7 +612,6 @@ impl Stats {
             .into_any_element()
     }
 
-    /// The levels wanted, to be changed on either page.
     fn goal_rows(&self, model: &Model, c: &Character, goal: &Goal, cx: &mut Context<Self>) -> Div {
         let text = self.text();
         let mut rows = vec![self.goal_row(

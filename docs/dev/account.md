@@ -138,7 +138,7 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
   recognizes them by their shape. An item only counts if the upper half of its GUID is
   the player's. `analyze --bag x` counts them in a capture, by command. On 5 real
   captures of 7.3 (2026-12-27): items change with 21789 (57 materials, 9 pieces of
-  gear), are deleted with 24623, currencies come with 28404 at login then 6427. Antoine
+  gear), are deleted with 24623, currencies come with 28404 at login then 6427. The maintainer
   saw an amount go up live when picking something up.
 - An artifact's substats not unlocked yet come in a list of their own (field 8 of
   `Reliquary`, `Artifact::inactive_subs`). They are shown greyed out and exported as
@@ -163,7 +163,7 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
 ## Raising characters
 
 - A constellation unlocked while playing is read in `[constellation]`. Its numbers come from
-  other tools and were never seen in a recording: Antoine keeps it to try it live. If the
+  other tools and were never seen in a recording: the maintainer keeps it to try it live. If the
   count does not move when one is unlocked, look there first. The levels that it adds to a
   talent only come at the next login.
 - `crates/aaru-core/src/account/planner.rs` turns goals into what is missing. The goals share the bag in the

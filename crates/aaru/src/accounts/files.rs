@@ -112,7 +112,6 @@ pub(super) fn nothing_saved(folder: &Path) -> bool {
     !folder.join(settings::FILE).exists() && list(folder).is_empty()
 }
 
-/// Accounts with saved data in this folder, latest first.
 pub(super) fn list(folder: &Path) -> Vec<Saved> {
     let entries = fs::read_dir(folder).into_iter().flatten().flatten();
     let uids = entries.filter_map(|e| e.file_name().to_str()?.parse::<u64>().ok());

@@ -90,7 +90,6 @@ impl Place {
         }
     }
 
-    /// For an element placed on its own in a container.
     pub(super) fn apply(self, element: Div) -> Div {
         let half = self.size / 2.;
         element
@@ -102,7 +101,6 @@ impl Place {
             .size(px(self.size))
     }
 
-    /// A point of the drawing, in the window.
     fn at(self, [x, y]: [f32; 2], bounds: Bounds<Pixels>) -> Point<Pixels> {
         let scale = self.size / GRID;
         bounds.center()
@@ -131,7 +129,6 @@ impl Place {
     }
 }
 
-/// Fills its container, and draws there.
 fn layer(paint: impl 'static + FnOnce(Bounds<Pixels>, &mut Window)) -> impl IntoElement {
     canvas(
         |_, _, _| (),
@@ -141,7 +138,6 @@ fn layer(paint: impl 'static + FnOnce(Bounds<Pixels>, &mut Window)) -> impl Into
     .size_full()
 }
 
-/// The outlined logo.
 pub(super) fn outline(place: Place, light: f32) -> impl IntoElement {
     layer(move |bounds, window| {
         for (shape, closed) in LINES {

@@ -32,7 +32,6 @@ impl Played {
     }
 }
 
-/// Those of one account, oldest first.
 #[derive(Default)]
 pub struct Sessions {
     list: Vec<Played>,

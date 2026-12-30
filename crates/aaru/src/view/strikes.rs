@@ -22,7 +22,6 @@ const APART: i64 = 400;
 pub(super) struct Strike<'a> {
     pub hit: &'a Hit,
     color: Hsla,
-    /// Someone else's, while a character is chosen.
     faded: bool,
 }
 
@@ -67,7 +66,6 @@ pub(super) fn targets<'a, 'b>(strikes: &'b [Strike<'a>], axis: Axis) -> Vec<Vec<
 }
 
 impl Stats {
-    /// During the part of the fight shown, in order.
     pub(super) fn strikes<'a>(
         &self,
         tally: Tally<'a>,

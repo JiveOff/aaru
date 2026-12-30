@@ -89,7 +89,6 @@ fn keeps_whole_fights_until_they_are_too_old() {
     // Nothing to know it by.
     save(&folder, &Fight::default()).unwrap();
     assert_eq!(load(&folder, at(&old)).unwrap(), old);
-    // It resumed.
     recent.taken.clear();
     save(&folder, &recent).unwrap();
     assert_eq!(fs::read_dir(&folder).unwrap().count(), 2);

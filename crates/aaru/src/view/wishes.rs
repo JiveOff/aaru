@@ -14,12 +14,10 @@ use super::sweep::{sweep, swept_line};
 use super::*;
 
 const ROW: f32 = 48.;
-/// Of the button that copies the link, which tells that it did.
 const LINK: &str = "wish-link";
 /// The odds of a 5-star rise from here on, by share of the hard pity.
 const SOFT_PITY: f32 = 0.8;
 
-/// Filters of the Wishes page, and what they give.
 pub(super) struct WishView {
     pub(super) banner: Option<Banner>,
     pub(super) least_stars: u8,
@@ -237,7 +235,6 @@ impl Stats {
         })
     }
 
-    /// When they were read, or what is going on.
     fn wish_state(&self, model: &Model) -> Option<Div> {
         let text = self.text();
         let count = |n: usize| text.number(n as f64);
@@ -268,7 +265,6 @@ impl Stats {
         cx.background_executor().spawn(read).detach();
     }
 
-    /// What is done now and then, in one menu.
     fn transfer_menu(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         type Act = fn(&mut Stats, &mut Context<Stats>);
         let text = self.text();
@@ -586,7 +582,6 @@ impl Stats {
     }
 }
 
-/// All that the page on display depends on.
 #[derive(PartialEq)]
 pub(super) struct WishKey {
     version: u64,
@@ -596,7 +591,6 @@ pub(super) struct WishKey {
     search: String,
 }
 
-/// The wishes, ready to be shown.
 pub(super) struct WishPage {
     count: usize,
     /// Seen live: the exports leave them out until the next update.
@@ -616,7 +610,6 @@ pub(super) struct WishPage {
     rows: Rc<[Row]>,
 }
 
-/// A wish, ready to be shown.
 struct Row {
     item: u64,
     name: String,

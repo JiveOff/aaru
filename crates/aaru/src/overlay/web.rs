@@ -35,7 +35,6 @@ impl Streaming {
     }
 }
 
-/// The page being served. Dropping it closes it.
 #[derive(Default)]
 pub struct Stream {
     task: Option<Task<()>>,

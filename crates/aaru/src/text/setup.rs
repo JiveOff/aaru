@@ -12,7 +12,6 @@ pub struct Setup {
     pub installed: &'static str,
     pub installed_detail: &'static str,
     pub open: &'static str,
-    /// The same version again.
     pub put_back: &'static str,
     pub change_folder: &'static str,
     pub other_folder: &'static str,
@@ -41,7 +40,6 @@ pub struct Setup {
     /// Linux: what the password is for.
     pub password: &'static str,
     pub asking_password: &'static str,
-    /// In the settings, for one installed elsewhere than in the usual folder.
     pub startup_elsewhere: &'static str,
     pub game_open: &'static str,
 }

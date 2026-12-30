@@ -68,7 +68,6 @@ pub(super) fn key(hit: &Hit) -> HitKey {
     (hit.at, hit.attacker, hit.target, hit.damage.to_bits())
 }
 
-/// The element of a character, from the gear of the fight.
 pub(super) fn affinity(fight: &Fight, model: &Model, avatar: u64) -> Option<Affinity> {
     let gear = fight.gear.as_ref().unwrap_or(&model.roster);
     gear.element(avatar)
@@ -274,7 +273,6 @@ impl Stats {
             .into_any_element()
     }
 
-    /// Everything about it shows under the mouse.
     fn buff_track(&self, line: &Line) -> Stateful<Div> {
         let source = match line.buff.source {
             Source::Unattributed => None,
@@ -330,7 +328,6 @@ impl Stats {
         }
     }
 
-    /// Who gives it.
     fn buff_icon(&self, line: &Line) -> AnyElement {
         match line.buff.source {
             Source::Avatar { avatar, .. } => portrait(avatar, 20.).into_any_element(),

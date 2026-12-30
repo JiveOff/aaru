@@ -172,7 +172,6 @@ const TAR: &[u8] = include_bytes!("../../../tests/update/aaru-0.2.0-linux-x64.ta
 const TAR_SIGNATURE: &[u8] =
     include_bytes!("../../../tests/update/aaru-0.2.0-linux-x64.tar.gz.asc");
 
-/// Made with GPG for these files, then thrown away.
 const TEST_KEY: &[u8] = include_bytes!("../../../tests/update/key.pgp");
 
 const ARCHIVES: [(System, &[u8], &[u8]); 2] =

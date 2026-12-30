@@ -10,7 +10,6 @@ pub struct Characters {
     pub no_weapon: &'static str,
     pub current_team: &'static str,
     pub everyone_else: &'static str,
-    /// Tooltip of the button, then its choices.
     pub sort: &'static str,
     pub by_release: &'static str,
     pub by_level: &'static str,

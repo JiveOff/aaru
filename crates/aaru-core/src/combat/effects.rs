@@ -60,7 +60,6 @@ impl Combat {
         }
     }
 
-    /// What the player's client reports about effects and reactions.
     pub(super) fn reports(&mut self, at: i64, message: Message) {
         let p = protocol::current();
         for entry in message.messages(p.reaction.entry) {
@@ -108,7 +107,6 @@ impl Combat {
         }
     }
 
-    /// An effect starts or ends on a character or an enemy.
     fn buff(&mut self, at: i64, target: EntityId, entry: Message, data: Option<Message>) {
         let p = &protocol::current().effect;
         let head = entry.message(p.head);
@@ -275,7 +273,6 @@ impl Combat {
             .for_each(|lasts| *lasts = timer);
     }
 
-    /// An effect that changes the resistances of the enemy that has it.
     fn own_effect(&mut self, id: EntityId, number: u64, step: u64) -> Option<u64> {
         let effects = *self.own_effects.get(&id)?;
         if effects.fits(number, step) {
@@ -309,7 +306,6 @@ impl Combat {
         self.started.retain(|(caster, ..), _| stays(*caster));
     }
 
-    /// What an effect adds to the hits themselves, with the amounts known now.
     fn give(&mut self, at: i64, giver: Giver) {
         let Giver { effect, step, .. } = giver;
         let own = giver.caster == giver.target;
@@ -329,7 +325,6 @@ impl Combat {
         }
     }
 
-    /// The same again, for the effects that depend on what has just changed.
     fn give_again(&mut self, at: i64, entity: EntityId, changed: &[u64]) {
         let concerned = |g: &&Giver| {
             let depends = |name: &u64| buffs::depends(g.effect, g.step, *name);

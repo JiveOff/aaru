@@ -32,7 +32,6 @@ pub const DEMO: [(u64, Affinity, f64); 4] = [
     (10000032, Affinity::Pyro, 8_500.),
 ];
 
-/// Their actions.
 const DEMO_WORDS: [&[&str]; 4] = [
     &["Q", "N2C", "3N1D"],
     &["E", "Q"],
@@ -40,7 +39,6 @@ const DEMO_WORDS: [&[&str]; 4] = [
     &["E", "N2"],
 ];
 
-/// The overlay as the settings show it, on a small screen.
 pub struct Preview {
     pub(super) text: &'static Text,
     pub(super) display: Display,
@@ -48,7 +46,6 @@ pub struct Preview {
 }
 
 impl Preview {
-    /// Made-up numbers, for the current team and the rotation chosen.
     pub fn new(model: &Model, settings: &Settings, names: &Names) -> Self {
         let text = Text::of(settings.language);
         let rotation = settings.rotation.as_deref().and_then(training::by_id);
@@ -126,7 +123,6 @@ impl Preview {
         }
     }
 
-    /// The elements of a scene of the settings.
     pub fn of_scene(scene: Scene, model: &Model, settings: &Settings, names: &Names) -> Self {
         let in_fights = settings.overlay_chests.in_fights;
         let preview = Self::new(model, settings, names);
@@ -208,7 +204,6 @@ impl Preview {
         }
     }
 
-    /// The nearby chests alone, around a made-up player.
     pub fn exploring(settings: &Settings, shape: Shape) -> Self {
         let settings = Settings {
             language: settings.language,
@@ -247,7 +242,6 @@ impl Preview {
         }
     }
 
-    /// Its size, if it is on display.
     pub fn size(&self, part: Part) -> Option<[f32; 2]> {
         let display = &self.display;
         match part {
@@ -266,7 +260,6 @@ impl Preview {
         }
     }
 
-    /// Where its elements go.
     pub fn arranged(&self, layout: Layout) -> Layout {
         self.display.arranged(layout)
     }

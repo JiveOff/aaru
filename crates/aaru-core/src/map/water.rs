@@ -103,7 +103,6 @@ impl Water {
         inside && self.wet.get(place).copied().unwrap_or_default()
     }
 
-    /// Most of what is around this place of the map.
     fn is_in(&self, at: [f32; 2]) -> bool {
         let around = [-1., 0., 1.];
         let around = around.iter().flat_map(|x| around.map(|y| (*x, y)));

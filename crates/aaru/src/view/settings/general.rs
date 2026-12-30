@@ -71,7 +71,6 @@ impl Stats {
         )
     }
 
-    /// All that Aaru asks to websites by itself.
     pub(super) fn third_party(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let images = Toggle::new("images")
@@ -208,7 +207,6 @@ impl Stats {
             )
     }
 
-    /// Whose Aaru is, and where its source code can be read.
     pub(in crate::view) fn license(&self) -> impl IntoElement {
         let text = self.text().settings;
         let address = updates::REPOSITORY.trim_start_matches("https://");
@@ -228,7 +226,6 @@ impl Stats {
         )
     }
 
-    /// To install Aaru, or to remove it.
     fn install_setting(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !setup::AVAILABLE {
             return None;

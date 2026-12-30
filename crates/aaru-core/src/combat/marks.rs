@@ -9,7 +9,6 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
-/// Days during which a deleted fight can be brought back.
 pub const RESTORABLE_DAYS: u32 = 30;
 pub const DAY_MS: i64 = 24 * 3_600_000;
 
@@ -48,7 +47,6 @@ impl Marks {
         Ok(())
     }
 
-    /// Adds what was marked before the account was known.
     pub fn merge(&mut self, other: Self) {
         self.pinned.extend(other.pinned);
         self.deleted.extend(other.deleted);

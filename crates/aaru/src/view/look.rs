@@ -41,7 +41,6 @@ impl Look for Button {
     }
 }
 
-/// An icon alone is a square.
 fn sized(button: Button) -> Button {
     button
         .border_0()

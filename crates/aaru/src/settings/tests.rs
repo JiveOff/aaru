@@ -122,7 +122,6 @@ fn keeps_what_the_old_name_saved() {
 
 #[test]
 fn mora_chests_are_off_until_turned_on() {
-    // Settings saved before the switch keep their other choices.
     let saved = "hidden = [\"common\"]\nopened = false";
     let mut chests: MapFilters = toml::from_str(saved).unwrap();
     assert!(!chests.shows_kind(Kind::Mora) && !chests.shows_kind(Kind::Common));

@@ -3,7 +3,6 @@
 pub struct Export {
     pub account: &'static str,
     pub export_account: &'static str,
-    /// What GOOD holds.
     pub gear: &'static str,
     pub for_good: &'static str,
     pub for_uiaf: &'static str,

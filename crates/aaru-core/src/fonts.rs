@@ -3,7 +3,6 @@
 
 pub const FAMILY: &str = "Inter";
 
-/// File, weight and content.
 pub const FILES: [(&str, u16, &[u8]); 4] = [
     (
         "Inter-Regular.ttf",

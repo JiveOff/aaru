@@ -58,7 +58,6 @@ struct State {
     views: HashMap<Screen, View>,
 }
 
-/// What the pages of one size show.
 #[derive(Default)]
 struct View {
     pages: usize,
@@ -93,12 +92,10 @@ impl Page {
         self.address.port()
     }
 
-    /// Sizes of the pages that are open.
     pub fn screens(&self) -> Vec<Screen> {
         self.shared.state().views.keys().copied().collect()
     }
 
-    /// What the pages of this size show from now on.
     pub fn show(&self, screen: Screen, html: String) {
         let mut state = self.shared.state();
         if let Some(view) = state.views.get_mut(&screen)
@@ -111,7 +108,6 @@ impl Page {
     }
 }
 
-/// Disconnects the pages and frees the port.
 impl Drop for Page {
     fn drop(&mut self) {
         self.shared.state().stop = true;
@@ -157,7 +153,6 @@ fn accept(listener: &TcpListener, shared: &Arc<Shared>) {
     }
 }
 
-/// The parts of a request that matter here.
 struct Request {
     path: String,
     query: String,
@@ -283,7 +278,6 @@ fn answer(mut stream: TcpStream, shared: &Shared) -> Result<()> {
     }
 }
 
-/// Of an image, from its first bytes.
 fn kind(image: &[u8]) -> &'static str {
     if image.starts_with(b"\x89PNG") {
         "image/png"

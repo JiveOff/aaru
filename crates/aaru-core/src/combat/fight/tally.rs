@@ -123,7 +123,6 @@ impl<'a> Tally<'a> {
         slices
     }
 
-    /// Totals per character, highest damage first.
     pub fn shares(self) -> Vec<Share> {
         shares(self.hits())
     }

@@ -6,7 +6,6 @@ pub struct Teyvat {
     pub name: &'static str,
     pub detail: &'static str,
     pub key: &'static str,
-    /// Where it is kept.
     pub key_detail: &'static str,
     pub save_key: &'static str,
     pub remove_key: &'static str,

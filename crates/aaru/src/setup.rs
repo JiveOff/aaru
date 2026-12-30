@@ -36,7 +36,6 @@ pub const INSTALL: &str = "--install";
 /// Given by the installed apps of Windows, or by the menu entry on Linux.
 pub const UNINSTALL: &str = "--uninstall";
 
-/// The name of its folder, wherever it is.
 const FOLDER: &str = "Aaru";
 
 const PROGRAM: &str = if cfg!(windows) { "aaru.exe" } else { "aaru" };
@@ -80,7 +79,6 @@ pub enum Task {
     Install {
         known: bool,
     },
-    /// The installed one is older than this one.
     Replace(Installed),
     /// The installed one is at least as recent.
     Open(Installed),
@@ -92,18 +90,14 @@ pub enum Task {
 pub enum Place {
     /// Not installed, or on a system where it is not needed.
     Anywhere,
-    /// In the usual folder.
     Usual,
-    /// In a folder chosen by the player.
     Chosen,
 }
 
 /// What the player can do something about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Problem {
-    /// Another Aaru is running.
     StillOpen,
-    /// The folder holds something else.
     NotEmpty,
 }
 
@@ -204,7 +198,6 @@ pub fn same(one: &Path, other: &Path) -> bool {
     one == other || real(one).is_some_and(|one| real(other) == Some(one))
 }
 
-/// The size of this program, in bytes.
 pub fn size() -> u64 {
     let program = restart::program().ok();
     let known = program.and_then(|program| program.metadata().ok());
@@ -313,7 +306,6 @@ fn write_licenses(folder: &Path) -> Result<()> {
     fs::write(folder.join(LICENSES), LICENSES_TEXT).context("cannot write the licenses")
 }
 
-/// Puts this version in the place of an older one, as an update does.
 pub fn replace(installed: &Installed) -> Result<PathBuf> {
     if cfg!(feature = "driver") {
         return Ok(installed.program.clone());
@@ -380,7 +372,6 @@ fn remove_files(folder: &Path, files: &[&str]) -> Result<()> {
     Ok(())
 }
 
-/// Opens the window that removes this Aaru, beside it.
 pub fn ask_to_uninstall() -> Result<()> {
     Command::new(restart::program()?).arg(UNINSTALL).spawn()?;
     Ok(())

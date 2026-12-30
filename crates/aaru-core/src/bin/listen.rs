@@ -59,7 +59,6 @@ fn listen(address: &str) -> tungstenite::Result<()> {
     }
 }
 
-/// The address in the application's settings.
 fn installed() -> Result<String> {
     let folder = std::env::var_os("APPDATA").context("give the address: APPDATA is not set")?;
     let path = Path::new(&folder).join("Aaru").join("settings.toml");

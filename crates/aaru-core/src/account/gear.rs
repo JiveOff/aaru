@@ -37,7 +37,6 @@ pub enum Stat {
 }
 
 impl Stat {
-    /// Element of a damage bonus.
     pub fn element(self) -> Option<Element> {
         Some(match self {
             Self::PhysicalAddHurt => Element::Physical,
@@ -108,15 +107,12 @@ struct Avatar {
     shooter: bool,
 }
 
-/// A talent cast with a button.
 #[derive(Deserialize)]
 pub struct Cast {
     pub kind: Origin,
-    /// Several for the two Travelers.
     pub avatars: Vec<u64>,
     /// Name of the effect, for a skill that can be used again at once.
     pub ability: Option<String>,
-    /// A skill of its own, which takes the place of the first one on the button.
     #[serde(default)]
     pub follows: bool,
     /// Uses in a row before the cooldown, without what constellations add.
@@ -128,7 +124,6 @@ fn one() -> usize {
     1
 }
 
-/// Order of an enemy's resistances.
 pub const RESISTS: [Element; 8] = [
     Element::Physical,
     Element::Pyro,
@@ -147,7 +142,6 @@ pub struct Depot {
     /// Attack, skill, burst.
     pub skills: [u32; 3],
     pub groups: [u32; 3],
-    /// The numbers of its constellations, in order.
     #[serde(default)]
     pub talents: Vec<u64>,
 }
@@ -189,7 +183,6 @@ pub fn avatar_stars(avatar: u64) -> Option<u64> {
     TABLE.avatars.get(&avatar).map(|a| a.stars)
 }
 
-/// Place among all the releases, the newest being the highest.
 pub fn avatar_release(avatar: u64) -> u64 {
     TABLE.avatars.get(&avatar).map_or(0, |a| a.release)
 }
@@ -212,7 +205,6 @@ pub fn is_main_burst(skill: u64) -> bool {
     depots.any(|d| u64::from(d.skills[2]) == skill)
 }
 
-/// The skill on the button at first, as opposed to those that take its place.
 pub fn is_main_skill(skill: u64) -> bool {
     let mut depots = TABLE.depots.values();
     depots.any(|d| u64::from(d.skills[1]) == skill)
@@ -258,7 +250,6 @@ pub fn weapon(id: u64) -> Option<&'static Weapon> {
 }
 
 impl Weapon {
-    /// Base attack, then the secondary stat if there is one.
     pub fn stats(&self, level: u32, ascension: u32) -> Vec<(Stat, f32)> {
         let promotion = self.promotions.get(ascension as usize).copied();
         self.props
@@ -295,7 +286,6 @@ pub struct Sub {
     pub rolls: usize,
 }
 
-/// Adds up the upgrades of the same stat, in game order.
 pub fn sub_stats(ids: &[u32]) -> Vec<Sub> {
     let mut stats: Vec<Sub> = Vec::new();
     for sub in ids
@@ -338,7 +328,6 @@ mod tests {
         (a - b).abs() < 0.001 * b
     }
 
-    /// Values shown in game.
     #[test]
     fn computes_the_values_shown_in_game() {
         // Mistsplitter Reforged, level 90: 674 ATK, 44.1% CRIT DMG.

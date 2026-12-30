@@ -28,7 +28,6 @@ const CHANGE_BYTES: usize = 16 * 1024;
 pub(super) const TRIAL_INFO: u32 = 9;
 
 impl Roster {
-    /// True if the characters or their gear changed.
     pub fn command(&mut self, at: i64, id: u16, message: &[u8]) -> bool {
         match protocol::current().identify(id) {
             Some(Command::Avatars) => {
@@ -126,7 +125,6 @@ impl Roster {
         self.lend(avatars) | (self.characters.len() != before)
     }
 
-    /// Keeps those that are lent, apart from the player's. True if there are any.
     fn lend(&mut self, avatars: &[AvatarInfo]) -> bool {
         let mut any = false;
         for info in avatars {
@@ -192,7 +190,6 @@ impl Roster {
         true
     }
 
-    /// The Traveler resonated with another element.
     pub(super) fn talent_set(&mut self, message: Message) -> bool {
         let p = &protocol::current().talent_set;
         let guid = message.int(p.avatar_guid).filter(|guid| *guid != 0);
@@ -243,7 +240,6 @@ impl Roster {
         true
     }
 
-    /// The team is sent again with its current gear.
     pub(super) fn team(&mut self, message: Message) -> bool {
         let p = protocol::current();
         let members = message.messages(p.team.member);

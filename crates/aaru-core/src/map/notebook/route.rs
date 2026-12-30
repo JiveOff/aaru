@@ -93,7 +93,6 @@ pub(super) fn spots(answer: &[u8]) -> Result<HashMap<u64, Spot>> {
 #[serde(untagged)]
 pub(super) enum Mark {
     Known(u64),
-    /// Put by the player, with a name of their own.
     Own {
         name: String,
         value: String,
@@ -215,7 +214,6 @@ impl Route {
         route
     }
 
-    /// The world with the most of its stops.
     pub fn main_world(&self) -> Option<&'static Map> {
         let stops = |walks: &[Walk]| walks.iter().map(|walk| walk.stops.len()).sum::<usize>();
         let (scene, _) = self.walks.iter().max_by_key(|(_, walks)| stops(walks))?;
@@ -227,7 +225,6 @@ impl Route {
         walks.map(|(_, walks)| walks.clone()).unwrap_or_default()
     }
 
-    /// Steps in the other worlds.
     pub fn elsewhere(&self, map: &Map) -> usize {
         let others = self.walks.iter().filter(|(scene, _)| *scene != map.scene);
         others.map(|(_, walks)| walks.len()).sum()

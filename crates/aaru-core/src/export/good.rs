@@ -39,7 +39,6 @@ impl Part {
         }
     }
 
-    /// How many an export holds.
     pub fn count(self, roster: &Roster, names: &Names) -> usize {
         match self {
             Self::Characters => roster.characters.len(),
@@ -63,7 +62,6 @@ pub fn export(roster: &Roster, names: &Names, parts: &[Part]) -> String {
     good.to_string()
 }
 
-/// Everything, to embed in another file.
 pub fn object(roster: &Roster, names: &Names) -> Value {
     let owner = |avatar: Option<u64>| avatar.map_or(String::new(), |id| character(id, names));
     let characters: Vec<Value> = roster

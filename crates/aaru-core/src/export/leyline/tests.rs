@@ -109,7 +109,6 @@ fn what_is_not_shared_is_nowhere() {
     assert_eq!(nothing["gi_player"], json!({ "uid": UID }));
     assert_eq!(nothing["gi_off"].as_array().unwrap().len(), Part::ALL.len());
     assert!(nothing.get("artifacts").is_none());
-    // Who wears a weapon is part of the weapon.
     let weapons = file(&[Part::Weapons]);
     assert!(weapons.get("characters").is_none() && weapons.get("weapons").is_some());
 }
@@ -148,7 +147,6 @@ fn a_delta_only_has_what_changed() {
     assert_eq!((&delta["seq"], &delta["base"]), (&json!(1), &json!("abc")));
     assert_eq!(delta["sum"]["mora"], 400);
     assert_eq!(delta["sum"]["artifacts"], 0);
-    // Back again, the artifact is whole.
     let back = before.changes(&after);
     assert!(
         back.iter()

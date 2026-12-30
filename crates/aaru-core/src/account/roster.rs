@@ -33,7 +33,6 @@ pub struct Roster {
     /// Mora and the like, by item.
     #[serde(default)]
     wallet: BTreeMap<u64, u64>,
-    /// Characters whose gear changed, and when.
     #[serde(skip)]
     changed: HashMap<u64, i64>,
     /// Characters lent by a quest, a domain or a trial event, and what they wear. Never
@@ -42,7 +41,6 @@ pub struct Roster {
     lent: Vec<Character>,
     #[serde(skip)]
     lent_items: HashMap<u64, Item>,
-    /// GUIDs of the team's characters.
     #[serde(skip)]
     team: Vec<u64>,
 }
@@ -68,13 +66,11 @@ impl Roster {
         self.characters.iter().any(|c| c.guid >> 32 == uid)
     }
 
-    /// Whether both have a character in common, the very same one.
     pub fn overlaps(&self, other: &Self) -> bool {
         let known = |guid| guid != 0 && other.characters.iter().any(|c| c.guid == guid);
         self.characters.iter().any(|c| known(c.guid))
     }
 
-    /// The lent characters of the current team.
     pub fn lent(&self) -> impl Iterator<Item = &Character> {
         self.lent.iter().filter(|c| self.team.contains(&c.guid))
     }
@@ -144,7 +140,6 @@ impl Roster {
         })
     }
 
-    /// From flower to circlet.
     pub fn artifacts<'a>(&'a self, character: &'a Character) -> [Option<&'a Artifact>; 5] {
         let mut slots = [None; 5];
         for item in self.equipped(character) {
@@ -157,7 +152,6 @@ impl Roster {
         slots
     }
 
-    /// Sets worn with two pieces or more, and how many.
     pub fn sets(&self, character: &Character) -> Vec<(u64, usize)> {
         let mut sets: Vec<(u64, usize)> = Vec::new();
         for artifact in self.artifacts(character).into_iter().flatten() {
@@ -189,7 +183,6 @@ impl Roster {
             })
     }
 
-    /// The weapon in hand, by GUID.
     pub fn weapon_guid(&self, character: &Character) -> Option<u64> {
         let mut worn = character.equipped.iter().copied();
         worn.find(|guid| self.weapon_by_guid(*guid).is_some())
@@ -219,7 +212,6 @@ impl Roster {
             .map(|(_, weapon, owner)| (weapon, owner))
     }
 
-    /// The same, each with its GUID.
     pub fn owned_weapons(&self) -> impl Iterator<Item = (u64, &Weapon, Option<u64>)> {
         let owners = self.owners();
         self.items
@@ -230,7 +222,6 @@ impl Roster {
             })
     }
 
-    /// How many of each material, currencies left out.
     pub fn materials(&self) -> BTreeMap<u64, u64> {
         let mut materials = BTreeMap::new();
         for stack in self.stacks.values() {
@@ -239,7 +230,6 @@ impl Roster {
         materials
     }
 
-    /// How many of this material.
     pub fn count_of(&self, material: u64) -> u64 {
         let stacks = self.stacks.values().filter(|stack| stack.id == material);
         stacks.map(|stack| stack.count).sum()
@@ -250,7 +240,6 @@ impl Roster {
         self.wallet.get(&item).copied()
     }
 
-    /// Who wears what.
     fn owners(&self) -> HashMap<u64, u64> {
         self.characters
             .iter()

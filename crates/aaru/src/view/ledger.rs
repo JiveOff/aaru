@@ -14,7 +14,6 @@ use crate::ledger::Outcome;
 use super::sweep::{sweep, swept_line};
 use super::*;
 
-/// Of the button that exports, which tells how it went.
 const SAVE: &str = "save-ledger";
 const ROW: f32 = 34.;
 /// Height of the bars, both ways together.
@@ -56,7 +55,6 @@ fn picture_of(coin: Coin) -> u64 {
 }
 
 impl Stats {
-    /// Rows of the left column of the inventory.
     pub(super) fn coin_rows(&self, model: &Model, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let text = self.text();
         let rows = Coin::ALL.map(|coin| {
@@ -284,7 +282,6 @@ impl Stats {
         Some(format!("{day} {} · {again}", at.format("%H:%M")))
     }
 
-    /// When it was read, or what is going on.
     fn ledger_state(&self, model: &Model) -> Option<Div> {
         let text = self.text();
         let (color, message) = match model.ledger_outcome {

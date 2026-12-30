@@ -120,7 +120,6 @@ impl Default for Keys {
 
 #[cfg(windows)]
 impl Keys {
-    /// Skill, burst, then the characters.
     fn all_mut(&mut self) -> impl Iterator<Item = &mut char> {
         [&mut self.skill, &mut self.burst]
             .into_iter()
@@ -245,7 +244,6 @@ impl Overlay {
         });
     }
 
-    /// Tells whether the overlay is wanted, and whether it changes all the time.
     fn refresh(
         &mut self,
         shown: bool,

@@ -15,7 +15,6 @@ struct Report(Vec<(&'static str, String)>);
 
 static REPORT: Mutex<Report> = Mutex::new(Report(Vec::new()));
 
-/// What is known from the start.
 pub fn start(version: &str) {
     note("Aaru", version);
     note("System", system());
@@ -27,7 +26,6 @@ pub fn note(name: &'static str, value: impl Display) {
     report.note(name, value.to_string());
 }
 
-/// Every state gone through, such as "Waiting, Opened".
 pub fn follow(name: &'static str, state: &str) {
     let mut report = REPORT.lock().unwrap_or_else(PoisonError::into_inner);
     report.follow(name, state);
@@ -62,7 +60,6 @@ pub(crate) fn capture(decoder: &Decoder, dropped: u64) {
     }
 }
 
-/// Everything noted, to be read by a person.
 pub fn text() -> String {
     let report = REPORT.lock().unwrap_or_else(PoisonError::into_inner);
     let home = env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" });

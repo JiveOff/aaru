@@ -25,7 +25,6 @@ const RADIANCE_START: NaiveDateTime = NaiveDate::from_ymd_opt(2024, 8, 28)
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct History {
     pub timezone: i32,
-    /// Oldest to newest.
     pub wishes: Vec<Wish>,
     /// Unix milliseconds of the last time the game's own history was read.
     #[serde(default)]
@@ -165,7 +164,6 @@ impl History {
         pulls
     }
 
-    /// All banners together, each with its own pity.
     pub fn all_pulls(&self) -> Pulls<'_> {
         let banners = Banner::ALL.into_iter();
         let mut all: Vec<Pull> = banners.flat_map(|b| self.pulls(b).all).collect();
@@ -197,7 +195,6 @@ impl History {
         self.read_at.max(newest)
     }
 
-    /// Adds wishes just made.
     pub fn add_live(&mut self, wishes: Vec<Wish>) {
         self.wishes.extend(wishes);
         self.wishes.sort_by_key(|w| (w.time, w.id));

@@ -36,7 +36,6 @@ pub struct Account {
     /// Those received and not finished.
     #[serde(default)]
     pub open_quests: BTreeSet<u64>,
-    /// The steps to do now.
     #[serde(default)]
     pub quest_steps: BTreeSet<u64>,
     /// The logged-in player, to ignore other players' profiles. Not in the file:
@@ -74,7 +73,6 @@ pub enum Realm {
     America,
     Europe,
     Asia,
-    /// Taiwan, Hong Kong and Macao.
     TwHkMo,
     China,
 }
@@ -118,7 +116,6 @@ impl Account {
         Some(area.ratio(self.points(area.id)))
     }
 
-    /// Exploration points earned in an area.
     pub fn points(&self, area: u64) -> u64 {
         self.exploration.get(&area).copied().unwrap_or_default()
     }
@@ -163,7 +160,6 @@ impl Account {
         self.achievements.get(&achievement).is_some_and(|p| p.done)
     }
 
-    /// Text to paste into stardb.gg/import.
     pub fn stardb(&self) -> String {
         let done = self.achievements.iter().filter(|(_, p)| p.done);
         let mut ids: Vec<u64> = done.map(|(id, _)| *id).collect();

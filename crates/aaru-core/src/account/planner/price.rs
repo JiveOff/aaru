@@ -44,7 +44,6 @@ pub(super) struct TalentStep {
     pub(super) step: Step,
 }
 
-/// Items that give experience, and how much, the largest first.
 #[derive(Deserialize)]
 pub(super) struct Books {
     pub(super) character: Vec<(u64, u64)>,
@@ -53,7 +52,6 @@ pub(super) struct Books {
 
 #[derive(Deserialize)]
 pub(super) struct Table {
-    /// From each level to the next.
     pub(super) character_exp: Vec<u64>,
     /// By number of stars.
     pub(super) weapon_exp: HashMap<u64, Vec<u64>>,
@@ -70,7 +68,6 @@ pub(super) struct Table {
 #[derive(Clone, Debug)]
 pub struct Price {
     pub(super) ascensions: Vec<Step>,
-    /// The same for the three talents.
     pub(super) talents: Vec<TalentStep>,
     kinds: BTreeMap<u64, Kind>,
 }
@@ -143,13 +140,11 @@ pub fn experience(item: u64) -> Option<bool> {
     }
 }
 
-/// The ascension needed to go up to this level.
 pub(super) fn ascension(level: u32) -> u32 {
     let below = LEVEL_CAPS.iter().filter(|cap| **cap < level);
     below.count().min(LEVEL_CAPS.len() - 1) as u32
 }
 
-/// The next level where an ascension stops, or the highest one.
 pub(super) fn next_cap(level: u32, highest: u32) -> u32 {
     let next = LEVEL_CAPS.into_iter().find(|cap| *cap > level);
     next.unwrap_or(highest).min(highest)

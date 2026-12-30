@@ -13,7 +13,6 @@ const WIDTH: f32 = 540.;
 /// The rest scrolls.
 const MAX_HEIGHT: f32 = 420.;
 
-/// The window on display.
 pub(super) struct WhatsNew {
     news: Vec<News>,
     focus: FocusHandle,

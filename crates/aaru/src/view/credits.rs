@@ -52,7 +52,6 @@ impl Stats {
             )
     }
 
-    /// Opens the project's page in the browser, if it has one.
     fn credit(&self, credit: &'static Credit) -> Press {
         let id = credit.url.as_ref().unwrap_or(&credit.name).as_str();
         press_if(credit.url.is_some(), id, credit.name.as_str())

@@ -23,13 +23,12 @@ use crate::setup;
 #[include = "emotes/*.webp"]
 struct Logo;
 
-/// In colour.
 pub const LOGO: &str = "logo/aaru.svg";
 /// Small ones, as in the notification area. The vector one is drawn large, then shrunk:
 /// at this size its edges would be jagged.
 pub const TRAY: &str = "logo/tray.png";
 pub const TRAY_FIGHT: &str = "logo/tray-fight.png";
-/// A screenshot by Antoine, beside Starfell Lake, cut to what the question about
+/// A screenshot beside Starfell Lake, cut to what the question about
 /// the chests shows: no identifier on it. The only image of the game in the program.
 pub const GAME: &str = "onboarding/game.webp";
 /// Outlined, for large sizes. Takes the colour of the text.
@@ -37,8 +36,8 @@ pub const LOGO_LINE: &str = "logo/aaru-line.svg";
 /// Outlined and simplified, drawn on the same grid as the other icons.
 pub const LOGO_ICON: &str = "logo/aaru-icon.svg";
 
-/// Folder of the emotes, and the only one: "GAMBA", from 7TV. In the program, as Antoine
-/// wants no request to 7TV (2026-12-30). Not under Aaru's license: see `NOTICE.md`.
+/// Folder of the emotes, and the only one: "GAMBA", from 7TV. In the program: no
+/// request to 7TV. Not under Aaru's license: see `NOTICE.md`.
 pub const EMOTES: &str = "emotes";
 pub const GAMBA: &str = "gamba";
 /// It is one image, with its frames from top to bottom, all square. They rock
@@ -79,7 +78,6 @@ pub fn image(name: &str) -> String {
     }
 }
 
-/// The file of an image that is there.
 pub fn read_image(name: &str) -> Option<Vec<u8>> {
     load(name)
 }

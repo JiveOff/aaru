@@ -26,7 +26,6 @@ use crate::online::web;
 
 pub const SITE: &str = "https://teyvat.me";
 
-/// Where the player makes a key for all their accounts.
 pub const KEYS: &str = "https://teyvat.me/app/settings";
 
 const TIMEOUT: Duration = Duration::from_secs(60);
@@ -117,7 +116,6 @@ impl Owner {
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Stored {
-    /// Which account it went to.
     pub account: Option<Destination>,
     /// Deltas may follow this file.
     live: Option<Live>,
@@ -183,7 +181,6 @@ impl Site {
         }
     }
 
-    /// Whose key it is.
     pub fn owner(&self) -> Result<Owner, Refusal> {
         let request = Request::get(self.url("/genshin-accounts-public/verify-key"));
         let request = self.sign(request).body(());
@@ -283,7 +280,6 @@ pub enum Answer {
 /// What the site has of one login, and what to send it next. No clock nor network of its own.
 pub struct Sync {
     session: String,
-    /// The file to send, and why.
     wanted: Option<Reason>,
     journal: Option<Journal>,
     /// Sent, without an answer yet. The very same goes again if it fails: the site may have
@@ -298,7 +294,6 @@ pub struct Sync {
     stopped: bool,
 }
 
-/// The deltas that follow a file.
 struct Journal {
     base: String,
     /// Number of the last one stored.
@@ -308,7 +303,6 @@ struct Journal {
 }
 
 impl Sync {
-    /// At each login.
     pub fn new() -> Result<Self> {
         Ok(Self {
             session: server::new_key()?,
@@ -322,7 +316,6 @@ impl Sync {
         })
     }
 
-    /// The player asks for the whole account to be sent now.
     pub fn ask(&mut self) {
         self.stopped = false;
         self.not_before = 0;
@@ -452,7 +445,6 @@ impl Sync {
     }
 }
 
-/// The page of the account that a file went to.
 pub fn page(destination: &Destination) -> String {
     format!("{SITE}/app/a/{}", destination.id)
 }

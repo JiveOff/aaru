@@ -125,7 +125,6 @@ impl Stats {
         .flex_shrink_0()
     }
 
-    /// The fight of the page on display.
     pub(in crate::view) fn displayed<'a>(&'a self, model: &'a Model) -> Option<&'a Fight> {
         match self.page {
             Page::Live => model.combat.fights.back(),
@@ -134,7 +133,6 @@ impl Stats {
         }
     }
 
-    /// In memory, or read from disk.
     pub(super) fn whole_fight<'a>(&'a self, at: i64, model: &'a Model) -> Option<&'a Fight> {
         let opened = match &self.fight_view.opened {
             Some((of, Details::Found(fight))) if *of == at => Some(&**fight),

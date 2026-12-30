@@ -101,7 +101,6 @@ fn connect(stream: Stream) -> Result<Pipe> {
     Ok(client)
 }
 
-/// The next message, pings aside.
 fn answer(client: &mut Pipe) -> Result<(u32, Value)> {
     loop {
         match client.recv()? {
@@ -171,7 +170,6 @@ fn send(client: &mut Pipe, update: &Update) -> Result<()> {
     Ok(())
 }
 
-/// Clears the activity and leaves.
 fn leave(mut client: Pipe) {
     let _ = send(&mut client, &Update::Idle);
     let _ = client.close();

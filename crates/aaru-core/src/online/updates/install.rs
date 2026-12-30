@@ -20,8 +20,8 @@ const MAX_ARCHIVE: u64 = 200 * 1024 * 1024;
 
 const MAX_PROGRAM: u64 = 500 * 1024 * 1024;
 
-/// Among the causes of an error of `download`: what was published is not what Antoine's
-/// key signed. It must not be installed by hand either.
+/// Among the causes of an error of `download`: what was published is not what the
+/// maintainer's key signed. It must not be installed by hand either.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Refused;
 
@@ -31,7 +31,6 @@ impl fmt::Display for Refused {
     }
 }
 
-/// Downloads this version and checks its signature. Returns the new program.
 pub fn download(version: &str) -> Result<Vec<u8>> {
     let system = SYSTEM.context("no version is published for this system")?;
     let folder = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/download");
@@ -42,7 +41,6 @@ pub fn download(version: &str) -> Result<Vec<u8>> {
     open(&system, version, &archive, &signature, RELEASE_KEY).context(Refused)
 }
 
-/// A file that every release offered here has.
 pub(super) fn published(address: &str, max: u64) -> Result<Vec<u8>> {
     crate::online::web::download_file(address, max).map_err(|e| {
         if is_missing(&e) {
@@ -144,7 +142,6 @@ pub(super) fn replace(program: &Path, new: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Where the replaced program waits to be deleted.
 #[cfg(windows)]
 pub(super) fn old(program: &Path) -> std::path::PathBuf {
     program.with_extension("old.exe")

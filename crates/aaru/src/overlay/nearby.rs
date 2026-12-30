@@ -111,9 +111,7 @@ pub(super) struct Nearby {
     /// In metres.
     pub range: f32,
     pub shape: Shape,
-    /// The map to show behind the radar.
     land: Option<&'static Map>,
-    /// The plan of the floor that the player is on, over it.
     plan: Option<Arc<Plan>>,
 }
 
@@ -148,7 +146,6 @@ impl Elsewhere {
 enum What {
     Chest(Kind),
     Task(Task),
-    /// What a route is for.
     Material(Option<Picture>),
 }
 
@@ -251,7 +248,6 @@ impl Nearby {
         }
     }
 
-    /// Tells what is on another floor, and shows the plan of the player's.
     fn on_floors(mut self, model: &Model, settings: &Settings) -> Self {
         let scene = self.player.scene;
         let map = map::of(scene).filter(|_| settings.images);
@@ -294,7 +290,6 @@ impl Nearby {
         self.range * (CLOSEST / self.range).min(1.).powf(close)
     }
 
-    /// Made up, for the settings and the first launch.
     pub fn example(settings: &Settings) -> Option<Self> {
         /// Starfell Lake, in Mondstadt, and where the character faces: as on the picture of
         /// the first launch.

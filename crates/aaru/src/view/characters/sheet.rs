@@ -79,7 +79,6 @@ impl Stats {
         )
     }
 
-    /// The artwork, and the name over it.
     pub(in crate::view) fn banner(
         &self,
         artwork: Arriving,
@@ -170,7 +169,6 @@ impl Stats {
             )
     }
 
-    /// Constellations joined by a line, then talents.
     fn path(&self, c: &Character) -> impl IntoElement {
         let text = self.text();
         let color = tint(c);
@@ -555,7 +553,6 @@ impl Stats {
     }
 }
 
-/// On a character lent by a quest, a domain or a trial event.
 pub(in crate::view) fn trial_tag(label: &'static str) -> Div {
     div()
         .flex_shrink_0()
@@ -569,7 +566,6 @@ pub(in crate::view) fn trial_tag(label: &'static str) -> Div {
         .child(label)
 }
 
-/// The colour of their element.
 pub(in crate::view) fn tint(c: &Character) -> Hsla {
     affinity(c).map_or_else(theme::muted, theme::element)
 }

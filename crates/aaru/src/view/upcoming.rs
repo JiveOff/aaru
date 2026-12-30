@@ -79,7 +79,6 @@ impl Stats {
         }
     }
 
-    /// The image of one of the three talents that can be raised.
     pub(super) fn talent_picture(&self, c: &Character, slot: usize) -> Arriving {
         if let Some(Page::Found(sheet)) = self.soon.pages.borrow().get(&c.avatar) {
             let talent = sheet.skills.iter().find(|t| t.slot == Some(slot));
@@ -97,7 +96,6 @@ impl Stats {
         }
     }
 
-    /// Asked for the first time it is needed.
     fn page_of(&self, model: &Model, avatar: u64, cx: &mut Context<Self>) -> Page {
         if let Some(page) = self.soon.pages.borrow().get(&avatar) {
             return page.clone();
@@ -136,7 +134,6 @@ impl Stats {
         Page::Asked
     }
 
-    /// Rows for the list of characters, with their title.
     pub(super) fn upcoming_rows(&self, model: &Model, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let text = self.text();
         let title = |label: String| list_title(label).into_any_element();
@@ -210,7 +207,6 @@ impl Stats {
         rows
     }
 
-    /// The details of the character chosen, if they are one of these.
     pub(super) fn upcoming_sheet(
         &self,
         model: &Model,
@@ -287,7 +283,6 @@ impl Stats {
     }
 }
 
-/// Everything there is to farm before they come out.
 pub(super) fn first_goal(c: &Character) -> Goal {
     let (level, talent) = WANTED;
     Goal {

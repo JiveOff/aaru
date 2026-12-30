@@ -228,7 +228,6 @@ fn the_stygian_boss_gives_the_battle_and_the_difficulty() {
     assert!(game.shown().starts_with("Stygian Onslaught | "));
     assert_eq!(game.0.endgame(), Some(Endgame::Stygian(None)));
     game.0.command(Received, p().appear.command, &boss);
-    // The battle number depends on the current season.
     let shown = game.shown();
     assert!(shown.starts_with("Stygian Onslaught · Fearless"), "{shown}");
     assert!(shown.ends_with("| Chimeric Shellspinner"), "{shown}");

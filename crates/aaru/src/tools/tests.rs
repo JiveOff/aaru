@@ -44,7 +44,6 @@ const RUN: Motion = Motion {
     gait: Gait::Run,
 };
 
-/// With as many fields as possible.
 pub fn a_fight() -> Fight {
     let own = Source::Avatar {
         entity: 1,

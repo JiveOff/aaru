@@ -12,7 +12,6 @@ pub struct Area {
     pub total: u64,
 }
 
-/// In game order, region by region.
 pub static AREAS: LazyLock<Vec<Area>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../../../../data/exploration.json"))
         .expect("data/exploration.json")

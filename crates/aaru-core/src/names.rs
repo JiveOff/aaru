@@ -51,7 +51,6 @@ impl Names {
             .unwrap_or_else(|| id.to_string())
     }
 
-    /// Character or weapon, as found in the wish history.
     pub fn item(&self, id: u64) -> String {
         if wishes::is_character(id) {
             self.avatar(id)
@@ -60,13 +59,11 @@ impl Names {
         }
     }
 
-    /// Every character and weapon.
     pub fn items(&self) -> impl Iterator<Item = (u64, &str)> {
         let all = self.avatars.iter().chain(&self.weapons);
         all.map(|(id, name)| (*id, name.as_str()))
     }
 
-    /// Artifact set.
     pub fn set(&self, id: u64) -> String {
         self.sets
             .get(&id)

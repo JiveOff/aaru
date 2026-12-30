@@ -40,15 +40,12 @@ pub const ACCOUNT: &str = "account.json";
 
 pub const HISTORY: &str = "history.jsonl";
 
-/// What the player wants to raise, in order.
 pub const GOALS: &str = "goals.json";
 
-/// Fights pinned or deleted.
 pub const MARKS: &str = "marks.json";
 
 pub const WISHES: &str = "wishes.json";
 
-/// What they earned and spent.
 pub const LEDGER: &str = "ledger.json";
 
 /// Those the player has been near, taken or not.
@@ -59,19 +56,15 @@ pub const CHALLENGES: &str = "challenges.json";
 /// What they gathered, until it grows back.
 pub const HARVEST: &str = "gathered.json";
 
-/// What they ticked on the official map.
 pub const TICKS: &str = "ticks.json";
 
-/// What they marked as found in Aaru.
 pub const FOUND: &str = "found.json";
 
 /// Where the game would have sent the Mora chests left.
 pub const PASSED: &str = "passed.json";
 
-/// Where the player went.
 pub const TRAIL: &str = "trail.jsonl";
 
-/// When it was played.
 pub const SESSIONS: &str = "sessions.json";
 
 /// A folder: the fights with all their details.
@@ -103,7 +96,6 @@ impl Model {
         self.touch();
     }
 
-    /// Replaces everything on display with an account's saved data.
     pub fn restore(&mut self, uid: Option<u64>) {
         self.clear();
         self.uid = uid;
@@ -131,7 +123,6 @@ impl Model {
             .into();
     }
 
-    /// Saves what the account on display still has to, then forgets it.
     fn clear(&mut self) {
         self.archive(0, true);
         self.trail.cut();
@@ -208,7 +199,6 @@ impl Model {
         }
     }
 
-    /// Adds the wishes the player has just made.
     fn wish(&mut self, at: i64, id: u16, message: &[u8]) {
         let Some(uid) = self.uid else {
             return;
@@ -353,7 +343,6 @@ impl Model {
         self.touch();
     }
 
-    /// Marks a point of the official map as found, or takes it back.
     pub fn mark_point(&mut self, map: &Map, point: u64, found: bool) {
         self.found.mark(map, point, found);
         self.save_now(FOUND, serde_json::to_vec(&self.found));
@@ -385,7 +374,6 @@ impl Model {
         self.touch();
     }
 
-    /// Forgets where the player went, on the disk as well.
     pub fn erase_trail(&mut self) -> io::Result<()> {
         for name in [TRAIL, PASSED].into_iter().filter(|_| self.persistent) {
             if let Some(path) = file(self.uid, name)

@@ -115,7 +115,6 @@ impl Stats {
         })
     }
 
-    /// The official route or Aaru's own, and what it is.
     fn sources(&self, open: &Open, cx: &mut Context<Self>) -> Option<Div> {
         let Source::Label(label) = open.source else {
             return None;
@@ -279,7 +278,6 @@ impl Stats {
         )
     }
 
-    /// The step on display, which is also the one of the guide.
     pub(in crate::view::map) fn choose_step(&mut self, step: usize, cx: &mut Context<Self>) {
         let engine = self.engine.clone();
         let mut model = engine.model();

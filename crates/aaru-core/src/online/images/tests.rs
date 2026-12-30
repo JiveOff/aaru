@@ -173,7 +173,6 @@ fn a_failure_is_tried_again_and_something_unreadable_given_up() {
     let folder = folder("offline");
     let store = Store::open(&folder);
     store.has(SLIME);
-    // Nobody is downloading.
     assert!(!store.is_coming(SLIME));
     store.wanted().served = true;
     assert!(store.is_coming(SLIME) && !store.is_coming("avatars/10000087"));

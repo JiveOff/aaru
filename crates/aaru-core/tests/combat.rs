@@ -198,7 +198,6 @@ fn credits_projectiles_created_by_the_game_itself() {
         ids.concat()
     };
     combat.command(500, p().local_gadget.command, &create(2687501584, ODETTE));
-    // An object created by the first one.
     combat.command(
         600,
         p().local_gadget.command,
@@ -487,7 +486,6 @@ fn forgets_the_damage_of_hits_that_took_no_hp() {
     answered(&mut combat, 1000, 1, 500.0, 0.0);
     // The HP are locked: as seen on an Abyss Lector, the answer has no damage.
     answered(&mut combat, 2000, 2, 0.0, 0.0);
-    // Here a shield took it all.
     answered(&mut combat, 3000, 3, 0.0, 300.0);
     // No answer yet: the amount of the player's game stays.
     combat.command(4000, command, &hit(ODETTE, SLIME, 70.0, 4, &[]));
@@ -510,7 +508,6 @@ fn keeps_hits_on_locked_hp_with_the_shields() {
             combat.command(at, command, &hit(ODETTE, SLIME, 500.0, stamp, &[]));
         }
     };
-    // The HP come after the copy, then before it.
     twice(&mut combat, 1000, 1);
     hp(&mut combat, 1041, 900.0);
     hp(&mut combat, 2026, 400.0);
@@ -1109,7 +1106,6 @@ fn follows_the_attacks_of_a_stance() {
     assert_eq!(fight.shares()[0].origins, [(Origin::Attack, 200.0)]);
 }
 
-/// A fight with a bit of everything, read back from its exported file.
 #[test]
 #[expect(clippy::too_many_lines, reason = "older than the limit")]
 fn exports_a_fight_without_anything_personal() {
@@ -1268,14 +1264,12 @@ fn fights_with_a_hit_at(combat: &Combat, at: i64) -> usize {
     combat.fights.len()
 }
 
-/// The slime dies.
 fn kill(combat: &mut Combat, at: i64) {
     let dead = [int(p().prop.id, PROP_HP), float(p().prop.value, 0.0)];
     let props = [int(p().props.entity, SLIME), group(p().props.prop, &dead)];
     combat.command(at, p().props.command, &props.concat());
 }
 
-/// Another slime, hit by this character.
 fn hit_another(combat: &mut Combat, at: i64, attacker: u64) {
     hit_monster(combat, at, attacker, 20011001);
 }
@@ -1306,7 +1300,6 @@ fn ordinary_animals_do_not_count() {
     hit_monster(&mut alone, 2000, ODETTE, BOAR_KING);
     assert_eq!(alone.fights[0].total(), 100.0);
 
-    // It neither adds to a fight going on, nor makes it last.
     let mut fight = after_a_hit(&[]);
     hit_monster(&mut fight, 9000, ODETTE, PIGEON);
     assert_eq!(fight.fights[0].total(), 100.0);
@@ -1544,7 +1537,6 @@ fn buff(target: u64, instance: u64, caster: u64, number: u64, step: u64, data: &
         int(p().effect.instance, instance),
         int(p().effect.number, number),
         int(p().effect.step, step),
-        // Left out when the caster is the target.
         if caster == target {
             Vec::new()
         } else {
@@ -1585,7 +1577,6 @@ fn buff_end(target: u64, instance: u64) -> Vec<u8> {
     group(p().reaction.entry, &entry)
 }
 
-/// The effect's name, and what it changes.
 fn changes(effect: &str, stats: &[(&str, f32)]) -> Vec<u8> {
     let name = |field, name| group(field, &[int(p().effect.effect_hash, hash(name))]);
     let mut data = name(p().effect.effect, effect);
@@ -1750,7 +1741,6 @@ fn names_what_an_enemy_puts_on_a_character() {
     assert!(!after.lowers());
 }
 
-/// Name and value of a parameter of an ability.
 fn named(name: &str, value: f32) -> [Vec<u8>; 2] {
     let id = int(p().ability.name_hash, hash(name));
     let value = float(p().ability.param_value, value);
@@ -1893,7 +1883,6 @@ fn tells_what_is_left_of_the_buffs_on_the_field() {
     start(&mut combat, 1000, DANICA, 7, timed, pyro);
     let atk = ("Actor_AttackExtraDelta", 600.0);
     start(&mut combat, 1000, DANICA, 8, zone, atk);
-    // For the other one.
     start(&mut combat, 1000, ODETTE, 9, zone, atk);
     let active = combat.active_buffs(6000);
     let [first, second] = &active[..] else {
@@ -1970,13 +1959,11 @@ fn a_menu_stops_the_buffs() {
     };
     give(&mut combat, 1000, 7);
     menu(&mut combat, 6000, true);
-    // Sent just before.
     list(&mut combat, 6200);
     menu(&mut combat, 7000, true);
     let before = left(&combat, 6000);
     assert_eq!((before.share, before.ms), (0.75, Some(15_000)));
     assert_eq!(left(&combat, 40_000), before);
-    // It goes on from the same point.
     menu(&mut combat, 46_000, false);
     assert_eq!(left(&combat, 46_000), before);
     assert_eq!(left(&combat, 51_000).ms, Some(10_000));
@@ -1984,7 +1971,6 @@ fn a_menu_stops_the_buffs() {
     menu(&mut combat, 51_000, true);
     menu(&mut combat, 52_000, false);
     assert_eq!(left(&combat, 52_000).ms, Some(10_000));
-    // With other players, the enemies go on, and so do the buffs.
     menu(&mut combat, 53_000, true);
     list(&mut combat, 54_000);
     assert_eq!(left(&combat, 54_000).ms, Some(8_000));
@@ -2182,7 +2168,6 @@ fn a_new_loading_screen_forgets_the_buffs() {
     combat.command(3000, p().combat.command, &body);
     assert_eq!(combat.fights.len(), 2);
     assert_eq!(combat.fights[1].buffs, []);
-    // The first one keeps them.
     assert_eq!(combat.fights[0].buffs.len(), 2);
 }
 
@@ -2313,7 +2298,6 @@ fn an_enemy_that_does_not_match_the_data_keeps_its_resistances() {
 
 const VODYANITSA_SKILL: &str = "Avatar_Vodyanitsa_ElementalArt";
 
-/// An amount shared by the effects of a character.
 fn shared_param(entity: u64, name: &str, value: f32) -> Vec<u8> {
     let change = [
         int(p().reaction.kind, p().ability.shared_param),
@@ -2890,7 +2874,6 @@ fn a_bonus_for_some_attacks_goes_by_the_effect_of_the_hit() {
     assert_eq!(with, [bonus.clone(), None, bonus, None]);
 }
 
-/// The wolf hits with animations of its own.
 #[test]
 fn razors_wolf_is_known_by_its_animation() {
     let mut combat = combat();

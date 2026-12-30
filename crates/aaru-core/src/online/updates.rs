@@ -1,7 +1,7 @@
 //! Newer versions of Aaru, published on GitHub: finding, checking and installing them.
 //!
 //! Aaru runs as administrator on Windows, so whoever chooses its program owns the
-//! computer. An update must therefore be signed by Antoine's own key, which GitHub does
+//! computer. An update must therefore be signed by the maintainer's own key, which GitHub does
 //! not have.
 
 mod install;
@@ -17,16 +17,12 @@ pub use self::install::clean;
 pub use self::install::{Refused, download, install};
 pub use self::news::{News, all_news, news_since};
 
-/// The version of this build.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// The source code.
 pub const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 
-/// Page of the latest release, for the user's browser.
 pub const PAGE: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest");
 
-/// Page of all of them.
 pub const ALL_PAGE: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases");
 
 /// Where the documents of `docs/` can be read, followed by their name.
@@ -46,7 +42,6 @@ const LINUX: System = System {
     program: "aaru",
 };
 
-/// The system of this build, if it is one that Aaru is published for.
 const SYSTEM: Option<System> = if cfg!(windows) {
     Some(WINDOWS)
 } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
@@ -55,15 +50,11 @@ const SYSTEM: Option<System> = if cfg!(windows) {
     None
 };
 
-/// Whether this build can find newer versions of itself.
 pub const AVAILABLE: bool = SYSTEM.is_some();
 
-/// A system that Aaru is published for.
 struct System {
-    /// Last part of the name of its archives.
     name: &'static str,
     extension: &'static str,
-    /// Name of the program inside.
     program: &'static str,
 }
 

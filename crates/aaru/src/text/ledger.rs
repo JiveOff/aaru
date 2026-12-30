@@ -27,7 +27,6 @@ pub struct Ledger {
     pub open_again: &'static str,
     /// In its place, without the switch.
     pub off: &'static str,
-    /// The lines are in the language of before.
     pub translate: &'static str,
     pub export: &'static str,
     /// Before the number of lines.

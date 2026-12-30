@@ -62,7 +62,6 @@ pub struct Combat {
     /// In the Wonderland's lobby, where the "team" is everyone around: the players'
     /// avatars, not their characters.
     lobby: bool,
-    /// The Wonderland's DPS test the player is in.
     dps_test: Option<&'static DpsTest>,
     /// Start of that test's timer, until the first hit.
     timer: Option<i64>,
@@ -86,15 +85,12 @@ pub struct Combat {
     started: HashMap<(EntityId, u64, u64), Started>,
     /// Since when a menu stops the game.
     stopped: Option<i64>,
-    /// Those that have just ended.
     ended: Vec<Buff>,
-    /// Those of these effects that add something to the hits themselves.
     givers: Vec<Giver>,
     /// The account's characters, by the game's number for each one it owns.
     characters: HashMap<u64, u64>,
     /// Latest stats of these characters, buffs included, by the game's number.
     stats: HashMap<u64, HashMap<u64, f32>>,
-    /// Latest HP and energy of each entity.
     gauges: vitals::Gauges,
     /// The entities played lately and since when: the last one still is.
     played: VecDeque<(i64, EntityId)>,
@@ -105,15 +101,11 @@ pub struct Combat {
     made_by: HashMap<EntityId, Made>,
     /// Who owns the damage of a reaction that lasts, by enemy.
     reaction_owners: HashMap<(EntityId, Reaction), EntityId>,
-    /// The current or last fight is over.
     pub fights: VecDeque<Fight>,
-    /// Actions performed outside a fight, for the next one.
     early_casts: VecDeque<Cast>,
-    /// The same for how characters move.
     early_motions: VecDeque<Motion>,
     /// Last known position and state of each entity.
     places: HashMap<EntityId, ([f32; 3], u64)>,
-    /// Last team character to have moved.
     mover: Option<EntityId>,
     end: End,
     engaged: Engaged,
@@ -202,7 +194,6 @@ struct Seen {
 }
 
 impl Seen {
-    /// Whether this is the hit that the fight counted.
     fn made(&self, hit: &Hit) -> bool {
         hit.at == self.at
             && hit.attacker == self.key.attacker
@@ -299,7 +290,6 @@ impl Combat {
         };
     }
 
-    /// The last of these monsters to appear.
     pub fn latest(&self, monsters: &[u64]) -> Option<&Entity> {
         self.entities.get(&self.latest_id(monsters)?)
     }
@@ -309,7 +299,6 @@ impl Combat {
         ids.max().copied()
     }
 
-    /// Team characters, in order.
     pub fn team_avatars(&self) -> Vec<u64> {
         let avatar = |id: &EntityId| match self.kind(*id) {
             Some(Kind::Avatar(avatar)) => Some(avatar),
@@ -330,7 +319,6 @@ impl Combat {
         }
     }
 
-    /// Decides whether the current fight is over. Call regularly.
     pub fn settle(&mut self, at: i64) {
         // The game waits for the next hit as long as its timer runs.
         if let Some(timer) = self.running_timer() {
@@ -449,7 +437,6 @@ impl Combat {
         })
     }
 
-    /// Fights that are over and dealt damage, latest first.
     pub fn finished(&self) -> impl Iterator<Item = &Fight> {
         let going_on = usize::from(!self.over());
         let newest = self.fights.iter().enumerate().rev();
@@ -508,7 +495,6 @@ impl Combat {
         }
     }
 
-    /// Hits, moves and healing.
     fn actions(&mut self, at: i64, message: Message) {
         let p = protocol::current();
         for entry in message.messages(p.combat.entry) {
@@ -528,7 +514,6 @@ impl Combat {
         }
     }
 
-    /// The enemies fighting now.
     fn engaged(&mut self, at: i64, message: Message) {
         let monsters = message.ints(protocol::current().engaged.monster);
         self.resume(at, &monsters, None);
@@ -558,7 +543,6 @@ fn unfinished(fights: &mut VecDeque<Fight>, end: End) -> Option<&mut Fight> {
     last.filter(|fight| end != End::Final && fight.last_at().is_some())
 }
 
-/// The last fight, if it is still going on.
 fn running(fights: &mut VecDeque<Fight>, end: End) -> Option<&mut Fight> {
     let last = fights.back_mut();
     last.filter(|fight| end == End::Running && fight.last_at().is_some())

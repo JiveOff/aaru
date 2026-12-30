@@ -36,7 +36,6 @@ fn a_press_repeated_keeps_the_hold() {
     assert_eq!(turns[0].words, ["hE"]);
 }
 
-/// What was played, given how Skirk moved.
 fn walked(casts: &[(i64, Move)], motions: &[(i64, Gait)]) -> String {
     let casts: Vec<_> = casts.iter().map(|(at, kind)| (*at, SKIRK, *kind)).collect();
     let mut fight = fight(&casts);
@@ -129,7 +128,6 @@ fn walks_can_be_left_out() {
     assert_eq!(turns_words(&without, true), ["N3", "N3DC"]);
 }
 
-/// The skills of one character pressed at these times.
 fn pressed(avatar: u64, presses: &[(i64, u64)]) -> Fight {
     let casts: Vec<_> = presses.iter().map(|p| (p.0, avatar, Move::Skill)).collect();
     let mut fight = fight(&casts);
@@ -139,7 +137,6 @@ fn pressed(avatar: u64, presses: &[(i64, u64)]) -> Fight {
     fight
 }
 
-/// What is written for them, and when they hurt.
 fn skills(avatar: u64, presses: &[(i64, u64)], hits: &[i64]) -> String {
     let mut fight = pressed(avatar, presses);
     let source = Source::Avatar {

@@ -30,7 +30,6 @@ pub(super) static FRENCH: Inventory = Inventory {
 };
 
 impl Text {
-    /// A kind of item in the bag.
     pub fn kind(&self, kind: Kind) -> &'static str {
         let (english, french) = match kind {
             Kind::Exp => ("EXP", "EXP"),

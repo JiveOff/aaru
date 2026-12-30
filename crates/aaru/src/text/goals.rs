@@ -56,7 +56,6 @@ pub(super) static FRENCH: Goals = Goals {
 };
 
 impl Text {
-    /// Materials a goal still needs.
     pub fn missing(&self, count: usize) -> String {
         match (self.lang, count) {
             (Lang::English, 1) => "1 material missing".into(),
@@ -74,7 +73,6 @@ impl Text {
         }
     }
 
-    /// Experience is counted in the largest books or ores.
     pub fn counted_in(&self, item: &str) -> String {
         match self.lang {
             Lang::English => format!("Counted in {item}, smaller ones included"),

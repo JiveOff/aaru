@@ -68,7 +68,6 @@ pub struct Harvest {
     /// What the game has announced around the player at least once: where one of these is not
     /// announced, there is none.
     announced: BTreeSet<u64>,
-    /// How many were in the bag.
     #[serde(skip)]
     owned: Option<BTreeMap<u64, u64>>,
     /// Went away beside the player, not as picked up: mined, maybe.
@@ -128,7 +127,6 @@ impl Harvest {
         }
     }
 
-    /// The bag has changed.
     pub fn count(&mut self, now: i64, player: Option<Player>, owned: BTreeMap<u64, u64>) -> bool {
         self.gone.retain(|gone| now - gone.when <= PICKING);
         let before = self.owned.replace(owned);

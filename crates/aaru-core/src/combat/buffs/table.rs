@@ -91,7 +91,6 @@ pub(super) struct Enemies {
 pub(super) struct Config {
     /// How many steps each effect has, -1 if it is not known.
     pub(super) steps: Vec<i64>,
-    /// The effects that matter here, by place.
     #[serde(deserialize_with = "by_id")]
     pub(super) resists: HashMap<u64, String>,
 }
@@ -155,7 +154,6 @@ pub(super) struct Step {
     props: HashMap<String, Vec<Token>>,
     pub(super) from: Option<String>,
     pub(super) name: Option<u64>,
-    /// Image of the talent.
     pub(super) icon: Option<String>,
     /// In seconds.
     pub(super) lasts: Option<Vec<Token>>,
@@ -425,24 +423,20 @@ pub(crate) fn bonuses(
     sorted
 }
 
-/// Whether a step adds something to the hits themselves.
 pub(crate) fn has_bonuses(effect: u64, number: u64) -> bool {
     step(effect, number).is_some_and(|(_, step)| !step.bonuses.is_empty())
 }
 
-/// Whether it comes from the elements of the team.
 pub(crate) fn is_resonance(effect: u64, number: u64) -> bool {
     let from = step(effect, number).and_then(|(_, step)| step.from.as_deref());
     from == Some("resonance")
 }
 
-/// Whether that depends on this parameter.
 pub(crate) fn depends(effect: u64, number: u64, param: u64) -> bool {
     let step = step(effect, number).map(|(_, step)| step);
     step.is_some_and(|step| step.bonuses.iter().any(|given| given.uses(param)))
 }
 
-/// The number of the stat that a parameter stands for.
 pub(crate) fn fight_prop(param: u64) -> Option<u64> {
     let mut props = FIGHT_PROPS.into_iter();
     props
@@ -450,7 +444,6 @@ pub(crate) fn fight_prop(param: u64) -> Option<u64> {
         .map(|(_, id)| id)
 }
 
-/// Several properties can be one stat, such as each kind of Swirl.
 fn tidy(mut stats: Stats) -> Stats {
     stats.sort_by_key(|(stat, _)| stat.key());
     stats.dedup();
@@ -481,14 +474,12 @@ fn evaluate(formula: &[Token], value: impl Fn(&str) -> Option<f32>) -> Option<f3
     stack.pop().filter(|value| value.is_finite())
 }
 
-/// Whether an effect is Cryo or Frozen on an enemy.
 pub(crate) fn is_cryo(effect: u64) -> bool {
     static NAMES: LazyLock<[u64; 2]> =
         LazyLock::new(|| ["ElementAbility_Ice", "ElementAbility_Freeze"].map(hash));
     NAMES.contains(&effect)
 }
 
-/// Whether a bonus is for the hits of this animation.
 pub(crate) fn uses_event(event: u64) -> bool {
     static EVENTS: LazyLock<HashSet<u64>> = LazyLock::new(|| {
         let steps = TABLE.effects.values().flat_map(|e| e.steps.values());
@@ -500,7 +491,6 @@ pub(crate) fn uses_event(event: u64) -> bool {
     EVENTS.contains(&event)
 }
 
-/// Whether this can be buffed or weakened in a way that matters here.
 pub(crate) fn follows(kind: Option<Kind>) -> bool {
     matches!(kind, Some(Kind::Avatar(_) | Kind::Monster(_)))
 }

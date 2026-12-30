@@ -6,7 +6,6 @@ pub struct Fights {
     pub all_characters: &'static str,
     pub everywhere: &'static str,
     pub elsewhere: &'static str,
-    /// Name of the choice, and of the button and window that hold it.
     pub to_list: &'static str,
     pub to_list_detail: &'static str,
     pub list_all: &'static str,
@@ -14,7 +13,6 @@ pub struct Fights {
     pub lengths: &'static str,
     pub enemies_detail: &'static str,
     pub search_enemies: &'static str,
-    /// What becomes of the fights against an enemy.
     pub usual: &'static str,
     pub hide: &'static str,
     pub always_show: &'static str,
@@ -24,7 +22,6 @@ pub struct Fights {
     pub hidden_fights: &'static str,
     pub deleted_fights: &'static str,
     pub pin: &'static str,
-    /// The same in a menu.
     pub pin_short: &'static str,
     pub unpin: &'static str,
     pub delete: &'static str,

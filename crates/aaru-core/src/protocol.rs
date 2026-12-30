@@ -329,7 +329,6 @@ pub struct Loading {
 }
 
 impl Loading {
-    /// The stage of the Wonderland being loaded.
     pub fn stage(&self, message: Message) -> Option<u64> {
         message
             .message(self.stage)?

@@ -41,7 +41,6 @@ pub struct Progress {
     pub past: Vec<Past>,
     /// What was played on top of the rotation.
     pub extra: Vec<Step>,
-    /// The step to play now, then the following ones.
     pub next: Vec<Step>,
     /// The step to play now is a string of attacks already started.
     pub ongoing: bool,
@@ -134,7 +133,6 @@ impl Progress {
         }
     }
 
-    /// Steps played, whatever their timing, out of those whose absence shows.
     pub fn score(&self) -> (usize, usize) {
         let played = self.past.iter().filter(|p| p.played.is_some()).count();
         let unseen = |p: &&Past| p.verdict == Verdict::Unseen;

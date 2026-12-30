@@ -128,7 +128,6 @@ fn missing_right() -> anyhow::Error {
     )
 }
 
-/// What gives a program the right to capture.
 fn command(program: &Path) -> String {
     let quoted = program.display().to_string().replace('\'', r"'\''");
     format!("sudo setcap cap_net_raw=ep '{quoted}'")

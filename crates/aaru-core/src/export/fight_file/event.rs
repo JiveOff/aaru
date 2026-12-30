@@ -7,7 +7,6 @@ use crate::combat::origins::Origin;
 use crate::combat::reactions::Reaction;
 use crate::combat::{EntityId, Fight, Hit, Kind, Source, origins};
 
-/// Another player's character.
 const ALLY: &str = "ally";
 
 #[derive(Serialize)]
@@ -68,7 +67,6 @@ pub(super) enum Event {
         by: String,
         meters: f64,
     },
-    /// The way a character moves from now on.
     Motion {
         by: String,
         state: &'static str,
@@ -89,7 +87,6 @@ pub(super) enum Event {
     SpecialEnergy(Level),
 }
 
-/// An amount and its maximum.
 #[derive(Serialize)]
 pub(super) struct Level {
     pub(super) of: String,
@@ -100,7 +97,6 @@ pub(super) struct Level {
     pub(super) change: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) cause: Option<&'static str>,
-    /// Of a particle or an orb.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) element: Option<&'static str>,
 }
@@ -132,7 +128,6 @@ pub(super) struct Blow {
     ability_hash: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     gadget: Option<u64>,
-    /// The reaction that raised the damage.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) reaction: Option<&'static str>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -146,7 +141,6 @@ pub(super) struct Timed {
     pub(super) event: Event,
 }
 
-/// Short names of the characters and enemies, valid inside one file.
 pub(super) struct Refs<'a> {
     pub(super) fight: &'a Fight,
     pub(super) team: Vec<u64>,

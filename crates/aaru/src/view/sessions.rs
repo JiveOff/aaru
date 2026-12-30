@@ -12,7 +12,6 @@ const SHOWN: usize = 40;
 #[derive(Default)]
 pub(super) struct SessionsView {
     more: usize,
-    /// Waiting for a confirmation.
     erasing: bool,
     failed: bool,
 }
@@ -21,13 +20,11 @@ fn day(unix: i64) -> NaiveDate {
     day_of(unix * 1000).unwrap_or_default()
 }
 
-/// The time played in sessions that started on the last days, today included.
 fn total(list: &[Played], since: NaiveDate) -> i64 {
     let recent = list.iter().filter(|played| day(played.from) >= since);
     recent.map(Played::seconds).sum()
 }
 
-/// How many of these, in order, are within a session.
 fn within(times: &[i64], played: &Played) -> usize {
     let before = |end: i64| times.partition_point(|at| *at < end);
     before((played.to + 1) * 1000).saturating_sub(before(played.from * 1000))

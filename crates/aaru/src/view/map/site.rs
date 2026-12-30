@@ -35,7 +35,6 @@ enum Places {
 
 #[derive(Default)]
 pub(super) struct Site {
-    /// Groups unfolded in the list.
     pub(super) unfolded: HashSet<u64>,
     /// By scene and group.
     places: HashMap<(u64, u64), Places>,
@@ -66,7 +65,6 @@ impl Site {
 }
 
 impl MapView {
-    /// Looks at which special teleport points the player has.
     pub(super) fn look_at_gates(&mut self, model: &Model) {
         let scene = self.map.scene;
         let unlocked = model.account.unlocked(scene);
@@ -90,7 +88,6 @@ impl MapView {
         self.official().map_or(&[], |official| &official.groups)
     }
 
-    /// The kinds turned on that this map has, with their group.
     pub(super) fn labels_on(&self) -> impl Iterator<Item = (u64, &Label)> {
         self.labels_among(&self.filters)
     }
@@ -470,7 +467,6 @@ impl Stats {
         Some(self.card(on_screen, at, head, rows, body))
     }
 
-    /// The groups to unfold, or the kinds that the search finds.
     pub(super) fn site_rows(&self, query: &str, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let groups = self.map_view.groups().iter();
         if !query.is_empty() {

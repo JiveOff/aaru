@@ -61,7 +61,6 @@ impl Stats {
         });
     }
 
-    /// A click on the version at the bottom left, when there is a newer one.
     fn click_update(&mut self, cx: &mut Context<Self>) {
         match self.installing {
             Installing::No => self.install_update(cx),

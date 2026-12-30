@@ -108,7 +108,6 @@ impl Board {
         changed
     }
 
-    /// Slides to where the player is now.
     pub(super) fn follow(&mut self, player: Option<Player>, shown: bool) {
         if !shown {
             self.walk = None;
@@ -138,7 +137,6 @@ impl Board {
         zooms || walks && self.display.player().is_some()
     }
 
-    /// Where to draw the player now.
     pub(super) fn player(&self) -> Option<Player> {
         self.walk.map(|walk| Player {
             at: walk.at(),

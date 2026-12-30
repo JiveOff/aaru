@@ -180,7 +180,6 @@ impl Part {
     }
 }
 
-/// Enemies hit in a fight and how many.
 pub fn enemies(fight: &Fight) -> Vec<(u64, usize)> {
     let mut enemies: Vec<(u64, usize)> = Vec::new();
     for enemy in fight.enemies.values() {

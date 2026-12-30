@@ -42,7 +42,6 @@ pub(crate) enum Line<'a> {
     LoginMissed {
         time: String,
     },
-    /// Whether a part of the session is missing.
     Incomplete {
         time: String,
         incomplete: bool,
