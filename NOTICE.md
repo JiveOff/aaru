@@ -63,6 +63,7 @@ both belong to HoYoverse.
 | [Teyvat.me](https://teyvat.me) | tawan475 | thanks only | MIT |
 | [GPUI](https://github.com/zed-industries/gpui) | Zed Industries | dependency | Apache-2.0 |
 | [GPUI Kit](https://github.com/longbridge/gpui-kit) | Longbridge | dependency | Apache-2.0 |
+| [Inter](https://github.com/rsms/inter) | The Inter Project Authors | `src/fonts/`, see `config/LICENSE-inter` | OFL-1.1 |
 | [Lucide](https://github.com/lucide-icons/lucide) | Lucide Icons | dependency | ISC |
 | [discord-rich-presence](https://github.com/vionya/discord-rich-presence) | vionya | dependency | MIT |
 | [tray-icon](https://github.com/tauri-apps/tray-icon) | Tauri | dependency | MIT OR Apache-2.0 |
@@ -77,6 +78,9 @@ been under AGPL-3.0 since 2026-09-19.
 
 `config/exploration_max.toml` is adapted from genshin-anomaly's table, with the changes
 listed at its top. Its license, Apache-2.0, is in `config/LICENSE-genshin-anomaly`.
+
+The fonts of `src/fonts/` are Inter, cut down by `src/fonts/make.py`. They stay under the SIL Open
+Font License 1.1, also inside the executable: see `config/LICENSE-inter`.
 
 `.claude/skills/gpui-kit/` is a copy of GPUI Kit's own guide, under Apache-2.0: see its
 `LICENSE`.

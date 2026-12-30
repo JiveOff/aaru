@@ -4,9 +4,13 @@
     <meta charset="utf-8">
     <title>Aaru overlay</title>
     <style>
+      @font-face { font-family: Inter; font-weight: 400; src: url("fonts/Inter-Regular.ttf"); }
+      @font-face { font-family: Inter; font-weight: 500; src: url("fonts/Inter-Medium.ttf"); }
+      @font-face { font-family: Inter; font-weight: 600; src: url("fonts/Inter-SemiBold.ttf"); }
+      @font-face { font-family: Inter; font-weight: 700; src: url("fonts/Inter-Bold.ttf"); }
       /* What GPUI does by default. The rest comes with each element. */
       html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
-      body { font-family: "Segoe UI", system-ui, sans-serif; text-rendering: geometricPrecision; }
+      body { font-family: Inter, system-ui, sans-serif; text-rendering: geometricPrecision; }
       div { box-sizing: border-box; position: relative; border: 0 solid; }
       img { display: block; flex-shrink: 0; object-fit: contain; border-radius: 9999px; }
     </style>

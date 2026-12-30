@@ -95,7 +95,7 @@ use goals::GoalView;
 use inventory::Shelf;
 use loading::{Loader, Stage};
 use look::{CONTROL, CORNER, Look as _};
-use map::MapView;
+use map::{ImportWindow, MapView};
 use motion::{Motion, Spot, rise, slide};
 use notice::News;
 use onboarding::Onboarding;
@@ -352,6 +352,7 @@ pub struct Stats {
     /// What the last update changed, until it is closed.
     whats_new: Option<WhatsNew>,
     export_window: Option<ExportWindow>,
+    import_window: Option<ImportWindow>,
     /// Whether the window has opened since Aaru started.
     opened_once: bool,
     news: News,
@@ -490,6 +491,7 @@ impl Stats {
             update_search: None,
             whats_new: None,
             export_window: None,
+            import_window: None,
             opened_once: false,
             news: News::default(),
             fighting: false,
@@ -1693,6 +1695,7 @@ impl Render for Stats {
             .text_size(px(13.))
             .child(title_bar)
             .children(self.export_window(&model, cx))
+            .children(self.import_window(&model, window, cx))
             .children(self.hit_window(&model, cx))
             .children(self.whats_new(cx));
         if asking {

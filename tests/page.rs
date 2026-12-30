@@ -4,6 +4,7 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
+use aaru_core::fonts;
 use aaru_core::page::{Page, Screen};
 use tungstenite::client::IntoClientRequest;
 use tungstenite::http::HeaderValue;
@@ -61,7 +62,17 @@ fn serves_the_page_and_the_known_images() {
     let image = ask(&page, "/images/avatars/1", &host);
     assert!(image.contains("image/png"));
     assert!(image.contains("Cross-Origin-Resource-Policy: same-origin"));
-    for path in ["/images/avatars/2", "/images/../settings.toml", "/other"] {
+    // Its letters, the same as the window's.
+    for (name, ..) in fonts::FILES {
+        assert!(html.contains(&format!("fonts/{name}")));
+        assert!(ask(&page, &format!("/fonts/{name}"), &host).contains("font/ttf"));
+    }
+    for path in [
+        "/fonts/other.ttf",
+        "/images/avatars/2",
+        "/images/../settings.toml",
+        "/other",
+    ] {
         assert!(ask(&page, path, &host).starts_with("HTTP/1.1 404"));
     }
 }
