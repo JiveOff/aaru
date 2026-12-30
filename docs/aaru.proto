@@ -121,6 +121,7 @@ message Hit {
   bool summon = 12;
   // The `id` of each buff on the attacker or on the enemy.
   repeated uint32 buffs = 13;
+  bool on_cryo = 14;
 }
 
 message Action {
@@ -172,6 +173,9 @@ message Buff {
   optional sint32 until = 12;
   optional bool on_field = 13;
   optional uint32 hits = 14;
+  optional uint32 stacks = 15;
+  bool on_cryo = 16;
+  optional string only = 17;
 }
 
 // An enemy if it has a `number`, a character otherwise.
@@ -318,6 +322,8 @@ message Event {
   optional string ability = 10;
   optional uint32 ability_hash = 11;
   optional uint32 gadget = 12;
+  // Also for a buff.
+  optional bool on_cryo = 32;
 
   // reaction, with from and to; also what raised the damage of a hit
   optional string reaction = 18;
@@ -329,6 +335,8 @@ message Event {
   repeated StatChange stats = 22;
   optional bool on_field = 23;
   optional uint32 hits = 24;
+  optional uint32 stacks = 33;
+  optional string only = 34;
 
   // hp, energy and special_energy
   optional string of = 25;

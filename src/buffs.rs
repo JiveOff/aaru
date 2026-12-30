@@ -3,7 +3,7 @@
 //! The packets name the effect, its caster and its target. When the two differ, they also
 //! give what it changes and by how much; otherwise, it is worked out from the game's data.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
@@ -60,6 +60,8 @@ pub enum Stat {
     ElementDamage(Element),
     ElementResist(Element),
     ReactionDamage(Reaction),
+    /// What the whole damage of a reaction is multiplied by.
+    ReactionMultiplier(Reaction),
     /// Damage added to a hit, before what multiplies it.
     FlatDamage,
     /// Only for some hits.
@@ -233,6 +235,9 @@ impl Stat {
             Self::ReactionDamage(reaction) => {
                 format!("{}_reaction", reaction.key().unwrap_or("unknown"))
             }
+            Self::ReactionMultiplier(reaction) => {
+                format!("{}_multiplier", reaction.key().unwrap_or("unknown"))
+            }
             Self::Limited(bonus, scope) => format!("{}:{}", bonus.stat().key(), scope.key()),
             plain => {
                 let known = PLAIN.iter().find(|(_, stat)| *stat == plain);
@@ -255,6 +260,7 @@ impl Stat {
             "damage" => element().map(Self::ElementDamage),
             "resist" => element().map(Self::ElementResist),
             "reaction" => Reaction::from_key(name).map(Self::ReactionDamage),
+            "multiplier" => Reaction::from_key(name).map(Self::ReactionMultiplier),
             _ => None,
         }
     }
@@ -296,6 +302,9 @@ impl Stat {
     fn concerns(self, hit: &Hit) -> bool {
         match self {
             Self::ElementDamage(own) | Self::ElementResist(own) => own == hit.element,
+            Self::ReactionMultiplier(Reaction::StellarConduct) => {
+                matches!(hit.element, Element::Cryo | Element::Electro)
+            }
             Self::Limited(_, scope) => scope.includes(hit),
             Self::Recharge | Self::Healing | Self::HealingReceived | Self::AttackSpeed => false,
             _ => true,
@@ -408,6 +417,38 @@ pub struct Limits {
     /// Only on the field, or only off it.
     pub on_field: Option<bool>,
     pub stacks: Option<Stacks>,
+    /// Stacks of a field, when they set the amounts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub level: Option<u32>,
+    /// Only on enemies with Cryo or Frozen on them.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub on_cryo: bool,
+    /// Details in `data/buffs.json`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub only: Option<Only>,
+}
+
+/// The hits a bonus is for, when their kind is not enough.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Only {
+    /// On enemies under another effect.
+    Against,
+    /// Made by some effects of the character.
+    SomeAttacks,
+    /// Raised by a reaction.
+    Boosted,
+}
+
+impl Only {
+    /// "some_attacks", as in the saved fights and the fight format.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Against => "against",
+            Self::SomeAttacks => "some_attacks",
+            Self::Boosted => "boosted",
+        }
+    }
 }
 
 /// Each hit takes one. The packets give the number at the start, not each one used.
@@ -484,17 +525,20 @@ impl Buff {
         self.bonus?.stacks
     }
 
+    /// The talent that an enemy must be under, for `Only::Against`.
+    pub fn against(&self, lang: Lang) -> Option<&'static str> {
+        let (effect, steps) = self.known()?.given(Only::Against)?.against.as_ref()?;
+        let (_, step) = step(hash(effect), *steps.first()?)?;
+        names(lang).get(&step.name?).map(String::as_str)
+    }
+
     fn known(&self) -> Option<&'static Step> {
         step(self.effect?, self.step).map(|(_, step)| step)
     }
 
     /// Name of the talent, weapon, set or reaction it comes from.
     pub fn name(&self, lang: Lang) -> Option<&'static str> {
-        let names = match lang {
-            Lang::English => &NAMES.0,
-            Lang::French => &NAMES.1,
-        };
-        names.get(&self.known()?.name?).map(String::as_str)
+        names(lang).get(&self.known()?.name?).map(String::as_str)
     }
 }
 
@@ -555,6 +599,12 @@ pub struct Line<'a> {
     pub on_field: Option<bool>,
     /// How many hits it is for, if that is limited.
     pub hits: Option<u32>,
+    /// The most stacks of its field.
+    pub level: Option<u32>,
+    /// Only counts on enemies with Cryo or Frozen on them.
+    pub on_cryo: bool,
+    /// Not told behind a hit.
+    pub only: Option<Only>,
     /// Start and end, in order and apart from each other.
     pub spans: Vec<(i64, i64)>,
 }
@@ -628,8 +678,12 @@ impl Fight {
             });
             let mut lines = group(active, |b| vec![(b.at, b.end.unwrap_or(i64::MAX))]);
             for line in &mut lines {
+                // For some attacks, the kind of the hit is already known.
+                let sure = line.only == Some(Only::SomeAttacks);
                 line.stats
-                    .retain(|(stat, _)| matters(*stat) && stat.concerns(hit));
+                    .retain(|(stat, _)| matters(*stat) && (sure || stat.concerns(hit)));
+                // This hit is one of them.
+                line.only = None;
             }
             lines.retain(|line| !line.stats.is_empty());
             lines
@@ -655,13 +709,40 @@ impl Fight {
     fn reaches(&self, buff: &Buff, hit: &Hit) -> bool {
         let on_field = buff.bonus.and_then(|b| b.on_field);
         buff.target == hit.owner
+            && (hit.on_cryo || !buff.bonus.is_some_and(|b| b.on_cryo))
             && (buff.is_active(hit.at) || self.took_the_last(buff, hit))
-            && buff.stats.iter().any(|(stat, _)| stat.concerns(hit))
+            && self.is_for(buff, hit)
             && on_field.is_none_or(|wanted| {
                 let known = self.field.partition_point(|(at, _)| *at <= hit.at);
                 let active = known.checked_sub(1).map(|last| self.field[last].1);
                 active.is_some_and(|active| (active == hit.owner) == wanted)
             })
+    }
+
+    fn is_for(&self, buff: &Buff, hit: &Hit) -> bool {
+        let Some(only) = buff.bonus.and_then(|b| b.only) else {
+            return buff.stats.iter().any(|(stat, _)| stat.concerns(hit));
+        };
+        let Some(given) = buff.known().and_then(|step| step.given(only)) else {
+            return false;
+        };
+        let concerns = || buff.stats.iter().any(|(stat, _)| stat.concerns(hit));
+        match only {
+            Only::Against => {
+                let under = |(name, steps): &(String, Vec<u64>)| {
+                    let effect = Some(hash(name));
+                    let on = self.buffs.iter().filter(|b| b.target == hit.target);
+                    let mut on = on.filter(|b| b.effect == effect && steps.contains(&b.step));
+                    on.any(|b| b.is_active(hit.at))
+                };
+                concerns() && given.against.as_ref().is_some_and(under)
+            }
+            Only::Boosted => {
+                let reaction = hit.boost.and_then(Reaction::key);
+                concerns() && reaction.is_some() && reaction == given.boosted.as_deref()
+            }
+            Only::SomeAttacks => given.made(hit),
+        }
     }
 
     /// The game can take a limited bonus off just before it tells the hit that used it up.
@@ -736,7 +817,13 @@ fn group<'a>(
 ) -> Vec<Line<'a>> {
     let mut lines: Vec<Vec<&Buff>> = Vec::new();
     for buff in buffs {
-        let key = |b: &Buff| (b.family(), b.on_field());
+        let key = |b: &Buff| {
+            (
+                b.family(),
+                b.on_field(),
+                b.bonus.and_then(|bonus| bonus.only),
+            )
+        };
         match lines.iter_mut().find(|line| key(line[0]) == key(buff)) {
             Some(line) => line.push(buff),
             None => lines.push(vec![buff]),
@@ -795,6 +882,9 @@ fn group<'a>(
             varies,
             on_field: buffs[0].bonus.and_then(|b| b.on_field),
             hits: buffs.iter().filter_map(|b| b.stacks()?.count).max(),
+            level: buffs.iter().filter_map(|b| b.bonus?.level).max(),
+            on_cryo: buffs[0].bonus.is_some_and(|b| b.on_cryo),
+            only: buffs[0].bonus.and_then(|b| b.only),
             spans,
         }
     });
@@ -919,11 +1009,19 @@ struct Step {
     bonuses: Vec<Given>,
 }
 
+impl Step {
+    fn given(&self, only: Only) -> Option<&Given> {
+        self.bonuses.iter().find(|given| given.only() == Some(only))
+    }
+}
+
 /// What an effect adds to the hits themselves: the packets never tell it.
 #[derive(Deserialize)]
 struct Given {
     stat: Stat,
     value: Vec<Token>,
+    /// The amount for each `value`, from 0.
+    table: Option<Vec<f32>>,
     #[serde(default)]
     attacks: Vec<Attack>,
     #[serde(default)]
@@ -937,8 +1035,19 @@ struct Given {
     count: Option<Vec<Token>>,
     #[serde(default)]
     shared: bool,
+    #[serde(default)]
+    on_cryo: bool,
     /// What a value of whoever has it must be. It is 0 until the game tells it.
     when: Option<(String, f32)>,
+    /// An effect that must be on the enemy, in one of these steps.
+    against: Option<(String, Vec<u64>)>,
+    /// The effects that make the hits, and with which elements: any of them if it is empty.
+    made_by: Option<HashMap<String, Vec<String>>>,
+    /// The animations that make them too.
+    #[serde(default)]
+    events: Vec<String>,
+    /// The reaction that must raise the hit.
+    boosted: Option<String>,
 }
 
 impl Given {
@@ -958,6 +1067,29 @@ impl Given {
             }
             stat => vec![Stat::Limited(Bonus::new(stat)?, scope)],
         })
+    }
+
+    fn only(&self) -> Option<Only> {
+        self.against
+            .as_ref()
+            .map(|_| Only::Against)
+            .or_else(|| self.made_by.as_ref().map(|_| Only::SomeAttacks))
+            .or_else(|| self.boosted.as_ref().map(|_| Only::Boosted))
+    }
+
+    /// Whether one of its effects made this hit. When only the one that threw a projectile is
+    /// told, its kind can still show that it is not the right one.
+    fn made(&self, hit: &Hit) -> bool {
+        if hit.event.is_some() && self.events.iter().any(|e| Some(hash(e)) == hit.event) {
+            return true;
+        }
+        let kinds = self.attacks.iter().fold(0, |bits, kind| bits | kind.bit());
+        let made_by = self.made_by.iter().flatten();
+        let mut made_by = made_by.filter(|(name, _)| Some(hash(name)) == hit.ability);
+        (kinds == 0 || Attack::bits(hit) & kinds != 0)
+            && made_by.any(|(_, elements)| {
+                elements.is_empty() || elements.iter().any(|e| e == element_key(hit.element))
+            })
     }
 
     fn uses(&self, param: u64) -> bool {
@@ -1012,6 +1144,13 @@ static TABLE: LazyLock<Table> = LazyLock::new(|| {
 });
 
 type Names = HashMap<u64, String>;
+
+fn names(lang: Lang) -> &'static Names {
+    match lang {
+        Lang::English => &NAMES.0,
+        Lang::French => &NAMES.1,
+    }
+}
 
 /// English, French.
 static NAMES: LazyLock<(Names, Names)> = LazyLock::new(|| {
@@ -1110,7 +1249,16 @@ pub(crate) fn bonuses(
             .when
             .as_ref()
             .is_none_or(|(name, wanted)| known.theirs(hash(name)).unwrap_or_default() == *wanted);
-        let amount = evaluate(&given.value, value);
+        let (amount, level) = match &given.table {
+            // The game counts on whoever has the bonus.
+            Some(table) => {
+                let level = evaluate(&given.value, |name| known.theirs(hash(name)));
+                let level = level.map(|level| level.round() as u32);
+                let amount = level.and_then(|level| table.get(level as usize).copied());
+                (amount, level)
+            }
+            None => (evaluate(&given.value, value), None),
+        };
         let stacks = given.count.as_ref().map(|count| Stacks {
             count: evaluate(count, value).map(|count| count.round() as u32),
             shared: given.shared,
@@ -1119,7 +1267,11 @@ pub(crate) fn bonuses(
                 _ => at,
             },
         });
-        let nothing = amount == Some(0.0) || stacks.is_some_and(|s| s.count == Some(0));
+        let only = given.only();
+        // Some are there without the talent that sets their amount.
+        let nothing = amount == Some(0.0)
+            || amount.is_none() && only.is_some()
+            || stacks.is_some_and(|s| s.count == Some(0));
         if !fits || nothing || (own && given.others) {
             continue;
         }
@@ -1128,6 +1280,9 @@ pub(crate) fn bonuses(
         let limits = Limits {
             on_field: given.field,
             stacks,
+            level,
+            on_cryo: given.on_cryo,
+            only,
         };
         match sorted.iter_mut().find(|(_, known)| *known == limits) {
             Some((known, _)) => known.extend(stats),
@@ -1140,6 +1295,12 @@ pub(crate) fn bonuses(
 /// Whether a step adds something to the hits themselves.
 pub(crate) fn has_bonuses(effect: u64, number: u64) -> bool {
     step(effect, number).is_some_and(|(_, step)| !step.bonuses.is_empty())
+}
+
+/// Whether it comes from the elements of the team.
+pub(crate) fn is_resonance(effect: u64, number: u64) -> bool {
+    let from = step(effect, number).and_then(|(_, step)| step.from.as_deref());
+    from == Some("resonance")
 }
 
 /// Whether that depends on this parameter.
@@ -1197,6 +1358,25 @@ fn evaluate(formula: &[Token], value: impl Fn(&str) -> Option<f32>) -> Option<f3
     stack.pop().filter(|value| value.is_finite())
 }
 
+/// Whether an effect is Cryo or Frozen on an enemy.
+pub(crate) fn is_cryo(effect: u64) -> bool {
+    static NAMES: LazyLock<[u64; 2]> =
+        LazyLock::new(|| ["ElementAbility_Ice", "ElementAbility_Freeze"].map(hash));
+    NAMES.contains(&effect)
+}
+
+/// Whether a bonus is for the hits of this animation.
+pub(crate) fn uses_event(event: u64) -> bool {
+    static EVENTS: LazyLock<HashSet<u64>> = LazyLock::new(|| {
+        let steps = TABLE.effects.values().flat_map(|e| e.steps.values());
+        let events = steps
+            .flat_map(|s| &s.bonuses)
+            .flat_map(|given| &given.events);
+        events.map(|event| hash(event)).collect()
+    });
+    EVENTS.contains(&event)
+}
+
 /// Whether this can be buffed or weakened in a way that matters here.
 pub(crate) fn follows(kind: Option<Kind>) -> bool {
     matches!(kind, Some(Kind::Avatar(_) | Kind::Monster(_)))
@@ -1212,7 +1392,8 @@ mod tests {
         let elements = ELEMENTS.map(Stat::ElementDamage);
         let resists = ELEMENTS.map(Stat::ElementResist);
         let plain = PLAIN.map(|(_, stat)| stat);
-        for stat in [&reactions[..], &elements, &resists, &plain].concat() {
+        let multipliers = Reaction::NAMED.map(Stat::ReactionMultiplier);
+        for stat in [&reactions[..], &multipliers, &elements, &resists, &plain].concat() {
             assert_eq!(Stat::from_key(&stat.key()), Some(stat));
         }
         let steps = TABLE.effects.values().flat_map(|e| e.steps.values());

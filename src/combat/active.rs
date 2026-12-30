@@ -1,7 +1,7 @@
 //! The buffs on the character played, now, for the overlay.
 
 use super::{Combat, Engaged, EntityId, Source};
-use crate::buffs::{self, Buff, Origin};
+use crate::buffs::{self, Buff, Only, Origin};
 
 /// Zones take their buffs off and put them back every second or so: one that has just ended
 /// stays this long, or it would blink.
@@ -42,7 +42,17 @@ impl Combat {
         let lingers = |b: &&Buff| b.end.is_none_or(|end| now - end < LINGER_MS);
         let all = self.buffs.iter().chain(&self.ended).filter(lingers);
         let mut groups: Vec<Vec<&Buff>> = Vec::new();
-        for buff in all.filter(|b| b.target == holder && b.on_field() != Some(false)) {
+        // Stellar-Conduct's field gives its own again every 4 s. What only some hits get is
+        // shown if it ends.
+        let shown = |b: &&Buff| {
+            b.target == holder
+                && b.on_field() != Some(false)
+                && b.bonus.is_none_or(|bonus| {
+                    let some = matches!(bonus.only, Some(Only::Against | Only::SomeAttacks));
+                    bonus.level.is_none() && (!some || b.lasts.is_some())
+                })
+        };
+        for buff in all.filter(shown) {
             match groups.iter_mut().find(|g| g[0].comes_with(buff)) {
                 Some(group) => group.push(buff),
                 None => groups.push(vec![buff]),

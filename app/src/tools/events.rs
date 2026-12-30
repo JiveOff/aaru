@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use aaru_core::achievements::{TABLE, Texts};
 use aaru_core::banners::Luck;
-use aaru_core::buffs::Buff;
+use aaru_core::buffs::{Buff, Only};
 use aaru_core::combat::{Applied, Cast, EntityId, Fight, Hit, Kind, Move, Source, Triggered};
 use aaru_core::exploration::AREAS;
 use aaru_core::lang::Lang;
@@ -297,6 +297,7 @@ fn blow(
         "element": fight_file::element(hit.element),
         "origin": hit.origin,
         "summon": hit.indirect,
+        "on_cryo": hit.on_cryo,
     })
 }
 
@@ -327,6 +328,9 @@ fn given(fight: &Fight, buff: &Buff, numbers: &mut Numbers, names: &Names, lang:
         "effect": buff.effect,
         "on_field": buff.bonus.and_then(|bonus| bonus.on_field),
         "hits": buff.stacks().and_then(|stacks| stacks.count),
+        "stacks": buff.bonus.and_then(|bonus| bonus.level),
+        "on_cryo": buff.bonus.is_some_and(|bonus| bonus.on_cryo),
+        "only": buff.bonus.and_then(|bonus| bonus.only).map(Only::key),
         "stats": stats.collect::<Vec<_>>(),
     })
 }
@@ -748,6 +752,7 @@ pub mod tests {
                 shared: false,
                 since: buff.at,
             }),
+            ..Limits::default()
         });
         fight.buffs = vec![buff];
         let events = follower.look([fight].iter(), (&names, Lang::English), hit.at + 100);

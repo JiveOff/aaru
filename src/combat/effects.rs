@@ -17,7 +17,7 @@ use crate::tree::Message;
 const HOLD_MS: i64 = 1_500;
 
 impl Combat {
-    pub(super) fn added_abilities(&mut self, message: Message) {
+    pub(super) fn added_abilities(&mut self, at: i64, message: Message) {
         let p = &protocol::current().abilities;
         for entry in message.messages(p.entry) {
             if let Some(entity) = entry.int(p.entity)
@@ -26,6 +26,22 @@ impl Combat {
             {
                 self.ability(entity, added);
             }
+            self.resonance(at, entry);
+        }
+    }
+
+    /// Those of the team start with its abilities, not in a report.
+    fn resonance(&mut self, at: i64, entry: Message) {
+        let p = protocol::current();
+        let head = entry.message(p.effect.head);
+        if entry.int(p.reaction.kind) == Some(p.effect.kind)
+            && let Some(target) = entry.int(p.reaction.target)
+            && let Some(number) = head.and_then(|h| h.int(p.effect.number))
+            && let Some(effect) = self.abilities.get(&(target, number))
+            && let step = head.and_then(|h| h.int(p.effect.step)).unwrap_or_default()
+            && buffs::is_resonance(*effect, step)
+        {
+            self.buff(at, target, entry, entry.message(p.reaction.data));
         }
     }
 
@@ -69,15 +85,7 @@ impl Combat {
         }
     }
 
-    /// An effect starts or ends on a character or an enemy.
-    fn buff(&mut self, at: i64, target: EntityId, entry: Message, data: Option<Message>) {
-        let p = &protocol::current().effect;
-        let head = entry.message(p.head);
-        let int = |message: Option<Message>, field| message.and_then(|m| m.int(field));
-        let Some(number) = int(head, p.instance) else {
-            return;
-        };
-        // Also when the end of the one before was missed.
+    fn taken_off(&mut self, at: i64, target: EntityId, number: u64) {
         buffs::end(&mut self.buffs, target, number, at);
         self.ended
             .retain(|b| b.end.is_some_and(|end| at - end < LINGER_MS));
@@ -88,6 +96,24 @@ impl Combat {
         if let Some(fight) = unfinished(&mut self.fights, self.end) {
             buffs::end(&mut fight.buffs, target, number, at);
         }
+        if let Some(numbers) = self.cryo.get_mut(&target) {
+            numbers.retain(|known| *known != number);
+            if numbers.is_empty() {
+                self.cryo.remove(&target);
+            }
+        }
+    }
+
+    /// An effect starts or ends on a character or an enemy.
+    fn buff(&mut self, at: i64, target: EntityId, entry: Message, data: Option<Message>) {
+        let p = &protocol::current().effect;
+        let head = entry.message(p.head);
+        let int = |message: Option<Message>, field| message.and_then(|m| m.int(field));
+        let Some(number) = int(head, p.instance) else {
+            return;
+        };
+        // Also when the end of the one before was missed.
+        self.taken_off(at, target, number);
         if int(data, p.ended) == Some(1) || !buffs::follows(self.kind(target)) {
             return;
         }
@@ -102,6 +128,9 @@ impl Combat {
             let (_, number) = ability.filter(|_| own)?;
             self.own_effect(target, number, step)
         });
+        if effect.is_some_and(buffs::is_cryo) {
+            self.cryo.entry(target).or_default().push(number);
+        }
         let told = data.into_iter().flat_map(|d| d.messages(p.property));
         let mut told = told
             .filter_map(|property| {
@@ -208,6 +237,7 @@ impl Combat {
         self.buffs.retain(|b| stays(b.target));
         self.ended.retain(|b| stays(b.target));
         self.givers.retain(|g| stays(g.target));
+        self.cryo.retain(|target, _| stays(*target));
         self.started.retain(|(caster, ..), _| stays(*caster));
     }
 
