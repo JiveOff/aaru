@@ -181,7 +181,7 @@ impl Drawing<'_> {
     /// `player`: on their way to the last position known.
     pub(super) fn lead(&self, lead: &Lead, player: Option<Player>, shown: f32) -> Node {
         let (ui, text) = (self.ui, self.text);
-        let [left, top] = self.layout.radar.position(lead.size(), self.screen);
+        let [left, top] = self.radar_position(lead.size());
         let (done, all) = lead.progress;
         let head = h_flex()
             .h(ui.px(HEAD))
@@ -266,8 +266,8 @@ impl Drawing<'_> {
             .flex_col()
             .items_stretch()
             .absolute()
-            .left(ui.px(left))
-            .top(ui.px(top))
+            .left(ui.whole(left))
+            .top(ui.whole(top))
             .w(ui.px(lead.size()[0]))
             .h(ui.px(lead.size()[1]))
             .p(ui.px(PADDING))

@@ -246,7 +246,8 @@ Map page). Off, the guide is hidden and its switch is disabled, but the route go
 as it was. While a route is followed, the lists of the Map page have a line to stop it. The window is there for any switch (`Stats::wants_overlay`).
 OBS always has the DPS, and the others with their switch.
 The chests kept during fights (`Chests::in_fights`) are an element of the fight scene, with their own
-place there: `Layout::fight_radar`, the same as elsewhere until it is moved.
+place there: `Layout::fight_radar`, the same as elsewhere until it is moved. They slide from one to
+the other (`Crossing`), in OBS too, and are there at once without animations.
 
 - Nothing is injected. `Follower` finds the game's window (Unity's window class,
   owned by the process seen in the system's list), reads its position, and covers
