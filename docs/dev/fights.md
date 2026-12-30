@@ -252,7 +252,21 @@ Antoine on 2026-12-29, from a mockup.
   Stygians, 0 to 200, then 0 on her burst (268 of 268 changes add up, everyone at 0).
 - On leaving a stage, the usual team is back before the fight is over: `Fight::fielded`
   keeps its HP, energy and swaps out.
-- Not known: who healed, who made a particle, other reasons than those listed. Mavuika
+- Who heals is in `[heal]`, one of the combat actions, kept in `Fight::heals`: the character,
+  or an object whose owner leads to them. Checked on 2026-12-30 on 12 recordings: 332 of 332
+  have the amount of the `[change]` that comes within 1 ms, and none comes twice. It also
+  comes at full HP, and for the characters off the field.
+- Food is known by its tag. It counts as healing, as `Heal::food`, but is nobody's (asked by
+  Antoine).
+- Clorinde can be healed without gaining HP, because of her Bond of Life, and Arlecchino too,
+  with her burst among others (Antoine). The packet does not tell it from a heal at full HP:
+  hence "Not received" on screen for both.
+- Healing has a block of its own on the page, never in the table of the damage (Antoine).
+- One heal of 150 is from nobody known, on a character at 0 HP (Maguu Kenki): maybe a dish
+  that revives. It is shown as "Other".
+- What nobody gives without any HP gained is left out: up to 1,000,000,000 at the start of a
+  stage.
+- Not known: who made a particle, other reasons than those listed. Mavuika
   once got 112.5 at a stroke from a talent, not explained.
 - `Hit.boost`, the reaction that raised a hit (`amplified` and `added` in `[hit]`):
   replayed on three captures with Vaporize, Melt, Aggravate and Spread. Fights without

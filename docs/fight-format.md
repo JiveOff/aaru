@@ -145,8 +145,10 @@ everything, so an `energy` event is never written for them.
 | `particle`, `orb` | energy | Picked up. An orb is worth three particles |
 | `talent` | energy | Given by a talent, without a particle |
 | `burst` | energy | Spent |
-| `healing` | hp | Given by an effect. The game does not say whose |
+| `healing` | hp | Given by an effect or by food |
 | `drain` | hp | Taken by an effect of the team, such as Furina's |
+| `fall` | hp | Lost by falling |
+| `statue` | hp | Given by a Statue of The Seven |
 
 Every particle gives one `energy` event per character, on the field or not. `change` is
 what the character really received, recharge included: 0 at full energy, and less than the

@@ -2911,3 +2911,61 @@ fn razors_wolf_is_known_by_its_animation() {
     let [lines, _] = fight.hit_buffs(&fight.hits[1]);
     assert_eq!(lines[0].stats, [(Stat::FlatDamage, Some(1000.0))]);
 }
+
+#[test]
+fn tells_who_heals() {
+    let mut combat = combat();
+    let heal = |from, to, amount, gained: f32| {
+        let h = &p().heal;
+        let mut data = vec![
+            int(h.source, from),
+            int(h.target, to),
+            float(h.amount, amount),
+        ];
+        if gained > 0.0 {
+            data.push(float(h.gained, gained));
+        }
+        let data = group(p().combat.data, &data);
+        let kind = int(p().combat.kind, p().combat.heal);
+        group(p().combat.entry, &[data, kind])
+    };
+    let command = p().combat.command;
+    // Before the fight.
+    combat.command(500, command, &heal(ODETTE, DANICA, 50.0, 50.0));
+    combat.command(1000, command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
+    combat.command(1100, command, &heal(ODETTE, DANICA, 300.0, 200.0));
+    combat.command(1200, command, &heal(ODETTE, ODETTE, 300.0, 0.0));
+    combat.command(1300, command, &heal(DANICA, DANICA, 250.0, 250.0));
+    // An enemy.
+    combat.command(1400, command, &heal(SLIME, SLIME, 900.0, 900.0));
+    // The game itself, with and without anything gained.
+    combat.command(1500, command, &heal(WORLD, DANICA, 1e9, 0.0));
+    combat.command(1510, command, &heal(WORLD, DANICA, 1e9, 20.0));
+    // Food.
+    let h = &p().heal;
+    let food = [
+        int(h.source, DANICA),
+        int(h.target, DANICA),
+        float(h.amount, 700.0),
+        float(h.gained, 600.0),
+        group(h.tag, &[h.food.as_bytes().to_vec()]),
+    ];
+    let kind = int(p().combat.kind, p().combat.heal);
+    let food = group(p().combat.entry, &[group(p().combat.data, &food), kind]);
+    combat.command(1600, command, &food);
+
+    let healing = combat.fights[0].healing();
+    let totals: Vec<_> = healing
+        .iter()
+        .map(|h| (h.gained, h.excess, h.times, h.food))
+        .collect();
+    let expected = [
+        (600.0, 100.0, 1, true),
+        (250.0, 0.0, 1, false),
+        (200.0, 400.0, 2, false),
+        (20.0, 0.0, 1, false),
+    ];
+    assert_eq!(totals, expected);
+    assert_eq!(healing[0].source, Source::Unattributed);
+    assert_eq!(healing[2].source, odette());
+}

@@ -144,6 +144,7 @@ impl Stats {
                         .children(self.absorbed(fight))
                         .children(self.self_inflicted(fight))
                         .child(self.enemies(fight, live))
+                        .children(self.healing(fight))
                         .children(self.rotation(fight, model, cx))
                         .child(self.hits(fight, cx))
                         .overflow_y_scrollbar(),
@@ -626,6 +627,66 @@ impl Stats {
                 .child(cell(64.).child("–"))
                 .child(cell(72.).child("–"))
         })
+    }
+
+    /// HP given back to the team, by whom. Apart from the damage, which it is not.
+    fn healing(&self, fight: &Fight) -> Option<impl IntoElement + use<>> {
+        let text = self.text();
+        let healers = fight.healing();
+        let best = healers.first()?.gained.max(1.0);
+        let lines = healers.into_iter().map(|healer| {
+            let (icon, name) = match healer.source {
+                Source::Avatar { avatar, .. } => (
+                    portrait(avatar, 24.).into_any_element(),
+                    self.source(healer.source),
+                ),
+                source => {
+                    let name = match source {
+                        _ if healer.food => text.fight.food.to_string(),
+                        Source::Unattributed => text.fight.other_healing.to_string(),
+                        source => self.source(source),
+                    };
+                    let icon = Icon::new(IconName::Heart)
+                        .size(px(14.))
+                        .mx(px(5.))
+                        .text_color(theme::muted());
+                    (icon.into_any_element(), name)
+                }
+            };
+            row()
+                .hover(|style| style.bg(theme::hover()))
+                .child(
+                    h_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap_3()
+                        .child(icon)
+                        .child(div().w(px(190.)).truncate().child(name))
+                        .child(bar((healer.gained / best) as f32, theme::green())),
+                )
+                .child(cell(96.).child(text.number(healer.gained)))
+                .child(
+                    cell(96.)
+                        .text_color(theme::muted())
+                        .child(text.number(healer.excess)),
+                )
+                .child(cell(64.).child(healer.times.to_string()))
+        });
+        Some(
+            v_flex()
+                .flex_shrink_0()
+                .child(section(text.fight.healing))
+                .child(
+                    row()
+                        .text_size(px(11.))
+                        .text_color(theme::muted())
+                        .child(div().flex_1().child(text.name))
+                        .child(cell(96.).child(text.fight.hp_restored))
+                        .child(cell(96.).child(text.fight.not_received))
+                        .child(cell(64.).child(text.fight.heals)),
+                )
+                .children(lines),
+        )
     }
 
     /// Resistances are those of now during the fight, and the usual ones after it: the

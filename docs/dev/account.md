@@ -162,6 +162,10 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
 
 ## Raising characters
 
+- A constellation unlocked while playing is read in `[constellation]`. Its numbers come from
+  other tools and were never seen in a recording: Antoine keeps it to try it live. If the
+  count does not move when one is unlocked, look there first. The levels that it adds to a
+  talent only come at the next login.
 - `src/planner.rs` turns goals into what is missing. The goals share the bag in the
   order the player chose: what the first one takes, crafting included, is gone for the
   next. Prices are in `data/raising.json`; checked on 2026-12-27 against paimon.moe's
