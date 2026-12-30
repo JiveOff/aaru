@@ -34,7 +34,6 @@ const LAYERS: [(u64, u64, [f32; 2], [f32; 2]); 7] = [
     (14, 102, [0.574, 0.5732], [1462.2, 831.6]),
 ];
 
-/// A point of the site.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(super) struct Spot {
     kind: String,
@@ -88,7 +87,6 @@ pub(super) fn spots(answer: &[u8]) -> Result<HashMap<u64, Spot>> {
     Ok(spots)
 }
 
-/// A point of a route.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(untagged)]
 pub(super) enum Mark {
@@ -108,7 +106,6 @@ pub(super) struct Drawn {
     pub(super) markers: Vec<Mark>,
 }
 
-/// A route, with what is at each of its points.
 #[derive(Debug, Default)]
 pub struct Route {
     /// By world, in the order of the route.

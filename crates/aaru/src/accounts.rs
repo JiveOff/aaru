@@ -326,7 +326,6 @@ impl Model {
         }
     }
 
-    /// Changes what is pinned or deleted, and saves it at once.
     pub fn mark(&mut self, change: impl FnOnce(&mut Marks)) {
         change(&mut self.marks);
         self.save_marks();

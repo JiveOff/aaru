@@ -21,7 +21,6 @@ const RADIANCE_START: NaiveDateTime = NaiveDate::from_ymd_opt(2024, 8, 28)
     .and_hms_opt(0, 0, 0)
     .unwrap();
 
-/// One account's wishes.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct History {
     pub timezone: i32,

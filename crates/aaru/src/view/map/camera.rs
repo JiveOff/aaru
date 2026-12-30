@@ -10,7 +10,6 @@ use crate::view::*;
 /// largest zoom.
 const SMALLEST: f32 = 920.;
 
-/// What the middle of the window shows.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct Camera {
     pub(super) map: &'static Map,

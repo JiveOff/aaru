@@ -7,11 +7,9 @@ use super::*;
 /// Zooms between which the regions take the place of the nations, then the places theirs.
 const REGIONS: [f32; 2] = [0.06, 0.067];
 const PLACES: [f32; 2] = [0.27, 0.3];
-/// Between two names, in pixels.
 const GAP: f32 = 4.;
 /// How much closer to come for a name that has room to be there in full.
 const COMES: f32 = 1.06;
-/// Longer names go on another line, in characters.
 const LONGEST: usize = 20;
 
 pub(super) enum Names {

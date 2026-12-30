@@ -144,7 +144,6 @@ pub(super) struct Timed {
 pub(super) struct Refs<'a> {
     pub(super) fight: &'a Fight,
     pub(super) team: Vec<u64>,
-    /// Enemies and their kind, in order of appearance.
     pub(super) enemies: Vec<(EntityId, u64)>,
 }
 

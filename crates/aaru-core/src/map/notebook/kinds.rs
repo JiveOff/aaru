@@ -29,7 +29,6 @@ static KNOWN: LazyLock<Known> = LazyLock::new(|| {
     }
 });
 
-/// What is at a point.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum What {
     Gate,
@@ -40,7 +39,6 @@ pub enum What {
     Other,
 }
 
-/// A kind of points of the site.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Kind {
     pub name: String,
@@ -113,7 +111,6 @@ pub(super) fn kinds(answer: &[u8]) -> Result<Kinds> {
     Ok(kinds.collect())
 }
 
-/// The game's numbers, by English name.
 pub(super) struct Known {
     items: HashMap<String, u64>,
     monsters: HashMap<String, u64>,

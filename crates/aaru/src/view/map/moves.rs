@@ -14,7 +14,6 @@ const LEAVE: f32 = 0.16;
 const SPREAD: f32 = 0.24;
 /// A row of the list that lights up, or a group that unfolds.
 const TURN: f32 = 0.3;
-/// Between two lines of a group that unfolds.
 const LINE: f32 = 0.045;
 /// Lines further down arrive with this one.
 const LAST_LINE: usize = 8;
@@ -25,7 +24,6 @@ pub(super) const FLIGHT: f32 = 0.5;
 /// Further than this many windows, the camera is there at once: the map would rush by.
 const FAR: f32 = 1.5;
 
-/// Points that a switch of the list shows or hides.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Layer {
     Chests(ChestKind),
@@ -51,7 +49,6 @@ impl Layer {
     }
 }
 
-/// What can be turned on in the list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Toggle {
     Layer(Layer),

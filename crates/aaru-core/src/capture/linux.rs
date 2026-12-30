@@ -27,7 +27,6 @@ const LOOK_AT_STOP: Duration = Duration::from_millis(200);
 
 pub enum Captured {
     Started,
-    /// Kind and bytes of the frame.
     Packet(&'static str, Vec<u8>),
 }
 

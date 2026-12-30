@@ -19,7 +19,6 @@ pub struct Summary {
     pub at: i64,
     pub seconds: f64,
     pub total: f64,
-    /// Enemies hit and how many.
     pub enemies: Vec<(u64, usize)>,
     pub characters: Vec<Part>,
     /// Those of the team that were lent by the game: not the player's, even when the
@@ -56,7 +55,6 @@ pub struct Tally<'a> {
     pub timed: bool,
 }
 
-/// A team character's share.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Part {
     pub avatar: u64,

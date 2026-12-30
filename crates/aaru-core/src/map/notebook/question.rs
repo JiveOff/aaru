@@ -77,7 +77,6 @@ pub(super) struct Author {
     pub(super) name: String,
 }
 
-/// A route in a list.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Listed {
     #[serde(rename = "_id")]
@@ -101,7 +100,6 @@ impl Listed {
         self.author.as_ref().map_or("", |author| &author.name)
     }
 
-    /// Its page on the site.
     pub fn address(&self) -> String {
         format!("{SITE}/route/{}", self.id)
     }

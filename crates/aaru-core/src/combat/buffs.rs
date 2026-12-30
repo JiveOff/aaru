@@ -31,7 +31,6 @@ impl From<Stat> for String {
     }
 }
 
-/// Where an effect comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Origin {
     Attack,
@@ -70,7 +69,6 @@ impl Origin {
     }
 }
 
-/// What changes, and by how much when it is known.
 pub type Stats = Vec<(Stat, Option<f32>)>;
 
 /// An effect that changes stats, from when it is put on someone to when it is taken off.
@@ -128,7 +126,6 @@ pub struct Limits {
 #[serde(rename_all = "snake_case")]
 pub enum Only {
     Against,
-    /// Made by some effects of the character.
     SomeAttacks,
     Boosted,
 }
@@ -150,7 +147,6 @@ pub struct Stacks {
     /// `None` if it is not known.
     pub count: Option<u32>,
     pub shared: bool,
-    /// When they were given.
     pub since: i64,
 }
 

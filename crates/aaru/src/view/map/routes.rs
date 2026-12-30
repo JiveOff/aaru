@@ -24,7 +24,6 @@ const GROUPS: [u64; 4] = [SPECIALTIES, ORES, OTHERS[0], OTHERS[1]];
 
 pub(super) const ROW: f32 = 44.;
 
-/// Around a route shown whole, in pixels of the screen.
 const MARGIN: f32 = 70.;
 
 /// A step is not shown from closer than this.
@@ -157,7 +156,6 @@ impl RouteView {
         self.chosen.as_ref() == Some(route)
     }
 
-    /// Of the route on display, when a player made it.
     pub(super) fn author(&self) -> Option<&str> {
         let chosen = self.players.chosen.as_ref().filter(|_| self.open)?;
         Some(chosen.0.author())

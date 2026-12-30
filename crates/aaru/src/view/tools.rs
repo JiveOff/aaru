@@ -22,14 +22,12 @@ const FIGHT: [&str; 7] = [
     "buff",
 ];
 const PANEL: f32 = 352.;
-/// Lines shown of an opened message: a state can be long.
 const LINES: usize = 80;
 
 /// What the user looks at, on this page only: tools choose their own events.
 pub struct Watched {
     events: BTreeSet<&'static str>,
     paused: Option<Vec<Passed>>,
-    /// Number of the message whose content is shown.
     opened: Option<u64>,
     language: Language,
     /// The user asked for a new key, and has not confirmed yet.

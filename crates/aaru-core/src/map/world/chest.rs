@@ -40,7 +40,6 @@ pub struct Chest {
     pub state: State,
     /// In Unix milliseconds, the last time the game sent it.
     pub seen: i64,
-    /// When Aaru saw the player open it.
     pub opened: Option<i64>,
     /// The monsters around it, while it is locked. Some only come out when the player is
     /// beside the chest.

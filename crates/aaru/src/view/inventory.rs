@@ -24,7 +24,6 @@ pub(super) enum Shelf {
 #[derive(Clone)]
 struct Item {
     shelf: Shelf,
-    /// Folder and number of its picture.
     picture: (&'static str, u64),
     name: String,
     stars: u64,

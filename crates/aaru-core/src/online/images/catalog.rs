@@ -76,7 +76,6 @@ const LABEL_SITES: [(&str, &str); 4] = [
     ("f", "https://act-upload.hoyoverse.com/map_manage/"),
 ];
 
-/// Folder of the plans of the floors, named like the icons.
 pub const PLANS: &str = "floors";
 
 #[derive(Deserialize)]
@@ -89,7 +88,6 @@ pub(super) struct Catalog {
 pub(super) struct Folder {
     /// Larger images are shrunk to this width.
     pub(super) width: u32,
-    /// Name here -> path on the site.
     pub(super) files: HashMap<String, String>,
 }
 

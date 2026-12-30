@@ -28,7 +28,6 @@ use super::{Overlay, Pointer, REFRESH, REFRESH_IDLE, WHOLE};
 
 const TRY_AGAIN: Duration = Duration::from_secs(5);
 
-/// How the overlay goes over the game.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 enum Way {

@@ -8,7 +8,6 @@ use crate::account::materials::MORA;
 use crate::account::roster::Weapon;
 use crate::account::{gear, materials};
 
-/// Experience for one Mora.
 const CHARACTER_EXP_PER_MORA: u64 = 5;
 
 const WEAPON_EXP_PER_MORA: u64 = 10;

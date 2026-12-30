@@ -39,7 +39,6 @@ pub static TABLE: LazyLock<Table> = LazyLock::new(|| {
 #[derive(Default, Deserialize)]
 pub struct Texts {
     goals: HashMap<u64, String>,
-    /// Title and description.
     achievements: HashMap<u64, (String, String)>,
 }
 

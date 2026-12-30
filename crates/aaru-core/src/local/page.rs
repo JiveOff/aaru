@@ -22,7 +22,6 @@ use crate::fonts;
 const HTML: &str = include_str!("page/overlay.html");
 const SCRIPT: &str = include_str!("page/overlay.js");
 const MAX_CONNECTIONS: usize = 32;
-/// Largest request accepted, in bytes.
 const MAX_REQUEST: usize = 16 * 1024;
 const MAX_RECEIVED: usize = 1024;
 const MAX_SIDE: u16 = 8192;

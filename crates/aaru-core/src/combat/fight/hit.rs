@@ -14,7 +14,6 @@ pub struct Hit {
     /// The attacker, or whoever placed it.
     pub owner: EntityId,
     pub source: Source,
-    /// Dealt by one of the character's summons.
     pub indirect: bool,
     pub target: EntityId,
     pub damage: f32,
@@ -23,7 +22,6 @@ pub struct Hit {
     pub origin: Origin,
     /// Hash of the effect's internal name, see `origins::hash`.
     pub ability: Option<u64>,
-    /// Type of the summon or projectile that hit.
     pub gadget: Option<u64>,
     #[serde(default)]
     pub boost: Option<Reaction>,
@@ -116,7 +114,6 @@ pub enum Move {
     Jump,
 }
 
-/// What the player does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Cast {
     pub at: i64,
@@ -131,7 +128,6 @@ pub struct Cast {
     pub held: bool,
 }
 
-/// A reaction triggered on an enemy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Triggered {
     pub at: i64,

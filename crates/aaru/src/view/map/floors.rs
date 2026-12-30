@@ -9,7 +9,6 @@ pub(super) const SHADE: f32 = 0.66;
 const AGAIN: Duration = Duration::from_millis(500);
 const LIST: f32 = 280.;
 
-/// What the map shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum Level {
     #[default]

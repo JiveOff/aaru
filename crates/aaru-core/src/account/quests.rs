@@ -55,7 +55,6 @@ pub static QUESTS: LazyLock<Vec<Quest>> = LazyLock::new(|| {
     rows.into_iter().map(quest).collect()
 });
 
-/// By number of the point on the site.
 static POINTS: LazyLock<HashMap<u64, Point>> = LazyLock::new(|| {
     let scenes: HashMap<String, HashMap<String, Vec<Wanted>>> =
         toml::from_str(include_str!("../../../../config/quest_points.toml"))
@@ -76,7 +75,6 @@ pub enum Kind {
     Archon,
     Story,
     World,
-    /// Those that need a character, World Quests in the game.
     Homework,
     Revelation,
     Naturalist,
@@ -102,7 +100,6 @@ struct Row(
     Option<(u64, u32)>,
 );
 
-/// What the player can do about a quest.
 #[derive(Clone, Copy)]
 pub enum Status {
     Done,
@@ -111,7 +108,6 @@ pub enum Status {
     /// Received too, but for the next day, or for another quest.
     Waiting,
     Rank(u64),
-    /// The character, and the level that it needs.
     Level(u64, u32),
     After(&'static Quest),
     /// The game's conditions are not in its public data.
@@ -136,7 +132,6 @@ pub struct Quest {
     pub primogems: u64,
     is_over: bool,
     character: Option<(u64, u32)>,
-    /// The ones that the game can give in its place.
     instead: Vec<u64>,
 }
 
@@ -214,7 +209,6 @@ impl Quest {
         matches!(self.kind, Kind::Homework | Kind::Revelation) && !self.is_shown(account, roster)
     }
 
-    /// Whether the game gave another one instead.
     fn is_replaced(&self, finished: &BTreeSet<u64>) -> bool {
         self.instead.iter().any(|id| finished.contains(id))
     }
@@ -293,7 +287,6 @@ pub fn points_done(scene: u64, finished: &BTreeSet<u64>) -> usize {
 #[derive(Default, Deserialize)]
 pub struct Texts {
     regions: HashMap<u64, String>,
-    /// Title and description.
     quests: HashMap<u64, (String, String)>,
     /// Such as "Prologue: Act I", often nothing, then its title.
     chapters: HashMap<u64, (String, String)>,

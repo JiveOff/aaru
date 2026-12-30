@@ -137,7 +137,6 @@ pub fn is_gathered(item: u64) -> bool {
     ITEMS.iter().any(|(_, known)| *known == item)
 }
 
-/// What an object of the game gives once gathered.
 pub fn gathered_from(gadget: u64) -> Option<u64> {
     GATHERS.get(&gadget).copied()
 }

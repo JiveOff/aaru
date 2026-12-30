@@ -71,7 +71,6 @@ type Told<T> = Vec<(u64, T)>;
 
 #[derive(Default)]
 pub struct Follower {
-    /// Its first hit.
     started: Option<i64>,
     pub numbers: Numbers,
     count: u64,
@@ -112,7 +111,6 @@ impl Follower {
         events
     }
 
-    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn follow(
         &mut self,
         fight: &Fight,
@@ -142,26 +140,8 @@ impl Follower {
             }
             new.push((at, (kind, event)));
         };
-        self.waiting = false;
-        let mut current = fight.buffs.clone();
-        for buff in &mut current {
-            let Some(end) = buff.end else {
-                continue;
-            };
-            // Another amount of the same effect takes over.
-            let replaced = fight.buffs.iter().any(|next| {
-                (next.target, next.effect) == (buff.target, buff.effect) && next.at == end
-            });
-            if !replaced && now.saturating_sub(end) < SURE_END {
-                buff.end = None;
-                self.waiting = true;
-            }
-        }
-        // No doubt either once the last hit it was for has landed.
-        for buff in current.iter_mut().filter(|buff| buff.bonus.is_some()) {
-            let ends = [buff.end, fight.used_up(buff)];
-            buff.end = ends.into_iter().flatten().min();
-        }
+        let current;
+        (current, self.waiting) = settled_buffs(fight, now);
         let same = |a: &Buff, b: &Buff| {
             let key = |buff: &Buff| (buff.at, buff.target, buff.effect, buff.step);
             key(a) == key(b) && a.bonus == b.bonus
@@ -229,6 +209,32 @@ impl Follower {
         new.sort_by_key(|(at, _)| *at);
         events.extend(new.into_iter().map(|(_, event)| event));
     }
+}
+
+/// The buffs with the ends that are sure, and whether another one may be soon.
+fn settled_buffs(fight: &Fight, now: i64) -> (Vec<Buff>, bool) {
+    let mut waiting = false;
+    let mut current = fight.buffs.clone();
+    for buff in &mut current {
+        let Some(end) = buff.end else {
+            continue;
+        };
+        // Another amount of the same effect takes over.
+        let replaced = fight
+            .buffs
+            .iter()
+            .any(|next| (next.target, next.effect) == (buff.target, buff.effect) && next.at == end);
+        if !replaced && now.saturating_sub(end) < SURE_END {
+            buff.end = None;
+            waiting = true;
+        }
+    }
+    // No doubt either once the last hit it was for has landed.
+    for buff in current.iter_mut().filter(|buff| buff.bonus.is_some()) {
+        let ends = [buff.end, fight.used_up(buff)];
+        buff.end = ends.into_iter().flatten().min();
+    }
+    (current, waiting)
 }
 
 /// What to tell: its number, and whether it did not happen after all. The list only
@@ -357,7 +363,6 @@ fn action(cast: &Cast, names: &Names) -> Value {
     })
 }
 
-/// What a character has reached.
 #[derive(Clone, PartialEq)]
 struct Level {
     level: u32,

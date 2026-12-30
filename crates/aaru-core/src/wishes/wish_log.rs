@@ -24,7 +24,6 @@ pub mod wine;
 pub(crate) const PAUSE: Duration = Duration::from_millis(400);
 const RETRY_AFTER: Duration = Duration::from_secs(3);
 const TRIES: usize = 5;
-/// Also the most the service gives.
 const PAGE: usize = 20;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,7 +66,6 @@ impl Link {
         .then_some(link)
     }
 
-    /// The same history, with a key read in the game's packets.
     pub fn with(key: &WebKey) -> Self {
         Self(key.address("/gacha_info/api/getGachaLog"))
     }
@@ -122,7 +120,6 @@ pub fn finds_game() -> bool {
     installed().is_some()
 }
 
-/// The game's folder, on this computer.
 #[cfg(not(target_os = "linux"))]
 fn installed() -> Option<PathBuf> {
     let user = PathBuf::from(std::env::var_os("USERPROFILE")?);

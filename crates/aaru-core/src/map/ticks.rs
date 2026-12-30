@@ -16,11 +16,9 @@ const PAGE: &str =
 /// What the site answers to someone who is not signed in.
 const SIGNED_OUT: i64 = -2004;
 
-/// By number of the map on the site.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Ticks(BTreeMap<u32, Ticked>);
 
-/// Those of a map.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Ticked {
     /// When they were pasted, in Unix milliseconds.
@@ -37,11 +35,9 @@ pub struct Counts {
     pub others: usize,
 }
 
-/// What was pasted: the points of each map.
 #[derive(Debug, PartialEq)]
 pub struct Pasted(BTreeMap<u32, BTreeMap<u64, u64>>);
 
-/// Why nothing was taken from what was pasted.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Refusal {
     SignedOut,

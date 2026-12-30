@@ -184,7 +184,6 @@ impl Layout {
 }
 
 impl Place {
-    /// Left and top of an element of this size.
     pub fn position(self, size: [f32; 2], screen: [f32; 2]) -> [f32; 2] {
         [
             self.x.position(size[0], screen[0]),

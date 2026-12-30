@@ -94,7 +94,6 @@ pub fn record(entry: &Value) -> Result<Wish> {
     })
 }
 
-/// An account found in a file.
 #[derive(Debug, PartialEq)]
 pub struct Account {
     pub uid: u64,

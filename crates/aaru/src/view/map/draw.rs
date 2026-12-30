@@ -8,7 +8,6 @@ use super::*;
 
 pub(super) type Picture = Arc<RenderImage>;
 
-/// Half the size of a chest's badge, and of a dot.
 const BADGE: f32 = 14.;
 const DOT: f32 = 3.;
 /// How far outside the window a mark can still show, in pixels of the screen.
@@ -56,14 +55,12 @@ pub(super) struct Sign {
 
 pub(super) struct Scene {
     pub camera: Camera,
-    /// Pixels of the screen for a unit of GPUI.
     pub scale: f32,
     pub tiles: Vec<(Tile, Picture)>,
     /// Of the floors under the ground: over the background, `shade` darker.
     pub plans: Vec<Plan>,
     pub shade: f32,
     pub icons: HashMap<ChestKind, Picture>,
-    /// By group of the official map.
     pub labels: HashMap<u64, Picture>,
     pub gates: Gates,
     pub trail: Drawn,
@@ -81,7 +78,6 @@ pub(super) type Gates = HashMap<GateKind, [Picture; 2]>;
 pub(super) struct Route {
     pub walks: Vec<Walk>,
     pub current: Option<usize>,
-    /// Recommended by the site.
     pub official: bool,
 }
 

@@ -9,7 +9,6 @@ use super::*;
 
 const HEIGHT: f32 = 26.;
 
-/// Which gauges a section shows.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Section {
     Energy,

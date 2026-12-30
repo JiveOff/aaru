@@ -6,7 +6,7 @@ use std::io::{BufRead, BufReader};
 
 use aaru_core::account::gear;
 use aaru_core::combat::buffs::Buff;
-use aaru_core::combat::{Combat, Count, Hit, Kind, Source};
+use aaru_core::combat::{Combat, Compared, Count, Fight, Hit, Kind, Source};
 use aaru_core::export::{fight_file, gcsim};
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
@@ -18,6 +18,11 @@ use super::Line;
 
 fn replay(path: &str) -> Result<Combat> {
     let mut combat = Combat::default();
+    replay_in(&mut combat, path)?;
+    Ok(combat)
+}
+
+fn replay_in(combat: &mut Combat, path: &str) -> Result<()> {
     for line in BufReader::new(File::open(path)?).lines() {
         if let Ok(Line::Command {
             time,
@@ -33,7 +38,7 @@ fn replay(path: &str) -> Result<Combat> {
             );
         }
     }
-    Ok(combat)
+    Ok(())
 }
 
 pub(super) fn export(path: &str, number: &str) -> Result<()> {
@@ -218,78 +223,20 @@ pub(super) fn resists(path: &str) -> Result<()> {
 
 /// Amounts are compared for effects whose caster is not the target: only then do the
 /// packets give them.
-#[expect(clippy::too_many_lines, reason = "older than the limit")]
 pub(super) fn buffs(path: &str) -> Result<()> {
     protocol::load_project()?;
     let mut combat = Combat::default();
     combat.compared = Some(Vec::new());
-    for line in BufReader::new(File::open(path)?).lines() {
-        if let Ok(Line::Command {
-            time,
-            command_id,
-            data,
-            ..
-        }) = serde_json::from_str(&line?)
-        {
-            let at = time.timestamp_millis();
-            combat.command(at, command_id, &BASE64_STANDARD.decode(data)?);
-        }
-    }
+    replay_in(&mut combat, path)?;
     let names = Names::load(Lang::English)?;
-    let who = |source: Source| match source {
-        Source::Avatar { avatar, .. } => names.avatar(avatar),
-        Source::Monster(monster) => format!("enemy {monster}"),
-        _ => "-".to_owned(),
-    };
     for fight in &combat.fights {
         let Some(start) = fight.started() else {
             continue;
         };
         let team: Vec<String> = fight.team.iter().map(|a| names.avatar(*a)).collect();
         println!("\n== {} for {:.1} s", team.join(", "), fight.seconds());
-        let seconds = |at: i64| (at - start) as f64 / 1000.0;
         for buff in &fight.buffs {
-            // What the fight kept: the game gives the same numbers again later.
-            let own = fight.own.get(&buff.target).copied().map(Kind::Avatar);
-            let enemy = || fight.enemies.get(&buff.target).map(|e| e.kind);
-            let target = match own.or_else(enemy) {
-                Some(Kind::Avatar(avatar)) => names.avatar(avatar),
-                Some(Kind::Monster(monster)) => format!("enemy {monster}"),
-                _ => "?".to_owned(),
-            };
-            let stats = buff.stats.iter().map(|(stat, value)| match value {
-                Some(value) => format!("{} {value}", stat.key()),
-                None => format!("{} ?", stat.key()),
-            });
-            println!(
-                "{:8.2} {:>8} {} -> {target}: {} ({:?}, {:?}/{}) {}",
-                seconds(buff.at),
-                buff.end
-                    .map_or("-".to_owned(), |end| format!("{:.2}", seconds(end))),
-                who(buff.source),
-                buff.name(Lang::English).unwrap_or("?"),
-                buff.origin(),
-                buff.effect,
-                buff.step,
-                stats.collect::<Vec<_>>().join(", ")
-            );
-            if let Some(bonus) = buff.bonus {
-                let used_up = fight.used_up(buff).map(seconds);
-                println!("{:18}{bonus:?}, used up at {used_up:?}", "");
-                // Which attacks used it, or not.
-                let mut attacks: BTreeMap<String, [u32; 2]> = BTreeMap::new();
-                let during = |h: &&Hit| h.owner == buff.target && buff.is_active(h.at);
-                for hit in fight.hits.iter().filter(during) {
-                    let what = (hit.ability, hit.gadget, hit.origin, hit.element);
-                    let [given, _] = fight.hit_buffs(hit);
-                    let mut given = given.iter().flat_map(|line| &line.stats);
-                    let has = given.any(|(stat, _)| buff.stats.iter().any(|(s, _)| s == stat));
-                    attacks.entry(format!("{what:?}")).or_default()[usize::from(!has)] += 1;
-                }
-                for (what, [with, without]) in attacks {
-                    println!("{:20}{what}: {with} with, {without} without", "");
-                }
-            }
+            print_buff(fight, buff, start, &names);
         }
         let buffed = fight
             .hits
@@ -301,10 +248,64 @@ pub(super) fn buffs(path: &str) -> Result<()> {
             fight.hits.len()
         );
     }
-    let compared = combat.compared.unwrap_or_default();
+    print_compared(&combat.compared.unwrap_or_default());
+    Ok(())
+}
+
+fn print_buff(fight: &Fight, buff: &Buff, start: i64, names: &Names) {
+    let seconds = |at: i64| (at - start) as f64 / 1000.0;
+    let caster = match buff.source {
+        Source::Avatar { avatar, .. } => names.avatar(avatar),
+        Source::Monster(monster) => format!("enemy {monster}"),
+        _ => "-".to_owned(),
+    };
+    // What the fight kept: the game gives the same numbers again later.
+    let own = fight.own.get(&buff.target).copied().map(Kind::Avatar);
+    let enemy = || fight.enemies.get(&buff.target).map(|e| e.kind);
+    let target = match own.or_else(enemy) {
+        Some(Kind::Avatar(avatar)) => names.avatar(avatar),
+        Some(Kind::Monster(monster)) => format!("enemy {monster}"),
+        _ => "?".to_owned(),
+    };
+    let stats = buff.stats.iter().map(|(stat, value)| match value {
+        Some(value) => format!("{} {value}", stat.key()),
+        None => format!("{} ?", stat.key()),
+    });
+    println!(
+        "{:8.2} {:>8} {} -> {target}: {} ({:?}, {:?}/{}) {}",
+        seconds(buff.at),
+        buff.end
+            .map_or("-".to_owned(), |end| format!("{:.2}", seconds(end))),
+        caster,
+        buff.name(Lang::English).unwrap_or("?"),
+        buff.origin(),
+        buff.effect,
+        buff.step,
+        stats.collect::<Vec<_>>().join(", ")
+    );
+    if let Some(bonus) = buff.bonus {
+        let used_up = fight.used_up(buff).map(seconds);
+        println!("{:18}{bonus:?}, used up at {used_up:?}", "");
+        // Which attacks used it, or not.
+        let mut attacks: BTreeMap<String, [u32; 2]> = BTreeMap::new();
+        let during = |h: &&Hit| h.owner == buff.target && buff.is_active(h.at);
+        for hit in fight.hits.iter().filter(during) {
+            let what = (hit.ability, hit.gadget, hit.origin, hit.element);
+            let [given, _] = fight.hit_buffs(hit);
+            let mut given = given.iter().flat_map(|line| &line.stats);
+            let has = given.any(|(stat, _)| buff.stats.iter().any(|(s, _)| s == stat));
+            attacks.entry(format!("{what:?}")).or_default()[usize::from(!has)] += 1;
+        }
+        for (what, [with, without]) in attacks {
+            println!("{:20}{what}: {with} with, {without} without", "");
+        }
+    }
+}
+
+fn print_compared(compared: &[Compared]) {
     let [mut same, mut unknown] = [0, 0];
     let mut wrong: HashMap<String, u32> = HashMap::new();
-    for (effect, step, told, computed) in &compared {
+    for (effect, step, told, computed) in compared {
         let close = |stat, value: f32| {
             let mut told = told.iter().filter(|(s, _)| *s == stat);
             told.any(|(_, told)| told.is_some_and(|t| (t - value).abs() <= 0.001 * t.abs()))
@@ -327,5 +328,4 @@ pub(super) fn buffs(path: &str) -> Result<()> {
     for (what, count) in wrong {
         println!("{count} x {what}");
     }
-    Ok(())
 }

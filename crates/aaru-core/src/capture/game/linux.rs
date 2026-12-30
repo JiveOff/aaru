@@ -13,7 +13,6 @@ pub fn is_open() -> Option<bool> {
     is_in(Path::new("/proc"))
 }
 
-/// Whether this process is the game.
 pub fn is(process: u32) -> bool {
     is_game(&Path::new("/proc").join(process.to_string()))
 }

@@ -17,7 +17,6 @@ const FINEST: i32 = -2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Period {
-    /// The last one, while the game is closed.
     Session,
     Today,
     Week,
@@ -53,7 +52,6 @@ impl Period {
 /// Account, and version of the trail.
 type Source = (Option<u64>, u64);
 
-/// What to show.
 #[derive(Clone, Copy, PartialEq)]
 struct Wanted {
     source: Source,

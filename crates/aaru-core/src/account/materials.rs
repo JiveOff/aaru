@@ -88,7 +88,6 @@ struct Drops {
     enemies: Vec<u64>,
 }
 
-/// The enemies that drop each item.
 static DROPS: LazyLock<HashMap<u64, HashSet<u64>>> = LazyLock::new(|| {
     let groups: Vec<Drops> =
         serde_json::from_str(include_str!("../../../../data/drops.json")).expect("data/drops.json");

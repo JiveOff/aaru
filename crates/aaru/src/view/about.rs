@@ -17,7 +17,6 @@ use super::{OFFICIAL, Stats, build};
 use crate::assets::LOGO_ICON;
 use crate::{overlay, restart, theme};
 
-/// Where the installation of an update is.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Installing {
     No,

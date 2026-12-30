@@ -24,11 +24,9 @@ pub(super) const AFFINITIES: [Affinity; 7] = [
 
 #[derive(Default)]
 pub(super) struct CharacterView {
-    /// Displayed character; otherwise the first in the list.
     pub(super) shown: Option<u64>,
     /// The one lent by the game, and not the player's own.
     pub(super) lent: bool,
-    /// What the site says of the characters shown so far.
     pub(super) sheets: RefCell<Sheets>,
     /// Talent or constellation described.
     pub(super) talent: usize,

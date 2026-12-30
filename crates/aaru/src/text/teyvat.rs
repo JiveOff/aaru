@@ -25,13 +25,10 @@ pub struct Teyvat {
     pub live_detail: &'static str,
     pub nothing: &'static str,
     pub accepted: &'static str,
-    /// Under the two above.
     pub when_connected: &'static str,
     pub soon: &'static str,
     pub sending: &'static str,
-    /// Followed by a time.
     pub sent: &'static str,
-    /// Around the name of the account there.
     pub account: [&'static str; 2],
     pub key_refused: &'static str,
     pub key_refused_detail: &'static str,

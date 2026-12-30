@@ -12,7 +12,6 @@ use crate::theme;
 const HEIGHT: f32 = 2.;
 /// From one end to the other, in seconds.
 const LAP: f32 = 1.4;
-/// Before the next one, in seconds.
 const REST: f32 = 0.25;
 /// Length of the light, for a line of 1.
 const LIGHT: f32 = 0.3;

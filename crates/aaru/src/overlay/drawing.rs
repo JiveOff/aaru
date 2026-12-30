@@ -5,7 +5,7 @@ use aaru_core::map::world::Player;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::content::{Damage, Display, Log, Moment, Played, Talent, Training, button};
+use super::content::{Damage, Display, Log, Member, Moment, Played, Talent, Training, button};
 use super::layout::{Edge, Layout, Place};
 use super::motion::{Motion, progress};
 use super::nearby::Nearby;
@@ -140,9 +140,8 @@ impl Drawing<'_> {
     }
 
     /// `shown`: how much of it has come into place, from 0 to 1.
-    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn damage(&self, damage: &Damage, shown: f32) -> Node {
-        let (text, ui) = (self.text, self.ui);
+        let ui = self.ui;
         let place = self.layout.damage;
         let [left, top] = place.position(damage.size(), self.screen);
         // Comes from the edge it is attached to.
@@ -156,52 +155,46 @@ impl Drawing<'_> {
             let mut bars = self.motion.bars.shown.iter();
             let bar = bars.find(|b| b.avatar == member.avatar);
             let (row, length) = bar.map_or((i as f32, 0.), |b| (b.row, b.length));
-            h_flex()
+            self.member(member, length)
                 .absolute()
                 .top(ui.px(row * ROW))
                 .left_0()
                 .right_0()
-                .h(ui.px(ROW))
                 // Overtaken: the one going up stays readable where they cross.
                 .when(row < i as f32 - 0.1, |this| this.opacity(0.25))
-                .gap(ui.px(9.))
-                .child(ui.face(member.avatar, 26.))
-                .child(
-                    div()
-                        .flex_1()
-                        .h(ui.px(5.))
-                        .rounded_full()
-                        .bg(rgba(0xffffff1f))
-                        .child(
-                            div()
-                                .h_full()
-                                .rounded_full()
-                                .bg(member.color)
-                                .w(relative(length)),
-                        ),
-                )
-                .child(
-                    h_flex()
-                        .w(ui.px(64.))
-                        .justify_end()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(text.number(member.dps)),
-                )
-                .child(
-                    h_flex()
-                        .w(ui.px(48.))
-                        .justify_end()
-                        .text_color(faint())
-                        .child(text.brief(member.damage)),
-                )
         });
+        // By default, hides the game's chat button.
+        panel(ui, 0.97)
+            .flex_col()
+            .items_stretch()
+            .absolute()
+            .left(ui.px(left))
+            .top(ui.px(top))
+            .opacity(shown)
+            .w(ui.px(DAMAGE_WIDTH))
+            .h(ui.px(damage.size()[1]))
+            .px(ui.px(15.))
+            // The border is part of it.
+            .pt(ui.px(DAMAGE_PADDING) - px(1.))
+            .child(self.damage_title(damage))
+            .child(
+                div()
+                    .relative()
+                    .h(ui.px(ROW * damage.team.len() as f32))
+                    .children(rows),
+            )
+    }
+
+    /// The DPS on the left, the damage on the right.
+    fn damage_title(&self, damage: &Damage) -> Node {
+        let (text, ui) = (self.text, self.ui);
         let state = if damage.live {
             text.menu.live
         } else {
             text.training.review
         };
         let clock = format!("{}:{:02}", damage.seconds / 60, damage.seconds % 60);
-        let title = h_flex()
+        h_flex()
             .gap(ui.px(11.))
             .mb(ui.px(TITLE[2]))
             .h(ui.px(TITLE[0] + TITLE[1]))
@@ -248,26 +241,43 @@ impl Drawing<'_> {
                             .text_color(faint())
                             .child(text.damage),
                     ),
-            );
-        // By default, hides the game's chat button.
-        panel(ui, 0.97)
-            .flex_col()
-            .items_stretch()
-            .absolute()
-            .left(ui.px(left))
-            .top(ui.px(top))
-            .opacity(shown)
-            .w(ui.px(DAMAGE_WIDTH))
-            .h(ui.px(damage.size()[1]))
-            .px(ui.px(15.))
-            // The border is part of it.
-            .pt(ui.px(DAMAGE_PADDING) - px(1.))
-            .child(title)
+            )
+    }
+
+    /// `length`: of the bar, from 0 to 1.
+    fn member(&self, member: &Member, length: f32) -> Node {
+        let (text, ui) = (self.text, self.ui);
+        h_flex()
+            .h(ui.px(ROW))
+            .gap(ui.px(9.))
+            .child(ui.face(member.avatar, 26.))
             .child(
                 div()
-                    .relative()
-                    .h(ui.px(ROW * damage.team.len() as f32))
-                    .children(rows),
+                    .flex_1()
+                    .h(ui.px(5.))
+                    .rounded_full()
+                    .bg(rgba(0xffffff1f))
+                    .child(
+                        div()
+                            .h_full()
+                            .rounded_full()
+                            .bg(member.color)
+                            .w(relative(length)),
+                    ),
+            )
+            .child(
+                h_flex()
+                    .w(ui.px(64.))
+                    .justify_end()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(text.number(member.dps)),
+            )
+            .child(
+                h_flex()
+                    .w(ui.px(48.))
+                    .justify_end()
+                    .text_color(faint())
+                    .child(text.brief(member.damage)),
             )
     }
 
@@ -541,7 +551,6 @@ impl Drawing<'_> {
 #[derive(Clone, Copy)]
 pub(super) struct Ui {
     pub(super) scale: f32,
-    /// The screen's pixels in one of GPUI's.
     pub(super) density: f32,
 }
 

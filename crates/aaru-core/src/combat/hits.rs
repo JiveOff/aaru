@@ -12,7 +12,6 @@ use crate::protocol::tree::Message;
 
 const REMEMBERED_HITS: usize = 512;
 
-/// What the packet says of a hit.
 struct Strike {
     attacker: EntityId,
     target: EntityId,
@@ -159,7 +158,6 @@ impl Combat {
         }
     }
 
-    /// Hash of the effect behind a hit.
     fn effect(&self, strike: &Strike) -> Option<u64> {
         let key = (strike.caster?, strike.number?);
         self.abilities.get(&key).copied()
@@ -224,7 +222,6 @@ impl Combat {
         }
     }
 
-    /// Adds a hit to the fight going on, or to the one it opens.
     pub(super) fn count(&mut self, hit: Hit, absorbed: f32) {
         self.never_stopped(hit.at);
         let taken = matches!(self.kind(hit.target), Some(Kind::Avatar(_)));
@@ -302,7 +299,6 @@ impl Combat {
         self.buffs.iter().filter(concerned).cloned().collect()
     }
 
-    /// Takes back a hit the server refused.
     pub(super) fn remove(&mut self, seen: Seen) {
         let refused = |hit: &Hit| {
             hit.at == seen.at

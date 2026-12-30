@@ -246,7 +246,6 @@ impl Combat {
         matches!(self.kind(id), Some(Kind::Monster(monster)) if gear::is_harmless(monster))
     }
 
-    /// Goes from a summon back to its owner.
     pub(super) fn origin(&self, attacker: EntityId, target: EntityId) -> (Source, EntityId) {
         if attacker == target {
             return (Source::Unattributed, attacker);

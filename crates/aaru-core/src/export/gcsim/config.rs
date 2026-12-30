@@ -30,7 +30,6 @@ pub(super) struct Known {
     sets: HashSet<String>,
 }
 
-/// What prevents a fight from being simulated.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Problem {
     /// Fight recorded without its actions or characters.

@@ -12,7 +12,6 @@ use crate::overlay::*;
 
 const BADGE: f32 = 28.;
 
-/// The nearest one, named under the disc.
 const NEAREST: f32 = 36.;
 
 /// What its ring can stand for, in metres.

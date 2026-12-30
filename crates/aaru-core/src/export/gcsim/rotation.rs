@@ -45,9 +45,7 @@ pub struct Action {
     pub avatar: u64,
     /// `Normal(3)` for a string of three hits.
     pub kind: Move,
-    /// Since the first action, in milliseconds.
     pub at: i64,
-    /// Last hit of the action.
     pub(super) until: i64,
     /// Skill held instead of tapped, when it can be told.
     pub(super) held: bool,

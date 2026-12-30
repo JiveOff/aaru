@@ -57,7 +57,6 @@ pub struct Line {
     pub id: u64,
     /// As the game gives it, assumed to be on the server's clock like that of the wishes.
     pub time: NaiveDateTime,
-    /// Negative when spent.
     pub amount: i64,
     pub reason: String,
     /// From a file, until the game's service gives it.
@@ -72,7 +71,6 @@ pub struct Ledger {
     /// Unix milliseconds of the last complete reading.
     pub read_at: Option<i64>,
     lang: Option<Lang>,
-    /// Oldest to newest.
     lines: BTreeMap<Coin, Vec<Line>>,
 }
 
@@ -87,7 +85,6 @@ pub struct Totals {
     pub uses: Vec<(String, i64)>,
 }
 
-/// A week, from its Monday.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Week {
     pub monday: NaiveDate,
@@ -253,7 +250,6 @@ fn by_reason<'a>(lines: impl Iterator<Item = (&'a Line, i64)>) -> (i64, Vec<(Str
 pub struct Reading {
     pub uid: u64,
     pub ledger: Ledger,
-    /// Why some currencies are left as they were.
     pub problem: Option<Problem>,
 }
 

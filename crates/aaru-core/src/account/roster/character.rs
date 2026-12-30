@@ -47,7 +47,6 @@ pub const HEALING: u32 = 26;
 
 pub const ELEMENTAL_MASTERY: u32 = 28;
 
-/// Damage bonus per element.
 pub const DAMAGE_BONUSES: [(Element, u32); 8] = [
     (Element::Physical, 30),
     (Element::Pyro, 40),
@@ -64,7 +63,6 @@ pub(super) const OWNED: u32 = 1;
 
 const FIRST_AVATAR: u64 = 10000000;
 
-/// What a list of characters is sorted by.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Sort {
@@ -262,7 +260,6 @@ impl Character {
         gear::depot(self.depot).and_then(gear::Depot::element)
     }
 
-    /// Sort key: the highest first, then the best and the newest.
     pub fn sort_key(&self, sort: Sort) -> impl Ord + use<> {
         let level = u64::from(self.level);
         let stars = gear::avatar_stars(self.avatar).unwrap_or_default();
