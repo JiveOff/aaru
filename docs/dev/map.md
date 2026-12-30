@@ -108,10 +108,10 @@
   nowhere only shows once finished: half of these are absent from a very advanced account. Some of
   the others are of past events too, and nothing says so in the data: they stay "to do".
   The same title twice in a region is one row: the game gives one of them.
-- Where a quest starts, in this order (`Quest::point`, then `Quest::start`): its point on the
-  official map, or the first step of the quest in the game's data (the mark over it, a place, an object, or
-  a person who does not move). On the 300 quests that have both, 223 are less than 50 m apart, 36
-  more than 300 m or in another world: the card says that it is approximate. The next steps are too far.
+- Where a quest starts: its point on the official map, or the first step of the quest in the
+  game's data (the mark over it, a place, an object, or a person who does not move). On the 300
+  quests that have both, 223 are less than 50 m apart, 36 more than 300 m or in another world:
+  past 150 m the point is of a later step, and the game's data wins (`MapView::point_of_start`).
 - A quest opened from another page is `Chosen::Quest`: drawn even when the World Quests are off.
 - An achievement of `TRIGGER_FINISH_QUEST_*` or `TRIGGER_FINISH_PARENT_QUEST_*` has the numbers of its
   quests (`Achievement::quests`). It may be for one step or one choice: a finished quest does not

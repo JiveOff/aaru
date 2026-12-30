@@ -167,12 +167,13 @@ impl MapView {
         let zoom = self.camera.map_or(1., |camera| camera.zoom);
         let labels = self.labels_among(filters);
         let labels = labels.filter(|(_, label)| GateKind::of_label(label.id).is_none());
+        let own = self.point_of_start().map(|(id, _)| id);
         labels.flat_map(move |(group, label)| {
             let is_chosen = |id| self.chosen == Some(Chosen::Place(label.id, id));
             let is_ticked = |p: &&Place| self.is_done(model, p.id);
             let places = self.found(group, label.id).iter();
             // Drawn on its own.
-            let places = places.filter(|place| Some(place.id) != self.quest_point());
+            let places = places.filter(move |place| Some(place.id) != own);
             let (ticked, places): (Vec<&Place>, Vec<&Place>) = places.partition(is_ticked);
             let ticked = if filters.opened { ticked } else { Vec::new() };
             let all = [(places, None), (ticked, Some(State::Opened))].into_iter();

@@ -6,6 +6,9 @@ use aaru_core::quests::{self, GROUP, LABEL, Quest};
 use super::draw::What;
 use super::*;
 
+/// In metres, between a point of the site and where the game starts the same quest.
+const SAME_PLACE: f32 = 150.;
+
 impl MapView {
     /// The quest opened from another page.
     fn quest(&self) -> Option<&'static Quest> {
@@ -32,19 +35,25 @@ impl MapView {
         self.label(LABEL)
     }
 
-    fn at_point(&self) -> Option<[f32; 2]> {
+    fn quest_start(&self) -> Option<[f32; 2]> {
+        let (scene, at) = self.quest()?.start?;
+        (scene == self.map.scene).then(|| self.map.place(at))
+    }
+
+    /// Its point, unless the site shows a later step: the game starts it elsewhere.
+    pub(super) fn point_of_start(&self) -> Option<(u64, [f32; 2])> {
         let id = self.quest_point()?;
         let mut places = self.found(GROUP, LABEL).iter();
-        Some(places.find(|place| place.id == id)?.at)
+        let at = places.find(|place| place.id == id)?.at;
+        let start = self.quest_start();
+        let is_near = start.is_none_or(|start| self.map.distance(start, at) < SAME_PLACE);
+        is_near.then_some((id, at))
     }
 
     /// Its point, or where the game starts it.
     fn quest_place(&self) -> Option<[f32; 2]> {
-        let start = || {
-            let (scene, at) = self.quest()?.start?;
-            (scene == self.map.scene).then(|| self.map.place(at))
-        };
-        self.at_point().or_else(start)
+        let point = self.point_of_start().map(|(_, at)| at);
+        point.or_else(|| self.quest_start())
     }
 
     /// Goes to the quest, then to its point once the site has given it.
@@ -149,7 +158,7 @@ impl Stats {
         let badge = if done { text.is_done } else { text.is_todo };
         let title = self.quest_texts.title(quest).to_owned();
         let chapter = self.quest_texts.chapter(quest);
-        let approximate = view.at_point().is_none().then_some(text.approximate);
+        let approximate = view.point_of_start().is_none().then_some(text.approximate);
         let rows = note_rows(note.is_some() || approximate.is_some());
         let body = chapter.map(|chapter| div().text_color(theme::secondary()).child(chapter));
         let body = body.into_iter().chain(note);
