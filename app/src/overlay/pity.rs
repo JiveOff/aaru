@@ -71,13 +71,13 @@ impl Pity {
         if model.wishes.wishes.is_empty() {
             return None;
         }
-        let opened = model.world.wish_screen(now)?;
+        model.world.wish_screen(now)?;
         let chronicled = match &model.world.banners {
             Some(banners) => banners.contains(&Banner::Chronicled),
             None => banners::has_chronicled(now, model.wishes.timezone),
         };
         let lucky = model.world.wished.filter(|(at, _)| is_lucky(*at));
-        let pity = Self::of(&model.wishes.revealed(opened, now), chronicled);
+        let pity = Self::of(&model.wishes, chronicled);
         Self { lucky, ..pity }.wanted(settings)
     }
 
