@@ -13,16 +13,20 @@ use std::time::SystemTime;
 use aaru_core::account::{Account, Profile};
 use aaru_core::combat::Fight;
 use aaru_core::fight_store;
+use aaru_core::found::Found;
 use aaru_core::harvest::Harvest;
 use aaru_core::history;
 use aaru_core::ledger::Ledger;
+use aaru_core::map::Map;
 use aaru_core::marks::Marks;
+use aaru_core::passed::Passed;
 use aaru_core::protocol::{self, Command};
 use aaru_core::roster::{self, Roster};
 use aaru_core::sessions::Sessions;
 use aaru_core::ticks::Ticks;
 use aaru_core::wish_files;
 use aaru_core::wishes::{self, History};
+use aaru_core::world::World;
 use chrono::Local;
 use serde::de::DeserializeOwned;
 
@@ -47,6 +51,10 @@ pub const CHALLENGES: &str = "challenges.json";
 pub const HARVEST: &str = "gathered.json";
 /// What they ticked on the official map.
 pub const TICKS: &str = "ticks.json";
+/// What they marked as found in Aaru.
+pub const FOUND: &str = "found.json";
+/// Where the game would have sent the Mora chests left.
+pub const PASSED: &str = "passed.json";
 /// Where the player went.
 pub const TRAIL: &str = "trail.jsonl";
 /// When it was played.
@@ -234,6 +242,8 @@ impl Model {
         let now = Local::now().timestamp_millis();
         self.harvest.complete(read(file(uid, HARVEST)), now);
         self.ticks = read(file(uid, TICKS));
+        self.found = read(file(uid, FOUND));
+        self.passed = read(file(uid, PASSED));
         self.sessions = saved_sessions(uid);
         self.goals = read(file(uid, GOALS));
         if let Some(path) = file(uid, HISTORY) {
@@ -261,6 +271,8 @@ impl Model {
         self.world.forget();
         self.harvest = Harvest::default();
         self.ticks = Ticks::default();
+        self.found = Found::default();
+        self.passed = Passed::default();
         self.guide = None;
         self.goals.clear();
         self.wishes = History::default();
@@ -388,6 +400,7 @@ impl Model {
             (self.unsaved.roster, self.unsaved.account) = (false, false);
             (self.unsaved.chests, self.unsaved.harvest) = (false, false);
             self.trail.forget();
+            self.unsaved.passed = false;
             self.clear();
             (self.roster, self.account) = (roster, account);
         }
@@ -407,6 +420,8 @@ impl Model {
             let now = Local::now().timestamp_millis();
             self.harvest.complete(read(saved(HARVEST)), now);
             self.ticks = read(saved(TICKS));
+            self.found = read(saved(FOUND));
+            self.passed.complete(read(saved(PASSED)));
             self.sessions = saved_sessions(Some(uid));
             self.goals = read(file(Some(uid), GOALS));
             if let Some(path) = file(Some(uid), HISTORY) {
@@ -447,29 +462,55 @@ impl Model {
     /// Changes what is ticked on the official map, and saves it at once.
     pub fn tick(&mut self, change: impl FnOnce(&mut Ticks)) {
         change(&mut self.ticks);
+        self.save_now(TICKS, serde_json::to_vec(&self.ticks));
+        self.touch();
+    }
+
+    /// Marks a point of the official map as found, or takes it back.
+    pub fn mark_point(&mut self, map: &Map, point: u64, found: bool) {
+        self.found.mark(map, point, found);
+        self.save_now(FOUND, serde_json::to_vec(&self.found));
+        self.touch();
+    }
+
+    fn save_now(&self, name: &str, json: serde_json::Result<Vec<u8>>) {
         if self.persistent
             && self.uid.is_some()
-            && let Some(path) = file(self.uid, TICKS)
-            && let Ok(json) = serde_json::to_vec(&self.ticks)
+            && let Some(path) = file(self.uid, name)
+            && let Ok(json) = json
         {
             write(Files {
                 files: vec![(path, json)],
                 fights: None,
             });
         }
+    }
+
+    /// Whether the player says that they have this point, here or on the official map.
+    pub fn has_point(&self, map: &Map, point: u64) -> bool {
+        self.ticks.has(map, point) || self.found.has(map, point)
+    }
+
+    /// The same as `mark_point`, for a chest or a challenge that the game has shown.
+    pub fn mark_seen(&mut self, change: impl FnOnce(&mut World)) {
+        change(&mut self.world);
+        self.unsaved.chests = true;
         self.touch();
     }
 
     /// Forgets where the player went, on the disk as well.
     pub fn erase_trail(&mut self) -> io::Result<()> {
-        if self.persistent
-            && let Some(path) = file(self.uid, TRAIL)
-            && let Err(e) = fs::remove_file(path)
-            && e.kind() != io::ErrorKind::NotFound
-        {
-            return Err(e);
+        for name in [TRAIL, PASSED].into_iter().filter(|_| self.persistent) {
+            if let Some(path) = file(self.uid, name)
+                && let Err(e) = fs::remove_file(path)
+                && e.kind() != io::ErrorKind::NotFound
+            {
+                return Err(e);
+            }
         }
         self.trail.forget();
+        self.passed = Passed::default();
+        self.unsaved.passed = false;
         self.touch();
         Ok(())
     }
@@ -623,8 +664,11 @@ mod tests {
         let pasted = aaru_core::ticks::read(list).unwrap();
         model.tick(|ticks| ticks.add(pasted, 10));
         assert!(!model.ticks.is_empty());
+        let teyvat = &aaru_core::map::MAPS[0];
+        model.mark_point(teyvat, 6, true);
+        assert!(model.has_point(teyvat, 5) && model.has_point(teyvat, 6));
         model.clear();
-        assert!(model.ticks.is_empty());
+        assert!(!model.has_point(teyvat, 5) && !model.has_point(teyvat, 6));
     }
 
     #[test]
