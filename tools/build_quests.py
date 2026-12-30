@@ -166,16 +166,13 @@ def waits(game, quest):
 
 
 def primogems(quest, rewards):
-    # The two lists repeat each other.
-    return max(
-        sum(
-            item.get("itemCount", 0)
-            for number in quest.get(some, [])
-            for item in rewards.get(number, [])
-            if item.get("itemId") == PRIMOGEM
-        )
-        for some in ("rewardIdList", MORE_REWARDS)
+    """The two lists repeat each other, and the game gives one of the rewards of a list."""
+    numbers = [*quest.get("rewardIdList", []), *quest.get(MORE_REWARDS, [])]
+    given = (
+        sum(item.get("itemCount", 0) for item in rewards.get(n, []) if item.get("itemId") == PRIMOGEM)
+        for n in numbers
     )
+    return max(given, default=0)
 
 
 def day_before(game, quest, known):
