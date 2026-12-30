@@ -105,8 +105,9 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
   another window. Turn on "Overlay for OBS" in Settings > Overlay and streaming, then paste
   its address in a Browser source: it shows on your stream too. Off by default.
 - **Training** is turned off for now. It follows a rotation with you and shows the next
-  action in the overlay, as in the video. Its rotations come from the
-  [KQM Sim Database](https://db.kqm.gg), and we are waiting for KQM's answer on using them.
+  action in the overlay, as in the video. Its rotations would come from the
+  [KQM Sim Database](https://db.kqm.gg). The versions we publish do not contain them, and
+  building Aaru does not fetch them, while we wait for KQM's answer on using them.
 
 ### Your account
 
