@@ -207,6 +207,7 @@ impl Stats {
         };
         let entity = boss.and_then(|b| model.combat.latest(endgame::TABLE.monsters(b)));
         let level = entity.and_then(|e| e.level);
+        let now = boss.and_then(|boss| resists_now(model, boss));
         let health = entity.and_then(|e| e.hp.zip(e.max_hp).filter(|(_, max)| *max > 0.));
         let icon = match boss {
             Some(boss) => picture("bosses", boss).size(px(72.)).into_any_element(),
@@ -279,7 +280,7 @@ impl Stats {
                     .children(
                         entity
                             .and_then(|e| e.resists)
-                            .map(|values| self.resists(0, values).mt(px(8.))),
+                            .map(|values| self.resists(0, values, now).mt(px(8.))),
                     ),
             )
             .children(model.record(at).map(|(tries, dps)| {
@@ -803,4 +804,10 @@ fn line<T: Styled>(line: T) -> T {
         .gap_3()
         .border_b_1()
         .border_color(theme::border())
+}
+
+/// The resistances of a boss at this moment of the fight.
+fn resists_now(model: &Model, boss: u64) -> Option<[f32; 8]> {
+    let id = model.combat.latest_id(endgame::TABLE.monsters(boss))?;
+    model.live_fight()?.resists(id, i64::MAX)
 }

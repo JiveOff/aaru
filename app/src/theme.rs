@@ -5,7 +5,7 @@ use aaru_core::origins::Origin;
 use aaru_core::reactions::Reaction;
 use aaru_core::training::Verdict;
 use gpui_kit::component::{Theme, ThemeMode};
-use gpui_kit::{App, Hsla, px, rgb, rgba};
+use gpui_kit::{App, Background, Hsla, linear_color_stop, linear_gradient, px, rgb, rgba};
 
 pub fn background() -> Hsla {
     rgb(0x0f1011).into()
@@ -24,6 +24,15 @@ pub fn selected() -> Hsla {
 }
 pub fn border() -> Hsla {
     rgb(0x23252a).into()
+}
+/// Behind the examples, in place of the game or the desktop: a grey without any tint, light
+/// enough for the overlay's dark blocks to stand out.
+pub fn scenery() -> Background {
+    linear_gradient(
+        180.,
+        linear_color_stop(rgb(0x303030), 0.),
+        linear_color_stop(rgb(0x1c1c1c), 1.),
+    )
 }
 /// Around a control: a button, an address, a row of choices. The library gives the same to
 /// its own fields.

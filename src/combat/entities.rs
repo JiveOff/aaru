@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use super::{Combat, End, Entity, EntityId, KEPT_SWAPS, Kind, Made, Source, running};
+use crate::buffs::OwnEffects;
 use crate::gear;
 use crate::origins;
 use crate::protocol::{self, PROP_HP, PROP_MAX_HP, PROP_RESISTS};
@@ -168,7 +169,14 @@ impl Combat {
         let kind = if let Some(avatar) = message.message(p.entity.avatar) {
             Kind::Avatar(avatar.int(p.entity.avatar_id)?)
         } else if let Some(monster) = message.message(p.entity.monster) {
-            Kind::Monster(monster.int(p.entity.monster_id)?)
+            let kind = monster.int(p.entity.monster_id)?;
+            // The game reuses its numbers.
+            self.params.retain(|(caster, _), _| *caster != id);
+            match OwnEffects::new(kind, &monster.ints(p.entity.monster_affix)) {
+                Some(effects) => self.own_effects.insert(id, effects),
+                None => self.own_effects.remove(&id),
+            };
+            Kind::Monster(kind)
         } else {
             let gadget = message.message(p.entity.gadget)?;
             Kind::Gadget {

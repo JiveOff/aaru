@@ -5,12 +5,7 @@ use super::tools::address_box;
 use super::*;
 
 impl Stats {
-    /// `alone`: the DPS is not over the game, so its choices go here.
-    pub(super) fn streaming(
-        &self,
-        alone: bool,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
+    pub(super) fn streaming(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let text = self.text();
         let on = Toggle::new("streaming")
             .checked(self.settings.streaming.on)
@@ -40,9 +35,6 @@ impl Stats {
                     .row(text.streaming.example, Some(text.streaming.example_detail))
                     .into_any_element(),
             );
-        }
-        if alone && self.settings.streaming.on {
-            rows.extend(self.fight_elements(cx));
         }
         with_choices(
             on.row(text.streaming.name, Some(text.streaming.detail)),

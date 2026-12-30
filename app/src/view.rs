@@ -99,7 +99,7 @@ use motion::{Motion, Spot, rise, slide};
 use notice::News;
 use onboarding::Onboarding;
 use overview::shown_team;
-use placement::Moving;
+use placement::Placement;
 use press::{press, press_column, press_if};
 use settings::Tab;
 use skills::Sheets;
@@ -353,8 +353,8 @@ pub struct Stats {
     news: News,
     /// Whether the menu shows a fight going on.
     fighting: bool,
-    /// Element of the overlay being moved in the settings.
-    moving: Option<Moving>,
+    /// The overlay in the settings.
+    placement: Placement,
     /// The overlay as a web page.
     stream: Stream,
     /// On the settings page of the WebSocket.
@@ -488,7 +488,7 @@ impl Stats {
             opened_once: false,
             news: News::default(),
             fighting: false,
-            moving: None,
+            placement: Placement::default(),
             stream: Stream::default(),
             watched: Watched::default(),
             stage: match onboarding {
@@ -705,6 +705,7 @@ impl Stats {
             self.goal_view.editing = None;
         } else if self.watched.changing_key {
             self.watched.changing_key = false;
+        } else if self.placement.shrink() {
         } else {
             return;
         }
@@ -1436,6 +1437,7 @@ impl Stats {
             chosen += &format!(", overlay {}", on(settings.overlay));
             chosen += &format!(", buffs {}", on(settings.shows_buffs()));
             chosen += &format!(", pity {}", on(settings.shows_pity()));
+            chosen += &format!(", radiance {}", on(settings.shows_radiance()));
         }
         chosen += &format!(", OBS {}", on(settings.streaming.on));
         let content = move |_: &mut App| {
@@ -1470,22 +1472,29 @@ impl Stats {
             .into_any_element()
     }
 
-    /// An enemy's resistances, all eight. The usual 10% stays in the background.
-    fn resists(&self, enemy: u64, values: [f32; 8]) -> Div {
+    /// An enemy's resistances, all eight. The usual 10% stays in the background. `now` when
+    /// they can have changed: red when it resists more than usual, green when it is weaker.
+    fn resists(&self, enemy: u64, usual: [f32; 8], now: Option<[f32; 8]>) -> Div {
         let text = self.text();
-        let values = gear::RESISTS.into_iter().zip(values).enumerate();
+        let now = now.unwrap_or(usual).into_iter().zip(usual);
+        let values = gear::RESISTS.into_iter().zip(now).enumerate();
         h_flex()
             .flex_wrap()
             .gap_x(px(14.))
             .gap_y(px(4.))
             .child(small(text.fight.resistances))
-            .children(values.map(|(i, (element, value))| {
-                let usual = (value - 0.1).abs() < 0.001;
+            .children(values.map(|(i, (element, (value, usual)))| {
+                let color = match value - usual {
+                    change if change > 0.001 => theme::red(),
+                    change if change < -0.001 => theme::green(),
+                    _ if (value - 0.1).abs() < 0.001 => theme::muted(),
+                    _ => theme::text(),
+                };
                 h_flex()
                     .id(("resist", enemy * 8 + i as u64))
                     .gap(px(5.))
                     .text_size(px(12.))
-                    .text_color(if usual { theme::muted() } else { theme::text() })
+                    .text_color(color)
                     .child(element_icon(element, 14.))
                     .child(text.percent(f64::from(value)))
                     .tooltip(move |window, cx| {
@@ -1743,6 +1752,7 @@ impl Render for Stats {
                     .children(self.notice_line(&model, cx))
                     .child(div().flex_1().min_h_0().w_full().child(self.turn(content))),
             );
+        let root = root.children(self.enlarged_screen(&model, window, cx));
         root.child(
             div()
                 .relative()

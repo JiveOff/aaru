@@ -29,6 +29,19 @@ impl Combat {
         }
     }
 
+    /// The state an enemy appears in: protected already, for example.
+    pub(super) fn first_effects(&mut self, at: i64, message: Message) {
+        let p = protocol::current();
+        for entry in message.messages(p.first_effects.entry) {
+            if entry.int(p.reaction.kind) == Some(p.effect.kind)
+                && let Some(target) = entry.int(p.reaction.target)
+                && self.own_effects.contains_key(&target)
+            {
+                self.buff(at, target, entry, entry.message(p.reaction.data));
+            }
+        }
+    }
+
     /// What the player's client reports about effects and reactions.
     pub(super) fn reports(&mut self, at: i64, message: Message) {
         let p = protocol::current();
@@ -84,6 +97,11 @@ impl Combat {
             .or_else(|| self.abilities.get(&ability?).copied());
         // The first step is left out.
         let step = int(head, p.step).unwrap_or_default();
+        let own = caster == target && matches!(self.kind(target), Some(Kind::Monster(_)));
+        let effect = effect.or_else(|| {
+            let (_, number) = ability.filter(|_| own)?;
+            self.own_effect(target, number, step)
+        });
         let told = data.into_iter().flat_map(|d| d.messages(p.property));
         let mut told = told
             .filter_map(|property| {
@@ -92,8 +110,13 @@ impl Combat {
                 Some((name, property.float(p.property_value).unwrap_or_default()))
             })
             .peekable();
-        let computed = effect
-            .and_then(|effect| buffs::computed(effect, step, |name| self.amount(ability?, name)));
+        let computed = effect.and_then(|effect| {
+            buffs::computed(effect, step, |name| match own {
+                // What the enemy's effects share can change without a new start.
+                true => self.params.get(&ability?)?.get(&name).copied(),
+                false => self.amount(ability?, name),
+            })
+        });
         let stats = if told.peek().is_some() {
             let told = buffs::told(told);
             if let Some(compared) = &mut self.compared
@@ -136,7 +159,8 @@ impl Combat {
             self.givers.push(giver);
             self.give(at, giver);
         }
-        if stats.is_empty() {
+        // An enemy's own effects are only worth showing when we know what they do.
+        if stats.is_empty() || own && stats.iter().any(|(_, value)| value.is_none()) {
             return;
         }
         let buff = Buff {
@@ -152,6 +176,23 @@ impl Combat {
             lasts,
         };
         self.start_buff(buff);
+    }
+
+    /// An effect that changes the resistances of the enemy that has it.
+    fn own_effect(&mut self, id: EntityId, number: u64, step: u64) -> Option<u64> {
+        let effects = *self.own_effects.get(&id)?;
+        if effects.fits(number, step) {
+            return effects.effect(number);
+        }
+        // What was found before is as wrong as this one.
+        self.own_effects.remove(&id);
+        let known = |b: &Buff| b.effect.is_some_and(|effect| effects.has(effect));
+        let own = |b: &Buff| b.target == id && known(b);
+        self.buffs.retain(|b| !own(b));
+        if let Some(fight) = running(&mut self.fights, self.end) {
+            fight.buffs.retain(|b| !own(b));
+        }
+        None
     }
 
     fn start_buff(&mut self, buff: Buff) {

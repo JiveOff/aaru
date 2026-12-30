@@ -37,8 +37,8 @@ pub struct Entity {
     pub level: Option<u64>,
     pub hp: Option<f32>,
     pub max_hp: Option<f32>,
-    /// As told by the server, in `gear::RESISTS` order: 0.1 is 10%. What the
-    /// team's effects take away is not in the packets.
+    /// As told by the server, in `gear::RESISTS` order: 0.1 is 10%. See `Fight::resists`
+    /// for what changes during the fight.
     #[serde(default)]
     pub resists: Option<[f32; 8]>,
 }

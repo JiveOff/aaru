@@ -34,6 +34,8 @@ visible in the screenshots of `docs/images/`, and one screenshot of the game,
 `app/assets/onboarding/game.webp`, which is also in the executable: it is behind the
 radar and the circle in the first launch's question about the chests.
 
+The emote in `app/assets/emotes/` is not Aaru's either, and the GPL gives no right to it.
+
 The video in the README shows the game, and its music is "Nephrite of Deshret" by HOYO-MiX:
 both belong to HoYoverse.
 
