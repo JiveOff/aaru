@@ -42,6 +42,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 
+use aaru_core::buffs::Buff;
 use aaru_core::combat::{Combat, Count, Fight, Hit, Kind, Source};
 use aaru_core::decoder::Direction;
 use aaru_core::fight_file;
@@ -110,7 +111,7 @@ fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [path, a, b] = args.as_slice() else {
         bail!(
-            "usage: analyze <capture.jsonl> <side A> <side B> | --id <id> | --wishes x | --bag x | --rare <from-to> | --find <n,n> | --floats <from-to> | --full <id> | --has <min-max> | --tree <id>:<value> | --ends <all|n> | --effects x | --buffs x | --walks x"
+            "usage: analyze <capture.jsonl> <side A> <side B> | --id <id> | --wishes x | --bag x | --rare <from-to> | --find <n,n> | --floats <from-to> | --full <id> | --has <min-max> | --tree <id>:<value> | --ends <all|n> | --effects x | --buffs x | --walks x | --resists x"
         );
     };
     if a == "--tree" {
@@ -140,6 +141,9 @@ fn main() -> Result<()> {
     }
     if a == "--effects" {
         return effects(path);
+    }
+    if a == "--resists" {
+        return resists(path);
     }
     if a == "--buffs" {
         return buffs(path);
@@ -1319,6 +1323,85 @@ fn effects(path: &str) -> Result<()> {
         }
     }
     println!("reports by kind: {:?}", effects.kinds);
+    Ok(())
+}
+
+/// The enemies that change their own resistances, when they do so, and how much the same hits
+/// deal at each value: compare with the formula of the game.
+fn resists(path: &str) -> Result<()> {
+    protocol::load_project()?;
+    let mut combat = Combat::default();
+    for line in BufReader::new(File::open(path)?).lines() {
+        if let Ok(Line::Command {
+            time,
+            command_id,
+            data,
+            ..
+        }) = serde_json::from_str(&line?)
+        {
+            let at = time.timestamp_millis();
+            combat.command(at, command_id, &BASE64_STANDARD.decode(data)?);
+        }
+    }
+    let names = Names::load(Lang::English)?;
+    // What the game multiplies damage by.
+    let passes = |resist: f32| match resist {
+        r if r < 0.0 => 1.0 - r / 2.0,
+        r if r < 0.75 => 1.0 - r,
+        r => 1.0 / (4.0 * r + 1.0),
+    };
+    for fight in &combat.fights {
+        let Some(start) = fight.started() else {
+            continue;
+        };
+        let seconds = |at: i64| (at - start) as f64 / 1000.0;
+        for (id, enemy) in &fight.enemies {
+            let Kind::Monster(monster) = enemy.kind else {
+                continue;
+            };
+            let own = |b: &&Buff| b.target == *id && matches!(b.source, Source::Monster(_));
+            let own: Vec<&Buff> = fight.buffs.iter().filter(own).collect();
+            if own.is_empty() {
+                continue;
+            }
+            println!(
+                "\n{} ({monster}), {:?}",
+                names.monster(monster),
+                enemy.resists
+            );
+            for buff in own {
+                let end = buff.end.map(seconds);
+                let (at, name) = (seconds(buff.at), buff.ability());
+                println!("  {at:.2} to {end:?}: {name:?} {:?}", buff.stats);
+            }
+            let mut same: BTreeMap<String, Vec<(f32, f32)>> = BTreeMap::new();
+            for hit in fight.hits.iter().filter(|h| h.target == *id) {
+                let place = gear::RESISTS.iter().position(|e| *e == hit.element);
+                let resist = fight.resists(*id, hit.at).zip(place).map(|(all, i)| all[i]);
+                if let Some(resist) = resist {
+                    let what = (hit.source, hit.ability, hit.gadget, hit.element, hit.crit);
+                    let what = format!("{what:?} {:?}", hit.boost);
+                    same.entry(what).or_default().push((resist, hit.damage));
+                }
+            }
+            for (what, mut hits) in same {
+                hits.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+                let groups: Vec<&[(f32, f32)]> = hits.chunk_by(|a, b| a.0 == b.0).collect();
+                if groups.len() < 2 {
+                    continue;
+                }
+                println!("  {what}");
+                for group in groups {
+                    let (resist, median) = group[group.len() / 2];
+                    let raw = median / passes(resist);
+                    let n = group.len();
+                    println!(
+                        "    RES {resist:.3}: {n} hits, median {median:.0}, without RES {raw:.0}"
+                    );
+                }
+            }
+        }
+    }
     Ok(())
 }
 

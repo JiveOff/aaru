@@ -25,6 +25,8 @@ PLACES = [
     "MonsterAbilities/ConfigAbility_Monster_MagBeast_Debuff.json",
     "MonsterAbilities/ConfigAbility_Monster_Magbeast_Gecko.json",
 ]
+MONSTER_ABILITIES = ABILITIES + "MonsterAbilities/"
+MONSTERS = "BinOutput/Monster/"
 TALENTS = "BinOutput/Talent/"
 GADGETS = "BinOutput/Gadget/"
 GADGET_IDS = "ExcelBinOutput/GadgetExcelConfigData.json"
@@ -36,6 +38,8 @@ TABLES = {
         "AvatarSkillDepot",
         "AvatarTalent",
         "EquipAffix",
+        "Monster",
+        "MonsterAffix",
         "ProudSkill",
         "ReliquarySet",
         "TeamResonance",
@@ -297,6 +301,51 @@ def configs(place):
         yield json.loads(path.read_text("utf-8"))
 
 
+def own_resists(tables, abilities, configs):
+    """The effects that change the resistances of the enemy itself: armour, stages...
+
+    The packets only give the place of an effect among those of the enemy. The effects of
+    its `preAdd` affixes come first, then those of `configs`, in order. `counts` is the
+    number of steps of each one, to notice an enemy that does not match."""
+    affixes = {a["id"]: len(a.get("abilityName") or []) for a in tables["MonsterAffix"] if a.get("preAdd")}
+    effects, counts, unsure = {}, {}, set()
+    for config in abilities:
+        for entry in config if isinstance(config, list) else []:
+            for ability in entry.values():
+                if not isinstance(ability, dict) or not (name := ability.get("abilityName")):
+                    continue
+                modifiers = sorted((ability.get("modifiers") or {}).items())
+                steps = {}
+                for step, (_, modifier) in enumerate(modifiers):
+                    props = {p: formula(v) for p, v in (modifier.get("properties") or {}).items()}
+                    props = {p: v for p, v in props.items() if (stat(p) or "").endswith("_resist")}
+                    if props:
+                        steps[step] = {"props": props}
+                used = {part for s in steps.values() for v in s["props"].values() for part in v}
+                params = {p: v for p, v in (ability.get("abilitySpecials") or {}).items() if p in used and v}
+                effect = {"params": params, "steps": steps}
+                if counts.setdefault(name, len(modifiers)) != len(modifiers) or effects.setdefault(name, effect) != effect:
+                    unsure.add(name)
+    monsters, kept, places = {}, {}, {}
+    for monster in tables["Monster"]:
+        short = (monster.get("monsterName") or "").removeprefix("Monster_")
+        # The game's data gives no better link between the two.
+        name = next((n for n in (short, f"{short}_01") if n in configs), None)
+        if name is None:
+            continue
+        names = [a.get("abilityName") for a in configs[name].get("abilities") or []]
+        own = {i: n for i, n in enumerate(names) if n not in unsure and effects.get(n, {}).get("steps")}
+        if own:
+            place = places.setdefault(name, len(places))
+            # -1: not known.
+            steps = [-1 if n in unsure else counts.get(n, -1) for n in names]
+            kept[place] = {"steps": steps, "resists": own}
+            monsters[monster["id"]] = place
+    used = {name for config in kept.values() for name in config["resists"].values()}
+    enemies = {"affixes": affixes, "monsters": monsters, "configs": list(kept.values())}
+    return enemies, {name: effects[name] for name in sorted(used)}
+
+
 def sources(tables, english):
     """Where each group of talent settings comes from: origin, name of the text, and image of
     the talent."""
@@ -346,13 +395,18 @@ def sources(tables, english):
 
 def main():
     commit = sys.argv[1] if len(sys.argv) > 1 else None
-    paths = [ABILITIES + p for p in PLACES] + [TALENTS, GADGETS, GADGET_IDS]
+    paths = [ABILITIES + p for p in PLACES] + [MONSTER_ABILITIES, MONSTERS, TALENTS, GADGETS, GADGET_IDS]
     paths += [*TABLES.values(), *text_files()]
     with source(commit, paths) as game:
         effects = [c for place in PLACES for c in configs(game.root / ABILITIES / place)]
         talents = [c for c in configs(game.root / TALENTS) if isinstance(c, dict)]
         gadgets = {k: v for c in configs(game.root / GADGETS) if isinstance(c, dict) for k, v in c.items()}
         gadget_ids = {row["id"]: row.get("jsonName") for row in game.read(GADGET_IDS)}
+        abilities = list(configs(game.root / MONSTER_ABILITIES))
+        monsters = {
+            path.stem.removeprefix("ConfigMonster_"): json.loads(path.read_text("utf-8"))
+            for path in sorted((game.root / MONSTERS).glob("ConfigMonster_*.json"))
+        }
         tables = {name: game.read(path) for name, path in TABLES.items()}
         texts = {language: game.text(language) for language in LANGUAGES}
         commit = game.commit
@@ -425,10 +479,13 @@ def main():
     for gadget, name in sorted(gadget_ids.items()):
         if kinds := gadget_attacks(gadgets.get(name), made):
             thrown[gadget] = kinds
-    write(out, made, thrown, names, texts, commit)
+    enemies, own = own_resists(tables, abilities, monsters)
+    # Those already there have more: the ones put on characters.
+    out = own | out
+    write(out, enemies, made, thrown, names, texts, commit)
 
 
-def write(out, made, thrown, names, texts, commit):
+def write(out, enemies, made, thrown, names, texts, commit):
     def dump(path, value):
         text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
         path.write_text(text.replace("}},\"", "}},\n\"") + "\n", "utf-8")
@@ -436,6 +493,7 @@ def write(out, made, thrown, names, texts, commit):
     props = {p for effect in out.values() for s in effect["steps"].values() for p in s["props"]}
     stats = {prop: stat(prop) for prop in sorted(props)}
     game = {"commit": commit, "stats": stats, "effects": dict(sorted(out.items()))}
+    game["enemies"] = enemies
     game |= {"attacks": dict(sorted(made.items())), "gadgets": thrown}
     dump(DATA / "buffs.json", game)
     for language, text in texts.items():

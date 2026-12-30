@@ -434,6 +434,7 @@ pub struct Entity {
     pub monster_id: u32,
     pub monster_group: u32,
     pub monster_config: u32,
+    pub monster_affix: u32,
     pub gadget: u32,
     pub gadget_owner: u32,
     pub gadget_kind: u32,

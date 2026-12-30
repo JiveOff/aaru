@@ -247,3 +247,21 @@ Antoine on 2026-12-29, from a mockup.
   changed them during a fight: what Viridescent Venerer, Xilonen or Superconduct
   take away is worked out by the game itself. If the server ever sends a change
   through `[props]`, it is read.
+- Some enemies change their own: +100% with a Fatui's armour or while a Regisvine is
+  protected, +200% for a Baptist at first. The packets report the start and the end of
+  that effect (`[effect]`, no caster), with its number but without its name.
+  `buffs::OwnEffects` finds it from the enemy's list in the game's data (`enemies` in
+  `data/buffs.json`): number 2 is the first, after the effects of the affixes marked
+  `preAdd`, which are read when the enemy appears (`monster_affix`).
+- It becomes a `Buff` of the enemy on itself, so it is on the timeline, behind each hit and
+  in the exports. `Fight::resists` adds every known change, the team's included: shown
+  during the fight only, red above the usual value and green below.
+- Checked on 2026-12-30: the numbers and steps of 14 kinds of enemies fit their lists, and
+  the armour of a Pyroslinger and a Hydrogunner and the first part of an Iniquitous Baptist
+  start and end when the damage changes. The amounts give the measured ratios.
+- When a number does not fit the list, or an amount depends on something not known, the
+  usual values stay. The same for 5 of the 132 enemies' lists with such an effect, not linked
+  to a monster by the game's data. `Actor_SubHurtDelta` (Kairagi) is left out: how it adds up
+  is not known. A true shield (Abyss) is not a resistance: its hits deal nothing.
+- `analyze <capture> --resists x` prints these effects, and what the same hits deal with
+  and without them.

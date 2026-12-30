@@ -140,7 +140,7 @@ impl Stats {
                         ))
                         .children(self.absorbed(fight))
                         .children(self.self_inflicted(fight))
-                        .child(self.enemies(fight))
+                        .child(self.enemies(fight, live))
                         .children(self.rotation(fight, model, cx))
                         .child(self.hits(fight, cx))
                         .overflow_y_scrollbar(),
@@ -625,7 +625,9 @@ impl Stats {
         })
     }
 
-    fn enemies(&self, fight: &Fight) -> impl IntoElement {
+    /// Resistances are those of now during the fight, and the usual ones after it: the
+    /// buffs and the details of each hit tell the rest.
+    fn enemies(&self, fight: &Fight, live: bool) -> impl IntoElement {
         let text = self.text();
         v_flex()
             .child(section(text.enemies))
@@ -682,7 +684,8 @@ impl Stats {
                     .child(line)
                     .children(resists.map(|values| {
                         // Under the enemy's name.
-                        self.resists(id, values).pl(px(46.)).pr_5().pb(px(8.))
+                        let now = fight.resists(id, i64::MAX).filter(|_| live);
+                        self.resists(id, values, now).pl(px(46.)).pr_5().pb(px(8.))
                     }))
             }))
     }

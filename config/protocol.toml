@@ -194,6 +194,8 @@ monster_id = 1
 # The same group as the chest it guards.
 monster_group = 2
 monster_config = 3
+# What makes it special (packed list), from the game's table of the same name.
+monster_affix = 6
 gadget = 13
 gadget_owner = 4
 gadget_kind = 1

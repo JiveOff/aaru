@@ -204,6 +204,7 @@ impl Text {
             {
                 self.stats.all_elements
             }
+            Stat::ElementResist(_) if stats.len() == 8 => self.stats.resistance,
             Stat::ElementDamage(_) | Stat::ElementResist(_) => {
                 let what = match stats[0] {
                     Stat::ElementDamage(_) => self.stats.bonus,
