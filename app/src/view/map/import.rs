@@ -39,6 +39,34 @@ fn row(first: bool) -> Div {
     })
 }
 
+/// A key of the keyboard, as it looks.
+fn keycap(name: &str) -> Div {
+    div()
+        .px(px(5.))
+        .rounded(px(4.))
+        .border_1()
+        .border_b_2()
+        .border_color(theme::muted().opacity(0.4))
+        .text_size(px(11.))
+        .line_height(px(15.))
+        .text_color(theme::secondary())
+        .child(name.to_owned())
+}
+
+/// A sentence whose keys, written between backquotes, are drawn. Each word is an element, for
+/// the line to break between them.
+fn with_keys(sentence: &str) -> Div {
+    let words = sentence.split(' ').map(|word| {
+        let parts = word.split('`').enumerate();
+        let parts = parts.filter(|(_, part)| !part.is_empty());
+        h_flex().children(parts.map(|(place, part)| match place % 2 {
+            1 => keycap(part),
+            _ => div().child(part.to_owned()),
+        }))
+    });
+    h_flex().flex_wrap().gap_x(px(4.)).children(words)
+}
+
 fn open_button(id: impl Into<ElementId>, label: &'static str, page: String) -> Button {
     Button::new(id)
         .framed()
@@ -113,7 +141,7 @@ impl Stats {
             refusal,
         } = self.import_window.as_ref()?;
         let text = self.text().map.import;
-        let step = |step| div().text_color(theme::secondary()).child(step);
+        let step = |step| with_keys(step).text_color(theme::muted());
         let site = open_button("open-site", text.open_page, SITE.to_owned());
         let maps = MAPS.iter().map(|map| self.import_map(map, model, cx));
         let first = v_flex().gap_2().child(step(text.sign_in)).child(
@@ -133,11 +161,19 @@ impl Stats {
             Some(refusal) => div()
                 .text_color(theme::yellow())
                 .child(text.refusal(*refusal)),
-            None => small(text.privacy),
+            None => {
+                let about = Icon::new(IconName::Info).size(px(15.)).mt(px(2.));
+                h_flex()
+                    .items_start()
+                    .gap(px(10.))
+                    .text_color(theme::muted())
+                    .child(about.flex_shrink_0())
+                    .child(div().flex_1().min_w_0().child(text.privacy))
+            }
         };
         let paste = Button::new("paste-points")
             .main()
-            .icon(Icon::new(IconName::Copy))
+            .icon(Icon::new(IconName::Clipboard))
             .label(text.paste)
             .on_click(cx.listener(|this, _, _, cx| this.paste_ticks(cx)));
         let close = Button::new("close-import")
@@ -146,7 +182,12 @@ impl Stats {
             .on_click(cx.listener(|this, _, _, cx| this.close_import(cx)));
         let buttons = h_flex()
             .gap_2()
-            .child(small(text.keys).flex_1())
+            .child(
+                with_keys(text.keys)
+                    .flex_1()
+                    .text_size(px(12.))
+                    .text_color(theme::muted()),
+            )
             .child(close)
             .child(paste);
         let panel = self
