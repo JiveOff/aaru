@@ -215,6 +215,8 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   An Abyss Lector (2026-12-30) stays at 15% while its shield goes up, and 19 hits of the
   player's game, 1.3 million damage, came back empty. They are forgotten. The hit that reaches
   the lock is not cut by the server: it still counts whole.
+  After such an answer, the next hits on that enemy wait for theirs before they count, or the
+  DPS would blink at each hit (`combat/locked.rs`).
 - Other locks keep the damage in the server's copy, as Maguu Kenki changing phase at 70%
   (2026-12-30, 13 hits). Nothing in the hit tells it. The sign is that no HP message (6587,
   1010) comes with the copy: `combat/locked.rs` then moves the hit to `Fight::absorbed`.

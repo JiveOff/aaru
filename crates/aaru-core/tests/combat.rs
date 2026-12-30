@@ -527,6 +527,33 @@ fn keeps_hits_on_locked_hp_with_the_shields() {
 }
 
 #[test]
+fn does_not_count_then_forget_the_hits_on_an_untouchable_enemy() {
+    let mut combat = combat();
+    let command = p().combat.command;
+    let mut send = |at, stamp, amount: f32| {
+        let sent = float(p().hit.sent_damage, 500.0);
+        combat.command(at, command, &hit(ODETTE, SLIME, amount, stamp, &[sent]));
+        let fight = combat.fights.back().unwrap();
+        fight.hits.iter().map(|hit| hit.at).collect::<Vec<_>>()
+    };
+    // Only the first one can be counted by mistake.
+    assert_eq!(send(1000, 1, 500.0), [1000]);
+    assert!(send(1040, 1, 0.0).is_empty());
+    assert!(send(1500, 2, 500.0).is_empty());
+    assert!(send(1540, 2, 0.0).is_empty());
+    // It can be hurt again: the hits keep their time and their order.
+    assert!(send(2000, 3, 500.0).is_empty());
+    assert!(send(2010, 4, 500.0).is_empty());
+    assert_eq!(send(2050, 4, 500.0), [2010]);
+    assert_eq!(send(2055, 3, 500.0), [2000, 2010]);
+    assert_eq!(send(2100, 5, 500.0), [2000, 2010, 2100]);
+    // Without an answer.
+    assert_eq!(send(2140, 5, 0.0), [2000, 2010]);
+    assert_eq!(send(2200, 6, 500.0), [2000, 2010]);
+    assert_eq!(send(3300, 7, 500.0), [2000, 2010, 2200]);
+}
+
+#[test]
 fn keeps_damage_taken_apart() {
     let mut combat = combat();
     combat.command(1000, p().combat.command, &hit(SLIME, ODETTE, 980.0, 1, &[]));
