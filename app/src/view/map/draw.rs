@@ -31,7 +31,8 @@ pub(super) enum What {
 
 /// What the player turned on: it must show, unlike what they may have taken.
 fn is_faint(mark: &Mark) -> bool {
-    mark.state.is_none() && !matches!(mark.what, What::Place(..) | What::Gate(..))
+    mark.state == Some(State::LikelyOpened)
+        || (mark.state.is_none() && !matches!(mark.what, What::Place(..) | What::Gate(..)))
 }
 
 pub(super) const PUZZLE: IconName = IconName::Puzzle;
@@ -111,7 +112,7 @@ pub(super) fn player() -> Hsla {
 
 pub(super) fn color(state: Option<State>) -> Hsla {
     match state {
-        Some(State::Opened) => theme::green(),
+        Some(State::Opened | State::LikelyOpened) => theme::green(),
         Some(_) => theme::yellow(),
         None => rgb(0xc9ccd3).into(),
     }
@@ -271,9 +272,14 @@ impl Scene {
         if let What::Place(_, count @ 2..) = mark.what {
             paint_count(count, middle + point(px(0.), px(radius)), window, cx);
         }
-        if mark.state == Some(State::Opened) {
-            let corner = middle + point(px(radius * 0.7), px(radius * 0.7));
-            paint_check(corner, theme::green(), window);
+        let corner = middle + point(px(radius * 0.7), px(radius * 0.7));
+        match mark.state {
+            Some(State::Opened) => paint_check(corner, theme::green(), window),
+            Some(State::LikelyOpened) => {
+                let colors = [theme::background(), theme::green()];
+                paint_label("?".to_owned(), corner, colors, window, cx);
+            }
+            _ => {}
         }
     }
 }
@@ -285,11 +291,12 @@ fn paint_dot(mark: &Mark, middle: Point<Pixels>, zoom: f32, behind: bool, window
     let radius = match mark.state {
         None if is_faint(mark) => (DOT - 1.) * (0.4 + 0.6 * near),
         None => DOT,
-        Some(State::Opened) => DOT * (0.4 + 0.6 * near),
+        Some(State::Opened | State::LikelyOpened) => DOT * (0.4 + 0.6 * near),
         Some(_) => DOT + 1.5,
     } * mark.size;
     // What is left to take always stands out, not what is done.
-    let done = mark.state == Some(State::Opened);
+    let likely = mark.state == Some(State::LikelyOpened);
+    let done = likely || mark.state == Some(State::Opened);
     let strength = if done { near * near } else { 1. };
     if mark.state.is_some() {
         window.paint_quad(disc(middle, radius + 1., black().opacity(0.7 * strength)));
@@ -302,7 +309,14 @@ fn paint_dot(mark: &Mark, middle: Point<Pixels>, zoom: f32, behind: bool, window
         _ if done => color.opacity(0.35 + 0.65 * near),
         _ => color,
     };
-    window.paint_quad(disc(middle, radius, color));
+    // Hollow: not sure.
+    window.paint_quad(if likely {
+        disc(middle, radius, theme::background().opacity(color.a))
+            .border_widths(px(1.))
+            .border_color(color)
+    } else {
+        disc(middle, radius, color)
+    });
 }
 
 /// Stops closer than this on the screen are drawn as one.

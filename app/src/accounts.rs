@@ -17,6 +17,7 @@ use aaru_core::harvest::Harvest;
 use aaru_core::history;
 use aaru_core::map::Map;
 use aaru_core::marks::Marks;
+use aaru_core::passed::Passed;
 use aaru_core::protocol::{self, Command};
 use aaru_core::roster::{self, Roster};
 use aaru_core::ticks::Ticks;
@@ -46,6 +47,8 @@ pub const HARVEST: &str = "gathered.json";
 pub const TICKS: &str = "ticks.json";
 /// What they marked as found in Aaru.
 pub const FOUND: &str = "found.json";
+/// Where the game would have sent the Mora chests left.
+pub const PASSED: &str = "passed.json";
 /// Where the player went.
 pub const TRAIL: &str = "trail.jsonl";
 /// A folder: the fights with all their details.
@@ -224,6 +227,7 @@ impl Model {
         self.harvest.complete(read(file(uid, HARVEST)), now);
         self.ticks = read(file(uid, TICKS));
         self.found = read(file(uid, FOUND));
+        self.passed = read(file(uid, PASSED));
         self.goals = read(file(uid, GOALS));
         if let Some(path) = file(uid, HISTORY) {
             self.history = history::load(&path, KEPT_HISTORY);
@@ -248,6 +252,7 @@ impl Model {
         self.harvest = Harvest::default();
         self.ticks = Ticks::default();
         self.found = Found::default();
+        self.passed = Passed::default();
         self.guide = None;
         self.goals.clear();
         self.wishes = History::default();
@@ -363,6 +368,7 @@ impl Model {
             (self.unsaved.roster, self.unsaved.account) = (false, false);
             (self.unsaved.chests, self.unsaved.harvest) = (false, false);
             self.trail.forget();
+            self.unsaved.passed = false;
             self.clear();
             (self.roster, self.account) = (roster, account);
         }
@@ -383,6 +389,7 @@ impl Model {
             self.harvest.complete(read(saved(HARVEST)), now);
             self.ticks = read(saved(TICKS));
             self.found = read(saved(FOUND));
+            self.passed.complete(read(saved(PASSED)));
             self.goals = read(file(Some(uid), GOALS));
             if let Some(path) = file(Some(uid), HISTORY) {
                 self.history = history::load(&path, KEPT_HISTORY);
@@ -459,14 +466,17 @@ impl Model {
 
     /// Forgets where the player went, on the disk as well.
     pub fn erase_trail(&mut self) -> io::Result<()> {
-        if self.persistent
-            && let Some(path) = file(self.uid, TRAIL)
-            && let Err(e) = fs::remove_file(path)
-            && e.kind() != io::ErrorKind::NotFound
-        {
-            return Err(e);
+        for name in [TRAIL, PASSED].into_iter().filter(|_| self.persistent) {
+            if let Some(path) = file(self.uid, name)
+                && let Err(e) = fs::remove_file(path)
+                && e.kind() != io::ErrorKind::NotFound
+            {
+                return Err(e);
+            }
         }
         self.trail.forget();
+        self.passed = Passed::default();
+        self.unsaved.passed = false;
         self.touch();
         Ok(())
     }

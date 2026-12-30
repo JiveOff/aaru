@@ -33,6 +33,7 @@ pub(super) enum Layer {
     Challenges,
     Puzzles,
     Opened,
+    LikelyOpened,
     Unseen,
 }
 

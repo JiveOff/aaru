@@ -192,12 +192,17 @@ struct Left {
     puzzles: Rc<[Puzzle]>,
     /// Those that the player ticked on the official map, or marked here.
     ticked: Rc<HashSet<u64>>,
+    likely_opened: Rc<HashSet<u64>>,
+    /// How much of this world the player had been through.
+    passed: usize,
 }
 
 impl Left {
     /// What the player says of a point that the game has not shown.
     fn state(&self, id: u64) -> Option<State> {
-        self.ticked.contains(&id).then_some(State::Opened)
+        let likely = || self.likely_opened.contains(&id);
+        let ticked = self.ticked.contains(&id).then_some(State::Opened);
+        ticked.or_else(|| likely().then_some(State::LikelyOpened))
     }
 }
 
@@ -428,6 +433,7 @@ impl MapView {
                 Layer::Challenges => filters.challenges,
                 Layer::Puzzles => filters.puzzles,
                 Layer::Opened => filters.opened,
+                Layer::LikelyOpened => filters.likely_opened,
                 Layer::Unseen => filters.unseen,
             },
         }
@@ -451,7 +457,7 @@ impl MapView {
         let points = self.labels_on().filter(|m| self.has_places(*m));
         let points = points.map(|(_, label)| Layer::Points(label.id));
         kinds
-            .chain([Layer::Challenges, Layer::Opened])
+            .chain([Layer::Challenges, Layer::Opened, Layer::LikelyOpened])
             .chain(official)
             .filter(|layer| self.is_on(Toggle::Layer(*layer)))
             .chain(points)
@@ -507,6 +513,7 @@ impl MapView {
                 Layer::Challenges => filters.challenges = true,
                 Layer::Puzzles => filters.puzzles = true,
                 Layer::Opened => filters.opened = true,
+                Layer::LikelyOpened => filters.likely_opened = true,
                 Layer::Unseen => filters.unseen = true,
             }
         }
@@ -523,18 +530,36 @@ impl MapView {
         let scene = self.map.scene;
         let imported = model.ticks.of(self.map).map(|ticked| ticked.at);
         let from = (model.uid, scene, chests.len(), challenges.len(), imported);
+        let (map, passed) = (self.map, model.passed.count(scene));
+        let likely_opened = |spots: &[Spot]| {
+            let spots = map.likely_opened(spots, &model.passed);
+            Rc::new(spots.map(|s| s.id).collect::<HashSet<u64>>())
+        };
         if let Some(left) = self.left.as_ref().filter(|left| left.from == from) {
-            return left.clone();
+            if left.passed == passed {
+                return left.clone();
+            }
+            let likely_opened = likely_opened(&left.spots);
+            let left = Left {
+                likely_opened,
+                passed,
+                ..left.clone()
+            };
+            self.left = Some(left.clone());
+            return left;
         }
         let spots = self.map.unseen(&official.spots, chests);
         let puzzles = self.map.unmet(&official.puzzles, challenges);
         let ids = spots.iter().map(|s| s.id);
         let ids = ids.chain(puzzles.iter().map(|p| p.id));
         let ticked = ids.filter(|id| model.has_point(self.map, *id)).collect();
+        let spots: Rc<[Spot]> = spots.into_iter().copied().collect();
         let left = Left {
             from,
+            likely_opened: likely_opened(&spots),
+            passed,
             ticked: Rc::new(ticked),
-            spots: spots.into_iter().copied().collect(),
+            spots,
             puzzles: puzzles.into_iter().copied().collect(),
         };
         self.left = Some(left.clone());
@@ -561,7 +586,12 @@ impl MapView {
         };
         let moves = &self.moves;
         let opened = |opened: bool| opened.then_some(Layer::Opened);
-        let found = |state: Option<State>| Some(state.map_or(Layer::Unseen, |_| Layer::Opened));
+        let layer = |state: Option<State>| match state {
+            Some(State::Opened) => Some(Layer::Opened),
+            Some(State::LikelyOpened) => Some(Layer::LikelyOpened),
+            Some(_) => None,
+            None => Some(Layer::Unseen),
+        };
         let puzzles = left
             .puzzles
             .iter()
@@ -584,21 +614,19 @@ impl MapView {
             state,
             which: Chosen::Spot(s.id),
             chosen: chosen == Some(Chosen::Spot(s.id)),
-            size: moves.size(&[Some(Layer::Chests(s.kind)), found(state)], s.at),
+            size: moves.size(&[Some(Layer::Chests(s.kind)), layer(state)], s.at),
         });
         let chests = model.world.chests.iter();
-        let chests =
-            chests.filter(|c| c.scene == self.map.scene && shows(&filters, c.kind, Some(c.state)));
+        let chests = chests
+            .filter(|c| c.scene == self.map.scene && shows(&filters, c.kind, Some(c.shown())));
         let chests = chests.map(|c| (c, self.map.place(c.at)));
         let chests = chests.filter(|(_, at)| seen(*at)).map(|(c, at)| {
-            let layers = [
-                Some(Layer::Chests(c.kind)),
-                opened(c.state == State::Opened),
-            ];
+            let state = Some(c.shown());
+            let layers = [Some(Layer::Chests(c.kind)), layer(state)];
             Mark {
                 at,
                 what: What::Chest(c.kind),
-                state: Some(c.state),
+                state,
                 which: Chosen::Chest(c.group, c.config),
                 chosen: chosen == Some(Chosen::Chest(c.group, c.config)),
                 size: moves.size(&layers, at),
@@ -636,7 +664,7 @@ impl MapView {
                 (None, What::Gate(..)) => 1,
                 (None, What::Place(..)) => 3,
                 (None, _) => 0,
-                (Some(State::Opened), _) => 2,
+                (Some(State::Opened | State::LikelyOpened), _) => 2,
                 (Some(_), _) => 4,
             };
             (mark.chosen, rank)
@@ -648,6 +676,7 @@ impl MapView {
 fn shows(filters: &MapFilters, kind: ChestKind, state: Option<State>) -> bool {
     let state = match state {
         Some(State::Opened) => filters.opened,
+        Some(State::LikelyOpened) => filters.likely_opened,
         Some(_) => true,
         None => filters.unseen,
     };
@@ -725,7 +754,19 @@ impl Stats {
                 }
                 Layer::Challenges => filters.challenges ^= true,
                 Layer::Puzzles => filters.puzzles ^= true,
-                Layer::Opened => filters.opened ^= true,
+                // They go with the opened ones, or alone.
+                Layer::Opened => {
+                    filters.opened ^= true;
+                    if filters.likely_opened != filters.opened {
+                        filters.likely_opened = filters.opened;
+                        view.moves.turn(
+                            Toggle::Layer(Layer::LikelyOpened),
+                            filters.opened,
+                            animated,
+                        );
+                    }
+                }
+                Layer::LikelyOpened => filters.likely_opened ^= true,
                 Layer::Unseen => filters.unseen ^= true,
             },
         }
@@ -1228,7 +1269,8 @@ impl Stats {
                 (spot.at, spot.kind, None)
             }
         };
-        let state = chest.map(|c| c.state).or(ticked);
+        let told = ticked.filter(|state| *state == State::Opened);
+        let state = chest.map(|c| c.shown()).or(ticked);
         if !self.map_view.shows(kind, state) {
             return None;
         }
@@ -1244,6 +1286,7 @@ impl Stats {
             Some(State::Locked) if challenge => Some(text.challenge),
             Some(State::Locked) if guards.is_empty() => Some(text.locked),
             Some(State::Locked) => Some(text.guarded),
+            Some(State::LikelyOpened) => Some(text.likely_opened_detail),
             None if matches!(kind, ChestKind::Oculus(_)) => Some(text.oculus_detail),
             None => Some(text.unseen_detail),
             _ => None,
@@ -1272,7 +1315,7 @@ impl Stats {
             + mark_rows(mark.is_some());
         let body = detail
             .into_iter()
-            .chain(ticked.and_then(|_| self.words_on(model, which)))
+            .chain(told.and_then(|_| self.words_on(model, which)))
             .chain(by_hand)
             .chain(beside)
             .chain(note)
@@ -1623,7 +1666,7 @@ impl Stats {
         let from = self.map_view.on_map().map(|p| spot(&p.to));
         let left = self.map_view.map.to_take(&model.world.chests, from);
         let left = left.into_iter();
-        let left = left.filter(|(c, _)| self.map_view.shows(c.kind, Some(c.state)));
+        let left = left.filter(|(c, _)| self.map_view.shows(c.kind, Some(c.shown())));
         let left = left.take(LISTED);
         let left = left.map(|(c, away)| self.chest_row(c, away, cx).into_any_element());
         let left: Vec<_> = left.collect();
@@ -1666,7 +1709,7 @@ impl Stats {
             .collect()
     }
 
-    fn state_rows(&self, model: &Model, cx: &mut Context<Self>) -> [AnyElement; 4] {
+    fn state_rows(&self, model: &Model, cx: &mut Context<Self>) -> [AnyElement; 5] {
         let text = self.text().map;
         let view = &self.map_view;
         let puzzles = view.left.as_ref().map(|left| {
@@ -1700,6 +1743,14 @@ impl Stats {
                 cx,
             ),
             self.filter_row(
+                "map-likely-opened",
+                Toggle::Layer(Layer::LikelyOpened),
+                hollow_dot(draw::color(Some(State::LikelyOpened))),
+                text.likely_opened,
+                self.likely_opened(model),
+                cx,
+            ),
+            self.filter_row(
                 "map-unseen",
                 Toggle::Layer(Layer::Unseen),
                 dot(draw::color(None)),
@@ -1708,6 +1759,20 @@ impl Stats {
                 cx,
             ),
         ]
+    }
+
+    /// How many there are on this map.
+    fn likely_opened(&self, model: &Model) -> Option<String> {
+        let view = &self.map_view;
+        let chests = model.world.chests.iter();
+        let chests = chests.filter(|c| c.scene == view.map.scene);
+        let chests = chests.filter(|c| c.shown() == State::LikelyOpened).count();
+        let spots = view.left.as_ref().map_or(0, |left| {
+            let likely = left.likely_opened.iter();
+            likely.filter(|id| !left.ticked.contains(id)).count()
+        });
+        let all = chests + spots;
+        (all > 0).then(|| self.text().number(all as f64))
     }
 
     fn challenges_left(&self, model: &Model) -> Option<String> {

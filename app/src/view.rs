@@ -2126,6 +2126,12 @@ fn dot(color: Hsla) -> impl IntoElement {
     div().size(px(7.)).flex_shrink_0().rounded_full().bg(color)
 }
 
+/// For what is not sure.
+fn hollow_dot(color: Hsla) -> impl IntoElement {
+    let ring = div().size(px(7.)).flex_shrink_0().rounded_full();
+    ring.border_1().border_color(color)
+}
+
 fn bar(ratio: f32, color: Hsla) -> impl IntoElement {
     div()
         .flex_1()

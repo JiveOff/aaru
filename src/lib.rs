@@ -44,6 +44,7 @@ pub mod materials;
 pub mod names;
 pub mod origins;
 pub mod page;
+pub mod passed;
 pub mod planner;
 pub mod proto;
 pub mod protobuf;
