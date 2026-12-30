@@ -116,9 +116,16 @@ under a hit once clicked (`app/src/view/buffs.rs`).
   was given in between (`buffs::catch_up`), and those that ended meanwhile end then. A buff
   already over on the first hit is left out.
 - Some effects are taken off and put back every second: gaps under 300 ms are ignored.
-- What is left of a buff (`Buff::time_left`, for the overlay only, never saved): the packets
-  never tell, but the game's data gives a duration (`lasts` in `data/buffs.json`), sometimes
-  with a parameter of the ability.
+- What is left of a buff (`Buff::time_left`, for the overlay only, never saved): the start of
+  a buff does not tell, but the game's data gives a duration (`lasts` in `data/buffs.json`),
+  sometimes with a parameter of the ability.
+  - One given again while it lasts has no new start. Another report does tell: `timer` in
+    `[effect]`, with what is left in percent and how fast it goes (`Combat::timer`). It also
+    comes when hits slow the effect down. Until the first one, the duration of the data
+    counts. On a fight recorded on 2026-12-30 (Nefer, Lauma, Columbina, Nahida), 23 of the 24
+    buffs with a duration were given again, and their rings ended up to 22 s too early; the
+    last report gives the real end of all 24, within 0.31 s. Without a rate, it is a gauge,
+    such as the shield of an Abyss Lector.
   - Many steps have none, or are given again as they change: Furina's bonus at each count,
     Nicole's +600 ATK, then +300 more after 3 s on the field. The step that gives them has the
     real one: `driver`, found by following who gives what in the game's data. `Combat::started`

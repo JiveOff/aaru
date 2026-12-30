@@ -83,7 +83,7 @@ pub(super) static ENGLISH: Onboarding = Onboarding {
     add_buffs_detail: "The buffs active on your character, with a ring that empties until they end. The rest is as you left it.",
     add_buffs_yes: "Yes, add the buffs",
     ask_pity: "Show your pity while you wish?",
-    ask_pity_detail: "How far you are on each banner, and the 50/50s lost in a row for Radiance. To be accurate, import your history on the Wishes page, then refresh it regularly: Aaru does not see the wishes made without it.",
+    ask_pity_detail: "How far you are on each banner, and the 50/50s lost in a row for Radiance. To be accurate, open the wish history in game now and then: Aaru does not see the wishes made without it.",
     pity_yes: ["Yes, show my pity", "Yes, show Radiance", "Yes, show both"],
     pity: "Pity",
     pity_example: "Example: these numbers are made up.",
@@ -135,7 +135,7 @@ pub(super) static FRENCH: Onboarding = Onboarding {
     add_buffs_detail: "Les buffs actifs sur ton perso, avec un anneau qui se vide jusqu'à leur fin. Le reste est comme tu l'as laissé.",
     add_buffs_yes: "Oui, ajoute les buffs",
     ask_pity: "Afficher ta pity pendant tes vœux ?",
-    ask_pity_detail: "Où tu en es sur chaque bannière, et tes 50/50 perdus de suite pour la brillance. Pour des chiffres justes, importe ton historique dans la page Vœux, puis actualise-le régulièrement : Aaru ne voit pas les vœux faits sans lui.",
+    ask_pity_detail: "Où tu en es sur chaque bannière, et tes 50/50 perdus de suite pour la brillance. Pour des chiffres justes, ouvre l'historique des vœux en jeu de temps en temps : Aaru ne voit pas les vœux faits sans lui.",
     pity_yes: [
         "Oui, affiche ma pity",
         "Oui, affiche la brillance",

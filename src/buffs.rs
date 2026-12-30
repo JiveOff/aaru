@@ -1196,6 +1196,12 @@ pub(crate) fn computed(
     Some(tidy(stats.collect()))
 }
 
+/// The step that gives this one, whose time it follows.
+pub(crate) fn driver(effect: u64, number: u64) -> Option<u64> {
+    let (_, step) = step(effect, number)?;
+    step.driver.as_ref().map(|(driver, _)| *driver)
+}
+
 /// Until when an effect put on now lasts, if the game's data tells. `started` tells when
 /// another step of the same effect was put on: Furina's burst gives its bonus again each time
 /// it changes, but ends with the step that does so.
@@ -1204,7 +1210,7 @@ pub(crate) fn lasts(
     number: u64,
     at: i64,
     param: impl Fn(u64) -> Option<f32>,
-    started: impl Fn(u64) -> Option<i64>,
+    started: impl Fn(u64) -> Option<(i64, Option<Lasts>)>,
 ) -> Option<Lasts> {
     let (effect, step) = step(effect, number)?;
     let value = |name: &str| param(hash(name)).or_else(|| effect.params.get(name).copied());
@@ -1214,7 +1220,11 @@ pub(crate) fn lasts(
         (ms >= ZONE_MS && until > at).then_some(Lasts { from, until })
     };
     let driver = step.driver.as_ref();
-    let driver = driver.and_then(|(driver, formula)| lasts(started(*driver)?, formula));
+    let driver = driver.and_then(|(driver, formula)| {
+        let (from, timer) = started(*driver)?;
+        let timer = timer.filter(|timer| timer.until > at);
+        timer.or_else(|| lasts(from, formula))
+    });
     driver.or_else(|| lasts(at, step.lasts.as_ref()?))
 }
 
