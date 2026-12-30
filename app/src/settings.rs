@@ -168,6 +168,8 @@ pub struct MapFilters {
     pub unseen: bool,
     pub challenges: bool,
     pub puzzles: bool,
+    /// Names of the regions and of the places.
+    pub names: bool,
     /// Where the player went.
     pub trail: bool,
     /// Aaru's own route is wanted even when the site has one, whatever the material.
@@ -192,6 +194,7 @@ impl Default for MapFilters {
             unseen: true,
             challenges: true,
             puzzles: true,
+            names: true,
             trail: true,
             complete_routes: false,
             points: BTreeSet::new(),

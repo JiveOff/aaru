@@ -101,6 +101,18 @@
   through `picture`, as GPUI's elements cannot draw their edge. The same rule applies: 32 MB
   kept (`pictures::too_many`), besides those on display, and nothing once the page is left.
 
+## Names on the map
+
+- `src/regions.rs` asks the site for its names (`v1/map/map_anchor/list`), in the player's language:
+  the regions of each map, and the places inside, each with the rectangle that it covers. The name goes
+  in the middle of it. Never saved. A kind of `area_id` is a nation, which the site does not name: the
+  name comes from `zones.toml`, by the name of any of its regions. Only Teyvat has nations.
+- `app/src/view/map/names.rs` shows the nations below 0.06 pixel for one of the map, the regions up
+  to 0.3, then the places. A region that the site does not divide stays with the places.
+- A name waits until no wider one is in its way: the zoom from which it has room is worked out once,
+  so that nothing comes or goes while the map is dragged. They are drawn over the points, which can
+  still be clicked through them.
+
 ## Points ticked on the official map
 
 - `src/ticks.rs` reads what the player pastes: the page `v1/map/point/mark_map_point_list` of a map,

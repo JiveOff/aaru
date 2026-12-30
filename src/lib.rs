@@ -50,6 +50,7 @@ pub mod protobuf;
 pub mod protocol;
 pub mod reactions;
 pub mod recorder;
+pub mod regions;
 pub mod replay;
 pub mod report;
 pub mod roster;
