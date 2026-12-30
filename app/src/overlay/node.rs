@@ -38,6 +38,12 @@ pub enum Child {
         name: String,
         size: Pixels,
     },
+    /// The same, that is not a square.
+    Film {
+        folder: &'static str,
+        name: &'static str,
+        size: [Pixels; 2],
+    },
     Icon {
         icon: IconName,
         color: Hsla,
@@ -95,8 +101,11 @@ impl Node {
             match child {
                 Child::Node(node) => node.write(around, html),
                 Child::Text(text) => escape(text, html),
-                Child::Picture { folder, name, size } => image(folder, name, *size, "", html),
+                Child::Picture { folder, name, size } => image(folder, name, [*size; 2], "", html),
                 Child::Whole { folder, name, size } => {
+                    image(folder, name, [*size; 2], ";border-radius:0", html);
+                }
+                Child::Film { folder, name, size } => {
                     image(folder, name, *size, ";border-radius:0", html);
                 }
                 Child::Icon { icon, color, size } => *html += &svg(icon, *color, *size),
@@ -130,6 +139,10 @@ impl IntoElement for Node {
             Child::Whole { folder, name, size } => {
                 let picture = picture(folder, name).without_shape();
                 picture.size(size).into_any_element()
+            }
+            Child::Film { folder, name, size } => {
+                let picture = picture(folder, name).without_shape();
+                picture.w(size[0]).h(size[1]).into_any_element()
             }
             Child::Icon { icon, color, size } => {
                 let icon = Icon::new(icon).size(size).text_color(color);
@@ -202,11 +215,11 @@ impl From<&'static str> for Child {
 
 /// `more`: style of this one. Asked for by `has_image` when it is missing, and there a
 /// moment later.
-fn image(folder: &str, name: &str, size: Pixels, more: &str, html: &mut String) {
+fn image(folder: &str, name: &str, size: [Pixels; 2], more: &str, html: &mut String) {
     if has_image(&format!("{folder}/{name}")) {
-        let side = f32::from(size);
+        let [width, height] = size.map(f32::from);
         *html += &format!(
-            "<img src=\"/images/{folder}/{name}\" style=\"width:{side}px;height:{side}px{more}\">"
+            "<img src=\"/images/{folder}/{name}\" style=\"width:{width}px;height:{height}px{more}\">"
         );
     }
 }

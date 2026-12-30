@@ -209,6 +209,8 @@ pub struct World {
     menu_closed: Option<i64>,
     /// When the wish screen opened, or last changed banner. It may be closed since then: see `wish_screen`.
     wish_screen: Option<i64>,
+    /// When the last wish was made, by one or by ten.
+    pub wished: Option<i64>,
     /// The banners on offer, once that screen has been opened. `None` too if not understood.
     pub banners: Option<Vec<Banner>>,
     /// When the game last told where the player is, or that they attack: some attacks stop
@@ -297,6 +299,7 @@ impl World {
                         | Command::LoadingEnd
                         | Command::Cast
                         | Command::Menu
+                        | Command::Wish
                         | Command::WishScreen
                         | Command::WishList
                         | Command::Combat
@@ -340,8 +343,8 @@ impl World {
                     self.turn_menu(at, message.int(p.menu.open) == Some(1));
                     false
                 }
-                (_, Some(Command::WishScreen | Command::WishList)) => {
-                    self.wish(at, dir, message);
+                (_, Some(Command::Wish | Command::WishScreen | Command::WishList)) => {
+                    self.wish(at, dir, command, message);
                     false
                 }
                 (_, Some(Command::Cast)) => {
@@ -397,9 +400,11 @@ impl World {
         }
     }
 
-    /// The game opens the wish screen, or its server answers with the banners on offer.
-    fn wish(&mut self, at: i64, dir: Direction, message: Message) {
-        if dir == Direction::Received {
+    /// The game opens the wish screen, or its server answers with the banners on offer or a result.
+    fn wish(&mut self, at: i64, dir: Direction, command: Option<Command>, message: Message) {
+        if command == Some(Command::Wish) {
+            self.wished = Some(at);
+        } else if dir == Direction::Received {
             self.banners = wishes::offered(message);
         } else {
             self.wish_screen = Some(at);
@@ -1161,6 +1166,7 @@ mod tests {
         // The pause is not the wish screen.
         menu(&mut world, 1_000, true);
         assert_eq!(world.wish_screen(1_000), None);
+        assert_eq!(world.wished, None);
         menu(&mut world, 2_000, false);
         // Whichever of the two comes first.
         for (at, screen_first) in [(10_000, true), (30_000, false)] {
@@ -1174,6 +1180,8 @@ mod tests {
             assert_eq!(world.wish_screen(at + 5_000), Some(at));
             // A wish, as recorded.
             menu(&mut world, at + 5_000, false);
+            received(&mut world, at + 5_030, 24736, &[]);
+            assert_eq!(world.wished, Some(at + 5_030));
             menu(&mut world, at + 5_110, true);
             menu(&mut world, at + 7_622, false);
             menu(&mut world, at + 7_622, true);
