@@ -415,6 +415,7 @@ impl Stats {
                     Problem::Expired => text.wishes.expired.into(),
                     Problem::Offline => text.wishes.offline.into(),
                     Problem::TooFast => text.wishes.too_fast.into(),
+                    Problem::Saved => text.wishes.not_saved.into(),
                     Problem::Empty => text.wishes.none.into(),
                     Problem::Refused(None) => text.wishes.refused.into(),
                     Problem::Refused(Some(code)) => format!("{} ({code})", text.wishes.refused),

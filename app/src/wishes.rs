@@ -97,7 +97,8 @@ pub fn read(model: &Mutex<Model>, links: impl FnOnce() -> Result<Vec<Link>, Prob
         let links = links()?;
         let mut service = wish_log::online();
         let link = service.working(links)?;
-        service.read(&link, accounts::saved_wishes, |count| {
+        let saved = |uid| accounts::saved_wishes(uid).unwrap_or_default();
+        service.read(&link, saved, |count| {
             report(model, Outcome::Reading(count));
         })
     };
@@ -137,7 +138,7 @@ fn add(model: &Mutex<Model>, accounts: Vec<wish_files::Account>) -> Outcome {
             Err(_) => return Outcome::NotSaved,
         }
         if model.uid == Some(uid) {
-            model.wishes = accounts::saved_wishes(uid);
+            model.wishes = accounts::saved_wishes(uid).unwrap_or_default();
         }
     }
     model.refresh_saved();
@@ -157,7 +158,7 @@ fn add(model: &Mutex<Model>, accounts: Vec<wish_files::Account>) -> Outcome {
 fn save(account: wish_files::Account) -> Result<usize> {
     let path = accounts::file(Some(account.uid), accounts::WISHES);
     let path = path.context("user folder not found")?;
-    let mut history = accounts::saved_wishes(account.uid);
+    let mut history = accounts::saved_wishes(account.uid)?;
     history.timezone = account.timezone;
     let added = history.merge(account.wishes);
     history.save(&path)?;

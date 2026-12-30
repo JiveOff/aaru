@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
+use std::io;
 use std::path::Path;
 use std::time::Duration;
 
@@ -146,15 +147,17 @@ impl Ledger {
     }
 
     /// Empty if there is no file yet. The game forgets old records, so a damaged file is set
-    /// aside rather than overwritten.
-    pub fn load(path: &Path) -> Self {
-        let Ok(json) = fs::read(path) else {
-            return Self::default();
+    /// aside rather than overwritten. After an error, nothing must be saved there.
+    pub fn load(path: &Path) -> io::Result<Self> {
+        let json = match fs::read(path) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
+            json => json?,
         };
-        serde_json::from_slice(&json).unwrap_or_else(|_| {
-            let _ = fs::rename(path, path.with_extension("damaged.json"));
-            Self::default()
-        })
+        if let Ok(saved) = serde_json::from_slice(&json) {
+            return Ok(saved);
+        }
+        fs::rename(path, path.with_extension("damaged.json"))?;
+        Ok(Self::default())
     }
 
     /// Never leaves a half-written file behind.
@@ -214,7 +217,7 @@ pub fn read<A, P>(
     key: &WebKey,
     lang: Lang,
     now: i64,
-    saved: impl Fn(u64) -> Ledger,
+    saved: impl Fn(u64) -> io::Result<Ledger>,
     mut progress: impl FnMut(usize),
 ) -> Result<Reading, Problem>
 where
@@ -224,7 +227,7 @@ where
     let player = service.call(&address(key, "GetUserInfo", lang))?;
     let uid = number(&player["uid"]).and_then(|uid| u64::try_from(uid).ok());
     let uid = uid.filter(|uid| *uid != 0).ok_or(Problem::Refused(None))?;
-    let mut ledger = saved(uid);
+    let mut ledger = saved(uid).map_err(|_| Problem::Saved)?;
     ledger.timezone = wishes::timezone(uid);
     // The reasons of before are in another language.
     let again = ledger.lang != Some(lang);
@@ -382,7 +385,7 @@ mod tests {
             pause: |_| {},
         };
         let key = WebKey::test("key");
-        let reading = read(&mut service, &key, lang, 5, |_| saved.clone(), |_| {});
+        let reading = read(&mut service, &key, lang, 5, |_| Ok(saved.clone()), |_| {});
         (reading.unwrap(), asked)
     }
 
@@ -430,6 +433,33 @@ mod tests {
         let (reading, _) = read_with(cut, Lang::English, &known.ledger);
         assert_eq!(reading.problem, Some(Problem::Offline));
         assert_eq!(reading.ledger, known.ledger);
+    }
+
+    #[test]
+    fn stops_when_what_was_saved_cannot_be_read() {
+        let mut service = Service {
+            ask: fake(50),
+            pause: |_| {},
+        };
+        let key = WebKey::test("key");
+        let locked = |_| Err(io::ErrorKind::PermissionDenied.into());
+        let reading = read(&mut service, &key, Lang::English, 5, locked, |_| {});
+        assert_eq!(reading.unwrap_err(), Problem::Saved);
+    }
+
+    #[test]
+    fn only_a_missing_or_damaged_file_starts_again() {
+        let folder = std::env::temp_dir().join(format!("ledger-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("ledger.json");
+        assert!(Ledger::load(&path).unwrap().is_empty());
+        fs::write(&path, "{").unwrap();
+        assert!(Ledger::load(&path).unwrap().is_empty());
+        assert!(folder.join("ledger.damaged.json").exists());
+        // A folder cannot be read as a file, whoever runs the test.
+        fs::create_dir(&path).unwrap();
+        assert!(Ledger::load(&path).is_err());
+        fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]
