@@ -1677,6 +1677,7 @@ impl Render for Stats {
             .text_size(px(13.))
             .child(title_bar)
             .children(self.export_window(&model, cx))
+            .children(self.hit_window(&model, cx))
             .children(self.whats_new(cx));
         if asking {
             let questions = self.onboarding(window, cx);

@@ -1,4 +1,4 @@
-//! A window over the page: what changed after an update, the export of the account.
+//! A window over the page: what changed after an update, the export of the account, a hit.
 
 use gpui_kit::component::FocusTrapElement as _;
 
@@ -42,7 +42,7 @@ impl Stats {
     pub(super) fn dialog_panel(
         &self,
         width: f32,
-        title: &'static str,
+        title: impl Into<SharedString>,
         close: Close,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -68,7 +68,7 @@ impl Stats {
                         div()
                             .text_size(px(16.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(title),
+                            .child(title.into()),
                     )
                     .child(cross),
             )
