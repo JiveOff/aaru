@@ -28,6 +28,8 @@ pub struct Quests {
     /// In the list of the map.
     pub on_the_map: &'static str,
     pub closed: &'static str,
+    /// Under the totals.
+    pub primogems: &'static str,
     pub empty: &'static str,
     pub empty_detail: &'static str,
 }
@@ -54,6 +56,7 @@ pub(super) static ENGLISH: Quests = Quests {
     of_achievement: "Show its quest",
     on_the_map: "Quests",
     closed: "Not open yet",
+    primogems: "Primogems given at the end of each quest, without chests, achievements or time-limited bonuses.",
     empty: "No quests yet",
     empty_detail: "They come the next time you log in to the game.",
 };
@@ -80,6 +83,7 @@ pub(super) static FRENCH: Quests = Quests {
     of_achievement: "Voir sa quête",
     on_the_map: "Quêtes",
     closed: "Pas encore ouvertes",
+    primogems: "Primo-gemmes données à la fin de chaque quête, sans les coffres, les succès ni les bonus à durée limitée.",
     empty: "Aucune quête pour l'instant",
     empty_detail: "Elles arrivent à ta prochaine connexion au jeu.",
 };

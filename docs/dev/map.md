@@ -100,8 +100,8 @@
   they made exactly the next login's list. Two finished quests left the list in two days, so
   `Account::quests` never forgets one, and a quest that is not there may still be done.
 - A point whose quests are all finished is drawn like one ticked by hand, and hidden with
-  "Opened". Its card names its quests, then has the player's note. Their row is above the chests
- , and no longer in the group "Experience".
+  "Opened". Its card names its quests, then has the player's note. Their row is under the oculi, not in
+  the group "Experience".
 - Quests page (`app/src/view/quests.rs`): `data/quests.json` has every quest that a player can
   look for, without the hidden ones, the commissions, the weekly requests and the past events.
   Hangouts are left out too: none is in the list of the login. A World Quest that the game places
@@ -120,8 +120,9 @@
   or the Adventure Rank of its chapter, when they are known. Never say that another one can be done.
   Checked on the order in which one account received its quests: 466 of 472 links. A quest before it
   is known for most Archon and Story Quests, but only for 100 World Quests of 912.
-- Primogems of a quest: its reward in the data, the same as in the game on two quests (30 and 20).
-  The chests found on the way are not in it.
+- Primogems of a quest: its own reward in the data, the same as in the game, on game8.co and on the
+  wiki for the 9 quests looked at. Not in it: chests, achievements, and the bonus for ending an
+  Archon Quest during its version (500 and more).
 - "Not open yet", under World Quests: hides the points where the game has opened nothing.
 - A quest opened from another page is `Chosen::Quest`: drawn even when the World Quests are off.
 - An achievement of `TRIGGER_FINISH_QUEST_*` or `TRIGGER_FINISH_PARENT_QUEST_*` has the numbers of its

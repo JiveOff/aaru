@@ -325,8 +325,12 @@ mod tests {
         // Seen in the game: 30 for The Exile: Blooming, 20 for All Good Reunions Follow a Search.
         let primogems = |id| super::find(id).unwrap().primogems;
         assert_eq!((primogems(73203), primogems(75247)), (30, 20));
-        // The Festering Fang: in the other list.
-        assert_eq!(primogems(70102), 50);
+        // From game8.co: Moonfinger, Heart of Glaze. From the wiki: the end of Snezhnaya.
+        assert_eq!((primogems(1011), primogems(1023)), (30, 30));
+        assert_eq!(
+            [7033, 7034, 7035, 7036, 7037].map(primogems),
+            [30, 30, 0, 30, 30]
+        );
     }
 
     #[test]

@@ -45,8 +45,6 @@ KINDS = {None: "archon", "LQ": "story", "WQ": "world"}
 # Given again every week, or of an event.
 PASSING = {"MAINQUEST_TAG_REPUTATION", "MAINQUEST_TAG_ACTIVITY"}
 PRIMOGEM = 201
-# A second list of rewards, without a name. Not all of its numbers are rewards.
-MORE_REWARDS = "PJJOFEPKABF"
 # The first two digits of a World Quest's number go with a region: checked on the places of
 # the 531 quests of quest_points.toml, 7.3. The few that differ come after.
 REGIONS = {"70": 1, "71": 2, "72": 3, "73": 4, "74": 5, "75": 6, "76": 7, "77": 8}
@@ -166,11 +164,12 @@ def waits(game, quest):
 
 
 def primogems(quest, rewards):
-    """The two lists repeat each other, and the game gives one of the rewards of a list."""
-    numbers = [*quest.get("rewardIdList", []), *quest.get(MORE_REWARDS, [])]
+    """Those of the quest alone. The game gives one of the rewards when there are several. Since
+    7.0, the list is often left out, but the number of the reward still follows the one of the
+    quest, as for 1216 of the 1233 quests that have a list."""
     given = (
         sum(item.get("itemCount", 0) for item in rewards.get(n, []) if item.get("itemId") == PRIMOGEM)
-        for n in numbers
+        for n in quest.get("rewardIdList") or [quest["id"] + 100000]
     )
     return max(given, default=0)
 

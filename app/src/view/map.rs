@@ -1585,7 +1585,6 @@ impl Stats {
         }
         rows.extend(left);
         rows.push(self.trail_rows(cx).into_any_element());
-        rows.extend(self.arriving(self.quest_rows(model, cx)));
         rows.push(menu_heading(text.kinds).into_any_element());
         let chests = ChestKind::ALL.into_iter();
         rows.extend(chests.filter_map(|kind| self.kind_row(kind, model, cx)));
@@ -1597,6 +1596,7 @@ impl Stats {
             rows.push(menu_heading(text.oculi).into_any_element());
             rows.extend(oculi);
         }
+        rows.extend(self.arriving(self.quest_rows(model, cx)));
         rows.push(menu_heading(text.states).into_any_element());
         rows.extend(self.state_rows(model, cx));
         rows
