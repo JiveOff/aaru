@@ -284,6 +284,14 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
+        let read_pages = Toggle::new("read-pages")
+            .checked(self.settings.read_pages)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.read_pages = *on;
+                this.engine.model().read_pages = *on;
+                this.save();
+                cx.notify();
+            }));
         let look_for_updates = Toggle::new("updates")
             .checked(self.settings.updates)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
@@ -303,6 +311,10 @@ impl Stats {
         v_flex()
             .gap_6()
             .child(images.row(text.settings.images, Some(text.settings.images_detail)))
+            .child(read_pages.row(
+                text.settings.read_pages,
+                Some(text.settings.read_pages_detail),
+            ))
             .when(updates::AVAILABLE, |this| {
                 this.child(
                     look_for_updates.row(text.settings.updates, Some(text.settings.updates_detail)),

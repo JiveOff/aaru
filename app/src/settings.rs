@@ -33,6 +33,8 @@ pub struct Settings {
     /// Exploration above 100%, on its page.
     pub true_exploration: bool,
     /// Look for a new version on GitHub.
+    /// Reads the wishes and the history of the account when the player opens them in game.
+    pub read_pages: bool,
     pub updates: bool,
     /// Last version whose news were read, or the first one used. `None` before 0.1.2.
     pub news_read: Option<String>,
@@ -117,6 +119,7 @@ impl Default for Settings {
             images: true,
             upcoming: false,
             true_exploration: false,
+            read_pages: true,
             updates: true,
             news_read: None,
             // Those there were up to 0.1.3, which did not write it down.
@@ -350,6 +353,7 @@ mod tests {
             images: false,
             upcoming: true,
             true_exploration: true,
+            read_pages: false,
             updates: false,
             news_read: Some("0.1.2".into()),
             asked: ["discord".into(), "from the future".into()].into(),

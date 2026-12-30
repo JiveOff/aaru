@@ -7,6 +7,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use aaru_core::account::{Account, Profile};
@@ -14,6 +15,7 @@ use aaru_core::combat::Fight;
 use aaru_core::fight_store;
 use aaru_core::harvest::Harvest;
 use aaru_core::history;
+use aaru_core::ledger::Ledger;
 use aaru_core::marks::Marks;
 use aaru_core::protocol::{self, Command};
 use aaru_core::roster::{self, Roster};
@@ -24,6 +26,7 @@ use chrono::Local;
 use serde::de::DeserializeOwned;
 
 use crate::engine::{Engine, KEPT_HISTORY, Model, Status};
+use crate::ledger::Outcome;
 use crate::settings;
 
 pub const ROSTER: &str = "characters.json";
@@ -34,6 +37,8 @@ pub const GOALS: &str = "goals.json";
 /// Fights pinned or deleted.
 pub const MARKS: &str = "marks.json";
 pub const WISHES: &str = "wishes.json";
+/// What they earned and spent.
+pub const LEDGER: &str = "ledger.json";
 /// Those the player has been near, taken or not.
 pub const CHESTS: &str = "chests.json";
 pub const CHALLENGES: &str = "challenges.json";
@@ -136,6 +141,10 @@ pub fn saved_wishes(uid: u64) -> History {
     history
 }
 
+pub fn saved_ledger(uid: u64) -> Ledger {
+    file(Some(uid), LEDGER).map_or_else(Ledger::default, |path| Ledger::load(&path))
+}
+
 /// Nothing was ever saved here: neither settings nor an account.
 pub fn first_launch() -> bool {
     folder().is_some_and(|folder| nothing_saved(&folder))
@@ -224,6 +233,7 @@ impl Model {
         }
         self.marks = saved_marks(uid);
         self.wishes = uid.map(saved_wishes).unwrap_or_default();
+        self.ledger = uid.map(saved_ledger).unwrap_or_default().into();
     }
 
     /// Saves what the account on display still has to, then forgets it.
@@ -244,6 +254,8 @@ impl Model {
         self.guide = None;
         self.goals.clear();
         self.wishes = History::default();
+        self.ledger = Arc::default();
+        self.ledger_outcome = Outcome::default();
         self.uid = None;
         self.touch();
     }
@@ -383,6 +395,7 @@ impl Model {
         }
         self.uid = Some(uid);
         self.wishes = saved_wishes(uid);
+        self.ledger = saved_ledger(uid).into();
         (self.unsaved.roster, self.unsaved.harvest) = (true, true);
         self.unsaved.account = true;
         self.keep(early);

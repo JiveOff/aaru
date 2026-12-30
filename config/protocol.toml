@@ -499,6 +499,12 @@ entry = 13
 item = 15
 id = 1
 
+# What the game calls its web pages when it asks for the key of one. The answer is recognized by
+# its shape. The name of Feedback comes from other tools: not seen in a capture yet.
+[web_key]
+wishes = "webview_gacha"
+feedback = "csc"
+
 # All achievements, at login.
 [achievements]
 command = 23781

@@ -153,6 +153,7 @@ pub struct Protocol {
     pub new_card: NewCard,
     pub new_signature: NewSignature,
     pub wish: Wish,
+    pub web_key: WebKeys,
     pub achievements: Achievements,
     pub achievements_update: AchievementsUpdate,
     pub achievement: Achievement,
@@ -601,6 +602,13 @@ pub struct Equip {
     pub item_guid: u32,
     pub avatar_guid: u32,
     pub slot: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WebKeys {
+    pub wishes: String,
+    pub feedback: String,
 }
 
 #[derive(Debug, Deserialize)]

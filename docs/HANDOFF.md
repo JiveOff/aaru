@@ -71,6 +71,8 @@ Read only the one your work touches, and write what you learn there rather than 
 | `src/wishes.rs` | Wish history: storage, merging, pity. |
 | `src/banners.rs` | What event banners featured: 50/50 won or lost. |
 | `src/wish_log.rs` | Reads it from the game's web service. |
+| `src/web_key.rs` | The key of a web page that the player opens in game, read in the packets. |
+| `src/ledger.rs`, `app/src/ledger.rs`, `app/src/view/ledger.rs` | Primogems, crystals and resin earned and spent: reading and keeping them, when to read, and the page. |
 | `src/wish_files.rs` | UIGF (StarDB), paimon.moe and CSV files. |
 | `src/server.rs`, `app/src/tools.rs`, `app/src/tools/` | WebSocket for other tools: the server, and what it sends. Documented in `docs/websocket.md`. |
 | `docs/aaru.proto`, `build.rs`, `src/protobuf.rs` | The same messages in protobuf, made from the JSON by following the `.proto`. A new field must be added there: a test of the app fails otherwise. |

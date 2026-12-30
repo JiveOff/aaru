@@ -17,6 +17,7 @@ use aaru_core::guide::{Guide, Now};
 use aaru_core::harvest::Harvest;
 use aaru_core::history::{self, Summary};
 use aaru_core::lang::Lang;
+use aaru_core::ledger::Ledger;
 use aaru_core::marks::Marks;
 use aaru_core::names::Names;
 use aaru_core::planner::{Goal, Prices};
@@ -27,6 +28,7 @@ use aaru_core::roster::Roster;
 use aaru_core::ticks::Ticks;
 use aaru_core::tracker::{Shown, Tracker};
 use aaru_core::trail::Trail;
+use aaru_core::web_key::Page;
 use aaru_core::wishes::History;
 use aaru_core::world::{Gather, World};
 use aaru_core::zones::Zones;
@@ -34,6 +36,7 @@ use anyhow::Result;
 
 use crate::accounts::{self, Files, Login, Saved};
 use crate::assets;
+use crate::ledger;
 use crate::presence::Presence;
 use crate::settings::{self, Settings};
 use crate::tools::{self, Running, Tools};
@@ -110,6 +113,12 @@ pub struct Model {
     /// capture.
     pub wishes: History,
     pub wish_outcome: Outcome,
+    pub ledger: Arc<Ledger>,
+    pub ledger_outcome: ledger::Outcome,
+    /// `Settings::read_pages`.
+    pub read_pages: bool,
+    /// When the pages opened in game were last read.
+    pub pages_read: Vec<(Page, Instant)>,
     /// False when replaying: nothing is written to disk.
     pub persistent: bool,
     /// Changed since the last save.
@@ -162,6 +171,10 @@ impl Model {
             saved: Vec::new(),
             login: Login::default(),
             wish_outcome: Outcome::default(),
+            ledger: Arc::default(),
+            ledger_outcome: ledger::Outcome::default(),
+            read_pages: settings.read_pages,
+            pages_read: Vec::new(),
             persistent: false,
             unsaved: Unsaved::default(),
             place: None,
@@ -582,6 +595,10 @@ impl Engine {
         .with_images(settings))
     }
 
+    pub fn shared(&self) -> &Mutex<Model> {
+        &self.model
+    }
+
     pub fn model(&self) -> MutexGuard<'_, Model> {
         lock(&self.model)
     }
@@ -661,6 +678,7 @@ fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
     let mut session = None;
     let mut sent = Update::Off;
     let mut saved = Instant::now();
+    let shared = model;
     let result = live::run(stop, |event| {
         let closed = matches!(event, Event::Closed);
         let mut model = lock(model);
@@ -689,6 +707,7 @@ fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
                             }
                             model.combat.endgame = model.tracker.endgame();
                             model.command(at, dir, id, &message);
+                            ledger::watch(shared, &mut model, dir, id, &message);
                         }
                         Decoded::KeyError(e) => {
                             if client::is_unknown(&e) {
