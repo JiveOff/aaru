@@ -55,6 +55,7 @@ pub mod protocol;
 pub mod quests;
 pub mod reactions;
 pub mod recorder;
+pub mod regions;
 pub mod replay;
 pub mod report;
 pub mod roster;
