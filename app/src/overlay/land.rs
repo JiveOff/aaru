@@ -127,7 +127,7 @@ impl Grid {
 
 impl Grid {
     /// The plan over the darkened map. `area`: as in `Plan`.
-    fn lay(self, area: [f32; 4], picture: &image::RgbaImage, pixels: &mut [u8]) {
+    fn lay(self, area: [f32; 4], picture: &images::RgbaImage, pixels: &mut [u8]) {
         let across = SIDE * ACROSS;
         let step = self.side() / TILE;
         let [left, top, right, bottom] = area;
@@ -137,7 +137,7 @@ impl Grid {
         ];
         // From afar, a pixel here stands for several of the plan.
         let count = (step * scale[0]).round().clamp(1., 4.) as usize;
-        for (i, pixel) in pixels.chunks_exact_mut(4).enumerate() {
+        for (i, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             for value in &mut pixel[..3] {
                 *value = (f32::from(*value) * SHADE) as u8;
             }
@@ -174,8 +174,8 @@ impl Grid {
 }
 
 /// The last plan read: the next piece often needs the same.
-fn opened(name: &str) -> Option<Arc<image::Frame>> {
-    static LAST: Mutex<Option<(String, Arc<image::Frame>)>> = Mutex::new(None);
+fn opened(name: &str) -> Option<Arc<images::Frame>> {
+    static LAST: Mutex<Option<(String, Arc<images::Frame>)>> = Mutex::new(None);
     let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
     if last.as_ref().is_none_or(|(known, _)| known != name) {
         *last = None;
@@ -317,7 +317,7 @@ fn piece(wanted: Grid, plan: Option<&Arc<Plan>>, cx: &mut App) -> Option<(Grid, 
     });
     let piece = &mut pieces[place];
     piece.used = now;
-    let all = PLAN - 1 | if plan.is_some() { PLAN } else { 0 };
+    let all = (PLAN - 1) | if plan.is_some() { PLAN } else { 0 };
     if !piece.making && piece.there != all {
         look(wanted, plan.cloned(), cx);
     }
@@ -392,8 +392,8 @@ mod tests {
             first: [10, 20],
         };
         // Two pixels for one of the map, half of it see-through.
-        let picture = image::RgbaImage::from_fn(400, 200, |x, _| {
-            image::Rgba([200, 100, 0, if x < 200 { 255 } else { 0 }])
+        let picture = aaru_core::images::RgbaImage::from_fn(400, 200, |x, _| {
+            [200, 100, 0, if x < 200 { 255 } else { 0 }].into()
         });
         let corner = [10. * 512. + 100., 20. * 512. + 40.];
         let area = [corner[0], corner[1], corner[0] + 200., corner[1] + 100.];

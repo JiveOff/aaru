@@ -659,34 +659,12 @@ impl MapView {
                 size: moves.size(&layers, at),
             }
         });
-        let challenges = model.world.challenges.iter();
-        let challenges = challenges.filter(|c| c.scene == self.map.scene);
-        let challenges = challenges
-            .filter(|c| shows_challenge(&filters, c))
-            .map(|c| (c, self.map.place(c.place())));
-        let challenges = challenges.filter(|(_, at)| seen(*at));
-        let challenges =
-            challenges.filter(|(c, _)| there(c.place(), Chosen::Challenge(c.group, c.config)));
-        let challenges = challenges.map(|(c, at)| {
-            let layers = [
-                Some(Layer::Challenges),
-                opened(c.progress == Progress::Done),
-            ];
-            Mark {
-                at,
-                what: What::Task(c.task),
-                state: Some(state_of(c)),
-                which: Chosen::Challenge(c.group, c.config),
-                chosen: chosen == Some(Chosen::Challenge(c.group, c.config)),
-                size: moves.size(&layers, at),
-            }
-        });
         let mut marks: Vec<Mark> = puzzles
             .chain(self.places(model, &filters, seen))
             .chain(self.gates(model, &filters, seen))
             .chain(spots)
             .chain(chests)
-            .chain(challenges)
+            .chain(self.challenges(model, &filters, seen))
             .chain(self.quest_mark(model))
             .filter(|mark| mark.size > 0.)
             .collect();
@@ -702,6 +680,55 @@ impl MapView {
         });
         marks
     }
+
+    fn challenges(
+        &self,
+        model: &Model,
+        filters: &MapFilters,
+        seen: impl Fn([f32; 2]) -> bool,
+    ) -> Vec<Mark> {
+        let chosen = self.chosen;
+        let challenges = model.world.challenges.iter();
+        let challenges = challenges.filter(|c| c.scene == self.map.scene);
+        let challenges = challenges
+            .filter(|c| shows_challenge(filters, c))
+            .map(|c| (c, self.map.place(c.place())));
+        let challenges = challenges.filter(|(_, at)| seen(*at));
+        let challenges = challenges.filter(|(c, _)| {
+            let which = Chosen::Challenge(c.group, c.config);
+            chosen == Some(which) || self.shows_place(c.place())
+        });
+        let challenges = challenges.map(|(c, at)| {
+            let layers = [
+                Some(Layer::Challenges),
+                (c.progress == Progress::Done).then_some(Layer::Opened),
+            ];
+            Mark {
+                at,
+                what: What::Task(c.task),
+                state: Some(state_of(c)),
+                which: Chosen::Challenge(c.group, c.config),
+                chosen: chosen == Some(Chosen::Challenge(c.group, c.config)),
+                size: self.moves.size(&layers, at),
+            }
+        });
+        challenges.collect()
+    }
+}
+
+/// Each apart, for its opacity.
+fn plan_layers(scene: &Rc<Scene>) -> Vec<Div> {
+    let layers = (0..scene.plans.len()).map(|i| {
+        let scene = scene.clone();
+        let on = scene.plans[i].on;
+        let paint = move |bounds, (), window: &mut Window, _: &mut App| {
+            scene.paint_plan(i, bounds, window);
+        };
+        let canvas = canvas(|_, _, _| (), paint).size_full();
+        // It ignores its own opacity.
+        div().absolute().size_full().opacity(on).child(canvas)
+    });
+    layers.collect()
 }
 
 fn shows(filters: &MapFilters, kind: ChestKind, state: Option<State>) -> bool {
@@ -995,22 +1022,11 @@ impl Stats {
             canvas(|_, _, _| (), paint).absolute().size_full()
         };
         let trail = self.map_view.light(Toggle::Trail).on;
-        let plans = (0..scene.plans.len()).map(|i| {
-            let scene = scene.clone();
-            let on = scene.plans[i].on;
-            let paint = move |bounds, (), window: &mut Window, _: &mut App| {
-                scene.paint_plan(i, bounds, window);
-            };
-            let canvas = canvas(|_, _, _| (), paint).size_full();
-            // It ignores its own opacity.
-            div().absolute().size_full().opacity(on).child(canvas)
-        });
-        let plans: Vec<_> = plans.collect();
         let parts = div()
             .absolute()
             .size_full()
             .child(part(Scene::paint_ground))
-            .children(plans)
+            .children(plan_layers(&scene))
             .child(part(Scene::paint_trail).opacity(trail))
             .child(part(Scene::paint_marks))
             .child(part(Scene::paint_route).opacity(self.map_view.moves.path()))

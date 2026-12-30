@@ -12,7 +12,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context, Result};
 use image::imageops::FilterType;
-use image::{Frame, ImageFormat, ImageReader, Limits, RgbaImage};
+pub use image::{Frame, RgbaImage};
+use image::{ImageFormat, ImageReader, Limits};
 use serde::Deserialize;
 
 use crate::map::{self, MAPS};
