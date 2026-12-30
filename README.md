@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="app/assets/logo/aaru.svg" alt="Aaru's logo: a sandstone A with a pyramid of blue light inside" width="170">
+  <img src="crates/aaru/assets/logo/aaru.svg" alt="Aaru's logo: a sandstone A with a pyramid of blue light inside" width="170">
 </p>
 
 <h1 align="center">Aaru</h1>
@@ -107,7 +107,7 @@ Click a picture to see it larger.
   and Miliastra Wonderland. In some DPS test worlds, Aaru can follow the world's own timer.
 - **History**: find any past fight by enemy, character or mode, and pin the ones that matter.
   Choose which ones are listed, by length, place and enemy: the others are hidden, never
-  erased. Full details are kept for 30 days by default, or forever if you prefer.
+  erased. Full details are kept for 90 days by default, or forever if you prefer.
 - **Export** to [gcsim](https://gcsim.app), to compare a fight with its simulation, or to
   an [open file format](docs/fight-format.md).
 

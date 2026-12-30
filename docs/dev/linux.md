@@ -14,10 +14,10 @@ Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml
   thread starts: `capture::prepare` must stay first in `main`.
   The socket's filter is locked: the ports cannot change once it is open.
 - A right belongs to one file, and no archive can carry it: each version needs the password
-  once. `app/src/desktop.rs` asks for it with `pkexec`, which shows the desktop's own window,
+  once. `crates/aaru/src/desktop.rs` asks for it with `pkexec`, which shows the desktop's own window,
   then writes the menu entry and starts Aaru again. Without `pkexec` or a password window,
   the screen shows the `setcap` command.
-- Installing (`app/src/setup/linux.rs`, see [releases.md](../releases.md#installer)): a copy in
+- Installing (`crates/aaru/src/setup/linux.rs`, see [releases.md](../releases.md#installer)): a copy in
   the user's own folders, so without any right, then `pkexec` from the same window, since a
   copy loses the right to capture. The menu entry says that Aaru is installed, where and which
   version (`X-Aaru-Version`); an Aaru used from its archive writes the same entry without it.
@@ -32,9 +32,9 @@ Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml
   real signature, started again on it, and showed what is new. Then with a stand-in for the
   game open: it waits. Not tried: the password after a real update.
 - The game's environment would tell its Wine prefix, but it is read from its memory. Instead,
-  `src/wish_log/wine.rs` looks at which folders Wine's own server (`wineserver`) has open,
+  `crates/aaru-core/src/wishes/wish_log/wine.rs` looks at which folders Wine's own server (`wineserver`) has open,
   then in the known folders of launchers.
-- The overlay (`app/src/overlay/linux.rs`) has two ways, chosen at launch. With layer-shell
+- The overlay (`crates/aaru/src/overlay/linux.rs`) has two ways, chosen at launch. With layer-shell
   (KDE, Hyprland, Sway…), it is a layer over the whole screen, with the game's place drawn
   inside. On X11, it is a window over the game's, whose input shape is emptied from our own
   connection, since GPUI cannot do it. GNOME has no layer-shell: all of Aaru becomes an X11

@@ -1,0 +1,373 @@
+//! Hits: read, matched with the server's copy, then credited to a character.
+
+use super::{
+    Combat, Element, End, EntityId, Fight, Hit, HitKey, Kind, OPENING_MS, Seen, Source, Timer,
+};
+use crate::combat::buffs::{self, Buff};
+use crate::combat::origins::{self, Origin};
+use crate::combat::reactions::Reaction;
+use crate::combat::steps;
+use crate::protocol;
+use crate::protocol::tree::Message;
+
+const REMEMBERED_HITS: usize = 512;
+
+/// What the packet says of a hit.
+struct Strike {
+    attacker: EntityId,
+    target: EntityId,
+    damage: f32,
+    absorbed: f32,
+    /// The effect behind it, by caster and number on that caster.
+    caster: Option<EntityId>,
+    number: Option<u64>,
+}
+
+impl Combat {
+    pub(super) fn hit(&mut self, at: i64, result: Message) {
+        let Some(strike) = self.strike(result) else {
+            return;
+        };
+        if self.already_seen(at, &strike, result) {
+            return;
+        }
+        // Even with no damage, as on an untouchable enemy, the attack was made.
+        self.attack(at, &strike, result);
+        if strike.damage == 0.0 && strike.absorbed == 0.0 {
+            return;
+        }
+        // Crates, barrels and other props do not count, nor do birds and the like.
+        if matches!(self.kind(strike.target), Some(Kind::Gadget { .. }))
+            || self.is_harmless(strike.target)
+        {
+            return;
+        }
+        let hit = self.credited(at, &strike, result);
+        self.count(hit, strike.absorbed);
+        self.measure(at);
+    }
+
+    fn strike(&self, result: Message) -> Option<Strike> {
+        let p = &protocol::current().hit;
+        let (attacker, target) = (result.int(p.attacker)?, result.int(p.target)?);
+        let positive = |field| {
+            let value = result.float(field).unwrap_or_default();
+            if value.is_finite() {
+                value.max(0.0)
+            } else {
+                0.0
+            }
+        };
+        let ability = result.message(p.ability);
+        Some(Strike {
+            attacker,
+            target,
+            damage: positive(p.damage),
+            // Only enemies' shields are followed.
+            absorbed: match self.kind(target) {
+                Some(Kind::Avatar(_)) => 0.0,
+                _ => positive(p.absorbed),
+            },
+            caster: ability.and_then(|a| a.int(p.ability_caster)),
+            number: ability.and_then(|a| a.int(p.ability_number)),
+        })
+    }
+
+    /// True for the server's copy of a hit, which corrects it or takes it back. The others
+    /// are remembered.
+    fn already_seen(&mut self, at: i64, strike: &Strike, result: Message) -> bool {
+        let p = &protocol::current().hit;
+        let Strike {
+            attacker,
+            target,
+            damage,
+            absorbed,
+            ..
+        } = *strike;
+        let key = HitKey {
+            attacker,
+            target,
+            stamp: result.int(p.stamp),
+            serial: result.int(p.serial),
+            damage: result.float(p.sent_damage).unwrap_or(damage).to_bits(),
+        };
+        if key.serial == Some(p.refused) {
+            let sent = |seen: &&Seen| {
+                let serial = seen.key.serial;
+                seen.key == HitKey { serial, ..key }
+            };
+            if let Some(seen) = self.seen.iter().rev().find(sent).copied() {
+                self.remove(seen);
+            }
+            return true;
+        }
+        let on_avatar = matches!(self.kind(target), Some(Kind::Avatar(_)));
+        if let Some(seen) = self.seen.iter_mut().rev().find(|seen| seen.key == key) {
+            // The copy holds what the enemy really lost, which the player's game
+            // sometimes gets wrong. Without an amount, it lost nothing: its HP are locked.
+            let before = *seen;
+            seen.confirmed = true;
+            if damage > 0.0 || !on_avatar {
+                seen.damage = damage;
+            }
+            if absorbed > 0.0 {
+                seen.absorbed = absorbed;
+            }
+            let after = *seen;
+            self.correct(before, after);
+            if !before.confirmed {
+                self.hit_confirmed(at, after);
+            }
+            return true;
+        }
+        self.seen.push_back(Seen {
+            key,
+            at,
+            damage,
+            absorbed,
+            confirmed: false,
+        });
+        if self.seen.len() > REMEMBERED_HITS {
+            self.seen.pop_front();
+        }
+        false
+    }
+
+    fn attack(&mut self, at: i64, strike: &Strike, result: Message) {
+        let p = &protocol::current().hit;
+        let event = result.int(p.event).and_then(steps::event);
+        let step = event.or_else(|| {
+            let ability = result.message(p.ability);
+            let place = ability.and_then(|a| a.int(p.ability_place));
+            steps::ability(self.effect(strike)?, place.unwrap_or_default())
+        });
+        if let Some(step) = step
+            && strike.attacker == strike.caster.unwrap_or(strike.attacker)
+        {
+            self.step(at, Some(strike.attacker), step);
+        }
+    }
+
+    /// Hash of the effect behind a hit.
+    fn effect(&self, strike: &Strike) -> Option<u64> {
+        let key = (strike.caster?, strike.number?);
+        self.abilities.get(&key).copied()
+    }
+
+    /// The hit, with whoever its damage belongs to and what it comes from.
+    fn credited(&self, at: i64, strike: &Strike, result: Message) -> Hit {
+        let p = protocol::current();
+        let Strike {
+            attacker,
+            target,
+            damage,
+            caster,
+            number,
+            ..
+        } = *strike;
+        // Reactions also have the target as attacker, but the world as caster:
+        // only an effect cast by the target itself is set apart.
+        let self_inflicted = attacker == target
+            && caster == Some(target)
+            && matches!(self.kind(target), Some(Kind::Monster(_)));
+        let element = Element::new(result.int(p.hit.element).unwrap_or_default());
+        let swirl = number.is_some_and(|number| p.reaction.swirls.contains(&number));
+        // A Swirl can also have the world as its attacker.
+        let nobody = attacker == target || swirl && Some(attacker) == caster;
+        let ticks = nobody && !matches!(self.kind(target), Some(Kind::Avatar(_)));
+        let reaction = if swirl {
+            Some(Reaction::Swirl)
+        } else {
+            Reaction::ticking(element)
+        };
+        let (source, owner) = if self_inflicted {
+            (Source::SelfInflicted, attacker)
+        } else if ticks && let Some(owner) = self.reaction_owner(target, reaction) {
+            owner
+        } else {
+            self.origin(attacker, target)
+        };
+        let made = self
+            .made_by
+            .get(&attacker)
+            .or_else(|| self.made_by.get(&caster?));
+        let ability = self.effect(strike);
+        Hit {
+            at,
+            attacker,
+            owner,
+            source,
+            indirect: owner != attacker && !nobody,
+            target,
+            damage,
+            crit: result.int(p.hit.crit) == Some(1),
+            element,
+            origin: self.hit_origin(attacker, caster, ability),
+            ability: ability.or_else(|| made?.ability),
+            gadget: made.and_then(|made| made.kind),
+            boost: [p.hit.amplified, p.hit.added]
+                .into_iter()
+                .find_map(|field| Reaction::boosting(result.int(field)?)),
+            on_cryo: self.cryo.contains_key(&target),
+            event: result.int(p.hit.event).filter(|e| buffs::uses_event(*e)),
+        }
+    }
+
+    /// Adds a hit to the fight going on, or to the one it opens.
+    fn count(&mut self, hit: Hit, absorbed: f32) {
+        self.never_stopped(hit.at);
+        let taken = matches!(self.kind(hit.target), Some(Kind::Avatar(_)));
+        let avatar = match hit.source {
+            Source::Avatar { avatar, .. } => Some(avatar),
+            _ => None,
+        };
+        let enemy = if taken { hit.owner } else { hit.target };
+        if matches!(self.kind(enemy), Some(Kind::Monster(_))) {
+            self.resume(hit.at, &[enemy], avatar);
+        }
+        let last = self.fights.back().map(Fight::last_at);
+        if last.is_none_or(|last| last.is_some() && self.over()) {
+            self.push_fight();
+        }
+        self.end = End::Running;
+        self.open_fight(hit.at);
+        let Some(fight) = self.fights.back_mut() else {
+            return;
+        };
+        if taken {
+            fight.taken.push(hit);
+            return;
+        }
+        if let Some(enemy) = self.entities.get(&hit.target) {
+            fight.enemies.insert(hit.target, enemy.clone());
+        }
+        // The HP left comes after the hit: this is what the enemy had before.
+        fight.note(hit.at, hit.target, &self.gauges);
+        if absorbed > 0.0 {
+            fight.absorbed.push(Hit {
+                damage: absorbed,
+                ..hit.clone()
+            });
+        }
+        if hit.damage == 0.0 {
+            // Nothing but the shield was hit.
+        } else if hit.source == Source::SelfInflicted {
+            fight.self_inflicted.push(hit);
+        } else {
+            fight.hits.push(hit);
+        }
+    }
+
+    /// Before the first hit of a fight: what was already known then.
+    fn open_fight(&mut self, at: i64) {
+        let team = self.team_avatars();
+        let own = self.own_avatars();
+        let buffs = self.concerning_buffs();
+        let Some(fight) = self.fights.back_mut().filter(|f| f.last_at().is_none()) else {
+            return;
+        };
+        fight.own = own;
+        fight.endgame = self.endgame;
+        fight.team = team;
+        fight.timer = self.timer.take().map(Timer::new);
+        let mut early = std::mem::take(&mut self.early_casts);
+        early.retain(|c| at - c.at <= OPENING_MS);
+        fight.casts.extend(early);
+        let mut early = std::mem::take(&mut self.early_motions);
+        early.retain(|m| at - m.at <= OPENING_MS);
+        fight.motions.extend(early);
+        fight.buffs = buffs;
+        fight.field.extend(&self.played);
+        fight.keep_opening_field(at);
+        for id in &self.team {
+            fight.note(at, *id, &self.gauges);
+        }
+    }
+
+    pub(super) fn concerning_buffs(&self) -> Vec<Buff> {
+        let concerned = |b: &&Buff| {
+            self.team.contains(&b.target) || matches!(self.kind(b.target), Some(Kind::Monster(_)))
+        };
+        self.buffs.iter().filter(concerned).cloned().collect()
+    }
+
+    /// Takes back a hit the server refused.
+    pub(super) fn remove(&mut self, seen: Seen) {
+        let refused = |hit: &Hit| {
+            hit.at == seen.at
+                && hit.attacker == seen.key.attacker
+                && hit.target == seen.key.target
+                && (hit.damage == seen.damage || hit.damage == seen.absorbed)
+        };
+        for fight in self.fights.iter_mut().rev() {
+            for hits in [&mut fight.hits, &mut fight.absorbed] {
+                if let Some(index) = hits.iter().position(refused) {
+                    hits.remove(index);
+                    return;
+                }
+            }
+        }
+    }
+
+    /// Replaces the amounts of a hit already counted.
+    fn correct(&mut self, before: Seen, after: Seen) {
+        let same = |hit: &Hit, amount: f32| {
+            hit.at == before.at
+                && hit.attacker == before.key.attacker
+                && hit.target == before.key.target
+                && hit.damage == amount
+        };
+        if after.damage == 0.0 && before.damage > 0.0 {
+            for fight in self.fights.iter_mut().rev() {
+                let mut found = None;
+                for hits in [&mut fight.hits, &mut fight.self_inflicted] {
+                    if let Some(index) = hits.iter().position(|hit| same(hit, before.damage)) {
+                        found = Some(hits.remove(index));
+                        break;
+                    }
+                }
+                let Some(hit) = found else { continue };
+                // The player's game did not know about the shield.
+                if before.absorbed == 0.0 && after.absorbed > 0.0 {
+                    fight.absorbed.push(Hit {
+                        damage: after.absorbed,
+                        ..hit
+                    });
+                }
+                break;
+            }
+        } else if after.damage != before.damage {
+            for fight in self.fights.iter_mut().rev() {
+                let lists = [&mut fight.hits, &mut fight.taken, &mut fight.self_inflicted];
+                let mut hits = lists.into_iter().flatten();
+                if let Some(hit) = hits.find(|hit| same(hit, before.damage)) {
+                    hit.damage = after.damage;
+                    break;
+                }
+            }
+        }
+        if after.absorbed != before.absorbed {
+            for fight in self.fights.iter_mut().rev() {
+                let mut hits = fight.absorbed.iter_mut();
+                if let Some(hit) = hits.find(|hit| same(hit, before.absorbed)) {
+                    hit.damage = after.absorbed;
+                    break;
+                }
+            }
+        }
+    }
+
+    fn hit_origin(
+        &self,
+        attacker: EntityId,
+        caster: Option<EntityId>,
+        ability: Option<u64>,
+    ) -> Origin {
+        let made_by = |id: EntityId| self.made_by.get(&id)?.origin;
+        ability
+            .and_then(origins::ability)
+            .or_else(|| made_by(caster?))
+            .or_else(|| made_by(attacker))
+            .unwrap_or(Origin::Other)
+    }
+}

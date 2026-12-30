@@ -1,0 +1,55 @@
+//! Decoding an image, and making it smaller.
+
+use std::io::Cursor;
+
+use anyhow::Result;
+use image::imageops::FilterType;
+use image::{Frame, ImageFormat, ImageReader, Limits, RgbaImage};
+
+use super::MAX_SIDE;
+
+/// Always decoded and written again, even when small enough: what is kept is an
+/// image, whatever the site sent.
+pub(super) fn shrink(bytes: &[u8], width: u32) -> Result<Vec<u8>> {
+    // One site has PNG images, the other one WebP.
+    let format = match bytes {
+        [b'R', b'I', b'F', b'F', ..] => ImageFormat::WebP,
+        _ => ImageFormat::Png,
+    };
+    let mut reader = ImageReader::with_format(Cursor::new(bytes), format);
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(MAX_SIDE);
+    limits.max_image_height = Some(MAX_SIDE);
+    reader.limits(limits);
+    let mut image = reader.decode()?;
+    if image.width() > width {
+        image = image.resize(width, u32::MAX, FilterType::Lanczos3);
+    }
+    let mut out = Cursor::new(Vec::new());
+    image.to_rgba8().write_to(&mut out, ImageFormat::WebP)?;
+    Ok(out.into_inner())
+}
+
+/// An image kept here, ready to be drawn: its colours are in the order that the
+/// graphics card expects, blue first. `edge`: with a border of one pixel that repeats
+/// its sides, to put images side by side without a line between them.
+pub fn decode(bytes: &[u8], edge: bool) -> Option<Frame> {
+    let image = image::load_from_memory_with_format(bytes, ImageFormat::WebP).ok()?;
+    let mut image = image.into_rgba8();
+    if edge {
+        let (width, height) = image.dimensions();
+        image = RgbaImage::from_fn(width + 2, height + 2, |x, y| {
+            let inside = |at: u32, size: u32| at.saturating_sub(1).min(size - 1);
+            *image.get_pixel(inside(x, width), inside(y, height))
+        });
+    }
+    for pixel in image.pixels_mut() {
+        pixel.0.swap(0, 2);
+    }
+    Some(Frame::new(image))
+}
+
+/// A square image made here: four bytes for each pixel, blue first, then how opaque it is.
+pub fn drawn(side: u32, pixels: Vec<u8>) -> Option<Frame> {
+    RgbaImage::from_raw(side, side, pixels).map(Frame::new)
+}

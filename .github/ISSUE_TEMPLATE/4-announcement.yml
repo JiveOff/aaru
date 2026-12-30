@@ -1,4 +1,4 @@
-# Shown at the top of Aaru, see `src/announcements.rs`: it reads the fields "French" and
+# Shown at the top of Aaru, see `crates/aaru-core/src/online/announcements.rs`: it reads the fields "French" and
 # "Fixed in Aaru" by their label. The label "announcement" is not set here, or anyone who
 # opens this form would get it. This address sets it, for those who are allowed to:
 # https://github.com/JiveOff/aaru/issues/new?template=4-announcement.yml&labels=announcement

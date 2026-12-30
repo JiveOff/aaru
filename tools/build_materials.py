@@ -16,7 +16,7 @@ FILE = "ExcelBinOutput/MaterialExcelConfigData.json"
 HANDBOOK = "ExcelBinOutput/InvestigationMonsterConfigData.json"
 REWARDS = "ExcelBinOutput/RewardPreviewExcelConfigData.json"
 MONSTERS = "ExcelBinOutput/MonsterExcelConfigData.json"
-# Same names as `Kind` in src/materials.rs, by the English description of the type.
+# Same names as `Kind` in crates/aaru-core/src/account/materials.rs, by the English description of the type.
 DESCRIBED = {
     "Character EXP Material": "exp",
     "Weapon Enhancement Material": "exp",

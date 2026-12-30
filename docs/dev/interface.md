@@ -4,7 +4,7 @@ Keyboard, animations, first launch, overlay, and Aaru without its window.
 
 ## Keyboard and screen readers
 
-- What acts on a click is a `press(id, name)` (`app/src/view/press.rs`), never a `div` with
+- What acts on a click is a `press(id, name)` (`crates/aaru/src/view/press.rs`), never a `div` with
   `on_click`: Tab reaches it, Enter and Space press it, a ring shows where the focus is.
   `name` is what screen readers say: they do not see plain strings. The driver's `find`
   and `click label:"..."` see the same names.
@@ -15,16 +15,15 @@ Keyboard, animations, first launch, overlay, and Aaru without its window.
 
 ## Font
 
-Inter everywhere, on Windows and Linux, in the overlay and on its page for OBS (chosen by Antoine
-on pictures, 2026-12-30). Its files are in the executable: `src/fonts.rs`, given to GPUI by
-`theme::apply`. `src/fonts/make.py` makes them: letters of European languages only, the system
+Inter everywhere, on Windows and Linux, in the overlay and on its page for OBS. Its files are in the executable: `crates/aaru-core/src/fonts.rs`, given to GPUI by
+`theme::apply`. `crates/aaru-core/src/fonts/make.py` makes them: letters of European languages only, the system
 draws the others, and all digits as wide as each other, so no feature has to be asked for.
 Four weights: 400, 500, 600 and 700. For another one, add its file. They have no hinting.
 
 ## Buttons
 
-A `Button` takes one of four looks, from `app/src/view/look.rs`, and never another variant or
-size of the library (rule of Antoine, 2026-12-29: the settings had three kinds side by side):
+A `Button` takes one of four looks, from `crates/aaru/src/view/look.rs`, and never another variant or
+size of the library (rule of the maintainer, 2026-12-29: the settings had three kinds side by side):
 
 - `quiet()`, **in a bar at the top of a page**: very subtle, no border, no background until the
   mouse is over it, like "Save as GOOD". Also a line at the edge of the window (a notice, the
@@ -36,7 +35,7 @@ size of the library (rule of Antoine, 2026-12-29: the settings had three kinds s
   Never in a bar, never two at once.
 - `risky()`: red, only to confirm what cannot be undone. The button that asks for it is `framed()`.
 
-All have the same size, icons alone included: Antoine found the small ones hard to click
+All have the same size, icons alone included: the maintainer found the small ones hard to click
 (2026-12-29). Never `.small()` nor `.xsmall()`. What can stand beside a button (an address,
 `choices`, a `chip`) has the same height and corners, `CONTROL` and `CORNER`: a pixel more is seen.
 
@@ -45,8 +44,8 @@ several is a `chip`, inside `choices`. The installer and the first launch have t
 
 ## Windows over the page
 
-The export of the account and the news of an update use `app/src/view/dialog.rs`, and so should
-any other. One margin all around, 24 px (Antoine found them too narrow on the sides,
+The export of the account and the news of an update use `crates/aaru/src/view/dialog.rs`, and so should
+any other. One margin all around, 24 px (the maintainer found them too narrow on the sides,
 2026-12-29): title, text, highlighted rows and buttons start and end on the same two lines. The
 bar of what scrolls goes in the margin, see `dialog_scroll`.
 
@@ -62,7 +61,7 @@ IDs do not follow them. The Traveler has none, and counts as the oldest.
 - GPUI already draws with the graphics card, but places everything on whole
   pixels. A slow movement therefore goes in visible steps, at any frame rate: this
   is what made the loading screen look slow. Move fast and briefly
-  (`app/src/view/motion.rs`), and use light or opacity for anything slow.
+  (`crates/aaru/src/view/motion.rs`), and use light or opacity for anything slow.
 - One background and one yellow mark for all the rows of the menu, past fights, Settings and
   Help included, and the same for the list of the settings (`motion::Marks`). A row gives its
   place, not its position on the screen, so that they follow the wheel and the window's size.
@@ -82,15 +81,15 @@ IDs do not follow them. The Traveler has none, and counts as the oldest.
 - To measure on a real screen, start the application with `AARU_FRAMES=<file>`:
   each animation of the window adds a line with the time between its frames.
 - An image that is not ready when its place is drawn fades in, over a grey shape that
-  breathes (`app/src/arrival.rs`). `picture` does all of it. The shape waits 0.15 s, so that
+  breathes (`crates/aaru/src/arrival.rs`). `picture` does all of it. The shape waits 0.15 s, so that
   images read from the disk do not make it flash, and is only drawn for an image on its way:
   not without a network, nor with downloads turned off. It is drawn 30 times per second at
   most, and only in sight. Without animations, it is still and nothing fades. The overlay and
   the elements of the loading screen have no shape (`without_shape`). The Map page draws its
   own images, without any of this.
 - While the wishes or the history are read, a light goes along the bottom of the page's header
-  (`app/src/view/sweep.rs`), 30 times per second at most, and not at all without animations.
-- The Map page moves with `app/src/view/map/moves.rs`. The points of a kind come together,
+  (`crates/aaru/src/view/sweep.rs`), 30 times per second at most, and not at all without animations.
+- The Map page moves with `crates/aaru/src/view/map/moves.rs`. The points of a kind come together,
   from the middle of the window to its edges: only the kind has a clock (`Wave`), and the
   size of a point follows from its place on the map. So thousands of them cost nothing more, and
   a zoom or a drag never starts them again. They grow instead of fading, as GPUI has no
@@ -120,13 +119,13 @@ IDs do not follow them. The Traveler has none, and counts as the oldest.
   place in the overview (`Stats::flight`). It is drawn behind the application, and
   has to be faint before the first blocks arrive: never over them. It ends
   exactly where the overview draws its own (`overview::LOGO_SIZE` and `LOGO_OUT`).
-- What grows is drawn as shapes (`app/src/view/logo.rs`): an image goes from pixel
+- What grows is drawn as shapes (`crates/aaru/src/view/logo.rs`): an image goes from pixel
   to pixel, and a line would get thicker.
 
 ## First launch
 
 An entrance and the questions (Discord, one for each scene of the overlay, opening with the
-computer) come before the waiting screen (`app/src/view/onboarding.rs`), only when nothing was
+computer) come before the waiting screen (`crates/aaru/src/view/onboarding.rs`), only when nothing was
 ever saved: neither `settings.toml` nor an account (`accounts::first_launch`).
 
 After an update, only the questions that it brought are asked, once, without the entrance:
@@ -153,21 +152,21 @@ In both cases:
   outside Windows) set to an empty folder. It does not come by itself with `--replay`.
 - What the questions show is made up. The overlay is the real one's drawing (`Preview`): a fight
   over a drawn screen, the pity over a character's wish art, downloaded like the other images, larger than it is in the game to be readable, the chests over a
-  screenshot of the game by Antoine (`app/assets/onboarding/game.webp`), cut to what they show,
+  screenshot of the game by the maintainer (`crates/aaru/assets/onboarding/game.webp`), cut to what they show,
   without any identifier. A line under each says that they are an example. The radar's map is
   the real one of that place, downloaded like any other: HoYoverse's map never goes in the
   repository.
 
 ## Settings
 
-One section for each subject (`Tab::MENU` in `app/src/view/settings.rs`), asked by Antoine on
+One section for each subject (`Tab::MENU` in `crates/aaru/src/view/settings.rs`), asked by the maintainer on
 2026-12-29 so that General does not collect everything. A new setting goes with its subject:
 
 - General: the application itself (language, animations, background, installation).
 - World: what is recorded and counted about the world. What the Map page shows is chosen there.
 - Play sessions: when the game was played. Not in the menu on the left, already long.
 - Third-party services: every switch for what Aaru asks to websites by itself.
-- Teyvat.me: sending the account there. A section of its own, chosen by Antoine on a mockup
+- Teyvat.me: sending the account there. A section of its own, chosen by the maintainer on a mockup
   (2026-12-30): it sends data, when the third-party services are only asked for some.
 - Release notes: what each version of Aaru changed, the latest one open. A click on the version
   at the bottom left opens it too, unless an update waits there. GitHub is asked when the
@@ -183,16 +182,16 @@ What only matters once a switch is on goes under it, along a line on the left:
 that they are never under a switch that is off.
 
 Overlay and streaming starts with OBS, whose address stays in sight, then sorts the elements by
-scene (asked by Antoine on 2026-12-29): `layout::Scene`, for exploration, fights and wishes. A scene
-is only a way to sort the settings and the preview, as Antoine insisted: no switch for a scene, no
+scene: `layout::Scene`, for exploration, fights and wishes. A scene
+is only a way to sort the settings and the preview, as the maintainer insisted: no switch for a scene, no
 priority, one address for OBS. Its preview and its rows have the same width, 800 px at most. In the
-preview (`app/src/view/placement.rs`), an element is dragged into place, or clicked to go to its
+preview (`crates/aaru/src/view/placement.rs`), an element is dragged into place, or clicked to go to its
 switch, which lights up. One that is off is a dotted outline with its name. The shape of the screen
 is chosen above it, by default that of the game when the overlay was last over it
-(`Settings::game_size`): Antoine has an ultra-wide screen. It only changes the preview, since a place
+(`Settings::game_size`): the maintainer has an ultra-wide screen. It only changes the preview, since a place
 is counted from the edges. Enlarge gives it the whole window.
 
-A setting that is on or off is a `Toggle` (`app/src/view/toggle.rs`), and `Toggle::row` puts it at
+A setting that is on or off is a `Toggle` (`crates/aaru/src/view/toggle.rs`), and `Toggle::row` puts it at
 the end of its words: the whole row acts on a click and lights up under the mouse. Rows are never
 wider than `CONTENT_WIDTH`, even in a page that is, or the eye no longer finds which switch goes
 with which words. `Toggle::alone` is for the few places without a row, and for the switch of the
@@ -211,17 +210,17 @@ and Aaru opens there with the computer.
 - Aaru never stays without any way back: with no notification area, closing the window quits.
   If the area goes away, or is still not there 20 s after a hidden start, the window opens.
   It also opens when the capture fails.
-- The icon (`app/src/tray.rs`) comes from the `tray-icon` crate, which speaks D-Bus by itself
+- The icon (`crates/aaru/src/tray.rs`) comes from the `tray-icon` crate, which speaks D-Bus by itself
   on Linux. `home::watch` looks at it every 100 ms, always between two updates: Windows
   answers with messages to our windows.
 - Its crystal turns red during a fight, and so does the icon of the taskbar on Windows, with
   `aaru-fight.ico`, resource 2 of `aaru.rc`. On Linux, the desktop takes the taskbar's icon
   from the menu entry, so it stays blue. `aaru-fight.ico` and the `tray*.png` are made from
   the `.svg`, framed as in `aaru.ico` (`viewBox="4 -3 248 248"`).
-- One Aaru at a time (`app/src/instance.rs`): opened again, it calls the first one, which shows
+- One Aaru at a time (`crates/aaru/src/instance.rs`): opened again, it calls the first one, which shows
   its window. One per data folder, and never with `--replay`. It is given up first when
   quitting, or the Aaru started by an update would call the one that leaves.
-- With the computer (`app/src/startup.rs`): `--hidden`, from a file in
+- With the computer (`crates/aaru/src/startup.rs`): `--hidden`, from a file in
   `~/.config/autostart` on Linux, or a task of Windows' scheduler, since the registry and the
   Startup folder do not open a program that asks for administrator rights. The system is asked
   each time, nothing is kept in our settings. If Aaru's folder moved, opening Aaru corrects
@@ -238,7 +237,7 @@ the bottom left, last actions played, by default at the top under a boss's life 
 timer, and next action of the rotation during a training, by default under the character. Off by default. It has its own section in the settings, and the
 Training page has the same switch.
 
-What is over the game has six switches, which ignore each other (asked by Antoine on
+What is over the game has six switches, which ignore each other (asked by the maintainer on
 2026-12-29): `Settings::overlay` for the DPS and all that goes with it, up to the rotation,
 `overlay_actions` for the last actions (never used, it follows the DPS: `shows_actions`),
 `overlay_buffs` for the active buffs (never used, it follows the DPS: `shows_buffs`),
@@ -277,19 +276,18 @@ the other (`Crossing`), in OBS too, and are there at once without animations.
   the width of a text once drawn: `Played::width` estimates it to keep what fits. A burst
   pressed without energy shows for 5 s, then goes away (`failed_bursts`). Seen over the
   game on 2026-12-28, with Skirk's `hE`.
-- Buffs on the character played (`overlay/buffs.rs`, asked by a tester, place and look chosen by
-  Antoine on 2026-12-29), by default under the character, above the next action of a training. One
+- Buffs on the character played (`overlay/buffs.rs`, asked by a tester), by default under the character, above the next action of a training. One
   tile for each talent, weapon or set (`Combat::active_buffs`), with the giver's face and a ring
   that empties, in the colour of the giver's element, or from green to red with the time left (`Ring`). Always
   red for what weakens. The ring is only
   there to be seen: a buff goes when the game takes it off. It stops while a menu or the pause is
-  open (`[menu]`), as the game does (told by Antoine on 2026-12-29), and goes on from there
+  open (`[menu]`), as the game does, and goes on from there
   (`Combat::play_on`). With other players nothing stops: an enemy listed over 0.5 s after the
   menu opened (`[engaged]`) tells it, and the ring catches up. Not seen over the game yet. They get smaller over 6, then make rows. No text, but for
   an option, off by default: the amount that matters most to damage, live. Left out: what a character
   gives itself without a known end, as most of it never stops (Mavuika's passive too), the
   resonances and Moonsign.
-- Pity (`overlay/pity.rs`, asked by Antoine on 2026-12-29), by default at the top right, under the
+- Pity (`overlay/pity.rs`), by default at the top right, under the
   primogems of the wish screen: one count for each banner, with Radiance beside the characters, from the wish history. Nothing
   without a history. The Chronicled Wish only shows while it is on offer: from the list that
   the game sends (`[wish] list`, `wishes::offered`), or from `banners.json` if that list is not
@@ -298,19 +296,16 @@ the other (`Crossing`), in OBS too, and are there at once without animations.
   each change of banner, always empty: which banner is on display cannot be known. It goes when
   the menu closes for 0.5 s (`World::wish_screen`), as nothing else tells the closing. Seen in the
   game on 2026-12-30, but not with a wish. The result of a
-  wish comes before its animation, and the count moves at once, even for a 5-star: Antoine does not
+  wish comes before its animation, and the count moves at once, even for a 5-star: the maintainer does not
   want to wait (2026-12-30).
-  A count that changes rolls to its new value (`Drawing::rolling`, asked by Antoine on
-  2026-12-30), and a mark of Radiance lights up slowly.
-  For one wish in ten (Antoine chose it), drawn from its time and never from its result, the emote GAMBA of 7TV
-  pops up over the count of the wish's banner and pulls its lever for 1.8 s, with coins (`Drawing::gamba`, easter egg asked by Antoine on
-  2026-12-30). Its 30 frames are one image, `app/assets/emotes/gamba.webp`, in the program:
-  Antoine wants no request to 7TV. It is not under Aaru's license (`NOTICE.md`). Not without animations.
-- Nearby chests (`overlay/nearby.rs`, asked by Antoine on 2026-12-29), off by default: a radar
+  A count that changes rolls to its new value (`Drawing::rolling`), and a mark of Radiance lights up slowly.
+  For one wish in ten (the maintainer chose it), drawn from its time and never from its result, the emote GAMBA of 7TV
+  pops up over the count of the wish's banner and pulls its lever for 1.8 s, with coins (`Drawing::gamba`, easter egg). Its 30 frames are one image, `crates/aaru/assets/emotes/gamba.webp`, in the program:
+  the maintainer wants no request to 7TV. It is not under Aaru's license (`NOTICE.md`). Not without animations.
+- Nearby chests (`overlay/nearby.rs`), off by default: a radar
   with the north at the top, by default in the middle of the left edge, or marks in a circle
   around the center of the screen. The settings and the Map page have the same switch.
-  Within 150 m by default (Antoine,
-  after a chest at 108 m that a range of 100 left out). It shows what the game has announced and that is not taken, with the
+  Within 150 m by default: a range of 100 left out a chest at 108 m. It shows what the game has announced and that is not taken, with the
   Map page's filters for chests, oculi and challenges. Not the other points of the official map:
   this close, a chest that the game does not announce is most likely opened already.
 - The official map is behind the radar and the guide of a farming route (`overlay/land.rs`), with
@@ -326,16 +321,16 @@ the other (`Crossing`), in OBS too, and are there at once without animations.
   the circle, every frame while they turn.
 - GPUI rounds each part of a drawing to the screen's pixels on its own: what moves is put on a
   whole pixel (`Ui::whole`), or a picture shakes in its frame.
-- A finished fight stays 6 s after its last hit, its last actions 2 s (Antoine, 2026-12-29: 15 s
+- A finished fight stays 6 s after its last hit, its last actions 2 s (the maintainer, 2026-12-29: 15 s
   was too long). The marks of the circle fade out where another element is.
   Those in nearly the same direction move apart, their tips still show the way.
-  They get smaller and fainter with the distance (Antoine), counted from the nearest one.
-- The radar zooms by itself on the nearest target, from 40 m to 10 m away (asked by Antoine on
+  They get smaller and fainter with the distance, counted from the nearest one.
+- The radar zooms by itself on the nearest target, from 40 m to 10 m away (asked by the maintainer on
   2026-12-29): down to 18 m from the middle to the edge. The span only depends on the distance,
   so it cannot go back and forth, and it takes half a second when another target becomes the
   nearest. What is further stays at the edge, dimmed. The ring keeps a round number of metres.
 - The whole overlay, over the game and for OBS, hides while the player only watches (asked by
-  Antoine on 2026-12-29), see `World::watching`:
+  the maintainer on 2026-12-29), see `World::watching`:
   - In scenes: the game tells the position about twice a second even when the player stands
     still, and stops while a scene plays. Two scenes recorded live: 31.6 s and 65.7 s without any.
     It also stops 10 to 66 times an hour in ordinary play, nearly always after motion state 37,
@@ -355,11 +350,11 @@ the other (`Crossing`), in OBS too, and are there at once without animations.
     own. The game told a menu was open (`[menu]`) all along, so the nearby chests hide.
 - The nearby chests hide in menus and in the pause (`[menu]`), and as soon as Windows shows the
   mouse's pointer over the game for 0.7 s: it does in every dialogue and menu, not while
-  exploring, unless Alt is held (told by Antoine on 2026-12-29). This covers the dialogues
+  exploring, unless Alt is held. This covers the dialogues
   without a start. It only counts once it was seen hidden, and most likely says nothing with a
   controller. On Linux, the X server gives the pointer's image, which Wine empties to hide it: tried
   with a small program in Wine 9 on X11, not with the game nor Xwayland. The figures of a
-  fight stay there: it is when they are read (Antoine's choice). The chests also hide during fights, in domains and in someone else's world. Seen over the game by Antoine on
+  fight stay there: it is when they are read. The chests also hide during fights, in domains and in someone else's world. Seen over the game by the maintainer on
   2026-12-29 (the radar).
 - Keys are the game's default ones, named after the player's keyboard layout (`A`
   for the burst on AZERTY). Keys changed in the game are not known.
@@ -382,7 +377,7 @@ graphics card. Private memory without the files read from disk nor the graphics 
 | The same tour once more | not measured | 98 MB |
 
 - An artwork is 1400 × 700, so 4 MB once decoded, and GPUI's own cache never forgets one.
-  `app/src/pictures.rs` keeps 32 MB of images, plus those of the page on display.
+  `crates/aaru/src/pictures.rs` keeps 32 MB of images, plus those of the page on display.
 - glibc kept what was freed: `give_memory_back`, in `main.rs`.
 - At launch, before any account is opened, Aaru's own data takes about 5 MB. The rest is the
   graphics driver, and the program itself (about 35 MB read from the file, which the system
@@ -396,21 +391,21 @@ streams that capture only the game. Each of the two has its switch in the same s
 of the settings, and everything else there is for both: what is shown, its places and
 animations.
 
-- It is drawn once: `Drawing` makes `Node`s (`app/src/overlay/node.rs`) with GPUI's
+- It is drawn once: `Drawing` makes `Node`s (`crates/aaru/src/overlay/node.rs`) with GPUI's
   own style methods. A `Node` becomes a GPUI `Div`, or HTML for the page. A style that
   is not written in HTML fails the test `the_whole_drawing_exists_in_html`: add it to
   `Css::style`.
 - GPUI can run in a browser (`gpui_platform_web`, WebAssembly). Not chosen: the
   drawing would need a crate and a build of its own, its fonts would have to be
   added to its build, and it needs WebGPU or WebGL, which OBS may have turned off.
-- `app/src/overlay/web.rs` draws while a page is open, at the size of each one, and
-  `src/page.rs` sends the result. The page only changes what differs. Movements come from
+- `crates/aaru/src/overlay/web.rs` draws while a page is open, at the size of each one, and
+  `crates/aaru-core/src/local/page.rs` sends the result. The page only changes what differs. Movements come from
   Aaru, frame by frame.
 - It does not hide when the game is not in front, since OBS still shows the game.
 - The address has no key: it would show in OBS. The page asks for its images and its
   drawings by the name `127.0.0.1` or `localhost`, and from itself: anything else is refused.
 - OBS does not try again when a page cannot be opened, so Aaru has to be there first. Once
   open, the page finds Aaru again by itself.
-- The browser draws the letters, with the same Inter, sent by `src/page.rs`. Compared with GPUI
+- The browser draws the letters, with the same Inter, sent by `crates/aaru-core/src/local/page.rs`. Compared with GPUI
   on Linux on 2026-12-29, the same font gives the same layout within a few pixels. Never seen
   in OBS, nor on Windows.

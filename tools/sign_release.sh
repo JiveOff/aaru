@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Signs the archives and the installer of a draft release with Antoine's GPG key, and adds the signatures to
+# Signs the archives and the installer of a draft release with the maintainer's GPG key, and adds the signatures to
 # the draft. Aaru refuses to install an update without it. Needs `gh` and `gpg`.
 #
 #   tools/sign_release.sh v0.2.0

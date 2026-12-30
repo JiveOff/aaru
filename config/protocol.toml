@@ -335,7 +335,7 @@ rate = 7
 
 # What the player's client reports about effects: entry = { target, data, kind }.
 # With this `kind`, `data` is a reaction triggered on the target, or an element
-# applied to it: { trigger, reaction, both elements }. See `src/reactions.rs`.
+# applied to it: { trigger, reaction, both elements }. See `crates/aaru-core/src/combat/reactions.rs`.
 [reaction]
 command = 6247
 entry = 12

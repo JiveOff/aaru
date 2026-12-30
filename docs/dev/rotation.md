@@ -25,7 +25,7 @@ How attacks become `N1`, `E` or `Q`, and how far the gcsim export is from the ga
   press of skill 10609, which is ignored.
 - Presses of one skill less than 1 s apart count once: the game sends a mashed button too,
   every 140 to 325 ms. Unless the game's data (`casts` in `data/gear.json`) says that the
-  skill can be used again that fast (`Presses` in `src/gcsim.rs`, no list of characters):
+  skill can be used again that fast (`Presses` in `crates/aaru-core/src/export/gcsim.rs`, no list of characters):
   several charges, and a pause of 0.35 s before the press; another skill, with a cooldown
   and an icon of its own (`follows`), 0.4 s after the first, unless it was held; the same
   number without a cooldown, once the effect named in the data has hurt, 0.5 s after. When
@@ -39,7 +39,7 @@ How attacks become `N1`, `E` or `Q`, and how far the gcsim export is from the ga
   as Keqing's: Kazuha's plunge looks the same.
 - `W`, a walk cancel, and `DW`, a dash walk: `run` in the game's own state of the
   character (`[motion]`, kept in `Fight::motions`) for less than 0.6 s (`WALK_MS` in
-  `src/gcsim.rs`), right after an attack or a dash and right before the next action. A run
+  `crates/aaru-core/src/export/gcsim.rs`), right after an attack or a dash and right before the next action. A run
   that does not start the string again (N4, run, N5, seen once with Skirk) is not one. The
   state changes even for a few hundredths of a second, but a key held during an attack
   only shows once the attack lets go: whoever always holds it gets a `W` at the end of a
@@ -47,14 +47,14 @@ How attacks become `N1`, `E` or `Q`, and how far the gcsim export is from the ga
   checked against a run whose walks are known**, neither rule nor 0.6 s. The run to check is
   a tester's, 2026-12-29, but its export has no motion: `N2Q 2N2DW N3W 2N2DW N3W N2DW N2CDW
   N2DW N3W N2DW N2CDW N3`. To look at one: `analyze <file> --walks x`. Hidden by
-  default (Antoine): a switch beside "Copy for gcsim" shows them in the rotation, the
+  default: a switch beside "Copy for gcsim" shows them in the rotation, the
   timeline and the overlay (`Settings::show_walks`). The exports always have them.
 - Read in the game data but not checked in game (2026-12-27): Danica, Mualani,
   Wanderer, Clorinde, Chasca, Ifa and Kinich after their skill, and every aimed
-  shot. Xilonen's `E` then `N2` was seen right in game by Antoine. If attacks are still missing, suspect shifted ranks first.
-- Kinich circles faster than the 1 s (`SAME_MS` in `src/gcsim.rs`) that separates
+  shot. Xilonen's `E` then `N2` was seen right in game by the maintainer. If attacks are still missing, suspect shifted ranks first.
+- Kinich circles faster than the 1 s (`SAME_MS` in `crates/aaru-core/src/export/gcsim.rs`) that separates
   two identical attacks: several loops count as one.
-- Time away from enemies counts beyond 8 m (`FAR` in `src/combat/fight.rs`).
+- Time away from enemies counts beyond 8 m (`FAR` in `crates/aaru-core/src/combat/fight.rs`).
 
 ## The gcsim gap
 
@@ -69,9 +69,9 @@ replayed, so how much each error weighed there is unknown. What was found, on
 - bosses used to be exported as freezable, worth 2 to 8% too much with
   cryo teams. Fixed with `freeze_resist`;
 - `CAST` is sent on every press, and the export ignores energy, so a burst
-  pressed without energy was simulated for free. Antoine does mash it. Such
+  pressed without energy was simulated for free. The maintainer does mash it. Such
   presses are now left out when the character's burst dealt damage elsewhere in
-  the fight but not after that press (`failed_bursts` in `src/gcsim.rs`). Bursts
+  the fight but not after that press (`failed_bursts` in `crates/aaru-core/src/export/gcsim.rs`). Bursts
   that never deal damage are kept as before, and so are variants such as the one
   Skirk uses in her stance (skill 11147, not 11145).
 

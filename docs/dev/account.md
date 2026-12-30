@@ -46,7 +46,7 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
 
 ## Play sessions
 
-- `src/sessions.rs`, one `sessions.json` for each account, shown in the settings. A session is
+- `crates/aaru-core/src/account/sessions.rs`, one `sessions.json` for each account, shown in the settings. A session is
   extended by each message that the game sends once the player is known (`Model::play`), so its
   end is the last one, not when Aaru noticed. It starts with the profile, seconds after the login.
 - Back within 5 minutes, it is the same session, without the time away: a cut connection, a
@@ -103,7 +103,7 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
 ## History of the currencies
 
 - When the player opens Feedback, the game asks its server for a key (`GetAuthkeyRsp`,
-  recognized by its shape in the library). `app/src/ledger.rs` uses it once, in a thread of its
+  recognized by its shape in the library). `crates/aaru/src/ledger.rs` uses it once, in a thread of its
   own, and drops it. The same with the wish history, which updates the wishes.
 - The Wishes page has no Update button since 0.1.5: opening the history in game is enough. "Read
   from the game's cache", in its menu, is for who opened it before Aaru, or turned the switch off.
@@ -117,10 +117,10 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
   asked in: after a change of language, everything still available is read again.
 - The game forgets the currencies after six months, and the wishes after a year since version 4.5
   (genshin.hoyoverse.com/en/news/detail/122817). A month before what followed the last reading
-  starts to go, a line on the overview says so (`app/src/view/reminders.rs`). A wish seen live is
+  starts to go, a line on the overview says so (`crates/aaru/src/view/reminders.rs`). A wish seen live is
   not a reading: its ID is not the game's. Before 0.1.5 `wishes.json` did not tell when it was
   read, so the newest wish read stands for it.
-- CSV (`src/ledger_files.rs`): `id`, `currency` (`primogem`, `crystal`, `resin`), `amount` (negative
+- CSV (`crates/aaru-core/src/wishes/ledger_files.rs`): `id`, `currency` (`primogem`, `crystal`, `resin`), `amount` (negative
   when spent), `reason`, `time` (`2026-12-24 22:38:13`, as the game gives it).
   One bad line refuses the whole file. Spreadsheets round the 19 digits of an ID: many IDs that
   look rounded are refused too, or the same line would come twice.
@@ -138,7 +138,7 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
   recognizes them by their shape. An item only counts if the upper half of its GUID is
   the player's. `analyze --bag x` counts them in a capture, by command. On 5 real
   captures of 7.3 (2026-12-27): items change with 21789 (57 materials, 9 pieces of
-  gear), are deleted with 24623, currencies come with 28404 at login then 6427. Antoine
+  gear), are deleted with 24623, currencies come with 28404 at login then 6427. The maintainer
   saw an amount go up live when picking something up.
 - An artifact's substats not unlocked yet come in a list of their own (field 8 of
   `Reliquary`, `Artifact::inactive_subs`). They are shown greyed out and exported as
@@ -163,10 +163,10 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
 ## Raising characters
 
 - A constellation unlocked while playing is read in `[constellation]`. Its numbers come from
-  other tools and were never seen in a recording: Antoine keeps it to try it live. If the
+  other tools and were never seen in a recording: the maintainer keeps it to try it live. If the
   count does not move when one is unlocked, look there first. The levels that it adds to a
   talent only come at the next login.
-- `src/planner.rs` turns goals into what is missing. The goals share the bag in the
+- `crates/aaru-core/src/account/planner.rs` turns goals into what is missing. The goals share the bag in the
   order the player chose: what the first one takes, crafting included, is gone for the
   next. Prices are in `data/raising.json`; checked on 2026-12-27 against paimon.moe's
   own tables, for 122 characters and 256 weapons: the few differences are names, two
