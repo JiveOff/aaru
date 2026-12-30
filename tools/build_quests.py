@@ -3,8 +3,9 @@
 
     python3 tools/build_quests.py [commit]
 
-quests.json: [numbers, kind, region, chapter, start, before, rank, waits, primogems, over, character]. Several numbers when quests of the same
-region have the same title: the game gives one of them, or the same one again. Regions are
+quests.json: [numbers, kind, region, chapter, start, before, rank, waits, primogems, over,
+character]. Several numbers when quests of the same region have the same title: the game gives one
+of them, or the same one again. The World Quests of a character have kinds of their own. Regions are
 the game's cities, 0 elsewhere. The start is [scene, x, height, z], or null: where the game
 sends the player for the first step, only for the worlds of the official map. `before`: the
 quests to do first that the data tells; the game's own conditions are not in it. `rank`: the
@@ -81,6 +82,10 @@ ITEMS = f"{TABLES}MaterialExcelConfigData.json"
 # the one that its own text gives, "Lv. 70 or higher".
 WITCHES = f"{TABLES}AvatarEnhanceTopicExcelConfigData.json"
 WITCHES_LEVEL = "OJCKEJLDJPP"
+# Which quest opens the others, by theme.
+WITCHES_FIRST = f"{TABLES}AvatarEnhanceOverallExcelConfigData.json"
+THEME = "GHAIHBIFMPG"
+THEMES = {"Hexenzirkel": "homework", "Aquarium": "revelation"}
 NATURALIST = f"{TABLES}NaturalistHandBookExcelConfigData.json"
 TEA = f"{TABLES}MarionetteTeaTimeOverallExcelConfigData.json"
 # In the English name of a chapter: hangouts, and quests of the developers.
@@ -276,20 +281,21 @@ def after_event(game, quests):
 
 
 def characters(game, text):
-    """By quest, the character to own, then its level or 0."""
-    found = {}
+    """By quest, its kind, then the character to own with its level or 0, or null."""
+    found = {q["guideQuestId"] // 100: (THEMES[q[THEME]], None) for q in game.read(WITCHES_FIRST)}
     for row in game.read(WITCHES):
-        found[row["questId"] // 100] = [row["avatarId"], row[WITCHES_LEVEL]]
+        character = [row["avatarId"], row[WITCHES_LEVEL]]
+        found[row["questId"] // 100] = THEMES[row[THEME]], character
     for row in game.read(NATURALIST):
         steps = (n for path, n in numbers(row) if n > 1000000 and n != row["avatarId"])
-        found |= {n // 100: [row["avatarId"], 0] for n in steps}
+        found |= {n // 100: ("naturalist", [row["avatarId"], 0]) for n in steps}
     # The tea parties have an item for which only the name says whose it is.
     names = {a["id"]: text.get(str(a["nameTextMapHash"])) for a in game.read(AVATARS)}
     items = {i["id"]: text.get(str(i["nameTextMapHash"]), "") for i in game.read(ITEMS)}
     for row in game.read(TEA):
         item = items[row["itemId"]]
         owner = min(a for a, name in names.items() if name and item.startswith(f"{name}'s "))
-        found |= {n // 100: [owner, 0] for _, n in numbers(row) if n > 1000000}
+        found |= {n // 100: ("tea_party", [owner, 0]) for _, n in numbers(row) if n > 1000000}
     return found
 
 
@@ -320,7 +326,7 @@ def shown(quest, named, points):
 def main():
     commit = sys.argv[1] if len(sys.argv) > 1 else None
     paths = [QUESTS, REWARDS, CHAPTERS, CITIES, MARKS, STEPS, QUEST, *PEOPLE, *TABLES_READ]
-    paths += [FIRST, AVATARS, ITEMS, WITCHES, NATURALIST, TEA]
+    paths += [FIRST, AVATARS, ITEMS, WITCHES, WITCHES_FIRST, NATURALIST, TEA]
     with source(commit, paths + text_files()) as game:
         texts = {language: game.text(language) for language in LANGUAGES}
         chapters = {c["id"]: c for c in game.read(CHAPTERS)}
@@ -351,7 +357,7 @@ def main():
         rows, same = [], {}
         for quest in listed:
             number, chapter = quest["id"], quest.get("chapterId", 0)
-            kind = KINDS[quest.get("type")]
+            kind, character = needed.get(number, (KINDS[quest.get("type")], None))
             # The other kinds are in the order of their chapters.
             where = region(number) if kind == "world" else 0
             at = start(number, game, marks, places)
@@ -366,7 +372,7 @@ def main():
             row = [[number], kind, where, chapter if chapter in chapters else 0, at]
             row += [sorted(first[number]), chapters.get(chapter, {}).get("needPlayerLevel", 0)]
             row += [list(waits(game, number)), primogems(quest, rewards)]
-            row += [number in past, needed.get(number)]
+            row += [number in past, character]
             same[kind, where, title(quest)] = row
             rows.append((row, quest))
 
@@ -397,7 +403,7 @@ def main():
             left = [t for some in names["quests"].values() for t in some if re.search(r"[{}<>#$]", t)]
             print(language, "markup left:", len(left), left[:8])
     write("quests.json", [json.dumps([row for row, _ in rows], separators=(",", ":"))])
-    for kind in KINDS.values():
+    for kind in sorted({row[1] for row, _ in rows}):
         some = [row for row, _ in rows if row[1] == kind]
         print(kind, len(some), "of which", sum(row[4] is not None for row in some), "with a start,",
               sum(bool(row[5]) for row in some), "after another")

@@ -92,6 +92,10 @@ impl Stats {
             Among::Kind(Kind::World) => text.world.into(),
             Among::Kind(Kind::Archon) => text.archon.into(),
             Among::Kind(Kind::Story) => text.story.into(),
+            Among::Kind(Kind::Homework) => text.homework.into(),
+            Among::Kind(Kind::Revelation) => text.revelation.into(),
+            Among::Kind(Kind::Naturalist) => text.naturalist.into(),
+            Among::Kind(Kind::TeaParty) => text.tea_party.into(),
             Among::Region(region) => {
                 let name = self.quest_texts.region(region).map(str::to_owned);
                 name.map_or(text.elsewhere.into(), Into::into)
@@ -104,7 +108,16 @@ impl Stats {
         let world = [Among::Kind(Kind::World)].into_iter();
         let world = world.chain(regions.map(Among::Region));
         let others = [Kind::Archon, Kind::Story].map(Among::Kind);
-        let rows = world.chain(others).map(|among| {
+        // Those of a character that the player does not own are left out.
+        let of_characters = [
+            Kind::Homework,
+            Kind::Revelation,
+            Kind::Naturalist,
+            Kind::TeaParty,
+        ];
+        let of_characters = of_characters.map(Among::Kind).into_iter();
+        let of_characters = of_characters.filter(|among| count(model, *among).1 > 0);
+        let rows = world.chain(others).chain(of_characters).map(|among| {
             let (done, all) = count(model, among);
             let active = self.quest_view.among == among;
             let color = if done == all {
@@ -212,11 +225,15 @@ impl Stats {
             Show::Done => is_done(quest),
         };
         let quests = QUESTS.iter().filter(|q| self.quest_view.among.has(q));
-        let quests = quests.filter(|q| q.is_shown(&model.account, &model.roster));
+        let out_of_reach = |q: &Quest| q.is_out_of_reach(&model.account, &model.roster);
+        let all = self.quest_view.show == Show::All;
+        let quests = quests
+            .filter(|q| q.is_shown(&model.account, &model.roster) || (all && out_of_reach(q)));
         let mut list: Vec<&Quest> = quests.filter(shown).filter(matches).collect();
         list.sort_by_key(|quest| {
             let account = &model.account;
             (
+                out_of_reach(quest),
                 is_done(quest),
                 !quest.is_open(account),
                 !quest.is_received(account),
@@ -254,6 +271,7 @@ impl Stats {
         let detail = chapter.into_iter().chain([description]);
         let detail: Vec<_> = detail.filter(|words| !words.is_empty()).collect();
         let pointed = self.quest_view.pointed == Some(quest.id());
+        let out_of_reach = quest.is_out_of_reach(&model.account, &model.roster);
         h_flex()
             .id(("quest", quest.id()))
             .h(px(ROW))
@@ -262,6 +280,7 @@ impl Stats {
             .gap_4()
             .hover(|style| style.bg(theme::hover()))
             .when(pointed, |this| this.bg(theme::selected()))
+            .when(out_of_reach, |this| this.opacity(0.45))
             .child(check(done))
             .child(
                 v_flex()

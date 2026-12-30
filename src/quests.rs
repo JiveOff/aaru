@@ -18,6 +18,11 @@ pub enum Kind {
     /// Of a character.
     Story,
     World,
+    /// Those that need a character, World Quests in the game.
+    Homework,
+    Revelation,
+    Naturalist,
+    TeaParty,
 }
 
 /// As in `data/quests.json`.
@@ -153,6 +158,11 @@ impl Quest {
             && self.character.is_none_or(has)
             && !self.is_replaced(&account.quests);
         can_come || self.is_done(&account.quests) || self.is_received(account)
+    }
+
+    /// Whether it only waits for a character that the player does not own: listed, not counted.
+    pub fn is_out_of_reach(&self, account: &Account, roster: &Roster) -> bool {
+        matches!(self.kind, Kind::Homework | Kind::Revelation) && !self.is_shown(account, roster)
     }
 
     /// Whether the game gave another one instead.
@@ -445,6 +455,9 @@ mod tests {
         roster.characters.push(Character::newcomer(10000020));
         roster.characters[0].level = 69;
         assert!(razor.is_shown(&account, &roster) && !cyno.is_shown(&account, &roster));
+        assert_eq!((razor.kind, cyno.kind), (Kind::Homework, Kind::Revelation));
+        assert!(cyno.is_out_of_reach(&account, &roster));
+        assert!(!razor.is_out_of_reach(&account, &roster));
         let status = razor.status(&account, &roster);
         assert!(matches!(status, Status::Level(10000020, 70)));
         roster.characters[0].level = 70;
