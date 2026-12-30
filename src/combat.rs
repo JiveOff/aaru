@@ -234,6 +234,7 @@ impl Combat {
             | Command::Engaged
             | Command::Appear
             | Command::LocalGadget
+            | Command::FirstEffects
             | Command::Abilities
             | Command::Reaction
             | Command::Team
@@ -445,6 +446,7 @@ impl Combat {
             Command::Engaged => self.engaged(at, message),
             Command::Appear => self.appear(at, message),
             Command::LocalGadget => self.local_gadget(at, message),
+            Command::FirstEffects => self.first_effects(at, message),
             Command::Abilities => self.added_abilities(message),
             Command::Reaction => self.reports(at, message),
             Command::Cast => {

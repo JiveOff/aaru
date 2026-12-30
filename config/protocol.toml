@@ -278,6 +278,12 @@ command = 6884
 group = 7
 config = 13
 
+# Sent by the player's client under a second after an entity appears: the steps of effects
+# it starts with. `entry` is that of `[reaction]`.
+[first_effects]
+command = 22324
+entry = 10
+
 # Effects added during play: entry = { entity, data = { added = ability } }.
 [abilities]
 command = 27029

@@ -29,6 +29,19 @@ impl Combat {
         }
     }
 
+    /// The state an enemy appears in: protected already, for example.
+    pub(super) fn first_effects(&mut self, at: i64, message: Message) {
+        let p = protocol::current();
+        for entry in message.messages(p.first_effects.entry) {
+            if entry.int(p.reaction.kind) == Some(p.effect.kind)
+                && let Some(target) = entry.int(p.reaction.target)
+                && self.own_effects.contains_key(&target)
+            {
+                self.buff(at, target, entry, entry.message(p.reaction.data));
+            }
+        }
+    }
+
     /// What the player's client reports about effects and reactions.
     pub(super) fn reports(&mut self, at: i64, message: Message) {
         let p = protocol::current();

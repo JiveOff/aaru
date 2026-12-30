@@ -12,6 +12,7 @@ use aaru_core::origins::{Origin, hash};
 use aaru_core::protocol::{self, PROP_HP, PROP_MAX_HP, PROP_RESISTS, Protocol};
 use aaru_core::reactions::Reaction;
 use aaru_core::roster::Roster;
+use aaru_core::tree::Message;
 
 const ODETTE: u64 = 134226701;
 const DANICA: u64 = 134226699;
@@ -2119,6 +2120,29 @@ fn an_armoured_enemy_resists_more() {
         let on_enemy = |i: usize| fight.hit_buffs(&fight.hits[i])[1].len();
         assert_eq!([on_enemy(0), on_enemy(1), on_enemy(2)], [0, 1, 0]);
     }
+}
+
+/// A Cryo Regisvine appears protected: told apart from the rest, before any hit.
+#[test]
+fn an_enemy_can_appear_protected() {
+    let mut combat = combat();
+    let kind = [int(p().entity.monster_id, 26020101)];
+    let mut body = vec![int(p().entity.id, OTHER), group(p().entity.monster, &kind)];
+    body.extend(PROP_RESISTS.iter().map(|id| {
+        let prop = [int(p().prop.id, *id), float(p().prop.value, 0.1)];
+        group(p().entity.prop, &prop)
+    }));
+    combat.command(0, p().appear.command, &group(p().appear.entity, &body));
+    // The same entries as in the other reports, under another number.
+    let start = buff(OTHER, 3, OTHER, 4, 0, &[]);
+    let start = Message::new(&start).unwrap().message(p().reaction.entry);
+    let start = group(p().first_effects.entry, &[start.unwrap().bytes().to_vec()]);
+    combat.command(300, p().first_effects.command, &start);
+    combat.command(1000, p().combat.command, &hit(ODETTE, OTHER, 2.0, 1, &[]));
+    combat.command(2000, p().reaction.command, &buff_end(OTHER, 3));
+    let fight = &combat.fights[0];
+    assert_eq!(fight.resists(OTHER, 1000), Some([1.1; 8]));
+    assert_eq!(fight.resists(OTHER, 2000), Some([0.1; 8]));
 }
 
 #[test]
