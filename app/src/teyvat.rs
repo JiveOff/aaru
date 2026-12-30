@@ -99,13 +99,10 @@ impl Sender {
 
 /// `local`: see `Sender::local`.
 fn site(key: Key, local: Option<u16>) -> Site {
-    #[cfg(debug_assertions)]
-    if let Some(port) = local {
-        return Site::local(key, port);
+    match local {
+        Some(port) => Site::local(key, port),
+        None => Site::new(key),
     }
-    #[cfg(not(debug_assertions))]
-    let _ = local;
-    Site::new(key)
 }
 
 /// Whether there is an account to send: the one being played, never a saved one nor a
