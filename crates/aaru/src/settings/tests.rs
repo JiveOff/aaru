@@ -35,6 +35,7 @@ fn survives_a_round_trip_and_missing_fields() {
         rotation: Some("abc".into()),
         animations: false,
         tray: true,
+        alerts: true,
         overlay: true,
         overlay_training: false,
         overlay_log: false,

@@ -29,11 +29,12 @@ use chrono::Local;
 
 pub use self::files::{
     Files, Holding, Saved, delete_old_fights, file, finish_deleting, first_launch, holding,
-    saved_ledger, saved_wishes, write,
+    note_alert, saved_ledger, saved_wishes, write,
 };
 use self::files::{
     adopt, folder, list, read, saved_fights, saved_marks, saved_sessions, set_aside,
 };
+use crate::alerts::Said;
 use crate::engine::{Engine, KEPT_HISTORY, Model, Status};
 use crate::ledger::Outcome;
 use crate::wishes::Outcome as WishOutcome;
@@ -69,15 +70,18 @@ pub const PASSED: &str = "passed.json";
 
 pub const TRAIL: &str = "trail.jsonl";
 
+/// The deadlines that a notification told.
+pub const ALERTS: &str = "alerts.json";
+
 pub const SESSIONS: &str = "sessions.json";
 
 /// A folder: the fights with all their details.
 pub const FIGHTS: &str = "fights";
 
 /// Everything kept about an account. A new file must be added here.
-const ALL: [&str; 16] = [
+const ALL: [&str; 17] = [
     ROSTER, ACCOUNT, HISTORY, GOALS, MARKS, WISHES, LEDGER, CHESTS, CHALLENGES, HARVEST, TICKS,
-    FOUND, PASSED, TRAIL, SESSIONS, FIGHTS,
+    FOUND, PASSED, TRAIL, SESSIONS, FIGHTS, ALERTS,
 ];
 
 /// The game sends everything at once when a player logs in, in no known order.
@@ -359,6 +363,10 @@ impl Model {
         self.found.mark(map, point, found);
         self.save_now(FOUND, serde_json::to_vec(&self.found));
         self.touch();
+    }
+
+    pub fn alerts_said(&self) -> Said {
+        read(file(self.uid, ALERTS))
     }
 
     fn save_now(&self, name: &str, json: serde_json::Result<Vec<u8>>) {
