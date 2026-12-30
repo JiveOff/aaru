@@ -1001,10 +1001,9 @@ impl Stats {
             let paint = move |bounds, (), window: &mut Window, _: &mut App| {
                 scene.paint_plan(i, bounds, window);
             };
-            canvas(|_, _, _| (), paint)
-                .absolute()
-                .size_full()
-                .opacity(on)
+            let canvas = canvas(|_, _, _| (), paint).size_full();
+            // It ignores its own opacity.
+            div().absolute().size_full().opacity(on).child(canvas)
         });
         let plans: Vec<_> = plans.collect();
         let parts = div()
