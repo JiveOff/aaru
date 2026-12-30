@@ -243,7 +243,7 @@ fn replaces_a_program_that_is_running() {
     let program = folder.join("aaru.exe");
     fs::copy(std::env::current_exe().unwrap(), &program).unwrap();
     let mut running = std::process::Command::new(&program)
-        .args(["--ignored", "--exact", "updates::tests::sleep"])
+        .args(["--ignored", "--exact", "online::updates::tests::sleep"])
         .spawn()
         .unwrap();
     std::thread::sleep(std::time::Duration::from_secs(1));
