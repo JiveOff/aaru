@@ -2,7 +2,7 @@
 //! computer only.
 
 use std::fs::{self, File};
-use std::io::Write;
+use std::io::{self, ErrorKind, Write};
 use std::path::Path;
 
 use anyhow::Result;
@@ -41,13 +41,30 @@ pub struct Sessions {
     due: bool,
     /// End of the last session in the file.
     saved: i64,
+    /// The file is there but could not be read: it must not be replaced.
+    unread: bool,
+}
+
+/// Empty without a file. A damaged one is set aside rather than overwritten.
+fn read(path: &Path) -> io::Result<Vec<Played>> {
+    let json = match fs::read(path) {
+        Ok(json) => json,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e),
+    };
+    if let Ok(list) = serde_json::from_slice(&json) {
+        return Ok(list);
+    }
+    fs::rename(path, path.with_extension("damaged.json"))?;
+    Ok(Vec::new())
 }
 
 impl Sessions {
     pub fn load(path: &Path) -> Self {
-        let json = fs::read(path).unwrap_or_default();
+        let list = read(path);
         Self {
-            list: serde_json::from_slice(&json).unwrap_or_default(),
+            unread: list.is_err(),
+            list: list.unwrap_or_default(),
             ..Self::default()
         }
     }
@@ -98,6 +115,13 @@ impl Sessions {
         // Even if it fails: it is tried again a minute later.
         (self.due, self.changed) = (false, false);
         self.saved = self.list.last().map_or(0, |last| last.to);
+        if self.unread {
+            self.changed = true;
+            let mut before = read(path)?;
+            before.append(&mut self.list);
+            self.list = before;
+            (self.unread, self.changed) = (false, false);
+        }
         if let Some(folder) = path.parent() {
             fs::create_dir_all(folder)?;
         }
@@ -169,5 +193,44 @@ mod tests {
         again.save(&path).unwrap();
         assert_eq!(saved()[0].seconds(), 20);
         fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn a_damaged_file_is_set_aside() {
+        let folder = std::env::temp_dir().join(format!("aaru-damaged-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("sessions.json");
+        fs::write(&path, "[{\"from\":1").unwrap();
+        let mut sessions = Sessions::load(&path);
+        sessions.follow(1_000);
+        sessions.save(&path).unwrap();
+        assert_eq!(Sessions::load(&path).list().len(), 1);
+        let aside = fs::read_to_string(folder.join("sessions.damaged.json")).unwrap();
+        assert_eq!(aside, "[{\"from\":1");
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_not_replaced() {
+        let folder = std::env::temp_dir().join(format!("aaru-unread-{}", std::process::id()));
+        let path = folder.join("sessions.json");
+        // A folder fails to be read on every system, as a locked file does.
+        fs::create_dir_all(&path).unwrap();
+        let mut sessions = Sessions::load(&path);
+        sessions.follow(1_000);
+        assert!(sessions.save(&path).is_err());
+        assert!(path.is_dir());
+
+        fs::remove_dir(&path).unwrap();
+        fs::write(&path, r#"[{"from":100,"to":200}]"#).unwrap();
+        sessions.cut();
+        sessions.save(&path).unwrap();
+        let from: Vec<i64> = Sessions::load(&path)
+            .list()
+            .iter()
+            .map(|p| p.from)
+            .collect();
+        assert_eq!(from, [100, 1_000]);
+        fs::remove_dir_all(&folder).unwrap();
     }
 }
