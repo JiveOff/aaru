@@ -287,6 +287,10 @@ the other (`Crossing`), in OBS too, and are there at once without animations.
   an option, off by default: the amount that matters most to damage, live. Left out: what a character
   gives itself without a known end, as most of it never stops (Mavuika's passive too), the
   resonances and Moonsign.
+  Asked by the maintainer on 2026-12-30: they also show outside fights, until they end, with a
+  switch on by default (`overlay_buffs_anytime`). There, one that has had no ring for 30 s is left
+  out (`Active::is_lasting`: a passive that never stops, or a missed end), and all go away in
+  menus, as the chests do.
 - Pity (`overlay/pity.rs`), by default at the top right, under the
   primogems of the wish screen: one count for each banner, with Radiance beside the characters, from the wish history. Nothing
   without a history. The Chronicled Wish only shows while it is on offer: from the list that
