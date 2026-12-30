@@ -188,9 +188,8 @@ linted there but not tested: `release.yml` tests and builds on Windows, for a `v
 change to the packaging, or a push to `main`.
 
 `Cargo.toml` turns on three more lints: functions over 100 lines, functions too complex,
-and `unwrap` outside tests. The functions already over the limit when this was added, on
-2026-12-29, have an `#[expect]`: shorten one, and clippy asks to remove its line. Do not
-add new ones: cut the function instead.
+and `unwrap` outside tests. No function is over the limits: cut a new one where a part
+stands on its own.
 
 `linux.yml` lints and packs the experimental Linux version, for x86-64 and ARM, when one of
 its own files changes or on demand. `release.yml` calls it for a tag.
