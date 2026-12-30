@@ -124,7 +124,6 @@ impl Kind {
         }
     }
 
-    /// From the number of a kind of points on the site.
     pub fn of_label(label: u64) -> Option<Self> {
         Some(match label {
             2 => Self::Statue,

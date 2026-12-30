@@ -13,9 +13,7 @@ use moves::unfold;
 const ACROSS: usize = 3;
 const TILE_WIDTH: f32 = 76.;
 const TILE_HEIGHT: f32 = 84.;
-/// Between them, and around them all.
 const GAP: f32 = 4.;
-/// Side of their picture.
 const PICTURE: f32 = 30.;
 /// Side of the squares whose points make a pile, in pixels of the screen, at least.
 const PILE: f32 = 48.;
@@ -316,7 +314,6 @@ fn piles(places: &[&Place], zoom: f32) -> Vec<([f32; 2], Vec<u64>)> {
 }
 
 impl Stats {
-    /// Asks what players wrote about the point chosen, once.
     pub(super) fn ask_note(&mut self, model: &Model, cx: &mut Context<Self>) {
         let map = self.map_view.map;
         let lang = self.settings.language;

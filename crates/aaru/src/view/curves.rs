@@ -8,7 +8,6 @@ use super::fight::choice;
 use super::*;
 
 pub(super) const HEIGHT: f32 = 160.;
-/// Lines across the chart, at most.
 const LEVELS: usize = 4;
 
 /// A character, whatever the fight, and whether it is the player's own.

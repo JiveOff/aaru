@@ -1,5 +1,7 @@
 //! Replays the cases seen on 7.3, with rebuilt messages.
 
+#![expect(clippy::unwrap_used, reason = "only a test")]
+
 use aaru_core::account::roster::Roster;
 use aaru_core::combat::buffs::Stat;
 use aaru_core::combat::endgame::Endgame;
@@ -254,7 +256,6 @@ fn reaction(trigger: u64, target: u64, id: u64, before: u64, after: u64) -> Vec<
 fn counts_the_reactions_of_each_character() {
     let mut combat = combat();
     let command = p().reaction.command;
-    // Before the fight.
     combat.command(0, command, &reaction(ODETTE, SLIME, 43, 4, 5));
     combat.command(1000, p().combat.command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
     let batch = [
@@ -324,7 +325,6 @@ fn credits_the_ticks_of_a_reaction_to_its_last_owner() {
     combat.command(2000, p().combat.command, &tick(10.0, 2, 4));
     combat.command(3000, p().combat.command, &tick(10.0, 3, 4));
     combat.command(3000, reaction, &owned(DANICA, SLIME, 12));
-    // Another reaction, and another enemy.
     combat.command(3500, reaction, &owned(ODETTE, SLIME, 43));
     combat.command(3500, reaction, &owned(ODETTE, OTHER, 12));
     combat.command(4000, p().combat.command, &tick(100.0, 4, 4));
@@ -722,7 +722,6 @@ fn a_past_enemy_is_not_replaced_by_the_next_one_with_the_same_id() {
     combat.command(1100, p().props.command, &hp(50.0));
     assert_eq!(combat.fights[0].enemies[&SLIME].hp, Some(50.0));
 
-    // Another enemy, right away.
     combat.command(2000, p().appear.command, &appear(25135207));
     combat.command(2000, p().props.command, &hp(9000.0));
     assert_eq!(combat.fights[0].enemies[&SLIME].hp, Some(50.0));
@@ -787,7 +786,6 @@ fn the_wonderland_lobby_has_no_team() {
     assert!(combat.team_avatars().is_empty());
     assert_eq!(combat.on_field, None);
 
-    // A stage.
     combat.command(0, p().wonderland.command, &loading(1));
     let team = [member(DANICA, 10000147), member(ODETTE, 10000150)].concat();
     combat.command(0, p().team.command, &team);
@@ -1133,11 +1131,11 @@ fn follows_the_attacks_of_a_stance() {
     assert_eq!(fight.shares()[0].origins, [(Origin::Attack, 200.0)]);
 }
 
-#[test]
-#[expect(clippy::too_many_lines, reason = "older than the limit")]
-fn exports_a_fight_without_anything_personal() {
-    const FRIEND: u64 = 134226999;
-    const FRIEND_GUID: u64 = 987654321012;
+const FRIEND: u64 = 134226999;
+const FRIEND_GUID: u64 = 987654321012;
+
+/// Hits, reactions and gear, in a world where a friend is too.
+fn fight_with_a_friend() -> (Combat, u64) {
     let mut combat = combat();
     let roster: Roster = serde_json::from_value(serde_json::json!({
         "characters": [{
@@ -1199,7 +1197,12 @@ fn exports_a_fight_without_anything_personal() {
     combat.command(10_100, p().reaction.command, &reactions.concat());
     // Changed gear does not rewrite the past.
     combat.keep_gear(&Roster::default());
+    (combat, skill)
+}
 
+#[test]
+fn exports_a_fight_without_anything_personal() {
+    let (combat, skill) = fight_with_a_friend();
     let names = Names::load(Lang::English).unwrap();
     let fight = &combat.fights[0];
     let text = fight_file::export(fight, &names, true).unwrap().unwrap();
@@ -1363,7 +1366,6 @@ fn the_same_enemy_back_continues_the_fight() {
     combat.command(21_000, p().engaged.command, &engaged(&[SLIME]));
     assert!(!combat.over());
     assert_eq!(combat.fights[0].casts.last().unwrap().at, 20_000);
-    // Another one is another fight.
     let mut combat = after_a_hit(&[(500, true), (1500, false)]);
     combat.command(21_000, p().engaged.command, &engaged(&[OTHER]));
     assert!(combat.over());
@@ -2963,18 +2965,15 @@ fn tells_who_heals() {
         group(p().combat.entry, &[data, kind])
     };
     let command = p().combat.command;
-    // Before the fight.
     combat.command(500, command, &heal(ODETTE, DANICA, 50.0, 50.0));
     combat.command(1000, command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
     combat.command(1100, command, &heal(ODETTE, DANICA, 300.0, 200.0));
     combat.command(1200, command, &heal(ODETTE, ODETTE, 300.0, 0.0));
     combat.command(1300, command, &heal(DANICA, DANICA, 250.0, 250.0));
-    // An enemy.
     combat.command(1400, command, &heal(SLIME, SLIME, 900.0, 900.0));
     // The game itself, with and without anything gained.
     combat.command(1500, command, &heal(WORLD, DANICA, 1e9, 0.0));
     combat.command(1510, command, &heal(WORLD, DANICA, 1e9, 20.0));
-    // Food.
     let h = &p().heal;
     let food = [
         int(h.source, DANICA),

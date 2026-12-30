@@ -16,7 +16,6 @@ pub const LUMINE: u64 = 10000007;
 
 #[derive(Debug, PartialEq)]
 pub struct Sheet {
-    /// Attack, skill, burst, and for some a special sprint.
     pub skills: Vec<Talent>,
     pub passives: Vec<Talent>,
     pub constellations: Vec<Talent>,

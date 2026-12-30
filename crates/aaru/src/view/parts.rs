@@ -27,13 +27,11 @@ use crate::pictures::picture;
 use crate::text::Text;
 use crate::theme;
 
-/// Width of the lists next to the menu.
 pub(super) const LIST_WIDTH: f32 = 256.;
 
 /// Pictures at most in front of a fight, in the history and on its page.
 const ENEMY_ICONS: usize = 3;
 
-/// Height of a line in the lists of a page.
 pub(super) const ROW: f32 = 32.;
 
 impl Stats {

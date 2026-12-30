@@ -18,7 +18,6 @@ use crate::online::web;
 
 const SITE: &str = "https://api.lunaris.moe/data";
 
-/// What the site has for the next version.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Next {
     /// Of the site's data, such as "7.3.51".
@@ -137,7 +136,6 @@ fn element(name: &str) -> Option<Element> {
 
 #[derive(Deserialize)]
 struct Answer {
-    /// By kind, then by item.
     ascension: HashMap<String, serde_json::Value>,
     skills: Skills,
     passives: BTreeMap<String, Option<Entry>>,

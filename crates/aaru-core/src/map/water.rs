@@ -12,7 +12,6 @@ use crate::map::{Map, TILE};
 /// Enough detail to see a river: a pixel is 8 m wide.
 const LEVEL: u32 = 3;
 const PIXEL: f32 = 8.;
-/// Images asked for at the same time.
 const READERS: usize = 6;
 /// In these pixels, left, top, right and bottom: a green forest west of Snezhnaya, in the
 /// middle of the snow. Its colour is the one of the sea.

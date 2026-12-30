@@ -116,7 +116,6 @@ impl Stats {
         Some(sign)
     }
 
-    /// The line above the page.
     pub(super) fn notice_line(
         &self,
         model: &Model,

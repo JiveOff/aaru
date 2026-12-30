@@ -35,7 +35,6 @@ pub struct Walk {
     pub stops: Vec<Place>,
 }
 
-/// What the routes of a map are made of.
 #[derive(Debug, Default)]
 pub struct Atlas {
     pub gates: Vec<Gate>,

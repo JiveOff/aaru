@@ -155,7 +155,6 @@ const REFRESH_TRAINING: Duration = Duration::from_millis(30);
 /// Opacity of an artifact's substat not unlocked yet.
 const INACTIVE: f32 = 0.6;
 
-/// Width of the menu and history.
 const SIDEBAR_WIDTH: f32 = 232.;
 
 const COPIED_FOR: Duration = Duration::from_secs(2);
@@ -245,7 +244,6 @@ pub struct Stats {
     /// "Export" button last used: whether the file was written, and when.
     exported: Option<(&'static str, bool, Instant)>,
     overlay_open: bool,
-    /// Newer version published on GitHub.
     update: Option<String>,
     installing: Installing,
     allowing: Allowing,
@@ -272,7 +270,6 @@ pub struct Stats {
 }
 
 impl Stats {
-    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub fn new(
         engine: Arc<Engine>,
         names: Names,
@@ -282,71 +279,7 @@ impl Stats {
         settings: Settings,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.spawn(async move |this, cx| {
-            let mut wait = REFRESH;
-            let mut drawn = Instant::now();
-            loop {
-                cx.background_executor().timer(wait).await;
-                let refreshed = this.update(cx, |this, cx| {
-                    let training = this.page == Page::Training;
-                    if training && this.new_attempt() {
-                        cx.notify();
-                    }
-                    // The player's marker must not wait: it would stop, then catch up.
-                    let on_map = this.page == Page::Map && this.search.is_some();
-                    if on_map {
-                        let player = this.engine.model().world.player;
-                        if this.map_view.is_behind(player) {
-                            cx.notify();
-                        }
-                    }
-                    let quick = training || on_map;
-                    // Everything else keeps its usual pace.
-                    if quick && drawn.elapsed() < REFRESH {
-                        return REFRESH_TRAINING;
-                    }
-                    drawn = Instant::now();
-                    let (version, live) = {
-                        let model = this.engine.model();
-                        let live = model.live_fight();
-                        (model.version, live.is_some())
-                    };
-                    // A fight can end with nothing else new to display.
-                    if live != this.fighting {
-                        this.fighting = live;
-                        cx.notify();
-                    }
-                    let copied = this.copied.is_some_and(|(_, at)| at.elapsed() > COPIED_FOR);
-                    if copied {
-                        this.copied = None;
-                    }
-                    let exported = this
-                        .exported
-                        .is_some_and(|(_, _, at)| at.elapsed() > COPIED_FOR);
-                    if exported {
-                        this.exported = None;
-                    }
-                    let forgotten = this.forget_deleted();
-                    // The current DPS drops even without a new hit.
-                    let ticking = live && this.page == Page::Overview;
-                    // The first screens have delays, and may be still.
-                    let ticking = ticking || this.ticking();
-                    if version != this.version {
-                        this.prepare_team(cx);
-                    }
-                    if version != this.version || ticking || copied || exported || forgotten {
-                        this.version = version;
-                        cx.notify();
-                    }
-                    if quick { REFRESH_TRAINING } else { REFRESH }
-                });
-                match refreshed {
-                    Ok(next) => wait = next,
-                    Err(_) => break,
-                }
-            }
-        })
-        .detach();
+        Self::keep_fresh(cx);
         let onboarding = {
             let mut model = engine.model();
             let onboarding = Onboarding::new(&model);
@@ -429,6 +362,78 @@ impl Stats {
         stats.look_for_upcoming(cx);
         stats.look_at_startup(cx);
         stats
+    }
+
+    fn keep_fresh(cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let mut wait = REFRESH;
+            let mut drawn = Instant::now();
+            loop {
+                cx.background_executor().timer(wait).await;
+                let refreshed = this.update(cx, |this, cx| this.refresh(&mut drawn, cx));
+                match refreshed {
+                    Ok(next) => wait = next,
+                    Err(_) => break,
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// Returns how long to wait before the next look. `drawn`: when everything was last
+    /// looked at.
+    fn refresh(&mut self, drawn: &mut Instant, cx: &mut Context<Self>) -> Duration {
+        let training = self.page == Page::Training;
+        if training && self.new_attempt() {
+            cx.notify();
+        }
+        // The player's marker must not wait: it would stop, then catch up.
+        let on_map = self.page == Page::Map && self.search.is_some();
+        if on_map {
+            let player = self.engine.model().world.player;
+            if self.map_view.is_behind(player) {
+                cx.notify();
+            }
+        }
+        let quick = training || on_map;
+        // Everything else keeps its usual pace.
+        if quick && drawn.elapsed() < REFRESH {
+            return REFRESH_TRAINING;
+        }
+        *drawn = Instant::now();
+        let (version, live) = {
+            let model = self.engine.model();
+            let live = model.live_fight();
+            (model.version, live.is_some())
+        };
+        // A fight can end with nothing else new to display.
+        if live != self.fighting {
+            self.fighting = live;
+            cx.notify();
+        }
+        let copied = self.copied.is_some_and(|(_, at)| at.elapsed() > COPIED_FOR);
+        if copied {
+            self.copied = None;
+        }
+        let exported = self
+            .exported
+            .is_some_and(|(_, _, at)| at.elapsed() > COPIED_FOR);
+        if exported {
+            self.exported = None;
+        }
+        let forgotten = self.forget_deleted();
+        // The current DPS drops even without a new hit.
+        let ticking = live && self.page == Page::Overview;
+        // The first screens have delays, and may be still.
+        let ticking = ticking || self.ticking();
+        if version != self.version {
+            self.prepare_team(cx);
+        }
+        if version != self.version || ticking || copied || exported || forgotten {
+            self.version = version;
+            cx.notify();
+        }
+        if quick { REFRESH_TRAINING } else { REFRESH }
     }
 
     /// Call when the window opens: at launch, then each time it comes back from the

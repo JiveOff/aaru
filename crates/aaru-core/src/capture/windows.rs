@@ -15,7 +15,6 @@ use crate::capture::decoder::PORTS;
 
 pub enum Captured {
     Started,
-    /// Type reported by PktMon and the bytes of the frame.
     Packet(&'static str, Vec<u8>),
 }
 

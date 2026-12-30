@@ -8,7 +8,8 @@ use std::time::Duration;
 use std::time::Instant;
 
 use aaru_core::capture::client::Newer;
-use aaru_core::capture::decoder::Direction;
+#[cfg(any(windows, target_os = "linux"))]
+use aaru_core::capture::decoder::{Decoded, Direction};
 use aaru_core::capture::{client, report};
 use aaru_core::protocol;
 use anyhow::Result;
@@ -39,9 +40,7 @@ pub(super) fn run(_: &Arc<Mutex<Model>>, _: &AtomicBool) -> Result<()> {
 }
 
 #[cfg(any(windows, target_os = "linux"))]
-#[expect(clippy::too_many_lines, reason = "older than the limit")]
 pub(super) fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
-    use aaru_core::capture::decoder::Decoded;
     use aaru_core::capture::live::{self, Event};
     use aaru_core::local::discord::{self, Update};
     use aaru_core::map::zones;
@@ -75,41 +74,7 @@ pub(super) fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
                 let at = Local::now().timestamp_millis();
                 for decoded in decoded {
                     model.tools.packet(&decoded);
-                    match decoded {
-                        Decoded::Command {
-                            dir, id, message, ..
-                        } => {
-                            // On the login screen, the server still sends.
-                            if dir == Direction::Sent || model.status != Status::Opened {
-                                model.set_playing();
-                            }
-                            if dir == Direction::Sent {
-                                model.read_version(&message);
-                                model.play(at / 1000);
-                            }
-                            if !model.incomplete {
-                                model.tracker.command(dir, id, &message);
-                            }
-                            model.combat.endgame = model.tracker.endgame();
-                            model.command(at, dir, id, &message);
-                            ledger::watch(shared, &mut model, dir, id, &message);
-                        }
-                        Decoded::KeyError(e) => {
-                            if client::is_unknown(&e) {
-                                model.set_newer(Some(Newer::Unreadable));
-                            }
-                            model.set_status(Status::KeyLost);
-                        }
-                        Decoded::LoginMissed => model.set_status(Status::LoginMissed),
-                        Decoded::Incomplete(incomplete) => model.set_incomplete(incomplete),
-                        Decoded::Connection("handshake_requested") => {
-                            model.version_read = false;
-                            if model.status != Status::Playing {
-                                model.set_status(Status::Connecting);
-                            }
-                        }
-                        Decoded::Connection(_) => {}
-                    }
+                    read(shared, &mut model, at, decoded);
                 }
                 let place = model.tracker.shown();
                 if place != model.place {
@@ -124,17 +89,7 @@ pub(super) fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
             }
             Event::Closed => {
                 session = None;
-                model.archive(0, true);
-                model.combat.reset();
-                model.tracker.reset();
-                model.world.leave();
-                model.harvest.leave();
-                model.trail.cut();
-                model.sessions.cut();
-                model.logout();
-                model.incomplete = false;
-                model.since = None;
-                model.place = None;
+                model.leave_game();
                 model.set_status(Status::Waiting);
             }
             Event::Tick => {}
@@ -172,4 +127,44 @@ pub(super) fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
     drop(updates);
     let _ = discord_thread.join();
     result
+}
+
+/// `shared`: the same model, for what goes on in the background.
+#[cfg(any(windows, target_os = "linux"))]
+fn read(shared: &Arc<Mutex<Model>>, model: &mut Model, at: i64, decoded: Decoded) {
+    match decoded {
+        Decoded::Command {
+            dir, id, message, ..
+        } => {
+            // On the login screen, the server still sends.
+            if dir == Direction::Sent || model.status != Status::Opened {
+                model.set_playing();
+            }
+            if dir == Direction::Sent {
+                model.read_version(&message);
+                model.play(at / 1000);
+            }
+            if !model.incomplete {
+                model.tracker.command(dir, id, &message);
+            }
+            model.combat.endgame = model.tracker.endgame();
+            model.command(at, dir, id, &message);
+            ledger::watch(shared, model, dir, id, &message);
+        }
+        Decoded::KeyError(e) => {
+            if client::is_unknown(&e) {
+                model.set_newer(Some(Newer::Unreadable));
+            }
+            model.set_status(Status::KeyLost);
+        }
+        Decoded::LoginMissed => model.set_status(Status::LoginMissed),
+        Decoded::Incomplete(incomplete) => model.set_incomplete(incomplete),
+        Decoded::Connection("handshake_requested") => {
+            model.version_read = false;
+            if model.status != Status::Playing {
+                model.set_status(Status::Connecting);
+            }
+        }
+        Decoded::Connection(_) => {}
+    }
 }

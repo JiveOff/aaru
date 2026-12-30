@@ -5,7 +5,6 @@ use auto_artifactarium::matches_client_version;
 use crate::capture::health::NO_KEY;
 use crate::protocol;
 
-/// A game more recent than the packet numbers in use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Newer {
     Version(u32, u32),

@@ -2,6 +2,8 @@
 //! Made to be shared: nothing in it may identify the player or their session.
 
 mod event;
+mod header;
+mod moments;
 mod states;
 
 use std::collections::BTreeMap;
@@ -11,22 +13,18 @@ use chrono::{Local, TimeZone};
 use serde_json::{Value, json};
 
 pub use self::event::Change;
-use self::event::{Event, Refs, Timed};
+use self::event::{Refs, Timed};
+use self::header::{about, enemies, team};
+use self::moments::{given_buffs, hits, moves, reactions};
 pub use self::states::change;
-use self::states::{motion_state, state_events, timer_field};
+use self::states::state_events;
 use crate::account::gear;
-use crate::combat::buffs::Only;
 use crate::combat::endgame::Endgame;
-use crate::combat::reactions::Reaction;
-use crate::combat::{Element, Fight, Kind, Move, Special, buffs};
+use crate::combat::{Element, Fight, Kind, buffs};
 use crate::export::good;
 use crate::names::Names;
-use crate::protocol;
-
-const VERSION: u32 = 1;
 
 /// `None` if the fight has no hit on an enemy. `names` must be in English.
-#[expect(clippy::too_many_lines, reason = "older than the limit")]
 pub fn export(fight: &Fight, names: &Names, with_build: bool) -> Result<Option<String>> {
     let fight = &*fight.played();
     let (Some(start), Some(end)) = (fight.started(), fight.last_at()) else {
@@ -40,149 +38,16 @@ pub fn export(fight: &Fight, names: &Names, with_build: bool) -> Result<Option<S
             event,
         });
     };
-    for cast in &fight.casts {
-        let by = refs.avatar(cast.avatar);
-        let press = |action| Event::Press {
-            by: by.clone(),
-            action,
-            skill: cast.skill,
-            // Otherwise it may be a tap, or a hold that cannot be told.
-            held: cast.held.then_some(true),
-        };
-        let step = |action, step| Event::Move {
-            by: by.clone(),
-            action,
-            step,
-        };
-        let event = match cast.kind {
-            Move::Press => press("attack"),
-            Move::Skill => press("skill"),
-            Move::Burst => press("burst"),
-            Move::Normal(n) => step("normal", Some(n)),
-            Move::Charged => step("charged", None),
-            Move::Plunge => step("plunge", None),
-            Move::Dash => step("dash", None),
-            Move::Jump => step("jump", None),
-        };
-        add(cast.at, event);
-    }
-    let mut last = None;
-    for distance in fight.distances.iter().filter(|d| d.at <= end) {
-        // To 10 cm: every small step would be a line otherwise.
-        let decimetres = (f64::from(distance.meters) * 10.0).round();
-        if last.replace((distance.avatar, decimetres)) != Some((distance.avatar, decimetres)) {
-            let by = refs.avatar(distance.avatar);
-            let meters = decimetres / 10.0;
-            add(distance.at, Event::Distance { by, meters });
-        }
-    }
-    for motion in fight.motions.iter().filter(|m| m.at <= end) {
-        let by = refs.avatar(motion.avatar);
-        let state = motion_state(motion.gait);
-        add(motion.at, Event::Motion { by, state });
-    }
-    let hits = fight.hits.iter().chain(&fight.self_inflicted);
-    for hit in hits.chain(&fight.taken) {
-        if let Some(blow) = refs.blow(hit) {
-            add(hit.at, Event::Hit(blow));
-        }
-    }
-    for hit in &fight.absorbed {
-        if let Some(blow) = refs.blow(hit) {
-            add(hit.at, Event::Absorbed(blow));
-        }
-    }
-    for triggered in &fight.reactions {
-        let event = Event::Reaction {
-            from: refs.character(triggered.source),
-            to: refs.target(triggered.target),
-            reaction: triggered.reaction.key(),
-            reaction_id: match triggered.reaction {
-                Reaction::Unknown(id) => Some(id),
-                _ => None,
-            },
-        };
-        add(triggered.at, event);
-    }
+    moves(fight, &mut refs, end, &mut add);
+    hits(fight, &mut refs, &mut add);
+    reactions(fight, &mut refs, &mut add);
     state_events(fight, &mut refs, start, end, &mut add);
-    for buff in fight.buffs.iter().filter(|b| b.at <= end) {
-        let Some(to) = refs.target(buff.target) else {
-            continue;
-        };
-        let ability = buff.ability();
-        let until = [buff.end, fight.used_up(buff)].into_iter().flatten().min();
-        let (origin, origin_id) = buff.origin().map(origin).unzip();
-        let event = Event::Buff {
-            until: until.map(|at| at - start),
-            from: refs.character(buff.source),
-            to,
-            origin,
-            origin_id: origin_id.flatten(),
-            ability,
-            ability_hash: buff.effect.filter(|_| ability.is_none()),
-            on_field: buff.bonus.and_then(|bonus| bonus.on_field),
-            hits: buff.stacks().and_then(|stacks| stacks.count),
-            stacks: buff.bonus.and_then(|bonus| bonus.level),
-            on_cryo: buff.bonus.is_some_and(|bonus| bonus.on_cryo),
-            only: buff.bonus.and_then(|bonus| bonus.only).map(Only::key),
-            stats: buffs::sum(buff.stats.iter()).iter().map(change).collect(),
-        };
-        add(buff.at, event);
-    }
+    given_buffs(fight, &mut refs, start, end, &mut add);
     events.sort_by_key(|e| e.t);
 
-    let team = refs.team.iter().enumerate().map(|(i, avatar)| {
-        let mut member = json!({
-            "ref": format!("c{}", i + 1),
-            "id": avatar,
-            "key": good::character(*avatar, names),
-        });
-        if let Some(special) = Special::of(*avatar) {
-            member["special_energy"] = json!({ "name": special.key, "burst": special.needed });
-        }
-        member
-    });
-    let enemies = refs.enemies.iter().enumerate().map(|(i, (entity, id))| {
-        let mut enemy = json!({ "ref": format!("e{}", i + 1), "id": id });
-        if let Some(known) = fight.enemies.get(entity)
-            && known.kind == Kind::Monster(*id)
-        {
-            if let Some(level) = known.level {
-                enemy["level"] = json!(level);
-            }
-            if let Some(max) = known.max_hp {
-                enemy["max_hp"] = json!(max);
-            }
-            if let Some(values) = known.resists {
-                enemy["resistances"] = resistances(values);
-            }
-        }
-        enemy
-    });
-
-    // The version the packet numbers were made for: they change with the game's.
-    let (major, minor) = protocol::current().game;
-    let mut head = vec![
-        ("format", json!("genshin-fight")),
-        ("version", json!(VERSION)),
-        (
-            "source",
-            json!({ "app": "Aaru", "app_version": env!("CARGO_PKG_VERSION") }),
-        ),
-        ("game_version", json!(format!("{major}.{minor}"))),
-    ];
-    // The day only: the time would say when the player is online.
-    if let Some(date) = Local.timestamp_millis_opt(start).single() {
-        head.push(("date", json!(date.format("%Y-%m-%d").to_string())));
-    }
-    if let Some(mode) = fight.endgame.map(mode) {
-        head.push(("mode", mode));
-    }
-    if let Some(timer) = fight.timer.and_then(|timer| timer_field(timer, start)) {
-        head.push(("timer", timer));
-    }
-    head.push(("team", team.collect()));
-    head.push(("enemies", enemies.collect()));
+    let mut head = about(fight, start);
+    head.push(("team", team(&refs, names)));
+    head.push(("enemies", enemies(&refs)));
     if let Some(gear) = fight.gear.as_ref().filter(|_| with_build)
         && !gear.characters.is_empty()
     {

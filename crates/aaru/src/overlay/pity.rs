@@ -37,7 +37,6 @@ pub(super) const GAMBA: f32 = 1.8;
 const GAMBA_LOOP: f32 = 0.9;
 /// Then the counts can be seen again.
 pub(super) const GAMBA_HIDES: f32 = 1.65;
-/// Seconds to pop up, past its size, and to pop away.
 const POP: [f32; 2] = [0.4, 0.2];
 /// Side of a frame, with room around the drawing to rock.
 const GAMBA_WIDE: f32 = 72.;

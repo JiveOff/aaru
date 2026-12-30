@@ -55,7 +55,6 @@ impl Session {
         Some(Cow::Owned(fight))
     }
 
-    /// What the player is doing now. Nothing once it is stopped.
     pub fn attempt<'a>(&self, combat: &'a Combat, now: i64) -> Option<Cow<'a, Fight>> {
         let attempt = combat.attempt(now).filter(|_| self.end.is_none());
         attempt.and_then(|fight| self.part(fight))

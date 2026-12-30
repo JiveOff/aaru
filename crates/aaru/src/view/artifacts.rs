@@ -379,7 +379,6 @@ impl Stats {
         self.long_list("artifacts", count, rows)
     }
 
-    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn artifact_card(&self, artifact: &Artifact, owner: Option<u64>) -> AnyElement {
         let text = self.text();
         let Some(kind) = gear::artifact(artifact.id) else {
@@ -388,52 +387,13 @@ impl Stats {
         let main = gear::main_stat(artifact.main, kind.stars, artifact.level);
         let crit = gear::crit_value(&artifact.subs);
         let color = star_color(kind.stars as u8);
-        // The stat that the page is sorted by stands out.
-        let label = |stat: Stat| {
-            if self.artifact_view.sort == Sort::Stat(stat) {
-                theme::text()
-            } else {
-                theme::muted()
-            }
-        };
         let active = gear::sub_stats(&artifact.subs).into_iter();
         let active = active.map(|sub| (sub, None));
         let inactive = artifact.inactive();
         let inactive = inactive.map(|(sub, level)| (sub, Some(level)));
-        let subs = active.chain(inactive).map(|(sub, unlock)| {
-            let critical = matches!(sub.stat, Stat::Critical | Stat::CriticalHurt);
-            h_flex()
-                .h(px(20.))
-                .gap(px(7.))
-                .when(unlock.is_some(), |this| this.opacity(INACTIVE))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .text_color(label(sub.stat))
-                        .child(text.stat_name(sub.stat)),
-                )
-                .child(
-                    div()
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(if critical && unlock.is_none() {
-                            theme::yellow()
-                        } else {
-                            theme::secondary()
-                        })
-                        .child(text.stat(sub.stat, sub.value)),
-                )
-                .child(h_flex().w(px(34.)).gap(px(3.)).map(|this| match unlock {
-                    Some(level) => this.child(format!("+{level}")),
-                    None => this.children((0..sub.rolls.min(6)).map(|_| {
-                        div()
-                            .size(px(3.))
-                            .rounded_full()
-                            .bg(theme::muted().opacity(0.8))
-                    })),
-                }))
-        });
+        let subs = active
+            .chain(inactive)
+            .map(|(sub, unlock)| self.substat(&sub, unlock));
         v_flex()
             .flex_1()
             .min_w_0()
@@ -505,7 +465,7 @@ impl Stats {
                 div()
                     .truncate()
                     .text_size(px(12.))
-                    .text_color(main.map_or(theme::muted(), |(stat, _)| label(stat)))
+                    .text_color(main.map_or(theme::muted(), |(stat, _)| self.stat_color(stat)))
                     .children(main.map(|(stat, _)| text.stat_name(stat))),
             )
             .child(
@@ -518,6 +478,52 @@ impl Stats {
                     .children(subs),
             )
             .into_any_element()
+    }
+
+    /// The stat that the page is sorted by stands out.
+    fn stat_color(&self, stat: Stat) -> Hsla {
+        if self.artifact_view.sort == Sort::Stat(stat) {
+            theme::text()
+        } else {
+            theme::muted()
+        }
+    }
+
+    /// `unlock`: the level that it waits for.
+    fn substat(&self, sub: &gear::Sub, unlock: Option<u32>) -> Div {
+        let text = self.text();
+        let critical = matches!(sub.stat, Stat::Critical | Stat::CriticalHurt);
+        h_flex()
+            .h(px(20.))
+            .gap(px(7.))
+            .when(unlock.is_some(), |this| this.opacity(INACTIVE))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(self.stat_color(sub.stat))
+                    .child(text.stat_name(sub.stat)),
+            )
+            .child(
+                div()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(if critical && unlock.is_none() {
+                        theme::yellow()
+                    } else {
+                        theme::secondary()
+                    })
+                    .child(text.stat(sub.stat, sub.value)),
+            )
+            .child(h_flex().w(px(34.)).gap(px(3.)).map(|this| match unlock {
+                Some(level) => this.child(format!("+{level}")),
+                None => this.children((0..sub.rolls.min(6)).map(|_| {
+                    div()
+                        .size(px(3.))
+                        .rounded_full()
+                        .bg(theme::muted().opacity(0.8))
+                })),
+            }))
     }
 }
 

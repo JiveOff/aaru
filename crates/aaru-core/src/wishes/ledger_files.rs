@@ -24,7 +24,6 @@ pub enum Unreadable {
     Line(u64),
     /// A spreadsheet rounded the IDs.
     Rounded,
-    /// No line at all.
     Empty,
 }
 

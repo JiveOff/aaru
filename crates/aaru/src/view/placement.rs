@@ -11,13 +11,10 @@ use super::motion::glide;
 use super::settings::{MENU_WIDTH, PADDING, choices};
 use super::*;
 
-/// Of the small screen and of the rows around it, at most.
 pub(super) const WIDTH: f32 = 800.;
 /// The least that still shows something.
 const SMALLEST: f32 = 320.;
-/// Around the small screen, once enlarged.
 const MARGIN: f32 = 24.;
-/// Height of the bar over it.
 const BAR: f32 = 48.;
 /// How far a line catches, on the small screen.
 const REACH: f32 = 8.;
@@ -131,7 +128,6 @@ const GAME: [[f32; 5]; 20] = [
     // Life of the character.
     [808., 1006., 304., 10., 5.],
 ];
-/// Life of a boss, and the timer.
 const FIGHT: [[f32; 5]; 2] = [[760., 84., 400., 9., 4.], [880., 108., 160., 40., 8.]];
 /// Banners, primogems, buttons on both sides of the bottom, then the picture.
 const WISHES: [[f32; 5]; 5] = [

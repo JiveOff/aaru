@@ -47,11 +47,9 @@ const WELCOMING: Place = Place {
     y: -102.,
     size: 210.,
 };
-/// The logo's arrival after the first questions.
 const ARRIVAL: f32 = 0.8;
 /// Close enough to the target for the elements lit to stop moving.
 const SETTLED: f32 = 0.005;
-/// The card of an account to choose.
 const CHOICE: (f32, f32) = (300., 143.);
 
 pub(super) enum Stage {
@@ -286,7 +284,6 @@ impl Stats {
     #[cfg(not(target_os = "linux"))]
     fn allow(&mut self, _: &mut Context<Self>) {}
 
-    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn loading(
         &mut self,
         model: &Model,
@@ -348,75 +345,8 @@ impl Stats {
             .opacity(shown)
             .children(glyphs);
 
-        let text = self.text();
-        let (title, detail) = match model.status {
-            Status::Playing | Status::Replay => (text.status.loading_profile, ""),
-            _ => {
-                let (_, title, detail) = self.explain(&model.status);
-                (title, detail)
-            }
-        };
-        let failed = matches!(
-            model.status,
-            Status::Failed(_) | Status::LoginMissed | Status::KeyLost | Status::Incomplete
-        );
-        let error = match &model.status {
-            Status::Failed(error) => Some(error.clone()),
-            _ => None,
-        };
-        // Linux: the command that gives the right to read the network.
-        let command = error.as_ref().and_then(|error| {
-            let (_, command) = error.split_once("In a terminal: ")?;
-            Some(command.to_owned())
-        });
-        let allowing = command.is_some() && self.allowing != Allowing::Failed;
-        let (title, detail) = if allowing {
-            (text.status.allow_title, text.status.allow_detail)
-        } else {
-            (title, detail)
-        };
-        let error = match &command {
-            Some(_) if allowing => None,
-            Some(command) => Some(format!("{}\n{command}", text.status.missing_right)),
-            None => error,
-        };
-        let command = command.filter(|_| !allowing);
-        let caption = v_flex()
-            .absolute()
-            .top(relative(0.5))
-            .mt(px(74.))
-            .items_center()
-            .gap_1()
-            .opacity(shown)
-            .child(
-                div()
-                    .text_size(px(16.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .when(failed && !allowing, |this| this.text_color(theme::red()))
-                    .child(title),
-            )
-            .child(
-                div()
-                    .max_w(px(460.))
-                    .text_center()
-                    .text_color(theme::muted())
-                    .child(detail),
-            )
-            .children(self.restart_steps(&model.status))
-            .children(error.map(|error| {
-                div()
-                    .max_w(px(460.))
-                    .text_center()
-                    .text_size(px(12.))
-                    .text_color(theme::muted())
-                    .child(error)
-            }))
-            .when(allowing, |this| this.child(self.allow_button(cx)))
-            .children(command.map(|command| {
-                let copy = move |_: &mut App| command.clone();
-                self.copy_button("copy-command", text.status.copy_command, copy, cx)
-                    .framed()
-            }));
+        let (title, caption) = self.caption(&model.status, cx);
+        let caption = caption.opacity(shown);
         let browse = welcome.is_none() && model.status != Status::Replay && !model.saved.is_empty();
         if browse && self.loader.choosing {
             return self.choice(model, title, cx);
@@ -458,12 +388,85 @@ impl Stats {
                     div().absolute().bottom(px(LAST_LINE)).child(
                         Button::new("browse")
                             .framed()
-                            .label(text.status.browse_saved)
+                            .label(self.text().status.browse_saved)
                             .on_click(cx.listener(|this, _, _, cx| this.browse(cx))),
                     ),
                 )
             })
             .into_any_element()
+    }
+
+    /// The title, and all the words under the logo.
+    fn caption(&self, status: &Status, cx: &mut Context<Self>) -> (&'static str, Div) {
+        let text = self.text();
+        let (title, detail) = match status {
+            Status::Playing | Status::Replay => (text.status.loading_profile, ""),
+            _ => {
+                let (_, title, detail) = self.explain(status);
+                (title, detail)
+            }
+        };
+        let failed = matches!(
+            status,
+            Status::Failed(_) | Status::LoginMissed | Status::KeyLost | Status::Incomplete
+        );
+        let error = match status {
+            Status::Failed(error) => Some(error.clone()),
+            _ => None,
+        };
+        // Linux: the command that gives the right to read the network.
+        let command = error.as_ref().and_then(|error| {
+            let (_, command) = error.split_once("In a terminal: ")?;
+            Some(command.to_owned())
+        });
+        let allowing = command.is_some() && self.allowing != Allowing::Failed;
+        let (title, detail) = if allowing {
+            (text.status.allow_title, text.status.allow_detail)
+        } else {
+            (title, detail)
+        };
+        let error = match &command {
+            Some(_) if allowing => None,
+            Some(command) => Some(format!("{}\n{command}", text.status.missing_right)),
+            None => error,
+        };
+        let command = command.filter(|_| !allowing);
+        let caption = v_flex()
+            .absolute()
+            .top(relative(0.5))
+            .mt(px(74.))
+            .items_center()
+            .gap_1()
+            .child(
+                div()
+                    .text_size(px(16.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .when(failed && !allowing, |this| this.text_color(theme::red()))
+                    .child(title),
+            )
+            .child(
+                div()
+                    .max_w(px(460.))
+                    .text_center()
+                    .text_color(theme::muted())
+                    .child(detail),
+            )
+            .children(self.restart_steps(status))
+            .children(error.map(|error| {
+                div()
+                    .max_w(px(460.))
+                    .text_center()
+                    .text_size(px(12.))
+                    .text_color(theme::muted())
+                    .child(error)
+            }))
+            .when(allowing, |this| this.child(self.allow_button(cx)))
+            .children(command.map(|command| {
+                let copy = move |_: &mut App| command.clone();
+                self.copy_button("copy-command", text.status.copy_command, copy, cx)
+                    .framed()
+            }));
+        (title, caption)
     }
 
     /// Version and commit where the menu shows them, and the diagnostic information in the
@@ -711,7 +714,6 @@ pub(super) fn halo(place: Place, light: f32) -> Div {
                 ]))
 }
 
-/// An element: grey when off, coloured with a halo when lit.
 fn glyph(element: Affinity, light: f32) -> impl IntoElement {
     let color = theme::element(element);
     let name = element.key().unwrap_or_default();

@@ -55,7 +55,6 @@ pub struct MapText {
     pub found: &'static str,
     pub is_locked: &'static str,
     pub locked: &'static str,
-    /// Before what the official map has there.
     pub beside: &'static str,
     pub challenge: &'static str,
     pub under_rocks: &'static str,
@@ -81,7 +80,6 @@ pub struct MapText {
     won: &'static str,
     /// Followed by the monsters.
     pub guarded: &'static str,
-    /// Followed by a time.
     pub seen_at: &'static str,
     pub opened_at: &'static str,
     pub north: &'static str,

@@ -27,7 +27,6 @@ pub enum Change {
     Closed,
 }
 
-/// The game's process.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Game {
     #[default]

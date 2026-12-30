@@ -23,7 +23,6 @@ pub struct Glide {
     turn: f32,
     /// How fast it was turning then, in degrees a second.
     spin: f32,
-    /// Usual time between two positions, in seconds.
     gap: f32,
 }
 

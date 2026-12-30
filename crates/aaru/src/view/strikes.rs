@@ -12,7 +12,6 @@ use super::*;
 /// Of a hit on the chart, and of one under the mouse.
 const WIDTH: f32 = 2.;
 const WIDER: f32 = 4.;
-/// Of the window with the details of hits.
 const WINDOW: f32 = 960.;
 /// Described beside the mouse, at most.
 const NAMED: usize = 3;

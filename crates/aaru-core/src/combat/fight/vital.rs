@@ -41,7 +41,6 @@ pub struct Vital {
     pub at: i64,
     pub entity: EntityId,
     pub gauge: Gauge,
-    /// After the change.
     pub value: f32,
     pub max: Option<f32>,
     /// What was really gained or lost, when the game says it. Zero for energy that a full
@@ -52,7 +51,6 @@ pub struct Vital {
     pub cause: Option<Cause>,
 }
 
-/// Why HP or energy changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Cause {
     Burst,
@@ -64,7 +62,6 @@ pub enum Cause {
     Orb(Option<Element>),
     /// HP given by an effect, whose is in `Fight::heals`, or by food.
     Healing,
-    /// HP taken by an effect of the team, such as Furina's.
     Drain,
     Fall,
     Statue,

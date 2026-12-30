@@ -34,7 +34,6 @@ const SETTLED_MS: i64 = 5000;
 /// In metres, between two positions: farther, it is a teleport.
 const LEAP: f32 = 60.;
 
-/// A plant, an ore...
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Gather {
     pub item: u64,

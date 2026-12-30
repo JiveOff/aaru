@@ -53,7 +53,6 @@ pub(super) struct Books {
 #[derive(Deserialize)]
 pub(super) struct Table {
     pub(super) character_exp: Vec<u64>,
-    /// By number of stars.
     pub(super) weapon_exp: HashMap<u64, Vec<u64>>,
     pub(super) books: Books,
     pub(super) avatars: HashMap<u64, Vec<Step>>,
@@ -72,7 +71,6 @@ pub struct Price {
     kinds: BTreeMap<u64, Kind>,
 }
 
-/// By avatar.
 pub type Prices = HashMap<u64, Price>;
 
 impl Price {

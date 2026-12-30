@@ -36,7 +36,6 @@ static KNOWN: LazyLock<HashMap<u64, Vec<Known>>> = LazyLock::new(|| {
         .expect("data/teleports.json")
 });
 
-/// Where the player can teleport to.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Gate {
     /// On the site.
@@ -59,11 +58,9 @@ pub(super) enum Sort {
     Special,
 }
 
-/// Its number, kind and position in the game.
 pub(super) type Known = (u64, Sort, f32, f32, f32);
 
 impl Gate {
-    /// Those among points of the site, by kind.
     pub fn among(map: &Map, places: &HashMap<u64, Vec<Place>>) -> Vec<Self> {
         let kinds = places.iter();
         let kinds = kinds.filter_map(|(label, places)| Some((Kind::of_label(*label)?, places)));

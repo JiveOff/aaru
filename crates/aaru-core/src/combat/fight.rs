@@ -33,10 +33,7 @@ pub type EntityId = u64;
 pub enum Kind {
     Avatar(u64),
     Monster(u64),
-    /// Summon, projectile, trap… and the entity that placed it.
-    Gadget {
-        owner: Option<EntityId>,
-    },
+    Gadget { owner: Option<EntityId> },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -51,7 +48,6 @@ pub struct Entity {
     pub resists: Option<[f32; 8]>,
 }
 
-/// HP given to a character of the team.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Heal {
     pub at: i64,
@@ -64,7 +60,6 @@ pub struct Heal {
     pub gained: f32,
 }
 
-/// Totals for one source of healing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Healing {
     pub source: Source,
@@ -90,7 +85,6 @@ pub struct Fight {
     /// What the enemies' shields took, as told by the packets: no HP was lost, so
     /// only `tally` counts it, on demand.
     pub absorbed: Vec<Hit>,
-    /// Enemies hit, with up-to-date HP.
     pub enemies: BTreeMap<EntityId, Entity>,
     pub endgame: Option<Endgame>,
     pub team: Vec<u64>,
@@ -103,17 +97,14 @@ pub struct Fight {
     pub motions: Vec<Motion>,
     /// Reactions, as told by the player's client: without those of other players.
     pub reactions: Vec<Triggered>,
-    /// Elements applied, told the same way.
     pub applications: Vec<Applied>,
     /// Effects that change the stats of the team and of the enemies, in order of start.
     pub buffs: Vec<Buff>,
-    /// The character played, each time it changes.
     pub field: Vec<(i64, EntityId)>,
     /// HP and energy: what they were at the first hit, then each change.
     pub vitals: Vec<Vital>,
     /// Empty for the fights saved before this was kept.
     pub heals: Vec<Heal>,
-    /// The player's characters, by entity.
     pub own: BTreeMap<EntityId, u64>,
     /// The team's gear when the fight started: it may change later.
     pub gear: Option<Roster>,

@@ -10,10 +10,8 @@ use serde::{Deserialize, Serialize};
 use crate::engine::Model;
 use crate::text::Text;
 
-/// Maximum length of a line, set by Discord.
 const MAX_CHARS: usize = 128;
 
-/// A piece of a line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Piece {
@@ -23,10 +21,8 @@ pub enum Piece {
     Exploration,
     Character,
     Team,
-    /// Only during a fight.
     Dps,
     Rank,
-    /// Where the account plays: Europe, Asia…
     Server,
 }
 

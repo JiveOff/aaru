@@ -35,7 +35,6 @@ pub(super) fn shared(answer: &[u8]) -> Result<HashMap<u64, Shared>> {
     struct Entry {
         path_id: String,
         main_label_id: u64,
-        /// The page of the site, with what to ask in its parameters.
         url: String,
     }
     let mut routes = HashMap::new();

@@ -31,7 +31,6 @@ pub(super) const MENU_ROW: f32 = CONTROL;
 
 pub(super) const MENU_GAP: f32 = 2.;
 
-/// From one row of the menu to the next.
 pub(super) const MENU_PITCH: f32 = MENU_ROW + MENU_GAP;
 
 /// Above the first row.
@@ -48,7 +47,6 @@ pub(super) const SETTINGS_ROW: f32 = MENU_ROW + SETTINGS_PADDING * 2.;
 
 pub(super) const SETTINGS_PADDING: f32 = 8.;
 
-/// Between that row and the help beside it.
 pub(super) const SETTINGS_GAP: f32 = 4.;
 
 /// Bottom of that row where nothing shows through, behind its text.
@@ -116,7 +114,6 @@ fn fade_out(list: &UniformListScrollHandle) -> impl IntoElement {
 #[derive(PartialEq)]
 pub(super) struct PastKey {
     pub(super) account: Option<u64>,
-    /// Fights saved, deleted and pinned.
     pub(super) saved: usize,
     pub(super) deleted: usize,
     pub(super) pinned: usize,
@@ -126,7 +123,6 @@ pub(super) struct PastKey {
     pub(super) fighting: bool,
     pub(super) listing: Listing,
     pub(super) count: Count,
-    /// Whether the pages that need the game are there.
     pub(super) live: bool,
 }
 
@@ -137,7 +133,6 @@ pub(super) enum MenuRow {
     Fights,
     Page(Page),
     Day(NaiveDate),
-    /// By the time of its first hit.
     Fight(i64),
     NoFight,
     /// Nothing, at the end.
@@ -629,7 +624,6 @@ pub(super) fn menu_line(
         .child(lead)
 }
 
-/// Above a group of pages, in line with their icons.
 pub(super) fn menu_heading(label: &'static str) -> Div {
     h_flex()
         .h(px(MENU_PITCH))

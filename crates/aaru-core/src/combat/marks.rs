@@ -18,7 +18,6 @@ pub const DAY_MS: i64 = 24 * 3_600_000;
 pub struct Marks {
     /// Their details are never deleted because of their age.
     pub pinned: BTreeSet<i64>,
-    /// And when each was deleted.
     pub deleted: BTreeMap<i64, i64>,
 }
 

@@ -12,7 +12,6 @@ use aaru_core::export::{fight_file, gcsim};
 use super::*;
 use crate::accounts;
 
-/// Where a line of the list of hits comes from.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Outcome {
     Dealt,

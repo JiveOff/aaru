@@ -61,7 +61,6 @@ pub struct Follower {
 }
 
 impl Follower {
-    /// Where the game is, if it is in front.
     pub fn place(&mut self) -> Option<Place> {
         let look = self.looked.is_none_or(|at| at.elapsed() >= LOOK_EVERY);
         if look {
@@ -115,7 +114,6 @@ struct Server {
     pointers: bool,
     screens: Vec<Screen>,
     keys: Keys,
-    /// The last window in front, and whether it is the game's.
     front: Option<(Window, bool)>,
     /// Our own window and its place. `None`: to put above the others again.
     covered: Option<(u32, Area)>,

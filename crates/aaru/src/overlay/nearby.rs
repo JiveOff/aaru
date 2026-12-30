@@ -80,7 +80,6 @@ impl Shape {
     }
 }
 
-/// What the player chose.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Chests {
@@ -149,14 +148,12 @@ enum What {
     Material(Option<Picture>),
 }
 
-/// Where something is from the player.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Way {
     /// In metres, without the height.
     away: f32,
     /// Clockwise from the north, in degrees.
     toward: f32,
-    /// How much higher.
     up: f32,
 }
 

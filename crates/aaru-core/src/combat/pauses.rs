@@ -58,7 +58,6 @@ impl Combat {
     }
 }
 
-/// Time spent in these pauses between two moments.
 pub(super) fn paused(pauses: &[(i64, i64)], from: i64, to: i64) -> i64 {
     let during = |(start, end): &(i64, i64)| (*end.min(&to) - *start.max(&from)).max(0);
     pauses.iter().map(during).sum()
