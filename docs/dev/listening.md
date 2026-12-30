@@ -3,7 +3,7 @@
 The WebSocket's debug mode, and what it withholds.
 
 - Debug mode only exists in builds made with `--features aaru/debug`, added to the
-  build command of [HANDOFF.md](../HANDOFF.md). Antoine's decision: a build made for others
+  build command of [HANDOFF.md](../HANDOFF.md). The maintainer's decision: a build made for others
   never has it, since packets hold too much about the player. Only send what is chosen
   field by field.
 - With Settings, Tools and its debug mode on, `listen --packets` on the PC prints
@@ -11,11 +11,11 @@ The WebSocket's debug mode, and what it withholds.
   reads the key by itself: never print `settings.toml`, which holds it.
 - The output is account data, like a capture: same rules. It can be given to
   `analyze`, except for login messages, whose content is withheld.
-- `Packets` in `src/server.rs` decides what is withheld. Checked live on
+- `Packets` in `crates/aaru-core/src/local/server.rs` decides what is withheld. Checked live on
   2026-12-27: opening the wish history sends three such messages, all withheld,
   and the key was nowhere else. Login messages and the game's other web pages were
   not checked.
-- Aaru keeps states, not events. `app/src/tools/events.rs` compares each look with the
+- Aaru keeps states, not events. `crates/aaru/src/tools/events.rs` compares each look with the
   previous one, and sends an event again, with the same number, when the server has
   corrected it. A new event also goes in `server::EVENTS`, `docs/aaru.proto` and
   `Text::event`: a test fails if it is missing from the first two.

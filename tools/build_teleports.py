@@ -14,7 +14,7 @@ import sys
 
 from source import source, write
 
-# Those that the official map draws, see `MAPS` in src/map.rs.
+# Those that the official map draws, see `MAPS` in crates/aaru-core/src/map.rs.
 SCENES = [3, 5, 6, 11, 101, 102, 103]
 POINTS = "BinOutput/Scene/Point/scene{}_point.json"
 GATHERS = "ExcelBinOutput/GatherExcelConfigData.json"

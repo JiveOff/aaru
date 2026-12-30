@@ -3,7 +3,7 @@
 
     python3 tools/list_images.py [commit]
 
-They come from gi.yatta.moe. `src/images.rs` fetches each one when it is shown.
+They come from gi.yatta.moe. `crates/aaru-core/src/online/images.rs` fetches each one when it is shown.
 """
 
 import json

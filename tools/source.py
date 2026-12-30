@@ -17,7 +17,7 @@ DATA = TOOLS.parent / "data"
 SOURCES = TOOLS / "sources.toml"
 LANGUAGES = ["en", "fr"]
 
-# Which scripts and sources data/ was made with, for build.rs.
+# Which scripts and sources data/ was made with, for crates/aaru-core/build.rs.
 STAMP = DATA / "made-with"
 
 
@@ -26,7 +26,7 @@ def sources():
 
 
 def stamp():
-    """Same as `stamp` in build.rs."""
+    """Same as `stamp` in crates/aaru-core/build.rs."""
     crc = 0
     for path in sorted([*TOOLS.glob("*.py"), SOURCES], key=lambda p: p.name):
         crc = zlib.crc32(path.read_bytes().replace(b"\r", b""), crc)

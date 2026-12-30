@@ -196,7 +196,7 @@ name = "Inter"
 by = "The Inter Project Authors"
 url = "https://github.com/rsms/inter"
 license = "OFL-1.1"
-files = "`src/fonts/`, see `config/LICENSE-inter`"
+files = "`crates/aaru-core/src/fonts/`, see `config/LICENSE-inter`"
 en = "The font"
 fr = "La police"
 

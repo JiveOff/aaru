@@ -30,7 +30,7 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   Never seen: hits between two tests, a second start, more than 60 s (field 2 of the
   timer is 60, perhaps a limit).
 - While the timer runs, the time goes on without any hit and the DPS goes down, as in
-  the game (asked by Antoine), and the fight does not end (`Combat::settle`).
+  the game, and the fight does not end (`Combat::settle`).
 - A login straight into a stage has neither `[wonderland]` nor `[stage]`: only the
   loading message (`[loading]`) gives the stage. Seen with its ID on 3 entries out of 3,
   and never elsewhere in 13 others.
@@ -57,7 +57,7 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   and the empty one then comes about 10 s late: if every enemy hit is dead, the
   fight is over 5 s after the last list. A restart can skip the empty list.
 - The time spent in a menu or in the pause is left out of the length of a fight, so of its
-  DPS (`src/combat/pauses.rs`, agreed by Antoine on 2026-12-29 as long as it is sure). A
+  DPS (`crates/aaru-core/src/combat/pauses.rs`, agreed by the maintainer on 2026-12-29 as long as it is sure). A
   pause only counts once it closes, and if enemies were listed just before it, then not for
   2 s. An enemy listed, a hit or a skill more than 0.5 s after it opened cancels it: other
   players are there, or its end was missed. In doubt, real time counts, so the DPS is never
@@ -92,7 +92,7 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
 
 - Hits on objects, and on ordinary animals: birds, squirrels, fish and pets, but also those
   that bite, such as boars, wolves, tigers and Rock Crabs. They open no fight, and change
-  nothing in the one going on. Asked by Antoine on 2026-12-29.
+  nothing in the one going on. Asked by the maintainer on 2026-12-29.
 - `harmless` in `data/gear.json` lists them: the animals of the game's archive whose base
   attack is 0.51, the value given to those without any attack, or with less than 100 base
   HP and no battle music. The game's type `MONSTER_ENV_ANIMAL` leaves out most of them.
@@ -118,7 +118,7 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
 - A fight without a file (older, deleted) opens on its totals.
 - Cost on a made-up fight of 3 minutes and 3,600 hits: 160 KB, 5 ms to write and 4 ms
   to read on Linux. Written every 5 s at most, without holding the model.
-- `app/src/view/fights.rs` lists them all, with filters. A fight without a mode falls
+- `crates/aaru/src/view/fights.rs` lists them all, with filters. A fight without a mode falls
   under "Open world and others": also domains, and fights from before the mode was noted.
 - `Settings::listing` chooses the fights that are listed, by length, place and enemy: asked by
   testers whose resets and small enemies filled the list. The others are hidden, never
@@ -127,7 +127,7 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   to list it. The length is the one
   the lists show, so it depends on `Settings::count`. Pinned fights and the one going on
   always show. The choice is in the settings and in a window of that page
-  (`app/src/view/listing.rs`), and every list follows it: use `Model::listed`. Records, bests and
+  (`crates/aaru/src/view/listing.rs`), and every list follows it: use `Model::listed`. Records, bests and
   the number of attempts still count hidden fights.
 - `marks.json` tells which fights are pinned or deleted. Pinned: never cleaned up. If
   the file cannot be read, nothing is cleaned up at all.
@@ -140,14 +140,13 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
 
 ## Timeline
 
-`app/src/view/timeline.rs` puts everything on one axis (`buffs::Axis`): the DPS curves
-(`curves.rs`), who was on the field, energy and HP (`gauges.rs`), and the buffs. Asked by
-Antoine on 2026-12-29, from a mockup.
+`crates/aaru/src/view/timeline.rs` puts everything on one axis (`buffs::Axis`): the DPS curves
+(`curves.rs`), who was on the field, energy and HP (`gauges.rs`), and the buffs.
 
 - What came just before the first hit shows too, on a lighter background and with negative
   times: `Fight::opening`, 8 s at most (`OPENING_MS`), from the first action or change of
-  character. It is only for display: the time and the DPS still start on the first hit
-  (Antoine's rule). Asked by a tester on 2026-12-29, who swaps from Sucrose to Mavuika to
+  character. It is only for display: the time and the DPS still start on the first hit.
+  Asked by a tester on 2026-12-29, who swaps from Sucrose to Mavuika to
   pass on the buff of Thrilling Tales of Dragon Slayers.
 - `Combat::played` remembers who was played while no fight goes on. The fight gets it when it
   opens, and when it resumes, as between two waves of the Abyss. The last actions of the
@@ -173,8 +172,8 @@ Antoine on 2026-12-29, from a mockup.
 - Energy lost to a gauge already full is given in particles, not in points: the game says
   nothing of what it was worth, nor of what a gauge nearly full could not take.
 - What the mouse points at is lit through the whole timeline, from its start to its end,
-  and the box beside it tells about nothing else: asked by Antoine, to whom a dashed line
-  did not say where the second stopped. With the curves it is a slice, one second long up
+  and the box beside it tells about nothing else: a dashed line did not
+  say where the second stopped. With the curves it is a slice, one second long up
   to a minute shown. With the hits it is the nearest one, or those closer than a 400th of
   what is shown (about 3 pixels): zooming takes them apart. A hit alone also has the sum of
   the buffs behind it. Its number in the string ("N3") is only given when `Fight::casts` has
@@ -184,7 +183,7 @@ Antoine on 2026-12-29, from a mockup.
   told apart open together, the biggest unfolded. A drag of the zoomed timeline opens nothing,
   nor does a click below the chart: the layer that follows the mouse covers the buttons there.
 - In the list of buffs of a hit, the name is never cut and the effects are always below it,
-  everything on the left (asked by Antoine). A line never ends inside an effect. In the sums,
+  everything on the left. A line never ends inside an effect. In the sums,
   `?` marks a stat for which one amount is unknown (`Text::buff_total`): "CRIT DMG" alone
   looked like a line cut short.
 - Zoom (`zoom.rs`): Ctrl + wheel around the mouse, down to 10 s, then Shift + wheel or
@@ -236,7 +235,7 @@ Antoine on 2026-12-29, from a mockup.
 
 ## HP and energy
 
-`src/combat/vitals.rs`, in `Fight.vitals`, exported as `hp`, `energy` and `special_energy`.
+`crates/aaru-core/src/combat/vitals.rs`, in `Fight.vitals`, exported as `hp`, `energy` and `special_energy`.
 
 - The character on the field and the enemies are told by `[props]`, the rest of the team
   by `[stats]`, with the account's number for the character: `avatar_guid` in `[team]`
@@ -256,12 +255,11 @@ Antoine on 2026-12-29, from a mockup.
   or an object whose owner leads to them. Checked on 2026-12-30 on 12 recordings: 332 of 332
   have the amount of the `[change]` that comes within 1 ms, and none comes twice. It also
   comes at full HP, and for the characters off the field.
-- Food is known by its tag. It counts as healing, as `Heal::food`, but is nobody's (asked by
-  Antoine).
+- Food is known by its tag. It counts as healing, as `Heal::food`, but is nobody's.
 - Clorinde can be healed without gaining HP, because of her Bond of Life, and Arlecchino too,
-  with her burst among others (Antoine). The packet does not tell it from a heal at full HP:
+  with her burst among others. The packet does not tell it from a heal at full HP:
   hence "Not received" on screen for both.
-- Healing has a block of its own on the page, never in the table of the damage (Antoine).
+- Healing has a block of its own on the page, never in the table of the damage.
 - One heal of 150 is from nobody known, on a character at 0 HP (Maguu Kenki): maybe a dish
   that revives. It is shown as "Other".
 - What nobody gives without any HP gained is left out: up to 1,000,000,000 at the start of a
@@ -278,7 +276,7 @@ Antoine on 2026-12-29, from a mockup.
 ## Enemy resistances
 
 - The server describes each enemy with its resistances (`PROP_RESISTS` in
-  `src/protocol.rs`), so a boss of a new version needs no table. The table in
+  `crates/aaru-core/src/protocol.rs`), so a boss of a new version needs no table. The table in
   `data/gear.json` is only for the gcsim export of fights that lack them.
 - They are the enemy's own values. In every capture up to 7.3, no packet ever
   changed them during a fight: what Viridescent Venerer, Xilonen or Superconduct

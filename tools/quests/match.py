@@ -21,7 +21,7 @@ from source import source, sources, text_files  # noqa: E402
 
 TABLE = Path(__file__).resolve().parents[2] / "config" / "quest_points.toml"
 SITE = "https://sg-public-api-static.hoyolab.com/common/map_user/ys_obc"
-# `id` in MAPS, src/map.rs.
+# `id` in MAPS, crates/aaru-core/src/map.rs.
 MAPS = [2, 7, 9, 34, 36, 37, 40]
 # On the site: the group "Experience", and World Quests in it.
 GROUP, LABEL = 51, 52

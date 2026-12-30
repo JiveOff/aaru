@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="app/assets/logo/aaru.svg" alt="Aaru's logo: a sandstone A with a pyramid of blue light inside" width="170">
+  <img src="crates/aaru/assets/logo/aaru.svg" alt="Aaru's logo: a sandstone A with a pyramid of blue light inside" width="170">
 </p>
 
 <h1 align="center">Aaru</h1>

@@ -22,7 +22,7 @@ from source import DATA, source, text_files  # noqa: E402
 
 SITE = "https://sg-public-api-static.hoyolab.com/common/map_user/ys_obc/v2/map/point_group"
 FLOORS = "ExcelBinOutput/MapLayerFloorExcelConfigData.json"
-# Scene of the game: map of the site, then `scale` and `shift` of `MAPS` in src/map.rs.
+# Scene of the game: map of the site, then `scale` and `shift` of `MAPS` in crates/aaru-core/src/map.rs.
 MAPS = {
     3: (2, (0.9994, 0.9997), (-752.4, 2325.2)),
     11: (34, (0.9984, 1.0122), (3993.6, 1477.9)),

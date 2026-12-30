@@ -9,17 +9,17 @@ since 2026-12-28, and the first version is 0.1.0.
 
 - One number for everything, `version` under `[workspace.package]` in the root
   `Cargo.toml`: the window, the properties of `aaru.exe`, the WebSocket, the exported
-  fights and wishes. Always three numbers, never a suffix: `src/updates.rs` ignores
+  fights and wishes. Always three numbers, never a suffix: `crates/aaru-core/src/online/updates.rs` ignores
   anything else.
 - Before 1.0.0, raise the second number for something new and the third for fixes only.
-- The commit comes from Git when building (`app/build.rs`), or from `AARU_COMMIT` when
+- The commit comes from Git when building (`crates/aaru/build.rs`), or from `AARU_COMMIT` when
   the sources were copied without their Git folder, as on the PC. If neither is there,
   only the version is shown.
 - "Unofficial build" shows under it, unless `AARU_OFFICIAL` is set when building. Only the
   release workflow sets it, for a tag of this repository. It avoids mix-ups, not lies: the
   code is public. The signature and the attestation are the proof, see the README.
 
-To publish, with Antoine's agreement each time:
+To publish, with the maintainer's agreement each time:
 
 1. Change the version in a pull request, run `cargo check` so that `Cargo.lock`
    follows, and merge it.
@@ -27,7 +27,7 @@ To publish, with Antoine's agreement each time:
    refuses a tag that is not the version in `Cargo.toml`.
 3. Try the archive of the draft release on the PC, and replace its automatic notes with
    `gh release edit v<version> --notes-file <file>`.
-4. Antoine signs it, with the YubiKey plugged into the Mac: `tools/sign_release.sh v<version>`.
+4. The maintainer signs it, with the YubiKey plugged into the Mac: `tools/sign_release.sh v<version>`.
    It checks that the files come from the release workflow, signs them (one signature
    each: the Windows archive, the installer, then Linux) and adds the signatures to the draft. Without it, installed versions refuse the update.
 5. Replace the notes that GitHub made from the pull requests with ours, in the format
@@ -39,7 +39,7 @@ To publish, with Antoine's agreement each time:
 ### Release notes
 
 After an update, Aaru shows what changed since the version used before
-(`updates::news_since`, `app/src/view/whats_new.rs`). It only takes one section of the
+(`updates::news_since`, `crates/aaru/src/view/whats_new.rs`). It only takes one section of the
 notes of each version installed since then, so its title must not change:
 
 ```markdown
@@ -54,7 +54,7 @@ Anything else, which Aaru does not show.
 ```
 
 The same section of every published version is in the settings, under Release notes
-(`updates::all_news`, `app/src/view/releases.rs`).
+(`updates::all_news`, `crates/aaru/src/view/releases.rs`).
 
 - The title is exactly `## What's new`, on its own line. Capitals and the kind of
   apostrophe do not matter. The section stops at the next `## ` title, so use `###` inside.
@@ -72,7 +72,7 @@ before that one did not write it: they count as 0.1.1.
 
 ## What a published build must be
 
-Decided by Antoine: a build made for others only sends out data that Aaru chooses,
+Decided by the maintainer: a build made for others only sends out data that Aaru chooses,
 field by field. The game's raw packets never leave it.
 
 | | Published build | Our own test build |
@@ -84,7 +84,7 @@ field by field. The game's raw packets never leave it.
 | `driver` feature | never | only to check the interface |
 | `record`, `analyze`, `presence`, `listen` | not shipped | as needed |
 
-- `server::DEBUG` is the switch. The tests in `tests/server.rs` check that a normal
+- `server::DEBUG` is the switch. The tests in `crates/aaru-core/tests/server.rs` check that a normal
   build refuses packets even when they are asked for and turned on.
 - Never build a release with `--all-features`: it would bring `debug`, `driver` and
   `training`.
@@ -128,22 +128,22 @@ with a new one, the cache is worth nothing and the next run compiles everything 
 
 ## Before the repository becomes public
 
-Antoine's decisions, on 2026-12-27: the repository will be public, under the MIT
+The maintainer's decisions, on 2026-12-27: the repository will be public, under the MIT
 license, and the images are downloaded instead of shipped. On 2026-12-29 he chose the GPL,
 version 3 only, for the versions after 0.1.3: a closed copy of those is not allowed.
 
 - **Rotations.** `data/rotations.json` holds about 6,000 rotations by KQM's
   contributors, with no terms of reuse, and KQM has not answered yet. The Training page
   is off and the file is no longer in the repository (see
-  [dev/training.md](dev/training.md)), but it is still in the history. Antoine accepts that
+  [dev/training.md](dev/training.md)), but it is still in the history. The maintainer accepts that
   (2026-12-28): what matters is that the executable does not have them. If KQM asks for
   it, everything goes.
 - **Pictures and video.** The README's pictures show Training in the menu, and the video
   shows the page and the next action in the overlay, which published builds do not have.
-  Antoine keeps them (2026-12-28), and the README says that Training is turned off.
+  The maintainer keeps them (2026-12-28), and the README says that Training is turned off.
 - **History.** Everything becomes readable: every commit, branch, pull request and CI
   log. Checked on 2026-12-28: no capture, UID, nickname, WebSocket key, wish key or
-  address of the PC. The commits do carry Antoine's email addresses, and the
+  address of the PC. The commits do carry the maintainer's email addresses, and the
   commits and pull requests links to private Claude sessions, which only
   he can open. Check again just before, as other work is merged in the meantime.
   Do not rewrite the history without his agreement.
@@ -167,7 +167,7 @@ Done. The executable is lighter, and Aaru does not distribute HoYoverse's artwor
 This gives no right to the images: it remains tolerated use.
 
 - Each image is downloaded from gi.yatta.moe the first time it is shown, then kept in
-  the folder where Aaru is installed, or in `%APPDATA%\Aaru\images`. Antoine's choice: nobody downloads the 310 MB of the full set,
+  the folder where Aaru is installed, or in `%APPDATA%\Aaru\images`. The maintainer's choice: nobody downloads the 310 MB of the full set,
   and the site sees about the same as for a visit.
 - The requests carry no identifier. The site sees an IP address and which images are
   asked for, which often means the player's characters: the README says so, and a
@@ -177,14 +177,14 @@ This gives no right to the images: it remains tolerated use.
   no redirect, a limited size, names taken from a list built into Aaru, and every image is
   decoded then written again. There is no list of hashes: it would need a new version
   each time the site replaces a file.
-- The game's own files also hold these images. Set aside by Antoine: reading that folder
+- The game's own files also hold these images. Set aside by the maintainer: reading that folder
   could look suspicious to the anti-cheat.
 
 ## Installer
 
-Asked for by Antoine: light, and nothing like the usual assistants. There is no other
+Asked for by the maintainer: light, and nothing like the usual assistants. There is no other
 program: `aaru-<version>-setup.exe` is `aaru.exe` itself, as in the archive.
-`app/src/setup.rs` decides and does, `app/src/view/setup.rs` is the window.
+`crates/aaru/src/setup.rs` decides and does, `crates/aaru/src/view/setup.rs` is the window.
 
 - An official build opened outside its folder offers to copy itself to
   `C:\Program Files\Aaru`, or to an `Aaru` folder inside the one that is chosen. Other builds
@@ -205,7 +205,7 @@ program: `aaru-<version>-setup.exe` is `aaru.exe` itself, as in the archive.
   folder of the program (`setup::images`), which takes those of an Aaru used before without
   being installed, and they go with it.
 - **Uninstalling closes Aaru**: it is asked to quit as with its own button, through
-  `app/src/instance.rs`, then stopped if it is still there after 10 s. Installing or
+  `crates/aaru/src/instance.rs`, then stopped if it is still there after 10 s. Installing or
   replacing only says that Aaru is open: closing it could lose a session of the game.
 - **After an update** of an Aaru that is not installed, its next launch offers to install it,
   unless "Open without installing" was already clicked there.
@@ -218,7 +218,7 @@ program: `aaru-<version>-setup.exe` is `aaru.exe` itself, as in the archive.
 
 ## Contributors
 
-For later, wanted by Antoine: every contributor signs their commits with GPG. A ruleset
+For later, wanted by the maintainer: every contributor signs their commits with GPG. A ruleset
 on `main` can require it. Before turning it on, look at the commits made by Claude from
 the cloud, and at how pull requests are merged, so that they are not refused.
 
@@ -239,12 +239,12 @@ Two different things:
 | Microsoft's [Artifact Signing](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options) | about $10 a month | In France, for organizations only, not individuals |
 | Usual certificate (OV) | $150 to $300 a year | For anyone |
 
-Prices read on 2026-12-27. Antoine's decision that day: no certificate for now. The
+Prices read on 2026-12-27. The maintainer's decision that day: no certificate for now. The
 first versions are published unsigned, with their hash, and the question comes back
 once Aaru has some users. The signature of updates is separate, see below.
 
 The properties of `aaru.exe` give its name, version, license and the HoYoverse notice:
-`app/aaru.rc`, filled in by `app/build.rs`.
+`crates/aaru/aaru.rc`, filled in by `crates/aaru/build.rs`.
 
 ### What GitHub signs by itself
 
@@ -266,15 +266,15 @@ weakness, since a workflow can use it. Only a key kept outside GitHub covers tha
 
 ## Announcements
 
-Asked for by Antoine: a line above the page, for example when a new version of the game is
-out and Aaru is not ready. Built in `src/announcements.rs` and `app/src/view/notice.rs`.
+Asked for by the maintainer: a line above the page, for example when a new version of the game is
+out and Aaru is not ready. Built in `crates/aaru-core/src/online/announcements.rs` and `crates/aaru/src/view/notice.rs`.
 
 - To publish one, open
   [this form](https://github.com/JiveOff/aaru/issues/new?template=4-announcement.yml&labels=announcement):
   the title is the text in English, and the label `announcement` must be there. To take it
   down, close the issue. Aaru looks at launch, then every 10 minutes.
 - "Fixed in Aaru" hides it from those who have that version, while the others still see it.
-- Aaru only reads issues opened by Antoine's account, compared by its number. The label is
+- Aaru only reads issues opened by the maintainer's account, compared by its number. The label is
   not proof: whoever can write to the repository can set it. The text is shown as plain
   text, and "Read more" goes to an address that Aaru builds from the issue's number.
 - When GitHub does not answer, nothing changes on screen.
@@ -284,15 +284,15 @@ out and Aaru is not ready. Built in `src/announcements.rs` and `app/src/view/not
 
 ## Automatic update
 
-Asked for by Antoine: Aaru updates itself from GitHub's releases.
+Asked for by the maintainer: Aaru updates itself from GitHub's releases.
 
-Built, in `src/updates.rs`, `Stats::look_for_updates` and `app/src/restart.rs`:
+Built, in `crates/aaru-core/src/online/updates.rs`, `Stats::look_for_updates` and `crates/aaru/src/restart.rs`:
 
 1. At launch, then every 5 minutes while it runs, Aaru asks
    `GET https://api.github.com/repos/<owner>/<repo>/releases/latest`. No account, no
    identifier, not even the version of this copy. Any failure is silent. A
    switch in the Third-party services settings turns it off.
-   How often is in `src/github.rs`, shared with the announcements (every 10 minutes).
+   How often is in `crates/aaru-core/src/online/github.rs`, shared with the announcements (every 10 minutes).
    Without an account, GitHub answers 60 requests an hour to one address: a running Aaru
    makes 18. The wait doubles after a failure, up to an hour. A refusal (403 or 429) stops
    both for an hour, and with fewer than 20 answers left the announcements slow down to
@@ -314,13 +314,13 @@ Built, in `src/updates.rs`, `Stats::look_for_updates` and `app/src/restart.rs`:
 After any failure, a click opens the release in the browser instead.
 When the signature is missing or wrong, Aaru says so, and opens nothing.
 
-**The key is Antoine's GPG key**, the one that signs the commits, kept on a YubiKey. It
+**The key is the maintainer's GPG key**, the one that signs the commits, kept on a YubiKey. It
 never leaves the device and GitHub does not have it, so a stolen GitHub account cannot
 push a program to installed copies.
 
 - The signature was checked against a real one of this key (a commit), and against
-  archives signed by a throwaway key (`tests/update/`).
-- Tried for real on 2026-12-28, from 0.1.0 to 0.1.1 on Antoine's PC: one click, and Aaru
+  archives signed by a throwaway key (`crates/aaru-core/tests/update/`).
+- Tried for real on 2026-12-28, from 0.1.0 to 0.1.1 on the maintainer's PC: one click, and Aaru
   started again on the new version. Not tried: an update while Genshin is open.
 - **A second YubiKey holds the same key**, checked on 2026-12-28 by signing with it: losing
   one does not end the updates. Losing both would: installed copies could no longer be
@@ -332,7 +332,7 @@ Constraints:
 
 - **Signature, not just HTTPS.** Aaru runs as administrator: whoever could replace
   a release would get administrator rights on every PC. The private key stays with
-  Antoine, never in GitHub's secrets, and signs the draft before it is published.
+  the maintainer, never in GitHub's secrets, and signs the draft before it is published.
 - **Never while Genshin is open.** The capture must start before the game logs in,
   so restarting Aaru mid-session loses the session.
 - **Never a downgrade**, and keep `%APPDATA%\Aaru` readable: a new version that

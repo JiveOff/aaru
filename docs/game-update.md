@@ -20,7 +20,7 @@ request, no name of what is new, and no newer
 | Highest exploration known per area | `config/exploration_max.toml` | By hand, once genshin-anomaly has the new areas. It has none of the special ones: those come from the highest points known. If it is no longer kept up, leave the table as it is: an area without a line only shows its true percentage |
 | Packet numbers | `config/protocol.toml` | **Needs a recording made on the PC**, once the patch is out |
 | Key of the login | `keys/gi.json` | Only if `record` asks for it |
-| Publishing | `docs/releases.md` | Only Antoine can push the tag and sign |
+| Publishing | `docs/releases.md` | Only the maintainer can push the tag and sign |
 
 ## 1. Before the patch: try the data
 
@@ -84,7 +84,7 @@ auto-artifactarium exists (`vendor/auto-artifactarium/AARU.md`). Then record aga
 ## 4. Finding the numbers
 
 The recording holds account data: it stays on the PC and is read there, with `analyze`
-(its modes are described at the top of `src/bin/analyze.rs`). It prints numbers only.
+(its modes are described at the top of `crates/aaru-core/src/bin/analyze.rs`). It prints numbers only.
 
 1. Start with `area`: `analyze <file> A B` ranks the pairs of messages that carry the
    same zone on each side.

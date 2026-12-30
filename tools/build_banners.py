@@ -20,7 +20,7 @@ KINDS = {"character": "characters", "weapon": "weapons", "chronicled": "chronicl
 
 
 def simplify(name):
-    """Same as `simplify` in src/wish_files.rs."""
+    """Same as `simplify` in crates/aaru-core/src/wishes/wish_files.rs."""
     return "".join(c for c in name.lower() if c.isalnum())
 
 
