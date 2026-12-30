@@ -175,30 +175,19 @@ impl Stats {
         page_header(self.among_name(self.quest_view.among).to_string()).children(chips)
     }
 
-    fn quests_summary(&self, model: &Model) -> impl IntoElement {
-        let text = self.text();
-        let (done, all) = count(model, self.quest_view.among);
-        let ratio = done as f64 / all.max(1) as f64;
-        v_flex()
-            .flex_shrink_0()
-            .px_6()
-            .pt(px(22.))
-            .pb(px(16.))
-            .gap(px(9.))
-            .child(h_flex().child(bar(ratio as f32, theme::accent())))
-            .child(
-                h_flex()
-                    .items_baseline()
-                    .gap(px(6.))
-                    .child(big(text.number(done as f64)))
-                    .child(div().text_color(theme::muted()).child(format!(
-                        "{} {} · {}",
-                        text.of,
-                        text.number(all as f64),
-                        // 99.9% must not read as 100%.
-                        text.percent((ratio * 100.).floor() / 100.)
-                    ))),
-            )
+    fn quests_summary(&self, model: &Model) -> impl IntoElement + use<> {
+        let (mut done, mut count, mut left, mut earned) = (0, 0, 0, 0);
+        let quests = QUESTS.iter().filter(|q| self.quest_view.among.has(q));
+        for quest in quests.filter(|q| q.is_shown(&model.account)) {
+            count += 1;
+            if quest.is_done(&model.account.quests) {
+                done += 1;
+                earned += quest.primogems;
+            } else {
+                left += quest.primogems;
+            }
+        }
+        self.progress_summary((done, count), (left, earned))
     }
 
     /// Those of the list, what is left to do first.
@@ -292,7 +281,14 @@ impl Stats {
                     ),
             )
             .children(self.quest_status(model, quest, cx))
-            .children(self.map_button(quest, cx))
+            .child(
+                cell(44.)
+                    .when(done, |this| this.opacity(0.45))
+                    .when(quest.primogems > 0, |this| {
+                        this.child(primogems(self.text(), quest.primogems))
+                    }),
+            )
+            .child(cell(32.).children(self.map_button(quest, cx)))
             .into_any_element()
     }
 

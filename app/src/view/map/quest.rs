@@ -183,6 +183,9 @@ impl Stats {
         let body = body.into_iter().chain(first.map(small_text));
         let body = body.chain(note);
         let body = body.chain(approximate.map(small));
+        let gems =
+            (quest.primogems > 0).then(|| div().child(primogems(self.text(), quest.primogems)));
+        let body = body.chain(gems);
         let body = body.chain(self.facts(at, None).map(small_text));
         let head = (title.into(), badge, draw::color(state(status)));
         let on_screen = camera.place(at, view.bounds.get(), scale);

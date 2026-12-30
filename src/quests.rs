@@ -33,6 +33,8 @@ struct Row(
     u64,
     /// The steps that only wait.
     Vec<u64>,
+    /// Primogems.
+    u64,
 );
 
 /// What the player can do about a quest.
@@ -65,6 +67,8 @@ pub struct Quest {
     before: Vec<u64>,
     rank: u64,
     waits: Vec<u64>,
+    /// Its reward. The chests on the way are not in it.
+    pub primogems: u64,
 }
 
 /// On the site: the group "Experience", and World Quests in it.
@@ -134,17 +138,19 @@ impl Quest {
 pub static QUESTS: LazyLock<Vec<Quest>> = LazyLock::new(|| {
     let rows: Vec<Row> =
         serde_json::from_str(include_str!("../data/quests.json")).expect("data/quests.json");
-    let quest = |Row(ids, kind, region, chapter, start, before, rank, waits): Row| Quest {
-        point: best_point(&ids),
-        ids,
-        kind,
-        region,
-        chapter,
-        start: start.map(|(scene, x, y, z)| (scene, [x, y, z])),
-        before,
-        rank,
-        waits,
-    };
+    let quest =
+        |Row(ids, kind, region, chapter, start, before, rank, waits, primogems): Row| Quest {
+            point: best_point(&ids),
+            ids,
+            kind,
+            region,
+            chapter,
+            start: start.map(|(scene, x, y, z)| (scene, [x, y, z])),
+            before,
+            rank,
+            waits,
+            primogems,
+        };
     rows.into_iter().map(quest).collect()
 });
 
@@ -312,6 +318,15 @@ mod tests {
         for quest in QUESTS.iter() {
             assert!(!quest.before.iter().any(|id| quest.ids.contains(id)));
         }
+    }
+
+    #[test]
+    fn knows_the_primogems_of_a_quest() {
+        // Seen in the game: 30 for The Exile: Blooming, 20 for All Good Reunions Follow a Search.
+        let primogems = |id| super::find(id).unwrap().primogems;
+        assert_eq!((primogems(73203), primogems(75247)), (30, 20));
+        // The Festering Fang: in the other list.
+        assert_eq!(primogems(70102), 50);
     }
 
     #[test]

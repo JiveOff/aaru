@@ -176,8 +176,7 @@ impl Stats {
             )
     }
 
-    fn achievements_summary(&self, model: &Model) -> impl IntoElement {
-        let text = self.text();
+    fn achievements_summary(&self, model: &Model) -> impl IntoElement + use<> {
         let (mut count, mut done, mut left, mut earned) = (0, 0, 0, 0);
         for a in self.in_goal() {
             count += 1;
@@ -188,7 +187,17 @@ impl Stats {
                 left += a.primogems;
             }
         }
-        let ratio = done as f64 / f64::from(count.max(1));
+        self.progress_summary((done, count), (left, earned))
+    }
+
+    /// How many are done among how many, then the primogems left and earned.
+    pub(super) fn progress_summary(
+        &self,
+        (done, count): (u32, u32),
+        (left, earned): (u64, u64),
+    ) -> impl IntoElement + use<> {
+        let text = self.text();
+        let ratio = f64::from(done) / f64::from(count.max(1));
         let gems = |label, value: u64| {
             v_flex().flex_shrink_0().child(small(label)).child(
                 h_flex()
