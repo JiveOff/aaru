@@ -1938,6 +1938,29 @@ fn tells_what_is_left_of_the_buffs_on_the_field() {
 }
 
 #[test]
+fn a_buff_that_never_stops_is_told_from_the_others() {
+    let mut combat = combat();
+    enter_field(&mut combat, 100, DANICA, 10000147);
+    for (instance, effect, step) in [
+        (7, "Avatar_Citlali_ElementalArt_Handler", 15),
+        (8, BENNETT_BURST, 2),
+    ] {
+        let data = changes(effect, &[("Actor_AttackExtraDelta", 600.0)]);
+        let start = buff(DANICA, instance, ODETTE, 3, step, &data);
+        combat.command(1000, p().reaction.command, &start);
+    }
+    let lasting = |at| {
+        let active = combat.active_buffs(at);
+        [0, 1].map(|i| active[i].is_lasting(at))
+    };
+    assert_eq!(lasting(20_000), [false, false]);
+    assert_eq!(lasting(32_000), [false, true]);
+    // Its end, 20 s after its start, was never told.
+    assert_eq!(lasting(50_000), [false, true]);
+    assert_eq!(lasting(52_000), [true, true]);
+}
+
+#[test]
 fn a_menu_stops_the_buffs() {
     let mut combat = combat();
     enter_field(&mut combat, 100, DANICA, 10000147);

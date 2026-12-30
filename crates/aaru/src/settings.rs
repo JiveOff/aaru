@@ -95,6 +95,8 @@ pub struct Settings {
     /// The buffs on the character played, over the game. Another switch than that of the DPS,
     /// which they follow until it is used: see `shows_buffs`.
     pub overlay_buffs: Option<bool>,
+    /// Outside fights too, until they end.
+    pub overlay_buffs_anytime: bool,
     pub overlay_buff_amounts: bool,
     pub overlay_buff_ring: Ring,
     /// The pity over the wish screen. It follows the DPS too, until it is used: see
@@ -155,6 +157,7 @@ impl Default for Settings {
             overlay_log: true,
             overlay_actions: None,
             overlay_buffs: None,
+            overlay_buffs_anytime: true,
             overlay_buff_amounts: false,
             overlay_buff_ring: Ring::Element,
             overlay_pity: None,

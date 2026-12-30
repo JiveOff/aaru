@@ -70,11 +70,14 @@ type Image = (&'static str, String);
 
 impl Buffs {
     /// During a fight, or as soon as enemies come: what is given before the first hit counts.
-    pub(super) fn new(model: &Model, settings: &Settings, now: i64) -> Option<Self> {
-        if !settings.shows_buffs() || !fighting(model) && !model.combat.is_engaged() {
+    /// `anytime`: outside fights too.
+    pub(super) fn new(model: &Model, settings: &Settings, anytime: bool, now: i64) -> Option<Self> {
+        let fights = fighting(model) || model.combat.is_engaged();
+        if !settings.shows_buffs() || !fights && !anytime {
             return None;
         }
-        let active = model.combat.active_buffs(now);
+        let mut active = model.combat.active_buffs(now);
+        active.retain(|a| fights || !a.is_lasting(now));
         let amounts = settings.overlay_buff_amounts;
         let text = amounts.then(|| Text::of(settings.language));
         let tiles = active.iter().map(|a| Tile::new(model, a, text));

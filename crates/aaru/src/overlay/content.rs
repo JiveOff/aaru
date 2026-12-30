@@ -404,7 +404,8 @@ pub(super) fn on_display(engine: &Engine, stats: &Stats, fights: bool, pointer: 
                 Some(_) => Nearby::of_route(&model, settings),
                 None => Nearby::new(&model, stats.names(), settings),
             });
-            let buffs = Buffs::new(&model, settings, now);
+            let anytime = settings.overlay_buffs_anytime && guided;
+            let buffs = Buffs::new(&model, settings, anytime, now);
             let display = Display::new(&model, session, log, now);
             let display = Display {
                 damage: display.damage.filter(|_| fights),
