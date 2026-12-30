@@ -21,6 +21,9 @@
   Its icon turns red during a fight. It can also open there with the computer, to be ready
   before the game: on Windows, once it is installed in `Program Files`. Both are off by
   default.
+- **A notification before a loss**, off by default, on Windows and Linux: three days before
+  the details of fights, or primogems and wishes that Aaru has not read yet, are gone for good.
+  Once each time, without sound, and never while the game is open. Aaru has to be running.
 - **New versions**: a dot at the bottom left tells you when one is out, and a click
   installs it. Aaru checks that it is signed by its author first, then shows what is new.
 - **Announcements**: a line at the top of the window when something is wrong, for example
