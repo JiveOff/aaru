@@ -4,10 +4,10 @@ use std::collections::HashMap;
 
 use super::active::LINGER_MS;
 use super::{
-    Applied, Cast, Combat, Element, EntityId, Giver, Kind, Move, Source, Triggered, running,
-    unfinished,
+    Applied, Cast, Combat, Element, EntityId, Giver, Kind, Move, Source, Started, Triggered,
+    running, unfinished,
 };
-use crate::buffs::{self, Buff};
+use crate::buffs::{self, Buff, Lasts};
 use crate::holds;
 use crate::protocol;
 use crate::reactions::Reaction;
@@ -15,6 +15,8 @@ use crate::tree::Message;
 
 /// What proves that a skill is held comes within this time.
 const HOLD_MS: i64 = 1_500;
+/// No effect lasts a day, even slowed down.
+const LONGEST_MS: f64 = 86_400_000.0;
 
 impl Combat {
     pub(super) fn added_abilities(&mut self, at: i64, message: Message) {
@@ -70,6 +72,8 @@ impl Combat {
             if kind == Some(p.effect.kind) {
                 self.buff(at, target, entry, data);
                 self.effect_step(at, target, entry, data);
+            } else if kind == Some(p.effect.timer) {
+                self.timer(at, target, entry, data);
             } else if kind.is_some_and(|kind| {
                 let a = &p.ability;
                 [a.changed_param, a.all_params, a.shared_param].contains(&kind)
@@ -164,8 +168,11 @@ impl Combat {
             self.origin(caster, target).0
         };
         let lasts = effect.and_then(|effect| {
-            self.started.insert((caster, effect, step), at);
-            let started = |step| self.started.get(&(caster, effect, step)).copied();
+            self.start_step(at, (caster, effect, step), (target, number));
+            let started = |step| {
+                let started = self.started.get(&(caster, effect, step))?;
+                Some((started.at, started.timer))
+            };
             buffs::lasts(
                 effect,
                 step,
@@ -205,6 +212,67 @@ impl Combat {
             lasts,
         };
         self.start_buff(buff);
+    }
+
+    fn start_step(&mut self, at: i64, step: (EntityId, u64, u64), place: (EntityId, u64)) {
+        let place = Some(place);
+        let reused = self.started.values_mut().filter(|s| s.place == place);
+        reused.for_each(|s| s.place = None);
+        let timer = None;
+        self.started.insert(step, Started { at, place, timer });
+    }
+
+    /// The game tells what is left of an effect: it was given again, or hits slow it down.
+    fn timer(&mut self, at: i64, target: EntityId, entry: Message, data: Option<Message>) {
+        let p = &protocol::current().effect;
+        let place = entry.message(p.head).and_then(|h| h.int(p.instance));
+        let place = place.map(|number| (target, number));
+        let rate = data.and_then(|d| d.float(p.rate)).filter(|r| *r > 0.0);
+        let (Some(data), Some(place), Some(rate)) = (data, place, rate) else {
+            return;
+        };
+        // Zero is left out.
+        let left = data.float(p.left).unwrap_or_default();
+        let ms = |percent: f32| {
+            let ms = f64::from(percent) / f64::from(rate) * 1000.0;
+            ms.clamp(0.0, LONGEST_MS) as i64
+        };
+        // It does not go down during a pause.
+        let until = self.stopped.unwrap_or(at) + ms(left);
+        let timer = Lasts {
+            from: until - ms(100.0),
+            until,
+        };
+        let mut started = self.started.iter_mut();
+        let found = started.find(|(_, s)| s.place == Some(place));
+        let driver = found.map(|(key, started)| {
+            started.timer = Some(timer);
+            *key
+        });
+        let started = &self.started;
+        // Its own time, unless it follows another step, which may be this one.
+        let follows = |caster, effect: Option<u64>, step, on: (EntityId, u64)| {
+            let given_by = effect.and_then(|effect| {
+                let given_by = buffs::driver(effect, step)?;
+                let known = started.contains_key(&(caster, effect, given_by));
+                known.then_some((caster, effect, given_by))
+            });
+            given_by.map_or(on == place, |given_by| Some(given_by) == driver)
+        };
+        let buffs = self.buffs.iter_mut().filter_map(|b| {
+            let caster = b.source.entity().unwrap_or(b.target);
+            let follows = follows(caster, b.effect, b.step, (b.target, b.number));
+            follows.then_some(&mut b.lasts)
+        });
+        let givers = self.givers.iter_mut().filter_map(|g| {
+            let follows = follows(g.caster, Some(g.effect), g.step, (g.target, g.number));
+            follows.then_some(&mut g.lasts)
+        });
+        // The others are zones, or nothing says that they end.
+        buffs
+            .chain(givers)
+            .flatten()
+            .for_each(|lasts| *lasts = timer);
     }
 
     /// An effect that changes the resistances of the enemy that has it.
