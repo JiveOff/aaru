@@ -151,6 +151,15 @@ impl Text {
 
     /// "ATK +45% · Pyro, Cryo RES −20%". An unknown amount is left out.
     pub fn buff_stats(&self, stats: &buffs::Stats) -> String {
+        self.stats_or(stats, "")
+    }
+
+    /// The same for the sum of several buffs: "CRIT DMG ?" when one amount is unknown.
+    pub fn buff_total(&self, stats: &buffs::Stats) -> String {
+        self.stats_or(stats, " ?")
+    }
+
+    fn stats_or(&self, stats: &buffs::Stats, unknown: &str) -> String {
         // Elements with the same amount go together.
         let mut parts: Vec<(Vec<buffs::Stat>, Option<f32>)> = Vec::new();
         for (stat, value) in stats {
@@ -165,7 +174,7 @@ impl Text {
         let parts = parts.into_iter().map(|(stats, value)| {
             let label = self.buff_stat(&stats);
             let Some(value) = value else {
-                return label;
+                return format!("{label}{unknown}");
             };
             format!("{label} {}", self.buff_amount(stats[0], value))
         });

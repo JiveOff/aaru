@@ -278,6 +278,10 @@ mod tests {
             Text::of(Lang::English).buff_stats(&stats),
             "ATK +45% · ATK +1,200 · CRIT Rate · Pyro, Cryo RES −20% · Geo DMG +25.6%"
         );
+        assert_eq!(
+            Text::of(Lang::English).buff_total(&stats[1..3].to_vec()),
+            "ATK +1,200 · CRIT Rate ?"
+        );
         assert!(
             Text::of(Lang::French)
                 .buff_stats(&stats)

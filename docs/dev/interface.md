@@ -164,6 +164,10 @@ One section for each subject (`Tab::MENU` in `app/src/view/settings.rs`), asked 
 - World: what is recorded and counted about the world. What the Map page shows is chosen there.
 - Play sessions: when the game was played. Not in the menu on the left, already long.
 - Third-party services: every switch for what Aaru asks to websites by itself.
+- Release notes: what each version of Aaru changed, the latest one open. A click on the version
+  at the bottom left opens it too, unless an update waits there. GitHub is asked when the
+  section opens, once for as long as Aaru runs, and again when a newer version is out. With
+  "Look for updates" off, only a click on the button asks.
 - Help: reporting a problem, diagnostic information, the introduction.
 - The license and the rights are in Acknowledgements.
 - The buoy beside Settings, at the bottom of the menu, opens Help. Settings opens the other
@@ -241,7 +245,8 @@ Map page). Off, the guide is hidden and its switch is disabled, but the route go
 as it was. While a route is followed, the lists of the Map page have a line to stop it. The window is there for any switch (`Stats::wants_overlay`).
 OBS always has the DPS, and the others with their switch.
 The chests kept during fights (`Chests::in_fights`) are an element of the fight scene, with their own
-place there: `Layout::fight_radar`, the same as elsewhere until it is moved.
+place there: `Layout::fight_radar`, the same as elsewhere until it is moved. They slide from one to
+the other (`Crossing`), in OBS too, and are there at once without animations.
 
 - Nothing is injected. `Follower` finds the game's window (Unity's window class,
   owned by the process seen in the system's list), reads its position, and covers

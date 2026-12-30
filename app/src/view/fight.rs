@@ -34,6 +34,8 @@ pub(super) struct FightView {
     pub(super) buffs_of: Option<buffs::Holder>,
     /// What the mouse points at on the timeline: a slice, or a group of hits.
     pub(super) under_mouse: Option<usize>,
+    /// The mouse is on the chart itself, where a click opens a hit.
+    pub(super) on_chart: bool,
     /// The part of the timeline shown, and the move under way.
     pub(super) zoom: Option<zoom::Zoom>,
     pub(super) drag: Option<zoom::Drag>,
@@ -59,6 +61,7 @@ impl Default for FightView {
             each_hit: false,
             buffs_of: None,
             under_mouse: None,
+            on_chart: false,
             zoom: None,
             drag: None,
             ends: None,
