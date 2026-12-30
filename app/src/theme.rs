@@ -1,6 +1,9 @@
 //! Dark, neutral palette with a single accent colour.
 
+use std::borrow::Cow;
+
 use aaru_core::combat::Element;
+use aaru_core::fonts;
 use aaru_core::origins::Origin;
 use aaru_core::reactions::Reaction;
 use aaru_core::training::Verdict;
@@ -121,8 +124,19 @@ pub fn verdict(verdict: Verdict) -> Hsla {
 
 /// Matches the ready-made components (buttons, switches, title bar).
 pub fn apply(cx: &mut App) {
+    let files = fonts::FILES.map(|(_, _, content)| Cow::Borrowed(content));
+    let family = match cx.text_system().add_fonts(files.into()) {
+        Ok(()) => Some(fonts::FAMILY.into()),
+        Err(error) => {
+            eprintln!("Cannot use the font of Aaru, the system's instead: {error:#}");
+            None
+        }
+    };
     Theme::change(ThemeMode::Dark, None, cx);
     Theme::update(cx, |theme| {
+        if let Some(family) = family {
+            theme.font_family = family;
+        }
         theme.font_size = px(13.);
         theme.radius = px(6.);
         theme.background = background();
