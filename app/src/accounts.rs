@@ -20,6 +20,7 @@ use aaru_core::marks::Marks;
 use aaru_core::passed::Passed;
 use aaru_core::protocol::{self, Command};
 use aaru_core::roster::{self, Roster};
+use aaru_core::sessions::Sessions;
 use aaru_core::ticks::Ticks;
 use aaru_core::wish_files;
 use aaru_core::wishes::{self, History};
@@ -51,6 +52,8 @@ pub const FOUND: &str = "found.json";
 pub const PASSED: &str = "passed.json";
 /// Where the player went.
 pub const TRAIL: &str = "trail.jsonl";
+/// When it was played.
+pub const SESSIONS: &str = "sessions.json";
 /// A folder: the fights with all their details.
 pub const FIGHTS: &str = "fights";
 
@@ -130,6 +133,10 @@ fn delete_outdated(folder: &Path, days: u32, now: i64) {
         let fights = folder.join(within(saved.uid, FIGHTS));
         fight_store::delete_if(&fights, |at| marks.is_outdated(at, days, now));
     }
+}
+
+fn saved_sessions(uid: Option<u64>) -> Sessions {
+    file(uid, SESSIONS).map_or_else(Sessions::default, |path| Sessions::load(&path))
 }
 
 fn saved_marks(uid: Option<u64>) -> Marks {
@@ -228,6 +235,7 @@ impl Model {
         self.ticks = read(file(uid, TICKS));
         self.found = read(file(uid, FOUND));
         self.passed = read(file(uid, PASSED));
+        self.sessions = saved_sessions(uid);
         self.goals = read(file(uid, GOALS));
         if let Some(path) = file(uid, HISTORY) {
             self.history = history::load(&path, KEPT_HISTORY);
@@ -240,8 +248,10 @@ impl Model {
     fn clear(&mut self) {
         self.archive(0, true);
         self.trail.cut();
+        self.sessions.cut();
         write(self.take_unsaved());
         self.trail.forget();
+        self.sessions = Sessions::default();
         self.combat.fights.clear();
         self.history.clear();
         self.marks = Marks::default();
@@ -296,6 +306,16 @@ impl Model {
         if self.login.done {
             self.apply(at, id, message);
             self.wish(at, id, message);
+        }
+    }
+
+    /// The game sent something, at this time in Unix seconds.
+    #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+    pub fn play(&mut self, now: i64) {
+        // Before the profile, the account on display may be another one's.
+        let known = self.login.done && self.uid.is_some();
+        if known && self.keeps_sessions && self.sessions.follow(now) {
+            self.touch();
         }
     }
 
@@ -390,6 +410,7 @@ impl Model {
             self.ticks = read(saved(TICKS));
             self.found = read(saved(FOUND));
             self.passed.complete(read(saved(PASSED)));
+            self.sessions = saved_sessions(Some(uid));
             self.goals = read(file(Some(uid), GOALS));
             if let Some(path) = file(Some(uid), HISTORY) {
                 self.history = history::load(&path, KEPT_HISTORY);
@@ -477,6 +498,20 @@ impl Model {
         self.trail.forget();
         self.passed = Passed::default();
         self.unsaved.passed = false;
+        self.touch();
+        Ok(())
+    }
+
+    /// Forgets when the game was played, on the disk as well.
+    pub fn erase_sessions(&mut self) -> io::Result<()> {
+        if self.persistent
+            && let Some(path) = file(self.uid, SESSIONS)
+            && let Err(e) = fs::remove_file(path)
+            && e.kind() != io::ErrorKind::NotFound
+        {
+            return Err(e);
+        }
+        self.sessions = Sessions::default();
         self.touch();
         Ok(())
     }
@@ -589,6 +624,23 @@ mod tests {
         let mut model = model();
         model.login.done = true;
         model
+    }
+
+    #[test]
+    fn sessions_wait_for_the_player_and_leave_with_the_account() {
+        let mut model = model();
+        // Still the last account used.
+        model.uid = Some(1);
+        model.play(1_000);
+        assert!(model.sessions.list().is_empty());
+        model.login.done = true;
+        model.play(1_000);
+        model.keeps_sessions = false;
+        model.play(1_010);
+        assert_eq!(model.sessions.list().len(), 1);
+        assert_eq!(model.sessions.list()[0].to, 1_000);
+        model.clear();
+        assert!(model.sessions.list().is_empty());
     }
 
     #[test]
