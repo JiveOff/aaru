@@ -160,7 +160,7 @@ impl Site {
     }
 
     /// A site on this computer, to try things without sending anything to the real one.
-    #[cfg(debug_assertions)]
+    #[cfg(any(test, debug_assertions))]
     pub fn local(key: Key, port: u16) -> Self {
         Self {
             address: format!("http://127.0.0.1:{port}/api"),
