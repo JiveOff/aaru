@@ -21,6 +21,7 @@ pub(super) const PADDING: f32 = 32.;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Tab {
     General,
+    Accounts,
     Fights,
     World,
     Sessions,
@@ -35,8 +36,9 @@ pub(super) enum Tab {
 }
 
 impl Tab {
-    pub(super) const MENU: [Self; 12] = [
+    pub(super) const MENU: [Self; 13] = [
         Self::General,
+        Self::Accounts,
         Self::Fights,
         Self::World,
         Self::Sessions,
@@ -53,6 +55,7 @@ impl Tab {
     const fn icon(self) -> IconName {
         match self {
             Self::General => IconName::Settings,
+            Self::Accounts => IconName::Users,
             Self::Fights => IconName::Swords,
             Self::World => IconName::Map,
             Self::Sessions => IconName::Clock,
@@ -70,6 +73,7 @@ impl Tab {
     const fn label(self, text: &Text) -> &'static str {
         match self {
             Self::General => text.settings.general,
+            Self::Accounts => text.accounts.title,
             Self::Fights => text.menu.fights,
             Self::World => text.menu.world,
             Self::Sessions => text.sessions.title,
@@ -95,6 +99,7 @@ impl Stats {
         let text = self.text();
         let content = match self.tab {
             Tab::General => self.general(cx).into_any_element(),
+            Tab::Accounts => self.accounts(model, cx).into_any_element(),
             Tab::Fights => self.fight_settings(model, cx).into_any_element(),
             Tab::World => self.world_settings(cx).into_any_element(),
             Tab::Sessions => self.sessions(model, cx).into_any_element(),

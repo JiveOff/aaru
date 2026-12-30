@@ -34,6 +34,7 @@ impl Engine {
     pub fn live(settings: &Settings) -> Result<Self> {
         let mut model = Model::new(settings)?;
         model.persistent = true;
+        accounts::finish_deleting();
         accounts::delete_old_fights(settings.keep_fights);
         model.start();
         let model = Arc::new(Mutex::new(model));

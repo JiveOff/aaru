@@ -68,6 +68,7 @@ use aaru_core::names::Names;
 use aaru_core::online::github::Schedule;
 use aaru_core::online::updates;
 use aaru_core::wishes::ledger::Coin;
+use accounts::AccountsView;
 use achievements::AchievementView;
 use artifacts::ArtifactView;
 use characters::CharacterView;
@@ -260,6 +261,7 @@ pub struct Stats {
     placement: Placement,
     stream: Stream,
     watched: Watched,
+    accounts_view: AccountsView,
     sessions_view: SessionsView,
     stage: Stage,
     /// Kept until Aaru closes for someone who has just been through it.
@@ -337,6 +339,7 @@ impl Stats {
             placement: Placement::default(),
             stream: Stream::default(),
             watched: Watched::default(),
+            accounts_view: AccountsView::default(),
             sessions_view: SessionsView::default(),
             stage: match onboarding {
                 Some(_) => Stage::Onboarding,
@@ -786,6 +789,7 @@ impl Render for Stats {
             .children(self.export_window(&model, cx))
             .children(self.listing_window(&model, window, cx))
             .children(self.import_window(&model, window, cx))
+            .children(self.delete_window(cx))
             .children(self.hit_window(&model, cx))
             .children(self.whats_new(cx));
         if asking {
