@@ -105,6 +105,8 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
 - When the player opens Feedback, the game asks its server for a key (`GetAuthkeyRsp`,
   recognized by its shape in the library). `app/src/ledger.rs` uses it once, in a thread of its
   own, and drops it. The same with the wish history, which updates the wishes.
+- The Wishes page has no Update button since 0.1.5: opening the history in game is enough. "Read
+  from the game's cache", in its menu, is for who opened it before Aaru, or turned the switch off.
 - Tried in the game on 2026-12-30 with the name "csc" (`feedback` in `protocol.toml`): it reads.
   If the game ever changes it, nothing happens, and the copied diagnostic gives the new one under
   "Web page". Still to check: whether the time is on the server's clock.

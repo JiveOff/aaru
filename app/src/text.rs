@@ -232,10 +232,10 @@ impl Text {
     pub fn wishes_not_ready(&self, count: usize) -> String {
         let number = self.number(count as f64);
         match (self.lang, count) {
-            (Lang::English, 1) => "1 wish not exportable yet. The game can take up to two hours to publish it: then click Update.".into(),
-            (Lang::English, _) => format!("{number} wishes not exportable yet. The game can take up to two hours to publish them: then click Update."),
-            (Lang::French, 1) => "1 vœu pas encore exportable. Le jeu peut mettre jusqu'à deux heures à le publier : clique ensuite sur Actualiser.".into(),
-            (Lang::French, _) => format!("{number} vœux pas encore exportables. Le jeu peut mettre jusqu'à deux heures à les publier : clique ensuite sur Actualiser."),
+            (Lang::English, 1) => "1 wish not exportable yet. The game can take up to two hours to publish it: then open the wish history in game again.".into(),
+            (Lang::English, _) => format!("{number} wishes not exportable yet. The game can take up to two hours to publish them: then open the wish history in game again."),
+            (Lang::French, 1) => "1 vœu pas encore exportable. Le jeu peut mettre jusqu'à deux heures à le publier : rouvre ensuite l'historique des vœux en jeu.".into(),
+            (Lang::French, _) => format!("{number} vœux pas encore exportables. Le jeu peut mettre jusqu'à deux heures à les publier : rouvre ensuite l'historique des vœux en jeu."),
         }
     }
 

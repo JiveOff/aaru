@@ -25,6 +25,8 @@ pub struct Ledger {
     pub how: &'static str,
     pub turned_off: &'static str,
     pub open_again: &'static str,
+    /// In its place, without the switch.
+    pub off: &'static str,
     /// The lines are in the language of before.
     pub translate: &'static str,
     pub export: &'static str,
@@ -60,6 +62,7 @@ pub(super) static ENGLISH: Ledger = Ledger {
     how: "Paimon menu, then Feedback. Aaru asks HoYoverse for your last six months, then forgets the key that allows it.",
     turned_off: "First turn on the reading of your history in the settings, under Third-party services.",
     open_again: "Open Feedback again to update",
+    off: "Reading is turned off in the settings",
     translate: "Open Feedback again to have it in English",
     export: "Export as CSV",
     added: "Lines added:",
@@ -92,6 +95,7 @@ pub(super) static FRENCH: Ledger = Ledger {
     how: "Menu Paimon, puis Feedback. Aaru demande tes six derniers mois à HoYoverse, puis oublie la clé qui le permet.",
     turned_off: "Active d'abord la lecture de ton historique dans les réglages, dans Services tiers.",
     open_again: "Rouvre Feedback pour actualiser",
+    off: "Lecture coupée dans les réglages",
     translate: "Rouvre Feedback pour l'avoir en français",
     export: "Exporter en CSV",
     added: "Lignes ajoutées :",
