@@ -35,7 +35,7 @@ pub(super) enum Tab {
 
 impl Tab {
     /// In the order of the menu.
-    pub(super) const MENU: [Self; 10] = [
+    pub(super) const MENU: [Self; 11] = [
         Self::General,
         Self::Fights,
         Self::World,
@@ -297,6 +297,14 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
+        let notebook = Toggle::new("notebook")
+            .checked(self.settings.notebook)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.notebook = *on;
+                this.map_view.close_players();
+                this.save();
+                cx.notify();
+            }));
         let look_for_updates = Toggle::new("updates")
             .checked(self.settings.updates)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
@@ -316,6 +324,7 @@ impl Stats {
         v_flex()
             .gap_6()
             .child(images.row(text.settings.images, Some(text.settings.images_detail)))
+            .child(notebook.row(text.settings.notebook, Some(text.settings.notebook_detail)))
             .when(updates::AVAILABLE, |this| {
                 this.child(
                     look_for_updates.row(text.settings.updates, Some(text.settings.updates_detail)),

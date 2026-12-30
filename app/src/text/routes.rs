@@ -1,6 +1,7 @@
 //! The texts of the farming routes, on the Map page and over the game.
 
 use aaru_core::lang::Lang;
+use aaru_core::notebook::Sort;
 use aaru_core::routes::{ENDGAME, Kind};
 
 use super::Text;
@@ -10,6 +11,23 @@ pub struct RouteText {
     pub map: &'static str,
     pub routes: &'static str,
     pub search: &'static str,
+    /// The two kinds of routes.
+    pub by_material: &'static str,
+    pub by_players: &'static str,
+    pub search_players: &'static str,
+    /// To look for a route.
+    pub more_letters: &'static str,
+    pub list_loading: &'static str,
+    pub site_failed: &'static str,
+    pub verified: &'static str,
+    pub see_page: &'static str,
+    viewed: &'static str,
+    recent: &'static str,
+    checked: &'static str,
+    pub favorites: &'static str,
+    pub every_route: &'static str,
+    pub favorite: &'static str,
+    pub unfavorite: &'static str,
     pub goals: &'static str,
     pub not_here: &'static str,
     pub under_way: &'static str,
@@ -56,6 +74,21 @@ pub static ENGLISH: RouteText = RouteText {
     map: "Map",
     routes: "Routes",
     search: "Search a material",
+    by_material: "By material",
+    by_players: "By players",
+    search_players: "Search a route by its title",
+    more_letters: "Three letters at least",
+    list_loading: "Loading the routes…",
+    site_failed: "Qiqi's Notebook did not answer. Try again in a few minutes.",
+    verified: "Verified by Qiqi's Notebook",
+    see_page: "See on Qiqi's Notebook",
+    viewed: "Most viewed",
+    recent: "Recent",
+    checked: "Verified",
+    favorites: "Favorites",
+    every_route: "All routes",
+    favorite: "Add to favorites",
+    unfavorite: "Remove from favorites",
     goals: "For your goals",
     not_here: "Not on this map",
     under_way: "Under way",
@@ -97,6 +130,21 @@ pub static FRENCH: RouteText = RouteText {
     map: "Carte",
     routes: "Routes",
     search: "Chercher une ressource",
+    by_material: "Par ressource",
+    by_players: "De joueurs",
+    search_players: "Chercher une route par son titre",
+    more_letters: "Trois lettres au moins",
+    list_loading: "Chargement des routes…",
+    site_failed: "Qiqi's Notebook n'a pas répondu. Réessaie dans quelques minutes.",
+    verified: "Vérifiée par Qiqi's Notebook",
+    see_page: "Voir sur Qiqi's Notebook",
+    viewed: "Plus vues",
+    recent: "Récentes",
+    checked: "Vérifiées",
+    favorites: "Favoris",
+    every_route: "Toutes les routes",
+    favorite: "Ajouter aux favoris",
+    unfavorite: "Retirer des favoris",
     goals: "Pour tes objectifs",
     not_here: "Pas sur cette carte",
     under_way: "En cours",
@@ -139,6 +187,14 @@ pub static FRENCH: RouteText = RouteText {
 };
 
 impl RouteText {
+    pub fn sort(&self, sort: Sort) -> &'static str {
+        match sort {
+            Sort::Viewed => self.viewed,
+            Sort::Recent => self.recent,
+            Sort::Verified => self.checked,
+        }
+    }
+
     /// The name of a domain that the official map leaves out.
     pub fn endgame(&self, number: u64) -> Option<&'static str> {
         let place = ENDGAME.iter().position(|known| *known == number)?;
@@ -156,6 +212,68 @@ impl RouteText {
 }
 
 impl Text {
+    pub fn routes_found(&self, count: usize) -> String {
+        let number = self.number(count as f64);
+        match count {
+            0 | 1 => format!("{number} route"),
+            _ => format!("{number} routes"),
+        }
+    }
+
+    /// In thousands when there are many: the row is narrow.
+    pub fn views(&self, count: u64) -> String {
+        let number = match count {
+            0..10_000 => self.number(count as f64),
+            _ => format!("{}\u{a0}k", self.number((count / 1000) as f64)),
+        };
+        match (self.lang, count) {
+            (Lang::English, 1) => "1 view".into(),
+            (Lang::English, _) => format!("{number} views"),
+            (Lang::French, 0 | 1) => format!("{number} vue"),
+            (Lang::French, _) => format!("{number} vues"),
+        }
+    }
+
+    /// `day`: as in "2026-12-29", or empty.
+    pub fn made_by(&self, author: &str, day: &str) -> String {
+        let day = day.split('-').rev().collect::<Vec<_>>().join("/");
+        let author = if author.is_empty() { "?" } else { author };
+        match (self.lang, day.is_empty()) {
+            (Lang::English, true) => format!("By {author}"),
+            (Lang::English, false) => format!("By {author}, updated on {day}"),
+            (Lang::French, true) => format!("Par {author}"),
+            (Lang::French, false) => format!("Par {author}, modifiée le {day}"),
+        }
+    }
+
+    pub fn steps_elsewhere(&self, count: usize) -> String {
+        let steps = self.steps(count);
+        match (self.lang, count) {
+            (Lang::English, 1) => format!("{steps} in another world, not shown"),
+            (Lang::English, _) => format!("{steps} in other worlds, not shown"),
+            (Lang::French, 1) => format!("{steps} dans un autre monde, pas affichée"),
+            (Lang::French, _) => format!("{steps} dans d'autres mondes, pas affichées"),
+        }
+    }
+
+    /// In the corner of the map.
+    pub fn route_rights(&self, author: &str) -> String {
+        match self.lang {
+            Lang::English => format!("Route: {author}, Qiqi's Notebook · Map © HoYoverse"),
+            Lang::French => format!("Route : {author}, Qiqi's Notebook · Carte © HoYoverse"),
+        }
+    }
+
+    /// Things of any kind: enemies are not gathered.
+    pub fn things(&self, count: usize) -> String {
+        let number = self.number(count as f64);
+        match (self.lang, count) {
+            (Lang::English, 1) => "1 to do".into(),
+            (Lang::English, _) => format!("{number} to do"),
+            (Lang::French, _) => format!("{number} à faire"),
+        }
+    }
+
     pub fn missing_items(&self, count: u64) -> String {
         let count = self.number(count as f64);
         match self.lang {

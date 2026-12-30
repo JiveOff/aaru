@@ -5,7 +5,6 @@
 //! the Map page: this close, the game would have announced them, so most are already taken.
 
 use aaru_core::guide::Now;
-use aaru_core::images::LABELS;
 use aaru_core::map::{self, Kind, Map};
 use aaru_core::world::{Player, Progress, State, Task};
 use gpui_kit::assets::IconName;
@@ -13,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::settings::MapFilters;
 
-use super::guide::{behind, label_file, seen};
+use super::guide::{Picture, behind, picture_of, seen};
 use super::node::Polygon;
 use super::*;
 
@@ -137,8 +136,8 @@ struct Found {
 enum What {
     Chest(Kind),
     Task(Task),
-    /// What a route is for, with its icon on the official map.
-    Material(Option<String>),
+    /// What a route is for.
+    Material(Option<Picture>),
 }
 
 /// Where something is from the player.
@@ -198,7 +197,7 @@ impl Nearby {
         let mut found: Vec<Found> = Vec::new();
         for stop in guide.next() {
             // The site does not know the height.
-            let at = seen(guide, model, stop.at).unwrap_or_else(|| {
+            let at = seen(guide, model, &stop).unwrap_or_else(|| {
                 let [x, _, z] = guide.map.ground(stop.at);
                 [x, player.at[1], z]
             });
@@ -207,11 +206,12 @@ impl Nearby {
             if !found.is_empty() && far || found.iter().any(close) {
                 continue;
             }
-            let image = guide.image.as_deref().and_then(label_file);
+            let image = guide.image_at(stop.id).and_then(picture_of);
+            let name = guide.name_at(stop.id).unwrap_or(&guide.name);
             found.push(Found {
-                what: What::Material(image.map(str::to_owned)),
+                what: What::Material(image),
                 at,
-                name: guide.name.clone(),
+                name: name.to_owned(),
                 state: "",
             });
         }
@@ -656,8 +656,8 @@ fn drawn(found: &Found, size: f32, ui: Ui) -> Node {
             color: theme::yellow(),
             size: size * 0.8,
         },
-        What::Material(Some(name)) => Child::Whole {
-            folder: LABELS,
+        What::Material(Some((folder, name))) => Child::Whole {
+            folder,
             name: name.clone(),
             size,
         },
