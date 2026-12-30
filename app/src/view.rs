@@ -70,7 +70,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::base::{Button as Press, apply_system_reduce_motion};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tooltip::Tooltip;
@@ -982,8 +982,8 @@ impl Stats {
     /// to the row under the mouse.
     fn menu_spot(&self, row: Press, spot: Spot, cx: &mut Context<Self>) -> Press {
         // Not `hover`: it stays on a row that the wheel took away from the mouse.
-        let pointed = self.motion.menu.pointed == Some(spot);
-        row.when(pointed, |this| this.text_color(theme::text()))
+        let lit = self.motion.menu.is_lit(spot);
+        row.when(lit, |this| this.text_color(theme::text()))
             .on_hover(cx.listener(move |this, over: &bool, _, cx| {
                 // The menu itself tells when the mouse leaves: going from one row to the
                 // next must not send the background back.
@@ -996,6 +996,29 @@ impl Stats {
     fn point_at(&mut self, spot: Option<Spot>, cx: &mut Context<Self>) {
         if self.motion.menu.pointed != spot {
             self.motion.menu.pointed = spot;
+            cx.notify();
+        }
+    }
+
+    /// Keeps a row lit until its context menu closes.
+    fn hold_row(&mut self, spot: Spot, menu: &Entity<PopupMenu>, cx: &mut Context<Self>) {
+        let id = menu.entity_id();
+        self.motion.menu.held = Some((spot, id));
+        cx.subscribe(menu, move |this, _, _: &DismissEvent, cx| {
+            this.release_row(id, cx);
+        })
+        .detach();
+        // A menu whose row is gone never says that it closes.
+        cx.observe_release(menu, move |this, _, cx| this.release_row(id, cx))
+            .detach();
+        cx.notify();
+    }
+
+    fn release_row(&mut self, menu: EntityId, cx: &mut Context<Self>) {
+        // Another row may have opened its own since.
+        if self.motion.menu.held.is_some_and(|(_, held)| held == menu) {
+            self.motion.menu.held = None;
+            self.motion.menu.released = true;
             cx.notify();
         }
     }
@@ -1203,7 +1226,11 @@ impl Stats {
             Page::Past(at),
             cx,
         )
-        .context_menu(move |menu, _, _| {
+        .context_menu(move |menu, _, cx| {
+            let open = cx.entity();
+            stats.update(cx, |this, cx| {
+                this.hold_row(Spot::Page(Page::Past(at)), &open, cx);
+            });
             let (pin, delete) = (stats.clone(), stats.clone());
             let label = if pinned {
                 text.fights.unpin
@@ -1866,6 +1893,9 @@ impl Render for Stats {
                     .min_w_0()
                     .h_full()
                     .opacity(self.enter(0.05))
+                    // The menu misses the mouse leaving when it has not moved there since a
+                    // context menu closed.
+                    .on_mouse_move(cx.listener(|this, _, _, cx| this.point_at(None, cx)))
                     .children(self.notice_line(&model, cx))
                     .child(
                         div()
