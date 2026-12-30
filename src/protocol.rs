@@ -597,6 +597,9 @@ pub struct Effect {
     pub property: u32,
     pub property_value: u32,
     pub property_name: u32,
+    pub timer: u64,
+    pub left: u32,
+    pub rate: u32,
 }
 
 #[derive(Debug, Deserialize)]
