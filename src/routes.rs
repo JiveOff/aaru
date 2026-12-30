@@ -11,6 +11,7 @@ use std::sync::LazyLock;
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 
+use crate::floors::PLANS;
 use crate::lang::Lang;
 use crate::map::{Map, Place, Point};
 use crate::water::Water;
@@ -25,8 +26,6 @@ const SHARED: &str =
     "https://sg-public-api-static.hoyolab.com/common/map_user/ys_obc/v2/map/get_recommend_path";
 const SPOTS: &str =
     "https://sg-public-api.hoyolab.com/common/map_user/ys_obc/v2/map/spot_kind/get_share_map_spots";
-const FLOORS: &str =
-    "https://sg-public-api-static.hoyolab.com/common/map_user/ys_obc/v2/map/point_group";
 
 /// In metres. Points closer than this are gathered in one go.
 const APART: f32 = 130.;
@@ -797,7 +796,7 @@ impl Atlas {
         ensure!(!gates.is_empty(), "no teleport points");
         // Both can be missing: the routes of Aaru do without.
         let shared = web::download(&map.address(SHARED, lang)).and_then(|a| shared(&a));
-        let floors = web::download(&map.address(FLOORS, lang)).and_then(|a| floors(&a));
+        let floors = web::download(&map.address(PLANS, lang)).and_then(|a| floors(&a));
         for e in [shared.as_ref().err(), floors.as_ref().err()]
             .into_iter()
             .flatten()

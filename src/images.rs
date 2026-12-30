@@ -12,7 +12,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context, Result};
 use image::imageops::FilterType;
-use image::{Frame, ImageFormat, ImageReader, Limits, RgbaImage};
+pub use image::{Frame, RgbaImage};
+use image::{ImageFormat, ImageReader, Limits};
 use serde::Deserialize;
 
 use crate::map::{self, MAPS};
@@ -99,18 +100,30 @@ const CHEST_FILES: [(&str, &str); 6] = [
 /// Folder of the icons that the official map gives to its points.
 pub const LABELS: &str = "labels";
 /// Where they are: the first letter of a name here says which site.
-const LABEL_SITES: [(&str, &str); 3] = [
+const LABEL_SITES: [(&str, &str); 4] = [
     ("w", "https://act-webstatic.hoyoverse.com/map_manage/"),
     ("a", "https://act.hoyoverse.com/map_manage/"),
     ("u", "https://upload-static.hoyoverse.com/map_manage/"),
+    ("f", "https://act-upload.hoyoverse.com/map_manage/"),
 ];
+
+/// Folder of the plans of the floors, named like the icons.
+pub const PLANS: &str = "floors";
 
 /// Name here of an icon given by the official map, such as "labels/w-20240726-5de5e4_36".
 pub fn label_name(url: &str) -> Option<String> {
+    name_in(LABELS, url)
+}
+
+pub(crate) fn floor_name(url: &str) -> Option<String> {
+    name_in(PLANS, url)
+}
+
+fn name_in(folder: &str, url: &str) -> Option<String> {
     let mut sites = LABEL_SITES.iter();
     let (site, path) = sites.find_map(|(site, start)| Some((site, url.strip_prefix(start)?)))?;
     let (day, file) = path.strip_suffix(".png")?.split_once('/')?;
-    let name = format!("{LABELS}/{site}-{day}-{file}");
+    let name = format!("{folder}/{site}-{day}-{file}");
     find(&name).is_some().then_some(name)
 }
 
@@ -157,6 +170,9 @@ fn find(name: &str) -> Option<(String, u32)> {
     }
     if folder == LABELS {
         return Some((label_url(file)?, CHEST_WIDTH));
+    }
+    if folder == PLANS {
+        return Some((label_url(file)?, MAX_SIDE));
     }
     if folder == CHESTS {
         let (_, path) = CHEST_FILES.iter().find(|(name, _)| *name == file)?;
@@ -217,7 +233,7 @@ impl Store {
             .folders
             .keys()
             .map(String::as_str)
-            .chain([TALENTS, CHESTS, LABELS])
+            .chain([TALENTS, CHESTS, LABELS, PLANS])
             .chain(MAPS.iter().map(|map| map.folder))
         {
             let files = fs::read_dir(folder.join(name)).into_iter().flatten();

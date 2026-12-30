@@ -24,8 +24,8 @@ documentation and commits. The only exceptions are the French game names in
   announcements: no identifier in these requests, and a switch to turn off each of the
   three, the release notes going with the version. An update is only downloaded when the user clicks, and
   only installed if Antoine's key has signed it.
-  The Map page asks HoYoverse's sites for the background and the points of its official map,
-  when it is opened, with the switch of the images, then for the players' note of a point that
+  The Map page asks HoYoverse's sites for the background, the points, the names and the floors
+  of its official map, when it is opened, with the switch of the images, then for the players' note of a point that
   is clicked: no identifier either, and never put these files in the repository. The Routes tab asks them for
   the recommended routes too, and the overlay for the background around the player, when the radar or a route
   is shown.

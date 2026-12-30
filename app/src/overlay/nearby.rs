@@ -4,6 +4,7 @@
 //! Only what the game itself has announced. The other points of the official map stay on
 //! the Map page: this close, the game would have announced them, so most are already taken.
 
+use aaru_core::floors;
 use aaru_core::guide::Now;
 use aaru_core::map::{self, Kind, Map};
 use aaru_core::world::{Player, Progress, Task};
@@ -13,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::settings::MapFilters;
 
 use super::guide::{Picture, behind, picture_of, seen};
+use super::land::Plan;
 use super::node::Polygon;
 use super::*;
 
@@ -122,6 +124,8 @@ pub(super) struct Nearby {
     pub shape: Shape,
     /// The map to show behind the radar.
     land: Option<&'static Map>,
+    /// The plan of the floor that the player is on, over it.
+    plan: Option<Arc<Plan>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -130,6 +134,25 @@ struct Found {
     at: [f32; 3],
     name: String,
     state: &'static str,
+    /// Where it is when the player is not on the same floor.
+    floor: Option<Elsewhere>,
+}
+
+/// Another floor than the player's.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Elsewhere {
+    Surface,
+    /// Its label, such as "B2".
+    Floor(String),
+}
+
+impl Elsewhere {
+    pub(super) fn words(&self, text: &Text) -> String {
+        match self {
+            Self::Surface => text.map.surface.to_owned(),
+            Self::Floor(label) => label.clone(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -180,7 +203,8 @@ impl Nearby {
             Text::of(settings.language),
             scene,
         );
-        Self::around(player, found, chosen).map(|nearby| nearby.over(settings))
+        let nearby = Self::around(player, found, chosen)?;
+        Some(nearby.over(settings).on_floors(model, settings))
     }
 
     /// During a route: what it gathers, around the character, if that was wanted. The guide
@@ -213,6 +237,7 @@ impl Nearby {
                 at,
                 name: name.to_owned(),
                 state: "",
+                floor: None,
             });
         }
         let away = |f: &Found| Way::new(player.at, f.at).away;
@@ -225,6 +250,7 @@ impl Nearby {
             range,
             shape: Shape::Circle,
             land: None,
+            plan: None,
         })
     }
 
@@ -234,6 +260,24 @@ impl Nearby {
             land: map::of(self.player.scene).filter(|_| on),
             ..self
         }
+    }
+
+    /// Tells what is on another floor, and shows the plan of the player's.
+    fn on_floors(mut self, model: &Model, settings: &Settings) -> Self {
+        let scene = self.player.scene;
+        let map = map::of(scene).filter(|_| settings.images);
+        let known = map.and_then(|map| Some((map, floors::of(map, settings.language)?)));
+        let Some((map, known)) = known else {
+            return self;
+        };
+        let here = model.world.floor;
+        let floor = known.around(here, map.place(self.player.at));
+        self.plan = floor.filter(|_| self.land.is_some()).map(Plan::of);
+        for found in &mut self.found {
+            let floor = floors::at(scene, found.at, None);
+            found.floor = elsewhere(&known, here, floor);
+        }
+        self
     }
 
     fn around(player: Player, mut found: Vec<Found>, chosen: Chests) -> Option<Self> {
@@ -248,6 +292,7 @@ impl Nearby {
             range,
             shape: chosen.shape,
             land: None,
+            plan: None,
         })
     }
 
@@ -273,6 +318,7 @@ impl Nearby {
             at,
             name: map.chest(kind).to_owned(),
             state: map.to_take,
+            floor: None,
         };
         let part = chosen.range as f32 / 100.;
         let place = |north: f32, west: f32, up: f32| {
@@ -287,6 +333,7 @@ impl Nearby {
                 at: place(-37., -68., 0.),
                 name: map.task(Task::Challenge).to_owned(),
                 state: map.progress(Progress::ToDo),
+                floor: None,
             },
         ];
         let player = Player {
@@ -296,6 +343,21 @@ impl Nearby {
         };
         let nearby = Self::around(player, found, chosen).filter(|_| chosen.on);
         nearby.map(|nearby| nearby.over(settings))
+    }
+}
+
+/// `here`: the floor of the player.
+pub(super) fn elsewhere(
+    known: &floors::Floors,
+    here: Option<u64>,
+    floor: Option<u64>,
+) -> Option<Elsewhere> {
+    if floor == here {
+        return None;
+    }
+    match floor {
+        Some(floor) => Some(Elsewhere::Floor(known.get(floor)?.label.clone())),
+        None => Some(Elsewhere::Surface),
     }
 }
 
@@ -321,6 +383,7 @@ fn left(
             kind => map.chest(kind).to_owned(),
         },
         state: map.state(c.kind, Some(c.state)),
+        floor: None,
     });
     let challenges = model
         .world
@@ -332,6 +395,7 @@ fn left(
         at: c.place(),
         name: map.task(c.task).to_owned(),
         state: map.progress(c.progress),
+        floor: None,
     });
     chests.chain(challenges).collect()
 }
@@ -351,20 +415,14 @@ impl Drawing<'_> {
         let shape = nearby.shape;
         let radar = shape
             .has_radar()
-            .then(|| self.radar(nearby.land, span, player, &ways));
+            .then(|| self.radar(nearby, span, player, &ways));
         let circle = shape
             .has_circle()
             .then(|| self.circle(nearby, player, &ways, taken));
         div().absolute().inset_0().children(circle).children(radar)
     }
 
-    fn radar(
-        &self,
-        land: Option<&'static Map>,
-        span: f32,
-        player: Player,
-        ways: &[(&Found, Way)],
-    ) -> Node {
+    fn radar(&self, nearby: &Nearby, span: f32, player: Player, ways: &[(&Found, Way)]) -> Node {
         let ui = self.ui;
         let [left, top] = self.radar_position(RADAR);
         let metres_away = ring(span);
@@ -416,9 +474,9 @@ impl Drawing<'_> {
             .size(ui.px(DISC))
             .rounded_full()
             .bg(rgba(0xffffff0c))
-            .children(land.map(|map| {
+            .children(nearby.land.map(|map| {
                 let zoom = REACH / span / map.detail();
-                behind(map, map.place(player.at), zoom, ui)
+                behind(map, nearby.plan.clone(), map.place(player.at), zoom, ui)
             }))
             .child(circle)
             .child(north)
@@ -448,6 +506,10 @@ impl Drawing<'_> {
         } else {
             let word = if way.up > 0. { map.higher } else { map.lower };
             format!("{} {word}", metres(way.up.abs()))
+        };
+        let detail = match &found.floor {
+            Some(floor) => format!("{} · {detail}", floor.words(self.text)),
+            None => detail,
         };
         h_flex()
             .h(ui.px(LINE))
@@ -639,6 +701,30 @@ fn badge(found: &Found, way: Way, size: f32, ui: Ui) -> Node {
         .bg(rgb(0x161718))
         .child(drawn(found, size * 0.66, ui))
         .children(height)
+        .children(found.floor.as_ref().and_then(|floor| floor_tag(floor, ui)))
+}
+
+/// Under a badge: the floor that it is on. Its sign is enough for the surface.
+pub(super) fn floor_tag(floor: &Elsewhere, ui: Ui) -> Option<Node> {
+    let Elsewhere::Floor(label) = floor else {
+        return None;
+    };
+    let tag = div()
+        .px(ui.px(3.))
+        .rounded(ui.px(4.))
+        .bg(theme::yellow())
+        .text_color(rgb(0x111315))
+        .text_size(ui.px(9.5))
+        .line_height(ui.px(12.))
+        .font_weight(FontWeight::BOLD)
+        .child(label.clone());
+    let place = h_flex()
+        .absolute()
+        .left(ui.px(-6.))
+        .right(ui.px(-6.))
+        .bottom(ui.px(-7.))
+        .justify_center();
+    Some(place.child(tag))
 }
 
 fn drawn(found: &Found, size: f32, ui: Ui) -> Node {
@@ -713,6 +799,7 @@ mod tests {
             at,
             name: String::new(),
             state: "",
+            floor: None,
         }
     }
 

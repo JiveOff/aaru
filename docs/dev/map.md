@@ -148,6 +148,39 @@
   through `picture`, as GPUI's elements cannot draw their edge. The same rule applies: 32 MB
   kept (`pictures::too_many`), besides those on display, and nothing once the page is left.
 
+## Floors under the ground
+
+`src/floors.rs`, with the page in `app/src/view/map/floors.rs`.
+
+- The volumes of the floors are in the game's files (`MultilayerMapRegion`):
+  `tools/build_floors.py` writes them to `data/floors.json`. The highest priority wins, then
+  the smallest volume. A floor stays 3 m outside its volume, not to blink on the stairs.
+- The plans, their names and the numbers of their points come from the site (`point_group`),
+  with the switch of the images. Neither the site nor the points give a height.
+- `config/floors.toml` says which plan each floor of the game is: 328 of 338, by name for most.
+  After a game update, `tools/floors/match.py` prints those that are missing.
+- About 40 plans, mostly in Inazuma and tunnels of the desert, have no volume in the game: they
+  only show when picked by hand. Enkanomiya and the Chasm have no floors on the site.
+- Checked with the teleport points whose height is in the game's files (2026-12-30): 162 of the
+  170 on a floor were found on it, and 4 of the 633 others were wrongly put on one. **Not yet
+  checked with a real walk.**
+- On the page, the points of the other floors are hidden, at the surface too, except from afar
+  and without the game. 558 points that the site only flags as underground stay at the surface.
+- The overlay shows the plan behind the radar and the guide, and the floor of what is on another
+  one. OBS has the same.
+
+## Names on the map
+
+- `src/regions.rs` asks the site for its names (`v1/map/map_anchor/list`), in the player's language:
+  the regions of each map, and the places inside, each with the rectangle that it covers. The name goes
+  in the middle of it. Never saved. A kind of `area_id` is a nation, which the site does not name: the
+  name comes from `zones.toml`, by the name of any of its regions. Only Teyvat has nations.
+- `app/src/view/map/names.rs` shows the nations below 0.06 pixel for one of the map, the regions up
+  to 0.3, then the places. A region that the site does not divide stays with the places.
+- A name waits until no wider one is in its way: the zoom from which it has room is worked out once,
+  so that nothing comes or goes while the map is dragged. They are drawn over the points, which can
+  still be clicked through them.
+
 ## Points ticked on the official map
 
 - `src/ticks.rs` reads what the player pastes: the page `v1/map/point/mark_map_point_list` of a map,

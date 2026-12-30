@@ -9,6 +9,7 @@ use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 
 use crate::decoder::Direction;
+use crate::floors;
 use crate::map::Kind;
 use crate::passed::sends;
 use crate::protocol::{self, Command};
@@ -236,6 +237,8 @@ pub struct World {
     pub chests: Vec<Chest>,
     pub challenges: Vec<Challenge>,
     pub player: Option<Player>,
+    /// The floor they are on, on the official map. `None` at the surface.
+    pub floor: Option<u64>,
     /// The bag, the map or the pause is open.
     pub menu: bool,
     /// Since when it is closed, once it has been open.
@@ -477,6 +480,7 @@ impl World {
     fn enter(&mut self, at: i64, scene: Option<u64>) {
         self.scene = scene;
         self.player = None;
+        self.floor = None;
         self.stop_watching(at);
         self.around.clear();
         self.monsters.clear();
@@ -853,6 +857,7 @@ impl World {
             let turn = info.message(p.motion.rotation).and_then(|r| r.float(2));
             // The game counts from the west.
             let facing = (turn.unwrap_or_default() + 270.).rem_euclid(360.);
+            self.floor = floors::at(scene, at, self.floor);
             self.player = Some(Player { scene, at, facing });
             self.settle(now, at);
             if self.silent(now) {

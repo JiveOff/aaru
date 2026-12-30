@@ -102,7 +102,8 @@ IDs do not follow them. The Traveler has none, and counts as the oldest.
   a frame, median): 9.3 ms before, 7.8 after, 7.5 while points come. From afar, 6 ms in all cases.
 - The menu has one background (`Motion::background`), not one per row: rows only
   tell which one is under the mouse. It goes back to the page on display when the
-  mouse leaves the whole menu, and the mark on the left never leaves that page.
+  mouse leaves the whole menu, and the mark on the left never leaves that page. A row
+  whose context menu is open keeps the background until it closes (`Marks::held`).
 - The rows of the menu come from `Page::MENU`, by group. The first group stays in sight, the
   others scroll with the past fights in one `uniform_list`: every row has the same height
   (`MENU_PITCH`). In a low window, the namecard shrinks to leave room for them.

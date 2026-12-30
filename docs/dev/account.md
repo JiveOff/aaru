@@ -113,6 +113,11 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
   older tools, is said not to answer anymore.
 - `ledger.json` keeps what the service forgets. The reasons are texts, in the language they were
   asked in: after a change of language, everything still available is read again.
+- The game forgets the currencies after six months, and the wishes after a year since version 4.5
+  (genshin.hoyoverse.com/en/news/detail/122817). A month before what followed the last reading
+  starts to go, a line on the overview says so (`app/src/view/reminders.rs`). A wish seen live is
+  not a reading: its ID is not the game's. Before 0.1.5 `wishes.json` did not tell when it was
+  read, so the newest wish read stands for it.
 - Weapons and artifacts have such a history too. Left out: far more lines, for little.
 
 ## Inventory

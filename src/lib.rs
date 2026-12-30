@@ -17,6 +17,7 @@ pub mod endgame;
 pub mod exploration;
 pub mod fight_file;
 pub mod fight_store;
+pub mod floors;
 pub mod fonts;
 pub mod found;
 #[cfg(windows)]
@@ -55,6 +56,7 @@ pub mod protocol;
 pub mod quests;
 pub mod reactions;
 pub mod recorder;
+pub mod regions;
 pub mod replay;
 pub mod report;
 pub mod roster;

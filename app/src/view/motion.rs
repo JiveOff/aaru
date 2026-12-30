@@ -214,16 +214,25 @@ impl Place {
 pub(super) struct Marks {
     /// The row under the mouse.
     pub(super) pointed: Option<Spot>,
+    /// The row whose context menu is open, and that menu. It stays lit wherever the mouse goes.
+    pub(super) held: Option<(Spot, EntityId)>,
+    /// That menu has just closed: nothing tells which row is under a mouse that is still.
+    pub(super) released: bool,
     background: Marker,
     mark: Marker,
 }
 
 impl Marks {
+    pub(super) fn is_lit(&self, spot: Spot) -> bool {
+        self.held.map(|(held, _)| held).or(self.pointed) == Some(spot)
+    }
+
     fn aim(&mut self, shown: Option<Spot>, place: impl Fn(Spot) -> Option<Place>, animated: bool) {
         let target = |spot: Option<Spot>| spot.and_then(|spot| Some((spot, place(spot)?)));
         let shown = target(shown);
-        self.background
-            .aim(target(self.pointed).or(shown), animated);
+        let held = target(self.held.map(|(held, _)| held));
+        let lit = held.or_else(|| target(self.pointed)).or(shown);
+        self.background.aim(lit, animated);
         self.mark.aim(shown, animated);
     }
 
@@ -532,20 +541,27 @@ impl Stats {
         let menu = &mut self.motion.menu;
         // The wheel moves the rows under a mouse that is still: nothing else tells it.
         let mut wheel = false;
+        let list = self.menu.0.borrow().base_handle.clone();
+        // The wheel can go past the ends: the list only comes back when it is drawn.
+        let scrolled = list.offset().y.clamp(-list.max_offset().y, px(0.));
+        let mouse = window.mouse_position();
+        let y = mouse.y - list.bounds().top() - scrolled;
+        let row = rows.get((y.as_f32() / MENU_PITCH).max(0.) as usize);
+        let under = row.and_then(|row| row.page());
+        if std::mem::take(&mut menu.released) {
+            let mut seen = list.bounds();
+            seen.size.height -= px(SETTINGS_ROW);
+            if seen.contains(&mouse) {
+                menu.pointed = under.map(Spot::Page);
+            }
+        }
         if let Some(Spot::Page(page)) = menu.pointed
             && rows.iter().any(|row| row.page() == Some(page))
+            && let Some(under) = under
+            && under != page
         {
-            let list = self.menu.0.borrow().base_handle.clone();
-            // The wheel can go past the ends: the list only comes back when it is drawn.
-            let scrolled = list.offset().y.clamp(-list.max_offset().y, px(0.));
-            let y = window.mouse_position().y - list.bounds().top() - scrolled;
-            let row = rows.get((y.as_f32() / MENU_PITCH).max(0.) as usize);
-            if let Some(under) = row.and_then(|row| row.page())
-                && under != page
-            {
-                menu.pointed = Some(Spot::Page(under));
-                wheel = true;
-            }
+            menu.pointed = Some(Spot::Page(under));
+            wheel = true;
         }
         menu.aim(Some(shown), place, animated);
         if wheel {
@@ -692,8 +708,8 @@ pub(super) fn rise(shown: f32, child: impl IntoElement) -> Div {
 mod tests {
     // Not everything: `gpui_kit::test` would replace the usual `#[test]`.
     use super::{
-        Duration, LAST_STEP, LENGTH, LONGEST_FRAME, Marker, Motion, Page, Place, SLIDE, STAGGER,
-        Spot, Team, summary,
+        Duration, LAST_STEP, LENGTH, LONGEST_FRAME, Marker, Marks, Motion, Page, Place, SLIDE,
+        STAGGER, Spot, Team, summary,
     };
 
     #[test]
@@ -745,6 +761,42 @@ mod tests {
         // Without animations, it is there at once.
         marker.aim(row(Page::Live, 4.), false);
         assert_eq!((marker.now(), marker.moving()), ((at(4.), 1.), false));
+    }
+
+    #[test]
+    fn a_row_stays_lit_while_its_context_menu_is_open() {
+        let place = |spot| {
+            let y = match spot {
+                Spot::Page(Page::Past(at)) => at as f32,
+                _ => 0.,
+            };
+            Some(Place {
+                y,
+                ..Place::default()
+            })
+        };
+        let (fight, other) = (Spot::Page(Page::Past(5)), Spot::Page(Page::Past(7)));
+        let shown = Some(Spot::Page(Page::Map));
+        let mut marks = Marks {
+            held: Some((fight, 1.into())),
+            ..Marks::default()
+        };
+        // The mouse is on the context menu, then on another row.
+        for pointed in [None, Some(other)] {
+            marks.pointed = pointed;
+            marks.aim(shown, place, false);
+            assert_eq!(marks.background.now().0.y, 5.);
+            assert!(marks.is_lit(fight) && !marks.is_lit(other));
+        }
+        marks.held = None;
+        marks.aim(shown, place, false);
+        assert_eq!(marks.background.now().0.y, 7.);
+        // The fight has just been deleted.
+        marks.held = Some((fight, 1.into()));
+        marks.pointed = None;
+        let place = |spot| place(spot).filter(|_| spot != fight);
+        marks.aim(shown, place, false);
+        assert_eq!(marks.background.now().0.y, 0.);
     }
 
     #[test]

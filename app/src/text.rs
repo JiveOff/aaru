@@ -22,6 +22,7 @@ mod onboarding;
 mod overlay;
 mod overview;
 mod quests;
+mod reminders;
 mod routes;
 mod sessions;
 mod settings;

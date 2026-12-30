@@ -426,6 +426,29 @@ mod tests {
     }
 
     #[test]
+    fn what_the_service_forgot_stays() {
+        let (before, _) = read_with(fake(200), Lang::English, &Ledger::default());
+        for lang in [Lang::English, Lang::French] {
+            let mut whole = fake(300);
+            // Only the newest ones are left.
+            let forgetful = |url: &str| {
+                let mut answer = whole(url)?;
+                if let Some(list) = answer["data"]["list"].as_array_mut() {
+                    list.retain(|line| number(&line["id"]) > Some(250));
+                }
+                Ok(answer)
+            };
+            let (after, _) = read_with(forgetful, lang, &before.ledger);
+            assert_eq!(after.problem, None);
+            let lines = after.ledger.lines(Coin::Primogem);
+            let ids: Vec<u64> = lines.iter().map(|line| line.id).collect();
+            assert_eq!(ids, (1..=200).chain(251..=300).collect::<Vec<_>>());
+            assert!(lines[..200].iter().all(|l| l.reason.starts_with("en ")));
+            assert!(lines[200..].iter().all(|l| !l.reason.is_empty()));
+        }
+    }
+
+    #[test]
     fn a_reading_cut_short_leaves_no_gap() {
         let (known, _) = read_with(fake(50), Lang::English, &Ledger::default());
         let mut pages = 0;
