@@ -1735,7 +1735,7 @@ impl Stats {
             .collect()
     }
 
-    fn state_rows(&self, model: &Model, cx: &mut Context<Self>) -> [AnyElement; 5] {
+    fn state_rows(&self, model: &Model, cx: &mut Context<Self>) -> [AnyElement; 6] {
         let text = self.text().map;
         let view = &self.map_view;
         let puzzles = view.left.as_ref().map(|left| {
