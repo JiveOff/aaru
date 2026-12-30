@@ -1471,22 +1471,29 @@ impl Stats {
             .into_any_element()
     }
 
-    /// An enemy's resistances, all eight. The usual 10% stays in the background.
-    fn resists(&self, enemy: u64, values: [f32; 8]) -> Div {
+    /// An enemy's resistances, all eight. The usual 10% stays in the background. `now` when
+    /// they can have changed: red when it resists more than usual, green when it is weaker.
+    fn resists(&self, enemy: u64, usual: [f32; 8], now: Option<[f32; 8]>) -> Div {
         let text = self.text();
-        let values = gear::RESISTS.into_iter().zip(values).enumerate();
+        let now = now.unwrap_or(usual).into_iter().zip(usual);
+        let values = gear::RESISTS.into_iter().zip(now).enumerate();
         h_flex()
             .flex_wrap()
             .gap_x(px(14.))
             .gap_y(px(4.))
             .child(small(text.fight.resistances))
-            .children(values.map(|(i, (element, value))| {
-                let usual = (value - 0.1).abs() < 0.001;
+            .children(values.map(|(i, (element, (value, usual)))| {
+                let color = match value - usual {
+                    change if change > 0.001 => theme::red(),
+                    change if change < -0.001 => theme::green(),
+                    _ if (value - 0.1).abs() < 0.001 => theme::muted(),
+                    _ => theme::text(),
+                };
                 h_flex()
                     .id(("resist", enemy * 8 + i as u64))
                     .gap(px(5.))
                     .text_size(px(12.))
-                    .text_color(if usual { theme::muted() } else { theme::text() })
+                    .text_color(color)
                     .child(element_icon(element, 14.))
                     .child(text.percent(f64::from(value)))
                     .tooltip(move |window, cx| {

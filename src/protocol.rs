@@ -75,6 +75,7 @@ pub enum Command {
     TalkEnd,
     LoadingEnd,
     Menu,
+    FirstEffects,
     Abilities,
     Reaction,
     Avatars,
@@ -129,6 +130,7 @@ pub struct Protocol {
     pub disappear: Disappear,
     pub chest_opened: ChestOpened,
     pub ability: Ability,
+    pub first_effects: FirstEffects,
     pub abilities: Abilities,
     pub effect: Effect,
     pub reaction: Reaction,
@@ -188,7 +190,7 @@ impl Protocol {
         items.filter(|(id, _)| *id != self.union.command).collect()
     }
 
-    fn commands(&self) -> [(u16, Command); 43] {
+    fn commands(&self) -> [(u16, Command); 44] {
         [
             (self.area.command, Command::Area),
             (self.scene.command, Command::Scene),
@@ -209,6 +211,7 @@ impl Protocol {
             (self.talk.end, Command::TalkEnd),
             (self.loading.end, Command::LoadingEnd),
             (self.menu.command, Command::Menu),
+            (self.first_effects.command, Command::FirstEffects),
             (self.abilities.command, Command::Abilities),
             (self.reaction.command, Command::Reaction),
             (self.avatars.command, Command::Avatars),
@@ -434,6 +437,7 @@ pub struct Entity {
     pub monster_id: u32,
     pub monster_group: u32,
     pub monster_config: u32,
+    pub monster_affix: u32,
     pub gadget: u32,
     pub gadget_owner: u32,
     pub gadget_kind: u32,
@@ -522,6 +526,13 @@ pub struct Ability {
     pub all_params: u64,
     pub all_params_list: u32,
     pub shared_param: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FirstEffects {
+    pub command: u16,
+    pub entry: u32,
 }
 
 #[derive(Debug, Deserialize)]

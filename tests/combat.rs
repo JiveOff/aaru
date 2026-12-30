@@ -12,6 +12,7 @@ use aaru_core::origins::{Origin, hash};
 use aaru_core::protocol::{self, PROP_HP, PROP_MAX_HP, PROP_RESISTS, Protocol};
 use aaru_core::reactions::Reaction;
 use aaru_core::roster::Roster;
+use aaru_core::tree::Message;
 
 const ODETTE: u64 = 134226701;
 const DANICA: u64 = 134226699;
@@ -2079,6 +2080,92 @@ fn enemies_are_weakened_for_the_right_element() {
     );
     // Shown without a name when the game's data does not have it.
     assert_eq!(fight.buffs[0].name(Lang::English), None);
+}
+
+const PYROSLINGER: u64 = 23010601;
+
+/// A Pyroslinger with these affixes, hit once at 1000.
+fn pyroslinger(affixes: &[u64]) -> Combat {
+    let mut combat = combat();
+    let mut kind = vec![int(p().entity.monster_id, PYROSLINGER)];
+    kind.extend(affixes.iter().map(|a| int(p().entity.monster_affix, *a)));
+    let mut body = vec![int(p().entity.id, OTHER), group(p().entity.monster, &kind)];
+    body.extend(PROP_RESISTS.iter().map(|id| {
+        let prop = [int(p().prop.id, *id), float(p().prop.value, 0.1)];
+        group(p().entity.prop, &prop)
+    }));
+    combat.command(0, p().appear.command, &group(p().appear.entity, &body));
+    combat.command(1000, p().combat.command, &hit(ODETTE, OTHER, 10.0, 1, &[]));
+    combat
+}
+
+/// The game only tells the place of the effect among the enemy's own: its armour is the
+/// fourth, step 5.
+#[test]
+fn an_armoured_enemy_resists_more() {
+    // An affix with an effect of its own, put before the others, shifts them all.
+    for (affixes, number) in [(&[][..], 5), (&[1073, 2001], 6)] {
+        let mut combat = pyroslinger(affixes);
+        let armour = buff(OTHER, 7, OTHER, number, 5, &[]);
+        combat.command(2000, p().reaction.command, &armour);
+        combat.command(2500, p().combat.command, &hit(ODETTE, OTHER, 2.0, 2, &[]));
+        combat.command(3000, p().reaction.command, &buff_end(OTHER, 7));
+        combat.command(3500, p().combat.command, &hit(ODETTE, OTHER, 10.0, 3, &[]));
+        let fight = &combat.fights[0];
+        let at = |at| fight.resists(OTHER, at);
+        assert_eq!(
+            [at(1000), at(2500), at(3500)],
+            [Some([0.1; 8]), Some([1.1; 8]), Some([0.1; 8])]
+        );
+        let on_enemy = |i: usize| fight.hit_buffs(&fight.hits[i])[1].len();
+        assert_eq!([on_enemy(0), on_enemy(1), on_enemy(2)], [0, 1, 0]);
+    }
+}
+
+/// A Cryo Regisvine appears protected: told apart from the rest, before any hit.
+#[test]
+fn an_enemy_can_appear_protected() {
+    let mut combat = combat();
+    let kind = [int(p().entity.monster_id, 26020101)];
+    let mut body = vec![int(p().entity.id, OTHER), group(p().entity.monster, &kind)];
+    body.extend(PROP_RESISTS.iter().map(|id| {
+        let prop = [int(p().prop.id, *id), float(p().prop.value, 0.1)];
+        group(p().entity.prop, &prop)
+    }));
+    combat.command(0, p().appear.command, &group(p().appear.entity, &body));
+    // The same entries as in the other reports, under another number.
+    let start = buff(OTHER, 3, OTHER, 4, 0, &[]);
+    let start = Message::new(&start).unwrap().message(p().reaction.entry);
+    let start = group(p().first_effects.entry, &[start.unwrap().bytes().to_vec()]);
+    combat.command(300, p().first_effects.command, &start);
+    combat.command(1000, p().combat.command, &hit(ODETTE, OTHER, 2.0, 1, &[]));
+    combat.command(2000, p().reaction.command, &buff_end(OTHER, 3));
+    let fight = &combat.fights[0];
+    assert_eq!(fight.resists(OTHER, 1000), Some([1.1; 8]));
+    assert_eq!(fight.resists(OTHER, 2000), Some([0.1; 8]));
+}
+
+#[test]
+fn an_enemy_that_does_not_match_the_data_keeps_its_resistances() {
+    let mut combat = pyroslinger(&[]);
+    combat.command(
+        2000,
+        p().reaction.command,
+        &buff(OTHER, 7, OTHER, 5, 5, &[]),
+    );
+    assert_eq!(combat.fights[0].resists(OTHER, 2000), Some([1.1; 8]));
+    // Its first effect has nothing like that many steps.
+    combat.command(
+        2100,
+        p().reaction.command,
+        &buff(OTHER, 8, OTHER, 2, 60, &[]),
+    );
+    combat.command(
+        2200,
+        p().reaction.command,
+        &buff(OTHER, 9, OTHER, 5, 5, &[]),
+    );
+    assert_eq!(combat.fights[0].resists(OTHER, 2300), Some([0.1; 8]));
 }
 
 const VODYANITSA_SKILL: &str = "Avatar_Vodyanitsa_ElementalArt";
