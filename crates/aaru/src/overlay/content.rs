@@ -188,7 +188,7 @@ pub(super) fn fighting(model: &Model) -> bool {
 
 /// The first hit on an enemy that cannot be hurt yet is taken back when the server answers:
 /// a fight only shows after that time.
-const ANSWERED_MS: i64 = 300;
+const ANSWERED_MS: i64 = 400;
 
 fn shown_fight(model: &Model, now: i64, kept_ms: i64) -> Option<(&Fight, bool)> {
     let fights = &model.combat.fights;
@@ -196,7 +196,10 @@ fn shown_fight(model: &Model, now: i64, kept_ms: i64) -> Option<(&Fight, bool)> 
     let fight = fights.iter().rev().find(begun)?;
     let last = fights.back().is_some_and(|last| std::ptr::eq(last, fight));
     let live = last && !model.combat.over();
-    let kept = live || now - fight.last_at()? <= kept_ms;
+    // Still there when the next one began: it stays until that one shows.
+    let next = fights.back().filter(|_| !last).and_then(|f| f.hits.first());
+    let until = next.map_or(now, |hit| hit.at);
+    let kept = live || until - fight.last_at()? <= kept_ms;
     kept.then_some((fight, live))
 }
 
