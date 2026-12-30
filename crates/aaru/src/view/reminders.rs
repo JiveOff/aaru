@@ -77,28 +77,27 @@ impl Stats {
             .collect()
     }
 
-    /// What to notify, once Aaru waits for the game. It is then noted as said.
+    /// What to notify, while Aaru waits for the game.
     pub fn next_alert(&self) -> Option<Alert> {
         let model = self.engine.model();
         if !self.settings.alerts || !model.persistent || model.status != Status::Waiting {
             return None;
         }
-        model.uid?;
+        let uid = model.uid?;
         let now = Local::now().timestamp_millis();
-        let alerts = self.alerts(&model, now);
+        let alerts = self.alerts(&model, uid, now);
         if alerts.is_empty() {
             return None;
         }
-        let alert = alerts::first_new(alerts, &model.alerts_said())?;
-        model.say(&alert);
-        Some(alert)
+        alerts::first_new(alerts, &model.alerts_said())
     }
 
-    fn alerts(&self, model: &Model, now: i64) -> Vec<Alert> {
+    fn alerts(&self, model: &Model, uid: u64, now: i64) -> Vec<Alert> {
         let text = self.text();
         let histories = self.histories_due(model, ALERT, now).into_iter();
         let histories = histories.filter_map(|(reminder, lost)| {
             Some(Alert {
+                uid,
                 kind: reminder.key(),
                 deadline: lost,
                 title: text.reminder(reminder).into(),
@@ -109,6 +108,7 @@ impl Stats {
         let fights = self.fights_due(model, ALERT, now);
         let fights = fights.and_then(|(count, lost)| {
             Some(Alert {
+                uid,
                 kind: "fights",
                 // Some go every day: once for each length chosen.
                 deadline: days.into(),

@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 use gpui_kit::component::TitleBar;
 use gpui_kit::*;
 
-use crate::alerts;
+use crate::accounts;
+use crate::alerts::{self, Alert};
 use crate::tray::{self, Asked};
 use crate::view::Stats;
 use crate::{instance, overlay};
@@ -20,7 +21,7 @@ const LOOK_EVERY: Duration = Duration::from_millis(100);
 /// Hidden without an icon for that long, Aaru shows its window. When the computer starts,
 /// the desktop takes some time to be ready.
 const LOST: Duration = Duration::from_secs(20);
-/// Between two looks at what is about to be lost, and between two notifications.
+/// Between two looks at what is about to be lost, and between two notifications, seen or not.
 const ALERTS_EVERY: Duration = Duration::from_secs(60);
 const ALERTS_APART: Duration = Duration::from_secs(3600);
 
@@ -158,6 +159,7 @@ fn closed(cx: &mut App, id: WindowId) {
 async fn watch(cx: &mut AsyncApp) {
     let mut alone: Option<Instant> = None;
     let mut failed = false;
+    let mut told: Option<Alert> = None;
     let mut next_alert = Instant::now() + ALERTS_EVERY;
     loop {
         cx.background_executor().timer(LOOK_EVERY).await;
@@ -173,8 +175,15 @@ async fn watch(cx: &mut AsyncApp) {
             tray::follow_window(window, summary.fighting, cx);
         }
         if alerts::AVAILABLE && Instant::now() >= next_alert {
-            let told = cx.update(alert);
-            next_alert = Instant::now() + if told { ALERTS_APART } else { ALERTS_EVERY };
+            told = cx.update(alert);
+            let wait = told.as_ref().map_or(ALERTS_EVERY, |_| ALERTS_APART);
+            next_alert = Instant::now() + wait;
+        }
+        // Otherwise it is tried again later.
+        if alerts::seen()
+            && let Some(alert) = told.take()
+        {
+            accounts::note_alert(&alert);
         }
         if alerts::clicked() {
             cx.update(|cx| {
@@ -201,14 +210,11 @@ async fn watch(cx: &mut AsyncApp) {
 }
 
 /// Tells one thing that is about to be lost, if any. Not to who is looking at Aaru.
-fn alert(cx: &mut App) -> bool {
+fn alert(cx: &mut App) -> Option<Alert> {
     if cx.active_window().is_some() {
-        return false;
+        return None;
     }
-    let stats = cx.global::<Home>().stats.read(cx);
-    let Some(alert) = stats.next_alert() else {
-        return false;
-    };
-    alerts::show(alert);
-    true
+    let alert = cx.global::<Home>().stats.read(cx).next_alert()?;
+    alerts::show(alert.clone());
+    Some(alert)
 }

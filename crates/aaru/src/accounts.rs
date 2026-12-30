@@ -28,10 +28,11 @@ use aaru_core::{protocol, wishes};
 use chrono::Local;
 
 pub use self::files::{
-    Files, Saved, delete_old_fights, file, first_launch, saved_ledger, saved_wishes, write,
+    Files, Saved, delete_old_fights, file, first_launch, note_alert, saved_ledger, saved_wishes,
+    write,
 };
 use self::files::{adopt, folder, list, read, saved_fights, saved_marks, saved_sessions};
-use crate::alerts::{Alert, Said};
+use crate::alerts::Said;
 use crate::engine::{Engine, KEPT_HISTORY, Model, Status};
 use crate::ledger::Outcome;
 
@@ -358,12 +359,6 @@ impl Model {
 
     pub fn alerts_said(&self) -> Said {
         read(file(self.uid, ALERTS))
-    }
-
-    pub fn say(&self, alert: &Alert) {
-        let mut said = self.alerts_said();
-        said.insert(alert.kind.into(), alert.deadline);
-        self.save_now(ALERTS, serde_json::to_vec(&said));
     }
 
     fn save_now(&self, name: &str, json: serde_json::Result<Vec<u8>>) {

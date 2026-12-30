@@ -13,6 +13,8 @@ pub type Said = BTreeMap<String, i64>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Alert {
+    /// Whose loss it is.
+    pub uid: u64,
     pub kind: &'static str,
     /// Another one is another alert.
     pub deadline: i64,
@@ -26,21 +28,24 @@ pub fn first_new(alerts: Vec<Alert>, said: &Said) -> Option<Alert> {
     alerts.into_iter().find(is_new)
 }
 
+static SEEN: AtomicBool = AtomicBool::new(false);
 static CLICKED: AtomicBool = AtomicBool::new(false);
+
+/// Whether one really showed since the last call. With Do Not Disturb, Windows takes it back
+/// at once.
+pub fn seen() -> bool {
+    SEEN.swap(false, Ordering::Relaxed)
+}
 
 /// Whether the player clicked one since the last call.
 pub fn clicked() -> bool {
     CLICKED.swap(false, Ordering::Relaxed)
 }
 
-/// Returns at once: a thread waits for the click.
+/// Returns at once: a thread stays with it, see `seen` and `clicked`.
 #[cfg(windows)]
 pub fn show(alert: Alert) {
-    std::thread::spawn(move || {
-        if system::show(&alert) {
-            CLICKED.store(true, Ordering::Relaxed);
-        }
-    });
+    std::thread::spawn(move || system::show(&alert));
 }
 
 #[cfg(not(windows))]
@@ -52,12 +57,14 @@ pub fn show(_: Alert) {}
 mod system {
     use std::cell::Cell;
     use std::ptr;
+    use std::sync::atomic::Ordering;
+    use std::time::{Duration, Instant};
 
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::Shell::{
         NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_LARGE_ICON, NIIF_NOSOUND,
-        NIIF_RESPECT_QUIET_TIME, NIIF_USER, NIM_ADD, NIM_DELETE, NIN_BALLOONHIDE,
+        NIIF_RESPECT_QUIET_TIME, NIIF_USER, NIM_ADD, NIM_DELETE, NIN_BALLOONHIDE, NIN_BALLOONSHOW,
         NIN_BALLOONTIMEOUT, NIN_BALLOONUSERCLICK, NOTIFYICONDATAW, Shell_NotifyIconW,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -67,21 +74,26 @@ mod system {
     };
     use windows_sys::w;
 
-    use super::Alert;
+    use super::{Alert, CLICKED, SEEN};
 
     const FROM_ICON: u32 = WM_APP + 1;
     /// Windows may never say that the notification is gone.
     const LONGEST_MS: u32 = 5 * 60 * 1000;
+    /// Gone sooner, nobody saw it.
+    const SEEN_AFTER: Duration = Duration::from_secs(1);
+    /// Timers.
+    const LONGEST: usize = 1;
+    const STILL_THERE: usize = 2;
     /// In `aaru.rc`.
     const ICON: usize = 1;
     const ICON_SIZE: i32 = 64;
 
     thread_local! {
-        static CLICKED: Cell<bool> = const { Cell::new(false) };
+        static ADDED: Cell<Option<Instant>> = const { Cell::new(None) };
     }
 
-    /// Blocks until it is gone. Whether the player clicked it.
-    pub fn show(alert: &Alert) -> bool {
+    /// Blocks until it is gone.
+    pub fn show(alert: &Alert) {
         // SAFETY: plain system calls, on a window and an icon that only this thread has, and
         // that are given back below.
         unsafe {
@@ -109,7 +121,7 @@ mod system {
                 ptr::null(),
             );
             if window.is_null() {
-                return false;
+                return;
             }
             // Aaru has more rights than the taskbar, whose messages could be refused.
             ChangeWindowMessageFilterEx(window, FROM_ICON, MSGFLT_ALLOW, ptr::null_mut());
@@ -135,9 +147,9 @@ mod system {
             super::fill(&mut data.szTip, "Aaru");
             super::fill(&mut data.szInfoTitle, &alert.title);
             super::fill(&mut data.szInfo, &alert.detail);
-            CLICKED.set(false);
+            ADDED.set(Some(Instant::now()));
             if Shell_NotifyIconW(NIM_ADD, &raw const data) != 0 {
-                SetTimer(window, 1, LONGEST_MS, None);
+                SetTimer(window, LONGEST, LONGEST_MS, None);
                 let mut message = Default::default();
                 while GetMessageW(&raw mut message, ptr::null_mut(), 0, 0) > 0 {
                     DispatchMessageW(&raw const message);
@@ -149,7 +161,6 @@ mod system {
                 DestroyIcon(icon);
             }
         }
-        CLICKED.get()
     }
 
     unsafe extern "system" fn answer(
@@ -159,12 +170,30 @@ mod system {
         long: LPARAM,
     ) -> LRESULT {
         let gone = match message {
-            WM_TIMER => true,
-            FROM_ICON => {
-                let what = long as u32;
-                CLICKED.set(CLICKED.get() || what == NIN_BALLOONUSERCLICK);
-                [NIN_BALLOONUSERCLICK, NIN_BALLOONTIMEOUT, NIN_BALLOONHIDE].contains(&what)
+            WM_TIMER if wide == STILL_THERE => {
+                SEEN.store(true, Ordering::Relaxed);
+                false
             }
+            WM_TIMER => true,
+            FROM_ICON => match long as u32 {
+                NIN_BALLOONSHOW => {
+                    // SAFETY: a timer of our own window.
+                    unsafe { SetTimer(window, STILL_THERE, SEEN_AFTER.as_millis() as u32, None) };
+                    false
+                }
+                NIN_BALLOONUSERCLICK => {
+                    SEEN.store(true, Ordering::Relaxed);
+                    CLICKED.store(true, Ordering::Relaxed);
+                    true
+                }
+                NIN_BALLOONTIMEOUT | NIN_BALLOONHIDE => {
+                    if ADDED.get().is_some_and(|at| at.elapsed() >= SEEN_AFTER) {
+                        SEEN.store(true, Ordering::Relaxed);
+                    }
+                    true
+                }
+                _ => false,
+            },
             // SAFETY: what Windows gave, as it is.
             _ => return unsafe { DefWindowProcW(window, message, wide, long) },
         };
@@ -196,6 +225,7 @@ mod tests {
     #[test]
     fn a_deadline_is_said_once() {
         let alert = |kind, deadline| Alert {
+            uid: 1,
             kind,
             deadline,
             title: String::new(),

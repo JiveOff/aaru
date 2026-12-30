@@ -15,7 +15,8 @@ use aaru_core::wishes::{History, wish_files};
 use chrono::Local;
 use serde::de::DeserializeOwned;
 
-use super::{ACCOUNT, FIGHTS, HISTORY, LEDGER, MARKS, ROSTER, SESSIONS, WISHES};
+use super::{ACCOUNT, ALERTS, FIGHTS, HISTORY, LEDGER, MARKS, ROSTER, SESSIONS, WISHES};
+use crate::alerts::{Alert, Said};
 use crate::settings;
 
 /// An account with saved data.
@@ -102,6 +103,21 @@ pub fn saved_wishes(uid: u64) -> io::Result<History> {
     let mut history = path.map_or_else(|| Ok(History::default()), |path| History::load(&path))?;
     wish_files::identify(&mut history);
     Ok(history)
+}
+
+/// So that this deadline is not said again.
+pub fn note_alert(alert: &Alert) {
+    let Some(path) = file(Some(alert.uid), ALERTS) else {
+        return;
+    };
+    let mut said: Said = read(Some(path.clone()));
+    said.insert(alert.kind.into(), alert.deadline);
+    if let Ok(json) = serde_json::to_vec(&said) {
+        write(Files {
+            files: vec![(path, json)],
+            fights: None,
+        });
+    }
 }
 
 pub fn saved_ledger(uid: u64) -> io::Result<Ledger> {
