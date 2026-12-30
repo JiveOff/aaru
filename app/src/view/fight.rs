@@ -14,7 +14,7 @@ const SHOWN_HITS: usize = 200;
 
 /// Where a line of the list of hits comes from.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Outcome {
+pub(super) enum Outcome {
     Dealt,
     /// By an enemy's shield.
     Absorbed,
@@ -38,6 +38,10 @@ pub(super) struct FightView {
     pub(super) zoom: Option<zoom::Zoom>,
     pub(super) drag: Option<zoom::Drag>,
     pub(super) ends: Option<zoom::Ends>,
+    /// Hits of the timeline opened with a click, over the page.
+    pub(super) hit_window: Option<strikes::HitWindow>,
+    /// Where the mouse went down on the timeline: a click, unless it moves.
+    pub(super) pressed: Option<Point<Pixels>>,
     /// The hit whose buffs are shown.
     pub(super) open_hit: Option<buffs::HitKey>,
     /// The fight last read from disk.
@@ -58,6 +62,8 @@ impl Default for FightView {
             zoom: None,
             drag: None,
             ends: None,
+            hit_window: None,
+            pressed: None,
             open_hit: None,
             opened: None,
             export_gear: true,
@@ -744,7 +750,7 @@ impl Stats {
     }
 
     /// Whether what is behind a hit is shown.
-    fn is_open(&self, hit: &Hit, outcome: Outcome) -> bool {
+    pub(super) fn is_open(&self, hit: &Hit, outcome: Outcome) -> bool {
         has_buffs(hit, outcome) && self.fight_view.open_hit == Some(buffs::key(hit))
     }
 
@@ -799,7 +805,7 @@ impl Stats {
     }
 
     /// The fight of the page on display.
-    fn displayed<'a>(&'a self, model: &'a Model) -> Option<&'a Fight> {
+    pub(super) fn displayed<'a>(&'a self, model: &'a Model) -> Option<&'a Fight> {
         match self.page {
             Page::Live => model.combat.fights.back(),
             Page::Past(at) => self.whole_fight(at, model),
@@ -816,7 +822,7 @@ impl Stats {
         model.fight(at).or(opened)
     }
 
-    fn hit_line(
+    pub(super) fn hit_line(
         &self,
         fight: &Fight,
         hit: &Hit,
