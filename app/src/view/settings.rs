@@ -26,6 +26,7 @@ pub(super) enum Tab {
     Overlay,
     Discord,
     ThirdParty,
+    Teyvat,
     Tools,
     Help,
     Credits,
@@ -33,13 +34,14 @@ pub(super) enum Tab {
 
 impl Tab {
     /// In the order of the menu.
-    pub(super) const MENU: [Self; 9] = [
+    pub(super) const MENU: [Self; 10] = [
         Self::General,
         Self::Fights,
         Self::World,
         Self::Overlay,
         Self::Discord,
         Self::ThirdParty,
+        Self::Teyvat,
         Self::Tools,
         Self::Help,
         Self::Credits,
@@ -53,6 +55,7 @@ impl Tab {
             Self::Overlay => IconName::Layers,
             Self::Discord => IconName::MapPin,
             Self::ThirdParty => IconName::Globe,
+            Self::Teyvat => IconName::CloudUpload,
             Self::Tools => IconName::Link,
             Self::Help => IconName::LifeBuoy,
             Self::Credits => IconName::Heart,
@@ -67,6 +70,7 @@ impl Tab {
             Self::Overlay => text.overlay.tab,
             Self::Discord => text.discord.presence,
             Self::ThirdParty => text.settings.third_party,
+            Self::Teyvat => "Teyvat.me",
             Self::Tools => text.settings.tools,
             Self::Help => text.settings.help,
             Self::Credits => text.settings.credits,
@@ -103,6 +107,7 @@ impl Stats {
             Tab::Overlay => self.overlay(model, window, cx).into_any_element(),
             Tab::Discord => self.discord(model, cx).into_any_element(),
             Tab::ThirdParty => self.third_party(cx).into_any_element(),
+            Tab::Teyvat => self.teyvat(model, cx).into_any_element(),
             Tab::Tools => self.tools(model, cx).into_any_element(),
             Tab::Help => self.help(window, cx).into_any_element(),
             Tab::Credits => self.credits().into_any_element(),

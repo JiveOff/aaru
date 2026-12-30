@@ -17,6 +17,7 @@ use crate::overlay::nearby::Chests;
 use crate::overlay::web::Streaming;
 use crate::presence::Presence;
 use crate::setup;
+use crate::teyvat::Sending;
 use crate::tools::Tools;
 use aaru_core::map::Kind;
 use aaru_core::roster::Sort;
@@ -107,6 +108,8 @@ pub struct Settings {
     pub map: MapFilters,
     /// The WebSocket for other tools.
     pub tools: Tools,
+    /// The account, to Teyvat.me.
+    pub teyvat: Sending,
 }
 
 impl Default for Settings {
@@ -152,6 +155,7 @@ impl Default for Settings {
             presence: Presence::default(),
             map: MapFilters::default(),
             tools: Tools::default(),
+            teyvat: Sending::default(),
         }
     }
 }
@@ -338,6 +342,8 @@ fn adopt(user: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use aaru_core::leyline::Part;
+
     use super::*;
     use crate::overlay::nearby::Shape;
     use crate::presence::Piece;
@@ -413,6 +419,11 @@ mod tests {
                 on: true,
                 key: "abc".into(),
                 ..Tools::default()
+            },
+            teyvat: Sending {
+                on: true,
+                live: true,
+                parts: vec![Part::Weapons],
             },
         };
         let text = toml::to_string(&settings).unwrap();

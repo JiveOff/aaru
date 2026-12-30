@@ -155,6 +155,8 @@ One section for each subject (`Tab::MENU` in `app/src/view/settings.rs`), asked 
 - General: the application itself (language, animations, background, installation).
 - World: what is recorded and counted about the world. What the Map page shows is chosen there.
 - Third-party services: every switch for what Aaru asks to websites by itself.
+- Teyvat.me: sending the account there. A section of its own, chosen by Antoine on a mockup
+  (2026-12-30): it sends data, when the third-party services are only asked for some.
 - Help: reporting a problem, diagnostic information, the introduction.
 - The license and the rights are in Acknowledgements.
 - The buoy beside Settings, at the bottom of the menu, opens Help. Settings opens the other

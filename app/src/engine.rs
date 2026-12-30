@@ -24,6 +24,7 @@ use aaru_core::protocol;
 use aaru_core::replay::{self, Entry};
 use aaru_core::report;
 use aaru_core::roster::Roster;
+use aaru_core::teyvat::Key;
 use aaru_core::tracker::{Shown, Tracker};
 use aaru_core::trail::Trail;
 use aaru_core::wishes::History;
@@ -35,6 +36,7 @@ use crate::accounts::{self, Files, Login, Saved};
 use crate::assets;
 use crate::presence::Presence;
 use crate::settings::{self, Settings};
+use crate::teyvat::{self, Sender, Sending};
 use crate::tools::{self, Running, Tools};
 use crate::wishes::Outcome;
 
@@ -130,6 +132,10 @@ pub struct Model {
     pub names: Names,
     /// The WebSocket for other tools.
     pub tools: Running,
+    /// What goes to Teyvat.me.
+    pub teyvat: Sender,
+    /// Changes with the characters, the bag and the rest of the account.
+    pub account_version: u64,
     /// Changes whenever there is something new to display.
     pub version: u64,
     tracker: Tracker,
@@ -169,6 +175,8 @@ impl Model {
             presence: settings.presence.clone(),
             count: settings.count(),
             tools: Running::default(),
+            teyvat: Sender::default(),
+            account_version: 0,
             names: Names::load(settings.language)?,
             lang: settings.language,
             version: 0,
@@ -604,6 +612,18 @@ impl Engine {
         tools::apply(&self.model, tools);
     }
 
+    pub fn set_teyvat(&self, sending: &Sending) {
+        teyvat::apply(&self.model, sending);
+    }
+
+    pub fn set_teyvat_key(&self, key: Option<Key>) -> Result<()> {
+        teyvat::set_key(&self.model, key)
+    }
+
+    pub fn send_to_teyvat(&self) {
+        teyvat::send_now(&self.model);
+    }
+
     /// Stops the capture and clears the Discord activity.
     pub fn shutdown(&self) {
         self.stop.store(true, Ordering::Relaxed);
@@ -622,6 +642,8 @@ impl Engine {
 fn serve(model: &Arc<Mutex<Model>>, stop: &Arc<AtomicBool>, settings: &Settings) {
     tools::apply(model, &settings.tools);
     tools::spawn(model.clone(), stop.clone());
+    teyvat::apply(model, &settings.teyvat);
+    teyvat::spawn(model.clone(), stop.clone());
 }
 
 pub fn lock(model: &Mutex<Model>) -> MutexGuard<'_, Model> {

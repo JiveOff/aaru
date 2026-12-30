@@ -149,6 +149,14 @@ license = "MIT"
 en = "The formats to exchange wish histories (UIGF) and achievements (UIAF)"
 fr = "Les formats d'échange des historiques de vœux (UIGF) et des succès (UIAF)"
 
+[[tools]]
+name = "Teyvat.me"
+by = "tawan475"
+url = "https://teyvat.me"
+license = "MIT"
+en = "The site that can follow your account, and its Leyline format"
+fr = "Le site qui peut suivre ton compte, et son format Leyline"
+
 [[libraries]]
 name = "GPUI"
 by = "Zed Industries"

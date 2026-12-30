@@ -60,6 +60,7 @@ both belong to HoYoverse.
 | [reliquary-archiver](https://github.com/IceDynamix/reliquary-archiver) | IceDynamix | thanks only | MIT |
 | [Genshin Optimizer](https://github.com/frzyc/genshin-optimizer) | frzyc | thanks only | MIT |
 | [UIGF](https://uigf.org) | UIGF-org | thanks only | MIT |
+| [Teyvat.me](https://teyvat.me) | tawan475 | thanks only | MIT |
 | [GPUI](https://github.com/zed-industries/gpui) | Zed Industries | dependency | Apache-2.0 |
 | [GPUI Kit](https://github.com/longbridge/gpui-kit) | Longbridge | dependency | Apache-2.0 |
 | [Lucide](https://github.com/lucide-icons/lucide) | Lucide Icons | dependency | ISC |

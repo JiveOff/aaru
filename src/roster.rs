@@ -597,11 +597,17 @@ impl Roster {
     }
 
     pub fn all_weapons(&self) -> impl Iterator<Item = (&Weapon, Option<u64>)> {
+        self.owned_weapons()
+            .map(|(_, weapon, owner)| (weapon, owner))
+    }
+
+    /// The same, each with its GUID.
+    pub fn owned_weapons(&self) -> impl Iterator<Item = (u64, &Weapon, Option<u64>)> {
         let owners = self.owners();
         self.items
             .iter()
             .filter_map(move |(guid, item)| match item {
-                Item::Weapon(weapon) => Some((weapon, owners.get(guid).copied())),
+                Item::Weapon(weapon) => Some((*guid, weapon, owners.get(guid).copied())),
                 Item::Artifact(_) => None,
             })
     }

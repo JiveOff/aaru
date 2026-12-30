@@ -31,6 +31,7 @@ pub mod setup;
 mod skills;
 mod streaming;
 mod strikes;
+mod teyvat;
 mod timeline;
 mod toggle;
 mod tools;
@@ -103,6 +104,7 @@ use placement::Placement;
 use press::{press, press_column, press_if};
 use settings::Tab;
 use skills::Sheets;
+use teyvat::KeyField;
 use toggle::Toggle;
 use tools::Watched;
 use training::TrainingView;
@@ -324,6 +326,8 @@ pub struct Stats {
     map_view: MapView,
     /// Search on the displayed page. Belongs to the window: `None` without one.
     search: Option<Entity<InputState>>,
+    /// For the key of Teyvat.me, in the settings. The same.
+    teyvat_key: Option<KeyField>,
     /// What listens to the window.
     listening: Vec<Subscription>,
     /// Whether Aaru opens with the computer, once the system has answered.
@@ -471,6 +475,7 @@ impl Stats {
             fights_view: FightsView::default(),
             training_view: TrainingView::default(),
             search: None,
+            teyvat_key: None,
             listening: Vec::new(),
             startup: None,
             rows: UniformListScrollHandle::new(),
@@ -533,6 +538,7 @@ impl Stats {
             cx.on_focus_lost(window, |_, window, cx| window.blur(cx)),
         ];
         self.search = Some(search);
+        self.teyvat_key = Some(KeyField::new(window, cx));
         self.reset_search(window, cx);
         if matches!(self.stage, Stage::Loading) {
             self.loader = Loader::new();
@@ -549,6 +555,7 @@ impl Stats {
     /// The window is closed, and Aaru goes on in the notification area.
     pub fn leave_window(&mut self, cx: &mut App) {
         self.search = None;
+        self.teyvat_key = None;
         self.close_map(cx);
     }
 
