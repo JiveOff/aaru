@@ -586,12 +586,6 @@ impl MapView {
         };
         let moves = &self.moves;
         let opened = |opened: bool| opened.then_some(Layer::Opened);
-        let layer = |state: Option<State>| match state {
-            Some(State::Opened) => Some(Layer::Opened),
-            Some(State::LikelyOpened) => Some(Layer::LikelyOpened),
-            Some(_) => None,
-            None => Some(Layer::Unseen),
-        };
         let puzzles = left
             .puzzles
             .iter()
@@ -614,7 +608,7 @@ impl MapView {
             state,
             which: Chosen::Spot(s.id),
             chosen: chosen == Some(Chosen::Spot(s.id)),
-            size: moves.size(&[Some(Layer::Chests(s.kind)), layer(state)], s.at),
+            size: moves.size(&[Some(Layer::Chests(s.kind)), Layer::of(state)], s.at),
         });
         let chests = model.world.chests.iter();
         let chests = chests
@@ -622,7 +616,7 @@ impl MapView {
         let chests = chests.map(|c| (c, self.map.place(c.at)));
         let chests = chests.filter(|(_, at)| seen(*at)).map(|(c, at)| {
             let state = Some(c.shown());
-            let layers = [Some(Layer::Chests(c.kind)), layer(state)];
+            let layers = [Some(Layer::Chests(c.kind)), Layer::of(state)];
             Mark {
                 at,
                 what: What::Chest(c.kind),
