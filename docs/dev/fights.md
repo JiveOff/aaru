@@ -250,8 +250,6 @@ Antoine on 2026-12-29, from a mockup.
   Antoine).
 - What nobody gives without any HP gained is left out: up to 1,000,000,000 at the start of a
   stage.
-- Constellations unlocked while playing are not followed: 24001 is said to tell them (guid
-  7, constellation 13), but no recording has one. To record when Antoine unlocks one.
 - Not known: who made a particle, other reasons than those listed. Mavuika
   once got 112.5 at a stroke from a talent, not explained.
 - `Hit.boost`, the reaction that raised a hit (`amplified` and `added` in `[hit]`):

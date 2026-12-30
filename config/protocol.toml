@@ -383,6 +383,13 @@ constellation = 11
 key = 1
 value = 2
 
+# The player unlocks a constellation: `talent` is its number, in `depots` of
+# `data/gear.json`. These numbers come from other tools: not seen in a capture yet.
+[constellation]
+command = 24001
+avatar_guid = 7
+talent = 13
+
 # A character's recomputed stats, combat buffs included: entry = { id, value }.
 [stats]
 command = 2799
