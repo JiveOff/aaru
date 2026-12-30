@@ -1,6 +1,6 @@
 # Account data
 
-Wishes, achievements, inventory, goals, and one folder per account.
+Wishes, play sessions, achievements, inventory, goals, and one folder per account.
 
 ## Accounts
 
@@ -43,6 +43,18 @@ Wishes, achievements, inventory, goals, and one folder per account.
   Their fights are not among the recent ones of the player's own (`Summary::lent`).
   The game also tells when they leave (command 21107), but the team sent just before is
   enough. Seen on a recording of a banner trial, on 7.3.
+
+## Play sessions
+
+- `src/sessions.rs`, one `sessions.json` for each account, shown in the settings. A session is
+  extended by each message that the game sends once the player is known (`Model::play`), so its
+  end is the last one, not when Aaru noticed. It starts with the profile, seconds after the login.
+- Back within 5 minutes, it is the same session, without the time away: a cut connection, a
+  crash. After 30 s without a message, that time does not count, a computer asleep included.
+- Saved once a minute and at the end, to a file renamed once complete: nothing else could give
+  these sessions back.
+- With the game already open when Aaru starts, nothing is counted before the next login: the
+  player is not known. The fights shown beside a session are those of the history.
 
 ## Wishes
 

@@ -1,6 +1,5 @@
 //! Wish history: what was drawn, kept on disk per account, and pity.
 
-use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::Path;
@@ -22,10 +21,6 @@ const FIRST_REAL_ID: u64 = 1_000_000_000_000_000_000;
 /// Furthest apart a wish seen live and its record can be: the PC's clock may be
 /// off, and the game waits for its server.
 const SAME_WISH: TimeDelta = TimeDelta::minutes(5);
-
-/// The result of a wish comes before its animation, whose end nothing tells: long enough for ten
-/// wishes watched one by one, in milliseconds.
-const ANIMATION_MS: i64 = 60_000;
 
 /// In the game's messages, a character comes as an item: 1074 for 10000074.
 const CHARACTER_ITEMS: std::ops::Range<u64> = 1002..2000;
@@ -311,26 +306,6 @@ impl History {
         // No more than the most there can be.
         radiance.at_least &= !radiance.is_certain();
         Some(radiance)
-    }
-
-    /// Without the wishes just made, while the game may still be playing their animation: the
-    /// pity would tell what they give. Another wish, or the wish screen opened again, means that
-    /// it is over. `opened`: when that screen opened. In Unix milliseconds.
-    pub fn revealed(&self, opened: i64, now: i64) -> Cow<'_, Self> {
-        let clock = |at| server_time(at, self.timezone);
-        let live = self.wishes.iter().filter(|w| w.live).map(|w| w.time);
-        let playing = live.max().filter(|last| {
-            clock(opened).is_some_and(|opened| *last >= opened)
-                && clock(now - ANIMATION_MS).is_some_and(|over| *last > over)
-        });
-        let Some(last) = playing else {
-            return Cow::Borrowed(self);
-        };
-        let shown = self.wishes.iter().filter(|w| !w.live || w.time != last);
-        Cow::Owned(Self {
-            timezone: self.timezone,
-            wishes: shown.cloned().collect(),
-        })
     }
 
     pub fn pulls(&self, banner: Banner) -> Pulls<'_> {
@@ -816,35 +791,26 @@ mod tests {
     }
 
     #[test]
-    fn keeps_a_wish_secret_during_its_animation() {
+    fn counts_the_wishes_after_a_five_star_in_a_ten_pull() {
         let mut history = History {
             timezone: 1,
             ..History::default()
         };
-        let opened = 1_700_000_000_000;
-        let wish = |history: &mut History, at, item| {
-            history.add_live(made(at, RESULT, &result(&[item]), 700_000_001));
+        let mut items = [11301; 10];
+        let mut wish = |at, items: &[u64]| {
+            history.add_live(made(at, RESULT, &result(items), 700_000_001));
+            history.pulls(Banner::Character).since_five
         };
-        let seen = |history: &History, opened, now| {
-            let shown = history.revealed(opened, now);
-            (
-                shown.wishes.len(),
-                shown.pulls(Banner::Character).since_five,
-            )
-        };
-        wish(&mut history, opened - 10_000, 11301);
-        assert_eq!(seen(&history, opened, opened), (1, 1));
-        // A 5-star.
-        let made = opened + 20_000;
-        wish(&mut history, made, 1002);
-        assert_eq!(seen(&history, opened, made + 1_000), (1, 1));
-        assert_eq!(seen(&history, opened, made + ANIMATION_MS), (2, 0));
-        // The screen was opened again.
-        assert_eq!(seen(&history, made + 5_000, made + 6_000), (2, 0));
-        // Another wish: the first one is known.
-        wish(&mut history, made + 10_000, 11301);
-        assert_eq!(seen(&history, opened, made + 11_000), (2, 0));
-        assert_eq!(seen(&history, opened, made + 10_000 + ANIMATION_MS), (3, 1));
+        let start = 1_700_000_000_000;
+        assert_eq!(wish(start, &items), 10);
+        // The fourth one.
+        items[3] = 1002;
+        assert_eq!(wish(start + 60_000, &items), 6);
+        assert_eq!(wish(start + 90_000, &[11301]), 7);
+        // The last one.
+        items = [11301; 10];
+        items[9] = 1002;
+        assert_eq!(wish(start + 120_000, &items), 0);
     }
 
     #[test]

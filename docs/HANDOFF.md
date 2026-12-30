@@ -41,7 +41,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | [effects.md](dev/effects.md) | Who triggered a reaction, and who buffs whom. |
 | [training.md](dev/training.md) | The Training page, off in published builds. |
 | [interface.md](dev/interface.md) | Keyboard, animations, first launch, overlay, and Aaru without its window. |
-| [account.md](dev/account.md) | Wishes, achievements, inventory, goals, and one folder per account. |
+| [account.md](dev/account.md) | Wishes, play sessions, achievements, inventory, goals, and one folder per account. |
 | [listening.md](dev/listening.md) | The WebSocket's debug mode, and what it withholds. |
 | [map.md](dev/map.md) | The Map page: chests, position, where the player went, and the official map. |
 | [routes.md](dev/routes.md) | Farming routes: where they come from, the teleport points, and the guide over the game. |
@@ -59,6 +59,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `src/tracker.rs`, `src/zones.rs`, `src/endgame.rs` | Location and game mode. |
 | `src/trail.rs`, `app/src/view/map/trail.rs` | Where the player went: the file, and its lines on the map. |
 | `src/regions.rs`, `app/src/view/map/names.rs` | The names of the nations, regions and places on the map. |
+| `src/sessions.rs`, `app/src/view/sessions.rs` | When each account was played, and the list in the settings. |
 | `src/ticks.rs`, `app/src/view/map/import.rs` | The points that the player ticked on the official map, and the window to paste them. |
 | `src/routes.rs`, `src/water.rs`, `src/guide.rs` | Farming routes, the water that they avoid, and the player along one of them. |
 | `src/combat.rs`, `src/origins.rs`, `src/steps.rs` | Fights, where damage comes from, which hit of a string. `combat/` has a file for each kind of news: hits, effects, moves, entities, DPS tests, and `fight.rs` for the fight as kept. |
