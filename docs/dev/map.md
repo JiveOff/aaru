@@ -101,7 +101,21 @@
   through `picture`, as GPUI's elements cannot draw their edge. The same rule applies: 32 MB
   kept (`pictures::too_many`), besides those on display, and nothing once the page is left.
 
+## Points ticked on the official map
+
+- `src/ticks.rs` reads what the player pastes: the page `v1/map/point/mark_map_point_list` of a map,
+  which answers the account that the browser is signed in as. The player opens it, copies it and
+  pastes it in the window of `app/src/view/map/import.rs`. Aaru never asks for it, and has neither
+  the password nor the cookies: do not change that. HoYoLAB is signed in to from the page of the map.
+- Asked signed out, it answers `retcode` -2004. An empty list does not say which map it is for.
+- Its `point_id` is the `id` of the points of the site: checked on a real list of 4,602 points of
+  Teyvat, 2026-12-30, all known. `fresh_end_time` was in 2042 for all of them: not read.
+- Kept per account in `ticks.json`, number and kind of each point. Pasting a map again replaces it.
+  Teleport points are left out: the game tells which ones the player has.
+- A ticked point shows as opened, only where the game has shown nothing: a chest that the game
+  sends takes the place of its point (`Map::unseen`). A point that is not ticked proves nothing.
+
 ## Not done
 
-Chests opened and oculi taken before Aaru; which chest a puzzle gives.
+Chests opened and oculi taken before Aaru, unless they were ticked on the official map; which chest a puzzle gives.
 Not checked: position on a boat, on a saurian or while swimming; co-op.

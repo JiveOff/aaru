@@ -4,6 +4,7 @@
 //! those in sight and drops the others: Teyvat whole would take gigabytes.
 
 mod draw;
+mod import;
 mod ink;
 mod moves;
 mod routes;
@@ -27,6 +28,7 @@ use super::*;
 use crate::assets::read_image;
 use crate::glide::Glide;
 use draw::{Mark, Picture, Scene, Sign, What};
+pub(super) use import::ImportWindow;
 use moves::{Layer, Light, Moves, Toggle};
 use routes::RouteView;
 use site::Site;
@@ -184,10 +186,19 @@ fn state_of(challenge: &Challenge) -> State {
 /// What the official map has besides what the game has shown.
 #[derive(Clone, Default)]
 struct Left {
-    /// Account, world and number of chests and challenges known.
-    from: (Option<u64>, u64, usize, usize),
+    /// Account, world, number of chests and challenges known, and last import.
+    from: (Option<u64>, u64, usize, usize, Option<i64>),
     spots: Rc<[Spot]>,
     puzzles: Rc<[Puzzle]>,
+    /// Those that the player ticked on the official map.
+    ticked: Rc<HashSet<u64>>,
+}
+
+impl Left {
+    /// What the player says of a point that the game has not shown.
+    fn state(&self, id: u64) -> Option<State> {
+        self.ticked.contains(&id).then_some(State::Opened)
+    }
 }
 
 /// An image of the map, painted without an element of GPUI: `crate::pictures` does not know it.
@@ -510,14 +521,19 @@ impl MapView {
         };
         let (chests, challenges) = (&model.world.chests, &model.world.challenges);
         let scene = self.map.scene;
-        let from = (model.uid, scene, chests.len(), challenges.len());
+        let imported = model.ticks.of(self.map).map(|ticked| ticked.at);
+        let from = (model.uid, scene, chests.len(), challenges.len(), imported);
         if let Some(left) = self.left.as_ref().filter(|left| left.from == from) {
             return left.clone();
         }
         let spots = self.map.unseen(&official.spots, chests);
         let puzzles = self.map.unmet(&official.puzzles, challenges);
+        let ids = spots.iter().map(|s| s.id);
+        let ids = ids.chain(puzzles.iter().map(|p| p.id));
+        let ticked = ids.filter(|id| model.ticks.has(self.map, *id)).collect();
         let left = Left {
             from,
+            ticked: Rc::new(ticked),
             spots: spots.into_iter().copied().collect(),
             puzzles: puzzles.into_iter().copied().collect(),
         };
@@ -544,28 +560,32 @@ impl MapView {
             })
         };
         let moves = &self.moves;
+        let opened = |opened: bool| opened.then_some(Layer::Opened);
+        let found = |state: Option<State>| Some(state.map_or(Layer::Unseen, |_| Layer::Opened));
         let puzzles = left
             .puzzles
             .iter()
             .filter(|p| filters.puzzles && (near || chosen == Some(Chosen::Puzzle(p.id))));
-        let puzzles = puzzles.filter(|p| seen(p.at)).map(|p| Mark {
+        let puzzles = puzzles.map(|p| (p, left.state(p.id)));
+        let puzzles = puzzles.filter(|(_, state)| filters.opened || state.is_none());
+        let puzzles = puzzles.filter(|(p, _)| seen(p.at)).map(|(p, state)| Mark {
             at: p.at,
             what: What::Puzzle,
-            state: None,
+            state,
             which: Chosen::Puzzle(p.id),
             chosen: chosen == Some(Chosen::Puzzle(p.id)),
-            size: moves.size(&[Some(Layer::Puzzles)], p.at),
+            size: moves.size(&[Some(Layer::Puzzles), opened(state.is_some())], p.at),
         });
-        let spots = left.spots.iter().filter(|s| shows(&filters, s.kind, None));
-        let spots = spots.filter(|s| seen(s.at)).map(|s| Mark {
+        let spots = left.spots.iter().map(|s| (s, left.state(s.id)));
+        let spots = spots.filter(|(s, state)| shows(&filters, s.kind, *state));
+        let spots = spots.filter(|(s, _)| seen(s.at)).map(|(s, state)| Mark {
             at: s.at,
             what: What::Chest(s.kind),
-            state: None,
+            state,
             which: Chosen::Spot(s.id),
             chosen: chosen == Some(Chosen::Spot(s.id)),
-            size: moves.size(&[Some(Layer::Chests(s.kind)), Some(Layer::Unseen)], s.at),
+            size: moves.size(&[Some(Layer::Chests(s.kind)), found(state)], s.at),
         });
-        let opened = |opened: bool| opened.then_some(Layer::Opened);
         let chests = model.world.chests.iter();
         let chests =
             chests.filter(|c| c.scene == self.map.scene && shows(&filters, c.kind, Some(c.state)));
@@ -604,7 +624,7 @@ impl MapView {
             }
         });
         let mut marks: Vec<Mark> = puzzles
-            .chain(self.places(&filters, seen))
+            .chain(self.places(model, &filters, seen))
             .chain(self.gates(model, &filters, seen))
             .chain(spots)
             .chain(chests)
@@ -1179,6 +1199,7 @@ impl Stats {
         let text = self.text().map;
         let note = self.map_view.note(model);
         let note = note.map(|note| small_text(note).whitespace_normal());
+        let mut ticked = None;
         let (at, kind, chest) = match self.map_view.chosen? {
             Chosen::Challenge(group, config) => {
                 let mut challenges = model.world.challenges.iter();
@@ -1190,17 +1211,18 @@ impl Stats {
                 let chest = chests.find(|c| (c.group, c.config) == (group, config))?;
                 (self.map_view.map.place(chest.at), chest.kind, Some(chest))
             }
-            Chosen::Puzzle(id) => return self.puzzle_card(camera, scale, id, note),
+            Chosen::Puzzle(id) => return self.puzzle_card(model, camera, scale, id, note),
             Chosen::Place(label, id) => {
                 return self.place_card(model, camera, scale, label, id, note);
             }
             Chosen::Spot(id) => {
                 let left = self.map_view.left.as_ref()?;
                 let spot = left.spots.iter().find(|s| s.id == id)?;
+                ticked = left.state(id);
                 (spot.at, spot.kind, None)
             }
         };
-        let state = chest.map(|c| c.state);
+        let state = chest.map(|c| c.state).or(ticked);
         if !self.map_view.shows(kind, state) {
             return None;
         }
@@ -1231,6 +1253,7 @@ impl Stats {
         let rows = guards.len() + usize::from(beside.is_some()) + note_rows(note.is_some());
         let body = detail
             .into_iter()
+            .chain(ticked.and_then(|_| self.ticked_words(model)))
             .chain(beside)
             .chain(note)
             .chain(guards)
@@ -1261,23 +1284,32 @@ impl Stats {
     /// Only the official map knows it: nothing says whether it is solved.
     fn puzzle_card(
         &self,
+        model: &Model,
         camera: &Camera,
         scale: f32,
         id: u64,
         note: Option<Div>,
     ) -> Option<AnyElement> {
         let view = &self.map_view;
-        let puzzles = &view.left.as_ref().filter(|_| view.filters.puzzles)?.puzzles;
-        let puzzle = puzzles.iter().find(|p| p.id == id)?;
+        let left = view.left.as_ref().filter(|_| view.filters.puzzles)?;
+        let puzzle = left.puzzles.iter().find(|p| p.id == id)?;
+        let state = left.state(id);
+        if state.is_some() && !view.filters.opened {
+            return None;
+        }
         let text = self.text().map;
         let name = view.official()?.name(puzzle).to_owned().into();
-        let detail = div()
-            .text_color(theme::secondary())
-            .child(text.puzzle_detail);
+        let ticked = state.and_then(|_| self.ticked_words(model));
+        let badge = ticked.as_ref().map_or(text.puzzle, |_| text.import.ticked);
+        let detail = ticked.unwrap_or_else(|| {
+            div()
+                .text_color(theme::secondary())
+                .child(text.puzzle_detail)
+        });
         let facts = self.facts(puzzle.at, None).map(small_text);
         let rows = note_rows(note.is_some());
         let body = std::iter::once(detail).chain(note).chain(facts);
-        let head = (name, text.puzzle, draw::color(None));
+        let head = (name, badge, draw::color(state));
         let place = camera.place(puzzle.at, view.bounds.get(), scale);
         Some(self.card(place, puzzle.at, head, rows, body))
     }
@@ -1455,6 +1487,7 @@ impl Stats {
             .border_color(theme::border())
             .child(self.search_box())
             .child(self.map_tabs(cx))
+            .children((!routes).then(|| self.import_row(model, cx)).flatten())
             .children(model.linked().then(|| self.in_game(cx)).flatten())
             .children(self.guide_row(model, cx))
             .child(
@@ -1542,7 +1575,11 @@ impl Stats {
     fn state_rows(&self, model: &Model, cx: &mut Context<Self>) -> [AnyElement; 4] {
         let text = self.text().map;
         let view = &self.map_view;
-        let puzzles = view.left.as_ref().map(|left| left.puzzles.len() as f64);
+        let puzzles = view.left.as_ref().map(|left| {
+            let ids = left.puzzles.iter().map(|p| p.id);
+            let ticked = ids.filter(|id| left.ticked.contains(id)).count();
+            self.found_among(ticked, left.puzzles.len())
+        });
         [
             self.filter_row(
                 "map-challenges",
@@ -1557,7 +1594,7 @@ impl Stats {
                 Toggle::Layer(Layer::Puzzles),
                 menu_icon(draw::PUZZLE),
                 text.puzzles,
-                puzzles.map(|left| self.text().number(left)),
+                puzzles,
                 cx,
             ),
             self.filter_row(
@@ -1596,12 +1633,15 @@ impl Stats {
     ) -> Option<AnyElement> {
         let seen = model.world.chests.iter();
         let seen = seen.filter(|c| c.kind == kind && c.scene == self.map_view.map.scene);
-        let left = self
-            .map_view
-            .left
-            .as_ref()
-            .map_or(&[][..], |left| &left.spots);
-        let count = seen.count() + left.iter().filter(|s| s.kind == kind).count();
+        let opened = seen.clone().filter(|c| c.state == State::Opened).count();
+        let left = self.map_view.left.as_ref();
+        let spots = left.map_or(&[][..], |left| &left.spots);
+        let spots = spots.iter().filter(|s| s.kind == kind);
+        let ticked = spots
+            .clone()
+            .filter(|s| left.is_some_and(|l| l.ticked.contains(&s.id)));
+        let found = opened + ticked.count();
+        let count = seen.count() + spots.count();
         // Each world has its oculi, and nothing on the official map is an unknown chest.
         if matches!(kind, ChestKind::Other | ChestKind::Oculus(_)) && count == 0 {
             return None;
@@ -1611,9 +1651,18 @@ impl Stats {
             Toggle::Layer(Layer::Chests(kind)),
             kind_picture(kind),
             self.kind_name(kind),
-            Some(self.text().number(count as f64)),
+            Some(self.found_among(found, count)),
             cx,
         ))
+    }
+
+    /// Such as "569 / 1,131", or only the second number when nothing is found.
+    fn found_among(&self, found: usize, all: usize) -> String {
+        let number = |count: usize| self.text().number(count as f64);
+        match found {
+            0 => number(all),
+            _ => format!("{} / {}", number(found), number(all)),
+        }
     }
 
     fn filter_row(

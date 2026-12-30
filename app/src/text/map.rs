@@ -1,9 +1,36 @@
 //! The texts of the Map page.
 
 use aaru_core::map::{Kind, MAPS, Map};
+use aaru_core::ticks::Refusal;
 use aaru_core::world::{Progress, State, Task};
 
+/// The window that takes the points ticked on the official map.
+#[derive(Clone, Copy)]
+pub struct ImportText {
+    pub open: &'static str,
+    pub title: &'static str,
+    pub sign_in: &'static str,
+    pub site: &'static str,
+    /// The keys between backquotes, as in `keys`.
+    pub copy: &'static str,
+    pub open_page: &'static str,
+    pub paste: &'static str,
+    pub keys: &'static str,
+    pub privacy: &'static str,
+    pub remove: &'static str,
+    /// After the number of chests, oculi and other points.
+    pub counted: [&'static str; 3],
+    signed_out: &'static str,
+    no_point: &'static str,
+    unreadable: &'static str,
+    /// The badge of a point.
+    pub ticked: &'static str,
+    /// Followed by a date.
+    pub ticked_detail: &'static str,
+}
+
 pub struct MapText {
+    pub import: ImportText,
     pub title: &'static str,
     pub nearest: &'static str,
     pub none_left: &'static str,
@@ -76,6 +103,24 @@ pub struct MapText {
 }
 
 pub static ENGLISH: MapText = MapText {
+    import: ImportText {
+        open: "Import my points",
+        title: "Import from the official map",
+        sign_in: "1. Sign in to HoYoLAB on the official map, in your browser.",
+        site: "HoYoverse's interactive map",
+        copy: "2. Open the list of a map, copy the whole page (`Ctrl` `A`, then `Ctrl` `C`) and paste it here. Teyvat alone is fine.",
+        open_page: "Open",
+        paste: "Paste",
+        keys: "`Ctrl` `V` works too",
+        privacy: "Aaru sees neither your password nor your session: only the points you paste, kept on this computer. If the game shows a chest still closed, the game is right.",
+        remove: "Remove these points",
+        counted: ["chests", "oculi", "other points"],
+        signed_out: "HoYoLAB says that you are not signed in. Sign in on the official map, then open the list again.",
+        no_point: "This list is empty: nothing is ticked on this map.",
+        unreadable: "This is not a whole list of points. Copy everything on the page. In Firefox, open its \"Raw Data\" tab first.",
+        ticked: "Ticked",
+        ticked_detail: "Ticked by you on the official map, imported on",
+    },
     title: "Map",
     nearest: "Left to take",
     none_left: "No chest in sight",
@@ -155,6 +200,24 @@ pub static ENGLISH: MapText = MapText {
 };
 
 pub static FRENCH: MapText = MapText {
+    import: ImportText {
+        open: "Importer mes points",
+        title: "Importer depuis la carte officielle",
+        sign_in: "1. Connecte-toi à HoYoLAB sur la carte officielle, dans ton navigateur.",
+        site: "Carte interactive d'HoYoverse",
+        copy: "2. Ouvre la liste d'une carte, copie toute la page (`Ctrl` `A`, puis `Ctrl` `C`) et colle-la ici. Teyvat seul suffit pour commencer.",
+        open_page: "Ouvrir",
+        paste: "Coller",
+        keys: "`Ctrl` `V` marche aussi",
+        privacy: "Aaru ne voit ni ton mot de passe ni ta session : seulement les points que tu colles, gardés sur cet ordinateur. Si le jeu montre un coffre encore fermé, c'est lui qui a raison.",
+        remove: "Retirer ces points",
+        counted: ["coffres", "oculus", "autres points"],
+        signed_out: "HoYoLAB dit que tu n'es pas connecté. Connecte-toi sur la carte officielle, puis rouvre la liste.",
+        no_point: "Cette liste est vide : rien n'est coché sur cette carte.",
+        unreadable: "Ce n'est pas une liste de points entière. Copie tout ce que la page affiche. Sur Firefox, ouvre d'abord son onglet « Données brutes ».",
+        ticked: "Coché",
+        ticked_detail: "Coché par toi sur la carte officielle, importé le",
+    },
     title: "Carte",
     nearest: "Reste à prendre",
     none_left: "Aucun coffre en vue",
@@ -232,6 +295,16 @@ pub static FRENCH: MapText = MapText {
         "Temple de l'espace",
     ],
 };
+
+impl ImportText {
+    pub fn refusal(&self, refusal: Refusal) -> &'static str {
+        match refusal {
+            Refusal::SignedOut => self.signed_out,
+            Refusal::NoPoint => self.no_point,
+            Refusal::Unreadable => self.unreadable,
+        }
+    }
+}
 
 impl MapText {
     pub fn world(&self, map: &Map) -> &'static str {
