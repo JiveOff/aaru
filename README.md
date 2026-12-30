@@ -141,7 +141,8 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
 - **Wishes**: pity, 50/50s, averages, and how close Capturing Radiance is. New wishes appear as you make them. Aaru
   supports the [UIGF](https://uigf.org) format (StarDB), to import and export. It also
   imports paimon.moe files, and exports CSV for spreadsheets.
-- **Inventory**: materials, weapons and currencies, with a search.
+- **Inventory**: materials, weapons and currencies, with a search. Open Feedback in game, and
+  Aaru also shows where your primogems, crystals and resin came from and went.
 - **Export the account** from the overview, in any of these formats, as a file or to the
   clipboard. Each page also exports its own list.
 - **To do**: choose the characters and weapons to raise, and see what is missing from your
@@ -321,7 +322,9 @@ What it **does**, besides reading packets:
 - with the overlay on, draw a separate window above the game's, and read the position of
   the game's window to follow it;
 - when you update your wishes, read the game's log and the cache of its built-in browser
-  to find the link to your history, then ask HoYoverse's own service for it.
+  to find the link to your history, then ask HoYoverse's own service for it;
+- when you open Feedback or the wish history in game, find the key of that page in the
+  packets, ask the same service for your history, then forget the key.
 
 ### What HoYoverse says
 
@@ -351,7 +354,7 @@ Aaru has no server, no account and no telemetry. What it knows about you is stor
 | What | To | When |
 |---|---|---|
 | The activity you chose to show | Discord, through the application on your PC | While you play. Can be turned off |
-| Your wish history request, with the key the game created for it | HoYoverse's own service | Only when you click Update. Aaru never saves the key |
+| Requests for your wishes, and for the history of your primogems, crystals and resin, with the key the game got for it | HoYoverse's own service | When you click Update on the Wishes page, and when you open Feedback or the wish history in game. The second can be turned off. Aaru never saves the key |
 | Requests for the game's images and the descriptions of talents | [gi.yatta.moe](https://gi.yatta.moe), a fan site | When they are shown. Can be turned off |
 | Requests for the images of the official map, its lists of points, its recommended routes, and what players wrote about a point | HoYoverse's sites | When you open the Map page, show a kind of points or a route, click a point or a chest, see the question about nearby chests on the welcome screens, or show the map in the overlay. Turned off with the previous one |
 | Requests for the routes made by players: lists, what you search, what your goals need, the routes you open, and the points they go through | [Qiqi's Notebook](https://qiqis-notebook.com), a fan site whose team agreed | When you choose "By players" in the Routes tab. Can be turned off |

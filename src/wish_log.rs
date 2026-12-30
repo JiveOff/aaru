@@ -13,6 +13,7 @@ use std::time::{Duration, SystemTime};
 use serde_json::Value;
 
 use crate::web;
+use crate::web_key::WebKey;
 use crate::wish_files::{self, Account};
 use crate::wishes::{self, Banner, History};
 
@@ -20,7 +21,7 @@ use crate::wishes::{self, Banner, History};
 pub mod wine;
 
 /// The service refuses calls that come too fast.
-const PAUSE: Duration = Duration::from_millis(400);
+pub(crate) const PAUSE: Duration = Duration::from_millis(400);
 const RETRY_AFTER: Duration = Duration::from_secs(3);
 const TRIES: usize = 5;
 /// Also the most the service gives.
@@ -40,6 +41,8 @@ pub enum Problem {
     Refused(Option<i64>),
     /// This account has no wish on record.
     Empty,
+    /// What was read before cannot be opened, so nothing new is kept.
+    Saved,
 }
 
 /// Address of the history, key included. `Debug` hides it on purpose.
@@ -63,6 +66,11 @@ impl Link {
             && log.iter().any(|name| url.contains(name))
             && link.key().is_some())
         .then_some(link)
+    }
+
+    /// The same history, with a key read in the game's packets.
+    pub fn with(key: &WebKey) -> Self {
+        Self(key.address("/gacha_info/api/getGachaLog"))
     }
 
     /// The address itself, to be pasted into another tool.
@@ -265,8 +273,13 @@ where
     }
 
     fn page(&mut self, link: &Link, banner: Banner, after: u64) -> Result<Value, Problem> {
+        self.call(&link.page(banner, after))
+    }
+
+    /// The data of an answer.
+    pub(crate) fn call(&mut self, url: &str) -> Result<Value, Problem> {
         for _ in 0..TRIES {
-            let mut answer = (self.ask)(&link.page(banner, after))?;
+            let mut answer = (self.ask)(url)?;
             match answer["retcode"].as_i64() {
                 Some(0) => return Ok(answer["data"].take()),
                 Some(-100 | -101) => return Err(Problem::Expired),
@@ -404,6 +417,13 @@ mod tests {
         }
         assert_eq!(history.wishes.len(), 48);
         assert_eq!(history.wishes[0].item, 11301);
+    }
+
+    #[test]
+    fn a_key_from_the_packets_gives_the_same_link() {
+        let link = Link::with(&WebKey::test("ab+cd=="));
+        assert_eq!(link.key(), Some(KEY));
+        assert_eq!(Link::new(link.reveal()), Some(link));
     }
 
     #[test]

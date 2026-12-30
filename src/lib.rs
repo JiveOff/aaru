@@ -36,6 +36,7 @@ mod holds;
 mod ids;
 pub mod images;
 pub mod lang;
+pub mod ledger;
 pub mod leyline;
 #[cfg(any(windows, target_os = "linux"))]
 pub mod live;
@@ -74,6 +75,7 @@ pub mod upcoming;
 pub mod updates;
 pub mod water;
 mod web;
+pub mod web_key;
 pub mod wiki;
 pub mod wish_files;
 pub mod wish_log;

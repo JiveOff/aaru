@@ -1,6 +1,7 @@
 //! Reading, importing and exporting wishes, off the UI thread.
 
 use std::path::Path;
+use std::sync::Mutex;
 
 use aaru_core::wish_files;
 use aaru_core::wish_log::{self, Link, Problem};
@@ -8,7 +9,7 @@ use anyhow::{Context, Result};
 use chrono::Local;
 
 use crate::accounts;
-use crate::engine::Engine;
+use crate::engine::{Engine, Model, lock};
 
 /// What the last action on the wishes gave.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -40,32 +41,18 @@ impl Engine {
     /// Reads what is new from the game's web service. Takes several seconds:
     /// not to be called on the UI thread.
     pub fn read_wishes(&self) {
-        if !self.start() {
-            return;
-        }
-        let read = || {
-            let links = wish_log::links()?;
-            let mut service = wish_log::online();
-            let link = service.working(links)?;
-            service.read(&link, accounts::saved_wishes, |count| {
-                self.report(Outcome::Reading(count));
-            })
-        };
-        let outcome = match read() {
-            Ok(account) => self.add(vec![account]),
-            Err(problem) => Outcome::Failed(problem),
-        };
-        self.report(outcome);
+        read(self.shared(), wish_log::links);
     }
 
     /// The history's address, for another tool. Not to be called on the UI
     /// thread.
     pub fn wish_link(&self) -> Option<Link> {
-        if !self.start() {
+        if !start(self.shared()) {
             return None;
         }
         let link = wish_log::links().and_then(|links| wish_log::online().working(links));
-        self.report(
+        report(
+            self.shared(),
             link.as_ref()
                 .map_or_else(|problem| Outcome::Failed(*problem), |_| Outcome::Nothing),
         );
@@ -73,13 +60,13 @@ impl Engine {
     }
 
     pub fn import_wishes(&self, path: &Path) {
-        if !self.start() {
+        if !start(self.shared()) {
             return;
         }
         let text = std::fs::read_to_string(path);
         let accounts = text.map_err(Into::into).and_then(|t| wish_files::read(&t));
-        let outcome = accounts.map_or(Outcome::Unreadable, |accounts| self.add(accounts));
-        self.report(outcome);
+        let outcome = accounts.map_or(Outcome::Unreadable, |accounts| add(self.shared(), accounts));
+        report(self.shared(), outcome);
     }
 
     pub fn export_wishes(&self, path: &Path, format: Format) {
@@ -94,52 +81,76 @@ impl Engine {
             }
         };
         let written = std::fs::write(path, text);
-        self.report(written.map_or(Outcome::NotSaved, |()| Outcome::Exported(left_out)));
+        report(
+            self.shared(),
+            written.map_or(Outcome::NotSaved, |()| Outcome::Exported(left_out)),
+        );
     }
+}
 
-    /// False if a reading is already going on.
-    fn start(&self) -> bool {
-        let mut model = self.model();
-        if matches!(model.wish_outcome, Outcome::Reading(_)) {
-            return false;
-        }
-        model.wish_outcome = Outcome::Reading(0);
-        model.touch();
-        true
+/// `links` gives those that may open the history.
+pub fn read(model: &Mutex<Model>, links: impl FnOnce() -> Result<Vec<Link>, Problem>) {
+    if !start(model) {
+        return;
     }
+    let read = || {
+        let links = links()?;
+        let mut service = wish_log::online();
+        let link = service.working(links)?;
+        let saved = |uid| accounts::saved_wishes(uid).unwrap_or_default();
+        service.read(&link, saved, |count| {
+            report(model, Outcome::Reading(count));
+        })
+    };
+    let outcome = match read() {
+        Ok(account) => add(model, vec![account]),
+        Err(problem) => Outcome::Failed(problem),
+    };
+    report(model, outcome);
+}
 
-    fn report(&self, outcome: Outcome) {
-        let mut model = self.model();
-        model.wish_outcome = outcome;
-        model.touch();
+/// False if a reading is already going on.
+fn start(model: &Mutex<Model>) -> bool {
+    let mut model = lock(model);
+    if matches!(model.wish_outcome, Outcome::Reading(_)) {
+        return false;
     }
+    model.wish_outcome = Outcome::Reading(0);
+    model.touch();
+    true
+}
 
-    /// Each account's wishes go to its own folder. The one on display does not
-    /// change, unless there is none.
-    fn add(&self, accounts: Vec<wish_files::Account>) -> Outcome {
-        let mut model = self.model();
-        let mut added = Vec::new();
-        for account in accounts {
-            let uid = account.uid;
-            match save(account) {
-                Ok(count) => added.push((uid, count)),
-                Err(_) => return Outcome::NotSaved,
-            }
-            if model.uid == Some(uid) {
-                model.wishes = accounts::saved_wishes(uid);
-            }
+fn report(model: &Mutex<Model>, outcome: Outcome) {
+    let mut model = lock(model);
+    model.wish_outcome = outcome;
+    model.touch();
+}
+
+/// Each account's wishes go to its own folder. The one on display does not
+/// change, unless there is none.
+fn add(model: &Mutex<Model>, accounts: Vec<wish_files::Account>) -> Outcome {
+    let mut model = lock(model);
+    let mut added = Vec::new();
+    for account in accounts {
+        let uid = account.uid;
+        match save(account) {
+            Ok(count) => added.push((uid, count)),
+            Err(_) => return Outcome::NotSaved,
         }
-        model.refresh_saved();
-        if let Some((uid, _)) = added.first()
-            && model.uid.is_none()
-            && model.can_choose()
-        {
-            model.restore(Some(*uid));
+        if model.uid == Some(uid) {
+            model.wishes = accounts::saved_wishes(uid).unwrap_or_default();
         }
-        match added[..] {
-            [(uid, count)] if model.uid == Some(uid) => Outcome::Added(count),
-            _ => Outcome::Shared(added),
-        }
+    }
+    model.refresh_saved();
+    if let Some((uid, _)) = added.first()
+        && model.uid.is_none()
+        && model.can_choose()
+    {
+        model.restore(Some(*uid));
+    }
+    match added[..] {
+        [(uid, count)] if model.uid == Some(uid) => Outcome::Added(count),
+        _ => Outcome::Shared(added),
     }
 }
 
@@ -147,7 +158,7 @@ impl Engine {
 fn save(account: wish_files::Account) -> Result<usize> {
     let path = accounts::file(Some(account.uid), accounts::WISHES);
     let path = path.context("user folder not found")?;
-    let mut history = accounts::saved_wishes(account.uid);
+    let mut history = accounts::saved_wishes(account.uid)?;
     history.timezone = account.timezone;
     let added = history.merge(account.wishes);
     history.save(&path)?;

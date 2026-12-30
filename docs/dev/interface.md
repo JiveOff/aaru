@@ -88,6 +88,8 @@ IDs do not follow them. The Traveler has none, and counts as the oldest.
   most, and only in sight. Without animations, it is still and nothing fades. The overlay and
   the elements of the loading screen have no shape (`without_shape`). The Map page draws its
   own images, without any of this.
+- While the wishes or the history are read, a light goes along the bottom of the page's header
+  (`app/src/view/sweep.rs`), 30 times per second at most, and not at all without animations.
 - The Map page moves with `app/src/view/map/moves.rs`. The points of a kind come together,
   from the middle of the window to its edges: only the kind has a clock (`Wave`), and the
   size of a point follows from its place on the map. So thousands of them cost nothing more, and
