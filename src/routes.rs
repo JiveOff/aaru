@@ -43,6 +43,8 @@ const SWIM: f32 = 20.;
 /// How far the site's teleport points, placed by hand, can be from the game's. The farthest
 /// is at 28 m.
 const REACH: f32 = 35.;
+/// The same for those of a player's route, placed by other hands. 95 % are within 15 m.
+const MARKED: f32 = 60.;
 /// The iron of Teyvat would take hundreds of steps: only the best ones.
 const MOST_STEPS: usize = 60;
 const TRIED: usize = 4;
@@ -771,6 +773,15 @@ struct Shared {
     index: u64,
 }
 
+/// A step as a player made it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Walk {
+    /// The teleport point that they say to start from.
+    pub from: Option<[f32; 2]>,
+    /// In the order to go, one at least.
+    pub stops: Vec<Place>,
+}
+
 /// What the routes of a map are made of.
 #[derive(Debug, Default)]
 pub struct Atlas {
@@ -847,6 +858,39 @@ impl Atlas {
         let mut steps: Vec<_> = steps.iter().map(step).collect();
         steps.sort_by_key(Step::is_locked);
         steps
+    }
+
+    /// The steps of a player's route, in their order and from the teleport points they chose.
+    /// Where the one who follows it does not have one, from the nearest of theirs.
+    pub fn follow(
+        &self,
+        map: &Map,
+        walks: Vec<Walk>,
+        unlocked: Option<&BTreeSet<u64>>,
+    ) -> Vec<Step> {
+        let ground = Ground { map, water: None };
+        let all: Vec<_> = self.gates.iter().collect();
+        let open = Gates::new(&self.gates, unlocked).open;
+        let step = |walk: Walk| {
+            let marked = walk.from.and_then(|from| ground.nearest(&all, from));
+            let marked = marked.filter(|(away, _)| *away <= MARKED);
+            let marked = marked.map(|(_, gate)| gate);
+            let locked = marked.filter(|gate| gate.is_open(unlocked) == Some(false));
+            let first = walk.stops[0].at;
+            let near = || {
+                let near = ground.nearest(&open, first);
+                near.filter(|(away, _)| *away <= FAR).map(|(_, gate)| gate)
+            };
+            let start = marked.filter(|_| locked.is_none()).or_else(near);
+            let from = start.map_or(first, |gate| gate.at);
+            Step {
+                start: start.cloned(),
+                locked: locked.filter(|gate| gate.is_known(unlocked)).cloned(),
+                length: length(ground, from, &walk.stops),
+                stops: walk.stops,
+            }
+        };
+        walks.into_iter().map(step).collect()
     }
 }
 
