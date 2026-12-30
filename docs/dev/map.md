@@ -111,6 +111,7 @@
 - Its `point_id` is the `id` of the points of the site: checked on a real list of 4,602 points of
   Teyvat, 2026-12-30, all known. `fresh_end_time` was in 2042 for all of them: not read.
 - Kept per account in `ticks.json`, number and kind of each point. Pasting a map again replaces it.
+  Those of Teyvat.me's map are added to them: see [teyvat.md](teyvat.md).
   Teleport points are left out: the game tells which ones the player has.
 - A ticked point shows as opened, only where the game has shown nothing: a chest that the game
   sends takes the place of its point (`Map::unseen`). A point that is not ticked proves nothing.

@@ -82,6 +82,9 @@ listed at its top. Its license, Apache-2.0, is in `config/LICENSE-genshin-anomal
 The fonts of `src/fonts/` are Inter, cut down by `src/fonts/make.py`. They stay under the SIL Open
 Font License 1.1, also inside the executable: see `config/LICENSE-inter`.
 
+`tools/build_marks.py` takes the table of the points of Teyvat.me's map. Its license, MIT, is in
+`config/LICENSE-teyvat-me`.
+
 `.claude/skills/gpui-kit/` is a copy of GPUI Kit's own guide, under Apache-2.0: see its
 `LICENSE`.
 

@@ -31,6 +31,8 @@ documentation and commits. The only exceptions are the French game names in
   Another setting, off by default, sends the account to teyvat.me: the UID and the parts that the
   player chose, with an import key that they made there. Its key is in `secret`: never log it,
   nor put it in the settings, the diagnostic information or a message.
+  The points marked on teyvat.me's map are only read when the player pastes a token, which reads all
+  they have there: two requests, then it is forgotten. Never keep it, nor log it.
   A setting off by default also asks api.lunaris.moe, with no identifier either;
   nothing it answers is written to disk or put in the repository.
 - Buttons: very subtle, without a border, in a bar at the top of a page (`quiet()`); the normal

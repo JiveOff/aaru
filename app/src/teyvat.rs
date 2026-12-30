@@ -11,6 +11,8 @@ use std::time::Duration;
 use aaru_core::leyline::{Part, Shared};
 use aaru_core::secret;
 use aaru_core::teyvat::{Answer, Destination, Key, Message, Refusal, Site, Sync};
+use aaru_core::teyvat_map::{self, Failure, Token};
+use aaru_core::ticks::Pasted;
 use anyhow::{Context, Result};
 use chrono::{DateTime, Local};
 use serde::{Deserialize, Serialize};
@@ -172,6 +174,29 @@ pub fn forget_key(folder: &Path) -> Result<()> {
 
 pub fn send_now(model: &Mutex<Model>) {
     lock(model).teyvat.asked = true;
+}
+
+/// The points marked on the site's map, to be added to those of this account. `named`: also
+/// asks the official map which ones are chests and oculi.
+pub fn ask_marks(token: &Token, uid: u64, named: bool) -> Result<Pasted, Failure> {
+    #[cfg(debug_assertions)]
+    let asked = match std::env::var("AARU_TEYVAT_PORT").map(|port| port.parse()) {
+        Ok(Ok(port)) => teyvat_map::ask_locally(port, token, uid),
+        _ => teyvat_map::ask(token, uid),
+    };
+    #[cfg(not(debug_assertions))]
+    let asked = teyvat_map::ask(token, uid);
+    let mut points = asked?;
+    if named {
+        let maps: Vec<_> = points.maps().collect();
+        for map in maps {
+            // Without it, they count among the other points.
+            if let Ok(labels) = map.ask_labels() {
+                points.name(map, &labels);
+            }
+        }
+    }
+    Ok(points)
 }
 
 /// Sends what there is to send, until `stop` becomes true.
