@@ -25,6 +25,7 @@ use aaru_core::replay::{self, Entry};
 use aaru_core::report;
 use aaru_core::roster::Roster;
 use aaru_core::teyvat::Key;
+use aaru_core::ticks::Ticks;
 use aaru_core::tracker::{Shown, Tracker};
 use aaru_core::trail::Trail;
 use aaru_core::wishes::History;
@@ -87,6 +88,8 @@ pub struct Model {
     pub trail: Trail,
     /// `Settings::trails`.
     pub trails: bool,
+    /// What they ticked on the official map, once they pasted it.
+    pub ticks: Ticks,
     /// The farming route that the player follows. Never saved.
     pub guide: Option<Guide>,
     /// What to raise, by priority.
@@ -153,6 +156,7 @@ impl Model {
             harvest: Harvest::default(),
             trail: Trail::default(),
             trails: settings.trails,
+            ticks: Ticks::default(),
             guide: None,
             goals: Vec::new(),
             prices: Prices::new(),

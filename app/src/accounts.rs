@@ -17,6 +17,7 @@ use aaru_core::history;
 use aaru_core::marks::Marks;
 use aaru_core::protocol::{self, Command};
 use aaru_core::roster::{self, Roster};
+use aaru_core::ticks::Ticks;
 use aaru_core::wish_files;
 use aaru_core::wishes::{self, History};
 use chrono::Local;
@@ -38,6 +39,8 @@ pub const CHESTS: &str = "chests.json";
 pub const CHALLENGES: &str = "challenges.json";
 /// What they gathered, until it grows back.
 pub const HARVEST: &str = "gathered.json";
+/// What they ticked on the official map.
+pub const TICKS: &str = "ticks.json";
 /// Where the player went.
 pub const TRAIL: &str = "trail.jsonl";
 /// A folder: the fights with all their details.
@@ -214,6 +217,7 @@ impl Model {
             .complete(read(file(uid, CHESTS)), read(file(uid, CHALLENGES)));
         let now = Local::now().timestamp_millis();
         self.harvest.complete(read(file(uid, HARVEST)), now);
+        self.ticks = read(file(uid, TICKS));
         self.goals = read(file(uid, GOALS));
         if let Some(path) = file(uid, HISTORY) {
             self.history = history::load(&path, KEPT_HISTORY);
@@ -236,6 +240,7 @@ impl Model {
         self.account = Account::default();
         self.world.forget();
         self.harvest = Harvest::default();
+        self.ticks = Ticks::default();
         self.guide = None;
         self.goals.clear();
         self.wishes = History::default();
@@ -371,6 +376,7 @@ impl Model {
                 .complete(read(saved(CHESTS)), read(saved(CHALLENGES)));
             let now = Local::now().timestamp_millis();
             self.harvest.complete(read(saved(HARVEST)), now);
+            self.ticks = read(saved(TICKS));
             self.goals = read(file(Some(uid), GOALS));
             if let Some(path) = file(Some(uid), HISTORY) {
                 self.history = history::load(&path, KEPT_HISTORY);
@@ -405,6 +411,22 @@ impl Model {
         {
             let _ = self.marks.save(&path);
         }
+    }
+
+    /// Changes what is ticked on the official map, and saves it at once.
+    pub fn tick(&mut self, change: impl FnOnce(&mut Ticks)) {
+        change(&mut self.ticks);
+        if self.persistent
+            && self.uid.is_some()
+            && let Some(path) = file(self.uid, TICKS)
+            && let Ok(json) = serde_json::to_vec(&self.ticks)
+        {
+            write(Files {
+                files: vec![(path, json)],
+                fights: None,
+            });
+        }
+        self.touch();
     }
 
     /// Forgets where the player went, on the disk as well.
@@ -529,6 +551,18 @@ mod tests {
         let mut model = model();
         model.login.done = true;
         model
+    }
+
+    #[test]
+    fn the_points_ticked_leave_with_the_account() {
+        let mut model = model();
+        model.uid = Some(1);
+        let list = r#"{"retcode":0,"data":{"list":[{"point_id":5,"map_id":2,"label_id":17}]}}"#;
+        let pasted = aaru_core::ticks::read(list).unwrap();
+        model.tick(|ticks| ticks.add(pasted, 10));
+        assert!(!model.ticks.is_empty());
+        model.clear();
+        assert!(model.ticks.is_empty());
     }
 
     #[test]

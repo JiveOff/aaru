@@ -58,6 +58,7 @@ pub mod server;
 pub mod session;
 pub mod steps;
 pub mod teyvat;
+pub mod ticks;
 pub mod tracker;
 pub mod trail;
 pub mod training;
