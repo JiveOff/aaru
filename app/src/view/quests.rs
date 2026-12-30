@@ -221,7 +221,14 @@ impl Stats {
         let quests = QUESTS.iter().filter(|q| self.quest_view.among.has(q));
         let quests = quests.filter(|q| q.is_shown(&model.account));
         let mut list: Vec<&Quest> = quests.filter(shown).filter(matches).collect();
-        list.sort_by_key(|quest| (is_done(quest), !quest.is_open(&model.account)));
+        list.sort_by_key(|quest| {
+            let account = &model.account;
+            (
+                is_done(quest),
+                !quest.is_open(account),
+                !quest.is_received(account),
+            )
+        });
         list
     }
 
@@ -323,6 +330,7 @@ impl Stats {
         let text = self.text();
         match status {
             Status::Open => Some(text.quests.is_open.to_owned()),
+            Status::Waiting => Some(text.quests.waiting.to_owned()),
             Status::After(first) => {
                 let title = self.quest_texts.title(first);
                 Some(format!("{} {title}", text.quests.first))

@@ -14,6 +14,7 @@ pub struct Quests {
     pub open: &'static str,
     /// The badge of one.
     pub is_open: &'static str,
+    pub waiting: &'static str,
     pub is_todo: &'static str,
     pub is_done: &'static str,
     pub first: &'static str,
@@ -43,6 +44,7 @@ pub(super) static ENGLISH: Quests = Quests {
     done: "Finished",
     open: "Open",
     is_open: "Open",
+    waiting: "Waiting",
     is_todo: "To do",
     is_done: "Finished",
     first: "First:",
@@ -68,6 +70,7 @@ pub(super) static FRENCH: Quests = Quests {
     done: "Terminées",
     open: "Ouvertes",
     is_open: "Ouverte",
+    waiting: "En attente",
     is_todo: "À faire",
     is_done: "Terminée",
     first: "D'abord :",

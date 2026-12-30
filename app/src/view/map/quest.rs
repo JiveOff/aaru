@@ -170,6 +170,7 @@ impl Stats {
         let badge = match status {
             Status::Done => text.is_done,
             Status::Open => text.is_open,
+            Status::Waiting => text.waiting,
             _ => text.is_todo,
         };
         let first = matches!(status, Status::After(_) | Status::Rank(_));

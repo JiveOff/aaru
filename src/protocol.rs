@@ -91,6 +91,8 @@ pub enum Command {
     NewlyUnlocked,
     Quests,
     QuestUpdate,
+    QuestSteps,
+    QuestStepUpdate,
     Team,
     Props,
     Profile,
@@ -150,6 +152,9 @@ pub struct Protocol {
     pub quests: Quests,
     pub quest_update: Quests,
     pub quest: Quest,
+    pub quest_steps: Quests,
+    pub quest_step_update: Quests,
+    pub quest_step: QuestStep,
     pub team: Team,
     pub props: Props,
     pub prop: Prop,
@@ -195,7 +200,7 @@ impl Protocol {
         items.filter(|(id, _)| *id != self.union.command).collect()
     }
 
-    fn commands(&self) -> [(u16, Command); 46] {
+    fn commands(&self) -> [(u16, Command); 48] {
         [
             (self.area.command, Command::Area),
             (self.scene.command, Command::Scene),
@@ -232,6 +237,8 @@ impl Protocol {
             (self.newly_unlocked.command, Command::NewlyUnlocked),
             (self.quests.command, Command::Quests),
             (self.quest_update.command, Command::QuestUpdate),
+            (self.quest_steps.command, Command::QuestSteps),
+            (self.quest_step_update.command, Command::QuestStepUpdate),
             (self.team.command, Command::Team),
             (self.props.command, Command::Props),
             (self.profile.command, Command::Profile),
@@ -500,6 +507,13 @@ pub struct Quests {
 pub struct Quest {
     pub id: u32,
     pub finished: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct QuestStep {
+    pub id: u32,
+    pub state: u32,
 }
 
 #[derive(Debug, Deserialize)]
