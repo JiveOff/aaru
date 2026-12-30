@@ -281,6 +281,12 @@ place there: `Layout::fight_radar`, the same as elsewhere until it is moved.
   game on 2026-12-30, but not with a wish. The result of a
   wish comes before its animation, so a new wish only counts after 60 s, with the next wish, or
   once the screen is opened again (`History::revealed`), not to spoil a 5-star.
+  A count that changes rolls to its new value (`Drawing::rolling`, asked by Antoine on
+  2026-12-30), and a mark of Radiance lights up slowly.
+  For one wish in ten (Antoine chose it), drawn from its time and never from its result, the emote GAMBA of 7TV
+  pops up over the count of the wish's banner and pulls its lever for 1.8 s, with coins (`Drawing::gamba`, easter egg asked by Antoine on
+  2026-12-30). Its 30 frames are one image, `app/assets/emotes/gamba.webp`, in the program:
+  Antoine wants no request to 7TV. It is not under Aaru's license (`NOTICE.md`). Not without animations.
 - Nearby chests (`overlay/nearby.rs`, asked by Antoine on 2026-12-29), off by default: a radar
   with the north at the top, by default in the middle of the left edge, or marks in a circle
   around the center of the screen. The settings and the Map page have the same switch.

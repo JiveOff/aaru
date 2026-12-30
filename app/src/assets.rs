@@ -20,6 +20,7 @@ use crate::setup;
 #[include = "logo/*.svg"]
 #[include = "logo/tray*.png"]
 #[include = "onboarding/*.webp"]
+#[include = "emotes/*.webp"]
 struct Logo;
 
 /// In colour.
@@ -36,6 +37,14 @@ pub const LOGO_LINE: &str = "logo/aaru-line.svg";
 /// Outlined and simplified, drawn on the same grid as the other icons.
 pub const LOGO_ICON: &str = "logo/aaru-icon.svg";
 
+/// Folder of the emotes, and the only one: "GAMBA", from 7TV. In the program, as Antoine
+/// wants no request to 7TV (2026-12-30). Not under Aaru's license: see `NOTICE.md`.
+pub const EMOTES: &str = "emotes";
+pub const GAMBA: &str = "gamba";
+/// It is one image, with its frames from top to bottom, all square. They rock
+/// and hop already, as GPUI cannot turn an image.
+pub const GAMBA_FRAMES: u32 = 30;
+
 /// Never an image: an image that is not there yet must not be asked for by its
 /// name, since GPUI remembers failures.
 const NOTHING: &str = "images/none";
@@ -43,10 +52,17 @@ const NOTHING: &str = "images/none";
 static STORE: LazyLock<Option<Store>> =
     LazyLock::new(|| setup::images().map(|folder| Store::open(&folder)));
 
+/// Drawn like the game's images, without ever being asked for.
+fn emote(name: &str) -> Option<Vec<u8>> {
+    let known = name.split_once('/') == Some((EMOTES, GAMBA));
+    let file = known.then(|| Logo::get("emotes/gamba.webp"))??;
+    Some(file.data.into_owned())
+}
+
 /// Whether this image is there, such as "avatars/10000087". Otherwise, it is
 /// downloaded and will be soon.
 pub fn has_image(name: &str) -> bool {
-    STORE.as_ref().is_some_and(|store| store.has(name))
+    emote(name).is_some() || STORE.as_ref().is_some_and(|store| store.has(name))
 }
 
 /// Whether an image that is not there yet is being downloaded.
@@ -65,13 +81,13 @@ pub fn image(name: &str) -> String {
 
 /// The file of an image that is there.
 pub fn read_image(name: &str) -> Option<Vec<u8>> {
-    STORE.as_ref().and_then(|store| store.load(name))
+    load(name)
 }
 
 /// The same, downloaded now if it is not there: never from the window's thread.
 pub fn get_image() -> impl Fn(&str) -> Option<Vec<u8>> + Sync {
     let ask = images::online();
-    move |name| STORE.as_ref()?.get(name, &ask)
+    move |name| emote(name).or_else(|| STORE.as_ref()?.get(name, &ask))
 }
 
 /// Downloads what is shown, in the background, until `stop` becomes true.
@@ -86,7 +102,7 @@ pub fn download(model: &Arc<Mutex<Model>>, stop: &Arc<AtomicBool>) {
 
 /// One of the game's images, if it is there.
 pub fn load(name: &str) -> Option<Vec<u8>> {
-    STORE.as_ref()?.load(name)
+    emote(name).or_else(|| STORE.as_ref()?.load(name))
 }
 
 pub struct Files;
@@ -119,6 +135,11 @@ mod tests {
         }
         let game = Files.load(GAME).unwrap().unwrap();
         assert!(images::decode(&game, false).is_some());
+        let film = load("emotes/gamba").unwrap();
+        let film = images::decode(&film, false).unwrap();
+        let size = film.buffer().dimensions();
+        assert_eq!(size.0 * GAMBA_FRAMES, size.1);
+        assert!(has_image("emotes/gamba") && load("emotes/other").is_none());
         for path in [TRAY, TRAY_FIGHT] {
             let file = Files.load(path).unwrap();
             assert!(
