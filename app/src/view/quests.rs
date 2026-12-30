@@ -187,7 +187,11 @@ impl Stats {
                 left += quest.primogems;
             }
         }
-        self.progress_summary((done, count), (left, earned))
+        let remark = small(self.text().quests.primogems);
+        v_flex()
+            .flex_shrink_0()
+            .child(self.progress_summary((done, count), (left, earned)))
+            .child(div().px_6().pb(px(12.)).child(remark))
     }
 
     /// Those of the list, what is left to do first.
