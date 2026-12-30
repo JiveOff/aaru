@@ -17,6 +17,8 @@ use tungstenite::handshake::derive_accept_key;
 use tungstenite::protocol::{Role, WebSocketConfig};
 use tungstenite::{Error, Message, Utf8Bytes, WebSocket};
 
+use crate::fonts;
+
 const HTML: &str = include_str!("page/overlay.html");
 const SCRIPT: &str = include_str!("page/overlay.js");
 const MAX_CONNECTIONS: usize = 32;
@@ -234,7 +236,7 @@ fn answer(mut stream: TcpStream, shared: &Shared) -> Result<()> {
                 "Content-Type: text/html; charset=utf-8\r\n\
                  Cache-Control: no-store\r\n\
                  Content-Security-Policy: default-src 'none'; script-src 'self'; \
-                 style-src 'unsafe-inline'; img-src 'self'; connect-src ws://{host}; \
+                 style-src 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src ws://{host}; \
                  base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\n"
             );
             send(&mut stream, "200 OK", &headers, HTML.as_bytes())
@@ -260,6 +262,10 @@ fn answer(mut stream: TcpStream, shared: &Shared) -> Result<()> {
                 }
                 _ => send(&mut stream, "403 Forbidden", "", b""),
             }
+        }
+        path if let Some(font) = path.strip_prefix("/fonts/").and_then(fonts::file) => {
+            let headers = "Content-Type: font/ttf\r\nCache-Control: max-age=86400\r\n";
+            send(&mut stream, "200 OK", headers, font)
         }
         path => {
             let name = path.strip_prefix("/images/");
