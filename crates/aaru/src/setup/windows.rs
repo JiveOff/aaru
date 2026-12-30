@@ -36,6 +36,7 @@ use windows::core::{GUID, HSTRING, Interface as _, PCWSTR, PWSTR, w};
 use windows_registry::LOCAL_MACHINE;
 
 use super::{Installed, PROGRAM, UNINSTALL, same};
+use crate::alerts;
 
 const APP: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Aaru";
 const SHORTCUT: &str = "Aaru.lnk";
@@ -182,6 +183,7 @@ pub fn forget() {
         }
     }
     let _ = LOCAL_MACHINE.remove_tree(APP);
+    alerts::forget();
 }
 
 /// Nothing more to ask: Aaru runs as administrator.

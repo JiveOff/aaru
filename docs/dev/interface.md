@@ -217,15 +217,19 @@ and Aaru opens there with the computer.
   `aaru-fight.ico`, resource 2 of `aaru.rc`. On Linux, the desktop takes the taskbar's icon
   from the menu entry, so it stays blue. `aaru-fight.ico` and the `tray*.png` are made from
   the `.svg`, framed as in `aaru.ico` (`viewBox="4 -3 248 248"`).
-- On Windows, a notification tells what is about to be lost (`crates/aaru/src/alerts.rs`), three
+- A notification tells what is about to be lost (`crates/aaru/src/alerts.rs`), three
   days before: the lines of the overview say the same, sooner (`view/reminders.rs`). Once for
   each deadline, noted in the account's `alerts.json`; for the fights, once for each length
   chosen, since some go every day. Only while Aaru waits for the game, and not when its window
-  has the focus. A click opens the overview. It goes through an icon of its own in the
-  notification area, and Windows erases it with that icon, even from the list of missed ones: on
-  2026-12-30 it left after 6.5 s, and nobody saw it. So the icon stays until a click, the game
-  opening, Aaru's window having the focus, or Aaru closing. Noted after a minute there, or a
-  click; otherwise tried again an hour later.
+  has the focus. A click opens the overview. It stays among the notifications of the desktop
+  until a click, the game opening, Aaru's window having the focus, or Aaru closing. Noted once
+  the desktop has kept it for a minute, once dismissed or clicked; otherwise tried again an
+  hour later.
+  - Windows: by WinRT. The icon of the notification area can notify too, but Windows erases
+    those after 6.5 s, icon or not, and never lists them (seen on 2026-12-30). The name and the
+    picture come from `HKCU\Software\Classes\AppUserModelId\JiveOff.Aaru`, written before each
+    one, and removed when Aaru is uninstalled.
+  - Linux: by D-Bus, `org.freedesktop.Notifications`.
 - One Aaru at a time (`crates/aaru/src/instance.rs`): opened again, it calls the first one, which shows
   its window. One per data folder, and never with `--replay`. It is given up first when
   quitting, or the Aaru started by an update would call the one that leaves.

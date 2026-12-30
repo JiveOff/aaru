@@ -59,168 +59,173 @@ pub fn show(alert: Alert) {
 #[cfg(not(any(windows, target_os = "linux")))]
 pub fn show(_: Alert) {}
 
+#[cfg(windows)]
+pub use system::forget;
 #[cfg(any(windows, target_os = "linux"))]
 pub use system::hide;
 
 #[cfg(not(any(windows, target_os = "linux")))]
 pub fn hide() {}
 
-/// By an icon of the notification area: the usual one may be off, and `tray-icon` cannot
-/// notify. It needs nothing installed, unlike WinRT's. Windows erases the notification with its
-/// icon, even from the list of those that were missed: the icon stays until it has served.
+/// By WinRT: the icon of the notification area can notify too, but Windows never keeps those
+/// among the notifications. The name and the icon come from the registry: nothing has to be
+/// installed.
 #[cfg(windows)]
 mod system {
-    use std::ptr;
-    use std::sync::atomic::{AtomicPtr, Ordering};
+    use std::fs;
+    use std::sync::atomic::Ordering;
+    use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+    use std::sync::{Mutex, PoisonError};
+    use std::time::Duration;
 
-    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows_sys::Win32::UI::Shell::{
-        NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_LARGE_ICON, NIIF_NOSOUND,
-        NIIF_RESPECT_QUIET_TIME, NIIF_USER, NIM_ADD, NIM_DELETE, NIN_BALLOONUSERCLICK,
-        NOTIFYICONDATAW, Shell_NotifyIconW,
+    use anyhow::{Result, bail};
+    use windows::Data::Xml::Dom::XmlDocument;
+    use windows::Foundation::TypedEventHandler;
+    use windows::UI::Notifications::{
+        ToastDismissalReason, ToastDismissedEventArgs, ToastFailedEventArgs, ToastNotification,
+        ToastNotificationManager,
     };
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyWindow,
-        DispatchMessageW, GetMessageW, HWND_MESSAGE, IMAGE_ICON, LR_DEFAULTCOLOR, LoadImageW,
-        MSGFLT_ALLOW, PostQuitMessage, RegisterClassW, SMTO_ABORTIFHUNG, SMTO_BLOCK,
-        SendMessageTimeoutW, SetTimer, WM_APP, WM_CLOSE, WM_LBUTTONUP, WM_TIMER, WNDCLASSW,
-    };
-    use windows_sys::w;
+    use windows::core::{HSTRING, IInspectable, h};
+    use windows_registry::CURRENT_USER;
 
     use super::{Alert, CLICKED, SEEN};
+    use crate::settings;
 
-    const FROM_ICON: u32 = WM_APP + 1;
-    const SEEN_AFTER_MS: u32 = 60 * 1000;
-    const ICON_ID: u32 = 1;
-    /// In `aaru.rc`.
-    const ICON: usize = 1;
-    const ICON_SIZE: i32 = 64;
+    const ID: &HSTRING = h!("JiveOff.Aaru");
+    const KEY: &str = r"Software\Classes\AppUserModelId\JiveOff.Aaru";
+    /// The registry wants a file.
+    const ICON: &str = "notification.png";
+    const LOOK: Duration = Duration::from_secs(60);
+    const HIDE: Duration = Duration::from_secs(1);
+    const SHAPE: &HSTRING = h!(
+        r#"<toast><visual><binding template="ToastGeneric"><text/><text/></binding></visual><audio silent="true"/></toast>"#
+    );
 
-    static WINDOW: AtomicPtr<core::ffi::c_void> = AtomicPtr::new(ptr::null_mut());
-
-    /// Takes it back. Once this returns, the icon is gone: Aaru may close.
-    pub fn hide() {
-        let window = WINDOW.load(Ordering::Relaxed);
-        if !window.is_null() {
-            // SAFETY: a message to our own window, which fails without harm if it is gone.
-            unsafe {
-                SendMessageTimeoutW(
-                    window,
-                    WM_CLOSE,
-                    0,
-                    0,
-                    SMTO_ABORTIFHUNG | SMTO_BLOCK,
-                    1000,
-                    ptr::null_mut(),
-                );
-            }
-        }
+    enum Event {
+        Clicked,
+        /// By the player. One that only left the screen stays among the notifications.
+        Dismissed,
+        Failed(String),
+        Hide(Sender<()>),
     }
 
-    fn icon_of(window: HWND) -> NOTIFYICONDATAW {
-        NOTIFYICONDATAW {
-            cbSize: size_of::<NOTIFYICONDATAW>() as u32,
-            hWnd: window,
-            uID: ICON_ID,
-            ..Default::default()
+    static CURRENT: Mutex<Option<Sender<Event>>> = Mutex::new(None);
+
+    fn set_current(events: Option<Sender<Event>>) {
+        *CURRENT.lock().unwrap_or_else(PoisonError::into_inner) = events;
+    }
+
+    /// Takes it back. Once this returns, it is gone: Aaru may close.
+    pub fn hide() {
+        let current = CURRENT
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        let (done, gone) = mpsc::channel();
+        if current.is_some_and(|events| events.send(Event::Hide(done)).is_ok()) {
+            let _ = gone.recv_timeout(HIDE);
         }
     }
 
     /// Blocks until it is gone.
     pub fn show(alert: &Alert) {
-        // SAFETY: plain system calls, on a window and an icon that only this thread has, and
-        // that are given back below.
-        unsafe {
-            let module = GetModuleHandleW(ptr::null());
-            let class = WNDCLASSW {
-                lpfnWndProc: Some(answer),
-                hInstance: module,
-                lpszClassName: w!("AaruAlert"),
-                ..Default::default()
-            };
-            // Fails from the second time on: the class is still there.
-            RegisterClassW(&raw const class);
-            let window = CreateWindowExW(
-                0,
-                class.lpszClassName,
-                ptr::null(),
-                0,
-                0,
-                0,
-                0,
-                0,
-                HWND_MESSAGE,
-                ptr::null_mut(),
-                module,
-                ptr::null(),
-            );
-            if window.is_null() {
-                return;
-            }
-            // Aaru has more rights than the taskbar, whose messages could be refused.
-            ChangeWindowMessageFilterEx(window, FROM_ICON, MSGFLT_ALLOW, ptr::null_mut());
-            let icon = LoadImageW(
-                module,
-                ptr::without_provenance(ICON),
-                IMAGE_ICON,
-                ICON_SIZE,
-                ICON_SIZE,
-                LR_DEFAULTCOLOR,
-            );
-            let mut data = NOTIFYICONDATAW {
-                uFlags: NIF_ICON | NIF_INFO | NIF_MESSAGE | NIF_TIP,
-                uCallbackMessage: FROM_ICON,
-                hIcon: icon,
-                hBalloonIcon: icon,
-                dwInfoFlags: NIIF_USER | NIIF_LARGE_ICON | NIIF_NOSOUND | NIIF_RESPECT_QUIET_TIME,
-                ..icon_of(window)
-            };
-            super::fill(&mut data.szTip, "Aaru");
-            super::fill(&mut data.szInfoTitle, &alert.title);
-            super::fill(&mut data.szInfo, &alert.detail);
-            if Shell_NotifyIconW(NIM_ADD, &raw const data) != 0 {
-                WINDOW.store(window, Ordering::Relaxed);
-                SetTimer(window, 1, SEEN_AFTER_MS, None);
-                let mut message = Default::default();
-                while GetMessageW(&raw mut message, ptr::null_mut(), 0, 0) > 0 {
-                    DispatchMessageW(&raw const message);
+        if let Err(e) = follow(alert) {
+            eprintln!("cannot notify: {e:#}");
+        }
+        set_current(None);
+    }
+
+    fn follow(alert: &Alert) -> Result<()> {
+        declare()?;
+        let toast = toast(alert)?;
+        let (events, received) = mpsc::channel();
+        listen(&toast, &events)?;
+        set_current(Some(events));
+        ToastNotificationManager::CreateToastNotifierWithId(ID)?.Show(&toast)?;
+        loop {
+            match received.recv_timeout(LOOK) {
+                Ok(Event::Clicked) => {
+                    CLICKED.store(true, Ordering::Relaxed);
+                    return clear();
                 }
-                WINDOW.store(ptr::null_mut(), Ordering::Relaxed);
-            }
-            DestroyWindow(window);
-            if !icon.is_null() {
-                DestroyIcon(icon);
+                Ok(Event::Dismissed) => SEEN.store(true, Ordering::Relaxed),
+                Ok(Event::Failed(why)) => bail!("refused by Windows: {why}"),
+                Ok(Event::Hide(done)) => {
+                    let cleared = clear();
+                    let _ = done.send(());
+                    return cleared;
+                }
+                Err(RecvTimeoutError::Timeout) if kept()? => SEEN.store(true, Ordering::Relaxed),
+                Err(_) => return Ok(()),
             }
         }
     }
 
-    unsafe extern "system" fn answer(
-        window: HWND,
-        message: u32,
-        wide: WPARAM,
-        long: LPARAM,
-    ) -> LRESULT {
-        match message {
-            WM_TIMER => SEEN.store(true, Ordering::Relaxed),
-            FROM_ICON if [NIN_BALLOONUSERCLICK, WM_LBUTTONUP].contains(&(long as u32)) => {
-                CLICKED.store(true, Ordering::Relaxed);
-                end(window);
-            }
-            FROM_ICON => {}
-            WM_CLOSE => end(window),
-            // SAFETY: what Windows gave, as it is.
-            _ => return unsafe { DefWindowProcW(window, message, wide, long) },
+    /// What Windows shows as the sender.
+    fn declare() -> Result<()> {
+        let key = CURRENT_USER.create(KEY)?;
+        key.set_string("DisplayName", "Aaru")?;
+        if let Some(icon) = settings::file(ICON)
+            && fs::write(&icon, include_bytes!("../assets/logo/tray.png")).is_ok()
+        {
+            key.set_hstring("IconUri", &HSTRING::from(icon.as_path()))?;
         }
-        0
+        Ok(())
     }
 
-    fn end(window: HWND) {
-        // SAFETY: gives our icon back, then ends the loop of this thread.
-        unsafe {
-            Shell_NotifyIconW(NIM_DELETE, &icon_of(window));
-            PostQuitMessage(0);
+    /// What `declare` did, when Aaru is uninstalled.
+    pub fn forget() {
+        let _ = clear();
+        let _ = CURRENT_USER.remove_tree(KEY);
+    }
+
+    fn toast(alert: &Alert) -> Result<ToastNotification> {
+        let shape = XmlDocument::new()?;
+        shape.LoadXml(SHAPE)?;
+        let lines = shape.GetElementsByTagName(h!("text"))?;
+        for (at, text) in [&alert.title, &alert.detail].into_iter().enumerate() {
+            let text = shape.CreateTextNode(&HSTRING::from(text))?;
+            lines.Item(at as u32)?.AppendChild(&text)?;
         }
+        Ok(ToastNotification::CreateToastNotification(&shape)?)
+    }
+
+    fn listen(toast: &ToastNotification, events: &Sender<Event>) -> Result<()> {
+        let to = events.clone();
+        toast.Activated(&TypedEventHandler::<_, IInspectable>::new(move |_, _| {
+            let _ = to.send(Event::Clicked);
+            Ok(())
+        }))?;
+        let to = events.clone();
+        toast.Dismissed(&TypedEventHandler::<_, ToastDismissedEventArgs>::new(
+            move |_, why| {
+                if let Some(why) = why.as_ref()
+                    && why.Reason()? == ToastDismissalReason::UserCanceled
+                {
+                    let _ = to.send(Event::Dismissed);
+                }
+                Ok(())
+            },
+        ))?;
+        let to = events.clone();
+        toast.Failed(&TypedEventHandler::<_, ToastFailedEventArgs>::new(
+            move |_, why| {
+                let why = why.as_ref().and_then(|why| why.ErrorCode().ok());
+                let _ = to.send(Event::Failed(format!("{why:?}")));
+                Ok(())
+            },
+        ))?;
+        Ok(())
+    }
+
+    /// Whether Windows still has it, on screen or among the notifications.
+    fn kept() -> Result<bool> {
+        let kept = ToastNotificationManager::History()?.GetHistoryWithId(ID)?;
+        Ok(kept.Size()? > 0)
+    }
+
+    fn clear() -> Result<()> {
+        Ok(ToastNotificationManager::History()?.ClearWithId(ID)?)
     }
 }
 
@@ -332,19 +337,6 @@ mod system {
     }
 }
 
-/// Cut to fit, the zero at the end included.
-#[cfg_attr(not(windows), allow(dead_code))]
-fn fill(field: &mut [u16], text: &str) {
-    let mut at = 0;
-    for letter in text.chars() {
-        if at + letter.len_utf16() >= field.len() {
-            break;
-        }
-        at += letter.encode_utf16(&mut field[at..]).len();
-    }
-    field[at..].fill(0);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -368,14 +360,5 @@ mod tests {
         // Read again since: the next one is another deadline.
         let later = alert("wishes", 9);
         assert_eq!(first_new(vec![later.clone()], &said), Some(later));
-    }
-
-    #[test]
-    fn a_long_text_is_cut_between_letters() {
-        let mut field = [7; 5];
-        fill(&mut field, "ab");
-        assert_eq!(field, [97, 98, 0, 0, 0]);
-        fill(&mut field, "abc🎲");
-        assert_eq!(field, [97, 98, 99, 0, 0]);
     }
 }
