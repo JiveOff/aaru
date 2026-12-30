@@ -211,6 +211,12 @@ Antoine on 2026-12-29, from a mockup.
   An Abyss Lector (2026-12-30) stays at 15% while its shield goes up, and 19 hits of the
   player's game, 1.3 million damage, came back empty. They are forgotten. The hit that reaches
   the lock is not cut by the server: it still counts whole.
+- Other locks keep the damage in the server's copy, as Maguu Kenki changing phase at 70%
+  (2026-12-30, 13 hits). Nothing in the hit tells it. The sign is that no HP message (6587,
+  1010) comes with the copy: `combat/locked.rs` then moves the hit to `Fight::absorbed`.
+  Checked on about 4,730 hits of 14 captures: no other hit is in this case, once those on
+  enemies already at 0 HP are left out. One HP message serves one hit, and comes from 16 ms
+  before the copy to 1 ms after. Never seen in co-op.
 - `Settings::count_shields` (on by default) adds them to the damage, the DPS and the
   duration wherever Aaru shows them. Always go through `Fight::tally` or
   `Summary::tally` for a figure on display. The history keeps both, so that the setting

@@ -115,6 +115,9 @@ impl Combat {
             }
             let after = *seen;
             self.correct(before, after);
+            if !before.confirmed {
+                self.hit_confirmed(at, after);
+            }
             return true;
         }
         self.seen.push_back(Seen {

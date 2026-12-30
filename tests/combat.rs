@@ -497,6 +497,39 @@ fn forgets_the_damage_of_hits_that_took_no_hp() {
 }
 
 #[test]
+fn keeps_hits_on_locked_hp_with_the_shields() {
+    let mut combat = combat();
+    let command = p().combat.command;
+    let hp = |combat: &mut Combat, at, value: f32| {
+        let prop = [int(p().prop.id, PROP_HP), float(p().prop.value, value)];
+        let update = [group(p().props.prop, &prop), int(p().props.entity, SLIME)].concat();
+        combat.command(at, p().props.command, &update);
+    };
+    let twice = |combat: &mut Combat, at, stamp| {
+        for at in [at, at + 40] {
+            combat.command(at, command, &hit(ODETTE, SLIME, 500.0, stamp, &[]));
+        }
+    };
+    // The HP come after the copy, then before it.
+    twice(&mut combat, 1000, 1);
+    hp(&mut combat, 1041, 900.0);
+    hp(&mut combat, 2026, 400.0);
+    twice(&mut combat, 2000, 2);
+    // Two hits at once, one of which took HP.
+    twice(&mut combat, 3000, 3);
+    twice(&mut combat, 3000, 4);
+    hp(&mut combat, 3040, 300.0);
+    // The copy of a hit that the enemy died from can come last.
+    hp(&mut combat, 4000, 0.0);
+    twice(&mut combat, 4000, 5);
+    twice(&mut combat, 4100, 6);
+    combat.command(6000, command, &hit(ODETTE, SLIME, 70.0, 7, &[]));
+    let fight = &combat.fights[0];
+    assert_eq!((fight.hits.len(), fight.total()), (6, 2570.0));
+    assert_eq!((fight.absorbed.len(), fight.total_absorbed()), (1, 500.0));
+}
+
+#[test]
 fn keeps_damage_taken_apart() {
     let mut combat = combat();
     combat.command(1000, p().combat.command, &hit(SLIME, ODETTE, 980.0, 1, &[]));

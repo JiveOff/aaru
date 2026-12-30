@@ -5,6 +5,7 @@ mod effects;
 mod entities;
 mod fight;
 mod hits;
+mod locked;
 mod moves;
 mod pauses;
 mod stage;
@@ -107,6 +108,7 @@ pub struct Combat {
     end: End,
     engaged: Engaged,
     seen: VecDeque<Seen>,
+    locked: locked::Locked,
 }
 
 /// A step of an effect whose bonuses can change while it runs.
@@ -179,10 +181,21 @@ struct Seen {
     confirmed: bool,
 }
 
+impl Seen {
+    /// Whether this is the hit that the fight counted.
+    fn made(&self, hit: &Hit) -> bool {
+        hit.at == self.at
+            && hit.attacker == self.key.attacker
+            && hit.target == self.key.target
+            && hit.damage == self.damage
+    }
+}
+
 impl Combat {
     /// True if the command is about combat: the display needs a refresh.
     pub fn command(&mut self, at: i64, id: u16, message: &[u8]) -> bool {
         self.settle(at);
+        self.set_locked_apart(at);
         let Some(command) = protocol::current().identify(id) else {
             return false;
         };
