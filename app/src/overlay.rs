@@ -41,11 +41,11 @@ use crate::settings::Settings;
 use crate::text::Text;
 use crate::theme;
 use crate::view::Stats;
-use crate::view::motion::smooth;
+use crate::view::motion::{glide, smooth};
 
 use buffs::{Buffs, Ring};
 use guide::Lead;
-use layout::{Edge, Element as Part, Layout, Scene};
+use layout::{Edge, Element as Part, Layout, Place, Scene};
 use nearby::{Chests, Nearby, Shape};
 use node::{Child, Node, div, h_flex, v_flex};
 use pity::Pity;
@@ -65,6 +65,8 @@ pub const SHORTEST_FRAME: Duration = Duration::from_millis(12);
 const APPEAR: f32 = 0.22;
 const DISAPPEAR: f32 = 0.25;
 const NEW_STEP: f32 = 0.18;
+/// The chests and the guide, from their place to the one they have in fights.
+const CROSS: f32 = 0.45;
 /// Pace of the radar's zoom: most of it takes about half a second.
 const ZOOM: f32 = 5.;
 /// The mouse's pointer over the game counts after this long.
@@ -273,6 +275,11 @@ impl Display {
     fn player(&self) -> Option<Player> {
         let lead = self.lead.as_ref().and_then(|lead| lead.player);
         lead.or(self.nearby.as_ref().map(|nearby| nearby.player))
+    }
+
+    /// The chests or the guide.
+    fn has_radar(&self) -> bool {
+        self.nearby.is_some() || self.lead.is_some()
     }
 
     /// Whether it changes all the time.
@@ -529,11 +536,21 @@ struct Motion {
     /// These two leave at once.
     training: Fade<Training>,
     lead: Fade<Lead>,
+    /// These two have another place in fights.
+    crossing: Option<Crossing>,
     /// Another character's turn.
     turn: Option<Instant>,
     /// Another action to play.
     step: Option<Instant>,
     bars: Bars,
+}
+
+/// The chests and the guide, between their two places.
+#[derive(Clone, Copy)]
+struct Crossing {
+    /// Where they were when it began: 0 at their usual place, 1 at the one of fights.
+    from: f32,
+    at: Instant,
 }
 
 /// An element that comes and goes.
@@ -645,8 +662,18 @@ impl Motion {
         }
     }
 
+    /// Where the chests and the guide are between their two places, as in `Crossing`.
+    fn crossed(&self, in_fight: bool) -> f32 {
+        let to = f32::from(u8::from(in_fight));
+        self.crossing.map_or(to, |Crossing { from, at }| {
+            from + (to - from) * glide(at.elapsed().as_secs_f32() / CROSS)
+        })
+    }
+
     /// Forgets what is over. True as long as something moves.
     fn settle(&mut self) -> bool {
+        self.crossing
+            .take_if(|crossing| crossing.at.elapsed().as_secs_f32() >= CROSS);
         for step in [&mut self.turn, &mut self.step] {
             step.take_if(|at| at.elapsed().as_secs_f32() >= NEW_STEP);
         }
@@ -667,6 +694,7 @@ impl Motion {
             self.lead.settle(),
         ];
         elements.contains(&true)
+            || self.crossing.is_some()
             || self.turn.is_some()
             || self.step.is_some()
             || self.bars.moved.is_some()
@@ -761,9 +789,23 @@ impl Board {
         if let (Some(buffs), Some(before)) = (&mut display.buffs, &self.display.buffs) {
             buffs.follow(before);
         }
+        // What leaves fades where it was.
+        if shown && !display.has_radar() {
+            display.in_fight = self.display.in_fight;
+        }
         if !shown || !self.animated {
             self.motion = Motion::default();
         } else if display != self.display {
+            let crosses = display.in_fight != self.display.in_fight
+                && display.has_radar()
+                && self.display.has_radar()
+                && layout.place(Part::FightRadar) != layout.radar;
+            if crosses {
+                self.motion.crossing = Some(Crossing {
+                    from: self.motion.crossed(self.display.in_fight),
+                    at: Instant::now(),
+                });
+            }
             self.motion.change(&self.display, &display);
         }
         self.follow(display.player(), shown);
@@ -866,6 +908,8 @@ impl Board {
             keys: self.keys,
             motion: &self.motion,
             layout: self.display.arranged(self.layout),
+            radar: [self.layout.radar, self.layout.place(Part::FightRadar)],
+            crossed: self.motion.crossed(self.display.in_fight),
             ui,
             screen: [game.width, game.height].map(|l| l / ui.px(1.)),
         };
@@ -1114,11 +1158,21 @@ struct Drawing<'a> {
     keys: Keys,
     motion: &'a Motion,
     layout: Layout,
+    /// The usual place of the chests and the guide, and the one of fights.
+    radar: [Place; 2],
+    /// How far they are from the first to the second, from 0 to 1.
+    crossed: f32,
     ui: Ui,
     screen: [f32; 2],
 }
 
 impl Drawing<'_> {
+    /// Left and top of the chests or the guide, of this size.
+    fn radar_position(&self, size: [f32; 2]) -> [f32; 2] {
+        let [usual, fight] = self.radar.map(|place| place.position(size, self.screen));
+        [0, 1].map(|axis| usual[axis] + (fight[axis] - usual[axis]) * self.crossed)
+    }
+
     /// Everything on display, what matters most on top. `player` and `span`: where to draw the
     /// player and how far the radar shows, when they move.
     fn elements(&self, display: &Display, player: Option<Player>, span: Option<f32>) -> Vec<Node> {
@@ -1162,8 +1216,12 @@ impl Drawing<'_> {
     /// Where the other elements are: left, top, width and height. The marks of the circle
     /// stay away from them.
     fn taken(&self, display: &Display, nearby: &Nearby) -> Vec<[f32; 4]> {
-        let area = |place: layout::Place, size: [f32; 2]| {
+        let area = |place: Place, size: [f32; 2]| {
             let [left, top] = place.position(size, self.screen);
+            [left, top, size[0], size[1]]
+        };
+        let radar_area = |size: [f32; 2]| {
+            let [left, top] = self.radar_position(size);
             [left, top, size[0], size[1]]
         };
         let log = self.motion.log.last(display.log.as_ref()).map(|log| {
@@ -1181,9 +1239,9 @@ impl Drawing<'_> {
         let action = display.training.as_ref();
         let action = action.map(|_| area(self.layout.action, ACTION));
         let radar = nearby.shape.has_radar();
-        let radar = radar.then(|| area(self.layout.radar, nearby::RADAR));
+        let radar = radar.then(|| radar_area(nearby::RADAR));
         let lead = display.lead.as_ref();
-        let lead = lead.map(|lead| area(self.layout.radar, lead.size()));
+        let lead = lead.map(|lead| radar_area(lead.size()));
         let buffs = display.buffs.as_ref();
         let buffs = buffs.map(|buffs| area(self.layout.buffs, buffs.size()));
         [damage, log, buffs, action, radar, lead]
@@ -1870,6 +1928,8 @@ impl Preview {
             keys: Keys::default(),
             motion: &self.motion,
             layout,
+            radar: [layout.radar; 2],
+            crossed: 0.,
             ui,
             screen,
         };
@@ -1986,10 +2046,10 @@ fn key_cap(key: char, size: f32, ui: Ui) -> Node {
 mod tests {
     // Not everything: `gpui_kit::test` would replace the usual `#[test]`.
     use super::{
-        Bars, Board, CUT, Chests, DEMO, Display, Duration, Glide, Instant, Keys, LOG, Layout, Log,
-        Member, Model, Moment, Names, Nearby, POINTER, Part, Played, Pointer, Preview, Progress,
-        SMALLEST, Scene, Settings, Shape, Step, Talent, Training, Ui, Verdict, Wait, button, color,
-        px, size, theme,
+        Bars, Board, CROSS, CUT, Chests, DEMO, Display, Duration, Glide, Instant, Keys, LOG,
+        Layout, Log, Member, Model, Moment, Names, Nearby, POINTER, Part, Played, Pointer, Preview,
+        Progress, SMALLEST, Scene, Settings, Shape, Step, Talent, Training, Ui, Verdict, Wait,
+        button, color, px, size, theme,
     };
     use aaru_core::lang::Lang;
 
@@ -2240,6 +2300,48 @@ mod tests {
             display.arranged(layout).radar.x.gap
         };
         assert_eq!([place(false), place(true)], [60, 500]);
+    }
+
+    #[test]
+    fn the_chests_slide_to_their_place_in_fights() {
+        let mut settings = Settings::default();
+        settings.overlay_chests.on = true;
+        let chests = Nearby::example(&settings);
+        let show = |board: &mut Board, settings: &Settings, nearby: bool, in_fight, animated| {
+            let display = Display {
+                nearby: chests.clone().filter(|_| nearby),
+                in_fight,
+                ..Display::default()
+            };
+            board.update(Some(display), Keys::default(), settings, animated);
+            board.motion.crossed(board.display.in_fight)
+        };
+        // The same place: nothing to draw again.
+        let mut board = Board::default();
+        show(&mut board, &settings, true, false, true);
+        show(&mut board, &settings, true, true, true);
+        assert!(board.motion.crossing.is_none());
+        settings.overlay_layout.place_mut(Part::FightRadar).x.gap = 500;
+        // In place at once when they appear, wherever that is.
+        let mut board = Board::default();
+        assert_eq!(show(&mut board, &settings, true, true, true), 1.);
+        assert!(show(&mut board, &settings, true, false, true) > 0.9);
+        // A new fight halfway: back from where they are.
+        let half = Duration::from_secs_f32(CROSS / 4.);
+        board.motion.crossing.as_mut().unwrap().at -= half;
+        let before = board.motion.crossed(false);
+        assert!(before > 0.05 && before < 0.95);
+        assert!((show(&mut board, &settings, true, true, true) - before).abs() < 0.05);
+        board.motion.crossing.as_mut().unwrap().at -= half * 4;
+        assert_eq!(board.motion.crossed(true), 1.);
+        board.advance();
+        assert!(board.motion.crossing.is_none());
+        // The last one is taken during the fight: it fades there.
+        assert_eq!(show(&mut board, &settings, false, false, true), 1.);
+        assert!(board.motion.crossing.is_none());
+        // Without animations.
+        show(&mut board, &settings, true, true, false);
+        assert_eq!(show(&mut board, &settings, true, false, false), 0.);
     }
 
     #[test]
