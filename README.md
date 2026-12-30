@@ -146,6 +146,9 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
   imports paimon.moe files, and exports CSV for spreadsheets.
 - **Inventory**: materials, weapons and currencies, with a search. Open Feedback in game, and
   Aaru also shows where your primogems, crystals and resin came from and went.
+- **What the game forgets**: it only keeps your wishes for a year, and the history of your
+  primogems for six months. Aaru keeps what it has read, and tells you on the overview when to
+  open them in game to lose nothing.
 - **Export the account** from the overview, in any of these formats, as a file or to the
   clipboard. Each page also exports its own list.
 - **To do**: choose the characters and weapons to raise, and see what is missing from your
