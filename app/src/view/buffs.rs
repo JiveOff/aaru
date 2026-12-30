@@ -226,7 +226,7 @@ impl Stats {
                 div()
                     .flex_shrink_0()
                     .text_color(theme::secondary())
-                    .child(self.conditions(line)),
+                    .child(self.amounts(line)),
             )
         };
         let bars = spans.iter().enumerate().map(|(i, span)| {
@@ -272,7 +272,7 @@ impl Stats {
         let source = source.filter(|source| *source != name);
         let parts: Vec<String> = source
             .into_iter()
-            .chain([name, self.conditions(line)])
+            .chain([name, self.amounts(line)])
             .collect();
         let hint: SharedString = parts.join(" · ").into();
         let id = (
@@ -350,25 +350,6 @@ impl Stats {
             }))
     }
 
-    /// With what the hit must be: behind one, it is known.
-    fn conditions(&self, line: &Line) -> String {
-        let text = self.text();
-        let only = match line.only {
-            Some(Only::Against) => {
-                let talent = line.buff.against(self.settings.language);
-                talent.map(|talent| text.buff_against(talent))
-            }
-            Some(Only::SomeAttacks) => Some(text.fight.some_attacks.into()),
-            // The stat already tells.
-            Some(Only::Boosted) | None => None,
-        };
-        let amounts = self.amounts(line);
-        match only {
-            Some(only) => format!("{amounts} · {only}"),
-            None => amounts,
-        }
-    }
-
     fn amounts(&self, line: &Line) -> String {
         let text = self.text();
         let mut amounts = text.buff_stats(&line.stats);
@@ -380,6 +361,18 @@ impl Stats {
         }
         if line.on_cryo {
             amounts = format!("{amounts} · {}", text.fight.on_cryo);
+        }
+        // For a reaction, the stat already tells.
+        let only = match line.only {
+            Some(Only::Against) => {
+                let talent = line.buff.against(self.settings.language);
+                talent.map(|talent| text.buff_against(talent))
+            }
+            Some(Only::SomeAttacks) => Some(text.fight.some_attacks.into()),
+            Some(Only::Boosted) | None => None,
+        };
+        if let Some(only) = only {
+            amounts = format!("{amounts} · {only}");
         }
         if let Some(hits) = line.hits {
             amounts = format!("{amounts} · {}", text.buff_hits(hits));

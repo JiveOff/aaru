@@ -603,6 +603,7 @@ pub struct Line<'a> {
     pub level: Option<u32>,
     /// Only counts on enemies with Cryo or Frozen on them.
     pub on_cryo: bool,
+    /// Not told behind a hit.
     pub only: Option<Only>,
     /// Start and end, in order and apart from each other.
     pub spans: Vec<(i64, i64)>,
@@ -681,6 +682,8 @@ impl Fight {
                 let sure = line.only == Some(Only::SomeAttacks);
                 line.stats
                     .retain(|(stat, _)| matters(*stat) && (sure || stat.concerns(hit)));
+                // This hit is one of them.
+                line.only = None;
             }
             lines.retain(|line| !line.stats.is_empty());
             lines
