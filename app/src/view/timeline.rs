@@ -3,7 +3,7 @@
 use aaru_core::combat::Tally;
 use aaru_core::gcsim::{self, Stay};
 
-use super::buffs::Axis;
+use super::buffs::{self, Axis, HitKey};
 use super::curves::{Curves, Drawn, HEIGHT, scale};
 use super::gauges::{Row, Section, rows};
 use super::strikes::Strike;
@@ -59,6 +59,8 @@ const FACED: f32 = 0.025;
 const LINE: f32 = 14.;
 /// Width of what is lit under the mouse, at least.
 const LIT: f32 = 10.;
+/// How far the mouse may go during a click.
+const STILL: f32 = 4.;
 /// Labels of the axis, at most.
 const TICKS: i64 = 9;
 
@@ -92,6 +94,10 @@ impl Stats {
             } else {
                 slices(axis).collect()
             };
+            let keys = groups
+                .iter()
+                .map(|group| group.iter().map(|s| buffs::key(s.hit)));
+            let keys: Rc<[Rc<[HitKey]>]> = keys.map(Iterator::collect).collect();
             let under = self.fight_view.under_mouse.filter(|i| *i < stops.len());
             let highest = if each_hit {
                 strikes
@@ -131,7 +137,7 @@ impl Stats {
                 .children(self.gauges(Section::Energy, &energy, axis, cx))
                 .children(buffs)
                 .children(self.gauges(Section::Health, &health, axis, cx))
-                .child(across().child(self.follow_mouse(stops.clone(), axis, cx)))
+                .child(across().child(self.follow_mouse(stops.clone(), keys, axis, cx)))
                 .children(under.map(|i| {
                     let values = if each_hit {
                         self.strike_details(fight, &groups[i]).into_any_element()
@@ -235,10 +241,12 @@ impl Stats {
             )
     }
 
-    /// Keeps `under_mouse` right, and lights what is there through the whole timeline.
+    /// Keeps `under_mouse` right, and lights what is there through the whole timeline. A click
+    /// opens the hits there: `hits` has those of each stop, or nothing with the curves.
     fn follow_mouse(
         &self,
         stops: Rc<[Stop]>,
+        hits: Rc<[Rc<[HitKey]>]>,
         axis: Axis,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
@@ -258,6 +266,10 @@ impl Stats {
             |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
             move |bounds, hitbox, window, cx| {
                 zoom::listen(axis, &hitbox, &stats, window);
+                if let Some(hits) = shown.and_then(|i| hits.get(i)) {
+                    window.set_cursor_style(CursorStyle::PointingHand, &hitbox);
+                    open_on_click(hits.clone(), &hitbox, &stats, window);
+                }
                 let correct = move |now: Option<usize>, cx: &mut App| {
                     if now != shown {
                         stats.update(cx, |this, cx| {
@@ -504,6 +516,33 @@ fn backdrop(levels: Vec<f64>, swaps: Vec<f32>) -> impl IntoElement {
     )
     .absolute()
     .inset_0()
+}
+
+/// Not after a move, which is for a zoomed timeline to follow.
+fn open_on_click(hits: Rc<[HitKey]>, hitbox: &Hitbox, stats: &Entity<Stats>, window: &mut Window) {
+    let (over, view) = (hitbox.clone(), stats.clone());
+    window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+        let left = event.button == MouseButton::Left;
+        if phase == DispatchPhase::Bubble && left && over.is_hovered(window) {
+            view.update(cx, |this, _| this.fight_view.pressed = Some(event.position));
+        }
+    });
+    let (over, view) = (hitbox.clone(), stats.clone());
+    window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+        if phase != DispatchPhase::Bubble || event.button != MouseButton::Left {
+            return;
+        }
+        view.update(cx, |this, cx| {
+            let from = this.fight_view.pressed.take();
+            let still = from.is_some_and(|from| {
+                let moved = event.position - from;
+                moved.x.as_f32().hypot(moved.y.as_f32()) < STILL
+            });
+            if still && over.is_hovered(window) {
+                this.open_hits(hits.clone(), window, cx);
+            }
+        });
+    });
 }
 
 /// From where it starts to where it ends, with an edge on both sides.
