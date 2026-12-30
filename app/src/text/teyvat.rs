@@ -1,0 +1,150 @@
+//! Sending the account to Teyvat.me.
+
+use aaru_core::leyline::Part;
+
+pub struct Teyvat {
+    pub name: &'static str,
+    pub detail: &'static str,
+    pub key: &'static str,
+    /// Where it is kept.
+    pub key_detail: &'static str,
+    pub save_key: &'static str,
+    pub remove_key: &'static str,
+    pub find_key: &'static str,
+    pub not_a_key: &'static str,
+    pub parts: &'static str,
+    pub parts_detail: &'static str,
+    characters: [&'static str; 2],
+    weapons: &'static str,
+    artifacts: &'static str,
+    materials: [&'static str; 2],
+    achievements: [&'static str; 2],
+    exploration: [&'static str; 2],
+    profile: [&'static str; 2],
+    rank: &'static str,
+    pub live: &'static str,
+    pub live_detail: &'static str,
+    pub nothing: &'static str,
+    pub accepted: &'static str,
+    /// Under the two above.
+    pub when_connected: &'static str,
+    pub soon: &'static str,
+    pub sending: &'static str,
+    /// Followed by a time.
+    pub sent: &'static str,
+    /// Around the name of the account there.
+    pub account: [&'static str; 2],
+    pub key_refused: &'static str,
+    pub key_refused_detail: &'static str,
+    pub other_account: &'static str,
+    pub other_account_detail: &'static str,
+    pub later: &'static str,
+    pub tomorrow: &'static str,
+    pub tomorrow_detail: &'static str,
+    pub failed: &'static str,
+    pub see: &'static str,
+    pub send_now: &'static str,
+}
+
+impl Teyvat {
+    /// Its name, and what is in it when the name does not tell.
+    pub fn part(&self, part: Part) -> (&'static str, Option<&'static str>) {
+        let detailed = |[name, detail]: [&'static str; 2]| (name, Some(detail));
+        match part {
+            Part::Characters => detailed(self.characters),
+            Part::Weapons => (self.weapons, None),
+            Part::Artifacts => (self.artifacts, None),
+            Part::Materials => detailed(self.materials),
+            Part::Achievements => detailed(self.achievements),
+            Part::Exploration => detailed(self.exploration),
+            Part::Profile => detailed(self.profile),
+            Part::Rank => (self.rank, None),
+        }
+    }
+}
+
+pub(super) static ENGLISH: Teyvat = Teyvat {
+    name: "Send my account to Teyvat.me",
+    detail: "A fan site that follows your account over time. While this is off, nothing goes there.",
+    key: "Import key",
+    #[cfg(windows)]
+    key_detail: "Kept by Windows, never in the settings nor in the diagnostic information.",
+    #[cfg(not(windows))]
+    key_detail: "Kept in a file that only you can read, never in the settings nor in the diagnostic information.",
+    save_key: "Save",
+    remove_key: "Remove",
+    find_key: "Where is my key?",
+    not_a_key: "This is not an import key: they start with gdt_.",
+    parts: "What goes there",
+    parts_detail: "Your UID always goes: it tells the site whose account this is.",
+    characters: ["Characters", "Levels, talents, friendship"],
+    weapons: "Weapons",
+    artifacts: "Artifacts",
+    materials: ["Materials", "With Mora and Primogems"],
+    achievements: ["Achievements", "With their date"],
+    exploration: ["Exploration", "Progress of each area"],
+    profile: ["Profile", "Nickname, signature, picture"],
+    rank: "Adventure Rank",
+    live: "Live sync",
+    live_detail: "What changes, while you play. Otherwise, once each time you log into the game.",
+    nothing: "Nothing sent yet",
+    accepted: "Key accepted",
+    when_connected: "Your account goes the next time you log into the game.",
+    soon: "Your account is about to go.",
+    sending: "Sending…",
+    sent: "Sent at",
+    account: ["Account “", "” on Teyvat.me"],
+    key_refused: "Key refused",
+    key_refused_detail: "Teyvat.me does not know this key, or no longer. Make another one there.",
+    other_account: "Key of another account",
+    other_account_detail: "Nothing was sent. Take a key for all your accounts, in the settings of Teyvat.me.",
+    later: "Teyvat.me did not take it, Aaru will try again",
+    tomorrow: "Enough for today",
+    tomorrow_detail: "Teyvat.me takes no more from this account until tomorrow.",
+    failed: "Teyvat.me refused this account",
+    see: "See on Teyvat.me",
+    send_now: "Send now",
+};
+
+pub(super) static FRENCH: Teyvat = Teyvat {
+    name: "Envoyer mon compte sur Teyvat.me",
+    detail: "Un site de fans qui suit ton compte dans le temps. Tant que c'est coupé, rien n'y part.",
+    key: "Clé d'import",
+    #[cfg(windows)]
+    key_detail: "Rangée par Windows, jamais dans les réglages ni dans le diagnostic.",
+    #[cfg(not(windows))]
+    key_detail: "Rangée dans un fichier que toi seul peux lire, jamais dans les réglages ni dans le diagnostic.",
+    save_key: "Enregistrer",
+    remove_key: "Retirer",
+    find_key: "Où trouver ma clé ?",
+    not_a_key: "Ce n'est pas une clé d'import : elles commencent par gdt_.",
+    parts: "Ce qui part",
+    parts_detail: "Ton UID part toujours : c'est lui qui dit au site de quel compte il s'agit.",
+    characters: ["Personnages", "Niveaux, aptitudes, amitié"],
+    weapons: "Armes",
+    artifacts: "Artéfacts",
+    materials: ["Matériaux", "Moras et primo-gemmes compris"],
+    achievements: ["Succès", "Avec leur date"],
+    exploration: ["Exploration", "Progression de chaque zone"],
+    profile: ["Profil", "Pseudo, signature, avatar"],
+    rank: "Rang d'aventure",
+    live: "Synchro en direct",
+    live_detail: "Ce qui change, pendant que tu joues. Sinon, une fois par connexion au jeu.",
+    nothing: "Rien d'envoyé pour l'instant",
+    accepted: "Clé acceptée",
+    when_connected: "Ton compte partira à ta prochaine connexion au jeu.",
+    soon: "Ton compte va partir.",
+    sending: "Envoi…",
+    sent: "Envoyé à",
+    account: ["Compte « ", " » sur Teyvat.me"],
+    key_refused: "Clé refusée",
+    key_refused_detail: "Teyvat.me ne connaît pas cette clé, ou plus. Crées-en une autre là-bas.",
+    other_account: "Clé d'un autre compte",
+    other_account_detail: "Rien n'est parti. Prends une clé pour tous tes comptes, dans les réglages de Teyvat.me.",
+    later: "Teyvat.me ne l'a pas pris, Aaru va réessayer",
+    tomorrow: "C'est tout pour aujourd'hui",
+    tomorrow_detail: "Teyvat.me ne prend plus rien de ce compte jusqu'à demain.",
+    failed: "Teyvat.me a refusé ce compte",
+    see: "Voir sur Teyvat.me",
+    send_now: "Envoyer maintenant",
+};

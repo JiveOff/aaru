@@ -42,6 +42,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | [training.md](dev/training.md) | The Training page, off in published builds. |
 | [interface.md](dev/interface.md) | Keyboard, animations, first launch, overlay, and Aaru without its window. |
 | [account.md](dev/account.md) | Wishes, achievements, inventory, goals, and one folder per account. |
+| [teyvat.md](dev/teyvat.md) | Sending the account to Teyvat.me: what goes, when, and what the site expects. Reading the points of its map. |
 | [listening.md](dev/listening.md) | The WebSocket's debug mode, and what it withholds. |
 | [map.md](dev/map.md) | The Map page: chests, position, where the player went, and the official map. |
 | [routes.md](dev/routes.md) | Farming routes: where they come from, the teleport points, and the guide over the game. |
@@ -58,8 +59,9 @@ Read only the one your work touches, and write what you learn there rather than 
 | `src/session.rs`, `src/game.rs` | When the game opens and closes, from its packets and the system's process list. |
 | `src/tracker.rs`, `src/zones.rs`, `src/endgame.rs` | Location and game mode. |
 | `src/trail.rs`, `app/src/view/map/trail.rs` | Where the player went: the file, and its lines on the map. |
+| `src/quests.rs`, `config/quest_points.toml` | Which World Quests the points of the official map stand for. |
 | `src/found.rs` | The points that the player marked as found on the Map page. |
-| `src/ticks.rs`, `app/src/view/map/import.rs` | The points that the player ticked on the official map, and the window to paste them. |
+| `src/ticks.rs`, `app/src/view/map/import.rs` | The points that the player ticked on the official map, and the window to paste them. `src/teyvat_map.rs` reads those of Teyvat.me's map. |
 | `src/routes.rs`, `src/water.rs`, `src/guide.rs` | Farming routes, the water that they avoid, and the player along one of them. |
 | `src/combat.rs`, `src/origins.rs`, `src/steps.rs` | Fights, where damage comes from, which hit of a string. `combat/` has a file for each kind of news: hits, effects, moves, entities, DPS tests, and `fight.rs` for the fight as kept. |
 | `src/history.rs`, `src/fight_store.rs` | Past fights: totals of all of them, and the recent ones whole. |
@@ -74,6 +76,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `src/wish_log.rs` | Reads it from the game's web service. |
 | `src/wish_files.rs` | UIGF (StarDB), paimon.moe and CSV files. |
 | `src/server.rs`, `app/src/tools.rs`, `app/src/tools/` | WebSocket for other tools: the server, and what it sends. Documented in `docs/websocket.md`. |
+| `src/leyline.rs`, `src/teyvat.rs`, `app/src/teyvat.rs`, `src/secret.rs` | The account sent to Teyvat.me, see [dev/teyvat.md](dev/teyvat.md): the file, the requests, when they go, and where the key is kept. |
 | `docs/aaru.proto`, `build.rs`, `src/protobuf.rs` | The same messages in protobuf, made from the JSON by following the `.proto`. A new field must be added there: a test of the app fails otherwise. |
 | `LICENSE`, `NOTICE.md` | GPL-3.0-only for the code after 0.1.3, and what it does not cover. |
 | `about.toml`, `about.hbs`, `deny.toml` | Licenses a dependency may have, and the file of their texts that goes with a published build. |
@@ -83,6 +86,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `src/github.rs` | Questions to GitHub about new versions and announcements, and how often. |
 | `src/updates.rs`, `.github/workflows/release.yml` | Finding, checking and installing a newer version, and the draft release made from a tag. |
 | `app/src/view/whats_new.rs` | What changed, shown after an update. It reads the release notes: their format is in `docs/releases.md`. |
+| `app/src/view/releases.rs` | The notes of every version, in the settings. |
 | `src/announcements.rs`, `app/src/view/notice.rs` | The line above the page, from Antoine's issues on GitHub. How to write one: `docs/releases.md`. |
 | `src/client.rs` | The version of the game, read when it logs in, and whether it is newer than `config/protocol.toml`. |
 | `app/src/home.rs`, `app/src/tray.rs` | The main window, which may close while Aaru runs, and the icon of the notification area. |
@@ -110,6 +114,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `data/`, `tools/sources.toml` | The game's data, not in Git since 2026-12-29 (asked by Antoine). `python3 tools/update.py` makes it, from the commits listed in `sources.toml`; `build.rs` says when to run it again. Never edit it by hand, nor commit it: change the script. |
 | `.github/workflows/data.yml` | Makes it for the other workflows, and keeps it in a cache until a script or a source changes. |
 | `docs/fight-format.md`, `src/fight_file.rs` | Open format for shared fights, and its export. |
+| `src/notebook.rs`, `app/src/view/map/players.rs` | The routes made by players, read live from Qiqi's Notebook with its team's agreement: see `dev/routes.md`. |
 | `src/images.rs`, `app/src/assets.rs` | The game's images: downloaded when first shown, then kept in `images`, beside an installed Aaru, otherwise in `%APPDATA%\Aaru`. |
 | `app/src/arrival.rs` | The grey shape in the place of an image that is not there yet, and how the image comes in. |
 | `app/src/pictures.rs` | The same images once decoded: show them with `picture`, never with `img` and a name, or GPUI keeps them until Aaru closes. |

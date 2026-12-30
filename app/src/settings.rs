@@ -5,7 +5,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use aaru_core::combat::Count;
+use aaru_core::guide::Source;
 use aaru_core::lang::Lang;
+use aaru_core::notebook::Listed;
 use aaru_core::routes::Kind as Gate;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -18,6 +20,7 @@ use crate::overlay::nearby::Chests;
 use crate::overlay::web::Streaming;
 use crate::presence::Presence;
 use crate::setup;
+use crate::teyvat::Sending;
 use crate::tools::Tools;
 use aaru_core::map::Kind;
 use aaru_core::roster::Sort;
@@ -31,6 +34,8 @@ pub struct Settings {
     pub images: bool,
     /// Show the characters of the next version, asked to another site.
     pub upcoming: bool,
+    /// Ask Qiqi's Notebook for the routes of players.
+    pub notebook: bool,
     /// Exploration above 100%, on its page.
     pub true_exploration: bool,
     /// Look for a new version on GitHub.
@@ -110,6 +115,8 @@ pub struct Settings {
     pub map: MapFilters,
     /// The WebSocket for other tools.
     pub tools: Tools,
+    /// The account, to Teyvat.me.
+    pub teyvat: Sending,
 }
 
 impl Default for Settings {
@@ -119,6 +126,7 @@ impl Default for Settings {
             discord: true,
             images: true,
             upcoming: false,
+            notebook: true,
             true_exploration: false,
             updates: true,
             news_read: None,
@@ -156,6 +164,7 @@ impl Default for Settings {
             presence: Presence::default(),
             map: MapFilters::default(),
             tools: Tools::default(),
+            teyvat: Sending::default(),
         }
     }
 }
@@ -168,6 +177,8 @@ pub struct MapFilters {
     pub unseen: bool,
     pub challenges: bool,
     pub puzzles: bool,
+    /// The points of the World Quests that the game has not opened yet.
+    pub closed_quests: bool,
     /// Where the player went.
     pub trail: bool,
     /// Aaru's own route is wanted even when the site has one, whatever the material.
@@ -180,6 +191,9 @@ pub struct MapFilters {
     /// by default: settings saved before it did not say whether they were wanted.
     pub hidden: BTreeSet<Kind>,
     pub mora: bool,
+    /// Routes that the player keeps at hand: kinds of points, then those of players.
+    pub favorite_labels: BTreeSet<u64>,
+    pub favorite_routes: Vec<Listed>,
 }
 
 impl Default for MapFilters {
@@ -190,17 +204,45 @@ impl Default for MapFilters {
             unseen: true,
             challenges: true,
             puzzles: true,
+            closed_quests: true,
             trail: true,
             complete_routes: false,
             points: BTreeSet::new(),
             gates_off: BTreeSet::new(),
             hidden: BTreeSet::new(),
             mora: false,
+            favorite_labels: BTreeSet::new(),
+            favorite_routes: Vec::new(),
         }
     }
 }
 
 impl MapFilters {
+    pub fn is_favorite(&self, route: &Source) -> bool {
+        match route {
+            Source::Label(label) => self.favorite_labels.contains(label),
+            Source::Notebook(id) => self.favorite_routes.iter().any(|r| r.id == *id),
+        }
+    }
+
+    /// Keeps this route, or not any more. `listed`: what to show of a player's route.
+    pub fn turn_favorite(&mut self, route: &Source, listed: Option<Listed>) {
+        let kept = self.is_favorite(route);
+        match route {
+            Source::Label(label) if kept => {
+                self.favorite_labels.remove(label);
+            }
+            Source::Label(label) => {
+                self.favorite_labels.insert(*label);
+            }
+            Source::Notebook(id) if kept => self.favorite_routes.retain(|r| r.id != *id),
+            Source::Notebook(id) => {
+                let listed = listed.filter(|listed| listed.id == *id);
+                self.favorite_routes.extend(listed);
+            }
+        }
+    }
+
     /// Whether a kind of chests or oculi is on.
     pub fn shows_kind(&self, kind: Kind) -> bool {
         match kind {
@@ -344,6 +386,8 @@ fn adopt(user: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use aaru_core::leyline::Part;
+
     use super::*;
     use crate::listing::{Lengths, Place};
     use crate::overlay::nearby::Shape;
@@ -356,6 +400,7 @@ mod tests {
             discord: false,
             images: false,
             upcoming: true,
+            notebook: false,
             true_exploration: true,
             updates: false,
             news_read: Some("0.1.2".into()),
@@ -427,6 +472,11 @@ mod tests {
                 on: true,
                 key: "abc".into(),
                 ..Tools::default()
+            },
+            teyvat: Sending {
+                on: true,
+                live: true,
+                parts: vec![Part::Weapons],
             },
         };
         let text = toml::to_string(&settings).unwrap();

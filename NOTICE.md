@@ -52,6 +52,7 @@ both belong to HoYoverse.
 | Shizuka | - | thanks only | - |
 | [animegamedata2](https://gitlab.com/Dimbreath/animegamedata2) | Dimbreath | most of `data/`, made when building, not in this repository | © HoYoverse |
 | [Project Amber](https://gi.yatta.moe) | gi.yatta.moe | the game's images and the descriptions of talents, not in this repository | © HoYoverse |
+| [Qiqi's Notebook](https://qiqis-notebook.com) | its team and the authors of the routes | the routes made by players, not in this repository; its team agreed | none found |
 | [gcsim](https://github.com/genshinsim/gcsim) | genshinsim | `data/gcsim.json`: the names it knows | AGPL-3.0 |
 | [paimon.moe](https://github.com/MadeBaruna/paimon-moe) | Made Baruna | `data/banners.json`: past banners | MIT |
 | [genshin-anomaly](https://github.com/JoLoZ/genshin-anomaly) | JoLoZ | `config/exploration_max.toml`: the highest exploration known per area | Apache-2.0 |
@@ -60,6 +61,7 @@ both belong to HoYoverse.
 | [reliquary-archiver](https://github.com/IceDynamix/reliquary-archiver) | IceDynamix | thanks only | MIT |
 | [Genshin Optimizer](https://github.com/frzyc/genshin-optimizer) | frzyc | thanks only | MIT |
 | [UIGF](https://uigf.org) | UIGF-org | thanks only | MIT |
+| [Teyvat.me](https://teyvat.me) | tawan475 | thanks only | MIT |
 | [GPUI](https://github.com/zed-industries/gpui) | Zed Industries | dependency | Apache-2.0 |
 | [GPUI Kit](https://github.com/longbridge/gpui-kit) | Longbridge | dependency | Apache-2.0 |
 | [Inter](https://github.com/rsms/inter) | The Inter Project Authors | `src/fonts/`, see `config/LICENSE-inter` | OFL-1.1 |
@@ -80,6 +82,9 @@ listed at its top. Its license, Apache-2.0, is in `config/LICENSE-genshin-anomal
 
 The fonts of `src/fonts/` are Inter, cut down by `src/fonts/make.py`. They stay under the SIL Open
 Font License 1.1, also inside the executable: see `config/LICENSE-inter`.
+
+`tools/build_marks.py` takes the table of the points of Teyvat.me's map. Its license, MIT, is in
+`config/LICENSE-teyvat-me`.
 
 `.claude/skills/gpui-kit/` is a copy of GPUI Kit's own guide, under Apache-2.0: see its
 `LICENSE`.

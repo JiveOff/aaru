@@ -26,6 +26,7 @@ use aaru_core::protocol;
 use aaru_core::replay::{self, Entry};
 use aaru_core::report;
 use aaru_core::roster::Roster;
+use aaru_core::teyvat::Key;
 use aaru_core::ticks::Ticks;
 use aaru_core::tracker::{Shown, Tracker};
 use aaru_core::trail::Trail;
@@ -39,6 +40,7 @@ use crate::assets;
 use crate::listing::Listing;
 use crate::presence::Presence;
 use crate::settings::{self, Settings};
+use crate::teyvat::{self, Sender, Sending};
 use crate::tools::{self, Running, Tools};
 use crate::wishes::Outcome;
 
@@ -143,6 +145,10 @@ pub struct Model {
     pub names: Names,
     /// The WebSocket for other tools.
     pub tools: Running,
+    /// What goes to Teyvat.me.
+    pub teyvat: Sender,
+    /// Changes with the characters, the bag and the rest of the account.
+    pub account_version: u64,
     /// Changes whenever there is something new to display.
     pub version: u64,
     tracker: Tracker,
@@ -186,6 +192,8 @@ impl Model {
             count: settings.count(),
             listing: settings.listing.clone(),
             tools: Running::default(),
+            teyvat: Sender::default(),
+            account_version: 0,
             names: Names::load(settings.language)?,
             lang: settings.language,
             version: 0,
@@ -272,11 +280,16 @@ impl Model {
         for what in picked {
             changed |= guide.picked(now, what);
         }
-        if let Some(item) = guide.item {
-            let grown = self.world.gathers().filter(|gather| gather.item == item);
-            let grown: Vec<_> = grown.map(|gather| guide.map.place(gather.at)).collect();
-            changed |= guide.look_around(now, &grown, self.harvest.is_announced(item));
-            changed |= guide.count(now, self.roster.count_of(item));
+        let items = guide.items();
+        if !items.is_empty() {
+            let grown = self.world.gathers();
+            let grown = grown.filter(|gather| items.contains(&gather.item));
+            let grown = grown.map(|gather| (gather.item, guide.map.place(gather.at)));
+            let grown: Vec<_> = grown.collect();
+            changed |= guide.look_around(now, &grown, |item| self.harvest.is_announced(item));
+            for item in items {
+                changed |= guide.count(now, item, self.roster.count_of(item));
+            }
         }
         if guide.now() == Now::Finished {
             guide.over.get_or_insert(now);
@@ -640,6 +653,18 @@ impl Engine {
         tools::apply(&self.model, tools);
     }
 
+    pub fn set_teyvat(&self, sending: &Sending) {
+        teyvat::apply(&self.model, sending);
+    }
+
+    pub fn set_teyvat_key(&self, key: Option<Key>) -> Result<()> {
+        teyvat::set_key(&self.model, key)
+    }
+
+    pub fn send_to_teyvat(&self) {
+        teyvat::send_now(&self.model);
+    }
+
     /// Stops the capture and clears the Discord activity.
     pub fn shutdown(&self) {
         self.stop.store(true, Ordering::Relaxed);
@@ -658,6 +683,8 @@ impl Engine {
 fn serve(model: &Arc<Mutex<Model>>, stop: &Arc<AtomicBool>, settings: &Settings) {
     tools::apply(model, &settings.tools);
     tools::spawn(model.clone(), stop.clone());
+    teyvat::apply(model, &settings.teyvat);
+    teyvat::spawn(model.clone(), stop.clone());
 }
 
 pub fn lock(model: &Mutex<Model>) -> MutexGuard<'_, Model> {

@@ -105,11 +105,6 @@ impl Stats {
 }
 
 fn version_news(news: &News) -> impl IntoElement + use<> {
-    let id = SharedString::from(format!("news-{}", news.version));
-    // Text only: a click goes nowhere, and nothing is downloaded for it.
-    let notes = TextView::markdown(id, news.text.clone())
-        .link(|_, _| None)
-        .image_source(|_| ImageSource::Resource(Resource::Embedded("".into())));
     v_flex()
         .gap_2()
         .child(
@@ -118,5 +113,14 @@ fn version_news(news: &News) -> impl IntoElement + use<> {
                 .text_color(theme::accent())
                 .child(format!("Aaru {}", news.version)),
         )
-        .child(div().text_color(theme::secondary()).child(notes))
+        .child(notes(news))
+}
+
+/// Text only: a click goes nowhere, and nothing is downloaded for it.
+pub(super) fn notes(news: &News) -> impl IntoElement + use<> {
+    let id = SharedString::from(format!("news-{}", news.version));
+    let notes = TextView::markdown(id, news.text.clone())
+        .link(|_, _| None)
+        .image_source(|_| ImageSource::Resource(Resource::Embedded("".into())));
+    div().text_color(theme::secondary()).child(notes)
 }

@@ -108,7 +108,7 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
 - **Active buffs** on the character you play: where each one comes from, who gives it, and a
   ring that empties with the time left. The amounts can show too.
 - **Pity on the wish screen**: your count on each banner, and the 50/50s lost in a row for
-  Capturing Radiance. A new wish only counts a little later, so that a 5-star is not spoiled.
+  Capturing Radiance.
 - **Nearby chests**, off by default: the chests, oculi and challenges left around you, on a
   radar, in a circle around your character, or both.
 - **In your stream**: OBS's Game Capture only takes the game, not the overlay, which is
@@ -211,6 +211,11 @@ place, and a route can be odd. If something looks wrong,
 - **A local WebSocket**, off by default, for your own overlays, web pages and scripts:
   each hit, reaction, buff, wish or achievement as it happens. See
   [its documentation](docs/websocket.md).
+
+- **Your account on [Teyvat.me](https://teyvat.me)**, off by default: a fan site that follows
+  an account over time. With an import key that you make there, Aaru sends the parts you
+  choose each time you log into the game, or as they change with the live sync. This is a
+  first try.
 
 ## Getting started
 
@@ -349,16 +354,23 @@ Aaru has no server, no account and no telemetry. What it knows about you is stor
 | Your wish history request, with the key the game created for it | HoYoverse's own service | Only when you click Update. Aaru never saves the key |
 | Requests for the game's images and the descriptions of talents | [gi.yatta.moe](https://gi.yatta.moe), a fan site | When they are shown. Can be turned off |
 | Requests for the images of the official map, its lists of points, its recommended routes, and what players wrote about a point | HoYoverse's sites | When you open the Map page, show a kind of points or a route, click a point or a chest, see the question about nearby chests on the welcome screens, or show the map in the overlay. Turned off with the previous one |
+| Requests for the routes made by players: lists, what you search, what your goals need, the routes you open, and the points they go through | [Qiqi's Notebook](https://qiqis-notebook.com), a fan site whose team agreed | When you choose "By players" in the Routes tab. Can be turned off |
 | A request for Aaru's latest version | GitHub | At launch, then every 5 minutes. Can be turned off |
-| A request for the notes of Aaru's versions | GitHub | At launch after an update, until you close the window that shows them. Turned off with the previous one |
+| A request for the notes of Aaru's versions | GitHub | At launch after an update, until you close the window that shows them, and when you open Release notes in the settings. Turned off with the previous one, unless you click to load them |
 | A request for the announcements about Aaru | GitHub | At launch, then every 10 minutes. Can be turned off |
 | The download of a new version | GitHub | Only when you click the orange dot |
+| Your UID and the parts of your account you chose, with your import key | [Teyvat.me](https://teyvat.me), a fan site | Only if you turn it on. Each time you log into the game, when you click Send now, and as your account changes if you turn on the live sync |
+| A token that you made on Teyvat.me, to read the points marked on its map | [Teyvat.me](https://teyvat.me) | Only when you paste it in "Import my points". It can read your whole account there: Aaru uses it once, then forgets it |
 
 Some settings, off by default, ask another site: each one names it.
 
 Like any site you visit, these see your IP address and what is asked for, which often
 tells gi.yatta.moe which characters you have, and HoYoverse which part of the map you
 look at.
+
+The import key for Teyvat.me is kept by Windows, in its Credential Manager, and not with your
+settings. On Linux, it is in a file that only you can read. What was sent stays on the site
+when you turn this off: it is deleted there.
 
 With the WebSocket on, programs on your PC that have its key can follow your game: fights,
 place, wishes, items. Only give it to tools you trust.

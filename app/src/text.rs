@@ -20,12 +20,14 @@ mod numbers;
 mod onboarding;
 mod overlay;
 mod overview;
+mod quests;
 mod routes;
 mod settings;
 mod setup;
 mod stats;
 mod status;
 mod streaming;
+mod teyvat;
 mod tools;
 mod training;
 mod tray;
@@ -77,6 +79,7 @@ pub struct Text {
     pub menu: &'static menu::Menu,
     pub onboarding: &'static onboarding::Onboarding,
     pub overlay: &'static overlay::Overlay,
+    pub quests: &'static quests::Quests,
     pub routes: &'static routes::RouteText,
     pub streaming: &'static streaming::Streaming,
     pub overview: &'static overview::Overview,
@@ -84,6 +87,7 @@ pub struct Text {
     pub setup: &'static setup::Setup,
     pub stats: &'static stats::Stats,
     pub status: &'static status::Status,
+    pub teyvat: &'static teyvat::Teyvat,
     pub tools: &'static tools::Tools,
     pub training: &'static training::Training,
     pub tray: &'static tray::Tray,
@@ -133,6 +137,7 @@ static ENGLISH: Text = Text {
     menu: &menu::ENGLISH,
     onboarding: &onboarding::ENGLISH,
     overlay: &overlay::ENGLISH,
+    quests: &quests::ENGLISH,
     routes: &routes::ENGLISH,
     streaming: &streaming::ENGLISH,
     overview: &overview::ENGLISH,
@@ -140,6 +145,7 @@ static ENGLISH: Text = Text {
     setup: &setup::ENGLISH,
     stats: &stats::ENGLISH,
     status: &status::ENGLISH,
+    teyvat: &teyvat::ENGLISH,
     tools: &tools::ENGLISH,
     training: &training::ENGLISH,
     tray: &tray::ENGLISH,
@@ -189,6 +195,7 @@ static FRENCH: Text = Text {
     menu: &menu::FRENCH,
     onboarding: &onboarding::FRENCH,
     overlay: &overlay::FRENCH,
+    quests: &quests::FRENCH,
     routes: &routes::FRENCH,
     streaming: &streaming::FRENCH,
     overview: &overview::FRENCH,
@@ -196,6 +203,7 @@ static FRENCH: Text = Text {
     setup: &setup::FRENCH,
     stats: &stats::FRENCH,
     status: &status::FRENCH,
+    teyvat: &teyvat::FRENCH,
     tools: &tools::FRENCH,
     training: &training::FRENCH,
     tray: &tray::FRENCH,
@@ -273,6 +281,10 @@ mod tests {
         assert_eq!(
             Text::of(Lang::English).buff_stats(&stats),
             "ATK +45% · ATK +1,200 · CRIT Rate · Pyro, Cryo RES −20% · Geo DMG +25.6%"
+        );
+        assert_eq!(
+            Text::of(Lang::English).buff_total(&stats[1..3].to_vec()),
+            "ATK +1,200 · CRIT Rate ?"
         );
         assert!(
             Text::of(Lang::French)
