@@ -18,6 +18,11 @@ pub enum Kind {
     /// Of a character.
     Story,
     World,
+    /// Those that need a character, World Quests in the game.
+    Homework,
+    Revelation,
+    Naturalist,
+    TeaParty,
 }
 
 /// As in `data/quests.json`.
@@ -445,6 +450,7 @@ mod tests {
         roster.characters.push(Character::newcomer(10000020));
         roster.characters[0].level = 69;
         assert!(razor.is_shown(&account, &roster) && !cyno.is_shown(&account, &roster));
+        assert_eq!((razor.kind, cyno.kind), (Kind::Homework, Kind::Revelation));
         let status = razor.status(&account, &roster);
         assert!(matches!(status, Status::Level(10000020, 70)));
         roster.characters[0].level = 70;
