@@ -20,6 +20,7 @@ use aaru_core::history::{self, Summary};
 use aaru_core::lang::Lang;
 use aaru_core::marks::Marks;
 use aaru_core::names::Names;
+use aaru_core::passed::Passed;
 use aaru_core::planner::{Goal, Prices};
 use aaru_core::protocol;
 use aaru_core::replay::{self, Entry};
@@ -72,6 +73,7 @@ pub struct Unsaved {
     pub account: bool,
     pub chests: bool,
     pub harvest: bool,
+    pub passed: bool,
     /// Finished fights, whole.
     pub fights: Vec<Fight>,
 }
@@ -97,6 +99,8 @@ pub struct Model {
     pub ticks: Ticks,
     /// What they marked as found, one point at a time.
     pub found: Found,
+    /// Where the game would have sent them the Mora chests left, unless `trails` is off.
+    pub passed: Passed,
     /// The farming route that the player follows. Never saved.
     pub guide: Option<Guide>,
     /// What to raise, by priority.
@@ -165,6 +169,7 @@ impl Model {
             keeps_sessions: settings.sessions,
             ticks: Ticks::default(),
             found: Found::default(),
+            passed: Passed::default(),
             guide: None,
             goals: Vec::new(),
             prices: Prices::new(),
@@ -230,6 +235,9 @@ impl Model {
         if self.trails && self.world.player != before {
             let session = self.since.unwrap_or_default();
             self.trail.follow(at, session, self.world.player);
+            if let Some(player) = self.world.settled() {
+                self.unsaved.passed |= self.passed.add(player.scene, player.at);
+            }
         }
         if self.combat.command(at, id, message) {
             self.touch();
@@ -391,6 +399,9 @@ impl Model {
         }
         if unsaved.harvest {
             add(accounts::HARVEST, serde_json::to_vec(&self.harvest));
+        }
+        if unsaved.passed {
+            add(accounts::PASSED, serde_json::to_vec(&self.passed));
         }
         // Added to its file at once: erased, it must not come back.
         if let Some(path) = accounts::file(Some(uid), accounts::TRAIL) {

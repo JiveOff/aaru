@@ -125,6 +125,20 @@
 - A ticked point shows as opened, only where the game has shown nothing: a chest that the game
   sends takes the place of its point (`Map::unseen`). A point that is not ticked proves nothing.
 
+## Probably opened
+
+- Only for the Mora chests: any other can be hidden by a puzzle, and one opened before Aaru is never
+  sent. `State::LikelyOpened` is for display: never save it, an older Aaru could not read the file.
+- `World::settled` gives the player once they have been followed for 5 s without a teleport nor a
+  silence. `src/passed.rs` then keeps their cell of 20 m, in `passed.json` for each account: under the
+  same switch as the trail, and erased with it.
+- A point of the official map that the game has not shown, 3 cells at most from one of these, is
+  probably opened. The game sends up to 4: one is left for points placed by hand. Not below the
+  surface (`Spot::floor`): the effect of the height is not known.
+- A Mora chest already sent, still to take, but absent for a player who is near is `missing`.
+- The game has the last word: sent again, the chest is to take. Turning the opened chests off or on
+  does the same to these; their own switch shows them alone.
+
 ## Points marked as found
 
 - A button on the card of a chest, an oculus, a puzzle, a challenge or a Seelie. The other points of

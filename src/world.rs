@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::decoder::Direction;
 use crate::map::Kind;
+use crate::passed::sends;
 use crate::protocol::{self, Command};
 use crate::routes;
 use crate::tree::Message;
@@ -22,6 +23,9 @@ pub enum State {
     Locked,
     Ready,
     Opened,
+    /// Only to show a chest that is `missing`: older versions of Aaru could not read it in a file.
+    #[serde(skip)]
+    LikelyOpened,
 }
 
 /// How far from its chest a guard can stand. The farthest one seen was at 17 m; other
@@ -61,6 +65,9 @@ pub struct Chest {
     /// Marked as opened by the player: what it was before. The game has the last word.
     #[serde(default)]
     pub marked: Option<State>,
+    /// To take when it was last sent, but the game no longer sends it to a player who is near.
+    #[serde(default)]
+    pub missing: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -89,7 +96,23 @@ impl Cover {
     }
 }
 
+impl State {
+    /// For sure or not: there is nothing left to do there.
+    pub fn is_opened(self) -> bool {
+        matches!(self, Self::Opened | Self::LikelyOpened)
+    }
+}
+
 impl Chest {
+    /// What to show of it.
+    pub fn shown(&self) -> State {
+        match self.state {
+            State::Opened => State::Opened,
+            _ if self.missing => State::LikelyOpened,
+            state => state,
+        }
+    }
+
     /// Each kind of monster that guards it, and how many.
     pub fn guards(&self) -> Vec<(u64, usize)> {
         let mut kinds: Vec<(u64, usize)> = Vec::new();
@@ -203,6 +226,10 @@ const LOADING_MS: i64 = 30_000;
 /// Between two screens of the wishes, the game says that the menu closed, then opens it again
 /// within 0.1 s.
 const REOPENED_MS: i64 = 500;
+/// After a teleport, the game sends what is around little by little.
+const SETTLED_MS: i64 = 5000;
+/// In metres, between two positions: farther, it is a teleport.
+const LEAP: f32 = 60.;
 
 #[derive(Default)]
 pub struct World {
@@ -222,6 +249,8 @@ pub struct World {
     /// When the game last told where the player is, or that they attack: some attacks stop
     /// their position for 6.8 s.
     told: Option<i64>,
+    /// Since when, without a teleport nor a silence, and the last position with its time.
+    settled: Option<(i64, i64, [f32; 3])>,
     /// The last position can be followed by a silence that means nothing.
     paused: bool,
     /// When it did again, after a silence.
@@ -291,6 +320,7 @@ impl World {
     /// The player says that a chest is opened, or takes it back.
     pub fn mark_chest(&mut self, group: u64, config: u64, found: bool) {
         if let Some(chest) = self.find(group, config) {
+            chest.missing = false;
             mark(&mut chest.state, &mut chest.marked, State::Opened, found);
         }
     }
@@ -405,10 +435,7 @@ impl World {
                     self.talked = Some(at);
                     false
                 }
-                (Direction::Sent, Some(Command::Combat)) => {
-                    self.follow(at, message);
-                    false
-                }
+                (Direction::Sent, Some(Command::Combat)) => self.follow(at, message),
                 _ => false,
             };
         }
@@ -463,6 +490,7 @@ impl World {
         // It can come between a scene and the next.
         self.back = self.held(at).then_some(at);
         self.told = None;
+        self.settled = None;
         self.menu = false;
         self.wish_screen = None;
         self.talking = false;
@@ -606,6 +634,7 @@ impl World {
             challenge: self.earned.contains(&group),
             cover,
             marked: None,
+            missing: false,
         };
         if let Some(known) = self.find(group, config) {
             chest.opened = known.opened;
@@ -726,13 +755,14 @@ impl World {
     fn set(&mut self, at: i64, group: u64, config: u64, state: State) -> bool {
         let Some(chest) = self
             .find(group, config)
-            .filter(|c| c.state != state || c.marked.is_some())
+            .filter(|c| c.state != state || c.marked.is_some() || c.missing)
         else {
             return false;
         };
         chest.state = state;
         chest.seen = at;
         chest.marked = None;
+        chest.missing = false;
         if state == State::Opened {
             chest.opened = Some(at);
         }
@@ -759,10 +789,50 @@ impl World {
             || self.released.is_some_and(|end| now - end < TALKED_MS)
     }
 
-    fn follow(&mut self, now: i64, message: Message) {
+    /// The player, once the game has had the time to send everything around.
+    pub fn settled(&self) -> Option<Player> {
+        let (since, last, _) = self.settled?;
+        let here = self.player.filter(|p| self.world() == Some(p.scene));
+        here.filter(|_| last - since >= SETTLED_MS)
+    }
+
+    fn settle(&mut self, now: i64, at: [f32; 3]) {
+        let since = self.settled.filter(|(_, last, before)| {
+            let away = (at[0] - before[0]).hypot(at[2] - before[2]);
+            now - last <= SILENCE_MS && away <= LEAP
+        });
+        let since = since.map_or(now, |(since, ..)| since);
+        self.settled = (!self.loading(now)).then_some((since, now, at));
+    }
+
+    /// The Mora chests to take that should be around, and are not. The others can be hidden by a
+    /// puzzle.
+    fn miss(&mut self) -> bool {
+        let Some(player) = self.settled() else {
+            return false;
+        };
+        let mut changed = false;
+        for chest in &mut self.chests {
+            let known = (chest.group, chest.config);
+            if chest.kind == Kind::Mora
+                && chest.scene == player.scene
+                && chest.state != State::Opened
+                && !chest.missing
+                && sends(player.at, chest.at)
+                && !self.around.values().any(|around| *around == known)
+            {
+                chest.missing = true;
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    /// True if a chest is missing.
+    fn follow(&mut self, now: i64, message: Message) -> bool {
         let p = protocol::current();
         let Some(scene) = self.scene else {
-            return;
+            return false;
         };
         for entry in message.messages(p.combat.entry) {
             if entry.int(p.combat.kind) != Some(p.combat.motion) {
@@ -784,6 +854,7 @@ impl World {
             // The game counts from the west.
             let facing = (turn.unwrap_or_default() + 270.).rem_euclid(360.);
             self.player = Some(Player { scene, at, facing });
+            self.settle(now, at);
             if self.silent(now) {
                 self.back = Some(now);
             }
@@ -797,6 +868,7 @@ impl World {
                 self.released = None;
             }
         }
+        self.miss()
     }
 }
 
@@ -1076,6 +1148,38 @@ mod tests {
             received(&mut world, 2, 21033, &gone);
             assert_eq!(world.chests[0].state, state);
         }
+    }
+
+    #[test]
+    fn a_mora_chest_that_no_longer_comes_was_probably_opened() {
+        let gadget = [int(1, 70210105), int(2, 133401001), int(3, 1)];
+        let parts = [int(2, 7), message(4, &[at(0., 0.)]), message(13, &gadget)];
+        let crate_ = message(7, &parts);
+        let mut world = in_teyvat();
+        received(&mut world, 1, 23648, &crate_);
+        let avatar = message(7, &[int(2, 5), message(10, &[int(2, 10000087)])]);
+        received(&mut world, 1, 23648, &avatar);
+        let walk = |world: &mut World, from: i64, x: f32| {
+            (0..=6).fold(false, |changed, second| {
+                let info = message(2, &[at(x, 0.), int(4, 4)]);
+                let moving = message(11, &[message(4, &[int(1, 5), info]), int(5, 7)]);
+                changed | world.command(from + second * 1000, Direction::Sent, 4369, &moving)
+            })
+        };
+        // Beside it, then after a teleport: the game sends it, then does not.
+        assert!(!walk(&mut world, 1000, 10.));
+        received(&mut world, 9000, 9390, &int(8, 3));
+        assert!(world.settled().is_none());
+        assert_eq!(world.chests[0].shown(), State::Ready);
+        received(&mut world, 9000, 23648, &avatar);
+        assert!(!walk(&mut world, 10_000, 200.));
+        assert!(walk(&mut world, 20_000, 10.));
+        assert_eq!(world.chests[0].shown(), State::LikelyOpened);
+        // What is saved can be read by older versions.
+        assert_eq!(world.chests[0].state, State::Ready);
+        serde_json::to_vec(&world.chests).unwrap();
+        assert!(received(&mut world, 30_000, 23648, &crate_));
+        assert_eq!(world.chests[0].shown(), State::Ready);
     }
 
     #[test]

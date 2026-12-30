@@ -172,6 +172,7 @@ impl Default for Settings {
 #[serde(default)]
 pub struct MapFilters {
     pub opened: bool,
+    pub likely_opened: bool,
     pub unseen: bool,
     pub challenges: bool,
     pub puzzles: bool,
@@ -196,6 +197,7 @@ impl Default for MapFilters {
     fn default() -> Self {
         Self {
             opened: true,
+            likely_opened: true,
             unseen: true,
             challenges: true,
             puzzles: true,
@@ -452,6 +454,7 @@ mod tests {
             },
             map: MapFilters {
                 opened: false,
+                likely_opened: false,
                 trail: false,
                 complete_routes: true,
                 points: [141, 29].into(),

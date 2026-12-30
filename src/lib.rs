@@ -45,6 +45,7 @@ pub mod names;
 pub mod notebook;
 pub mod origins;
 pub mod page;
+pub mod passed;
 pub mod planner;
 pub mod proto;
 pub mod protobuf;

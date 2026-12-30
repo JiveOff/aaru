@@ -34,7 +34,20 @@ pub(super) enum Layer {
     Challenges,
     Puzzles,
     Opened,
+    LikelyOpened,
     Unseen,
+}
+
+impl Layer {
+    /// The one that goes with the state of a chest, or of a point of the official map.
+    pub(super) fn of(state: Option<State>) -> Option<Self> {
+        match state {
+            Some(State::Opened) => Some(Self::Opened),
+            Some(State::LikelyOpened) => Some(Self::LikelyOpened),
+            Some(_) => None,
+            None => Some(Self::Unseen),
+        }
+    }
 }
 
 /// What can be turned on in the list.

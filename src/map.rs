@@ -9,8 +9,9 @@ use serde::Deserialize;
 
 use crate::images::{self, CHESTS as CHESTS_FOLDER};
 use crate::lang::Lang;
+use crate::passed::Passed;
 use crate::web;
-use crate::world::{Challenge, Chest, State, Task};
+use crate::world::{Challenge, Chest, Task};
 
 /// Side of the images that make up the background, in pixels.
 pub const TILE: f32 = 256.;
@@ -259,7 +260,13 @@ impl Map {
             let at = self.point(&p);
             let (id, label) = (p.id, p.label_id);
             if let Some(kind) = Kind::of_label(label) {
-                official.spots.push(Spot { id, kind, at });
+                let floor = p.floor();
+                official.spots.push(Spot {
+                    id,
+                    kind,
+                    at,
+                    floor,
+                });
             } else if official.names.contains_key(&label) {
                 official.puzzles.push(Puzzle { id, label, at });
             }
@@ -285,6 +292,18 @@ impl Map {
             });
         }
         left
+    }
+
+    /// The Mora chests among these spots that the game did not send to a player who went by. Under
+    /// the surface, nothing proves that it would have.
+    pub fn likely_opened<'a>(
+        &self,
+        unseen: &'a [Spot],
+        passed: &Passed,
+    ) -> impl Iterator<Item = &'a Spot> {
+        let mora = unseen.iter();
+        let mora = mora.filter(|spot| spot.kind == Kind::Mora && spot.floor == 0);
+        mora.filter(|spot| passed.by(self.scene, self.ground(spot.at)))
     }
 
     /// The spots where the game has not shown a chest yet.
@@ -313,7 +332,7 @@ impl Map {
     ) -> Vec<(&'a Chest, Option<f32>)> {
         let left = chests
             .iter()
-            .filter(|c| c.state != State::Opened && c.scene == self.scene);
+            .filter(|c| !c.shown().is_opened() && c.scene == self.scene);
         let mut left: Vec<_> = left
             .map(|c| (c, from.map(|from| self.distance(from, self.place(c.at)))))
             .collect();
@@ -600,12 +619,14 @@ pub struct Spot {
     pub id: u64,
     pub kind: Kind,
     pub at: [f32; 2],
+    /// As for a `Place`.
+    pub floor: u64,
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::world::Progress;
+    use crate::world::{Progress, State};
 
     const LABELS_ANSWER: &[u8] = br#"{"data":{"tree":[
         {"id":13,"name":"Chest","children":[{"id":17,"name":"Common","point_count":2}]},
@@ -630,6 +651,7 @@ mod tests {
             challenge: false,
             cover: None,
             marked: None,
+            missing: false,
         }
     }
 
@@ -655,6 +677,25 @@ mod tests {
         let left = teyvat.unseen(spots, &seen);
         // Another kind is nearer, but it is another chest.
         assert_eq!(left.iter().map(|s| s.id).collect::<Vec<_>>(), [5, 51919, 4]);
+    }
+
+    #[test]
+    fn a_mora_chest_not_sent_to_a_player_who_went_by_is_probably_opened() {
+        let answer = br#"{"data":{"point_list":[
+            {"id":1,"label_id":596,"x_pos":-6631,"y_pos":1012},
+            {"id":2,"label_id":596,"x_pos":-6631,"y_pos":1012,"point_group":{"floor_id":7}},
+            {"id":3,"label_id":17,"x_pos":-6631,"y_pos":1012},
+            {"id":4,"label_id":596,"x_pos":-6731,"y_pos":1012}]}}"#;
+        let teyvat = &MAPS[0];
+        let spots = teyvat.read(answer, LABELS_ANSWER).unwrap().spots;
+        let mut passed = Passed::default();
+        let likely = |passed: &Passed| {
+            let likely = teyvat.likely_opened(&spots, passed);
+            likely.map(|s| s.id).collect::<Vec<_>>()
+        };
+        assert!(likely(&passed).is_empty());
+        passed.add(3, [1324., 200., 5868.]);
+        assert_eq!(likely(&passed), [1]);
     }
 
     #[test]
