@@ -258,8 +258,10 @@ Antoine on 2026-12-29, from a mockup.
   comes at full HP, and for the characters off the field.
 - Food is known by its tag. It counts as healing, as `Heal::food`, but is nobody's (asked by
   Antoine).
-- Clorinde's skill gives her heals that gain nothing, most likely turned into her Bond of
-  Life: hence "not received" on screen, rather than "in excess".
+- Clorinde can be healed without gaining HP, because of her Bond of Life, and Arlecchino too,
+  with her burst among others (Antoine). The packet does not tell it from a heal at full HP:
+  hence "Not received" on screen for both.
+- Healing has a block of its own on the page, never in the table of the damage (Antoine).
 - One heal of 150 is from nobody known, on a character at 0 HP (Maguu Kenki): maybe a dish
   that revives. It is shown as "Other".
 - What nobody gives without any HP gained is left out: up to 1,000,000,000 at the start of a

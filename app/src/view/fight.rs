@@ -143,8 +143,8 @@ impl Stats {
                         ))
                         .children(self.absorbed(fight))
                         .children(self.self_inflicted(fight))
-                        .children(self.healing(fight))
                         .child(self.enemies(fight, live))
+                        .children(self.healing(fight))
                         .children(self.rotation(fight, model, cx))
                         .child(self.hits(fight, cx))
                         .overflow_y_scrollbar(),
@@ -629,64 +629,64 @@ impl Stats {
         })
     }
 
-    /// HP given back to the team, below the characters: in total, then by whom.
+    /// HP given back to the team, by whom. Apart from the damage, which it is not.
     fn healing(&self, fight: &Fight) -> Option<impl IntoElement + use<>> {
         let text = self.text();
         let healers = fight.healing();
-        let gained: f64 = healers.iter().map(|h| h.gained).sum();
-        let excess: f64 = healers.iter().map(|h| h.excess).sum();
-        let times: usize = healers.iter().map(|h| h.times).sum();
-        let missed = format!("{} {}", text.number(excess), text.fight.not_received);
-        (times > 0).then(|| {
-            v_flex()
-                .flex_shrink_0()
-                .text_color(theme::muted())
-                .child(
-                    row()
-                        .child(
-                            h_flex()
-                                .flex_1()
-                                .min_w_0()
-                                .gap_3()
-                                .child(Icon::new(IconName::Heart).size(px(14.)))
-                                .child(text.fight.healing)
-                                .child(div().text_size(px(12.)).child(missed)),
-                        )
-                        .child(cell(80.).child(text.number(gained)))
-                        .child(cell(64.).child("–"))
-                        .child(cell(56.).child("–"))
-                        .child(cell(56.).child(times.to_string()))
-                        .child(cell(64.).child("–"))
-                        .child(cell(72.).child("–")),
-                )
+        let best = healers.first()?.gained.max(1.0);
+        let lines = healers.into_iter().map(|healer| {
+            let (icon, name) = match healer.source {
+                Source::Avatar { avatar, .. } => (
+                    portrait(avatar, 24.).into_any_element(),
+                    self.source(healer.source),
+                ),
+                source => {
+                    let name = match source {
+                        _ if healer.food => text.fight.food.to_string(),
+                        Source::Unattributed => text.fight.other_healing.to_string(),
+                        source => self.source(source),
+                    };
+                    let icon = Icon::new(IconName::Heart)
+                        .size(px(14.))
+                        .mx(px(5.))
+                        .text_color(theme::muted());
+                    (icon.into_any_element(), name)
+                }
+            };
+            row()
+                .hover(|style| style.bg(theme::hover()))
                 .child(
                     h_flex()
-                        .pl(px(46.))
-                        .pr_5()
-                        .pb_2()
-                        .gap_4()
-                        .flex_wrap()
-                        .text_size(px(12.))
-                        .children(healers.into_iter().map(|healer| {
-                            h_flex()
-                                .gap_2()
-                                .children(match healer.source {
-                                    Source::Avatar { avatar, .. } => Some(portrait(avatar, 16.)),
-                                    _ => None,
-                                })
-                                .child(match healer.source {
-                                    _ if healer.food => text.fight.food.to_string(),
-                                    Source::Unattributed => text.fight.other_healing.to_string(),
-                                    source => self.source(source),
-                                })
-                                .child(
-                                    div()
-                                        .text_color(theme::secondary())
-                                        .child(text.number(healer.gained)),
-                                )
-                        })),
+                        .flex_1()
+                        .min_w_0()
+                        .gap_3()
+                        .child(icon)
+                        .child(div().w(px(190.)).truncate().child(name))
+                        .child(bar((healer.gained / best) as f32, theme::green())),
                 )
-        })
+                .child(cell(96.).child(text.number(healer.gained)))
+                .child(
+                    cell(96.)
+                        .text_color(theme::muted())
+                        .child(text.number(healer.excess)),
+                )
+                .child(cell(64.).child(healer.times.to_string()))
+        });
+        Some(
+            v_flex()
+                .flex_shrink_0()
+                .child(section(text.fight.healing))
+                .child(
+                    row()
+                        .text_size(px(11.))
+                        .text_color(theme::muted())
+                        .child(div().flex_1().child(text.name))
+                        .child(cell(96.).child(text.fight.hp_restored))
+                        .child(cell(96.).child(text.fight.not_received))
+                        .child(cell(64.).child(text.fight.heals)),
+                )
+                .children(lines),
+        )
     }
 
     /// Resistances are those of now during the fight, and the usual ones after it: the

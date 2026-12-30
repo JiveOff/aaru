@@ -27,8 +27,10 @@ pub struct Fight {
     pub food: &'static str,
     /// Healing from nobody known.
     pub other_healing: &'static str,
-    /// After an amount of healing.
+    /// Columns of the healing: HP gained, HP given for nothing, how many times.
+    pub hp_restored: &'static str,
     pub not_received: &'static str,
+    pub heals: &'static str,
     pub absorbed: &'static str,
     pub on_shield: &'static str,
     pub in_dps: &'static str,
@@ -84,7 +86,9 @@ pub(super) static ENGLISH: Fight = Fight {
     healing: "Healing",
     food: "Food",
     other_healing: "Other",
-    not_received: "not received",
+    hp_restored: "HP restored",
+    not_received: "Not received",
+    heals: "Heals",
     absorbed: "Shields and locked HP",
     on_shield: "no HP",
     in_dps: "included in DPS",
@@ -138,7 +142,9 @@ pub(super) static FRENCH: Fight = Fight {
     healing: "Soins",
     food: "Nourriture",
     other_healing: "Autre",
-    not_received: "non reçus",
+    hp_restored: "PV rendus",
+    not_received: "Non reçus",
+    heals: "Nombre",
     absorbed: "Boucliers et PV bloqués",
     on_shield: "sans PV",
     in_dps: "comptés dans le DPS",
