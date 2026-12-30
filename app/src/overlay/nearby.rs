@@ -6,7 +6,7 @@
 
 use aaru_core::guide::Now;
 use aaru_core::map::{self, Kind, Map};
-use aaru_core::world::{Player, Progress, State, Task};
+use aaru_core::world::{Player, Progress, Task};
 use gpui_kit::assets::IconName;
 use serde::{Deserialize, Serialize};
 
@@ -312,7 +312,7 @@ fn left(
         .world
         .chests
         .iter()
-        .filter(|c| c.scene == scene && c.state != State::Opened && filters.shows_kind(c.kind));
+        .filter(|c| c.scene == scene && !c.shown().is_opened() && filters.shows_kind(c.kind));
     let chests = chests.map(|c| Found {
         what: What::Chest(c.kind),
         at: c.at,
