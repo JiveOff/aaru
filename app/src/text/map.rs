@@ -31,9 +31,6 @@ pub struct ImportText {
 
 pub struct MapText {
     pub import: ImportText,
-    /// The badge of a World Quest's point.
-    pub quest_finished: &'static str,
-    pub quest_finished_detail: &'static str,
     pub title: &'static str,
     pub nearest: &'static str,
     pub none_left: &'static str,
@@ -124,8 +121,6 @@ pub static ENGLISH: MapText = MapText {
         ticked: "Ticked",
         ticked_detail: "Ticked by you on the official map, imported on",
     },
-    quest_finished: "Finished",
-    quest_finished_detail: "You have finished the quest of this point.",
     title: "Map",
     nearest: "Left to take",
     none_left: "No chest in sight",
@@ -223,8 +218,6 @@ pub static FRENCH: MapText = MapText {
         ticked: "Coché",
         ticked_detail: "Coché par toi sur la carte officielle, importé le",
     },
-    quest_finished: "Terminée",
-    quest_finished_detail: "Tu as terminé la quête de ce point.",
     title: "Carte",
     nearest: "Reste à prendre",
     none_left: "Aucun coffre en vue",

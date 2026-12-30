@@ -100,6 +100,7 @@ fn main() -> Result<()> {
     let names = Names::load(settings.language)?;
     let zones = Zones::project(settings.language)?;
     let texts = Texts::load(settings.language)?;
+    let quests = aaru_core::quests::Texts::load(settings.language)?;
 
     overlay::application(&settings)
         .with_assets(assets::Files)
@@ -116,7 +117,7 @@ fn main() -> Result<()> {
                 async {}
             })
             .detach();
-            let stats = cx.new(|cx| Stats::new(engine, names, zones, texts, settings, cx));
+            let stats = cx.new(|cx| Stats::new(engine, names, zones, texts, quests, settings, cx));
             home::start(stats, hidden, cx);
         });
     Ok(())

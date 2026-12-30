@@ -92,15 +92,30 @@
   are shown. The rest that is not on the map is boats, shops, doors and one point without an icon.
   Field 3 lists ended events and places of quests: not read.
 - World Quests (label 52, 652 points on the seven maps, 2026-12-30): the site does not say which
-  quest a point is. `config/quest_points.toml` does for 517 of them: numbers found from the
-  titles in the players' notes, read over by hand. The others have no note, or a vague one.
+  quest a point is. `config/quest_points.toml` does for 544 of them: numbers found from the
+  titles in the players' notes and from where the game starts the quests, read over by hand.
   `tools/quests/match.py` guesses those of the points added since: run it after a game update.
 - The game gives every quest of the player at login (26811, Archon, legend and hidden ones too,
   hardly any commission), then one at a time (27103) when received and when finished: together,
   they made exactly the next login's list. Two finished quests left the list in two days, so
   `Account::quests` never forgets one, and a quest that is not there may still be done.
 - A point whose quests are all finished is drawn like one ticked by hand, and hidden with
-  "Opened". On Antoine's account: 498 points of the table.
+  "Opened". Its card names its quests, then has the player's note. Their row is above the chests
+ , and no longer in the group "Experience".
+- Quests page (`app/src/view/quests.rs`): `data/quests.json` has every quest that a player can
+  look for, without the hidden ones, the commissions, the weekly requests and the past events.
+  Hangouts are left out too: none is in the list of the login. A World Quest that the game places
+  nowhere only shows once finished: half of these are absent from a very advanced account. Some of
+  the others are of past events too, and nothing says so in the data: they stay "to do".
+  The same title twice in a region is one row: the game gives one of them.
+- Where a quest starts, in this order (`Quest::point`, then `Quest::start`): its point on the
+  official map, or the first step of the quest in the game's data (the mark over it, a place, an object, or
+  a person who does not move). On the 300 quests that have both, 223 are less than 50 m apart, 36
+  more than 300 m or in another world: the card says that it is approximate. The next steps are too far.
+- A quest opened from another page is `Chosen::Quest`: drawn even when the World Quests are off.
+- An achievement of `TRIGGER_FINISH_QUEST_*` or `TRIGGER_FINISH_PARENT_QUEST_*` has the numbers of its
+  quests (`Achievement::quests`). It may be for one step or one choice: a finished quest does not
+  mean that the achievement is done. No button for those of hidden quests and commissions.
 - `v1/map/point/info` gives what a player wrote about a point, often nothing: asked when the
   point is chosen. For a chest locked by something unknown, it is the one of the nearest puzzle, 25 m at most, which also says
   what may lock it when the game does not: "Sealed Chest" at 6 m from the one under brambles.

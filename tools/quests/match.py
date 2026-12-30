@@ -70,7 +70,8 @@ def guess(note, known):
 
 
 def main():
-    table = {int(point) for point in tomllib.loads(TABLE.read_text("utf-8"))}
+    scenes = tomllib.loads(TABLE.read_text("utf-8")).values()
+    table = {int(point) for scene in scenes for point in scene}
     known = titles()
     for number in MAPS:
         points = ask("v3/map/point/list", map_id=number, label_ids=GROUP)["point_list"]

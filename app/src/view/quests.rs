@@ -1,0 +1,334 @@
+//! Quests page: kinds and regions on the left, list on the right.
+
+use aaru_core::quests::{self, Kind, QUESTS, Quest};
+
+use aaru_core::achievements::Achievement;
+
+use super::achievements::{Show, check};
+use super::*;
+
+const ROW: f32 = 60.;
+
+/// What the list shows.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Among {
+    Kind(Kind),
+    /// World Quests of a region.
+    Region(u64),
+}
+
+impl Among {
+    fn has(self, quest: &Quest) -> bool {
+        match self {
+            Self::Kind(kind) => quest.kind == kind,
+            Self::Region(region) => quest.kind == Kind::World && quest.region == region,
+        }
+    }
+}
+
+/// Filters of the Quests page.
+pub(super) struct QuestView {
+    among: Among,
+    show: Show,
+    /// The one that another page sent the player to.
+    pointed: Option<u64>,
+}
+
+impl Default for QuestView {
+    fn default() -> Self {
+        Self {
+            among: Among::Kind(Kind::World),
+            show: Show::All,
+            pointed: None,
+        }
+    }
+}
+
+/// How many are finished, then how many there are.
+fn count(model: &Model, among: Among) -> (usize, usize) {
+    let finished = &model.account.quests;
+    let quests = QUESTS.iter().filter(|quest| among.has(quest));
+    let quests = quests.filter(|quest| quest.is_shown(finished));
+    quests.fold((0, 0), |(done, all), quest| {
+        let is_done = quest.is_done(finished);
+        (done + usize::from(is_done), all + 1)
+    })
+}
+
+impl Stats {
+    pub(super) fn quests(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
+        let text = self.text().quests;
+        if model.account.quests.is_empty() {
+            return self.nothing(IconName::BookOpen, text.empty, text.empty_detail);
+        }
+        h_flex()
+            .size_full()
+            .items_start()
+            .child(self.quest_groups(model, cx))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .child(self.quests_header(cx))
+                    .child(self.quests_summary(model))
+                    .child(self.quests_list(model, cx)),
+            )
+            .into_any_element()
+    }
+
+    fn among_name(&self, among: Among) -> SharedString {
+        let text = self.text().quests;
+        match among {
+            Among::Kind(Kind::World) => text.world.into(),
+            Among::Kind(Kind::Archon) => text.archon.into(),
+            Among::Kind(Kind::Story) => text.story.into(),
+            Among::Region(region) => {
+                let name = self.quest_texts.region(region).map(str::to_owned);
+                name.map_or(text.elsewhere.into(), Into::into)
+            }
+        }
+    }
+
+    fn quest_groups(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
+        let regions = self.quest_texts.regions().into_iter().chain([0]);
+        let world = [Among::Kind(Kind::World)].into_iter();
+        let world = world.chain(regions.map(Among::Region));
+        let others = [Kind::Archon, Kind::Story].map(Among::Kind);
+        let rows = world.chain(others).map(|among| {
+            let (done, all) = count(model, among);
+            let active = self.quest_view.among == among;
+            let color = if done == all {
+                theme::green()
+            } else {
+                theme::accent()
+            };
+            let name = self.among_name(among);
+            press(format!("quests-{name}"), name.clone())
+                .flex_shrink_0()
+                .pr_2()
+                // The regions are inside the World Quests.
+                .pl(px(if matches!(among, Among::Region(_)) {
+                    20.
+                } else {
+                    8.
+                }))
+                .py(px(7.))
+                .rounded(px(6.))
+                .hover(|style| style.bg(theme::hover()))
+                .when(active, |this| this.bg(theme::selected()))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.quest_view.among = among;
+                    this.quest_view.pointed = None;
+                    this.filtered(cx);
+                }))
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(px(5.))
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .child(name),
+                                )
+                                .child(small_text(format!("{done}/{all}"))),
+                        )
+                        .child(h_flex().child(bar(done as f32 / all.max(1) as f32, color))),
+                )
+        });
+        self.side_list(rows.collect())
+    }
+
+    fn quests_header(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let text = self.text();
+        let choices = [
+            (Show::All, text.quests.all),
+            (Show::Todo, text.quests.todo),
+            (Show::Done, text.quests.done),
+        ];
+        let chips = choices.map(|(show, label)| {
+            chip(label, self.quest_view.show == show).on_click(cx.listener(
+                move |this, _, _, cx| {
+                    this.quest_view.show = show;
+                    this.quest_view.pointed = None;
+                    this.filtered(cx);
+                },
+            ))
+        });
+        page_header(self.among_name(self.quest_view.among).to_string()).children(chips)
+    }
+
+    fn quests_summary(&self, model: &Model) -> impl IntoElement {
+        let text = self.text();
+        let (done, all) = count(model, self.quest_view.among);
+        let ratio = done as f64 / all.max(1) as f64;
+        v_flex()
+            .flex_shrink_0()
+            .px_6()
+            .pt(px(22.))
+            .pb(px(16.))
+            .gap(px(9.))
+            .child(h_flex().child(bar(ratio as f32, theme::accent())))
+            .child(
+                h_flex()
+                    .items_baseline()
+                    .gap(px(6.))
+                    .child(big(text.number(done as f64)))
+                    .child(div().text_color(theme::muted()).child(format!(
+                        "{} {} · {}",
+                        text.of,
+                        text.number(all as f64),
+                        // 99.9% must not read as 100%.
+                        text.percent((ratio * 100.).floor() / 100.)
+                    ))),
+            )
+    }
+
+    /// Those of the list, what is left to do first.
+    fn quests_shown(&self, model: &Model, search: &str) -> Vec<&'static Quest> {
+        let texts = &self.quest_texts;
+        let finds = |words: &str| words.to_lowercase().contains(search);
+        let matches = |quest: &&Quest| {
+            search.is_empty()
+                || finds(texts.title(quest))
+                || finds(texts.description(quest))
+                || texts.chapter(quest).is_some_and(|chapter| finds(&chapter))
+        };
+        let is_done = |quest: &&Quest| quest.is_done(&model.account.quests);
+        let shown = |quest: &&Quest| match self.quest_view.show {
+            Show::All => true,
+            Show::Todo => !is_done(quest),
+            Show::Done => is_done(quest),
+        };
+        let quests = QUESTS.iter().filter(|q| self.quest_view.among.has(q));
+        let quests = quests.filter(|q| q.is_shown(&model.account.quests));
+        let mut list: Vec<&Quest> = quests.filter(shown).filter(matches).collect();
+        list.sort_by_key(is_done);
+        list
+    }
+
+    fn quests_list(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
+        let list = self.quests_shown(model, &self.query(cx));
+        if list.is_empty() {
+            return div()
+                .px_6()
+                .text_color(theme::muted())
+                .child(self.text().nothing_here)
+                .into_any_element();
+        }
+        let count = list.len();
+        let rows = cx.processor(move |this, range: Range<usize>, _, cx| {
+            let engine = this.engine.clone();
+            let model = engine.model();
+            range
+                .filter_map(|i| list.get(i))
+                .map(|quest| this.quest(&model, quest, cx))
+                .collect::<Vec<_>>()
+        });
+        self.long_list("quests", count, rows)
+    }
+
+    fn quest(&self, model: &Model, quest: &'static Quest, cx: &mut Context<Self>) -> AnyElement {
+        let done = quest.is_done(&model.account.quests);
+        let title = SharedString::from(self.quest_texts.title(quest).to_owned());
+        let chapter = self.quest_texts.chapter(quest);
+        let description = self.quest_texts.description(quest).to_owned();
+        let detail = chapter.into_iter().chain([description]);
+        let detail: Vec<_> = detail.filter(|words| !words.is_empty()).collect();
+        let pointed = self.quest_view.pointed == Some(quest.id());
+        h_flex()
+            .id(("quest", quest.id()))
+            .h(px(ROW))
+            .w_full()
+            .px_6()
+            .gap_4()
+            .hover(|style| style.bg(theme::hover()))
+            .when(pointed, |this| this.bg(theme::selected()))
+            .child(check(done))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .truncate()
+                            .line_height(px(18.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .when(done, |this| this.text_color(theme::secondary()))
+                            .child(title),
+                    )
+                    .child(
+                        div()
+                            .line_clamp(2)
+                            .text_size(px(12.))
+                            .line_height(px(16.))
+                            .text_color(theme::muted())
+                            .child(detail.join(" · ")),
+                    ),
+            )
+            .children(self.map_button(quest, cx))
+            .into_any_element()
+    }
+
+    /// Opens the map where a quest starts, when that is known.
+    pub(super) fn map_button(
+        &self,
+        quest: &'static Quest,
+        cx: &mut Context<Self>,
+    ) -> Option<Button> {
+        let known = self.quest_map(quest)?;
+        let button = Button::new(("quest-map", quest.id()))
+            .quiet()
+            .icon(Icon::new(IconName::MapPin))
+            .tooltip(self.text().quests.on_map)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.show_on_map(quest, known, window, cx);
+            }));
+        Some(button)
+    }
+
+    /// Opens this page on a quest.
+    pub(super) fn show_quest(
+        &mut self,
+        quest: &'static Quest,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.quest_view = QuestView {
+            among: match quest.kind {
+                Kind::World => Among::Region(quest.region),
+                kind => Among::Kind(kind),
+            },
+            show: Show::All,
+            pointed: Some(quest.id()),
+        };
+        self.go(Page::Quests, window, cx);
+        let engine = self.engine.clone();
+        let list = self.quests_shown(&engine.model(), "");
+        if let Some(at) = list.iter().position(|other| other.id() == quest.id()) {
+            self.rows.scroll_to_item(at, ScrollStrategy::Center);
+        }
+        cx.notify();
+    }
+
+    /// The quest to open for an achievement: the first one left to do.
+    pub(super) fn quest_of(
+        &self,
+        model: &Model,
+        achievement: &Achievement,
+    ) -> Option<&'static Quest> {
+        let quests = achievement.quests.iter().filter_map(|id| quests::find(*id));
+        let quests: Vec<_> = quests
+            .filter(|q| q.is_shown(&model.account.quests))
+            .collect();
+        let left = quests.iter().find(|q| !q.is_done(&model.account.quests));
+        left.or(quests.first()).copied()
+    }
+}
