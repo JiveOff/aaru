@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use super::{Cause, Combat, EntityId, Fight, Gauge, Kind, Vital, running};
+use super::{Cause, Combat, EntityId, Fight, Gauge, Heal, Kind, Vital, running};
 use crate::protocol::{self, PROP_HP, PROP_MAX_HP};
 use crate::tree::Message;
 
@@ -69,6 +69,35 @@ impl Combat {
 }
 
 impl Combat {
+    /// Someone gives HP to a character of the team.
+    pub(super) fn heal(&mut self, at: i64, message: Message) {
+        let p = &protocol::current().heal;
+        let (Some(healer), Some(target)) = (message.int(p.source), message.int(p.target)) else {
+            return;
+        };
+        let amount = message.float(p.amount).unwrap_or_default();
+        let gained = message.float(p.gained).unwrap_or_default();
+        if !(amount.is_finite() && gained.is_finite() && amount > 0.0) {
+            return;
+        }
+        let source = if healer == target {
+            self.source(healer)
+        } else {
+            self.origin(healer, target).0
+        };
+        if let Some(fight) = running(&mut self.fights, self.end)
+            && fight.fielded(target)
+        {
+            fight.heals.push(Heal {
+                at,
+                source,
+                target,
+                amount,
+                gained,
+            });
+        }
+    }
+
     /// Why the HP or the energy of a character just changed.
     pub(super) fn explain(&mut self, at: i64, message: Message) {
         let p = &protocol::current().change;
@@ -84,6 +113,10 @@ impl Combat {
             message.int(p.hp_reason).and_then(|reason| match reason {
                 r if r == p.healed => Some(Cause::Healing),
                 r if r == p.drained => Some(Cause::Drain),
+                r if r == p.fallen => Some(Cause::Fall),
+                r if r == p.item => Some(Cause::Item),
+                r if r == p.revived => Some(Cause::Revival),
+                r if r == p.statue => Some(Cause::Statue),
                 _ => None,
             })
         } else {

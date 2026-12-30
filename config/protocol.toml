@@ -95,6 +95,15 @@ kind = 5
 # Values of `kind`.
 hit = 1
 motion = 7
+heal = 16
+
+# HP given to a character: { who gives it, who gets it, amount, what was really gained }.
+# The last one is left out at full HP.
+[heal]
+source = 1
+target = 7
+amount = 15
+gained = 4
 
 # Movement data: { entity, info = { position, state } }.
 [motion]
@@ -376,6 +385,13 @@ constellation = 11
 key = 1
 value = 2
 
+# The player unlocks a constellation: `talent` is its number, in `depots` of
+# `data/gear.json`.
+[constellation]
+command = 24001
+avatar_guid = 7
+talent = 13
+
 # A character's recomputed stats, combat buffs included: entry = { id, value }.
 [stats]
 command = 2799
@@ -394,8 +410,13 @@ prop = 1
 amount = 6
 # Why the HP changed. Other values were seen, not understood.
 hp_reason = 2
+fallen = 5
 drained = 8
 healed = 101
+# By food, by being revived, and by a Statue of The Seven.
+item = 102
+revived = 103
+statue = 105
 # Why the energy changed: spent by a burst, a particle or an orb picked up, or given by
 # a talent.
 energy_reason = 9

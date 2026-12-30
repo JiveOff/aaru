@@ -246,10 +246,41 @@ pub enum Cause {
     Particle(Option<Element>),
     /// Worth three particles.
     Orb(Option<Element>),
-    /// HP given by an effect. The game does not say whose.
+    /// HP given by an effect: `Fight::heals` tells whose.
     Healing,
     /// HP taken by an effect of the team, such as Furina's.
     Drain,
+    /// HP lost by falling.
+    Fall,
+    /// HP given by food.
+    Item,
+    /// HP of a character brought back.
+    Revival,
+    /// HP given by a Statue of The Seven.
+    Statue,
+}
+
+/// HP given to a character of the team.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Heal {
+    pub at: i64,
+    /// Whoever gives it, or placed what does.
+    pub source: Source,
+    pub target: EntityId,
+    /// What was given, whether or not there was room for it.
+    pub amount: f32,
+    /// What was really gained.
+    pub gained: f32,
+}
+
+/// Totals for one source of healing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Healing {
+    pub source: Source,
+    pub gained: f64,
+    /// Given to characters who had no room for it.
+    pub excess: f64,
+    pub times: usize,
 }
 
 impl Cause {
@@ -387,6 +418,8 @@ pub struct Fight {
     pub field: Vec<(i64, EntityId)>,
     /// HP and energy: what they were at the first hit, then each change.
     pub vitals: Vec<Vital>,
+    /// Empty for the fights saved before this was kept.
+    pub heals: Vec<Heal>,
     /// The player's characters, by entity.
     pub own: BTreeMap<EntityId, u64>,
     /// The team's gear when the fight started: it may change later.
@@ -474,6 +507,7 @@ impl Fight {
             buffs: self.buffs.clone(),
             field: self.field.clone(),
             vitals: self.vitals.clone(),
+            heals: self.heals.clone(),
             own: self.own.clone(),
             gear: self.gear.clone(),
             timer: None,
@@ -507,6 +541,8 @@ impl Fight {
         next.vitals
             .retain(|v| hit.contains(&v.entity) || next.own.contains_key(&v.entity));
         self.vitals.retain(|v| v.at < at);
+        next.heals.retain(|h| h.at >= at);
+        self.heals.retain(|h| h.at < at);
         self.casts.retain(|c| c.at < at);
         self.motions.retain(|m| m.at < at);
         self.distances.retain(|d| d.at < at);
@@ -553,7 +589,30 @@ impl Fight {
         self.tally(Count::default()).shares()
     }
 
-    /// The same for what the enemies' shields took.
+    /// Healing per character, most HP gained first.
+    pub fn healing(&self) -> Vec<Healing> {
+        let mut totals: Vec<Healing> = Vec::new();
+        for heal in &self.heals {
+            let index = totals.iter().position(|t| t.source == heal.source);
+            let index = index.unwrap_or_else(|| {
+                totals.push(Healing {
+                    source: heal.source,
+                    gained: 0.0,
+                    excess: 0.0,
+                    times: 0,
+                });
+                totals.len() - 1
+            });
+            let total = &mut totals[index];
+            total.gained += f64::from(heal.gained);
+            total.excess += f64::from((heal.amount - heal.gained).max(0.0));
+            total.times += 1;
+        }
+        totals.sort_by(|a, b| b.gained.total_cmp(&a.gained));
+        totals
+    }
+
+    /// Totals per character for what the enemies' shields took.
     pub fn absorbed_shares(&self) -> Vec<Share> {
         shares(self.absorbed.iter())
     }
