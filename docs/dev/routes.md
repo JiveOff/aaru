@@ -87,3 +87,34 @@ gather from there, in order.
 - The route itself is not saved: it is to be chosen again when Aaru is opened. The choice between the
   official routes and the complete ones is (`MapFilters::complete_routes`): one for all materials. A
   material without an official route shows the complete one, and leaves the choice as it is.
+- Favorites are in the settings: kinds of points (`MapFilters::favorite_labels`), and players' routes with
+  what their row shows (`favorite_routes`). Nothing is sent to the site's own count of favorites.
+
+## Routes made by players
+
+Read live from [Qiqi's Notebook](https://qiqis-notebook.com): a new route needs no new Aaru. Cotton, of
+its team, agreed on Discord on 2026-12-30 ("we are a public resource"). Antoine promised a credit with a
+link back, and a proper user agent: `web::FAN_SITES` get `Aaru/<version> (+<repository>)`.
+
+- `src/notebook.rs` asks and converts, `app/src/view/map/players.rs` shows. Their API is not documented:
+  what follows was seen on 2026-12-29 and can change.
+- `/v1/gateway/routes`: 20 a page, the last changed first, `sort=Views`, `verified=true`. Their host keeps the
+  answers close: the same addresses as their own site must be asked. `/v1/api/routes?query=`: the search, in the titles only,
+  which reaches their server each time.
+- To weigh little on it (rule of Antoine): the next page is only asked near the end of the list, a search
+  half a second after the last letter and with three letters at least, a list is asked again after 10 minutes,
+  a route when it changed or after a day. All the points (1 MB compressed) are kept in
+  `notebook/points.json`, and asked again after a week, or a day when a route has an unknown one, with
+  `If-None-Match`: 304 and nothing else if they are the same. After a 429 or a 5xx, nothing is asked for five
+  minutes. Never call their counter of views (`POST /v1/api/metrics/route`) without asking them.
+- A route is an ordered list of points: numbers of theirs, or points that the author put, with a name.
+  A teleport point starts a step (`notebook::Route`). The author's order is kept, unlike the site's
+  routes: a step whose teleport point is locked starts from the nearest one that the player has, or
+  is left out by the guide (`Atlas::follow`).
+- Their coordinates are the game's, moved: `LAYERS`, fitted on teleport points. Medians of 1 to 4 m; against
+  the official map's plants and ores, 5 m, and 97 % within 25 m. `z` is the number of an underground map, not a height.
+- `quantity`: one point is often several things. `guide::Target` says what a stop is: so many of an item
+  (`Need::Gather`), so many enemies or things that nothing tells (`Pass`, over when the player goes on), or a
+  place to go through (`Reach`, the author's own points).
+- Names and pictures are the game's own, found by the English name: every plant and ore, and 280 of the 289 kinds of enemies.
+- A route across several worlds shows the one with the most stops, and says how many steps are elsewhere.

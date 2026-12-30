@@ -453,7 +453,7 @@ pub fn drawn(side: u32, pixels: Vec<u8>) -> Option<Frame> {
 /// Asks the site: the address of the image, and nothing else about the player.
 pub fn online() -> impl Fn(&str) -> Answer + Sync {
     let agent = crate::web::agent(Duration::from_secs(60));
-    move |url| match agent.get(url).call() {
+    move |url| match crate::web::get(&agent, url).call() {
         Ok(mut answer) => {
             let body = answer.body_mut().with_config().limit(MAX_BYTES);
             body.read_to_vec().map_or(Answer::Failed, Answer::Image)

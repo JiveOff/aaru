@@ -7,6 +7,7 @@ mod draw;
 mod import;
 mod ink;
 mod moves;
+mod players;
 mod routes;
 mod site;
 mod trail;
@@ -317,6 +318,15 @@ impl MapView {
         self.left = None;
         self.routes.leave();
         self.moves.leave();
+    }
+
+    /// The routes of players are listed.
+    pub(super) fn players_open(&self) -> bool {
+        self.routes.open && self.routes.players.open
+    }
+
+    pub(super) fn close_players(&mut self) {
+        self.routes.close_players();
     }
 
     pub(super) fn routes_open(&self) -> bool {
@@ -889,9 +899,13 @@ impl Stats {
         let kept = self.map_view.bounds.clone();
         let this = cx.weak_entity();
         let card = self.chosen_card(&scene.camera, scene.scale, model);
-        let rights = match &scene.route {
-            Some(route) if route.official => self.text().routes.rights,
-            _ => text.rights,
+        let author = self.map_view.routes.author();
+        let rights: SharedString = match &scene.route {
+            Some(_) if author.is_some() => {
+                self.text().route_rights(author.unwrap_or_default()).into()
+            }
+            Some(route) if route.official => self.text().routes.rights.into(),
+            _ => text.rights.into(),
         };
         let measure = move |bounds, _: &mut Window, cx: &mut App| {
             if kept.replace(bounds) != bounds {
@@ -1453,7 +1467,10 @@ impl Stats {
         let text = self.text().map;
         let query = self.query(cx);
         let routes = self.map_view.routes.open;
-        let rows = if routes {
+        let players = routes && self.map_view.routes.players.open && self.has_players();
+        let rows = if players && self.settings.images {
+            self.player_rows(model, &query, cx)
+        } else if routes {
             self.material_rows(model, &query, cx)
         } else if query.is_empty() {
             let mut rows = self.kept_rows(model, cx);
@@ -1488,6 +1505,7 @@ impl Stats {
             .child(self.search_box())
             .child(self.map_tabs(cx))
             .children((!routes).then(|| self.import_row(model, cx)).flatten())
+            .children(routes.then(|| self.makers(cx)).flatten())
             .children(model.linked().then(|| self.in_game(cx)).flatten())
             .children(self.guide_row(model, cx))
             .child(

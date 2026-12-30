@@ -79,8 +79,6 @@ pub(super) struct Route {
     pub current: Option<usize>,
     /// Recommended by the site.
     pub official: bool,
-    /// Of what is gathered.
-    pub picture: Option<Picture>,
 }
 
 /// One of its steps.
@@ -88,7 +86,8 @@ pub(super) struct Walk {
     pub start: Option<([f32; 2], GateKind)>,
     /// Closer, but the player has not unlocked it.
     pub locked: Option<([f32; 2], GateKind)>,
-    pub stops: Vec<([f32; 2], Stop)>,
+    /// With how many things are there, and their picture.
+    pub stops: Vec<([f32; 2], Stop, usize, Option<Picture>)>,
     pub over: bool,
 }
 
@@ -308,6 +307,8 @@ fn paint_dot(mark: &Mark, middle: Point<Pixels>, zoom: f32, behind: bool, window
 /// Stops closer than this on the screen are drawn as one.
 const TOGETHER: f32 = 24.;
 
+type Pile = (Point<Pixels>, usize, usize, Stop, Option<Picture>);
+
 impl Route {
     fn paint(
         &self,
@@ -326,7 +327,7 @@ impl Route {
         // Under the rest: the way that a locked teleport point would give.
         for (i, walk) in self.walks.iter().enumerate() {
             let first = walk.stops.first().filter(|_| !walk.over);
-            if let Some(((gate, _), (stop, _))) = walk.locked.zip(first) {
+            if let Some(((gate, _), (stop, ..))) = walk.locked.zip(first) {
                 let current = Some(i) == self.current;
                 paint_dashes(place(gate), place(*stop), current, window);
             }
@@ -338,23 +339,27 @@ impl Route {
                 () if walk.over => theme::green().opacity(0.6),
                 () => white().opacity(if self.current.is_some() { 0.6 } else { 0.9 }),
             };
-            // Each pile: where, how many are left, how many in all, and the best of them.
-            let mut piles: Vec<(Point<Pixels>, usize, usize, Stop)> = Vec::new();
+            // Each pile: where, how many are left, how many in all, the best of them, and its
+            // picture.
+            let mut piles: Vec<Pile> = Vec::new();
             let mut path: Vec<Point<Pixels>> = Vec::new();
             path.extend(walk.start.map(|(at, _)| place(at)));
-            for (at, stop) in &walk.stops {
+            for (at, stop, count, picture) in &walk.stops {
                 let at = place(*at);
                 let same = piles.iter_mut().find(|pile| away(pile.0, at) < TOGETHER);
                 let pile = match same {
                     Some(pile) => pile,
                     None => {
-                        piles.push((at, 0, 0, *stop));
+                        piles.push((at, 0, 0, *stop, picture.clone()));
                         piles.last_mut().expect("just added")
                     }
                 };
-                pile.1 += usize::from(*stop == Stop::Left);
-                pile.3 = pile.3.max(*stop);
-                pile.2 += 1;
+                pile.1 += if *stop == Stop::Left { *count } else { 0 };
+                if *stop > pile.3 {
+                    pile.3 = *stop;
+                    pile.4.clone_from(picture);
+                }
+                pile.2 += count;
                 if path.last() != Some(&pile.0) {
                     path.push(pile.0);
                 }
@@ -367,7 +372,7 @@ impl Route {
                     paint_arrow(ends[0], ends[1], width * 2., color, window);
                 }
             }
-            for (at, left, all, state) in piles {
+            for (at, left, all, state, picture) in piles {
                 if !bounds.dilate(px(BADGE)).contains(&at) {
                     continue;
                 }
@@ -377,7 +382,8 @@ impl Route {
                     Stop::Left => color,
                 };
                 if near || current {
-                    self.paint_pile(at, (left, all), color, current, window, cx);
+                    let count = (state == Stop::Left).then_some((left, all));
+                    paint_pile(at, count, picture, (color, current), window, cx);
                 } else {
                     window.paint_quad(disc(at, 4., black().opacity(0.6)));
                     window.paint_quad(disc(at, 3., color));
@@ -385,40 +391,6 @@ impl Route {
             }
         }
         self.paint_starts(gates, &place, window, cx);
-    }
-
-    fn paint_pile(
-        &self,
-        at: Point<Pixels>,
-        (left, all): (usize, usize),
-        color: Hsla,
-        current: bool,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        let radius = if current { BADGE } else { BADGE - 3. };
-        window.paint_quad(
-            disc(at, radius, theme::background().opacity(0.88))
-                .border_widths(px(if current { 2. } else { 1.5 }))
-                .border_color(color),
-        );
-        if let Some(picture) = &self.picture {
-            let place = around(at, radius * 0.7);
-            let picture = picture.clone();
-            let corners = Corners::default();
-            let _ = window.paint_image(place, place, corners, picture, 0, left == 0);
-        }
-        if left == 0 {
-            let corner = at + point(px(radius * 0.7), px(radius * 0.7));
-            paint_check(corner, color, window);
-        } else if all > 1 {
-            paint_count(
-                left,
-                at + point(px(radius * 0.8), px(-radius * 0.8)),
-                window,
-                cx,
-            );
-        }
     }
 
     /// The teleport points, with the number of the steps that leave from them.
@@ -469,6 +441,43 @@ impl Route {
                 paint_label((step + 1).to_string(), at, colors, window, cx);
             }
         }
+    }
+}
+
+/// `count`: how many are left, out of how many. `None`: it is over.
+fn paint_pile(
+    at: Point<Pixels>,
+    count: Option<(usize, usize)>,
+    picture: Option<Picture>,
+    (color, current): (Hsla, bool),
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let radius = if current { BADGE } else { BADGE - 3. };
+    window.paint_quad(
+        disc(at, radius, theme::background().opacity(0.88))
+            .border_widths(px(if current { 2. } else { 1.5 }))
+            .border_color(color),
+    );
+    if let Some(picture) = picture {
+        let place = around(at, radius * 0.7);
+        let corners = Corners::default();
+        let _ = window.paint_image(place, place, corners, picture, 0, count.is_none());
+    } else {
+        window.paint_quad(disc(at, radius * 0.3, color));
+    }
+    let Some((left, all)) = count else {
+        let corner = at + point(px(radius * 0.7), px(radius * 0.7));
+        paint_check(corner, color, window);
+        return;
+    };
+    if all > 1 {
+        paint_count(
+            left,
+            at + point(px(radius * 0.8), px(-radius * 0.8)),
+            window,
+            cx,
+        );
     }
 }
 
