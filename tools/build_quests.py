@@ -22,7 +22,7 @@ from pathlib import Path
 from build_achievements import clean
 from build_teleports import SCENES
 from build_zones import city_name_key
-from source import DATA, LANGUAGES, source, text_files, write
+from source import LANGUAGES, source, text_files, write
 
 QUESTS = "ExcelBinOutput/MainQuestExcelConfigData.json"
 CHAPTERS = "ExcelBinOutput/ChapterExcelConfigData.json"
