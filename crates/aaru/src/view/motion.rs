@@ -408,10 +408,10 @@ impl Page {
             Self::Artifacts,
             Self::Inventory,
             Self::Achievements,
-            Self::Quests,
             Self::Wishes,
+            Self::Currencies,
         ],
-        &[Self::Exploration, Self::Map],
+        &[Self::Exploration, Self::Map, Self::Quests],
         &[Self::Fights, Self::Live, Self::Training],
     ];
 
