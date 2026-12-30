@@ -662,7 +662,7 @@ impl World {
         self.set(at, group, config, state)
     }
 
-    /// An oculus that goes away was picked up, or is too far.
+    /// An oculus or a Mora chest that goes away was taken, or is too far.
     fn take(&mut self, at: i64, message: Message) -> bool {
         let p = &protocol::current().disappear;
         let taken = message.int(p.reason) == Some(p.taken);
@@ -677,9 +677,9 @@ impl World {
                 away.push(gather);
             }
             let known = self.around.remove(&id).filter(|_| taken);
-            let oculus = known.and_then(|(group, config)| self.find(group, config));
-            let oculus = oculus.filter(|c| matches!(c.kind, Kind::Oculus(_)));
-            if let Some((group, config)) = oculus.map(|c| (c.group, c.config)) {
+            let found = known.and_then(|(group, config)| self.find(group, config));
+            let found = found.filter(|c| matches!(c.kind, Kind::Oculus(_) | Kind::Mora));
+            if let Some((group, config)) = found.map(|c| (c.group, c.config)) {
                 changed |= self.set(at, group, config, State::Opened);
             }
         }
@@ -780,7 +780,7 @@ fn task(gadget: u64) -> Option<Task> {
     if p.challenge.starters.contains(&gadget) {
         return Some(Task::Challenge);
     }
-    (gadget == p.seelie.court).then_some(Task::Seelie)
+    p.seelie.courts.contains(&gadget).then_some(Task::Seelie)
 }
 
 fn progress(task: Task, value: Option<u64>) -> Progress {
@@ -998,6 +998,42 @@ mod tests {
                 assert_eq!(world.challenges[0].progress, progress);
                 assert_eq!(world.challenges[0].place()[0], 50.);
             }
+        }
+    }
+
+    #[test]
+    fn a_seelie_of_the_desert_is_known_as_soon_as_its_court_is() {
+        let object = |id, kind, config, state, x| {
+            let gadget = [
+                int(1, kind),
+                int(2, 133310463),
+                int(3, config),
+                int(6, state),
+            ];
+            let parts = [int(2, id), message(4, &[at(x, 0.)]), message(13, &gadget)];
+            message(7, &parts)
+        };
+        let mut world = in_teyvat();
+        received(&mut world, 1, 23648, &object(8, 70710010, 2, 0, 100.));
+        // As saved while its court was not known, then sent once it is done.
+        let saved = std::mem::take(&mut world.challenges);
+        world.complete(Vec::new(), saved);
+        received(&mut world, 2, 23648, &object(9, 70330331, 1, 203, 50.));
+        assert_eq!(world.challenges.len(), 1);
+        assert_eq!(world.challenges[0].progress, Progress::Done);
+        assert_eq!(world.challenges[0].place()[0], 50.);
+    }
+
+    #[test]
+    fn a_mora_chest_that_goes_away_was_taken() {
+        let gadget = [int(1, 70210105), int(2, 133401001), int(3, 1)];
+        let parts = [int(2, 7), message(4, &[at(0., 0.)]), message(13, &gadget)];
+        let mut world = in_teyvat();
+        for (reason, state) in [(5, State::Ready), (6, State::Opened)] {
+            received(&mut world, 1, 23648, &message(7, &parts));
+            let gone = [int(5, reason), int(11, 7)].concat();
+            received(&mut world, 2, 21033, &gone);
+            assert_eq!(world.chests[0].state, state);
         }
     }
 
