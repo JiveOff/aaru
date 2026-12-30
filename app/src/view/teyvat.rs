@@ -5,7 +5,7 @@ use aaru_core::teyvat::{KEYS, Key, page};
 use gpui_kit::component::Disableable as _;
 use gpui_kit::component::checkbox::Checkbox;
 
-use super::settings::{block, with_choices};
+use super::settings::{block, setting, with_choices};
 use super::tools::address_box;
 use super::*;
 use crate::teyvat::{Sending, State, is_ready};
@@ -81,7 +81,34 @@ impl Stats {
                 rows.push(self.teyvat_state(model, cx).into_any_element());
             }
         }
-        with_choices(on.row(text.name, Some(text.detail)), rows)
+        v_flex()
+            .gap_6()
+            .child(with_choices(on.row(text.name, Some(text.detail)), rows))
+            .children(self.teyvat_points(model, cx))
+    }
+
+    /// The points take another way, whether the account is sent or not.
+    fn teyvat_points(
+        &self,
+        model: &Model,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        // Without an account, there is nobody to import for.
+        model.uid?;
+        let text = self.text();
+        let import = Button::new("teyvat-points")
+            .framed()
+            .icon(Icon::new(IconName::Download))
+            .label(text.map.import.open)
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.go(Page::Map, window, cx);
+                this.open_import(window, cx);
+            }));
+        Some(setting(
+            text.teyvat.points,
+            Some(text.teyvat.points_detail),
+            import,
+        ))
     }
 
     fn teyvat_key(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement + use<> {

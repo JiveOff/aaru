@@ -44,6 +44,8 @@ pub struct Teyvat {
     pub failed: &'static str,
     pub see: &'static str,
     pub send_now: &'static str,
+    pub points: &'static str,
+    pub points_detail: &'static str,
 }
 
 impl Teyvat {
@@ -104,6 +106,8 @@ pub(super) static ENGLISH: Teyvat = Teyvat {
     failed: "Teyvat.me refused this account",
     see: "See on Teyvat.me",
     send_now: "Send now",
+    points: "Points of the map",
+    points_detail: "Bring the points marked on Teyvat.me into Aaru, with an API token.",
 };
 
 pub(super) static FRENCH: Teyvat = Teyvat {
@@ -147,4 +151,6 @@ pub(super) static FRENCH: Teyvat = Teyvat {
     failed: "Teyvat.me a refusé ce compte",
     see: "Voir sur Teyvat.me",
     send_now: "Envoyer maintenant",
+    points: "Points de la carte",
+    points_detail: "Récupère dans Aaru les points cochés sur Teyvat.me, avec un jeton d'API.",
 };

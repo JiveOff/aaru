@@ -4,9 +4,8 @@ A fan site that follows an account over time (https://teyvat.me). A first try, a
 on 2026-12-30, off by default. Its contract: https://teyvat.me/developers, and its public code
 (github.com/tawan475/teyvat.me-tracker, MIT), read at commit `13ce38f`.
 
-**Never tried on the real site**, nor against their own server: only against a stand-in on the
-same computer. Nor with the real game, nor on Windows. Do not send anything to the real site
-without Antoine's agreement.
+Antoine tried it on Windows, with the real game and the real site, on 2026-12-30: the account
+arrived. Do not send anything to the real site from a test, nor without Antoine's agreement.
 
 ## What goes
 
@@ -55,7 +54,18 @@ they brought there from the official map. It never takes a point away.
 - That table has neither waypoints, statues nor domains, apart from 17 gates of Teyvat.
 - The site does not say what a point is. With the images on, the official map's list tells which are
   chests and oculi; otherwise they all count among the "other points", and still show as ticked.
+- The page of the settings has a button that opens that window on the Map page.
 - Pasting a list of the official map replaces that whole map, with the points that came from here.
+
+### The other way, not done
+
+- Their public API only reads the marks (`GET`). The site changes them with a route of its own, behind
+  the session of the browser: not for us.
+- Chests have a documented way in, `gi_chests` in the Leyline file, with the import key: those that
+  the game showed since the login, closed or opened in front of us, in the player's own world. The
+  site only adds or updates them. It also counts them in the figures of all players, without a name,
+  unless the player turns that off there. What the player ticked by hand must not go that way: it says
+  "seen opened".
 
 ## Trying it
 

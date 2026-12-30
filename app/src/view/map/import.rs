@@ -97,21 +97,23 @@ impl Stats {
             .w_full()
             .icon(Icon::new(IconName::Download))
             .label(self.text().map.import.open)
-            .on_click(cx.listener(|this, _, window, cx| {
-                let focus = cx.focus_handle();
-                // For the keys.
-                focus.focus(window, cx);
-                this.import_window = Some(ImportWindow {
-                    focus,
-                    scroll: ScrollHandle::new(),
-                    refusal: None,
-                    teyvat: Teyvat::No,
-                });
-                cx.notify();
-            }));
+            .on_click(cx.listener(|this, _, window, cx| this.open_import(window, cx)));
         let row = div().flex_shrink_0().px(px(6.)).py(px(6.));
         let row = row.border_b_1().border_color(theme::border());
         Some(row.child(import))
+    }
+
+    pub(in crate::view) fn open_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let focus = cx.focus_handle();
+        // For the keys.
+        focus.focus(window, cx);
+        self.import_window = Some(ImportWindow {
+            focus,
+            scroll: ScrollHandle::new(),
+            refusal: None,
+            teyvat: Teyvat::No,
+        });
+        cx.notify();
     }
 
     fn close_import(&mut self, cx: &mut Context<Self>) {
