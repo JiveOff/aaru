@@ -14,6 +14,9 @@ use super::motion::{glide, smooth};
 use super::overview::{LOGO_LIGHT, LOGO_OUT, LOGO_SIZE, nothing_to_show};
 use super::*;
 
+/// Under the buttons of the last line. Any more, and the words, which are less high than the
+/// buttons, look too far from the edge.
+const LAST_LINE: f32 = 8.;
 /// Without a profile after this delay, the application opens anyway.
 const PROFILE_TIMEOUT: Duration = Duration::from_secs(20);
 /// When replaying, everything is already there: just enough to see the animation.
@@ -461,7 +464,7 @@ impl Stats {
             })
             .when(browse, |this| {
                 this.child(
-                    div().absolute().bottom(px(12.)).child(
+                    div().absolute().bottom(px(LAST_LINE)).child(
                         Button::new("browse")
                             .framed()
                             .label(text.status.browse_saved)
@@ -480,7 +483,7 @@ impl Stats {
             .absolute()
             .left_4()
             .right_4()
-            .bottom(px(12.))
+            .bottom(px(LAST_LINE))
             .justify_between()
             .text_size(px(12.))
             .text_color(theme::muted())
