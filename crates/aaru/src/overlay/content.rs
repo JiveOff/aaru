@@ -186,9 +186,16 @@ pub(super) fn fighting(model: &Model) -> bool {
     !model.combat.fights.is_empty() && !model.combat.over()
 }
 
+/// The first hit on an enemy that cannot be hurt yet is taken back when the server answers:
+/// a fight only shows after that time.
+const ANSWERED_MS: i64 = 300;
+
 fn shown_fight(model: &Model, now: i64, kept_ms: i64) -> Option<(&Fight, bool)> {
-    let fight = model.combat.fights.back().filter(|f| !f.hits.is_empty())?;
-    let live = !model.combat.over();
+    let fights = &model.combat.fights;
+    let begun = |f: &&Fight| !f.hits.is_empty() && now - f.hits[0].at >= ANSWERED_MS;
+    let fight = fights.iter().rev().find(begun)?;
+    let last = fights.back().is_some_and(|last| std::ptr::eq(last, fight));
+    let live = last && !model.combat.over();
     let kept = live || now - fight.last_at()? <= kept_ms;
     kept.then_some((fight, live))
 }

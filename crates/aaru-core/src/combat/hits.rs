@@ -43,6 +43,11 @@ impl Combat {
             return;
         }
         let hit = self.credited(at, &strike, result);
+        if let Some(key) = self.seen.back().map(|seen| seen.key)
+            && self.put_off(key, &hit, strike.absorbed)
+        {
+            return;
+        }
         self.count(hit, strike.absorbed);
         self.measure(at);
     }
@@ -98,6 +103,11 @@ impl Combat {
             };
             if let Some(seen) = self.seen.iter().rev().find(sent).copied() {
                 self.remove(seen);
+                self.answered(Seen {
+                    damage: 0.0,
+                    absorbed: 0.0,
+                    ..seen
+                });
             }
             return true;
         }
@@ -115,6 +125,7 @@ impl Combat {
             }
             let after = *seen;
             self.correct(before, after);
+            self.answered(after);
             if !before.confirmed {
                 self.hit_confirmed(at, after);
             }
@@ -214,7 +225,7 @@ impl Combat {
     }
 
     /// Adds a hit to the fight going on, or to the one it opens.
-    fn count(&mut self, hit: Hit, absorbed: f32) {
+    pub(super) fn count(&mut self, hit: Hit, absorbed: f32) {
         self.never_stopped(hit.at);
         let taken = matches!(self.kind(hit.target), Some(Kind::Avatar(_)));
         let avatar = match hit.source {
