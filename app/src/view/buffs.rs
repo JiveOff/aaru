@@ -222,12 +222,24 @@ impl Stats {
         let crowded = sides.is_none_or(|(left, right)| left.max(right) < NAMED);
         let inside = widest.filter(|i| crowded || width(spans[*i]) >= NAMED);
         let label = || {
-            self.buff_name(line).truncate().child(
-                div()
-                    .flex_shrink_0()
-                    .text_color(theme::secondary())
-                    .child(self.amounts(line)),
-            )
+            h_flex()
+                .min_w_0()
+                .gap_2()
+                .child(self.buff_icon(line))
+                .child(div().min_w_0().truncate().child(self.buff_title(line)))
+                .children(self.buff_origin(line).map(|origin| {
+                    div()
+                        .flex_shrink_0()
+                        .text_size(px(11.))
+                        .text_color(theme::muted())
+                        .child(origin)
+                }))
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .text_color(theme::secondary())
+                        .child(self.amounts(line)),
+                )
         };
         let bars = spans.iter().enumerate().map(|(i, span)| {
             div()
@@ -318,36 +330,29 @@ impl Stats {
         }
     }
 
-    /// Who gives it, and with what. The name wraps, unless the caller truncates it.
-    fn buff_name(&self, line: &Line) -> Div {
-        let text = self.text();
-        let name = self.buff_title(line);
-        let origin = match line.buff.source {
-            Source::Monster(id) => Some(self.names.monster(id)).filter(|enemy| *enemy != name),
-            _ => line.buff.origin().and_then(|o| text.buff_origin(o)),
-        };
-        h_flex()
-            .min_w_0()
-            .gap_2()
-            .child(match line.buff.source {
-                Source::Avatar { avatar, .. } => portrait(avatar, 20.).into_any_element(),
-                source => Icon::new(match source {
-                    Source::Monster(_) => IconName::Crosshair,
-                    _ => IconName::Sparkles,
-                })
-                .size(px(14.))
-                .mx(px(3.))
-                .text_color(theme::muted())
-                .into_any_element(),
+    /// Who gives it.
+    fn buff_icon(&self, line: &Line) -> AnyElement {
+        match line.buff.source {
+            Source::Avatar { avatar, .. } => portrait(avatar, 20.).into_any_element(),
+            source => Icon::new(match source {
+                Source::Monster(_) => IconName::Crosshair,
+                _ => IconName::Sparkles,
             })
-            .child(div().min_w_0().overflow_hidden().child(name))
-            .children(origin.map(|o| {
-                div()
-                    .flex_shrink_0()
-                    .text_size(px(11.))
-                    .text_color(theme::muted())
-                    .child(o)
-            }))
+            .size(px(14.))
+            .mx(px(3.))
+            .text_color(theme::muted())
+            .into_any_element(),
+        }
+    }
+
+    /// With what: "Passive", "Weapon"... or the enemy.
+    fn buff_origin(&self, line: &Line) -> Option<String> {
+        match line.buff.source {
+            Source::Monster(id) => {
+                Some(self.names.monster(id)).filter(|enemy| *enemy != self.buff_title(line))
+            }
+            _ => line.buff.origin().and_then(|o| self.text().buff_origin(o)),
+        }
     }
 
     fn amounts(&self, line: &Line) -> String {
@@ -363,6 +368,32 @@ impl Stats {
             amounts = format!("{amounts} · {}", text.fight.off_field);
         }
         amounts
+    }
+
+    /// The name in full, then the effects below it.
+    fn buff_details(&self, line: &Line) -> Div {
+        // In one text, so that the origin follows the last word of a name on two lines.
+        let mut name = self.buff_title(line).to_string();
+        let end = name.len();
+        if let Some(origin) = self.buff_origin(line) {
+            name = format!("{name}  {origin}");
+        }
+        let origin = (end..name.len(), HighlightStyle::color(theme::muted()));
+        h_flex()
+            .items_start()
+            .gap_2()
+            .child(self.buff_icon(line))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(StyledText::new(name).with_highlights([origin]))
+                    .child(
+                        effects(&self.amounts(line))
+                            .text_size(px(12.))
+                            .text_color(theme::secondary()),
+                    ),
+            )
     }
 
     /// The other characters behind a hit.
@@ -394,35 +425,26 @@ impl Stats {
             let total = sum(lines.iter().flat_map(|line| &line.stats));
             let empty = lines.is_empty();
             v_flex()
-                .flex_1()
-                .min_w_0()
-                .gap_1()
-                .child(small_text(text.buffs_on(&name)))
-                .child(
+                // A side with nothing leaves its room to the other.
+                .map(|this| {
                     if empty {
-                        div().child(text.fight.no_buff)
+                        this.flex_shrink_0()
                     } else {
-                        whole_parts(&text.buff_total(&total)).font_weight(FontWeight::SEMIBOLD)
+                        this.flex_1().min_w_0()
                     }
-                    .pb_1(),
+                })
+                .gap_2()
+                .child(
+                    v_flex()
+                        .gap_1()
+                        .child(small_text(text.buffs_on(&name)))
+                        .child(if empty {
+                            div().child(text.fight.no_buff)
+                        } else {
+                            effects(&text.buff_total(&total)).font_weight(FontWeight::SEMIBOLD)
+                        }),
                 )
-                .children(lines.iter().map(|line| {
-                    // The name keeps its room: the amounts go below it when both do not fit.
-                    h_flex()
-                        .min_h(px(26.))
-                        .py(px(3.))
-                        .flex_wrap()
-                        .gap_x_3()
-                        .child(self.buff_name(line).flex_shrink_0().max_w_full())
-                        .child(
-                            whole_parts(&self.amounts(line))
-                                .max_w_full()
-                                .ml_auto()
-                                .justify_end()
-                                .text_size(px(12.))
-                                .text_color(theme::secondary()),
-                        )
-                }))
+                .children(lines.iter().map(|line| self.buff_details(line)))
         });
         h_flex()
             .items_start()
@@ -436,11 +458,11 @@ impl Stats {
     }
 }
 
-/// "ATK +45% · CRIT DMG +20%", going to the next line between two effects, never inside one.
-pub(super) fn whole_parts(amounts: &str) -> Div {
-    let parts = amounts.split_inclusive(" · ");
-    h_flex()
-        .flex_wrap()
-        .gap_x_1()
-        .children(parts.map(|part| div().child(part.trim_end().to_string())))
+/// "ATK +45% · CRIT DMG +20%" with a space in the place of the dot, and never a line that
+/// ends inside an effect.
+pub(super) fn effects(amounts: &str) -> Div {
+    let parts = amounts
+        .split(" · ")
+        .map(|part| div().child(part.to_string()));
+    h_flex().flex_wrap().gap_x_4().children(parts)
 }

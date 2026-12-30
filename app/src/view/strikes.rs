@@ -13,7 +13,7 @@ use super::*;
 const WIDTH: f32 = 2.;
 const WIDER: f32 = 4.;
 /// Of the window with the details of hits.
-const WINDOW: f32 = 880.;
+const WINDOW: f32 = 960.;
 /// Described beside the mouse, at most.
 const NAMED: usize = 3;
 /// Hits closer than this part of the chart are one for the mouse: about 3 pixels.
@@ -262,7 +262,7 @@ impl Stats {
             let total = aaru_core::buffs::sum(lines.iter().flat_map(|line| &line.stats));
             v_flex()
                 .child(small_text(text.buffs_on(&name)))
-                .child(buffs::whole_parts(&text.buff_total(&total)))
+                .child(buffs::effects(&text.buff_total(&total)))
         }))
     }
 }
