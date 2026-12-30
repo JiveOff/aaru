@@ -247,7 +247,34 @@ impl Drawing<'_> {
                     .rounded_full()
                     .bg(theme::yellow()),
             );
-        let body = match &lead.goal {
+        let head = match lead.goal {
+            Goal::Over => h_flex()
+                .h(ui.px(HEAD))
+                .flex_shrink_0()
+                .gap(ui.px(9.))
+                .children(lead.image.as_ref().map(|picture| self.label(picture, 30.)))
+                .child(lines(text.routes.over.into(), text.gathered(done, all), ui)),
+            _ => head,
+        };
+        panel(ui, 0.8)
+            .flex_col()
+            .items_stretch()
+            .absolute()
+            .left(ui.whole(left))
+            .top(ui.whole(top))
+            .w(ui.px(lead.size()[0]))
+            .h(ui.px(lead.size()[1]))
+            .p(ui.px(PADDING))
+            .gap(ui.px(LINE_GAP))
+            .opacity(shown)
+            .child(head)
+            .children(self.next(lead, player))
+            .child(bar)
+    }
+
+    fn next(&self, lead: &Lead, player: Option<Player>) -> Vec<Node> {
+        let (ui, text) = (self.ui, self.text);
+        match &lead.goal {
             Goal::Over => Vec::new(),
             Goal::Go { at, kind, after } => {
                 let title = match kind {
@@ -302,30 +329,7 @@ impl Drawing<'_> {
                     line,
                 ]
             }
-        };
-        let head = match lead.goal {
-            Goal::Over => h_flex()
-                .h(ui.px(HEAD))
-                .flex_shrink_0()
-                .gap(ui.px(9.))
-                .children(lead.image.as_ref().map(|picture| self.label(picture, 30.)))
-                .child(lines(text.routes.over.into(), text.gathered(done, all), ui)),
-            _ => head,
-        };
-        panel(ui, 0.8)
-            .flex_col()
-            .items_stretch()
-            .absolute()
-            .left(ui.whole(left))
-            .top(ui.whole(top))
-            .w(ui.px(lead.size()[0]))
-            .h(ui.px(lead.size()[1]))
-            .p(ui.px(PADDING))
-            .gap(ui.px(LINE_GAP))
-            .opacity(shown)
-            .child(head)
-            .children(body)
-            .child(bar)
+        }
     }
 
     fn label(&self, (folder, name): &Picture, size: f32) -> Node {
