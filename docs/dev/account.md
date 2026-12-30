@@ -52,7 +52,8 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
 - Back within 5 minutes, it is the same session, without the time away: a cut connection, a
   crash. After 30 s without a message, that time does not count, a computer asleep included.
 - Saved once a minute and at the end, to a file renamed once complete: nothing else could give
-  these sessions back.
+  these sessions back. A damaged file is set aside as `sessions.damaged.json`. One that cannot be
+  read is left alone, and read again before the next save.
 - With the game already open when Aaru starts, nothing is counted before the next login: the
   player is not known. The fights shown beside a session are those of the history.
 
