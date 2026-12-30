@@ -246,16 +246,12 @@ pub enum Cause {
     Particle(Option<Element>),
     /// Worth three particles.
     Orb(Option<Element>),
-    /// HP given by an effect: `Fight::heals` tells whose.
+    /// HP given by an effect, whose is in `Fight::heals`, or by food.
     Healing,
     /// HP taken by an effect of the team, such as Furina's.
     Drain,
     /// HP lost by falling.
     Fall,
-    /// HP given by food.
-    Item,
-    /// HP of a character brought back.
-    Revival,
     /// HP given by a Statue of The Seven.
     Statue,
 }

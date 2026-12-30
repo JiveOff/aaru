@@ -238,9 +238,6 @@ impl Roster {
             Some(Command::Team) => Message::new(message).is_some_and(|m| self.team(m)),
             Some(Command::Equip) => Message::new(message).is_some_and(|m| self.equip(at, m)),
             Some(Command::TalentSet) => Message::new(message).is_some_and(|m| self.talent_set(m)),
-            Some(Command::Constellation) => {
-                Message::new(message).is_some_and(|m| self.constellation(m))
-            }
             Some(Command::Stats) => Message::new(message).is_some_and(|m| self.stats(at, m)),
             Some(_) => false,
             None => self.change(id, message),
@@ -419,26 +416,6 @@ impl Roster {
         );
         character.constellations = message.ints(p.constellation).len();
         *character != before
-    }
-
-    /// The player unlocked a constellation. The levels it may add to a talent are only told
-    /// at the next login.
-    fn constellation(&mut self, message: Message) -> bool {
-        let p = &protocol::current().constellation;
-        let guid = message.int(p.avatar_guid).filter(|guid| *guid != 0);
-        let (Some(guid), Some(talent)) = (guid, message.int(p.talent)) else {
-            return false;
-        };
-        let Some(character) = self.characters.iter_mut().find(|c| c.guid == guid) else {
-            return false;
-        };
-        let depot = gear::depot(character.depot);
-        let rank = depot.and_then(|d| d.talents.iter().position(|t| *t == talent));
-        let Some(rank) = rank.filter(|rank| *rank >= character.constellations) else {
-            return false;
-        };
-        character.constellations = rank + 1;
-        true
     }
 
     /// Only just after a change: in combat, buffs are added to it.
@@ -1553,25 +1530,6 @@ mod tests {
         assert!(!roster.command(0, UNNAMED, &answer));
         let c = &roster.characters[0];
         assert_eq!((c.base_talents, c.talents), ([10, 10, 1], [13, 10, 1]));
-    }
-
-    #[test]
-    fn follows_constellations() {
-        let id = protocol::current().constellation.command;
-        let mut roster = Roster {
-            characters: vec![Character::new(&info(10)).unwrap()],
-            ..Roster::default()
-        };
-        roster.characters[0].constellations = 1;
-        let talents = &gear::depot(8701).unwrap().talents;
-        assert_eq!(talents.len(), 6);
-        let unlock = |guid, rank: usize| [int(7, guid), int(13, talents[rank])].concat();
-        // Someone else's, one already known, then the next one, twice.
-        assert!(!roster.command(0, id, &unlock(501, 1)));
-        assert!(!roster.command(0, id, &unlock(500, 0)));
-        assert!(roster.command(0, id, &unlock(500, 1)));
-        assert!(!roster.command(0, id, &unlock(500, 1)));
-        assert_eq!(roster.characters[0].constellations, 2);
     }
 
     #[test]

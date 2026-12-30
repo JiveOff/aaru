@@ -242,9 +242,14 @@ Antoine on 2026-12-29, from a mockup.
   Stygians, 0 to 200, then 0 on her burst (268 of 268 changes add up, everyone at 0).
 - On leaving a stage, the usual team is back before the fight is over: `Fight::fielded`
   keeps its HP, energy and swaps out.
-- Who heals is in `[heal]`, one of the combat actions, kept in `Fight::heals`. Its numbers,
-  and the reasons 5, 102, 103 and 105 of `[change]`, come from other tools: to be checked on
-  recordings.
+- Who heals is in `[heal]`, one of the combat actions, kept in `Fight::heals`: the character,
+  or an object whose owner leads to them. Checked on 2026-12-30 on 12 recordings: 332 of 332
+  have the amount of the `[change]` that comes within 1 ms, and none comes twice. It also
+  comes at full HP, and for the characters off the field.
+- Two are left out: food, known by its tag, and what nobody gives without any HP gained, up
+  to 1,000,000,000 at the start of a stage.
+- Constellations unlocked while playing are not followed: 24001 is said to tell them (guid
+  7, constellation 13), but no recording has one. To record when Antoine unlocks one.
 - Not known: who made a particle, other reasons than those listed. Mavuika
   once got 112.5 at a stroke from a talent, not explained.
 - `Hit.boost`, the reaction that raised a hit (`amplified` and `added` in `[hit]`):

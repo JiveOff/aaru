@@ -2,9 +2,9 @@
 
 use std::collections::HashMap;
 
-use super::{Cause, Combat, EntityId, Fight, Gauge, Heal, Kind, Vital, running};
+use super::{Cause, Combat, EntityId, Fight, Gauge, Heal, Kind, Source, Vital, running};
 use crate::protocol::{self, PROP_HP, PROP_MAX_HP};
-use crate::tree::Message;
+use crate::tree::{Message, Value};
 
 /// Current energy, one property per element. Its maximum is `ENERGY_TO_MAX` below.
 const PROP_ENERGY: std::ops::RangeInclusive<u64> = 1000..=1006;
@@ -69,7 +69,7 @@ impl Combat {
 }
 
 impl Combat {
-    /// Someone gives HP to a character of the team.
+    /// Someone gives HP to a character of the team. Food is left out.
     pub(super) fn heal(&mut self, at: i64, message: Message) {
         let p = &protocol::current().heal;
         let (Some(healer), Some(target)) = (message.int(p.source), message.int(p.target)) else {
@@ -77,13 +77,22 @@ impl Combat {
         };
         let amount = message.float(p.amount).unwrap_or_default();
         let gained = message.float(p.gained).unwrap_or_default();
-        if !(amount.is_finite() && gained.is_finite() && amount > 0.0) {
+        let food = (p.tag, Value::Bytes(p.food.as_bytes()));
+        if !(amount.is_finite() && gained.is_finite() && amount > 0.0)
+            || message.fields().any(|field| field == food)
+        {
             return;
         }
         let source = if healer == target {
             self.source(healer)
         } else {
             self.origin(healer, target).0
+        };
+        // The game itself fills up the team with absurd amounts, as at the start of a stage.
+        let amount = match source {
+            Source::Unattributed if gained <= 0.0 => return,
+            Source::Unattributed => gained,
+            _ => amount,
         };
         if let Some(fight) = running(&mut self.fights, self.end)
             && fight.fielded(target)
@@ -114,8 +123,6 @@ impl Combat {
                 r if r == p.healed => Some(Cause::Healing),
                 r if r == p.drained => Some(Cause::Drain),
                 r if r == p.fallen => Some(Cause::Fall),
-                r if r == p.item => Some(Cause::Item),
-                r if r == p.revived => Some(Cause::Revival),
                 r if r == p.statue => Some(Cause::Statue),
                 _ => None,
             })

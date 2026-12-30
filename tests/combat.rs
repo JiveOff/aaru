@@ -2812,12 +2812,28 @@ fn tells_who_heals() {
     combat.command(1300, command, &heal(DANICA, DANICA, 250.0, 250.0));
     // An enemy.
     combat.command(1400, command, &heal(SLIME, SLIME, 900.0, 900.0));
+    // The game itself, with and without anything gained.
+    combat.command(1500, command, &heal(WORLD, DANICA, 1e9, 0.0));
+    combat.command(1510, command, &heal(WORLD, DANICA, 1e9, 20.0));
+    // Food.
+    let h = &p().heal;
+    let food = [
+        int(h.source, DANICA),
+        int(h.target, DANICA),
+        float(h.amount, 700.0),
+        float(h.gained, 700.0),
+        group(h.tag, &[h.food.as_bytes().to_vec()]),
+    ];
+    let kind = int(p().combat.kind, p().combat.heal);
+    let food = group(p().combat.entry, &[group(p().combat.data, &food), kind]);
+    combat.command(1600, command, &food);
 
     let healing = combat.fights[0].healing();
     let totals: Vec<_> = healing
         .iter()
         .map(|h| (h.gained, h.excess, h.times))
         .collect();
-    assert_eq!(totals, [(250.0, 0.0, 1), (200.0, 400.0, 2)]);
+    let expected = [(250.0, 0.0, 1), (200.0, 400.0, 2), (20.0, 0.0, 1)];
+    assert_eq!(totals, expected);
     assert_eq!(healing[1].source, odette());
 }
