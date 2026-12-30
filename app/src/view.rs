@@ -15,6 +15,7 @@ mod fights;
 mod gauges;
 mod goals;
 mod inventory;
+mod ledger;
 mod listing;
 mod loading;
 mod logo;
@@ -26,6 +27,7 @@ mod onboarding;
 mod overview;
 mod placement;
 mod press;
+mod quests;
 mod releases;
 mod sessions;
 mod settings;
@@ -33,6 +35,8 @@ pub mod setup;
 mod skills;
 mod streaming;
 mod strikes;
+mod sweep;
+mod teyvat;
 mod timeline;
 mod toggle;
 mod tools;
@@ -55,6 +59,7 @@ use aaru_core::gear;
 use aaru_core::github::Schedule;
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
+use aaru_core::quests::{QUESTS, Texts as QuestTexts};
 use aaru_core::report;
 use aaru_core::training::{AVAILABLE as TRAINING, Session};
 use aaru_core::updates;
@@ -88,6 +93,7 @@ use crate::text::Text;
 use crate::theme;
 use crate::tray::Summary;
 
+use aaru_core::ledger::Coin;
 use achievements::AchievementView;
 use artifacts::ArtifactView;
 use characters::CharacterView;
@@ -105,10 +111,12 @@ use onboarding::Onboarding;
 use overview::shown_team;
 use placement::Placement;
 use press::{press, press_column, press_if};
+use quests::QuestView;
 use releases::Releases;
 use sessions::SessionsView;
 use settings::Tab;
 use skills::Sheets;
+use teyvat::KeyField;
 use toggle::Toggle;
 use tools::Watched;
 use training::TrainingView;
@@ -156,7 +164,7 @@ const MENU_MARGIN: f32 = 6.;
 /// Of the account at the top of the menu, in the lowest window and in a high enough one.
 const PROFILE_HEIGHTS: (f32, f32) = (60., 112.);
 /// What the menu needs besides the account, with a past fight in sight.
-const MENU_HEIGHT: f32 = 590.;
+const MENU_HEIGHT: f32 = 590. + MENU_PITCH;
 /// Height of the settings row, over the bottom of the past fights.
 const SETTINGS_ROW: f32 = MENU_ROW + SETTINGS_PADDING * 2.;
 const SETTINGS_PADDING: f32 = 8.;
@@ -190,6 +198,7 @@ enum Page {
     Inventory,
     Goals,
     Achievements,
+    Quests,
     Training,
     Wishes,
     Exploration,
@@ -322,6 +331,7 @@ pub struct Stats {
     names: Names,
     zones: Zones,
     achievement_texts: Texts,
+    quest_texts: QuestTexts,
     settings: Settings,
     /// See `follow_animations`: brought up to date before each frame.
     animated: bool,
@@ -336,8 +346,12 @@ pub struct Stats {
     artifact_view: ArtifactView,
     /// Filter of the Inventory page.
     shelf: Option<Shelf>,
+    /// The history on display instead of the bag.
+    coin: Option<Coin>,
+    period: ledger::Period,
     goal_view: GoalView,
     achievement_view: AchievementView,
+    quest_view: QuestView,
     wish_view: WishView,
     fights_view: FightsView,
     training_view: TrainingView,
@@ -346,6 +360,8 @@ pub struct Stats {
     search: Option<Entity<InputState>>,
     /// The same among the enemies whose fights can be hidden.
     enemy_search: Option<Entity<InputState>>,
+    /// For the key of Teyvat.me, in the settings. The same.
+    teyvat_key: Option<KeyField>,
     /// What listens to the window.
     listening: Vec<Subscription>,
     /// Whether Aaru opens with the computer, once the system has answered.
@@ -399,6 +415,7 @@ impl Stats {
         names: Names,
         zones: Zones,
         achievement_texts: Texts,
+        quest_texts: QuestTexts,
         settings: Settings,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -479,6 +496,7 @@ impl Stats {
             names,
             zones,
             achievement_texts,
+            quest_texts,
             map_view: MapView::new(settings.map.clone()),
             settings,
             animated: true,
@@ -490,13 +508,17 @@ impl Stats {
             soon: Soon::default(),
             artifact_view: ArtifactView::default(),
             shelf: None,
+            coin: None,
+            period: ledger::Period::default(),
             goal_view: GoalView::default(),
             achievement_view: AchievementView::default(),
+            quest_view: QuestView::default(),
             wish_view: WishView::default(),
             fights_view: FightsView::default(),
             training_view: TrainingView::default(),
             search: None,
             enemy_search: None,
+            teyvat_key: None,
             listening: Vec::new(),
             startup: None,
             rows: UniformListScrollHandle::new(),
@@ -565,6 +587,7 @@ impl Stats {
         ];
         self.search = Some(search);
         self.enemy_search = Some(enemies);
+        self.teyvat_key = Some(KeyField::new(window, cx));
         self.reset_search(window, cx);
         if matches!(self.stage, Stage::Loading) {
             self.loader = Loader::new();
@@ -582,6 +605,7 @@ impl Stats {
     pub fn leave_window(&mut self, cx: &mut App) {
         self.search = None;
         self.enemy_search = None;
+        self.teyvat_key = None;
         self.close_map(cx);
     }
 
@@ -711,13 +735,14 @@ impl Stats {
             let texts = Texts::load(lang)?;
             let zones = Zones::project(lang)?;
             self.engine.model().set_language(lang)?;
-            Ok((names, zones, texts))
+            Ok((names, zones, texts, QuestTexts::load(lang)?))
         });
         match changed {
-            Ok((names, zones, texts)) => {
+            Ok((names, zones, texts, quest_texts)) => {
                 self.names = names;
                 self.zones = zones;
                 self.achievement_texts = texts;
+                self.quest_texts = quest_texts;
                 self.settings.language = lang;
                 self.reset_search(window, cx);
                 self.look_for_upcoming(cx);
@@ -774,8 +799,10 @@ impl Stats {
         let text = self.text();
         let placeholder = match self.page {
             Page::Artifacts => text.artifacts.search_sets,
+            Page::Inventory if self.coin.is_some() => text.ledger.search,
             Page::Inventory => text.inventory.search_items,
             Page::Achievements => text.achievements.search_achievements,
+            Page::Quests => text.quests.search,
             Page::Wishes => text.wishes.search_wishes,
             Page::Training => text.training.search_rotations,
             Page::Map if self.map_view.players_open() => text.routes.search_players,
@@ -1014,6 +1041,11 @@ impl Stats {
                     count(done.count()),
                 )
             }
+            Page::Quests => {
+                let done = &model.account.quests;
+                let done = QUESTS.iter().filter(|quest| quest.is_done(done));
+                (IconName::BookOpen, text.quests.title, count(done.count()))
+            }
             Page::Wishes => (
                 IconName::Sparkles,
                 text.menu.wishes,
@@ -1224,6 +1256,7 @@ impl Stats {
             Page::Inventory => self.inventory(model, window, cx),
             Page::Goals => self.to_do(model, window, cx),
             Page::Achievements => self.achievements(model, cx),
+            Page::Quests => self.quests(model, cx),
             Page::Wishes => self.wishes(model, cx),
             Page::Training => self.training(model, cx),
             Page::Exploration => self.exploration(model, window, cx),

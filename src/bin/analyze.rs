@@ -1438,7 +1438,10 @@ fn buffs(path: &str) -> Result<()> {
         println!("\n== {} for {:.1} s", team.join(", "), fight.seconds());
         let seconds = |at: i64| (at - start) as f64 / 1000.0;
         for buff in &fight.buffs {
-            let target = match combat.kind(buff.target) {
+            // What the fight kept: the game gives the same numbers again later.
+            let own = fight.own.get(&buff.target).copied().map(Kind::Avatar);
+            let enemy = || fight.enemies.get(&buff.target).map(|e| e.kind);
+            let target = match own.or_else(enemy) {
                 Some(Kind::Avatar(avatar)) => names.avatar(avatar),
                 Some(Kind::Monster(monster)) => format!("enemy {monster}"),
                 _ => "?".to_owned(),

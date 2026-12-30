@@ -8,7 +8,7 @@ use chrono::{Local, TimeZone};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::buffs;
+use crate::buffs::{self, Only};
 use crate::combat::{
     Cause, Element, EntityId, Fight, Gait, Gauge, Hit, Kind, Move, OPENING_MS, Source, Special,
     Timer,
@@ -59,6 +59,12 @@ enum Event {
         on_field: Option<bool>,
         #[serde(skip_serializing_if = "Option::is_none")]
         hits: Option<u32>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        stacks: Option<u32>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        on_cryo: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        only: Option<&'static str>,
         stats: Vec<Change>,
     },
     Press {
@@ -146,6 +152,8 @@ struct Blow {
     /// The reaction that raised the damage.
     #[serde(skip_serializing_if = "Option::is_none")]
     reaction: Option<&'static str>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    on_cryo: bool,
 }
 
 #[derive(Serialize)]
@@ -232,6 +240,7 @@ impl<'a> Refs<'a> {
             ability_hash: hit.ability.filter(|_| ability.is_none()),
             gadget: hit.gadget,
             reaction: hit.boost.and_then(Reaction::key),
+            on_cryo: hit.on_cryo,
         })
     }
 }
@@ -333,6 +342,9 @@ pub fn export(fight: &Fight, names: &Names, with_build: bool) -> Result<Option<S
             ability_hash: buff.effect.filter(|_| ability.is_none()),
             on_field: buff.bonus.and_then(|bonus| bonus.on_field),
             hits: buff.stacks().and_then(|stacks| stacks.count),
+            stacks: buff.bonus.and_then(|bonus| bonus.level),
+            on_cryo: buff.bonus.is_some_and(|bonus| bonus.on_cryo),
+            only: buff.bonus.and_then(|bonus| bonus.only).map(Only::key),
             stats: buffs::sum(buff.stats.iter()).iter().map(change).collect(),
         };
         add(buff.at, event);
