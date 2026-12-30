@@ -87,6 +87,17 @@ under a hit once clicked (`app/src/view/buffs.rs`).
   player's client sends the hit: by the server's echo, it has changed for 1 hit in 6. The Cryo of
   the hit itself comes after it, so it does not count. On 1,470 hits, such targets give 11 to 12
   points more CRIT Rate; Electro on them, none.
+- Some bonuses need more than a kind of hit (`Only`; what they need is in `data/buffs.json`),
+  mostly Hexerei's. None was seen in a capture. Their amount must be known: Mona has the step of
+  her constellation 4 without having it.
+  - `against`: the enemy must be under another effect. The game tests a value that this effect
+    sets on it (`ENEMY_VALUES` in `tools/build_buffs.py`): Mona's constellations 4 and 6, Venti's 6.
+  - `made_by`: the game goes by a tag or a type of attack, which the packets do not give, so it
+    is for the effects whose hits all have it. Albedo's blossoms, Nicole's projections (not the
+    Pyro ones of her burst, which also hits once by itself), Navia's blade, Dehya's field.
+  - `boosted`: the reaction that raises the hit. Mona's stars, all used by one Vaporize.
+  - Left out: Razor's wolf (no hit has its tag), Klee's constellation 4 (two attacks, one without
+    the bonus), Albedo's 4 (it goes by the amount of element of the hit).
 - The team's resonances start in command 27029, with the abilities, not in 6247.
 - Furina's burst: each time the count changes, kind 4 gives it, then the effect is taken
   off and put back on everyone. A line whose amount changed shows the highest, marked

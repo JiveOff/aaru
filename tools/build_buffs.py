@@ -117,11 +117,23 @@ BONUSES = {
     "bonusCritical": "crit_rate",
     "bonusCriticalHurt": "crit_damage",
 }
-MIXINS = ("ModifyDamageMixin", "ModifyDamageCountMixin")
+# Adds to the reaction that raises a hit.
+AMPLIFIES = "ModifyDamageCountAfterAmplifyReactionMixin"
+AMPLIFYING = {"Stream": "vaporize", "Melt": "melt"}
+MIXINS = ("ModifyDamageMixin", "ModifyDamageCountMixin", AMPLIFIES)
 ATTACKS = ["normal", "charged", "plunge", "skill", "burst"]
 # Set on the character while Vodyanitsa's stacks go to the reaction instead. Conditions on
 # other values are not known to be sent each time they change: those bonuses are left out.
 KNOWN_VALUES = {"_ABILITY_Vodyanitsa_StarSwirl_AlterMark"}
+# Values set on an enemy exactly while it is under these steps of an effect.
+ENEMY_VALUES = {
+    "Is_Mona_StarChart_HurtUp": ("Avatar_Mona_StarChart", ["UNIQUE_Debuff_Bubble_RemoveDamage", "UNIQUE_Debuff_HurtUp"]),
+    "_ABILITY_Venti_Constellation_6_MonsterFlag": ("Hurricane_FX", ["UNIQUE_Hurricane_Twisted_Wind"]),
+}
+# Attacks that have a tag of their own.
+OWN_TAGS = {"Nicole_AngelAttack_Tag"}
+# Set on whoever gives the effect, once and for good.
+CASTER_VALUES = {"_ABILITY_Venti_Is_Hexenzirkel"}
 # What Stellar-Conduct's field gives for 0 to 12 stacks, and where the game's data has it.
 FIELD_TABLES = {
     "TeamAbility_StarSuperconductor_Buff_AddHurt": {
@@ -221,6 +233,17 @@ def limits(predicates):
             if test.get("isCaster", True):
                 return None
             out["others"] = True
+        elif kind == "ByTargetType" and test.get("targetType") == "Caster" and test.get("target") == "Self":
+            if test.get("isTarget", True):
+                return None
+            out["others"] = True
+        elif test.get("key") in ENEMY_VALUES and "target" not in test and test.get("value") == 1:
+            out["against"] = test["key"]
+        elif test.get("key") in CASTER_VALUES and test.get("forceByCaster"):
+            out["when"] = [test["key"], test["value"]]
+        elif kind == "ByAttackType" and test["attackType"] == "Default":
+            # What the attacks of a character's own effects are when nothing else is written.
+            out["type"] = "Default"
         elif test.get("key") in KNOWN_VALUES and test.get("target") == "Self":
             out["when"] = [test["key"], test["value"]]
         else:
@@ -233,8 +256,52 @@ def attacks(tags):
     return [kind for kind in ATTACKS if kind in found]
 
 
-def bonuses(modifier):
-    """What an effect adds to the hits themselves, and to which ones."""
+def hits_of(ability):
+    """Every attack an effect makes: its tag, its type and its element."""
+    if isinstance(ability, dict):
+        if "attackTag" in ability and (attack := ability.get("attackProperty")):
+            yield ability["attackTag"], attack.get("attackType", "Default"), attack.get("elementType")
+        for value in ability.values():
+            yield from hits_of(value)
+    elif isinstance(ability, list):
+        for value in ability:
+            yield from hits_of(value)
+
+
+def makers(hits, tags, kind):
+    """The effects whose hits all have one of these tags and this type, and the elements for
+    which that is true, none for all of them. The packets only name the effect."""
+    out = {}
+    for name, made in hits.items():
+        fits = {}
+        for tag, own, element in made:
+            right = tag in tags and (kind is None or own == kind)
+            fits[element] = fits.get(element, True) and right
+        if fits and all(fits.values()):
+            out[name] = []
+        elif sure := sorted(ELEMENTS[e if e != "Electric" else "Elec"] for e, fit in fits.items() if fit and e):
+            out[name] = sure
+    return out
+
+
+def amplified(mixin, params):
+    """What it adds to a reaction, and to which one. These two names change with each version."""
+    reactions, value = None, None
+    for inner in mixin.values():
+        if not isinstance(inner, list) or not all(isinstance(part, (str, int, float)) for part in inner):
+            continue
+        if inner and set(inner) <= AMPLIFYING.keys():
+            reactions = [AMPLIFYING[name] for name in inner]
+        elif params & set(map(str, inner)):
+            value = inner
+    if value and reactions and len(reactions) == 1:
+        return {"stat": f"{reactions[0]}_reaction", "value": value, "boosted": reactions[0]}
+    return None
+
+
+def bonuses(modifier, params, hits):
+    """What an effect adds to the hits themselves, and to which ones. `hits` are those of each
+    effect of the same character."""
     out = []
     for mixin in modifier.get("modifierMixins") or []:
         if mixin.get("$type") not in MIXINS:
@@ -242,16 +309,29 @@ def bonuses(modifier):
         limit = limits(mixin.get("predicates") or [])
         if limit is None:
             continue
-        if tags := mixin.get("attackTags"):
+        tags = mixin.get("attackTags") or []
+        kind = limit.pop("type", None)
+        if kind or tags and tags == [t for t in tags if t in OWN_TAGS]:
+            # Without a tag, every attack counts, others' too.
+            if not (made_by := makers(hits, tags, kind)):
+                continue
+            limit["made_by"] = made_by
+        if tags:
             both = [k for k in attacks(tags) if k in limit.get("attacks", ATTACKS)]
             limit["attacks"] = both
         # Reactions only.
         if limit.get("attacks") == []:
-            continue
+            if "made_by" not in limit:
+                continue
+            del limit["attacks"]
         if "maxModifyCount" in mixin:
             limit["count"] = formula(mixin["maxModifyCount"])
             if mixin.get("HBPFICEOKNK"):
                 limit["shared"] = True
+        if mixin["$type"] == AMPLIFIES:
+            if found := amplified(mixin, params):
+                out.append(found | limit)
+            continue
         for field, stat in BONUSES.items():
             if value := mixin.get(field):
                 out.append({"stat": stat, "value": formula(value)} | limit)
@@ -419,6 +499,11 @@ def sources(tables, english):
                 found.setdefault(row["openConfig"], (f"set:{relic['setId']}", row["nameTextMapHash"], None))
     for resonance in tables["TeamResonance"]:
         found.setdefault(resonance["openConfig"], ("resonance", resonance["nameTextMapHash"], None))
+    # Those a character gets later, such as Hexerei's: nothing links them to it. The Traveler
+    # has one for each element, for the same effect.
+    for row in groups.values():
+        if row.get("proudSkillType") == 5 and not row["openConfig"].startswith("Player_"):
+            found.setdefault(row["openConfig"], ("passive", row["nameTextMapHash"], row.get("icon")))
     for effect, (origin, name) in SHARED.items():
         texts = (int(h) for h, text in english.items() if text == name)
         if text := min(texts, default=None):
@@ -447,6 +532,7 @@ def main():
         commit = game.commit
 
     known = sources(tables, texts["en"])
+    late = {row.get("openConfig") for row in tables["ProudSkill"] if row.get("proudSkillType") == 5}
     debuffs = {text for steps in DEBUFFS.values() for text in steps.values()}
     debuffs = {text: min(int(h) for h, t in texts["en"].items() if t == text) for text in debuffs}
     # Which talents set each parameter of an effect, or add the effect itself.
@@ -461,10 +547,13 @@ def main():
                         setters.setdefault((name, None), []).append(group)
 
     out, names, made = {}, {}, {}
+    places = {}
     for config in effects:
-        for entry in config if isinstance(config, list) else []:
-            ability = entry.get("Default") or entry
+        config = [entry.get("Default") or entry for entry in config] if isinstance(config, list) else []
+        hits = {a.get("abilityName"): list(hits_of(a)) for a in config}
+        for ability in config:
             name = ability.get("abilityName")
+            places[name] = sorted(ability.get("modifiers") or {})
             if kinds := set(tags(ability)) - {None}:
                 if not re.match(OTHERS, name):
                     made[name] = [kind for kind in ATTACKS if kind in kinds]
@@ -475,7 +564,8 @@ def main():
                 props = {prop: formula(value) for prop, value in properties.items() if stat(prop)}
                 # Elsewhere it is only a part: Blizzard Strayer gives more on Frozen enemies.
                 alone = name.startswith("TeamResonance_")
-                extra = [b for b in bonuses(modifier) if alone or not b.get("on_cryo")]
+                own = set(ability.get("abilitySpecials") or {})
+                extra = [b for b in bonuses(modifier, own, hits) if alone or not b.get("on_cryo")]
                 for gives, table in FIELD_TABLES.get(title, {}).items():
                     extra.append({"stat": gives, "value": [FIELD_STACKS], "table": tables_of_field[table]})
                 if not props and not extra:
@@ -483,7 +573,13 @@ def main():
                 values = [*props.values(), *(b["value"] for b in extra), *(b.get("count", []) for b in extra)]
                 params = [part for value in values for part in value if isinstance(part, str)]
                 groups = [group for p in params for group in setters.get((name, p), [])]
-                groups = groups or [name] * (name in known) or setters.get((name, None), [])
+                # No setting tells: a talent that came later rarely gives what was there before.
+                some = setters.get((name, None), [])
+                some = [g for g in some if "Hexenzirkel" in name or g not in late] or some
+                groups = groups or [name] * (name in known) or some
+                # A step of a constellation can use an amount of the talent it raises.
+                if number := re.search(r"Hexenzirkel_(?:Constellation_|C)([1-6])(?!\d)", title):
+                    groups = [g for g in groups if known[g][0] == f"c{number[1]}"] or groups
                 group = min(groups, key=lambda g: ORDER.index(known[g][0].split(":")[0]), default=None)
                 if not group and name not in DEBUFFS and not re.match(OWN, name):
                     continue
@@ -514,6 +610,13 @@ def main():
                 # A parameter that is zero here is set by the game while playing.
                 params = {p: v for p, v in (ability.get("abilitySpecials") or {}).items() if p in used and v}
                 out[name] = {"params": params, "steps": steps}
+    for effect in out.values():
+        for bonus in (b for step in effect["steps"].values() for b in step.get("bonuses", [])):
+            if key := bonus.get("against"):
+                against, titles = ENEMY_VALUES[key]
+                bonus["against"] = [against, [places[against].index(title) for title in titles]]
+                if any(step not in out[against]["steps"] for step in bonus["against"][1]):
+                    sys.exit(f"{against}: a step that nothing follows")
     thrown = {}
     for gadget, name in sorted(gadget_ids.items()):
         if kinds := gadget_attacks(gadgets.get(name), made):

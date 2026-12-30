@@ -190,6 +190,7 @@ starts at the same moment.
 | `hits` | How many hits it is for, or `null`. The buff ends with the last one. Characters can share them: each has a `buff` of its own |
 | `stacks` | How many stacks give these amounts, for Stellar-Conduct's field: 0 to 12, or `null` |
 | `on_cryo` | `true` if it only counts for hits with `on_cryo` |
+| `only` | For some hits only: `against` if the enemy must be under another effect of the same character, `some_attacks` if only a part of the character's attacks get it, `boosted` if a reaction must raise the hit, or `null` |
 
 The `buffs` of a hit are all those active when it landed, whether they matter to it or
 not. Those for a number of hits, or for some attacks only, are there when they count for

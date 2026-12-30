@@ -175,6 +175,7 @@ message Buff {
   optional uint32 hits = 14;
   optional uint32 stacks = 15;
   bool on_cryo = 16;
+  optional string only = 17;
 }
 
 // An enemy if it has a `number`, a character otherwise.
@@ -335,6 +336,7 @@ message Event {
   optional bool on_field = 23;
   optional uint32 hits = 24;
   optional uint32 stacks = 33;
+  optional string only = 34;
 
   // hp, energy and special_energy
   optional string of = 25;

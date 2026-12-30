@@ -170,6 +170,7 @@ did not tell. The damage of a hit is in its `hit`.
 | `hits` | no | How many hits it is for |
 | `stacks` | no | How many stacks give these amounts, for Stellar-Conduct's field: 0 to 12 |
 | `on_cryo` | no | `true` if it only counts for hits with `on_cryo` |
+| `only` | no | For some hits only: `against` if the enemy must be under another effect of the same character, `some_attacks` if only a part of the character's attacks get it, `boosted` if a reaction must raise the hit |
 | `stats` | yes | What changes: a list of `stat`, and `value` if the amount is known. With `attacks` or `elements`, only for these hits |
 
 `t` can be long before the fight. Percentages are ratios: `-0.2` is 20% less. The

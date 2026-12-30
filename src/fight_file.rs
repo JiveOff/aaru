@@ -8,7 +8,7 @@ use chrono::{Local, TimeZone};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::buffs;
+use crate::buffs::{self, Only};
 use crate::combat::{
     Cause, Element, EntityId, Fight, Gait, Gauge, Hit, Kind, Move, OPENING_MS, Source, Special,
     Timer,
@@ -63,6 +63,8 @@ enum Event {
         stacks: Option<u32>,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         on_cryo: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        only: Option<&'static str>,
         stats: Vec<Change>,
     },
     Press {
@@ -342,6 +344,7 @@ pub fn export(fight: &Fight, names: &Names, with_build: bool) -> Result<Option<S
             hits: buff.stacks().and_then(|stacks| stacks.count),
             stacks: buff.bonus.and_then(|bonus| bonus.level),
             on_cryo: buff.bonus.is_some_and(|bonus| bonus.on_cryo),
+            only: buff.bonus.and_then(|bonus| bonus.only).map(Only::key),
             stats: buffs::sum(buff.stats.iter()).iter().map(change).collect(),
         };
         add(buff.at, event);

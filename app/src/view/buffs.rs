@@ -1,6 +1,6 @@
 //! Effects that change stats during a fight: when, by whom, and those behind a hit.
 
-use aaru_core::buffs::{Line, sum};
+use aaru_core::buffs::{Line, Only, sum};
 use aaru_core::combat::{EntityId, Hit};
 
 use super::*;
@@ -226,7 +226,7 @@ impl Stats {
                 div()
                     .flex_shrink_0()
                     .text_color(theme::secondary())
-                    .child(self.amounts(line)),
+                    .child(self.conditions(line)),
             )
         };
         let bars = spans.iter().enumerate().map(|(i, span)| {
@@ -272,7 +272,7 @@ impl Stats {
         let source = source.filter(|source| *source != name);
         let parts: Vec<String> = source
             .into_iter()
-            .chain([name, self.amounts(line)])
+            .chain([name, self.conditions(line)])
             .collect();
         let hint: SharedString = parts.join(" · ").into();
         let id = (
@@ -348,6 +348,25 @@ impl Stats {
                     .text_color(theme::muted())
                     .child(o)
             }))
+    }
+
+    /// With what the hit must be: behind one, it is known.
+    fn conditions(&self, line: &Line) -> String {
+        let text = self.text();
+        let only = match line.only {
+            Some(Only::Against) => {
+                let talent = line.buff.against(self.settings.language);
+                talent.map(|talent| text.buff_against(talent))
+            }
+            Some(Only::SomeAttacks) => Some(text.fight.some_attacks.into()),
+            // The stat already tells.
+            Some(Only::Boosted) | None => None,
+        };
+        let amounts = self.amounts(line);
+        match only {
+            Some(only) => format!("{amounts} · {only}"),
+            None => amounts,
+        }
     }
 
     fn amounts(&self, line: &Line) -> String {

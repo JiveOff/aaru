@@ -292,6 +292,14 @@ impl Text {
         }
     }
 
+    /// A bonus for hits on enemies under this talent.
+    pub fn buff_against(&self, talent: &str) -> String {
+        match self.lang {
+            Lang::English => format!("enemies under {talent}"),
+            Lang::French => format!("ennemis sous « {talent} »"),
+        }
+    }
+
     pub fn buff_level(&self, count: u32) -> String {
         let plural = if count == 1 { "" } else { "s" };
         match self.lang {
