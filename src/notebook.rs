@@ -25,6 +25,7 @@ use crate::gear;
 use crate::guide::{Need, Target};
 use crate::lang::Lang;
 use crate::map::{self, Map, Place};
+use crate::materials;
 use crate::names::Names;
 use crate::routes::Walk;
 use crate::web::{self, Marked};
@@ -45,6 +46,8 @@ const DAY: i64 = 24 * HOUR;
 const CLOSED: Duration = Duration::from_secs(5 * 60);
 /// A list already read is shown again without asking.
 const FRESH: Duration = Duration::from_secs(10 * 60);
+/// How many kinds of points are asked for one item before giving up.
+const TRIED: usize = 2;
 /// Added to the place in the route of a point that a player put themselves.
 const OWN: u64 = 1 << 40;
 
@@ -67,6 +70,8 @@ pub struct Question {
     pub sort: Sort,
     /// In the titles. Empty: every route.
     pub words: String,
+    /// Only the routes with this kind of points.
+    pub with: Option<String>,
 }
 
 impl Question {
@@ -77,12 +82,14 @@ impl Question {
             Sort::Recent => "",
             Sort::Verified => "&verified=true",
         };
+        let with = self.with.as_deref().map(escaped);
+        let with = with.map_or(String::new(), |with| format!("&values={with}"));
         // Without words, what their site asks: the answer is already close.
         if self.words.is_empty() {
-            format!("{API}/gateway/routes?page={page}&game=Genshin{sort}")
+            format!("{API}/gateway/routes?page={page}&game=Genshin{with}{sort}")
         } else {
             let words = escaped(&self.words);
-            format!("{API}/api/routes?page={page}&query={words}&game=Genshin{sort}")
+            format!("{API}/api/routes?page={page}&query={words}&game=Genshin{with}{sort}")
         }
     }
 }
@@ -91,7 +98,7 @@ impl Question {
 fn escaped(text: &str) -> String {
     let mut escaped = String::new();
     for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() {
+        if byte.is_ascii_alphanumeric() || byte == b'_' {
             escaped.push(byte.into());
         } else {
             escaped.push_str(&format!("%{byte:02X}"));
@@ -144,6 +151,18 @@ impl Listed {
     /// Its page on the site.
     pub fn address(&self) -> String {
         format!("{SITE}/route/{}", self.id)
+    }
+
+    /// Whether at least half of the kinds of points in it are these: many routes pass by a
+    /// few slimes or flowers without being made for them.
+    fn is_for(&self, givers: &[String], kinds: &Kinds) -> bool {
+        let is_gate = |value: &&String| kinds.get(*value).is_some_and(|k| k.what == What::Gate);
+        let (wanted, others): (Vec<&String>, Vec<_>) = self
+            .values
+            .iter()
+            .filter(|value| !is_gate(value))
+            .partition(|value| givers.contains(value));
+        !wanted.is_empty() && wanted.len() >= others.len()
     }
 
     /// The day of the last change, such as "2026-12-29".
@@ -227,6 +246,20 @@ impl Kind {
 
 /// By the site's name for it, such as "i_899".
 pub type Kinds = HashMap<String, Kind>;
+
+/// The kinds of points that give an item: itself, or the enemies that drop it.
+pub fn givers(kinds: &Kinds, item: u64) -> Vec<String> {
+    let mut givers: Vec<_> = kinds
+        .iter()
+        .filter_map(|(value, kind)| match kind.what {
+            What::Item(id) if id == item => Some((id, value)),
+            What::Monster(id) if materials::is_dropped_by(item, id) => Some((id, value)),
+            _ => None,
+        })
+        .collect();
+    givers.sort();
+    givers.into_iter().map(|(_, value)| value.clone()).collect()
+}
 
 fn kinds(answer: &[u8]) -> Result<Kinds> {
     #[derive(Deserialize)]
@@ -587,6 +620,22 @@ impl Notebook {
         Ok(page)
     }
 
+    /// The most viewed route made for what `givers` give, see `givers`.
+    pub fn best(&self, givers: &[String], kinds: &Kinds) -> Result<Option<Listed>> {
+        for giver in givers.iter().take(TRIED) {
+            let question = Question {
+                with: Some(giver.clone()),
+                ..Question::default()
+            };
+            let page = self.page(&question, 1)?;
+            let mut routes = page.routes.into_iter();
+            if let Some(route) = routes.find(|route| route.is_for(givers, kinds)) {
+                return Ok(Some(route));
+            }
+        }
+        Ok(None)
+    }
+
     /// `now`: in milliseconds.
     pub fn kinds(&self, now: i64) -> Result<Arc<Kinds>> {
         let mut known = lock(&self.kinds);
@@ -731,6 +780,24 @@ mod tests {
             &kinds,
             &Names::load(Lang::English).unwrap(),
         )
+    }
+
+    #[test]
+    fn proposes_only_what_is_made_for_the_material() {
+        let kinds = kinds(KINDS.as_bytes()).unwrap();
+        assert_eq!(givers(&kinds, 101_213), ["i_200"]);
+        assert_eq!(givers(&kinds, 112_002), ["i_1"]);
+        assert!(givers(&kinds, 1).is_empty());
+        let is_for = |values: &[&str]| {
+            let values: Vec<_> = values.iter().map(|value| (*value).to_owned()).collect();
+            let listed = serde_json::json!({ "_id": "", "title": "", "values": values });
+            let listed: Listed = serde_json::from_value(listed).unwrap();
+            listed.is_for(&givers(&kinds, 112_002), &kinds)
+        };
+        assert!(is_for(&["i_105", "i_1"]));
+        assert!(is_for(&["i_105", "i_1", "i_200"]));
+        assert!(!is_for(&["i_1", "i_200", "i_78"]));
+        assert!(!is_for(&["i_105"]));
     }
 
     #[test]

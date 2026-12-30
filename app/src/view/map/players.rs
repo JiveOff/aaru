@@ -4,9 +4,11 @@
 use std::time::Duration;
 
 use aaru_core::guide::{Need, Source};
-use aaru_core::notebook::{Kinds, Listed, Notebook, Question, Route, SITE, Sort, What};
+use aaru_core::materials;
+use aaru_core::notebook::{self, Kinds, Listed, Notebook, Question, Route, SITE, Sort, What};
+use aaru_core::routes::is_gathered;
 
-use super::routes::{Answer, ROW, label_picture, note, two_lines};
+use super::routes::{Answer, ROW, label_picture, missing, note, two_lines};
 use super::*;
 use crate::settings;
 use crate::view::settings::choices;
@@ -17,6 +19,8 @@ const TYPING: Duration = Duration::from_millis(500);
 const LETTERS: usize = 3;
 /// The next page is asked when the end of the list is this close to the window.
 const CLOSE: f32 = 300.;
+/// Each one is a request.
+const MOST_GOALS: usize = 12;
 
 /// The pages read so far of one list.
 #[derive(Default)]
@@ -37,6 +41,13 @@ impl List {
     }
 }
 
+/// What a goal needs the most among the items that come from the same points.
+struct Wanted {
+    givers: Vec<String>,
+    item: u64,
+    count: u64,
+}
+
 /// A route, and what is on the site about it.
 pub(super) type Read = (Listed, Answer<Arc<Route>>);
 
@@ -48,6 +59,8 @@ pub(super) struct Players {
     kinds: Option<Answer<Arc<Kinds>>>,
     sort: Sort,
     list: List,
+    /// The route for what the goals need, by the kinds of points that give it.
+    goals: HashMap<Vec<String>, Answer<Option<Listed>>>,
     /// What is being typed, asked for once it stays.
     typed: Option<Question>,
     /// The one on display, then the one that guides the player.
@@ -64,6 +77,8 @@ impl Players {
     pub(super) fn forget_failures(&mut self) {
         self.kinds.take_if(|kinds| matches!(kinds, Answer::Failed));
         self.list.failed = false;
+        self.goals
+            .retain(|_, route| !matches!(route, Answer::Failed));
         self.chosen
             .take_if(|(_, route)| matches!(route, Answer::Failed));
     }
@@ -84,6 +99,25 @@ impl Players {
         self.guided = chosen.and_then(|(listed, route)| {
             Some((listed.clone(), Answer::Found(route.found()?.clone())))
         });
+    }
+
+    fn wanted(&self, model: &Model) -> Vec<Wanted> {
+        let Some(kinds) = self.kinds.as_ref().and_then(Answer::found) else {
+            return Vec::new();
+        };
+        let mut wanted: Vec<Wanted> = Vec::new();
+        for (item, count) in missing(model, |id| is_gathered(id) || materials::is_dropped(id)) {
+            let givers = notebook::givers(kinds, item);
+            if !givers.is_empty() && wanted.iter().all(|other| other.givers != givers) {
+                wanted.push(Wanted {
+                    givers,
+                    item,
+                    count,
+                });
+            }
+        }
+        wanted.truncate(MOST_GOALS);
+        wanted
     }
 
     /// Of the first thing in it.
@@ -123,7 +157,7 @@ impl Stats {
     }
 
     /// Asks for the list on display, once the player has stopped typing.
-    pub(super) fn prepare_players(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn prepare_players(&mut self, model: &Model, cx: &mut Context<Self>) {
         let players = &self.map_view.routes.players;
         if !players.open || !self.has_players() || !self.settings.images {
             return;
@@ -140,6 +174,7 @@ impl Stats {
         if self.map_view.routes.has_chosen() {
             return;
         }
+        self.look_for_goals(model, cx);
         let words = self.query(cx);
         let wanted = Question {
             sort: self.map_view.routes.players.sort,
@@ -148,6 +183,7 @@ impl Stats {
             } else {
                 String::new()
             },
+            with: None,
         };
         let players = &mut self.map_view.routes.players;
         if players.list.question == wanted {
@@ -172,6 +208,30 @@ impl Stats {
             })
             .detach();
         }
+    }
+
+    /// One at a time, and no more after a failure.
+    fn look_for_goals(&mut self, model: &Model, cx: &mut Context<Self>) {
+        let players = &mut self.map_view.routes.players;
+        let is_over = |route: &Answer<_>| matches!(route, Answer::Found(_));
+        if !players.goals.values().all(is_over) {
+            return;
+        }
+        let wanted = players.wanted(model).into_iter();
+        let mut wanted = wanted.filter(|wanted| !players.goals.contains_key(&wanted.givers));
+        let (Some(Wanted { givers, .. }), Some(Answer::Found(kinds))) =
+            (wanted.next(), &players.kinds)
+        else {
+            return;
+        };
+        let (kinds, asked) = (kinds.clone(), givers.clone());
+        players.goals.insert(givers.clone(), Answer::Asked);
+        let site = players.site();
+        let asked = async move { site.best(&asked, &kinds) };
+        self.look_for(asked, cx, |this, found| {
+            let route = Answer::new(found, "player's route for a goal");
+            this.map_view.routes.players.goals.insert(givers, route);
+        });
     }
 
     fn start_list(&mut self, question: Question, cx: &mut Context<Self>) {
@@ -310,6 +370,46 @@ impl Stats {
         )
     }
 
+    /// Above every route: the one under way, the favorites, and those for the goals.
+    fn chosen_rows(&self, model: &Model, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let text = self.text();
+        let players = &self.map_view.routes.players;
+        let mut rows = Vec::new();
+        let guided = players.guided.as_ref().filter(|(listed, _)| {
+            let guide = model.guide.as_ref();
+            guide.is_some_and(|guide| guide.source == Source::Notebook(listed.id.clone()))
+        });
+        if let Some((listed, _)) = guided {
+            rows.push(menu_heading(text.routes.under_way).into_any_element());
+            rows.push(self.player_row("under-way", listed, None, cx));
+        }
+        let favorites = &self.settings.map.favorite_routes;
+        if !favorites.is_empty() {
+            rows.push(menu_heading(text.routes.favorites).into_any_element());
+            rows.extend(
+                favorites
+                    .iter()
+                    .map(|listed| self.player_row("favorite", listed, None, cx)),
+            );
+        }
+        let goals: Vec<_> = players
+            .wanted(model)
+            .into_iter()
+            .filter_map(|wanted| {
+                let listed = players.goals.get(&wanted.givers)?.found()?.as_ref()?;
+                Some(self.player_row("goal", listed, Some(&wanted), cx))
+            })
+            .collect();
+        if !goals.is_empty() {
+            rows.push(menu_heading(text.routes.goals).into_any_element());
+            rows.extend(goals);
+        }
+        if !rows.is_empty() {
+            rows.push(menu_heading(text.routes.every_route).into_any_element());
+        }
+        rows
+    }
+
     pub(super) fn player_rows(
         &self,
         model: &Model,
@@ -318,27 +418,11 @@ impl Stats {
     ) -> Vec<AnyElement> {
         let text = self.text();
         let players = &self.map_view.routes.players;
-        let mut rows = Vec::new();
-        let guided = players.guided.as_ref().filter(|(listed, _)| {
-            let guide = model.guide.as_ref();
-            guide.is_some_and(|guide| guide.source == Source::Notebook(listed.id.clone()))
-        });
-        if query.is_empty() {
-            if let Some((listed, _)) = guided {
-                rows.push(menu_heading(text.routes.under_way).into_any_element());
-                rows.push(self.player_row("under-way", listed, cx));
-            }
-            let favorites = &self.settings.map.favorite_routes;
-            if !favorites.is_empty() {
-                rows.push(menu_heading(text.routes.favorites).into_any_element());
-                rows.extend(
-                    favorites
-                        .iter()
-                        .map(|listed| self.player_row("favorite", listed, cx)),
-                );
-                rows.push(menu_heading(text.routes.every_route).into_any_element());
-            }
-        }
+        let mut rows = if query.is_empty() {
+            self.chosen_rows(model, cx)
+        } else {
+            Vec::new()
+        };
         let chips = Sort::ALL.map(|sort| {
             chip(text.routes.sort(sort), players.sort == sort)
                 .flex_1()
@@ -388,7 +472,7 @@ impl Stats {
         rows.extend(
             list.routes
                 .iter()
-                .map(|listed| self.player_row("listed", listed, cx)),
+                .map(|listed| self.player_row("listed", listed, None, cx)),
         );
         match () {
             () if list.failed => rows.push(note(text.routes.site_failed)),
@@ -430,15 +514,23 @@ impl Stats {
         &self,
         place: &'static str,
         listed: &Listed,
+        wanted: Option<&Wanted>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let text = self.text();
-        let image = self.map_view.routes.players.image(listed);
+        let image = match wanted {
+            Some(wanted) => Some(format!("materials/{}", wanted.item)),
+            None => self.map_view.routes.players.image(listed),
+        };
         let views = text.views(listed.views);
         let detail = match listed.author() {
             "" => views,
             author => format!("{author} · {views}"),
         };
+        let detail = wanted.map_or(detail, |wanted| {
+            let name = self.names.material(wanted.item).unwrap_or_default();
+            format!("{} · {name}", text.missing_items(wanted.count))
+        });
         let chosen = listed.clone();
         press(format!("{place}-{}", listed.id), listed.title.clone())
             .h(px(ROW))

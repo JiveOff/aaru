@@ -437,7 +437,7 @@ impl Stats {
         if !self.map_view.routes.open || !self.settings.images {
             return;
         }
-        self.prepare_players(cx);
+        self.prepare_players(model, cx);
         self.want_stops(model, cx);
         if !self.map_view.routes.atlases.contains_key(&map.scene) {
             let lang = self.settings.language;
@@ -763,7 +763,7 @@ impl Stats {
         for (_, label) in favorites {
             rows.push(self.row_of("favorite", model, label, None, cx));
         }
-        let missing = missing(model);
+        let missing = missing(model, core::is_gathered);
         if !missing.is_empty() && view.official().is_some() {
             rows.push(menu_heading(text.routes.goals).into_any_element());
         }
@@ -1287,11 +1287,11 @@ impl Stats {
     }
 }
 
-/// What the goals still need among what can be gathered, the most first.
-fn missing(model: &Model) -> Vec<(u64, u64)> {
+/// What the goals still need among these items, the most first.
+pub(super) fn missing(model: &Model, wanted: impl Fn(u64) -> bool) -> Vec<(u64, u64)> {
     let mut all: BTreeMap<u64, u64> = BTreeMap::new();
     for (_, plan) in model.plans() {
-        for need in plan.missing().filter(|need| core::is_gathered(need.item)) {
+        for need in plan.missing().filter(|need| wanted(need.item)) {
             *all.entry(need.item).or_default() += need.missing();
         }
     }
