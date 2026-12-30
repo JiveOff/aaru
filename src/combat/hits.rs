@@ -101,12 +101,13 @@ impl Combat {
             }
             return true;
         }
+        let on_avatar = matches!(self.kind(target), Some(Kind::Avatar(_)));
         if let Some(seen) = self.seen.iter_mut().rev().find(|seen| seen.key == key) {
             // The copy holds what the enemy really lost, which the player's game
-            // sometimes gets wrong.
+            // sometimes gets wrong. Without an amount, it lost nothing: its HP are locked.
             let before = *seen;
             seen.confirmed = true;
-            if damage > 0.0 {
+            if damage > 0.0 || !on_avatar {
                 seen.damage = damage;
             }
             if absorbed > 0.0 {
@@ -315,7 +316,26 @@ impl Combat {
                 && hit.target == before.key.target
                 && hit.damage == amount
         };
-        if after.damage != before.damage {
+        if after.damage == 0.0 && before.damage > 0.0 {
+            for fight in self.fights.iter_mut().rev() {
+                let mut found = None;
+                for hits in [&mut fight.hits, &mut fight.self_inflicted] {
+                    if let Some(index) = hits.iter().position(|hit| same(hit, before.damage)) {
+                        found = Some(hits.remove(index));
+                        break;
+                    }
+                }
+                let Some(hit) = found else { continue };
+                // The player's game did not know about the shield.
+                if before.absorbed == 0.0 && after.absorbed > 0.0 {
+                    fight.absorbed.push(Hit {
+                        damage: after.absorbed,
+                        ..hit
+                    });
+                }
+                return;
+            }
+        } else if after.damage != before.damage {
             for fight in self.fights.iter_mut().rev() {
                 let lists = [&mut fight.hits, &mut fight.taken, &mut fight.self_inflicted];
                 let mut hits = lists.into_iter().flatten();

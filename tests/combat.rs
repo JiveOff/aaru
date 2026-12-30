@@ -467,6 +467,36 @@ fn keeps_what_a_shield_absorbs_apart() {
 }
 
 #[test]
+fn forgets_the_damage_of_hits_that_took_no_hp() {
+    let mut combat = combat();
+    let command = p().combat.command;
+    let answered = |combat: &mut Combat, at, stamp, server: f32, absorbed: f32| {
+        let sent = float(p().hit.sent_damage, 500.0);
+        let amount = float(p().hit.absorbed, absorbed);
+        combat.command(
+            at,
+            command,
+            &hit(ODETTE, SLIME, 500.0, stamp, std::slice::from_ref(&sent)),
+        );
+        combat.command(
+            at + 40,
+            command,
+            &hit(ODETTE, SLIME, server, stamp, &[sent, amount]),
+        );
+    };
+    answered(&mut combat, 1000, 1, 500.0, 0.0);
+    // The HP are locked: as seen on an Abyss Lector, the answer has no damage.
+    answered(&mut combat, 2000, 2, 0.0, 0.0);
+    // Here a shield took it all.
+    answered(&mut combat, 3000, 3, 0.0, 300.0);
+    // No answer yet: the amount of the player's game stays.
+    combat.command(4000, command, &hit(ODETTE, SLIME, 70.0, 4, &[]));
+    let fight = &combat.fights[0];
+    assert_eq!((fight.hits.len(), fight.total()), (2, 570.0));
+    assert_eq!((fight.absorbed.len(), fight.total_absorbed()), (1, 300.0));
+}
+
+#[test]
 fn keeps_damage_taken_apart() {
     let mut combat = combat();
     combat.command(1000, p().combat.command, &hit(SLIME, ODETTE, 980.0, 1, &[]));

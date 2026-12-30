@@ -207,6 +207,10 @@ Antoine on 2026-12-29, from a mockup.
 - A hit on an enemy's shield takes no HP: `damage` is missing, and `[hit] absorbed`
   holds the amount. `Fight::absorbed` keeps these hits apart, and they keep the fight
   going.
+- The server's copy of a hit without `damage` nor `absorbed` took nothing: the HP are locked.
+  An Abyss Lector (2026-12-30) stays at 15% while its shield goes up, and 19 hits of the
+  player's game, 1.3 million damage, came back empty. They are forgotten. The hit that reaches
+  the lock is not cut by the server: it still counts whole.
 - `Settings::count_shields` (on by default) adds them to the damage, the DPS and the
   duration wherever Aaru shows them. Always go through `Fight::tally` or
   `Summary::tally` for a figure on display. The history keeps both, so that the setting
