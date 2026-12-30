@@ -268,6 +268,22 @@ impl Stats {
             })
     }
 
+    /// When a history was read, and how to read it `again`.
+    pub(super) fn last_reading(&self, read_at: Option<i64>, again: &str) -> Option<String> {
+        let text = self.text();
+        let again = if self.settings.read_pages {
+            again
+        } else {
+            text.ledger.off
+        };
+        let Some(at) = read_at else {
+            return Some(again.to_owned());
+        };
+        let at = DateTime::from_timestamp_millis(at)?.with_timezone(&Local);
+        let day = text.day(at.date_naive(), Local::now().date_naive());
+        Some(format!("{day} {} · {again}", at.format("%H:%M")))
+    }
+
     /// When it was read, or what is going on.
     fn ledger_state(&self, model: &Model) -> Option<Div> {
         let text = self.text();
@@ -285,16 +301,13 @@ impl Stats {
                 (theme::green(), format!("{} {count}", text.ledger.added))
             }
             Outcome::Nothing | Outcome::Done => {
-                let at = DateTime::from_timestamp_millis(model.ledger.read_at?)?;
-                let at = at.with_timezone(&Local);
-                let day = text.day(at.date_naive(), Local::now().date_naive());
-                let at = format!("{day} {}", at.format("%H:%M"));
                 let again = if model.ledger.translatable(self.settings.language) {
                     text.ledger.translate
                 } else {
                     text.ledger.open_again
                 };
-                (theme::muted(), format!("{at} · {again}"))
+                let state = self.last_reading(Some(model.ledger.read_at?), again)?;
+                (theme::muted(), state)
             }
         };
         Some(small_text(message).text_color(color).truncate())
