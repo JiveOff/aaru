@@ -151,6 +151,9 @@ impl Combat {
             }
         }
         if let Some(id) = id {
+            if props(message, p.props.prop).any(|(prop, _)| prop == PROP_HP) {
+                self.hp_told(at, id);
+            }
             self.told(at, id, props(message, p.props.prop), false);
         }
     }
@@ -171,6 +174,7 @@ impl Combat {
         } else if let Some(monster) = message.message(p.entity.monster) {
             let kind = monster.int(p.entity.monster_id)?;
             // The game reuses its numbers.
+            self.forget_hp(id);
             self.params.retain(|(caster, _), _| *caster != id);
             match OwnEffects::new(kind, &monster.ints(p.entity.monster_affix)) {
                 Some(effects) => self.own_effects.insert(id, effects),
