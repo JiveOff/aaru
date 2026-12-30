@@ -124,7 +124,11 @@ impl Stats {
             .children(named)
             .children((others > 0).then(|| small_text(text.more_hits(others))))
             .children(buffs)
-            .child(faint(text.fight.click_hit))
+            .children(
+                self.fight_view
+                    .on_chart
+                    .then(|| faint(text.fight.click_hit)),
+            )
     }
 
     /// `hits`: biggest first. That one starts unfolded.
