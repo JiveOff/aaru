@@ -6,7 +6,7 @@ use crate::overlay::nearby::Shape;
 use crate::presence::Piece;
 
 #[test]
-fn survives_a_round_trip_and_missing_fields() {
+fn survives_a_round_trip() {
     let settings = Settings {
         language: Lang::French,
         discord: false,
@@ -106,6 +106,10 @@ fn survives_a_round_trip_and_missing_fields() {
     };
     let text = toml::to_string(&settings).unwrap();
     assert_eq!(toml::from_str::<Settings>(&text).unwrap(), settings);
+}
+
+#[test]
+fn missing_and_older_fields_take_the_default() {
     assert_eq!(toml::from_str::<Settings>("").unwrap(), Settings::default());
     // Saved by 0.1.1, where it was the default.
     let old = toml::from_str::<Settings>("wonderland_timer = false").unwrap();
