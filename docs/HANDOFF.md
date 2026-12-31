@@ -186,8 +186,8 @@ ssh "$PC" 'tar cf - -C Dev\Genshin\aaru Cargo.lock crates' | tar xf -
 `.github/workflows/ci.yml` runs on every pull request and on `main`: format of
 the whole workspace, clippy (for the Windows target, warnings are errors), and the tests
 of `aaru-core` and of the application, all on Linux. What is only compiled for Windows is
-linted there but not tested: `release.yml` tests and builds on Windows, for a `v*` tag, a
-change to the packaging, or a push to `main`.
+linted there but not tested: `windows.yml` tests and builds on Windows. `release.yml` calls it
+for a `v*` tag, a change to the packaging, or a push to `main`.
 
 `Cargo.toml` turns on three more lints: functions over 100 lines, functions too complex,
 and `unwrap` outside tests. No function is over the limits: cut a new one where a part
