@@ -228,6 +228,8 @@
   game each had one region on the 7 maps, in both languages. One that no longer matches stays without a figure.
 - With `true_exploration`, the highest known follows ("109.2 / 112.4%"). That of a nation is the mean
   of its areas', left out when one of them has none or is exceeded by the player.
+- The names and their figure are on a dark background, like the distances of the circle in the overlay.
+  A figure fades out while another name on display is in its way (`Label::figure_strength`).
 - The names are asked even when they are turned off: without the game, the corner at the bottom left
   shows the mean of the areas of the map on display.
 

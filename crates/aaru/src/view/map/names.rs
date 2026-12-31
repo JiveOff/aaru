@@ -8,12 +8,14 @@ use crate::view::exploration::Explored;
 /// Zooms between which the regions take the place of the nations, then the places theirs.
 const REGIONS: [f32; 2] = [0.06, 0.067];
 const PLACES: [f32; 2] = [0.27, 0.3];
-const GAP: f32 = 4.;
+const GAP: f32 = 2.;
+/// Between the letters and the edge of the background.
+const PADDING: [f32; 2] = [7., 3.];
 /// How much closer to come for a name that has room to be there in full.
 const COMES: f32 = 1.06;
-const LONGEST: usize = 20;
+const LONGEST: usize = 24;
 /// Under a name, how much of it is explored: size of the letters, height of the line.
-const FIGURE: (f32, f32) = (13., 16.);
+const FIGURE: (f32, f32) = (12., 15.);
 /// About the width of one of its letters.
 const FIGURE_LETTER: f32 = 7.;
 
@@ -26,8 +28,7 @@ pub(super) enum Names {
 /// Under a name.
 pub(super) struct Figure {
     explored: Explored,
-    /// The zoom from which it has room.
-    room: f32,
+    width: f32,
 }
 
 pub(super) struct Label {
@@ -44,9 +45,9 @@ pub(super) struct Label {
 /// Size of the letters, height of a line.
 fn style(rank: Rank) -> (f32, f32) {
     match rank {
-        Rank::Nation => (22., 26.),
-        Rank::Region | Rank::Whole => (15., 18.),
-        Rank::Place => (13., 16.),
+        Rank::Nation => (17., 20.),
+        Rank::Region | Rank::Whole => (13., 16.),
+        Rank::Place => (12., 15.),
     }
 }
 
@@ -102,7 +103,7 @@ impl Label {
             lines,
             rank: name.rank,
             at: name.at,
-            half: [width / 2., height / 2.],
+            half: [width / 2. + PADDING[0], height / 2. + PADDING[1]],
             explored: name.explored.clone(),
             room: 0.,
         }
@@ -133,19 +134,23 @@ impl Label {
         zoom(0).min(zoom(1))
     }
 
-    /// The zoom from which the figure under this name touches none of the names below: it gives
-    /// way to all of them.
-    fn figure_room(&self, figure: &str, labels: &[Self]) -> f32 {
-        let half = [
-            figure.chars().count() as f32 * FIGURE_LETTER / 2.,
-            self.half[1] + FIGURE.1,
-        ];
-        let below = labels.iter().filter(|other| other.at[1] > self.at[1]);
-        let rooms = below.filter(|other| other.meets(self)).map(|other| {
-            // The lines of the names are higher than their letters.
-            self.clear(other, half, [GAP, -GAP])
+    /// How much of the figure under this name shows, from 0 to 1: it gives way to all of the
+    /// other names, once they are there.
+    fn figure_strength(&self, width: f32, labels: &[Self], zoom: f32) -> f32 {
+        let [_, height] = self.half;
+        let others = labels.iter().filter(|other| !std::ptr::eq(*other, self));
+        let strengths = others.filter(|other| other.meets(self)).map(|other| {
+            let below = other.at[1] > self.at[1];
+            let height = if below { height + FIGURE.1 } else { height };
+            let room = self.clear(other, [self.width_with(width), height], [GAP, 0.]);
+            fade(zoom, room).max(1. - fade(zoom, other.room))
         });
-        rooms.fold(0., f32::max)
+        strengths.fold(1., f32::min)
+    }
+
+    /// Half of it, once the figure is there.
+    fn width_with(&self, figure: f32) -> f32 {
+        self.half[0].max(figure / 2. + PADDING[0])
     }
 
     fn strength(&self, zoom: f32, nations: bool) -> f32 {
@@ -218,8 +223,8 @@ impl Stats {
         let names = names.map_or(&[][..], |names| names);
         let figures = names.iter().map(|label| {
             let explored = self.explored_there(model, &label.explored)?;
-            let room = label.figure_room(&explored.figure, names);
-            Some(Figure { explored, room })
+            let width = explored.figure.chars().count() as f32 * FIGURE_LETTER;
+            Some(Figure { explored, width })
         });
         figures.collect()
     }
@@ -251,7 +256,7 @@ impl Stats {
                 div()
                     .flex_shrink_0()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .when(explored.done, |this| this.text_color(theme::green()))
+                    .text_color(explored.color())
                     .child(explored.figure.clone()),
             )
             .when(explored.with_max, |this| {
@@ -300,18 +305,26 @@ impl Scene {
         };
         let nations = names.iter().any(|label| label.rank == Rank::Nation);
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
-            for (label, explored) in names.iter().zip(&self.explored) {
+            for (label, figure) in names.iter().zip(&self.explored) {
                 let strength = label.strength(self.camera.zoom, nations);
                 let middle = self.camera.place(label.at, bounds, self.scale);
-                let [x, y] = label.half.map(px);
-                let end = middle + point(x, y + px(FIGURE.1));
-                let place = Bounds::from_corners(middle - point(x, y), end);
+                let figure = figure.as_ref().map(|figure| {
+                    let room = label.figure_strength(figure.width, names, self.camera.zoom);
+                    (figure, strength.min(room))
+                });
+                // The background grows with the figure.
+                let [mut x, y] = label.half;
+                let mut below = 0.;
+                if let Some((figure, on)) = figure {
+                    x += (label.width_with(figure.width) - x) * on;
+                    below = FIGURE.1 * on;
+                }
+                let place = Bounds::from_corners(
+                    middle - point(px(x), px(y)),
+                    middle + point(px(x), px(y + below)),
+                );
                 if strength > 0. && place.intersects(&bounds) {
-                    let explored = explored.as_ref().map(|figure| {
-                        let room = fade(self.camera.zoom, figure.room);
-                        (&figure.explored, strength.min(room))
-                    });
-                    label.paint(place, explored, strength, window, cx);
+                    label.paint(place, figure, strength, window, cx);
                 }
             }
         });
@@ -322,42 +335,28 @@ impl Label {
     fn paint(
         &self,
         place: Bounds<Pixels>,
-        explored: Option<(&Explored, f32)>,
+        figure: Option<(&Figure, f32)>,
         strength: f32,
         window: &mut Window,
         cx: &mut App,
     ) {
+        let background = fill(place, theme::background().opacity(0.85 * strength));
+        window.paint_quad(background.corner_radii(px(5.)));
         let (size, height) = style(self.rank);
-        let mut top = place.origin;
-        top.x = place.center().x;
+        let mut top = point(place.center().x, place.origin.y + px(PADDING[1]));
         for line in &self.lines {
-            paint_line(
-                line,
-                (size, height),
-                white().opacity(strength),
-                top,
-                window,
-                cx,
-            );
+            let color = theme::text().opacity(strength);
+            paint_line(line, (size, height), color, top, window, cx);
             top.y += px(height);
         }
-        if let Some((explored, strength)) = explored {
-            let color = if explored.done {
-                // The usual green is lost on grass and sand.
-                Hsla {
-                    l: 0.78,
-                    ..theme::green()
-                }
-            } else {
-                white()
-            };
-            let color = color.opacity(strength);
-            paint_line(&explored.figure, FIGURE, color, top, window, cx);
+        if let Some((figure, strength)) = figure {
+            let color = figure.explored.color().opacity(strength);
+            paint_line(&figure.explored.figure, FIGURE, color, top, window, cx);
         }
     }
 }
 
-/// With a dark edge, to be read on any ground. `top` is in the middle of the line.
+/// `top` is in the middle of the line.
 fn paint_line(
     line: &SharedString,
     (size, height): (f32, f32),
@@ -366,14 +365,9 @@ fn paint_line(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let shade = shape(line, size, black().opacity(0.5 * color.a), window);
     let text = shape(line, size, color, window);
     let start = point(top.x - text.width / 2., top.y);
-    let around = [(-1., -1.), (1., -1.), (-1., 1.), (1., 1.), (0., 1.5)];
-    let around = around.map(|(x, y)| (point(px(x), px(y)), &shade));
-    for (by, line) in around.into_iter().chain([(Point::default(), &text)]) {
-        let _ = line.paint(start + by, px(height), TextAlign::Left, None, window, cx);
-    }
+    let _ = text.paint(start, px(height), TextAlign::Left, None, window, cx);
 }
 
 #[cfg(test)]
@@ -396,12 +390,13 @@ mod tests {
         let mut labels = [label(Rank::Region, 0.), label(Rank::Region, 0.)];
         labels[1].at[1] = 100.;
         give_room(&mut labels);
-        assert_eq!(labels.each_ref().map(|l| l.room), [0., 0.24]);
-        assert_eq!(labels[0].figure_room("109.2 / 112.4%", &labels), 0.32);
-        assert_eq!(labels[1].figure_room("109.2 / 112.4%", &labels), 0.);
-        // Beside it, a shorter one has room sooner.
-        labels[1].at[0] = 300.;
-        assert!(labels[0].figure_room("87%", &labels) < 0.22);
+        assert_eq!(labels.each_ref().map(|l| l.room), [0., 0.22]);
+        let shown = |i: usize, width, zoom| labels[i].figure_strength(width, &labels, zoom);
+        // There is room for both names, not for what is under the first one.
+        assert_eq!((shown(0, 100., 0.3), shown(1, 100., 0.3)), (0., 1.));
+        assert_eq!(shown(0, 100., 0.4), 1.);
+        // The second name is not there yet.
+        assert_eq!(shown(0, 100., 0.2), 1.);
     }
 
     #[test]
@@ -413,7 +408,7 @@ mod tests {
             label(Rank::Place, 700.),
         ];
         give_room(&mut labels);
-        assert_eq!(labels.each_ref().map(|l| l.room), [0., 0.1, 0., 0.5]);
+        assert_eq!(labels.each_ref().map(|l| l.room), [0., 0.098, 0., 0.49]);
         assert_eq!(labels[1].strength(0.1, true), 0.);
         assert_eq!(labels[1].strength(0.11, true), 1.);
         assert_eq!(labels[3].strength(0.45, true), 0.);
