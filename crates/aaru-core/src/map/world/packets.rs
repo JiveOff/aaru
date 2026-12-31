@@ -246,17 +246,7 @@ impl World {
         if let Some(task) = task(number) {
             self.around.insert(id, (group, config));
             found.task = task;
-            found.progress = progress(task, gadget.int(p.gadget_state));
-            // The same one, or its Seelie seen alone.
-            let known =
-                |c: &Challenge| c.group == group && (c.config == config || c.from == Some(c.at));
-            let before = self.challenges.iter().find(|c| known(c));
-            found.from = before.and_then(|c| c.from);
-            self.challenges.retain(|c| !known(c));
-            self.challenges.push(found);
-            if task == Task::Challenge {
-                self.earn(group);
-            }
+            self.meet(found, gadget.int(p.gadget_state));
             return true;
         }
         let Some(kind) = Kind::of_gadget(number) else {
@@ -295,6 +285,29 @@ impl World {
             None => self.chests.push(chest),
         }
         true
+    }
+
+    fn meet(&mut self, mut found: Challenge, state: Option<u64>) {
+        let Challenge {
+            group,
+            config,
+            task,
+            ..
+        } = found;
+        // The same one, or its Seelie seen alone.
+        let known = |c: &Challenge| {
+            let alone = c.task == task && c.from == Some(c.at);
+            c.group == group && (c.config == config || alone)
+        };
+        let before = self.challenges.iter().find(|c| known(c));
+        found.from = before.and_then(|c| c.from);
+        let told = before.map_or(Progress::ToDo, Challenge::told);
+        found.progress = progress(task, state, told);
+        self.challenges.retain(|c| !known(c));
+        self.challenges.push(found);
+        if task == Task::Challenge {
+            self.earn(group);
+        }
     }
 
     /// True if a chest was not known to be its reward. An unlocked one beside a challenge
@@ -356,7 +369,7 @@ impl World {
         };
         let mut challenges = self.challenges.iter_mut();
         if let Some(known) = challenges.find(|c| (c.group, c.config) == (group, config)) {
-            let progress = progress(known.task, message.int(p.state));
+            let progress = progress(known.task, message.int(p.state), known.told());
             known.seen = at;
             known.marked = None;
             return std::mem::replace(&mut known.progress, progress) != progress;
@@ -392,9 +405,25 @@ impl World {
     pub(super) fn open(&mut self, at: i64, message: Message) -> bool {
         let p = &protocol::current().chest_opened;
         match (message.int(p.group), message.int(p.config)) {
-            (Some(group), Some(config)) => self.set(at, group, config, State::Opened),
+            (Some(group), Some(config)) => {
+                let finished = self.finish_seelie(group);
+                self.set(at, group, config, State::Opened) || finished
+            }
             _ => false,
         }
+    }
+
+    /// Its chest was opened. With several in the group, nothing says whose chest it was.
+    pub(super) fn finish_seelie(&mut self, group: u64) -> bool {
+        let all = self.challenges.iter_mut();
+        let mut seelies = all.filter(|c| c.group == group && c.task == Task::Seelie);
+        let (Some(seelie), None) = (seelies.next(), seelies.next()) else {
+            return false;
+        };
+        let changed = seelie.told() != Progress::Done;
+        seelie.progress = Progress::Done;
+        seelie.marked = None;
+        changed
     }
 
     fn set(&mut self, at: i64, group: u64, config: u64, state: State) -> bool {
