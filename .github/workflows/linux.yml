@@ -62,7 +62,7 @@ jobs:
       run:
         shell: bash
     env:
-      # As in release.yml.
+      # As in windows.yml.
       AARU_OFFICIAL: ${{ github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'JiveOff/aaru' && '1' || '' }}
     steps:
       - name: Install the tools

@@ -71,9 +71,8 @@ impl Stats {
             _ => None,
         };
         let facts = self.facts(at, chest.map(|c| (c.at[1], c.opened, c.seen)));
-        let unknown = detail == Some(text.locked);
         let detail = detail.map(|d| div().text_color(theme::secondary()).child(d));
-        let beside = chest.filter(|_| unknown).and_then(|chest| {
+        let beside = chest.and_then(|chest| {
             let puzzle = self.map_view.beside(chest)?;
             let name = self.map_view.official()?.name(puzzle);
             Some(div().child(format!("{} {name}", text.beside)))
