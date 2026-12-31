@@ -128,6 +128,9 @@ link back, and a proper user agent: `web::FAN_SITES` get `Aaru/<version> (+<repo
 - An enemy counts when its HP reach 0, at the closest stop of its kind within 40 m of where it came into
   sight (`Guide::fight`). Kinds are told apart by their icon. The stop is also over 3 s after the last one around dies,
   even if the route says more. If none was there, going within 10 m then away ends it, like `Pass`. Before,
-  that was the only way: beaten from farther, a camp was never over. Not tried in game yet.
-- Names and pictures are the game's own, found by the English name: every plant and ore, and 280 of the 289 kinds of enemies.
+  that was the only way: beaten from farther, a camp was never over. Tried in game by the maintainer on
+  2026-12-31.
+- Names and pictures are the game's own, found by the English name: every plant and ore, and
+  the 289 kinds of enemies of 2026-12-31, nine of them through `OTHER_NAMES`. A new one that is not found is over when the
+  player goes on.
 - A route across several worlds shows the one with the most stops, and says how many steps are elsewhere.
