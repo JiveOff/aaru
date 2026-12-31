@@ -175,6 +175,8 @@
 - Each kind of puzzle has its icon and its switch: 113 of them in Teyvat, the 15 most common always
   in sight. `MapFilters::puzzles` is for all, `puzzles_apart` for those that do the opposite, so a new
   kind follows the others. A kind picked alone shows from afar too, in piles.
+- The eye of a category, puzzles or a group of the official map, hides all of it and brings back
+  what was chosen: `puzzles_aside`, `points_aside`. A click on a kind in between starts a new choice.
 - Yellow is for what the game itself has shown and that is left to take: a number beside its kind,
   "Seen in game" above the list, and a badge on the map from any height (`Mark::is_to_take`). A click
   on a number leaves only them on the map (`MapView::only`), all in the window, without touching the
