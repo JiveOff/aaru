@@ -62,6 +62,8 @@ pub(super) enum Toggle {
     /// Groups that unfold: of points, and of materials.
     Group(u64),
     Materials(u64),
+    /// All the points of a group at once.
+    Points(u64),
 }
 
 /// The points of a layer on their way.
