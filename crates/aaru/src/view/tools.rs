@@ -297,12 +297,12 @@ impl Stats {
             };
         let socket_pages = [
             (IconName::BookOpen, text.tools.documentation, "websocket.md"),
-            (IconName::FileCode, text.tools.schema, "aaru.proto"),
             (
                 IconName::AppWindow,
                 text.tools.example_page,
                 "websocket-example.html",
             ),
+            (IconName::FileCode, text.tools.schema, "aaru.proto"),
         ];
         let http_pages = [
             (IconName::BookOpen, text.tools.documentation, "http.md"),
