@@ -123,16 +123,44 @@ impl MapView {
     }
 
     pub(super) fn turn_puzzles(&mut self, animated: bool) {
-        let on = self.puzzles_on() == 0;
+        let before = self.filters.clone();
+        self.filters.turn_puzzles(self.puzzles_on() == 0);
         let kinds = self.puzzle_kinds().iter().map(|kind| kind.id);
-        let change: Vec<u64> = kinds
-            .filter(|id| self.filters.shows_puzzle(*id) != on)
-            .collect();
-        for id in change {
+        let kinds = kinds.map(|id| (id, self.filters.shows_puzzle(id)));
+        let changed = kinds.filter(|(id, on)| before.shows_puzzle(*id) != *on);
+        for (id, on) in changed.collect::<Vec<_>>() {
             let toggle = Toggle::Layer(Layer::Puzzle(id));
             self.moves.turn(toggle, on, animated);
         }
-        self.filters.turn_puzzles(on);
+    }
+
+    /// Those that go with the eye of their group: the World Quests have their own.
+    pub(super) fn labels_of(&self, group: u64) -> Vec<u64> {
+        let groups = self.groups().iter().filter(|known| known.id == group);
+        let labels = groups.flat_map(|group| &group.labels).map(|l| l.id);
+        labels.filter(|id| *id != LABEL).collect()
+    }
+
+    pub(super) fn turn_points(&mut self, group: u64, animated: bool) {
+        let labels = self.labels_of(group);
+        let before = self.filters.clone();
+        self.filters.turn_points(&labels);
+        for id in labels {
+            let on = self.filters.shows_point(id);
+            if before.shows_point(id) != on {
+                let toggle = Toggle::Layer(Layer::Points(id));
+                self.moves.turn(toggle, on, animated);
+            }
+        }
+        self.site.forget_failures();
+    }
+
+    /// After a click on a kind: what its group had hidden does not come back over it.
+    pub(super) fn choose_again(&mut self, label: u64) {
+        if let Some((group, _)) = self.label(label) {
+            let labels = self.labels_of(group);
+            self.filters.forget_aside(&labels);
+        }
     }
 
     pub(super) fn label(&self, id: u64) -> Option<(u64, &Label)> {
@@ -642,19 +670,7 @@ impl Stats {
             let ticked = ids.filter(|id| left.ticked.contains(id)).count();
             self.found_among(ticked, left.puzzles.len())
         });
-        let tip = match self.map_view.is_on(Toggle::Puzzles) {
-            true => text.hide_puzzles,
-            false => text.show_puzzles,
-        };
-        let on = self.map_view.light(Toggle::Puzzles).on;
-        let eye = press("map-puzzles-eye", tip)
-            .p(px(4.))
-            .mr(px(-4.))
-            .rounded(px(4.))
-            .hover(|style| style.bg(theme::hover()))
-            .child(eye(on))
-            .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
-            .on_click(cx.listener(|this, _, _, cx| this.switch(Toggle::Puzzles, cx)));
+        let eye = self.eye_button(Toggle::Puzzles, cx);
         let end = h_flex().gap_1().children(count.map(small_text)).child(eye);
         let heading = heading_with(text.puzzles, end);
         kinds.sort_by_key(|kind| std::cmp::Reverse(kind.count));
@@ -689,25 +705,41 @@ impl Stats {
         let id = group.id;
         let name = SharedString::from(group.name.clone());
         let filters = &self.map_view.filters;
-        let on = group
-            .labels
-            .iter()
-            .filter(|l| filters.shows_point(l.id) && self.is_listed(l));
-        let on = on.count();
+        let listed = group.labels.iter().filter(|label| self.is_listed(label));
+        let on = listed.clone().filter(|l| filters.shows_point(l.id));
+        let aside = listed.filter(|l| filters.points_aside.contains(&l.id));
+        let count = match on.count() {
+            0 => aside.count(),
+            on => on,
+        };
         menu_row(format!("group-{id}"), name.clone(), chevron(light), false)
             .child(div().flex_1().min_w_0().truncate().child(name))
-            .children((on > 0).then(|| {
+            .children((count > 0).then(|| {
+                let toggle = Toggle::Points(id);
+                let count = small_text(self.text().number(count as f64));
                 h_flex()
                     .gap_1()
-                    .child(small_text(self.text().number(on as f64)))
-                    .child(
-                        Icon::new(IconName::Eye)
-                            .size(px(14.))
-                            .text_color(theme::muted()),
-                    )
+                    .child(count.opacity(0.45 + 0.55 * self.map_view.light(toggle).on))
+                    .child(self.eye_button(toggle, cx))
             }))
             .on_click(cx.listener(move |this, _, _, cx| this.switch(Toggle::Group(id), cx)))
             .into_any_element()
+    }
+
+    /// Of a whole category, in a line that does something else.
+    fn eye_button(&self, toggle: Toggle, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let tip = self.text().map.turn_category;
+        press(format!("eye-{toggle:?}"), tip)
+            .p(px(4.))
+            .mr(px(-4.))
+            .rounded(px(4.))
+            .hover(|style| style.bg(theme::selected()))
+            .child(eye(self.map_view.light(toggle).on))
+            .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                this.switch(toggle, cx);
+            }))
     }
 
     pub(super) fn unfold_group(&mut self, id: u64, cx: &mut Context<Self>) {

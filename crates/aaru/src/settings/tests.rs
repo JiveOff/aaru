@@ -83,8 +83,10 @@ fn survives_a_round_trip_and_missing_fields() {
             trail: false,
             complete_routes: true,
             puzzles_apart: [18].into(),
+            puzzles_aside: Some((true, [64].into())),
             points: [141, 29].into(),
             gates_off: [3].into(),
+            points_aside: [2].into(),
             hidden: [Kind::Common, Kind::Oculus(107001)].into(),
             mora: true,
             ..MapFilters::default()
@@ -188,6 +190,32 @@ fn puzzles_are_turned_together_or_one_by_one() {
     assert!(filters.shows_puzzle(18) && !filters.picks_puzzle(18));
     filters.turn_puzzle(64);
     assert!(!filters.shows_puzzle(64));
+}
+
+#[test]
+fn hiding_a_whole_category_keeps_what_was_chosen_in_it() {
+    let mut filters = MapFilters::default();
+    filters.turn_puzzle(64);
+    let chosen = filters.clone();
+    filters.turn_puzzles(false);
+    assert!(![18, 64].iter().any(|kind| filters.shows_puzzle(*kind)));
+    filters.turn_puzzles(true);
+    assert_eq!(filters, chosen);
+
+    // Teleport points, on by default, and others.
+    let group = [2, 3, 32, 33];
+    filters.turn_point(3);
+    filters.turn_point(32);
+    filters.turn_point(500);
+    let chosen = filters.clone();
+    filters.turn_points(&group);
+    assert!(!group.iter().any(|label| filters.shows_point(*label)));
+    assert!(filters.shows_point(500));
+    filters.turn_points(&group);
+    assert_eq!(filters, chosen);
+    // Nothing was hidden there.
+    filters.turn_points(&[700]);
+    assert_eq!(filters, chosen);
 }
 
 #[test]
