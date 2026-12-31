@@ -41,6 +41,8 @@ place, and a route can be odd. If something looks wrong,
 - **Farming routes** for regional specialties, ores and other materials: from which teleport
   point to leave, among those you have, and what to gather in which order. A guide can lead
   you over the game, and what you gathered is left out until it grows back.
+- **Resume a route** where you left it, even after closing Aaru: the last one is proposed at the
+  top of the Routes tab. "Start over" on its page begins it again.
 - **Routes made by players**, from [Qiqi's Notebook](https://qiqis-notebook.com), with its
   team's agreement: search them, follow them in game, or let Aaru find one for each material
   that your goals still need.

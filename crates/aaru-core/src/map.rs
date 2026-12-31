@@ -16,6 +16,7 @@ pub mod teyvat_map;
 pub mod ticks;
 pub mod tracker;
 pub mod trail;
+pub mod unfinished;
 pub mod water;
 pub mod world;
 pub mod zones;

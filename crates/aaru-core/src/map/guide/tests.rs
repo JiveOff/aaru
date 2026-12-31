@@ -294,3 +294,47 @@ fn a_place_to_go_through_is_over_once_beyond_it() {
     assert!(guide.fight(10, &[enemy(125.)], &[]));
     assert!(guide.is_done(2) && guide.step == 1);
 }
+
+#[test]
+fn a_route_left_is_taken_up_where_it_was() {
+    let item = Some(100_031);
+    let mut left = guide(item);
+    left.start();
+    assert_eq!(left.unfinished(), None);
+    left.count(0, 100_031, 0);
+    left.choose(1);
+    go(&mut left, 3000.);
+    assert!(left.count(10_000, 100_031, 1));
+    let kept = left.unfinished().unwrap();
+    assert_eq!((kept.progress, kept.stops.next), ((1, 5), Some(5)));
+
+    let mut again = guide(item);
+    again.resume(&kept.stops);
+    assert_eq!((again.step, next(&again)), (1, Some(5)));
+    assert_eq!(again.unfinished().unwrap().stops, kept.stops);
+
+    // Cut in other steps since, by a teleport point.
+    let mut other = guide(item);
+    other.steps = vec![
+        step(&[(4, 3000.)]),
+        step(&[(1, 0.), (2, 60.)]),
+        step(&[(3, 120.), (5, 3050.)]),
+    ];
+    other.resume(&kept.stops);
+    assert_eq!((other.step, other.progress()), (2, (1, 5)));
+
+    again.restart();
+    assert_eq!((again.step, again.progress()), (0, (0, 5)));
+    assert_eq!(again.unfinished(), None);
+}
+
+#[test]
+fn a_route_that_is_over_is_not_kept() {
+    let mut guide = guide(None);
+    guide.start();
+    for north in [0., 60., 120., 200., 3000., 3050., 3200.] {
+        go(&mut guide, north);
+    }
+    assert_eq!(guide.now(), Now::Finished);
+    assert_eq!(guide.unfinished(), None);
+}

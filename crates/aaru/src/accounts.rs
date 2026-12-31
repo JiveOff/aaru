@@ -21,6 +21,7 @@ use aaru_core::map::found::Found;
 use aaru_core::map::harvest::Harvest;
 use aaru_core::map::passed::Passed;
 use aaru_core::map::ticks::Ticks;
+use aaru_core::map::unfinished::Shelf;
 use aaru_core::map::world::World;
 use aaru_core::protocol::Command;
 use aaru_core::wishes::History;
@@ -61,6 +62,9 @@ pub const CHALLENGES: &str = "challenges.json";
 /// What they gathered, until it grows back.
 pub const HARVEST: &str = "gathered.json";
 
+/// The routes left before the end.
+pub const UNFINISHED: &str = "routes.json";
+
 pub const TICKS: &str = "ticks.json";
 
 pub const FOUND: &str = "found.json";
@@ -79,9 +83,9 @@ pub const SESSIONS: &str = "sessions.json";
 pub const FIGHTS: &str = "fights";
 
 /// Everything kept about an account. A new file must be added here.
-const ALL: [&str; 17] = [
+const ALL: [&str; 18] = [
     ROSTER, ACCOUNT, HISTORY, GOALS, MARKS, WISHES, LEDGER, CHESTS, CHALLENGES, HARVEST, TICKS,
-    FOUND, PASSED, TRAIL, SESSIONS, FIGHTS, ALERTS,
+    FOUND, PASSED, TRAIL, SESSIONS, FIGHTS, ALERTS, UNFINISHED,
 ];
 
 /// The game sends everything at once when a player logs in, in no known order.
@@ -121,6 +125,7 @@ impl Model {
         self.harvest.complete(read(file(uid, HARVEST)), now);
         self.ticks = read(file(uid, TICKS));
         self.found = read(file(uid, FOUND));
+        self.unfinished = read(file(uid, UNFINISHED));
         self.passed = read(file(uid, PASSED));
         self.sessions = saved_sessions(uid);
         self.goals = read(file(uid, GOALS));
@@ -158,6 +163,7 @@ impl Model {
         self.found = Found::default();
         self.passed = Passed::default();
         self.guide = None;
+        self.unfinished = Shelf::default();
         self.goals.clear();
         self.wishes = History::default();
         self.ledger = Arc::default();
@@ -292,7 +298,7 @@ impl Model {
             (self.unsaved.roster, self.unsaved.account) = (false, false);
             (self.unsaved.chests, self.unsaved.harvest) = (false, false);
             self.trail.forget();
-            self.unsaved.passed = false;
+            (self.unsaved.passed, self.unsaved.unfinished) = (false, false);
             self.clear();
             (self.roster, self.account) = (roster, account);
         }
@@ -313,6 +319,7 @@ impl Model {
             self.harvest.complete(read(saved(HARVEST)), now);
             self.ticks = read(saved(TICKS));
             self.found = read(saved(FOUND));
+            self.unfinished = read(saved(UNFINISHED));
             self.passed.complete(read(saved(PASSED)));
             self.sessions = saved_sessions(Some(uid));
             self.goals = read(file(Some(uid), GOALS));
