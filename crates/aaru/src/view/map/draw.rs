@@ -3,7 +3,7 @@
 use aaru_core::map::routes::Kind as GateKind;
 
 use super::floors::Plan;
-use super::names::Label;
+use super::names::{Label, Shown};
 use super::*;
 
 pub(super) type Picture = Arc<RenderImage>;
@@ -83,6 +83,9 @@ pub(super) struct Scene {
     pub chosen: f32,
     pub player: Option<Sign>,
     pub names: Option<Rc<[Label]>>,
+    /// How much of each of them.
+    pub shown: Vec<Shown>,
+    pub letters: Font,
 }
 
 /// The icons of the teleport points, and in gray for those that are locked.
@@ -185,10 +188,27 @@ impl Scene {
     }
 
     pub(super) fn paint_marks(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+        self.paint_some(false, bounds, window, cx);
+    }
+
+    /// The teleport points under a name, as white as its letters.
+    pub(super) fn paint_named(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+        self.paint_some(true, bounds, window, cx);
+    }
+
+    fn paint_some(&self, named: bool, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
         let badges = self.camera.zoom >= PICTURES_FROM;
+        let names: Vec<_> = self.names_in(bounds).map(|(.., place)| place).collect();
+        let radius = gate_radius(self.camera.zoom) * 0.7;
         inside(bounds, window, |window| {
             for mark in &self.marks {
                 let middle = self.camera.place(mark.at, bounds, self.scale);
+                let under = matches!(mark.what, What::Gate(..))
+                    && !mark.chosen
+                    && names.iter().any(|n| n.intersects(&around(middle, radius)));
+                if under != named {
+                    continue;
+                }
                 if let What::Gate(kind, locked) = mark.what {
                     let radius = gate_radius(self.camera.zoom) * mark.size;
                     if mark.chosen {

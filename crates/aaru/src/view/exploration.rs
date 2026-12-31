@@ -41,9 +41,36 @@ impl Progress {
         }
     }
 
+    /// Of several areas. Without the highest of one of them, that of all is not known either.
+    fn together(areas: &[Self]) -> Self {
+        let highest = areas.iter().map(|p| p.max.filter(|max| p.ratio <= *max));
+        let highest: Option<Vec<f64>> = highest.collect();
+        Self {
+            ratio: mean(areas.iter().map(|p| p.ratio)),
+            max: highest.map(|all| mean(all.into_iter())),
+            done: areas.iter().all(|p| p.done),
+        }
+    }
+
     /// Length of its bar, from 0 to 1.
     fn filled(self) -> f64 {
         (self.ratio / self.max.unwrap_or(1.)).min(1.)
+    }
+}
+
+/// Of one or several areas, ready to show.
+pub(super) struct Explored {
+    pub figure: SharedString,
+    /// The figure also gives the highest known.
+    pub with_max: bool,
+    /// Length of its bar, from 0 to 1.
+    pub filled: f32,
+    pub done: bool,
+}
+
+impl Explored {
+    pub(super) fn color(&self) -> Hsla {
+        color(self.done)
     }
 }
 
@@ -153,7 +180,14 @@ impl Stats {
                                         .child(div().text_color(theme::muted()).child(summary)),
                                 )
                                 .when(beyond, |this| {
-                                    this.child(small_text(text.exploration.beyond_detail.into()))
+                                    this.child(
+                                        h_flex()
+                                            .gap(px(6.))
+                                            .child(small_text(
+                                                text.exploration.beyond_detail.into(),
+                                            ))
+                                            .child(self.not_official("exploration-max")),
+                                    )
                                 }),
                         )
                         .child(h_flex().items_start().gap(px(12.)).children(
@@ -177,6 +211,19 @@ impl Stats {
             }))
     }
 
+    /// Beside a maximum: where it comes from, on hover.
+    pub(super) fn not_official(&self, id: &'static str) -> impl IntoElement + use<> {
+        let tip = self.text().exploration.max_known;
+        let icon = Icon::new(IconName::Info).size(px(14.));
+        div()
+            .id(id)
+            .flex_shrink_0()
+            .text_color(theme::muted())
+            .hover(|style| style.text_color(theme::text()))
+            .child(icon)
+            .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
+    }
+
     /// A maximum that the player exceeds is not one: it is left out.
     fn beyond(&self, Progress { ratio, max, .. }: Progress) -> String {
         match max {
@@ -191,6 +238,27 @@ impl Stats {
         } else {
             self.text().explored(ratio)
         }
+    }
+
+    /// `None` when the game has said nothing yet.
+    pub(super) fn explored_there(&self, model: &Model, areas: &[u64]) -> Option<Explored> {
+        if model.account.exploration.is_empty() {
+            return None;
+        }
+        let beyond = self.settings.true_exploration;
+        let areas = AREAS.iter().filter(|area| areas.contains(&area.id));
+        let progress = areas.map(|a| Progress::new(a, model.account.points(a.id), beyond));
+        let progress: Vec<Progress> = progress.collect();
+        if progress.is_empty() {
+            return None;
+        }
+        let all = Progress::together(&progress);
+        Some(Explored {
+            figure: self.beyond(all).into(),
+            with_max: all.max.is_some(),
+            filled: mean(progress.iter().map(|p| p.filled())) as f32,
+            done: all.done,
+        })
     }
 
     /// The emblem of a region, or a compass for what has none.
@@ -302,6 +370,22 @@ mod tests {
         assert_eq!((beyond.ratio, beyond.max), (1.014, Some(1.021)));
         assert!(!beyond.done && beyond.filled() < 1.);
         assert!(Progress::new(area, 279, true).done);
+    }
+
+    #[test]
+    fn several_areas_have_a_highest_when_each_has_one() {
+        let progress = |ratio, max| Progress {
+            ratio,
+            max,
+            done: false,
+        };
+        let known = [progress(1., Some(1.1)), progress(1.1, Some(1.2))];
+        let all = Progress::together(&known);
+        assert!((all.ratio - 1.05).abs() < 1e-9 && (all.max.unwrap() - 1.15).abs() < 1e-9);
+        // Unknown, or exceeded by the player.
+        for other in [progress(1., None), progress(1.2, Some(1.1))] {
+            assert_eq!(Progress::together(&[known[0], other]).max, None);
+        }
     }
 
     #[test]
