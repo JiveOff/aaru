@@ -704,6 +704,28 @@ fn summons_keep_the_origin_of_what_created_them() {
     assert_eq!(combat.fights[0].hits[0].origin, Origin::Skill);
 }
 
+/// Odette's partner: the packet says that she attacks, with an effect of her summon.
+#[test]
+fn a_summon_that_attacks_in_its_owner_s_name_is_still_one() {
+    let mut combat = combat();
+    let summon = [
+        int(p().local_gadget.owner, ODETTE),
+        int(p().local_gadget.id, 2687501584),
+        int(p().local_gadget.kind, 41150001),
+    ];
+    combat.command(0, p().local_gadget.command, &summon.concat());
+    for (i, caster) in [ODETTE, 2687501584].into_iter().enumerate() {
+        let body = hit(ODETTE, SLIME, 100.0, i as u64, &cast(caster, 1));
+        combat.command(1000, p().combat.command, &body);
+    }
+    let hits = &combat.fights[0].hits;
+    assert_eq!((hits[0].gadget, hits[0].is_summon()), (None, false));
+    assert_eq!(
+        (hits[1].gadget, hits[1].is_summon()),
+        (Some(41150001), true)
+    );
+}
+
 #[test]
 fn a_past_enemy_is_not_replaced_by_the_next_one_with_the_same_id() {
     let mut combat = combat();
@@ -1129,6 +1151,74 @@ fn follows_the_attacks_of_a_stance() {
     let moves: Vec<_> = fight.casts.iter().map(|c| c.kind).collect();
     assert_eq!(moves, [1, 2, 1, 2, 3, 1, 1].map(Move::Normal));
     assert_eq!(fight.shares()[0].origins, [(Origin::Attack, 200.0)]);
+
+    // Each hit says which one it is, that of a projectile too.
+    combat.command(
+        9_100,
+        p().combat.command,
+        &hit(2_687_501_586, SLIME, 100.0, 3, &[]),
+    );
+    combat.command(
+        9_200,
+        p().combat.command,
+        &hit(ODETTE, SLIME, 100.0, 4, &[]),
+    );
+    let names = Names::load(Lang::English).unwrap();
+    let text = fight_file::export(&combat.fights[0], &names, false);
+    let file: serde_json::Value = serde_json::from_str(&text.unwrap().unwrap()).unwrap();
+    let hits = file["events"].as_array().unwrap().iter();
+    let hits = hits.filter(|e| e["type"] == "hit");
+    let steps: Vec<_> = hits
+        .map(|e| (e["action"].as_str(), e["step"].as_u64()))
+        .collect();
+    let normal = |step| (Some("normal"), Some(step));
+    assert_eq!(steps, [normal(1), normal(2), normal(3), (None, None)]);
+}
+
+/// Seen by a tester: ten times fewer HP in the export than during the fight.
+#[test]
+fn keeps_the_hp_a_dummy_had_while_it_was_hit() {
+    let props = |hp: f32, max: f32| {
+        let prop = |id, value| {
+            let prop = [int(p().prop.id, id), float(p().prop.value, value)];
+            group(p().props.prop, &prop)
+        };
+        let props = [prop(PROP_HP, hp), prop(PROP_MAX_HP, max)];
+        [props.concat(), int(p().props.entity, SLIME)].concat()
+    };
+    let (usual, raised) = (14_679_492.0, 146_794_912.0);
+    let exported = |combat: &Combat| {
+        let names = Names::load(Lang::English).unwrap();
+        let text = fight_file::export(&combat.fights[0], &names, false);
+        let file: serde_json::Value = serde_json::from_str(&text.unwrap().unwrap()).unwrap();
+        file["enemies"][0]["max_hp"].as_f64().unwrap()
+    };
+    let mut combat = combat();
+    combat.command(0, p().props.command, &props(usual, usual));
+    combat.command(900, p().props.command, &props(raised, raised));
+    combat.command(
+        1000,
+        p().combat.command,
+        &hit(ODETTE, SLIME, 6592.0, 1, &[]),
+    );
+    combat.command(1010, p().props.command, &props(146_788_320.0, raised));
+    combat.command(2000, p().combat.command, &hit(ODETTE, SLIME, 100.0, 2, &[]));
+    combat.command(2500, p().props.command, &props(usual, usual));
+    let enemy = &combat.fights[0].enemies[&SLIME];
+    assert_eq!(
+        (enemy.hp, enemy.max_hp),
+        (Some(146_788_320.0), Some(raised))
+    );
+    assert_eq!(exported(&combat), f64::from(raised));
+    // Its death still counts, which may end the fight.
+    let mut dead = combat.clone();
+    dead.command(2650, p().props.command, &props(0.0, usual));
+    let enemy = &dead.fights[0].enemies[&SLIME];
+    assert_eq!((enemy.hp, enemy.max_hp), (Some(0.0), Some(raised)));
+    // Even with a last hit after it, or in a fight saved by an older version.
+    combat.command(2600, p().combat.command, &hit(ODETTE, SLIME, 100.0, 3, &[]));
+    assert_eq!(combat.fights[0].enemies[&SLIME].max_hp, Some(usual));
+    assert_eq!(exported(&combat), f64::from(raised));
 }
 
 const FRIEND: u64 = 134226999;

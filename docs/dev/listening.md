@@ -21,5 +21,8 @@ The WebSocket's debug mode, and what it withholds.
   `Text::event`: a test fails if it is missing from the first two.
 - Without the key, only programs and local servers come in. `Origin: null` stays
   refused: Chrome sends it for a local file, and for a web site's sandboxed frame.
-- A tool may rely on `docs/websocket.md`: add fields freely, but raise `API` when
+- The WebSocket is for what happens, HTTP on the same port for what is asked, such as past
+  fights: never send a history at connection. HTTP leaves out what the WebSocket does: the
+  gear, the UID, the nickname.
+- A tool may rely on `docs/websocket.md` and `docs/http.md`: add fields freely, but raise `API` when
   one is removed or changes meaning.

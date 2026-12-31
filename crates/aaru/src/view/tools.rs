@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use super::settings::{CONTENT_WIDTH, block, choices, setting};
 use super::*;
-use crate::tools::{Passed, Tools};
+use crate::tools::{self, Passed, Tools};
 
 /// The first events are about the fight, the others about the rest of the game.
 const FIGHT: [&str; 7] = [
@@ -238,34 +238,30 @@ impl Stats {
     }
 
     /// The key stays hidden: the window may be on a stream.
-    fn hidden_address(&self) -> String {
-        let tools = &self.settings.tools;
-        let address = tools.address();
-        if tools.key.is_empty() {
-            return address;
+    fn hidden(&self, address: &str) -> String {
+        let key = &self.settings.tools.key;
+        if key.is_empty() {
+            return address.to_owned();
         }
-        address.replace(&tools.key, "••••••••")
+        address.replace(key, "••••••••")
     }
 
     fn tools_address(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
-        let address = self.settings.tools.address();
+        let tools = &self.settings.tools;
+        let mut line = |id, name, address: String| {
+            let shown = self.hidden(&address);
+            let copy = self.copy_button(id, text.tools.copy_address, move |_| address.clone(), cx);
+            h_flex()
+                .gap_2()
+                .child(small(name).w(px(72.)).flex_shrink_0())
+                .child(address_box(shown))
+                .child(copy.framed())
+        };
         v_flex()
             .gap_2()
-            .child(
-                h_flex()
-                    .gap_2()
-                    .child(address_box(self.hidden_address()))
-                    .child(
-                        self.copy_button(
-                            "address",
-                            text.tools.copy_address,
-                            move |_| address.clone(),
-                            cx,
-                        )
-                        .framed(),
-                    ),
-            )
+            .child(line("address", "WebSocket", tools.address()))
+            .child(line("http-address", "HTTP", tools.http_address()))
             .child(small(text.tools.address_detail))
     }
 
@@ -405,7 +401,7 @@ impl Stats {
             .child(panel().w_full().h(px(PANEL)).overflow_hidden().child(body))
     }
 
-    fn passed(&self, passed: &Passed, cx: &Context<Self>) -> AnyElement {
+    fn passed(&self, passed: &Passed, cx: &mut Context<Self>) -> AnyElement {
         let mono = cx.theme().mono_font_family.clone();
         let number = passed.number;
         let opened = self.watched.opened == Some(number);
@@ -453,14 +449,27 @@ impl Stats {
             if json.lines().nth(LINES).is_some() {
                 lines.push("…");
             }
-            div()
+            let shared = self.engine.shared().clone();
+            let message = passed.message.clone();
+            let copy = self.copy_button(
+                "passed-message",
+                self.text().tools.copy_event,
+                move |_| tools::whole(&shared, &message),
+                cx,
+            );
+            v_flex()
                 .px_4()
                 .pb_2()
+                .gap_1()
                 .bg(theme::hover())
-                .font_family(mono)
-                .text_size(px(11.5))
-                .text_color(theme::secondary())
-                .child(lines.join("\n"))
+                .child(h_flex().child(copy.framed()))
+                .child(
+                    div()
+                        .font_family(mono)
+                        .text_size(px(11.5))
+                        .text_color(theme::secondary())
+                        .child(lines.join("\n")),
+                )
         });
         v_flex()
             .flex_shrink_0()
@@ -534,7 +543,7 @@ impl Stats {
         let events = self.watched.events();
         // Ready to run once copied.
         let real = language.example(&self.settings.tools.address(), &events);
-        let shown = language.example(&self.hidden_address(), &events);
+        let shown = language.example(&self.hidden(&self.settings.tools.address()), &events);
         let chips = [Language::JavaScript, Language::Python].map(|choice| {
             chip(choice.name(), choice == language).on_click(cx.listener(move |this, _, _, cx| {
                 this.watched.language = choice;
@@ -603,6 +612,7 @@ impl Stats {
                 text.tools.documentation,
                 "websocket.md",
             ))
+            .child(link(IconName::BookOpen, text.tools.http, "http.md"))
             .child(link(IconName::FileCode, text.tools.schema, "aaru.proto"))
             .child(link(
                 IconName::AppWindow,
