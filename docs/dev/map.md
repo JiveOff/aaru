@@ -207,15 +207,28 @@
 
 ## Probably opened
 
-- Only for the Mora chests: any other can be hidden by a puzzle, and one opened before Aaru is never
-  sent. `State::LikelyOpened` is for display: never save it, an older Aaru could not read the file.
+- For what the game sends as long as it is not taken. The site rates how hard most points are to get
+  (`Difficulty`), and `Spot::always_there` relies on it. At the surface, on chests up to 5.0:
+  - Mora chests: all;
+  - common and exquisite chests: the easy ones (291 of 294 were there from the start), never the
+    hard ones, and the others (old points have no rating) when no puzzle is within 25 m (720 of
+    762);
+  - oculi: only the easy ones. In players' notes on 89 of them, 4 easy ones of 53 speak of a
+    puzzle, a quest or a barrier, 13 medium ones of 26, 9 hard ones of 10;
+  - precious, luxurious and remarkable chests: never. 51 to 83% were there from the start, and too
+    few are rated to tell better.
+- The attribute 3 of the chests ("How to Obtain") only has one value, 62, on old points: no use.
+- The site gives 2 to 4% of the chests another kind than the game: a point beside a chest still to
+  take is left alone.
+- `State::LikelyOpened` is for display: never save it, an older Aaru could not read the file.
 - `World::settled` gives the player once they have been followed for 5 s without a teleport nor a
   silence. `crates/aaru-core/src/map/passed.rs` then keeps their cell of 20 m, in `passed.json` for each account: under the
   same switch as the trail, and erased with it.
 - A point of the official map that the game has not shown, 3 cells at most from one of these, is
   probably opened. The game sends up to 4: one is left for points placed by hand. Not below the
   surface (`Spot::floor`): the effect of the height is not known.
-- A Mora chest already sent, still to take, but absent for a player who is near is `missing`.
+- A chest or an oculus already sent, still to take, but absent for a player who is near,
+  80 m above or below at most, is `missing`.
 - The game has the last word: sent again, the chest is to take. Turning the opened chests off or on
   does the same to these; their own switch shows them alone.
 
@@ -230,5 +243,5 @@
 
 ## Not done
 
-Chests opened and oculi taken before Aaru, unless they were ticked on the official map; which chest a puzzle gives.
+Chests opened and oculi taken before Aaru, unless ticked on the official map or probably opened; which chest a puzzle gives.
 Not checked: position on a boat, on a saurian or while swimming; co-op.
