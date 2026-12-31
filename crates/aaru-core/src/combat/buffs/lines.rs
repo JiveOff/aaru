@@ -27,7 +27,8 @@ pub struct Line<'a> {
     pub on_cryo: bool,
     /// Not told behind a hit.
     pub only: Option<Only>,
-    /// Start and end, in order and apart from each other.
+    /// Start and end, in order and apart from each other. With `on_cryo`, the hits that got
+    /// it: start and end are often the same.
     pub spans: Vec<(i64, i64)>,
 }
 
@@ -51,14 +52,19 @@ impl Fight {
             let over = self.used_up(b).map_or(over, |used| used.min(over));
             self.presence(b, b.at.max(start), over)
         });
-        // It may never have been on the field, or off it, when it had to.
+        // It may never have been on the field, or off it, when it had to, or on Cryo.
         lines.retain(|line| !line.spans.is_empty());
         lines
     }
 
     /// The parts of this time when a buff counts, for one that needs its holder to be on
-    /// the field or off it.
+    /// the field or off it, or Cryo on the enemy.
     fn presence(&self, buff: &Buff, start: i64, end: i64) -> Vec<(i64, i64)> {
+        if buff.bonus.is_some_and(|b| b.on_cryo) {
+            let hits = self.hits.iter().chain(&self.absorbed);
+            let hits = hits.filter(|h| (start..=end).contains(&h.at) && self.gives(buff, h));
+            return hits.map(|h| (h.at, h.at)).collect();
+        }
         let Some(wanted) = buff.bonus.and_then(|b| b.on_field) else {
             return vec![(start, end)];
         };
