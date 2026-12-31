@@ -3,7 +3,7 @@
 use aaru_core::map as maps;
 use aaru_core::map::Map;
 
-use super::CLOSEST;
+use super::{AROUND, CLOSEST};
 use crate::view::*;
 
 /// Pixels of the screen for one of the map: the longest side of the smallest view, and the
@@ -21,7 +21,36 @@ pub(super) fn farthest(map: &Map) -> f32 {
     SMALLEST / map.size[0].max(map.size[1])
 }
 
+/// Around the points shown together, in pixels of the screen.
+const EDGE: f32 = 90.;
+
 impl Camera {
+    /// To see all these points at once. `None` without any.
+    pub(super) fn around(
+        map: &'static Map,
+        points: &[[f32; 2]],
+        bounds: Bounds<Pixels>,
+    ) -> Option<Self> {
+        let first = points.first()?;
+        let sides = [0, 1].map(|axis| {
+            let along = points.iter().map(|at| at[axis]);
+            along.fold((first[axis], first[axis]), |(low, high), v| {
+                (low.min(v), high.max(v))
+            })
+        });
+        let window = [bounds.size.width, bounds.size.height].map(Pixels::as_f32);
+        let zoom = [0, 1].map(|axis| {
+            let (low, high) = sides[axis];
+            (window[axis] - 2. * EDGE).max(1.) / (high - low).max(1.)
+        });
+        let farthest = farthest(map);
+        Some(Self {
+            map,
+            centre: sides.map(|(low, high)| f32::midpoint(low, high)),
+            zoom: zoom[0].min(zoom[1]).clamp(farthest, AROUND.max(farthest)),
+        })
+    }
+
     /// From the map to the screen, on whole pixels, `scale` of them for a unit. GPUI rounds
     /// each side of what it draws: the whole map moves by whole pixels, or its parts would
     /// tremble against each other while it follows the player.

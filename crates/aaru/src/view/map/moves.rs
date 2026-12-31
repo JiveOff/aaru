@@ -28,8 +28,8 @@ const FAR: f32 = 1.5;
 pub(super) enum Layer {
     Chests(ChestKind),
     Points(u64),
-    Challenges,
-    Puzzles,
+    /// A kind of the official map.
+    Puzzle(u64),
     Opened,
     LikelyOpened,
     Unseen,
@@ -52,6 +52,8 @@ impl Layer {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Toggle {
     Layer(Layer),
+    /// All kinds of them at once.
+    Puzzles,
     Trail,
     Names,
     /// What the official map adds to the list, once it is there.
@@ -398,7 +400,7 @@ mod tests {
         let [middle, near, far] = sizes(&moves);
         assert!(middle > near && near > far && far == 0.);
         // Another layer does not wait for this one.
-        assert_eq!(moves.size(&[Some(Layer::Puzzles)], [900., 100.]), 1.);
+        assert_eq!(moves.size(&[Some(Layer::Puzzle(18))], [900., 100.]), 1.);
         moves.advance(GROW + 0.01);
         assert_eq!(sizes(&moves), [1.; 3]);
         assert!(!moves.moving());

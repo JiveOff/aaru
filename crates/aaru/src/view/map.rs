@@ -91,8 +91,11 @@ impl Stats {
         if view.account != model.uid {
             view.account = model.uid;
             view.chosen = None;
+            view.only = None;
         }
+        view.look_at_only(model);
         view.follow_player(model.world.player, animated);
+        view.count_tasks(model);
         view.look();
         if view
             .player
@@ -139,6 +142,17 @@ impl Stats {
             Toggle::Materials(id) => return self.unfold_materials(id, cx),
             // They come by themselves.
             Toggle::Official | Toggle::Floor(_) => return,
+            _ => {}
+        }
+        // The player goes back to choosing what shows.
+        if toggle != Toggle::Names {
+            view.only = None;
+        }
+        match toggle {
+            Toggle::Group(_) | Toggle::Materials(_) | Toggle::Official | Toggle::Floor(_) => {}
+            Toggle::Puzzles => {
+                view.turn_puzzles(animated);
+            }
             Toggle::Trail => filters.trail ^= true,
             Toggle::Names => filters.names ^= true,
             Toggle::Layer(layer) => match layer {
@@ -147,8 +161,7 @@ impl Stats {
                     filters.turn_point(id);
                     view.site.forget_failures();
                 }
-                Layer::Challenges => filters.challenges ^= true,
-                Layer::Puzzles => filters.puzzles ^= true,
+                Layer::Puzzle(kind) => filters.turn_puzzle(kind),
                 // They go with the opened ones, or alone.
                 Layer::Opened => {
                     filters.opened ^= true;
@@ -258,6 +271,7 @@ impl Stats {
             }
         }
         let labels = self.label_pictures(now, cx);
+        let puzzles = self.puzzle_pictures(now, cx);
         let plans = self.plans(now, cx);
         let shade = self.shade(&plans);
         self.map_view.forget_old_ones(cx);
@@ -272,6 +286,7 @@ impl Stats {
             shade,
             icons,
             labels,
+            puzzles,
             gates: self.map_view.routes.gates.clone(),
             trail,
             route,
@@ -318,6 +333,7 @@ impl Stats {
 
     /// The page is left: its images are read again next time, in a few milliseconds.
     pub(super) fn close_map(&mut self, cx: &mut App) {
+        self.map_view.only = None;
         self.map_view.site.forget_failures();
         self.map_view.routes.forget_failures();
         for picture in self.map_view.pictures.drain() {
@@ -360,7 +376,10 @@ impl Stats {
             let canvas = canvas(|_, _, _| (), paint).size_full();
             div().absolute().size_full().child(canvas)
         };
-        let trail = self.map_view.light(Toggle::Trail).on;
+        let trail = match self.map_view.only {
+            Some(_) => 0.,
+            None => self.map_view.light(Toggle::Trail).on,
+        };
         // Those of the surface: not over a floor.
         let surface = 1. - scene.shade / floors::SHADE;
         let names = self.map_view.light(Toggle::Names).on * surface;
@@ -402,7 +421,7 @@ impl Stats {
             }))
             .child(canvas(measure, |_, (), _, _| ()).absolute().size_full())
             .child(parts)
-            .child(self.where_am_i(model, cx))
+            .child(self.map_top(model, cx))
             .child(self.beta())
             .children(self.floor_list(model, cx))
             .children(warning.map(|warning| {
@@ -486,7 +505,8 @@ impl Stats {
             let away = away.x.as_f32().hypot(away.y.as_f32());
             // Shown with its picture from any height.
             let reach = match mark.what {
-                What::Place(..) => draw::reach(PICTURES_FROM),
+                What::Place(..) | What::Puzzle(..) | What::Pile(..) => draw::reach(PICTURES_FROM),
+                _ if mark.is_to_take() => draw::reach(PICTURES_FROM),
                 What::Gate(..) => draw::gate_radius(camera.zoom),
                 _ => reach,
             };
@@ -494,7 +514,7 @@ impl Stats {
         });
         let nearest = under.min_by(|a, b| a.1.total_cmp(&b.1));
         let chosen = nearest.map(|(mark, _)| (mark.which, mark.at, &mark.what));
-        if let Some((_, at, What::Place(_, 2..))) = chosen {
+        if let Some((_, at, What::Place(_, 2..) | What::Puzzle(_, 2..) | What::Pile(..))) = chosen {
             let zoom = (camera.zoom * 2.).min(CLOSEST);
             self.map_view.follow = false;
             let to = Camera {
@@ -599,6 +619,20 @@ impl Stats {
             })
     }
 
+    fn map_top(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
+        h_flex()
+            .absolute()
+            .top_4()
+            .left_4()
+            // Not under the label of the right corner.
+            .right(px(230.))
+            .flex_wrap()
+            .items_stretch()
+            .gap_2()
+            .child(self.where_am_i(model, cx))
+            .children(self.only_label(cx))
+    }
+
     fn where_am_i(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text().map;
         let zone = model.place.as_ref().map(|place| place.details.clone());
@@ -610,7 +644,7 @@ impl Stats {
             Some(_) => (theme::muted(), text.elsewhere, None),
             None => (theme::muted(), text.not_playing, None),
         };
-        floating().top_4().left_4().pl_1().pr_3().py_1().child(
+        floating().relative().pl_1().pr_3().py_1().child(
             h_flex()
                 .gap_2()
                 .child(self.world_menu(cx))
@@ -672,9 +706,9 @@ mod tests {
     use aaru_core::map::world::Player;
     use gpui_kit::{Bounds, Pixels, point, px, size};
 
-    use super::CLOSEST;
     use super::camera::{Camera, Tile, farthest};
     use super::state::MapView;
+    use super::{AROUND, CLOSEST};
 
     fn window() -> Bounds<Pixels> {
         Bounds::new(point(px(100.), px(50.)), size(px(800.), px(600.)))
@@ -730,6 +764,25 @@ mod tests {
         assert!((349. ..360.).contains(&glide.facing()));
         glide.since -= Duration::from_secs(5);
         assert!((glide.facing() - 380.).abs() < 0.1);
+    }
+
+    #[test]
+    fn shows_several_points_at_once() {
+        let around = |points: &[[f32; 2]]| Camera::around(&MAPS[0], points, window());
+        assert!(around(&[]).is_none());
+        let points = [[12000., 9000.], [15000., 10000.], [13000., 12000.]];
+        let camera = around(&points).unwrap();
+        assert!(
+            points
+                .iter()
+                .all(|at| window().contains(&camera.place(*at, window(), 1.)))
+        );
+        // Neither too close to points side by side, nor farther than the whole map.
+        assert_eq!(around(&[[10., 10.], [11., 10.]]).unwrap().zoom, AROUND);
+        assert_eq!(
+            around(&[[0., 0.], [36000., 32000.]]).unwrap().zoom,
+            farthest(&MAPS[0])
+        );
     }
 
     #[test]

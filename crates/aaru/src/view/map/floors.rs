@@ -80,6 +80,10 @@ impl FloorView {
         }
     }
 
+    pub(super) fn open_all(&mut self) {
+        self.picked = Some(Level::All);
+    }
+
     /// `playing`: on this map. `in_sight`: whether some of this floor is.
     fn choose(&self, playing: bool, in_sight: impl Fn(&Floor) -> bool) -> Level {
         let Some(known) = &self.known else {
@@ -151,10 +155,9 @@ impl MapView {
         let left = self.left.iter().flat_map(|left| {
             let spots = left.spots.iter();
             let spots = spots.filter(|s| shows(filters, s.kind, left.state(s.id)));
-            let puzzles = left
-                .puzzles
-                .iter()
-                .filter(|p| filters.puzzles && (filters.opened || left.state(p.id).is_none()));
+            let puzzles = left.puzzles.iter().filter(|p| {
+                filters.shows_puzzle(p.label) && (filters.opened || left.state(p.id).is_none())
+            });
             spots.map(|s| s.id).chain(puzzles.map(|p| p.id))
         });
         let points = self.labels_on().flat_map(|(group, label)| {

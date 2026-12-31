@@ -14,6 +14,7 @@ use aaru_core::map::Kind;
 use aaru_core::map::guide::Source;
 use aaru_core::map::notebook::Listed;
 use aaru_core::map::routes::Kind as Gate;
+use aaru_core::map::world::Task;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
@@ -188,8 +189,12 @@ pub struct MapFilters {
     pub opened: bool,
     pub likely_opened: bool,
     pub unseen: bool,
-    pub challenges: bool,
+    /// Of the challenges and the Seelies seen in game, up to 0.1.5: they are puzzles since.
+    #[serde(skip_serializing)]
+    pub challenges: Option<bool>,
     pub puzzles: bool,
+    /// Kinds of puzzles that do the opposite of `puzzles`.
+    pub puzzles_apart: BTreeSet<u64>,
     /// The points of the World Quests that the game has not opened yet.
     pub closed_quests: bool,
     pub names: bool,
@@ -214,8 +219,9 @@ impl Default for MapFilters {
             opened: true,
             likely_opened: true,
             unseen: true,
-            challenges: true,
+            challenges: None,
             puzzles: true,
+            puzzles_apart: BTreeSet::new(),
             closed_quests: true,
             names: true,
             trail: true,
@@ -269,6 +275,27 @@ impl MapFilters {
         } else if !self.hidden.remove(&kind) {
             self.hidden.insert(kind);
         }
+    }
+
+    pub fn shows_puzzle(&self, label: u64) -> bool {
+        self.puzzles != self.puzzles_apart.contains(&label)
+    }
+
+    pub fn turn_puzzle(&mut self, label: u64) {
+        if !self.puzzles_apart.remove(&label) {
+            self.puzzles_apart.insert(label);
+        }
+    }
+
+    /// All kinds, those of the other worlds and the ones to come too.
+    pub fn turn_puzzles(&mut self, on: bool) {
+        self.puzzles = on;
+        self.puzzles_apart.clear();
+    }
+
+    /// Turned on by itself, unlike all of them together.
+    pub fn picks_puzzle(&self, label: u64) -> bool {
+        !self.puzzles && self.shows_puzzle(label)
     }
 
     pub fn shows_point(&self, label: u64) -> bool {
@@ -356,6 +383,11 @@ impl Settings {
         let mut settings: Self = toml::from_str(text)?;
         if settings.keep_fights == 30 && !settings.keep_fights_chosen {
             settings.keep_fights = Self::default().keep_fights;
+        }
+        let map = &mut settings.map;
+        if map.challenges.take() == Some(true) && !map.puzzles {
+            let tasks = [Task::Challenge, Task::Seelie];
+            map.puzzles_apart.extend(tasks.map(Task::label));
         }
         Ok(settings)
     }

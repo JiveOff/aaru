@@ -82,6 +82,7 @@ fn survives_a_round_trip_and_missing_fields() {
             likely_opened: false,
             trail: false,
             complete_routes: true,
+            puzzles_apart: [18].into(),
             points: [141, 29].into(),
             gates_off: [3].into(),
             hidden: [Kind::Common, Kind::Oculus(107001)].into(),
@@ -171,4 +172,32 @@ fn the_last_actions_do_not_appear_by_themselves() {
     // Turned off back then, with the DPS on.
     let settings: Settings = toml::from_str("overlay = true\noverlay_log = false").unwrap();
     assert!(!settings.shows_actions(settings.overlay));
+}
+
+#[test]
+fn puzzles_are_turned_together_or_one_by_one() {
+    // Saved before the kinds were apart.
+    let mut filters: MapFilters = toml::from_str("puzzles = false").unwrap();
+    assert!(!filters.shows_puzzle(18));
+    filters.turn_puzzle(18);
+    assert!(filters.shows_puzzle(18) && filters.picks_puzzle(18));
+    assert!(!filters.shows_puzzle(64));
+    filters.turn_puzzles(true);
+    assert!(filters.shows_puzzle(18) && !filters.picks_puzzle(18));
+    filters.turn_puzzle(64);
+    assert!(!filters.shows_puzzle(64));
+}
+
+#[test]
+fn the_challenges_of_the_game_stay_when_the_other_puzzles_are_off() {
+    let shows = |saved: &str| {
+        let map = Settings::read(&format!("[map]\n{saved}")).unwrap().map;
+        [18, 64, 77].map(|kind| map.shows_puzzle(kind))
+    };
+    assert_eq!(
+        shows("challenges = true\npuzzles = false"),
+        [true, true, false]
+    );
+    assert_eq!(shows("challenges = false\npuzzles = false"), [false; 3]);
+    assert_eq!(shows("challenges = false\npuzzles = true"), [true; 3]);
 }
