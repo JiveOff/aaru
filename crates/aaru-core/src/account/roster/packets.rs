@@ -24,8 +24,11 @@ const STATS_DELAY_MS: i64 = 3000;
 /// Largest message searched for a change of the bag, to not go through everything.
 const CHANGE_BYTES: usize = 16 * 1024;
 
-/// Field of `AvatarInfo` that only lent characters have.
+/// Field of `AvatarInfo` that only lent characters and copies have.
 pub(super) const TRIAL_INFO: u32 = 9;
+
+/// In it, which lent character this is. Copies of the player's own have none.
+const TRIAL_ID: u32 = 1;
 
 impl Roster {
     pub fn command(&mut self, at: i64, id: u16, message: &[u8]) -> bool {
@@ -131,6 +134,9 @@ impl Roster {
             let Some(character) = Character::lent(info) else {
                 continue;
             };
+            if is_copy(info) && self.character(character.avatar).is_some() {
+                continue;
+            }
             any = true;
             self.lent_items.extend(lent_items(info));
             self.lent.retain(|c| c.guid != character.guid);
@@ -326,15 +332,24 @@ pub fn has_wallet(id: u16, message: &[u8]) -> bool {
     unnamed(id, message).is_some_and(|command| wallet(&command).is_some())
 }
 
-/// What a lent character wears: it is not in the bag, but in `trial_avatar_info`, a field
-/// that the library leaves aside.
-pub(super) fn lent_items(info: &AvatarInfo) -> Vec<(u64, Item)> {
-    let unread = info.special_fields.unknown_fields().iter();
-    let trial = unread.filter_map(|(field, value)| match value {
+/// The Miliastra Wonderland and the Stygian Onslaught play copies of the player's
+/// characters, of the same type as lent ones.
+fn is_copy(info: &AvatarInfo) -> bool {
+    trial_info(info).is_some_and(|trial| trial.int(TRIAL_ID).unwrap_or(0) == 0)
+}
+
+/// A field that the library leaves aside.
+fn trial_info(info: &AvatarInfo) -> Option<Message<'_>> {
+    let mut unread = info.special_fields.unknown_fields().iter();
+    unread.find_map(|(field, value)| match value {
         UnknownValueRef::LengthDelimited(bytes) if field == TRIAL_INFO => Message::new(bytes),
         _ => None,
-    });
-    let entries = trial.flat_map(Message::fields);
+    })
+}
+
+/// What a lent character wears: it is not in the bag, but in `trial_avatar_info`.
+pub(super) fn lent_items(info: &AvatarInfo) -> Vec<(u64, Item)> {
+    let entries = trial_info(info).into_iter().flat_map(Message::fields);
     let items = entries.filter_map(|(_, value)| match value {
         Value::Bytes(bytes) => protos::Item::parse_from_bytes(bytes).ok(),
         _ => None,
