@@ -84,7 +84,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `crates/aaru-core/src/wishes/ledger.rs`, `crates/aaru/src/ledger.rs`, `crates/aaru/src/view/ledger.rs` | Primogems, crystals and resin earned and spent: reading and keeping them, when to read, and the page. |
 | `crates/aaru-core/src/wishes/wish_files.rs` | UIGF (StarDB), paimon.moe and CSV files. |
 | `crates/aaru-core/src/wishes/ledger_files.rs` | CSV files of the primogems, crystals and resin. |
-| `crates/aaru-core/src/local/server.rs`, `crates/aaru/src/tools.rs`, `crates/aaru/src/tools/` | WebSocket and HTTP for other tools, on one port: the server, and what it gives. Documented in `docs/websocket.md` and `docs/http.md`. |
+| `crates/aaru-core/src/local/server.rs`, `crates/aaru/src/tools.rs`, `crates/aaru/src/tools/` | WebSocket and HTTP for other tools, on one port: the server, and what it gives. Documented in `docs/websocket.md`, `docs/http.md` and `docs/openapi.json` (a test compares it to the answers). |
 | `crates/aaru-core/src/export/leyline.rs`, `crates/aaru-core/src/export/teyvat.rs`, `crates/aaru/src/teyvat.rs`, `crates/aaru-core/src/online/secret.rs` | The account sent to Teyvat.me, see [dev/teyvat.md](dev/teyvat.md): the file, the requests, when they go, and where the key is kept. |
 | `crates/aaru-core/src/local/http.rs` | Reads an HTTP request and sends an answer, for `server.rs` and `page.rs`. |
 | `docs/aaru.proto`, `crates/aaru-core/build.rs`, `crates/aaru-core/src/local/protobuf.rs` | The same messages in protobuf, made from the JSON by following the `.proto`. A new field must be added there: a test of the app fails otherwise. |

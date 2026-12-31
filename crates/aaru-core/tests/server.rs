@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use aaru_core::capture::decoder::{Decoded, Direction};
 use aaru_core::local::protobuf;
-use aaru_core::local::server::{self, Ask, Library, Packets, Server};
+use aaru_core::local::server::{self, Ask, Library, Packets, Server, http_address};
 use aaru_core::protocol;
 use serde_json::{Value, json};
 use tungstenite::client::IntoClientRequest;
@@ -237,6 +237,10 @@ fn answers_over_http_on_the_same_port() {
     let some = get("/fights?limit=9999&before=7&key=secret");
     assert_eq!(some, (200, "[500,7]".into()));
     assert_eq!(get("/fights/12?key=secret"), (200, "whole".into()));
+    assert_eq!(server.ask("/fights?limit=3"), Some("[3,null]".into()));
+    let address = http_address(1, Some("k"), "/fights?limit=3");
+    assert_eq!(address, "http://127.0.0.1:1/fights?limit=3&key=k");
+    assert_eq!(http_address(1, None, "/"), "http://127.0.0.1:1/");
     for path in ["/fights/13", "/fights/", "/fights/../12", "/other"] {
         assert_eq!(get(&format!("{path}?key=secret")).0, 404);
     }

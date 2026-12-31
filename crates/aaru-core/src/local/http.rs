@@ -12,7 +12,7 @@ const MAX_REQUEST: usize = 16 * 1024;
 pub(super) struct Request {
     pub(super) method: String,
     pub(super) path: String,
-    query: String,
+    pub(super) query: String,
     headers: HashMap<String, String>,
 }
 
@@ -61,11 +61,7 @@ impl Request {
 
     /// Of the address, after the `?`.
     pub(super) fn value(&self, name: &str) -> Option<&str> {
-        let mut pairs = self
-            .query
-            .split('&')
-            .filter_map(|pair| pair.split_once('='));
-        pairs.find(|(n, _)| *n == name).map(|(_, value)| value)
+        value(&self.query, name)
     }
 
     /// Asked by its own name: a web site can make its own name lead here.
@@ -76,6 +72,11 @@ impl Request {
         };
         self.header("host").filter(known)
     }
+}
+
+pub(super) fn value<'a>(query: &'a str, name: &str) -> Option<&'a str> {
+    let mut pairs = query.split('&').filter_map(|pair| pair.split_once('='));
+    pairs.find(|(n, _)| *n == name).map(|(_, value)| value)
 }
 
 /// `headers`: each one with its end of line.
