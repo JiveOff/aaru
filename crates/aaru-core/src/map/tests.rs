@@ -30,6 +30,30 @@ fn chest(kind: Kind, x: f32, z: f32) -> Chest {
 }
 
 #[test]
+fn knows_the_chests_that_are_earned() {
+    // The locked one seen in Sumeru on 2026-12-29, and the two Mora chests of Fontaine.
+    let earned = Chest {
+        group: 133319035,
+        config: 35002,
+        ..chest(Kind::Exquisite, 0., 0.)
+    };
+    assert!(earned.is_earned() && !earned.is_explained());
+    for (group, config) in [(133401019, 19004), (133402797, 797001), (133319035, 1)] {
+        let free = Chest {
+            group,
+            config,
+            ..chest(Kind::Mora, 0., 0.)
+        };
+        assert!(!free.is_earned());
+    }
+    let guarded = Chest {
+        guards: vec![(1, 21010101)],
+        ..earned
+    };
+    assert!(guarded.is_explained());
+}
+
+#[test]
 fn places_a_known_chest_near_its_point() {
     // Seen in Sumeru; the site has an exquisite chest 12 m away, at (-6631, 1012).
     let answer = br#"{"data":{"point_list":[

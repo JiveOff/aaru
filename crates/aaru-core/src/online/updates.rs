@@ -28,7 +28,7 @@ pub const ALL_PAGE: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases");
 /// Where the documents of `docs/` can be read, followed by their name.
 pub const DOCS: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/blob/main/docs/");
 
-/// Made by `release.yml`.
+/// Made by `windows.yml`.
 const WINDOWS: System = System {
     name: "windows-x64",
     extension: "zip",
