@@ -33,6 +33,10 @@
   primogems for six months. Aaru keeps what it has read, and tells you on the overview when to
   open them in game to lose nothing.
 
+<p align="center">
+  <img src="../images/currencies.png" alt="The Currencies page in Aaru: Primogems gained and spent by week, where they come from, and each line" width="830">
+</p>
+
 ## Several accounts, and export
 
 - **Several accounts**, each with its own data: switch from the top of the menu. Settings >

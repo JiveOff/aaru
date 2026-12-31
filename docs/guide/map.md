@@ -7,7 +7,7 @@ place, and a route can be odd. If something looks wrong,
 [tell us](https://github.com/JiveOff/aaru/issues/new?template=2-map.yml), even for a small thing.
 
 <p align="center">
-  <img src="../images/map.png" alt="The map in Aaru: the player near Mondstadt, with the chests, oculi and teleport points around, and the list of what to show" width="830">
+  <img src="../images/map.png" alt="The map in Aaru: the player near Dawn Winery, with the chests, quests and teleport points around, and the list of what to show" width="830">
 </p>
 
 ## The map
@@ -27,6 +27,10 @@ place, and a route can be odd. If something looks wrong,
 - **Where you went**, drawn on the map: this session, this week or always. This stays on
   your PC, and can be erased or turned off.
 - **Exploration** of each area, with its true percentage above 100% if you want it.
+
+<p align="center">
+  <img src="../images/quests.png" alt="The Quests page in Aaru: the World Quests done in each region, those still open and the Primogems left" width="830">
+</p>
 
 ## Farming routes
 

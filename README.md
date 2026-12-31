@@ -60,21 +60,35 @@ Click a picture to see it larger.
       <sub>A fight, second by second</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <a href="docs/images/characters.png"><img src="docs/images/characters.png" alt="A character in Aaru: constellations, talents, stats, weapon and artifacts"></a><br>
-      <sub>A character</sub>
+      <a href="docs/images/hits.png"><img src="docs/images/hits.png" alt="The details of a hit in Aaru: 870,774 from Odette, with each buff behind it and who gave it"></a><br>
+      <sub>A hit and the buffs behind it</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <a href="docs/images/map.png"><img src="docs/images/map.png" alt="The map in Aaru: the player near Mondstadt, with the chests, oculi and teleport points around, and the list of what to show"></a><br>
+      <a href="docs/images/characters.png"><img src="docs/images/characters.png" alt="A character in Aaru: constellations, talents, stats, weapon and artifacts"></a><br>
+      <sub>A character</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/images/currencies.png"><img src="docs/images/currencies.png" alt="The Currencies page in Aaru: Primogems gained and spent by week, where they come from, and each line"></a><br>
+      <sub>Where your Primogems come from (made-up figures)</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/images/map.png"><img src="docs/images/map.png" alt="The map in Aaru: the player near Dawn Winery, with the chests, quests and teleport points around, and the list of what to show"></a><br>
       <sub>The live map</sub>
     </td>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/images/quests.png"><img src="docs/images/quests.png" alt="The Quests page in Aaru: the World Quests done in each region, those still open and the Primogems left"></a><br>
+      <sub>Quests, by region</sub>
+    </td>
+  </tr>
+  <tr>
     <td width="50%" align="center" valign="top">
       <a href="docs/images/route.png"><img src="docs/images/route.png" alt="A farming route in Aaru: 118 Qingxin in 22 steps, listed on the left and drawn on the map of Liyue"></a><br>
       <sub>A farming route</sub>
     </td>
-  </tr>
-  <tr>
     <td width="50%" align="center" valign="top">
       <a href="docs/images/guide.png"><img src="docs/images/guide.png" alt="The guide of a farming route over the game: the next Clearwater Jade on a small map, 69 m away and 121 m lower, and the closest ones on a circle around Mavuika"></a><br>
       <sub>The guide of a route, over the game</sub>
