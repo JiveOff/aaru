@@ -93,8 +93,11 @@ fn a_mora_chest_not_sent_to_a_player_who_went_by_is_probably_opened() {
         likely.map(|s| s.id).collect::<Vec<_>>()
     };
     assert!(likely(&passed).is_empty());
-    passed.add(3, [1324., 200., 5868.]);
+    passed.add(3, 0, [1324., 200., 5868.]);
     assert_eq!(likely(&passed), [1]);
+    // On the floor of the second one, then.
+    passed.add(3, 7, [1324., 100., 5868.]);
+    assert_eq!(likely(&passed), [1, 2]);
 }
 
 #[test]
@@ -113,7 +116,7 @@ fn a_chest_or_an_oculus_that_nothing_hides_is_probably_opened_too() {
     let teyvat = &MAPS[0];
     let official = teyvat.read(answer, LABELS_ANSWER).unwrap();
     let mut passed = Passed::default();
-    passed.add(3, [1300., 200., 5868.]);
+    passed.add(3, 0, [1300., 200., 5868.]);
     let likely = |chests: &[Chest]| {
         let puzzles = &official.puzzles;
         let likely = teyvat.likely_opened(&official.spots, puzzles, chests, &passed);

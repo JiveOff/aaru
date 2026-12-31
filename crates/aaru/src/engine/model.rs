@@ -266,7 +266,8 @@ impl Model {
             let session = self.since.unwrap_or_default();
             self.trail.follow(at, session, self.world.player);
             if let Some(player) = self.world.settled() {
-                self.unsaved.passed |= self.passed.add(player.scene, player.at);
+                let floor = self.world.floor.unwrap_or_default();
+                self.unsaved.passed |= self.passed.add(player.scene, floor, player.at);
             }
         }
         if self.combat.command(at, id, message) {
