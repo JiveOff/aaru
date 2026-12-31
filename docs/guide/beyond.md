@@ -5,8 +5,8 @@
 ## Discord and other tools
 
 - **Discord presence**: show where you are, how much of it you explored, who you play,
-  your server and even your DPS, always shown in Miliastra Wonderland. You choose what goes on
-  each line, or turn it all off. Aaru reconnects by itself when Discord restarts.
+  your server and even your DPS. You choose what goes on each line, or turn it all off. Aaru
+  reconnects by itself when Discord restarts.
 - **A local WebSocket**, off by default, for your own overlays, web pages and scripts:
   each hit, reaction, buff, wish or achievement as it happens. See
   [its documentation](../websocket.md). The same port answers over

@@ -149,7 +149,7 @@ impl Card {
             // Discord refuses a single-character line.
             (line.chars().count() >= 2).then_some(line)
         };
-        let (mut first, mut second) = (line(&wanted.first), line(&with_dps(wanted, model)));
+        let (mut first, mut second) = (line(&wanted.first), line(&wanted.second));
         if first.is_none() {
             first = second.take();
         }
@@ -180,20 +180,6 @@ impl Card {
             since,
         }
     }
-}
-
-/// The second line, with the DPS after the stage in the Miliastra Wonderland, where
-/// players come to test it.
-fn with_dps(wanted: &Presence, model: &Model) -> Vec<Piece> {
-    let mut second = wanted.second.clone();
-    if model.combat.endgame == Some(Endgame::Wonderland)
-        && !wanted.first.contains(&Piece::Dps)
-        && !second.contains(&Piece::Dps)
-    {
-        let area = second.iter().position(|piece| *piece == Piece::Area);
-        second.insert(area.map_or(0, |at| at + 1), Piece::Dps);
-    }
-    second
 }
 
 /// The fight going on. In a DPS test, its result stays until the next one.
@@ -307,22 +293,6 @@ mod tests {
         let saved = r#"{"first":["place"],"second":["area"]}"#;
         let saved: Presence = serde_json::from_str(saved).unwrap();
         assert_eq!(saved.second, [Area]);
-    }
-
-    #[test]
-    fn the_dps_follows_the_stage_in_the_miliastra() {
-        use crate::settings::Settings;
-        let mut model = Model::new(&Settings::default()).unwrap();
-        let mut presence = Presence::default();
-        assert_eq!(with_dps(&presence, &model), presence.second);
-        model.combat.endgame = Some(Endgame::Wonderland);
-        let second = [Area, Dps, Piece::Rank, Piece::Server];
-        assert_eq!(with_dps(&presence, &model), second);
-        presence.second = vec![Piece::Rank];
-        assert_eq!(with_dps(&presence, &model), [Dps, Piece::Rank]);
-        // Already chosen.
-        presence.first.push(Dps);
-        assert_eq!(with_dps(&presence, &model), [Piece::Rank]);
     }
 
     #[test]
