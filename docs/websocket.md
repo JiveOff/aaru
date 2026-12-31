@@ -38,6 +38,23 @@ ws://127.0.0.1:22780/?key=<key>&events=hit,reaction
 Without `events`, a tool gets `state`, `fight` and `fight_end`. A name that Aaru does
 not know is ignored: `events`, in `hello`, says what the connection really gets.
 
+## Past fights
+
+On connecting, a tool only gets the last `fight_end`. To get more, it says how many in the
+address, up to 100:
+
+```
+ws://127.0.0.1:22780/?key=<key>&events=fight_end&fights=20
+```
+
+It then gets the `fight_end` of the last 20 finished fights, oldest first, before anything
+else that happens. They are those of the current account whose details Aaru still has, from
+earlier sessions too, without the ones the player deleted. A fight that ends meanwhile may
+come twice: `started` tells them apart. `fights` does nothing without the `fight_end` event.
+
+To look at a single one, Settings, Tools shows the events that went through: open a
+`fight_end`, then copy it whole.
+
 [websocket-example.html](websocket-example.html) is a complete tool in one page:
 open it with `#` and the address at the end, and it shows the current DPS.
 
@@ -57,7 +74,7 @@ open it with `#` and the address at the end, and it shows the current DPS.
   when something existing is removed or changes meaning.
 - `null` means unknown, or that there is none.
 - On connecting, a tool gets `hello`, then the last `state`, `fight` and `fight_end`,
-  in any order. After that, it gets a message when something changes, looked for about
+  in any order, or more [past fights](#past-fights) if it asked for them. After that, it gets a message when something changes, looked for about
   five times a second. The other events only tell what happens from then on.
 - The connection closes when Aaru does, when the key or a setting changes, or when a
   tool falls too far behind. Connect again after a second or two.
@@ -127,7 +144,7 @@ The current fight, or the last one. Sent again as it goes on.
 | `seconds`, `damage`, `dps` | For everyone, unattributed damage included |
 | `absorbed` | What the enemies' shields took, not in `damage` nor `dps`, whatever Aaru's own window shows |
 | `characters` | Highest damage first. Each has also `damage`, `dps`, `hits`, `crits`, `best`, `absorbed`, and `ally`: `true` for another player's character |
-| `enemies` | `number`, as in the events of the fight, `id`, `name`, `level`, `hp`, `max_hp`, and `resistances` as in [genshin-fight](fight-format.md) |
+| `enemies` | `number`, as in the events of the fight, `id`, `name`, `level`, `hp`, `max_hp` (the most it had while it was hit), and `resistances` as in [genshin-fight](fight-format.md) |
 
 ## `fight_end`
 
@@ -159,14 +176,16 @@ core: `number` (from 1, to tell two of the same kind apart in this fight), `id` 
 
 | Event | Fields |
 |---|---|
-| `hit` | `from`, `to`, `damage` (what the enemy lost), `absorbed` (what its shield took, in a `hit` of its own), `crit`, `element`, `origin`, `summon`, `on_cryo` (the enemy already had Cryo on it, or was Frozen), and `buffs`: the `id` of each [buff](#buffs) on the attacker or on the enemy at that moment |
+| `hit` | `from`, `to`, `damage` (what the enemy lost), `absorbed` (what its shield took, in a `hit` of its own), `crit`, `element`, `origin`, `summon`, `on_cryo` (the enemy already had Cryo on it, or was Frozen), `action` and `step` (which attack, see below), and `buffs`: the `id` of each [buff](#buffs) on the attacker or on the enemy at that moment |
 | `action` | `by` (a character), `action`, `step`, `skill`, and `held`: `true` once a held skill is recognized, which Aaru only can for some characters |
 | `reaction` | `from`, `to`, `reaction`, and `reaction_id` when it has no known name |
 | `application` | `from`, `to`, `element` |
 
 Values are those of [genshin-fight](fight-format.md). In `action`, `attack`, `skill` and
 `burst` are presses, successful or not; `normal` (with its `step`), `charged`, `plunge`,
-`dash` and `jump` are what the character did. Hits taken by the team are only in
+`dash` and `jump` are what the character did. In `hit`, `action` is `normal`, `charged` or
+`plunge`, and `null` for the rest, whose `origin` tells enough, or for another player's
+character. Hits taken by the team are only in
 `fight_end`.
 
 ### Buffs

@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use super::settings::{CONTENT_WIDTH, block, choices, setting};
 use super::*;
-use crate::tools::{Passed, Tools};
+use crate::tools::{self, Passed, Tools};
 
 /// The first events are about the fight, the others about the rest of the game.
 const FIGHT: [&str; 7] = [
@@ -405,7 +405,7 @@ impl Stats {
             .child(panel().w_full().h(px(PANEL)).overflow_hidden().child(body))
     }
 
-    fn passed(&self, passed: &Passed, cx: &Context<Self>) -> AnyElement {
+    fn passed(&self, passed: &Passed, cx: &mut Context<Self>) -> AnyElement {
         let mono = cx.theme().mono_font_family.clone();
         let number = passed.number;
         let opened = self.watched.opened == Some(number);
@@ -453,14 +453,27 @@ impl Stats {
             if json.lines().nth(LINES).is_some() {
                 lines.push("…");
             }
-            div()
+            let shared = self.engine.shared().clone();
+            let message = passed.message.clone();
+            let copy = self.copy_button(
+                "passed-message",
+                self.text().tools.copy_event,
+                move |_| tools::whole(&shared, &message),
+                cx,
+            );
+            v_flex()
                 .px_4()
                 .pb_2()
+                .gap_1()
                 .bg(theme::hover())
-                .font_family(mono)
-                .text_size(px(11.5))
-                .text_color(theme::secondary())
-                .child(lines.join("\n"))
+                .child(h_flex().child(copy.framed()))
+                .child(
+                    div()
+                        .font_family(mono)
+                        .text_size(px(11.5))
+                        .text_color(theme::secondary())
+                        .child(lines.join("\n")),
+                )
         });
         v_flex()
             .flex_shrink_0()

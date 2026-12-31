@@ -169,6 +169,18 @@ impl Fight {
         avatar.is_some_and(|avatar| self.team.is_empty() || self.team.contains(avatar))
     }
 
+    /// The most HP this enemy could have while it was being hit: a test dummy goes back to
+    /// fewer once the test is over.
+    pub fn max_hp(&self, enemy: EntityId) -> Option<f32> {
+        let hits = self.hits.iter().chain(&self.absorbed);
+        let last = hits.filter(|h| h.target == enemy).map(|h| h.at).max();
+        let told = self.vitals.iter().filter(|v| {
+            (v.entity, v.gauge) == (enemy, Gauge::Hp) && last.is_some_and(|last| v.at <= last)
+        });
+        let most = told.filter_map(|v| v.max).max_by(f32::total_cmp);
+        most.or_else(|| self.enemies.get(&enemy)?.max_hp)
+    }
+
     pub(super) fn note(&mut self, at: i64, id: EntityId, gauges: &Gauges) {
         let Some(known) = gauges.get(&id) else {
             return;
@@ -243,6 +255,7 @@ mod tests {
             boost: None,
             on_cryo: false,
             event: None,
+            step: None,
         }
     }
 

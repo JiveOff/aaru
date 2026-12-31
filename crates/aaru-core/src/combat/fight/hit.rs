@@ -31,6 +31,10 @@ pub struct Hit {
     /// Hash of the animation that dealt it, only when a bonus goes by it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event: Option<u64>,
+    /// Which hit of a string, a charged attack or a plunge. `None` if it is something else,
+    /// or for another player's character.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<Move>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

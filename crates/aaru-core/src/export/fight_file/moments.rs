@@ -1,8 +1,8 @@
 //! What happened: moves, hits, reactions and buffs, as events.
 
 use super::event::{Event, Refs};
-use super::origin;
 use super::states::{change, motion_state};
+use super::{action, origin};
 use crate::combat::buffs::Only;
 use crate::combat::reactions::Reaction;
 use crate::combat::{Fight, Move, buffs};
@@ -10,27 +10,16 @@ use crate::combat::{Fight, Move, buffs};
 pub(super) fn moves(fight: &Fight, refs: &mut Refs, end: i64, add: &mut impl FnMut(i64, Event)) {
     for cast in &fight.casts {
         let by = refs.avatar(cast.avatar);
-        let press = |action| Event::Press {
-            by: by.clone(),
-            action,
-            skill: cast.skill,
-            // Otherwise it may be a tap, or a hold that cannot be told.
-            held: cast.held.then_some(true),
-        };
-        let step = |action, step| Event::Move {
-            by: by.clone(),
-            action,
-            step,
-        };
+        let (action, step) = action(cast.kind);
         let event = match cast.kind {
-            Move::Press => press("attack"),
-            Move::Skill => press("skill"),
-            Move::Burst => press("burst"),
-            Move::Normal(n) => step("normal", Some(n)),
-            Move::Charged => step("charged", None),
-            Move::Plunge => step("plunge", None),
-            Move::Dash => step("dash", None),
-            Move::Jump => step("jump", None),
+            Move::Press | Move::Skill | Move::Burst => Event::Press {
+                by,
+                action,
+                skill: cast.skill,
+                // Otherwise it may be a tap, or a hold that cannot be told.
+                held: cast.held.then_some(true),
+            },
+            _ => Event::Move { by, action, step },
         };
         add(cast.at, event);
     }

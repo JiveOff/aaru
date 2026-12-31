@@ -42,21 +42,21 @@ impl Combat {
         }
     }
 
-    /// A hit or a move by the character itself, if it is in the team.
-    pub(super) fn step(&mut self, at: i64, entity: Option<EntityId>, kind: Move) {
-        let Some(id) = entity.filter(|id| self.team.contains(id)) else {
-            return;
+    /// A hit or a move by the character itself, if it is in the team: which one, once
+    /// numbered.
+    pub(super) fn step(&mut self, at: i64, entity: Option<EntityId>, kind: Move) -> Option<Move> {
+        let id = entity.filter(|id| self.team.contains(id))?;
+        let Some(Kind::Avatar(avatar)) = self.kind(id) else {
+            return None;
         };
-        if let Some(Kind::Avatar(avatar)) = self.kind(id) {
-            self.cast(Cast {
-                at,
-                avatar,
-                kind,
-                paid: false,
-                skill: None,
-                held: false,
-            });
-        }
+        Some(self.cast(Cast {
+            at,
+            avatar,
+            kind,
+            paid: false,
+            skill: None,
+            held: false,
+        }))
     }
 
     pub(super) fn motion(&mut self, at: i64, data: Message) {
@@ -142,17 +142,18 @@ impl Combat {
         }
     }
 
-    fn cast(&mut self, mut cast: Cast) {
+    fn cast(&mut self, mut cast: Cast) -> Move {
         if let Some(fight) = running(&mut self.fights, self.end) {
             cast.count(fight.casts.iter());
             fight.casts.push(cast);
-            return;
+            return cast.kind;
         }
         cast.count(self.early_casts.iter());
         self.early_casts.push_back(cast);
         if self.early_casts.len() > KEPT_CASTS {
             self.early_casts.pop_front();
         }
+        cast.kind
     }
 }
 

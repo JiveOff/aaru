@@ -13,7 +13,7 @@ use aaru_core::account::exploration::AREAS;
 use aaru_core::account::{materials, roster};
 use aaru_core::combat::buffs::{Buff, Only};
 use aaru_core::combat::reactions::Reaction;
-use aaru_core::combat::{Applied, Cast, EntityId, Fight, Hit, Kind, Move, Source, Triggered};
+use aaru_core::combat::{Applied, Cast, EntityId, Fight, Hit, Kind, Source, Triggered};
 use aaru_core::export::{fight_file, good};
 use aaru_core::lang::Lang;
 use aaru_core::map::zones::Zones;
@@ -296,6 +296,7 @@ fn blow(
     numbers: &mut Numbers,
     names: &Names,
 ) -> Value {
+    let (action, step) = hit.step.map(fight_file::action).unzip();
     json!({
         "from": source(hit.source, names),
         "to": target(fight, hit.target, numbers, names),
@@ -306,6 +307,8 @@ fn blow(
         "origin": hit.origin,
         "summon": hit.indirect,
         "on_cryo": hit.on_cryo,
+        "action": action,
+        "step": step.flatten(),
     })
 }
 
@@ -344,16 +347,7 @@ fn given(fight: &Fight, buff: &Buff, numbers: &mut Numbers, names: &Names, lang:
 }
 
 fn action(cast: &Cast, names: &Names) -> Value {
-    let (action, step) = match cast.kind {
-        Move::Press => ("attack", None),
-        Move::Skill => ("skill", None),
-        Move::Burst => ("burst", None),
-        Move::Normal(step) => ("normal", Some(step)),
-        Move::Charged => ("charged", None),
-        Move::Plunge => ("plunge", None),
-        Move::Dash => ("dash", None),
-        Move::Jump => ("jump", None),
-    };
+    let (action, step) = fight_file::action(cast.kind);
     json!({
         "by": character(cast.avatar, names),
         "action": action,

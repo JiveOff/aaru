@@ -3,10 +3,12 @@
 #![expect(clippy::unwrap_used, reason = "only a test")]
 
 use std::net::TcpStream;
+use std::time::{Duration, Instant};
+use std::{iter, thread};
 
 use aaru_core::capture::decoder::{Decoded, Direction};
 use aaru_core::local::protobuf;
-use aaru_core::local::server::{self, Packets, Server};
+use aaru_core::local::server::{self, Packets, Past, Server};
 use aaru_core::protocol;
 use serde_json::{Value, json};
 use tungstenite::client::IntoClientRequest;
@@ -25,6 +27,10 @@ fn next(socket: &mut Socket) -> Value {
     serde_json::from_str(socket.read().unwrap().to_text().unwrap()).unwrap()
 }
 
+fn nothing() -> Past {
+    Box::new(|_| Box::new(iter::empty()))
+}
+
 fn command(id: u16, message: &[u8]) -> Decoded {
     Decoded::Command {
         dir: Direction::Received,
@@ -36,7 +42,7 @@ fn command(id: u16, message: &[u8]) -> Decoded {
 
 #[test]
 fn a_client_gets_the_last_messages_then_the_new_ones() {
-    let server = Server::start(0, "secret", false, false).unwrap();
+    let server = Server::start(0, "secret", false, false, nothing()).unwrap();
     server.publish("state", json!({ "type": "state", "n": 1 }).to_string());
     server.publish("state", json!({ "type": "state", "n": 2 }).to_string());
     let mut socket = connect(&server, "secret", "").unwrap();
@@ -53,7 +59,7 @@ fn a_client_gets_the_last_messages_then_the_new_ones() {
     server.stop();
     assert!(socket.read().unwrap().is_close());
     // The port is free again.
-    Server::start(server.port(), "secret", false, false).unwrap();
+    Server::start(server.port(), "secret", false, false, nothing()).unwrap();
 }
 
 #[test]
@@ -68,7 +74,7 @@ fn a_client_may_ask_for_protobuf() {
         let chosen = response.headers().get(name).unwrap().clone();
         (socket, chosen)
     };
-    let server = Server::start(0, "secret", false, true).unwrap();
+    let server = Server::start(0, "secret", false, true, nothing()).unwrap();
     let playing = json!({ "type": "state", "status": "playing", "team": [] });
     server.publish("state", playing.to_string());
     let (mut binary, chosen) = ask(&server, "other, aaru.protobuf, aaru.json");
@@ -136,7 +142,7 @@ fn same(a: &Value, b: &Value) {
 
 #[test]
 fn the_key_is_required() {
-    let server = Server::start(0, "secret", false, true).unwrap();
+    let server = Server::start(0, "secret", false, true, nothing()).unwrap();
     for key in ["", "other", "secret2"] {
         match connect(&server, key, "") {
             Err(Error::Http(response)) => assert_eq!(response.status(), 401),
@@ -149,7 +155,7 @@ fn the_key_is_required() {
 
 #[test]
 fn a_client_only_gets_the_events_it_asks_for() {
-    let server = Server::start(0, "secret", false, false).unwrap();
+    let server = Server::start(0, "secret", false, false, nothing()).unwrap();
     server.publish("state", json!({ "type": "state" }).to_string());
     server.publish("fight", json!({ "type": "fight" }).to_string());
     let mut chosen = connect(&server, "secret", "&events=hit,state,later").unwrap();
@@ -174,10 +180,51 @@ fn a_client_only_gets_the_events_it_asks_for() {
     assert_eq!(next(&mut usual)["n"], 3);
 }
 
+#[test]
+fn a_client_that_leaves_no_longer_counts() {
+    let server = Server::start(0, "secret", false, false, nothing()).unwrap();
+    server.publish("state", json!({ "type": "state" }).to_string());
+    let mut stays = connect(&server, "secret", "").unwrap();
+    let mut leaves = connect(&server, "secret", "&events=state,wish").unwrap();
+    for socket in [&mut stays, &mut leaves] {
+        assert_eq!(next(socket)["type"], "hello");
+        assert_eq!(next(socket)["type"], "state");
+    }
+    assert_eq!(server.clients(), 2);
+    leaves.close(None).unwrap();
+    // Without any message for it.
+    let start = Instant::now();
+    while server.clients() > 1 && start.elapsed() < Duration::from_secs(5) {
+        thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(server.clients(), 1);
+    server.publish("state", json!({ "type": "state", "n": 2 }).to_string());
+    assert_eq!(next(&mut stays)["n"], 2);
+}
+
+#[test]
+fn a_client_may_ask_for_past_fights() {
+    let fight = |n: usize| json!({ "type": "fight_end", "n": n }).to_string();
+    let past: Past = Box::new(move |count| Box::new((0..5).skip(5 - count.min(5)).map(fight)));
+    let server = Server::start(0, "secret", false, false, past).unwrap();
+    server.publish("fight_end", fight(4));
+    let mut some = connect(&server, "secret", "&fights=3").unwrap();
+    assert_eq!(next(&mut some)["type"], "hello");
+    // The last one only once.
+    let told = [0; 3].map(|_| next(&mut some)["n"].clone());
+    assert_eq!(told, [2, 3, 4]);
+    server.publish("fight_end", fight(5));
+    assert_eq!(next(&mut some)["n"], 5);
+    let mut other = connect(&server, "secret", "&fights=3&events=state").unwrap();
+    assert_eq!(next(&mut other)["type"], "hello");
+    server.publish("state", json!({ "type": "state" }).to_string());
+    assert_eq!(next(&mut other)["type"], "state");
+}
+
 /// Any page open in a browser could listen otherwise.
 #[test]
 fn doing_without_the_key_is_not_for_web_pages() {
-    let server = Server::start(0, "secret", true, true).unwrap();
+    let server = Server::start(0, "secret", true, true, nothing()).unwrap();
     let ask_with = |key: &str, origin: Option<&'static str>| {
         let address = server::address(server.port(), None);
         let mut request = (address + "?packets=1" + key)
@@ -223,7 +270,7 @@ fn doing_without_the_key_is_not_for_web_pages() {
 fn packets_are_only_for_those_who_ask_when_allowed() {
     let characters = protocol::current().avatars.command;
     for switched_on in [true, false] {
-        let server = Server::start(0, "secret", false, switched_on).unwrap();
+        let server = Server::start(0, "secret", false, switched_on, nothing()).unwrap();
         // Never in a normal build, whatever the settings say.
         let allowed = switched_on && server::DEBUG;
         let mut asked = connect(&server, "secret", "&packets=1").unwrap();
@@ -250,7 +297,7 @@ fn packets_are_only_for_those_who_ask_when_allowed() {
 #[cfg(feature = "debug")]
 #[test]
 fn what_opens_the_account_is_withheld() {
-    let server = Server::start(0, "secret", false, true).unwrap();
+    let server = Server::start(0, "secret", false, true, nothing()).unwrap();
     let mut socket = connect(&server, "secret", "&packets=1").unwrap();
     next(&mut socket);
     server.publish("state", json!({ "type": "state" }).to_string());

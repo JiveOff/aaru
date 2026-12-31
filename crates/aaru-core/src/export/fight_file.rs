@@ -20,7 +20,7 @@ pub use self::states::change;
 use self::states::state_events;
 use crate::account::gear;
 use crate::combat::endgame::Endgame;
-use crate::combat::{Element, Fight, Kind, buffs};
+use crate::combat::{Element, Fight, Kind, Move, buffs};
 use crate::export::good;
 use crate::names::Names;
 
@@ -99,6 +99,20 @@ pub fn origin(origin: buffs::Origin) -> (&'static str, Option<u64>) {
         Origin::Resonance => ("resonance", None),
         Origin::Reaction => ("reaction", None),
         Origin::Moonsign => ("moonsign", None),
+    }
+}
+
+/// The `action` and `step` fields.
+pub fn action(kind: Move) -> (&'static str, Option<u8>) {
+    match kind {
+        Move::Press => ("attack", None),
+        Move::Skill => ("skill", None),
+        Move::Burst => ("burst", None),
+        Move::Normal(step) => ("normal", Some(step)),
+        Move::Charged => ("charged", None),
+        Move::Plunge => ("plunge", None),
+        Move::Dash => ("dash", None),
+        Move::Jump => ("jump", None),
     }
 }
 
