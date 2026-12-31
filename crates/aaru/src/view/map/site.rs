@@ -121,9 +121,9 @@ impl MapView {
     /// the old scene scripts, 25 m around). Beside another one, a puzzle gives another chest: seen
     /// on 2026-12-29 with a Mora chest.
     pub(super) fn beside(&self, chest: &Chest) -> Option<&Puzzle> {
-        let unknown = chest.state == State::Locked || chest.is_earned();
-        let official = self.official().filter(|_| unknown && !chest.is_explained())?;
-        official.beside(self.map, chest)
+        let hidden = chest.state == State::Locked || chest.is_earned();
+        let unknown = hidden && !chest.is_explained();
+        self.official().filter(|_| unknown)?.beside(self.map, chest)
     }
 
     /// The point of the site that tells the most about what is chosen.
