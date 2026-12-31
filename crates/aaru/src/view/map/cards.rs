@@ -134,8 +134,9 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let view = &self.map_view;
-        let left = view.left.as_ref().filter(|_| view.filters.puzzles)?;
-        let puzzle = left.puzzles.iter().find(|p| p.id == id)?;
+        let left = view.left.as_ref()?;
+        let mut puzzles = left.puzzles.iter();
+        let puzzle = puzzles.find(|p| p.id == id && view.filters.shows_puzzle(p.label))?;
         let state = left.state(id);
         if state.is_some() && !view.filters.opened {
             return None;

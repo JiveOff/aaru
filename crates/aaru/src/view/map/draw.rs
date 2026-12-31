@@ -22,7 +22,8 @@ pub(super) fn icon(task: Task) -> IconName {
 pub(super) enum What {
     Chest(ChestKind),
     Task(Task),
-    Puzzle,
+    /// The same for a puzzle.
+    Puzzle(u64, usize),
     /// Its kind on the official map, and how many are there.
     Place(u64, usize),
     /// Where one can teleport to, and whether it is locked.
@@ -48,6 +49,14 @@ pub(super) struct Mark {
     pub size: f32,
 }
 
+impl Mark {
+    /// The game itself has shown it, and it is left to take.
+    pub(super) fn is_to_take(&self) -> bool {
+        let shown = matches!(self.what, What::Chest(_) | What::Task(_));
+        shown && matches!(self.state, Some(State::Ready | State::Locked))
+    }
+}
+
 pub(super) struct Sign {
     pub at: [f32; 2],
     pub facing: f32,
@@ -62,6 +71,8 @@ pub(super) struct Scene {
     pub shade: f32,
     pub icons: HashMap<ChestKind, Picture>,
     pub labels: HashMap<u64, Picture>,
+    /// Of the puzzles, the challenges and the Seelies, by kind on the official map.
+    pub puzzles: HashMap<u64, Picture>,
     pub gates: Gates,
     pub trail: Drawn,
     pub route: Option<Route>,
@@ -183,7 +194,11 @@ impl Scene {
                         window.paint_quad(disc(middle, radius + 5. * self.chosen, glow));
                     }
                     paint_gate(&self.gates, middle, (kind, locked), radius, window);
-                } else if badges || mark.chosen || matches!(mark.what, What::Place(..)) {
+                } else if badges
+                    || mark.chosen
+                    || mark.is_to_take()
+                    || matches!(mark.what, What::Place(..) | What::Puzzle(..))
+                {
                     self.paint_badge(mark, middle, window, cx);
                 } else {
                     paint_dot(
@@ -250,22 +265,22 @@ impl Scene {
                 .border_widths(px(if left { 2. } else { 1.5 }))
                 .border_color(color.opacity(if is_faint(mark) { 0.55 } else { 1. })),
         );
-        let grey = is_faint(mark);
+        // The colours of the puzzles tell them apart.
+        let grey = is_faint(mark) && !matches!(mark.what, What::Puzzle(..));
         let picture = match &mark.what {
             What::Chest(kind) => self.icons.get(kind),
             What::Place(label, _) => self.labels.get(label),
-            _ => None,
+            What::Task(task) => self.puzzles.get(&task.label()),
+            What::Puzzle(kind, _) => self.puzzles.get(kind),
+            What::Gate(..) => None,
         };
-        match &mark.what {
-            What::Chest(_) | What::Place(..) => {
-                if let Some(icon) = picture {
-                    let place = around(middle, radius * 0.68);
-                    let corners = Corners::default();
-                    let _ = window.paint_image(place, place, corners, icon.clone(), 0, grey);
-                }
+        match (&mark.what, picture) {
+            (_, Some(icon)) => {
+                let place = around(middle, radius * 0.68);
+                let corners = Corners::default();
+                let _ = window.paint_image(place, place, corners, icon.clone(), 0, grey);
             }
-            What::Gate(..) => {}
-            What::Task(_) | What::Puzzle => {
+            (What::Task(_) | What::Puzzle(..), None) => {
                 let icon = match &mark.what {
                     What::Task(task) => icon(*task),
                     _ => PUZZLE,
@@ -274,12 +289,13 @@ impl Scene {
                 let turn = TransformationMatrix::unit();
                 let _ = window.paint_svg(place, icon.path(), None, turn, color, cx);
             }
+            _ => {}
         }
         // The rest comes once there is room for it.
         if mark.size < 0.8 {
             return;
         }
-        if let What::Place(_, count @ 2..) = mark.what {
+        if let What::Place(_, count @ 2..) | What::Puzzle(_, count @ 2..) = mark.what {
             paint_count(count, middle + point(px(0.), px(radius)), window, cx);
         }
         let corner = middle + point(px(radius * 0.7), px(radius * 0.7));

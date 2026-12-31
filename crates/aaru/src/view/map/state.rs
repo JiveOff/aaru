@@ -36,6 +36,8 @@ pub(super) struct Left {
     pub(super) from: (Option<u64>, u64, usize, usize, Option<i64>),
     pub(super) spots: Rc<[Spot]>,
     pub(super) puzzles: Rc<[Puzzle]>,
+    /// By kind: how many are found, and how many there are.
+    pub(super) puzzle_counts: Rc<HashMap<u64, [usize; 2]>>,
     pub(super) ticked: Rc<HashSet<u64>>,
     pub(super) likely_opened: Rc<HashSet<u64>>,
     /// How much of this world the player had been through.
@@ -274,6 +276,7 @@ impl MapView {
     pub(super) fn is_on(&self, toggle: Toggle) -> bool {
         let filters = &self.filters;
         match toggle {
+            Toggle::Puzzles => self.puzzles_on() > 0,
             Toggle::Trail => filters.trail,
             Toggle::Names => filters.names,
             Toggle::Official => self.official().is_some(),
@@ -283,8 +286,7 @@ impl MapView {
             Toggle::Layer(layer) => match layer {
                 Layer::Chests(kind) => filters.shows_kind(kind),
                 Layer::Points(id) => filters.shows_point(id),
-                Layer::Challenges => filters.challenges,
-                Layer::Puzzles => filters.puzzles,
+                Layer::Puzzle(kind) => filters.shows_puzzle(kind),
                 Layer::Opened => filters.opened,
                 Layer::LikelyOpened => filters.likely_opened,
                 Layer::Unseen => filters.unseen,
@@ -305,12 +307,16 @@ impl MapView {
         let chests = ChestKind::ALL.into_iter();
         let oculi = ChestKind::OCULI.map(|(item, ..)| ChestKind::Oculus(item));
         let kinds = chests.chain(oculi).map(Layer::Chests);
-        let official = [Layer::Puzzles, Layer::Unseen];
-        let official = official.into_iter().filter(|_| self.official().is_some());
+        let official = self.official().map(|_| Layer::Unseen);
+        let puzzles = self
+            .puzzle_kinds()
+            .iter()
+            .map(|kind| Layer::Puzzle(kind.id));
+        let official = official.into_iter().chain(puzzles);
         let points = self.labels_on().filter(|m| self.has_places(*m));
         let points = points.map(|(_, label)| Layer::Points(label.id));
         kinds
-            .chain([Layer::Challenges, Layer::Opened, Layer::LikelyOpened])
+            .chain([Layer::Opened, Layer::LikelyOpened])
             .chain([Layer::ClosedQuests])
             .chain(official)
             .filter(|layer| self.is_on(Toggle::Layer(*layer)))
@@ -340,8 +346,8 @@ impl MapView {
             filters = MapFilters {
                 opened: false,
                 unseen: false,
-                challenges: false,
                 puzzles: false,
+                puzzles_apart: BTreeSet::new(),
                 trail: false,
                 points: BTreeSet::new(),
                 gates_off: self.labels_on().map(|(_, label)| label.id).collect(),
@@ -362,8 +368,11 @@ impl MapView {
                         filters.turn_point(id);
                     }
                 }
-                Layer::Challenges => filters.challenges = true,
-                Layer::Puzzles => filters.puzzles = true,
+                Layer::Puzzle(kind) => {
+                    if !filters.shows_puzzle(kind) {
+                        filters.turn_puzzle(kind);
+                    }
+                }
                 Layer::Opened => filters.opened = true,
                 Layer::LikelyOpened => filters.likely_opened = true,
                 Layer::Unseen => filters.unseen = true,
@@ -405,13 +414,20 @@ impl MapView {
         let puzzles = self.map.unmet(&official.puzzles, challenges);
         let ids = spots.iter().map(|s| s.id);
         let ids = ids.chain(puzzles.iter().map(|p| p.id));
-        let ticked = ids.filter(|id| model.has_point(self.map, *id)).collect();
+        let ticked: HashSet<u64> = ids.filter(|id| model.has_point(self.map, *id)).collect();
+        let mut puzzle_counts: HashMap<u64, [usize; 2]> = HashMap::new();
+        for puzzle in &puzzles {
+            let [found, all] = puzzle_counts.entry(puzzle.label).or_default();
+            *found += usize::from(ticked.contains(&puzzle.id));
+            *all += 1;
+        }
         let spots: Rc<[Spot]> = spots.into_iter().copied().collect();
         let left = Left {
             from,
             likely_opened: likely_opened(&spots),
             passed,
             ticked: Rc::new(ticked),
+            puzzle_counts: Rc::new(puzzle_counts),
             spots,
             puzzles: puzzles.into_iter().copied().collect(),
         };
@@ -440,22 +456,6 @@ impl MapView {
         let moves = &self.moves;
         let point = |id, which| chosen == Some(which) || self.floors.shows_point(id);
         let there = |at, which| chosen == Some(which) || self.shows_place(at);
-        let opened = |opened: bool| opened.then_some(Layer::Opened);
-        let puzzles = left
-            .puzzles
-            .iter()
-            .filter(|p| filters.puzzles && (near || chosen == Some(Chosen::Puzzle(p.id))));
-        let puzzles = puzzles.map(|p| (p, left.state(p.id)));
-        let puzzles = puzzles.filter(|(_, state)| filters.opened || state.is_none());
-        let puzzles = puzzles.filter(|(p, _)| seen(p.at) && point(p.id, Chosen::Puzzle(p.id)));
-        let puzzles = puzzles.map(|(p, state)| Mark {
-            at: p.at,
-            what: What::Puzzle,
-            state,
-            which: Chosen::Puzzle(p.id),
-            chosen: chosen == Some(Chosen::Puzzle(p.id)),
-            size: moves.size(&[Some(Layer::Puzzles), opened(state.is_some())], p.at),
-        });
         let spots = left.spots.iter().map(|s| (s, left.state(s.id)));
         let spots = spots.filter(|(s, state)| shows(&filters, s.kind, *state));
         let spots = spots.filter(|(s, _)| seen(s.at) && point(s.id, Chosen::Spot(s.id)));
@@ -485,7 +485,9 @@ impl MapView {
                 size: moves.size(&layers, at),
             }
         });
-        let mut marks: Vec<Mark> = puzzles
+        let mut marks: Vec<Mark> = self
+            .puzzles(&left, &filters, near, seen)
+            .into_iter()
             .chain(self.places(model, &filters, seen))
             .chain(self.gates(model, &filters, seen))
             .chain(spots)
@@ -526,7 +528,7 @@ impl MapView {
         });
         let challenges = challenges.map(|(c, at)| {
             let layers = [
-                Some(Layer::Challenges),
+                Some(Layer::Puzzle(c.task.label())),
                 (c.progress == Progress::Done).then_some(Layer::Opened),
             ];
             Mark {
@@ -567,5 +569,6 @@ pub(super) fn shows(filters: &MapFilters, kind: ChestKind, state: Option<State>)
 }
 
 pub(super) fn shows_challenge(filters: &MapFilters, challenge: &Challenge) -> bool {
-    filters.challenges && (filters.opened || challenge.progress != Progress::Done)
+    let wanted = filters.shows_puzzle(challenge.task.label());
+    wanted && (filters.opened || challenge.progress != Progress::Done)
 }

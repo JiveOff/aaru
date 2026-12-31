@@ -15,6 +15,9 @@ place, and a route can be odd. If something looks wrong,
 - **Map**: where you are, live, on the game's official map, with the chests, oculi,
   challenges and Seelies around you, who guards a chest and why it is locked. Everything
   else that the official map has is there too, from its puzzles to the ores, with a search.
+  Each kind of puzzle has its picture, and can be shown alone. What the game has shown to Aaru
+  and that you have not taken yet stands out in yellow, with a number beside its kind: click on it
+  to see them on the map.
   Under the ground, it shows the plan of the floor you are on, or of the one you pick.
   It changes world with you.
 - **Names** of nations, regions and places on the map, which can be turned off.

@@ -170,7 +170,17 @@
   what may lock it when the game does not: "Sealed Chest" at 6 m from the one under brambles.
 - The puzzles are the group 186 of the site, whose names are asked too, in the player's language.
   The game does not say whether most are solved: the map only shows where they are. A challenge
-  or a Seelie that the game has shown replaces its point.
+  or a Seelie that the game has shown replaces its point, and follows the switch of its kind
+  (`Task::label`), with the same icon.
+- Each kind of puzzle has its icon and its switch: 113 of them in Teyvat, the 15 most common always
+  in sight. `MapFilters::puzzles` is for all, `puzzles_apart` for those that do the opposite, so a new
+  kind follows the others. A kind picked alone shows from afar too, in piles.
+- Yellow is for what the game itself has shown and that is left to take: a number beside its kind,
+  "Seen in game" above the list, and a badge on the map from any height (`Mark::is_to_take`). A click
+  on a number shows them all in the window (`show_seen`).
+- "Not checked yet" turned off hides the puzzles of the site too: only what was seen in game is left.
+- The ordinary Seelies have a single model in the game's data, blue, in the desert too. The Electro and
+  the warming ones are other objects, and other kinds on the site.
 - `crates/aaru/src/view/map.rs` decodes the images in sight, 256 KB each, and paints them itself: not
   through `picture`, as GPUI's elements cannot draw their edge. The same rule applies: 32 MB
   kept (`pictures::too_many`), besides those on display, and nothing once the page is left.

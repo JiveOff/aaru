@@ -29,7 +29,7 @@ pub use self::official::{Difficulty, Group, Kind, Label, Labels, Official, Place
 use self::official::{note, points};
 use crate::lang::Lang;
 use crate::map::passed::Passed;
-use crate::map::world::{Challenge, Chest, State, Task};
+use crate::map::world::{Challenge, Chest, State};
 use crate::online::web;
 
 /// Side of the images that make up the background, in pixels.
@@ -44,7 +44,7 @@ const LABELS: &str =
 /// On the site, the group of the chests and the one of what gives a chest.
 const CHESTS: u64 = 13;
 
-const PUZZLES: u64 = 186;
+pub const PUZZLES: u64 = 186;
 
 /// Of the second group, also sent by the game.
 const SEELIE: u64 = 18;
@@ -283,7 +283,9 @@ impl Map {
         let labels = web::download(&self.address(LABELS, lang))?;
         let points = self.address(POINTS, lang);
         let url = format!("{points}&label_ids={CHESTS},{PUZZLES},{SPECIAL},{EXPERIENCE}");
-        self.read(&web::download_up_to(&url, HEAVIEST)?, &labels)
+        let mut official = self.read(&web::download_up_to(&url, HEAVIEST)?, &labels)?;
+        official.name_shrines(lang);
+        Ok(official)
     }
 
     fn read(&self, answer: &[u8], labels: &[u8]) -> Result<Official> {
@@ -313,10 +315,7 @@ impl Map {
     pub fn unmet<'a>(&self, puzzles: &'a [Puzzle], known: &[Challenge]) -> Vec<&'a Puzzle> {
         let mut left: Vec<&Puzzle> = puzzles.iter().collect();
         for challenge in known.iter().filter(|c| c.scene == self.scene) {
-            let label = match challenge.task {
-                Task::Challenge => CHALLENGE,
-                Task::Seelie => SEELIE,
-            };
+            let label = challenge.task.label();
             // The site gives a Seelie either where it waits or at its court.
             let places = [challenge.from.unwrap_or(challenge.at), challenge.at];
             let places = places.map(|at| self.place(at));

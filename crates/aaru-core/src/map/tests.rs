@@ -1,6 +1,6 @@
 use super::official::NOTE;
 use super::*;
-use crate::map::world::{Progress, State};
+use crate::map::world::{Progress, State, Task};
 
 const LABELS_ANSWER: &[u8] = br#"{"data":{"tree":[
         {"id":13,"name":"Chest","children":[{"id":17,"name":"Common","point_count":2}]},
@@ -9,7 +9,8 @@ const LABELS_ANSWER: &[u8] = br#"{"data":{"tree":[
             {"id":141,"name":"Agate","point_count":80,"icon":"https://elsewhere/a.png"},
             {"id":325,"name":"Key","point_count":0}]},
         {"id":186,"name":"Puzzle","children":[
-            {"id":77,"name":"Small puzzle"},{"id":64,"name":"Time trial"}]}]}}"#;
+            {"id":77,"name":"Small puzzle"},{"id":64,"name":"Time trial"},
+            {"id":8,"name":"Mondstadt","point_count":10}]}]}}"#;
 
 fn chest(kind: Kind, x: f32, z: f32) -> Chest {
     Chest {
@@ -224,6 +225,31 @@ fn the_site_tells_what_locks_a_chest() {
     let beside = official.beside(&MAPS[0], &locked).unwrap();
     assert_eq!(official.name(beside), "Small puzzle");
     assert!(official.spot(&MAPS[0], &locked).is_none());
+}
+
+#[test]
+fn each_kind_of_puzzle_has_its_name_and_picture() {
+    let mut official = official::Official::named(LABELS_ANSWER).unwrap();
+    // Without those that this map does not have.
+    let kinds: Vec<_> = official.puzzle_kinds.iter().map(|k| k.id).collect();
+    assert_eq!(kinds, [8]);
+    official.name_shrines(Lang::English);
+    assert_eq!(official.puzzle_kinds[0].name, "Mondstadt Shrine of Depths");
+    let site = "https://act.hoyoverse.com/map_manage/20221124/";
+    for (task, file) in [
+        (
+            Task::Seelie,
+            "926971d36ee457985e5c0a2b174656df_5544907598451433132",
+        ),
+        (
+            Task::Challenge,
+            "80fb45f0539e8a30bebc49674f7d4624_4924044601209939106",
+        ),
+    ] {
+        let (folder, name) = task.image();
+        let known = crate::online::images::label_name(&format!("{site}{file}.png"));
+        assert_eq!(known, Some(format!("{folder}/{name}")));
+    }
 }
 
 #[test]

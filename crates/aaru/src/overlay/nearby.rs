@@ -366,11 +366,9 @@ fn left(
         state: map.state(c.kind, Some(c.state)),
         floor: None,
     });
-    let challenges = model
-        .world
-        .challenges
-        .iter()
-        .filter(|c| filters.challenges && c.scene == scene && c.progress != Progress::Done);
+    let challenges = model.world.challenges.iter().filter(|c| {
+        filters.shows_puzzle(c.task.label()) && c.scene == scene && c.progress != Progress::Done
+    });
     let challenges = challenges.map(|c| Found {
         what: What::Task(c.task),
         at: c.place(),

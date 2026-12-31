@@ -7,8 +7,9 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
-use super::{Map, PUZZLES, REACH, Spot};
-use crate::map::world::Chest;
+use super::{CHALLENGE, Map, PUZZLES, REACH, SEELIE, Spot};
+use crate::lang::Lang;
+use crate::map::world::{Chest, Task};
 use crate::online::images;
 use crate::online::images::CHESTS as CHESTS_FOLDER;
 
@@ -107,6 +108,25 @@ impl Kind {
     }
 }
 
+impl Task {
+    /// Its kind among the puzzles of the site.
+    pub fn label(self) -> u64 {
+        match self {
+            Self::Challenge => CHALLENGE,
+            Self::Seelie => SEELIE,
+        }
+    }
+
+    /// The icon of that kind on the site, for `images`.
+    pub fn image(self) -> (&'static str, &'static str) {
+        let name = match self {
+            Self::Challenge => "a-20221124-80fb45f0539e8a30bebc49674f7d4624_4924044601209939106",
+            Self::Seelie => "a-20221124-926971d36ee457985e5c0a2b174656df_5544907598451433132",
+        };
+        (images::LABELS, name)
+    }
+}
+
 /// The kind of each point, by their numbers on the site.
 pub type Labels = HashMap<u64, u64>;
 
@@ -115,11 +135,33 @@ pub struct Official {
     pub spots: Vec<Spot>,
     pub puzzles: Vec<Puzzle>,
     pub(super) names: HashMap<u64, String>,
+    /// The kinds of puzzles that this map has.
+    pub puzzle_kinds: Vec<Label>,
     /// Everything else, by group: what the site has on this map.
     pub groups: Vec<Group>,
 }
 
 impl Official {
+    /// The site calls the first two by their nation alone.
+    pub(super) fn name_shrines(&mut self, lang: Lang) {
+        let names = match lang {
+            Lang::English => ["Mondstadt Shrine of Depths", "Liyue Shrine of Depths"],
+            Lang::French => [
+                "Sanctuaire des profondeurs de Mondstadt",
+                "Sanctuaire des profondeurs de Liyue",
+            ],
+        };
+        for (id, name) in [8, 9].into_iter().zip(names) {
+            if let Some(known) = self.names.get_mut(&id) {
+                name.clone_into(known);
+            }
+            let mut kinds = self.puzzle_kinds.iter_mut();
+            if let Some(kind) = kinds.find(|kind| kind.id == id) {
+                name.clone_into(&mut kind.name);
+            }
+        }
+    }
+
     pub fn name(&self, puzzle: &Puzzle) -> &str {
         self.names.get(&puzzle.label).map_or("", String::as_str)
     }
@@ -151,7 +193,7 @@ pub(super) fn nearest<T>(
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Puzzle {
     pub id: u64,
-    pub(super) label: u64,
+    pub label: u64,
     pub at: [f32; 2],
 }
 
@@ -284,24 +326,30 @@ impl Official {
             #[serde(default)]
             children: Vec<Node>,
         }
+        impl From<Node> for Label {
+            fn from(node: Node) -> Self {
+                Self {
+                    id: node.id,
+                    name: node.name,
+                    count: node.point_count,
+                    image: images::label_name(&node.icon),
+                }
+            }
+        }
         let answer: Answer = serde_json::from_slice(labels)?;
         let mut official = Self::default();
         for group in answer.data.context("no labels")?.tree {
             if group.id == PUZZLES {
-                let names = group.children.into_iter().map(|n| (n.id, n.name));
+                let names = group.children.iter().map(|n| (n.id, n.name.clone()));
                 official.names = names.collect();
+                let kinds = group.children.into_iter().filter(|n| n.point_count > 0);
+                official.puzzle_kinds = kinds.map(Label::from).collect();
                 continue;
             }
             // The chests and the oculi have their own rows, and some kinds are not here.
             let labels = group.children.into_iter();
             let labels = labels.filter(|n| n.point_count > 0 && Kind::of_label(n.id).is_none());
-            let labels = labels.map(|n| Label {
-                id: n.id,
-                name: n.name,
-                count: n.point_count,
-                image: images::label_name(&n.icon),
-            });
-            let labels: Vec<Label> = labels.collect();
+            let labels: Vec<Label> = labels.map(Label::from).collect();
             if !labels.is_empty() {
                 let (id, name) = (group.id, group.name);
                 official.groups.push(Group { id, name, labels });

@@ -2,19 +2,24 @@
 
 use aaru_core::account::quests::{self, LABEL};
 use aaru_core::map::routes::{Gate, Kind as GateKind};
-use aaru_core::map::{Group, Label, Official, Place, Puzzle};
+use aaru_core::map::world::Progress;
+use aaru_core::map::{Group, Label, Official, PUZZLES, Place, Puzzle};
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::*;
 use moves::unfold;
+use side::{Sought, eye};
+use state::Left;
 
 /// Squares side by side in the list.
 const ACROSS: usize = 3;
+/// Kinds of puzzles always in sight.
+const FIRST: usize = 5 * ACROSS;
 const TILE_WIDTH: f32 = 76.;
-const TILE_HEIGHT: f32 = 84.;
+const TILE_HEIGHT: f32 = 60.;
 const GAP: f32 = 4.;
-const PICTURE: f32 = 30.;
+const PICTURE: f32 = 26.;
 /// Side of the squares whose points make a pile, in pixels of the screen, at least.
 const PILE: f32 = 48.;
 /// From this zoom, no more piles.
@@ -34,6 +39,8 @@ enum Places {
 #[derive(Default)]
 pub(super) struct Site {
     pub(super) unfolded: HashSet<u64>,
+    /// By kind of puzzle: what the game has shown, left to do.
+    tasks: HashMap<u64, usize>,
     /// By scene and group.
     places: HashMap<(u64, u64), Places>,
     /// Where one can teleport to, by scene.
@@ -88,6 +95,44 @@ impl MapView {
 
     pub(super) fn labels_on(&self) -> impl Iterator<Item = (u64, &Label)> {
         self.labels_among(&self.filters)
+    }
+
+    pub(super) fn puzzle_kinds(&self) -> &[Label] {
+        self.official()
+            .map_or(&[], |official| &official.puzzle_kinds)
+    }
+
+    /// How many kinds of puzzles show, among those of this map.
+    pub(super) fn puzzles_on(&self) -> usize {
+        let kinds = self.puzzle_kinds();
+        if kinds.is_empty() {
+            return usize::from(self.filters.puzzles);
+        }
+        let on = kinds.iter().filter(|k| self.filters.shows_puzzle(k.id));
+        on.count()
+    }
+
+    /// Challenges and Seelies that the game has shown here, not done yet.
+    pub(super) fn count_tasks(&mut self, model: &Model) {
+        let left = model.world.challenges.iter();
+        let left = left.filter(|c| c.scene == self.map.scene && c.progress != Progress::Done);
+        self.site.tasks.clear();
+        for challenge in left {
+            *self.site.tasks.entry(challenge.task.label()).or_default() += 1;
+        }
+    }
+
+    pub(super) fn turn_puzzles(&mut self, animated: bool) {
+        let on = self.puzzles_on() == 0;
+        let kinds = self.puzzle_kinds().iter().map(|kind| kind.id);
+        let change: Vec<u64> = kinds
+            .filter(|id| self.filters.shows_puzzle(*id) != on)
+            .collect();
+        for id in change {
+            let toggle = Toggle::Layer(Layer::Puzzle(id));
+            self.moves.turn(toggle, on, animated);
+        }
+        self.filters.turn_puzzles(on);
     }
 
     pub(super) fn label(&self, id: u64) -> Option<(u64, &Label)> {
@@ -212,6 +257,61 @@ impl MapView {
                 }
             })
         })
+    }
+
+    /// Thousands of them: only from `near`, but for the kinds picked one by one, which make piles.
+    pub(super) fn puzzles(
+        &self,
+        left: &Left,
+        filters: &MapFilters,
+        near: bool,
+        seen: impl Fn([f32; 2]) -> bool,
+    ) -> Vec<Mark> {
+        let zoom = self.camera.map_or(1., |camera| camera.zoom);
+        let is_chosen = |id| self.chosen == Some(Chosen::Puzzle(id));
+        let mut alone = Vec::new();
+        let mut picked: BTreeMap<(u64, bool), Vec<Place>> = BTreeMap::new();
+        for puzzle in left.puzzles.iter() {
+            let Puzzle { id, label, at } = *puzzle;
+            let state = left.state(id);
+            let wanted = match state {
+                Some(_) => filters.opened,
+                None => filters.unseen,
+            };
+            let wanted = wanted && filters.shows_puzzle(label);
+            if !wanted || !(is_chosen(id) || self.floors.shows_point(id)) {
+                continue;
+            }
+            if filters.picks_puzzle(label) && !is_chosen(id) {
+                let place = Place { id, at, floor: 0 };
+                let kind = (label, state.is_some());
+                picked.entry(kind).or_default().push(place);
+            } else if near || is_chosen(id) {
+                alone.push((at, vec![id], label, state.is_some()));
+            }
+        }
+        let piles = picked.iter().flat_map(|((label, found), places)| {
+            let piles = piles(&places.iter().collect::<Vec<_>>(), zoom).into_iter();
+            piles.map(|(at, ids)| (at, ids, *label, *found))
+        });
+        let all = alone.into_iter().chain(piles);
+        let marks = all
+            .filter(|(at, ..)| seen(*at))
+            .map(|(at, ids, label, found)| {
+                let layers = [
+                    Some(Layer::Puzzle(label)),
+                    Some(if found { Layer::Opened } else { Layer::Unseen }),
+                ];
+                Mark {
+                    at,
+                    what: What::Puzzle(label, ids.len()),
+                    state: found.then_some(State::Opened),
+                    which: Chosen::Puzzle(ids[0]),
+                    chosen: is_chosen(ids[0]),
+                    size: self.moves.size(&layers, at),
+                }
+            });
+        marks.collect()
     }
 
     /// The teleport points turned on. `locked` is only known once Aaru has seen a login.
@@ -397,8 +497,34 @@ impl Stats {
         // The teleport points have their own.
         let on = on.filter(|(_, label)| GateKind::of_label(label.id).is_none());
         let on = on.filter_map(|(_, label)| Some((label.id, label.image.clone()?)));
+        self.pictures_of(on.collect(), now, cx)
+    }
+
+    /// Of the kinds shown, and of what the game sends: the challenges and the Seelies.
+    pub(super) fn puzzle_pictures(
+        &mut self,
+        now: Instant,
+        cx: &mut Context<Self>,
+    ) -> HashMap<u64, Picture> {
+        let filters = self.map_view.filters_drawn();
+        let kinds = self.map_view.puzzle_kinds().iter();
+        let kinds = kinds.filter(|kind| filters.shows_puzzle(kind.id));
+        let kinds = kinds.filter_map(|kind| Some((kind.id, kind.image.clone()?)));
+        let tasks = [Task::Challenge, Task::Seelie].map(|task| {
+            let (folder, name) = task.image();
+            (task.label(), format!("{folder}/{name}"))
+        });
+        self.pictures_of(kinds.chain(tasks).collect(), now, cx)
+    }
+
+    fn pictures_of(
+        &mut self,
+        names: Vec<(u64, String)>,
+        now: Instant,
+        cx: &mut Context<Self>,
+    ) -> HashMap<u64, Picture> {
         let mut pictures = HashMap::new();
-        for (id, name) in on.collect::<Vec<_>>() {
+        for (id, name) in names {
             self.want(&name, cx);
             if let Some(picture) = self.map_view.picture(&name, now) {
                 pictures.insert(id, picture);
@@ -471,6 +597,7 @@ impl Stats {
         if !query.is_empty() {
             let labels = groups.flat_map(|group| &group.labels);
             let labels = labels.filter(|label| self.map_view.site.can_tell(label.id));
+            let labels = self.map_view.puzzle_kinds().iter().chain(labels);
             let found = labels.filter(|label| label.name.to_lowercase().contains(query));
             let found: Vec<&Label> = found.collect();
             let lines = self.tiles(&found, cx);
@@ -487,15 +614,72 @@ impl Stats {
             if light.on > 0. || light.moves() {
                 let labels = group.labels.iter();
                 let labels = labels.filter(|label| self.is_listed(label));
-                let lines = self.tiles(&labels.collect::<Vec<_>>(), cx);
-                let count = lines.len() as f32;
-                let full = count * (TILE_HEIGHT + GAP) + GAP;
-                let lines = lines.into_iter().enumerate();
-                let lines = lines.map(|(i, line)| slide(light.line(i), line));
-                let block = tile_block(lines.map(IntoElement::into_any_element).collect());
-                rows.push(unfold(light, block, (full, self.map_view.room())));
+                rows.push(self.unfolding(&labels.collect::<Vec<_>>(), light, cx));
             }
         }
+        rows
+    }
+
+    fn unfolding(&self, labels: &[&Label], light: Light, cx: &mut Context<Self>) -> AnyElement {
+        let lines = self.tiles(labels, cx);
+        let full = lines.len() as f32 * (TILE_HEIGHT + GAP) + GAP;
+        let lines = lines.into_iter().enumerate();
+        let lines = lines.map(|(i, line)| slide(light.line(i), line));
+        let block = tile_block(lines.map(IntoElement::into_any_element).collect());
+        unfold(light, block, (full, self.map_view.room()))
+    }
+
+    /// The most common kinds, then all of them. The eye turns them all on or off.
+    pub(super) fn puzzle_rows(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let text = self.text().map;
+        let mut kinds: Vec<&Label> = self.map_view.puzzle_kinds().iter().collect();
+        if kinds.is_empty() {
+            return Vec::new();
+        }
+        let left = self.map_view.left.as_ref();
+        let count = left.map(|left| {
+            let ids = left.puzzles.iter().map(|p| p.id);
+            let ticked = ids.filter(|id| left.ticked.contains(id)).count();
+            self.found_among(ticked, left.puzzles.len())
+        });
+        let tip = match self.map_view.is_on(Toggle::Puzzles) {
+            true => text.hide_puzzles,
+            false => text.show_puzzles,
+        };
+        let on = self.map_view.light(Toggle::Puzzles).on;
+        let eye = press("map-puzzles-eye", tip)
+            .p(px(4.))
+            .rounded(px(4.))
+            .hover(|style| style.bg(theme::hover()))
+            .child(eye(on))
+            .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
+            .on_click(cx.listener(|this, _, _, cx| this.switch(Toggle::Puzzles, cx)));
+        let heading = h_flex()
+            .items_end()
+            .pr(px(4.))
+            .child(div().flex_1().child(menu_heading(text.puzzles)))
+            .children(count.map(|count| small_text(count).pb(px(4.))))
+            .child(eye);
+        kinds.sort_by_key(|kind| std::cmp::Reverse(kind.count));
+        let (first, others) = kinds.split_at(kinds.len().min(FIRST));
+        let mut rows = vec![heading.into_any_element()];
+        rows.push(tile_block(self.tiles(first, cx)));
+        if others.is_empty() {
+            return rows;
+        }
+        let toggle = Toggle::Group(PUZZLES);
+        let light = self.map_view.light(toggle);
+        if light.on > 0. || light.moves() {
+            rows.push(self.unfolding(others, light, cx));
+        }
+        let all = match self.map_view.is_on(toggle) {
+            true => text.fewer_puzzles.to_owned(),
+            false => format!("{} ({})", text.all_puzzles, kinds.len()),
+        };
+        let more = menu_row("map-puzzles-all", all.clone(), chevron(light), false)
+            .child(div().text_color(theme::secondary()).child(all))
+            .on_click(cx.listener(move |this, _, _, cx| this.switch(toggle, cx)));
+        rows.push(more.into_any_element());
         rows
     }
 
@@ -548,7 +732,20 @@ impl Stats {
 
     fn tile(&self, label: &Label, cx: &mut Context<Self>) -> AnyElement {
         let id = label.id;
-        let toggle = Toggle::Layer(Layer::Points(id));
+        let view = &self.map_view;
+        let is_puzzle = view.puzzle_kinds().iter().any(|kind| kind.id == id);
+        let toggle = Toggle::Layer(match is_puzzle {
+            true => Layer::Puzzle(id),
+            false => Layer::Points(id),
+        });
+        let left = view.left.as_ref().filter(|_| is_puzzle);
+        let count = match left.map(|left| left.puzzle_counts.get(&id)) {
+            Some(counts) => {
+                let [found, all] = counts.copied().unwrap_or_default();
+                self.found_among(found, all)
+            }
+            None => self.text().number(label.count as f64),
+        };
         let on = self.map_view.is_on(toggle);
         let light = self.map_view.light(toggle);
         // It grows into place when it is turned on.
@@ -562,34 +759,44 @@ impl Stats {
             },
             |(folder, name)| picture(folder, name).size(side).into_any_element(),
         );
-        let hint = format!(
-            "{} · {}",
-            label.name,
-            self.text().number(label.count as f64)
-        );
+        let hint = format!("{} · {count}", label.name);
+        let to_take = view.site.tasks.get(&id).filter(|_| is_puzzle);
+        let to_take = to_take.map(|count| {
+            let corner = div().absolute().top(px(3.)).right(px(3.));
+            corner.child(self.to_take_pill(*count, Sought::Puzzle(id), cx))
+        });
+        let border = match is_puzzle {
+            true => theme::border(),
+            false => theme::border().blend(theme::accent().opacity(light.on)),
+        };
         press_column(format!("label-{id}"), label.name.clone())
             .selected(on)
             .w(px(TILE_WIDTH))
             .flex_shrink_0()
             .h(px(TILE_HEIGHT))
-            .p(px(3.))
-            .gap_1()
+            .p(px(2.))
+            .gap(px(3.))
+            .justify_center()
             .rounded(px(6.))
             .border_1()
-            .border_color(theme::border().blend(theme::accent().opacity(light.on)))
+            .border_color(border)
+            // All of them are on at first: only what is off stands out.
+            .when(is_puzzle, |this| this.opacity(0.4 + 0.6 * light.on))
             .bg(theme::selected().opacity(light.on))
             .text_color(theme::secondary().blend(theme::text().opacity(light.on)))
             .hover(|style| style.bg(theme::hover()))
             .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
-            .child(h_flex().h(px(32.)).justify_center().child(image))
+            .relative()
+            .children(to_take)
+            .child(h_flex().h(px(26.)).justify_center().child(image))
             .child(
                 div()
                     .w_full()
-                    .h(px(39.))
                     .text_center()
                     .text_size(px(10.))
-                    .line_height(px(13.))
-                    .line_clamp(3)
+                    .line_height(px(12.))
+                    .line_clamp(2)
+                    .text_ellipsis()
                     .child(label.name.clone()),
             )
             .on_click(cx.listener(move |this, _, _, cx| this.switch(toggle, cx)))

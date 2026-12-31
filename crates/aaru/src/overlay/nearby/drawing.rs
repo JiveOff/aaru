@@ -6,6 +6,7 @@ use gpui_kit::assets::IconName;
 use super::{
     DISC, Elsewhere, Found, LEVEL, LINE, LINE_GAP, Nearby, PADDING, RADAR, REACH, Way, What, metres,
 };
+use crate::assets::has_image;
 use crate::overlay::guide::behind;
 use crate::overlay::node::Polygon;
 use crate::overlay::*;
@@ -369,12 +370,25 @@ pub(in crate::overlay) fn floor_tag(floor: &Elsewhere, ui: Ui) -> Option<Node> {
     Some(place.child(tag))
 }
 
+fn task_image(task: Task) -> String {
+    let (folder, name) = task.image();
+    format!("{folder}/{name}")
+}
+
 fn drawn(found: &Found, size: f32, ui: Ui) -> Node {
     let size = ui.px(size);
     let child = match &found.what {
         What::Chest(kind) => {
             let (folder, name) = kind.image();
             Child::Whole { folder, name, size }
+        }
+        What::Task(task) if has_image(&task_image(*task)) => {
+            let (folder, name) = task.image();
+            Child::Whole {
+                folder,
+                name: name.to_owned(),
+                size,
+            }
         }
         What::Task(task) => Child::Icon {
             icon: match task {
