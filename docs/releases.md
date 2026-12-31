@@ -99,7 +99,8 @@ field by field. The game's raw packets never leave it.
 
 ## Release workflow
 
-`.github/workflows/release.yml`, separate from `ci.yml`, started by a `v*` tag:
+`.github/workflows/release.yml`, separate from `ci.yml`, started by a `v*` tag. It calls
+`windows.yml` for the first two steps, and does the third itself:
 
 1. On `windows-latest` (the interface's shaders are compiled by `fxc.exe`, which only
    runs on Windows), check that the tag is the version in `Cargo.toml`.
@@ -212,7 +213,7 @@ program: `aaru-<version>-setup.exe` is `aaru.exe` itself, as in the archive.
 - Only the files that Aaru wrote are removed, never a whole folder. Windows does not delete a
   running program: `aaru.exe` changes its name, and a command deletes it once closed.
 - On Windows, opening Aaru with the computer is only offered from `Program Files`.
-- `release.yml` installs and removes it for real on its own Windows. To see the window
+- `windows.yml` installs and removes it for real on its own Windows. To see the window
   anywhere, with nothing done: a `driver` build with `--install`, `--install known`,
   `--install replace`, `--install open` or `--uninstall`.
 

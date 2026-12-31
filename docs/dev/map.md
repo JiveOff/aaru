@@ -32,10 +32,23 @@
   Anemoculus was seen (2026-12-29); the objects of the others come from their name.
 - A pile of rocks (`rocks`) in the group of a chest: locked until it is broken. Seen once.
 - State 103 was seen on 3 chests without anything else in their group: another lock, unknown.
+  The 5 seen since are all in `data/earned.json`: something gives them.
 - `scene.place` above 1 is taken as someone else's world, whose chests are ignored. Guess:
   seen in the Wonderland's lobby, never in co-op.
 - `data/chests.json` (`tools/build_chests.py`) gives the kind of each object of the game. Many
   objects of type `Chest` are not chests: investigation spots, runes.
+- `data/earned.json` (`tools/build_earned.py`) has the chests that are earned, by group and config
+  number (`Chest::is_earned`): those that the game's client gives an icon to when they appear or
+  unlock, 5,869 in Teyvat, every region included. It is the only thing the client says about a
+  chest: no file of the public game data has a position (looked for 6,284 known ones in all of
+  it, 2026-12-31), and the public scene scripts stop at Sumeru.
+  Checked on these scripts: 5 of 669 chests free from the start are in it, 91 % of those that start
+  locked, 90 % of those created later, 1 of 134 under brambles, rocks or ice. In game, in Mondstadt
+  only: 0 of 73 seen ready, 51 of 58 locked by a camp, the 5 in state 103. So one in it is earned,
+  for sure; one that is not may be earned too. Not checked in game from Liyue on.
+  Used for one thing: the puzzle of the official map beside such a chest is named on its card, and
+  its note comes first, whatever the state of the chest. A third of the earned chests have no
+  point of their own on that map, only their puzzle.
 - Chests are saved per account, in `chests.json`, challenges in `challenges.json`. Positions are the game's.
 
 - How far the game sends an object depends on its `visionLevel` in `GadgetExcelConfigData`:
