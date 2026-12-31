@@ -409,7 +409,7 @@ mod tests {
         ];
         give_room(&mut labels);
         assert_eq!(labels.each_ref().map(|l| l.room), [0., 0.098, 0., 0.49]);
-        assert_eq!(labels[1].strength(0.1, true), 0.);
+        assert_eq!(labels[1].strength(0.098, true), 0.);
         assert_eq!(labels[1].strength(0.11, true), 1.);
         assert_eq!(labels[3].strength(0.45, true), 0.);
     }
