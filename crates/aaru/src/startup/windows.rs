@@ -146,7 +146,7 @@ fn task(program: &Path, user: &str) -> Result<String> {
 
 /// Under another name than the real one, which stays as it is.
 #[test]
-#[ignore = "needs administrator rights, run by release.yml"]
+#[ignore = "needs administrator rights, run by windows.yml"]
 fn the_scheduler_takes_the_task() {
     let name = || format!("{NAME}test {})", std::process::id());
     let program = Path::new(r"C:\R&D <1>\aaru.exe");
