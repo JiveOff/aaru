@@ -2,6 +2,7 @@
 
 use aaru_core::account::Realm;
 use aaru_core::account::gear;
+use aaru_core::combat::Fight;
 use aaru_core::combat::endgame::{Endgame, WONDERLAND_KEY};
 use aaru_core::local::discord::Status;
 use aaru_core::map::tracker::Image;
@@ -148,7 +149,7 @@ impl Card {
             // Discord refuses a single-character line.
             (line.chars().count() >= 2).then_some(line)
         };
-        let (mut first, mut second) = (line(&wanted.first), line(&wanted.second));
+        let (mut first, mut second) = (line(&wanted.first), line(&with_dps(wanted, model)));
         if first.is_none() {
             first = second.take();
         }
@@ -181,6 +182,30 @@ impl Card {
     }
 }
 
+/// The second line, with the DPS after the stage in the Miliastra Wonderland, where
+/// players come to test it.
+fn with_dps(wanted: &Presence, model: &Model) -> Vec<Piece> {
+    let mut second = wanted.second.clone();
+    if model.combat.endgame == Some(Endgame::Wonderland)
+        && !wanted.first.contains(&Piece::Dps)
+        && !second.contains(&Piece::Dps)
+    {
+        let area = second.iter().position(|piece| *piece == Piece::Area);
+        second.insert(area.map_or(0, |at| at + 1), Piece::Dps);
+    }
+    second
+}
+
+/// The fight going on. In a DPS test, its result stays until the next one.
+fn measured(model: &Model) -> Option<&Fight> {
+    model.live_fight().or_else(|| {
+        let last = model.combat.fights.back()?;
+        last.last_at()?;
+        let here = last.stage.is_some() && last.stage == model.combat.stage();
+        (here && model.place.is_some()).then_some(last)
+    })
+}
+
 fn describe(piece: Piece, model: &Model, text: &Text) -> Option<String> {
     let name = |avatar: u64| model.names.avatar(avatar);
     match piece {
@@ -197,7 +222,7 @@ fn describe(piece: Piece, model: &Model, text: &Text) -> Option<String> {
             (!names.is_empty()).then(|| names.join(", "))
         }
         Piece::Dps => {
-            let fight = model.live_fight()?;
+            let fight = measured(model)?;
             // Rounded: Discord limits the number of updates.
             let thousands = (fight.tally(model.count).dps() / 1000.0).round();
             Some(format!("{}k {}", text.number(thousands), text.dps))
@@ -282,6 +307,22 @@ mod tests {
         let saved = r#"{"first":["place"],"second":["area"]}"#;
         let saved: Presence = serde_json::from_str(saved).unwrap();
         assert_eq!(saved.second, [Area]);
+    }
+
+    #[test]
+    fn the_dps_follows_the_stage_in_the_miliastra() {
+        use crate::settings::Settings;
+        let mut model = Model::new(&Settings::default()).unwrap();
+        let mut presence = Presence::default();
+        assert_eq!(with_dps(&presence, &model), presence.second);
+        model.combat.endgame = Some(Endgame::Wonderland);
+        let second = [Area, Dps, Piece::Rank, Piece::Server];
+        assert_eq!(with_dps(&presence, &model), second);
+        presence.second = vec![Piece::Rank];
+        assert_eq!(with_dps(&presence, &model), [Dps, Piece::Rank]);
+        // Already chosen.
+        presence.first.push(Dps);
+        assert_eq!(with_dps(&presence, &model), [Piece::Rank]);
     }
 
     #[test]
