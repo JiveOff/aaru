@@ -1,12 +1,14 @@
 //! What other tools receive over the WebSocket, see `docs/websocket.md`.
 
+mod account;
 mod events;
+mod gear;
 #[cfg(test)]
 pub mod tests;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::thread;
 use std::time::Duration;
 
@@ -165,11 +167,24 @@ pub fn apply(model: &Arc<Mutex<Model>>, tools: &Tools) {
 
 /// Answers what the tools ask over HTTP.
 fn library(model: Weak<Mutex<Model>>) -> Library {
+    let words = Mutex::new(None);
     Box::new(move |ask| {
         let model = model.upgrade()?;
+        let named = |list: fn(&Model, &Words) -> Option<Value>| {
+            let mut words = words.lock().unwrap_or_else(PoisonError::into_inner);
+            let model = lock(&model);
+            Some(list(&model, Words::of(model.lang(), &mut words)?)?.to_string())
+        };
         match ask {
             Ask::Fights { limit, before } => Some(fights(&model, limit, before).to_string()),
             Ask::Fight(at) => past_fight(&model, at),
+            Ask::Wishes { limit, before } => {
+                Some(account::wishes(&lock(&model), limit, before).to_string())
+            }
+            Ask::Characters => Some(account::characters(&lock(&model))?.to_string()),
+            Ask::Items => Some(account::items_held(&lock(&model))?.to_string()),
+            Ask::Achievements => named(account::achievements),
+            Ask::Exploration => named(account::exploration),
         }
     })
 }
@@ -241,15 +256,25 @@ pub enum Request {
     Whole,
     Fight,
     State,
+    Characters,
+    Items,
+    Wishes,
+    Achievements,
+    Exploration,
     About,
 }
 
 impl Request {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 10] = [
         Self::Fights,
         Self::Whole,
         Self::Fight,
         Self::State,
+        Self::Characters,
+        Self::Items,
+        Self::Wishes,
+        Self::Achievements,
+        Self::Exploration,
         Self::About,
     ];
 
@@ -263,6 +288,11 @@ impl Request {
             },
             Self::Fight => "/fight".into(),
             Self::State => "/state".into(),
+            Self::Characters => "/characters".into(),
+            Self::Items => "/items".into(),
+            Self::Wishes => "/wishes?limit=10".into(),
+            Self::Achievements => "/achievements".into(),
+            Self::Exploration => "/exploration".into(),
             Self::About => "/".into(),
         }
     }
@@ -343,9 +373,6 @@ impl Watch {
             (self.follower, self.gains) = Default::default();
         }
         let lang = model.lang();
-        if self.words.as_ref().is_none_or(|words| words.lang != lang) {
-            self.words = Words::load(lang).ok();
-        }
 
         let state = state(&model);
         let fights = &model.combat.fights;
@@ -354,7 +381,7 @@ impl Watch {
             (&model.names, lang),
             Local::now().timestamp_millis(),
         );
-        if let Some(words) = &self.words {
+        if let Some(words) = Words::of(lang, &mut self.words) {
             events.extend(self.gains.look(&model, words));
         }
         if started {

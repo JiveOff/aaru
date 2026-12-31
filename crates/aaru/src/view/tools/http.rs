@@ -5,6 +5,9 @@ use std::sync::Mutex;
 use super::*;
 use crate::tools::Request;
 
+/// Height of the panels: every request fits.
+const ALL: f32 = 572.;
+
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Shown {
     #[default]
@@ -54,6 +57,31 @@ impl Language {
                 None,
                 "console.log(e.place?.name, e.team);",
                 "print(e[\"place\"], e[\"team\"])",
+            ),
+            Request::Characters => (
+                Some("characters"),
+                "for (const c of characters)\n  console.log(c.character.name, c.weapon?.name);",
+                "for c in characters:\n  print(c[\"character\"][\"name\"], c[\"weapon\"])",
+            ),
+            Request::Items => (
+                Some("items"),
+                "for (const i of items)\n  console.log(i.name, i.count);",
+                "for i in items:\n  print(i[\"name\"], i[\"count\"])",
+            ),
+            Request::Wishes => (
+                Some("wishes"),
+                "for (const w of wishes)\n  console.log(w.name, w.stars, w.pity);",
+                "for w in wishes:\n  print(w[\"name\"], w[\"stars\"], w[\"pity\"])",
+            ),
+            Request::Achievements => (
+                Some("achievements"),
+                "const done = achievements.filter((a) => a.done);\nconsole.log(done.length);",
+                "done = [a for a in achievements if a[\"done\"]]\nprint(len(done))",
+            ),
+            Request::Exploration => (
+                Some("areas"),
+                "for (const a of areas)\n  console.log(a.area.name, a.explored);",
+                "for a in areas:\n  print(a[\"area\"][\"name\"], a[\"explored\"])",
             ),
             Request::About => (
                 None,
@@ -158,7 +186,7 @@ impl Stats {
             .child(
                 panel()
                     .w_full()
-                    .h(px(PANEL))
+                    .h(px(ALL))
                     .overflow_hidden()
                     .py_1()
                     .children(rows),
@@ -236,7 +264,7 @@ impl Stats {
                             .children(copy.map(|copy| copy.framed())),
                     ),
             )
-            .child(code_panel(body, styles, cx))
+            .child(code_panel(body, styles, ALL, cx))
     }
 }
 
