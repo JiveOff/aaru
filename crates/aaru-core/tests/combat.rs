@@ -2875,6 +2875,11 @@ fn cryo_resonance_needs_cryo_before_the_hit() {
     let [lines, _] = fight.hit_buffs(&fight.hits[1]);
     assert_eq!(lines[0].stats, [(Stat::CritRate, Some(0.15))]);
     assert!(lines[0].on_cryo);
+    let [line] = &fight.buff_lines(ODETTE, 4000)[..] else {
+        panic!("one line");
+    };
+    assert_eq!(line.spans, [(2000, 2000), (3000, 3000)]);
+    assert!(fight.buff_lines(ODETTE, 1500).is_empty());
 }
 
 const MONA_HEXEREI: &str = "Avatar_Mona_HexenzirkelSkill";

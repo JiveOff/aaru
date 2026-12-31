@@ -242,6 +242,16 @@ impl Stats {
                         .child(self.amounts(line)),
                 )
         };
+        // Marks for hits are too narrow to hold it.
+        if line.on_cryo {
+            return self
+                .buff_track(line)
+                .h(px(24.))
+                .text_size(px(12.))
+                .child(label().h(px(18.)).px(px(6.)))
+                .children(marks(spans, px(18.), px(6.), color))
+                .into_any_element();
+        }
         let bars = spans.iter().enumerate().map(|(i, span)| {
             div()
                 .absolute()
@@ -303,21 +313,10 @@ impl Stats {
     }
 
     fn thin_line(&self, line: &Line, spans: Vec<(f32, f32)>, color: Hsla) -> AnyElement {
-        let bars = spans.into_iter().map(|(at, stop)| {
-            div()
-                .absolute()
-                .top(px(2.))
-                .h(px(3.))
-                .left(relative(at))
-                .w(relative(stop - at))
-                .min_w(px(2.))
-                .rounded_full()
-                .bg(color)
-        });
         self.buff_track(line)
             .h(px(7.))
             .hover(|style| style.bg(theme::hover()))
-            .children(bars)
+            .children(marks(spans, px(2.), px(3.), color))
             .into_any_element()
     }
 
@@ -481,4 +480,23 @@ pub(super) fn effects(amounts: &str) -> Div {
         .split(" · ")
         .map(|part| div().child(part.to_string()));
     h_flex().flex_wrap().gap_x_4().children(parts)
+}
+
+fn marks(
+    spans: Vec<(f32, f32)>,
+    top: Pixels,
+    height: Pixels,
+    color: Hsla,
+) -> impl Iterator<Item = Div> {
+    spans.into_iter().map(move |(at, stop)| {
+        div()
+            .absolute()
+            .top(top)
+            .h(height)
+            .left(relative(at))
+            .w(relative(stop - at))
+            .min_w(px(2.))
+            .rounded_full()
+            .bg(color)
+    })
 }

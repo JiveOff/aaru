@@ -87,6 +87,8 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
   player's client sends the hit: by the server's echo, it has changed for 1 hit in 6. The Cryo of
   the hit itself comes after it, so it does not count. On 1,470 hits, such targets give 11 to 12
   points more CRIT Rate; Electro on them, none.
+  On the timeline, its line only marks the hits of the character that got it
+  (`Fight::presence`): a tester took a bar over the whole fight for a bonus that never stops.
 - Some bonuses need more than a kind of hit (`Only`; what they need is in `data/buffs.json`),
   mostly Hexerei's. None was seen in a capture. Their amount must be known: Mona has the step of
   her constellation 4 without having it.
