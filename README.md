@@ -46,22 +46,22 @@ Click a picture to see it larger.
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <a href="docs/images/overview.png"><img src="docs/images/overview.png" alt="Aaru's overview: the current team, the last fight and achievements almost done"></a><br>
-      <sub>The overview</sub>
+      <a href="docs/images/overlay.png"><img src="docs/images/overlay.png" alt="The overlay over a real fight: the DPS of the team at the bottom left, the last actions at the top, the active buffs above the health bar"></a><br>
+      <sub>The overlay, over a fight</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <a href="docs/images/fight.png"><img src="docs/images/fight.png" alt="A fight in Aaru: DPS over time, who is on the field, the energy of each character and the buffs, all on the same timeline"></a><br>
-      <sub>A fight, second by second</sub>
+      <a href="docs/images/overview.png"><img src="docs/images/overview.png" alt="Aaru's overview: the current team, the last fight and achievements almost done"></a><br>
+      <sub>The overview</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <a href="docs/images/characters.png"><img src="docs/images/characters.png" alt="A character in Aaru: constellations, talents, stats, weapon and artifacts"></a><br>
-      <sub>A character</sub>
+      <a href="docs/images/fight.png"><img src="docs/images/fight.png" alt="A fight in Aaru: DPS over time, who is on the field, the energy of each character and the buffs, all on the same timeline"></a><br>
+      <sub>A fight, second by second</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <a href="docs/images/overlay.png"><img src="docs/images/overlay.png" alt="The preview of the overlay in Aaru's settings, with an example fight: the DPS of the team at the bottom left, the last actions at the top, the active buffs at the bottom"></a><br>
-      <sub>The overlay in a fight, previewed in the settings</sub>
+      <a href="docs/images/characters.png"><img src="docs/images/characters.png" alt="A character in Aaru: constellations, talents, stats, weapon and artifacts"></a><br>
+      <sub>A character</sub>
     </td>
   </tr>
   <tr>

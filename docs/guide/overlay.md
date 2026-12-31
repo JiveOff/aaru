@@ -3,10 +3,8 @@
 [All pages](README.md)
 
 <p align="center">
-  <img src="../images/overlay.png" alt="The preview of the overlay in Aaru's settings, with an example fight: the DPS of the team at the bottom left, the last actions at the top, the active buffs at the bottom" width="830">
+  <img src="../images/overlay.png" alt="The overlay over a real fight: the DPS of the team at the bottom left, the last actions at the top, the active buffs above the health bar" width="830">
 </p>
-
-This picture is the preview of the overlay in the settings, with an example fight.
 
 ## In a fight
 
