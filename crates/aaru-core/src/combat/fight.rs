@@ -87,7 +87,7 @@ pub struct Fight {
     pub absorbed: Vec<Hit>,
     pub enemies: BTreeMap<EntityId, Entity>,
     pub endgame: Option<Endgame>,
-    /// The Miliastra Wonderland's stage, for the DPS tests that Aaru knows.
+    /// The Miliastra Wonderland's stage.
     pub stage: Option<u64>,
     pub team: Vec<u64>,
     pub casts: Vec<Cast>,

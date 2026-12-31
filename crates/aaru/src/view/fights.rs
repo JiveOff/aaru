@@ -428,7 +428,7 @@ impl Stats {
                     .when(live, |this| this.child(dot(theme::red())))
                     // When room is short, the enemy matters more.
                     .children(
-                        self.mode_and_stage(&fight)
+                        self.mode_and_stage(&fight, model)
                             .map(|tag| tag.flex_1().min_w_0().truncate()),
                     ),
             )

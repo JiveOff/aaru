@@ -34,6 +34,8 @@ documentation and commits. The only exceptions are the French game names in
   nor put it in the settings, the diagnostic information or a message.
   The points marked on teyvat.me's map are only read when the player pastes a token, which reads all
   they have there: two requests, then it is forgotten. Never keep it, nor log it.
+  The name and the cover of the Miliastra's stage that the player enters are asked to HoYoLAB, with a switch of its
+  own: the stage's number and the server are sent, never the UID.
   The routes made by players are asked to api.qiqis-notebook.com when their list or one of them is
   shown, with a switch of its own: its team agreed on 2026-12-30, in exchange for a credit with a
   link and a clear user agent. Be gentle with it, see `docs/dev/routes.md`. The lists, the points and

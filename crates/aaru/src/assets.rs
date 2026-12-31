@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::thread;
 
 use aaru_core::online::images::{self, Store};
@@ -58,10 +58,32 @@ fn emote(name: &str) -> Option<Vec<u8>> {
     Some(file.data.into_owned())
 }
 
+/// The cover of the Miliastra's stage where the player is, never written to disk.
+static COVER: Mutex<Option<(String, Vec<u8>)>> = Mutex::new(None);
+
+/// Folder of the covers.
+pub const STAGES: &str = "stages";
+
+pub fn set_cover(stage: u64, bytes: Vec<u8>) {
+    *COVER.lock().unwrap_or_else(PoisonError::into_inner) =
+        Some((format!("{STAGES}/{stage}"), bytes));
+}
+
+fn cover(name: &str) -> Option<Vec<u8>> {
+    let cover = COVER.lock().unwrap_or_else(PoisonError::into_inner);
+    let (of, bytes) = cover.as_ref()?;
+    (of == name).then(|| bytes.clone())
+}
+
+fn has_cover(name: &str) -> bool {
+    let cover = COVER.lock().unwrap_or_else(PoisonError::into_inner);
+    cover.as_ref().is_some_and(|(of, _)| of == name)
+}
+
 /// Whether this image is there, such as "avatars/10000087". Otherwise, it is
 /// downloaded and will be soon.
 pub fn has_image(name: &str) -> bool {
-    emote(name).is_some() || STORE.as_ref().is_some_and(|store| store.has(name))
+    emote(name).is_some() || has_cover(name) || STORE.as_ref().is_some_and(|store| store.has(name))
 }
 
 /// Whether an image that is not there yet is being downloaded.
@@ -100,7 +122,9 @@ pub fn download(model: &Arc<Mutex<Model>>, stop: &Arc<AtomicBool>) {
 
 /// One of the game's images, if it is there.
 pub fn load(name: &str) -> Option<Vec<u8>> {
-    emote(name).or_else(|| STORE.as_ref()?.load(name))
+    emote(name)
+        .or_else(|| cover(name))
+        .or_else(|| STORE.as_ref()?.load(name))
 }
 
 pub struct Files;

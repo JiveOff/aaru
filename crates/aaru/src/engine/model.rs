@@ -38,6 +38,7 @@ use crate::accounts::{Files, Login, Saved};
 use crate::listing::Listing;
 use crate::presence::Presence;
 use crate::settings::Settings;
+use crate::stages::Stages;
 use crate::teyvat::Sender;
 use crate::tools::Running;
 use crate::wishes::Outcome;
@@ -117,6 +118,9 @@ pub struct Model {
     pub ledger_outcome: ledger::Outcome,
     /// `Settings::read_pages`.
     pub read_pages: bool,
+    /// `Settings::stage_names`.
+    pub stage_names: bool,
+    pub stages: Stages,
     /// When the pages opened in game were last read.
     pub pages_read: Vec<(Page, Instant)>,
     /// False when replaying: nothing is written to disk.
@@ -146,8 +150,8 @@ pub struct Model {
     pub account_version: u64,
     /// Changes whenever there is something new to display.
     pub version: u64,
-    pub(super) tracker: Tracker,
-    pub(super) lang: Lang,
+    pub(crate) tracker: Tracker,
+    pub(crate) lang: Lang,
 }
 
 impl Model {
@@ -181,6 +185,8 @@ impl Model {
             ledger: Arc::default(),
             ledger_outcome: ledger::Outcome::default(),
             read_pages: settings.read_pages,
+            stage_names: settings.stage_names,
+            stages: Stages::default(),
             pages_read: Vec::new(),
             persistent: false,
             unsaved: Unsaved::default(),
@@ -555,7 +561,8 @@ impl Model {
         self.tracker.set_zones(Zones::project(lang)?);
         self.names = Names::load(lang)?;
         self.lang = lang;
-        self.place = self.tracker.shown();
+        self.stages.forget();
+        self.locate();
         self.touch();
         Ok(())
     }

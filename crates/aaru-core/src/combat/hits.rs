@@ -268,7 +268,7 @@ impl Combat {
     fn open_fight(&mut self, at: i64) {
         let team = self.team_avatars();
         let own = self.own_avatars();
-        let stage = self.stage();
+        let stage = self.stage.or(self.dps_test.map(|test| test.id));
         let buffs = self.concerning_buffs();
         let Some(fight) = self.fights.back_mut().filter(|f| f.last_at().is_none()) else {
             return;

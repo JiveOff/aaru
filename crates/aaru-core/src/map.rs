@@ -10,6 +10,7 @@ mod official;
 pub mod passed;
 pub mod regions;
 pub mod routes;
+pub mod stages;
 #[cfg(test)]
 mod tests;
 pub mod teyvat_map;

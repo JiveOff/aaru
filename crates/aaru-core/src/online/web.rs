@@ -1,5 +1,5 @@
 //! Requests to the Internet. Only these parts of Aaru make any: the wishes, the ledger, the
-//! images, the map, the descriptions of talents, the upcoming characters, the players' routes,
+//! images, the map, the Miliastra's stages, the descriptions of talents, the upcoming characters, the players' routes,
 //! the announcements, the search for a new version with its download and its news, and the
 //! account sent to Teyvat.me (`teyvat`).
 
@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
-use ureq::typestate::WithoutBody;
+use ureq::typestate::{WithBody, WithoutBody};
 use ureq::{Agent, RequestBuilder};
 
 /// The heaviest answers are about 1 MB.
@@ -74,6 +74,16 @@ pub fn download_if_new(address: &str, mark: Option<&str>, max: u64) -> Result<Op
 
 pub fn ask(address: &str, question: &serde_json::Value) -> Result<Vec<u8>> {
     let request = agent(Duration::from_secs(20)).post(address);
+    read(request, question)
+}
+
+/// The same for the sites of HoYoverse that answer in several languages, such as "en-us".
+pub fn ask_in(address: &str, question: &serde_json::Value, lang: &str) -> Result<Vec<u8>> {
+    let request = agent(Duration::from_secs(20)).post(address);
+    read(request.header("X-Rpc-Language", lang), question)
+}
+
+fn read(request: RequestBuilder<WithBody>, question: &serde_json::Value) -> Result<Vec<u8>> {
     let request = request.header("Content-Type", "application/json");
     let mut answer = request.send(question.to_string())?;
     let body = answer.body_mut().with_config().limit(MAX_BYTES);
