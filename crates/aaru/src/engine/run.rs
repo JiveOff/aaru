@@ -17,7 +17,7 @@ use anyhow::Result;
 use super::lock;
 use super::model::{Model, Status};
 use crate::settings::Settings;
-use crate::{accounts, ledger, settings, teyvat, tools};
+use crate::{accounts, ledger, settings, stages, teyvat, tools};
 
 /// The game sends changes in bursts, and each save rewrites a whole file.
 #[cfg(any(windows, target_os = "linux"))]
@@ -76,9 +76,8 @@ pub(super) fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
                     model.tools.packet(&decoded);
                     read(shared, &mut model, at, decoded);
                 }
-                let place = model.tracker.shown();
-                if place != model.place {
-                    model.place = place;
+                stages::look(shared, &mut model);
+                if model.locate() {
                     model.touch();
                 }
                 for what in model.tracker.take_unknown() {
@@ -148,6 +147,7 @@ fn read(shared: &Arc<Mutex<Model>>, model: &mut Model, at: i64, decoded: Decoded
                 model.tracker.command(dir, id, &message);
             }
             model.combat.endgame = model.tracker.endgame();
+            model.combat.stage = model.tracker.stage();
             model.command(at, dir, id, &message);
             ledger::watch(shared, model, dir, id, &message);
         }

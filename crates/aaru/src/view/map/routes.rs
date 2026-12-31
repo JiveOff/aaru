@@ -3,11 +3,13 @@
 mod making;
 mod materials;
 mod steps;
+mod unfinished;
 
 use std::sync::Arc;
 
 use aaru_core::map::guide::{Guide, Need, Source, Target};
 use aaru_core::map::routes::{Atlas, Kind as GateKind, ORES, SPECIALTIES, Step};
+use aaru_core::map::unfinished::Unfinished;
 use aaru_core::map::water::Water;
 use aaru_core::map::{Label, Place, routes as core};
 use aaru_core::online::images::LABELS;
@@ -84,6 +86,8 @@ pub(super) struct RouteView {
     /// `None` while it is being made.
     made: Option<(Key, Option<Rc<[Step]>>)>,
     step: Option<usize>,
+    /// The guide has to start once the steps are known.
+    pub(super) resumes: bool,
     /// The map has to move to the route.
     aim: bool,
     /// The kinds of points that the player has no teleport point for yet.
@@ -108,6 +112,7 @@ impl RouteView {
         self.players.chosen = None;
         self.made = None;
         self.step = None;
+        self.resumes = false;
     }
 
     pub(super) fn forget_failures(&mut self) {
@@ -186,6 +191,8 @@ struct Open<'a> {
     steps: &'a [Step],
     step: Option<usize>,
     guide: Option<&'a Guide>,
+    /// How far the player went, once it is begun.
+    kept: Option<&'a Unfinished>,
     growing: &'a HashSet<u64>,
 }
 
@@ -220,8 +227,30 @@ impl Open<'_> {
     fn left(&self, stop: &Place) -> usize {
         match self.guide {
             Some(guide) if guide.is_left(stop.id) => guide.left(stop.id),
-            _ => self.size(stop),
+            Some(_) => self.size(stop),
+            None => {
+                let taken = self.kept.and_then(|kept| kept.stops.taken.get(&stop.id));
+                let taken = taken.filter(|_| self.is_left(stop));
+                self.size(stop).saturating_sub(taken.copied().unwrap_or(0))
+            }
         }
+    }
+
+    fn progress(&self) -> Option<(usize, usize)> {
+        if let Some(guide) = self.guide {
+            return Some(guide.progress());
+        }
+        self.kept.filter(|_| !self.steps.is_empty())?;
+        let stops = self.steps.iter().flat_map(|step| &step.stops);
+        let all: usize = stops.clone().map(|stop| self.size(stop)).sum();
+        let left = stops.filter(|stop| self.is_left(stop));
+        let left: usize = left.map(|stop| self.left(stop)).sum();
+        Some((all - left, all))
+    }
+
+    fn was_done(&self, stop: &Place) -> bool {
+        self.kept
+            .is_some_and(|kept| kept.stops.done.contains(&stop.id))
     }
 
     /// There are only things to gather.
@@ -236,6 +265,7 @@ impl Open<'_> {
         match self.guide {
             _ if self.is_left(stop) => draw::Stop::Left,
             Some(guide) if guide.is_done(stop.id) => draw::Stop::Done,
+            None if self.was_done(stop) => draw::Stop::Done,
             _ => draw::Stop::Empty,
         }
     }
@@ -243,7 +273,12 @@ impl Open<'_> {
     fn is_left(&self, stop: &Place) -> bool {
         match self.guide {
             Some(guide) => guide.is_left(stop.id),
-            None => !self.growing.contains(&stop.id),
+            None => {
+                let absent = |kept: &Unfinished| kept.stops.absent.contains(&stop.id);
+                !self.growing.contains(&stop.id)
+                    && !self.was_done(stop)
+                    && !self.kept.is_some_and(absent)
+            }
         }
     }
 }
@@ -326,12 +361,16 @@ impl MapView {
         };
         let guide = model.guide.as_ref();
         let guide = guide.filter(|guide| guide.map == self.map && guide.source == source);
+        let kept = model.unfinished.of(&source, self.map.scene);
         let (steps, step) = match guide {
             Some(guide) => (&guide.steps[..], Some(guide.step)),
-            None => (
-                self.routes.steps().map_or(&[][..], |steps| steps),
-                self.routes.step,
-            ),
+            None => {
+                let steps = self.routes.steps().map_or(&[][..], |steps| steps);
+                let next = kept.and_then(|kept| kept.stops.next);
+                let is_next = |step: &Step| step.stops.iter().any(|stop| Some(stop.id) == next);
+                let step = self.routes.step;
+                (steps, step.or_else(|| steps.iter().position(is_next)))
+            }
         };
         Some(Open {
             source,
@@ -342,6 +381,7 @@ impl MapView {
             steps,
             step,
             guide,
+            kept,
             growing: &self.routes.growing,
         })
     }

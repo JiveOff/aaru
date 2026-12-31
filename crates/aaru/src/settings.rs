@@ -48,6 +48,8 @@ pub struct Settings {
     pub true_exploration: bool,
     /// Read the wishes and the history of the account when the player opens them in game.
     pub read_pages: bool,
+    /// Ask HoYoLAB for the name of the Miliastra's stage where the player is.
+    pub stage_names: bool,
     pub updates: bool,
     /// Last version whose news were read, or the first one used. `None` before 0.1.2.
     pub news_read: Option<String>,
@@ -134,6 +136,7 @@ impl Default for Settings {
             notebook: true,
             true_exploration: false,
             read_pages: true,
+            stage_names: true,
             updates: true,
             news_read: None,
             // Those there were up to 0.1.3, which did not write it down.

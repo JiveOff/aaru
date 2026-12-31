@@ -74,6 +74,14 @@ impl Tracker {
         std::mem::take(&mut self.unknown)
     }
 
+    /// The Miliastra's stage where the player is.
+    pub fn stage(&self) -> Option<u64> {
+        match self.position.miliastra {
+            Some(Miliastra::Stage(id)) => Some(id),
+            _ => None,
+        }
+    }
+
     pub fn endgame(&self) -> Option<Endgame> {
         self.position.endgame
     }
@@ -261,11 +269,8 @@ impl Tracker {
                     Endgame::Stygian(None) => texts.season(&endgame::today()).map(str::to_owned),
                     Endgame::Wonderland => match p.miliastra {
                         Some(Miliastra::Lobby) => Some(texts.lobby.clone()),
-                        // Made by players: only the names of those that Aaru knows.
-                        Some(Miliastra::Stage(id)) => {
-                            protocol::current().stage.name(id).map(str::to_owned)
-                        }
-                        None => None,
+                        // Its name is asked to HoYoLAB: see `stages`.
+                        _ => None,
                     },
                     _ => texts.detail(at),
                 },

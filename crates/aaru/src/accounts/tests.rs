@@ -3,6 +3,10 @@ use aaru_core::combat::Fight;
 use aaru_core::combat::endgame::Endgame;
 use aaru_core::combat::history::Summary;
 use aaru_core::combat::marks::DAY_MS;
+use aaru_core::map::guide::{Guide, Source};
+use aaru_core::map::routes::Step;
+use aaru_core::map::world::Player;
+use aaru_core::map::{MAPS, Place};
 
 use super::files::{delete_outdated, delete_set_aside, nothing_saved};
 use super::*;
@@ -112,6 +116,55 @@ fn the_points_ticked_leave_with_the_account() {
     assert!(model.has_point(teyvat, 5) && model.has_point(teyvat, 6));
     model.clear();
     assert!(!model.has_point(teyvat, 5) && !model.has_point(teyvat, 6));
+}
+
+#[test]
+fn a_route_left_is_saved_until_it_is_over() {
+    let mut model = model();
+    (model.uid, model.persistent) = (Some(1), true);
+    let stop = |id, north| Place {
+        id,
+        at: MAPS[0].place([north, 0., 0.]),
+        floor: 0,
+    };
+    let step = Step {
+        start: None,
+        locked: None,
+        stops: vec![stop(1, 0.), stop(2, 90.)],
+        length: 90.,
+    };
+    let source = Source::Label(1);
+    let mut guide = Guide::new(
+        &MAPS[0],
+        Arc::default(),
+        source.clone(),
+        None,
+        "Qingxin".into(),
+        None,
+        vec![step],
+    );
+    guide.start();
+    model.guide = Some(guide);
+    let mut walk = |north: f32| {
+        let guide = model.guide.as_mut().unwrap();
+        guide.follow(Some(Player {
+            scene: 3,
+            at: [north, 0., 0.],
+            facing: 0.,
+        }));
+        model.keep_route();
+        let saved = model.take_unsaved().files;
+        let kept = model.unfinished.of(&source, 3).map(|left| left.progress);
+        (
+            saved.iter().any(|(path, _)| path.ends_with(UNFINISHED)),
+            kept,
+        )
+    };
+    assert_eq!(walk(0.), (false, None));
+    assert_eq!(walk(50.), (true, Some((1, 2))));
+    assert_eq!(walk(90.), (true, Some((1, 2))));
+    assert_eq!(walk(200.), (true, None));
+    assert_eq!(walk(200.), (false, None));
 }
 
 #[test]

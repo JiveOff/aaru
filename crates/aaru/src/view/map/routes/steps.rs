@@ -35,7 +35,7 @@ impl Stats {
                 this.change_blocks();
                 cx.notify();
             }));
-        let count = match open.guide.map(Guide::progress) {
+        let count = match open.progress() {
             Some((done, all)) => text.gathered(done, all),
             None if open.steps.is_empty() && open.count == 0 => String::new(),
             None if open.steps.is_empty() => text.to_gather(open.count),
@@ -81,6 +81,7 @@ impl Stats {
                 .child(head)
                 .children(credit)
                 .children(self.sources(&open, cx))
+                .children(self.left_row(&open, cx))
                 .children(self.guide_switch(&open, model.linked(), cx))
                 .child(
                     div().flex_1().min_h_0().child(
@@ -209,7 +210,7 @@ impl Stats {
         )
     }
 
-    fn set_guide(&mut self, on: bool, cx: &mut Context<Self>) {
+    pub(super) fn set_guide(&mut self, on: bool, cx: &mut Context<Self>) {
         let engine = self.engine.clone();
         let mut model = engine.model();
         let view = &self.map_view;
@@ -227,13 +228,26 @@ impl Stats {
             let (source, name, image, item, targets) = open;
             let mut guide = Guide::new(view.map, atlas, source, item, name, image, steps.to_vec());
             guide.targets = targets;
+            guide.complete = match &guide.source {
+                Source::Label(label) if guide.atlas.has_official(*label) => {
+                    Some(view.filters.complete_routes)
+                }
+                _ => None,
+            };
+            let player = view.routes.players.chosen.as_ref();
+            guide.listed = player.map(|(listed, _)| listed.clone());
             guide.leave_out(view.routes.growing.clone());
             guide.follow(model.world.player);
-            match view.routes.step {
-                Some(step) => guide.choose(step),
+            let kept = model.unfinished.of(&guide.source, view.map.scene);
+            match kept {
+                Some(kept) => guide.resume(&kept.stops),
                 None => guide.start(),
             }
+            if let Some(step) = view.routes.step.filter(|step| *step != guide.step) {
+                guide.choose(step);
+            }
             model.guide = Some(guide);
+            model.keep_route();
             model.touch();
             drop(model);
             self.map_view.routes.players.remember_guided();
@@ -289,6 +303,7 @@ impl Stats {
             if guide.step != step {
                 guide.choose(step);
             }
+            model.keep_route();
             model.touch();
         }
         self.map_view.routes.step = Some(step);

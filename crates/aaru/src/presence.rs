@@ -7,6 +7,7 @@ use aaru_core::local::discord::Status;
 use aaru_core::map::tracker::Image;
 use serde::{Deserialize, Serialize};
 
+use crate::assets::STAGES;
 use crate::engine::Model;
 use crate::text::Text;
 
@@ -67,6 +68,8 @@ pub struct Presence {
     pub small: Picture,
     pub favorite: Option<u64>,
     pub time: bool,
+    /// The Miliastra's stage instead of the mode, wherever `Picture::Place` is.
+    pub stage: bool,
 }
 
 impl Default for Presence {
@@ -78,6 +81,7 @@ impl Default for Presence {
             small: Picture::Character,
             favorite: None,
             time: true,
+            stage: false,
         }
     }
 }
@@ -197,7 +201,9 @@ fn describe(piece: Piece, model: &Model, text: &Text) -> Option<String> {
             (!names.is_empty()).then(|| names.join(", "))
         }
         Piece::Dps => {
-            let fight = model.live_fight()?;
+            // The result of a DPS test stays until the next one.
+            let here = || model.combat.last_test().filter(|_| model.place.is_some());
+            let fight = model.live_fight().or_else(here)?;
             // Rounded: Discord limits the number of updates.
             let thousands = (fight.tally(model.count).dps() / 1000.0).round();
             Some(format!("{}k {}", text.number(thousands), text.dps))
@@ -226,6 +232,9 @@ fn visual(picture: Picture, model: &Model) -> Option<Visual> {
         Picture::Character => avatar(model.combat.on_field?),
         Picture::Favorite => avatar(model.presence.favorite?),
         Picture::Place => {
+            if let Some(cover) = cover(model) {
+                return Some(cover);
+            }
             let image = model.place.as_ref()?.image.clone()?;
             let (folder, file) = match model.combat.endgame {
                 Some(Endgame::Stygian(Some(at))) => ("bosses", at.boss.to_string()),
@@ -242,6 +251,19 @@ fn visual(picture: Picture, model: &Model) -> Option<Visual> {
             })
         }
     }
+}
+
+fn cover(model: &Model) -> Option<Visual> {
+    let (id, stage) = model.stages.here.as_ref()?;
+    let image = Image {
+        key: stage.square().filter(|_| model.presence.stage)?,
+        text: stage.name.clone(),
+    };
+    Some(Visual {
+        image,
+        folder: STAGES,
+        file: id.to_string(),
+    })
 }
 
 #[cfg(test)]

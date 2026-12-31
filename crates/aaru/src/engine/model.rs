@@ -20,12 +20,13 @@ use aaru_core::combat::{Combat, Count, Fight, history};
 use aaru_core::lang::Lang;
 use aaru_core::local::discord::Link;
 use aaru_core::map::found::Found;
-use aaru_core::map::guide::{Guide, Now};
+use aaru_core::map::guide::{Guide, Now, Source};
 use aaru_core::map::harvest::Harvest;
 use aaru_core::map::passed::Passed;
 use aaru_core::map::ticks::Ticks;
 use aaru_core::map::tracker::{Shown, Tracker};
 use aaru_core::map::trail::Trail;
+use aaru_core::map::unfinished::Shelf;
 use aaru_core::map::world::{Gather, World};
 use aaru_core::map::zones::Zones;
 use aaru_core::names::Names;
@@ -38,6 +39,7 @@ use crate::accounts::{Files, Login, Saved};
 use crate::listing::Listing;
 use crate::presence::Presence;
 use crate::settings::Settings;
+use crate::stages::Stages;
 use crate::teyvat::Sender;
 use crate::tools::Running;
 use crate::wishes::Outcome;
@@ -67,6 +69,7 @@ pub struct Unsaved {
     pub account: bool,
     pub chests: bool,
     pub harvest: bool,
+    pub unfinished: bool,
     pub passed: bool,
     pub fights: Vec<Fight>,
 }
@@ -93,6 +96,8 @@ pub struct Model {
     /// Where the game would have sent them the Mora chests left, unless `trails` is off.
     pub passed: Passed,
     pub guide: Option<Guide>,
+    /// The routes that they left before the end.
+    pub unfinished: Shelf,
     pub goals: Vec<Goal>,
     /// Of the upcoming characters, once their page is known.
     pub prices: Prices,
@@ -117,6 +122,9 @@ pub struct Model {
     pub ledger_outcome: ledger::Outcome,
     /// `Settings::read_pages`.
     pub read_pages: bool,
+    /// `Settings::stage_names`.
+    pub stage_names: bool,
+    pub stages: Stages,
     /// When the pages opened in game were last read.
     pub pages_read: Vec<(Page, Instant)>,
     /// False when replaying: nothing is written to disk.
@@ -146,8 +154,8 @@ pub struct Model {
     pub account_version: u64,
     /// Changes whenever there is something new to display.
     pub version: u64,
-    pub(super) tracker: Tracker,
-    pub(super) lang: Lang,
+    pub(crate) tracker: Tracker,
+    pub(crate) lang: Lang,
 }
 
 impl Model {
@@ -167,6 +175,7 @@ impl Model {
             found: Found::default(),
             passed: Passed::default(),
             guide: None,
+            unfinished: Shelf::default(),
             goals: Vec::new(),
             prices: Prices::new(),
             since: None,
@@ -181,6 +190,8 @@ impl Model {
             ledger: Arc::default(),
             ledger_outcome: ledger::Outcome::default(),
             read_pages: settings.read_pages,
+            stage_names: settings.stage_names,
+            stages: Stages::default(),
             pages_read: Vec::new(),
             persistent: false,
             unsaved: Unsaved::default(),
@@ -317,8 +328,29 @@ impl Model {
             guide.over = None;
         }
         if changed {
+            self.keep_route();
             self.touch();
         }
+    }
+
+    /// Keeps how far the player is along the route, or nothing once it is over.
+    pub fn keep_route(&mut self) {
+        let Some(guide) = &self.guide else { return };
+        self.unsaved.unfinished |= match guide.unfinished() {
+            Some(route) => {
+                self.unfinished.keep(route);
+                true
+            }
+            None if guide.now() == Now::Finished => {
+                self.unfinished.forget(&guide.source, guide.map.scene)
+            }
+            None => false,
+        };
+    }
+
+    pub fn forget_route(&mut self, source: &Source, scene: u64) {
+        self.unsaved.unfinished |= self.unfinished.forget(source, scene);
+        self.touch();
     }
 
     /// Even without a route: the next one will leave out what has not grown back.
@@ -419,6 +451,9 @@ impl Model {
         }
         if unsaved.harvest {
             add(accounts::HARVEST, serde_json::to_vec(&self.harvest));
+        }
+        if unsaved.unfinished {
+            add(accounts::UNFINISHED, serde_json::to_vec(&self.unfinished));
         }
         if unsaved.passed {
             add(accounts::PASSED, serde_json::to_vec(&self.passed));
@@ -555,7 +590,8 @@ impl Model {
         self.tracker.set_zones(Zones::project(lang)?);
         self.names = Names::load(lang)?;
         self.lang = lang;
-        self.place = self.tracker.shown();
+        self.stages.forget();
+        self.locate();
         self.touch();
         Ok(())
     }

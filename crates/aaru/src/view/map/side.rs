@@ -213,6 +213,7 @@ impl Stats {
             .children((!routes).then(|| self.import_row(model, cx)).flatten())
             .children(model.linked().then(|| self.in_game(cx)).flatten())
             .children(self.guide_row(model, cx))
+            .children(routes.then(|| self.resume_row(model, cx)).flatten())
             .child(
                 div().flex_1().min_h_0().child(
                     v_flex()

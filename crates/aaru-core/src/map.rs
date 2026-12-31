@@ -10,12 +10,14 @@ mod official;
 pub mod passed;
 pub mod regions;
 pub mod routes;
+pub mod stages;
 #[cfg(test)]
 mod tests;
 pub mod teyvat_map;
 pub mod ticks;
 pub mod tracker;
 pub mod trail;
+pub mod unfinished;
 pub mod water;
 pub mod world;
 pub mod zones;

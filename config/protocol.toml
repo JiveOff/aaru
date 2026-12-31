@@ -47,8 +47,8 @@ id = 1
 # game, beside the UID. `on_hit` tells that the first hit starts the timer. Its key is not
 # here: it changes when the author updates the stage.
 dps_tests = [
-    { id = 24801105423, name = "DPS Test Dummy++" },
-    { id = 29090551272, name = "DPS Dummy Calculator", on_hit = true },
+    { id = 24801105423 }, # DPS Test Dummy++
+    { id = 29090551272, on_hit = true }, # DPS Dummy Calculator
 ]
 
 # Received on every loading screen. In a stage only: stage = { info = { id } }. A login

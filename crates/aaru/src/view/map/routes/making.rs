@@ -38,6 +38,7 @@ impl Stats {
         self.map_view.look_at_locks(model);
         self.make_route(model, cx);
         self.look_at_growth(model);
+        self.guide_soon(cx);
         if self.map_view.routes.aim
             && self.map_view.bounds.get().size.width > px(0.)
             && let Some(open) = self
@@ -221,6 +222,8 @@ impl Stats {
                 if let Some(guide) = guide {
                     guide.leave_out(growing);
                     guide.change(steps.clone());
+                    guide.complete = Some(key.complete);
+                    model.keep_route();
                     model.touch();
                 }
                 *waiting = Some(steps.into());
