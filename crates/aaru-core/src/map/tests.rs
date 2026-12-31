@@ -18,6 +18,8 @@ fn chest(kind: Kind, x: f32, z: f32) -> Chest {
         config: 1,
         scene: 3,
         kind,
+        gadget: 0,
+        raw_state: 0,
         at: [x, 0., z],
         state: State::Ready,
         seen: 0,

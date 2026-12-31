@@ -223,8 +223,9 @@ Aaru has no server, no account and no telemetry. What it knows about you is stor
 - **To fan sites**: requests for the game's images, to [gi.yatta.moe](https://gi.yatta.moe), and
   for the routes made by players, to [Qiqi's Notebook](https://qiqis-notebook.com).
 - **To GitHub**: requests for new versions, their notes and announcements.
-- **To [Teyvat.me](https://teyvat.me)**, only if you turn it on: your UID and the parts of your
-  account that you choose. Bringing your points from its map uses a token that you paste.
+- **To [Teyvat.me](https://teyvat.me)**, only if you turn it on: your UID, the parts of your
+  account that you choose, and the chests that you open. Bringing your points from its map uses a
+  token that you paste, kept only if you want them up to date.
 
 Some other settings, off by default, ask another site: each one names it. All of this can be
 turned off, except what you ask for yourself. [Every request, with when it is made](docs/guide/data.md).

@@ -96,6 +96,8 @@ fn survives_a_round_trip_and_missing_fields() {
         },
         teyvat: Sending {
             on: true,
+            chests: false,
+            follow: true,
             live: true,
             parts: vec![Part::Weapons],
         },

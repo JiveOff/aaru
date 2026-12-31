@@ -11,6 +11,7 @@ pub struct Teyvat {
     pub remove_key: &'static str,
     pub find_key: &'static str,
     pub not_a_key: &'static str,
+    pub a_token: &'static str,
     pub parts: &'static str,
     pub parts_detail: &'static str,
     characters: [&'static str; 2],
@@ -23,6 +24,10 @@ pub struct Teyvat {
     rank: &'static str,
     pub live: &'static str,
     pub live_detail: &'static str,
+    pub chests: &'static str,
+    pub chests_detail: &'static str,
+    /// After the number of chests sent.
+    pub chests_sent: [&'static str; 2],
     pub nothing: &'static str,
     pub accepted: &'static str,
     pub when_connected: &'static str,
@@ -42,6 +47,16 @@ pub struct Teyvat {
     pub send_now: &'static str,
     pub points: &'static str,
     pub points_detail: &'static str,
+    pub follow: &'static str,
+    pub follow_detail: &'static str,
+    pub token: &'static str,
+    pub token_detail: &'static str,
+    pub find_token: &'static str,
+    pub not_a_token: &'static str,
+    pub a_key: &'static str,
+    pub points_waiting: &'static str,
+    /// Followed by a time.
+    pub points_read: &'static str,
 }
 
 impl Teyvat {
@@ -66,13 +81,14 @@ pub(super) static ENGLISH: Teyvat = Teyvat {
     detail: "A fan site that follows your account over time. While this is off, nothing goes there.",
     key: "Import key",
     #[cfg(windows)]
-    key_detail: "Kept by Windows, never in the settings nor in the diagnostic information.",
+    key_detail: "In the settings of Teyvat.me, under \"Teyvat.me Capture (all accounts)\". Kept by Windows, never in the settings nor in the diagnostic information.",
     #[cfg(not(windows))]
-    key_detail: "Kept in a file that only you can read, never in the settings nor in the diagnostic information.",
+    key_detail: "In the settings of Teyvat.me, under \"Teyvat.me Capture (all accounts)\". Kept in a file that only you can read, never in the settings nor in the diagnostic information.",
     save_key: "Save",
     remove_key: "Remove",
     find_key: "Where is my key?",
-    not_a_key: "This is not an import key: they start with gdt_.",
+    not_a_key: "This is not an import key: they start with gdt_uk_ or gdt_ik_.",
+    a_token: "This is an API token (gdt_pat_), not an import key: nothing was sent. On the same page of Teyvat.me, the key is under \"Teyvat.me Capture (all accounts)\". The token is for the points of the map, below.",
     parts: "What goes there",
     parts_detail: "Your UID always goes: it tells the site whose account this is.",
     characters: ["Characters", "Levels, talents, friendship"],
@@ -85,6 +101,9 @@ pub(super) static ENGLISH: Teyvat = Teyvat {
     rank: "Adventure Rank",
     live: "Live sync",
     live_detail: "What changes, while you play. Otherwise, once each time you log into the game.",
+    chests: "Chests of the map",
+    chests_detail: "Those you open in game, as you open them, and those you pass by still closed. What you mark by hand does not go.",
+    chests_sent: ["chest sent", "chests sent"],
     nothing: "Nothing sent yet",
     accepted: "Key accepted",
     when_connected: "Your account goes the next time you log into the game.",
@@ -103,7 +122,19 @@ pub(super) static ENGLISH: Teyvat = Teyvat {
     see: "See on Teyvat.me",
     send_now: "Send now",
     points: "Points of the map",
-    points_detail: "Bring the points marked on Teyvat.me into Aaru, with an API token.",
+    points_detail: "Bring the points you marked by hand on Teyvat.me into Aaru, with an API token. Its API does not give the chests recorded by Teyvat.me Capture.",
+    follow: "Keep them up to date",
+    follow_detail: "Aaru keeps your token and reads your points again every 5 minutes while you play. It adds some, never removes any. Turning this off forgets the token.",
+    token: "API token",
+    #[cfg(windows)]
+    token_detail: "It can read your whole account on Teyvat.me: make it without any right to write. Kept by Windows, never in the settings nor in the diagnostic information.",
+    #[cfg(not(windows))]
+    token_detail: "It can read your whole account on Teyvat.me: make it without any right to write. Kept in a file that only you can read, never in the settings nor in the diagnostic information.",
+    find_token: "Make a token",
+    not_a_token: "This is not an API token: they start with gdt_pat_.",
+    a_key: "This is an import key, not an API token: tokens start with gdt_pat_, and are made just below on the same page.",
+    points_waiting: "About to read your points",
+    points_read: "Up to date at",
 };
 
 pub(super) static FRENCH: Teyvat = Teyvat {
@@ -111,13 +142,14 @@ pub(super) static FRENCH: Teyvat = Teyvat {
     detail: "Un site de fans qui suit ton compte dans le temps. Tant que c'est coupé, rien n'y part.",
     key: "Clé d'import",
     #[cfg(windows)]
-    key_detail: "Rangée par Windows, jamais dans les réglages ni dans le diagnostic.",
+    key_detail: "Dans les réglages de Teyvat.me, sous « Teyvat.me Capture (tous les comptes) ». Rangée par Windows, jamais dans les réglages ni dans le diagnostic.",
     #[cfg(not(windows))]
-    key_detail: "Rangée dans un fichier que toi seul peux lire, jamais dans les réglages ni dans le diagnostic.",
+    key_detail: "Dans les réglages de Teyvat.me, sous « Teyvat.me Capture (tous les comptes) ». Rangée dans un fichier que toi seul peux lire, jamais dans les réglages ni dans le diagnostic.",
     save_key: "Enregistrer",
     remove_key: "Retirer",
     find_key: "Où trouver ma clé ?",
-    not_a_key: "Ce n'est pas une clé d'import : elles commencent par gdt_.",
+    not_a_key: "Ce n'est pas une clé d'import : elles commencent par gdt_uk_ ou gdt_ik_.",
+    a_token: "C'est un jeton d'API (gdt_pat_), pas une clé d'import : rien n'est parti. Sur la même page de Teyvat.me, la clé est sous « Teyvat.me Capture (tous les comptes) ». Le jeton, lui, sert aux points de la carte, plus bas.",
     parts: "Ce qui part",
     parts_detail: "Ton UID part toujours : c'est lui qui dit au site de quel compte il s'agit.",
     characters: ["Personnages", "Niveaux, aptitudes, amitié"],
@@ -130,6 +162,9 @@ pub(super) static FRENCH: Teyvat = Teyvat {
     rank: "Rang d'aventure",
     live: "Synchro en direct",
     live_detail: "Ce qui change, pendant que tu joues. Sinon, une fois par connexion au jeu.",
+    chests: "Coffres de la carte",
+    chests_detail: "Ceux que tu ouvres en jeu, au fur et à mesure, et ceux que tu croises encore fermés. Ce que tu coches à la main ne part pas.",
+    chests_sent: ["coffre envoyé", "coffres envoyés"],
     nothing: "Rien d'envoyé pour l'instant",
     accepted: "Clé acceptée",
     when_connected: "Ton compte partira à ta prochaine connexion au jeu.",
@@ -148,5 +183,17 @@ pub(super) static FRENCH: Teyvat = Teyvat {
     see: "Voir sur Teyvat.me",
     send_now: "Envoyer maintenant",
     points: "Points de la carte",
-    points_detail: "Récupère dans Aaru les points cochés sur Teyvat.me, avec un jeton d'API.",
+    points_detail: "Récupère dans Aaru les points que tu as cochés à la main sur Teyvat.me, avec un jeton d'API. Leur API ne donne pas les coffres relevés par Teyvat.me Capture.",
+    follow: "Les garder à jour",
+    follow_detail: "Aaru garde ton jeton et relit tes points toutes les 5 minutes pendant que tu joues. Il en ajoute, il n'en retire jamais. Si tu coupes, il oublie le jeton.",
+    token: "Jeton d'API",
+    #[cfg(windows)]
+    token_detail: "Il peut lire tout ton compte sur Teyvat.me : crée-le sans aucun droit d'écriture. Rangé par Windows, jamais dans les réglages ni dans le diagnostic.",
+    #[cfg(not(windows))]
+    token_detail: "Il peut lire tout ton compte sur Teyvat.me : crée-le sans aucun droit d'écriture. Rangé dans un fichier que toi seul peux lire, jamais dans les réglages ni dans le diagnostic.",
+    find_token: "Créer un jeton",
+    not_a_token: "Ce n'est pas un jeton d'API : ils commencent par gdt_pat_.",
+    a_key: "C'est une clé d'import, pas un jeton d'API : les jetons commencent par gdt_pat_, et se créent juste en dessous sur la même page.",
+    points_waiting: "Tes points vont être lus",
+    points_read: "À jour à",
 };

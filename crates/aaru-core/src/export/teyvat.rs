@@ -4,6 +4,7 @@
 //! The site's contract: https://teyvat.me/developers, and `docs/plans/live-sync.md` in
 //! github.com/tawan475/teyvat.me-tracker for the deltas.
 
+mod chests;
 #[cfg(test)]
 mod tests;
 
@@ -15,13 +16,15 @@ use anyhow::Result;
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use serde::Deserialize;
-use serde::de::DeserializeOwned;
+use serde::de::{DeserializeOwned, IgnoredAny};
 use serde_json::Value;
 use ureq::Agent;
 use ureq::http::{Request, StatusCode};
 
+pub use self::chests::ChestLog;
 use crate::export::leyline::{MOST_CHANGES, Reason, Shared};
 use crate::local::server;
+use crate::map::teyvat_map::Token;
 use crate::online::web;
 
 pub const SITE: &str = "https://teyvat.me";
@@ -59,9 +62,12 @@ impl fmt::Debug for Key {
 
 impl Key {
     /// `None` if it does not look like one: anything may be in the clipboard, and it must not
-    /// be sent.
+    /// be sent. A token of the site's API, that the player finds on the same page, is none.
     pub fn new(text: &str) -> Option<Self> {
         let text = text.trim();
+        if Token::new(text).is_some() {
+            return None;
+        }
         let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-');
         let valid = text.starts_with("gdt_") && text.len() <= 200 && text.chars().all(plain);
         valid.then(|| Self(text.to_owned()))
@@ -103,6 +109,14 @@ pub struct Owner {
     /// Of the account that the key is for, once the site knows it. A key for all the accounts
     /// of the player has none.
     pub uid: Option<String>,
+    pub upload: Upload,
+}
+
+/// What the site takes, besides the account.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Upload {
+    pub live_chests: bool,
 }
 
 impl Owner {
@@ -199,6 +213,12 @@ impl Site {
                 self.post(path, delta).map(Answer::Followed)
             }
         }
+    }
+
+    /// The message is made by `ChestLog`.
+    pub fn send_chests(&self, message: &Value) -> Result<(), Refusal> {
+        self.post::<IgnoredAny>("/irminsul/chests", message)
+            .map(drop)
     }
 
     fn url(&self, path: &str) -> String {
@@ -313,6 +333,10 @@ impl Sync {
             asked_at: None,
             stopped: false,
         })
+    }
+
+    pub fn session(&self) -> &str {
+        &self.session
     }
 
     pub fn ask(&mut self) {
