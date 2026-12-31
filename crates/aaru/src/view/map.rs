@@ -91,7 +91,9 @@ impl Stats {
         if view.account != model.uid {
             view.account = model.uid;
             view.chosen = None;
+            view.only = None;
         }
+        view.look_at_only(model);
         view.follow_player(model.world.player, animated);
         view.count_tasks(model);
         view.look();
@@ -140,6 +142,14 @@ impl Stats {
             Toggle::Materials(id) => return self.unfold_materials(id, cx),
             // They come by themselves.
             Toggle::Official | Toggle::Floor(_) => return,
+            _ => {}
+        }
+        // The player goes back to choosing what shows.
+        if toggle != Toggle::Names {
+            view.only = None;
+        }
+        match toggle {
+            Toggle::Group(_) | Toggle::Materials(_) | Toggle::Official | Toggle::Floor(_) => {}
             Toggle::Puzzles => {
                 view.turn_puzzles(animated);
             }
@@ -323,6 +333,7 @@ impl Stats {
 
     /// The page is left: its images are read again next time, in a few milliseconds.
     pub(super) fn close_map(&mut self, cx: &mut App) {
+        self.map_view.only = None;
         self.map_view.site.forget_failures();
         self.map_view.routes.forget_failures();
         for picture in self.map_view.pictures.drain() {
@@ -365,7 +376,10 @@ impl Stats {
             let canvas = canvas(|_, _, _| (), paint).size_full();
             div().absolute().size_full().child(canvas)
         };
-        let trail = self.map_view.light(Toggle::Trail).on;
+        let trail = match self.map_view.only {
+            Some(_) => 0.,
+            None => self.map_view.light(Toggle::Trail).on,
+        };
         // Those of the surface: not over a floor.
         let surface = 1. - scene.shade / floors::SHADE;
         let names = self.map_view.light(Toggle::Names).on * surface;
@@ -407,7 +421,7 @@ impl Stats {
             }))
             .child(canvas(measure, |_, (), _, _| ()).absolute().size_full())
             .child(parts)
-            .child(self.where_am_i(model, cx))
+            .child(self.map_top(model, cx))
             .child(self.beta())
             .children(self.floor_list(model, cx))
             .children(warning.map(|warning| {
@@ -605,6 +619,20 @@ impl Stats {
             })
     }
 
+    fn map_top(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
+        h_flex()
+            .absolute()
+            .top_4()
+            .left_4()
+            // Not under the label of the right corner.
+            .right(px(230.))
+            .flex_wrap()
+            .items_stretch()
+            .gap_2()
+            .child(self.where_am_i(model, cx))
+            .children(self.only_label(cx))
+    }
+
     fn where_am_i(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text().map;
         let zone = model.place.as_ref().map(|place| place.details.clone());
@@ -616,7 +644,7 @@ impl Stats {
             Some(_) => (theme::muted(), text.elsewhere, None),
             None => (theme::muted(), text.not_playing, None),
         };
-        floating().top_4().left_4().pl_1().pr_3().py_1().child(
+        floating().relative().pl_1().pr_3().py_1().child(
             h_flex()
                 .gap_2()
                 .child(self.world_menu(cx))

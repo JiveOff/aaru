@@ -759,7 +759,7 @@ impl Stats {
         let hint = format!("{} · {count}", label.name);
         let to_take = view.site.tasks.get(&id).filter(|_| is_puzzle);
         let to_take = to_take.map(|count| {
-            let corner = div().absolute().top(px(-6.)).right(px(-5.));
+            let corner = div().absolute().top(px(-6.)).right(px(-4.));
             corner.child(self.to_take_pill(*count, Sought::Puzzle(id), cx))
         });
         let border = match is_puzzle {

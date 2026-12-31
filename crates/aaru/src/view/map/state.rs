@@ -14,6 +14,7 @@ use super::floors::FloorView;
 use super::moves::{Layer, Light, Moves, Toggle};
 use super::names::Names;
 use super::routes::RouteView;
+use super::side::Sought;
 use super::site::{Site, piles};
 use super::trail::TrailView;
 use super::{AROUND, Chosen, PICTURES_FROM, Spots, draw, moves};
@@ -78,6 +79,8 @@ pub(in crate::view) struct MapView {
     pub(super) drag: Option<(Point<Pixels>, f32)>,
     pub(super) bounds: Rc<Cell<Bounds<Pixels>>>,
     pub(super) chosen: Option<Chosen>,
+    /// The only things on the map, and how many, after a click on their yellow number.
+    pub(super) only: Option<(Sought, usize)>,
     pub(super) aimed: Option<[f32; 2]>,
     /// Whose map it is.
     pub(super) account: Option<u64>,
@@ -109,6 +112,7 @@ impl Default for MapView {
             drag: None,
             bounds: Rc::default(),
             chosen: None,
+            only: None,
             aimed: None,
             account: None,
             filters: MapFilters::default(),
@@ -167,6 +171,7 @@ impl MapView {
         self.camera = None;
         self.found = false;
         self.chosen = None;
+        self.only = None;
         self.left = None;
         self.floors.leave();
         self.routes.leave();
@@ -266,11 +271,11 @@ impl MapView {
     }
 
     pub(super) fn shows(&self, kind: ChestKind, state: Option<State>) -> bool {
-        shows(&self.filters, kind, state)
+        shows(&self.filters_drawn(), kind, state)
     }
 
     pub(super) fn shows_challenge(&self, challenge: &Challenge) -> bool {
-        shows_challenge(&self.filters, challenge)
+        shows_challenge(&self.filters_drawn(), challenge)
     }
 
     pub(super) fn is_on(&self, toggle: Toggle) -> bool {
@@ -355,6 +360,9 @@ impl MapView {
                 mora: false,
                 ..filters
             };
+        } else if let Some((only, _)) = self.only {
+            filters = only.filters(filters);
+            filters.gates_off = self.labels_on().map(|(_, label)| label.id).collect();
         }
         for layer in self.moves.leaving() {
             match layer {

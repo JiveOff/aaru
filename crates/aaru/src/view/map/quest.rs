@@ -69,6 +69,7 @@ impl MapView {
             return;
         }
         self.aimed = place;
+        self.only = None;
         let point = self.point_of_start().map(|(id, _)| id);
         let floor = point.and_then(|id| self.floors.of_point(id));
         self.floors.open(floor);

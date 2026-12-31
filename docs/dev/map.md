@@ -177,7 +177,9 @@
   kind follows the others. A kind picked alone shows from afar too, in piles.
 - Yellow is for what the game itself has shown and that is left to take: a number beside its kind,
   "Seen in game" above the list, and a badge on the map from any height (`Mark::is_to_take`). A click
-  on a number shows them all in the window (`show_seen`).
+  on a number leaves only them on the map (`MapView::only`), all in the window, without touching the
+  settings. The rest comes back with a second click, the label beside the world's name, a switch of
+  the list, another page, or once they are all taken.
   Those that would cover each other make a pile (`pile_up`): the picture of their kind when they
   share it, else a yellow number alone. A click on a pile zooms in.
 - "Not checked yet" turned off hides the puzzles of the site too: only what was seen in game is left.

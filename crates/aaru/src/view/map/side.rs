@@ -1,12 +1,16 @@
 //! The list beside the map: what is shown, and what is left.
 
+use std::collections::BTreeSet;
+
 use aaru_core::map::Kind as ChestKind;
-use aaru_core::map::world::{Challenge, Chest, Progress, State};
+use aaru_core::map::world::{Challenge, Chest, Progress, State, Task};
 
 use super::camera::Camera;
 use super::cards::kind_picture;
 use super::moves::{Layer, Toggle};
-use super::{AROUND, Chosen, draw, moves, spot};
+use super::state::MapView;
+use super::{AROUND, Chosen, draw, floating, moves, spot};
+use crate::settings::MapFilters;
 use crate::view::motion::slide;
 use crate::view::*;
 
@@ -42,7 +46,7 @@ impl Seen<'_> {
 }
 
 /// What a yellow number counts.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Sought {
     All,
     Chests(ChestKind),
@@ -50,7 +54,120 @@ pub(super) enum Sought {
     Puzzle(u64),
 }
 
+impl Sought {
+    fn counts(self, view: &MapView, seen: &Seen) -> bool {
+        match (self, seen) {
+            (Self::All, Seen::Chest(chest)) => view.filters.shows_kind(chest.kind),
+            (Self::All, Seen::Task(_)) => true,
+            (Self::Chests(kind), Seen::Chest(chest)) => chest.kind == kind,
+            (Self::Puzzle(kind), Seen::Task(task)) => task.task.label() == kind,
+            _ => false,
+        }
+    }
+
+    /// Everything else goes away, whatever the player turned on.
+    pub(super) fn filters(self, filters: MapFilters) -> MapFilters {
+        let oculi = ChestKind::OCULI.map(|(item, ..)| ChestKind::Oculus(item));
+        let kinds = ChestKind::ALL.into_iter().chain(oculi);
+        let (hidden, mora, puzzles) = match self {
+            Self::All => {
+                let tasks = [Task::Challenge, Task::Seelie].map(Task::label);
+                (filters.hidden.clone(), filters.mora, tasks.into())
+            }
+            Self::Chests(only) => (
+                kinds.filter(|kind| *kind != only).collect(),
+                only == ChestKind::Mora,
+                BTreeSet::new(),
+            ),
+            Self::Puzzle(only) => (kinds.collect(), false, [only].into()),
+        };
+        MapFilters {
+            opened: false,
+            likely_opened: false,
+            unseen: false,
+            puzzles: false,
+            puzzles_apart: puzzles,
+            trail: false,
+            points: BTreeSet::new(),
+            hidden,
+            mora,
+            ..filters
+        }
+    }
+}
+
+impl MapView {
+    fn left_to_take<'a>(&self, model: &'a Model) -> impl Iterator<Item = Seen<'a>> {
+        let map = self.map;
+        let chests = map.to_take(&model.world.chests, None).into_iter();
+        let chests = chests.map(|(chest, _)| Seen::Chest(chest));
+        let tasks = model.world.challenges.iter();
+        let tasks = tasks.filter(|c| c.scene == map.scene && c.progress != Progress::Done);
+        chests.chain(tasks.map(Seen::Task))
+    }
+
+    /// Back to normal once everything is taken.
+    pub(super) fn look_at_only(&mut self, model: &Model) {
+        self.only = self.only.filter(|(sought, _)| {
+            let mut left = self.left_to_take(model);
+            !self.routes.open && left.any(|seen| sought.counts(self, &seen))
+        });
+        if let Some((sought, _)) = self.only {
+            let left = self.left_to_take(model);
+            let count = left.filter(|seen| sought.counts(self, seen)).count();
+            self.only = Some((sought, count));
+        }
+    }
+}
+
 impl Stats {
+    /// Over the map: what a yellow number left alone on it, and the way back.
+    pub(super) fn only_label(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let text = self.text().map;
+        let (sought, count) = self.map_view.only?;
+        let name = match sought {
+            Sought::All => text.nearest.into(),
+            Sought::Chests(kind) => self.kind_name(kind),
+            Sought::Puzzle(kind) => {
+                let kinds = self.map_view.puzzle_kinds().iter();
+                let mut name = kinds
+                    .filter(|label| label.id == kind)
+                    .map(|label| &label.name);
+                name.next().cloned().unwrap_or_default().into()
+            }
+        };
+        let name = format!(
+            "{} {name} ({})",
+            text.only,
+            self.text().number(count as f64)
+        );
+        let button = press("map-only", text.show_all)
+            .gap_2()
+            .pl_3()
+            .pr_2()
+            .py_1()
+            .rounded(px(7.))
+            .hover(|style| style.bg(theme::selected()))
+            .child(name)
+            .child(
+                Icon::new(IconName::Close)
+                    .size(px(14.))
+                    .text_color(theme::yellow()),
+            )
+            .tooltip(|window, cx| Tooltip::new(text.show_all).build(window, cx))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.map_view.only = None;
+                cx.notify();
+            }));
+        Some(
+            floating()
+                .relative()
+                .flex()
+                .border_color(theme::yellow())
+                .child(button),
+        )
+    }
+
     pub(super) fn map_side(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text().map;
         let query = self.query(cx);
@@ -135,7 +252,7 @@ impl Stats {
         let from = self.map_view.on_map().map(|p| spot(&p.to));
         let view = &self.map_view;
         let chests = view.map.to_take(&model.world.chests, from).into_iter();
-        let chests = chests.filter(|(c, _)| view.shows(c.kind, Some(c.shown())));
+        let chests = chests.filter(|(c, _)| view.filters.shows_kind(c.kind));
         let chests = chests.map(|(chest, away)| (away, Seen::Chest(chest)));
         let tasks = model.world.challenges.iter();
         let tasks = tasks.filter(|c| c.scene == view.map.scene && c.progress != Progress::Done);
@@ -325,14 +442,23 @@ impl Stats {
         sought: Sought,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let tip = self.text().map.show_seen;
+        let text = self.text().map;
+        let only = self.map_view.only.map(|(only, _)| only);
+        let alone = only == Some(sought);
+        let tip = match alone {
+            true => text.show_all,
+            false => text.show_seen,
+        };
+        let ring = BoxShadow::new(px(0.), px(0.), theme::text()).spread_radius(px(1.5));
         press(format!("seen-{sought:?}"), tip)
             .flex_shrink_0()
             .justify_center()
             .min_w(px(16.))
             .h(px(16.))
             // A single digit is in a circle.
-            .when(count > 9, |this| this.px(px(5.)))
+            .when(count > 9 || alone, |this| this.px(px(5.)))
+            .when(only.is_some() && !alone, |this| this.opacity(0.4))
+            .when(alone, |this| this.shadow(vec![ring]))
             .rounded_full()
             .bg(theme::yellow())
             .hover(|style| style.bg(theme::yellow().blend(white().opacity(0.35))))
@@ -342,40 +468,35 @@ impl Stats {
             .font_weight(FontWeight::BOLD)
             .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
             .child(self.text().number(count as f64))
+            .when(alone, |this| {
+                let close = Icon::new(IconName::Close).size(px(10.));
+                this.gap(px(2.)).child(close.text_color(rgb(0x111315)))
+            })
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
                 this.show_seen(sought, cx);
             }))
     }
 
-    /// Everything that goes with a yellow number, in the window at once.
+    /// Only what goes with a yellow number, in the window at once. A second click brings the rest
+    /// back.
     fn show_seen(&mut self, sought: Sought, cx: &mut Context<Self>) {
         let engine = self.engine.clone();
         let model = engine.model();
-        let (map, world) = (self.map_view.map, &model.world);
-        let chests = map.to_take(&world.chests, None).into_iter();
-        let chests = chests.map(|(chest, _)| Seen::Chest(chest));
-        let tasks = world.challenges.iter();
-        let tasks = tasks.filter(|c| c.scene == map.scene && c.progress != Progress::Done);
-        let seen = chests.chain(tasks.map(Seen::Task));
-        let seen = seen.filter(|seen| match (sought, seen) {
-            (Sought::All, Seen::Chest(chest)) => {
-                self.map_view.shows(chest.kind, Some(chest.shown()))
-            }
-            (Sought::All, Seen::Task(_)) => true,
-            (Sought::Chests(kind), Seen::Chest(chest)) => chest.kind == kind,
-            (Sought::Puzzle(kind), Seen::Task(task)) => task.task.label() == kind,
-            _ => false,
-        });
-        let seen: Vec<_> = seen.map(|s| (s.which(), s.layer(), s.place())).collect();
-        drop(model);
-        for (_, layer, _) in &seen {
-            self.turn_on(*layer, cx);
+        let map = self.map_view.map;
+        if self.map_view.only.is_some_and(|(only, _)| only == sought) {
+            self.map_view.only = None;
+            return cx.notify();
         }
-        if let [(which, _, inside)] = seen[..] {
+        let seen = self.map_view.left_to_take(&model);
+        let seen = seen.filter(|seen| sought.counts(&self.map_view, seen));
+        let seen: Vec<_> = seen.map(|seen| (seen.which(), seen.place())).collect();
+        drop(model);
+        self.map_view.only = Some((sought, seen.len()));
+        if let [(which, inside)] = seen[..] {
             return self.go_to_seen(which, inside, cx);
         }
-        let places = seen.iter().map(|(.., inside)| map.place(*inside));
+        let places = seen.iter().map(|(_, inside)| map.place(*inside));
         let places: Vec<_> = places.collect();
         let bounds = self.map_view.bounds.get();
         if let Some(camera) = Camera::around(map, &places, bounds) {
@@ -444,6 +565,7 @@ impl Stats {
         .children(away.map(|away| small_text(format!("{away:.0} m"))))
         // Listed even when their kind is off.
         .on_click(cx.listener(move |this, _, _, cx| {
+            this.map_view.only = None;
             this.turn_on(layer, cx);
             this.go_to_seen(which, inside, cx);
         }))
@@ -470,4 +592,31 @@ pub(super) fn mark_rows(some: bool) -> usize {
 /// Room that the words of a player take on a card, at most, in rows of `GUARD_ROW`.
 pub(super) fn note_rows(some: bool) -> usize {
     if some { 5 } else { 0 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ChestKind, MapFilters, Sought, Task};
+
+    #[test]
+    fn a_yellow_number_leaves_only_what_it_counts() {
+        let mine = MapFilters {
+            hidden: [ChestKind::Common, ChestKind::Precious].into(),
+            points: [3].into(),
+            ..MapFilters::default()
+        };
+        let only = Sought::Chests(ChestKind::Common).filters(mine.clone());
+        assert!(only.shows_kind(ChestKind::Common) && !only.shows_kind(ChestKind::Exquisite));
+        assert!(!only.shows_kind(ChestKind::Mora) && !only.shows_puzzle(Task::Seelie.label()));
+        assert!(!only.unseen && !only.opened && only.points.is_empty());
+        let only = Sought::Chests(ChestKind::Mora).filters(mine.clone());
+        assert!(only.shows_kind(ChestKind::Mora) && !only.shows_kind(ChestKind::Common));
+        let only = Sought::Puzzle(Task::Seelie.label()).filters(mine.clone());
+        assert!(only.shows_puzzle(Task::Seelie.label()));
+        assert!(!only.shows_puzzle(Task::Challenge.label()));
+        assert!(!only.shows_kind(ChestKind::Exquisite));
+        let all = Sought::All.filters(mine);
+        assert!(all.shows_kind(ChestKind::Exquisite) && !all.shows_kind(ChestKind::Precious));
+        assert!(all.shows_puzzle(Task::Challenge.label()) && !all.shows_puzzle(77));
+    }
 }
