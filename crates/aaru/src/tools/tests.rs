@@ -10,7 +10,7 @@ use aaru_core::lang::Lang;
 use aaru_core::local::protobuf;
 use aaru_core::map::tracker::Shown;
 
-use super::events::tests::every_event;
+use super::events::tests::{an_account, every_event, with_gains};
 use super::*;
 use crate::settings::Settings;
 
@@ -252,7 +252,7 @@ fn every_answer_over_http_follows_its_description() {
     let api = include_str!("../../../../docs/openapi.json");
     let api: Value = serde_json::from_str(api).unwrap();
     let names = Names::load(Lang::English).unwrap();
-    let mut model = Model::new(&Settings::default()).unwrap();
+    let mut model = with_gains(an_account());
     model.history = vec![Summary::new(&a_fight()).unwrap()];
     model.combat.fights.push_back(a_fight());
     let model = Arc::new(Mutex::new(model));
@@ -280,6 +280,90 @@ fn every_answer_over_http_follows_its_description() {
         let path = path.replacen('|', "{", 1).replacen('|', "}", 1);
         assert!(api["paths"].get(&path).is_some(), "{path}");
     }
+}
+
+/// If this fails, one of them has a field that the other does not.
+#[test]
+fn http_and_events_tell_the_same_of_the_account() {
+    let names = Names::load(Lang::English).unwrap();
+    let events = every_event(&names);
+    let model = Arc::new(Mutex::new(with_gains(an_account())));
+    let ask = library(Arc::downgrade(&model));
+    let fields = |value: &Value| -> BTreeSet<String> {
+        value.as_object().unwrap().keys().cloned().collect()
+    };
+    let wishes = Ask::Wishes {
+        limit: 1,
+        before: None,
+    };
+    for (kinds, asked, list, only_live, only_asked) in [
+        (
+            &["character", "gear"][..],
+            Ask::Characters,
+            "characters",
+            &["new"][..],
+            &[][..],
+        ),
+        (&["item"], Ask::Items, "items", &["gained"], &[]),
+        (&["wish"], wishes, "wishes", &[], &["number"]),
+        (
+            &["achievement"],
+            Ask::Achievements,
+            "achievements",
+            &[],
+            &["done", "finished"],
+        ),
+        (&["exploration"], Ask::Exploration, "areas", &[], &[]),
+    ] {
+        let events = events.iter();
+        let events = events.filter(|e| kinds.contains(&e["type"].as_str().unwrap()));
+        let mut live: BTreeSet<String> = events.flat_map(&fields).collect();
+        live.remove("type");
+        for field in only_live {
+            assert!(live.remove(*field), "{field}");
+        }
+        live.extend(only_asked.iter().map(|field| (*field).to_owned()));
+        let answer: Value = serde_json::from_str(&ask(asked).unwrap()).unwrap();
+        assert_eq!(fields(&answer[list][0]), live, "{list}");
+    }
+}
+
+#[test]
+fn nothing_is_told_of_an_unknown_account() {
+    let model = Arc::new(Mutex::new(Model::new(&Settings::default()).unwrap()));
+    let ask = library(Arc::downgrade(&model));
+    for asked in [
+        Ask::Characters,
+        Ask::Items,
+        Ask::Achievements,
+        Ask::Exploration,
+    ] {
+        assert_eq!(ask(asked), None);
+    }
+}
+
+#[test]
+fn wishes_are_listed_from_the_newest() {
+    let mut model = with_gains(an_account());
+    let wish = model.wishes.wishes[0].clone();
+    model.wishes.wishes = (1..=3)
+        .map(|id| aaru_core::wishes::Wish {
+            id,
+            item: if id == 1 { 0 } else { wish.item },
+            name: "Imported".into(),
+            ..wish.clone()
+        })
+        .collect();
+    let numbers = |limit, before| -> Vec<i64> {
+        let list = account::wishes(&model, limit, before);
+        let list = list["wishes"].as_array().unwrap().iter();
+        list.map(|wish| wish["number"].as_i64().unwrap()).collect()
+    };
+    assert_eq!(numbers(2, None), [3, 2]);
+    assert_eq!(numbers(2, Some(2)), [1]);
+    let unknown = &account::wishes(&model, 1, Some(2))["wishes"][0];
+    assert_eq!(unknown["name"], "Imported");
+    assert!(unknown["kind"].is_null() && unknown["key"].is_null());
 }
 
 /// Kept without its events, a fight can still be copied whole.

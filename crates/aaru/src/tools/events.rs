@@ -8,8 +8,8 @@ pub mod tests;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::{Duration, Instant};
 
-use aaru_core::account::achievements::{TABLE, Texts};
-use aaru_core::account::exploration::AREAS;
+use aaru_core::account::achievements::{Achievement, TABLE, Texts};
+use aaru_core::account::exploration::{AREAS, Area};
 use aaru_core::account::{materials, roster};
 use aaru_core::combat::buffs::{Buff, Only};
 use aaru_core::combat::reactions::Reaction;
@@ -25,6 +25,7 @@ use anyhow::Result;
 use serde_json::{Value, json};
 
 use super::character;
+use super::gear::{self, Worn};
 use crate::engine::Model;
 use crate::view::ENGLISH_NAMES;
 
@@ -52,6 +53,14 @@ impl Words {
             achievements: Texts::load(lang)?,
             zones: Zones::project(lang)?,
         })
+    }
+
+    /// Those of this language, loaded again if it has changed.
+    pub fn of(lang: Lang, kept: &mut Option<Self>) -> Option<&Self> {
+        if kept.as_ref().is_none_or(|words| words.lang != lang) {
+            *kept = Self::load(lang).ok();
+        }
+        kept.as_ref()
     }
 }
 
@@ -394,6 +403,7 @@ struct Known {
     done: HashSet<u64>,
     items: BTreeMap<u64, u64>,
     characters: HashMap<u64, Level>,
+    worn: HashMap<u64, Worn>,
     /// Those seen live only: the others come from the game's records.
     wishes: HashSet<u64>,
 }
@@ -402,9 +412,6 @@ impl Known {
     fn new(model: &Model, uid: u64, since: Instant) -> Self {
         let account = &model.account;
         let done = account.achievements.iter().filter(|(_, p)| p.done);
-        let mut items = model.roster.materials();
-        let currencies = materials::CURRENCIES.iter().map(|(_, item)| *item);
-        items.extend(currencies.filter_map(|i| Some((i, model.roster.currency(i)?))));
         let characters = model.roster.characters.iter();
         let live = model.wishes.wishes.iter().filter(|w| w.live);
         Self {
@@ -412,11 +419,31 @@ impl Known {
             since,
             explored: account.exploration.clone(),
             done: done.map(|(id, _)| *id).collect(),
-            items,
-            characters: characters.map(|c| (c.avatar, Level::of(c))).collect(),
+            items: items(model),
+            characters: characters
+                .clone()
+                .map(|c| (c.avatar, Level::of(c)))
+                .collect(),
+            worn: characters
+                .map(|c| (c.avatar, Worn::of(&model.roster, c)))
+                .collect(),
             wishes: live.map(|w| w.id).collect(),
         }
     }
+}
+
+/// How many of each, Mora and the like included.
+pub(super) fn items(model: &Model) -> BTreeMap<u64, u64> {
+    let mut items = model.roster.materials();
+    let currencies = materials::CURRENCIES.iter().map(|(_, item)| *item);
+    items.extend(currencies.filter_map(|i| Some((i, model.roster.currency(i)?))));
+    items
+}
+
+/// An event, from what HTTP also tells of the same thing.
+fn event(kind: &'static str, mut what: Value) -> Event {
+    what["type"] = json!(kind);
+    (kind, what)
 }
 
 #[derive(Default)]
@@ -440,7 +467,13 @@ impl Gains {
         };
         let before = self.0.take().filter(|known| known.uid == uid);
         let since = before.as_ref().map_or_else(Instant::now, |b| b.since);
-        let now = Known::new(model, uid, since);
+        let mut now = Known::new(model, uid, since);
+        // Always armed in the game: another message is on its way.
+        for (avatar, worn) in now.worn.iter_mut().filter(|(_, worn)| !worn.armed()) {
+            if let Some(before) = before.as_ref().and_then(|b| b.worn.get(avatar)) {
+                *worn = before.clone();
+            }
+        }
         let events = match &before {
             Some(before) if since.elapsed() > LOGIN => gained(before, &now, model, words),
             _ => Vec::new(),
@@ -461,11 +494,9 @@ fn gained(before: &Known, now: &Known, model: &Model, words: &Words) -> Vec<Even
                 area.ratio(points.copied().unwrap_or_default())
             };
             if ratio(now) > ratio(before)
-                && let Some(zone) = words.zones.zone(area.id)
+                && let Some(area) = explored(area, &now.explored, words)
             {
-                let area = json!({ "id": area.id, "name": zone.name, "region": zone.region });
-                let event = json!({ "type": "exploration", "area": area, "explored": ratio(now) });
-                events.push(("exploration", event));
+                events.push(event("exploration", area));
             }
         }
     }
@@ -473,34 +504,23 @@ fn gained(before: &Known, now: &Known, model: &Model, words: &Words) -> Vec<Even
         let new = TABLE.achievements.iter();
         for achievement in new.filter(|a| now.done.contains(&a.id) && !before.done.contains(&a.id))
         {
-            let event = json!({
-                "type": "achievement",
-                "id": achievement.id,
-                "name": words.achievements.title(achievement.id),
-                "description": words.achievements.description(achievement.id),
-                "primogems": achievement.primogems,
-            });
-            events.push(("achievement", event));
+            events.push(event("achievement", named(achievement, words)));
         }
     }
     let made = now.wishes.difference(&before.wishes);
     let made: HashSet<u64> = made.copied().collect();
     if !made.is_empty() {
-        events.extend(wished(model, &made));
+        let new = model.wishes.all_pulls().all.into_iter();
+        let new = new.filter(|pull| made.contains(&pull.wish.id));
+        events.extend(new.filter_map(|pull| Some(event("wish", wished(&pull, names)?))));
     }
     if !before.items.is_empty() {
         for (id, count) in &now.items {
             let had = before.items.get(id).copied().unwrap_or_default();
             if *count > had {
-                let name = names.material(*id).map_or(id.to_string(), str::to_owned);
-                let event = json!({
-                    "type": "item",
-                    "id": id,
-                    "name": name,
-                    "gained": count - had,
-                    "count": count,
-                });
-                events.push(("item", event));
+                let mut item = item(*id, *count, names);
+                item["gained"] = json!(count - had);
+                events.push(event("item", item));
             }
         }
     }
@@ -509,56 +529,93 @@ fn gained(before: &Known, now: &Known, model: &Model, words: &Words) -> Vec<Even
             let reached = Level::of(owned);
             let had = before.characters.get(&owned.avatar);
             if had.is_none_or(|had| reached.above(had)) {
-                let event = json!({
-                    "type": "character",
-                    "character": character(owned.avatar, names),
-                    "new": had.is_none(),
-                    "level": reached.level,
-                    "ascension": reached.ascension,
-                    "constellations": reached.constellations,
-                    "talents": reached.talents,
-                });
-                events.push(("character", event));
+                let mut raised = raised(owned, names);
+                raised["new"] = json!(had.is_none());
+                events.push(event("character", raised));
+            }
+            // By number: the names are only looked for when something changes.
+            if let Some(worn) = now.worn.get(&owned.avatar)
+                && before.worn.get(&owned.avatar) != Some(worn)
+                && worn.armed()
+            {
+                let mut gear = gear::gear(worn, names);
+                gear["character"] = character(owned.avatar, names);
+                events.push(event("gear", gear));
             }
         }
     }
     events
 }
 
-fn wished(model: &Model, made: &HashSet<u64>) -> Vec<Event> {
-    let all = model.wishes.all_pulls().all;
-    let new = all.into_iter().filter(|pull| made.contains(&pull.wish.id));
-    let event = |pull: wishes::Pull| {
-        let item = pull.wish.item;
-        let banner = match pull.wish.banner()? {
-            Banner::Character => "character",
-            Banner::Weapon => "weapon",
-            Banner::Chronicled => "chronicled",
-            Banner::Standard => "standard",
-            Banner::Beginner => "beginner",
-        };
-        let luck = pull.luck.map(|luck| match luck {
-            Luck::Won => "won",
-            Luck::Lost => "lost",
-            Luck::Guaranteed => "guaranteed",
-        });
-        let kind = if wishes::is_character(item) {
-            "character"
-        } else {
-            "weapon"
-        };
-        let event = json!({
-            "type": "wish",
-            "banner": banner,
-            "kind": kind,
-            "id": item,
-            "key": good::key(&ENGLISH_NAMES.item(item)),
-            "name": model.names.item(item),
-            "stars": pull.wish.stars,
-            "pity": pull.pity,
-            "luck": luck,
-        });
-        Some(("wish", event))
+/// `None` for an area without a name.
+pub(super) fn explored(area: &Area, points: &HashMap<u64, u64>, words: &Words) -> Option<Value> {
+    let zone = words.zones.zone(area.id)?;
+    let points = points.get(&area.id).copied().unwrap_or_default();
+    Some(json!({
+        "area": { "id": area.id, "name": zone.name, "region": zone.region },
+        "explored": area.ratio(points),
+    }))
+}
+
+pub(super) fn named(achievement: &Achievement, words: &Words) -> Value {
+    json!({
+        "id": achievement.id,
+        "name": words.achievements.title(achievement.id),
+        "description": words.achievements.description(achievement.id),
+        "primogems": achievement.primogems,
+    })
+}
+
+pub(super) fn item(id: u64, count: u64, names: &Names) -> Value {
+    let name = names.material(id).map_or(id.to_string(), str::to_owned);
+    json!({ "id": id, "name": name, "count": count })
+}
+
+pub(super) fn raised(owned: &roster::Character, names: &Names) -> Value {
+    json!({
+        "character": character(owned.avatar, names),
+        "level": owned.level,
+        "ascension": owned.ascension,
+        "constellations": owned.constellations,
+        "talents": owned.base_talents,
+    })
+}
+
+pub(super) fn wished(pull: &wishes::Pull, names: &Names) -> Option<Value> {
+    let item = pull.wish.item;
+    // Imported, and not known to Aaru.
+    let known = item != 0;
+    let banner = match pull.wish.banner()? {
+        Banner::Character => "character",
+        Banner::Weapon => "weapon",
+        Banner::Chronicled => "chronicled",
+        Banner::Standard => "standard",
+        Banner::Beginner => "beginner",
     };
-    new.filter_map(event).collect()
+    let luck = pull.luck.map(|luck| match luck {
+        Luck::Won => "won",
+        Luck::Lost => "lost",
+        Luck::Guaranteed => "guaranteed",
+    });
+    let kind = if wishes::is_character(item) {
+        "character"
+    } else {
+        "weapon"
+    };
+    let name = if known {
+        names.item(item)
+    } else {
+        pull.wish.name.clone()
+    };
+    Some(json!({
+        "time": pull.wish.time.format("%Y-%m-%d %H:%M:%S").to_string(),
+        "banner": banner,
+        "kind": known.then_some(kind),
+        "id": item,
+        "key": known.then(|| good::key(&ENGLISH_NAMES.item(item))),
+        "name": name,
+        "stars": pull.wish.stars,
+        "pity": pull.pity,
+        "luck": luck,
+    }))
 }

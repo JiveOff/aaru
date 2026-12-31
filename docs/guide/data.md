@@ -33,5 +33,6 @@ only you can read. Turning the points off forgets the token. Teyvat.me counts yo
 figures of all its players, without your name, unless you turn that off there. What was sent stays on the site
 when you turn this off: it is deleted there.
 
-With the WebSocket on, programs on your PC that have its key can follow your game: fights,
-place, wishes, items. Only give it to tools you trust.
+With the tools on, programs on your PC that have the key can follow your game, and read your
+fights and your account: characters and what they wear, items, wishes, achievements,
+exploration. Never your UID nor your nickname. Only give it to tools you trust.
