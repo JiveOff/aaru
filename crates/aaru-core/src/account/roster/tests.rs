@@ -263,6 +263,57 @@ fn shows_a_lent_character_while_they_play() {
     assert_eq!((roster.lent().count(), played(&roster)), (0, 7 << 32 | 1));
 }
 
+/// As in a DPS test of the Miliastra, on 2026-12-31.
+#[test]
+fn a_copy_of_an_owned_character_is_not_lent() {
+    const UNNAMED: u16 = 1;
+    let p = protocol::current();
+    let nested = |field: u32, content: Vec<u8>| {
+        let length = [content.len() as u8 | 0x80, (content.len() >> 7) as u8];
+        [vec![(field << 3 | 2) as u8], length.to_vec(), content].concat()
+    };
+    let mut copy = AvatarInfo {
+        avatar_type: 3,
+        guid: 7 << 32 | 90,
+        equip_guid_list: vec![7 << 32 | 91],
+        ..info(0)
+    };
+    let level = protos::PropValue {
+        type_: LEVEL,
+        val: 90,
+        ..Default::default()
+    };
+    copy.prop_map.insert(LEVEL, level);
+    let worn = nested(TRIAL_INFO, nested(2, int(1, 15101)));
+    let copy = [copy.write_to_bytes().unwrap(), worn].concat();
+    let arrival = [int(5, 1), nested(11, copy)].concat();
+    let avatar = nested(p.entity.avatar, int(p.entity.avatar_id, NEUVILLETTE.into()));
+    let guid = int(p.team.avatar_guid, 7 << 32 | 90);
+    let member = [nested(p.team.entity, avatar), guid].concat();
+    let team = nested(p.team.member, member);
+    let own = AvatarInfo {
+        guid: 7 << 32 | 1,
+        ..info(10)
+    };
+    let mut roster = Roster {
+        characters: vec![Character::new(&own).unwrap()],
+        ..Roster::default()
+    };
+
+    roster.command(0, UNNAMED, &arrival);
+    roster.command(0, p.team.command, &team);
+    assert_eq!(roster.lent().count(), 0);
+    let played = roster.played(NEUVILLETTE.into()).unwrap();
+    assert_eq!((played.guid, played.lent), (7 << 32 | 1, false));
+    let fight = roster.only(&[NEUVILLETTE.into()]);
+    assert_eq!(fight.lent_avatars().count(), 0);
+
+    // One that the player does not have stays apart.
+    roster.characters[0].avatar = 10000021;
+    roster.command(0, UNNAMED, &arrival);
+    assert_eq!(roster.lent().count(), 1);
+}
+
 #[test]
 fn the_shooter_mode_traveler_is_left_out() {
     let traveler = |avatar_id| AvatarInfo {
