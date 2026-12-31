@@ -259,8 +259,15 @@
   silence. `crates/aaru-core/src/map/passed.rs` then keeps their cell of 20 m, in `passed.json` for each account: under the
   same switch as the trail, and erased with it.
 - A point of the official map that the game has not shown, 3 cells at most from one of these, is
-  probably opened. The game sends up to 4: one is left for points placed by hand. Not below the
-  surface (`Spot::floor`): the effect of the height is not known.
+  probably opened. The game sends up to 4: one is left for points placed by hand. The player
+  must have been on the floor of the point (`Spot::floor`), or at the surface for a point of the surface:
+  the effect of the height is not known. 0.1.5 did not keep the floor: its cells only count for the
+  surface.
+- On the floors, up to 5.0: 75 of 99 Mora chests were there from the start (429 of 482 at the
+  surface), and 62 of 68 of the common and exquisite ones that count.
+- Every point of these kinds can be reached on the seven maps (2026-12-31), but 44 of Teyvat on
+  18 plans that the game gives no volume for, mostly tunnels in the desert and Inazuma: never
+  probably opened.
 - A chest or an oculus already sent, still to take, but absent for a player who is near,
   80 m above or below at most, is `missing`.
 - The game has the last word: sent again, the chest is to take. Turning the opened chests off or on
