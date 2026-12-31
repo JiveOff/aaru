@@ -435,8 +435,8 @@ impl World {
         true
     }
 
-    /// The Mora chests to take that should be around, and are not. The others can be hidden by a
-    /// puzzle.
+    /// What is left to take, was sent before, should be around, and is not. A chest already sent
+    /// is no longer hidden by a puzzle.
     fn miss(&mut self) -> bool {
         let Some(player) = self.settled() else {
             return false;
@@ -444,7 +444,7 @@ impl World {
         let mut changed = false;
         for chest in &mut self.chests {
             let known = (chest.group, chest.config);
-            if chest.kind == Kind::Mora
+            if chest.kind != Kind::Other
                 && chest.scene == player.scene
                 && chest.state != State::Opened
                 && !chest.missing

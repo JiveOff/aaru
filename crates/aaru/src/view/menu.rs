@@ -36,6 +36,18 @@ pub(super) const MENU_PITCH: f32 = MENU_ROW + MENU_GAP;
 /// Above the first row.
 pub(super) const MENU_MARGIN: f32 = 6.;
 
+/// This length once laid out. GPUI rounds each one to whole pixels of the screen: at 125%, a
+/// row is half a pixel shorter than its number says, and that adds up along a list.
+pub(super) fn laid_out(length: f32, window: &Window) -> f32 {
+    window.pixel_snap(px(length)).as_f32()
+}
+
+/// Height of the rows that stay, above the list.
+pub(super) fn menu_top_height(window: &Window) -> f32 {
+    let rows = Page::MENU[0].len() as f32;
+    laid_out(MENU_MARGIN, window) + rows * laid_out(MENU_PITCH, window)
+}
+
 /// Of the account at the top of the menu, in the lowest window and in a high enough one.
 const PROFILE_HEIGHTS: (f32, f32) = (60., 112.);
 

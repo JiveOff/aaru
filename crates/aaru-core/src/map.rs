@@ -25,11 +25,11 @@ use std::collections::HashMap;
 use anyhow::{Result, ensure};
 
 pub(crate) use self::official::Point;
-pub use self::official::{Group, Kind, Label, Labels, Official, Place, Puzzle};
+pub use self::official::{Difficulty, Group, Kind, Label, Labels, Official, Place, Puzzle};
 use self::official::{note, points};
 use crate::lang::Lang;
 use crate::map::passed::Passed;
-use crate::map::world::{Challenge, Chest, Task};
+use crate::map::world::{Challenge, Chest, State, Task};
 use crate::online::web;
 
 /// Side of the images that make up the background, in pixels.
@@ -291,7 +291,7 @@ impl Map {
         let mut official = Official::named(labels)?;
         for p in points {
             let at = self.point(&p);
-            let (id, label) = (p.id, p.label_id);
+            let (id, label, difficulty) = (p.id, p.label_id, p.difficulty);
             if let Some(kind) = Kind::of_label(label) {
                 let floor = p.floor();
                 official.spots.push(Spot {
@@ -299,6 +299,7 @@ impl Map {
                     kind,
                     at,
                     floor,
+                    difficulty,
                 });
             } else if official.names.contains_key(&label) {
                 official.puzzles.push(Puzzle { id, label, at });
@@ -327,16 +328,28 @@ impl Map {
         left
     }
 
-    /// The Mora chests among these spots that the game did not send to a player who went by. Under
-    /// the surface, nothing proves that it would have.
+    /// The spots that the game did not send to a player who went by, though it would have if they
+    /// were left to take. Under the surface, nothing proves that it would.
     pub fn likely_opened<'a>(
         &self,
         unseen: &'a [Spot],
+        puzzles: &[Puzzle],
+        chests: &[Chest],
         passed: &Passed,
     ) -> impl Iterator<Item = &'a Spot> {
-        let mora = unseen.iter();
-        let mora = mora.filter(|spot| spot.kind == Kind::Mora && spot.floor == 0);
-        mora.filter(|spot| passed.by(self.scene, self.ground(spot.at)))
+        let near = |a, b| self.distance(a, b) <= REACH;
+        let went_by = unseen
+            .iter()
+            .filter(|spot| spot.floor == 0 && passed.by(self.scene, self.ground(spot.at)));
+        went_by.filter(move |spot| {
+            // The site and the game do not always agree on the kind of a chest.
+            let mut to_take = chests
+                .iter()
+                .filter(|c| c.scene == self.scene && c.kind.is_chest() && c.state != State::Opened);
+            let sent = spot.kind.is_chest() && to_take.any(|c| near(self.place(c.at), spot.at));
+            let beside_puzzle = || puzzles.iter().any(|puzzle| near(puzzle.at, spot.at));
+            !sent && spot.always_there(beside_puzzle)
+        })
     }
 
     /// The spots where the game has not shown a chest yet.
@@ -383,4 +396,20 @@ pub struct Spot {
     pub at: [f32; 2],
     /// As for a `Place`.
     pub floor: u64,
+    pub difficulty: Option<Difficulty>,
+}
+
+impl Spot {
+    /// Whether the game sends it from the start, or only after a puzzle or a quest: often the case
+    /// of the best chests, and of the oculi that are not easy to get.
+    fn always_there(&self, beside_puzzle: impl FnOnce() -> bool) -> bool {
+        match (self.kind, self.difficulty) {
+            (Kind::Mora, _) => true,
+            (Kind::Oculus(_), difficulty) => difficulty == Some(Difficulty::Low),
+            (Kind::Common | Kind::Exquisite, Some(Difficulty::Low)) => true,
+            (Kind::Common | Kind::Exquisite, Some(Difficulty::High)) => false,
+            (Kind::Common | Kind::Exquisite, _) => !beside_puzzle(),
+            _ => false,
+        }
+    }
 }

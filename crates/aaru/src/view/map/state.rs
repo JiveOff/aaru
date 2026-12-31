@@ -385,7 +385,7 @@ impl MapView {
         let from = (model.uid, scene, chests.len(), challenges.len(), imported);
         let (map, passed) = (self.map, model.passed.count(scene));
         let likely_opened = |spots: &[Spot]| {
-            let spots = map.likely_opened(spots, &model.passed);
+            let spots = map.likely_opened(spots, &official.puzzles, chests, &model.passed);
             Rc::new(spots.map(|s| s.id).collect::<HashSet<u64>>())
         };
         if let Some(left) = self.left.as_ref().filter(|left| left.from == from) {
