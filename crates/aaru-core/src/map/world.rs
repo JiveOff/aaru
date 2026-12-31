@@ -145,6 +145,11 @@ impl World {
                 None => self.chests.push(chest),
             }
         }
+        // Up to 0.1.5, a finished Seelie could stay to do.
+        let opened = self.chests.iter().filter(|c| c.opened.is_some());
+        for group in opened.map(|c| c.group).collect::<Vec<_>>() {
+            self.finish_seelie(group);
+        }
     }
 
     pub fn mark_chest(&mut self, group: u64, config: u64, found: bool) {
