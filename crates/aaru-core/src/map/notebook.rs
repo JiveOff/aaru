@@ -346,7 +346,7 @@ mod tests {
         assert!(walks[0].from.is_some() && walks[0].from == walks[1].from);
         assert_eq!((route.elsewhere(map), route.missing), (1, 2));
         assert_eq!(route.targets[&2].need, Need::Gather(101_213, 3));
-        assert_eq!(route.targets[&3].need, Need::Pass(1));
+        assert!(matches!(route.targets[&3].need, Need::Beat(_, 1)));
         let own = &route.targets[&walks[0].stops[1].id];
         assert_eq!(
             (own.need, own.note.as_deref()),

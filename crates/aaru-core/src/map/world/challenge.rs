@@ -48,6 +48,11 @@ impl Challenge {
             .filter(|_| self.progress == Progress::ToDo)
             .unwrap_or(self.at)
     }
+
+    /// Without what the player marked.
+    pub(super) fn told(&self) -> Progress {
+        self.marked.unwrap_or(self.progress)
+    }
 }
 
 /// `None` when this object of the game is not one.
@@ -59,7 +64,8 @@ pub(super) fn task(gadget: u64) -> Option<Task> {
     p.seelie.courts.contains(&gadget).then_some(Task::Seelie)
 }
 
-pub(super) fn progress(task: Task, value: Option<u64>) -> Progress {
+/// `before` is what the game last said of it.
+pub(super) fn progress(task: Task, value: Option<u64>, before: Progress) -> Progress {
     let p = protocol::current();
     let (running, done) = match task {
         Task::Challenge => (p.challenge.running, p.challenge.done),
@@ -68,6 +74,9 @@ pub(super) fn progress(task: Task, value: Option<u64>) -> Progress {
     match value.unwrap_or_default() {
         state if state == running => Progress::Running,
         state if state == done => Progress::Done,
-        _ => Progress::ToDo,
+        // The court of a finished Seelie is placed empty, then filled.
+        0 if task == Task::Seelie && before == Progress::Done => Progress::Done,
+        0 => Progress::ToDo,
+        _ => before,
     }
 }

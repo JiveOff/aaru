@@ -9,7 +9,7 @@ use crate::combat::origins;
 use crate::combat::steps;
 use crate::map::tracker;
 use crate::protocol::tree::Message;
-use crate::protocol::{self, PROP_HP, PROP_MAX_HP, PROP_RESISTS};
+use crate::protocol::{self, PROP_HP, PROP_MAX_HP, PROP_RESISTS, props};
 
 impl Combat {
     pub(super) fn appear(&mut self, at: i64, message: Message) {
@@ -305,13 +305,4 @@ impl Entity {
             }
         }
     }
-}
-
-fn props(message: Message<'_>, field: u32) -> impl Iterator<Item = (u64, f32)> {
-    let p = &protocol::current().prop;
-    let prop = |prop: Message| {
-        // A zero value may be omitted.
-        Some((prop.int(p.id)?, prop.float(p.value).unwrap_or_default()))
-    };
-    message.messages(field).filter_map(prop)
 }

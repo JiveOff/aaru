@@ -22,7 +22,9 @@
   the map shows it (`World::challenges`). Command 8557 ends one; its field 7 is 1 on success.
 - A Seelie (`seelie`) waits away from its court, which is in the same group: 0 empty, 201 when
   it arrives, 203 2 s later, with the chest. The map shows it where it was first seen, then its
-  court. Seen twice; a group with several Seelies was not. The same Seelie has three courts
+  court. Seen twice; a group with several Seelies was not. A finished one stays finished: its
+  court can be placed again at 0 before 203 comes, and opening the chest of its group is enough
+  when the court is not known. The same Seelie has three courts
   (`courts`): the one of the desert of Sumeru was missing, and its Seelies stayed to do. Seelies of
   another kind (warming, Electro) are not followed.
 - An oculus is followed like a chest (`Kind::Oculus`, by the item it gives): sent while it is to
@@ -30,10 +32,23 @@
   Anemoculus was seen (2026-12-29); the objects of the others come from their name.
 - A pile of rocks (`rocks`) in the group of a chest: locked until it is broken. Seen once.
 - State 103 was seen on 3 chests without anything else in their group: another lock, unknown.
+  The 5 seen since are all in `data/earned.json`: something gives them.
 - `scene.place` above 1 is taken as someone else's world, whose chests are ignored. Guess:
   seen in the Wonderland's lobby, never in co-op.
 - `data/chests.json` (`tools/build_chests.py`) gives the kind of each object of the game. Many
   objects of type `Chest` are not chests: investigation spots, runes.
+- `data/earned.json` (`tools/build_earned.py`) has the chests that are earned, by group and config
+  number (`Chest::is_earned`): those that the game's client gives an icon to when they appear or
+  unlock, 5,869 in Teyvat, every region included. It is the only thing the client says about a
+  chest: no file of the public game data has a position (looked for 6,284 known ones in all of
+  it, 2026-12-31), and the public scene scripts stop at Sumeru.
+  Checked on these scripts: 5 of 669 chests free from the start are in it, 91 % of those that start
+  locked, 90 % of those created later, 1 of 134 under brambles, rocks or ice. In game, in Mondstadt
+  only: 0 of 73 seen ready, 51 of 58 locked by a camp, the 5 in state 103. So one in it is earned,
+  for sure; one that is not may be earned too. Not checked in game from Liyue on.
+  Used for one thing: the puzzle of the official map beside such a chest is named on its card, and
+  its note comes first, whatever the state of the chest. A third of the earned chests have no
+  point of their own on that map, only their puzzle.
 - Chests are saved per account, in `chests.json`, challenges in `challenges.json`. Positions are the game's.
 
 - How far the game sends an object depends on its `visionLevel` in `GadgetExcelConfigData`:
@@ -207,15 +222,28 @@
 
 ## Probably opened
 
-- Only for the Mora chests: any other can be hidden by a puzzle, and one opened before Aaru is never
-  sent. `State::LikelyOpened` is for display: never save it, an older Aaru could not read the file.
+- For what the game sends as long as it is not taken. The site rates how hard most points are to get
+  (`Difficulty`), and `Spot::always_there` relies on it. At the surface, on chests up to 5.0:
+  - Mora chests: all;
+  - common and exquisite chests: the easy ones (291 of 294 were there from the start), never the
+    hard ones, and the others (old points have no rating) when no puzzle is within 25 m (720 of
+    762);
+  - oculi: only the easy ones. In players' notes on 89 of them, 4 easy ones of 53 speak of a
+    puzzle, a quest or a barrier, 13 medium ones of 26, 9 hard ones of 10;
+  - precious, luxurious and remarkable chests: never. 51 to 83% were there from the start, and too
+    few are rated to tell better.
+- The attribute 3 of the chests ("How to Obtain") only has one value, 62, on old points: no use.
+- The site gives 2 to 4% of the chests another kind than the game: a point beside a chest still to
+  take is left alone.
+- `State::LikelyOpened` is for display: never save it, an older Aaru could not read the file.
 - `World::settled` gives the player once they have been followed for 5 s without a teleport nor a
   silence. `crates/aaru-core/src/map/passed.rs` then keeps their cell of 20 m, in `passed.json` for each account: under the
   same switch as the trail, and erased with it.
 - A point of the official map that the game has not shown, 3 cells at most from one of these, is
   probably opened. The game sends up to 4: one is left for points placed by hand. Not below the
   surface (`Spot::floor`): the effect of the height is not known.
-- A Mora chest already sent, still to take, but absent for a player who is near is `missing`.
+- A chest or an oculus already sent, still to take, but absent for a player who is near,
+  80 m above or below at most, is `missing`.
 - The game has the last word: sent again, the chest is to take. Turning the opened chests off or on
   does the same to these; their own switch shows them alone.
 
@@ -230,5 +258,5 @@
 
 ## Not done
 
-Chests opened and oculi taken before Aaru, unless they were ticked on the official map; which chest a puzzle gives.
+Chests opened and oculi taken before Aaru, unless ticked on the official map or probably opened; which chest a puzzle gives.
 Not checked: position on a boat, on a saurian or while swimming; co-op.

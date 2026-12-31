@@ -74,7 +74,7 @@ fn an_older_one_is_replaced() {
 /// On the real folder and the real list of installed apps.
 #[cfg(windows)]
 #[test]
-#[ignore = "installs Aaru, run by release.yml"]
+#[ignore = "installs Aaru, run by windows.yml"]
 fn windows_installs_and_removes_it() {
     restart::prepare();
     let folder = usual_folder();

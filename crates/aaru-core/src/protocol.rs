@@ -23,6 +23,16 @@ pub const PROP_RESISTS: [u64; 8] = [29, 50, 52, 53, 51, 56, 54, 55];
 
 static CURRENT: OnceLock<Protocol> = OnceLock::new();
 
+/// The properties of an entity, such as its HP.
+pub fn props(message: tree::Message<'_>, field: u32) -> impl Iterator<Item = (u64, f32)> {
+    let p = &current().prop;
+    let prop = |prop: tree::Message| {
+        // A zero value may be omitted.
+        Some((prop.int(p.id)?, prop.float(p.value).unwrap_or_default()))
+    };
+    message.messages(field).filter_map(prop)
+}
+
 /// The numbers in use: those given to `load`, otherwise the embedded ones.
 pub fn current() -> &'static Protocol {
     CURRENT.get_or_init(embedded)
