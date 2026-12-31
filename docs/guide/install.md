@@ -24,7 +24,8 @@ an installation, delete the file, and `%APPDATA%\Aaru` for your data.
 [guide](../linux.md) is inside.
 
 Something does not work, or a fight looks wrong?
-[Open an issue](https://github.com/JiveOff/aaru/issues/new/choose), with a screenshot.
+[Open an issue](https://github.com/JiveOff/aaru/issues/new/choose), with a screenshot, or ask on
+[our Discord](https://discord.gg/SxcxNnhSnj).
 
 ## Check a download
 
