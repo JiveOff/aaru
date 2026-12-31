@@ -7,6 +7,7 @@ use aaru_core::account::gear;
 use aaru_core::account::roster;
 use aaru_core::combat::endgame::{self, Endgame};
 use aaru_core::combat::history::{self, Summary};
+use aaru_core::protocol;
 
 use crate::assets::LOGO_LINE;
 
@@ -221,6 +222,7 @@ impl Stats {
                 .text_color(theme::secondary())
                 .into_any_element(),
         };
+        let stage = model.combat.stage().and_then(stage_name);
         let title = names.detail(&at);
         h_flex()
             .mb(px(14.))
@@ -255,7 +257,8 @@ impl Stats {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(title.unwrap_or_else(|| names.title(&at))),
                             )
-                            .children(level.map(|l| small_text(format!("{} {l}", text.level)))),
+                            .children(level.map(|l| small_text(format!("{} {l}", text.level))))
+                            .children(stage.map(|name| small_text(name.to_owned()))),
                     )
                     .children(health.map(|(hp, max)| {
                         let ratio = (hp / max).clamp(0., 1.);
@@ -378,6 +381,16 @@ impl Stats {
         let at = fight.endgame?;
         let names = endgame::texts(self.settings.language);
         Some(small_text(names.short(&at)).flex_shrink_0())
+    }
+
+    /// The same with the Miliastra's stage, where there is room for it.
+    pub(super) fn mode_and_stage(&self, fight: &Summary) -> Option<Div> {
+        let Some(stage) = fight.stage.and_then(stage_name) else {
+            return self.mode_tag(fight);
+        };
+        let names = endgame::texts(self.settings.language);
+        let mode = names.short(&fight.endgame?);
+        Some(small_text(format!("{mode} · {stage}")))
     }
 
     fn team(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
@@ -782,6 +795,10 @@ impl Stats {
         }
         names.join(", ")
     }
+}
+
+pub(super) fn stage_name(id: u64) -> Option<&'static str> {
+    protocol::current().stage.name(id)
 }
 
 /// The current team or, when the game is closed, the one of the last fight.

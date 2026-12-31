@@ -17,8 +17,13 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   taken out of the fight. Read 6 times in the same capture. Counting them twice, as
   before, put the total 50,284 above the HP lost; without them, 72.
 - Stages are made by players, so this only works in those listed in `[stage] dps_tests`
-  (`protocol.toml`), each with the key of one of its timers. To add a stage, its ID is
-  at the bottom right of the game, beside the UID; check its timer in a capture first.
+  (`protocol.toml`). To add a stage, its ID is at the bottom right of the game, beside the
+  UID; check its timer in a capture first.
+- The timer's key changes when the author updates the stage: 24801105423 went from 119 to
+  122 between 2026-12-27 and 2026-12-31, and the DPS was silently back to the hits. So any
+  timer of the stage itself (`owner`) that starts is taken, then only its own stop. Right
+  for the 4 starts recorded; the other timers of these stages only stop, on entering, or
+  belong to another owner.
 - 24801105423: the player starts the timer, and its stop gives the time elapsed.
 - 29090551272 (`on_hit`), read in one recorded test on 2026-12-28: the first hit starts
   the timer and counts, though the start arrives 31 ms after the server's copy of it.

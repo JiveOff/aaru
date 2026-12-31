@@ -152,6 +152,11 @@ impl Stats {
             .icon(Icon::new(IconName::ExternalLink))
             .label(text.settings.report_action)
             .on_click(|_, _, cx| open_report(cx));
+        let community = Button::new("community")
+            .framed()
+            .icon(Icon::new(IconName::ExternalLink))
+            .label(text.settings.community_action)
+            .on_click(|_, _, cx| cx.open_url(COMMUNITY));
         let diagnostics = self.copy_diagnostics(text.tools.copy_address, window, cx);
         v_flex()
             .gap_6()
@@ -159,6 +164,11 @@ impl Stats {
                 text.map.report,
                 Some(text.settings.report_detail),
                 report,
+            ))
+            .child(setting(
+                text.settings.community,
+                Some(text.settings.community_detail),
+                community,
             ))
             .child(setting(
                 text.settings.diagnostics,
@@ -402,6 +412,9 @@ impl Stats {
         choices(id, chips)
     }
 }
+
+/// The invite to the Discord server. Installed versions keep it: it must never be revoked.
+const COMMUNITY: &str = "https://discord.gg/SxcxNnhSnj";
 
 /// The forms to report a problem, in the browser. Nothing is sent: the user fills them in.
 pub(in crate::view) fn open_report(cx: &App) {

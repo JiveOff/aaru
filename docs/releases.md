@@ -64,6 +64,7 @@ The same section of every published version is in the settings, under Release no
   opens in the browser, any other is plain text, as are all of them up to 0.1.5. No picture,
   which Aaru does not download.
 - In English only: Aaru in French shows them as they are, under French buttons.
+- Below that section, link the Discord server, as the README does.
 - To check a draft: `gh release view v<version> --json body --jq .body | grep -i "^## what's new"`.
 
 Nothing is asked at a first installation, nor when "Look for updates" is off. Without an
