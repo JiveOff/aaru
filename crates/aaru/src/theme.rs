@@ -146,6 +146,9 @@ pub fn apply(cx: &mut App) {
         theme.button_primary = accent();
         theme.button_primary_hover = accent().blend(gpui_kit::white().opacity(0.2));
         theme.button_primary_active = accent().blend(gpui_kit::black().opacity(0.15));
+        theme.link = accent();
+        theme.link_hover = theme.button_primary_hover;
+        theme.link_active = theme.button_primary_active;
         // Barely above the background: the window stays black.
         theme.input = edge();
         theme.button = raised();
