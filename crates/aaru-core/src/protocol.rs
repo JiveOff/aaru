@@ -319,7 +319,6 @@ pub struct DpsTest {
     pub id: u64,
     /// As in the game, where its author chose it.
     pub name: String,
-    pub timer: u64,
     /// The first hit starts the timer, and counts.
     #[serde(default)]
     pub on_hit: bool,

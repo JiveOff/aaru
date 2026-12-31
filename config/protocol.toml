@@ -44,11 +44,11 @@ command = 28876
 info = 3
 id = 1
 # Stages whose timer measures the DPS. Their ID is shown at the bottom right of the
-# game, beside the UID. `timer` is the key of that timer, `on_hit` tells that the
-# first hit starts it.
+# game, beside the UID. `on_hit` tells that the first hit starts the timer. Its key is not
+# here: it changes when the author updates the stage.
 dps_tests = [
-    { id = 24801105423, name = "DPS Test Dummy++", timer = 119 },
-    { id = 29090551272, name = "DPS Dummy Calculator", timer = 31, on_hit = true },
+    { id = 24801105423, name = "DPS Test Dummy++" },
+    { id = 29090551272, name = "DPS Dummy Calculator", on_hit = true },
 ]
 
 # Received on every loading screen. In a stage only: stage = { info = { id } }. A login

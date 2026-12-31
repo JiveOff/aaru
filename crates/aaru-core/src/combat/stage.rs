@@ -45,6 +45,7 @@ impl Combat {
         }
         self.dps_test = None;
         self.timer = None;
+        self.timer_key = None;
     }
 
     /// Each start of a DPS test's timer opens a new fight, with the hit that started
@@ -55,13 +56,14 @@ impl Combat {
             return;
         };
         let key = timer.message(p.key).and_then(|key| key.int(p.key_id));
-        if key != Some(test.timer) || message.int(p.owner) != Some(p.stage) {
+        if key.is_none() || message.int(p.owner) != Some(p.stage) {
             return;
         }
         let state = timer.int(p.state);
         if state == Some(p.started) {
             // Otherwise it may only be the end of a pause, which was never seen.
             if !self.timing() {
+                self.timer_key = key;
                 let hit = self.last_confirmed().filter(|_| test.on_hit);
                 let trigger = hit.filter(|hit| at - hit <= TRIGGER_MS);
                 let timer = Timer::new(at);
@@ -70,7 +72,7 @@ impl Combat {
                     self.timer = Some(at);
                 }
             }
-        } else if state == Some(p.stopped) {
+        } else if state == Some(p.stopped) && key == self.timer_key {
             self.timer = None;
             // The game only counts what the server confirmed before the stop.
             let last_hit = self.last_confirmed().unwrap_or(at);

@@ -65,6 +65,8 @@ pub struct Combat {
     dps_test: Option<&'static DpsTest>,
     /// Start of that test's timer, until the first hit.
     timer: Option<i64>,
+    /// The key of the timer started last: only its own stop counts.
+    timer_key: Option<u64>,
     /// Last entity to appear for each monster.
     latest: HashMap<u64, EntityId>,
     /// Every entity that has been in the team since login.

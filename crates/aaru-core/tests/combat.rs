@@ -817,18 +817,16 @@ fn follows_the_timer_of_a_dps_test() {
     let mut combat = combat();
     let stage = |id| group(p().stage.info, &[int(p().stage.id, id)]);
     let test = &p().stage.dps_tests[0];
-    let timer = |state, elapsed| {
+    let keyed = |key, state, elapsed| {
         let timer = [
             int(p().stage_timer.elapsed, elapsed),
             int(p().stage_timer.state, state),
-            group(
-                p().stage_timer.key,
-                &[int(p().stage_timer.key_id, test.timer)],
-            ),
+            group(p().stage_timer.key, &[int(p().stage_timer.key_id, key)]),
         ];
         let owner = int(p().stage_timer.owner, p().stage_timer.stage);
         [group(p().stage_timer.timer, &timer), owner].concat()
     };
+    let timer = |state, elapsed| keyed(122, state, elapsed);
     let (started, stopped) = (p().stage_timer.started, p().stage_timer.stopped);
     let (hits, clock) = (p().combat.command, p().stage_timer.command);
 
@@ -850,6 +848,8 @@ fn follows_the_timer_of_a_dps_test() {
     combat.command(10_050, hits, &last);
     // The server had not answered yet.
     combat.command(11_990, hits, &hit(ODETTE, SLIME, 700.0, 4, &[]));
+    // Another timer of the stage.
+    combat.command(11_995, clock, &keyed(747, stopped, 50));
     combat.command(12_000, clock, &timer(stopped, 10_000));
     combat.command(12_100, hits, &hit(ODETTE, SLIME, 300.0, 5, &[]));
 
@@ -875,10 +875,7 @@ fn follows_a_timer_started_by_the_first_hit() {
     let test = p().stage.dps_tests.iter().find(|t| t.on_hit).unwrap();
     let stage = group(p().stage.info, &[int(p().stage.id, test.id)]);
     let timer = |state| {
-        let key = group(
-            p().stage_timer.key,
-            &[int(p().stage_timer.key_id, test.timer)],
-        );
+        let key = group(p().stage_timer.key, &[int(p().stage_timer.key_id, 31)]);
         let owner = int(p().stage_timer.owner, p().stage_timer.stage);
         let timer = [int(p().stage_timer.state, state), key];
         [group(p().stage_timer.timer, &timer), owner].concat()
@@ -937,7 +934,7 @@ fn a_test_goes_on_as_long_as_its_timer_runs() {
     let loading = group(p().loading.stage, &[info]);
     combat.command(0, p().loading.command, &loading);
     let timer = |state| {
-        let id = int(p().stage_timer.key_id, test.timer);
+        let id = int(p().stage_timer.key_id, 31);
         let key = group(p().stage_timer.key, &[id]);
         let owner = int(p().stage_timer.owner, p().stage_timer.stage);
         let timer = [int(p().stage_timer.state, state), key];
