@@ -144,9 +144,12 @@ impl Combat {
             if let Some(enemy) = fight.and_then(|f| f.enemies.get_mut(&id?))
                 && enemy.kind == entity.kind
                 && enemy.hp != Some(0.0)
-                && !entity.shrunk_since(enemy)
             {
-                *enemy = entity.clone();
+                if !entity.shrunk_since(enemy) {
+                    *enemy = entity.clone();
+                } else if entity.hp == Some(0.0) {
+                    enemy.hp = entity.hp;
+                }
             }
         }
         if let Some(id) = id {

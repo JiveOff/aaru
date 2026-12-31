@@ -1188,6 +1188,11 @@ fn keeps_the_hp_a_dummy_had_while_it_was_hit() {
         (Some(146_788_320.0), Some(raised))
     );
     assert_eq!(exported(&combat), f64::from(raised));
+    // Its death still counts, which may end the fight.
+    let mut dead = combat.clone();
+    dead.command(2650, p().props.command, &props(0.0, usual));
+    let enemy = &dead.fights[0].enemies[&SLIME];
+    assert_eq!((enemy.hp, enemy.max_hp), (Some(0.0), Some(raised)));
     // Even with a last hit after it, or in a fight saved by an older version.
     combat.command(2600, p().combat.command, &hit(ODETTE, SLIME, 100.0, 3, &[]));
     assert_eq!(combat.fights[0].enemies[&SLIME].max_hp, Some(usual));
