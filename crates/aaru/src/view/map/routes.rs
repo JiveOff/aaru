@@ -210,7 +210,7 @@ impl Open<'_> {
     fn size(&self, stop: &Place) -> usize {
         let target = self.targets.and_then(|targets| targets.get(&stop.id));
         match target.map(|target| target.need) {
-            Some(Need::Gather(_, count) | Need::Pass(count)) => count,
+            Some(Need::Gather(_, count) | Need::Beat(_, count) | Need::Pass(count)) => count,
             Some(Need::Reach) => 0,
             None => 1,
         }
@@ -228,7 +228,7 @@ impl Open<'_> {
     fn is_harvest(&self) -> bool {
         self.targets.is_none_or(|targets| {
             let mut all = targets.values();
-            all.all(|target| !matches!(target.need, Need::Pass(_)))
+            all.all(|target| !matches!(target.need, Need::Beat(..) | Need::Pass(_)))
         })
     }
 

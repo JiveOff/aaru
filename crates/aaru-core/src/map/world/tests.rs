@@ -485,3 +485,35 @@ fn follows_the_wish_screen_until_its_menu_closes() {
     received(&mut world, 51_000, 28255, &[]);
     assert_eq!(world.wish_screen(51_000), None);
 }
+
+#[test]
+fn tells_which_enemies_die() {
+    let monster = |id: u64| {
+        let parts = [
+            int(2, id),
+            message(4, &[at(10., 20.)]),
+            message(11, &[int(1, 20_011_201)]),
+        ];
+        message(7, &parts)
+    };
+    // A zero is not always written.
+    let hp = |id: u64, value: &[u8]| {
+        let prop = [int(1, 1010), value.to_vec()];
+        [int(10, id), message(6, &prop)].concat()
+    };
+    let mut world = in_teyvat();
+    received(&mut world, 1, 23648, &monster(5));
+    received(&mut world, 1, 23648, &monster(6));
+    received(&mut world, 2, 6587, &hp(5, &float(2, 12.)));
+    assert!(world.take_beaten().is_empty());
+    received(&mut world, 3, 6587, &hp(5, &[]));
+    received(&mut world, 3, 6587, &hp(5, &float(2, 0.)));
+    let enemy = Enemy {
+        monster: 20_011_201,
+        at: [10., 200., 20.],
+    };
+    assert_eq!(world.take_beaten(), [enemy]);
+    // Too far: it is not dead.
+    received(&mut world, 4, 21033, &[int(11, 6), int(5, 5)].concat());
+    assert!(world.take_beaten().is_empty() && world.enemies().next().is_none());
+}

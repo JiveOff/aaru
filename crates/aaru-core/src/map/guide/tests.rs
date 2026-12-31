@@ -236,3 +236,61 @@ fn a_stop_can_be_several_things_or_a_place_to_go_through() {
     assert!(guide.is_done(4));
     assert_eq!(guide.progress(), (9, 10));
 }
+
+#[test]
+fn enemies_count_as_they_die_even_from_afar() {
+    let mut guide = guide(None);
+    let needs = [
+        (1, Need::Beat(1, 2)),
+        (2, Need::Beat(1, 3)),
+        (3, Need::Beat(2, 1)),
+        (4, Need::Beat(1, 1)),
+        (5, Need::Pass(1)),
+    ];
+    guide.targets = Arc::new(needs.map(|(id, need)| (id, target(need))).into());
+    let enemy = |monster, north: f32| Enemy {
+        monster,
+        at: [1000. + north, 200., 1000.],
+    };
+    // Never within 10 m of the first stop.
+    go(&mut guide, -20.);
+    assert!(!guide.fight(0, &[enemy(3, 0.)], &[enemy(1, 0.)]));
+    assert!(guide.fight(10, &[enemy(1, -5.)], &[enemy(1, 0.)]));
+    assert_eq!((next(&guide), guide.left(1)), (Some(1), 1));
+    assert!(guide.fight(20, &[enemy(1, 0.)], &[]));
+    assert_eq!((next(&guide), guide.progress().0), (Some(2), 2));
+    // Only one of the three was there. Another kind beside does not count.
+    assert!(guide.fight(1000, &[enemy(1, 60.)], &[enemy(2, 60.)]));
+    assert!(!guide.fight(3999, &[], &[]));
+    assert_eq!(next(&guide), Some(2));
+    // More of them come.
+    assert!(!guide.fight(4000 - 1, &[], &[enemy(1, 65.)]));
+    assert!(!guide.fight(5000, &[], &[]));
+    assert!(guide.fight(8000, &[], &[]));
+    assert_eq!(next(&guide), Some(3));
+    assert!(guide.fight(9000, &[enemy(2, 130.)], &[]));
+    assert_eq!((guide.step, next(&guide)), (1, Some(4)));
+    // Nobody was beaten at the next one: it is still to do.
+    assert!(!guide.fight(20_000, &[], &[]));
+    assert_eq!(next(&guide), Some(4));
+}
+
+#[test]
+fn a_place_to_go_through_is_over_once_beyond_it() {
+    let mut guide = guide(None);
+    let needs = [
+        (1, Need::Beat(1, 1)),
+        (2, Need::Reach),
+        (3, Need::Beat(1, 1)),
+    ];
+    guide.targets = Arc::new(needs.map(|(id, need)| (id, target(need))).into());
+    go(&mut guide, 0.);
+    let enemy = |north: f32| Enemy {
+        monster: 1,
+        at: [1000. + north, 200., 1000.],
+    };
+    assert!(guide.fight(0, &[enemy(0.)], &[]));
+    assert_eq!(next(&guide), Some(2));
+    assert!(guide.fight(10, &[enemy(125.)], &[]));
+    assert!(guide.is_done(2) && guide.step == 1);
+}

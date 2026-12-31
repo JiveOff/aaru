@@ -292,11 +292,14 @@ impl Model {
     fn lead(&mut self, now: i64) {
         let picked = self.world.take_picked();
         self.keep_harvest(now, &picked);
+        let beaten = self.world.take_beaten();
         let Some(guide) = &mut self.guide else { return };
         let mut changed = guide.follow(self.world.player);
         for what in picked {
             changed |= guide.picked(now, what);
         }
+        let alive: Vec<_> = self.world.enemies().copied().collect();
+        changed |= guide.fight(now, &beaten, &alive);
         let items = guide.items();
         if !items.is_empty() {
             let grown = self.world.gathers();
