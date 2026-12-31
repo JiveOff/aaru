@@ -227,7 +227,7 @@ impl Stats {
             .mb(px(14.))
             .px(px(16.))
             .py(px(12.))
-            .gap_4()
+            .gap(px(if wide { 24. } else { 16. }))
             .rounded(px(10.))
             .border_1()
             .border_color(theme::border())
