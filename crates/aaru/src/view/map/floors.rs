@@ -140,7 +140,10 @@ impl MapView {
     }
 
     fn count_on(&self, floor: &Floor, model: &Model) -> usize {
-        let filters = &self.filters;
+        let filters = &match self.only {
+            Some((sought, _)) => sought.filters(self.filters.clone()),
+            None => self.filters.clone(),
+        };
         let is_there = |id| self.floors.of_point(id) == Some(floor.id);
         let holds = |at: [f32; 3]| {
             let seen = floor.has(self.map.place(at), 0.);
@@ -156,11 +159,16 @@ impl MapView {
             let spots = left.spots.iter();
             let spots = spots.filter(|s| shows(filters, s.kind, left.state(s.id)));
             let puzzles = left.puzzles.iter().filter(|p| {
-                filters.shows_puzzle(p.label) && (filters.opened || left.state(p.id).is_none())
+                let on = match left.state(p.id) {
+                    Some(_) => filters.opened,
+                    None => filters.unseen,
+                };
+                on && filters.shows_puzzle(p.label)
             });
             spots.map(|s| s.id).chain(puzzles.map(|p| p.id))
         });
-        let points = self.labels_on().flat_map(|(group, label)| {
+        let labels = self.labels_on().filter(|_| self.only.is_none());
+        let points = labels.flat_map(|(group, label)| {
             let places = self.found(group, label.id).iter().map(|p| p.id);
             places.filter(|id| filters.opened || !self.is_done(model, *id))
         });
