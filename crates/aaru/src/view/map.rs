@@ -121,7 +121,8 @@ impl Stats {
         let trail = self.trail(&camera, model, window, cx);
         let route = self.map_view.drawn_route(model, Instant::now());
         let mut scene = self.scene(camera, marks, trail, route, window, cx);
-        scene.explored = self.explored_names(scene.names.as_ref(), model);
+        let zoom = scene.camera.zoom;
+        scene.shown = self.shown_names(scene.names.as_ref(), zoom, model, window);
         h_flex()
             .size_full()
             .items_start()
@@ -280,7 +281,7 @@ impl Stats {
         let player = self.map_view.on_map();
         Scene {
             names,
-            explored: Vec::new(),
+            shown: Vec::new(),
             camera,
             scale: window.scale_factor(),
             tiles,

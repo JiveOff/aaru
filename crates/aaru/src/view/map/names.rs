@@ -1,18 +1,23 @@
 //! The names on the map: the nations from afar, then their regions, then the places.
 
+use std::cell::Cell;
+
 use aaru_core::map::regions::{Name, Rank};
 
 use super::*;
 use crate::view::exploration::Explored;
 
-/// Zooms between which the regions take the place of the nations, then the places theirs.
-const REGIONS: [f32; 2] = [0.06, 0.067];
-const PLACES: [f32; 2] = [0.27, 0.3];
+/// Zooms from which the regions take the place of the nations, then the places theirs.
+const REGIONS: f32 = 0.064;
+const PLACES: f32 = 0.285;
 const GAP: f32 = 2.;
 /// Between the letters and the edge of the background.
 const PADDING: [f32; 2] = [7., 3.];
-/// How much closer to come for a name that has room to be there in full.
-const COMES: f32 = 1.06;
+/// How long a name takes to come or to go, in seconds. Never tied to the zoom, which can stop
+/// anywhere: a name would stay half there.
+const TURN: f32 = 0.15;
+/// Seen through, for the map to stay in sight.
+const BACKGROUND: f32 = 0.72;
 const LONGEST: usize = 24;
 /// Under a name, how much of it is explored: size of the letters, height of the line.
 const FIGURE: (f32, f32) = (12., 15.);
@@ -26,9 +31,44 @@ pub(super) enum Names {
 }
 
 /// Under a name.
-pub(super) struct Figure {
+struct Figure {
     explored: Explored,
     width: f32,
+    on: f32,
+}
+
+/// How much of a name shows, from 0 to 1.
+pub(super) struct Shown {
+    on: f32,
+    figure: Option<Figure>,
+}
+
+/// Something that comes or goes: which of the two, and since when.
+#[derive(Default)]
+struct Turn(Cell<Option<(bool, Instant)>>);
+
+impl Turn {
+    /// From 0 to 1. At once the first time.
+    fn follow(&self, on: bool, now: Instant, animated: bool) -> f32 {
+        let part = |on: bool, since: Instant| {
+            let done = (now.duration_since(since).as_secs_f32() / TURN).min(1.);
+            if on { done } else { 1. - done }
+        };
+        let settled = now.checked_sub(Duration::from_secs(1)).unwrap_or(now);
+        let since = match self.0.get() {
+            Some((was, since)) if was == on => since,
+            // It turns back from where it was.
+            Some((was, since)) if animated => {
+                let there = part(was, since);
+                let done = if on { there } else { 1. - there };
+                let done = Duration::from_secs_f32(done * TURN);
+                now.checked_sub(done).unwrap_or(now)
+            }
+            _ => settled,
+        };
+        self.0.set(Some((on, since)));
+        part(on, since)
+    }
 }
 
 pub(super) struct Label {
@@ -40,6 +80,8 @@ pub(super) struct Label {
     explored: Vec<u64>,
     /// The zoom from which no name before it is in its way.
     room: f32,
+    turn: Turn,
+    figure_turn: Turn,
 }
 
 /// Size of the letters, height of a line.
@@ -48,20 +90,6 @@ fn style(rank: Rank) -> (f32, f32) {
         Rank::Nation => (17., 20.),
         Rank::Region | Rank::Whole => (13., 16.),
         Rank::Place => (12., 15.),
-    }
-}
-
-/// From 0 to 1 between these zooms.
-fn ramp(zoom: f32, [from, to]: [f32; 2]) -> f32 {
-    ((zoom / from).ln() / (to / from).ln()).clamp(0., 1.)
-}
-
-/// From 0 to 1 once there is room.
-fn fade(zoom: f32, room: f32) -> f32 {
-    if room > 0. {
-        ramp(zoom, [room, room * COMES])
-    } else {
-        1.
     }
 }
 
@@ -106,6 +134,8 @@ impl Label {
             half: [width / 2. + PADDING[0], height / 2. + PADDING[1]],
             explored: name.explored.clone(),
             room: 0.,
+            turn: Turn::default(),
+            figure_turn: Turn::default(),
         }
     }
 
@@ -134,18 +164,17 @@ impl Label {
         zoom(0).min(zoom(1))
     }
 
-    /// How much of the figure under this name shows, from 0 to 1: it gives way to all of the
-    /// other names, once they are there.
-    fn figure_strength(&self, width: f32, labels: &[Self], zoom: f32) -> f32 {
+    /// Whether there is room for the figure under this name: it gives way to all of the other
+    /// names on display.
+    fn shows_figure(&self, width: f32, labels: &[Self], zoom: f32) -> bool {
         let [_, height] = self.half;
         let others = labels.iter().filter(|other| !std::ptr::eq(*other, self));
-        let strengths = others.filter(|other| other.meets(self)).map(|other| {
+        let mut others = others.filter(|other| other.meets(self) && zoom >= other.room);
+        others.all(|other| {
             let below = other.at[1] > self.at[1];
             let height = if below { height + FIGURE.1 } else { height };
-            let room = self.clear(other, [self.width_with(width), height], [GAP, 0.]);
-            fade(zoom, room).max(1. - fade(zoom, other.room))
-        });
-        strengths.fold(1., f32::min)
+            zoom >= self.clear(other, [self.width_with(width), height], [GAP, 0.])
+        })
     }
 
     /// Half of it, once the figure is there.
@@ -153,16 +182,15 @@ impl Label {
         self.half[0].max(figure / 2. + PADDING[0])
     }
 
-    fn strength(&self, zoom: f32, nations: bool) -> f32 {
-        let (regions, places) = (ramp(zoom, REGIONS), ramp(zoom, PLACES));
-        let regions = if nations { regions } else { 1. };
+    fn shows(&self, zoom: f32, nations: bool) -> bool {
+        let (regions, places) = (!nations || zoom >= REGIONS, zoom >= PLACES);
         let rank = match self.rank {
-            Rank::Nation => 1. - regions,
-            Rank::Region => regions.min(1. - places),
+            Rank::Nation => !regions,
+            Rank::Region => regions && !places,
             Rank::Whole => regions,
             Rank::Place => places,
         };
-        rank.min(fade(zoom, self.room))
+        rank && zoom >= self.room
     }
 }
 
@@ -186,7 +214,7 @@ fn lay(names: &mut [Name], window: &mut Window) -> Rc<[Label]> {
 
 fn shape(line: &SharedString, size: f32, color: Hsla, window: &mut Window) -> ShapedLine {
     let mut font = window.text_style().font();
-    font.weight = FontWeight::SEMIBOLD;
+    font.weight = FontWeight::MEDIUM;
     let run = TextRun {
         len: line.len(),
         font,
@@ -214,19 +242,40 @@ impl MapView {
 }
 
 impl Stats {
-    /// Under each of these names, in the same order.
-    pub(super) fn explored_names(
+    /// What shows of each of these names, in the same order.
+    pub(super) fn shown_names(
         &self,
         names: Option<&Rc<[Label]>>,
+        zoom: f32,
         model: &Model,
-    ) -> Vec<Option<Figure>> {
+        window: &Window,
+    ) -> Vec<Shown> {
         let names = names.map_or(&[][..], |names| names);
-        let figures = names.iter().map(|label| {
-            let explored = self.explored_there(model, &label.explored)?;
-            let width = explored.figure.chars().count() as f32 * FIGURE_LETTER;
-            Some(Figure { explored, width })
+        let nations = names.iter().any(|label| label.rank == Rank::Nation);
+        let (now, animated) = (Instant::now(), self.animated());
+        let shown = names.iter().map(|label| {
+            let shows = label.shows(zoom, nations);
+            let on = label.turn.follow(shows, now, animated);
+            let explored = self.explored_there(model, &label.explored);
+            let figure = explored.map(|explored| {
+                let width = explored.figure.chars().count() as f32 * FIGURE_LETTER;
+                let shows = label.shows_figure(width, names, zoom);
+                let on = label.figure_turn.follow(shows, now, animated);
+                Figure {
+                    explored,
+                    width,
+                    on,
+                }
+            });
+            Shown { on, figure }
         });
-        figures.collect()
+        let shown: Vec<Shown> = shown.collect();
+        let turns = |on: f32| on > 0. && on < 1.;
+        let mut all = shown.iter();
+        if all.any(|s| turns(s.on) || s.figure.as_ref().is_some_and(|f| turns(f.on))) {
+            window.request_animation_frame();
+        }
+        shown
     }
 
     /// Where the player is, otherwise all of the map shown.
@@ -303,28 +352,22 @@ impl Scene {
         let Some(names) = &self.names else {
             return;
         };
-        let nations = names.iter().any(|label| label.rank == Rank::Nation);
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
-            for (label, figure) in names.iter().zip(&self.explored) {
-                let strength = label.strength(self.camera.zoom, nations);
+            for (label, shown) in names.iter().zip(&self.shown) {
                 let middle = self.camera.place(label.at, bounds, self.scale);
-                let figure = figure.as_ref().map(|figure| {
-                    let room = label.figure_strength(figure.width, names, self.camera.zoom);
-                    (figure, strength.min(room))
-                });
                 // The background grows with the figure.
                 let [mut x, y] = label.half;
                 let mut below = 0.;
-                if let Some((figure, on)) = figure {
-                    x += (label.width_with(figure.width) - x) * on;
-                    below = FIGURE.1 * on;
+                if let Some(figure) = &shown.figure {
+                    x += (label.width_with(figure.width) - x) * figure.on;
+                    below = FIGURE.1 * figure.on;
                 }
                 let place = Bounds::from_corners(
                     middle - point(px(x), px(y)),
                     middle + point(px(x), px(y + below)),
                 );
-                if strength > 0. && place.intersects(&bounds) {
-                    label.paint(place, figure, strength, window, cx);
+                if shown.on > 0. && place.intersects(&bounds) {
+                    label.paint(place, shown, window, cx);
                 }
             }
         });
@@ -332,25 +375,18 @@ impl Scene {
 }
 
 impl Label {
-    fn paint(
-        &self,
-        place: Bounds<Pixels>,
-        figure: Option<(&Figure, f32)>,
-        strength: f32,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        let background = fill(place, theme::background().opacity(0.85 * strength));
+    fn paint(&self, place: Bounds<Pixels>, shown: &Shown, window: &mut Window, cx: &mut App) {
+        let background = fill(place, theme::background().opacity(BACKGROUND * shown.on));
         window.paint_quad(background.corner_radii(px(5.)));
         let (size, height) = style(self.rank);
         let mut top = point(place.center().x, place.origin.y + px(PADDING[1]));
         for line in &self.lines {
-            let color = theme::text().opacity(strength);
+            let color = theme::text().opacity(shown.on);
             paint_line(line, (size, height), color, top, window, cx);
             top.y += px(height);
         }
-        if let Some((figure, strength)) = figure {
-            let color = figure.explored.color().opacity(strength);
+        if let Some(figure) = &shown.figure {
+            let color = figure.explored.color().opacity(shown.on.min(figure.on));
             paint_line(&figure.explored.figure, FIGURE, color, top, window, cx);
         }
     }
@@ -372,7 +408,9 @@ fn paint_line(
 
 #[cfg(test)]
 mod tests {
-    use super::{Label, Rank, cut, give_room};
+    use std::time::{Duration, Instant};
+
+    use super::{Label, Rank, TURN, Turn, cut, give_room};
 
     fn label(rank: Rank, x: f32) -> Label {
         Label {
@@ -382,6 +420,8 @@ mod tests {
             half: [48., 10.],
             explored: Vec::new(),
             room: 0.,
+            turn: Turn::default(),
+            figure_turn: Turn::default(),
         }
     }
 
@@ -391,12 +431,12 @@ mod tests {
         labels[1].at[1] = 100.;
         give_room(&mut labels);
         assert_eq!(labels.each_ref().map(|l| l.room), [0., 0.22]);
-        let shown = |i: usize, width, zoom| labels[i].figure_strength(width, &labels, zoom);
+        let shown = |i: usize, width, zoom| labels[i].shows_figure(width, &labels, zoom);
         // There is room for both names, not for what is under the first one.
-        assert_eq!((shown(0, 100., 0.3), shown(1, 100., 0.3)), (0., 1.));
-        assert_eq!(shown(0, 100., 0.4), 1.);
+        assert_eq!((shown(0, 100., 0.3), shown(1, 100., 0.3)), (false, true));
+        assert!(shown(0, 100., 0.4));
         // The second name is not there yet.
-        assert_eq!(shown(0, 100., 0.2), 1.);
+        assert!(shown(0, 100., 0.2));
     }
 
     #[test]
@@ -409,21 +449,33 @@ mod tests {
         ];
         give_room(&mut labels);
         assert_eq!(labels.each_ref().map(|l| l.room), [0., 0.098, 0., 0.49]);
-        assert_eq!(labels[1].strength(0.098, true), 0.);
-        assert_eq!(labels[1].strength(0.11, true), 1.);
-        assert_eq!(labels[3].strength(0.45, true), 0.);
+        assert!(!labels[1].shows(0.09, true) && labels[1].shows(0.1, true));
+        assert!(!labels[3].shows(0.45, true));
     }
 
     #[test]
     fn each_height_has_its_names() {
         let shown = |zoom| {
             [Rank::Nation, Rank::Region, Rank::Whole, Rank::Place]
-                .map(|rank| label(rank, 0.).strength(zoom, true))
+                .map(|rank| label(rank, 0.).shows(zoom, true))
         };
-        assert_eq!(shown(0.03), [1., 0., 0., 0.]);
-        assert_eq!(shown(0.15), [0., 1., 1., 0.]);
-        assert_eq!(shown(1.), [0., 0., 1., 1.]);
-        assert_eq!(label(Rank::Region, 0.).strength(0.03, false), 1.);
+        assert_eq!(shown(0.03), [true, false, false, false]);
+        assert_eq!(shown(0.15), [false, true, true, false]);
+        assert_eq!(shown(1.), [false, false, true, true]);
+        assert!(label(Rank::Region, 0.).shows(0.03, false));
+    }
+
+    #[test]
+    fn a_name_comes_in_time_and_turns_back_from_where_it_was() {
+        let turn = Turn::default();
+        let start = Instant::now();
+        let at = |part: f32| start + Duration::from_secs_f32(TURN * part);
+        assert_eq!(turn.follow(false, at(0.), true), 0.);
+        assert_eq!(turn.follow(true, at(0.), true), 0.);
+        assert!((turn.follow(true, at(0.75), true) - 0.75).abs() < 0.01);
+        assert!((turn.follow(false, at(0.75), true) - 0.75).abs() < 0.01);
+        assert!((turn.follow(false, at(1.), true) - 0.5).abs() < 0.01);
+        assert_eq!(turn.follow(true, at(1.), false), 1.);
     }
 
     #[test]
