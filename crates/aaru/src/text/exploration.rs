@@ -8,6 +8,8 @@ pub struct Exploration {
     pub beyond_detail: &'static str,
     pub areas_at_max: &'static str,
     pub max_known: &'static str,
+    /// Before a figure on the map, in the words of the game.
+    pub progress: &'static str,
 }
 
 pub(super) static ENGLISH: Exploration = Exploration {
@@ -19,6 +21,7 @@ pub(super) static ENGLISH: Exploration = Exploration {
                     known, from other players, when there is one.",
     areas_at_max: "areas at the highest known",
     max_known: "Not an official maximum: the highest seen on other players",
+    progress: "Exploration Progress: ",
 };
 
 pub(super) static FRENCH: Exploration = Exploration {
@@ -30,4 +33,5 @@ pub(super) static FRENCH: Exploration = Exploration {
                     connu, relevé chez d'autres joueurs, quand il y en a un.",
     areas_at_max: "zones au maximum connu",
     max_known: "Maximum non officiel : le plus haut vu chez d'autres joueurs",
+    progress: "Exploration : ",
 };

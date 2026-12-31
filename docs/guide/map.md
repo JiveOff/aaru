@@ -24,7 +24,8 @@ place, and a route can be odd. If something looks wrong,
   or a region, how much of it you have explored. The game does not count the smaller places apart.
   With "Above 100%" turned on in the Exploration page, the highest known is there too, as seen on
   other players. At the bottom left, the same for the region you are in, or for the whole map when you are not
-  playing.
+  playing. They are written in the game's own letters, which Aaru reads in the folder of the game
+  and never copies. If it does not find it, they are in the letters of the rest of the window.
 - **What you already found** is marked: the chests opened while Aaru is open, the World Quests
   you finished, and the points you ticked on HoYoverse's interactive map or on
   [Teyvat.me](https://teyvat.me)'s, once you import them. You can mark a point yourself too.

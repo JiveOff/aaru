@@ -228,8 +228,14 @@
   game each had one region on the 7 maps, in both languages. One that no longer matches stays without a figure.
 - With `true_exploration`, the highest known follows ("109.2 / 112.4%"). That of a nation is the mean
   of its areas', left out when one of them has none or is exceeded by the player.
-- The names and their figure are on a dark background, like the distances of the circle in the overlay.
-  A figure leaves while another name on display is in its way (`Label::shows_figure`). Names and
+- They are written like in the game: large, without a background, its "Exploration Progress:" in
+  white and the figure in yellow, at 100% too. `crates/aaru/src/view/map/letters.rs` takes the game's own letters, read once
+  from its folder when the map opens: see "Font" in [interface.md](interface.md). Names are laid out only
+  once the letters are there, as their width depends on them.
+- What makes them easy to read, compared with a capture of the game on 2026-12-31: their size and
+  weight, not an outline. The game shows fewer pins, though, as white as the letters: the teleport
+  points under a name are faint (`Scene::paint_named`), and the letters have a soft shadow.
+- A figure leaves while another name on display is in its way (`Label::shows_figure`). Names and
   figures come and go in time (`Turn`), never along the zoom: it can stop anywhere.
 - The names are asked even when they are turned off: without the game, the corner at the bottom left
   shows the mean of the areas of the map on display.

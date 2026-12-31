@@ -9,6 +9,7 @@ mod draw;
 mod floors;
 mod import;
 mod ink;
+mod letters;
 mod moves;
 mod names;
 mod players;
@@ -104,6 +105,7 @@ impl Stats {
             window.request_animation_frame();
         }
         self.ask_spots(cx);
+        self.ask_letters(cx);
         self.ask_names(cx);
         self.ask_places(cx);
         self.map_view.look_at_gates(model);
@@ -282,6 +284,7 @@ impl Stats {
         Scene {
             names,
             shown: Vec::new(),
+            letters: self.map_view.letters.font(),
             camera,
             scale: window.scale_factor(),
             tiles,
@@ -392,6 +395,7 @@ impl Stats {
             .child(part(Scene::paint_ground))
             .children(plan_layers(&scene))
             .child(part(Scene::paint_trail).opacity(trail))
+            .child(part(Scene::paint_named).opacity(1. - 0.7 * names))
             .child(part(Scene::paint_marks))
             .child(part(Scene::paint_names).opacity(names))
             .child(part(Scene::paint_route).opacity(self.map_view.moves.path()))

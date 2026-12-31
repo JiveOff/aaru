@@ -65,13 +65,6 @@ pub(super) struct Explored {
     pub with_max: bool,
     /// Length of its bar, from 0 to 1.
     pub filled: f32,
-    pub done: bool,
-}
-
-impl Explored {
-    pub(super) fn color(&self) -> Hsla {
-        color(self.done)
-    }
 }
 
 fn mean(values: impl ExactSizeIterator<Item = f64>) -> f64 {
@@ -257,7 +250,6 @@ impl Stats {
             figure: self.beyond(all).into(),
             with_max: all.max.is_some(),
             filled: mean(progress.iter().map(|p| p.filled())) as f32,
-            done: all.done,
         })
     }
 

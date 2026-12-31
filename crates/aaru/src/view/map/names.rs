@@ -4,25 +4,21 @@ use std::cell::Cell;
 
 use aaru_core::map::regions::{Name, Rank};
 
+use super::letters::{Line, shape};
 use super::*;
-use crate::view::exploration::Explored;
 
 /// Zooms from which the regions take the place of the nations, then the places theirs.
 const REGIONS: f32 = 0.064;
 const PLACES: f32 = 0.285;
 const GAP: f32 = 2.;
-/// Between the letters and the edge of the background.
-const PADDING: [f32; 2] = [7., 3.];
 /// How long a name takes to come or to go, in seconds. Never tied to the zoom, which can stop
 /// anywhere: a name would stay half there.
 const TURN: f32 = 0.15;
-/// Seen through, for the map to stay in sight.
-const BACKGROUND: f32 = 0.72;
 const LONGEST: usize = 24;
 /// Under a name, how much of it is explored: size of the letters, height of the line.
-const FIGURE: (f32, f32) = (12., 15.);
+const FIGURE: (f32, f32) = (12.5, 17.);
 /// About the width of one of its letters.
-const FIGURE_LETTER: f32 = 7.;
+const FIGURE_LETTER: f32 = 6.8;
 
 pub(super) enum Names {
     Asked,
@@ -32,7 +28,8 @@ pub(super) enum Names {
 
 /// Under a name.
 struct Figure {
-    explored: Explored,
+    before: &'static str,
+    figure: SharedString,
     width: f32,
     on: f32,
 }
@@ -87,9 +84,9 @@ pub(super) struct Label {
 /// Size of the letters, height of a line.
 fn style(rank: Rank) -> (f32, f32) {
     match rank {
-        Rank::Nation => (17., 20.),
-        Rank::Region | Rank::Whole => (13., 16.),
-        Rank::Place => (12., 15.),
+        Rank::Nation => (25., 30.),
+        Rank::Region | Rank::Whole => (19., 23.),
+        Rank::Place => (15., 18.),
     }
 }
 
@@ -119,10 +116,11 @@ fn lines(text: &str, limit: usize) -> Vec<String> {
 }
 
 impl Label {
-    fn new(name: &Name, window: &mut Window) -> Self {
+    fn new(name: &Name, letters: &Font, window: &mut Window) -> Self {
         let lines = cut(&name.text);
         let widths = lines.iter().map(|line| {
-            let line = shape(line, style(name.rank).0, white(), window);
+            let line = [(line.clone(), white())];
+            let line = shape(&line, style(name.rank).0, letters, window);
             line.width.as_f32()
         });
         let width = widths.fold(0., f32::max);
@@ -131,7 +129,7 @@ impl Label {
             lines,
             rank: name.rank,
             at: name.at,
-            half: [width / 2. + PADDING[0], height / 2. + PADDING[1]],
+            half: [width / 2., height / 2.],
             explored: name.explored.clone(),
             room: 0.,
             turn: Turn::default(),
@@ -179,7 +177,7 @@ impl Label {
 
     /// Half of it, once the figure is there.
     fn width_with(&self, figure: f32) -> f32 {
-        self.half[0].max(figure / 2. + PADDING[0])
+        self.half[0].max(figure / 2.)
     }
 
     fn shows(&self, zoom: f32, nations: bool) -> bool {
@@ -205,34 +203,27 @@ fn give_room(labels: &mut [Label]) {
     }
 }
 
-fn lay(names: &mut [Name], window: &mut Window) -> Rc<[Label]> {
+fn lay(names: &mut [Name], letters: &Font, window: &mut Window) -> Rc<[Label]> {
     names.sort_by(|a, b| a.rank.cmp(&b.rank).then(b.area.total_cmp(&a.area)));
-    let mut labels: Vec<Label> = names.iter().map(|n| Label::new(n, window)).collect();
+    let mut labels: Vec<Label> = names
+        .iter()
+        .map(|n| Label::new(n, letters, window))
+        .collect();
     give_room(&mut labels);
     labels.into()
-}
-
-fn shape(line: &SharedString, size: f32, color: Hsla, window: &mut Window) -> ShapedLine {
-    let mut font = window.text_style().font();
-    font.weight = FontWeight::MEDIUM;
-    let run = TextRun {
-        len: line.len(),
-        font,
-        color,
-        background_color: None,
-        underline: None,
-        strikethrough: None,
-    };
-    let system = window.text_system();
-    system.shape_line(line.clone(), px(size), &[run], None)
 }
 
 impl MapView {
     /// Those of the map shown, once they are known.
     pub(super) fn names(&mut self, window: &mut Window) -> Option<Rc<[Label]>> {
+        // Laid out once: with the letters that they keep.
+        if !self.letters.ready() {
+            return None;
+        }
+        let letters = self.letters.font();
         let names = self.names.get_mut(&self.map.scene)?;
         if let Names::Found(found) = names {
-            *names = Names::Laid(lay(found, window));
+            *names = Names::Laid(lay(found, &letters, window));
         }
         match names {
             Names::Laid(labels) => Some(labels.clone()),
@@ -253,16 +244,19 @@ impl Stats {
         let names = names.map_or(&[][..], |names| names);
         let nations = names.iter().any(|label| label.rank == Rank::Nation);
         let (now, animated) = (Instant::now(), self.animated());
+        let before = self.text().exploration.progress;
         let shown = names.iter().map(|label| {
             let shows = label.shows(zoom, nations);
             let on = label.turn.follow(shows, now, animated);
             let explored = self.explored_there(model, &label.explored);
             let figure = explored.map(|explored| {
-                let width = explored.figure.chars().count() as f32 * FIGURE_LETTER;
+                let letters = before.chars().count() + explored.figure.chars().count();
+                let width = letters as f32 * FIGURE_LETTER;
                 let shows = label.shows_figure(width, names, zoom);
                 let on = label.figure_turn.follow(shows, now, animated);
                 Figure {
-                    explored,
+                    before,
+                    figure: explored.figure,
                     width,
                     on,
                 }
@@ -300,12 +294,13 @@ impl Stats {
         };
         let heading = h_flex()
             .gap(px(6.))
+            .font(view.letters.font())
+            .text_size(px(15.))
             .child(div().flex_1().min_w_0().truncate().child(name.to_owned()))
             .child(
                 div()
                     .flex_shrink_0()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(explored.color())
+                    .text_color(theme::accent())
                     .child(explored.figure.clone()),
             )
             .when(explored.with_max, |this| {
@@ -317,7 +312,7 @@ impl Stats {
             .py(px(10.))
             .gap_2()
             .child(heading)
-            .child(h_flex().child(bar(explored.filled, explored.color())));
+            .child(h_flex().child(bar(explored.filled, theme::accent())));
         Some(element.into_any_element())
     }
 
@@ -349,61 +344,78 @@ impl Stats {
 
 impl Scene {
     pub(super) fn paint_names(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
-        let Some(names) = &self.names else {
-            return;
-        };
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
-            for (label, shown) in names.iter().zip(&self.shown) {
-                let middle = self.camera.place(label.at, bounds, self.scale);
-                // The background grows with the figure.
-                let [mut x, y] = label.half;
-                let mut below = 0.;
-                if let Some(figure) = &shown.figure {
-                    x += (label.width_with(figure.width) - x) * figure.on;
-                    below = FIGURE.1 * figure.on;
-                }
-                let place = Bounds::from_corners(
-                    middle - point(px(x), px(y)),
-                    middle + point(px(x), px(y + below)),
-                );
-                if shown.on > 0. && place.intersects(&bounds) {
-                    label.paint(place, shown, window, cx);
-                }
+            for (label, shown, place) in self.names_in(bounds) {
+                label.paint(place, shown, &self.letters, window, cx);
             }
         });
+    }
+
+    /// Those in sight, and the place that each one takes.
+    pub(super) fn names_in(
+        &self,
+        bounds: Bounds<Pixels>,
+    ) -> impl Iterator<Item = (&Label, &Shown, Bounds<Pixels>)> {
+        let names = self.names.as_deref().unwrap_or_default();
+        let shown = names.iter().zip(&self.shown).filter(|(_, s)| s.on > 0.);
+        let placed = shown.map(move |(label, shown)| {
+            let middle = self.camera.place(label.at, bounds, self.scale);
+            (label, shown, label.place(shown, middle))
+        });
+        placed.filter(move |(.., place)| place.intersects(&bounds))
     }
 }
 
 impl Label {
-    fn paint(&self, place: Bounds<Pixels>, shown: &Shown, window: &mut Window, cx: &mut App) {
-        let background = fill(place, theme::background().opacity(BACKGROUND * shown.on));
-        window.paint_quad(background.corner_radii(px(5.)));
+    /// With its figure, once it is there.
+    fn place(&self, shown: &Shown, middle: Point<Pixels>) -> Bounds<Pixels> {
+        let [mut x, y] = self.half;
+        let mut below = 0.;
+        if let Some(figure) = &shown.figure {
+            x += (self.width_with(figure.width) - x) * figure.on;
+            below = FIGURE.1 * figure.on;
+        }
+        Bounds::from_corners(
+            middle - point(px(x), px(y)),
+            middle + point(px(x), px(y + below)),
+        )
+    }
+
+    fn paint(
+        &self,
+        place: Bounds<Pixels>,
+        shown: &Shown,
+        letters: &Font,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
         let (size, height) = style(self.rank);
-        let mut top = point(place.center().x, place.origin.y + px(PADDING[1]));
+        let mut top = point(place.center().x, place.origin.y);
         for line in &self.lines {
-            let color = theme::text().opacity(shown.on);
-            paint_line(line, (size, height), color, top, window, cx);
+            let parts = [(line.clone(), theme::text())];
+            let line = Line {
+                parts: &parts,
+                size,
+                height,
+                on: shown.on,
+            };
+            line.paint(top, letters, window, cx);
             top.y += px(height);
         }
         if let Some(figure) = &shown.figure {
-            let color = figure.explored.color().opacity(shown.on.min(figure.on));
-            paint_line(&figure.explored.figure, FIGURE, color, top, window, cx);
+            let parts = [
+                (figure.before.into(), theme::text()),
+                (figure.figure.clone(), theme::accent()),
+            ];
+            let line = Line {
+                parts: &parts,
+                size: FIGURE.0,
+                height: FIGURE.1,
+                on: shown.on.min(figure.on),
+            };
+            line.paint(top, letters, window, cx);
         }
     }
-}
-
-/// `top` is in the middle of the line.
-fn paint_line(
-    line: &SharedString,
-    (size, height): (f32, f32),
-    color: Hsla,
-    top: Point<Pixels>,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let text = shape(line, size, color, window);
-    let start = point(top.x - text.width / 2., top.y);
-    let _ = text.paint(start, px(height), TextAlign::Left, None, window, cx);
 }
 
 #[cfg(test)]
