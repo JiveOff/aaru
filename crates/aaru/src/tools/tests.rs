@@ -35,6 +35,7 @@ fn hit(at: i64, source: Source, target: u64) -> Hit {
         boost: Some(Reaction::Vaporize),
         on_cryo: true,
         event: None,
+        step: Some(Move::Normal(2)),
     }
 }
 
@@ -188,4 +189,26 @@ fn every_message_is_the_same_in_protobuf() {
         let bytes = protobuf::encode(&message.to_string(), true).unwrap();
         assert_eq!(protobuf::decode(&bytes).unwrap(), without_nulls(message));
     }
+}
+
+/// Kept without its events, a fight can still be copied whole.
+#[test]
+fn past_fights_are_read_again() {
+    let mut model = Model::new(&Settings::default()).unwrap();
+    let message = fight_end(&a_fight()).unwrap();
+    model.tools.remember("fight_end", message.clone());
+    let kept = model.tools.passed(&["fight_end"])[0].message.clone();
+    assert_eq!(kept["log"]["events"], "…");
+    assert_eq!(kept["log"]["enemies"], message["log"]["enemies"]);
+    let other = json!({ "type": "hit", "started": 1_000_000 });
+
+    model.combat.fights.push_back(a_fight());
+    let model = Arc::new(Mutex::new(model));
+    assert_eq!(whole(&model, &kept), format!("{message:#}"));
+    assert_eq!(whole(&model, &other), format!("{other:#}"));
+    let given = past(Arc::downgrade(&model));
+    let told = message.to_string();
+    assert!(given(usize::MAX).any(|fight| fight == told));
+    lock(&model).marks.deleted.insert(1_000_000, 0);
+    assert!(!past_fights(&model, usize::MAX).contains(&1_000_000));
 }

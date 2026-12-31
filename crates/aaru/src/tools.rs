@@ -4,23 +4,24 @@ mod events;
 #[cfg(test)]
 pub mod tests;
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::thread;
 use std::time::Duration;
 
 use aaru_core::capture::decoder::Decoded;
-use aaru_core::combat::{Fight, Kind, Source};
+use aaru_core::combat::{Fight, Kind, Source, fight_store};
 use aaru_core::export::{fight_file, good};
 use aaru_core::local::server;
-use aaru_core::local::server::{Packets, Server};
+use aaru_core::local::server::{Packets, Past, Server};
 use aaru_core::names::Names;
 use chrono::{DateTime, Local};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use self::events::{Follower, Gains, Numbers, Words};
+use crate::accounts;
 use crate::engine::{Model, Status, lock};
 use crate::view::ENGLISH_NAMES;
 
@@ -59,12 +60,12 @@ impl Tools {
         server::address(self.port, (!self.keyless).then_some(self.key.as_str()))
     }
 
-    fn start(&self) -> Result<Option<Arc<Server>>, String> {
+    fn start(&self, past: Past) -> Result<Option<Arc<Server>>, String> {
         // Without a key, anyone could come in.
         if !self.on || self.key.is_empty() {
             return Ok(None);
         }
-        match Server::start(self.port, &self.key, self.keyless, self.packets) {
+        match Server::start(self.port, &self.key, self.keyless, self.packets, past) {
             Ok(server) => Ok(Some(Arc::new(server))),
             Err(e) => Err(format!("{e:#}")),
         }
@@ -113,8 +114,8 @@ impl Running {
 
     fn remember(&mut self, kind: &'static str, mut message: Value) {
         // Thousands of lines, already seen one by one.
-        if let Some(log) = message.get_mut("log") {
-            *log = json!("…");
+        if let Some(events) = message.pointer_mut("/log/events") {
+            *events = json!("…");
         }
         self.count += 1;
         let number = self.count;
@@ -140,19 +141,63 @@ impl Running {
     }
 }
 
-pub fn apply(model: &Mutex<Model>, tools: &Tools) {
+pub fn apply(model: &Arc<Mutex<Model>>, tools: &Tools) {
     // Unlocked meanwhile: stopping waits for a thread.
     let old = lock(model).tools.server.take();
     if let Some(old) = old {
         old.stop();
     }
-    let started = tools.start();
+    let started = tools.start(past(Arc::downgrade(model)));
     let mut model = lock(model);
     let running = &mut model.tools;
     running.generation += 1;
     running.error = started.as_ref().err().cloned();
     running.server = started.ok().flatten();
     model.touch();
+}
+
+/// Read one by one: whole, they take a lot of memory.
+fn past(model: Weak<Mutex<Model>>) -> Past {
+    Box::new(move |count| {
+        let Some(model) = model.upgrade() else {
+            return Box::new(std::iter::empty());
+        };
+        let fights = past_fights(&model, count).into_iter();
+        Box::new(fights.filter_map(move |at| Some(past_fight(&model, at)?.to_string())))
+    })
+}
+
+/// The last finished fights whose details are still there, oldest first.
+fn past_fights(model: &Mutex<Model>, count: usize) -> Vec<i64> {
+    let model = lock(model);
+    let saved = accounts::file(model.uid, accounts::FIGHTS);
+    let mut fights = saved.map_or_else(BTreeSet::new, |folder| fight_store::list(&folder));
+    fights.extend(model.combat.fights.iter().filter_map(Fight::started));
+    if let Some(live) = model.live_fight().and_then(Fight::started) {
+        fights.remove(&live);
+    }
+    let kept = fights.into_iter().filter(|at| !model.marks.is_deleted(*at));
+    let mut last: Vec<i64> = kept.rev().take(count).collect();
+    last.reverse();
+    last
+}
+
+fn past_fight(model: &Mutex<Model>, at: i64) -> Option<Value> {
+    let (fight, folder) = {
+        let model = lock(model);
+        let folder = accounts::file(model.uid, accounts::FIGHTS);
+        (model.fight(at).cloned(), folder)
+    };
+    let fight = fight.or_else(|| fight_store::load(&folder?, at).ok())?;
+    fight_end(&fight)
+}
+
+/// A message as the tools got it, with what `remember` left out.
+pub fn whole(model: &Mutex<Model>, message: &Value) -> String {
+    let at = message["started"].as_i64();
+    let at = at.filter(|_| message["type"] == "fight_end");
+    let fight = at.and_then(|at| past_fight(model, at));
+    format!("{:#}", fight.as_ref().unwrap_or(message))
 }
 
 /// Publishes what changes, until `stop` becomes true.
@@ -171,6 +216,7 @@ struct Watch {
     /// Generation of the server and version of the model.
     seen: Option<(u64, u64)>,
     finished: Option<(u64, i64, i64)>,
+    clients: usize,
     follower: Follower,
     gains: Gains,
     words: Option<Words>,
@@ -178,10 +224,15 @@ struct Watch {
 
 impl Watch {
     fn look(&mut self, shared: &Mutex<Model>) {
-        let model = lock(shared);
+        let mut model = lock(shared);
         let Some(server) = model.tools.server.clone() else {
             return;
         };
+        let clients = server.clients();
+        if std::mem::replace(&mut self.clients, clients) != clients {
+            // For the settings page.
+            model.touch();
+        }
         let generation = model.tools.generation;
         let now = (generation, model.version);
         let seen = self.seen.replace(now);
@@ -320,7 +371,7 @@ fn fight(fight: &Fight, over: bool, names: &Names, numbers: &mut Numbers) -> Opt
             "name": names.monster(id),
             "level": enemy.level,
             "hp": enemy.hp,
-            "max_hp": enemy.max_hp,
+            "max_hp": fight.max_hp(*entity),
             "resistances": enemy.resists.map(fight_file::resistances),
         }))
     });

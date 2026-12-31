@@ -1,7 +1,7 @@
 //! Hits: read, matched with the server's copy, then credited to a character.
 
 use super::{
-    Combat, Element, End, EntityId, Fight, Hit, HitKey, Kind, OPENING_MS, Seen, Source, Timer,
+    Combat, Element, End, EntityId, Fight, Hit, HitKey, Kind, Move, OPENING_MS, Seen, Source, Timer,
 };
 use crate::combat::buffs::{self, Buff};
 use crate::combat::origins::{self, Origin};
@@ -31,7 +31,7 @@ impl Combat {
             return;
         }
         // Even with no damage, as on an untouchable enemy, the attack was made.
-        self.attack(at, &strike, result);
+        let step = self.attack(at, &strike, result);
         if strike.damage == 0.0 && strike.absorbed == 0.0 {
             return;
         }
@@ -41,7 +41,7 @@ impl Combat {
         {
             return;
         }
-        let hit = self.credited(at, &strike, result);
+        let hit = self.credited(at, &strike, step, result);
         if let Some(key) = self.seen.back().map(|seen| seen.key)
             && self.put_off(key, &hit, strike.absorbed)
         {
@@ -143,7 +143,7 @@ impl Combat {
         false
     }
 
-    fn attack(&mut self, at: i64, strike: &Strike, result: Message) {
+    fn attack(&mut self, at: i64, strike: &Strike, result: Message) -> Option<Move> {
         let p = &protocol::current().hit;
         let event = result.int(p.event).and_then(steps::event);
         let step = event.or_else(|| {
@@ -151,11 +151,8 @@ impl Combat {
             let place = ability.and_then(|a| a.int(p.ability_place));
             steps::ability(self.effect(strike)?, place.unwrap_or_default())
         });
-        if let Some(step) = step
-            && strike.attacker == strike.caster.unwrap_or(strike.attacker)
-        {
-            self.step(at, Some(strike.attacker), step);
-        }
+        let own = strike.attacker == strike.caster.unwrap_or(strike.attacker);
+        self.step(at, Some(strike.attacker), step.filter(|_| own)?)
     }
 
     fn effect(&self, strike: &Strike) -> Option<u64> {
@@ -164,7 +161,7 @@ impl Combat {
     }
 
     /// The hit, with whoever its damage belongs to and what it comes from.
-    fn credited(&self, at: i64, strike: &Strike, result: Message) -> Hit {
+    fn credited(&self, at: i64, strike: &Strike, step: Option<Move>, result: Message) -> Hit {
         let p = protocol::current();
         let Strike {
             attacker,
@@ -219,6 +216,7 @@ impl Combat {
                 .find_map(|field| Reaction::boosting(result.int(field)?)),
             on_cryo: self.cryo.contains_key(&target),
             event: result.int(p.hit.event).filter(|e| buffs::uses_event(*e)),
+            step: step.or_else(|| made?.step),
         }
     }
 

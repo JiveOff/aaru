@@ -59,6 +59,11 @@ const MAX_RECEIVED: usize = 64 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(5);
 /// How often a client that receives nothing is checked for a goodbye.
 const LOOK_EVERY: Duration = Duration::from_millis(200);
+/// Past fights that a client may ask for.
+const MAX_PAST: usize = 100;
+
+/// The `fight_end` of this many past fights, oldest first, each read when it is needed.
+pub type Past = Box<dyn Fn(usize) -> Box<dyn Iterator<Item = String>> + Send + Sync>;
 
 /// What gives access to the server: 128 random bits, in hexadecimal.
 pub fn new_key() -> Result<String> {
@@ -86,17 +91,21 @@ struct Shared {
     packets: bool,
     stop: AtomicBool,
     connections: AtomicUsize,
+    past: Past,
     state: Mutex<State>,
 }
 
 #[derive(Default)]
 struct State {
     clients: Vec<Client>,
+    /// Number of the next client.
+    next: u64,
     /// Last message of each type that tells how things are, for clients that arrive later.
     last: BTreeMap<&'static str, Utf8Bytes>,
 }
 
 struct Client {
+    number: u64,
     events: Vec<&'static str>,
     packets: bool,
     protobuf: bool,
@@ -106,7 +115,7 @@ struct Client {
 impl Server {
     /// Port 0 takes any free one. Only this computer can connect. With `keyless`,
     /// the key is only for web pages and for packets.
-    pub fn start(port: u16, key: &str, keyless: bool, packets: bool) -> Result<Self> {
+    pub fn start(port: u16, key: &str, keyless: bool, packets: bool, past: Past) -> Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))
             .with_context(|| format!("cannot open port {port}"))?;
         let shared = Arc::new(Shared {
@@ -115,6 +124,7 @@ impl Server {
             packets: packets && DEBUG,
             stop: AtomicBool::new(false),
             connections: AtomicUsize::new(0),
+            past,
             state: Mutex::default(),
         });
         let address = listener.local_addr()?;
@@ -294,6 +304,7 @@ fn client(stream: TcpStream, shared: &Shared) -> Result<()> {
     let mut packets = false;
     let mut protobuf = false;
     let mut events = Vec::new();
+    let mut fights = 0;
     #[allow(clippy::result_large_err)] // The type tungstenite wants.
     let check = |request: &Request, mut response: Response| {
         let query = request.uri().query().unwrap_or_default();
@@ -321,6 +332,10 @@ fn client(stream: TcpStream, shared: &Shared) -> Result<()> {
                 .insert(SEC_WEBSOCKET_PROTOCOL, format);
         }
         events = self::events(value("events"));
+        if events.contains(&"fight_end") {
+            let asked = value("fights").and_then(|n| n.parse().ok());
+            fights = asked.unwrap_or(0).min(MAX_PAST);
+        }
         // Packets are only for our own tools, which read JSON.
         packets = shared.packets && has_key && !protobuf && value("packets") == Some("1");
         Ok(response)
@@ -349,13 +364,14 @@ fn client(stream: TcpStream, shared: &Shared) -> Result<()> {
     }
 
     let (waiting, messages) = mpsc::sync_channel(MAX_WAITING);
-    {
+    let number = {
         let mut state = shared.state();
         if shared.stop.load(Ordering::Relaxed) {
             return Ok(());
         }
         for (kind, message) in &state.last {
-            if !events.contains(kind) {
+            // Already one of the past fights.
+            if !events.contains(kind) || fights > 0 && *kind == "fight_end" {
                 continue;
             }
             let Some(message) = format(message) else {
@@ -363,14 +379,43 @@ fn client(stream: TcpStream, shared: &Shared) -> Result<()> {
             };
             let _ = waiting.try_send(message);
         }
+        state.next += 1;
+        let number = state.next;
         state.clients.push(Client {
+            number,
             events,
             packets,
             protobuf,
             waiting,
         });
+        number
+    };
+    let served =
+        past(&mut socket, shared, fights, format).and_then(|()| serve(&mut socket, &messages));
+    // Otherwise it would count until the next message meant for it.
+    shared.state().clients.retain(|c| c.number != number);
+    served
+}
+
+/// What happens meanwhile waits for its turn.
+fn past(
+    socket: &mut WebSocket<TcpStream>,
+    shared: &Shared,
+    fights: usize,
+    format: impl Fn(&Utf8Bytes) -> Option<Message>,
+) -> Result<()> {
+    if fights == 0 {
+        return Ok(());
     }
-    serve(&mut socket, &messages)
+    for fight in (shared.past)(fights) {
+        if shared.stop.load(Ordering::Relaxed) {
+            break;
+        }
+        if let Some(message) = format(&fight.into()) {
+            socket.send(message)?;
+        }
+    }
+    Ok(())
 }
 
 fn serve(socket: &mut WebSocket<TcpStream>, messages: &Receiver<Message>) -> Result<()> {
