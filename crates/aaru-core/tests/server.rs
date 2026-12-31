@@ -2,13 +2,14 @@
 
 #![expect(clippy::unwrap_used, reason = "only a test")]
 
+use std::io::{Read, Write};
 use std::net::TcpStream;
+use std::thread;
 use std::time::{Duration, Instant};
-use std::{iter, thread};
 
 use aaru_core::capture::decoder::{Decoded, Direction};
 use aaru_core::local::protobuf;
-use aaru_core::local::server::{self, Packets, Past, Server};
+use aaru_core::local::server::{self, Ask, Library, Packets, Server};
 use aaru_core::protocol;
 use serde_json::{Value, json};
 use tungstenite::client::IntoClientRequest;
@@ -27,8 +28,8 @@ fn next(socket: &mut Socket) -> Value {
     serde_json::from_str(socket.read().unwrap().to_text().unwrap()).unwrap()
 }
 
-fn nothing() -> Past {
-    Box::new(|_| Box::new(iter::empty()))
+fn nothing() -> Library {
+    Box::new(|_| None)
 }
 
 fn command(id: u16, message: &[u8]) -> Decoded {
@@ -202,23 +203,81 @@ fn a_client_that_leaves_no_longer_counts() {
     assert_eq!(next(&mut stays)["n"], 2);
 }
 
+/// The status, the headers and the body.
+fn ask(server: &Server, request: &str, headers: &str) -> (u16, String, String) {
+    let port = server.port();
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let host = if headers.contains("Host:") {
+        String::new()
+    } else {
+        format!("Host: 127.0.0.1:{port}\r\n")
+    };
+    write!(stream, "{request} HTTP/1.1\r\n{host}{headers}\r\n").unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).unwrap();
+    let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+    (head[9..12].parse().unwrap(), head.into(), body.into())
+}
+
 #[test]
-fn a_client_may_ask_for_past_fights() {
-    let fight = |n: usize| json!({ "type": "fight_end", "n": n }).to_string();
-    let past: Past = Box::new(move |count| Box::new((0..5).skip(5 - count.min(5)).map(fight)));
-    let server = Server::start(0, "secret", false, false, past).unwrap();
-    server.publish("fight_end", fight(4));
-    let mut some = connect(&server, "secret", "&fights=3").unwrap();
-    assert_eq!(next(&mut some)["type"], "hello");
-    // The last one only once.
-    let told = [0; 3].map(|_| next(&mut some)["n"].clone());
-    assert_eq!(told, [2, 3, 4]);
-    server.publish("fight_end", fight(5));
-    assert_eq!(next(&mut some)["n"], 5);
-    let mut other = connect(&server, "secret", "&fights=3&events=state").unwrap();
-    assert_eq!(next(&mut other)["type"], "hello");
-    server.publish("state", json!({ "type": "state" }).to_string());
-    assert_eq!(next(&mut other)["type"], "state");
+fn answers_over_http_on_the_same_port() {
+    let library: Library = Box::new(|ask| match ask {
+        Ask::Fights { limit, before } => Some(json!([limit, before]).to_string()),
+        Ask::Fight(at) => (at == 12).then(|| "whole".into()),
+    });
+    let server = Server::start(0, "secret", false, false, library).unwrap();
+    let get = |path: &str| {
+        let (status, _, body) = ask(&server, &format!("GET {path}"), "");
+        (status, body)
+    };
+    assert_eq!(get("/state?key=secret").0, 404);
+    server.publish("state", "now".into());
+    assert_eq!(get("/state?key=secret"), (200, "now".into()));
+    assert_eq!(get("/fights?key=secret"), (200, "[50,null]".into()));
+    let some = get("/fights?limit=9999&before=7&key=secret");
+    assert_eq!(some, (200, "[500,7]".into()));
+    assert_eq!(get("/fights/12?key=secret"), (200, "whole".into()));
+    for path in ["/fights/13", "/fights/", "/fights/../12", "/other"] {
+        assert_eq!(get(&format!("{path}?key=secret")).0, 404);
+    }
+    let about: Value = serde_json::from_str(&get("/?key=secret").1).unwrap();
+    assert_eq!((&about["app"], &about["api"]), (&json!("Aaru"), &json!(1)));
+    // Not a tool that listens.
+    assert_eq!(server.clients(), 0);
+
+    assert_eq!(get("/fights").0, 401);
+    assert_eq!(get("/fights?key=other").0, 401);
+    let bearer = "Authorization: Bearer secret\r\nOrigin: https://example.com\r\n";
+    let (status, headers, _) = ask(&server, "GET /fights", bearer);
+    assert_eq!(status, 200);
+    assert!(headers.contains("Access-Control-Allow-Origin: https://example.com\r\n"));
+    let (status, headers, _) = ask(&server, "OPTIONS /fights", "Origin: https://a.b\r\n");
+    assert_eq!(status, 204);
+    assert!(headers.contains("Access-Control-Allow-Headers: Authorization"));
+    assert_eq!(ask(&server, "POST /fights?key=secret", "").0, 405);
+}
+
+#[test]
+fn http_without_the_key_is_not_for_web_pages() {
+    let library: Library = Box::new(|_| Some("[]".into()));
+    let server = Server::start(0, "secret", true, false, library).unwrap();
+    let status = |headers: &str| ask(&server, "GET /fights", headers).0;
+    for local in [
+        "",
+        "Origin: http://localhost:5173\r\nSec-Fetch-Site: cross-site\r\n",
+        "Sec-Fetch-Site: none\r\n",
+    ] {
+        assert_eq!(status(local), 200, "{local}");
+    }
+    for site in [
+        "Origin: https://example.com\r\n",
+        "Origin: null\r\n",
+        "Sec-Fetch-Site: cross-site\r\n",
+        // A site whose name leads to this computer.
+        "Host: example.com\r\nSec-Fetch-Site: same-origin\r\n",
+    ] {
+        assert_eq!(status(site), 401, "{site}");
+    }
 }
 
 /// Any page open in a browser could listen otherwise.

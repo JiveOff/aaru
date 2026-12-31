@@ -206,9 +206,40 @@ fn past_fights_are_read_again() {
     let model = Arc::new(Mutex::new(model));
     assert_eq!(whole(&model, &kept), format!("{message:#}"));
     assert_eq!(whole(&model, &other), format!("{other:#}"));
-    let given = past(Arc::downgrade(&model));
-    let told = message.to_string();
-    assert!(given(usize::MAX).any(|fight| fight == told));
+    let ask = library(Arc::downgrade(&model));
+    let file: Value = serde_json::from_str(&ask(Ask::Fight(1_000_000)).unwrap()).unwrap();
+    assert_eq!(file, message["log"]);
     lock(&model).marks.deleted.insert(1_000_000, 0);
-    assert!(!past_fights(&model, usize::MAX).contains(&1_000_000));
+    assert_eq!(ask(Ask::Fight(1_000_000)), None);
+}
+
+#[test]
+fn past_fights_are_listed_from_the_newest() {
+    let mut model = Model::new(&Settings::default()).unwrap();
+    let first = Summary::new(&a_fight()).unwrap();
+    let later = |at| Summary {
+        at,
+        ..first.clone()
+    };
+    model.history = [1_000_000, 2_000_000, 3_000_000, 4_000_000]
+        .map(later)
+        .into();
+    model.marks.deleted.insert(3_000_000, 0);
+    model.combat.fights.push_back(a_fight());
+    let model = Arc::new(Mutex::new(model));
+    let list = |limit, before| {
+        let fights = fights(&model, limit, before);
+        fights["fights"].as_array().unwrap().clone()
+    };
+    let started = |fights: &[Value]| -> Vec<i64> {
+        let started = fights.iter().map(|f| f["started"].as_i64().unwrap());
+        started.collect()
+    };
+    assert_eq!(started(&list(10, None)), [4_000_000, 2_000_000, 1_000_000]);
+    assert_eq!(started(&list(1, None)), [4_000_000]);
+    assert_eq!(started(&list(10, Some(2_000_000))), [1_000_000]);
+    let fight = &list(10, None)[2];
+    assert_eq!(fight["whole"], true);
+    assert_eq!(fight["enemies"][0]["count"], 1);
+    assert_eq!(fight["damage"], json!(first.total));
 }

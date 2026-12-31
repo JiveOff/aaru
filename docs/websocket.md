@@ -5,6 +5,9 @@ overlay in OBS, a web page, a script. Turn it on under Settings, Tools, then cop
 the address shown there. That page also shows the events going through, live, and an
 example to copy in JavaScript or in Python.
 
+To ask for something once, such as a past fight, the same port also answers over HTTP: see
+[http.md](http.md).
+
 To show Aaru's own overlay in OBS, no tool is needed: see Settings, Overlay and streaming.
 
 ```
@@ -38,23 +41,6 @@ ws://127.0.0.1:22780/?key=<key>&events=hit,reaction
 Without `events`, a tool gets `state`, `fight` and `fight_end`. A name that Aaru does
 not know is ignored: `events`, in `hello`, says what the connection really gets.
 
-## Past fights
-
-On connecting, a tool only gets the last `fight_end`. To get more, it says how many in the
-address, up to 100:
-
-```
-ws://127.0.0.1:22780/?key=<key>&events=fight_end&fights=20
-```
-
-It then gets the `fight_end` of the last 20 finished fights, oldest first, before anything
-else that happens. They are those of the current account whose details Aaru still has, from
-earlier sessions too, without the ones the player deleted. A fight that ends meanwhile may
-come twice: `started` tells them apart. `fights` does nothing without the `fight_end` event.
-
-To look at a single one, Settings, Tools shows the events that went through: open a
-`fight_end`, then copy it whole.
-
 [websocket-example.html](websocket-example.html) is a complete tool in one page:
 open it with `#` and the address at the end, and it shows the current DPS.
 
@@ -74,7 +60,7 @@ open it with `#` and the address at the end, and it shows the current DPS.
   when something existing is removed or changes meaning.
 - `null` means unknown, or that there is none.
 - On connecting, a tool gets `hello`, then the last `state`, `fight` and `fight_end`,
-  in any order, or more [past fights](#past-fights) if it asked for them. After that, it gets a message when something changes, looked for about
+  in any order. After that, it gets a message when something changes, looked for about
   five times a second. The other events only tell what happens from then on.
 - The connection closes when Aaru does, when the key or a setting changes, or when a
   tool falls too far behind. Connect again after a second or two.
@@ -263,5 +249,5 @@ From another computer, go through SSH: `ssh -L 22780:127.0.0.1:22780 user@host`.
 
 ## License
 
-This document, `websocket-example.html` and `aaru.proto` are under the [MIT license](LICENSE-MIT):
+This document, `http.md`, `websocket-example.html` and `aaru.proto` are under the [MIT license](LICENSE-MIT):
 copy what you need into your tool. The rest of Aaru is under the GPL.

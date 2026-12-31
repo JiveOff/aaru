@@ -1,11 +1,12 @@
-//! WebSocket server for tools on this computer, see `docs/websocket.md`.
+//! Server for tools on this computer: a WebSocket for what happens, see
+//! `docs/websocket.md`, and HTTP for what is asked, see `docs/http.md`.
 //!
 //! Any web page can try to reach a local port, so every connection must give the
-//! key. The user may do without it, but not for web pages. Clients only listen: what
-//! they send is ignored.
+//! key. The user may do without it, but not for web pages. Clients only read: what
+//! they send over the WebSocket is ignored.
 
 use std::collections::BTreeMap;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Write as _};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
@@ -15,15 +16,14 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow};
 use chrono::Local;
-use serde_json::json;
-use tungstenite::handshake::server::{ErrorResponse, Request, Response};
-use tungstenite::http::header::{ORIGIN, SEC_WEBSOCKET_PROTOCOL};
-use tungstenite::http::{HeaderValue, StatusCode};
-use tungstenite::protocol::WebSocketConfig;
+use serde_json::{Value, json};
+use tungstenite::handshake::derive_accept_key;
+use tungstenite::protocol::{Role, WebSocketConfig};
 use tungstenite::{Error, Message, Utf8Bytes, WebSocket};
 
 use crate::capture::decoder::Decoded;
 use crate::capture::recorder::Line;
+use crate::local::http::{self, Request};
 use crate::local::protobuf;
 use crate::protocol::{self, Command};
 
@@ -59,11 +59,21 @@ const MAX_RECEIVED: usize = 64 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(5);
 /// How often a client that receives nothing is checked for a goodbye.
 const LOOK_EVERY: Duration = Duration::from_millis(200);
-/// Past fights that a client may ask for.
-const MAX_PAST: usize = 100;
+/// Fights in a list.
+const USUAL_FIGHTS: usize = 50;
+const MAX_FIGHTS: usize = 500;
 
-/// The `fight_end` of this many past fights, oldest first, each read when it is needed.
-pub type Past = Box<dyn Fn(usize) -> Box<dyn Iterator<Item = String>> + Send + Sync>;
+/// What a tool asks over HTTP, that is not in the last messages.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ask {
+    /// The last fights, newest first, from before this one if there is one.
+    Fights { limit: usize, before: Option<i64> },
+    /// The whole fight that started then.
+    Fight(i64),
+}
+
+/// The answer, in JSON. `None` if it is not there.
+pub type Library = Box<dyn Fn(Ask) -> Option<String> + Send + Sync>;
 
 /// What gives access to the server: 128 random bits, in hexadecimal.
 pub fn new_key() -> Result<String> {
@@ -76,6 +86,12 @@ pub fn new_key() -> Result<String> {
 pub fn address(port: u16, key: Option<&str>) -> String {
     let key = key.map(|key| format!("?key={key}")).unwrap_or_default();
     format!("ws://{}:{port}/{key}", Ipv4Addr::LOCALHOST)
+}
+
+/// Of the list of fights, over HTTP.
+pub fn http_address(port: u16, key: Option<&str>) -> String {
+    let key = key.map(|key| format!("?key={key}")).unwrap_or_default();
+    format!("http://{}:{port}/fights{key}", Ipv4Addr::LOCALHOST)
 }
 
 pub struct Server {
@@ -91,7 +107,7 @@ struct Shared {
     packets: bool,
     stop: AtomicBool,
     connections: AtomicUsize,
-    past: Past,
+    library: Library,
     state: Mutex<State>,
 }
 
@@ -115,7 +131,13 @@ struct Client {
 impl Server {
     /// Port 0 takes any free one. Only this computer can connect. With `keyless`,
     /// the key is only for web pages and for packets.
-    pub fn start(port: u16, key: &str, keyless: bool, packets: bool, past: Past) -> Result<Self> {
+    pub fn start(
+        port: u16,
+        key: &str,
+        keyless: bool,
+        packets: bool,
+        library: Library,
+    ) -> Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))
             .with_context(|| format!("cannot open port {port}"))?;
         let shared = Arc::new(Shared {
@@ -124,7 +146,7 @@ impl Server {
             packets: packets && DEBUG,
             stop: AtomicBool::new(false),
             connections: AtomicUsize::new(0),
-            past,
+            library,
             state: Mutex::default(),
         });
         let address = listener.local_addr()?;
@@ -252,11 +274,10 @@ fn events(asked: Option<&str>) -> Vec<&'static str> {
 /// server. A browser always says which page is asking, and a page cannot lie about it.
 /// "null" does not count: it is a local file in Chrome, but also what a web site gets
 /// with a sandboxed frame.
-fn is_local(origin: Option<&HeaderValue>) -> bool {
+fn is_local(origin: Option<&str>) -> bool {
     let Some(origin) = origin else {
         return true;
     };
-    let origin = origin.to_str().unwrap_or_default();
     let Some((scheme, host)) = origin.split_once("://") else {
         return false;
     };
@@ -294,64 +315,127 @@ fn accept(listener: &TcpListener, shared: &Arc<Shared>) {
     }
 }
 
-fn client(stream: TcpStream, shared: &Shared) -> Result<()> {
+fn client(mut stream: TcpStream, shared: &Shared) -> Result<()> {
     stream.set_read_timeout(Some(TIMEOUT))?;
     stream.set_write_timeout(Some(TIMEOUT))?;
     stream.set_nodelay(true)?;
-    let config = WebSocketConfig::default()
-        .max_message_size(Some(MAX_RECEIVED))
-        .max_frame_size(Some(MAX_RECEIVED));
-    let mut packets = false;
-    let mut protobuf = false;
-    let mut events = Vec::new();
-    let mut fights = 0;
-    #[allow(clippy::result_large_err)] // The type tungstenite wants.
-    let check = |request: &Request, mut response: Response| {
-        let query = request.uri().query().unwrap_or_default();
-        let value = |name| {
-            let mut pairs = query.split('&').filter_map(|pair| pair.split_once('='));
-            pairs.find(|(n, _)| *n == name).map(|(_, value)| value)
-        };
-        let has_key = value("key") == Some(&shared.key);
-        if !has_key && !(shared.keyless && is_local(request.headers().get(ORIGIN))) {
-            let mut refusal = ErrorResponse::new(Some("wrong key".into()));
-            *refusal.status_mut() = StatusCode::UNAUTHORIZED;
-            return Err(refusal);
+    let port = stream.local_addr()?.port();
+    let request = Request::read(&mut stream, TIMEOUT)?;
+    let upgrade = request.header("upgrade");
+    if upgrade.is_some_and(|to| to.eq_ignore_ascii_case("websocket")) {
+        listen(stream, shared, &request)
+    } else {
+        answer(&mut stream, shared, &request, port)
+    }
+}
+
+/// A question over HTTP.
+fn answer(stream: &mut TcpStream, shared: &Shared, request: &Request, port: u16) -> Result<()> {
+    let origin = request.header("origin");
+    // Lets the page read the answer, even a refusal: without the key, it says nothing.
+    let mut headers = String::from("Cache-Control: no-store\r\nVary: Origin\r\n");
+    if let Some(origin) = origin {
+        headers += &format!("Access-Control-Allow-Origin: {origin}\r\n");
+    }
+    match request.method.as_str() {
+        "GET" => {}
+        // Asked by a browser before a request with the key in a header.
+        "OPTIONS" => {
+            headers += "Access-Control-Allow-Methods: GET\r\n\
+                        Access-Control-Allow-Headers: Authorization\r\n";
+            return http::send(stream, "204 No Content", &headers, b"");
         }
-        let asked = request.headers().get_all(SEC_WEBSOCKET_PROTOCOL).iter();
-        let mut asked = asked
-            .filter_map(|names| names.to_str().ok())
-            .flat_map(|names| names.split(',').map(str::trim));
-        if let Some(format) =
-            asked.find_map(|name| [JSON, PROTOBUF].into_iter().find(|f| *f == name))
-        {
-            protobuf = format == PROTOBUF;
-            let format = HeaderValue::from_static(format);
-            response
-                .headers_mut()
-                .insert(SEC_WEBSOCKET_PROTOCOL, format);
+        _ => {
+            headers += "Allow: GET, OPTIONS\r\n";
+            return http::send(stream, "405 Method Not Allowed", &headers, b"");
         }
-        events = self::events(value("events"));
-        if events.contains(&"fight_end") {
-            let asked = value("fights").and_then(|n| n.parse().ok());
-            fights = asked.unwrap_or(0).min(MAX_PAST);
-        }
-        // Packets are only for our own tools, which read JSON.
-        packets = shared.packets && has_key && !protobuf && value("packets") == Some("1");
-        Ok(response)
+    }
+    headers += "Content-Type: application/json; charset=utf-8\r\n";
+    let bearer = request.header("authorization");
+    let bearer = bearer.and_then(|value| value.strip_prefix("Bearer "));
+    let has_key = bearer.or(request.value("key")) == Some(&shared.key);
+    // A browser gives no origin for a page's requests to its own site, whose name can
+    // lead here, nor for a mere link or image.
+    let from_here = request.host(port).is_some()
+        && is_local(origin)
+        && (origin.is_some() || request.header("sec-fetch-site") != Some("cross-site"));
+    let (status, body) = if has_key || shared.keyless && from_here {
+        let body = found(shared, request);
+        body.map_or_else(|| ("404 Not Found", error("not found")), |b| ("200 OK", b))
+    } else {
+        ("401 Unauthorized", error("wrong key"))
     };
-    let mut socket = tungstenite::accept_hdr_with_config(stream, check, Some(config))
-        .map_err(|e| anyhow!("{e}"))?;
+    http::send(stream, status, &headers, body.as_bytes())
+}
+
+fn error(what: &str) -> String {
+    json!({ "error": what }).to_string()
+}
+
+fn found(shared: &Shared, request: &Request) -> Option<String> {
+    let last = |kind| Some(shared.state().last.get(kind)?.to_string());
+    match request.path.as_str() {
+        "/" => Some(about().to_string()),
+        "/state" => last("state"),
+        "/fight" => last("fight"),
+        "/fights" => {
+            let limit = request.value("limit").and_then(|n| n.parse().ok());
+            (shared.library)(Ask::Fights {
+                limit: limit.unwrap_or(USUAL_FIGHTS).min(MAX_FIGHTS),
+                before: request.value("before").and_then(|n| n.parse().ok()),
+            })
+        }
+        path => {
+            let started = path.strip_prefix("/fights/")?.parse().ok()?;
+            (shared.library)(Ask::Fight(started))
+        }
+    }
+}
+
+fn about() -> Value {
     let (major, minor) = protocol::current().game;
-    let hello = json!({
-        "type": "hello",
+    json!({
         "app": "Aaru",
         "app_version": env!("CARGO_PKG_VERSION"),
         "api": API,
         "game_version": format!("{major}.{minor}"),
-        "packets": packets,
-        "events": events,
-    });
+    })
+}
+
+/// A connection to the WebSocket, until it ends.
+fn listen(mut stream: TcpStream, shared: &Shared, request: &Request) -> Result<()> {
+    let has_key = request.value("key") == Some(&shared.key);
+    if !has_key && !(shared.keyless && is_local(request.header("origin"))) {
+        return http::send(&mut stream, "401 Unauthorized", "", b"wrong key");
+    }
+    let Some(key) = request.header("sec-websocket-key") else {
+        return http::send(&mut stream, "400 Bad Request", "", b"");
+    };
+    let asked = request.header("sec-websocket-protocol").unwrap_or_default();
+    let known = |name: &str| [JSON, PROTOBUF].into_iter().find(|f| *f == name.trim());
+    let format = asked.split(',').find_map(known);
+    let protobuf = format == Some(PROTOBUF);
+    let events = self::events(request.value("events"));
+    // Packets are only for our own tools, which read JSON.
+    let packets = shared.packets && has_key && !protobuf && request.value("packets") == Some("1");
+    let accepted = derive_accept_key(key.as_bytes());
+    let mut head = format!(
+        "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\
+         Sec-WebSocket-Accept: {accepted}\r\n"
+    );
+    if let Some(format) = format {
+        head += &format!("Sec-WebSocket-Protocol: {format}\r\n");
+    }
+    stream.write_all((head + "\r\n").as_bytes())?;
+    let config = WebSocketConfig::default()
+        .max_message_size(Some(MAX_RECEIVED))
+        .max_frame_size(Some(MAX_RECEIVED));
+    let mut socket = WebSocket::from_raw_socket(stream, Role::Server, Some(config));
+
+    let mut hello = about();
+    hello["type"] = json!("hello");
+    hello["packets"] = json!(packets);
+    hello["events"] = json!(events);
     let format = |message: &Utf8Bytes| {
         if protobuf {
             binary(message)
@@ -370,8 +454,7 @@ fn client(stream: TcpStream, shared: &Shared) -> Result<()> {
             return Ok(());
         }
         for (kind, message) in &state.last {
-            // Already one of the past fights.
-            if !events.contains(kind) || fights > 0 && *kind == "fight_end" {
+            if !events.contains(kind) {
                 continue;
             }
             let Some(message) = format(message) else {
@@ -390,32 +473,10 @@ fn client(stream: TcpStream, shared: &Shared) -> Result<()> {
         });
         number
     };
-    let served =
-        past(&mut socket, shared, fights, format).and_then(|()| serve(&mut socket, &messages));
+    let served = serve(&mut socket, &messages);
     // Otherwise it would count until the next message meant for it.
     shared.state().clients.retain(|c| c.number != number);
     served
-}
-
-/// What happens meanwhile waits for its turn.
-fn past(
-    socket: &mut WebSocket<TcpStream>,
-    shared: &Shared,
-    fights: usize,
-    format: impl Fn(&Utf8Bytes) -> Option<Message>,
-) -> Result<()> {
-    if fights == 0 {
-        return Ok(());
-    }
-    for fight in (shared.past)(fights) {
-        if shared.stop.load(Ordering::Relaxed) {
-            break;
-        }
-        if let Some(message) = format(&fight.into()) {
-            socket.send(message)?;
-        }
-    }
-    Ok(())
 }
 
 fn serve(socket: &mut WebSocket<TcpStream>, messages: &Receiver<Message>) -> Result<()> {

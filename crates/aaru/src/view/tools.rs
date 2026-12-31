@@ -238,34 +238,30 @@ impl Stats {
     }
 
     /// The key stays hidden: the window may be on a stream.
-    fn hidden_address(&self) -> String {
-        let tools = &self.settings.tools;
-        let address = tools.address();
-        if tools.key.is_empty() {
-            return address;
+    fn hidden(&self, address: &str) -> String {
+        let key = &self.settings.tools.key;
+        if key.is_empty() {
+            return address.to_owned();
         }
-        address.replace(&tools.key, "••••••••")
+        address.replace(key, "••••••••")
     }
 
     fn tools_address(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
-        let address = self.settings.tools.address();
+        let tools = &self.settings.tools;
+        let mut line = |id, name, address: String| {
+            let shown = self.hidden(&address);
+            let copy = self.copy_button(id, text.tools.copy_address, move |_| address.clone(), cx);
+            h_flex()
+                .gap_2()
+                .child(small(name).w(px(72.)).flex_shrink_0())
+                .child(address_box(shown))
+                .child(copy.framed())
+        };
         v_flex()
             .gap_2()
-            .child(
-                h_flex()
-                    .gap_2()
-                    .child(address_box(self.hidden_address()))
-                    .child(
-                        self.copy_button(
-                            "address",
-                            text.tools.copy_address,
-                            move |_| address.clone(),
-                            cx,
-                        )
-                        .framed(),
-                    ),
-            )
+            .child(line("address", "WebSocket", tools.address()))
+            .child(line("http-address", "HTTP", tools.http_address()))
             .child(small(text.tools.address_detail))
     }
 
@@ -547,7 +543,7 @@ impl Stats {
         let events = self.watched.events();
         // Ready to run once copied.
         let real = language.example(&self.settings.tools.address(), &events);
-        let shown = language.example(&self.hidden_address(), &events);
+        let shown = language.example(&self.hidden(&self.settings.tools.address()), &events);
         let chips = [Language::JavaScript, Language::Python].map(|choice| {
             chip(choice.name(), choice == language).on_click(cx.listener(move |this, _, _, cx| {
                 this.watched.language = choice;
@@ -616,6 +612,7 @@ impl Stats {
                 text.tools.documentation,
                 "websocket.md",
             ))
+            .child(link(IconName::BookOpen, text.tools.http, "http.md"))
             .child(link(IconName::FileCode, text.tools.schema, "aaru.proto"))
             .child(link(
                 IconName::AppWindow,
