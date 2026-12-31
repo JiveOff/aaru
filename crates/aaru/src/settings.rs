@@ -195,6 +195,8 @@ pub struct MapFilters {
     pub puzzles: bool,
     /// Kinds of puzzles that do the opposite of `puzzles`.
     pub puzzles_apart: BTreeSet<u64>,
+    /// `puzzles` then `puzzles_apart`, from before all of them were hidden at once.
+    pub puzzles_aside: Option<(bool, BTreeSet<u64>)>,
     /// The points of the World Quests that the game has not opened yet.
     pub closed_quests: bool,
     pub names: bool,
@@ -204,6 +206,8 @@ pub struct MapFilters {
     pub points: BTreeSet<u64>,
     /// Among them, the teleport points left out: they are on by default.
     pub gates_off: BTreeSet<u64>,
+    /// Kinds of points hidden with their whole group, that come back with it.
+    pub points_aside: BTreeSet<u64>,
     /// Kinds of chests and oculi left out. The Mora chests, too many, have their own switch, off
     /// by default: settings saved before it did not say whether they were wanted.
     pub hidden: BTreeSet<Kind>,
@@ -222,12 +226,14 @@ impl Default for MapFilters {
             challenges: None,
             puzzles: true,
             puzzles_apart: BTreeSet::new(),
+            puzzles_aside: None,
             closed_quests: true,
             names: true,
             trail: true,
             complete_routes: false,
             points: BTreeSet::new(),
             gates_off: BTreeSet::new(),
+            points_aside: BTreeSet::new(),
             hidden: BTreeSet::new(),
             mora: false,
             favorite_labels: BTreeSet::new(),
@@ -282,15 +288,48 @@ impl MapFilters {
     }
 
     pub fn turn_puzzle(&mut self, label: u64) {
+        self.puzzles_aside = None;
         if !self.puzzles_apart.remove(&label) {
             self.puzzles_apart.insert(label);
         }
     }
 
-    /// All kinds, those of the other worlds and the ones to come too.
+    /// All kinds, those of the other worlds and the ones to come too. What the player had chosen
+    /// comes back, or all of them.
     pub fn turn_puzzles(&mut self, on: bool) {
-        self.puzzles = on;
-        self.puzzles_apart.clear();
+        let apart = std::mem::take(&mut self.puzzles_apart);
+        if on {
+            let before = self.puzzles_aside.take();
+            (self.puzzles, self.puzzles_apart) = before.unwrap_or((true, BTreeSet::new()));
+        } else {
+            self.puzzles_aside = Some((self.puzzles, apart));
+            self.puzzles = false;
+        }
+    }
+
+    /// A whole group: hides what shows, or brings back what was hidden that way.
+    pub fn turn_points(&mut self, group: &[u64]) {
+        let shown: Vec<u64> = group
+            .iter()
+            .copied()
+            .filter(|l| self.shows_point(*l))
+            .collect();
+        let turned: Vec<u64> = if shown.is_empty() {
+            let aside = group.iter().copied();
+            aside.filter(|l| self.points_aside.contains(l)).collect()
+        } else {
+            shown.clone()
+        };
+        self.forget_aside(group);
+        for label in turned {
+            self.turn_point(label);
+        }
+        self.points_aside.extend(shown);
+    }
+
+    /// The player chose again among them.
+    pub fn forget_aside(&mut self, group: &[u64]) {
+        self.points_aside.retain(|label| !group.contains(label));
     }
 
     /// Turned on by itself, unlike all of them together.

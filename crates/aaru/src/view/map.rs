@@ -153,12 +153,14 @@ impl Stats {
             Toggle::Puzzles => {
                 view.turn_puzzles(animated);
             }
+            Toggle::Points(group) => view.turn_points(group, animated),
             Toggle::Trail => filters.trail ^= true,
             Toggle::Names => filters.names ^= true,
             Toggle::Layer(layer) => match layer {
                 Layer::Chests(kind) => filters.turn_kind(kind),
                 Layer::Points(id) => {
                     filters.turn_point(id);
+                    view.choose_again(id);
                     view.site.forget_failures();
                 }
                 Layer::Puzzle(kind) => filters.turn_puzzle(kind),
