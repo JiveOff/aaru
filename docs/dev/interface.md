@@ -65,6 +65,8 @@ IDs do not follow them. The Traveler has none, and counts as the oldest.
 - One background and one yellow mark for all the rows of the menu, past fights, Settings and
   Help included, and the same for the list of the settings (`motion::Marks`). A row gives its
   place, not its position on the screen, so that they follow the wheel and the window's size.
+  GPUI rounds every height to whole pixels before stacking the rows: 30 at 125% is 37 pixels,
+  not 37.5. Whatever counts rows by itself goes through `menu::laid_out`, or it drifts.
 - Ask for a frame only while something moves (`Stats::animate`): the game is
   running at the same time.
 - GPUI limits a window without the focus to 30 frames per second, so the overlay
