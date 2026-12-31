@@ -272,7 +272,7 @@ impl Stats {
         });
     }
 
-    fn open_player(&mut self, listed: Listed, cx: &mut Context<Self>) {
+    pub(super) fn open_player(&mut self, listed: Listed, cx: &mut Context<Self>) {
         let routes = &mut self.map_view.routes;
         routes.forget_failures();
         let guided = routes.players.guided.as_ref();
@@ -317,6 +317,7 @@ impl Stats {
             return;
         };
         let routes = &mut self.map_view.routes;
+        let resumes = routes.resumes;
         let kept = (routes.chosen(), routes.players.chosen.take());
         self.map_view.show(map);
         let routes = &mut self.map_view.routes;
@@ -324,6 +325,7 @@ impl Stats {
             routes.choose(source);
         }
         routes.players.chosen = kept.1;
+        routes.resumes = resumes;
         self.map_view.follow = false;
     }
 

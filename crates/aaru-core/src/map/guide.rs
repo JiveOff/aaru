@@ -14,9 +14,13 @@ mod tests;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use serde::{Deserialize, Serialize};
+
 use crate::account::gear;
 use crate::map::harvest::{SAME, pair};
+use crate::map::notebook::Listed;
 use crate::map::routes::{Atlas, Gate, Step};
+use crate::map::unfinished::{Stops, Unfinished};
 use crate::map::world::{Enemy, Gather, Player};
 use crate::map::{Map, Place};
 
@@ -57,7 +61,7 @@ const CLEARED: i64 = 3000;
 /// Both signs of the same thing come in this time, in milliseconds.
 const TOGETHER: i64 = 1500;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Source {
     /// Of a kind of points of the official map, by its number there.
     Label(u64),
@@ -100,6 +104,10 @@ pub struct Guide {
     pub item: Option<u64>,
     /// For the stops that ask for something else than one `item`.
     pub targets: Arc<HashMap<u64, Target>>,
+    /// Aaru's own, or the site's. `None` when there is no choice between both.
+    pub complete: Option<bool>,
+    /// What the lists show of a player's route.
+    pub listed: Option<Listed>,
     pub steps: Vec<Step>,
     pub step: usize,
     /// The player is there, and not still to teleport.
@@ -162,6 +170,8 @@ impl Guide {
             image,
             item,
             targets: Arc::default(),
+            complete: None,
+            listed: None,
             steps,
             step: 0,
             here: false,
@@ -198,6 +208,55 @@ impl Guide {
         let mut all = 0..self.steps.len();
         let first = all.find(|step| !self.is_over(*step) && !self.steps[*step].is_locked());
         self.begin(first.unwrap_or(0));
+    }
+
+    /// Where the player left it, see `unfinished`.
+    pub fn resume(&mut self, stops: &Stops) {
+        self.done.extend(&stops.done);
+        self.absent.extend(&stops.absent);
+        self.taken.extend(&stops.taken);
+        let has = |step: &Step| step.stops.iter().any(|stop| Some(stop.id) == stops.next);
+        let step = self.steps.iter().position(has);
+        match step.filter(|step| !self.is_over(*step)) {
+            Some(step) => self.begin(step),
+            None => self.start(),
+        }
+    }
+
+    /// From the first step, as if it had never been followed.
+    pub fn restart(&mut self) {
+        self.done.clear();
+        self.absent.clear();
+        self.taken.clear();
+        self.cleared.clear();
+        self.close.clear();
+        self.skipped = None;
+        self.over = None;
+        self.start();
+    }
+
+    /// What to keep of it. `None` when there is nothing to take up again: it has just begun,
+    /// or it is over.
+    pub fn unfinished(&self) -> Option<Unfinished> {
+        let next = self.next().first()?.id;
+        if self.done.is_empty() && self.taken.is_empty() && self.absent.is_empty() {
+            return None;
+        }
+        Some(Unfinished {
+            source: self.source.clone(),
+            scene: self.map.scene,
+            name: self.name.clone(),
+            image: self.image.clone(),
+            complete: self.complete,
+            listed: self.listed.clone(),
+            progress: self.progress(),
+            stops: Stops {
+                done: self.done.iter().copied().collect(),
+                absent: self.absent.iter().copied().collect(),
+                taken: self.taken.iter().map(|(id, count)| (*id, *count)).collect(),
+                next: Some(next),
+            },
+        })
     }
 
     pub fn is_done(&self, stop: u64) -> bool {

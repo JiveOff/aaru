@@ -39,6 +39,13 @@ pub struct RouteText {
     pub guide_off: &'static str,
     pub stop: &'static str,
     pub stop_guide: &'static str,
+    /// Above the last route left before its end.
+    pub left_off: &'static str,
+    pub resume: &'static str,
+    pub see: &'static str,
+    pub forget: &'static str,
+    pub start_over: &'static str,
+    pub start_over_detail: &'static str,
     pub loading: &'static str,
     pub failed: &'static str,
     pub no_images: &'static str,
@@ -98,6 +105,12 @@ pub static ENGLISH: RouteText = RouteText {
     guide_off: "Turn on “Show in game” first",
     stop: "Stop",
     stop_guide: "Stop guiding me along this route",
+    left_off: "Pick up where you left off",
+    resume: "Resume",
+    see: "See",
+    forget: "Forget the progress of this route",
+    start_over: "Start over",
+    start_over_detail: "Forgets the progress. What has not grown back stays left out.",
     loading: "Preparing the route…",
     failed: "HoYoverse's site did not give what the routes need.",
     no_images: "The routes come from the points of HoYoverse's map. Turn on the images in the settings to see them.",
@@ -154,6 +167,12 @@ pub static FRENCH: RouteText = RouteText {
     guide_off: "Active d'abord « Afficher en jeu »",
     stop: "Arrêter",
     stop_guide: "Arrêter de me guider sur cette route",
+    left_off: "Reprendre où tu en étais",
+    resume: "Reprendre",
+    see: "Voir",
+    forget: "Oublier la progression de cette route",
+    start_over: "Recommencer",
+    start_over_detail: "Efface la progression. Ce qui n'a pas repoussé reste laissé de côté.",
     loading: "Préparation de la route…",
     failed: "Le site d'HoYoverse n'a pas donné ce qu'il faut pour les routes.",
     no_images: "Les routes viennent des points de la carte d'HoYoverse. Active les images dans les paramètres pour les voir.",
@@ -313,6 +332,13 @@ impl Text {
         match self.lang {
             Lang::English => format!("Step {step} of {all}"),
             Lang::French => format!("Étape {step} sur {all}"),
+        }
+    }
+
+    pub fn left_at(&self, step: usize, all: usize) -> String {
+        match self.lang {
+            Lang::English => format!("Left at step {step} of {all}"),
+            Lang::French => format!("Arrêtée à l'étape {step} sur {all}"),
         }
     }
 

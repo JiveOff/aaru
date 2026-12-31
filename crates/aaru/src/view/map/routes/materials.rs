@@ -144,6 +144,8 @@ impl Stats {
         let guide = model.guide.as_ref();
         let guide = guide
             .filter(|guide| guide.map == self.map_view.map && guide.source == Source::Label(id));
+        let source = Source::Label(id);
+        let left = model.unfinished.of(&source, self.map_view.map.scene);
         let detail = match (guide, missing) {
             (Some(guide), _) => {
                 let (done, all) = guide.progress();
@@ -152,7 +154,10 @@ impl Stats {
             (None, Some(count)) => {
                 small_text(text.missing_items(count)).text_color(theme::accent())
             }
-            (None, None) => small_text(text.to_gather(label.count as usize)),
+            (None, None) => small_text(match left {
+                Some(left) => text.gathered(left.progress.0, left.progress.1),
+                None => text.to_gather(label.count as usize),
+            }),
         };
         press(format!("route-{kind}-{id}"), label.name.clone())
             .h(px(ROW))

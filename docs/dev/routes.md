@@ -87,8 +87,14 @@ gather from there, in order.
   server: some can be there before Aaru says so.
 - What was gathered before the route, or is empty, stays in gray with a check, on the disc and on
   the page. It counts in the total. What is gathered along the route is green.
-- The route itself is not saved: it is to be chosen again when Aaru is opened. The choice between the
-  official routes and the complete ones is (`MapFilters::complete_routes`): one for all materials. A
+- A route left before its end is kept in `routes.json` of the account (`crates/aaru-core/src/map/unfinished.rs`):
+  what is over at each stop, and the next one, saved on each change (`Model::keep_route`). By stop and
+  not by step: a teleport point unlocked meanwhile cuts the route in other steps. The last 30 are kept, one for each
+  route; one that is over is forgotten. The guide always goes on from there; "Start over" forgets it, but what
+  has not grown back stays left out. The Routes tab proposes the last one left, above both lists, and
+  starts its guide with "Resume". Without the game or the overlay, it only opens the route.
+- The choice between the official routes and the complete ones is saved too
+  (`MapFilters::complete_routes`): one for all materials. A
   material without an official route shows the complete one, and leaves the choice as it is.
 - Favorites are in the settings: kinds of points (`MapFilters::favorite_labels`), and players' routes with
   what their row shows (`favorite_routes`). Nothing is sent to the site's own count of favorites.
