@@ -60,8 +60,9 @@ The same section of every published version is in the settings, under Release no
   apostrophe do not matter. The section stops at the next `## ` title, so use `###` inside.
 - Without this section, or with an empty one, Aaru shows nothing for that version. The
   notes made by GitHub say "What's Changed": they do not count.
-- Short lists, bold, italics and `code`. No picture, which Aaru does not download, and no
-  link, which it shows as plain text: its **Release notes** button opens GitHub.
+- Short lists, bold, italics, `code` and links. A link must be a full `https://` address: it
+  opens in the browser, any other is plain text, as are all of them up to 0.1.5. No picture,
+  which Aaru does not download.
 - In English only: Aaru in French shows them as they are, under French buttons.
 - To check a draft: `gh release view v<version> --json body --jq .body | grep -i "^## what's new"`.
 

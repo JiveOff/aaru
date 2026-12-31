@@ -114,11 +114,38 @@ fn version_news(news: &News) -> impl IntoElement + use<> {
         .child(notes(news))
 }
 
-/// Text only: a click goes nowhere, and nothing is downloaded for it.
+/// Links open in the browser, https only. Pictures are not downloaded.
 pub(super) fn notes(news: &News) -> impl IntoElement + use<> {
     let id = SharedString::from(format!("news-{}", news.version));
     let notes = TextView::markdown(id, news.text.clone())
-        .link(|_, _| None)
+        .link(|link, _| opens(&link.url).then(|| link.clone()))
         .image_source(|_| ImageSource::Resource(Resource::Embedded("".into())));
     div().text_color(theme::secondary()).child(notes)
+}
+
+/// Any other address could start a program: it stays plain text.
+fn opens(url: &str) -> bool {
+    url.starts_with("https://")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::opens;
+
+    #[test]
+    fn only_https_links_open() {
+        assert!(opens("https://github.com/JiveOff/aaru"));
+        for url in [
+            "http://github.com",
+            "file:///C:/Windows/System32/calc.exe",
+            "C:\\Windows\\System32\\calc.exe",
+            "ms-settings:about",
+            "javascript:alert(1)",
+            "docs/releases.md",
+            "https:evil",
+            "",
+        ] {
+            assert!(!opens(url), "{url}");
+        }
+    }
 }
