@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use aaru_core::account::achievements::{Achievement, TABLE};
 use aaru_core::account::gear;
 use aaru_core::account::roster;
-use aaru_core::combat::endgame::{self, Endgame};
+use aaru_core::combat::endgame::{self, Endgame, WONDERLAND_KEY};
 use aaru_core::combat::history::{self, Summary};
 use aaru_core::protocol;
 
@@ -32,9 +32,6 @@ const RECENT_MS: i64 = 5000;
 pub(super) fn nothing_to_show(model: &Model) -> bool {
     model.roster.characters.is_empty() && model.history.is_empty()
 }
-
-/// The Wonderland Cosmosphere, the item that opens the Miliastra Wonderland.
-const WONDERLAND_KEY: u64 = 121234;
 
 impl Stats {
     pub(super) fn overview(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
@@ -219,7 +216,9 @@ impl Stats {
         let now = boss.and_then(|boss| resists_now(model, boss));
         let health = entity.and_then(|e| e.hp.zip(e.max_hp).filter(|(_, max)| *max > 0.));
         let icon = challenge_icon(at, boss);
-        let stage = model.combat.stage().and_then(stage_name);
+        // The stage's name, or the lobby.
+        let place = model.place.as_ref().filter(|_| at == Endgame::Wonderland);
+        let stage = place.and_then(|place| place.state.clone());
         let title = names.detail(&at);
         h_flex()
             .mb(px(14.))
@@ -256,7 +255,7 @@ impl Stats {
                             )
                             .children(level.map(|l| small_text(format!("{} {l}", text.level)))),
                     )
-                    .children(stage.map(|name| small_text(name.to_owned())))
+                    .children(stage.map(small_text))
                     .children(health.map(|(hp, max)| {
                         let ratio = (hp / max).clamp(0., 1.);
                         h_flex()

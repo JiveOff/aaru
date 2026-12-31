@@ -32,6 +32,14 @@ struct Position {
     zone: Option<u64>,
     subzone: Option<u64>,
     endgame: Option<Endgame>,
+    /// Where in the Miliastra Wonderland, if known.
+    miliastra: Option<Miliastra>,
+}
+
+#[derive(Clone, Copy)]
+enum Miliastra {
+    Lobby,
+    Stage(u64),
 }
 
 pub struct Tracker {
@@ -122,11 +130,18 @@ impl Tracker {
             Command::Wonderland => {
                 if let Some(state) = message.int(p.wonderland.state) {
                     self.wonderland(state != p.wonderland.left);
+                    // The loading screen gives the stage, before this or after.
+                    if state == p.wonderland.lobby {
+                        self.position.miliastra = Some(Miliastra::Lobby);
+                    } else if matches!(self.position.miliastra, Some(Miliastra::Lobby)) {
+                        self.position.miliastra = None;
+                    }
                 }
             }
             Command::Loading => {
-                if p.loading.stage(message).is_some() {
+                if let Some(stage) = p.loading.stage(message) {
                     self.wonderland(true);
+                    self.position.miliastra = Some(Miliastra::Stage(stage));
                 }
             }
             // On refusal, the server normally returns no ID.
@@ -179,6 +194,7 @@ impl Tracker {
         self.position.scene = Some(scene);
         self.position.in_dungeon = entering;
         self.position.endgame = TABLE.scene(scene);
+        self.position.miliastra = None;
         if self.position.endgame.is_some() {
             return;
         }
@@ -197,6 +213,7 @@ impl Tracker {
             self.position.scene = None;
         } else if self.position.endgame == Some(Endgame::Wonderland) {
             self.position.endgame = None;
+            self.position.miliastra = None;
         }
     }
 
@@ -228,21 +245,31 @@ impl Tracker {
         if let Some(at) = &p.endgame {
             let texts = endgame::texts(self.zones.lang);
             let image = match at {
-                Endgame::Stygian(Some(stygian)) => {
-                    TABLE.image(stygian.boss).map(|key| (key, stygian.boss))
-                }
+                Endgame::Stygian(Some(stygian)) => TABLE.image(stygian.boss).map(|key| Image {
+                    key,
+                    text: texts.boss(stygian.boss).to_owned(),
+                }),
+                Endgame::Wonderland => Some(Image {
+                    key: endgame::wonderland_image(),
+                    text: texts.title(at),
+                }),
                 _ => None,
             };
             return Some(Shown {
                 details: texts.title(at),
                 state: match at {
                     Endgame::Stygian(None) => texts.season(&endgame::today()).map(str::to_owned),
+                    Endgame::Wonderland => match p.miliastra {
+                        Some(Miliastra::Lobby) => Some(texts.lobby.clone()),
+                        // Made by players: only the names of those that Aaru knows.
+                        Some(Miliastra::Stage(id)) => {
+                            protocol::current().stage.name(id).map(str::to_owned)
+                        }
+                        None => None,
+                    },
                     _ => texts.detail(at),
                 },
-                image: image.map(|(key, boss)| Image {
-                    key,
-                    text: texts.boss(boss).to_owned(),
-                }),
+                image,
                 area: None,
             });
         }

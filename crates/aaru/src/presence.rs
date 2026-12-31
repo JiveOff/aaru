@@ -2,7 +2,7 @@
 
 use aaru_core::account::Realm;
 use aaru_core::account::gear;
-use aaru_core::combat::endgame::Endgame;
+use aaru_core::combat::endgame::{Endgame, WONDERLAND_KEY};
 use aaru_core::local::discord::Status;
 use aaru_core::map::tracker::Image;
 use serde::{Deserialize, Serialize};
@@ -229,6 +229,7 @@ fn visual(picture: Picture, model: &Model) -> Option<Visual> {
             let image = model.place.as_ref()?.image.clone()?;
             let (folder, file) = match model.combat.endgame {
                 Some(Endgame::Stygian(Some(at))) => ("bosses", at.boss.to_string()),
+                Some(Endgame::Wonderland) => ("materials", WONDERLAND_KEY.to_string()),
                 _ => {
                     let file = image.key.rsplit('/').next()?;
                     ("regions", file.trim_end_matches(".png").to_owned())

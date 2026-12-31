@@ -129,11 +129,19 @@ pub struct Texts {
     theater: String,
     stygian: String,
     wonderland: String,
+    pub lobby: String,
     chamber: String,
     battle: String,
     difficulties: Vec<String>,
     seasons: HashMap<String, String>,
     bosses: HashMap<u64, String>,
+}
+
+/// The Wonderland Cosmosphere, the item that opens the Miliastra Wonderland.
+pub const WONDERLAND_KEY: u64 = 121234;
+
+pub fn wonderland_image() -> String {
+    format!("https://gi.yatta.moe/assets/UI/UI_ItemIcon_{WONDERLAND_KEY}.png")
 }
 
 static ENGLISH: LazyLock<Texts> = LazyLock::new(|| {
