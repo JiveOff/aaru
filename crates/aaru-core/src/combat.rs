@@ -65,6 +65,8 @@ pub struct Combat {
     dps_test: Option<&'static DpsTest>,
     /// Start of that test's timer, until the first hit.
     timer: Option<i64>,
+    /// The key of the timer started last: only its own stop counts.
+    timer_key: Option<u64>,
     /// Last entity to appear for each monster.
     latest: HashMap<u64, EntityId>,
     /// Every entity that has been in the team since login.
@@ -402,6 +404,9 @@ impl Combat {
 
     /// Enemies are gone, even if the fight may still go on.
     fn released(&self) -> bool {
+        if self.timing() {
+            return false;
+        }
         let first = self.fights.back().and_then(Fight::first_at);
         let gone =
             matches!(self.engaged, Engaged::No { since } if first.is_some_and(|f| since >= f));
