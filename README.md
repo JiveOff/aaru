@@ -19,14 +19,16 @@
   <a href="#getting-started">Getting started</a> ·
   <a href="#is-it-safe">Is it safe?</a> ·
   <a href="#your-data">Your data</a> ·
-  <a href="docs/build.md">Build</a>
+  <a href="docs/build.md">Build</a> ·
+  <a href="https://discord.gg/SxcxNnhSnj">Discord</a>
 </p>
 
 Aaru is a free Windows application, in English and French. An
 [experimental Linux version](docs/linux.md) exists too.
 
 **Aaru is in beta.** It works, but expect bugs and numbers that are sometimes wrong. If you
-see one, [open an issue](https://github.com/JiveOff/aaru/issues/new/choose).
+see one, [open an issue](https://github.com/JiveOff/aaru/issues/new/choose) or tell us on
+[Discord](https://discord.gg/SxcxNnhSnj).
 
 > [!IMPORTANT]
 > **Aaru is an unofficial fan project, not affiliated with or endorsed by HoYoverse.**
@@ -145,7 +147,8 @@ A game update can break Aaru until it is adapted to it.
 follow [its guide](docs/linux.md).
 
 Something does not work, or a fight looks wrong?
-[Open an issue](https://github.com/JiveOff/aaru/issues/new/choose), with a screenshot.
+[Open an issue](https://github.com/JiveOff/aaru/issues/new/choose), with a screenshot. For a question
+or an idea, come to [our Discord](https://discord.gg/SxcxNnhSnj).
 
 ### Check a download
 

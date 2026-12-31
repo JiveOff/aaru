@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Ask on Discord
+    url: https://discord.gg/SxcxNnhSnj
+    about: A question, or something you are not sure is a bug.
   - name: Is Aaru safe to use?
     url: https://github.com/JiveOff/aaru#is-it-safe
     about: What Aaru reads, what it never does, and what HoYoverse says.
