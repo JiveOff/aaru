@@ -184,10 +184,10 @@
   the list, another page, or once they are all taken.
   Those that would cover each other make a pile (`pile_up`): the picture of their kind when they
   share it, else a yellow number alone. A click on a pile zooms in.
-- The list of worlds has the yellow number of each other world, on all its floors, and a dot on its button
-  says that there is one (`left_elsewhere`). It counts what the number that is on counts, which stays on
-  in the world picked if that one has some of it (`change_world`). One map for all worlds was left out:
-  their coordinates have nothing in common.
+- The list of worlds has the yellow number of each other world, on all its floors
+  (`left_elsewhere`). Its button only has a tooltip: a dot that stays there would nag. It counts what
+  the number that is on counts, which stays on in the world picked if that one has some of it
+  (`change_world`). One map for all worlds was left out: their coordinates have nothing in common.
 - "Not checked yet" turned off hides the puzzles of the site too: only what was seen in game is left.
 - The ordinary Seelies have a single model in the game's data, blue, in the desert too. The Electro and
   the warming ones are other objects, and other kinds on the site.

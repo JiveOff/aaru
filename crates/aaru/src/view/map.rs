@@ -605,7 +605,7 @@ impl Stats {
         let elsewhere = left.iter().any(Option::is_some);
         let stats = cx.entity();
         let shown = self.map_view.map;
-        let menu = Button::new("map-world")
+        Button::new("map-world")
             .quiet()
             .label(text.world(shown))
             .when(elsewhere, |button| button.tooltip(text.left_elsewhere))
@@ -636,18 +636,7 @@ impl Stats {
                             }),
                     )
                 })
-            });
-        let mark = div()
-            .absolute()
-            .top(px(3.))
-            .right(px(3.))
-            .size(px(6.))
-            .rounded_full()
-            .bg(theme::yellow());
-        div()
-            .relative()
-            .child(menu)
-            .children(elsewhere.then_some(mark))
+            })
     }
 
     fn map_top(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
