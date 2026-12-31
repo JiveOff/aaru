@@ -1,5 +1,5 @@
 # The texts of the dependencies' licenses, that go with each published build: made by
-# `cargo about` in release.yml and tools/pack_linux.sh. It stops on a license that is not listed here.
+# `cargo about` in windows.yml and tools/pack_linux.sh. It stops on a license that is not listed here.
 #
 # Aaru is under GPL-3.0-only: only add a license that is compatible with it. For
 # instance GPL-2.0-only, CDDL and "non-commercial" ones are not. The FSF's list:
