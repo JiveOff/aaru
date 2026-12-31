@@ -74,15 +74,17 @@ fn a_mora_chest_not_sent_to_a_player_who_went_by_is_probably_opened() {
 
 #[test]
 fn a_chest_or_an_oculus_that_nothing_hides_is_probably_opened_too() {
-    // Around the player: a common chest, a luxurious one, an oculus, then an oculus and an
-    // exquisite chest beside a puzzle.
+    // Around the player, without a puzzle nearby: 1 to 4 and 9. Beside one: 5 to 7.
     let answer = br#"{"data":{"point_list":[
             {"id":1,"label_id":17,"x_pos":-6631,"y_pos":1012},
-            {"id":2,"label_id":46,"x_pos":-6631,"y_pos":1012},
-            {"id":3,"label_id":5,"x_pos":-6631,"y_pos":1012},
-            {"id":4,"label_id":5,"x_pos":-6631,"y_pos":1052},
+            {"id":2,"label_id":46,"x_pos":-6631,"y_pos":1012,"ext_attrs":"{\"10\":68}"},
+            {"id":3,"label_id":5,"x_pos":-6631,"y_pos":1012,"ext_attrs":"{\"6\":65}"},
+            {"id":4,"label_id":5,"x_pos":-6631,"y_pos":1012,"ext_attrs":"{\"6\":66}"},
+            {"id":9,"label_id":44,"x_pos":-6631,"y_pos":1012,"ext_attrs":"{\"10\":70}"},
             {"id":5,"label_id":44,"x_pos":-6631,"y_pos":1052},
-            {"id":6,"label_id":77,"x_pos":-6631,"y_pos":1062}]}}"#;
+            {"id":6,"label_id":44,"x_pos":-6631,"y_pos":1052,"ext_attrs":"{\"10\":68}"},
+            {"id":7,"label_id":44,"x_pos":-6631,"y_pos":1052,"ext_attrs":"{\"10\":69}"},
+            {"id":8,"label_id":77,"x_pos":-6631,"y_pos":1062,"ext_attrs":"{\"11\":\"\"}"}]}}"#;
     let teyvat = &MAPS[0];
     let official = teyvat.read(answer, LABELS_ANSWER).unwrap();
     let mut passed = Passed::default();
@@ -92,12 +94,12 @@ fn a_chest_or_an_oculus_that_nothing_hides_is_probably_opened_too() {
         let likely = teyvat.likely_opened(&official.spots, puzzles, chests, &passed);
         likely.map(|s| s.id).collect::<Vec<_>>()
     };
-    assert_eq!(likely(&[]), [1, 3]);
+    assert_eq!(likely(&[]), [1, 3, 6]);
     // The game sent a chest there, of another kind than on the site.
     let mut sent = chest(Kind::Precious, 1314., 5880.);
-    assert_eq!(likely(std::slice::from_ref(&sent)), [3]);
+    assert_eq!(likely(std::slice::from_ref(&sent)), [3, 6]);
     sent.state = State::Opened;
-    assert_eq!(likely(&[sent]), [1, 3]);
+    assert_eq!(likely(&[sent]), [1, 3, 6]);
 }
 
 #[test]

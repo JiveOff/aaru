@@ -207,11 +207,17 @@
 
 ## Probably opened
 
-- For what the game sends as long as it is not taken: Mora chests, and the common chests, exquisite
-  chests and oculi with no puzzle of the site 25 m around. Of the common and exquisite ones, 95% (976
-  of 1,022) were there from the start in 5.0, against 83% of the precious, 58%
-  of the remarkable and 51% of the luxurious, which are left out: the others wait for a puzzle
-  or a quest. Not measured for the oculi.
+- For what the game sends as long as it is not taken. The site rates how hard most points are to get
+  (`Difficulty`), and `Spot::always_there` relies on it. At the surface, on chests up to 5.0:
+  - Mora chests: all;
+  - common and exquisite chests: the easy ones (291 of 294 were there from the start), never the
+    hard ones, and the others (old points have no rating) when no puzzle is within 25 m (720 of
+    762);
+  - oculi: only the easy ones. In players' notes on 89 of them, 4 easy ones of 53 speak of a
+    puzzle, a quest or a barrier, 13 medium ones of 26, 9 hard ones of 10;
+  - precious, luxurious and remarkable chests: never. 51 to 83% were there from the start, and too
+    few are rated to tell better.
+- The attribute 3 of the chests ("How to Obtain") only has one value, 62, on old points: no use.
 - The site gives 2 to 4% of the chests another kind than the game: a point beside a chest still to
   take is left alone.
 - `State::LikelyOpened` is for display: never save it, an older Aaru could not read the file.

@@ -4,7 +4,8 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use anyhow::{Context, Result};
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
+use serde_json::Value;
 
 use super::{Map, PUZZLES, REACH, Spot};
 use crate::map::world::Chest;
@@ -89,15 +90,6 @@ impl Kind {
     /// Neither a Mora chest nor an oculus.
     pub(super) fn is_chest(self) -> bool {
         !matches!(self, Self::Mora | Self::Oculus(_))
-    }
-
-    /// The best chests often only appear after a puzzle or a quest, even with no puzzle beside
-    /// them on the map.
-    pub(super) fn always_there(self) -> bool {
-        matches!(
-            self,
-            Self::Common | Self::Exquisite | Self::Mora | Self::Oculus(_)
-        )
     }
 
     /// Folder and name of its image, for `images`.
@@ -196,6 +188,29 @@ pub(crate) struct Point {
     pub(super) y_pos: f32,
     #[serde(default)]
     pub(super) point_group: Option<Floor>,
+    #[serde(default, rename = "ext_attrs", deserialize_with = "difficulty")]
+    pub(super) difficulty: Option<Difficulty>,
+}
+
+/// "Difficulty of Obtaining" on the site. Few points from before 2023 have it, except the oculi.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Difficulty {
+    Low,
+    Medium,
+    High,
+}
+
+/// Among the attributes of a point, JSON in a string: 6 for the oculi, 10 for the chests.
+fn difficulty<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Difficulty>, D::Error> {
+    let text = Option::<String>::deserialize(from)?.unwrap_or_default();
+    let attributes: HashMap<String, Value> = serde_json::from_str(&text).unwrap_or_default();
+    let value = attributes.get("6").or_else(|| attributes.get("10"));
+    Ok(match value.and_then(Value::as_u64) {
+        Some(65 | 68) => Some(Difficulty::Low),
+        Some(66 | 69) => Some(Difficulty::Medium),
+        Some(67 | 70) => Some(Difficulty::High),
+        _ => None,
+    })
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
