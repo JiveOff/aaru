@@ -50,6 +50,13 @@ impl Stats {
                 let on = *on;
                 this.edit_presence(|p| p.time = on, cx);
             }));
+        let stage = Toggle::new("stage")
+            .checked(shown.stage)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                let on = *on;
+                this.edit_presence(|p| p.stage = on, cx);
+            }));
+        let place = [shown.large, shown.small].contains(&Picture::Place);
         let favorite = [shown.large, shown.small].contains(&Picture::Favorite);
         v_flex()
             .gap_6()
@@ -78,6 +85,12 @@ impl Stats {
             ))
             .when(favorite, |this| {
                 this.child(block(text.discord.favorite, self.favorites(model, cx)))
+            })
+            .when(place && self.settings.stage_names, |this| {
+                this.child(stage.row(
+                    text.discord.stage_picture,
+                    Some(text.discord.stage_picture_detail),
+                ))
             })
             .child(time.row(text.discord.play_time, None))
     }
@@ -251,7 +264,7 @@ pub(in crate::view) fn activity(
                         .rounded(px(8.))
                         .overflow_hidden()
                         .bg(theme::selected())
-                        .child(large),
+                        .child(large.rounded(px(8.))),
                 )
                 .children(small)
         }))

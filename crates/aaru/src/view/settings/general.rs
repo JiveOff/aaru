@@ -97,6 +97,14 @@ impl Stats {
                 this.save();
                 cx.notify();
             }));
+        let stage_names = Toggle::new("stage-names")
+            .checked(self.settings.stage_names)
+            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                this.settings.stage_names = *on;
+                this.engine.model().set_stage_names(*on);
+                this.save();
+                cx.notify();
+            }));
         let notebook = Toggle::new("notebook")
             .checked(self.settings.notebook)
             .on_change(cx.listener(|this, on: &bool, _, cx| {
@@ -127,6 +135,10 @@ impl Stats {
             .child(read_pages.row(
                 text.settings.read_pages,
                 Some(text.settings.read_pages_detail),
+            ))
+            .child(stage_names.row(
+                text.settings.stage_names,
+                Some(text.settings.stage_names_detail),
             ))
             .child(notebook.row(text.settings.notebook, Some(text.settings.notebook_detail)))
             .when(updates::AVAILABLE, |this| {

@@ -218,7 +218,8 @@ Aaru has no server, no account and no telemetry. What it knows about you is stor
 - **To Discord**, on your PC: the activity you chose to show.
 - **To HoYoverse**: requests for your wishes and the history of your primogems, crystals and
   resin, when you open those pages in game or ask for them in Aaru. The key they need comes from
-  the game, and Aaru never saves it. Also requests for the official map.
+  the game, and Aaru never saves it. Also requests for the official map, and for
+  the name and the cover of the Miliastra Wonderland stage you enter.
 - **To fan sites**: requests for the game's images, to [gi.yatta.moe](https://gi.yatta.moe), and
   for the routes made by players, to [Qiqi's Notebook](https://qiqis-notebook.com).
 - **To GitHub**: requests for new versions, their notes and announcements.

@@ -200,16 +200,15 @@ fn the_wonderland_hides_the_place_until_the_way_back() {
     // The other loading screens change nothing.
     game.0.command(Received, p().loading.command, &[]);
     assert_eq!(game.shown(), "Miliastra Wonderland | ");
-    let test = &p().stage.dps_tests[0];
-    let named = format!("Miliastra Wonderland | {}", test.name);
-    loading(&mut game, test.id);
-    assert_eq!(game.shown(), named);
+    assert_eq!(game.0.stage(), Some(1));
+    loading(&mut game, 2);
     wonderland(&mut game, 1);
-    assert_eq!(game.shown(), named);
+    assert_eq!(game.0.stage(), Some(2));
     let image = game.0.shown().unwrap().image.unwrap();
     assert!(image.key.starts_with("https://"));
     wonderland(&mut game, 3);
     assert_eq!(game.shown(), "Miliastra Wonderland | Lobby");
+    assert_eq!(game.0.stage(), None);
     // Without the message for leaving, the scene is enough.
     wonderland(&mut game, 1);
     game.scene(3);

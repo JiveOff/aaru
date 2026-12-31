@@ -26,6 +26,7 @@ mod presence;
 mod restart;
 mod settings;
 mod setup;
+mod stages;
 mod startup;
 mod text;
 mod teyvat;

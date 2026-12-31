@@ -7,9 +7,8 @@ use aaru_core::account::gear;
 use aaru_core::account::roster;
 use aaru_core::combat::endgame::{self, Endgame, WONDERLAND_KEY};
 use aaru_core::combat::history::{self, Summary};
-use aaru_core::protocol;
 
-use crate::assets::{LOGO_LINE, is_coming};
+use crate::assets::{LOGO_LINE, STAGES, has_image, is_coming};
 
 use super::characters::tint;
 use super::characters::trial_tag;
@@ -215,7 +214,11 @@ impl Stats {
         let level = entity.and_then(|e| e.level);
         let now = boss.and_then(|boss| resists_now(model, boss));
         let health = entity.and_then(|e| e.hp.zip(e.max_hp).filter(|(_, max)| *max > 0.));
-        let icon = challenge_icon(at, boss);
+        let cover = (at == Endgame::Wonderland)
+            .then(|| stage_cover(model))
+            .flatten();
+        let wide = cover.is_some();
+        let icon = cover.unwrap_or_else(|| challenge_icon(at, boss));
         // The stage's name, or the lobby.
         let place = model.place.as_ref().filter(|_| at == Endgame::Wonderland);
         let stage = place.and_then(|place| place.state.clone());
@@ -224,14 +227,15 @@ impl Stats {
             .mb(px(14.))
             .px(px(16.))
             .py(px(12.))
-            .gap_4()
+            .gap(px(if wide { 24. } else { 16. }))
             .rounded(px(10.))
             .border_1()
             .border_color(theme::border())
             .bg(theme::raised())
             .child(
                 h_flex()
-                    .size(px(72.))
+                    .h(px(72.))
+                    .w(px(if wide { 128. } else { 72. }))
                     .flex_shrink_0()
                     .justify_center()
                     .child(icon),
@@ -380,8 +384,11 @@ impl Stats {
     }
 
     /// The same with the Miliastra's stage, where there is room for it.
-    pub(super) fn mode_and_stage(&self, fight: &Summary) -> Option<Div> {
-        let Some(stage) = fight.stage.and_then(stage_name) else {
+    pub(super) fn mode_and_stage(&self, fight: &Summary, model: &Model) -> Option<Div> {
+        let Some(stage) = fight
+            .stage
+            .and_then(|id| model.stages.name(id, self.settings.language))
+        else {
             return self.mode_tag(fight);
         };
         let names = endgame::texts(self.settings.language);
@@ -808,14 +815,23 @@ fn challenge_icon(at: Endgame, boss: Option<u64>) -> AnyElement {
     }
 }
 
+/// Once downloaded: until then, the picture of the mode.
+fn stage_cover(model: &Model) -> Option<AnyElement> {
+    let (id, _) = model.stages.here.as_ref()?;
+    has_image(&format!("{STAGES}/{id}")).then(|| {
+        picture(STAGES, id)
+            .w(px(128.))
+            .h(px(72.))
+            .rounded(px(6.))
+            .object_fit(ObjectFit::Cover)
+            .into_any_element()
+    })
+}
+
 /// The picture of this material is here, or on its way: not with the images turned off.
 fn shows(material: u64) -> bool {
     let name = format!("materials/{material}");
     has_image(&name) || is_coming(&name)
-}
-
-pub(super) fn stage_name(id: u64) -> Option<&'static str> {
-    protocol::current().stage.name(id)
 }
 
 /// The current team or, when the game is closed, the one of the last fight.

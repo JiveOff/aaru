@@ -19,6 +19,9 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
 - Stages are made by players, so this only works in those listed in `[stage] dps_tests`
   (`protocol.toml`). To add a stage, its ID is at the bottom right of the game, beside the
   UID; check its timer in a capture first.
+- The name and the cover of a stage are asked to HoYoLAB (`map/stages.rs`, tried on 2026-12-31):
+  searched in four recordings, the game only sends the number. The address of a cover holds a key
+  that lasts about a day, so it is asked again each time the player enters.
 - The timer's key changes when the author updates the stage: 24801105423 went from 119 to
   122 between 2026-12-27 and 2026-12-31, and the DPS was silently back to the hits. So any
   timer of the stage itself (`owner`) that starts is taken, then only its own stop. Right

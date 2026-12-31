@@ -95,7 +95,7 @@ impl Stats {
         let tally = fight.tally(self.settings.count());
         let detail = fight
             .started()
-            .map(|at| self.when(at, fight.endgame, fight.stage));
+            .map(|at| self.when(at, fight.endgame, fight.stage, model));
         let enemies = history::enemies(fight);
         let title = self.title(&enemies);
         let header = self
@@ -163,7 +163,7 @@ impl Stats {
         }
         let text = self.text();
         let title = self.title(&summary.enemies);
-        let when = self.when(summary.at, summary.endgame, summary.stage);
+        let when = self.when(summary.at, summary.endgame, summary.stage, model);
         let page = v_flex().size_full().child(
             self.header(enemy_icons(&summary.enemies), title, Some(when))
                 .child(self.back_button(cx)),
@@ -208,7 +208,7 @@ impl Stats {
     }
 
     /// Time and game mode, with the date unless it is today.
-    fn when(&self, at: i64, endgame: Option<Endgame>, stage: Option<u64>) -> String {
+    fn when(&self, at: i64, endgame: Option<Endgame>, stage: Option<u64>, model: &Model) -> String {
         let day = "%d/%m/%Y";
         let today = clock(at, day) == Local::now().format(day).to_string();
         let time = clock(
@@ -222,7 +222,9 @@ impl Stats {
         match endgame {
             Some(at) => {
                 let names = endgame::texts(self.settings.language);
-                let stage = stage.and_then(stage_name).map(|name| format!(" · {name}"));
+                let stage = stage
+                    .and_then(|id| model.stages.name(id, self.settings.language))
+                    .map(|name| format!(" · {name}"));
                 format!("{time} · {}{}", names.title(&at), stage.unwrap_or_default())
             }
             None => time,

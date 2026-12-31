@@ -15,6 +15,7 @@ fn survives_a_round_trip_and_missing_fields() {
         notebook: false,
         true_exploration: true,
         read_pages: false,
+        stage_names: false,
         updates: false,
         news_read: Some("0.1.2".into()),
         asked: ["discord".into(), "from the future".into()].into(),
@@ -73,6 +74,7 @@ fn survives_a_round_trip_and_missing_fields() {
             first: vec![Piece::Team, Piece::Dps],
             second: Vec::new(),
             favorite: Some(10000114),
+            stage: true,
             ..Presence::default()
         },
         map: MapFilters {

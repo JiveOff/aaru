@@ -59,6 +59,8 @@ pub struct Combat {
     pub on_field: Option<u64>,
     /// Current game mode, to keep up to date from `Tracker`.
     pub endgame: Option<Endgame>,
+    /// The Miliastra's stage where the player is. Also given by the tracker.
+    pub stage: Option<u64>,
     /// In the Wonderland's lobby, where the "team" is everyone around: the players'
     /// avatars, not their characters.
     lobby: bool,

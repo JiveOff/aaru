@@ -1,6 +1,6 @@
 //! The timer of the DPS tests in the Miliastra Wonderland.
 
-use super::{Combat, KEPT_FIGHTS, Stop, Timer};
+use super::{Combat, Fight, KEPT_FIGHTS, Stop, Timer};
 use crate::protocol;
 use crate::protocol::tree::Message;
 
@@ -23,9 +23,11 @@ impl Combat {
         self.dps_test.is_some() && !self.over() && timer.is_some_and(|t| t.stop.is_none())
     }
 
-    /// The DPS test where the player is.
-    pub fn stage(&self) -> Option<u64> {
-        self.dps_test.map(|test| test.id)
+    /// The fight of the last DPS test, while the player stays in its stage.
+    pub fn last_test(&self) -> Option<&Fight> {
+        let test = self.dps_test?;
+        let last = self.fights.back()?;
+        (last.stage == Some(test.id) && last.last_at().is_some()).then_some(last)
     }
 
     pub(super) fn enter_stage(&mut self, id: Option<u64>) {

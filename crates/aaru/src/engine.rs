@@ -34,6 +34,7 @@ impl Engine {
     pub fn live(settings: &Settings) -> Result<Self> {
         let mut model = Model::new(settings)?;
         model.persistent = true;
+        model.stages.load();
         accounts::finish_deleting();
         accounts::delete_old_fights(settings.keep_fights);
         model.start();
@@ -77,11 +78,12 @@ impl Engine {
                 }
                 model.tracker.command(dir, command_id, &data);
                 model.combat.endgame = model.tracker.endgame();
+                model.combat.stage = model.tracker.stage();
                 model.command(time.timestamp_millis(), dir, command_id, &data);
             }
         })?;
         model.archive(i64::MAX, true);
-        model.place = model.tracker.shown();
+        model.locate();
         let model = Arc::new(Mutex::new(model));
         let stop = Arc::default();
         serve(&model, &stop, settings);
