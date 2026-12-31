@@ -29,6 +29,28 @@ static KNOWN: LazyLock<Known> = LazyLock::new(|| {
     }
 });
 
+/// Enemies that the site does not name as the game does.
+const OTHER_NAMES: [(&str, &str); 9] = [
+    ("Pyro Hilichurl", "Hilichurl Berserker"),
+    ("Cryo Hilichurl", "Cryo Hilichurl Grenadier"),
+    ("Electro Hilichurl", "Electro Hilichurl Grenadier"),
+    ("Pyro Agent", "Fatui Pyro Agent"),
+    ("Cryo Cicin Mage", "Fatui Cryo Cicin Mage"),
+    ("Electro Cicin Mage", "Fatui Electro Cicin Mage"),
+    (
+        "Primordial Bathysmal Vishap Hatchling",
+        "Primordial Bathysmal Vishap",
+    ),
+    (
+        "Rimebiter Bathysmal Vishap Hatchling",
+        "Rimebiter Bathysmal Vishap",
+    ),
+    (
+        "Bolteater Bathysmal Vishap Hatchling",
+        "Bolteater Bathysmal Vishap",
+    ),
+];
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum What {
     Gate,
@@ -98,7 +120,7 @@ pub(super) fn kinds(answer: &[u8]) -> Result<Kinds> {
             (_, "Waypoints") => What::Gate,
             ("Enemies", _) | (_, "Animals") => KNOWN
                 .monsters
-                .get(&key(&entry.name))
+                .get(&key(in_game(&entry.name)))
                 .map_or(What::Other, |id| What::Monster(*id)),
             _ => KNOWN
                 .items
@@ -114,6 +136,13 @@ pub(super) fn kinds(answer: &[u8]) -> Result<Kinds> {
 pub(super) struct Known {
     items: HashMap<String, u64>,
     monsters: HashMap<String, u64>,
+}
+
+fn in_game(name: &str) -> &str {
+    let mut others = OTHER_NAMES.iter();
+    others
+        .find(|(site, _)| *site == name)
+        .map_or(name, |(_, game)| game)
 }
 
 /// Names are not written in the same way everywhere: "Rukkhashava Mushrooms" is one mushroom

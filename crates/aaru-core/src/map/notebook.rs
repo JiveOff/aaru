@@ -334,6 +334,27 @@ mod tests {
     }
 
     #[test]
+    fn finds_the_enemies_that_the_site_names_its_own_way() {
+        for name in [
+            "Pyro Hilichurl",
+            "Cryo Hilichurl",
+            "Electro Hilichurl",
+            "Pyro Agent",
+            "Cryo Cicin Mage",
+            "Electro Cicin Mage",
+            "Primordial Bathysmal Vishap Hatchling",
+            "Rimebiter Bathysmal Vishap Hatchling",
+            "Bolteater Bathysmal Vishap Hatchling",
+        ] {
+            let answer = serde_json::json!({ "data": [
+                { "name": name, "value": "i_1", "markerType": "Enemies", "category": "" }
+            ]});
+            let kinds = kinds(answer.to_string().as_bytes()).unwrap();
+            assert!(matches!(kinds["i_1"].what, What::Monster(_)), "{name}");
+        }
+    }
+
+    #[test]
     fn a_teleport_point_starts_a_step() {
         let own =
             r#"{"markerId":0,"name":" Climb\n here ","value":"i_78","x":1.0,"y":2.0,"layer":0}"#;
