@@ -218,18 +218,7 @@ impl Stats {
         let level = entity.and_then(|e| e.level);
         let now = boss.and_then(|boss| resists_now(model, boss));
         let health = entity.and_then(|e| e.hp.zip(e.max_hp).filter(|(_, max)| *max > 0.));
-        let icon = match boss {
-            Some(boss) => picture("bosses", boss).size(px(72.)).into_any_element(),
-            None if at == Endgame::Wonderland && shows(WONDERLAND_KEY) => {
-                picture("materials", WONDERLAND_KEY)
-                    .size(px(60.))
-                    .into_any_element()
-            }
-            None => Icon::new(IconName::Swords)
-                .size(px(26.))
-                .text_color(theme::secondary())
-                .into_any_element(),
-        };
+        let icon = challenge_icon(at, boss);
         let stage = model.combat.stage().and_then(stage_name);
         let title = names.detail(&at);
         h_flex()
@@ -802,6 +791,21 @@ impl Stats {
             return self.text().fight.unknown_target.into();
         }
         names.join(", ")
+    }
+}
+
+fn challenge_icon(at: Endgame, boss: Option<u64>) -> AnyElement {
+    match boss {
+        Some(boss) => picture("bosses", boss).size(px(72.)).into_any_element(),
+        None if at == Endgame::Wonderland && shows(WONDERLAND_KEY) => {
+            picture("materials", WONDERLAND_KEY)
+                .size(px(60.))
+                .into_any_element()
+        }
+        None => Icon::new(IconName::Swords)
+            .size(px(26.))
+            .text_color(theme::secondary())
+            .into_any_element(),
     }
 }
 
