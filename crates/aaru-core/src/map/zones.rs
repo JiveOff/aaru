@@ -6,6 +6,7 @@ use std::path::Path;
 use anyhow::Result;
 use serde::Deserialize;
 
+use crate::account::exploration::{AREAS, Area};
 use crate::ids::by_id;
 use crate::lang::Lang;
 
@@ -58,8 +59,19 @@ impl Zones {
     }
 
     pub fn nation(&self, zone: &str) -> Option<&str> {
-        let zone = self.zones.values().find(|z| z.name == zone);
+        let zone = self.zones.values().find(|z| same(&z.name, zone));
         zone.map(|z| z.region.as_str())
+    }
+
+    /// The one with this name whose exploration the game counts.
+    pub fn area(&self, name: &str) -> Option<u64> {
+        let named = |area: &&Area| self.zone(area.id).is_some_and(|z| same(&z.name, name));
+        AREAS.iter().find(named).map(|area| area.id)
+    }
+
+    pub fn areas_of(&self, nation: &str) -> Vec<u64> {
+        let inside = |area: &&Area| self.zone(area.id).is_some_and(|z| z.region == nation);
+        AREAS.iter().filter(inside).map(|area| area.id).collect()
     }
 
     /// https link to a region's image, or its name in the Discord application.
@@ -73,6 +85,13 @@ impl Zones {
     }
 }
 
+/// The official map has other spaces and capitals: "Starfell\u{a0}Valley", "Forêt de Jade".
+fn same(ours: &str, theirs: &str) -> bool {
+    let words =
+        |name: &str| -> Vec<String> { name.split_whitespace().map(str::to_lowercase).collect() };
+    words(ours) == words(theirs)
+}
+
 /// Logs an ID missing from the table, to complete `data/<language>/zones.toml` later.
 pub fn log_unknown(path: &Path, what: &str) -> std::io::Result<()> {
     use std::io::Write;
@@ -83,4 +102,21 @@ pub fn log_unknown(path: &Path, what: &str) -> std::io::Result<()> {
         .open(path)?;
     let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S");
     writeln!(file, "{now} {what}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_the_areas_that_the_official_map_writes_its_own_way() {
+        let english = Zones::project(Lang::English).unwrap();
+        let french = Zones::project(Lang::French).unwrap();
+        assert_eq!(english.area("Starfell\u{a0}Valley"), Some(1));
+        assert_eq!(french.area("Forêt de Jade"), Some(6));
+        // A place inside an area, which the game does not count apart.
+        assert_eq!(english.area("Stone Gate"), None);
+        let mondstadt = english.areas_of("Mondstadt");
+        assert!(mondstadt.contains(&1) && !mondstadt.contains(&6));
+    }
 }

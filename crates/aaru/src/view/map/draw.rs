@@ -3,7 +3,7 @@
 use aaru_core::map::routes::Kind as GateKind;
 
 use super::floors::Plan;
-use super::names::Label;
+use super::names::{Figure, Label};
 use super::*;
 
 pub(super) type Picture = Arc<RenderImage>;
@@ -83,6 +83,8 @@ pub(super) struct Scene {
     pub chosen: f32,
     pub player: Option<Sign>,
     pub names: Option<Rc<[Label]>>,
+    /// Under each of them.
+    pub explored: Vec<Option<Figure>>,
 }
 
 /// The icons of the teleport points, and in gray for those that are locked.

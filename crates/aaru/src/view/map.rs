@@ -120,7 +120,8 @@ impl Stats {
         self.ask_note(model, cx);
         let trail = self.trail(&camera, model, window, cx);
         let route = self.map_view.drawn_route(model, Instant::now());
-        let scene = self.scene(camera, marks, trail, route, window, cx);
+        let mut scene = self.scene(camera, marks, trail, route, window, cx);
+        scene.explored = self.explored_names(scene.names.as_ref(), model);
         h_flex()
             .size_full()
             .items_start()
@@ -279,6 +280,7 @@ impl Stats {
         let player = self.map_view.on_map();
         Scene {
             names,
+            explored: Vec::new(),
             camera,
             scale: window.scale_factor(),
             tiles,
@@ -424,15 +426,15 @@ impl Stats {
             .child(self.map_top(model, cx))
             .child(self.beta())
             .children(self.floor_list(model, cx))
-            .children(warning.map(|warning| {
-                floating()
-                    .left_4()
-                    .bottom_4()
-                    .max_w(px(360.))
-                    .p_3()
-                    .text_color(theme::secondary())
-                    .child(warning)
-            }))
+            .children(
+                warning
+                    .map(|warning| {
+                        let warning = div().max_w(px(360.)).p_3().child(warning);
+                        warning.text_color(theme::secondary()).into_any_element()
+                    })
+                    .or_else(|| self.explored_here(model))
+                    .map(|corner| floating().left_4().bottom_4().child(corner)),
+            )
             .children(card)
             .child(self.map_buttons(cx))
             .child(

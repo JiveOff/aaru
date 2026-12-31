@@ -3,6 +3,7 @@
 use aaru_core::map::regions::{Name, Rank};
 
 use super::*;
+use crate::view::exploration::Explored;
 
 /// Zooms between which the regions take the place of the nations, then the places theirs.
 const REGIONS: [f32; 2] = [0.06, 0.067];
@@ -11,11 +12,22 @@ const GAP: f32 = 4.;
 /// How much closer to come for a name that has room to be there in full.
 const COMES: f32 = 1.06;
 const LONGEST: usize = 20;
+/// Under a name, how much of it is explored: size of the letters, height of the line.
+const FIGURE: (f32, f32) = (13., 16.);
+/// About the width of one of its letters.
+const FIGURE_LETTER: f32 = 7.;
 
 pub(super) enum Names {
     Asked,
     Found(Vec<Name>),
     Laid(Rc<[Label]>),
+}
+
+/// Under a name.
+pub(super) struct Figure {
+    explored: Explored,
+    /// The zoom from which it has room.
+    room: f32,
 }
 
 pub(super) struct Label {
@@ -24,22 +36,32 @@ pub(super) struct Label {
     at: [f32; 2],
     /// Half its width and half its height, in pixels of the screen.
     half: [f32; 2],
+    explored: Vec<u64>,
     /// The zoom from which no name before it is in its way.
     room: f32,
 }
 
-/// Size of the letters, height of a line, weight.
-fn style(rank: Rank) -> (f32, f32, FontWeight) {
+/// Size of the letters, height of a line.
+fn style(rank: Rank) -> (f32, f32) {
     match rank {
-        Rank::Nation => (22., 26., FontWeight::SEMIBOLD),
-        Rank::Region | Rank::Whole => (15., 18., FontWeight::SEMIBOLD),
-        Rank::Place => (13., 16., FontWeight::SEMIBOLD),
+        Rank::Nation => (22., 26.),
+        Rank::Region | Rank::Whole => (15., 18.),
+        Rank::Place => (13., 16.),
     }
 }
 
 /// From 0 to 1 between these zooms.
 fn ramp(zoom: f32, [from, to]: [f32; 2]) -> f32 {
     ((zoom / from).ln() / (to / from).ln()).clamp(0., 1.)
+}
+
+/// From 0 to 1 once there is room.
+fn fade(zoom: f32, room: f32) -> f32 {
+    if room > 0. {
+        ramp(zoom, [room, room * COMES])
+    } else {
+        1.
+    }
 }
 
 /// In as few lines as it takes, as even as they can be.
@@ -71,7 +93,7 @@ impl Label {
     fn new(name: &Name, window: &mut Window) -> Self {
         let lines = cut(&name.text);
         let widths = lines.iter().map(|line| {
-            let line = shape(line, name.rank, white(), window);
+            let line = shape(line, style(name.rank).0, white(), window);
             line.width.as_f32()
         });
         let width = widths.fold(0., f32::max);
@@ -81,6 +103,7 @@ impl Label {
             rank: name.rank,
             at: name.at,
             half: [width / 2., height / 2.],
+            explored: name.explored.clone(),
             room: 0.,
         }
     }
@@ -99,11 +122,30 @@ impl Label {
 
     /// The zoom from which they no longer touch.
     fn apart(&self, other: &Self) -> f32 {
+        self.clear(other, self.half, [GAP; 2])
+    }
+
+    fn clear(&self, other: &Self, half: [f32; 2], gap: [f32; 2]) -> f32 {
         let zoom = |axis: usize| {
             let away = (self.at[axis] - other.at[axis]).abs();
-            (self.half[axis] + other.half[axis] + GAP) / away.max(0.01)
+            (half[axis] + other.half[axis] + gap[axis]) / away.max(0.01)
         };
         zoom(0).min(zoom(1))
+    }
+
+    /// The zoom from which the figure under this name touches none of the names below: it gives
+    /// way to all of them.
+    fn figure_room(&self, figure: &str, labels: &[Self]) -> f32 {
+        let half = [
+            figure.chars().count() as f32 * FIGURE_LETTER / 2.,
+            self.half[1] + FIGURE.1,
+        ];
+        let below = labels.iter().filter(|other| other.at[1] > self.at[1]);
+        let rooms = below.filter(|other| other.meets(self)).map(|other| {
+            // The lines of the names are higher than their letters.
+            self.clear(other, half, [GAP, -GAP])
+        });
+        rooms.fold(0., f32::max)
     }
 
     fn strength(&self, zoom: f32, nations: bool) -> f32 {
@@ -115,12 +157,7 @@ impl Label {
             Rank::Whole => regions,
             Rank::Place => places,
         };
-        let room = if self.room > 0. {
-            ramp(zoom, [self.room, self.room * COMES])
-        } else {
-            1.
-        };
-        rank.min(room)
+        rank.min(fade(zoom, self.room))
     }
 }
 
@@ -142,10 +179,9 @@ fn lay(names: &mut [Name], window: &mut Window) -> Rc<[Label]> {
     labels.into()
 }
 
-fn shape(line: &SharedString, rank: Rank, color: Hsla, window: &mut Window) -> ShapedLine {
-    let (size, _, weight) = style(rank);
+fn shape(line: &SharedString, size: f32, color: Hsla, window: &mut Window) -> ShapedLine {
     let mut font = window.text_style().font();
-    font.weight = weight;
+    font.weight = FontWeight::SEMIBOLD;
     let run = TextRun {
         len: line.len(),
         font,
@@ -173,12 +209,70 @@ impl MapView {
 }
 
 impl Stats {
+    /// Under each of these names, in the same order.
+    pub(super) fn explored_names(
+        &self,
+        names: Option<&Rc<[Label]>>,
+        model: &Model,
+    ) -> Vec<Option<Figure>> {
+        let names = names.map_or(&[][..], |names| names);
+        let figures = names.iter().map(|label| {
+            let explored = self.explored_there(model, &label.explored)?;
+            let room = label.figure_room(&explored.figure, names);
+            Some(Figure { explored, room })
+        });
+        figures.collect()
+    }
+
+    /// Where the player is, otherwise all of the map shown.
+    pub(super) fn explored_here(&self, model: &Model) -> Option<AnyElement> {
+        let view = &self.map_view;
+        let area = model.place.as_ref().and_then(|place| place.area);
+        let area = area.filter(|_| view.on_map().is_some());
+        let zone = area.and_then(|area| Some((area, self.zones.zone(area)?)));
+        let (name, explored) = match zone {
+            Some((area, zone)) => (zone.name.as_str(), self.explored_there(model, &[area])?),
+            None => {
+                let Some(Names::Laid(names)) = view.names.get(&view.map.scene) else {
+                    return None;
+                };
+                let areas = names
+                    .iter()
+                    .flat_map(|label| label.explored.iter().copied());
+                let areas: Vec<u64> = areas.collect();
+                let name = self.text().map.world(view.map);
+                (name, self.explored_there(model, &areas)?)
+            }
+        };
+        let heading = h_flex()
+            .gap(px(6.))
+            .child(div().flex_1().min_w_0().truncate().child(name.to_owned()))
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .when(explored.done, |this| this.text_color(theme::green()))
+                    .child(explored.figure.clone()),
+            )
+            .when(explored.with_max, |this| {
+                this.child(self.not_official("map-max"))
+            });
+        let element = v_flex()
+            .w(px(280.))
+            .px_3()
+            .py(px(10.))
+            .gap_2()
+            .child(heading)
+            .child(h_flex().child(bar(explored.filled, explored.color())));
+        Some(element.into_any_element())
+    }
+
     /// Asked once for each world, like its points.
     pub(super) fn ask_names(&mut self, cx: &mut Context<Self>) {
         let map = self.map_view.map;
         let lang = self.settings.language;
         let view = &mut self.map_view;
-        if !self.settings.images || !view.filters.names || view.names.contains_key(&map.scene) {
+        if !self.settings.images || view.names.contains_key(&map.scene) {
             return;
         }
         view.names.insert(map.scene, Names::Asked);
@@ -206,13 +300,18 @@ impl Scene {
         };
         let nations = names.iter().any(|label| label.rank == Rank::Nation);
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
-            for label in names.iter() {
+            for (label, explored) in names.iter().zip(&self.explored) {
                 let strength = label.strength(self.camera.zoom, nations);
                 let middle = self.camera.place(label.at, bounds, self.scale);
                 let [x, y] = label.half.map(px);
-                let place = Bounds::from_corners(middle - point(x, y), middle + point(x, y));
+                let end = middle + point(x, y + px(FIGURE.1));
+                let place = Bounds::from_corners(middle - point(x, y), end);
                 if strength > 0. && place.intersects(&bounds) {
-                    label.paint(place, strength, window, cx);
+                    let explored = explored.as_ref().map(|figure| {
+                        let room = fade(self.camera.zoom, figure.room);
+                        (&figure.explored, strength.min(room))
+                    });
+                    label.paint(place, explored, strength, window, cx);
                 }
             }
         });
@@ -220,21 +319,60 @@ impl Scene {
 }
 
 impl Label {
-    fn paint(&self, place: Bounds<Pixels>, strength: f32, window: &mut Window, cx: &mut App) {
-        let height = px(style(self.rank).1);
-        for (i, line) in self.lines.iter().enumerate() {
-            let shade = shape(line, self.rank, black().opacity(0.5 * strength), window);
-            let text = shape(line, self.rank, white().opacity(strength), window);
-            let start = point(
-                place.center().x - text.width / 2.,
-                place.origin.y + height * i as f32,
+    fn paint(
+        &self,
+        place: Bounds<Pixels>,
+        explored: Option<(&Explored, f32)>,
+        strength: f32,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let (size, height) = style(self.rank);
+        let mut top = place.origin;
+        top.x = place.center().x;
+        for line in &self.lines {
+            paint_line(
+                line,
+                (size, height),
+                white().opacity(strength),
+                top,
+                window,
+                cx,
             );
-            let around = [(-1., -1.), (1., -1.), (-1., 1.), (1., 1.), (0., 1.5)];
-            let around = around.map(|(x, y)| (point(px(x), px(y)), &shade));
-            for (by, line) in around.into_iter().chain([(Point::default(), &text)]) {
-                let _ = line.paint(start + by, height, TextAlign::Left, None, window, cx);
-            }
+            top.y += px(height);
         }
+        if let Some((explored, strength)) = explored {
+            let color = if explored.done {
+                // The usual green is lost on grass and sand.
+                Hsla {
+                    l: 0.78,
+                    ..theme::green()
+                }
+            } else {
+                white()
+            };
+            let color = color.opacity(strength);
+            paint_line(&explored.figure, FIGURE, color, top, window, cx);
+        }
+    }
+}
+
+/// With a dark edge, to be read on any ground. `top` is in the middle of the line.
+fn paint_line(
+    line: &SharedString,
+    (size, height): (f32, f32),
+    color: Hsla,
+    top: Point<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let shade = shape(line, size, black().opacity(0.5 * color.a), window);
+    let text = shape(line, size, color, window);
+    let start = point(top.x - text.width / 2., top.y);
+    let around = [(-1., -1.), (1., -1.), (-1., 1.), (1., 1.), (0., 1.5)];
+    let around = around.map(|(x, y)| (point(px(x), px(y)), &shade));
+    for (by, line) in around.into_iter().chain([(Point::default(), &text)]) {
+        let _ = line.paint(start + by, px(height), TextAlign::Left, None, window, cx);
     }
 }
 
@@ -248,8 +386,22 @@ mod tests {
             rank,
             at: [x, 0.],
             half: [48., 10.],
+            explored: Vec::new(),
             room: 0.,
         }
+    }
+
+    #[test]
+    fn a_figure_gives_way_to_the_name_below() {
+        let mut labels = [label(Rank::Region, 0.), label(Rank::Region, 0.)];
+        labels[1].at[1] = 100.;
+        give_room(&mut labels);
+        assert_eq!(labels.each_ref().map(|l| l.room), [0., 0.24]);
+        assert_eq!(labels[0].figure_room("109.2 / 112.4%", &labels), 0.32);
+        assert_eq!(labels[1].figure_room("109.2 / 112.4%", &labels), 0.);
+        // Beside it, a shorter one has room sooner.
+        labels[1].at[0] = 300.;
+        assert!(labels[0].figure_room("87%", &labels) < 0.22);
     }
 
     #[test]

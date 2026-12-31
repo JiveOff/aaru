@@ -221,6 +221,15 @@
 - A name waits until no wider one is in its way: the zoom from which it has room is worked out once,
   so that nothing comes or goes while the map is dragged. They are drawn over the points, which can
   still be clicked through them.
+- `Name::explored` lists the areas of the game that a name stands for: one for a region, all of its
+  own for a nation, whose figure is the same mean as on the Exploration page. A place has none: the
+  game only counts whole areas (`area_type` 1), so nothing is written under it. The names are matched
+  without their capitals and kinds of spaces (`Zones::area`). On 2026-12-31, the 73 areas of the
+  game each had one region on the 7 maps, in both languages. One that no longer matches stays without a figure.
+- With `true_exploration`, the highest known follows ("109.2 / 112.4%"). That of a nation is the mean
+  of its areas', left out when one of them has none or is exceeded by the player.
+- The names are asked even when they are turned off: without the game, the corner at the bottom left
+  shows the mean of the areas of the map on display.
 
 ## Points ticked on the official map
 
