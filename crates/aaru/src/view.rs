@@ -105,7 +105,7 @@ pub use reminders::Reminder;
 use sessions::SessionsView;
 use settings::Tab;
 use skills::Sheets;
-use teyvat::KeyField;
+use teyvat::{Secret, SecretField};
 use toggle::Toggle;
 use tools::Watched;
 use training::TrainingView;
@@ -234,7 +234,8 @@ pub struct Stats {
     /// Search on the displayed page. Belongs to the window: `None` without one.
     search: Option<Entity<InputState>>,
     enemy_search: Option<Entity<InputState>>,
-    teyvat_key: Option<KeyField>,
+    teyvat_key: Option<SecretField>,
+    teyvat_token: Option<SecretField>,
     listening: Vec<Subscription>,
     /// Whether Aaru opens with the computer, once the system has answered.
     startup: Option<bool>,
@@ -319,6 +320,7 @@ impl Stats {
             search: None,
             enemy_search: None,
             teyvat_key: None,
+            teyvat_token: None,
             listening: Vec::new(),
             startup: None,
             rows: UniformListScrollHandle::new(),
@@ -460,7 +462,8 @@ impl Stats {
         ];
         self.search = Some(search);
         self.enemy_search = Some(enemies);
-        self.teyvat_key = Some(KeyField::new(window, cx));
+        self.teyvat_key = Some(SecretField::new(Secret::Key, window, cx));
+        self.teyvat_token = Some(SecretField::new(Secret::Token, window, cx));
         self.reset_search(window, cx);
         if matches!(self.stage, Stage::Loading) {
             self.loader = Loader::new();
@@ -478,6 +481,7 @@ impl Stats {
         self.search = None;
         self.enemy_search = None;
         self.teyvat_key = None;
+        self.teyvat_token = None;
         self.close_map(cx);
     }
 

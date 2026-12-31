@@ -34,7 +34,8 @@
 - State 103 was seen on 3 chests without anything else in their group: another lock, unknown.
   The 5 seen since are all in `data/earned.json`: something gives them.
 - `scene.place` above 1 is taken as someone else's world, whose chests are ignored. Guess:
-  seen in the Wonderland's lobby, never in co-op.
+  seen in the Wonderland's lobby, never in co-op. The chests sent to Teyvat.me have a second check,
+  `crates/aaru-core/src/map/world/hosts.rs`: see [teyvat.md](teyvat.md).
 - `data/chests.json` (`tools/build_chests.py`) gives the kind of each object of the game. Many
   objects of type `Chest` are not chests: investigation spots, runes. The name shown in game decides,
   then the `Lv` of the file's name for the old ones without a name: some `Lv4` are Luxurious

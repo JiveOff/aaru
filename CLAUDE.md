@@ -32,8 +32,10 @@ documentation and commits. The only exceptions are the French game names in
   Another setting, off by default, sends the account to teyvat.me: the UID and the parts that the
   player chose, with an import key that they made there. Its key is in `secret`: never log it,
   nor put it in the settings, the diagnostic information or a message.
-  The points marked on teyvat.me's map are only read when the player pastes a token, which reads all
-  they have there: two requests, then it is forgotten. Never keep it, nor log it.
+  The chests that the game showed go with it, never what the player marked by hand.
+  The points marked on teyvat.me's map are only read with a token that the player pastes, which reads all
+  they have there: two requests, then it is forgotten. Only a setting of its own, off by default, keeps it,
+  in `secret` too, to read them again every 5 minutes; turned off, it is forgotten. Never log it.
   The name and the cover of the Miliastra's stage that the player enters are asked to HoYoLAB, with a switch of its
   own: the stage's number and the server are sent, never the UID.
   The routes made by players are asked to api.qiqis-notebook.com when their list or one of them is

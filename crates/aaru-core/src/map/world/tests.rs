@@ -574,3 +574,38 @@ fn tells_which_enemies_die() {
     received(&mut world, 4, 21033, &[int(11, 6), int(5, 5)].concat());
     assert!(world.take_beaten().is_empty() && world.enemies().next().is_none());
 }
+
+#[test]
+fn the_world_of_someone_else_is_told_apart() {
+    const HOME: u64 = 700_000_001;
+    const HOST: u64 = 600_000_002;
+    let asks = |world: &mut World, at, owner, scene| {
+        let question = [int(5, owner), int(7, scene)].concat();
+        world.command(at, Direction::Sent, 1649, &question);
+    };
+    let mut world = in_teyvat();
+    for scene in [3, 5, 6] {
+        asks(&mut world, 1_000, HOME, scene);
+    }
+    received(&mut world, 2_000, 23648, &chest(77, 101));
+    let seen = world.chests[0].clone();
+    assert_eq!((seen.gadget, seen.raw_state), (70211012, 101));
+    assert!(world.at_home(HOME, &seen, 2_000));
+
+    // The chests of the host come before the question that names them.
+    received(&mut world, 100_000, 9390, &int(8, 3));
+    received(&mut world, 100_500, 23648, &chest(77, 0));
+    let seen = world.chests[0].clone();
+    assert!(!world.at_home(HOME, &seen, 101_000));
+    asks(&mut world, 103_000, HOST, 3);
+    assert!(!world.at_home(HOME, &seen, 200_000));
+
+    // A teleport at home asks nothing.
+    received(&mut world, 300_000, 9390, &int(8, 3));
+    asks(&mut world, 301_000, HOME, 3);
+    received(&mut world, 400_000, 9390, &int(8, 3));
+    received(&mut world, 400_500, 23648, &chest(77, 101));
+    let seen = world.chests[0].clone();
+    assert!(!world.at_home(HOME, &seen, 401_000));
+    assert!(world.at_home(HOME, &seen, 415_000));
+}

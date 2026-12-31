@@ -47,6 +47,11 @@ pub struct Chest {
     pub config: u64,
     pub scene: u64,
     pub kind: Kind,
+    /// The number of its model, and its state as the game writes it. 0 up to 0.1.5.
+    #[serde(default)]
+    pub gadget: u64,
+    #[serde(default)]
+    pub raw_state: u64,
     /// The game's coordinates; the second one is the height.
     pub at: [f32; 3],
     pub state: State,
