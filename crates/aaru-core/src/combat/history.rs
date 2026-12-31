@@ -27,6 +27,8 @@ pub struct Summary {
     pub lent: Vec<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub endgame: Option<Endgame>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stage: Option<u64>,
     /// The same figures with what the enemies' shields took, if they took any. Not in
     /// the fights saved before Aaru read it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -84,6 +86,7 @@ impl Summary {
             characters,
             lent: fight.gear.iter().flat_map(Roster::lent_avatars).collect(),
             endgame: fight.endgame,
+            stage: fight.stage,
             shields: shields.then(|| count(true, false)),
             timed: timed.then(|| count(false, true)),
             timed_shields: (timed && shields).then(|| count(true, true)),
@@ -248,6 +251,7 @@ mod tests {
             }),
             timed: None,
             timed_shields: None,
+            stage: None,
         };
         for at in 1..=3 {
             append(&path, &fight(at)).unwrap();

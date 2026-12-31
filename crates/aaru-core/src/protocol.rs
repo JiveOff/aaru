@@ -306,10 +306,19 @@ pub struct Stage {
     pub dps_tests: Vec<DpsTest>,
 }
 
+impl Stage {
+    pub fn name(&self, id: u64) -> Option<&str> {
+        let test = self.dps_tests.iter().find(|test| test.id == id)?;
+        Some(&test.name)
+    }
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DpsTest {
     pub id: u64,
+    /// As in the game, where its author chose it.
+    pub name: String,
     pub timer: u64,
     /// The first hit starts the timer, and counts.
     #[serde(default)]

@@ -859,6 +859,7 @@ fn follows_the_timer_of_a_dps_test() {
         timer: true,
     };
     let fight = &combat.fights[1];
+    assert_eq!((combat.fights[0].stage, fight.stage), (None, Some(test.id)));
     let timed = fight.tally(count);
     assert!(timed.timed());
     assert_eq!((timed.seconds(), timed.dps()), (10.0, 400.0));

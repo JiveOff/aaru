@@ -23,6 +23,11 @@ impl Combat {
         self.dps_test.is_some() && !self.over() && timer.is_some_and(|t| t.stop.is_none())
     }
 
+    /// The DPS test where the player is.
+    pub fn stage(&self) -> Option<u64> {
+        self.dps_test.map(|test| test.id)
+    }
+
     pub(super) fn enter_stage(&mut self, id: Option<u64>) {
         let mut tests = protocol::current().stage.dps_tests.iter();
         let test = tests.find(|test| Some(test.id) == id);

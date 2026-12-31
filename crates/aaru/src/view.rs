@@ -96,7 +96,7 @@ use map::{ImportWindow, MapView};
 use motion::{Motion, Spot, rise, slide};
 use notice::News;
 use onboarding::Onboarding;
-use overview::shown_team;
+use overview::{shown_team, stage_name};
 use placement::Placement;
 use press::{press, press_column, press_if};
 use quests::QuestView;

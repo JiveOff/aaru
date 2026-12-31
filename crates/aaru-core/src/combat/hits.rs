@@ -270,12 +270,14 @@ impl Combat {
     fn open_fight(&mut self, at: i64) {
         let team = self.team_avatars();
         let own = self.own_avatars();
+        let stage = self.stage();
         let buffs = self.concerning_buffs();
         let Some(fight) = self.fights.back_mut().filter(|f| f.last_at().is_none()) else {
             return;
         };
         fight.own = own;
         fight.endgame = self.endgame;
+        fight.stage = stage;
         fight.team = team;
         fight.timer = self.timer.take().map(Timer::new);
         let mut early = std::mem::take(&mut self.early_casts);
