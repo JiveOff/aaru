@@ -5,11 +5,11 @@ use std::borrow::Cow;
 use aaru_core::account::achievements::{Achievement, TABLE};
 use aaru_core::account::gear;
 use aaru_core::account::roster;
-use aaru_core::combat::endgame::{self, Endgame};
+use aaru_core::combat::endgame::{self, Endgame, WONDERLAND_KEY};
 use aaru_core::combat::history::{self, Summary};
 use aaru_core::protocol;
 
-use crate::assets::LOGO_LINE;
+use crate::assets::{LOGO_LINE, is_coming};
 
 use super::characters::tint;
 use super::characters::trial_tag;
@@ -215,14 +215,10 @@ impl Stats {
         let level = entity.and_then(|e| e.level);
         let now = boss.and_then(|boss| resists_now(model, boss));
         let health = entity.and_then(|e| e.hp.zip(e.max_hp).filter(|(_, max)| *max > 0.));
-        let icon = match boss {
-            Some(boss) => picture("bosses", boss).size(px(72.)).into_any_element(),
-            None => Icon::new(IconName::Swords)
-                .size(px(26.))
-                .text_color(theme::secondary())
-                .into_any_element(),
-        };
-        let stage = model.combat.stage().and_then(stage_name);
+        let icon = challenge_icon(at, boss);
+        // The stage's name, or the lobby.
+        let place = model.place.as_ref().filter(|_| at == Endgame::Wonderland);
+        let stage = place.and_then(|place| place.state.clone());
         let title = names.detail(&at);
         h_flex()
             .mb(px(14.))
@@ -257,9 +253,9 @@ impl Stats {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(title.unwrap_or_else(|| names.title(&at))),
                             )
-                            .children(level.map(|l| small_text(format!("{} {l}", text.level))))
-                            .children(stage.map(|name| small_text(name.to_owned()))),
+                            .children(level.map(|l| small_text(format!("{} {l}", text.level)))),
                     )
+                    .children(stage.map(small_text))
                     .children(health.map(|(hp, max)| {
                         let ratio = (hp / max).clamp(0., 1.);
                         h_flex()
@@ -795,6 +791,27 @@ impl Stats {
         }
         names.join(", ")
     }
+}
+
+fn challenge_icon(at: Endgame, boss: Option<u64>) -> AnyElement {
+    match boss {
+        Some(boss) => picture("bosses", boss).size(px(72.)).into_any_element(),
+        None if at == Endgame::Wonderland && shows(WONDERLAND_KEY) => {
+            picture("materials", WONDERLAND_KEY)
+                .size(px(60.))
+                .into_any_element()
+        }
+        None => Icon::new(IconName::Swords)
+            .size(px(26.))
+            .text_color(theme::secondary())
+            .into_any_element(),
+    }
+}
+
+/// The picture of this material is here, or on its way: not with the images turned off.
+fn shows(material: u64) -> bool {
+    let name = format!("materials/{material}");
+    has_image(&name) || is_coming(&name)
 }
 
 pub(super) fn stage_name(id: u64) -> Option<&'static str> {

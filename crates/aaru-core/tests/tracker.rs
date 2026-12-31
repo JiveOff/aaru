@@ -174,13 +174,13 @@ fn the_wonderland_hides_the_place_until_the_way_back() {
     game.scene(3);
     game.area(1, 5);
     wonderland(&mut game, 3); // lobby
-    assert_eq!(game.shown(), "Miliastra Wonderland | ");
+    assert_eq!(game.shown(), "Miliastra Wonderland | Lobby");
     // Its own scene comes in a batch.
     let scene = block(p().union.body, message(&[(p().scene.id, 2821)]));
     let id = message(&[(p().union.id, p().scene.command.into())]);
     let batch = block(p().union.item, [scene, id].concat());
     game.0.command(Received, p().union.command, &batch);
-    assert_eq!(game.shown(), "Miliastra Wonderland | ");
+    assert_eq!(game.shown(), "Miliastra Wonderland | Lobby");
     wonderland(&mut game, 1); // stage
     assert_eq!(game.shown(), "Miliastra Wonderland | ");
     assert_eq!(game.0.endgame(), Some(Endgame::Wonderland));
@@ -190,13 +190,26 @@ fn the_wonderland_hides_the_place_until_the_way_back() {
     assert_eq!(game.0.endgame(), None);
     assert_eq!(game.shown().split(" | ").next(), Some("Liyue"));
     // Logged in straight into a stage: only the loading screen tells it.
-    let info = block(p().loading.info, message(&[(p().loading.id, 1)]));
-    let stage = block(p().loading.stage, info);
-    game.0.command(Received, p().loading.command, &stage);
+    let loading = |game: &mut Game, id| {
+        let info = block(p().loading.info, message(&[(p().loading.id, id)]));
+        let stage = block(p().loading.stage, info);
+        game.0.command(Received, p().loading.command, &stage);
+    };
+    loading(&mut game, 1);
     assert_eq!(game.shown(), "Miliastra Wonderland | ");
     // The other loading screens change nothing.
     game.0.command(Received, p().loading.command, &[]);
     assert_eq!(game.shown(), "Miliastra Wonderland | ");
+    let test = &p().stage.dps_tests[0];
+    let named = format!("Miliastra Wonderland | {}", test.name);
+    loading(&mut game, test.id);
+    assert_eq!(game.shown(), named);
+    wonderland(&mut game, 1);
+    assert_eq!(game.shown(), named);
+    let image = game.0.shown().unwrap().image.unwrap();
+    assert!(image.key.starts_with("https://"));
+    wonderland(&mut game, 3);
+    assert_eq!(game.shown(), "Miliastra Wonderland | Lobby");
     // Without the message for leaving, the scene is enough.
     wonderland(&mut game, 1);
     game.scene(3);
