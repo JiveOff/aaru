@@ -1,7 +1,8 @@
 //! Sends the account to Teyvat.me while the game is connected, if the player turned it on: once
-//! per login, then what changes if they want that too. What goes and when is in
+//! per login, then what changes if they want that too, and the chests as they open them. What goes and when is in
 //! `aaru_core::export::leyline` and `aaru_core::export::teyvat`.
 
+pub mod points;
 #[cfg(test)]
 mod tests;
 
@@ -12,15 +13,15 @@ use std::thread;
 use std::time::Duration;
 
 use aaru_core::export::leyline::{Part, Shared};
-use aaru_core::export::teyvat::{Answer, Destination, Key, Message, Refusal, Site, Sync};
-use aaru_core::map::teyvat_map;
-use aaru_core::map::teyvat_map::{Failure, Token};
+use aaru_core::export::teyvat::{Answer, ChestLog, Destination, Key, Message, Refusal, Site, Sync};
+use aaru_core::map::teyvat_map::{Failure, Reader, Token};
 use aaru_core::map::ticks::Pasted;
 use aaru_core::online::secret;
-use anyhow::{Context, Result};
+use anyhow::{Context as _, Result};
 use chrono::{DateTime, Local};
 use serde::{Deserialize, Serialize};
 
+use self::points::Points;
 use crate::engine::{Model, Status, lock};
 use crate::settings;
 use crate::view::ENGLISH_NAMES;
@@ -42,6 +43,10 @@ const KEY: &str = "teyvat.me";
 pub struct Sending {
     pub on: bool,
     pub live: bool,
+    /// The chests opened in game, as they are.
+    pub chests: bool,
+    /// Reads the points of the site's map by itself. Apart from the rest: nothing is sent.
+    pub follow: bool,
     /// Those that go. A part added by a later version stays off until it is chosen.
     pub parts: Vec<Part>,
 }
@@ -54,6 +59,8 @@ impl Default for Sending {
         Self {
             on: false,
             live: false,
+            chests: true,
+            follow: false,
             parts,
         }
     }
@@ -88,6 +95,9 @@ pub struct Sender {
     asked: bool,
     pub state: State,
     pub destination: Option<Destination>,
+    /// Openings that the site has since this login.
+    pub chests: usize,
+    pub points: Points,
 }
 
 impl Sender {
@@ -98,6 +108,7 @@ impl Sender {
     fn restart(&mut self) {
         self.generation += 1;
         self.asked = false;
+        self.chests = 0;
         self.state = State::Nothing;
     }
 }
@@ -127,6 +138,11 @@ pub fn apply(model: &Mutex<Model>, sending: &Sending) {
     let mut model = lock(model);
     let sender = &mut model.teyvat;
     let before = std::mem::replace(&mut sender.chosen, sending.clone());
+    if sending.on && sender.key.is_none() {
+        let kept = settings::file("").and_then(|folder| secret::read(KEY, &folder));
+        sender.key = kept.as_deref().and_then(Key::new);
+    }
+    sender.points.follow(sending.follow);
     if (before.on, before.parts) != (sending.on, sending.parts.clone()) {
         sender.restart();
     }
@@ -170,8 +186,9 @@ pub fn set_key(model: &Arc<Mutex<Model>>, key: Option<Key>) -> Result<()> {
     Ok(())
 }
 
-pub fn forget_key(folder: &Path) -> Result<()> {
-    secret::delete(KEY, folder)
+pub fn forget_secrets(folder: &Path) -> Result<()> {
+    secret::delete(KEY, folder)?;
+    points::forget_token(folder)
 }
 
 pub fn send_now(model: &Mutex<Model>) {
@@ -182,13 +199,12 @@ pub fn send_now(model: &Mutex<Model>) {
 /// asks the official map which ones are chests and oculi.
 pub fn ask_marks(token: &Token, uid: u64, named: bool) -> Result<Pasted, Failure> {
     #[cfg(debug_assertions)]
-    let asked = match std::env::var("AARU_TEYVAT_PORT").map(|port| port.parse()) {
-        Ok(Ok(port)) => teyvat_map::ask_locally(port, token, uid),
-        _ => teyvat_map::ask(token, uid),
-    };
+    let local = std::env::var("AARU_TEYVAT_PORT").ok();
     #[cfg(not(debug_assertions))]
-    let asked = teyvat_map::ask(token, uid);
-    let mut points = asked?;
+    let local: Option<String> = None;
+    let local = local.and_then(|port| port.parse().ok());
+    let read = points::reader(token.clone(), uid, local).read()?;
+    let mut points = read.ok_or(Failure::Site)?;
     if named {
         let maps: Vec<_> = points.maps().collect();
         for map in maps {
@@ -207,17 +223,13 @@ pub fn spawn(model: Arc<Mutex<Model>>, stop: Arc<AtomicBool>) {
     if let Ok(port) = std::env::var("AARU_TEYVAT_PORT") {
         lock(&model).teyvat.local = port.parse().ok();
     }
+    points::spawn(model.clone(), stop.clone());
     thread::spawn(move || {
-        let key = settings::file("").and_then(|folder| secret::read(KEY, &folder));
-        if let Some(key) = key.as_deref().and_then(Key::new) {
-            let mut model = lock(&model);
-            model.teyvat.key.get_or_insert(key);
-            model.touch();
-        }
         let mut watch = Watch::default();
         while !stop.load(Ordering::Relaxed) {
             thread::sleep(LOOK_EVERY);
             watch.look(&model);
+            watch.send_chests(&model);
         }
     });
 }
@@ -229,6 +241,10 @@ type Login = (u64, Option<i64>, Option<u64>);
 struct Watch {
     login: Option<(Login, Sync)>,
     checked: bool,
+    /// The site has the file of this login: the account exists there.
+    stored: bool,
+    takes_chests: bool,
+    chests: ChestLog,
     /// `Model::account_version` when last looked at.
     seen: u64,
     /// The same, when the site had it all.
@@ -261,7 +277,11 @@ impl Watch {
                 seen: model.account_version,
                 changed: Some((now, now)),
                 compared: None,
+                stored: false,
+                takes_chests: false,
+                chests: ChestLog::default(),
             };
+            model.teyvat.chests = 0;
         }
         let Some((_, sync)) = &mut self.login else {
             return;
@@ -317,9 +337,14 @@ impl Watch {
                 }
                 return;
             }
-            Ok(_) => {
+            Ok(owner) => {
                 self.checked = true;
-                site.send(&message)
+                if let Some(owner) = owner {
+                    self.takes_chests = owner.upload.live_chests;
+                }
+                let answer = site.send(&message);
+                self.stored |= answer.is_ok();
+                answer
             }
             Err(refusal) => Err(refusal),
         };
@@ -329,6 +354,51 @@ impl Watch {
             model.teyvat.tell(answer);
             model.touch();
         }
+    }
+}
+
+impl Watch {
+    /// The chests take a way of their own, live or not, once the account is there.
+    fn send_chests(&mut self, shared: &Mutex<Model>) {
+        let Some((login, sync)) = &self.login else {
+            return;
+        };
+        let now = Local::now().timestamp_millis();
+        let model = lock(shared);
+        let known = (model.teyvat.generation, model.since, model.uid);
+        if !(self.stored && self.takes_chests)
+            || !model.teyvat.chosen.chests
+            || !is_ready(&model)
+            || known != *login
+        {
+            return;
+        }
+        // A recording has no login, and only goes to a site on this computer.
+        let since = model.since.or(model.teyvat.local.map(|_| 0));
+        let (Some(uid), Some(since), Some(key)) = (model.uid, since, model.teyvat.key.clone())
+        else {
+            return;
+        };
+        let (world, session) = (&model.world, sync.session());
+        let Some(message) = self.chests.next(now, world, uid, since * 1000, session) else {
+            return;
+        };
+        let local = model.teyvat.local;
+        drop(model);
+        let answer = site(key, local).send_chests(&message);
+        self.chests
+            .answered(Local::now().timestamp_millis(), &answer);
+        let mut model = lock(shared);
+        if model.teyvat.generation != login.0 {
+            return;
+        }
+        match answer {
+            Ok(()) => model.teyvat.chests = self.chests.count(),
+            Err(Refusal::Key) => model.teyvat.state = State::KeyRefused,
+            // The account itself went: nothing for the player to do.
+            Err(_) => return,
+        }
+        model.touch();
     }
 }
 

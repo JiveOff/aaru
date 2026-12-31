@@ -1,8 +1,9 @@
-//! The points that the player marked as found on the map of Teyvat.me, brought here once, when
-//! they ask for it. Those include what they brought there from the official map.
+//! The points that the player marked as found on the map of Teyvat.me, brought here when they ask
+//! for it. Those include what they brought there from the official map.
 //!
-//! Only a personal token reads them, and it reads everything that the player has on the site:
-//! it is used for two requests, then forgotten. See https://teyvat.me/developers/api.
+//! Only a personal token reads them, and it reads everything that the player has on the site: it
+//! is forgotten at once, unless they chose to have their points read again by themselves. See
+//! https://teyvat.me/developers/api.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
@@ -12,17 +13,19 @@ use std::time::Duration;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use ureq::Agent;
+use ureq::http::StatusCode;
 
 use crate::export::teyvat::SITE;
 use crate::map::MAPS;
 use crate::map::ticks::Pasted;
 use crate::online::web;
 
-pub const TOKENS: &str = "https://teyvat.me/app/settings";
+pub const TOKENS: &str = "https://teyvat.me/app/settings#api-tokens";
 const TIMEOUT: Duration = Duration::from_secs(30);
 const HEAVIEST: u64 = 4 * 1024 * 1024;
 
 /// Reads everything the player has there.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Token(String);
 
 /// It must not end up in a message by accident.
@@ -39,6 +42,11 @@ impl Token {
         let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-');
         let valid = text.starts_with("gdt_pat_") && text.len() <= 200 && text.chars().all(plain);
         valid.then(|| Self(text.to_owned()))
+    }
+
+    /// To keep it, see `secret`.
+    pub fn reveal(&self) -> &str {
+        &self.0
     }
 }
 
@@ -76,54 +84,96 @@ struct Scene {
     marked: Vec<u64>,
 }
 
-pub fn ask(token: &Token, uid: u64) -> Result<Pasted, Failure> {
-    ask_at(&format!("{SITE}/api/v1"), web::agent(TIMEOUT), token, uid)
-}
-
-pub fn ask_locally(port: u16, token: &Token, uid: u64) -> Result<Pasted, Failure> {
-    let config = Agent::config_builder().timeout_global(Some(TIMEOUT));
-    let agent = Agent::new_with_config(config.proxy(None).build());
-    let address = format!("http://127.0.0.1:{port}/api/v1");
-    ask_at(&address, agent, token, uid)
-}
-
-fn ask_at(address: &str, agent: Agent, token: &Token, uid: u64) -> Result<Pasted, Failure> {
-    let site = Site {
-        address,
-        agent,
-        token,
-    };
-    let accounts: Vec<Account> = site.get("/accounts?limit=200")?;
-    let uid = uid.to_string();
-    let mut accounts = accounts.into_iter();
-    let account = accounts.find(|a| a.uid.as_deref().map(str::trim) == Some(&uid));
-    let account = account.ok_or(Failure::Account)?;
-    let marks: Marks = site.get(&format!("/accounts/{}/map-marks", account.id))?;
-    let points = on_the_official_map(marks);
-    if points.is_empty() {
-        return Err(Failure::Nothing);
-    }
-    Ok(Pasted::of(points))
-}
-
-struct Site<'a> {
-    address: &'a str,
+/// Reads the points of one account, again and again: the site then only sends them when they
+/// changed. It asks for 5 minutes between two readings.
+pub struct Reader {
+    address: String,
     agent: Agent,
-    token: &'a Token,
+    token: Token,
+    uid: u64,
+    /// The number of the account there.
+    account: Option<u64>,
+    /// How the site calls what it sent last.
+    tag: Option<String>,
 }
 
-impl Site<'_> {
-    fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, Failure> {
+impl Reader {
+    pub fn new(token: Token, uid: u64) -> Self {
+        Self::at(format!("{SITE}/api/v1"), web::agent(TIMEOUT), token, uid)
+    }
+
+    /// A site on this computer, to try things without asking the real one.
+    pub fn local(token: Token, uid: u64, port: u16) -> Self {
+        let config = Agent::config_builder().timeout_global(Some(TIMEOUT));
+        let agent = Agent::new_with_config(config.proxy(None).build());
+        let address = format!("http://127.0.0.1:{port}/api/v1");
+        Self::at(address, agent, token, uid)
+    }
+
+    fn at(address: String, agent: Agent, token: Token, uid: u64) -> Self {
+        Self {
+            address,
+            agent,
+            token,
+            uid,
+            account: None,
+            tag: None,
+        }
+    }
+
+    /// `None` if nothing changed since the last reading.
+    pub fn read(&mut self) -> Result<Option<Pasted>, Failure> {
+        let account = match self.account {
+            Some(account) => account,
+            None => self.find_account()?,
+        };
+        self.account = Some(account);
+        let answer = self.get::<Marks>(&format!("/accounts/{account}/map-marks"));
+        if answer.is_err() {
+            // It may have been removed there, then made again.
+            self.account = None;
+        }
+        let Some((marks, tag)) = answer? else {
+            return Ok(None);
+        };
+        self.tag = tag;
+        let points = on_the_official_map(marks);
+        if points.is_empty() {
+            return Err(Failure::Nothing);
+        }
+        Ok(Some(Pasted::of(points)))
+    }
+
+    fn find_account(&mut self) -> Result<u64, Failure> {
+        self.tag = None;
+        let answer = self.get::<Vec<Account>>("/accounts?limit=200")?;
+        let (accounts, _) = answer.ok_or(Failure::Site)?;
+        let uid = self.uid.to_string();
+        let mut accounts = accounts.into_iter();
+        let account = accounts.find(|a| a.uid.as_deref().map(str::trim) == Some(&uid));
+        account.map(|a| a.id).ok_or(Failure::Account)
+    }
+
+    /// The answer and its tag, or `None` if it is still the one of `tag`.
+    fn get<T: DeserializeOwned>(&self, path: &str) -> Result<Option<(T, Option<String>)>, Failure> {
         let request = self.agent.get(format!("{}{path}", self.address));
-        let request = request.header("Authorization", format!("Bearer {}", self.token.0));
+        let mut request = request.header("Authorization", format!("Bearer {}", self.token.0));
+        if let Some(tag) = &self.tag {
+            request = request.header("If-None-Match", tag);
+        }
         let mut answer = request.call().map_err(|e| match e {
             ureq::Error::StatusCode(401 | 403) => Failure::Token,
             _ => Failure::Site,
         })?;
+        if answer.status() == StatusCode::NOT_MODIFIED {
+            return Ok(None);
+        }
+        let tag = answer.headers().get("ETag");
+        let tag = tag.and_then(|tag| Some(tag.to_str().ok()?.to_owned()));
         let body = answer.body_mut().with_config().limit(HEAVIEST);
         let body = body.read_to_vec().map_err(|_| Failure::Site)?;
         let answer: Answer<T> = serde_json::from_slice(&body).map_err(|_| Failure::Site)?;
-        Ok(answer.data)
+        Ok(Some((answer.data, tag)))
     }
 }
 
@@ -168,7 +218,7 @@ mod tests {
         Token::new(" gdt_pat_1_not-a-real-one\n").unwrap()
     }
 
-    fn ask_once(answers: &[(&str, &str)], uid: u64) -> (Result<Pasted, Failure>, Vec<String>) {
+    fn site(answers: &[(&str, &str)]) -> (u16, thread::JoinHandle<Vec<String>>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let answers: Vec<_> = answers
@@ -193,7 +243,8 @@ mod tests {
                     .iter()
                     .any(|line| line.ends_with("Bearer gdt_pat_1_not-a-real-one"));
                 assert!(signed);
-                asked.push(head[0].clone());
+                let known = head.iter().find(|line| line.starts_with("if-none-match"));
+                asked.push(known.map_or(head[0].clone(), |tag| format!("{} {tag}", head[0])));
                 let length = body.len();
                 let head =
                     format!("HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close");
@@ -201,8 +252,13 @@ mod tests {
             }
             asked
         });
-        let answer = ask_locally(port, &token(), uid);
-        (answer, site.join().unwrap())
+        (port, site)
+    }
+
+    fn ask_once(answers: &[(&str, &str)], uid: u64) -> (Result<Pasted, Failure>, Vec<String>) {
+        let (port, site) = site(answers);
+        let answer = Reader::local(token(), uid, port).read();
+        (answer.map(Option::unwrap), site.join().unwrap())
     }
 
     const ACCOUNTS: &str = r#"{"data":[{"id":11,"name":"Paimon","uid":null},
@@ -218,6 +274,27 @@ mod tests {
         assert_eq!(points.unwrap(), Pasted::of([(2, vec![5, 6])].into()));
         assert!(asked[0].starts_with("GET /api/v1/accounts?limit=200 "));
         assert!(asked[1].starts_with("GET /api/v1/accounts/12/map-marks "));
+    }
+
+    #[test]
+    fn asks_again_only_for_what_changed() {
+        let marks = r#"{"data":{"scenes":[{"scene":3,"marked":[1]}]}}"#;
+        let (port, site) = site(&[
+            ("200 OK", ACCOUNTS),
+            ("200 OK\r\nETag: \"a\"", marks),
+            ("304 Not Modified", ""),
+            ("404 Not Found", "{}"),
+            ("200 OK", ACCOUNTS),
+            ("200 OK", marks),
+        ]);
+        let mut reader = Reader::local(token(), 700_000_001, port);
+        assert!(reader.read().unwrap().is_some());
+        assert_eq!(reader.read(), Ok(None));
+        assert_eq!(reader.read(), Err(Failure::Site));
+        assert!(reader.read().unwrap().is_some());
+        let asked = site.join().unwrap();
+        assert!(asked[2].ends_with(r#"if-none-match: "a""#), "{}", asked[2]);
+        assert!(!asked[4].contains("if-none-match") && !asked[5].contains("if-none-match"));
     }
 
     #[test]

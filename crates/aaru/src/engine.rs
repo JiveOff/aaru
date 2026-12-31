@@ -12,6 +12,7 @@ use aaru_core::capture::decoder::Direction;
 use aaru_core::capture::replay;
 use aaru_core::capture::replay::Entry;
 use aaru_core::export::teyvat::Key;
+use aaru_core::map::teyvat_map::Token;
 use anyhow::Result;
 
 pub use self::model::{Model, Status};
@@ -110,6 +111,7 @@ impl Engine {
     }
 
     pub fn set_images(&self, on: bool) {
+        self.model().teyvat.points.named = on;
         let mut stop = self
             .stop_images
             .lock()
@@ -131,6 +133,10 @@ impl Engine {
 
     pub fn set_teyvat_key(&self, key: Option<Key>) -> Result<()> {
         teyvat::set_key(&self.model, key)
+    }
+
+    pub fn set_teyvat_token(&self, token: Option<Token>, read: bool) -> Result<()> {
+        teyvat::points::set_token(&self.model, token, read)
     }
 
     pub fn send_to_teyvat(&self) {

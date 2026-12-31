@@ -2,8 +2,8 @@
 
 use std::collections::BTreeSet;
 
-use aaru_core::map::Kind as ChestKind;
 use aaru_core::map::world::{Challenge, Chest, Progress, State, Task};
+use aaru_core::map::{Kind as ChestKind, Map};
 
 use super::camera::Camera;
 use super::cards::kind_picture;
@@ -97,13 +97,30 @@ impl Sought {
 }
 
 impl MapView {
-    fn left_to_take<'a>(&self, model: &'a Model) -> impl Iterator<Item = Seen<'a>> {
-        let map = self.map;
+    fn left_to_take<'a>(&self, model: &'a Model) -> impl Iterator<Item = Seen<'a>> + use<'a> {
+        Self::left_in(self.map, model)
+    }
+
+    fn left_in<'a>(
+        map: &'static Map,
+        model: &'a Model,
+    ) -> impl Iterator<Item = Seen<'a>> + use<'a> {
         let chests = map.to_take(&model.world.chests, None).into_iter();
         let chests = chests.map(|(chest, _)| Seen::Chest(chest));
         let tasks = model.world.challenges.iter();
         let tasks = tasks.filter(|c| c.scene == map.scene && c.progress != Progress::Done);
         chests.chain(tasks.map(Seen::Task))
+    }
+
+    /// What the yellow number of another world counts, on all its floors: the same as the one that
+    /// is on.
+    pub(super) fn left_elsewhere(&self, map: &'static Map, model: &Model) -> usize {
+        if self.map == map {
+            return 0;
+        }
+        let sought = self.only.map_or(Sought::All, |(sought, _)| sought);
+        let left = Self::left_in(map, model);
+        left.filter(|seen| sought.counts(self, seen)).count()
     }
 
     /// Back to normal once everything is taken.
@@ -268,6 +285,9 @@ impl Stats {
         if model.linked() || !left.is_empty() {
             let count = (!left.is_empty()).then(|| self.to_take_pill(left.len(), Sought::All, cx));
             let heading = heading_with(text.nearest, h_flex().children(count));
+            let heading = heading
+                .id("map-nearest")
+                .tooltip(|window, cx| Tooltip::new(text.nearest_detail).build(window, cx));
             rows.push(heading.into_any_element());
         }
         if model.linked() && left.is_empty() {
@@ -452,21 +472,12 @@ impl Stats {
         };
         let ring = BoxShadow::new(px(0.), px(0.), theme::text()).spread_radius(px(1.5));
         press(format!("seen-{sought:?}"), tip)
-            .flex_shrink_0()
-            .justify_center()
-            .min_w(px(16.))
-            .h(px(16.))
+            .number_shape()
             // A single digit is in a circle.
             .when(count > 9 || alone, |this| this.px(px(5.)))
             .when(only.is_some() && !alone, |this| this.opacity(0.4))
             .when(alone, |this| this.shadow(vec![ring]))
-            .rounded_full()
-            .bg(theme::yellow())
             .hover(|style| style.bg(theme::yellow().blend(white().opacity(0.35))))
-            .text_color(rgb(0x111315))
-            .text_size(px(11.))
-            .line_height(px(16.))
-            .font_weight(FontWeight::BOLD)
             .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
             .child(self.text().number(count as f64))
             .when(alone, |this| {
@@ -498,14 +509,38 @@ impl Stats {
             return self.go_to_seen(which, inside, cx);
         }
         let places = seen.iter().map(|(_, inside)| map.place(*inside));
-        let places: Vec<_> = places.collect();
-        let bounds = self.map_view.bounds.get();
-        if let Some(camera) = Camera::around(map, &places, bounds) {
-            self.map_view.chosen = None;
-            self.map_view.follow = false;
-            self.map_view.floors.open_all();
+        self.show_together(&places.collect::<Vec<_>>());
+        cx.notify();
+    }
+
+    fn show_together(&mut self, places: &[[f32; 2]]) {
+        let view = &mut self.map_view;
+        let bounds = view.bounds.get();
+        if let Some(camera) = Camera::around(view.map, places, bounds) {
+            view.chosen = None;
+            view.follow = false;
+            view.floors.open_all();
             let animated = self.animated();
             self.map_view.go(camera, moves::FLIGHT, animated);
+        }
+    }
+
+    /// The yellow number that is on stays so, if that world has some of it.
+    pub(super) fn change_world(&mut self, map: &'static Map, cx: &mut Context<Self>) {
+        let engine = self.engine.clone();
+        let model = engine.model();
+        let view = &mut self.map_view;
+        if view.map != map {
+            let kept = view.only.filter(|_| view.left_elsewhere(map, &model) > 0);
+            view.show(map);
+            view.only = kept;
+            if let Some((sought, _)) = kept {
+                let seen = view.left_to_take(&model);
+                let seen = seen.filter(|seen| sought.counts(view, seen));
+                let places: Vec<_> = seen.map(|seen| map.place(seen.place())).collect();
+                self.show_together(&places);
+            }
+            self.change_blocks();
         }
         cx.notify();
     }
@@ -573,6 +608,32 @@ impl Stats {
     }
 }
 
+trait NumberShape: Styled + Sized {
+    fn number_shape(self) -> Self {
+        self.flex_shrink_0()
+            .justify_center()
+            .min_w(px(16.))
+            .h(px(16.))
+            .rounded_full()
+            .bg(theme::yellow())
+            .text_color(rgb(0x111315))
+            .text_size(px(11.))
+            .line_height(px(16.))
+            .font_weight(FontWeight::BOLD)
+    }
+}
+
+impl<T: Styled> NumberShape for T {}
+
+/// The same as the pill of the list, for where a click does something else.
+pub(super) fn yellow_number(number: SharedString) -> Div {
+    let wide = number.len() > 1;
+    h_flex()
+        .number_shape()
+        .when(wide, |this| this.px(px(5.)))
+        .child(number)
+}
+
 /// `on`: from 0 to 1. One eye goes away, then the other one comes.
 pub(super) fn eye(on: f32) -> Icon {
     let (icon, seen) = if on > 0.5 {
@@ -597,7 +658,39 @@ pub(super) fn note_rows(some: bool) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::{ChestKind, MapFilters, Sought, Task};
+    use aaru_core::map::MAPS;
+
+    use super::{ChestKind, MapFilters, MapView, Model, Settings, Sought, Task};
+
+    #[test]
+    fn the_other_worlds_count_the_same_thing_as_the_number_that_is_on() {
+        let mut model = Model::new(&Settings::default()).unwrap();
+        let chest = |group: u64, scene: u64, kind: &str, state: &str| {
+            let json = format!(
+                r#"{{"group": {group}, "config": 1, "scene": {scene}, "kind": "{kind}",
+                    "at": [0, 0, 0], "state": "{state}", "seen": 0}}"#
+            );
+            serde_json::from_str(&json).unwrap()
+        };
+        model.world.chests = vec![
+            chest(1, 3, "common", "ready"),
+            chest(2, 5, "common", "ready"),
+            chest(3, 5, "common", "opened"),
+            chest(4, 5, "exquisite", "locked"),
+            chest(5, 5, "mora", "ready"),
+        ];
+        let seelie = r#"{"group": 6, "config": 1, "scene": 5, "at": [0, 0, 0],
+            "task": "seelie", "progress": "to_do", "seen": 0}"#;
+        model.world.challenges = vec![serde_json::from_str(seelie).unwrap()];
+        let mut view = MapView::default();
+        let count = |view: &MapView| [0, 1, 2].map(|i| view.left_elsewhere(&MAPS[i], &model));
+        // Not those of the world shown, nor the kinds that are off.
+        assert_eq!(count(&view), [0, 3, 0]);
+        view.only = Some((Sought::Chests(ChestKind::Common), 1));
+        assert_eq!(count(&view), [0, 1, 0]);
+        view.only = Some((Sought::Puzzle(Task::Seelie.label()), 1));
+        assert_eq!(count(&view), [0, 1, 0]);
+    }
 
     #[test]
     fn a_yellow_number_leaves_only_what_it_counts() {

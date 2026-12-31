@@ -206,7 +206,7 @@ impl Stats {
         cx.notify();
     }
 
-    /// The token is only kept until the answer.
+    /// The token is only kept until the answer, unless the points are to be kept up to date.
     fn ask_teyvat(&mut self, token: Token, cx: &mut Context<Self>) {
         let uid = self.engine.model().uid;
         let (Some(open), Some(uid)) = (&mut self.import_window, uid) else {
@@ -216,9 +216,13 @@ impl Stats {
         cx.notify();
         let named = self.settings.images;
         cx.spawn(async move |this, cx| {
-            let ask = async move { teyvat::ask_marks(&token, uid, named) };
+            let asked = token.clone();
+            let ask = async move { teyvat::ask_marks(&asked, uid, named) };
             let answer = cx.background_executor().spawn(ask).await;
             let _ = this.update(cx, |this, cx| {
+                if this.settings.teyvat.follow && matches!(answer, Ok(_) | Err(Failure::Nothing)) {
+                    this.set_teyvat_token(Some(token), true, cx);
+                }
                 let state = match answer {
                     Ok(points) => {
                         let mut model = this.engine.model();
@@ -263,6 +267,9 @@ impl Stats {
         let word = match (from, refusal, teyvat) {
             (ImportFrom::Hoyolab, Some(refusal), _) => warning(text.refusal(*refusal)),
             (ImportFrom::Hoyolab, None, _) => note(text.privacy),
+            (ImportFrom::Teyvat, _, Teyvat::No) if self.settings.teyvat.follow => {
+                note(text.kept_token_privacy)
+            }
             (ImportFrom::Teyvat, _, Teyvat::No) => note(text.token_privacy),
             (ImportFrom::Teyvat, _, Teyvat::Asking) => {
                 div().text_color(theme::muted()).child(text.asking)
@@ -353,6 +360,14 @@ impl Stats {
             (text.make_token, vec![page_row(text.teyvat_page, tokens)]),
             (text.paste_token, known.collect()),
         ])
+        .child(self.teyvat_follow(cx))
+        .children(
+            model
+                .teyvat
+                .points
+                .has_token()
+                .then(|| self.points_state(model)),
+        )
     }
 
     /// A map: what was imported of it, and the page to copy.

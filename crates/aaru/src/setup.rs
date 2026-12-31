@@ -384,7 +384,7 @@ pub fn uninstall(data: bool) -> Result<()> {
     let data = settings::file("").filter(|folder| data && folder.exists());
     close(program, data.is_some())?;
     if let Some(data) = &data {
-        crate::teyvat::forget_key(data)?;
+        crate::teyvat::forget_secrets(data)?;
     }
     remove(program, data.as_deref())
 }
