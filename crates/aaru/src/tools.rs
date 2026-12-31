@@ -16,6 +16,7 @@ use aaru_core::capture::decoder::Decoded;
 use aaru_core::combat::history::Summary;
 use aaru_core::combat::{Count, Fight, Kind, Source, fight_store};
 use aaru_core::export::{fight_file, good};
+use aaru_core::local::access::Access;
 use aaru_core::local::server;
 use aaru_core::local::server::{Ask, Library, Packets, Server};
 use aaru_core::names::Names;
@@ -24,9 +25,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use self::events::{Follower, Gains, Numbers, Words};
-use crate::accounts;
 use crate::engine::{Model, Status, lock};
 use crate::view::ENGLISH_NAMES;
+use crate::{accounts, settings};
 
 const LOOK_EVERY: Duration = Duration::from_millis(200);
 
@@ -69,12 +70,20 @@ impl Tools {
         server::http_address(self.port, key, path)
     }
 
-    fn start(&self, library: Library) -> Result<Option<Arc<Server>>, String> {
+    fn start(&self, library: Library, access: Arc<Access>) -> Result<Option<Arc<Server>>, String> {
         // Without a key, anyone could come in.
         if !self.on || self.key.is_empty() {
             return Ok(None);
         }
-        match Server::start(self.port, &self.key, self.keyless, self.packets, library) {
+        let server = Server::start(
+            self.port,
+            &self.key,
+            self.keyless,
+            self.packets,
+            library,
+            access,
+        );
+        match server {
             Ok(server) => Ok(Some(Arc::new(server))),
             Err(e) => Err(format!("{e:#}")),
         }
@@ -94,6 +103,8 @@ pub struct Passed {
 #[derive(Default)]
 pub struct Running {
     server: Option<Arc<Server>>,
+    /// The tools that the player let in, and those that ask.
+    pub access: Arc<Access>,
     /// Why it could not start.
     pub error: Option<String>,
     packets: Packets,
@@ -107,6 +118,19 @@ pub struct Running {
 impl Running {
     pub fn packet(&mut self, decoded: &Decoded) {
         self.packets.send(self.server.as_deref(), decoded);
+    }
+
+    pub fn is_connected(&self, tool: &str) -> bool {
+        let server = self.server.as_ref();
+        server.is_some_and(|server| server.is_connected(tool))
+    }
+
+    /// Takes the access back from this tool, known by its hash.
+    pub fn revoke(&self, tool: &str) {
+        self.access.revoke(tool);
+        if let Some(server) = &self.server {
+            server.disconnect(tool);
+        }
     }
 
     pub fn clients(&self) -> usize {
@@ -150,13 +174,27 @@ impl Running {
     }
 }
 
+/// Reads the tools that the player let in.
+pub fn open(model: &Mutex<Model>) {
+    let mut model = lock(model);
+    if model.persistent {
+        model.tools.access = Arc::new(Access::open(settings::file("tools.toml")));
+    }
+}
+
 pub fn apply(model: &Arc<Mutex<Model>>, tools: &Tools) {
     // Unlocked meanwhile: stopping waits for a thread.
-    let old = lock(model).tools.server.take();
+    let (old, access) = {
+        let running = &mut lock(model).tools;
+        (running.server.take(), running.access.clone())
+    };
     if let Some(old) = old {
         old.stop();
     }
-    let started = tools.start(library(Arc::downgrade(model)));
+    if !tools.on {
+        access.forget_requests();
+    }
+    let started = tools.start(library(Arc::downgrade(model)), access);
     let mut model = lock(model);
     let running = &mut model.tools;
     running.generation += 1;
@@ -345,6 +383,7 @@ struct Watch {
     seen: Option<(u64, u64)>,
     finished: Option<(u64, i64, i64)>,
     clients: usize,
+    access: u64,
     follower: Follower,
     gains: Gains,
     words: Option<Words>,
@@ -353,6 +392,10 @@ struct Watch {
 impl Watch {
     fn look(&mut self, shared: &Mutex<Model>) {
         let mut model = lock(shared);
+        let access = model.tools.access.version();
+        if std::mem::replace(&mut self.access, access) != access {
+            model.touch();
+        }
         let Some(server) = model.tools.server.clone() else {
             return;
         };

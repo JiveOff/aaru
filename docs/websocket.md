@@ -51,6 +51,8 @@ open it with `#` and the address at the end, and it shows the current DPS.
 - Only programs on this computer can connect. Any web page open in a browser may
   try to, which is why the key is required: without it, the answer is HTTP 401.
   Aaru never shows the key in its window, only copies it. One key opens everything.
+- A tool can also [ask for a key of its own](http.md#asking-for-access): the player accepts it
+  in Aaru, and can take it back without changing the others.
 - The user can do without the key, at the bottom of the same page. Programs then
   connect without it, and so do the pages of a local server (`http://localhost`).
   Other pages still need it, even one opened as a file: a browser does not tell it
@@ -63,7 +65,8 @@ open it with `#` and the address at the end, and it shows the current DPS.
 - On connecting, a tool gets `hello`, then the last `state`, `fight` and `fight_end`,
   in any order. After that, it gets a message when something changes, looked for about
   five times a second. The other events only tell what happens from then on.
-- The connection closes when Aaru does, when the key or a setting changes, or when a
+- The connection closes when Aaru does, when the key or a setting changes, when the player takes
+  the access back, or when a
   tool falls too far behind. Connect again after a second or two.
 
 Characters are `{ "id", "key", "name" }`: the game's ID, the name in the

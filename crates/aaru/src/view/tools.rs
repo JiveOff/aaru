@@ -236,7 +236,8 @@ impl Stats {
                     .child(format!("{} ({error})", text.tools.failed))
             }))
             .when(tools.on, |this| {
-                this.child(block(text.tools.address, self.tools_address(cx)))
+                this.child(narrow(self.allowed_tools(model, cx)))
+                    .child(block(text.tools.address, self.tools_address(cx)))
                     .child(self.ways(cx))
                     .map(|this| match self.watched.way {
                         Way::WebSocket => {

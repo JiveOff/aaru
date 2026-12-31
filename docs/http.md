@@ -25,12 +25,13 @@ curl "http://127.0.0.1:22780/fights?key=<key>"
 | [`/wishes`](#the-account) | The wishes, newest first |
 | [`/achievements`](#the-account) | Every achievement, done or not |
 | [`/exploration`](#the-account) | How much of each area is explored |
+| [`/access`](#asking-for-access) | Asks the player for a key |
 
-The key gives access to all of it. The UID and the nickname are in none of these answers.
+A key gives access to all of it. The UID and the nickname are in none of these answers.
 
 ## Rules
 
-- Only `GET`. Nothing can be changed, and nothing reaches the game.
+- Only `GET`, but to [ask for access](#asking-for-access). Nothing can be changed, and nothing reaches the game.
 - The key goes in the address, `?key=<key>`, or in a header, `Authorization: Bearer <key>`.
   When the user does without it, it follows the
   [rules of the WebSocket](websocket.md#rules): programs, and the pages of a local server.
@@ -39,6 +40,38 @@ The key gives access to all of it. The UID and the nickname are in none of these
 - Web pages may read the answers, if they have the key.
 - Ignore the fields you do not know. `api` goes up when something existing is removed or
   changes meaning.
+
+## Asking for access
+
+A tool can ask for a key of its own instead of having the player copy one. Aaru shows its name,
+its description, where it comes from and a code, and the player accepts or refuses.
+
+```
+curl http://127.0.0.1:22780/access -H "Content-Type: application/json" \
+  -d '{ "name": "DPS counter", "description": "Shows your DPS on a second screen." }'
+```
+
+1. `POST /access`, with `name` and `description`. The answer, 202, has `request`, `code` and
+   `expires_in`, in seconds.
+2. Show `code` to the player, and tell them to open Aaru. They compare it with the one there.
+3. `GET /access` about once a second, with `Authorization: Bearer <request>`. `status` is
+   `pending`, `denied`, or `allowed` with the `key`. A request that is no longer followed for
+   90 seconds is forgotten, and any of them after ten minutes: 404.
+4. Keep `key` where other programs and sites cannot read it. It works like the one of the
+   settings, here and for the WebSocket, until the player takes it back: then 401. Do not ask
+   again by yourself, only when the player wants it.
+
+`request` still answers with the key until the key is used, in case an answer is lost.
+
+- The key of a web site only works from that site (`Origin`). A page without an address, such as a
+  file opened in the browser, cannot ask: 403.
+- After a refusal, 429 for ten minutes, with `retry_after` in seconds: for this site, or for all
+  programs. Also when three requests already wait. 403 `blocked` for a site that the player blocked.
+- Before 0.1.7, 405: the player copies the address by hand.
+- Connection refused: Aaru is closed, or its tools are off.
+
+What this does not prove: any program can give the name of another, and any program can answer on
+this port in place of Aaru. The code only shows that both windows speak of the same request.
 
 ## `/fights`
 

@@ -1,8 +1,9 @@
 //! Server for tools on this computer: a WebSocket for what happens, see
 //! `docs/websocket.md`, and HTTP for what is asked, see `docs/http.md`.
 //!
-//! Any web page can try to reach a local port, so every connection must give the
-//! key. The user may do without it, but not for web pages. Clients only read: what
+//! Any web page can try to reach a local port, so every connection must give a key: the one of
+//! the settings, or the one that a tool got from the player, see `access`. The user may do
+//! without the first, but not for web pages. Clients only read: what
 //! they send over the WebSocket is ignored.
 
 use std::collections::BTreeMap;
@@ -23,6 +24,7 @@ use tungstenite::{Error, Message, Utf8Bytes, WebSocket};
 
 use crate::capture::decoder::Decoded;
 use crate::capture::recorder::Line;
+use crate::local::access::{self, Access, Answer, Refusal, Source};
 use crate::local::http::{self, Request};
 use crate::local::protobuf;
 use crate::protocol::{self, Command};
@@ -51,6 +53,8 @@ pub const EVENTS: [&str; 14] = [
 ];
 /// What a client that asks for nothing gets: all there was at first.
 const USUAL: [&str; 3] = ["state", "fight", "fight_end"];
+/// Where a tool asks for a key of its own.
+const ACCESS: &str = "/access";
 const JSON: &str = "aaru.json";
 const PROTOBUF: &str = "aaru.protobuf";
 const MAX_CONNECTIONS: usize = 32;
@@ -123,6 +127,7 @@ struct Shared {
     stop: AtomicBool,
     connections: AtomicUsize,
     library: Library,
+    access: Arc<Access>,
     state: Mutex<State>,
 }
 
@@ -137,6 +142,8 @@ struct State {
 
 struct Client {
     number: u64,
+    /// The hash of its key, if it asked for its own.
+    app: Option<String>,
     events: Vec<&'static str>,
     packets: bool,
     protobuf: bool,
@@ -152,6 +159,7 @@ impl Server {
         keyless: bool,
         packets: bool,
         library: Library,
+        access: Arc<Access>,
     ) -> Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))
             .with_context(|| format!("cannot open port {port}"))?;
@@ -162,6 +170,7 @@ impl Server {
             stop: AtomicBool::new(false),
             connections: AtomicUsize::new(0),
             library,
+            access,
             state: Mutex::default(),
         });
         let address = listener.local_addr()?;
@@ -188,6 +197,18 @@ impl Server {
 
     pub fn clients(&self) -> usize {
         self.shared.state().clients.len()
+    }
+
+    /// Whether the tool with this hash is connected to the WebSocket.
+    pub fn is_connected(&self, app: &str) -> bool {
+        let state = self.shared.state();
+        state.clients.iter().any(|c| c.app.as_deref() == Some(app))
+    }
+
+    /// After `Access::revoke`.
+    pub fn disconnect(&self, app: &str) {
+        let mut state = self.shared.state();
+        state.clients.retain(|c| c.app.as_deref() != Some(app));
     }
 
     /// Tells how things are: to those who want to know, and to those who connect
@@ -358,23 +379,41 @@ fn answer(stream: &mut TcpStream, shared: &Shared, request: &Request, port: u16)
     if let Some(origin) = origin {
         headers += &format!("Access-Control-Allow-Origin: {origin}\r\n");
     }
+    let asks_access = request.path == ACCESS;
+    let methods = if asks_access { "GET, POST" } else { "GET" };
     match request.method.as_str() {
         "GET" => {}
+        "POST" if asks_access => {}
         // Asked by a browser before a request with the key in a header.
         "OPTIONS" => {
-            headers += "Access-Control-Allow-Methods: GET\r\n\
-                        Access-Control-Allow-Headers: Authorization\r\n";
+            headers += &format!(
+                "Access-Control-Allow-Methods: {methods}\r\n\
+                 Access-Control-Allow-Headers: Authorization, Content-Type\r\n"
+            );
             return http::send(stream, "204 No Content", &headers, b"");
         }
         _ => {
-            headers += "Allow: GET, OPTIONS\r\n";
+            headers += &format!("Allow: {methods}, OPTIONS\r\n");
             return http::send(stream, "405 Method Not Allowed", &headers, b"");
         }
     }
     headers += "Content-Type: application/json; charset=utf-8\r\n";
     let bearer = request.header("authorization");
     let bearer = bearer.and_then(|value| value.strip_prefix("Bearer "));
-    let has_key = bearer.or(request.value("key")) == Some(&shared.key);
+    if asks_access {
+        let (status, body) = if request.host(port).is_none() {
+            ("400 Bad Request", error("wrong host"))
+        } else if request.method == "POST" {
+            let ends = (stream.peer_addr()?, stream.local_addr()?);
+            ask_access(shared, request, || access::program(ends.0, ends.1))
+        } else {
+            follow_access(shared, bearer, origin)
+        };
+        return http::send(stream, status, &headers, body.as_bytes());
+    }
+    let key = bearer.or(request.value("key"));
+    let has_key = key == Some(&shared.key)
+        || key.is_some_and(|key| shared.access.admits(key, origin).is_some());
     // A browser gives no origin for a page's requests to its own site, whose name can
     // lead here, nor for a mere link or image.
     let from_here = request.host(port).is_some()
@@ -387,6 +426,62 @@ fn answer(stream: &mut TcpStream, shared: &Shared, request: &Request, port: u16)
         ("401 Unauthorized", error("wrong key"))
     };
     http::send(stream, status, &headers, body.as_bytes())
+}
+
+/// A tool presents itself.
+fn ask_access(
+    shared: &Shared,
+    request: &Request,
+    program: impl FnOnce() -> Option<String>,
+) -> (&'static str, String) {
+    // A page can send other types without the browser asking first whether it may.
+    let kind = request.header("content-type").unwrap_or_default();
+    let kind = kind.split(';').next().unwrap_or_default().trim();
+    if !kind.eq_ignore_ascii_case("application/json") {
+        return (
+            "415 Unsupported Media Type",
+            error("application/json expected"),
+        );
+    }
+    let Ok(body) = serde_json::from_slice::<Value>(&request.body) else {
+        return ("400 Bad Request", error("not JSON"));
+    };
+    let Some(source) = Source::new(request.header("origin"), program) else {
+        return ("403 Forbidden", error("unknown origin"));
+    };
+    let text = |name: &str| body[name].as_str().unwrap_or_default();
+    match shared.access.ask(text("name"), text("description"), source) {
+        Ok(asked) => {
+            let answer = json!({
+                "request": asked.request,
+                "code": asked.code,
+                "expires_in": access::EXPIRES.as_secs(),
+            });
+            ("202 Accepted", answer.to_string())
+        }
+        Err(Refusal::NoName) => ("400 Bad Request", error("no name")),
+        Err(Refusal::Blocked) => ("403 Forbidden", error("blocked")),
+        Err(Refusal::TooMany(wait)) => {
+            let answer = json!({ "error": "too many requests", "retry_after": wait.as_secs() + 1 });
+            ("429 Too Many Requests", answer.to_string())
+        }
+        Err(Refusal::Failed) => ("500 Internal Server Error", error("failed")),
+    }
+}
+
+fn follow_access(
+    shared: &Shared,
+    token: Option<&str>,
+    origin: Option<&str>,
+) -> (&'static str, String) {
+    let answer = token.and_then(|token| shared.access.follow(token, origin));
+    let answer = match answer {
+        Some(Answer::Pending) => json!({ "status": "pending" }),
+        Some(Answer::Allowed(key)) => json!({ "status": "allowed", "key": key }),
+        Some(Answer::Denied) => json!({ "status": "denied" }),
+        None => return ("404 Not Found", error("not found")),
+    };
+    ("200 OK", answer.to_string())
 }
 
 fn error(what: &str) -> String {
@@ -427,8 +522,13 @@ fn about() -> Value {
 
 /// A connection to the WebSocket, until it ends.
 fn listen(mut stream: TcpStream, shared: &Shared, request: &Request) -> Result<()> {
+    let origin = request.header("origin");
     let has_key = request.value("key") == Some(&shared.key);
-    if !has_key && !(shared.keyless && is_local(request.header("origin"))) {
+    let app = request
+        .value("key")
+        .filter(|_| !has_key)
+        .and_then(|key| shared.access.admits(key, origin));
+    if !has_key && app.is_none() && !(shared.keyless && is_local(origin)) {
         return http::send(&mut stream, "401 Unauthorized", "", b"wrong key");
     }
     let Some(key) = request.header("sec-websocket-key") else {
@@ -476,6 +576,10 @@ fn listen(mut stream: TcpStream, shared: &Shared, request: &Request) -> Result<(
         if shared.stop.load(Ordering::Relaxed) {
             return Ok(());
         }
+        // Taken back meanwhile.
+        if app.as_ref().is_some_and(|app| !shared.access.has(app)) {
+            return Ok(());
+        }
         for (kind, message) in &state.last {
             if !events.contains(kind) {
                 continue;
@@ -489,6 +593,7 @@ fn listen(mut stream: TcpStream, shared: &Shared, request: &Request) -> Result<(
         let number = state.next;
         state.clients.push(Client {
             number,
+            app,
             events,
             packets,
             protobuf,

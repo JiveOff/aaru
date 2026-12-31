@@ -33,3 +33,7 @@ when you turn this off: it is deleted there.
 With the tools on, programs on your PC that have the key can follow your game, and read your
 fights and your account: characters and what they wear, items, wishes, achievements,
 exploration. Never your UID nor your nickname. Only give it to tools you trust.
+
+A tool that asks for access gets a key of its own once you accept. Its name is what it says of
+itself, which Aaru cannot check. For a web site, Aaru also shows its address, which is sure, and
+the key works nowhere else. A site you accept can send what it reads over the Internet.

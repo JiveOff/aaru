@@ -21,6 +21,11 @@ The WebSocket's debug mode, and what it withholds.
   `Text::event`: a test fails if it is missing from the first two.
 - Without the key, only programs and local servers come in. `Origin: null` stays
   refused: Chrome sends it for a local file, and for a web site's sandboxed frame.
+- Tools that ask for access: `crates/aaru-core/src/local/access.rs`, `crates/aaru/src/view/access.rs`.
+  Only the hash of their keys is kept, in `tools.toml`, apart from the settings: changing a
+  setting starts the server again, which would disconnect them all. The packets of the debug mode
+  stay for the key of the settings. The request never opens a window nor notifies while the game
+  is open.
 - The WebSocket is for what happens, HTTP on the same port for what is asked, such as past
   fights: never send a history at connection. Both speak of the account through the same
   functions of `events.rs` and `gear.rs`: a field added to one is in the other. Neither gives
