@@ -1,8 +1,9 @@
-//! The WebSocket, for other tools.
+//! The WebSocket and HTTP, for other tools.
 
 use aaru_core::lang::Lang;
 
 use super::Text;
+use crate::tools::Request;
 
 pub struct Tools {
     pub open_to_tools: &'static str,
@@ -26,7 +27,12 @@ pub struct Tools {
     pub no_event_chosen: &'static str,
     pub example: &'static str,
     pub documentation: &'static str,
-    pub http: &'static str,
+    pub follow: &'static str,
+    pub ask: &'static str,
+    pub requests: &'static str,
+    pub answer: &'static str,
+    pub ask_again: &'static str,
+    pub no_answer: &'static str,
     pub schema: &'static str,
     pub example_page: &'static str,
     pub danger_zone: &'static str,
@@ -60,8 +66,13 @@ pub(super) static ENGLISH: Tools = Tools {
     no_event_yet: "Nothing yet: events appear here as you play.",
     no_event_chosen: "Tick at least one event.",
     example: "Example",
-    documentation: "WebSocket documentation",
-    http: "HTTP documentation",
+    documentation: "Documentation",
+    follow: "Follow live (WebSocket)",
+    ask: "Ask (HTTP)",
+    requests: "Requests",
+    answer: "Answer",
+    ask_again: "Ask again",
+    no_answer: "404: nothing there yet.",
     schema: "Protobuf schema",
     example_page: "Example page",
     danger_zone: "Danger zone",
@@ -95,8 +106,13 @@ pub(super) static FRENCH: Tools = Tools {
     no_event_yet: "Rien pour l'instant : les événements s'affichent ici quand tu joues.",
     no_event_chosen: "Coche au moins un événement.",
     example: "Exemple",
-    documentation: "Documentation du WebSocket",
-    http: "Documentation HTTP",
+    documentation: "Documentation",
+    follow: "Suivre en direct (WebSocket)",
+    ask: "Demander (HTTP)",
+    requests: "Requêtes",
+    answer: "Réponse",
+    ask_again: "Redemander",
+    no_answer: "404 : rien à cet endroit pour l'instant.",
     schema: "Schéma protobuf",
     example_page: "Page d'exemple",
     danger_zone: "Danger zone",
@@ -110,6 +126,21 @@ pub(super) static FRENCH: Tools = Tools {
 };
 
 impl Text {
+    pub fn request(&self, request: Request) -> &'static str {
+        match (self.lang, request) {
+            (Lang::English, Request::Fights) => "The last fights, with their totals",
+            (Lang::English, Request::Whole) => "A whole fight, hit by hit",
+            (Lang::English, Request::Fight) => "The fight going on, or the last one",
+            (Lang::English, Request::State) => "Place, team and character on the field",
+            (Lang::English, Request::About) => "Versions of Aaru and of the game",
+            (Lang::French, Request::Fights) => "Les derniers combats, avec leurs totaux",
+            (Lang::French, Request::Whole) => "Un combat complet, coup par coup",
+            (Lang::French, Request::Fight) => "Le combat en cours, ou le dernier",
+            (Lang::French, Request::State) => "Lieu, équipe et perso actif",
+            (Lang::French, Request::About) => "Versions d'Aaru et du jeu",
+        }
+    }
+
     pub fn event(&self, event: &str) -> (&'static str, &'static str) {
         match self.lang {
             Lang::English => match event {

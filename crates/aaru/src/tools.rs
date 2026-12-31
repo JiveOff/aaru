@@ -61,8 +61,10 @@ impl Tools {
         server::address(self.port, (!self.keyless).then_some(self.key.as_str()))
     }
 
-    pub fn http_address(&self) -> String {
-        server::http_address(self.port, (!self.keyless).then_some(self.key.as_str()))
+    /// To ask for this path over HTTP.
+    pub fn http_address(&self, path: &str) -> String {
+        let key = (!self.keyless).then_some(self.key.as_str());
+        server::http_address(self.port, key, path)
     }
 
     fn start(&self, library: Library) -> Result<Option<Arc<Server>>, String> {
@@ -229,6 +231,58 @@ fn past_fight(model: &Mutex<Model>, at: i64) -> Option<String> {
 /// Without the gear, which could identify the player.
 fn log(fight: &Fight) -> Option<String> {
     fight_file::export(fight, &ENGLISH_NAMES, false).ok()?
+}
+
+/// The examples of the settings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Request {
+    #[default]
+    Fights,
+    Whole,
+    Fight,
+    State,
+    About,
+}
+
+impl Request {
+    pub const ALL: [Self; 5] = [
+        Self::Fights,
+        Self::Whole,
+        Self::Fight,
+        Self::State,
+        Self::About,
+    ];
+
+    /// `last`: a fight that can be asked whole.
+    pub fn path(self, last: Option<i64>) -> String {
+        match self {
+            Self::Fights => "/fights?limit=10".into(),
+            Self::Whole => match last {
+                Some(started) => format!("/fights/{started}"),
+                None => "/fights/<started>".into(),
+            },
+            Self::Fight => "/fight".into(),
+            Self::State => "/state".into(),
+            Self::About => "/".into(),
+        }
+    }
+}
+
+/// What a tool gets over HTTP for this path.
+pub fn ask(model: &Mutex<Model>, path: &str) -> Option<String> {
+    // Unlocked first: the answer may need the model.
+    let server = lock(model).tools.server.clone();
+    server?.ask(path)
+}
+
+/// The last fight whose details are still there.
+pub fn last_whole(model: &Mutex<Model>) -> Option<i64> {
+    let list = fights(model, 50, None);
+    let whole = list["fights"]
+        .as_array()?
+        .iter()
+        .find(|f| f["whole"] == true);
+    whole?["started"].as_i64()
 }
 
 /// A message as the tools got it, with what `remember` left out.

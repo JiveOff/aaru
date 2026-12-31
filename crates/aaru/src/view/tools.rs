@@ -1,4 +1,6 @@
-//! Settings of the WebSocket for other tools, and what goes through it.
+//! Settings of the WebSocket and of HTTP for other tools, and what goes through them.
+
+mod http;
 
 use std::collections::BTreeSet;
 
@@ -7,6 +9,7 @@ use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::checkbox::Checkbox;
 use serde_json::Value;
 
+use self::http::Asked;
 use super::settings::{CONTENT_WIDTH, block, choices, setting};
 use super::*;
 use crate::tools::{self, Passed, Tools};
@@ -22,10 +25,19 @@ const FIGHT: [&str; 7] = [
     "buff",
 ];
 const PANEL: f32 = 352.;
+const ADDRESS: f32 = 256.;
 const LINES: usize = 80;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Way {
+    WebSocket,
+    Http,
+}
 
 /// What the user looks at, on this page only: tools choose their own events.
 pub struct Watched {
+    way: Way,
+    asked: Asked,
     events: BTreeSet<&'static str>,
     paused: Option<Vec<Passed>>,
     opened: Option<u64>,
@@ -37,6 +49,8 @@ pub struct Watched {
 impl Default for Watched {
     fn default() -> Self {
         Self {
+            way: Way::WebSocket,
+            asked: Asked::default(),
             events: ["hit", "action", "reaction"].into(),
             paused: None,
             opened: None,
@@ -102,7 +116,7 @@ impl Language {
 
     fn keywords(self) -> &'static [&'static str] {
         match self {
-            Self::JavaScript => &["const", "new", "if"],
+            Self::JavaScript => &["const", "new", "if", "await"],
             Self::Python => &["import", "from", "with", "as", "for", "in", "if"],
         }
     }
@@ -219,15 +233,19 @@ impl Stats {
             }))
             .when(tools.on, |this| {
                 this.child(block(text.tools.address, self.tools_address(cx)))
-                    .child(block(text.tools.events, self.events(cx)))
-                    .child(
-                        h_flex()
-                            .items_start()
-                            .gap_3()
-                            .child(self.live_events(model, cx))
-                            .child(self.example(cx)),
-                    )
-                    .child(self.tools_links())
+                    .child(self.ways(cx))
+                    .map(|this| match self.watched.way {
+                        Way::WebSocket => {
+                            this.child(block(text.tools.events, self.events(cx))).child(
+                                h_flex()
+                                    .items_start()
+                                    .gap_3()
+                                    .child(self.live_events(model, cx))
+                                    .child(self.example(cx)),
+                            )
+                        }
+                        Way::Http => this.child(self.over_http(cx)),
+                    })
                     .child(narrow(block(text.tools.danger_zone, self.danger_zone(cx))))
                     .when(server::DEBUG, |this| {
                         let packets =
@@ -249,20 +267,75 @@ impl Stats {
     fn tools_address(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let tools = &self.settings.tools;
-        let mut line = |id, name, address: String| {
-            let shown = self.hidden(&address);
-            let copy = self.copy_button(id, text.tools.copy_address, move |_| address.clone(), cx);
-            h_flex()
-                .gap_2()
-                .child(small(name).w(px(72.)).flex_shrink_0())
-                .child(address_box(shown))
-                .child(copy.framed())
-        };
+        let mut line =
+            |id, name, address: String, pages: &[(IconName, &'static str, &'static str)]| {
+                let shown = self.hidden(&address);
+                let copy =
+                    self.copy_button(id, text.tools.copy_address, move |_| address.clone(), cx);
+                // The buttons wrap beside the name, not under it.
+                let buttons = h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .flex_wrap()
+                    .gap_2()
+                    .child(address_box(shown).w(px(ADDRESS)))
+                    .child(copy.framed())
+                    .children(pages.iter().map(|(icon, label, page)| {
+                        let page = *page;
+                        Button::new(page)
+                            .framed()
+                            .icon(Icon::new(*icon))
+                            .label(*label)
+                            .on_click(move |_, _, cx| cx.open_url(&document(page)))
+                    }));
+                let name = small(name).w(px(72.)).flex_shrink_0();
+                h_flex()
+                    .items_start()
+                    .gap_2()
+                    .child(name.line_height(px(CONTROL)))
+                    .child(buttons)
+            };
+        let socket_pages = [
+            (IconName::BookOpen, text.tools.documentation, "websocket.md"),
+            (IconName::FileCode, text.tools.schema, "aaru.proto"),
+            (
+                IconName::AppWindow,
+                text.tools.example_page,
+                "websocket-example.html",
+            ),
+        ];
+        let http_pages = [
+            (IconName::BookOpen, text.tools.documentation, "http.md"),
+            (IconName::FileCode, "OpenAPI", "openapi.json"),
+        ];
         v_flex()
             .gap_2()
-            .child(line("address", "WebSocket", tools.address()))
-            .child(line("http-address", "HTTP", tools.http_address()))
+            .child(line("address", "WebSocket", tools.address(), &socket_pages))
+            .child(line(
+                "http-address",
+                "HTTP",
+                tools.http_address("/"),
+                &http_pages,
+            ))
             .child(small(text.tools.address_detail))
+    }
+
+    fn ways(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let text = self.text();
+        let ways = [
+            (Way::WebSocket, text.tools.follow),
+            (Way::Http, text.tools.ask),
+        ];
+        let chips = ways.map(|(way, name)| {
+            chip(name, way == self.watched.way).on_click(cx.listener(move |this, _, _, cx| {
+                this.watched.way = way;
+                if way == Way::Http {
+                    this.watched.asked.look(this.engine.shared());
+                }
+                cx.notify();
+            }))
+        });
+        h_flex().child(choices("tools-ways", chips.into()))
     }
 
     fn events(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -362,21 +435,13 @@ impl Stats {
         } else {
             theme::muted()
         };
-        let head = h_flex()
-            .h(px(28.))
-            .justify_between()
-            .child(
-                div()
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(text.tools.live_events),
-            )
-            .child(
-                h_flex()
-                    .gap_2()
-                    .child(div().size(px(7.)).rounded_full().bg(dot))
-                    .child(small_text(text.connected_tools(clients)))
-                    .child(pause),
-            );
+        let head = head(text.tools.live_events).child(
+            h_flex()
+                .gap_2()
+                .child(div().size(px(7.)).rounded_full().bg(dot))
+                .child(small_text(text.connected_tools(clients)))
+                .child(pause),
+        );
         let rows: Vec<AnyElement> = shown.iter().map(|p| self.passed(p, cx)).collect();
         let body = if rows.is_empty() {
             let empty = if watched.events.is_empty() {
@@ -445,10 +510,6 @@ impl Stats {
             );
         let content = opened.then(|| {
             let json = serde_json::to_string_pretty(&passed.message).unwrap_or_default();
-            let mut lines: Vec<&str> = json.lines().take(LINES).collect();
-            if json.lines().nth(LINES).is_some() {
-                lines.push("…");
-            }
             let shared = self.engine.shared().clone();
             let message = passed.message.clone();
             let copy = self.copy_button(
@@ -468,7 +529,7 @@ impl Stats {
                         .font_family(mono)
                         .text_size(px(11.5))
                         .text_color(theme::secondary())
-                        .child(lines.join("\n")),
+                        .child(first_lines(&json)),
                 )
         });
         v_flex()
@@ -556,69 +617,23 @@ impl Stats {
             .min_w_0()
             .gap_2()
             .child(
-                h_flex()
-                    .h(px(28.))
-                    .justify_between()
-                    .child(
-                        div()
-                            .font_weight(FontWeight::MEDIUM)
-                            .child(text.tools.example),
-                    )
-                    .child(
-                        h_flex()
-                            .gap_2()
-                            .text_size(px(12.))
-                            .child(choices("example-language", chips.into()))
-                            .child(
-                                self.copy_button(
-                                    "example",
-                                    text.tools.copy_address,
-                                    move |_| real.clone(),
-                                    cx,
-                                )
-                                .framed(),
-                            ),
-                    ),
-            )
-            .child(
-                panel().w_full().h(px(PANEL)).overflow_hidden().child(
-                    div()
-                        .size_full()
-                        .px_4()
-                        .py_3()
-                        .font_family(cx.theme().mono_font_family.clone())
-                        .text_size(px(11.5))
-                        .text_color(theme::secondary())
-                        .child(StyledText::new(shown).with_highlights(styles))
-                        .overflow_y_scrollbar(),
+                head(text.tools.example).child(
+                    h_flex()
+                        .gap_2()
+                        .text_size(px(12.))
+                        .child(choices("example-language", chips.into()))
+                        .child(
+                            self.copy_button(
+                                "example",
+                                text.tools.copy_address,
+                                move |_| real.clone(),
+                                cx,
+                            )
+                            .framed(),
+                        ),
                 ),
             )
-    }
-
-    fn tools_links(&self) -> impl IntoElement + use<> {
-        let text = self.text();
-        let link = |icon, label: &'static str, page: &'static str| {
-            Button::new(page)
-                .framed()
-                .icon(Icon::new(icon))
-                .label(label)
-                .on_click(move |_, _, cx| cx.open_url(&document(page)))
-        };
-        h_flex()
-            .flex_wrap()
-            .gap_2()
-            .child(link(
-                IconName::BookOpen,
-                text.tools.documentation,
-                "websocket.md",
-            ))
-            .child(link(IconName::BookOpen, text.tools.http, "http.md"))
-            .child(link(IconName::FileCode, text.tools.schema, "aaru.proto"))
-            .child(link(
-                IconName::AppWindow,
-                text.tools.example_page,
-                "websocket-example.html",
-            ))
+            .child(code_panel(shown, styles, cx))
     }
 
     fn danger_zone(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -705,6 +720,40 @@ impl Stats {
 /// Address of a file of `docs/`.
 fn document(name: &str) -> String {
     format!("{}{name}", updates::DOCS)
+}
+
+fn first_lines(text: &str) -> String {
+    let mut lines: Vec<&str> = text.lines().take(LINES).collect();
+    if text.lines().nth(LINES).is_some() {
+        lines.push("…");
+    }
+    lines.join("\n")
+}
+
+/// Above a panel.
+fn head(title: &'static str) -> Div {
+    h_flex()
+        .h(px(28.))
+        .justify_between()
+        .child(div().font_weight(FontWeight::MEDIUM).child(title))
+}
+
+fn code_panel(
+    code: String,
+    styles: Vec<(Range<usize>, HighlightStyle)>,
+    cx: &App,
+) -> impl IntoElement + use<> {
+    panel().w_full().h(px(PANEL)).overflow_hidden().child(
+        div()
+            .size_full()
+            .px_4()
+            .py_3()
+            .font_family(cx.theme().mono_font_family.clone())
+            .text_size(px(11.5))
+            .text_color(theme::secondary())
+            .child(StyledText::new(code).with_highlights(styles))
+            .overflow_y_scrollbar(),
+    )
 }
 
 fn panel() -> Div {

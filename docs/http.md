@@ -2,7 +2,11 @@
 
 Aaru answers over HTTP on the same port and with the same key as its
 [WebSocket](websocket.md): the WebSocket tells what happens, HTTP is for what a tool asks
-once, such as past fights. Turn both on under Settings, Tools, and copy the address there.
+once, such as past fights. Turn both on under Settings, Tools: that page gives the address,
+and examples to copy, with the answers of your own Aaru.
+
+[openapi.json](openapi.json) describes it all in [OpenAPI](https://www.openapis.org) 3.1, to
+make a client in your language or to open it in a tool such as Swagger UI, Bruno or Postman.
 
 ```
 curl "http://127.0.0.1:22780/fights?key=<key>"
@@ -62,4 +66,4 @@ console.log(last.events.length);
 
 ## License
 
-This document is under the [MIT license](LICENSE-MIT), like [websocket.md](websocket.md).
+This document and `openapi.json` are under the [MIT license](LICENSE-MIT), like [websocket.md](websocket.md).

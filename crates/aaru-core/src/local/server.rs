@@ -88,10 +88,12 @@ pub fn address(port: u16, key: Option<&str>) -> String {
     format!("ws://{}:{port}/{key}", Ipv4Addr::LOCALHOST)
 }
 
-/// Of the list of fights, over HTTP.
-pub fn http_address(port: u16, key: Option<&str>) -> String {
-    let key = key.map(|key| format!("?key={key}")).unwrap_or_default();
-    format!("http://{}:{port}/fights{key}", Ipv4Addr::LOCALHOST)
+/// To ask for this path over HTTP, such as `/fights?limit=10`.
+pub fn http_address(port: u16, key: Option<&str>, path: &str) -> String {
+    let joint = if path.contains('?') { '&' } else { '?' };
+    let key = key.map(|key| format!("{joint}key={key}"));
+    let key = key.unwrap_or_default();
+    format!("http://{}:{port}{path}{key}", Ipv4Addr::LOCALHOST)
 }
 
 pub struct Server {
@@ -163,6 +165,12 @@ impl Server {
 
     pub fn port(&self) -> u16 {
         self.address.port()
+    }
+
+    /// What it answers over HTTP to this path, such as `/fights?limit=10`.
+    pub fn ask(&self, path: &str) -> Option<String> {
+        let (path, query) = path.split_once('?').unwrap_or((path, ""));
+        found(&self.shared, path, query)
     }
 
     pub fn clients(&self) -> usize {
@@ -360,7 +368,7 @@ fn answer(stream: &mut TcpStream, shared: &Shared, request: &Request, port: u16)
         && is_local(origin)
         && (origin.is_some() || request.header("sec-fetch-site") != Some("cross-site"));
     let (status, body) = if has_key || shared.keyless && from_here {
-        let body = found(shared, request);
+        let body = found(shared, &request.path, &request.query);
         body.map_or_else(|| ("404 Not Found", error("not found")), |b| ("200 OK", b))
     } else {
         ("401 Unauthorized", error("wrong key"))
@@ -372,17 +380,17 @@ fn error(what: &str) -> String {
     json!({ "error": what }).to_string()
 }
 
-fn found(shared: &Shared, request: &Request) -> Option<String> {
+fn found(shared: &Shared, path: &str, query: &str) -> Option<String> {
     let last = |kind| Some(shared.state().last.get(kind)?.to_string());
-    match request.path.as_str() {
+    match path {
         "/" => Some(about().to_string()),
         "/state" => last("state"),
         "/fight" => last("fight"),
         "/fights" => {
-            let limit = request.value("limit").and_then(|n| n.parse().ok());
+            let limit = http::value(query, "limit").and_then(|n| n.parse().ok());
             (shared.library)(Ask::Fights {
                 limit: limit.unwrap_or(USUAL_FIGHTS).min(MAX_FIGHTS),
-                before: request.value("before").and_then(|n| n.parse().ok()),
+                before: http::value(query, "before").and_then(|n| n.parse().ok()),
             })
         }
         path => {
