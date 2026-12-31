@@ -216,7 +216,7 @@ impl<'a> Refs<'a> {
             crit: hit.crit,
             element: element(hit.element),
             origin: hit.origin,
-            summon: hit.indirect,
+            summon: hit.is_summon(),
             ability,
             ability_hash: hit.ability.filter(|_| ability.is_none()),
             gadget: hit.gadget,

@@ -305,7 +305,7 @@ fn blow(
         "crit": hit.crit,
         "element": fight_file::element(hit.element),
         "origin": hit.origin,
-        "summon": hit.indirect,
+        "summon": hit.is_summon(),
         "on_cryo": hit.on_cryo,
         "action": action,
         "step": step.flatten(),

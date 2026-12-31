@@ -37,6 +37,14 @@ pub struct Hit {
     pub step: Option<Move>,
 }
 
+impl Hit {
+    /// Dealt by something that its owner placed or shot. The game can name the character as
+    /// the attacker all the same, as for Odette's partner.
+    pub fn is_summon(&self) -> bool {
+        self.indirect || self.gadget.is_some()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Source {
     Avatar {

@@ -704,6 +704,28 @@ fn summons_keep_the_origin_of_what_created_them() {
     assert_eq!(combat.fights[0].hits[0].origin, Origin::Skill);
 }
 
+/// Odette's partner: the packet says that she attacks, with an effect of her summon.
+#[test]
+fn a_summon_that_attacks_in_its_owner_s_name_is_still_one() {
+    let mut combat = combat();
+    let summon = [
+        int(p().local_gadget.owner, ODETTE),
+        int(p().local_gadget.id, 2687501584),
+        int(p().local_gadget.kind, 41150001),
+    ];
+    combat.command(0, p().local_gadget.command, &summon.concat());
+    for (i, caster) in [ODETTE, 2687501584].into_iter().enumerate() {
+        let body = hit(ODETTE, SLIME, 100.0, i as u64, &cast(caster, 1));
+        combat.command(1000, p().combat.command, &body);
+    }
+    let hits = &combat.fights[0].hits;
+    assert_eq!((hits[0].gadget, hits[0].is_summon()), (None, false));
+    assert_eq!(
+        (hits[1].gadget, hits[1].is_summon()),
+        (Some(41150001), true)
+    );
+}
+
 #[test]
 fn a_past_enemy_is_not_replaced_by_the_next_one_with_the_same_id() {
     let mut combat = combat();
