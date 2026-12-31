@@ -247,15 +247,16 @@ impl Marks {
         window: &mut Window,
     ) {
         let scale = window.scale_factor();
+        let [side, gap] = [MENU_ROW, SETTINGS_GAP].map(|length| px(laid_out(length, window)));
         let area = |place: Place| {
             let height = rows.size.height * place.bottom;
             let y = rows.top() + px(place.y) + scrolled * place.scrolls + height;
             // On whole pixels of the screen, as the rows.
             let y = px((y.as_f32() * scale).round() / scale);
-            let aside = rows.size.width - margin * 2. - px(MENU_ROW);
+            let aside = rows.size.width - margin * 2. - side;
             let left = rows.left() + margin + aside * place.square;
-            let right = rows.right() - margin - px(MENU_ROW + SETTINGS_GAP) * place.short;
-            Bounds::from_corners(point(left, y), point(right, y + px(MENU_ROW)))
+            let right = rows.right() - margin - (side + gap) * place.short;
+            Bounds::from_corners(point(left, y), point(right, y + side))
         };
         let (place, opacity) = self.background.now();
         let color = theme::selected().opacity(opacity * share(place));
@@ -479,10 +480,10 @@ impl Stats {
 
     fn aim_marks(&mut self, model: &Model, window: &Window) {
         let (rows, animated) = (self.menu_rows(model), self.animated);
-        let still = MENU_MARGIN + Page::MENU[0].len() as f32 * MENU_PITCH;
+        let (still, pitch) = (menu_top_height(window), laid_out(MENU_PITCH, window));
         let place = |spot: Spot| {
             let bottom = Place {
-                y: SETTINGS_PADDING - SETTINGS_ROW,
+                y: laid_out(SETTINGS_PADDING, window) - laid_out(SETTINGS_ROW, window),
                 bottom: 1.,
                 ..Place::default()
             };
@@ -498,7 +499,7 @@ impl Stats {
                 Spot::Page(page) => {
                     let first = Page::MENU[0].iter().position(|first| *first == page);
                     if let Some(at) = first {
-                        let y = MENU_MARGIN + at as f32 * MENU_PITCH;
+                        let y = laid_out(MENU_MARGIN, window) + at as f32 * pitch;
                         return Some(Place {
                             y,
                             ..Place::default()
@@ -506,7 +507,7 @@ impl Stats {
                     }
                     let at = rows.iter().position(|row| row.page() == Some(page))?;
                     Place {
-                        y: still + at as f32 * MENU_PITCH,
+                        y: still + at as f32 * pitch,
                         scrolls: 1.,
                         ..Place::default()
                     }
@@ -527,7 +528,7 @@ impl Stats {
         let scrolled = list.offset().y.clamp(-list.max_offset().y, px(0.));
         let mouse = window.mouse_position();
         let y = mouse.y - list.bounds().top() - scrolled;
-        let row = rows.get((y.as_f32() / MENU_PITCH).max(0.) as usize);
+        let row = rows.get((y.as_f32() / pitch).max(0.) as usize);
         let under = row.and_then(|row| row.page());
         if std::mem::take(&mut menu.released) {
             let mut seen = list.bounds();
@@ -553,10 +554,11 @@ impl Stats {
             self.motion.tabs = Marks::default();
             return;
         }
+        let pitch = laid_out(MENU_ROW, window) + laid_out(MENU_GAP, window);
         let place = |spot: Spot| {
             let at = Tab::MENU.iter().position(|tab| spot == Spot::Tab(*tab))?;
             Some(Place {
-                y: at as f32 * MENU_PITCH,
+                y: at as f32 * pitch,
                 ..Place::default()
             })
         };
@@ -574,7 +576,7 @@ impl Stats {
             // The margin of `menu_slot`.
             let margin = rems(0.5).to_pixels(window.rem_size());
             let scrolled = scroll.offset().y;
-            let edge = menu.top() + px(MENU_MARGIN + Page::MENU[0].len() as f32 * MENU_PITCH);
+            let edge = menu.top() + px(menu_top_height(window));
             let list = Bounds::from_corners(point(menu.left(), edge), menu.bottom_right());
             let still = Bounds::from_corners(menu.origin, point(menu.right(), edge));
             let below = |place: Place| 1. - place.bottom;
@@ -595,7 +597,7 @@ impl Stats {
         let scroll = self.menu.0.borrow().base_handle.clone();
         let paint = move |list: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
             let margin = rems(0.5).to_pixels(window.rem_size());
-            let above = px(MENU_MARGIN + Page::MENU[0].len() as f32 * MENU_PITCH);
+            let above = px(menu_top_height(window));
             let top = point(list.left(), list.top() - above);
             let menu = Bounds::from_corners(top, list.bottom_right());
             let scrolled = scroll.offset().y;
