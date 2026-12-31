@@ -84,7 +84,7 @@ the game was paused, when it is sure of it.
 | `gadget` | no | The game's type ID of the summon or projectile that hit |
 | `reaction` | no | The reaction that raised this damage: `vaporize`, `melt`, `aggravate` or `spread` |
 | `on_cryo` | no | `true` if the enemy already had Cryo on it, or was Frozen, before this hit |
-| `action` | no | For an attack of the player's characters: `normal`, `charged` or `plunge`. The attacks of a stance have it too, whatever their `origin` and `ability` |
+| `action` | no | For an attack of the player's characters: `normal`, `charged` or `plunge`. The attacks of a skill's stance have it too: `normal` can come with `origin` `skill` or `other`. Missing if it is something else, or not identified |
 | `step` | no | Which hit of the string, from 1, for `normal` |
 
 A hit whose `from` and `to` are the same enemy is damage it does to itself, such as

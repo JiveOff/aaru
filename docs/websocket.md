@@ -184,8 +184,10 @@ core: `number` (from 1, to tell two of the same kind apart in this fight), `id` 
 Values are those of [genshin-fight](fight-format.md). In `action`, `attack`, `skill` and
 `burst` are presses, successful or not; `normal` (with its `step`), `charged`, `plunge`,
 `dash` and `jump` are what the character did. In `hit`, `action` is `normal`, `charged` or
-`plunge`, and `null` for the rest, whose `origin` tells enough, or for another player's
-character. Hits taken by the team are only in
+`plunge`, and `null` when it is something else, when Aaru cannot tell, or for another
+player's character. It does not follow from `origin`, which says what the damage comes from:
+a normal attack made during a skill's stance, such as Clorinde's or Anastasya's, can have
+`action` `normal` and `origin` `skill`. To count normal attacks, read `action`. Hits taken by the team are only in
 `fight_end`.
 
 ### Buffs
