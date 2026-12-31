@@ -37,6 +37,7 @@ ws://127.0.0.1:22780/?key=<key>&events=hit,reaction
 | [`achievement`](#events-of-the-game) | An achievement is completed |
 | [`item`](#events-of-the-game) | Materials or currencies are gained |
 | [`character`](#events-of-the-game) | A character is obtained or raised |
+| [`gear`](#gear) | A character's weapon or artifacts change, or go up |
 
 Without `events`, a tool gets `state`, `fight` and `fight_end`. A name that Aaru does
 not know is ignored: `events`, in `hello`, says what the connection really gets.
@@ -207,15 +208,31 @@ packets do not tell.
 ## Events of the game
 
 Nothing is told about what the account already had, nor in the first seconds after the
-login.
+login: [ask for it over HTTP](http.md#the-account).
 
 | Event | Fields |
 |---|---|
 | `exploration` | `area` (`id`, `name`, `region`), `explored` from 0 to 1. The game only updates it now and then |
-| `wish` | `banner` (`character`, `weapon`, `chronicled`, `standard`, `beginner`), `kind` (`character` or `weapon`), `id`, `key`, `name`, `stars`, `pity`, and `luck` for a 5-star: `won`, `lost`, `guaranteed` or `null`. `pity` counts the wishes that Aaru knows of |
+| `wish` | `time` (`2026-12-31 20:15:00`, on the clock of the game's server), `banner` (`character`, `weapon`, `chronicled`, `standard`, `beginner`), `kind` (`character` or `weapon`), `id`, `key`, `name`, `stars`, `pity`, and `luck` for a 5-star: `won`, `lost`, `guaranteed` or `null`. `pity` counts the wishes that Aaru knows of |
 | `achievement` | `id`, `name`, `description`, `primogems` |
 | `item` | `id`, `name`, `gained`, and `count`: how many the player now has. Weapons and artifacts are not included |
 | `character` | `character`, `new` (just obtained), `level`, `ascension`, `constellations`, `talents` (attack, skill, burst, without the constellations' bonus) |
+
+### `gear`
+
+Sent with all that the character wears from now on, when a weapon or an artifact is put on,
+taken off or raised. A swap between two characters gives one `gear` for each. While the game
+changes several pieces, some may be sent one after the other: the last one is right.
+
+| Field | Content |
+|---|---|
+| `character` | Who wears it |
+| `weapon` | `id`, `key`, `name`, `stars`, `level`, `ascension`, `refinement` from 1 to 5 |
+| `artifacts` | From 0 to 5 of them: `slot` (`flower`, `plume`, `sands`, `goblet`, `circlet`), `set` (`id`, `key`, `name`), `stars`, `level` from 0 to 20, `main`, `substats`, and `locked_substats`: those that do not count until the artifact is raised |
+
+`main` and each substat are a `stat` and a `value`, named as in `stats` of a [buff](#buffs):
+0.466 is 46.6%, and `atk`, `hp`, `def` and `em` are in points. `key` is the name in the GOOD
+format.
 
 ## Packets, for debugging
 

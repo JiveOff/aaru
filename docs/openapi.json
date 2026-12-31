@@ -198,6 +198,175 @@
           }
         }
       }
+    },
+    "/characters": {
+      "get": {
+        "operationId": "listCharacters",
+        "summary": "The player's characters, with their weapon and artifacts",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Characters"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/WrongKey"
+          },
+          "404": {
+            "description": "Not known yet: Aaru learns it when the player logs in, and keeps it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/items": {
+      "get": {
+        "operationId": "listItems",
+        "summary": "Materials and currencies, with how many",
+        "description": "Weapons and artifacts are not included.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Items"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/WrongKey"
+          },
+          "404": {
+            "description": "Not known yet: Aaru learns it when the player logs in, and keeps it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/wishes": {
+      "get": {
+        "operationId": "listWishes",
+        "summary": "The wishes, newest first",
+        "description": "Those that Aaru knows of: the game only shows a year of them, once their history is opened.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 500,
+              "default": 50
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Only those from before this `number`: give the last one received to get the next page.",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Wishes"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/WrongKey"
+          }
+        }
+      }
+    },
+    "/achievements": {
+      "get": {
+        "operationId": "listAchievements",
+        "summary": "Every achievement, done or not",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Achievements"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/WrongKey"
+          },
+          "404": {
+            "description": "Not known yet: Aaru learns it when the player logs in, and keeps it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/exploration": {
+      "get": {
+        "operationId": "listExploration",
+        "summary": "How much of each area is explored",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Exploration"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/WrongKey"
+          },
+          "404": {
+            "description": "Not known yet: Aaru learns it when the player logs in, and keeps it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1033,6 +1202,407 @@
           }
         },
         "description": "The genshin-fight format, without the gear: see fight-format.md. What is unknown is missing."
+      },
+      "Characters": {
+        "type": "object",
+        "required": [
+          "characters"
+        ],
+        "properties": {
+          "characters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnedCharacter"
+            }
+          }
+        }
+      },
+      "OwnedCharacter": {
+        "type": "object",
+        "required": [
+          "character",
+          "level",
+          "ascension",
+          "constellations",
+          "talents",
+          "weapon",
+          "artifacts"
+        ],
+        "properties": {
+          "character": {
+            "$ref": "#/components/schemas/Character"
+          },
+          "level": {
+            "type": "integer"
+          },
+          "ascension": {
+            "type": "integer"
+          },
+          "constellations": {
+            "type": "integer"
+          },
+          "talents": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Attack, skill, burst, without the constellations' bonus."
+          },
+          "weapon": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Weapon"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "artifacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Artifact"
+            },
+            "description": "From 0 to 5 of them."
+          }
+        }
+      },
+      "Items": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          }
+        }
+      },
+      "Item": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "count"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "Wishes": {
+        "type": "object",
+        "required": [
+          "wishes"
+        ],
+        "properties": {
+          "wishes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Wish"
+            }
+          }
+        }
+      },
+      "Wish": {
+        "type": "object",
+        "required": [
+          "number",
+          "time",
+          "banner",
+          "kind",
+          "id",
+          "key",
+          "name",
+          "stars",
+          "pity",
+          "luck"
+        ],
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int64",
+            "description": "From 1, the oldest one that Aaru knows of. An import of older ones changes it."
+          },
+          "time": {
+            "type": "string",
+            "description": "As the game shows it, on the clock of its server: `2026-12-31 20:15:00`."
+          },
+          "banner": {
+            "type": "string",
+            "description": "`character`, `weapon`, `chronicled`, `standard` or `beginner`."
+          },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`character` or `weapon`. `null` for an imported wish that Aaru does not recognise."
+          },
+          "id": {
+            "type": "integer",
+            "description": "0 when `kind` is `null`."
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its name in the GOOD format."
+          },
+          "name": {
+            "type": "string"
+          },
+          "stars": {
+            "type": "integer"
+          },
+          "pity": {
+            "type": "integer",
+            "description": "Counts the wishes that Aaru knows of."
+          },
+          "luck": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a 5-star: `won`, `lost`, `guaranteed`, or `null` if it cannot be told."
+          }
+        }
+      },
+      "Achievements": {
+        "type": "object",
+        "required": [
+          "achievements"
+        ],
+        "properties": {
+          "achievements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Achievement"
+            }
+          }
+        }
+      },
+      "Achievement": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "primogems",
+          "done",
+          "finished"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "primogems": {
+            "type": "integer"
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "finished": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When, in Unix seconds, if the game says it."
+          }
+        }
+      },
+      "Exploration": {
+        "type": "object",
+        "required": [
+          "areas"
+        ],
+        "properties": {
+          "areas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExploredArea"
+            }
+          }
+        }
+      },
+      "ExploredArea": {
+        "type": "object",
+        "required": [
+          "area",
+          "explored"
+        ],
+        "properties": {
+          "area": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "region"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "region": {
+                "type": "string"
+              }
+            }
+          },
+          "explored": {
+            "type": "number",
+            "description": "From 0 to 1. The game only updates it now and then."
+          }
+        }
+      },
+      "Weapon": {
+        "type": "object",
+        "required": [
+          "id",
+          "key",
+          "name",
+          "stars",
+          "level",
+          "ascension",
+          "refinement"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "key": {
+            "type": "string",
+            "description": "Its name in the GOOD format."
+          },
+          "name": {
+            "type": "string"
+          },
+          "stars": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "level": {
+            "type": "integer"
+          },
+          "ascension": {
+            "type": "integer"
+          },
+          "refinement": {
+            "type": "integer",
+            "description": "1 to 5."
+          }
+        }
+      },
+      "Artifact": {
+        "type": "object",
+        "required": [
+          "slot",
+          "set",
+          "stars",
+          "level",
+          "main",
+          "substats",
+          "locked_substats"
+        ],
+        "properties": {
+          "slot": {
+            "type": "string",
+            "description": "`flower`, `plume`, `sands`, `goblet` or `circlet`."
+          },
+          "set": {
+            "$ref": "#/components/schemas/ArtifactSet"
+          },
+          "stars": {
+            "type": "integer"
+          },
+          "level": {
+            "type": "integer",
+            "description": "0 to 20."
+          },
+          "main": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StatAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "substats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatAmount"
+            }
+          },
+          "locked_substats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatAmount"
+            },
+            "description": "Those that do not count until the artifact is raised."
+          }
+        }
+      },
+      "ArtifactSet": {
+        "type": "object",
+        "required": [
+          "id",
+          "key",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "key": {
+            "type": "string",
+            "description": "Its name in the GOOD format."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "StatAmount": {
+        "type": "object",
+        "required": [
+          "stat",
+          "value"
+        ],
+        "properties": {
+          "stat": {
+            "type": "string",
+            "description": "Named as in the buffs of a fight, such as `atk%`, `crit_rate` or `pyro_damage`."
+          },
+          "value": {
+            "type": "number",
+            "description": "0.466 is 46.6%. `atk`, `hp`, `def` and `em` are in points."
+          }
+        }
       }
     }
   }

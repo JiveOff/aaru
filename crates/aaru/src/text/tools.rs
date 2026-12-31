@@ -49,7 +49,7 @@ pub(super) static ENGLISH: Tools = Tools {
     open_to_tools: "Open Aaru to other tools",
     open_to_tools_detail: "Overlays, web pages and scripts on this PC can follow your game live.",
     address: "Addresses",
-    address_detail: "WebSocket to follow what happens, HTTP to ask for past fights. A tool that has one of them can receive everything. Your UID and nickname never go out.",
+    address_detail: "WebSocket to follow what happens, HTTP to ask for what is already there. A tool that has one of them can read your fights and your account: characters, items, wishes, achievements, exploration. Your UID and nickname never go out.",
     copy_address: "Copy",
     new_key: "New key",
     confirm_key: "Disconnect and change",
@@ -79,7 +79,7 @@ pub(super) static ENGLISH: Tools = Tools {
     change_key: "Change the key",
     change_key_detail: "Disconnects every tool: they will need the new address.",
     keyless: "Do without the key",
-    keyless_detail: "Any program on this PC will be able to follow your game. Web pages still need the key.",
+    keyless_detail: "Any program on this PC will be able to follow your game and read your account. Web pages still need the key.",
     packets: "Debug mode",
     packets_detail: "Also gives the game's packets, with your account's data. Turn it off when you are done.",
     failed: "The WebSocket could not start",
@@ -89,7 +89,7 @@ pub(super) static FRENCH: Tools = Tools {
     open_to_tools: "Ouvrir Aaru aux autres outils",
     open_to_tools_detail: "Overlays, pages web et scripts sur ce PC peuvent suivre ta partie en direct.",
     address: "Adresses",
-    address_detail: "WebSocket pour suivre en direct, HTTP pour demander les anciens combats. Un outil qui a l'une des deux peut tout recevoir. Ton UID et ton pseudo ne sortent jamais.",
+    address_detail: "WebSocket pour suivre en direct, HTTP pour demander ce qui est déjà là. Un outil qui a l'une des deux peut lire tes combats et ton compte : persos, objets, vœux, succès, exploration. Ton UID et ton pseudo ne sortent jamais.",
     copy_address: "Copier",
     new_key: "Nouvelle clé",
     confirm_key: "Débrancher et changer",
@@ -119,7 +119,7 @@ pub(super) static FRENCH: Tools = Tools {
     change_key: "Changer de clé",
     change_key_detail: "Débranche tous les outils : il faudra leur donner la nouvelle adresse.",
     keyless: "Se passer de clé",
-    keyless_detail: "N'importe quel programme de ce PC pourra suivre ta partie. Les pages web ont toujours besoin de la clé.",
+    keyless_detail: "N'importe quel programme de ce PC pourra suivre ta partie et lire ton compte. Les pages web ont toujours besoin de la clé.",
     packets: "Mode debug",
     packets_detail: "Donne aussi les paquets du jeu, avec les données de ton compte. À couper quand tu as fini.",
     failed: "Le WebSocket n'a pas pu démarrer",
@@ -132,11 +132,23 @@ impl Text {
             (Lang::English, Request::Whole) => "A whole fight, hit by hit",
             (Lang::English, Request::Fight) => "The fight going on, or the last one",
             (Lang::English, Request::State) => "Place, team and character on the field",
+            (Lang::English, Request::Characters) => {
+                "Your characters, with their weapon and artifacts"
+            }
+            (Lang::English, Request::Items) => "Materials and currencies, with how many",
+            (Lang::English, Request::Wishes) => "The last wishes, with their pity",
+            (Lang::English, Request::Achievements) => "Every achievement, done or not",
+            (Lang::English, Request::Exploration) => "How much of each area is explored",
             (Lang::English, Request::About) => "Versions of Aaru and of the game",
             (Lang::French, Request::Fights) => "Les derniers combats, avec leurs totaux",
             (Lang::French, Request::Whole) => "Un combat complet, coup par coup",
             (Lang::French, Request::Fight) => "Le combat en cours, ou le dernier",
             (Lang::French, Request::State) => "Lieu, équipe et perso actif",
+            (Lang::French, Request::Characters) => "Tes persos, avec leur arme et leurs artéfacts",
+            (Lang::French, Request::Items) => "Matériaux et monnaies, avec leur nombre",
+            (Lang::French, Request::Wishes) => "Les derniers vœux, avec leur pity",
+            (Lang::French, Request::Achievements) => "Tous les succès, faits ou non",
+            (Lang::French, Request::Exploration) => "Le pourcentage d'exploration de chaque zone",
             (Lang::French, Request::About) => "Versions d'Aaru et du jeu",
         }
     }
@@ -172,6 +184,10 @@ impl Text {
                     "Characters raised",
                     "Level, talents or constellation going up",
                 ),
+                "gear" => (
+                    "Weapons and artifacts",
+                    "What a character wears, when it changes or goes up",
+                ),
                 _ => ("", ""),
             },
             Lang::French => match event {
@@ -202,6 +218,10 @@ impl Text {
                 "character" => (
                     "Progression des persos",
                     "Niveau, aptitudes ou constellation qui montent",
+                ),
+                "gear" => (
+                    "Armes et artéfacts",
+                    "L'équipement d'un perso quand il change ou monte",
                 ),
                 _ => ("", ""),
             },

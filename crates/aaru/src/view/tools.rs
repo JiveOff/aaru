@@ -142,6 +142,10 @@ fn fields(event: &str) -> (&'static str, &'static str) {
             "e.character.name, e.level",
             r#"e["character"]["name"], e["level"]"#,
         ),
+        "gear" => (
+            "e.character.name, e.weapon?.name",
+            r#"e["character"]["name"], e["weapon"]"#,
+        ),
         _ => ("e.name", r#"e["name"]"#),
     }
 }
@@ -158,7 +162,7 @@ fn color(event: &str) -> Hsla {
         "reaction" => theme::yellow(),
         "application" => theme::element(Affinity::Hydro),
         "buff" => theme::element(Affinity::Anemo),
-        "wish" | "achievement" | "item" | "character" | "exploration" => theme::green(),
+        "wish" | "achievement" | "item" | "character" | "gear" | "exploration" => theme::green(),
         _ => theme::secondary(),
     }
 }
@@ -593,6 +597,7 @@ impl Stats {
                 text.level,
                 number("level")
             ),
+            "gear" => format!("{} · {}", name("/character/name"), name("/weapon/name")),
             "achievement" => name("/name"),
             _ => String::new(),
         }
@@ -633,7 +638,7 @@ impl Stats {
                         ),
                 ),
             )
-            .child(code_panel(shown, styles, cx))
+            .child(code_panel(shown, styles, PANEL, cx))
     }
 
     fn danger_zone(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -741,9 +746,10 @@ fn head(title: &'static str) -> Div {
 fn code_panel(
     code: String,
     styles: Vec<(Range<usize>, HighlightStyle)>,
+    height: f32,
     cx: &App,
 ) -> impl IntoElement + use<> {
-    panel().w_full().h(px(PANEL)).overflow_hidden().child(
+    panel().w_full().h(px(height)).overflow_hidden().child(
         div()
             .size_full()
             .px_4()

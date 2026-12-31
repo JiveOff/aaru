@@ -33,7 +33,7 @@ const API: u32 = 1;
 /// made field by field go out.
 pub const DEBUG: bool = cfg!(feature = "debug");
 /// What a client may ask for, in the order of the documentation.
-pub const EVENTS: [&str; 13] = [
+pub const EVENTS: [&str; 14] = [
     "state",
     "fight",
     "fight_end",
@@ -47,6 +47,7 @@ pub const EVENTS: [&str; 13] = [
     "achievement",
     "item",
     "character",
+    "gear",
 ];
 /// What a client that asks for nothing gets: all there was at first.
 const USUAL: [&str; 3] = ["state", "fight", "fight_end"];
@@ -59,17 +60,29 @@ const MAX_RECEIVED: usize = 64 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(5);
 /// How often a client that receives nothing is checked for a goodbye.
 const LOOK_EVERY: Duration = Duration::from_millis(200);
-/// Fights in a list.
-const USUAL_FIGHTS: usize = 50;
-const MAX_FIGHTS: usize = 500;
+/// Fights or wishes in a list.
+const USUAL_LIST: usize = 50;
+const MAX_LIST: usize = 500;
 
 /// What a tool asks over HTTP, that is not in the last messages.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ask {
     /// The last fights, newest first, from before this one if there is one.
-    Fights { limit: usize, before: Option<i64> },
+    Fights {
+        limit: usize,
+        before: Option<i64>,
+    },
     /// The whole fight that started then.
     Fight(i64),
+    /// The last wishes, newest first, from before this one if there is one.
+    Wishes {
+        limit: usize,
+        before: Option<i64>,
+    },
+    Characters,
+    Items,
+    Achievements,
+    Exploration,
 }
 
 /// The answer, in JSON. `None` if it is not there.
@@ -382,17 +395,19 @@ fn error(what: &str) -> String {
 
 fn found(shared: &Shared, path: &str, query: &str) -> Option<String> {
     let last = |kind| Some(shared.state().last.get(kind)?.to_string());
+    let limit = http::value(query, "limit").and_then(|n| n.parse().ok());
+    let limit = limit.unwrap_or(USUAL_LIST).min(MAX_LIST);
+    let before = http::value(query, "before").and_then(|n| n.parse().ok());
     match path {
         "/" => Some(about().to_string()),
         "/state" => last("state"),
         "/fight" => last("fight"),
-        "/fights" => {
-            let limit = http::value(query, "limit").and_then(|n| n.parse().ok());
-            (shared.library)(Ask::Fights {
-                limit: limit.unwrap_or(USUAL_FIGHTS).min(MAX_FIGHTS),
-                before: http::value(query, "before").and_then(|n| n.parse().ok()),
-            })
-        }
+        "/fights" => (shared.library)(Ask::Fights { limit, before }),
+        "/wishes" => (shared.library)(Ask::Wishes { limit, before }),
+        "/characters" => (shared.library)(Ask::Characters),
+        "/items" => (shared.library)(Ask::Items),
+        "/achievements" => (shared.library)(Ask::Achievements),
+        "/exploration" => (shared.library)(Ask::Exploration),
         path => {
             let started = path.strip_prefix("/fights/")?.parse().ok()?;
             (shared.library)(Ask::Fight(started))
