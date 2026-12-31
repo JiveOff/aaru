@@ -116,11 +116,13 @@ impl MapView {
         matches!(places, Some(Places::Failed))
     }
 
-    /// What the official map has beside a chest that something unknown locks. Beside another one, a puzzle gives
-    /// another chest: seen on 2026-12-29 with a Mora chest.
+    /// What the official map has beside a chest that something unknown locks, or gave: a chest
+    /// that is earned is on that map as its puzzle as often as a chest (1,270 and 1,608 of those of
+    /// the old scene scripts, 25 m around). Beside another one, a puzzle gives another chest: seen
+    /// on 2026-12-29 with a Mora chest.
     pub(super) fn beside(&self, chest: &Chest) -> Option<&Puzzle> {
-        let known = chest.challenge || chest.cover.is_some() || !chest.guards().is_empty();
-        let unknown = chest.state == State::Locked && !known;
+        let hidden = chest.state == State::Locked || chest.is_earned();
+        let unknown = hidden && !chest.is_explained();
         self.official().filter(|_| unknown)?.beside(self.map, chest)
     }
 
