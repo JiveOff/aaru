@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 
-use super::element;
+use super::{action, element};
 use crate::combat::origins::Origin;
 use crate::combat::reactions::Reaction;
 use crate::combat::{EntityId, Fight, Hit, Kind, Source, origins};
@@ -132,6 +132,10 @@ pub(super) struct Blow {
     pub(super) reaction: Option<&'static str>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(super) on_cryo: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    action: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    step: Option<u8>,
 }
 
 #[derive(Serialize)]
@@ -204,6 +208,7 @@ impl<'a> Refs<'a> {
             source => self.character(source),
         };
         let ability = hit.ability.and_then(origins::name);
+        let (action, step) = hit.step.map(action).unzip();
         Some(Blow {
             from,
             to,
@@ -217,6 +222,8 @@ impl<'a> Refs<'a> {
             gadget: hit.gadget,
             reaction: hit.boost.and_then(Reaction::key),
             on_cryo: hit.on_cryo,
+            action,
+            step: step.flatten(),
         })
     }
 }

@@ -5,6 +5,9 @@ use aaru_core::combat::reactions::Reaction;
 
 use crate::view::*;
 
+/// Room for the HP of a test dummy: hundreds of millions, twice.
+const HP_WIDTH: f32 = 200.;
+
 impl Stats {
     pub(super) fn shares(
         &self,
@@ -245,7 +248,7 @@ impl Stats {
             .children(fight.targets().into_iter().map(|id| {
                 let enemy = fight.enemies.get(&id);
                 let hp = enemy.and_then(|e| e.hp);
-                let max = enemy.and_then(|e| e.max_hp);
+                let max = fight.max_hp(id);
                 let ratio = match (hp, max) {
                     (Some(hp), Some(max)) if max > 0.0 => hp / max,
                     _ => 0.0,
@@ -279,7 +282,7 @@ impl Stats {
                                 .map(|level| format!("{} {level}", text.level)),
                         ),
                     )
-                    .child(cell(150.).child(match (hp, max) {
+                    .child(cell(HP_WIDTH).child(match (hp, max) {
                         (Some(hp), Some(max)) => {
                             format!(
                                 "{} / {}",

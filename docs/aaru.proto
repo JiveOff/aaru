@@ -122,6 +122,9 @@ message Hit {
   // The `id` of each buff on the attacker or on the enemy.
   repeated uint32 buffs = 13;
   bool on_cryo = 14;
+  // Which attack: `normal` with its step, `charged` or `plunge`.
+  optional string action = 15;
+  optional uint32 step = 16;
 }
 
 message Action {
@@ -349,7 +352,7 @@ message Event {
   // press, move, distance and motion
   optional string by = 13;
 
-  // press and move
+  // press and move; action and step, which attack a hit is
   optional string action = 14;
   optional uint32 skill = 15;
   optional uint32 step = 16;

@@ -62,7 +62,7 @@ pub(super) fn enemies(refs: &Refs) -> Value {
             if let Some(level) = known.level {
                 enemy["level"] = json!(level);
             }
-            if let Some(max) = known.max_hp {
+            if let Some(max) = refs.fight.max_hp(*entity) {
                 enemy["max_hp"] = json!(max);
             }
             if let Some(values) = known.resists {

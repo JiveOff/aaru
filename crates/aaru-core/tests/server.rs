@@ -2,11 +2,14 @@
 
 #![expect(clippy::unwrap_used, reason = "only a test")]
 
+use std::io::{Read, Write};
 use std::net::TcpStream;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use aaru_core::capture::decoder::{Decoded, Direction};
 use aaru_core::local::protobuf;
-use aaru_core::local::server::{self, Packets, Server};
+use aaru_core::local::server::{self, Ask, Library, Packets, Server};
 use aaru_core::protocol;
 use serde_json::{Value, json};
 use tungstenite::client::IntoClientRequest;
@@ -25,6 +28,10 @@ fn next(socket: &mut Socket) -> Value {
     serde_json::from_str(socket.read().unwrap().to_text().unwrap()).unwrap()
 }
 
+fn nothing() -> Library {
+    Box::new(|_| None)
+}
+
 fn command(id: u16, message: &[u8]) -> Decoded {
     Decoded::Command {
         dir: Direction::Received,
@@ -36,7 +43,7 @@ fn command(id: u16, message: &[u8]) -> Decoded {
 
 #[test]
 fn a_client_gets_the_last_messages_then_the_new_ones() {
-    let server = Server::start(0, "secret", false, false).unwrap();
+    let server = Server::start(0, "secret", false, false, nothing()).unwrap();
     server.publish("state", json!({ "type": "state", "n": 1 }).to_string());
     server.publish("state", json!({ "type": "state", "n": 2 }).to_string());
     let mut socket = connect(&server, "secret", "").unwrap();
@@ -53,7 +60,7 @@ fn a_client_gets_the_last_messages_then_the_new_ones() {
     server.stop();
     assert!(socket.read().unwrap().is_close());
     // The port is free again.
-    Server::start(server.port(), "secret", false, false).unwrap();
+    Server::start(server.port(), "secret", false, false, nothing()).unwrap();
 }
 
 #[test]
@@ -68,7 +75,7 @@ fn a_client_may_ask_for_protobuf() {
         let chosen = response.headers().get(name).unwrap().clone();
         (socket, chosen)
     };
-    let server = Server::start(0, "secret", false, true).unwrap();
+    let server = Server::start(0, "secret", false, true, nothing()).unwrap();
     let playing = json!({ "type": "state", "status": "playing", "team": [] });
     server.publish("state", playing.to_string());
     let (mut binary, chosen) = ask(&server, "other, aaru.protobuf, aaru.json");
@@ -136,7 +143,7 @@ fn same(a: &Value, b: &Value) {
 
 #[test]
 fn the_key_is_required() {
-    let server = Server::start(0, "secret", false, true).unwrap();
+    let server = Server::start(0, "secret", false, true, nothing()).unwrap();
     for key in ["", "other", "secret2"] {
         match connect(&server, key, "") {
             Err(Error::Http(response)) => assert_eq!(response.status(), 401),
@@ -149,7 +156,7 @@ fn the_key_is_required() {
 
 #[test]
 fn a_client_only_gets_the_events_it_asks_for() {
-    let server = Server::start(0, "secret", false, false).unwrap();
+    let server = Server::start(0, "secret", false, false, nothing()).unwrap();
     server.publish("state", json!({ "type": "state" }).to_string());
     server.publish("fight", json!({ "type": "fight" }).to_string());
     let mut chosen = connect(&server, "secret", "&events=hit,state,later").unwrap();
@@ -174,10 +181,109 @@ fn a_client_only_gets_the_events_it_asks_for() {
     assert_eq!(next(&mut usual)["n"], 3);
 }
 
+#[test]
+fn a_client_that_leaves_no_longer_counts() {
+    let server = Server::start(0, "secret", false, false, nothing()).unwrap();
+    server.publish("state", json!({ "type": "state" }).to_string());
+    let mut stays = connect(&server, "secret", "").unwrap();
+    let mut leaves = connect(&server, "secret", "&events=state,wish").unwrap();
+    for socket in [&mut stays, &mut leaves] {
+        assert_eq!(next(socket)["type"], "hello");
+        assert_eq!(next(socket)["type"], "state");
+    }
+    assert_eq!(server.clients(), 2);
+    leaves.close(None).unwrap();
+    // Without any message for it.
+    let start = Instant::now();
+    while server.clients() > 1 && start.elapsed() < Duration::from_secs(5) {
+        thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(server.clients(), 1);
+    server.publish("state", json!({ "type": "state", "n": 2 }).to_string());
+    assert_eq!(next(&mut stays)["n"], 2);
+}
+
+/// The status, the headers and the body.
+fn ask(server: &Server, request: &str, headers: &str) -> (u16, String, String) {
+    let port = server.port();
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let host = if headers.contains("Host:") {
+        String::new()
+    } else {
+        format!("Host: 127.0.0.1:{port}\r\n")
+    };
+    write!(stream, "{request} HTTP/1.1\r\n{host}{headers}\r\n").unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).unwrap();
+    let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+    (head[9..12].parse().unwrap(), head.into(), body.into())
+}
+
+#[test]
+fn answers_over_http_on_the_same_port() {
+    let library: Library = Box::new(|ask| match ask {
+        Ask::Fights { limit, before } => Some(json!([limit, before]).to_string()),
+        Ask::Fight(at) => (at == 12).then(|| "whole".into()),
+    });
+    let server = Server::start(0, "secret", false, false, library).unwrap();
+    let get = |path: &str| {
+        let (status, _, body) = ask(&server, &format!("GET {path}"), "");
+        (status, body)
+    };
+    assert_eq!(get("/state?key=secret").0, 404);
+    server.publish("state", "now".into());
+    assert_eq!(get("/state?key=secret"), (200, "now".into()));
+    assert_eq!(get("/fights?key=secret"), (200, "[50,null]".into()));
+    let some = get("/fights?limit=9999&before=7&key=secret");
+    assert_eq!(some, (200, "[500,7]".into()));
+    assert_eq!(get("/fights/12?key=secret"), (200, "whole".into()));
+    for path in ["/fights/13", "/fights/", "/fights/../12", "/other"] {
+        assert_eq!(get(&format!("{path}?key=secret")).0, 404);
+    }
+    let about: Value = serde_json::from_str(&get("/?key=secret").1).unwrap();
+    assert_eq!((&about["app"], &about["api"]), (&json!("Aaru"), &json!(1)));
+    // Not a tool that listens.
+    assert_eq!(server.clients(), 0);
+
+    assert_eq!(get("/fights").0, 401);
+    assert_eq!(get("/fights?key=other").0, 401);
+    let bearer = "Authorization: Bearer secret\r\nOrigin: https://example.com\r\n";
+    let (status, headers, _) = ask(&server, "GET /fights", bearer);
+    assert_eq!(status, 200);
+    assert!(headers.contains("Access-Control-Allow-Origin: https://example.com\r\n"));
+    let (status, headers, _) = ask(&server, "OPTIONS /fights", "Origin: https://a.b\r\n");
+    assert_eq!(status, 204);
+    assert!(headers.contains("Access-Control-Allow-Headers: Authorization"));
+    assert_eq!(ask(&server, "POST /fights?key=secret", "").0, 405);
+}
+
+#[test]
+fn http_without_the_key_is_not_for_web_pages() {
+    let library: Library = Box::new(|_| Some("[]".into()));
+    let server = Server::start(0, "secret", true, false, library).unwrap();
+    let status = |headers: &str| ask(&server, "GET /fights", headers).0;
+    for local in [
+        "",
+        "Origin: http://localhost:5173\r\nSec-Fetch-Site: cross-site\r\n",
+        "Sec-Fetch-Site: none\r\n",
+    ] {
+        assert_eq!(status(local), 200, "{local}");
+    }
+    for site in [
+        "Origin: https://example.com\r\n",
+        "Origin: null\r\n",
+        "Sec-Fetch-Site: cross-site\r\n",
+        // A site whose name leads to this computer.
+        "Host: example.com\r\nSec-Fetch-Site: same-origin\r\n",
+    ] {
+        assert_eq!(status(site), 401, "{site}");
+    }
+}
+
 /// Any page open in a browser could listen otherwise.
 #[test]
 fn doing_without_the_key_is_not_for_web_pages() {
-    let server = Server::start(0, "secret", true, true).unwrap();
+    let server = Server::start(0, "secret", true, true, nothing()).unwrap();
     let ask_with = |key: &str, origin: Option<&'static str>| {
         let address = server::address(server.port(), None);
         let mut request = (address + "?packets=1" + key)
@@ -223,7 +329,7 @@ fn doing_without_the_key_is_not_for_web_pages() {
 fn packets_are_only_for_those_who_ask_when_allowed() {
     let characters = protocol::current().avatars.command;
     for switched_on in [true, false] {
-        let server = Server::start(0, "secret", false, switched_on).unwrap();
+        let server = Server::start(0, "secret", false, switched_on, nothing()).unwrap();
         // Never in a normal build, whatever the settings say.
         let allowed = switched_on && server::DEBUG;
         let mut asked = connect(&server, "secret", "&packets=1").unwrap();
@@ -250,7 +356,7 @@ fn packets_are_only_for_those_who_ask_when_allowed() {
 #[cfg(feature = "debug")]
 #[test]
 fn what_opens_the_account_is_withheld() {
-    let server = Server::start(0, "secret", false, true).unwrap();
+    let server = Server::start(0, "secret", false, true, nothing()).unwrap();
     let mut socket = connect(&server, "secret", "&packets=1").unwrap();
     next(&mut socket);
     server.publish("state", json!({ "type": "state" }).to_string());

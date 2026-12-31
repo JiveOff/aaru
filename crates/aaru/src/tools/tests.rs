@@ -35,6 +35,7 @@ fn hit(at: i64, source: Source, target: u64) -> Hit {
         boost: Some(Reaction::Vaporize),
         on_cryo: true,
         event: None,
+        step: Some(Move::Normal(2)),
     }
 }
 
@@ -188,4 +189,57 @@ fn every_message_is_the_same_in_protobuf() {
         let bytes = protobuf::encode(&message.to_string(), true).unwrap();
         assert_eq!(protobuf::decode(&bytes).unwrap(), without_nulls(message));
     }
+}
+
+/// Kept without its events, a fight can still be copied whole.
+#[test]
+fn past_fights_are_read_again() {
+    let mut model = Model::new(&Settings::default()).unwrap();
+    let message = fight_end(&a_fight()).unwrap();
+    model.tools.remember("fight_end", message.clone());
+    let kept = model.tools.passed(&["fight_end"])[0].message.clone();
+    assert_eq!(kept["log"]["events"], "…");
+    assert_eq!(kept["log"]["enemies"], message["log"]["enemies"]);
+    let other = json!({ "type": "hit", "started": 1_000_000 });
+
+    model.combat.fights.push_back(a_fight());
+    let model = Arc::new(Mutex::new(model));
+    assert_eq!(whole(&model, &kept), format!("{message:#}"));
+    assert_eq!(whole(&model, &other), format!("{other:#}"));
+    let ask = library(Arc::downgrade(&model));
+    let file: Value = serde_json::from_str(&ask(Ask::Fight(1_000_000)).unwrap()).unwrap();
+    assert_eq!(file, message["log"]);
+    lock(&model).marks.deleted.insert(1_000_000, 0);
+    assert_eq!(ask(Ask::Fight(1_000_000)), None);
+}
+
+#[test]
+fn past_fights_are_listed_from_the_newest() {
+    let mut model = Model::new(&Settings::default()).unwrap();
+    let first = Summary::new(&a_fight()).unwrap();
+    let later = |at| Summary {
+        at,
+        ..first.clone()
+    };
+    model.history = [1_000_000, 2_000_000, 3_000_000, 4_000_000]
+        .map(later)
+        .into();
+    model.marks.deleted.insert(3_000_000, 0);
+    model.combat.fights.push_back(a_fight());
+    let model = Arc::new(Mutex::new(model));
+    let list = |limit, before| {
+        let fights = fights(&model, limit, before);
+        fights["fights"].as_array().unwrap().clone()
+    };
+    let started = |fights: &[Value]| -> Vec<i64> {
+        let started = fights.iter().map(|f| f["started"].as_i64().unwrap());
+        started.collect()
+    };
+    assert_eq!(started(&list(10, None)), [4_000_000, 2_000_000, 1_000_000]);
+    assert_eq!(started(&list(1, None)), [4_000_000]);
+    assert_eq!(started(&list(10, Some(2_000_000))), [1_000_000]);
+    let fight = &list(10, None)[2];
+    assert_eq!(fight["whole"], true);
+    assert_eq!(fight["enemies"][0]["count"], 1);
+    assert_eq!(fight["damage"], json!(first.total));
 }

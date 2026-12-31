@@ -5,6 +5,9 @@ overlay in OBS, a web page, a script. Turn it on under Settings, Tools, then cop
 the address shown there. That page also shows the events going through, live, and an
 example to copy in JavaScript or in Python.
 
+To ask for something once, such as a past fight, the same port also answers over HTTP: see
+[http.md](http.md).
+
 To show Aaru's own overlay in OBS, no tool is needed: see Settings, Overlay and streaming.
 
 ```
@@ -127,7 +130,7 @@ The current fight, or the last one. Sent again as it goes on.
 | `seconds`, `damage`, `dps` | For everyone, unattributed damage included |
 | `absorbed` | What the enemies' shields took, not in `damage` nor `dps`, whatever Aaru's own window shows |
 | `characters` | Highest damage first. Each has also `damage`, `dps`, `hits`, `crits`, `best`, `absorbed`, and `ally`: `true` for another player's character |
-| `enemies` | `number`, as in the events of the fight, `id`, `name`, `level`, `hp`, `max_hp`, and `resistances` as in [genshin-fight](fight-format.md) |
+| `enemies` | `number`, as in the events of the fight, `id`, `name`, `level`, `hp`, `max_hp` (the most it had while it was hit), and `resistances` as in [genshin-fight](fight-format.md) |
 
 ## `fight_end`
 
@@ -159,14 +162,18 @@ core: `number` (from 1, to tell two of the same kind apart in this fight), `id` 
 
 | Event | Fields |
 |---|---|
-| `hit` | `from`, `to`, `damage` (what the enemy lost), `absorbed` (what its shield took, in a `hit` of its own), `crit`, `element`, `origin`, `summon`, `on_cryo` (the enemy already had Cryo on it, or was Frozen), and `buffs`: the `id` of each [buff](#buffs) on the attacker or on the enemy at that moment |
+| `hit` | `from`, `to`, `damage` (what the enemy lost), `absorbed` (what its shield took, in a `hit` of its own), `crit`, `element`, `origin`, `summon`, `on_cryo` (the enemy already had Cryo on it, or was Frozen), `action` and `step` (which attack, see below), and `buffs`: the `id` of each [buff](#buffs) on the attacker or on the enemy at that moment |
 | `action` | `by` (a character), `action`, `step`, `skill`, and `held`: `true` once a held skill is recognized, which Aaru only can for some characters |
 | `reaction` | `from`, `to`, `reaction`, and `reaction_id` when it has no known name |
 | `application` | `from`, `to`, `element` |
 
 Values are those of [genshin-fight](fight-format.md). In `action`, `attack`, `skill` and
 `burst` are presses, successful or not; `normal` (with its `step`), `charged`, `plunge`,
-`dash` and `jump` are what the character did. Hits taken by the team are only in
+`dash` and `jump` are what the character did. In `hit`, `action` is `normal`, `charged` or
+`plunge`, and `null` when it is something else, when Aaru cannot tell, or for another
+player's character. It does not follow from `origin`, which says what the damage comes from:
+a normal attack made during a skill's stance, such as Clorinde's or Anastasya's, can have
+`action` `normal` and `origin` `skill`. To count normal attacks, read `action`. Hits taken by the team are only in
 `fight_end`.
 
 ### Buffs
@@ -242,5 +249,5 @@ From another computer, go through SSH: `ssh -L 22780:127.0.0.1:22780 user@host`.
 
 ## License
 
-This document, `websocket-example.html` and `aaru.proto` are under the [MIT license](LICENSE-MIT):
+This document, `http.md`, `websocket-example.html` and `aaru.proto` are under the [MIT license](LICENSE-MIT):
 copy what you need into your tool. The rest of Aaru is under the GPL.
