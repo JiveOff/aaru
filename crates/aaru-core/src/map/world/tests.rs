@@ -232,12 +232,19 @@ fn a_mora_chest_that_goes_away_was_taken() {
 }
 
 #[test]
-fn a_mora_chest_that_no_longer_comes_was_probably_opened() {
-    let gadget = [int(1, 70210105), int(2, 133401001), int(3, 1)];
+fn what_no_longer_comes_was_probably_opened() {
+    // A Mora chest, an ordinary one and an oculus.
+    for kind in [70210105, 70211012, 70590004] {
+        no_longer_comes(kind);
+    }
+}
+
+fn no_longer_comes(kind: u64) {
+    let gadget = [int(1, kind), int(2, 133401001), int(3, 1)];
     let parts = [int(2, 7), message(4, &[at(0., 0.)]), message(13, &gadget)];
-    let crate_ = message(7, &parts);
+    let sent = message(7, &parts);
     let mut world = in_teyvat();
-    received(&mut world, 1, 23648, &crate_);
+    received(&mut world, 1, 23648, &sent);
     let avatar = message(7, &[int(2, 5), message(10, &[int(2, 10000087)])]);
     received(&mut world, 1, 23648, &avatar);
     let walk = |world: &mut World, from: i64, x: f32| {
@@ -258,7 +265,7 @@ fn a_mora_chest_that_no_longer_comes_was_probably_opened() {
     assert_eq!(world.chests[0].shown(), State::LikelyOpened);
     assert_eq!(world.chests[0].state, State::Ready);
     serde_json::to_vec(&world.chests).unwrap();
-    assert!(received(&mut world, 30_000, 23648, &crate_));
+    assert!(received(&mut world, 30_000, 23648, &sent));
     assert_eq!(world.chests[0].shown(), State::Ready);
 }
 
