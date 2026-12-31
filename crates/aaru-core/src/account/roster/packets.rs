@@ -24,7 +24,7 @@ const STATS_DELAY_MS: i64 = 3000;
 /// Largest message searched for a change of the bag, to not go through everything.
 const CHANGE_BYTES: usize = 16 * 1024;
 
-/// Field of `AvatarInfo` that only lent characters and the Miliastra's copies have.
+/// Field of `AvatarInfo` that only lent characters and copies have.
 pub(super) const TRIAL_INFO: u32 = 9;
 
 /// In it, which lent character this is. Copies of the player's own have none.
@@ -332,8 +332,8 @@ pub fn has_wallet(id: u16, message: &[u8]) -> bool {
     unnamed(id, message).is_some_and(|command| wallet(&command).is_some())
 }
 
-/// The Miliastra Wonderland plays copies of the player's characters, of the same type as
-/// lent ones.
+/// The Miliastra Wonderland and the Stygian Onslaught play copies of the player's
+/// characters, of the same type as lent ones.
 fn is_copy(info: &AvatarInfo) -> bool {
     trial_info(info).is_some_and(|trial| trial.int(TRIAL_ID).unwrap_or(0) == 0)
 }

@@ -48,12 +48,13 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
   Their fights are not among the recent ones of the player's own (`Summary::lent`).
   The game also tells when they leave (command 21107), but the team sent just before is
   enough. Seen on a recording of a banner trial, on 7.3.
-- The Miliastra Wonderland plays copies of the player's characters, also of type 3 and with
-  field 9, but without its first number (9.1), which says who is lent. The copies are left
-  aside, and the player's own counts as played: no tag, and the fights are on their page.
-  Seen on 8 copies and one lent character of a DPS test, on 2026-12-31. Level, constellations
-  and talents were those of the original, but one copy missed an artifact, unexplained: the gear
-  kept with the fight is the original's.
+- The Miliastra Wonderland and the Stygian Onslaught play copies of the player's characters,
+  also of type 3 and with field 9, but without its first number (9.1), which says who is lent.
+  The copies are left aside, and the player's own counts as played: no tag, and the fights are
+  on their page. No exception in 26 recordings, up to 2026-12-31, with lent characters of a
+  banner trial and of quest domains (type 2 there). The Theater and the Abyss were not seen.
+  Level, constellations and talents were always those of the original, but one copy missed an
+  artifact, unexplained: the gear kept with the fight is the original's.
 
 ## Play sessions
 
