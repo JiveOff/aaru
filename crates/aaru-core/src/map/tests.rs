@@ -58,18 +58,46 @@ fn a_mora_chest_not_sent_to_a_player_who_went_by_is_probably_opened() {
     let answer = br#"{"data":{"point_list":[
             {"id":1,"label_id":596,"x_pos":-6631,"y_pos":1012},
             {"id":2,"label_id":596,"x_pos":-6631,"y_pos":1012,"point_group":{"floor_id":7}},
-            {"id":3,"label_id":17,"x_pos":-6631,"y_pos":1012},
+            {"id":3,"label_id":45,"x_pos":-6631,"y_pos":1012},
             {"id":4,"label_id":596,"x_pos":-6731,"y_pos":1012}]}}"#;
     let teyvat = &MAPS[0];
     let spots = teyvat.read(answer, LABELS_ANSWER).unwrap().spots;
     let mut passed = Passed::default();
     let likely = |passed: &Passed| {
-        let likely = teyvat.likely_opened(&spots, passed);
+        let likely = teyvat.likely_opened(&spots, &[], &[], passed);
         likely.map(|s| s.id).collect::<Vec<_>>()
     };
     assert!(likely(&passed).is_empty());
     passed.add(3, [1324., 200., 5868.]);
     assert_eq!(likely(&passed), [1]);
+}
+
+#[test]
+fn a_chest_or_an_oculus_that_nothing_hides_is_probably_opened_too() {
+    // Around the player: a common chest, a luxurious one, an oculus, then an oculus and an
+    // exquisite chest beside a puzzle.
+    let answer = br#"{"data":{"point_list":[
+            {"id":1,"label_id":17,"x_pos":-6631,"y_pos":1012},
+            {"id":2,"label_id":46,"x_pos":-6631,"y_pos":1012},
+            {"id":3,"label_id":5,"x_pos":-6631,"y_pos":1012},
+            {"id":4,"label_id":5,"x_pos":-6631,"y_pos":1052},
+            {"id":5,"label_id":44,"x_pos":-6631,"y_pos":1052},
+            {"id":6,"label_id":77,"x_pos":-6631,"y_pos":1062}]}}"#;
+    let teyvat = &MAPS[0];
+    let official = teyvat.read(answer, LABELS_ANSWER).unwrap();
+    let mut passed = Passed::default();
+    passed.add(3, [1300., 200., 5868.]);
+    let likely = |chests: &[Chest]| {
+        let puzzles = &official.puzzles;
+        let likely = teyvat.likely_opened(&official.spots, puzzles, chests, &passed);
+        likely.map(|s| s.id).collect::<Vec<_>>()
+    };
+    assert_eq!(likely(&[]), [1, 3]);
+    // The game sent a chest there, of another kind than on the site.
+    let mut sent = chest(Kind::Precious, 1314., 5880.);
+    assert_eq!(likely(std::slice::from_ref(&sent)), [3]);
+    sent.state = State::Opened;
+    assert_eq!(likely(&[sent]), [1, 3]);
 }
 
 #[test]

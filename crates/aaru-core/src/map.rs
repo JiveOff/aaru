@@ -29,7 +29,7 @@ pub use self::official::{Group, Kind, Label, Labels, Official, Place, Puzzle};
 use self::official::{note, points};
 use crate::lang::Lang;
 use crate::map::passed::Passed;
-use crate::map::world::{Challenge, Chest, Task};
+use crate::map::world::{Challenge, Chest, State, Task};
 use crate::online::web;
 
 /// Side of the images that make up the background, in pixels.
@@ -327,16 +327,32 @@ impl Map {
         left
     }
 
-    /// The Mora chests among these spots that the game did not send to a player who went by. Under
-    /// the surface, nothing proves that it would have.
+    /// The spots that the game did not send to a player who went by, though it would have if they
+    /// were left to take. Under the surface, nothing proves that it would.
     pub fn likely_opened<'a>(
         &self,
         unseen: &'a [Spot],
+        puzzles: &[Puzzle],
+        chests: &[Chest],
         passed: &Passed,
     ) -> impl Iterator<Item = &'a Spot> {
-        let mora = unseen.iter();
-        let mora = mora.filter(|spot| spot.kind == Kind::Mora && spot.floor == 0);
-        mora.filter(|spot| passed.by(self.scene, self.ground(spot.at)))
+        let near = |a, b| self.distance(a, b) <= REACH;
+        let went_by = unseen.iter().filter(|spot| {
+            spot.floor == 0
+                && spot.kind.always_there()
+                && passed.by(self.scene, self.ground(spot.at))
+        });
+        went_by.filter(move |spot| {
+            if spot.kind == Kind::Mora {
+                return true;
+            }
+            // The site and the game do not always agree on the kind of a chest.
+            let mut to_take = chests
+                .iter()
+                .filter(|c| c.scene == self.scene && c.kind.is_chest() && c.state != State::Opened);
+            let sent = spot.kind.is_chest() && to_take.any(|c| near(self.place(c.at), spot.at));
+            !sent && !puzzles.iter().any(|puzzle| near(puzzle.at, spot.at))
+        })
     }
 
     /// The spots where the game has not shown a chest yet.

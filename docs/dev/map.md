@@ -207,15 +207,22 @@
 
 ## Probably opened
 
-- Only for the Mora chests: any other can be hidden by a puzzle, and one opened before Aaru is never
-  sent. `State::LikelyOpened` is for display: never save it, an older Aaru could not read the file.
+- For what the game sends as long as it is not taken: Mora chests, and the common chests, exquisite
+  chests and oculi with no puzzle of the site 25 m around. Of the common and exquisite ones, 95% (976
+  of 1,022) were there from the start in 5.0, against 83% of the precious, 58%
+  of the remarkable and 51% of the luxurious, which are left out: the others wait for a puzzle
+  or a quest. Not measured for the oculi.
+- The site gives 2 to 4% of the chests another kind than the game: a point beside a chest still to
+  take is left alone.
+- `State::LikelyOpened` is for display: never save it, an older Aaru could not read the file.
 - `World::settled` gives the player once they have been followed for 5 s without a teleport nor a
   silence. `crates/aaru-core/src/map/passed.rs` then keeps their cell of 20 m, in `passed.json` for each account: under the
   same switch as the trail, and erased with it.
 - A point of the official map that the game has not shown, 3 cells at most from one of these, is
   probably opened. The game sends up to 4: one is left for points placed by hand. Not below the
   surface (`Spot::floor`): the effect of the height is not known.
-- A Mora chest already sent, still to take, but absent for a player who is near is `missing`.
+- A chest or an oculus already sent, still to take, but absent for a player who is near,
+  80 m above or below at most, is `missing`.
 - The game has the last word: sent again, the chest is to take. Turning the opened chests off or on
   does the same to these; their own switch shows them alone.
 
@@ -230,5 +237,5 @@
 
 ## Not done
 
-Chests opened and oculi taken before Aaru, unless they were ticked on the official map; which chest a puzzle gives.
+Chests opened and oculi taken before Aaru, unless ticked on the official map or probably opened; which chest a puzzle gives.
 Not checked: position on a boat, on a saurian or while swimming; co-op.

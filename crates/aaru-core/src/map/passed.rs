@@ -1,5 +1,5 @@
-//! Where the player has been long enough for the game to send everything around: a Mora chest
-//! that did not come there was probably opened before.
+//! Where the player has been long enough for the game to send everything around: a chest
+//! or an oculus that did not come there was probably taken before.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,10 +15,15 @@ fn cell(at: [f32; 3]) -> [i32; 2] {
     [at[0], at[2]].map(|v| ((v - ORIGIN) / CELL).floor() as i32)
 }
 
+/// In metres: whether the height counts is not known.
+const HEIGHT: f32 = 80.;
+
 /// Whether the game would have sent an object there to a player here.
 pub(crate) fn sends(player: [f32; 3], object: [f32; 3]) -> bool {
     let (a, b) = (cell(player), cell(object));
-    a[0].abs_diff(b[0]) <= NEAR as u32 && a[1].abs_diff(b[1]) <= NEAR as u32
+    a[0].abs_diff(b[0]) <= NEAR as u32
+        && a[1].abs_diff(b[1]) <= NEAR as u32
+        && (player[1] - object[1]).abs() <= HEIGHT
 }
 
 /// By scene, then by row, the cells where the player has been.
@@ -72,6 +77,7 @@ mod tests {
         assert!(!passed.by(5, [10., 0., -10.]));
         assert!(sends([10., 0., -10.], [87., 0., 67.]));
         assert!(!sends([10., 0., -10.], [89., 0., 0.]));
+        assert!(!sends([10., 100., -10.], [10., 0., -10.]));
     }
 
     #[test]
