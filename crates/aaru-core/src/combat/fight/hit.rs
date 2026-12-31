@@ -31,6 +31,18 @@ pub struct Hit {
     /// Hash of the animation that dealt it, only when a bonus goes by it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event: Option<u64>,
+    /// Which hit of a string, a charged attack or a plunge. `None` if it is something else,
+    /// or for another player's character.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<Move>,
+}
+
+impl Hit {
+    /// Dealt by something that its owner placed or shot. The game can name the character as
+    /// the attacker all the same, as for Odette's partner.
+    pub fn is_summon(&self) -> bool {
+        self.indirect || self.gadget.is_some()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

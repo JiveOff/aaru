@@ -13,6 +13,7 @@ import sys
 from source import source, write
 
 AVATARS = "BinOutput/Avatar/"
+OBJECTS = "BinOutput/Gadget/"
 SKILLS = "ExcelBinOutput/AvatarSkillExcelConfigData.json"
 GADGETS = "ExcelBinOutput/GadgetExcelConfigData.json"
 
@@ -31,11 +32,25 @@ def by_name(name):
     return next((origin for origin, pattern in NAMES if re.search(pattern, name)), None)
 
 
+def ability_names(value):
+    """At any depth."""
+    if isinstance(value, dict):
+        if isinstance(name := value.get("abilityName"), str):
+            yield name
+        value = value.values()
+    elif not isinstance(value, list):
+        return
+    for one in value:
+        yield from ability_names(one)
+
+
 def main():
     commit = sys.argv[1] if len(sys.argv) > 1 else None
-    with source(commit, [AVATARS, SKILLS, GADGETS]) as game:
+    with source(commit, [AVATARS, OBJECTS, SKILLS, GADGETS]) as game:
         files = sorted((game.root / AVATARS).glob("*.json"))
         avatars = [json.loads(p.read_text("utf-8")) for p in files]
+        files = sorted((game.root / OBJECTS).rglob("*.json"))
+        objects = [json.loads(p.read_text("utf-8")) for p in files]
         skills, gadgets = game.read(SKILLS), game.read(GADGETS)
         commit = game.commit
 
@@ -47,6 +62,10 @@ def main():
                 owners.add(owner[0])
             if origin := by_name(name):
                 abilities[name] = origin
+    # Those of projectiles and summons, such as Odette's partner.
+    for name in {name for one in objects for name in ability_names(one)}:
+        if name.startswith("Avatar_") and (origin := by_name(name)):
+            abilities.setdefault(name, origin)
     for skill in skills:
         name, icon = skill.get("abilityName"), skill.get("skillIcon") or ""
         if name and name not in abilities:

@@ -75,5 +75,8 @@ mod tests {
         assert_eq!(gadget(42114003), Some(Origin::Burst)); // Skirk
         let rain_sword = hash("Avatar_Xingqiu_Minazuki_Attack01");
         assert_eq!(ability(rain_sword), Some(Origin::Burst));
+        let partner = "Avatar_Odette_ElementalArt_Partner_MoveAsist";
+        assert_eq!(name(1666233809), Some(partner));
+        assert_eq!(ability(1666233809), Some(Origin::Skill));
     }
 }

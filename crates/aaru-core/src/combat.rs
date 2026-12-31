@@ -138,6 +138,7 @@ struct Made {
     origin: Option<Origin>,
     ability: Option<u64>,
     kind: Option<u64>,
+    step: Option<Move>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
