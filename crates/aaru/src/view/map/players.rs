@@ -126,7 +126,7 @@ impl Players {
 pub(super) fn main_image(route: &Route) -> Option<String> {
     let mut counts: HashMap<&str, usize> = HashMap::new();
     for target in route.targets.values() {
-        if let (Some(image), Need::Gather(_, count) | Need::Pass(count)) =
+        if let (Some(image), Need::Gather(_, count) | Need::Beat(_, count) | Need::Pass(count)) =
             (target.image.as_deref(), target.need)
         {
             *counts.entry(image).or_default() += count;

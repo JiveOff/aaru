@@ -122,7 +122,12 @@ link back, and a proper user agent: `web::FAN_SITES` get `Aaru/<version> (+<repo
 - Their coordinates are the game's, moved: `LAYERS`, fitted on teleport points. Medians of 1 to 4 m; against
   the official map's plants and ores, 5 m, and 97 % within 25 m. `z` is the number of an underground map, not a height.
 - `quantity`: one point is often several things. `guide::Target` says what a stop is: so many of an item
-  (`Need::Gather`), so many enemies or things that nothing tells (`Pass`, over when the player goes on), or a
-  place to go through (`Reach`, the author's own points).
+  (`Need::Gather`), so many enemies (`Beat`), so many things that nothing tells (`Pass`, over when the player
+  goes on), or a place to go through (`Reach`, the author's own points: over within 10 m, or
+  once a later stop of the step is).
+- An enemy counts when its HP reach 0, at the closest stop of its kind within 40 m of where it came into
+  sight (`Guide::fight`). Kinds are told apart by their icon. The stop is also over 3 s after the last one around dies,
+  even if the route says more. If none was there, going within 10 m then away ends it, like `Pass`. Before,
+  that was the only way: beaten from farther, a camp was never over. Not tried in game yet.
 - Names and pictures are the game's own, found by the English name: every plant and ore, and 280 of the 289 kinds of enemies.
 - A route across several worlds shows the one with the most stops, and says how many steps are elsewhere.

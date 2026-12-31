@@ -40,6 +40,13 @@ pub struct Gather {
     pub at: [f32; 3],
 }
 
+/// An enemy or an animal, where it came into sight.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Enemy {
+    pub monster: u64,
+    pub at: [f32; 3],
+}
+
 struct Monster {
     group: u64,
     guard: Guard,
@@ -98,6 +105,10 @@ pub struct World {
     avatars: HashSet<u64>,
     /// What there is to gather around, by number of the moment.
     gathers: HashMap<u64, Gather>,
+    /// Alive and around, by number of the moment.
+    enemies: HashMap<u64, Enemy>,
+    /// Dead since `take_beaten`, whoever did it.
+    beaten: Vec<Enemy>,
     /// Picked up since `take_picked`, by someone in this world.
     picked: Vec<Gather>,
     /// Out of sight since `take_vanished`, or destroyed.
@@ -177,6 +188,14 @@ impl World {
     /// What there is to gather around: the game announces it about 100 m away.
     pub fn gathers(&self) -> impl Iterator<Item = &Gather> {
         self.gathers.values()
+    }
+
+    pub fn enemies(&self) -> impl Iterator<Item = &Enemy> {
+        self.enemies.values()
+    }
+
+    pub fn take_beaten(&mut self) -> Vec<Enemy> {
+        std::mem::take(&mut self.beaten)
     }
 
     pub fn take_picked(&mut self) -> Vec<Gather> {

@@ -2,12 +2,12 @@
 
 use super::challenge::{Challenge, Progress, Task, progress, task};
 use super::chest::{Chest, Cover, State, WILDLIFE, state};
-use super::{Gather, Monster, Player, World};
+use super::{Enemy, Gather, Monster, Player, World};
 use crate::capture::decoder::Direction;
 use crate::map::passed::sends;
 use crate::map::{Kind, floors, routes};
-use crate::protocol::Command;
 use crate::protocol::tree::Message;
+use crate::protocol::{Command, PROP_HP, props};
 use crate::wishes::Banner;
 use crate::{protocol, wishes};
 
@@ -24,36 +24,40 @@ pub(super) const LOADING_MS: i64 = 30_000;
 /// within 0.1 s.
 pub(super) const REOPENED_MS: i64 = 500;
 
+fn is_wanted(command: Option<Command>) -> bool {
+    matches!(
+        command,
+        Some(
+            Command::Scene
+                | Command::Wonderland
+                | Command::Appear
+                | Command::Team
+                | Command::Loading
+                | Command::LoadingEnd
+                | Command::Cast
+                | Command::Menu
+                | Command::Wish
+                | Command::WishScreen
+                | Command::WishList
+                | Command::Combat
+                | Command::ObjectState
+                | Command::Challenge
+                | Command::ChestOpened
+                | Command::Disappear
+                | Command::Props
+                | Command::TalkStart
+                | Command::TalkEnd
+        )
+    )
+}
+
 impl World {
     pub fn command(&mut self, at: i64, dir: Direction, id: u16, message: &[u8]) -> bool {
         let p = protocol::current();
         let mut changed = false;
         for (id, message) in p.open(id, message) {
             let command = p.identify(id);
-            let wanted = matches!(
-                command,
-                Some(
-                    Command::Scene
-                        | Command::Wonderland
-                        | Command::Appear
-                        | Command::Team
-                        | Command::Loading
-                        | Command::LoadingEnd
-                        | Command::Cast
-                        | Command::Menu
-                        | Command::Wish
-                        | Command::WishScreen
-                        | Command::WishList
-                        | Command::Combat
-                        | Command::ObjectState
-                        | Command::Challenge
-                        | Command::ChestOpened
-                        | Command::Disappear
-                        | Command::TalkStart
-                        | Command::TalkEnd
-                )
-            );
-            let Some(message) = wanted.then(|| Message::new(message)).flatten() else {
+            let Some(message) = is_wanted(command).then(|| Message::new(message)).flatten() else {
                 continue;
             };
             changed |= match (dir, command) {
@@ -109,6 +113,10 @@ impl World {
                 }
                 (Direction::Received, Some(Command::ChestOpened)) => self.open(at, message),
                 (Direction::Received, Some(Command::Disappear)) => self.take(at, message),
+                (Direction::Received, Some(Command::Props)) => {
+                    self.beat(message);
+                    false
+                }
                 // What the player's own game says, never someone else's.
                 (Direction::Sent, Some(Command::TalkStart)) => {
                     self.talking = self.talked.is_none_or(|end| at - end >= PLACED_MS);
@@ -170,6 +178,7 @@ impl World {
         self.rocks.clear();
         self.avatars.clear();
         self.gathers.clear();
+        self.enemies.clear();
     }
 
     fn grow(&mut self, id: u64, gadget: Message, place: [f32; 3]) {
@@ -182,6 +191,14 @@ impl World {
             self.gathers.insert(id, gather);
             self.appeared.push(gather);
         }
+    }
+
+    fn beat(&mut self, message: Message) {
+        let p = &protocol::current().props;
+        let dead = props(message, p.prop).any(|(prop, value)| prop == PROP_HP && value <= 0.);
+        let enemy = message.int(p.entity).filter(|_| dead);
+        self.beaten
+            .extend(enemy.and_then(|id| self.enemies.remove(&id)));
     }
 
     /// Some of the player's characters only come with the team.
@@ -209,7 +226,7 @@ impl World {
             return false;
         };
         if let Some(monster) = entity.message(p.monster) {
-            return self.guard(monster, place);
+            return self.guard(id, monster, place);
         }
         let Some(gadget) = entity.message(p.gadget) else {
             return false;
@@ -322,8 +339,11 @@ impl World {
         court.map(|court| court.from = guide.from).is_some()
     }
 
-    pub(super) fn guard(&mut self, monster: Message, at: [f32; 3]) -> bool {
+    pub(super) fn guard(&mut self, id: u64, monster: Message, at: [f32; 3]) -> bool {
         let p = &protocol::current().entity;
+        if let Some(monster) = monster.int(p.monster_id) {
+            self.enemies.insert(id, Enemy { monster, at });
+        }
         let (Some(kind), Some(group), Some(config)) = (
             monster
                 .int(p.monster_id)
@@ -371,6 +391,7 @@ impl World {
         let taken = message.int(p.reason) == Some(p.taken);
         let mut changed = false;
         for id in message.ints(p.entities) {
+            self.enemies.remove(&id);
             if let Some(gather) = self.gathers.remove(&id) {
                 let away = if taken {
                     &mut self.picked

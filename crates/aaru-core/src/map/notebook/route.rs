@@ -174,7 +174,7 @@ impl Route {
             }
             let need = match kind.map(|kind| &kind.what) {
                 Some(What::Item(item)) => Need::Gather(*item, spot.count),
-                Some(What::Monster(_)) => Need::Pass(spot.count),
+                Some(What::Monster(monster)) => Need::Beat(*monster, spot.count),
                 _ if own.is_some() => Need::Reach,
                 _ => Need::Pass(spot.count),
             };

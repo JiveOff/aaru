@@ -6,7 +6,7 @@
 //! around the player, does not announce it.
 //!
 //! The stops of a player's route are of any kind, and one of them can be several things to
-//! gather: see `Target`.
+//! gather: see `Target`. Enemies are counted as they die.
 
 #[cfg(test)]
 mod tests;
@@ -14,9 +14,10 @@ mod tests;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use crate::account::gear;
 use crate::map::harvest::{SAME, pair};
 use crate::map::routes::{Atlas, Gate, Step};
-use crate::map::world::{Gather, Player};
+use crate::map::world::{Enemy, Gather, Player};
 use crate::map::{Map, Place};
 
 /// In metres, on the map. The player has arrived at the start of a step, or beside it.
@@ -47,6 +48,12 @@ const TOLD: i64 = 5000;
 
 const LOOK_EVERY: i64 = 500;
 
+/// In metres, from a stop to where its enemies appear: a camp is spread out.
+const CAMP: f32 = 40.;
+
+/// Once none is left at a stop, more can still come: this long, in milliseconds.
+const CLEARED: i64 = 3000;
+
 /// Both signs of the same thing come in this time, in milliseconds.
 const TOGETHER: i64 = 1500;
 
@@ -62,7 +69,9 @@ pub enum Source {
 pub enum Need {
     /// So many of this item, to count.
     Gather(u64, usize),
-    /// So many things that Aaru cannot count, such as enemies: over once the player goes on.
+    /// So many enemies of this kind to beat.
+    Beat(u64, usize),
+    /// So many things that Aaru cannot count: over once the player goes on.
     Pass(usize),
     /// A place to go through: over once there.
     Reach,
@@ -100,6 +109,8 @@ pub struct Guide {
     done: HashSet<u64>,
     /// How many were gathered at the stops with several.
     taken: HashMap<u64, usize>,
+    /// Since when no enemy is left at the stops where some were beaten.
+    cleared: HashMap<u64, i64>,
     absent: HashSet<u64>,
     /// Gathered before this route, and not grown back.
     growing: HashSet<u64>,
@@ -157,6 +168,7 @@ impl Guide {
             over: None,
             done: HashSet::new(),
             taken: HashMap::new(),
+            cleared: HashMap::new(),
             absent: HashSet::new(),
             growing: HashSet::new(),
             close: HashMap::new(),
@@ -240,7 +252,7 @@ impl Guide {
     /// How many things are there. A place to go through counts for none.
     fn size(&self, stop: u64) -> usize {
         match self.need(stop) {
-            Need::Gather(_, count) | Need::Pass(count) => count,
+            Need::Gather(_, count) | Need::Beat(_, count) | Need::Pass(count) => count,
             Need::Reach => 0,
         }
     }
@@ -507,6 +519,67 @@ impl Guide {
         false
     }
 
+    /// `alive`: the enemies around, and where. True if one that just died was to be beaten,
+    /// or if a stop is over because none is left there.
+    pub fn fight(&mut self, now: i64, beaten: &[Enemy], alive: &[Enemy]) -> bool {
+        let mut changed = false;
+        for enemy in beaten {
+            changed |= self.beat(*enemy);
+        }
+        let stops = self.steps.iter().flat_map(|step| &step.stops);
+        // Fewer than the route says: nothing else would tell that this one is over.
+        let empty = stops.filter(|stop| {
+            self.taken.contains_key(&stop.id)
+                && self.is_left(stop.id)
+                && matches!(self.need(stop.id), Need::Beat(..))
+                && !alive.iter().any(|enemy| self.is_at(enemy, stop))
+        });
+        let empty: Vec<u64> = empty.map(|stop| stop.id).collect();
+        self.cleared.retain(|stop, _| empty.contains(stop));
+        for stop in empty {
+            if now - *self.cleared.entry(stop).or_insert(now) >= CLEARED {
+                self.set(stop, true);
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    /// It is one of those to beat at this stop.
+    fn is_at(&self, enemy: &Enemy, stop: &Place) -> bool {
+        let Need::Beat(monster, _) = self.need(stop.id) else {
+            return false;
+        };
+        // One kind has several numbers in the game, with the same icon.
+        let icon = gear::monster_icon(monster);
+        let same =
+            monster == enemy.monster || icon.is_some() && icon == gear::monster_icon(enemy.monster);
+        same && self.map.distance(self.map.place(enemy.at), stop.at) <= CAMP
+    }
+
+    fn beat(&mut self, enemy: Enemy) -> bool {
+        let at = self.map.place(enemy.at);
+        // Maybe one of another step, on the way.
+        let steps = std::iter::once(self.step).chain(0..self.steps.len());
+        let near = steps.filter_map(|step| {
+            let stops = self.steps.get(step)?.stops.iter();
+            let stops = stops.filter(|stop| self.is_left(stop.id) && self.is_at(&enemy, stop));
+            stops.min_by(|a, b| {
+                let away = |stop: &Place| self.map.distance(at, stop.at);
+                away(a).total_cmp(&away(b))
+            })
+        });
+        let Some(id) = near.map(|stop| stop.id).next() else {
+            return false;
+        };
+        let taken = self.taken.entry(id).or_default();
+        *taken += 1;
+        if *taken >= self.size(id) {
+            self.set(id, true);
+        }
+        true
+    }
+
     fn set(&mut self, id: u64, gathered: bool) {
         if gathered {
             self.done.insert(id);
@@ -516,6 +589,10 @@ impl Guide {
         let stops = &self.steps[self.step].stops;
         if let Some(place) = stops.iter().position(|stop| stop.id == id) {
             self.last = Some(place);
+            // They went another way: no need to come back to a place to go through.
+            let before = stops[..place].iter().map(|stop| stop.id);
+            let passed: Vec<_> = before.filter(|id| self.need(*id) == Need::Reach).collect();
+            self.done.extend(passed);
         }
         self.go_on();
     }
