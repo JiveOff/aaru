@@ -1,5 +1,8 @@
 //! A chest: where it is, and what keeps it shut.
 
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
 use serde::{Deserialize, Serialize};
 
 use super::Monster;
@@ -9,6 +12,15 @@ use crate::protocol;
 /// How far from its chest a guard can stand. The farthest one seen was at 17 m; other
 /// monsters of the group were more than 100 m away.
 const GUARD: f32 = 40.;
+
+/// The chests that the game's data gives an icon to when they appear or unlock, by group
+/// (`tools/build_earned.py`). One of them is never free from the start: none of the 669 free ones
+/// of the old scene scripts but 5, and none of the 73 seen ready in game (2026-12-31, Mondstadt
+/// only). The opposite does not hold: one locked chest in ten is not there, nor those under
+/// brambles, rocks or ice.
+static EARNED: LazyLock<HashMap<u64, Vec<u64>>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../../../../data/earned.json")).expect("data/earned.json")
+});
 
 /// How the numbers of birds, squirrels and so on begin.
 pub(super) const WILDLIFE: u64 = 28;
@@ -90,6 +102,17 @@ impl State {
 }
 
 impl Chest {
+    /// Given by a camp, a puzzle, a challenge or a Seelie, for sure. `false` says nothing.
+    pub fn is_earned(&self) -> bool {
+        let configs = EARNED.get(&self.group);
+        configs.is_some_and(|configs| configs.contains(&self.config))
+    }
+
+    /// Aaru saw what keeps it shut, or kept it.
+    pub fn is_explained(&self) -> bool {
+        self.challenge || self.cover.is_some() || !self.guards.is_empty()
+    }
+
     pub fn shown(&self) -> State {
         match self.state {
             State::Opened => State::Opened,
