@@ -87,6 +87,8 @@ pub struct Fight {
     pub absorbed: Vec<Hit>,
     pub enemies: BTreeMap<EntityId, Entity>,
     pub endgame: Option<Endgame>,
+    /// The Miliastra Wonderland's stage, for the DPS tests that Aaru knows.
+    pub stage: Option<u64>,
     pub team: Vec<u64>,
     pub casts: Vec<Cast>,
     /// Distance from the active character to the nearest enemy, each time it
@@ -156,6 +158,7 @@ impl Fight {
             absorbed: from(&mut self.absorbed),
             enemies: self.enemies.clone(),
             endgame: self.endgame,
+            stage: self.stage,
             team: self.team.clone(),
             casts: self.casts.clone(),
             distances: self.distances.clone(),

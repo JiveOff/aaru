@@ -172,6 +172,7 @@ mod tests {
             shields: None,
             timed: None,
             timed_shields: None,
+            stage: None,
         }
     }
 
