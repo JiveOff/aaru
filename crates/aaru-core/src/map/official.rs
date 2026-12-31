@@ -86,6 +86,20 @@ impl Kind {
         })
     }
 
+    /// Neither a Mora chest nor an oculus.
+    pub(super) fn is_chest(self) -> bool {
+        !matches!(self, Self::Mora | Self::Oculus(_))
+    }
+
+    /// The best chests often only appear after a puzzle or a quest, even with no puzzle beside
+    /// them on the map.
+    pub(super) fn always_there(self) -> bool {
+        matches!(
+            self,
+            Self::Common | Self::Exquisite | Self::Mora | Self::Oculus(_)
+        )
+    }
+
     /// Folder and name of its image, for `images`.
     pub fn image(self) -> (&'static str, String) {
         let name = match self {
