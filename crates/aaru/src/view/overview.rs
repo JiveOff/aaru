@@ -9,7 +9,7 @@ use aaru_core::combat::endgame::{self, Endgame};
 use aaru_core::combat::history::{self, Summary};
 use aaru_core::protocol;
 
-use crate::assets::LOGO_LINE;
+use crate::assets::{LOGO_LINE, is_coming};
 
 use super::characters::tint;
 use super::characters::trial_tag;
@@ -32,6 +32,9 @@ const RECENT_MS: i64 = 5000;
 pub(super) fn nothing_to_show(model: &Model) -> bool {
     model.roster.characters.is_empty() && model.history.is_empty()
 }
+
+/// The Wonderland Cosmosphere, the item that opens the Miliastra Wonderland.
+const WONDERLAND_KEY: u64 = 121234;
 
 impl Stats {
     pub(super) fn overview(&self, model: &Model, cx: &mut Context<Self>) -> AnyElement {
@@ -215,13 +218,7 @@ impl Stats {
         let level = entity.and_then(|e| e.level);
         let now = boss.and_then(|boss| resists_now(model, boss));
         let health = entity.and_then(|e| e.hp.zip(e.max_hp).filter(|(_, max)| *max > 0.));
-        let icon = match boss {
-            Some(boss) => picture("bosses", boss).size(px(72.)).into_any_element(),
-            None => Icon::new(IconName::Swords)
-                .size(px(26.))
-                .text_color(theme::secondary())
-                .into_any_element(),
-        };
+        let icon = challenge_icon(at, boss);
         let stage = model.combat.stage().and_then(stage_name);
         let title = names.detail(&at);
         h_flex()
@@ -257,9 +254,9 @@ impl Stats {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(title.unwrap_or_else(|| names.title(&at))),
                             )
-                            .children(level.map(|l| small_text(format!("{} {l}", text.level))))
-                            .children(stage.map(|name| small_text(name.to_owned()))),
+                            .children(level.map(|l| small_text(format!("{} {l}", text.level)))),
                     )
+                    .children(stage.map(|name| small_text(name.to_owned())))
                     .children(health.map(|(hp, max)| {
                         let ratio = (hp / max).clamp(0., 1.);
                         h_flex()
@@ -795,6 +792,27 @@ impl Stats {
         }
         names.join(", ")
     }
+}
+
+fn challenge_icon(at: Endgame, boss: Option<u64>) -> AnyElement {
+    match boss {
+        Some(boss) => picture("bosses", boss).size(px(72.)).into_any_element(),
+        None if at == Endgame::Wonderland && shows(WONDERLAND_KEY) => {
+            picture("materials", WONDERLAND_KEY)
+                .size(px(60.))
+                .into_any_element()
+        }
+        None => Icon::new(IconName::Swords)
+            .size(px(26.))
+            .text_color(theme::secondary())
+            .into_any_element(),
+    }
+}
+
+/// The picture of this material is here, or on its way: not with the images turned off.
+fn shows(material: u64) -> bool {
+    let name = format!("materials/{material}");
+    has_image(&name) || is_coming(&name)
 }
 
 pub(super) fn stage_name(id: u64) -> Option<&'static str> {
