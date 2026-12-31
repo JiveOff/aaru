@@ -116,7 +116,8 @@ use wishes::WishView;
 use self::about::Installing;
 use self::menu::{
     MENU_GAP, MENU_MARGIN, MENU_PITCH, MENU_ROW, MenuRow, PastKey, SETTINGS_GAP, SETTINGS_PADDING,
-    SETTINGS_ROW, laid_out, menu_heading, menu_icon, menu_line, menu_row, menu_top_height,
+    SETTINGS_ROW, heading_with, laid_out, menu_heading, menu_icon, menu_line, menu_row,
+    menu_top_height,
 };
 use self::parts::{
     LIST_WIDTH, ROW, all_row, as_row, avatar_picture, bar, big, cell, chip, clock, day_of, dot,

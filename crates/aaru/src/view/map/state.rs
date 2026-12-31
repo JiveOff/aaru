@@ -6,7 +6,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use aaru_core::lang::Lang;
 use aaru_core::map as maps;
 use aaru_core::map::world::{Challenge, Player, Progress, State};
-use aaru_core::map::{Kind as ChestKind, MAPS, Map, Puzzle, Spot};
+use aaru_core::map::{Kind as ChestKind, MAPS, Map, Place, Puzzle, Spot};
 
 use super::camera::{Camera, farthest};
 use super::draw::{Mark, Picture, Scene, What};
@@ -14,7 +14,7 @@ use super::floors::FloorView;
 use super::moves::{Layer, Light, Moves, Toggle};
 use super::names::Names;
 use super::routes::RouteView;
-use super::site::Site;
+use super::site::{Site, piles};
 use super::trail::TrailView;
 use super::{AROUND, Chosen, PICTURES_FROM, Spots, draw, moves};
 use crate::glide::Glide;
@@ -471,7 +471,8 @@ impl MapView {
         let chests = chests
             .filter(|c| c.scene == self.map.scene && shows(&filters, c.kind, Some(c.shown())));
         let chests = chests.map(|c| (c, self.map.place(c.at)));
-        let chests = chests.filter(|(_, at)| seen(*at));
+        // Those left to take make piles, the same ones when the map moves.
+        let chests = chests.filter(|(c, at)| !c.shown().is_opened() || seen(*at));
         let chests = chests.filter(|(c, _)| there(c.at, Chosen::Chest(c.group, c.config)));
         let chests = chests.map(|(c, at)| {
             let state = Some(c.shown());
@@ -485,14 +486,17 @@ impl MapView {
                 size: moves.size(&layers, at),
             }
         });
+        let zoom = self.camera.map_or(1., |camera| camera.zoom);
+        let shown = chests.chain(self.challenges(model, &filters, seen));
+        let left_to_take = pile_up(shown.filter(|mark| mark.size > 0.).collect(), zoom);
+        let left_to_take = left_to_take.into_iter().filter(|mark| seen(mark.at));
         let mut marks: Vec<Mark> = self
             .puzzles(&left, &filters, near, seen)
             .into_iter()
             .chain(self.places(model, &filters, seen))
             .chain(self.gates(model, &filters, seen))
             .chain(spots)
-            .chain(chests)
-            .chain(self.challenges(model, &filters, seen))
+            .chain(left_to_take)
             .chain(self.quest_mark(model))
             .filter(|mark| mark.size > 0.)
             .collect();
@@ -521,7 +525,7 @@ impl MapView {
         let challenges = challenges
             .filter(|c| shows_challenge(filters, c))
             .map(|c| (c, self.map.place(c.place())));
-        let challenges = challenges.filter(|(_, at)| seen(*at));
+        let challenges = challenges.filter(|(c, at)| c.progress != Progress::Done || seen(*at));
         let challenges = challenges.filter(|(c, _)| {
             let which = Chosen::Challenge(c.group, c.config);
             chosen == Some(which) || self.shows_place(c.place())
@@ -542,6 +546,47 @@ impl MapView {
         });
         challenges.collect()
     }
+}
+
+/// One mark for those left to take that would cover each other.
+fn pile_up(marks: Vec<Mark>, zoom: f32) -> Vec<Mark> {
+    let (left, mut all): (Vec<_>, Vec<_>) = marks
+        .into_iter()
+        .partition(|mark| mark.is_to_take() && !mark.chosen);
+    let places = left.iter().enumerate();
+    let places = places.map(|(i, mark)| Place {
+        id: i as u64,
+        at: mark.at,
+        floor: 0,
+    });
+    let places: Vec<_> = places.collect();
+    let mut left: Vec<_> = left.into_iter().map(Some).collect();
+    for (at, ids) in piles(&places.iter().collect::<Vec<_>>(), zoom) {
+        let same = ids.iter().filter_map(|i| left[*i as usize].take());
+        let same: Vec<_> = same.collect();
+        if same.len() < 2 {
+            all.extend(same);
+            continue;
+        }
+        let kind = |mark: &Mark| match mark.what {
+            What::Chest(kind) => Some(Layer::Chests(kind)),
+            What::Task(task) => Some(Layer::Puzzle(task.label())),
+            _ => None,
+        };
+        let first = kind(&same[0]);
+        all.push(Mark {
+            at,
+            what: What::Pile(
+                first.filter(|_| same.iter().all(|m| kind(m) == first)),
+                same.len(),
+            ),
+            state: Some(State::Ready),
+            which: same[0].which,
+            chosen: false,
+            size: same.iter().map(|m| m.size).fold(0., f32::max),
+        });
+    }
+    all
 }
 
 pub(super) fn plan_layers(scene: &Rc<Scene>) -> Vec<Div> {
@@ -571,4 +616,45 @@ pub(super) fn shows(filters: &MapFilters, kind: ChestKind, state: Option<State>)
 pub(super) fn shows_challenge(filters: &MapFilters, challenge: &Challenge) -> bool {
     let wanted = filters.shows_puzzle(challenge.task.label());
     wanted && (filters.opened || challenge.progress != Progress::Done)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ChestKind, Chosen, Layer, Mark, State, What, pile_up};
+
+    #[test]
+    fn what_is_left_to_take_makes_piles_from_afar() {
+        let mark = |x: f32, kind, state, chosen| Mark {
+            at: [x, 10.],
+            what: What::Chest(kind),
+            state: Some(state),
+            which: Chosen::Chest(x as u64, 1),
+            chosen,
+            size: 1.,
+        };
+        let marks = || {
+            vec![
+                mark(10., ChestKind::Common, State::Ready, false),
+                mark(12., ChestKind::Common, State::Locked, false),
+                mark(14., ChestKind::Common, State::Opened, false),
+                mark(16., ChestKind::Common, State::Ready, true),
+                mark(5000., ChestKind::Common, State::Ready, false),
+                mark(5002., ChestKind::Precious, State::Ready, false),
+                mark(9000., ChestKind::Precious, State::Ready, false),
+            ]
+        };
+        let piles = |zoom| {
+            let marks = pile_up(marks(), zoom).into_iter();
+            let piles = marks.filter_map(|mark| match mark.what {
+                What::Pile(kind, count) => Some((kind, count)),
+                _ => None,
+            });
+            piles.collect::<Vec<_>>()
+        };
+        let common = Some(Layer::Chests(ChestKind::Common));
+        assert_eq!(piles(0.1), [(common, 2), (None, 2)]);
+        assert_eq!(pile_up(marks(), 0.1).len(), 5);
+        assert_eq!(piles(1.), []);
+        assert_eq!(pile_up(marks(), 1.).len(), 7);
+    }
 }

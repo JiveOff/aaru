@@ -178,6 +178,8 @@
 - Yellow is for what the game itself has shown and that is left to take: a number beside its kind,
   "Seen in game" above the list, and a badge on the map from any height (`Mark::is_to_take`). A click
   on a number shows them all in the window (`show_seen`).
+  Those that would cover each other make a pile (`pile_up`): the picture of their kind when they
+  share it, else a yellow number alone. A click on a pile zooms in.
 - "Not checked yet" turned off hides the puzzles of the site too: only what was seen in game is left.
 - The ordinary Seelies have a single model in the game's data, blue, in the desert too. The Electro and
   the warming ones are other objects, and other kinds on the site.

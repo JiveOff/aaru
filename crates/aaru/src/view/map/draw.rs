@@ -24,6 +24,8 @@ pub(super) enum What {
     Task(Task),
     /// The same for a puzzle.
     Puzzle(u64, usize),
+    /// Left to take, close to each other: how many, and their kind when they share it.
+    Pile(Option<Layer>, usize),
     /// Its kind on the official map, and how many are there.
     Place(u64, usize),
     /// Where one can teleport to, and whether it is locked.
@@ -52,7 +54,7 @@ pub(super) struct Mark {
 impl Mark {
     /// The game itself has shown it, and it is left to take.
     pub(super) fn is_to_take(&self) -> bool {
-        let shown = matches!(self.what, What::Chest(_) | What::Task(_));
+        let shown = matches!(self.what, What::Chest(_) | What::Task(_) | What::Pile(..));
         shown && matches!(self.state, Some(State::Ready | State::Locked))
     }
 }
@@ -194,6 +196,8 @@ impl Scene {
                         window.paint_quad(disc(middle, radius + 5. * self.chosen, glow));
                     }
                     paint_gate(&self.gates, middle, (kind, locked), radius, window);
+                } else if let What::Pile(None, count) = mark.what {
+                    paint_mixed(count, middle, mark.size, window, cx);
                 } else if badges
                     || mark.chosen
                     || mark.is_to_take()
@@ -271,8 +275,11 @@ impl Scene {
             What::Chest(kind) => self.icons.get(kind),
             What::Place(label, _) => self.labels.get(label),
             What::Task(task) => self.puzzles.get(&task.label()),
-            What::Puzzle(kind, _) => self.puzzles.get(kind),
-            What::Gate(..) => None,
+            What::Puzzle(kind, _) | What::Pile(Some(Layer::Puzzle(kind)), _) => {
+                self.puzzles.get(kind)
+            }
+            What::Pile(Some(Layer::Chests(kind)), _) => self.icons.get(kind),
+            What::Pile(..) | What::Gate(..) => None,
         };
         match (&mark.what, picture) {
             (_, Some(icon)) => {
@@ -280,7 +287,7 @@ impl Scene {
                 let corners = Corners::default();
                 let _ = window.paint_image(place, place, corners, icon.clone(), 0, grey);
             }
-            (What::Task(_) | What::Puzzle(..), None) => {
+            (What::Task(_) | What::Puzzle(..) | What::Pile(Some(Layer::Puzzle(_)), _), None) => {
                 let icon = match &mark.what {
                     What::Task(task) => icon(*task),
                     _ => PUZZLE,
@@ -297,6 +304,10 @@ impl Scene {
         }
         if let What::Place(_, count @ 2..) | What::Puzzle(_, count @ 2..) = mark.what {
             paint_count(count, middle + point(px(0.), px(radius)), window, cx);
+        }
+        if let What::Pile(_, count) = mark.what {
+            let under = middle + point(px(0.), px(radius));
+            paint_label(count.to_string(), under, on_yellow(), window, cx);
         }
         let corner = middle + point(px(radius * 0.7), px(radius * 0.7));
         match mark.state {
@@ -676,6 +687,20 @@ fn paint_arrow(
         if let Ok(path) = path.build() {
             window.paint_path(path, color);
         }
+    }
+}
+
+/// Behind, then the text.
+fn on_yellow() -> [Hsla; 2] {
+    [theme::yellow(), theme::background()]
+}
+
+/// Several kinds left to take: a yellow number, as in the list.
+fn paint_mixed(count: usize, at: Point<Pixels>, size: f32, window: &mut Window, cx: &mut App) {
+    let halo = theme::yellow().opacity(0.28);
+    window.paint_quad(disc(at, BADGE * size, halo));
+    if size >= 0.8 {
+        paint_label(count.to_string(), at, on_yellow(), window, cx);
     }
 }
 

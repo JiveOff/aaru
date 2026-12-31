@@ -149,11 +149,7 @@ impl Stats {
         // They are seen while playing: without the game, only those already saved.
         if model.linked() || !left.is_empty() {
             let count = (!left.is_empty()).then(|| self.to_take_pill(left.len(), Sought::All, cx));
-            let heading = h_flex()
-                .items_end()
-                .pr_2()
-                .child(div().flex_1().child(menu_heading(text.nearest)))
-                .children(count.map(|pill| div().pb(px(4.)).child(pill)));
+            let heading = heading_with(text.nearest, h_flex().children(count));
             rows.push(heading.into_any_element());
         }
         if model.linked() && left.is_empty() {
@@ -335,7 +331,8 @@ impl Stats {
             .justify_center()
             .min_w(px(16.))
             .h(px(16.))
-            .px(px(4.))
+            // A single digit is in a circle.
+            .when(count > 9, |this| this.px(px(5.)))
             .rounded_full()
             .bg(theme::yellow())
             .hover(|style| style.bg(theme::yellow().blend(white().opacity(0.35))))

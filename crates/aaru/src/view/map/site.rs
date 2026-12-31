@@ -16,9 +16,9 @@ use state::Left;
 const ACROSS: usize = 3;
 /// Kinds of puzzles always in sight.
 const FIRST: usize = 5 * ACROSS;
-const TILE_WIDTH: f32 = 76.;
-const TILE_HEIGHT: f32 = 60.;
-const GAP: f32 = 4.;
+const TILE_WIDTH: f32 = 77.;
+const TILE_HEIGHT: f32 = 68.;
+const GAP: f32 = 6.;
 const PICTURE: f32 = 26.;
 /// Side of the squares whose points make a pile, in pixels of the screen, at least.
 const PILE: f32 = 48.;
@@ -389,7 +389,7 @@ fn spread(mut gates: Vec<(&Gate, bool)>, zoom: f32) -> Vec<(&Gate, bool)> {
 
 /// The points of each square of the map, and where to show them. A square covers `PILE` to
 /// twice that on the screen: the same ones when the map moves.
-fn piles(places: &[&Place], zoom: f32) -> Vec<([f32; 2], Vec<u64>)> {
+pub(super) fn piles(places: &[&Place], zoom: f32) -> Vec<([f32; 2], Vec<u64>)> {
     if zoom >= APART {
         return places.iter().map(|p| (p.at, vec![p.id])).collect();
     }
@@ -649,17 +649,14 @@ impl Stats {
         let on = self.map_view.light(Toggle::Puzzles).on;
         let eye = press("map-puzzles-eye", tip)
             .p(px(4.))
+            .mr(px(-4.))
             .rounded(px(4.))
             .hover(|style| style.bg(theme::hover()))
             .child(eye(on))
             .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
             .on_click(cx.listener(|this, _, _, cx| this.switch(Toggle::Puzzles, cx)));
-        let heading = h_flex()
-            .items_end()
-            .pr(px(4.))
-            .child(div().flex_1().child(menu_heading(text.puzzles)))
-            .children(count.map(|count| small_text(count).pb(px(4.))))
-            .child(eye);
+        let end = h_flex().gap_1().children(count.map(small_text)).child(eye);
+        let heading = heading_with(text.puzzles, end);
         kinds.sort_by_key(|kind| std::cmp::Reverse(kind.count));
         let (first, others) = kinds.split_at(kinds.len().min(FIRST));
         let mut rows = vec![heading.into_any_element()];
@@ -762,20 +759,20 @@ impl Stats {
         let hint = format!("{} · {count}", label.name);
         let to_take = view.site.tasks.get(&id).filter(|_| is_puzzle);
         let to_take = to_take.map(|count| {
-            let corner = div().absolute().top(px(3.)).right(px(3.));
+            let corner = div().absolute().top(px(-6.)).right(px(-5.));
             corner.child(self.to_take_pill(*count, Sought::Puzzle(id), cx))
         });
         let border = match is_puzzle {
             true => theme::border(),
             false => theme::border().blend(theme::accent().opacity(light.on)),
         };
-        press_column(format!("label-{id}"), label.name.clone())
+        let tile = press_column(format!("label-{id}"), label.name.clone())
             .selected(on)
             .w(px(TILE_WIDTH))
             .flex_shrink_0()
             .h(px(TILE_HEIGHT))
-            .p(px(2.))
-            .gap(px(3.))
+            .p(px(4.))
+            .gap(px(4.))
             .justify_center()
             .rounded(px(6.))
             .border_1()
@@ -786,8 +783,6 @@ impl Stats {
             .text_color(theme::secondary().blend(theme::text().opacity(light.on)))
             .hover(|style| style.bg(theme::hover()))
             .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
-            .relative()
-            .children(to_take)
             .child(h_flex().h(px(26.)).justify_center().child(image))
             .child(
                 div()
@@ -799,8 +794,10 @@ impl Stats {
                     .text_ellipsis()
                     .child(label.name.clone()),
             )
-            .on_click(cx.listener(move |this, _, _, cx| this.switch(toggle, cx)))
-            .into_any_element()
+            .on_click(cx.listener(move |this, _, _, cx| this.switch(toggle, cx)));
+        // Beside it: a border is painted over what is inside.
+        let tile = div().relative().flex_shrink_0().child(tile);
+        tile.children(to_take).into_any_element()
     }
 }
 
@@ -812,7 +809,7 @@ fn tile_block(lines: Vec<AnyElement>) -> AnyElement {
     let lines = v_flex()
         .flex_shrink_0()
         .gap(px(GAP))
-        .p(px(GAP))
+        .py(px(4.))
         .children(lines);
     lines.into_any_element()
 }

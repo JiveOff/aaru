@@ -491,7 +491,7 @@ impl Stats {
             let away = away.x.as_f32().hypot(away.y.as_f32());
             // Shown with its picture from any height.
             let reach = match mark.what {
-                What::Place(..) | What::Puzzle(..) => draw::reach(PICTURES_FROM),
+                What::Place(..) | What::Puzzle(..) | What::Pile(..) => draw::reach(PICTURES_FROM),
                 _ if mark.is_to_take() => draw::reach(PICTURES_FROM),
                 What::Gate(..) => draw::gate_radius(camera.zoom),
                 _ => reach,
@@ -500,7 +500,7 @@ impl Stats {
         });
         let nearest = under.min_by(|a, b| a.1.total_cmp(&b.1));
         let chosen = nearest.map(|(mark, _)| (mark.which, mark.at, &mark.what));
-        if let Some((_, at, What::Place(_, 2..) | What::Puzzle(_, 2..))) = chosen {
+        if let Some((_, at, What::Place(_, 2..) | What::Puzzle(_, 2..) | What::Pile(..))) = chosen {
             let zoom = (camera.zoom * 2.).min(CLOSEST);
             self.map_view.follow = false;
             let to = Camera {

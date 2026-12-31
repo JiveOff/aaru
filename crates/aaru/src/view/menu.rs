@@ -651,6 +651,12 @@ pub(super) fn menu_heading(label: &'static str) -> Div {
         )
 }
 
+/// `end` at the right, on the middle of the words.
+pub(super) fn heading_with(label: &'static str, end: Div) -> Div {
+    let end = end.h(px(HEADING_LINE)).items_center();
+    menu_heading(label).justify_between().child(end)
+}
+
 fn menu_slot() -> Div {
     div().w_full().flex_shrink_0().h(px(MENU_PITCH)).px_2()
 }
