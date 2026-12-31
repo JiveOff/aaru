@@ -157,12 +157,9 @@ fn without_nulls(json: Value) -> Value {
     }
 }
 
-/// If this fails after adding a field, add it to `docs/aaru.proto` and to
-/// `docs/websocket.md`.
-#[test]
-fn every_message_is_the_same_in_protobuf() {
+/// With nothing known, then with everything.
+fn states(names: &Names) -> [Value; 2] {
     let mut model = Model::new(&Settings::default()).unwrap();
-    let names = Names::load(Lang::English).unwrap();
     let empty = state(&model);
     model.since = Some(1_798_390_861);
     model.place = Some(Shown {
@@ -178,7 +175,16 @@ fn every_message_is_the_same_in_protobuf() {
         boss: 1,
     })));
     let mut full = state(&model);
-    full["team"] = json!([character(AVATAR, &names)]);
+    full["team"] = json!([character(AVATAR, names)]);
+    [empty, full]
+}
+
+/// If this fails after adding a field, add it to `docs/aaru.proto` and to
+/// `docs/websocket.md`.
+#[test]
+fn every_message_is_the_same_in_protobuf() {
+    let names = Names::load(Lang::English).unwrap();
+    let [empty, full] = states(&names);
     let messages = [
         empty,
         full,
@@ -188,6 +194,91 @@ fn every_message_is_the_same_in_protobuf() {
     for message in messages.into_iter().chain(every_event(&names)) {
         let bytes = protobuf::encode(&message.to_string(), true).unwrap();
         assert_eq!(protobuf::decode(&bytes).unwrap(), without_nulls(message));
+    }
+}
+
+/// Whether `value` follows a schema of `docs/openapi.json`, without any other field.
+fn follows(api: &Value, schema: &Value, value: &Value) -> Result<(), String> {
+    if let Some(name) = schema["$ref"].as_str() {
+        let schema = api.pointer(&name[1..]).ok_or(name)?;
+        return follows(api, schema, value).map_err(|e| format!("{name}: {e}"));
+    }
+    if let Some(any) = schema["oneOf"].as_array() {
+        let tried: Vec<_> = any.iter().map(|one| follows(api, one, value)).collect();
+        let first = tried[0].clone();
+        return if tried.iter().any(Result::is_ok) {
+            Ok(())
+        } else {
+            first
+        };
+    }
+    let kind = match value {
+        Value::Null => "null",
+        Value::Bool(_) => "boolean",
+        Value::Number(n) if n.is_f64() => "number",
+        Value::Number(_) => "integer",
+        Value::String(_) => "string",
+        Value::Array(_) => "array",
+        Value::Object(_) => "object",
+    };
+    let types = &schema["type"];
+    let known =
+        |name: &str| types == name || types.as_array().is_some_and(|t| t.contains(&json!(name)));
+    if !known(kind) && !(kind == "integer" && known("number")) {
+        return Err(format!("{value} is not {types}"));
+    }
+    if schema.get("const").is_some_and(|only| only != value) {
+        return Err(format!("{value} is not {}", schema["const"]));
+    }
+    for item in value.as_array().into_iter().flatten() {
+        follows(api, &schema["items"], item)?;
+    }
+    for (name, field) in value.as_object().into_iter().flatten() {
+        let known = schema["properties"].get(name);
+        let schema = known.or_else(|| schema.get("additionalProperties"));
+        let schema = schema.ok_or(format!("{name} is not in it"))?;
+        follows(api, schema, field).map_err(|e| format!("{name}: {e}"))?;
+    }
+    let required = schema["required"].as_array().into_iter().flatten();
+    let mut missing = required.filter(|name| value.get(name.as_str().unwrap()).is_none());
+    missing
+        .next()
+        .map_or(Ok(()), |name| Err(format!("no {name}")))
+}
+
+/// If this fails after changing an answer, change `docs/openapi.json` and `docs/http.md`.
+#[test]
+fn every_answer_over_http_follows_its_description() {
+    let api = include_str!("../../../../docs/openapi.json");
+    let api: Value = serde_json::from_str(api).unwrap();
+    let names = Names::load(Lang::English).unwrap();
+    let mut model = Model::new(&Settings::default()).unwrap();
+    model.history = vec![Summary::new(&a_fight()).unwrap()];
+    model.combat.fights.push_back(a_fight());
+    let model = Arc::new(Mutex::new(model));
+    let server = Server::start(0, "key", false, false, library(Arc::downgrade(&model))).unwrap();
+    let mut numbers = Numbers::default();
+    for state in states(&names) {
+        server.publish("state", state.to_string());
+        let mut fight = fight(&a_fight(), true, &names, &mut numbers).unwrap();
+        fight["mode"] = state["mode"].clone();
+        server.publish("fight", fight.to_string());
+        for (path, about) in api["paths"].as_object().unwrap() {
+            let answer = server.ask(&path.replace("{started}", "1000000"));
+            let answer = answer.unwrap_or_else(|| panic!("nothing at {path}"));
+            let answer = serde_json::from_str(&answer).unwrap();
+            let content = &about["get"]["responses"]["200"]["content"]["application/json"];
+            if let Err(e) = follows(&api, &content["schema"], &answer) {
+                panic!("{path}: {e}");
+            }
+        }
+    }
+    server.stop();
+    for request in Request::ALL {
+        let path = request.path(None).replace(['<', '>'], "|");
+        let path = path.split('?').next().unwrap();
+        let path = path.replacen('|', "{", 1).replacen('|', "}", 1);
+        assert!(api["paths"].get(&path).is_some(), "{path}");
     }
 }
 

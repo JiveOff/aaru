@@ -1,0 +1,1039 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Aaru",
+    "version": "1",
+    "description": "What Aaru answers over HTTP to the tools of the same computer. Only reads: nothing can be changed. Turn it on under Settings, Tools. Rules and examples: http.md. For what happens live, see websocket.md.",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:{port}",
+      "variables": {
+        "port": {
+          "default": "22780"
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    },
+    {
+      "key": []
+    },
+    {}
+  ],
+  "paths": {
+    "/": {
+      "get": {
+        "operationId": "getInfo",
+        "summary": "Versions of Aaru and of the game",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Info"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/WrongKey"
+          }
+        }
+      }
+    },
+    "/state": {
+      "get": {
+        "operationId": "getState",
+        "summary": "Place, team and character on the field",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/State"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/WrongKey"
+          },
+          "404": {
+            "description": "Not known yet, just after Aaru opens.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/fight": {
+      "get": {
+        "operationId": "getCurrentFight",
+        "summary": "The fight going on, or the last one",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fight"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/WrongKey"
+          },
+          "404": {
+            "description": "No fight since Aaru opened.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/fights": {
+      "get": {
+        "operationId": "listFights",
+        "summary": "The finished fights, newest first",
+        "description": "For the account shown in Aaru, earlier sessions included, without those that the player deleted, nor the one going on.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 500,
+              "default": 50
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Only those from before this `started`: give the last one received to get the next page.",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fights"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/WrongKey"
+          }
+        }
+      }
+    },
+    "/fights/{started}": {
+      "get": {
+        "operationId": "getFight",
+        "summary": "A whole fight, hit by hit",
+        "parameters": [
+          {
+            "name": "started",
+            "in": "path",
+            "required": true,
+            "description": "`started` of the fight.",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FightLog"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/WrongKey"
+          },
+          "404": {
+            "description": "No such fight, or its details are gone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The key of the settings."
+      },
+      "key": {
+        "type": "apiKey",
+        "in": "query",
+        "name": "key",
+        "description": "The same key. Neither is needed if the user does without it, except for web sites."
+      }
+    },
+    "responses": {
+      "WrongKey": {
+        "description": "Wrong key, or none.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "Info": {
+        "type": "object",
+        "required": [
+          "app",
+          "app_version",
+          "api",
+          "game_version"
+        ],
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "app_version": {
+            "type": "string"
+          },
+          "api": {
+            "type": "integer",
+            "description": "Goes up when something existing is removed or changes meaning."
+          },
+          "game_version": {
+            "type": "string"
+          }
+        }
+      },
+      "Character": {
+        "type": "object",
+        "required": [
+          "id",
+          "key",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "The game's ID."
+          },
+          "key": {
+            "type": "string",
+            "description": "Name in the GOOD format, which never changes."
+          },
+          "name": {
+            "type": "string",
+            "description": "Name in Aaru's language."
+          }
+        }
+      },
+      "Mode": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "examples": [
+              "abyss",
+              "theater",
+              "stygian",
+              "wonderland"
+            ]
+          },
+          "floor": {
+            "type": "integer"
+          },
+          "chamber": {
+            "type": "integer"
+          },
+          "difficulty": {
+            "type": "integer"
+          },
+          "battle": {
+            "type": "integer"
+          }
+        },
+        "description": "An endgame mode."
+      },
+      "Resistances": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "number"
+        },
+        "description": "By element, and `physical`: 0.1 is 10%."
+      },
+      "State": {
+        "type": "object",
+        "required": [
+          "type",
+          "status",
+          "since",
+          "place",
+          "mode",
+          "team",
+          "on_field"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "state"
+          },
+          "status": {
+            "type": "string",
+            "examples": [
+              "waiting",
+              "playing",
+              "login_missed"
+            ],
+            "description": "See websocket.md."
+          },
+          "since": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Start of the play session, in Unix seconds."
+          },
+          "place": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "name",
+                  "area"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "area": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mode": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Mode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "team": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Character"
+            }
+          },
+          "on_field": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Character"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Fight": {
+        "type": "object",
+        "required": [
+          "type",
+          "started",
+          "over",
+          "mode",
+          "seconds",
+          "damage",
+          "dps",
+          "absorbed",
+          "characters",
+          "enemies"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "fight"
+          },
+          "started": {
+            "type": "integer",
+            "format": "int64",
+            "description": "First hit, in Unix milliseconds. Identifies the fight."
+          },
+          "over": {
+            "type": "boolean"
+          },
+          "mode": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Mode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "seconds": {
+            "type": "number"
+          },
+          "damage": {
+            "type": "number"
+          },
+          "dps": {
+            "type": "number"
+          },
+          "absorbed": {
+            "type": "number",
+            "description": "Taken by the enemies' shields, not in `damage`."
+          },
+          "characters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "key",
+                "name",
+                "ally",
+                "damage",
+                "dps",
+                "hits",
+                "crits",
+                "best",
+                "absorbed"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "key": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "ally": {
+                  "type": "boolean",
+                  "description": "Another player's character."
+                },
+                "damage": {
+                  "type": "number"
+                },
+                "dps": {
+                  "type": "number"
+                },
+                "hits": {
+                  "type": "integer"
+                },
+                "crits": {
+                  "type": "integer"
+                },
+                "best": {
+                  "type": "number"
+                },
+                "absorbed": {
+                  "type": "number"
+                }
+              }
+            },
+            "description": "Highest damage first."
+          },
+          "enemies": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "number",
+                "id",
+                "name",
+                "level",
+                "hp",
+                "max_hp",
+                "resistances"
+              ],
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "description": "As in the events of the WebSocket."
+                },
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "level": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "hp": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "max_hp": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "The most it had while it was hit."
+                },
+                "resistances": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Resistances"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "FightSummary": {
+        "type": "object",
+        "required": [
+          "started",
+          "mode",
+          "seconds",
+          "damage",
+          "dps",
+          "characters",
+          "enemies",
+          "whole"
+        ],
+        "properties": {
+          "started": {
+            "type": "integer",
+            "format": "int64",
+            "description": "First hit, in Unix milliseconds. Identifies the fight."
+          },
+          "mode": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Mode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "seconds": {
+            "type": "number"
+          },
+          "damage": {
+            "type": "number"
+          },
+          "dps": {
+            "type": "number"
+          },
+          "characters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "key",
+                "name",
+                "damage",
+                "dps",
+                "hits",
+                "crits",
+                "best"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "key": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "damage": {
+                  "type": "number"
+                },
+                "dps": {
+                  "type": "number"
+                },
+                "hits": {
+                  "type": "integer"
+                },
+                "crits": {
+                  "type": "integer"
+                },
+                "best": {
+                  "type": "number"
+                }
+              }
+            },
+            "description": "Highest damage first."
+          },
+          "enemies": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "count"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "whole": {
+            "type": "boolean",
+            "description": "Whether `/fights/{started}` still has its details."
+          }
+        }
+      },
+      "Fights": {
+        "type": "object",
+        "required": [
+          "fights"
+        ],
+        "properties": {
+          "fights": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FightSummary"
+            },
+            "description": "Newest first."
+          }
+        }
+      },
+      "StatChange": {
+        "type": "object",
+        "required": [
+          "stat"
+        ],
+        "properties": {
+          "stat": {
+            "type": "string",
+            "examples": [
+              "atk%",
+              "crit_rate",
+              "pyro_damage"
+            ]
+          },
+          "value": {
+            "type": "number",
+            "description": "0.2 is 20%. Missing if unknown."
+          },
+          "attacks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "elements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Event": {
+        "type": "object",
+        "required": [
+          "type",
+          "t"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "examples": [
+              "hit",
+              "absorbed",
+              "reaction",
+              "application",
+              "hp",
+              "energy",
+              "special_energy",
+              "buff",
+              "press",
+              "move",
+              "swap",
+              "distance",
+              "motion"
+            ],
+            "description": "Which of the other fields are there: see fight-format.md."
+          },
+          "t": {
+            "type": "integer",
+            "description": "Milliseconds from the first hit."
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`ref` of the character or of the enemy, or `ally`."
+          },
+          "to": {
+            "type": "string",
+            "description": "`ref`."
+          },
+          "of": {
+            "type": "string",
+            "description": "`ref`, for `hp` and energy."
+          },
+          "by": {
+            "type": "string",
+            "description": "`ref`, for what a character does."
+          },
+          "damage": {
+            "type": "number"
+          },
+          "crit": {
+            "type": "boolean"
+          },
+          "element": {
+            "type": "string",
+            "examples": [
+              "physical",
+              "pyro",
+              "hydro",
+              "dendro",
+              "electro",
+              "cryo",
+              "anemo",
+              "geo"
+            ]
+          },
+          "origin": {
+            "type": "string",
+            "examples": [
+              "attack",
+              "skill",
+              "burst",
+              "passive",
+              "other"
+            ]
+          },
+          "summon": {
+            "type": "boolean"
+          },
+          "ability": {
+            "type": "string",
+            "description": "The game's internal name."
+          },
+          "ability_hash": {
+            "type": "integer",
+            "description": "When the name is not known."
+          },
+          "gadget": {
+            "type": "integer"
+          },
+          "on_cryo": {
+            "type": "boolean"
+          },
+          "action": {
+            "type": "string",
+            "examples": [
+              "normal",
+              "charged",
+              "plunge",
+              "skill",
+              "burst",
+              "dash",
+              "jump"
+            ]
+          },
+          "step": {
+            "type": "integer"
+          },
+          "skill": {
+            "type": "integer"
+          },
+          "held": {
+            "type": "boolean"
+          },
+          "reaction": {
+            "type": "string"
+          },
+          "reaction_id": {
+            "type": "integer",
+            "description": "When the reaction has no known name."
+          },
+          "until": {
+            "type": "integer"
+          },
+          "origin_id": {
+            "type": "integer"
+          },
+          "stats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatChange"
+            }
+          },
+          "on_field": {
+            "type": "boolean"
+          },
+          "hits": {
+            "type": "integer"
+          },
+          "stacks": {
+            "type": "integer"
+          },
+          "only": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          },
+          "change": {
+            "type": "number"
+          },
+          "cause": {
+            "type": "string"
+          },
+          "meters": {
+            "type": "number"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      },
+      "FightLog": {
+        "type": "object",
+        "required": [
+          "format",
+          "version",
+          "source",
+          "team",
+          "enemies",
+          "events"
+        ],
+        "properties": {
+          "format": {
+            "type": "string",
+            "const": "genshin-fight"
+          },
+          "version": {
+            "type": "integer",
+            "const": 1
+          },
+          "source": {
+            "type": "object",
+            "required": [
+              "app"
+            ],
+            "properties": {
+              "app": {
+                "type": "string"
+              },
+              "app_version": {
+                "type": "string"
+              }
+            }
+          },
+          "game_version": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "Player's local day."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "timer": {
+            "type": "object",
+            "required": [
+              "start",
+              "duration",
+              "last_hit"
+            ],
+            "properties": {
+              "start": {
+                "type": "integer"
+              },
+              "duration": {
+                "type": "integer"
+              },
+              "last_hit": {
+                "type": "integer"
+              }
+            },
+            "description": "The game's own timer, in milliseconds."
+          },
+          "team": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "ref",
+                "id"
+              ],
+              "properties": {
+                "ref": {
+                  "type": "string",
+                  "description": "Used by the events."
+                },
+                "id": {
+                  "type": "integer"
+                },
+                "key": {
+                  "type": "string"
+                },
+                "special_energy": {
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "burst"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "examples": [
+                        "fighting_spirit",
+                        "serpents_subtlety"
+                      ]
+                    },
+                    "burst": {
+                      "type": "number",
+                      "description": "The amount the burst needs."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "enemies": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "ref",
+                "id"
+              ],
+              "properties": {
+                "ref": {
+                  "type": "string",
+                  "description": "Used by the events."
+                },
+                "id": {
+                  "type": "integer"
+                },
+                "level": {
+                  "type": "integer"
+                },
+                "max_hp": {
+                  "type": "number",
+                  "description": "The most it had while it was hit."
+                },
+                "resistances": {
+                  "$ref": "#/components/schemas/Resistances"
+                }
+              }
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            },
+            "description": "Sorted by `t`."
+          }
+        },
+        "description": "The genshin-fight format, without the gear: see fight-format.md. What is unknown is missing."
+      }
+    }
+  }
+}
