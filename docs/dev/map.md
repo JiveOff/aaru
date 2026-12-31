@@ -33,7 +33,10 @@
 - `scene.place` above 1 is taken as someone else's world, whose chests are ignored. Guess:
   seen in the Wonderland's lobby, never in co-op.
 - `data/chests.json` (`tools/build_chests.py`) gives the kind of each object of the game. Many
-  objects of type `Chest` are not chests: investigation spots, runes.
+  objects of type `Chest` are not chests: investigation spots, runes. The name shown in game decides,
+  then the `Lv` of the file's name for the old ones without a name: some `Lv4` are Luxurious
+  or Remarkable. A chest saved with a wrong kind takes the right one when the game sends it again,
+  so never once it is opened.
 - Chests are saved per account, in `chests.json`, challenges in `challenges.json`. Positions are the game's.
 
 - How far the game sends an object depends on its `visionLevel` in `GadgetExcelConfigData`:
