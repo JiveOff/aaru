@@ -294,13 +294,12 @@ impl Stats {
         };
         let heading = h_flex()
             .gap(px(6.))
-            .font(view.letters.font())
-            .text_size(px(15.))
             .child(div().flex_1().min_w_0().truncate().child(name.to_owned()))
             .child(
                 div()
                     .flex_shrink_0()
-                    .text_color(theme::accent())
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(explored.color())
                     .child(explored.figure.clone()),
             )
             .when(explored.with_max, |this| {
@@ -312,7 +311,7 @@ impl Stats {
             .py(px(10.))
             .gap_2()
             .child(heading)
-            .child(h_flex().child(bar(explored.filled, theme::accent())));
+            .child(h_flex().child(bar(explored.filled, explored.color())));
         Some(element.into_any_element())
     }
 

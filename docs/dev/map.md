@@ -231,7 +231,8 @@
 - They are written like in the game: large, without a background, its "Exploration Progress:" in
   white and the figure in yellow, at 100% too. `crates/aaru/src/view/map/letters.rs` takes the game's own letters, read once
   from its folder when the map opens: see "Font" in [interface.md](interface.md). Names are laid out only
-  once the letters are there, as their width depends on them.
+  once the letters are there, as their width depends on them. The bar at the bottom left belongs to
+  the window: Inter, and green once complete.
 - What makes them easy to read, compared with a capture of the game on 2026-12-31: their size and
   weight, not an outline. The game shows fewer pins, though, as white as the letters: the teleport
   points under a name are faint (`Scene::paint_named`), and the letters have a soft shadow.
