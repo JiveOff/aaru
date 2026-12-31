@@ -3,6 +3,7 @@ use std::net::TcpListener;
 
 use serde_json::json;
 
+use super::points::PointsState;
 use super::*;
 use crate::settings::Settings;
 
@@ -120,7 +121,7 @@ fn stops_with_the_switch() {
 #[test]
 fn nothing_goes_unless_asked_for() {
     let sending = Settings::default().teyvat;
-    assert!(!sending.on && !sending.live);
+    assert!(!sending.on && !sending.live && !sending.follow);
     assert!(!sending.parts.contains(&Part::Profile));
     // Settings from before it existed.
     let old: Settings = toml::from_str("discord = true").unwrap();
@@ -160,4 +161,65 @@ fn a_new_key_starts_over() {
     sender.restart();
     assert_eq!((sender.generation, sender.asked), (1, false));
     assert!(matches!(sender.state, State::Nothing));
+}
+
+#[test]
+fn chests_go_once_the_account_is_there() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut playing = playing(listener.local_addr().unwrap().port());
+    let opened = json!([{
+        "group": 133_319_035, "config": 35002, "scene": 3, "kind": "exquisite",
+        "gadget": 70_211_012, "at": [1324.0, 200.0, 5888.0], "state": "opened",
+        "seen": 5_000, "opened": 5_000,
+    }]);
+    let opened = serde_json::from_value(opened).unwrap();
+    playing.world.complete(opened, Vec::new());
+    let model = Mutex::new(playing);
+    let owner = r#"{"uid":null,"upload":{"gzip":true,"liveChests":true}}"#;
+    let site = answers(listener, &[owner, r#"{"account":null}"#, r#"{"stored":1}"#]);
+    let mut watch = Watch::default();
+    watch.send_chests(&model);
+    look(&mut watch, &model);
+    lock(&model).teyvat.chosen.chests = false;
+    watch.send_chests(&model);
+    assert_eq!(lock(&model).teyvat.chests, 0);
+    lock(&model).teyvat.chosen.chests = true;
+    watch.send_chests(&model);
+    assert_eq!(lock(&model).teyvat.chests, 1);
+    let asked = site.join().unwrap();
+    assert!(asked[2].starts_with("POST /api/irminsul/chests "));
+}
+
+#[test]
+fn the_points_are_read_again_without_being_asked() {
+    const TOKEN: &str = "gdt_pat_1_not-a-real-one";
+    let accounts = r#"{"data":[{"id":12,"uid":"700000001"}]}"#;
+    let marks =
+        |marked: &str| format!(r#"{{"data":{{"scenes":[{{"scene":3,"marked":[{marked}]}}]}}}}"#);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut playing = playing(listener.local_addr().unwrap().port());
+    playing.teyvat.points.follow = true;
+    let model = Mutex::new(playing);
+    let mut follower = points::Follower::default();
+    // Without a token, nobody is asked.
+    follower.look(&model, 0);
+    let site = answers(listener, &[accounts, &marks("1"), &marks("1,2")]);
+    let token = aaru_core::map::teyvat_map::Token::new(TOKEN);
+    lock(&model).teyvat.points.set(token, PointsState::Nothing);
+    let count = |model: &Mutex<Model>| {
+        let model = lock(model);
+        let ticked = model.ticks.of(&aaru_core::map::MAPS[0]);
+        ticked.map_or(0, |ticked| ticked.counts().others)
+    };
+    follower.look(&model, 0);
+    assert_eq!(count(&model), 1);
+    follower.look(&model, 299_999);
+    assert_eq!(count(&model), 1);
+    follower.look(&model, 300_000);
+    assert_eq!(count(&model), 2);
+    assert!(matches!(
+        lock(&model).teyvat.points.state,
+        PointsState::Read(_)
+    ));
+    site.join().unwrap();
 }

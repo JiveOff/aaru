@@ -6,6 +6,7 @@
 
 mod challenge;
 mod chest;
+mod hosts;
 mod packets;
 #[cfg(test)]
 mod tests;
@@ -15,6 +16,7 @@ use std::collections::{HashMap, HashSet};
 pub use self::challenge::{Challenge, Progress, Task};
 use self::chest::Guard;
 pub use self::chest::{Chest, Cover, State};
+use self::hosts::Hosts;
 use crate::protocol;
 use crate::wishes::Banner;
 
@@ -96,6 +98,7 @@ pub struct World {
     scene: Option<u64>,
     /// In someone else's world, whose chests are not the player's.
     guest: bool,
+    hosts: Hosts,
     /// Chests and challenges around: their number of the moment, and which ones they are.
     around: HashMap<u64, (u64, u64)>,
     /// Those that came since the last loading screen: a chest can come after its guards.
@@ -213,6 +216,11 @@ impl World {
 
     pub fn take_appeared(&mut self) -> Vec<Gather> {
         std::mem::take(&mut self.appeared)
+    }
+
+    /// Whether a chest was last seen in this player's own world, as far as the game said.
+    pub fn at_home(&self, uid: u64, chest: &Chest, now: i64) -> bool {
+        self.hosts.at_home(uid, chest.seen, now)
     }
 
     fn find(&mut self, group: u64, config: u64) -> Option<&mut Chest> {

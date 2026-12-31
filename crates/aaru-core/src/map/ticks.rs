@@ -35,7 +35,7 @@ pub struct Counts {
     pub others: usize,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Pasted(BTreeMap<u32, BTreeMap<u64, u64>>);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -110,6 +110,21 @@ impl Pasted {
 
     pub fn maps(&self) -> impl Iterator<Item = &'static Map> {
         MAPS.iter().filter(|map| self.0.contains_key(&map.id))
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.values().all(BTreeMap::is_empty)
+    }
+
+    /// Only the points that are not ticked yet.
+    pub fn without(self, ticks: &Ticks) -> Self {
+        let new = self.0.into_iter().map(|(map, mut points)| {
+            if let Some(known) = ticks.0.get(&map) {
+                points.retain(|point, _| !known.points.contains_key(point));
+            }
+            (map, points)
+        });
+        Self(new.filter(|(_, points)| !points.is_empty()).collect())
     }
 
     pub fn name(&mut self, map: &Map, labels: &Labels) {
@@ -217,8 +232,8 @@ mod tests {
     fn points_from_elsewhere_are_added() {
         let mut ticks = ticks(TEYVAT);
         let mut more = Pasted::of([(2, vec![1, 8, 9]), (9, vec![5])].into());
-        assert_eq!(more.maps().count(), 2);
         more.name(&MAPS[0], &Labels::from([(8, 17), (1, 44)]));
+        assert_eq!(more.maps().count(), 2);
         ticks.join(more, 20);
         let teyvat = ticks.of(&MAPS[0]).unwrap();
         // One more chest, and one more of an unknown kind.
@@ -226,6 +241,13 @@ mod tests {
         assert_eq!((counts.chests, counts.oculi, counts.others), (2, 1, 2));
         assert_eq!((teyvat.at, teyvat.points[&1]), (20, 17));
         assert!(ticks.has(&MAPS[2], 5));
+        let again = Pasted::of([(2, vec![1, 8, 10]), (9, vec![5])].into());
+        let new = again.without(&ticks);
+        assert_eq!(new, Pasted::of([(2, vec![10])].into()));
+        assert!(!new.is_empty());
+        ticks.join(new, 30);
+        let none = Pasted::of([(2, vec![1, 10])].into()).without(&ticks);
+        assert!(none.is_empty());
     }
 
     #[test]

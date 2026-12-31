@@ -14,7 +14,7 @@ arrived. Do not send anything to the real site from a test, nor without the main
   to take them for empty. The UID always goes, since it says whose account it is. The profile
   is the only part off by default: it has words written by the player.
 - Not sent, though the format has a place for it: teleport points (it wants the revealed areas
-  with them, which Aaru does not know), chests, endgame, wishes, the progress of unfinished
+  with them, which Aaru does not know), endgame, wishes, the progress of unfinished
   achievements, and the experience of artifacts.
 
 ## When
@@ -29,15 +29,37 @@ arrived. Do not send anything to the real site from a test, nor without the main
 - Before the first file of a login, `verify-key` tells whose key it is. A key for a single
   account takes any file, even that of another UID: Aaru refuses to send it.
 
+## The chests
+
+- They take a way of their own, `POST /api/irminsul/chests` (`LeylineChests` in the site's format,
+  read at commit `3131c25`), once the file of the login is stored: the site has no account before. Only if
+  `verify-key` says `upload.liveChests`. Apart from the live sync. On by default (maintainer,
+  2026-12-31), also for those who already sent their account with 0.1.5.
+- `ChestLog` in `crates/aaru-core/src/export/teyvat/chests.rs` decides: an opening goes within a
+  second, one message every 5 s at most (the site takes 20 a minute), with the closed chests seen since. Those alone
+  start nothing: the format asks for it. What is only news goes; the same after a failure.
+- Only what the game showed since this login, as the format says. Never a chest marked by hand, nor
+  one "probably opened". What was opened before the login stays here. What a chest gave is not sent: Aaru does not read it.
+- Only the objects that the format names, with the level of their model (`data/chest_tiers.json`):
+  neither the Mora chests nor the oculi.
+- Only in the player's own world. In someone else's, their chests come 1 to 6 s before anything
+  names them, says Teyvat.me Capture: `hosts.rs` reads the owner in the game's own questions about
+  the scenes, and holds the chests for 15 s after a loading screen that brought no question. The
+  questions are known by their shape, not by a number. Never tried in co-op.
+- The site counts them in the figures of all players, without a name, unless the player turns that
+  off there.
+
 ## The key
 
-- An import key, made by the player on the site: `gdt_uk_` for all their accounts (Settings), or
+- An import key, made by the player on the site: `gdt_uk_` for all their accounts (Settings, under
+  "Teyvat.me Capture (all accounts)", which misled a tester into making a token), or
   `gdt_ik_` for one. Kept by `crates/aaru-core/src/online/secret.rs`: the Credential Manager of Windows, elsewhere a file
   with mode 0600. Its `Debug` hides it. Removed with the data when Aaru is uninstalled.
 - Signing in (OAuth, with PKCE and `http://127.0.0.1:<port>/callback`) would replace it. On
   2026-12-30, the site only accepts the client identifier of Teyvat.me Capture, which is not ours to
   use. The maintainer asked them for one. Only `Site::sign` and the addresses would change.
-- A personal token (`gdt_pat_`) can send a file, but not the deltas.
+- A personal token (`gdt_pat_`) can send a file, but not the deltas. Pasted as a key, it is refused
+  before anything is sent, with words that say where the key is.
 
 ## The points of its map
 
@@ -47,6 +69,12 @@ they brought there from the official map. It never takes a point away.
 - Only `GET /api/v1/accounts/{id}/map-marks` gives them, and only to a personal token: neither the
   import key nor signing in can. The token reads everything the player has there, so the window of
   the Map page takes it from the clipboard, never shows it, and drops it after two requests.
+- Unless "Keep them up to date" is on (`Sending::follow`, off by default): the token is then kept beside the
+  key, and `crates/aaru/src/teyvat/points.rs` reads again every 5 minutes during the game, as the
+  site asks, and every 30 otherwise, with `If-None-Match`. A refused token is not tried again. Turning it off
+  forgets the token.
+- What Teyvat.me Capture recorded (`map-chests`) is not in the public API: the window and the settings
+  say so.
 - The site numbers the points itself. `tools/build_marks.py` takes its table to the numbers of the
   official map (`self-host/map-import-ids.json`, MIT). A number is never given again, so an old table
   only lacks the newest points: they are left out in silence.
@@ -61,11 +89,7 @@ they brought there from the official map. It never takes a point away.
 
 - Their public API only reads the marks (`GET`). The site changes them with a route of its own, behind
   the session of the browser: not for us.
-- Chests have a documented way in, `gi_chests` in the Leyline file, with the import key: those that
-  the game showed since the login, closed or opened in front of us, in the player's own world. The
-  site only adds or updates them. It also counts them in the figures of all players, without a name,
-  unless the player turns that off there. What the player ticked by hand must not go that way: it says
-  "seen opened".
+- The chests go by themselves, see above.
 
 ## Trying it
 
