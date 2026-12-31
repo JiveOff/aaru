@@ -34,6 +34,10 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
   `Furina E > Skirk E N2Q N5D N5C N5D N5`. It can show walk cancels too, such as `N3W`: this
   is a first try, and can miss some.
 
+<p align="center">
+  <img src="../images/hits.png" alt="The details of a hit in Aaru: 870,774 from Odette, with each buff behind it and who gave it" width="830">
+</p>
+
 ## Past fights
 
 - **Endgame modes** are recognized: Spiral Abyss, Imaginarium Theater, Stygian Onslaught
