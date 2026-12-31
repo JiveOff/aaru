@@ -25,6 +25,7 @@ LABELS = {
     "theater": "Imaginarium Theater",
     "stygian": "Stygian Onslaught",
     "wonderland": "Miliastra Wonderland",
+    "lobby": "Lobby",
     "chamber": "Floor {0} Chamber {1}",
 }
 BATTLE = {"en": "Battle {0}", "fr": "Combat {0}"}
