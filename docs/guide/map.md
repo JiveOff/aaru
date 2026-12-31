@@ -17,7 +17,8 @@ place, and a route can be odd. If something looks wrong,
   else that the official map has is there too, from its puzzles to the ores, with a search.
   Each kind of puzzle has its picture, and can be shown alone. What the game has shown to Aaru
   and that you have not taken yet stands out in yellow, with a number beside its kind: click on it
-  to see only those on the map, and again to bring the rest back.
+  to see only those on the map, and again to bring the rest back. The list of worlds shows how
+  many are left in the others.
   The eye of a category hides all of it at once, then brings back what you had chosen in it.
   Under the ground, it shows the plan of the floor you are on, or of the one you pick.
   It changes world with you.

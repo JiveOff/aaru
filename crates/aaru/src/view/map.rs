@@ -595,26 +595,44 @@ impl Stats {
             )
     }
 
-    fn world_menu(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn world_menu(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let text = self.text().map;
+        let numbers = self.text();
+        let left = MAPS.each_ref().map(|map| {
+            let count = self.map_view.left_elsewhere(map, model);
+            (count > 0).then(|| SharedString::from(numbers.number(count as f64)))
+        });
+        let elsewhere = left.iter().any(Option::is_some);
         let stats = cx.entity();
         let shown = self.map_view.map;
         Button::new("map-world")
             .quiet()
             .label(text.world(shown))
+            .when(elsewhere, |button| button.tooltip(text.left_elsewhere))
             .dropdown_caret(true)
             .dropdown_menu(move |menu, _, _| {
-                MAPS.iter().fold(menu, |menu, map| {
+                let worlds = MAPS.iter().zip(left.clone());
+                worlds.fold(menu, |menu, (map, left)| {
                     let stats = stats.clone();
+                    let name = text.world(map);
+                    let spoken = match &left {
+                        Some(left) => format!("{name}, {}: {left}", text.nearest),
+                        None => name.to_owned(),
+                    };
+                    let row = move |_: &mut Window, _: &mut App| {
+                        h_flex()
+                            .w_full()
+                            .gap_4()
+                            .justify_between()
+                            .child(name)
+                            .children(left.clone().map(side::yellow_number))
+                    };
                     menu.item(
-                        PopupMenuItem::new(text.world(map))
+                        PopupMenuItem::element(row)
+                            .accessibility_label(spoken)
                             .checked(map == shown)
                             .on_click(move |_, _, cx| {
-                                stats.update(cx, |this, cx| {
-                                    this.map_view.show(map);
-                                    this.change_blocks();
-                                    cx.notify();
-                                });
+                                stats.update(cx, |this, cx| this.change_world(map, cx));
                             }),
                     )
                 })
@@ -649,7 +667,7 @@ impl Stats {
         floating().relative().pl_1().pr_3().py_1().child(
             h_flex()
                 .gap_2()
-                .child(self.world_menu(cx))
+                .child(self.world_menu(model, cx))
                 .child(dot(color))
                 .child(label)
                 .children(detail.map(|zone| div().text_color(theme::muted()).child(zone))),
