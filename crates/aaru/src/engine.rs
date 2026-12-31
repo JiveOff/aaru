@@ -94,7 +94,7 @@ impl Engine {
         .with_images(settings))
     }
 
-    pub fn shared(&self) -> &Mutex<Model> {
+    pub fn shared(&self) -> &Arc<Mutex<Model>> {
         &self.model
     }
 

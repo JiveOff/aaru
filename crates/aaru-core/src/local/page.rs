@@ -6,23 +6,23 @@
 //! `Host` and `Origin`, which a page cannot fake.
 
 use std::collections::HashMap;
-use std::io::{ErrorKind, Read, Write};
+use std::io::{ErrorKind, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use tungstenite::handshake::derive_accept_key;
 use tungstenite::protocol::{Role, WebSocketConfig};
 use tungstenite::{Error, Message, Utf8Bytes, WebSocket};
 
 use crate::fonts;
+use crate::local::http::{self, Request};
 
 const HTML: &str = include_str!("page/overlay.html");
 const SCRIPT: &str = include_str!("page/overlay.js");
 const MAX_CONNECTIONS: usize = 32;
-const MAX_REQUEST: usize = 16 * 1024;
 const MAX_RECEIVED: usize = 1024;
 const MAX_SIDE: u16 = 8192;
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -152,66 +152,12 @@ fn accept(listener: &TcpListener, shared: &Arc<Shared>) {
     }
 }
 
-struct Request {
-    path: String,
-    query: String,
-    headers: HashMap<String, String>,
-}
-
-impl Request {
-    fn read(stream: &mut TcpStream) -> Result<Self> {
-        let started = Instant::now();
-        let mut bytes = Vec::new();
-        let mut part = [0; 2048];
-        while !bytes.windows(4).any(|end| end == b"\r\n\r\n") {
-            let read = stream.read(&mut part)?;
-            if read == 0 || bytes.len() + read > MAX_REQUEST || started.elapsed() > TIMEOUT {
-                bail!("no request");
-            }
-            bytes.extend(&part[..read]);
-        }
-        let text = String::from_utf8(bytes)?;
-        let mut lines = text.split("\r\n");
-        let first = lines.next().unwrap_or_default();
-        let Some(("GET", rest)) = first.split_once(' ') else {
-            bail!("not a GET");
-        };
-        let target = rest.split(' ').next().unwrap_or_default();
-        let (path, query) = target.split_once('?').unwrap_or((target, ""));
-        let headers = lines.filter_map(|line| line.split_once(':'));
-        let headers = headers.map(|(name, value)| (name.to_ascii_lowercase(), value.trim().into()));
-        Ok(Self {
-            path: path.into(),
-            query: query.into(),
-            headers: headers.collect(),
-        })
-    }
-
-    fn header(&self, name: &str) -> Option<&str> {
-        self.headers.get(name).map(String::as_str)
-    }
-
-    /// Asked by its own name: a web site can make its own name lead here.
-    fn host(&self, port: u16) -> Option<&str> {
-        let known = |host: &&str| {
-            let (name, asked) = host.split_once(':').unwrap_or((host, "80"));
-            matches!(name, "127.0.0.1" | "localhost") && asked.parse() == Ok(port)
-        };
-        self.header("host").filter(known)
-    }
-
-    fn screen(&self) -> Option<Screen> {
-        let side = |name| {
-            let mut pairs = self
-                .query
-                .split('&')
-                .filter_map(|pair| pair.split_once('='));
-            let (_, value) = pairs.find(|(n, _)| *n == name)?;
-            let side: u16 = value.parse().ok()?;
-            (1..=MAX_SIDE).contains(&side).then_some(side)
-        };
-        Some([side("w")?, side("h")?])
-    }
+fn screen(request: &Request) -> Option<Screen> {
+    let side = |name| {
+        let side: u16 = request.value(name)?.parse().ok()?;
+        (1..=MAX_SIDE).contains(&side).then_some(side)
+    };
+    Some([side("w")?, side("h")?])
 }
 
 fn answer(mut stream: TcpStream, shared: &Shared) -> Result<()> {
@@ -219,7 +165,10 @@ fn answer(mut stream: TcpStream, shared: &Shared) -> Result<()> {
     stream.set_write_timeout(Some(TIMEOUT))?;
     stream.set_nodelay(true)?;
     let port = stream.local_addr()?.port();
-    let request = Request::read(&mut stream)?;
+    let request = Request::read(&mut stream, TIMEOUT)?;
+    if request.method != "GET" {
+        return send(&mut stream, "405 Method Not Allowed", "Allow: GET\r\n", b"");
+    }
     let Some(host) = request.host(port) else {
         return send(&mut stream, "403 Forbidden", "", b"");
     };
@@ -244,7 +193,7 @@ fn answer(mut stream: TcpStream, shared: &Shared) -> Result<()> {
             let own = format!("http://{host}");
             let origin = request.header("origin");
             let key = request.header("sec-websocket-key");
-            match (key, request.screen()) {
+            match (key, screen(&request)) {
                 (Some(key), Some(screen)) if origin.is_none_or(|origin| origin == own) => {
                     let accepted = derive_accept_key(key.as_bytes());
                     let headers = format!(
@@ -285,14 +234,10 @@ fn kind(image: &[u8]) -> &'static str {
     }
 }
 
+/// Never for another site.
 fn send(stream: &mut TcpStream, status: &str, headers: &str, body: &[u8]) -> Result<()> {
-    let length = body.len();
-    let head = format!(
-        "HTTP/1.1 {status}\r\n{headers}Content-Length: {length}\r\nConnection: close\r\n\
-         Cross-Origin-Resource-Policy: same-origin\r\nX-Content-Type-Options: nosniff\r\n\r\n"
-    );
-    stream.write_all(head.as_bytes())?;
-    Ok(stream.write_all(body)?)
+    let headers = format!("{headers}Cross-Origin-Resource-Policy: same-origin\r\n");
+    http::send(stream, status, &headers, body)
 }
 
 fn frames(stream: TcpStream, shared: &Shared, screen: Screen) -> Result<()> {

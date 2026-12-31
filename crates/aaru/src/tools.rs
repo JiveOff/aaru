@@ -4,23 +4,25 @@ mod events;
 #[cfg(test)]
 pub mod tests;
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::thread;
 use std::time::Duration;
 
 use aaru_core::capture::decoder::Decoded;
-use aaru_core::combat::{Fight, Kind, Source};
+use aaru_core::combat::history::Summary;
+use aaru_core::combat::{Count, Fight, Kind, Source, fight_store};
 use aaru_core::export::{fight_file, good};
 use aaru_core::local::server;
-use aaru_core::local::server::{Packets, Server};
+use aaru_core::local::server::{Ask, Library, Packets, Server};
 use aaru_core::names::Names;
 use chrono::{DateTime, Local};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use self::events::{Follower, Gains, Numbers, Words};
+use crate::accounts;
 use crate::engine::{Model, Status, lock};
 use crate::view::ENGLISH_NAMES;
 
@@ -59,12 +61,16 @@ impl Tools {
         server::address(self.port, (!self.keyless).then_some(self.key.as_str()))
     }
 
-    fn start(&self) -> Result<Option<Arc<Server>>, String> {
+    pub fn http_address(&self) -> String {
+        server::http_address(self.port, (!self.keyless).then_some(self.key.as_str()))
+    }
+
+    fn start(&self, library: Library) -> Result<Option<Arc<Server>>, String> {
         // Without a key, anyone could come in.
         if !self.on || self.key.is_empty() {
             return Ok(None);
         }
-        match Server::start(self.port, &self.key, self.keyless, self.packets) {
+        match Server::start(self.port, &self.key, self.keyless, self.packets, library) {
             Ok(server) => Ok(Some(Arc::new(server))),
             Err(e) => Err(format!("{e:#}")),
         }
@@ -113,8 +119,8 @@ impl Running {
 
     fn remember(&mut self, kind: &'static str, mut message: Value) {
         // Thousands of lines, already seen one by one.
-        if let Some(log) = message.get_mut("log") {
-            *log = json!("…");
+        if let Some(events) = message.pointer_mut("/log/events") {
+            *events = json!("…");
         }
         self.count += 1;
         let number = self.count;
@@ -140,19 +146,102 @@ impl Running {
     }
 }
 
-pub fn apply(model: &Mutex<Model>, tools: &Tools) {
+pub fn apply(model: &Arc<Mutex<Model>>, tools: &Tools) {
     // Unlocked meanwhile: stopping waits for a thread.
     let old = lock(model).tools.server.take();
     if let Some(old) = old {
         old.stop();
     }
-    let started = tools.start();
+    let started = tools.start(library(Arc::downgrade(model)));
     let mut model = lock(model);
     let running = &mut model.tools;
     running.generation += 1;
     running.error = started.as_ref().err().cloned();
     running.server = started.ok().flatten();
     model.touch();
+}
+
+/// Answers what the tools ask over HTTP.
+fn library(model: Weak<Mutex<Model>>) -> Library {
+    Box::new(move |ask| {
+        let model = model.upgrade()?;
+        match ask {
+            Ask::Fights { limit, before } => Some(fights(&model, limit, before).to_string()),
+            Ask::Fight(at) => past_fight(&model, at),
+        }
+    })
+}
+
+/// Finished fights, newest first, with their totals.
+fn fights(model: &Mutex<Model>, limit: usize, before: Option<i64>) -> Value {
+    let model = lock(model);
+    let saved = accounts::file(model.uid, accounts::FIGHTS);
+    let saved = saved.map_or_else(BTreeSet::new, |folder| fight_store::list(&folder));
+    let kept = model.kept().rev();
+    let kept = kept.filter(|f| before.is_none_or(|before| f.at < before));
+    let fights = kept.take(limit).map(|fight| {
+        let whole = saved.contains(&fight.at) || model.fight(fight.at).is_some();
+        summary(fight, whole, &model.names)
+    });
+    json!({ "fights": fights.collect::<Vec<_>>() })
+}
+
+fn summary(fight: &Summary, whole: bool, names: &Names) -> Value {
+    let tally = fight.tally(Count::default());
+    let characters = tally.characters.iter().map(|part| {
+        let mut entry = character(part.avatar, names);
+        entry["damage"] = json!(part.damage);
+        entry["dps"] = json!(part.damage / tally.seconds.max(1.0));
+        entry["hits"] = json!(part.hits);
+        entry["crits"] = json!(part.crits);
+        entry["best"] = json!(part.best);
+        entry
+    });
+    let enemies = fight.enemies.iter();
+    let enemies =
+        enemies.map(|(id, count)| json!({ "id": id, "name": names.monster(*id), "count": count }));
+    json!({
+        "started": fight.at,
+        "mode": fight.endgame.map(fight_file::mode),
+        "seconds": tally.seconds,
+        "damage": tally.total,
+        "dps": tally.dps(),
+        "characters": characters.collect::<Vec<_>>(),
+        "enemies": enemies.collect::<Vec<_>>(),
+        "whole": whole,
+    })
+}
+
+/// In the format of `fight_file`. Not one that the player deleted.
+fn past_fight(model: &Mutex<Model>, at: i64) -> Option<String> {
+    let (fight, folder) = {
+        let model = lock(model);
+        if model.marks.is_deleted(at) {
+            return None;
+        }
+        let folder = accounts::file(model.uid, accounts::FIGHTS);
+        (model.fight(at).cloned(), folder)
+    };
+    let fight = fight.or_else(|| fight_store::load(&folder?, at).ok())?;
+    log(&fight)
+}
+
+/// Without the gear, which could identify the player.
+fn log(fight: &Fight) -> Option<String> {
+    fight_file::export(fight, &ENGLISH_NAMES, false).ok()?
+}
+
+/// A message as the tools got it, with what `remember` left out.
+pub fn whole(model: &Mutex<Model>, message: &Value) -> String {
+    let at = message["started"].as_i64();
+    let at = at.filter(|_| message["type"] == "fight_end");
+    let log = at.and_then(|at| past_fight(model, at));
+    let log = log.and_then(|log| serde_json::from_str::<Value>(&log).ok());
+    let mut message = message.clone();
+    if let Some(log) = log {
+        message["log"] = log;
+    }
+    format!("{message:#}")
 }
 
 /// Publishes what changes, until `stop` becomes true.
@@ -171,6 +260,7 @@ struct Watch {
     /// Generation of the server and version of the model.
     seen: Option<(u64, u64)>,
     finished: Option<(u64, i64, i64)>,
+    clients: usize,
     follower: Follower,
     gains: Gains,
     words: Option<Words>,
@@ -178,10 +268,15 @@ struct Watch {
 
 impl Watch {
     fn look(&mut self, shared: &Mutex<Model>) {
-        let model = lock(shared);
+        let mut model = lock(shared);
         let Some(server) = model.tools.server.clone() else {
             return;
         };
+        let clients = server.clients();
+        if std::mem::replace(&mut self.clients, clients) != clients {
+            // For the settings page.
+            model.touch();
+        }
         let generation = model.tools.generation;
         let now = (generation, model.version);
         let seen = self.seen.replace(now);
@@ -320,7 +415,7 @@ fn fight(fight: &Fight, over: bool, names: &Names, numbers: &mut Numbers) -> Opt
             "name": names.monster(id),
             "level": enemy.level,
             "hp": enemy.hp,
-            "max_hp": enemy.max_hp,
+            "max_hp": fight.max_hp(*entity),
             "resistances": enemy.resists.map(fight_file::resistances),
         }))
     });
@@ -340,11 +435,9 @@ fn fight(fight: &Fight, over: bool, names: &Names, numbers: &mut Numbers) -> Opt
 }
 
 fn fight_end(fight: &Fight) -> Option<Value> {
-    // Without the gear, which could identify the player.
-    let log = fight_file::export(fight, &ENGLISH_NAMES, false).ok()??;
     Some(json!({
         "type": "fight_end",
         "started": fight.started()?,
-        "log": serde_json::from_str::<Value>(&log).ok()?,
+        "log": serde_json::from_str::<Value>(&log(fight)?).ok()?,
     }))
 }

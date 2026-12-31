@@ -87,12 +87,6 @@ impl Combat {
             .and_then(origins::ability)
             .or_else(|| origins::gadget(kind?))
             .or_else(|| self.made_by.get(&owner?)?.origin);
-        let made = Made {
-            origin,
-            ability,
-            kind,
-        };
-        self.made_by.insert(id, made);
         let entity = Entity {
             kind: Kind::Gadget { owner },
             level: None,
@@ -101,9 +95,14 @@ impl Combat {
             resists: None,
         };
         self.entities.insert(id, entity);
-        if let Some(step) = steps::gadget(kind, ability) {
-            self.step(at, owner, step);
-        }
+        let step = steps::gadget(kind, ability).and_then(|step| self.step(at, owner, step));
+        let made = Made {
+            origin,
+            ability,
+            kind,
+            step,
+        };
+        self.made_by.insert(id, made);
     }
 
     pub(super) fn changed_stats(&mut self, at: i64, message: Message) {
@@ -146,7 +145,11 @@ impl Combat {
                 && enemy.kind == entity.kind
                 && enemy.hp != Some(0.0)
             {
-                *enemy = entity.clone();
+                if !entity.shrunk_since(enemy) {
+                    *enemy = entity.clone();
+                } else if entity.hp == Some(0.0) {
+                    enemy.hp = entity.hp;
+                }
             }
         }
         if let Some(id) = id {
@@ -282,6 +285,11 @@ impl Entity {
     pub(super) fn healed_since(&self, then: &Self) -> bool {
         let full = |e: &Self| Some(e.hp? >= e.max_hp?);
         then.hp != Some(0.0) && full(then) == Some(false) && full(self) == Some(true)
+    }
+
+    /// A test dummy put back as it was, for example. If the fight goes on, the next hit tells.
+    fn shrunk_since(&self, then: &Self) -> bool {
+        self.max_hp < then.max_hp
     }
 
     fn props(&mut self, message: Message, field: u32) {
