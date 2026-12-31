@@ -22,7 +22,9 @@
   the map shows it (`World::challenges`). Command 8557 ends one; its field 7 is 1 on success.
 - A Seelie (`seelie`) waits away from its court, which is in the same group: 0 empty, 201 when
   it arrives, 203 2 s later, with the chest. The map shows it where it was first seen, then its
-  court. Seen twice; a group with several Seelies was not. The same Seelie has three courts
+  court. Seen twice; a group with several Seelies was not. A finished one stays finished: its
+  court can be placed again at 0 before 203 comes, and opening the chest of its group is enough
+  when the court is not known. The same Seelie has three courts
   (`courts`): the one of the desert of Sumeru was missing, and its Seelies stayed to do. Seelies of
   another kind (warming, Electro) are not followed.
 - An oculus is followed like a chest (`Kind::Oculus`, by the item it gives): sent while it is to

@@ -219,6 +219,63 @@ fn a_seelie_of_the_desert_is_known_as_soon_as_its_court_is() {
 }
 
 #[test]
+fn a_finished_seelie_stays_finished() {
+    let object = |id, kind, config, state, x| {
+        let gadget = [
+            int(1, kind),
+            int(2, 133319035),
+            int(3, config),
+            int(6, state),
+        ];
+        let parts = [int(2, id), message(4, &[at(x, 0.)]), message(13, &gadget)];
+        message(7, &parts)
+    };
+    let guide = object(8, 70710010, 2, 0, 100.);
+    let court = |state| object(9, 70710006, 1, state, 50.);
+    let opened = [int(7, 133319035), int(13, 35002), int(14, 3)].concat();
+    let mut world = in_teyvat();
+    received(&mut world, 1, 23648, &guide);
+    // The starter of a challenge is not its court.
+    received(&mut world, 1, 23648, &object(7, 70350083, 3, 0, 0.));
+    assert_eq!(world.challenges.len(), 2);
+    received(&mut world, 1, 23648, &court(0));
+    assert_eq!(world.challenges.len(), 2);
+    let seelie = |world: &World| {
+        let mut all = world.challenges.iter();
+        all.find(|c| c.task == Task::Seelie).unwrap().progress
+    };
+    // What the player marked is not what the game said.
+    world.mark_challenge(133319035, 1, true);
+    received(&mut world, 2, 23648, &court(0));
+    assert_eq!(seelie(&world), Progress::ToDo);
+    for (state, progress) in [
+        (201, Progress::Running),
+        (999, Progress::Running),
+        (203, Progress::Done),
+        (0, Progress::Done),
+        (999, Progress::Done),
+    ] {
+        received(&mut world, 3, 20205, &[int(8, 9), int(14, state)].concat());
+        assert_eq!(seelie(&world), progress);
+        received(&mut world, 3, 23648, &court(state));
+        assert_eq!(seelie(&world), progress);
+    }
+
+    // Its court is not known: its chest tells.
+    let mut world = in_teyvat();
+    received(&mut world, 1, 23648, &guide);
+    received(&mut world, 2, 23648, &chest(77, 0));
+    let saved = world.challenges.clone();
+    assert!(received(&mut world, 3, 6884, &opened));
+    assert_eq!(seelie(&world), Progress::Done);
+    assert!(!received(&mut world, 4, 6884, &opened));
+    // As saved by an older version.
+    let mut later = World::default();
+    later.complete(world.chests.clone(), saved);
+    assert_eq!(seelie(&later), Progress::Done);
+}
+
+#[test]
 fn a_mora_chest_that_goes_away_was_taken() {
     let gadget = [int(1, 70210105), int(2, 133401001), int(3, 1)];
     let parts = [int(2, 7), message(4, &[at(0., 0.)]), message(13, &gadget)];
