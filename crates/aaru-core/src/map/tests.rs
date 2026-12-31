@@ -197,6 +197,10 @@ fn an_empty_answer_is_a_failure() {
 #[test]
 fn knows_chests_from_what_looks_like_them() {
     assert_eq!(Kind::of_gadget(70211012), Some(Kind::Exquisite));
+    // Level 4, like the Precious ones: only their name tells them apart.
+    assert_eq!(Kind::of_gadget(70210123), Some(Kind::Precious));
+    assert_eq!(Kind::of_gadget(73174104), Some(Kind::Luxurious));
+    assert_eq!(Kind::of_gadget(70211150), Some(Kind::Remarkable));
     assert_eq!(Kind::of_gadget(70217027), Some(Kind::Mora));
     assert_eq!(Kind::of_gadget(70590004), Some(Kind::Oculus(107001)));
     // Seen in Natlan and in Sumeru, where they are not called the same.
