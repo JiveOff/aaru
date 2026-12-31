@@ -13,4 +13,5 @@ What Aaru does, one page per subject. New here? Start with
 - [Linux](../linux.md): the experimental version.
 
 Something is wrong, or missing here?
-[Open an issue](https://github.com/JiveOff/aaru/issues/new/choose).
+[Open an issue](https://github.com/JiveOff/aaru/issues/new/choose), or ask on
+[our Discord](https://discord.gg/SxcxNnhSnj).
