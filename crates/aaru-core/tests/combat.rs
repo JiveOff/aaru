@@ -974,6 +974,18 @@ fn a_test_goes_on_as_long_as_its_timer_runs() {
     assert_eq!(combat.fights[1].tally(count).seconds(), 3.0);
     combat.settle(260_000);
     assert!(combat.over());
+
+    // Back in the stage: this one has its own timer, and the one left does not change.
+    combat.command(270_000, p().loading.command, &loading);
+    combat.command(270_100, clock, &timer(p().stage_timer.stopped));
+    assert!(!combat.timing());
+    combat.command(280_000, clock, &timer(p().stage_timer.started));
+    let again = hit(ODETTE, SLIME, 6000.0, 3, &[]);
+    combat.command(282_000, hits, &again);
+    combat.command(282_040, hits, &again);
+    combat.command(290_000, clock, &timer(p().stage_timer.stopped));
+    assert_eq!(combat.fights[1].tally(count).seconds(), 3.0);
+    assert_eq!(combat.fights[2].tally(count).seconds(), 10.0);
 }
 
 #[test]

@@ -10,15 +10,17 @@ const TRIGGER_MS: i64 = 1_000;
 impl Combat {
     /// The timer of the DPS test going on.
     pub(super) fn running_timer(&mut self) -> Option<&mut Timer> {
-        self.dps_test?;
-        let timer = self.fights.back_mut()?.timer.as_mut()?;
-        timer.stop.is_none().then_some(timer)
+        if !self.timing() {
+            return None;
+        }
+        self.fights.back_mut()?.timer.as_mut()
     }
 
     /// A DPS test is on: its duration changes without any hit.
     pub fn timing(&self) -> bool {
         let timer = self.fights.back().and_then(|f| f.timer);
-        self.dps_test.is_some() && timer.is_some_and(|t| t.stop.is_none())
+        // A test left before its end never gets its stop: the next one is not its sequel.
+        self.dps_test.is_some() && !self.over() && timer.is_some_and(|t| t.stop.is_none())
     }
 
     pub(super) fn enter_stage(&mut self, id: Option<u64>) {
@@ -53,9 +55,8 @@ impl Combat {
         }
         let state = timer.int(p.state);
         if state == Some(p.started) {
-            let last = self.fights.back().and_then(|f| f.timer);
             // Otherwise it may only be the end of a pause, which was never seen.
-            if last.is_none_or(|t| t.stop.is_some()) {
+            if !self.timing() {
                 let hit = self.last_confirmed().filter(|_| test.on_hit);
                 let trigger = hit.filter(|hit| at - hit <= TRIGGER_MS);
                 let timer = Timer::new(at);
@@ -68,8 +69,7 @@ impl Combat {
             self.timer = None;
             // The game only counts what the server confirmed before the stop.
             let last_hit = self.last_confirmed().unwrap_or(at);
-            let last = self.fights.back_mut().and_then(|f| f.timer.as_mut());
-            if let Some(running) = last.filter(|t| t.stop.is_none()) {
+            if let Some(running) = self.running_timer() {
                 let elapsed = timer.int(p.elapsed).map(u64::cast_signed);
                 running.stop = Some(Stop {
                     elapsed: elapsed.unwrap_or(at - running.start),

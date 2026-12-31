@@ -401,6 +401,9 @@ impl Combat {
 
     /// Enemies are gone, even if the fight may still go on.
     fn released(&self) -> bool {
+        if self.timing() {
+            return false;
+        }
         let first = self.fights.back().and_then(Fight::first_at);
         let gone =
             matches!(self.engaged, Engaged::No { since } if first.is_some_and(|f| since >= f));
