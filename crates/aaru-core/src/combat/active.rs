@@ -133,7 +133,7 @@ impl Active {
     fn is_constant(&self, holder: EntityId) -> bool {
         let shared = matches!(
             self.buff.origin(),
-            Some(Origin::Resonance | Origin::Moonsign)
+            Some(Origin::Resonance | Origin::Moonsign | Origin::LeyLine)
         );
         self.endless && (shared || self.buff.source.entity() == Some(holder))
     }

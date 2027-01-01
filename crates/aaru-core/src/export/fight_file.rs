@@ -99,6 +99,7 @@ pub fn origin(origin: buffs::Origin) -> (&'static str, Option<u64>) {
         Origin::Resonance => ("resonance", None),
         Origin::Reaction => ("reaction", None),
         Origin::Moonsign => ("moonsign", None),
+        Origin::LeyLine => ("ley_line", None),
     }
 }
 

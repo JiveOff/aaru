@@ -25,6 +25,14 @@ PLACES = [
     "MonsterAbilities/ConfigAbility_Monster_MagBeast_Debuff.json",
     "MonsterAbilities/ConfigAbility_Monster_Magbeast_Gecko.json",
 ]
+# The effects of domains, the Spiral Abyss and events: only those that the game describes.
+STAGE_PLACES = [
+    "ConfigAbility_LevelBuff*.json",
+    "ConfigAbility_Activity*.json",
+    "ActivityAbilities/*.json",
+    "MonsterAffixAbilities/*.json",
+]
+STAGES = "BinOutput/LevelEntity/"
 MONSTER_ABILITIES = ABILITIES + "MonsterAbilities/"
 MONSTERS = "BinOutput/Monster/"
 TALENTS = "BinOutput/Talent/"
@@ -35,6 +43,7 @@ GADGET_IDS = "ExcelBinOutput/GadgetExcelConfigData.json"
 TABLES = {
     name: f"ExcelBinOutput/{name}ExcelConfigData.json"
     for name in (
+        "AbilityOverride",
         "Avatar",
         "AvatarSkill",
         "AvatarSkillDepot",
@@ -45,9 +54,11 @@ TABLES = {
         "ProudSkill",
         "ReliquarySet",
         "TeamResonance",
+        "TowerSchedule",
         "Weapon",
     )
 }
+TABLES["Stage"] = "ExcelBinOutput/DungeonLevelEntityConfigData.json"
 
 ELEMENTS = {
     "Fire": "pyro",
@@ -148,7 +159,7 @@ FIELD_TABLES = {
 FIELD_STACKS = "_StarSuperconductor_AllCountGV_OnAvatar"
 
 # A constellation only raises what a talent already gives.
-ORDER = ["reaction", "moonsign", "resonance", "skill", "burst", "attack", "passive", "c1", "c2", "c3", "c4", "c5", "c6", "weapon", "set"]
+ORDER = ["reaction", "moonsign", "resonance", "ley_line", "skill", "burst", "attack", "passive", "c1", "c2", "c3", "c4", "c5", "c6", "weapon", "set"]
 # Effects of the player's side, when nothing says where they come from.
 OWN = r"Avatar_(?!TPS)|Ability_|ElementAbility_|TeamAbility_|TeamResonance_|Weapon_|Relic_"
 # Effects of places and enemies.
@@ -532,9 +543,43 @@ def sources(tables, english):
     return found
 
 
+def ability_names(value):
+    if isinstance(value, dict):
+        if name := value.get("abilityName"):
+            yield name
+        for inner in value.values():
+            yield from ability_names(inner)
+    elif isinstance(value, list):
+        for inner in value:
+            yield from ability_names(inner)
+
+
+def ley_lines(tables, stages, texts):
+    """The name of each effect of a stage that the game describes: its own title, that of the
+    Spiral Abyss's blessing, or "Ley Line Disorder", as the game shows it."""
+    english = texts["en"]
+    usual = [h for h, text in english.items() if text == "Ley Line Disorder"]
+    if not usual:
+        sys.exit("no text for the Ley Line Disorders")
+    # Some translations are plural.
+    usual = min(usual, key=lambda h: (len(texts["fr"].get(h, "")), int(h)))
+    blessings = {s.get("monthlyLevelConfigId"): s.get("buffnameTextMapHash") for s in tables["TowerSchedule"]}
+    found = {}
+    for row in tables["Stage"]:
+        if not english.get(str(row.get("descTextMapHash"))):
+            continue
+        titles = (blessings.get(row["id"]), row.get("switchTitleTextMapHash"))
+        title = next((t for t in titles if english.get(str(t))), None)
+        for name in ability_names(stages.get(row.get("levelConfigName"))):
+            found.setdefault(name, set()).add(title)
+    # One used under several titles has none of them.
+    return {name: titles.pop() if len(titles) == 1 and None not in titles else int(usual) for name, titles in found.items()}
+
+
 def main():
     commit = sys.argv[1] if len(sys.argv) > 1 else None
-    paths = [ABILITIES + p for p in PLACES] + [MONSTER_ABILITIES, MONSTERS, TALENTS, GADGETS, AVATARS, GADGET_IDS, COMBAT]
+    paths = [ABILITIES + p for p in PLACES] + [MONSTER_ABILITIES, MONSTERS, TALENTS, GADGETS, AVATARS, GADGET_IDS, COMBAT, STAGES]
+    paths += [ABILITIES + p for p in STAGE_PLACES]
     paths += [*TABLES.values(), *text_files()]
     with source(commit, paths) as game:
         effects = []
@@ -545,6 +590,12 @@ def main():
                 own = game.root / AVATARS / path.name.replace("ConfigAbility_Avatar_", "ConfigAvatar_")
                 avatar = json.loads(own.read_text("utf-8")) if own.is_file() else {}
                 effects.append((json.loads(path.read_text("utf-8")), avatar))
+        stage_effects = [
+            json.loads(path.read_text("utf-8"))
+            for place in STAGE_PLACES
+            for path in sorted((game.root / ABILITIES).glob(place))
+        ]
+        stages = {k: v for c in configs(game.root / STAGES) if isinstance(c, dict) for k, v in c.items()}
         talents = [c for c in configs(game.root / TALENTS) if isinstance(c, dict)]
         gadgets = {k: v for c in configs(game.root / GADGETS) if isinstance(c, dict) for k, v in c.items()}
         gadget_ids = {row["id"]: row.get("jsonName") for row in game.read(GADGET_IDS)}
@@ -559,6 +610,12 @@ def main():
         commit = game.commit
 
     known = sources(tables, texts["en"])
+    disorders = ley_lines(tables, stages, texts)
+    known |= {name: ("ley_line", text, None) for name, text in disorders.items() if name not in known}
+    for config in stage_effects:
+        entries = [entry.get("Default") or entry for entry in config] if isinstance(config, list) else []
+        effects.append(([entry for entry in entries if entry.get("abilityName") in disorders], {}))
+    overrides = {row.get("abilityName"): row for row in tables["AbilityOverride"]}
     late = {row.get("openConfig") for row in tables["ProudSkill"] if row.get("proudSkillType") == 5}
     debuffs = {text for steps in DEBUFFS.values() for text in steps.values()}
     debuffs = {text: min(int(h) for h, t in texts["en"].items() if t == text) for text in debuffs}
@@ -582,7 +639,7 @@ def main():
             name = ability.get("abilityName")
             places[name] = sorted(ability.get("modifiers") or {})
             if kinds := set(tags(ability)) - {None}:
-                if not re.match(OTHERS, name):
+                if name not in disorders and not re.match(OTHERS, name):
                     made[name] = [kind for kind in ATTACKS if kind in kinds]
             steps, used = {}, set()
             # The game numbers these steps in alphabetical order.
@@ -635,7 +692,10 @@ def main():
                     names[debuffs[text]] = None
             if steps:
                 # A parameter that is zero here is set by the game while playing.
-                params = {p: v for p, v in (ability.get("abilitySpecials") or {}).items() if p in used and v}
+                params = dict(ability.get("abilitySpecials") or {})
+                if name in disorders and (row := overrides.get(name)):
+                    params |= zip(row["paramNameList"], row["paramValueList"])
+                params = {p: v for p, v in params.items() if p in used and v}
                 out[name] = {"params": params, "steps": steps}
     for effect in out.values():
         for bonus in (b for step in effect["steps"].values() for b in step.get("bonuses", [])):
