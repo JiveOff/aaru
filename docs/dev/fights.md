@@ -461,7 +461,8 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   `[[brighter]]`) is tried with and without, for the characters of `nightsoul`.
 - DEF: what lowers the DEF of the enemy (`def%`, 90% at most) and what the attack ignores of it
   (`ignored_def`) multiply each other.
-- A buff without its amount leaves its hits out, unless a `[[bonus]]` of `rules.toml` works it out
+- A buff without its amount leaves its hits out, unless `own` has what the game can give (each amount
+  is tried: Neuvillette's first constellation) or a `[[bonus]]` of `rules.toml` works it out
   (Skirk's Extinction).
 - Older files have no event for the Pyro, Hydro and Dendro resonances: `rules.toml` has their
   stats, for full teams.

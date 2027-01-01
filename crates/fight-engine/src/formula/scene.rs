@@ -495,13 +495,24 @@ impl<'a> Scene<'a> {
         })
     }
 
-    /// Whether the file tells, at any time, what an effect gives to a stat: without its event, it
-    /// is not there.
+    /// Whether the file tells, at any time, the amount that an effect gives to a stat: without its
+    /// event, it is not there.
     pub fn ever_tells(&self, ability: u64, stat: &str, name: &str) -> bool {
+        let tells = |change: &Change| {
+            change.stat == stat && (change.value.is_some() || change.formula.is_some())
+        };
         self.buffs.iter().any(|(_, buff)| {
-            buff.to == name
-                && buff.ability.hash() == Some(ability)
-                && buff.stats.iter().any(|change| change.stat == stat)
+            buff.to == name && buff.ability.hash() == Some(ability) && buff.stats.iter().any(tells)
+        })
+    }
+
+    /// Whether an effect is there without what it gives to a stat.
+    pub fn lacks(&self, ability: u64, stat: &str, name: &str, t: i64) -> bool {
+        self.on(name, t).any(|(_, buff)| {
+            buff.ability.hash() == Some(ability)
+                && buff.stats.iter().any(|change| {
+                    change.stat == stat && change.value.is_none() && change.formula.is_none()
+                })
         })
     }
 
@@ -595,7 +606,10 @@ impl<'a> Scene<'a> {
                     stat if stat == own => Stat::Bonus,
                     _ => continue,
                 };
-                if change.value.is_none() && self.has_rule(buff, from, kind, element) {
+                if change.value.is_none()
+                    && change.formula.is_none()
+                    && (self.has_rule(buff, from, kind, element) || self.is_own(buff, change, from))
+                {
                     continue;
                 }
                 if change.reach.is_some() && attack.reach.is_none() {
@@ -739,6 +753,18 @@ impl<'a> Scene<'a> {
             limits.iter().any(allows)
         } else {
             return None;
+        })
+    }
+
+    /// Whether `Member::own` tries what an effect of the character has no amount for.
+    fn is_own(&self, buff: &Buff, change: &Change, from: &str) -> bool {
+        let key = self.sheet(from).map(|sheet| &sheet.character.key);
+        let kind = key.and_then(|key| self.tables.characters.get(key));
+        let mut own = kind.into_iter().flat_map(|kind| &kind.own);
+        own.any(|raised| {
+            Some(raised.ability) == buff.ability.hash()
+                && raised.stat == change.stat
+                && !self.ever_tells(raised.ability, &raised.stat, from)
         })
     }
 

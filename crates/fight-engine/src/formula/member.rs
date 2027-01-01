@@ -488,7 +488,11 @@ impl<'a> Member<'a> {
                     continue;
                 }
                 let found = known(raised.ability, &raised.formula);
-                if raised.told && (!found.sure || found.zero) {
+                let silent = || {
+                    self.scene
+                        .lacks(raised.ability, &raised.stat, self.name, strike.t)
+                };
+                if raised.told && (!found.sure || found.zero) && !silent() {
                     continue;
                 }
                 certain |= raised.certain

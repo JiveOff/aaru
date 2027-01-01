@@ -1583,3 +1583,28 @@ fn a_teammate_can_make_an_attack_with_the_talent_of_another() {
     let check = formula_with(&file, &tables);
     assert_eq!((check.confirmed, check.unchecked), (1, 1));
 }
+
+#[test]
+fn a_buff_without_its_amount_is_tried_with_those_of_the_game() {
+    let (mut tables, hit) = with_skill("cryo");
+    tables["abilities"]["2"]["attacks"][0]["tags"] = json!(["Star"]);
+    tables["abilities"]["2"]["params"]["each"] =
+        json!({ "values": [[2, [0.2], []], [2, [0.4], []]] });
+    tables["characters"]["Skirk"]["own"] = json!([{
+        "ability": 2, "stat": "damage", "formula": ["each"], "tags": ["Star"],
+        "needs": ["a2"], "certain": true, "told": true,
+    }]);
+    let mut silent = buff(0, "c1", "damage", 0.0);
+    silent["stats"][0]
+        .as_object_mut()
+        .expect("a change")
+        .remove("value");
+    silent["ability_hash"] = json!(2);
+    silent.as_object_mut().expect("a buff").remove("ability");
+    let hits = [hit(100, 207.0 * 1.4), hit(200, 207.0 * 1.3)];
+    let check = formula_with(&fight([vec![silent], hits.to_vec()].concat()), &tables);
+    assert_eq!((check.inferred, check.unchecked), (1, 1));
+    // An event would tell it.
+    let check = formula_with(&fight(hits.to_vec()), &tables);
+    assert_eq!((check.inferred, check.unchecked), (0, 2));
+}
