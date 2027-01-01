@@ -134,6 +134,7 @@ pub fn a_fight() -> Fight {
             vital(1, Gauge::Special, 12.5),
             vital(2, Gauge::Hp, 4_000_000.0),
         ],
+        bonds: vec![vital(1, Gauge::Bond, 25_090.47)],
         timer: Some(Timer {
             start: 999_000,
             stop: Some(Stop {

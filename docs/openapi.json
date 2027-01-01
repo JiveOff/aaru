@@ -950,6 +950,7 @@
               "hp",
               "energy",
               "special_energy",
+              "bond",
               "buff",
               "press",
               "move",
@@ -976,7 +977,7 @@
           },
           "of": {
             "type": "string",
-            "description": "`ref`, for `hp` and energy."
+            "description": "`ref`, for `hp`, energy and `bond`."
           },
           "by": {
             "type": "string",
