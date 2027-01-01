@@ -83,7 +83,7 @@ pub const SESSIONS: &str = "sessions.json";
 pub const FIGHTS: &str = "fights";
 
 /// Everything kept about an account. A new file must be added here.
-const ALL: [&str; 18] = [
+pub(crate) const ALL: [&str; 18] = [
     ROSTER, ACCOUNT, HISTORY, GOALS, MARKS, WISHES, LEDGER, CHESTS, CHALLENGES, HARVEST, TICKS,
     FOUND, PASSED, TRAIL, SESSIONS, FIGHTS, ALERTS, UNFINISHED,
 ];
