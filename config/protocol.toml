@@ -344,6 +344,8 @@ step = 1
 instance = 5
 number = 7
 caster = 15
+# Number of a buff that the server gives, such as food: only there for these.
+server = 4
 ended = 3
 effect = 5
 effect_hash = 2

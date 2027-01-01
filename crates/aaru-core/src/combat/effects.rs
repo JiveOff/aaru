@@ -51,6 +51,7 @@ impl Combat {
             && let step = int(p.effect.step).unwrap_or_default()
             && let own = int(p.effect.number).and_then(|n| self.abilities.get(&(target, n)))
             && (is_from_another(entry, target)
+                || int(p.effect.server).is_some()
                 || own.is_some_and(|effect| buffs::is_resonance(*effect, step)))
         {
             self.buff(at, target, entry, entry.message(p.reaction.data));
@@ -173,7 +174,10 @@ impl Combat {
         } else {
             computed.unwrap_or_default()
         };
-        let source = if caster == target {
+        let source = if int(head, p.server).is_some() {
+            // Food or a benediction of the Abyss: nobody's talent.
+            Source::Unattributed
+        } else if caster == target {
             self.source(target)
         } else {
             self.origin(caster, target).0

@@ -160,8 +160,10 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
   reactions, one effect on each character). The others are only known from the data.
 - The benedictions that the player chooses in the Spiral Abyss (origin `benediction`, with the
   game's ID) come from `TowerBuffExcelConfigData`, then `BuffExcelConfigData` and
-  `ItemAbilities.json`. They have no name: their text is shown. It is the server that puts them on
-  the team: **not seen on a recording yet**, so nothing says that they come as the other effects do.
+  `ItemAbilities.json`. They have no name: their text is shown. The server
+  puts them on the team, as it does for food. Food was seen on a recording (22 messages): its effect
+  comes in the usual report (command 6247, kind 1), with the hash of its name, no caster, no amount,
+  and `server` in its head. Benedictions should come the same way: **not seen on a recording yet**.
 - When the team is sent again (loading screen, restarted challenge), the game puts the
   effects back on it without ending the old ones: those are forgotten.
 - The name's hash comes with each start, also when a projectile or a summon is the
