@@ -79,7 +79,7 @@ fn lists(roster: &Roster, names: &Names, hidden: &HiddenRarities) -> Value {
         .characters
         .iter()
         .map(|c| {
-            let [auto, skill, burst] = c.base_talents;
+            let [auto, skill, burst] = c.exported_talents();
             json!({
                 "key": character(c.avatar, names),
                 "level": c.level,
@@ -277,6 +277,24 @@ mod tests {
             "format": "GOOD", "version": 3, "source": "Aaru", "characters": [],
         });
         assert_eq!(good, expected);
+    }
+
+    #[test]
+    fn talents_start_at_one() {
+        let names = Names::load(crate::lang::Lang::English).unwrap();
+        // The Traveler, before any element.
+        let roster: Roster = serde_json::from_value(json!({
+            "characters": [{
+                "avatar": 10000007, "guid": 9, "level": 1, "experience": 0,
+                "ascension": 0, "constellations": 0, "friendship": 1, "depot": 701,
+                "talents": [0, 0, 0], "base_talents": [0, 0, 0], "stats": {},
+                "equipped": [],
+            }],
+            "items": {},
+        }))
+        .unwrap();
+        let talent = &object(&roster, &names)["characters"][0]["talent"];
+        assert_eq!(*talent, json!({ "auto": 1, "skill": 1, "burst": 1 }));
     }
 
     #[test]

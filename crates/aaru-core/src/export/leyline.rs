@@ -285,7 +285,7 @@ fn characters(roster: &Roster, names: &Names, file: &mut Map<String, Value>) {
     let mut more = Map::new();
     for c in &roster.characters {
         let key = key(c, names);
-        let [auto, skill, burst] = c.base_talents;
+        let [auto, skill, burst] = c.exported_talents();
         list.push(json!({
             "key": key,
             "level": c.level,

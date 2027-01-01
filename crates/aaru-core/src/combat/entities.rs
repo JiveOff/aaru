@@ -21,17 +21,25 @@ impl Combat {
             // players' characters do too.
             if !self.lobby
                 && let Some(Kind::Avatar(avatar)) = self.kind(id)
-                && (self.team.is_empty() || self.team_avatars().contains(&avatar))
             {
-                self.on_field = Some(avatar);
-                self.played.push_back((at, id));
-                if self.played.len() > KEPT_SWAPS {
-                    self.played.pop_front();
-                }
-                if let Some(fight) = running(&mut self.fights, self.end) {
-                    fight.field.push((at, id));
+                if self.team.is_empty() || self.team_avatars().contains(&avatar) {
+                    self.take_field(at, id, avatar);
+                } else {
+                    self.stranger = Some((at, id));
                 }
             }
+        }
+    }
+
+    fn take_field(&mut self, at: i64, id: EntityId, avatar: u64) {
+        self.stranger = None;
+        self.on_field = Some(avatar);
+        self.played.push_back((at, id));
+        if self.played.len() > KEPT_SWAPS {
+            self.played.pop_front();
+        }
+        if let Some(fight) = running(&mut self.fights, self.end) {
+            fight.field.push((at, id));
         }
     }
 
@@ -69,6 +77,12 @@ impl Combat {
         // The game puts their effects back, without a word on the old ones.
         self.forget_buffs(|_, kind| !matches!(kind, Some(Kind::Monster(_))));
         self.claim_early_hits();
+        if let Some((at, id)) = self.stranger.take()
+            && self.team.contains(&id)
+            && let Some(Kind::Avatar(avatar)) = self.kind(id)
+        {
+            self.take_field(at, id, avatar);
+        }
     }
 
     /// A projectile or summon created by the game itself.
