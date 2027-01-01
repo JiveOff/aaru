@@ -34,6 +34,28 @@ Who triggered a reaction, and who buffs whom.
   fights are the game's.
 - The fight export has one `reaction` event for each trigger.
 
+## Auras
+
+`crates/aaru-core/src/combat/auras.rs`, in `Fight.auras` and the `aura` events of the fight export. What is
+left of each element on an enemy, in U (the game counts 25 for 1U). Not shown anywhere yet.
+
+- The player's client works the auras out and reports them to the server, all in command 6247:
+  - kind 1, as for buffs: the aura starts or ends. It is an effect of the world
+    (`ElementAbility_StickWater`...), without an amount;
+  - kind 7, just before the start: a value shared by the enemy's effects gives the amount
+    (`Ability_StickWater_Durability`: 20 for 1U, 40 for 2U). It is only sent when it changes: the
+    last one holds for the next start. The names come from `ConfigAbility_Element.json`;
+  - kind 16 (`timer` in `[effect]`): what is left and how much goes away in a second, here in the
+    game's own amounts instead of percents. Sent when the element is put again, when a reaction takes
+    some, and when hits slow it down.
+- Nothing is sent while it goes down by itself, nor always when it reaches zero.
+- At the start, the rate is worked out from the durations of the same file: 7 s, plus 2.5 s for each U
+  of the attack; Quicken 6 s, plus 5 s for each U left. Frozen starts at 0.4 U per second, and the
+  game sends its rate again about every 0.3 s, as it climbs. Burning is 2 U and does not go down.
+- Electro-Charged is an effect of its own (`ElementAbility_Electric`), left out: Hydro and Electro
+  each keep their aura.
+- Not read: the elements of an enemy that appears with some already.
+
 ## Buffs
 
 `crates/aaru-core/src/combat/buffs.rs`, in `Fight.buffs`. Shown below the DPS chart, on the same axis, and
