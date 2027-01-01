@@ -378,7 +378,8 @@ def field_tables(config):
 def given(actions):
     """The other steps of its effect that a step puts on someone."""
     if isinstance(actions, dict):
-        if actions.get("$type") in ("AttachModifier", "ApplyModifier"):
+        # The last one is for whoever is on the field.
+        if actions.get("$type") in ("AttachModifier", "ApplyModifier", "CurLocalAvatarMixinV2"):
             yield actions.get("modifierName")
         # One after the other, as the effect grows.
         yield from actions.get("modifierNameSteps") or []
