@@ -170,6 +170,9 @@ impl Combat {
             for ability in state.messages(p.entity.ability) {
                 self.ability(id, ability);
             }
+            if message.message(p.entity.avatar).is_some() {
+                self.shared_start(at, id, state.messages(p.entity.shared_param));
+            }
         }
         let kind = if let Some(avatar) = message.message(p.entity.avatar) {
             Kind::Avatar(avatar.int(p.entity.avatar_id)?)

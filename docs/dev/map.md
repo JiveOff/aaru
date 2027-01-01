@@ -20,6 +20,14 @@
   state 0 to do, 201 running, 202 done, still sent after a teleport and a new login,
   and for the challenges done long before Aaru (six of them, 2026-12-29);
   the map shows it (`World::challenges`). Command 8557 ends one; its field 7 is 1 on success.
+  Its pedestal has many numbers, all named `Challengestarter` in `GadgetExcelConfigData`. Seen in
+  game: 70350082 to 84 and 93. 70350092, 94 and those of Sumeru and of the mirages are in the
+  public scene scripts, with the same three states; with them, 274 of the 283 Time Trial Challenges
+  of the official map that have a script nearby are followed, 207 before. Of those under water,
+  70330658 to 660, 735 and 764 stand in Teyvat; the others are only known by their name. The ones of
+  events (`PursinaActivity`, `_Keep`, `MichiaeMatsuri`) are left out, and so is `_Special204`
+  (73003068): it stands four times in Natlan at state 204, and what it becomes once won is not
+  known. Which number stands on the Frost Moon and the other separate maps is not checked.
 - A Seelie (`seelie`) waits away from its court, which is in the same group: 0 empty, 201 when
   it arrives, 203 2 s later, with the chest. The map shows it where it was first seen, then its
   court. Seen twice; a group with several Seelies was not. A finished one stays finished: its
@@ -175,7 +183,8 @@
   point is chosen. For a chest locked by something unknown, it is the one of the nearest puzzle, 25 m at most, which also says
   what may lock it when the game does not: "Sealed Chest" at 6 m from the one under brambles.
 - The puzzles are the group 186 of the site, whose names are asked too, in the player's language.
-  The game does not say whether most are solved: the map only shows where they are. A challenge
+  The game does not say whether most are solved: the map only shows where they are, and the card
+  says so, except for the kinds that are followed (`Puzzle::is_followed`). A challenge
   or a Seelie that the game has shown replaces its point, and follows the switch of its kind
   (`Task::label`), with the same icon.
 - Each kind of puzzle has its icon and its switch: 113 of them in Teyvat, the 15 most common always
@@ -244,16 +253,15 @@
   game each had one region on the 7 maps, in both languages. One that no longer matches stays without a figure.
 - With `true_exploration`, the highest known follows ("109.2 / 112.4%"). That of a nation is the mean
   of its areas', left out when one of them has none or is exceeded by the player.
-- They are laid out like in the game: large, without a background, its "Exploration Progress:" in
-  white and the figure in yellow, at 100% too. In Inter SemiBold, which the maintainer prefers to bold (`crates/aaru/src/view/map/letters.rs`): the
+- They are laid out like in the game: large, without a background, the figure in yellow, at 100% too,
+  but without the game's "Exploration Progress:" (the maintainer's choice). In Inter SemiBold, which the maintainer prefers to bold (`crates/aaru/src/view/map/letters.rs`): the
   game's own font is under a commercial licence, and letters that only look like it were refused by
   the maintainer on 2027-01-01. The bar at the bottom left belongs to the window: green once complete.
 - What makes them easy to read, compared with a capture of the game on 2026-12-31: their size and
   weight, not an outline. The game shows fewer pins, though, as white as the letters: the teleport
   points under a name are faint (`Scene::paint_named`), and the letters have a soft shadow.
 - A name that is shown always has its figure: the room of the others counts it (`Label::apart`,
-  `FIGURE_ALONE`). Only "Exploration Progress:" goes while it does not fit (`Label::has_room`). Names
-  come and go in time (`Turn`), never along the zoom: it can stop anywhere.
+  `FIGURE_WIDTH`). Names come and go in time (`Turn`), never along the zoom: it can stop anywhere.
 - In a small world, the farthest zoom is already past 0.285: the region stays there up to 1.3 times the
   farthest zoom (`FROM_AFAR`), or its figure would never be seen.
 - The names have no switch since 0.1.6: one that was turned off before is ignored. Without the game,

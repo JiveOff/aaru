@@ -19,10 +19,8 @@ const TURN: f32 = 0.15;
 const LONGEST: usize = 24;
 /// Under a name, how much of it is explored: size of the letters, height of the line.
 const FIGURE: (f32, f32) = (12.5, 17.);
-/// About the width of one of its letters.
-const FIGURE_LETTER: f32 = 6.5;
-/// Kept free under a name for "109.0 / 112.4%", at least.
-const FIGURE_ALONE: f32 = 96.;
+/// Kept free for it: a little more than "109.0 / 112.4%".
+const FIGURE_WIDTH: f32 = 96.;
 
 pub(super) enum Names {
     Asked,
@@ -32,18 +30,10 @@ pub(super) enum Names {
     Laid(Rc<[Label]>),
 }
 
-/// Under a name.
-struct Figure {
-    /// Empty while there is only room for the figure.
-    before: &'static str,
-    figure: SharedString,
-    width: f32,
-}
-
 /// How much of a name shows, from 0 to 1.
 pub(super) struct Shown {
     on: f32,
-    figure: Option<Figure>,
+    figure: Option<SharedString>,
 }
 
 /// Something that comes or goes: which of the two, and since when.
@@ -124,8 +114,7 @@ impl Label {
     fn new(name: &Name, window: &mut Window) -> Self {
         let lines = cut(&name.text);
         let widths = lines.iter().map(|line| {
-            let line = [(line.clone(), white())];
-            let line = shape(&line, style(name.rank).0, window);
+            let line = shape(line, white(), style(name.rank).0, window);
             line.width.as_f32()
         });
         let width = widths.fold(0., f32::max);
@@ -153,9 +142,8 @@ impl Label {
         a.iter().zip(b).any(|(a, b)| *a && b)
     }
 
-    /// The zoom from which they no longer touch, each with a line of this width under it if it
-    /// has one.
-    fn apart(&self, other: &Self, figure: f32) -> f32 {
+    /// The zoom from which they no longer touch, each with its figure if it has one.
+    fn apart(&self, other: &Self) -> f32 {
         let upper = if self.at[1] < other.at[1] {
             self
         } else {
@@ -167,7 +155,7 @@ impl Label {
             FIGURE.1
         };
         let sides = [
-            self.half_with(figure) + other.half_with(figure),
+            self.half_width() + other.half_width(),
             self.half[1] + other.half[1] + below,
         ];
         let zoom = |axis: usize| {
@@ -177,19 +165,12 @@ impl Label {
         zoom(0).min(zoom(1))
     }
 
-    /// Whether the whole line fits, not the figure alone.
-    fn has_room(&self, line: f32, labels: &[Self], zoom: f32) -> bool {
-        let others = labels.iter().filter(|other| !std::ptr::eq(*other, self));
-        let mut others = others.filter(|other| other.meets(self) && zoom >= other.room);
-        others.all(|other| zoom >= self.apart(other, line))
-    }
-
     /// Half its width, with what is under it.
-    fn half_with(&self, figure: f32) -> f32 {
+    fn half_width(&self) -> f32 {
         if self.explored.is_empty() {
             self.half[0]
         } else {
-            self.half[0].max(figure / 2.)
+            self.half[0].max(FIGURE_WIDTH / 2.)
         }
     }
 
@@ -213,9 +194,7 @@ fn give_room(labels: &mut [Label]) {
         let (before, rest) = labels.split_at_mut(i);
         let label = &mut rest[0];
         let others = before.iter().filter(|other| other.meets(label));
-        label.room = others
-            .map(|other| other.apart(label, FIGURE_ALONE))
-            .fold(0., f32::max);
+        label.room = others.map(|other| other.apart(label)).fold(0., f32::max);
     }
 }
 
@@ -253,22 +232,11 @@ impl Stats {
         let nations = names.iter().any(|label| label.rank == Rank::Nation);
         let places = PLACES.max(farthest(self.map_view.map) * FROM_AFAR);
         let (now, animated) = (Instant::now(), self.animated());
-        let before = self.text().exploration.progress;
         let shown = names.iter().map(|label| {
             let shows = label.shows(zoom, nations, places);
             let on = label.turn.follow(shows, now, animated);
             let explored = self.explored_there(model, &label.explored);
-            let figure = explored.map(|explored| {
-                let figure = explored.figure;
-                let width = |text: &str| text.chars().count() as f32 * FIGURE_LETTER;
-                let line = width(before) + width(&figure);
-                let whole = label.has_room(line, names, zoom);
-                Figure {
-                    before: if whole { before } else { "" },
-                    width: if whole { line } else { width(&figure) },
-                    figure,
-                }
-            });
+            let figure = explored.map(|explored| explored.figure);
             Shown { on, figure }
         });
         let shown: Vec<Shown> = shown.collect();
@@ -379,8 +347,8 @@ impl Label {
     fn place(&self, shown: &Shown, middle: Point<Pixels>) -> Bounds<Pixels> {
         let [mut x, y] = self.half;
         let mut below = 0.;
-        if let Some(figure) = &shown.figure {
-            x = self.half_with(figure.width);
+        if shown.figure.is_some() {
+            x = self.half_width();
             below = FIGURE.1;
         }
         Bounds::from_corners(
@@ -393,9 +361,9 @@ impl Label {
         let (size, height) = style(self.rank);
         let mut top = point(place.center().x, place.origin.y);
         for line in &self.lines {
-            let parts = [(line.clone(), theme::text())];
             let line = Line {
-                parts: &parts,
+                text: line,
+                color: theme::text(),
                 size,
                 height,
                 on: shown.on,
@@ -404,12 +372,9 @@ impl Label {
             top.y += px(height);
         }
         if let Some(figure) = &shown.figure {
-            let parts = [
-                (figure.before.into(), theme::text()),
-                (figure.figure.clone(), theme::accent()),
-            ];
             let line = Line {
-                parts: &parts,
+                text: figure,
+                color: theme::accent(),
                 size: FIGURE.0,
                 height: FIGURE.1,
                 on: shown.on,
@@ -447,17 +412,6 @@ mod tests {
         give_room(&mut labels);
         // The second name waits for the figure too.
         assert_eq!(labels[1].room, 0.39);
-    }
-
-    #[test]
-    fn a_line_is_whole_once_it_fits() {
-        let mut labels = [label(Rank::Region, 0.), label(Rank::Region, 1000.)];
-        labels[0].explored.push(1);
-        give_room(&mut labels);
-        let whole = |zoom| labels[0].has_room(250., &labels, zoom);
-        assert!(!whole(0.15) && whole(0.18));
-        // The second name is not there yet.
-        assert!(whole(0.05));
     }
 
     #[test]

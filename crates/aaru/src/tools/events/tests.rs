@@ -78,6 +78,7 @@ pub fn with_gains(mut model: Model) -> Model {
         name: String::new(),
         pity: Some(76),
         live: true,
+        radiance: None,
     };
     model.wishes.wishes = vec![wish];
     model

@@ -236,10 +236,12 @@ gadget_state = 6
 # What there is to gather: gather = { item }. Left out for some objects.
 gadget_gather = 13
 gather_item = 1
-# Effects already in place: abilities = { state = { ability, repeated } }.
+# Effects already in place: abilities = { state = { ability, shared_param, both repeated } }.
 abilities = 21
 abilities_state = 1
 ability = 3
+# As in `[ability]`, by the effects of the entity. A change comes in a report.
+shared_param = 2
 
 # An effect: { name = { hash }, number on its caster }.
 [ability]
@@ -282,9 +284,18 @@ rock = 106
 [challenge]
 command = 5228
 group = 13
-# Objects of the game that start one. The last two, another copy of the second and the start of a
-# boat race, were only seen once done.
-starters = [70350082, 70350083, 70350084, 70350093, 70350250]
+# Objects of the game that start one: the same pedestal under several numbers, and the start of
+# a boat race. Which ones were seen: docs/dev/map.md.
+starters = [
+    70350082, 70350083, 70350084, # first regions
+    70350092, 70350093, 70350094,
+    70330334, 70330343, 70330344, # Sumeru
+    70330438, 70330439, 70330440, # in a mirage
+    70330658, 70330659, 70330660, # under water
+    70330735, 70330736, 70330737,
+    70330763, 70330764, 70330765,
+    70350250,                     # boat race
+]
 # State of a starter, as in `[object_state]`. Missing when it is to do, or failed.
 running = 201
 done = 202
@@ -309,12 +320,13 @@ group = 7
 config = 13
 
 # Sent by the player's client under a second after an entity appears: the steps of effects
-# it starts with. `entry` is that of `[reaction]`.
+# it starts with, and those it gives to who is there. `entry` is that of `[reaction]`.
 [first_effects]
 command = 22324
 entry = 10
 
-# Effects added during play: entry = { entity, data = { added = ability } }.
+# Effects added during play: entry = { entity, data = { added = ability } }. Among them, entries
+# like those of `[reaction]`, with the amounts that the effects start with.
 [abilities]
 command = 27029
 entry = 1
@@ -579,6 +591,9 @@ text = 11
 # `screen`: sent, empty, when the wish screen opens and each time another banner is chosen, so
 # the game never says which one is on display. Seen on 2026-12-27 and 2026-12-30.
 # `list`: its answer, the banners on offer. The history's key is in there: never write it down.
+# `radiance`: 1 for the whole result when Capturing Radiance plays. Seen on 2027-01-01 on a 5-star
+# won after three losses, absent from seven results without a 5-star. Left to see: a 5-star
+# without it.
 [wish]
 command = 24736
 screen = 27996
@@ -587,6 +602,7 @@ banner = 15
 entry = 13
 item = 15
 id = 1
+radiance = 400
 
 # What the game calls its web pages when it asks for the key of one. The answer is recognized by
 # its shape. The name of Feedback comes from other tools: not seen in a capture yet.

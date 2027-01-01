@@ -355,6 +355,7 @@ message StatChange {
   optional double value = 2;
   repeated string attacks = 3;
   repeated string elements = 4;
+  repeated string reactions = 5;
 }
 
 // `type` says which of the other fields are used.

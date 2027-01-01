@@ -94,6 +94,11 @@ pub struct Wish {
     /// takes its place.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub live: bool,
+    /// For a 5-star seen when it was made: whether the game said that Capturing Radiance played.
+    /// Kept to check what this field means, not shown yet. It is about all ten wishes of a
+    /// ten-pull.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub radiance: Option<bool>,
 }
 
 impl Wish {
@@ -150,20 +155,23 @@ pub fn made(at: i64, id: u16, message: &[u8], uid: u64) -> Vec<Wish> {
         let gacha = u16::try_from(message.int(p.wish.banner)?).ok()?;
         Banner::of(gacha)?;
         let time = server_time(at, timezone(uid))?;
+        let radiance = message.int(p.wish.radiance) == Some(1);
         let mut wishes = message
             .messages(p.wish.entry)
             .map(|entry| {
                 let id = entry.message(p.wish.item)?.int(p.wish.id)?;
                 let item = item_id(id);
+                let stars = wish_files::stars(item)?;
                 Some(Wish {
                     id: 0,
                     gacha,
                     time,
-                    stars: wish_files::stars(item)?,
+                    stars,
                     item,
                     name: String::new(),
                     pity: None,
                     live: true,
+                    radiance: (stars == 5).then_some(radiance),
                 })
             })
             .collect::<Option<Vec<_>>>()?;
