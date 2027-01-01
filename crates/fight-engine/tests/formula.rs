@@ -1122,3 +1122,38 @@ fn raiden_gathers_the_energy_of_the_others() {
     let check = formula_with(&file, &tables);
     assert_eq!((check.inferred, check.unchecked), (1, 1));
 }
+
+#[test]
+fn gear_can_depend_on_the_enemy() {
+    let mut tables = tables();
+    let bonus = json!({ "stat": "damage", "value": 0.2, "maybe": true });
+    tables["weapons"]["Sword"]["type"] = json!("SWORD");
+    tables["weapons"]["Sword"]["always"] = json!({ "ability": 9, "levels": [[bonus]] });
+    // 230 / 2 x 0.9, with 20% or not, and nothing between.
+    let hits = [103.5, 124.2, 112.0];
+    let hits = (1..)
+        .zip(hits)
+        .map(|(at, damage)| normal(at * 100, "physical", 1, false, damage));
+    let check = formula_with(&fight(hits.collect()), &tables);
+    assert_eq!((check.inferred, check.unchecked), (2, 1));
+}
+
+#[test]
+fn only_a_summon_keeps_the_bonus_of_an_element() {
+    let (mut tables, hit) = with_skill("cryo");
+    let mut gone = buff(0, "c1", "cryo_damage", 0.5);
+    gone["until"] = json!(1000);
+    // 230 x 2 x 1.5 / 2 x 0.9.
+    let late = hit(1500, 310.5);
+    let file = fight(vec![gone.clone(), late.clone()]);
+    assert_eq!(formula_with(&file, &tables).inferred, 1);
+
+    tables["abilities"]["2"]["attacks"][0]["kind"] = json!("normal");
+    let mut own = late;
+    own["origin"] = json!("attack");
+    let file = fight(vec![gone.clone(), own.clone()]);
+    assert_eq!(formula_with(&file, &tables).unchecked, 1);
+    own["summon"] = json!(true);
+    let file = fight(vec![gone, own]);
+    assert_eq!(formula_with(&file, &tables).inferred, 1);
+}

@@ -1,7 +1,7 @@
 //! What the game's data says of characters and gear: `data/damage.json`, made by
 //! `tools/build_damage.py`. Stats have the names of the GOOD format.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
 use serde::Deserialize;
@@ -27,6 +27,9 @@ pub struct Tables {
     /// The effects on a resistance that the hit that brings them has too.
     #[serde(default)]
     pub(crate) at_once: Vec<u64>,
+    /// Effects whose bonus to any damage is one of the stats that some attacks keep.
+    #[serde(default)]
+    pub(crate) damage_stats: HashSet<u64>,
     /// Which attacks the bonuses of an effect are for, by stat: one of these. Only when a file
     /// does not tell it all.
     #[serde(default)]
@@ -239,6 +242,9 @@ pub(crate) struct Worn {
     /// The types of weapons that it needs, if not any.
     #[serde(default)]
     pub holders: Vec<String>,
+    /// It depends on the enemy: nothing tells if a hit has it.
+    #[serde(default)]
+    pub maybe: bool,
 }
 
 #[derive(Debug, Deserialize)]

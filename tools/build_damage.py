@@ -347,6 +347,7 @@ def build(commit, t, text, formulas):
         "gadgets": gadgets,
         "extra": formulas.extra(),
         "at_once": formulas.at_once(),
+        "damage_stats": formulas.damage_stats(),
         "limits": formulas.limits(),
         "weapons": weapons,
         "sets": sets,

@@ -336,6 +336,9 @@ pub(super) struct Poured {
     pub kind: String,
     /// A number of a talent, such as `burst%5`.
     pub ratio: String,
+    /// Only for the attacks that the tables list for this ability.
+    #[serde(default)]
+    pub listed: bool,
 }
 
 /// A parameter that the game counts, from 0 to `most`, by constellation.

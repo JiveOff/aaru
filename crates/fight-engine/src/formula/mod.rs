@@ -265,7 +265,14 @@ fn expected(
     let kind = recipe.attack.kind.as_deref().or(strike.action);
     let read = if recipe.kept { recipe.at } else { strike.t };
     let direct = recipe.attack.direct.as_deref();
-    let given = scene.on_hit(place, read, kind, recipe.attack);
+    // The character's own attacks do not keep their bonuses, without a rule that says so.
+    let is_own = blow.origin.as_deref() == Some("attack") && !blow.summon;
+    let stats = if is_own && !recipe.usual {
+        strike.t
+    } else {
+        recipe.at
+    };
+    let given = scene.on_hit(place, (read, stats), kind, recipe.attack);
     let ways = given.ok_or(Reason::Amount)?.ways();
     if ways.is_empty() {
         return Err(Reason::Amount);
@@ -305,7 +312,7 @@ fn expected(
     let (mut flat, mut times) = (recipe.added, 1.0);
     if let Some(reaction) = raised {
         let raise = Raise::new(reaction, element).ok_or(Reason::Reaction)?;
-        let mastery = scene.stat("@em", from, recipe.at);
+        let mastery = scene.stat("@em", from, strike.t);
         let mastery = mastery.ok_or(Reason::Amount)?;
         let more = plain(&format!("{reaction}_reaction"))?;
         match raise {

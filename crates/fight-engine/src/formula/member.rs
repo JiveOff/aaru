@@ -281,8 +281,8 @@ impl<'a> Member<'a> {
         let mut found = Vec::new();
         for (index, at) in moments.into_iter().enumerate() {
             let more = self.strengthened(strike, at);
-            let poured = self.poured(place, strike, at);
             for (ability, attack) in &attacks {
+                let poured = self.poured(attack, place, strike, at);
                 let known = self.known(&pinned, at);
                 let bases = known(*ability, &attack.formula);
                 let mut crit = known(*ability, &attack.crit_damage);
@@ -460,35 +460,37 @@ impl<'a> Member<'a> {
         })
     }
 
-    /// What the special energy that the burst took adds to the base of the charged attacks.
-    fn poured(&self, place: usize, strike: &Strike, at: i64) -> f64 {
+    /// What the special energy that the burst took adds to the base of an attack.
+    fn poured(&self, attack: &Attack, place: usize, strike: &Strike, at: i64) -> f64 {
         let more = || {
-            let rule = RULES.poured.iter().find(|rule| rule.of == self.key)?;
-            if strike.kind() != Some(&rule.kind)
-                || self
-                    .scene
-                    .adds_flat(rule.ability.hash(), self.name, strike.t)
-            {
+            let mut rules = RULES.poured.iter().filter(|rule| rule.of == self.key);
+            let rule = rules.find(|rule| strike.kind() == Some(&rule.kind))?;
+            let ability = rule.ability.hash();
+            if rule.listed && !attack.added.iter().any(|(of, _)| *of == ability) {
+                return None;
+            }
+            let is_told = self.scene.ever_tells(ability, "flat_damage", self.name);
+            if is_told && !self.scene.adds_flat(ability, self.name, strike.t) {
                 return None;
             }
             let (talent, index) = rule.ratio.split_once('%')?;
             let ratio = number(index, self.talents.get(talent)?)?;
             let spent = RULES.spent.iter().find(|spent| spent.param == rule.param)?;
-            let points = self.points(spent, place, strike)?;
+            let points = self.points(spent, place, strike, is_told)?;
             Some(points * ratio * self.scene.stat("@atk", self.name, at)?)
         };
         more().unwrap_or_default()
     }
 
-    /// The special energy that counts for a hit.
-    fn points(&self, rule: &Spent, place: usize, strike: &Strike) -> Option<f64> {
+    /// The special energy that counts for a hit. `lasts`: the file tells that it still does.
+    fn points(&self, rule: &Spent, place: usize, strike: &Strike, lasts: bool) -> Option<f64> {
         let most = at_constellation(&rule.most, self.constellation).unwrap_or_default();
         let spent = match rule.lasts.filter(|_| strike.kind() != Some("burst")) {
             None => self.spent(place, strike.t)?,
-            Some(lasts) => {
+            Some(limit) => {
                 let earlier = self.scene.strikes.iter().enumerate().take(place).rev();
                 let burst = earlier
-                    .take_while(|(_, earlier)| strike.t - earlier.t <= lasts)
+                    .take_while(|(_, earlier)| lasts || strike.t - earlier.t <= limit)
                     .find(|(_, s)| self.owns(s.blow) && s.kind() == Some("burst"));
                 let Some((burst, last)) = burst else {
                     return Some(0.0);
@@ -497,7 +499,7 @@ impl<'a> Member<'a> {
                     let out = matches!(&event.what, What::Swap { to } if to != self.name);
                     out && (last.t..=strike.t).contains(&event.t)
                 });
-                if left {
+                if left && !lasts {
                     return Some(0.0);
                 }
                 self.spent(burst, last.t)?
@@ -518,7 +520,10 @@ impl<'a> Member<'a> {
         let mut sums = vec![(0.0, true)];
         let mut whole = true;
         for (ability, ways) in &attack.added {
-            if self.scene.adds_flat(*ability, self.name, t) {
+            let mut poured = RULES.poured.iter().filter(|rule| rule.of == self.key);
+            if poured.any(|rule| rule.ability.hash() == *ability)
+                || self.scene.adds_flat(*ability, self.name, t)
+            {
                 continue;
             }
             let mut more = Vec::new();
@@ -616,7 +621,7 @@ impl<'a> Member<'a> {
             }
         }
         for rule in &RULES.spent {
-            if let Some(points) = self.points(rule, place, strike) {
+            if let Some(points) = self.points(rule, place, strike, false) {
                 pinned.insert(rule.param.as_str(), Pinned::Value(points));
             }
         }

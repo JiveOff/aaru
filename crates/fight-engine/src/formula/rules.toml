@@ -163,6 +163,11 @@ ability = "Avatar_Mavuika_ElementalBurst"
 stat = "flat_damage"
 attack = "normal"
 
+[[narrow]]
+ability = "Avatar_Arlecchino_HealToHpDebts"
+stat = "flat_damage"
+attack = "normal"
+
 [[untold]]
 ability = "Bullet_Vodyanitsa_ElementalArt"
 value = 0.5
@@ -470,6 +475,15 @@ more = ["c1%1", "c1%2"]
 particle = "a1%1"
 every = 3000
 most = 60.0
+
+# Files that tell it have it with the ATK of before the fight.
+[[poured]]
+of = "Mavuika"
+ability = "Avatar_Mavuika_ElementalBurst"
+param = "_ABILITY_Mavuika_BurstEnergy"
+kind = "normal"
+ratio = "burst%4"
+listed = true
 
 [[poured]]
 of = "Mavuika"

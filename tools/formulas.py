@@ -209,9 +209,19 @@ def capped(mixin, fixed):
     return True, most
 
 
-def plain_changes(modifier, fixed):
+def depends_on_enemy(mixin):
+    """Whether the only conditions of a bonus are on the enemy that is hit, or on a shield: nothing
+    tells them."""
+    tests = [t for t in mixin.get("predicates") or [] if t["$type"] not in ("ByEntityTypes", "ByAttackType")]
+    return bool(tests) and all(
+        t["$type"] in ("ByHasShield", "ByHitBoxType") or t["$type"] in ON_ENEMY and not t.get("target")
+        for t in tests
+    )
+
+
+def plain_changes(modifier, fixed, worn=False):
     """What an effect changes without a condition, in the shape of a file's buff. `fixed`: what
-    the ability sets at its start."""
+    the ability sets at its start. For gear (`worn`), also the damage that depends on the enemy."""
     found = []
     for prop, value in (modifier.get("properties") or {}).items():
         if (stat := buffs.stat(prop)) and not stat.endswith(("speed", "resist")) and value:
@@ -220,7 +230,8 @@ def plain_changes(modifier, fixed):
         if mixin.get("$type") != "ModifyDamageMixin":
             continue
         plain, most = capped(mixin, fixed)
-        if not plain:
+        maybe = worn and plain is False and depends_on_enemy(mixin)
+        if not plain and not maybe:
             continue
         most = {"most": most} if most else {}
         tags = mixin.get("attackTags") or []
@@ -234,8 +245,8 @@ def plain_changes(modifier, fixed):
         reach = {t.get("attackType") for t in tests if t["$type"] == "ByAttackType"}
         limit["reach"] = next(iter(reach), "").lower()
         for name, stat in buffs.BONUSES.items():
-            if value := mixin.get(name):
-                limits = {k: v for k, v in limit.items() if v}
+            if (value := mixin.get(name)) and (not maybe or stat == "damage"):
+                limits = {k: v for k, v in (limit | {"maybe": maybe}).items() if v}
                 found.append({"stat": stat, "value": value, **limits, **most})
     return [change for i, change in enumerate(found) if change not in found[:i]]
 
@@ -246,6 +257,8 @@ RAISES = {
     "bonusCriticalHurt": "crit_damage",
     "defenseIgnoreRatio": "ignored_def",
 }
+# Tests of the one that is hit, without a `target`.
+ON_ENEMY = {"ByAny", "ByHasElement", "ByHasAbilityState", "ByHasFeatureTag", "ByTargetHPRatio", "ByTargetGlobalValue"}
 COMPARED = {"MoreThan": ">", "LessAndEqual": "<=", "LessThan": "<", "MoreThanAndEqual": ">="}
 
 
@@ -713,7 +726,7 @@ class Formulas:
             }
             for modifier, holders in lasting(ability):
                 holders = {"holders": holders} if holders else {}
-                found += [c | holders for c in plain_changes(modifier, fixed)]
+                found += [c | holders for c in plain_changes(modifier, fixed, name in self.worn)]
             again = [c for modifier in followed(ability) for c in plain_changes(modifier, fixed)]
             # Those that do not go by a stat alone are in the file.
             levels = [
@@ -836,6 +849,16 @@ class Formulas:
             if given := sorted(given & {"atk", "hp", "def", "em", "recharge"}):
                 found[name_hash(name)] = given
         return found
+
+    def damage_stats(self):
+        """The effects whose bonus to any damage is a stat of who has them: attacks that keep the
+        stats of when they started keep it too. The others apply as the hit lands."""
+        found = set()
+        for name, ability in (self.worn | self.abilities).items():
+            props = {buffs.stat(p) for d in dicts(ability) for p in d.get("properties") or {}}
+            if "damage" in props and not any(d.get("damagePercentageRatio") for d in dicts(ability)):
+                found.add(name_hash(name))
+        return sorted(found)
 
     def base(self, config, numbers):
         """What a passive talent adds to the base of the team's Lunar and Stellar damage."""

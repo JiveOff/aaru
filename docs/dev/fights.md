@@ -445,6 +445,14 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   buffs Aaru does not read in full.
 - A hit within 0.5% is confirmed. GOOD rounds the substats: 0.041% at most was seen, 0.3% is
   the worst case. An ability with more than 4 possible amounts needs 0.1%.
+- A bonus for an element is one of the character's stats, and goes with them: an attack that
+  keeps the stats of its launch keeps it. So do the few effects whose damage bonus is a property
+  in the game's data (`damage_stats`). The other damage bonuses, and the Elemental Mastery of
+  Melt, Vaporize, Aggravate and Spread, are those of the impact. Proven on Xiangling's Pyronado and
+  Fischl's raven. Without a rule of `[[launched]]`, only summons and skills are tried that way:
+  the steps of a bonus are close enough to make a raised normal attack fit.
+- Gear whose bonus depends on the enemy or on a shield (Dragon's Bane, Lavawalker) has `maybe` in
+  the tables: the hit is tried with and without, and is only `inferred`.
 - Skirk's blades and charged attacks keep the ATK and CRIT DMG of when they were launched;
   damage bonuses, CRIT DMG for an element, flat damage and resistances are those of the impact.
 - In Seven-Phase Flash, her normal attacks use the levels of her skill, which gets one more in
@@ -478,7 +486,11 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   in `added`, by ability: it is not an attack of its own. The file does not tell if
   the effect is there, so the hit is tried without it, then with one of its amounts.
 - Mavuika's burst takes all her Fighting Spirit, told by `special_energy`: each point adds a share
-  of ATK to the burst, then for 7 s to her normal and charged attacks, not to the sprint.
+  of ATK to the burst, then for 7 s to her normal and charged attacks, not to the sprint. Files that
+  tell it have the amount with the ATK of before the fight: it is worked out again (`[[poured]]`),
+  for as long as the file says.
+- Aaru tells some bonuses without the kind of attack they are for, when the game knows it by the
+  animation (Mavuika, Arlecchino): `[[narrow]]` has it.
 - Citlali's first constellation goes by her EM: a file can tell it without the 125 EM of her second.
 - Escoffier's second constellation follows her ATK during its time, though the event tells the
   amount of its start. Flat damage limited to some hits is shared by its holders, and who gives
@@ -493,6 +505,8 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
 - Tried on 2027-01-01 on a shared file of a level 95 Skirk, from Aaru 0.1.3: 48 hits out of 48.
   On a long fight with Anastasya, Odette, Danica and Alyosha, from 0.1.5: 323 hits confirmed and
   296 inferred, out of 628. With all of them raised by 1%, 4 still fit by chance.
+- Tried the same day on ten fights of five teams that had never been used to write a rule: 2,607
+  hits out of 2,915 fit at the first run (89.4%), none was an alert, and 2,817 after the fixes.
 - Her 382 hits in 7 of 159 saved fights, confirmed by code written for Skirk alone, are confirmed
   by this one too. Anastasya's second constellation gives 50% CRIT DMG when she taps her skill:
   files before the version that reads it do not tell.

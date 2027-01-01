@@ -38,7 +38,9 @@ pub(super) fn buffs(
         };
         let passives = passives(sheet, tables).map(|always| (always, 1));
         for (always, refinement) in worn(sheet, tables).into_iter().chain(passives) {
-            more.extend(endless(always, refinement, sheet, tables, member));
+            for maybe in [false, true] {
+                more.extend(endless(always, refinement, maybe, sheet, tables, member));
+            }
         }
         more.extend(near(sheet, member));
         for rule in RULES.given.iter().filter(|rule| applies(rule, sheet)) {
@@ -154,6 +156,8 @@ fn silent(
                 What::Swap { to: who } | What::Press { by: who, .. } if who != giver => {
                     Some(event.t)
                 }
+                // Pressed several times for one burst.
+                What::Press { action, .. } if *action == rule.press => Some(event.t),
                 _ => None,
             });
             let again = told
@@ -274,6 +278,7 @@ fn passives<'a>(sheet: &Sheet, tables: &'a Tables) -> impl Iterator<Item = &'a A
 fn endless(
     always: &Always,
     refinement: u32,
+    maybe: bool,
     sheet: &Sheet,
     tables: &Tables,
     member: &Member,
@@ -282,11 +287,14 @@ fn endless(
     let kind = &tables.weapons.get(&sheet.weapon.key)?.kind;
     let stats = always.levels.get(level)?.iter();
     let stats = stats.filter(|worn| worn.holders.is_empty() || worn.holders.contains(kind));
-    Some(Buff {
+    let stats = stats.filter(|worn| worn.maybe == maybe);
+    let stats: Vec<_> = stats.map(Worn::change).collect();
+    (!stats.is_empty()).then(|| Buff {
         from: Some(member.name.clone()),
         to: member.name.clone(),
         ability: Ability::numbered(always.ability),
-        stats: stats.map(Worn::change).collect(),
+        only: maybe.then(|| "enemy".to_owned()),
+        stats,
         ..Buff::default()
     })
 }
@@ -315,11 +323,22 @@ fn near(sheet: &Sheet, member: &Member) -> Option<Buff> {
 /// What Nightsoul's Blessing changes.
 fn add_blessed(all: &mut Vec<(i64, Buff)>, file: &File, sheets: &HashMap<&str, Sheet>) {
     let brighter = all.iter().filter_map(|(t, buff)| {
-        let rule = RULES
-            .brighter
-            .iter()
-            .find(|r| r.ability.is(&buff.ability))?;
-        is_blessed(&buff.to, sheets).then(|| (*t, brighter(buff, rule.more)))
+        let rules = &mut RULES.brighter.iter();
+        let rule = rules.find(|r| r.ability.is(&buff.ability))?;
+        let mut added = brighter(buff, rule.more);
+        // Newer files tell it from its start.
+        let same = |(_, other): &&(i64, Buff)| {
+            other.to == buff.to && other.ability.hash() == buff.ability.hash()
+        };
+        let others = || all.iter().filter(same);
+        let is_told = others().any(|(_, other)| is_same(buff, &brighter(other, rule.more)));
+        let told = others().filter(|(at, other)| at >= t && is_same(other, &added));
+        added.until = told
+            .map(|(at, _)| Some(*at))
+            .chain([added.until])
+            .flatten()
+            .min();
+        (is_blessed(&buff.to, sheets) && !is_told).then_some((*t, added))
     });
     let brighter: Vec<_> = brighter.collect();
     all.extend(brighter);
@@ -367,6 +386,14 @@ fn blessed(sheet: &Sheet, member: &Member) -> Vec<Buff> {
         ..Buff::default()
     });
     found.collect()
+}
+
+fn is_same(told: &Buff, known: &Buff) -> bool {
+    let same = |(a, b): (&Change, &Change)| {
+        let values = a.value.zip(b.value);
+        a.stat == b.stat && values.is_some_and(|(a, b)| (a - b).abs() < 1e-3)
+    };
+    told.stats.len() == known.stats.len() && told.stats.iter().zip(&known.stats).all(same)
 }
 
 fn brighter(buff: &Buff, more: f64) -> Buff {

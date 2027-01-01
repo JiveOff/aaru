@@ -502,11 +502,30 @@ impl<'a> Scene<'a> {
         Some((1.0 + self.plain("def%", enemy, t)?).max(0.1))
     }
 
-    /// What buffs give to the hit itself. `attack` is the one it can be.
+    /// Whether the file counts the special energy of a character.
+    fn counts_energy(&self, name: &str) -> bool {
+        self.file.events.iter().any(|event| {
+            matches!(&event.what, What::SpecialEnergy(level) if level.of == name && level.change.is_some())
+        })
+    }
+
+    /// Whether a bonus is among the character's stats. `own`: the one of the element of the hit.
+    fn is_stat(&self, buff: &Buff, change: &Change, own: &str) -> bool {
+        let any = || {
+            let ability = buff.ability.hash();
+            ability.is_some_and(|ability| self.tables.damage_stats.contains(&ability))
+        };
+        change.attacks.is_empty()
+            && change.elements.is_empty()
+            && (change.stat == own || change.stat == "damage" && any())
+    }
+
+    /// What buffs give to the hit itself. `attack` is the one it can be, with the stats of
+    /// `launched`: some bonuses are among them.
     pub fn on_hit(
         &self,
         place: usize,
-        t: i64,
+        (t, launched): (i64, i64),
         kind: Option<&str>,
         attack: &Attack,
     ) -> Option<Given> {
@@ -514,28 +533,33 @@ impl<'a> Scene<'a> {
         let strike = self.strikes.get(place)?;
         let blow = strike.blow;
         let (from, element) = (blow.from.as_deref()?, blow.element.as_deref()?);
-        let own = format!("{element}_damage");
-        let mut given = Given::default();
-        for (at, buff) in self.on(from, t) {
+        let (own, mut given) = (format!("{element}_damage"), Given::default());
+        let counted = self.counts_energy(from);
+        let now = self.on(from, t).map(|(at, buff)| (at, buff, false));
+        let then = self.on(from, launched).map(|(at, buff)| (at, buff, true));
+        for (at, buff, stats) in now.chain(then) {
             if buff.on_cryo && !blow.on_cryo || self.is_used_up(at, buff, place) {
                 continue;
             }
-            let own_reach =
-                |c: &Change| c.reach.is_none() || attack.reach.is_none() || c.reach == attack.reach;
-            for change in buff.stats.iter().filter(|change| own_reach(change)) {
+            // Worked out with the attack.
+            let poured = counted && RULES.poured.iter().any(|r| r.ability.is(&buff.ability));
+            let changes = buff.stats.iter().filter(|c| {
+                self.is_stat(buff, c, &own) == stats
+                    && (c.reach.is_none() || attack.reach.is_none() || c.reach == attack.reach)
+                    && !(poured && c.stat == "flat_damage")
+            });
+            for change in changes {
                 let limited = self.allows(buff, change, attack);
-                if !applies(change, kind, element, reaction, limited)
-                    || is_narrowed(buff, change, kind)
-                {
+                let is_for = applies(change, kind, element, reaction, limited);
+                if !is_for || is_narrowed(buff, change, kind) {
                     continue;
                 }
-                let scoped = !change.attacks.is_empty()
-                    || !change.elements.is_empty()
-                    || !change.reactions.is_empty();
                 let near = at == ALWAYS && is_maybe(buff);
                 let stat = match change.stat.as_str() {
                     "flat_damage" => Stat::Flat,
-                    "crit_damage" if scoped && blow.crit == Some(true) => Stat::CritDamage,
+                    "crit_damage" if is_scoped(change) && blow.crit == Some(true) => {
+                        Stat::CritDamage
+                    }
                     "damage" => Stat::Bonus,
                     "ignored_def" => Stat::IgnoredDef,
                     stat if stat == own => Stat::Bonus,
@@ -555,8 +579,8 @@ impl<'a> Scene<'a> {
                 };
                 let follows = self.follows(buff, change);
                 let untold = RULES.untold.iter().find(|r| r.ability.is(&buff.ability));
-                let grows = RULES.grows.iter().find(|r| r.ability.is(&buff.ability));
-                let grows = grows.filter(|_| change.value.is_none());
+                let grows = &mut RULES.grows.iter().filter(|_| change.value.is_none());
+                let grows = grows.find(|r| r.ability.is(&buff.ability));
                 let maybe = near || only || follows.is_some_and(|rule| rule.maybe);
                 if let Some(rule) = grows {
                     let press = self.pressed(buff.from.as_deref()?, &rule.press, strike.t)?;
@@ -731,6 +755,11 @@ fn is_maybe(buff: &Buff) -> bool {
     let mut given = RULES.given.iter().filter(|rule| rule.maybe);
     let mut near = RULES.near.iter();
     near.any(|r| r.ability.is(&buff.ability)) || given.any(|r| r.ability.is(&buff.ability))
+}
+
+/// Whether a bonus is for some hits only.
+fn is_scoped(change: &Change) -> bool {
+    !change.attacks.is_empty() || !change.elements.is_empty() || !change.reactions.is_empty()
 }
 
 /// Whether what it gives is for another kind of attack.
