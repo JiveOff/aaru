@@ -1905,6 +1905,42 @@ fn works_out_what_a_character_gives_itself() {
     assert_eq!(stats, [(Stat::Atk, Some(400.0)), (pyro, None)]);
 }
 
+/// Bennett in his own zone when it appears: the game tells it with the zone's abilities.
+#[test]
+fn a_zone_gives_to_those_already_in_it() {
+    const ZONE: u64 = 7001;
+    let mut combat = combat();
+    let mut added = ability(BENNETT_BURST, 3).concat();
+    added.extend(param("AttackUpRatio", 0.5));
+    added.extend(param("Bennett_WarmField_BaseAttack", 800.0));
+    let added = [
+        int(p().abilities.entity, ZONE),
+        group(p().abilities.data, &[group(p().abilities.added, &[added])]),
+    ];
+    let start = [
+        int(p().reaction.kind, p().effect.kind),
+        int(p().reaction.target, DANICA),
+        group(
+            p().effect.head,
+            &[
+                int(p().effect.instance, 1),
+                int(p().effect.number, 3),
+                int(p().effect.step, 2),
+                int(p().effect.caster, ZONE),
+            ],
+        ),
+        group(p().reaction.data, &[changes(BENNETT_BURST, &[])]),
+    ];
+    let mut message = group(p().abilities.entry, &added);
+    message.extend(group(p().abilities.entry, &start));
+    combat.command(900, p().abilities.command, &message);
+    let body = hit(DANICA, SLIME, 100.0, 1, &[]);
+    combat.command(1000, p().combat.command, &body);
+    let fight = &combat.fights[0];
+    let stats: Vec<_> = fight.buffs.iter().flat_map(|b| b.stats.clone()).collect();
+    assert_eq!(stats, [(Stat::Atk, Some(400.0))]);
+}
+
 #[test]
 fn follows_a_bonus_that_grows() {
     const BURST: &str = "Avatar_Furina_ElementalBurst";

@@ -33,20 +33,25 @@ impl Combat {
                 self.ability(entity, added);
             }
             self.params_of(at, entry);
-            self.resonance(at, entry);
+            self.started_with(at, entry);
         }
     }
 
-    /// Those of the team start with its abilities, not in a report.
-    fn resonance(&mut self, at: i64, entry: Message) {
+    /// Those of the team start with its abilities, not in a report. So does what a zone gives to
+    /// those already in it, such as Bennett in his own.
+    fn started_with(&mut self, at: i64, entry: Message) {
         let p = protocol::current();
-        let head = entry.message(p.effect.head);
+        let int = |field| {
+            entry
+                .message(p.effect.head)
+                .and_then(|head| head.int(field))
+        };
         if entry.int(p.reaction.kind) == Some(p.effect.kind)
             && let Some(target) = entry.int(p.reaction.target)
-            && let Some(number) = head.and_then(|h| h.int(p.effect.number))
-            && let Some(effect) = self.abilities.get(&(target, number))
-            && let step = head.and_then(|h| h.int(p.effect.step)).unwrap_or_default()
-            && buffs::is_resonance(*effect, step)
+            && let step = int(p.effect.step).unwrap_or_default()
+            && let own = int(p.effect.number).and_then(|n| self.abilities.get(&(target, n)))
+            && (int(p.effect.caster).is_some_and(|caster| caster != target)
+                || own.is_some_and(|effect| buffs::is_resonance(*effect, step)))
         {
             self.buff(at, target, entry, entry.message(p.reaction.data));
         }
