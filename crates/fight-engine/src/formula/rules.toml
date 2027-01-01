@@ -483,11 +483,39 @@ within = 20000
 [[count]]
 param = "_ABILITY_Nefer_PermanentSkill_1_Buff_Count"
 most = { 0 = 3, 2 = 5 }
+full = ["Avatar_Nefer_PermanentSkill_1", "burst"]
 
 # The beacons that Mitya's partner destroys.
 [[count]]
 param = "_ABILITY_Mitya_ShardCount_Destroy"
 most = { 0 = 4, 1 = 5 }
+
+# Her second hit, 1.3 times the first, lands with her last shadow: 0 to 47 ms in three fights.
+[[beside]]
+of = "Nefer"
+params = ["ExAtk_ML_02_DPM"]
+beside = { before = "Avatar_Nefer_ExtraAttack" }
+span = [0, 150]
+
+# Her shadows, after her first hit: 293 to 419 ms, 450 to 515 ms and 870 to 997 ms.
+[[beside]]
+of = "Nefer"
+params = ["ExAtk_MLS_01_DPM", "ExAtk_MLS_02_DPM"]
+beside = { nameless = "charged" }
+span = [250, 700]
+
+[[beside]]
+of = "Nefer"
+params = ["ExAtk_MLS_03_DPM"]
+beside = { nameless = "charged" }
+span = [700, 1200]
+
+# The hit of her skill itself, 0.9 times those of Birgitta: 465 to 620 ms after the press.
+[[beside]]
+of = "Ineffa"
+params = ["EArtAttack"]
+beside = { press = "skill" }
+span = [0, 700]
 
 # The fourth Scarlet Seal of Yanfei.
 [[reserved]]

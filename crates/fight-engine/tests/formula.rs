@@ -1684,3 +1684,18 @@ fn a_reaction_can_keep_the_mastery_of_the_hit_that_triggers_it() {
     assert_eq!(fits(vec![reaction.clone(), em(50), hit(150, plain)]), 0);
     assert_eq!(fits(vec![reaction, em(100), hit(900, plain)]), 0);
 }
+
+#[test]
+fn some_attacks_only_come_soon_after_a_press() {
+    let (mut tables, hit) = with_skill("cryo");
+    tables["abilities"]["2"]["attacks"][0]["formula"] = json!(["EArtAttack", "@atk", "*"]);
+    tables["abilities"]["2"]["params"] = json!({ "EArtAttack": { "start": 2.0 } });
+    let of_ineffa = |value: &Value| -> Value {
+        let text = value.to_string().replace("Skirk", "Ineffa");
+        serde_json::from_str(&text).expect("JSON")
+    };
+    let press = json!({ "t": 100, "type": "press", "by": "c1", "action": "skill" });
+    let file = fight(vec![press, hit(570, 207.0), hit(2500, 207.0)]);
+    let check = formula_with(&of_ineffa(&file), &of_ineffa(&tables));
+    assert_eq!((check.confirmed, check.unchecked), (1, 1));
+}

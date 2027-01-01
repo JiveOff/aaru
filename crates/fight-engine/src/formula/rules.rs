@@ -45,6 +45,7 @@ pub(super) struct Rules {
     pub poured: Vec<Poured>,
     pub count: Vec<Count>,
     pub reserved: Vec<Reserved>,
+    pub beside: Vec<Beside>,
     pub stacked: Vec<Stacked>,
     pub bonus: Vec<Bonus>,
     pub critical: Vec<Critical>,
@@ -422,6 +423,30 @@ pub(super) struct Poured {
 pub(super) struct Count {
     pub param: String,
     pub most: BTreeMap<String, usize>,
+    /// An effect that is only there with all of them, and the action that spends them.
+    pub full: Option<(Named, String)>,
+}
+
+/// When the attacks that have one of these parameters can come.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Beside {
+    pub of: String,
+    pub params: Vec<String>,
+    pub beside: Mark,
+    /// Since it, or until it for `Before`.
+    pub span: [i64; 2],
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum Mark {
+    /// A hit of this ability.
+    Before(Named),
+    /// The last press of this action.
+    Press(String),
+    /// The last hit of this kind whose ability the file does not have, `APART` before at least.
+    Nameless(String),
 }
 
 /// Formulas with all these pieces need a constellation.

@@ -371,6 +371,9 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   Without them, a bonus with `only` is tried with and without, and the hit can only be `inferred`.
 - An effect does not count for a hit of the same millisecond, but those of `prompt` do: in
   recordings, the crit bonus of Nefer's weapon and Xilonen's always raise the hit that starts them.
+- Attacks of one ability whose numbers are in a round ratio (1.3, 0.9) make hits raised by it fit.
+  `[[beside]]` tells them apart by when they come: Nefer's two hits and her shadows, Ineffa's skill
+  and Birgitta's hits. `full` of `[[count]]` has the effect that is only there with every charge.
 - The damage of a reaction can keep the Elemental Mastery of the hit that triggered it, before what
   that hit gives (Sucrose's Swirls).
 - The attacks of Raiden Shogun's and Razor's bursts have the action of a normal attack in the file,

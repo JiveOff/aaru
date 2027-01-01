@@ -6,8 +6,8 @@ use std::collections::{HashMap, HashSet};
 use super::expression::{Known, Pinned, Talents, Values, has, number};
 use super::given::element_of;
 use super::rules::{
-    Bond, Bonus, Counted, Critical, Gathered, Launched, RULES, Spent, Stacked, Started,
-    at_constellation,
+    Bond, Bonus, Count, Counted, Critical, Gathered, Launched, Mark, RULES, Spent, Stacked,
+    Started, at_constellation,
 };
 use super::scene::{Scene, Strike};
 use crate::file::{Blow, Event, Member as Name, What};
@@ -17,6 +17,9 @@ use crate::tables::{Attack, Character, Raised, Tables, Token};
 const KEPT: i64 = 1500;
 /// The same for an attack of the character itself.
 const ON_ITS_WAY: i64 = 200;
+/// How long before a hit the one that it follows can be.
+const APART: i64 = 250;
+const FAR: i64 = 1200;
 /// The burst takes the special energy a while before its first hit.
 const SPENT: i64 = 4000;
 /// The most particles that the file may leave out between two bursts.
@@ -249,6 +252,7 @@ impl<'a> Member<'a> {
             }
         }
         self.keep_state(&mut found, strike.t);
+        found.retain(|(_, attack)| !self.is_misplaced(attack, strike));
         let fits = |attack: &Attack| {
             strike.action.is_none_or(|action| {
                 // The Stellar and Lunar hits of a normal attack have no kind.
@@ -722,6 +726,50 @@ impl<'a> Member<'a> {
         (follows || !taken).then_some((more, follows))
     }
 
+    /// The most of what the game counts, if an effect tells that it is all there.
+    fn full(&self, rule: &Count, t: i64) -> Option<f64> {
+        let (effect, spent_by) = rule.full.as_ref()?;
+        let mut effects = self.scene.on(self.name, t);
+        let (at, _) = effects.find(|(_, buff)| effect.is(&buff.ability))?;
+        let spent = self.scene.pressed(self.name, spent_by, t);
+        let most = at_constellation(&rule.most, self.constellation)?;
+        spent.is_none_or(|spent| spent < at).then_some(most as f64)
+    }
+
+    /// Whether an attack can't come at this moment.
+    fn is_misplaced(&self, attack: &Attack, strike: &Strike) -> bool {
+        let has = |param: &String| {
+            let mut tokens = attack.formula.iter();
+            tokens.any(|token| matches!(token, Token::Name(name) if name == param))
+        };
+        let mut rules = RULES.beside.iter().filter(|rule| rule.of == self.key);
+        rules.any(|rule| {
+            let fits = |gap: i64| (rule.span[0]..=rule.span[1]).contains(&gap);
+            let others = || {
+                let strikes = self.scene.strikes.iter();
+                strikes.filter(|other| self.owns(other.blow))
+            };
+            let can = || match &rule.beside {
+                Mark::Before(ability) => others()
+                    .filter(|other| ability.is(&other.blow.ability))
+                    .any(|other| fits(other.t - strike.t)),
+                Mark::Press(action) => self
+                    .scene
+                    .pressed(self.name, action, strike.t)
+                    .is_none_or(|at| fits(strike.t - at)),
+                // Too long ago, it is not the one that it comes with.
+                Mark::Nameless(kind) => others()
+                    .filter(|other| other.blow.ability.hash().is_none())
+                    .filter(|other| other.action == Some(kind.as_str()))
+                    .map(|other| strike.t - other.t)
+                    .filter(|gap| (APART..=FAR).contains(gap))
+                    .min()
+                    .is_none_or(fits),
+            };
+            rule.params.iter().any(has) && !can()
+        })
+    }
+
     /// Whether a formula is for a constellation that the character does not have.
     fn is_reserved(&self, formula: &[Token]) -> bool {
         RULES.reserved.iter().any(|rule| {
@@ -785,6 +833,11 @@ impl<'a> Member<'a> {
         for rule in stacked.filter(|rule| self.constellation >= rule.constellation) {
             if let Some(counts) = self.stacked(rule, place, strike.t) {
                 pinned.insert(rule.param.as_str(), Pinned::Among(counts));
+            }
+        }
+        for rule in &RULES.count {
+            if let Some(most) = self.full(rule, strike.t) {
+                pinned.insert(rule.param.as_str(), Pinned::one_of(vec![most]));
             }
         }
         for rule in RULES.bond.iter().filter(|rule| rule.of == self.key) {
