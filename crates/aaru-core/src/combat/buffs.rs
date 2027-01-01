@@ -14,7 +14,7 @@ pub(crate) use self::stat::element_key;
 pub use self::stat::{Attack, Bonus, Scope, Stat};
 pub(crate) use self::table::{
     Known, OwnEffects, bonuses, computed, depends, driver, fight_prop, follows, has_bonuses,
-    is_cryo, is_resonance, lasts, told, uses_event,
+    is_burst_energy, is_cryo, is_resonance, lasts, told, uses_event,
 };
 use self::table::{Step, TABLE, names, step};
 use crate::combat::origins::hash;
@@ -128,6 +128,7 @@ pub enum Only {
     Against,
     SomeAttacks,
     Boosted,
+    Enemy,
 }
 
 impl Only {
@@ -137,6 +138,7 @@ impl Only {
             Self::Against => "against",
             Self::SomeAttacks => "some_attacks",
             Self::Boosted => "boosted",
+            Self::Enemy => "enemy",
         }
     }
 }
@@ -286,7 +288,9 @@ mod tests {
         let resists = ELEMENTS.map(Stat::ElementResist);
         let plain = PLAIN.map(|(_, stat)| stat);
         let multipliers = Reaction::NAMED.map(Stat::ReactionMultiplier);
-        for stat in [&reactions[..], &multipliers, &elements, &resists, &plain].concat() {
+        let elevations = Reaction::NAMED.map(Stat::ReactionElevation);
+        let reactions = [reactions, multipliers, elevations].concat();
+        for stat in [&reactions[..], &elements, &resists, &plain].concat() {
             assert_eq!(Stat::from_key(&stat.key()), Some(stat));
         }
         let steps = TABLE.effects.values().flat_map(|e| e.steps.values());

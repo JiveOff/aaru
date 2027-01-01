@@ -220,10 +220,12 @@ gadget_state = 6
 # What there is to gather: gather = { item }. Left out for some objects.
 gadget_gather = 13
 gather_item = 1
-# Effects already in place: abilities = { state = { ability, repeated } }.
+# Effects already in place: abilities = { state = { ability, shared_param, both repeated } }.
 abilities = 21
 abilities_state = 1
 ability = 3
+# As in `[ability]`, by the effects of the entity. A change comes in a report.
+shared_param = 2
 
 # An effect: { name = { hash }, number on its caster }.
 [ability]
@@ -307,7 +309,8 @@ config = 13
 command = 22324
 entry = 10
 
-# Effects added during play: entry = { entity, data = { added = ability } }.
+# Effects added during play: entry = { entity, data = { added = ability } }. Among them, entries
+# like those of `[reaction]`, with the amounts that the effects start with.
 [abilities]
 command = 27029
 entry = 1

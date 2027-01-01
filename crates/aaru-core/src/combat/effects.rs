@@ -15,6 +15,10 @@ use crate::protocol::tree::Message;
 
 /// What proves that a skill is held comes within this time.
 const HOLD_MS: i64 = 1_500;
+/// The most energy of a character, for each element.
+const MAX_ENERGY: std::ops::RangeInclusive<u64> = 70..=76;
+/// Varesa and Flins: their second burst costs less.
+const TWO_BURSTS: [u64; 2] = [10000111, 10000120];
 /// No effect lasts a day, even slowed down.
 const LONGEST_MS: f64 = 86_400_000.0;
 
@@ -28,6 +32,7 @@ impl Combat {
             {
                 self.ability(entity, added);
             }
+            self.params_of(at, entry);
             self.resonance(at, entry);
         }
     }
@@ -73,12 +78,9 @@ impl Combat {
                 self.effect_step(at, target, entry, data);
             } else if kind == Some(p.effect.timer) {
                 self.timer(at, target, entry, data);
-            } else if kind.is_some_and(|kind| {
-                let a = &p.ability;
-                [a.changed_param, a.all_params, a.shared_param].contains(&kind)
-            }) {
-                self.change_params(at, target, kind, entry, data);
-            } else if let Some(data) = data {
+            } else if !self.params_of(at, entry)
+                && let Some(data) = data
+            {
                 if kind == Some(p.reaction.triggered) {
                     self.reaction(at, target, data);
                 } else if kind == Some(p.reaction.owned) {
@@ -361,6 +363,35 @@ impl Combat {
         self.shared_params.get(&(entity, name)).map(|(v, _)| *v)
     }
 
+    /// What the effects of an entity share when it appears. It appears again at each swap.
+    pub(super) fn shared_start<'m>(
+        &mut self,
+        at: i64,
+        entity: EntityId,
+        params: impl Iterator<Item = Message<'m>>,
+    ) {
+        for (name, value) in params.filter_map(param) {
+            if self.shared(entity, name) != Some(value) {
+                self.shared_params.insert((entity, name), (value, at));
+            }
+        }
+    }
+
+    /// Whether an entry is about the amounts of effects.
+    fn params_of(&mut self, at: i64, entry: Message) -> bool {
+        let p = protocol::current();
+        let a = &p.ability;
+        let kind = entry.int(p.reaction.kind);
+        let told = [a.changed_param, a.all_params, a.shared_param];
+        if !kind.is_some_and(|kind| told.contains(&kind)) {
+            return false;
+        }
+        if let Some(target) = entry.int(p.reaction.target) {
+            self.change_params(at, target, kind, entry, entry.message(p.reaction.data));
+        }
+        true
+    }
+
     fn change_params(
         &mut self,
         at: i64,
@@ -540,7 +571,20 @@ impl buffs::Known for (&Combat, Giver) {
 
     fn theirs(&self, name: u64) -> Option<f32> {
         let (combat, giver) = self;
-        combat.shared(giver.target, name)
+        let told = combat.shared(giver.target, name);
+        if !buffs::is_burst_energy(name) {
+            // The game does not tell those that are still 0.
+            return told.or(Some(0.0));
+        }
+        told.or_else(|| {
+            let Some(Kind::Avatar(avatar)) = combat.kind(giver.target) else {
+                return None;
+            };
+            let stats = combat.stats.get(&avatar)?;
+            let energy = MAX_ENERGY.filter_map(|prop| stats.get(&prop).copied());
+            let energy: f32 = energy.fold(0.0, f32::max);
+            (energy > 0.0 && !TWO_BURSTS.contains(&avatar)).then_some(energy)
+        })
     }
 
     fn told_at(&self, name: u64) -> Option<i64> {

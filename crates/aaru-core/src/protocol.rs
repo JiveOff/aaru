@@ -489,6 +489,7 @@ pub struct Entity {
     pub abilities: u32,
     pub abilities_state: u32,
     pub ability: u32,
+    pub shared_param: u32,
 }
 
 #[derive(Debug, Deserialize)]

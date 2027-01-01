@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
-use super::stat::{Attack, Bonus, Scope, Stat, element_bit, element_key};
+use super::stat::{Attack, Bonus, Scope, Stat, element_bit, element_key, reaction_bit};
 use super::{Lasts, Limits, Only, Stacks, Stats};
 use crate::combat::origins::hash;
 use crate::combat::{Hit, Kind};
@@ -56,8 +56,9 @@ static NAMES: LazyLock<(Names, Names)> = LazyLock::new(|| {
 });
 
 /// Character stats that amounts are worked out from: their numbers in the game.
-const FIGHT_PROPS: [(&str, u64); 6] = [
+const FIGHT_PROPS: [(&str, u64); 7] = [
     ("FIGHT_PROP_BASE_ATTACK", 4),
+    ("FIGHT_PROP_CHARGE_EFFICIENCY", 23),
     ("FIGHT_PROP_HEAL_ADD", 26),
     ("FIGHT_PROP_ELEMENT_MASTERY", 28),
     ("FIGHT_PROP_MAX_HP", 2000),
@@ -183,6 +184,8 @@ pub(super) struct Given {
     pub(super) attacks: Vec<Attack>,
     #[serde(default)]
     pub(super) elements: Vec<String>,
+    #[serde(default)]
+    reactions: Vec<String>,
     /// Only on the field, or only off it.
     pub(super) field: Option<bool>,
     /// Not for whoever gives it.
@@ -193,8 +196,14 @@ pub(super) struct Given {
     pub(super) shared: bool,
     #[serde(default)]
     pub(super) on_cryo: bool,
-    /// What a value of whoever has it must be. It is 0 until the game tells it.
-    when: Option<(String, f32)>,
+    #[serde(default)]
+    when: Vec<Test>,
+    /// It needs something that the packets do not tell for sure: its amount is not told.
+    #[serde(default)]
+    unsure: bool,
+    /// It depends on the enemy's HP, or on what is on it.
+    #[serde(default)]
+    enemy: bool,
     /// An effect that must be on the enemy, in one of these steps.
     pub(super) against: Option<(String, Vec<u64>)>,
     /// The effects that make the hits, and with which elements: any of them if it is empty.
@@ -204,6 +213,32 @@ pub(super) struct Given {
     events: Vec<String>,
     /// The reaction that must raise the hit.
     pub(super) boosted: Option<String>,
+}
+
+/// What a value of whoever has the bonus must be, against an amount of the effect.
+#[derive(Deserialize)]
+struct Test(Vec<Token>, Comparison, Vec<Token>);
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Comparison {
+    Is,
+    Above,
+    AtLeast,
+    Below,
+    AtMost,
+}
+
+impl Comparison {
+    fn holds(self, a: f32, b: f32) -> bool {
+        match self {
+            Self::Is => a == b,
+            Self::Above => a > b,
+            Self::AtLeast => a >= b,
+            Self::Below => a < b,
+            Self::AtMost => a <= b,
+        }
+    }
 }
 
 impl Given {
@@ -216,9 +251,12 @@ impl Given {
         for name in &self.elements {
             scope.elements |= element_bit(name)?;
         }
+        for name in &self.reactions {
+            scope.reactions |= reaction_bit(name)?;
+        }
         Some(match self.stat {
             stat if scope == Scope::default() => vec![stat],
-            Stat::Damage if scope.attacks == 0 => {
+            Stat::Damage if scope.attacks == 0 && scope.reactions == 0 => {
                 scope.elements().map(Stat::ElementDamage).collect()
             }
             stat => vec![Stat::Limited(Bonus::new(stat)?, scope)],
@@ -231,6 +269,7 @@ impl Given {
             .map(|_| Only::Against)
             .or_else(|| self.made_by.as_ref().map(|_| Only::SomeAttacks))
             .or_else(|| self.boosted.as_ref().map(|_| Only::Boosted))
+            .or_else(|| self.enemy.then_some(Only::Enemy))
     }
 
     /// Whether one of its effects made this hit. When only the one that threw a projectile is
@@ -250,11 +289,11 @@ impl Given {
 
     fn uses(&self, param: u64) -> bool {
         let tokens = self.value.iter().chain(self.count.iter().flatten());
-        let names = tokens.filter_map(|token| match token {
+        let tests = self.when.iter().flat_map(|Test(a, _, b)| a.iter().chain(b));
+        let mut names = tokens.chain(tests).filter_map(|token| match token {
             Token::Name(name) => Some(name),
             Token::Number(_) => None,
         });
-        let mut names = names.chain(self.when.iter().map(|(name, _)| name));
         names.any(|name| hash(name) == param)
     }
 }
@@ -373,10 +412,15 @@ pub(crate) fn bonuses(
         param.or_else(|| effect.params.get(name).copied())
     };
     for given in &step.bonuses {
-        let fits = given
-            .when
-            .as_ref()
-            .is_none_or(|(name, wanted)| known.theirs(hash(name)).unwrap_or_default() == *wanted);
+        // `None` when an amount that the test needs is not known.
+        let passes = |Test(a, comparison, b): &Test| {
+            let a = evaluate(a, |name| known.theirs(hash(name)))?;
+            Some(comparison.holds(a, evaluate(b, value)?))
+        };
+        let tests: Vec<_> = given.when.iter().map(passes).collect();
+        if tests.contains(&Some(false)) {
+            continue;
+        }
         let (amount, level) = match &given.table {
             // The game counts on whoever has the bonus.
             Some(table) => {
@@ -387,6 +431,9 @@ pub(crate) fn bonuses(
             }
             None => (evaluate(&given.value, value), None),
         };
+        // Some are there without the talent that sets their amount.
+        let none = amount == Some(0.0);
+        let amount = amount.filter(|_| !given.unsure && !tests.contains(&None));
         let stacks = given.count.as_ref().map(|count| Stacks {
             count: evaluate(count, value).map(|count| count.round() as u32),
             shared: given.shared,
@@ -396,11 +443,10 @@ pub(crate) fn bonuses(
             },
         });
         let only = given.only();
-        // Some are there without the talent that sets their amount.
-        let nothing = amount == Some(0.0)
+        let nothing = none
             || amount.is_none() && only.is_some()
             || stacks.is_some_and(|s| s.count == Some(0));
-        if !fits || nothing || (own && given.others) {
+        if nothing || (own && given.others) {
             continue;
         }
         let stats = given.stats().unwrap_or_default();
@@ -413,7 +459,14 @@ pub(crate) fn bonuses(
             only,
         };
         match sorted.iter_mut().find(|(_, known)| *known == limits) {
-            Some((known, _)) => known.extend(stats),
+            Some((known, _)) => {
+                // Without its amount, one of several steps is like another.
+                for stat in stats {
+                    if stat.1.is_some() || !known.contains(&stat) {
+                        known.push(stat);
+                    }
+                }
+            }
             None => sorted.push((stats.collect(), limits)),
         }
     }
@@ -432,6 +485,12 @@ pub(crate) fn is_resonance(effect: u64, number: u64) -> bool {
 pub(crate) fn depends(effect: u64, number: u64, param: u64) -> bool {
     let step = step(effect, number).map(|(_, step)| step);
     step.is_some_and(|step| step.bonuses.iter().any(|given| given.uses(param)))
+}
+
+/// Whether this is the energy that a burst needs, for Raiden Shogun's skill.
+pub(crate) fn is_burst_energy(name: u64) -> bool {
+    static NAME: LazyLock<u64> = LazyLock::new(|| hash("_ABILITY_Shougun_LocalAvatarEnergy"));
+    name == *NAME
 }
 
 pub(crate) fn fight_prop(param: u64) -> Option<u64> {

@@ -169,6 +169,8 @@ impl Fight {
                 concerns() && reaction.is_some() && reaction == given.boosted.as_deref()
             }
             Only::SomeAttacks => given.made(hit),
+            // Its state at that time is not followed.
+            Only::Enemy => false,
         }
     }
 
@@ -187,6 +189,13 @@ impl Fight {
 
     /// The hits a limited bonus was for, in order. `None` if their number is not known.
     fn takers<'a>(&'a self, buff: &Buff, stacks: Stacks) -> Option<Vec<&'a Hit>> {
+        // Nor which hits are the damage of a reaction, or meet an enemy in the right state.
+        let reaction = |(stat, _): &(Stat, _)| stat.parts().1.reactions().next().is_some();
+        if buff.stats.iter().any(reaction)
+            || buff.bonus.is_some_and(|b| b.only == Some(Only::Enemy))
+        {
+            return None;
+        }
         // Shared by the team, or put back on the same character before the end.
         let given = self.buffs.iter().filter(|b| {
             (b.source, b.effect, b.step) == (buff.source, buff.effect, buff.step)

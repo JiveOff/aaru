@@ -372,6 +372,7 @@ impl Stats {
                 talent.map(|talent| text.buff_against(talent))
             }
             Some(Only::SomeAttacks) => Some(text.fight.some_attacks.into()),
+            Some(Only::Enemy) => Some(text.fight.some_enemies.into()),
             Some(Only::Boosted) | None => None,
         };
         if let Some(only) = only {
