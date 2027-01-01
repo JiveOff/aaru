@@ -23,10 +23,11 @@
   Its pedestal has many numbers, all named `Challengestarter` in `GadgetExcelConfigData`. Seen in
   game: 70350082 to 84 and 93. 70350092, 94 and those of Sumeru and of the mirages are in the
   public scene scripts, with the same three states; with them, 274 of the 283 Time Trial Challenges
-  of the official map that have a script nearby are followed, 207 before. Those under water are only known by their
-  name. The ones of events (`PursinaActivity`, `_Keep`, `MichiaeMatsuri`) and `_Special204`, whose
-  states may differ, are left out. No script is public for Fontaine and after: which number stands
-  there is not checked.
+  of the official map that have a script nearby are followed, 207 before. Of those under water,
+  70330658 to 660, 735 and 764 stand in Teyvat; the others are only known by their name. The ones of
+  events (`PursinaActivity`, `_Keep`, `MichiaeMatsuri`) are left out, and so is `_Special204`
+  (73003068): it stands four times in Natlan at state 204, and what it becomes once won is not
+  known. Which number stands on the Frost Moon and the other separate maps is not checked.
 - A Seelie (`seelie`) waits away from its court, which is in the same group: 0 empty, 201 when
   it arrives, 203 2 s later, with the chest. The map shows it where it was first seen, then its
   court. Seen twice; a group with several Seelies was not. A finished one stays finished: its
