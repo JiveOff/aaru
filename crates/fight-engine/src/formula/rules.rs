@@ -91,6 +91,9 @@ pub(super) struct Given {
     #[serde(default)]
     pub team: bool,
     pub stats: Vec<Change>,
+    /// The amount with one element in the team, then with two...
+    #[serde(default)]
+    pub by_elements: Vec<f64>,
 }
 
 #[derive(Debug, Deserialize)]

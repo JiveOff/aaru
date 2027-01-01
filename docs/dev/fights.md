@@ -362,6 +362,9 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   Rate) has them in `stats`. One that a quest gives (`quest`: Hexerei's, Yae Miko's third) may not be
   there, and the file does not tell: the hit is tried with and without, and is `inferred` if that
   changes it. Aaru has the same for the bonuses it lists, from the packets.
+- A bonus that the file tells without its amount takes the `formula` of `always`, if it has one
+  for the same ability (Furina's and Nahida's second passives).
+- Yelan's HP goes by the elements of the team (`by_elements`).
 - A buff without its amount leaves its hits out, unless a `[[bonus]]` of `rules.toml` works it out
   (Skirk's Extinction).
 - Older files have no event for the Pyro, Hydro and Dendro resonances: `rules.toml` has their

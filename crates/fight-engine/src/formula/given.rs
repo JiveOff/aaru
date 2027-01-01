@@ -1,8 +1,7 @@
-//! The buffs of a file, with what it does not tell: the effects of gear and talents
-//! that never end, and what
-//! `rules.toml` adds.
+//! The buffs of a file, with what it does not tell: the effects of gear and talents that never
+//! end, and what `rules.toml` adds.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::rules::{Given, RULES, Shared};
 use super::stats::Sheet;
@@ -27,6 +26,12 @@ pub(super) fn buffs(
         })
         .collect();
     let mut more = Vec::new();
+    let elements = file.team.iter().map(|member| element_of(member, tables));
+    let elements: HashSet<_> = elements.collect();
+    // The count is not known with a member whose element is not.
+    let elements = Some(elements)
+        .filter(|all| !all.contains(&None))
+        .unwrap_or_default();
     for member in &file.team {
         let Some(sheet) = sheets.get(member.name.as_str()) else {
             continue;
@@ -40,21 +45,33 @@ pub(super) fn buffs(
                 .team
                 .iter()
                 .filter(|to| rule.team || to.name == member.name);
+            let mut stats = rule.stats.clone();
+            if !rule.by_elements.is_empty() {
+                let count = elements.len().checked_sub(1);
+                let value = count.and_then(|index| rule.by_elements.get(index));
+                for change in &mut stats {
+                    change.value = value.copied();
+                }
+            }
             more.extend(to.map(|to| Buff {
                 from: Some(member.name.clone()),
                 to: to.name.clone(),
                 ability: Ability::numbered(rule.ability.hash()),
-                stats: rule.stats.clone(),
+                stats: stats.clone(),
                 ..Buff::default()
             }));
         }
     }
     more.extend(resonances(file, tables));
     more.retain(|buff| {
-        let told = |(_, known): &(i64, Buff)| {
-            known.to == buff.to && known.ability.hash() == buff.ability.hash()
-        };
-        !all.iter().any(told)
+        let mut told = false;
+        for (_, known) in &mut all {
+            if known.to == buff.to && known.ability.hash() == buff.ability.hash() {
+                told = true;
+                complete(known, buff);
+            }
+        }
+        !told
     });
     all.extend(more.into_iter().map(|buff| (ALWAYS, buff)));
     for (_, buff) in &mut all {
@@ -66,6 +83,22 @@ pub(super) fn buffs(
     }
     all.sort_by_key(|(t, _)| *t);
     all
+}
+
+/// Takes what the file leaves without an amount from what is known of the same effect.
+fn complete(told: &mut Buff, known: &Buff) {
+    let has = |stats: &[Change], stat: &str| {
+        let mut same = stats.iter().filter(|change| change.stat == stat);
+        same.any(|change| change.value.is_some() || change.formula.is_some())
+    };
+    for change in &known.stats {
+        let untold = told.stats.iter().any(|c| c.stat == change.stat);
+        if untold && !has(&told.stats, &change.stat) && has(&known.stats, &change.stat) {
+            told.stats.retain(|c| c.stat != change.stat);
+            let same = known.stats.iter().filter(|c| c.stat == change.stat);
+            told.stats.extend(same.cloned());
+        }
+    }
 }
 
 fn resonances(file: &File, tables: &Tables) -> Vec<Buff> {

@@ -632,6 +632,35 @@ fn a_passive_from_a_quest_may_be_there() {
 }
 
 #[test]
+fn a_bonus_told_without_its_amount_keeps_the_one_of_the_tables() {
+    let (mut tables, hit) = with_skill("cryo");
+    let change = json!({ "stat": "damage", "value": null, "formula": ["@atk", 0.001, "*"] });
+    tables["characters"]["Skirk"]["talents"]["a2"]["always"] =
+        json!({ "ability": 9, "levels": [[change]] });
+    let mut told = buff(0, "c1", "damage", 0.0);
+    told["ability_hash"] = json!(9);
+    told["stats"] = json!([{ "stat": "damage", "attacks": ["skill"] }]);
+    // 230 x 2 x 1.23 / 2 x 0.9.
+    let check = formula_with(&fight(vec![told, hit(100, 254.61)]), &tables);
+    assert_eq!((check.confirmed, check.unchecked), (1, 0));
+}
+
+#[test]
+fn yelan_gets_hp_by_the_elements_of_her_team() {
+    let (mut tables, hit) = with_skill("hydro");
+    tables["abilities"]["2"]["attacks"][0]["formula"] = json!(["star", "@hp", "*"]);
+    tables["characters"]["Skirk"]["stats"]["base_hp"] = json!([1000.0, "flat"]);
+    tables["characters"]["Skirk"]["ascensions"] = json!([{}, {}]);
+    let mut file = fight(vec![hit(100, 1008.0)]);
+    file["build"]["characters"][0]["ascension"] = json!(1);
+    file["enemies"][0]["resistances"]["hydro"] = json!(0.1);
+    // Cryo in the tables, and Furina is Hydro: 1000 x 1.12 x 2 / 2 x 0.9.
+    let (file, tables) = played_by("Yelan", &file, &tables);
+    let check = formula_with(&file, &tables);
+    assert_eq!((check.confirmed, check.unchecked), (1, 0));
+}
+
+#[test]
 fn two_of_an_element_raise_a_full_team() {
     let (mut tables, hit) = with_skill("cryo");
     tables["characters"]["Bennett"] = json!({
