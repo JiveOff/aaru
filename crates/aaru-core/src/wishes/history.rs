@@ -205,9 +205,9 @@ impl History {
     }
 
     /// Removes the wishes seen live that these records are about, or that they
-    /// should have included.
-    fn replace_live(&mut self, banner: Banner, records: &[Wish]) {
-        let mut left: Vec<&Wish> = records.iter().collect();
+    /// should have included. What only the live ones knew goes to the records.
+    fn replace_live(&mut self, banner: Banner, records: &mut [Wish]) {
+        let mut left: Vec<&mut Wish> = records.iter_mut().collect();
         let newest = left.iter().map(|w| w.time).max();
         self.wishes.retain(|wish| {
             if !wish.live || wish.banner() != Some(banner) {
@@ -217,7 +217,7 @@ impl History {
                 record.item == wish.item && (record.time - wish.time).abs() <= SAME_WISH
             });
             if let Some(same) = same {
-                left.remove(same);
+                left.remove(same).radiance = wish.radiance;
                 return false;
             }
             newest.is_none_or(|newest| wish.time + SAME_WISH >= newest)
@@ -241,7 +241,7 @@ impl History {
             let recorded = real.map(|w| w.time).min();
             let unrecorded = |w: &Wish| recorded.is_none_or(|first| w.time < first);
 
-            let added: Vec<Wish> = new()
+            let mut added: Vec<Wish> = new()
                 .filter(|w| !known.contains(&w.id))
                 .filter(|w| {
                     let covered = covered.is_some_and(|(a, b)| (a..=b).contains(&w.time));
@@ -251,7 +251,7 @@ impl History {
                 .collect();
             self.wishes
                 .retain(|w| w.banner() != Some(banner) || w.is_real() || w.live || unrecorded(w));
-            self.replace_live(banner, &added);
+            self.replace_live(banner, &mut added);
             self.wishes.extend(added);
         }
         self.wishes.sort_by_key(|w| (w.time, w.id));

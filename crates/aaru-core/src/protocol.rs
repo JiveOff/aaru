@@ -823,6 +823,7 @@ pub struct Wish {
     pub entry: u32,
     pub item: u32,
     pub id: u32,
+    pub radiance: u32,
 }
 
 #[derive(Debug, Deserialize)]
