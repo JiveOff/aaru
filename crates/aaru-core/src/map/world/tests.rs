@@ -375,9 +375,13 @@ fn ignores_what_is_not_in_the_open_world() {
     assert!(!received(&mut world, 1, 23648, &chest(77, 0)));
     received(&mut world, 2, 9390, &int(8, 20001));
     assert!(!received(&mut world, 3, 23648, &chest(77, 0)));
+    let enters = |player| [int(8, 3), int(2, player), int(13, 1)].concat();
     // As a guest of someone else.
-    received(&mut world, 4, 9390, &[int(8, 3), int(13, 2)].concat());
+    received(&mut world, 4, 9390, &enters(2));
     assert!(!received(&mut world, 5, 23648, &chest(77, 0)));
+    // Back home, or the host of others.
+    received(&mut world, 6, 9390, &enters(1));
+    assert!(received(&mut world, 7, 23648, &chest(77, 0)));
 }
 
 #[test]

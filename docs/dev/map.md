@@ -33,8 +33,10 @@
 - A pile of rocks (`rocks`) in the group of a chest: locked until it is broken. Seen once.
 - State 103 was seen on 3 chests without anything else in their group: another lock, unknown.
   The 5 seen since are all in `data/earned.json`: something gives them.
-- `scene.place` above 1 is taken as someone else's world, whose chests are ignored. Guess:
-  seen in the Wonderland's lobby, never in co-op. The chests sent to Teyvat.me have a second check,
+- The player's number in a world (`scene.player`) differs from its host's (`scene.host`) in someone
+  else's, whose chests are ignored. Seen in the Wonderland's lobby (9 and 2; 1 and 1 elsewhere), never
+  in co-op. Up to 0.1.6, only the host's was read, and it is probably 1 in co-op too.
+  The chests sent to Teyvat.me have a second check,
   `crates/aaru-core/src/map/world/hosts.rs`: see [teyvat.md](teyvat.md).
 - `data/chests.json` (`tools/build_chests.py`) gives the kind of each object of the game. Many
   objects of type `Chest` are not chests: investigation spots, runes. The name shown in game decides,

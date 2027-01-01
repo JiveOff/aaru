@@ -66,7 +66,8 @@ impl World {
             changed |= match (dir, command) {
                 (Direction::Received, Some(Command::Scene)) => {
                     self.enter(at, message.int(p.scene.id));
-                    self.guest = message.int(p.scene.place).is_some_and(|place| place > 1);
+                    let numbers = message.int(p.scene.player).zip(message.int(p.scene.host));
+                    self.guest = numbers.is_some_and(|(player, host)| player != host);
                     false
                 }
                 // No scene comes there.
