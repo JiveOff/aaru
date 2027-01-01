@@ -212,7 +212,6 @@ mod tests {
             source: Source::Avatar {
                 entity: HERO,
                 avatar: AVATAR,
-                impact: None,
                 team: true,
             },
             indirect: false,
@@ -224,6 +223,7 @@ mod tests {
             ability: None,
             gadget: None,
             boost: None,
+            impact: None,
             on_cryo: false,
             event: None,
             step: None,

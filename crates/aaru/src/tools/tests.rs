@@ -52,6 +52,7 @@ const THERE: Position = Position {
     here: [1.5, 200.0, 0.0],
 };
 
+#[expect(clippy::too_many_lines)]
 pub fn a_fight() -> Fight {
     let own = Source::Avatar {
         entity: 1,
