@@ -42,7 +42,7 @@ const FIGHT_GAP_MS: i64 = 10_000;
 const ENGAGED_GAP_MS: i64 = 60_000;
 /// Enemies may come back, or the next wave appear, this soon after the last one left.
 const RELEASE_MS: i64 = 5_000;
-/// The HP left and the energy still come this soon after the end of a domain.
+/// The last hits, the HP left and the energy still come this soon after the end of a domain.
 const DOMAIN_END_MS: i64 = 1_000;
 /// The game lists the enemies fighting every second: beyond this, it has stopped.
 const LISTED_MS: i64 = 3_000;
@@ -114,7 +114,7 @@ pub struct Combat {
     mover: Option<EntityId>,
     end: End,
     engaged: Engaged,
-    /// When the game said that the domain is over, unless a hit came after.
+    /// When the game said that the domain is over.
     domain_end: Option<i64>,
     seen: VecDeque<Seen>,
     locked: locked::Locked,

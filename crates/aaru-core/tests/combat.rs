@@ -1464,11 +1464,13 @@ fn a_domain_ends_its_fight_sooner() {
     hit_another(&mut combat, 1700, ODETTE);
     assert_eq!(combat.fights.len(), 2);
 
-    // Hit again before it is over: the usual rules.
+    // A last hit just after it, then the enemy is still there.
     let mut more = after_a_hit(&[(500, true)]);
     more.command(600, p().domain_end.command, &[]);
     hit_another(&mut more, 900, ODETTE);
-    assert!(!over(&more, 3000));
+    assert!(over(&more, 1601));
+    hit_another(&mut more, 3000, ODETTE);
+    assert!(!over(&more, 5000));
     assert_eq!(more.fights.len(), 1);
 }
 

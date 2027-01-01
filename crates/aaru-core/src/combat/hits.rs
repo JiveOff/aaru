@@ -236,7 +236,9 @@ impl Combat {
             self.push_fight();
         }
         self.end = End::Running;
-        self.domain_end = None;
+        // The last hits can come just after it.
+        let after = |end: &i64| hit.at - end <= super::DOMAIN_END_MS;
+        self.domain_end = self.domain_end.filter(after);
         self.open_fight(hit.at);
         let Some(fight) = self.fights.back_mut() else {
             return;
