@@ -1,6 +1,6 @@
 //! Effects that change stats during a fight: when, by whom, and those behind a hit.
 
-use aaru_core::combat::buffs::{Figure, Line, Only, sum};
+use aaru_core::combat::buffs::{Figures, Line, Only, sum};
 use aaru_core::combat::{EntityId, Hit};
 
 use super::*;
@@ -475,9 +475,9 @@ impl Stats {
             .child(columns)
     }
 
-    fn hit_figures(&self, figures: &[Figure]) -> Div {
+    fn hit_figures(&self, figures: &Figures) -> Div {
         let text = self.text();
-        let cells = figures.iter().enumerate().map(|(i, figure)| {
+        let cells = figures.stats.iter().enumerate().map(|(i, figure)| {
             let (value, added) = text.figure(figure);
             let color = match figure.added < 0. {
                 true => theme::red(),
@@ -506,6 +506,9 @@ impl Stats {
             .gap_1()
             .child(small_text(text.fight.stats_on_impact.into()))
             .child(h_flex().flex_wrap().gap_x_6().gap_y_2().children(cells))
+            .when(figures.untold, |this| {
+                this.child(small_text(text.fight.untold_stats.into()))
+            })
     }
 }
 

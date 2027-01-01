@@ -143,7 +143,8 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
     as out of a fight, seen on five recordings. Only Mavuika's C2, which raises the base ATK,
     moves the ATK. So the HP are the game's, and the rest is worked out.
   - Some fights, the Stygian's among them, give 20% of base HP, ATK and DEF without telling.
-    When the game's HP are exactly that much above ours, the ATK and DEF get it too.
+    When the game's HP are exactly that much above ours, the ATK and DEF get it too. No buff of
+    the list explains it, so a line under the stats says it.
   - A bonus for some attacks or for a number of hits only is left to the list below. A buff
     without an amount is left out, and its stat marked `+ ?`.
   - A buff that Aaru did not read is missing here too.

@@ -20,6 +20,14 @@ pub struct Figure {
     pub partial: bool,
 }
 
+/// The stats of a character at a hit.
+#[derive(Clone, Debug)]
+pub struct Figures {
+    pub stats: Vec<Figure>,
+    /// The game gave 20% of the base HP, ATK and DEF without telling: no buff explains it.
+    pub untold: bool,
+}
+
 /// What the buffs add to one stat.
 #[derive(Clone, Copy, Default)]
 struct Extra {
@@ -95,7 +103,7 @@ impl Main {
 impl Fight {
     /// `None` without the character's page, as for another player's. Bonuses for some
     /// attacks only are not stats: they stay with the buffs.
-    pub fn figures(&self, hit: &Hit) -> Option<Vec<Figure>> {
+    pub fn figures(&self, hit: &Hit) -> Option<Figures> {
         let Source::Avatar { avatar, .. } = hit.source else {
             return None;
         };
@@ -148,7 +156,10 @@ impl Fight {
             crit(Bonus::CritDamage, roster::CRIT_DAMAGE),
             simple(Stat::Recharge, roster::ENERGY_RECHARGE),
         ];
-        Some(figures.into_iter().chain(damage).collect())
+        Some(Figures {
+            stats: figures.into_iter().chain(damage).collect(),
+            untold: boost > 0.0,
+        })
     }
 
     /// The buffs of the attacker that count for this hit and for any other like it.
@@ -266,7 +277,7 @@ mod tests {
     }
 
     fn figure(fight: &Fight, stat: Stat) -> (f32, f32, bool) {
-        let figures = fight.figures(&hit()).unwrap();
+        let figures = fight.figures(&hit()).unwrap().stats;
         let figure = figures.iter().find(|f| f.stat == stat).unwrap();
         (figure.value.round(), figure.added.round(), figure.partial)
     }
@@ -307,7 +318,7 @@ mod tests {
             bonus(&[limited(":pyro", 0.1)]),
             bonus(&[limited("normal+charged+plunge:", 5.0)]),
         ]);
-        let figures = fight.figures(&hit()).unwrap();
+        let figures = fight.figures(&hit()).unwrap().stats;
         let damage = figures.last().unwrap();
         assert!((damage.value - 0.766).abs() < 1e-4, "{damage:?}");
     }
@@ -319,8 +330,17 @@ mod tests {
         assert_eq!(figure(&fight, Stat::Hp), (19_500.0, 4500.0, false));
         // 20% of the base more than the buffs give: ATK has them too.
         assert_eq!(figure(&fight, Stat::Atk), (2000.0, 200.0, false));
+        assert!(fight.figures(&hit()).unwrap().untold);
         fight.vitals = vec![told(17_500.0)];
         assert_eq!(figure(&fight, Stat::Atk), (1800.0, 0.0, false));
+        assert!(!fight.figures(&hit()).unwrap().untold);
+    }
+
+    #[test]
+    fn the_buff_behind_the_recharge_is_listed() {
+        let fight = fight(vec![buff(&[(Stat::Recharge, Some(0.2274))])]);
+        let [lines, _] = fight.hit_buffs(&hit());
+        assert_eq!(lines.len(), 1);
     }
 
     #[test]
