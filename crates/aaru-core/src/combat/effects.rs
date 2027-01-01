@@ -237,14 +237,11 @@ impl Combat {
         };
         // It does not go down during a pause.
         let until = self.stopped.unwrap_or(at) + ms(left);
-        let timer = Lasts {
-            from: until - ms(100.0),
-            until,
-        };
+        let timer = Lasts::new(until - ms(100.0), until);
         let mut started = self.started.iter_mut();
         let found = started.find(|(_, s)| s.place == Some(place));
         let driver = found.map(|(key, started)| {
-            started.timer = Some(timer);
+            started.timer = Some(timer.same_unit(started.timer));
             *key
         });
         let started = &self.started;

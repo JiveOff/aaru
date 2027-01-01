@@ -2310,12 +2310,20 @@ fn nicoles_weapon_does_not_blink() {
     assert_eq!(share(&combat), Some(0.25));
     start(&mut combat, 16_000, 61, 9);
     assert_eq!(share(&combat), Some(0.25));
+    // Hits slow it down, then it goes on: also for what comes meanwhile.
+    combat.command(16_000, reports, &timer(DANICA, 7, 5.0, 0.01));
+    assert_eq!(share(&combat), Some(0.25));
+    start(&mut combat, 16_000, 62, 9);
+    assert_eq!(share(&combat), Some(0.25));
+    combat.command(16_000, reports, &timer(DANICA, 7, 5.0, 1.0));
+    assert_eq!(share(&combat), Some(0.25));
     // The last one stays a little, until both end.
     start(&mut combat, 20_900, 60, 5);
     assert_eq!(shown(&combat, 20_950), [(Some(0.26), Some(50))]);
     combat.command(21_000, reports, &buff_end(DANICA, 60));
     combat.command(21_000, reports, &buff_end(DANICA, 8));
     combat.command(21_000, reports, &buff_end(DANICA, 61));
+    combat.command(21_000, reports, &buff_end(DANICA, 62));
     assert_eq!(shown(&combat, 21_100), [(Some(0.26), None)]);
     assert_eq!(shown(&combat, 21_300), []);
 }

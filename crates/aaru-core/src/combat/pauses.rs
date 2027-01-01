@@ -47,7 +47,7 @@ impl Combat {
         let buffs = self.buffs.iter_mut().map(|b| &mut b.lasts);
         let givers = self.givers.iter_mut().map(|g| &mut g.lasts);
         let timers = self.started.values_mut().map(|s| &mut s.timer);
-        for Lasts { from, until } in buffs.chain(givers).chain(timers).flatten() {
+        for Lasts { from, until, .. } in buffs.chain(givers).chain(timers).flatten() {
             let missed = missed(*from);
             *from += missed;
             *until += missed;

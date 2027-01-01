@@ -339,7 +339,7 @@ pub(crate) fn lasts(
     let lasts = |from: i64, formula: &[Token]| {
         let ms = evaluate(formula, value)? * 1000.;
         let until = from + ms as i64;
-        (ms >= ZONE_MS).then_some(Lasts { from, until })
+        (ms >= ZONE_MS).then_some(Lasts::new(from, until))
     };
     let running = |lasts: &Lasts| lasts.until > at;
     let driver = step.driver.as_ref();
