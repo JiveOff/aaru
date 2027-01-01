@@ -299,7 +299,9 @@ the game. `cargo run -p fight-engine -- <file>...` prints what it finds, and the
   everywhere. What the file does not tell enough about is counted as not checked.
 - Damage: each loss of HP of an enemy must be that of a hit, or of a few hits together, and
   each hit must take its HP. Not checked: the hit that kills, those around a dummy whose HP
-  come back or change size, and the last ones before the file ends.
+  come back or change size, and the last ones before the file ends. Nor those of a boss that
+  stops at a share of its HP (1 HP, 0.5%, 5%, 15%, 70% were seen), or what it loses by itself
+  in whole tenths of a percent.
 - HP and energy of the team: each amount is the one before plus `change`, within its maximum,
   and a burst needs its energy.
 - Presses and moves are those of the character on the field, give or take 0.5 s.
@@ -308,8 +310,10 @@ the game. `cargo run -p fight-engine -- <file>...` prints what it finds, and the
   substats at 4 and 5 stars.
 - Not done: the length of the buffs, and the damage of a hit from the stats, buffs and
   resistances behind it. Both need the game's data.
-- Checked on one real fight, a DPS test of the Miliastra (2026-12-28): 47 of its 51 hits
-  confirmed, 4 not checked, nothing to look at.
+- Tried on 159 saved fights (2027-01-01, before the rule on the steps of bosses): 118 were
+  consistent. The others showed energy added twice when its reason came 1 to 16 ms after the
+  new value, and changes of character missing from the export.
+- A saved fight keeps the amounts that Aaru read that day: a fix only shows on new ones.
 
 ## Enemy resistances
 
