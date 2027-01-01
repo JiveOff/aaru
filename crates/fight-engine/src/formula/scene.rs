@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use super::Raise;
 use super::expression::work_out;
 use super::given;
-use super::rules::RULES;
+use super::rules::{Named, RULES};
 use super::stats::Sheet;
 use crate::file::{Blow, Buff, Change, Enemy, File, What};
 use crate::tables::{Attack, Tables};
@@ -239,6 +239,14 @@ impl<'a> Scene<'a> {
         let usual = *self.enemy(enemy)?.resistances.get(element)?;
         let own = format!("{element}_resist");
         Some(usual + self.plain("resist", enemy, t)? + self.plain(&own, enemy, t)?)
+    }
+
+    /// Whether the file already tells the flat damage of an effect.
+    pub fn adds_flat(&self, ability: &Named, name: &str, t: i64) -> bool {
+        self.on(name, t).any(|(_, buff)| {
+            let flat = |change: &Change| change.stat == "flat_damage";
+            ability.is(&buff.ability) && buff.stats.iter().any(flat)
+        })
     }
 
     /// What is left of the DEF of an enemy.

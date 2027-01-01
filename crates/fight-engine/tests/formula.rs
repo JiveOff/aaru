@@ -420,6 +420,62 @@ fn what_the_file_tells_is_not_added_again() {
     }
 }
 
+#[test]
+fn a_normal_attack_can_be_stellar() {
+    let mut tables = tables();
+    let mut blow = attack("normal", 1, "cryo", "star");
+    blow["direct"] = json!("stellar_conduct");
+    blow.as_object_mut().expect("an attack").remove("kind");
+    let attacks = json!([attack("normal", 1, "cryo", "usual"), blow]);
+    tables["abilities"]["2"] = json!({
+        "attacks": attacks, "params": { "usual": { "start": 1.0 }, "star": { "start": 2.0 } },
+    });
+    let mut file = fight(vec![
+        buff(0, "c1", "stellar_conduct_multiplier", 1.5),
+        // 230 x 2 x 1.5 x 0.9, then 230 / 2 x 0.9.
+        normal(100, "cryo", 1, false, 621.0),
+        normal(200, "cryo", 1, false, 103.5),
+    ]);
+    for place in [1, 2] {
+        let hit = file["events"][place].as_object_mut().expect("a hit");
+        hit.remove("ability");
+        hit.insert("ability_hash".to_owned(), json!(2));
+    }
+    file["team"] = json!([{ "ref": "c1", "key": "Skirk" }]);
+    let check = formula_with(&file, &tables);
+    assert_eq!((check.confirmed, check.unchecked), (2, 0));
+}
+
+#[test]
+fn another_hit_tells_which_ones_a_passive_raises() {
+    const SAKURA: &str = "Avatar_Yae_FoxTower_ThunderFall_Level3";
+    let (mut tables, hit) = with_skill("cryo");
+    let sakura = tables["abilities"]["2"].clone();
+    tables["abilities"][hash(SAKURA)] = sakura;
+    tables["characters"]["Skirk"]["talents"]["extra"] = json!({ "levels": [[0.8]], "quest": true });
+    let sakura = |t: i64, damage: f64| {
+        let mut hit = hit(t, damage);
+        hit["ability"] = json!(SAKURA);
+        hit
+    };
+    let mut after = hit(200, 1.0);
+    after["ability"] = json!("Avatar_Yae_PermanentSkill_3");
+    // 230 x (2 + 0.8) / 2 x 0.9 with the sign, or without it; 230 x 2 / 2 x 0.9.
+    let events = vec![
+        sakura(100, 289.8),
+        after,
+        sakura(1000, 207.0),
+        sakura(2000, 289.8),
+    ];
+    let (file, tables) = played_by("YaeMiko", &fight(events), &tables);
+    let check = formula_with(&file, &tables);
+    // The passive's own hit is not in these tables.
+    assert_eq!(
+        (check.confirmed, check.inferred, check.unchecked),
+        (2, 1, 1)
+    );
+}
+
 /// The same fight and tables with another character.
 fn played_by(key: &str, file: &Value, tables: &Value) -> (Value, Value) {
     let renamed = |value: &Value| {

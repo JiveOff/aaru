@@ -69,6 +69,13 @@ ascension = 4
 ability = "Avatar_Alyosha_PermanentSkill_2"
 stats = [{ stat = "damage", attacks = ["skill", "burst"] }]
 
+# The others get theirs from the same ability, in the files.
+[[given]]
+of = "Citlali"
+constellation = 2
+ability = "Avatar_Citlali_ElementalArt_Handler"
+stats = [{ stat = "em", value = 125.0 }]
+
 [[given]]
 of = "Yelan"
 ascension = 1
@@ -144,6 +151,22 @@ after = ["burst"]
 all = true
 wait = 450
 within = 30000
+
+# Her sakura after a Superconduct. In a Polestar Field, a Stellar hit follows it (68 to 139 ms in
+# a recording, and never under 171 ms for the others). Without the field, nothing tells it.
+[[strengthened]]
+of = "YaeMiko"
+abilities = [
+    "Avatar_Yae_FoxTower_ThunderFall_Level1",
+    "Avatar_Yae_FoxTower_ThunderFall_Level2",
+    "Avatar_Yae_FoxTower_ThunderFall_Level3",
+    "Avatar_Yae_FoxTower_ThunderFall_Level4",
+    1189238326,
+]
+stat = "@atk"
+ratio = "extra%1"
+followed_by = "Avatar_Yae_PermanentSkill_3"
+within = 150
 
 # How many of the others dealt these elements picks the value, in the game's order.
 [[allies]]

@@ -200,6 +200,11 @@ def attacks(formulas, animated):
             for value in values:
                 if value:
                     want(*value)
+        if not made:
+            if changes := formulas.handed_down(name, param):
+                made["changes"] = changes
+            elif formulas.is_zero(name, param):
+                made["start"] = 0
     return found
 
 

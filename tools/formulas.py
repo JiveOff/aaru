@@ -201,6 +201,7 @@ class Formulas:
         self.avatars = game.root / buffs.AVATARS
         self.read_setters()
         self.changes = {}
+        self.changed = None
 
     @staticmethod
     def read(folders):
@@ -302,6 +303,27 @@ class Formulas:
             change += [tokens(action.get(k)) for k in ("paramRatio", "paramDelta")]
             self.changes.setdefault((name, param), []).append(change)
         return raised
+
+    def handed_down(self, name, param):
+        """What the talents change of a parameter in another ability of the same file, which starts
+        this one. Only if a single one has it."""
+        found = [
+            changes
+            for (other, known), changes in self.changes.items()
+            if known == param and self.files[other] == self.files[name]
+        ]
+        return found[0] if len(found) == 1 else None
+
+    def is_zero(self, name, param):
+        """Whether it starts at 0 and nothing changes it."""
+        if self.changed is None:
+            actions = (action for actions in self.open.values() for action in actions)
+            named = {(a.get("abilityName"), a.get("paramSpecial")) for a in actions}
+            named.update(self.local)
+            self.changed = {(self.files.get(ability), known) for ability, known in named}
+        start = (self.abilities[name].get("abilitySpecials") or {}).get(param)
+        changed = (self.files[name], param) in self.changed or param in self.shared
+        return start == 0 and not changed
 
     def hits(self, name):
         """The attacks of an ability, and whether some of them are left out."""

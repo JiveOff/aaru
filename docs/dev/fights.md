@@ -365,6 +365,12 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
 - A bonus that the file tells without its amount takes the `formula` of `always`, if it has one
   for the same ability (Furina's and Nahida's second passives).
 - Yelan's HP goes by the elements of the team (`by_elements`).
+- A parameter that the talents change in another ability of the same character, and only in one, is
+  handed down to the ability it starts (Fischl's second passive). One that starts at 0 and that
+  nothing changes stays 0: the ATK part of Xilonen's attacks.
+- Yae Miko's sakura gets 80% of her ATK from the passive of a quest (`strengthened`). A Stellar hit
+  of that passive within 150 ms tells which ones. Without it the hit is tried without the 80% first,
+  then with, as `inferred`.
 - `crates/fight-engine/tests/cases/` has amounts read on the screen in the game and worked out by
   hand, without the engine: each must be right, and refused once raised by 1%. Yae Miko's two
   Stellar hits prove the passive that a quest gives and the base that Sandrone adds (her ATK is
@@ -399,7 +405,8 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
 - Anastasya's first passive and constellation are shared by the team, and her burst seals the three
   others, who leave her their share: 48% CRIT DMG instead of 12%. No file tells her own amount, but
   the amounts of the others tell when they are sealed.
-- The Stellar normal attacks of a skill go with the `move` of the same step, and only one of
+- The Stellar normal attacks of a skill have no kind in the data: they go with the `action` and the
+  `move` of the same step, and only one of
   Stellar-Conduct and Stellar Swirl has its field at a time: that leaves few possible amounts.
 - Escoffier's second constellation follows her ATK during its time, though the event tells the
   amount of its start. Flat damage limited to some hits is shared by its holders, and who gives

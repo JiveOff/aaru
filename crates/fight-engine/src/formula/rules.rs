@@ -25,6 +25,7 @@ pub(super) struct Rules {
     pub shared: Vec<Shared>,
     pub raised: Vec<Raised>,
     pub launched: Vec<Launched>,
+    pub strengthened: Vec<Strengthened>,
     pub allies: Vec<Allies>,
     pub spent: Vec<Spent>,
     pub count: Vec<Count>,
@@ -147,6 +148,20 @@ pub(super) struct Launched {
     /// From the press to the launch.
     #[serde(default)]
     pub wait: i64,
+    pub within: i64,
+}
+
+/// A share of a stat that the passive of a quest adds to some hits. Another hit of that passive
+/// comes right after them.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Strengthened {
+    pub of: String,
+    pub abilities: Vec<Named>,
+    pub stat: String,
+    /// A number of a talent, such as `extra%1`.
+    pub ratio: String,
+    pub followed_by: Named,
     pub within: i64,
 }
 

@@ -149,7 +149,9 @@ impl<'a> Member<'a> {
         }
         found.retain(|(_, attack)| {
             strike.action.is_none_or(|action| {
-                attack.kind.as_deref() == Some(action)
+                // The Stellar and Lunar hits of a normal attack have no kind.
+                let kind = attack.kind.as_deref();
+                (kind == Some(action) || kind.is_none() && attack.direct.is_some())
                     && (attack.step.is_none()
                         || strike.step.is_none()
                         || attack.step == strike.step)
@@ -221,6 +223,7 @@ impl<'a> Member<'a> {
         }
         let mut found = Vec::new();
         for (index, at) in moments.into_iter().enumerate() {
+            let more = self.strengthened(strike, at);
             for (ability, attack) in &attacks {
                 let known = self.known(place, strike, at);
                 let bases = known(*ability, &attack.formula);
@@ -236,7 +239,11 @@ impl<'a> Member<'a> {
                 let sure = bases.sure && crit.sure && bonus.sure;
                 // For an attack that the character does not have: nothing, for sure.
                 whole &= bases.sure || !bases.all.is_empty();
-                for &base in &bases.all {
+                let bases = bases.all.iter().flat_map(|&base| match more {
+                    Some((more, likely)) => vec![(base, !likely), (base + more, likely)],
+                    None => vec![(base, true)],
+                });
+                for (base, likely) in bases {
                     for &crit_damage in &crit.all {
                         for &bonus in &bonus.all {
                             found.push(Recipe {
@@ -247,7 +254,7 @@ impl<'a> Member<'a> {
                                 at,
                                 usual: index == 0,
                                 kept,
-                                sure: index == 0 && sure && !untold,
+                                sure: index == 0 && sure && likely && !untold,
                             });
                         }
                     }
@@ -256,6 +263,27 @@ impl<'a> Member<'a> {
         }
         found.sort_by_key(|recipe| !recipe.sure);
         (found, whole)
+    }
+
+    /// What a passive adds to the base of some hits, and whether this one shows its sign.
+    fn strengthened(&self, strike: &Strike, at: i64) -> Option<(f64, bool)> {
+        let complete = self.complete.as_ref()?;
+        let blow = strike.blow;
+        let rule = RULES.strengthened.iter().find(|rule| {
+            rule.of == self.key && rule.abilities.iter().any(|a| a.is(&blow.ability))
+        })?;
+        if self.scene.adds_flat(&rule.followed_by, self.name, strike.t) {
+            return None;
+        }
+        let (talent, index) = rule.ratio.split_once('%')?;
+        let ratio = number(index, complete.get(talent)?)?;
+        let more = ratio * self.scene.stat(&rule.stat, self.name, at)?;
+        let follows = self.scene.strikes.iter().any(|next| {
+            self.owns(next.blow)
+                && rule.followed_by.is(&next.blow.ability)
+                && (0..=rule.within).contains(&(next.t - strike.t))
+        });
+        Some((more, follows))
     }
 
     /// Works out formulas with the stats of a moment.

@@ -66,7 +66,8 @@ pub(super) fn buffs(
     more.retain(|buff| {
         let mut told = false;
         for (_, known) in &mut all {
-            if known.to == buff.to && known.ability.hash() == buff.ability.hash() {
+            let same = known.ability.hash() == buff.ability.hash();
+            if known.to == buff.to && same && is_about(known, buff) {
                 told = true;
                 complete(known, buff);
             }
@@ -87,6 +88,12 @@ pub(super) fn buffs(
     }
     all.sort_by_key(|(t, _)| *t);
     all
+}
+
+/// One ability can give several effects.
+fn is_about(told: &Buff, known: &Buff) -> bool {
+    let mut stats = told.stats.iter();
+    told.stats.is_empty() || stats.any(|told| known.stats.iter().any(|k| k.stat == told.stat))
 }
 
 /// Takes what the file leaves without an amount from what is known of the same effect.
