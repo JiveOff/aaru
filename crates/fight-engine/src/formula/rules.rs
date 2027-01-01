@@ -16,6 +16,7 @@ pub(super) static RULES: LazyLock<Rules> =
 pub(super) struct Rules {
     pub tried: Vec<String>,
     pub unread: Vec<String>,
+    pub prompt: Vec<Named>,
     /// Who can be in Nightsoul's Blessing.
     pub nightsoul: Vec<String>,
     pub replaced: Vec<Replaced>,

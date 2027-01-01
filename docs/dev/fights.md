@@ -365,9 +365,14 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   in the tables): measured on Noelle's charged attacks, and right for a hit of Mona's.
 - The normal attacks of Varka, Vesna and Mitya are in no file: `add_missing()` makes them from the
   talent that sets their multipliers.
-- `limits` in the tables has the game's own limits of a bonus: tags, type of attack, heavy attacks,
-  attacks that apply an element. They come before the file's `attacks` and `only`, which are wider.
+- `limits` in the tables has the game's own limits of a bonus: tags that the attack has or must not
+  have, type of attack, heavy attacks, attacks that apply an element. Tags for a whole kind of
+  attack (`plain`) can leave a hit out, not prove that it has the bonus. They come before the file's `attacks` and `only`, which are wider.
   Without them, a bonus with `only` is tried with and without, and the hit can only be `inferred`.
+- An effect does not count for a hit of the same millisecond, but those of `prompt` do: in
+  recordings, the crit bonus of Nefer's weapon and Xilonen's always raise the hit that starts them.
+- The damage of a reaction can keep the Elemental Mastery of the hit that triggered it, before what
+  that hit gives (Sucrose's Swirls).
 - The attacks of Raiden Shogun's and Razor's bursts have the action of a normal attack in the file,
   and count as the burst (`move` in the tables). Her Resolve goes by the
   Energy that the others spent since her last burst (`[[gathered]]`) and the particles, those

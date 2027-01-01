@@ -17,6 +17,8 @@ use crate::tables::{Attack, Limit, Tables, Token};
 const TOGETHER: i64 = 200;
 /// A hit sent just before the end of a buff can come after it.
 const LATE: i64 = 60;
+/// How long the damage of a reaction can take to come.
+const JUST_BEFORE: i64 = 200;
 /// Between a hit and the effect that it brings.
 const AT_ONCE: i64 = 100;
 const MOST_MAYBE: usize = 3;
@@ -290,6 +292,20 @@ impl<'a> Scene<'a> {
         })
     }
 
+    /// When someone last triggered a reaction, a little before its damage.
+    pub fn triggered(&self, name: &str, wanted: &str, t: i64) -> Option<i64> {
+        let mut before = self.file.events.iter().rev().skip_while(|e| e.t > t);
+        before.find_map(|event| match &event.what {
+            _ if event.t < t - JUST_BEFORE => Some(None),
+            What::Reaction { from, reaction, .. }
+                if from.as_deref() == Some(name) && reaction.as_deref() == Some(wanted) =>
+            {
+                Some(Some(event.t))
+            }
+            _ => None,
+        })?
+    }
+
     fn is_on_field(&self, name: &str, t: i64) -> bool {
         let last = self.swaps.iter().take_while(|(at, _)| *at <= t).last();
         last.is_some_and(|(_, on)| *on == name)
@@ -495,13 +511,20 @@ impl<'a> Scene<'a> {
         })
     }
 
-    /// Whether the file tells, at any time, the amount that an effect gives to a stat: without its
-    /// event, it is not there.
+    /// Whether the file tells, at any time, the amount that an effect gives to a stat, or a rule
+    /// has it: without its event, it is not there.
     pub fn ever_tells(&self, ability: u64, stat: &str, name: &str) -> bool {
-        let tells = |change: &Change| {
-            change.stat == stat && (change.value.is_some() || change.formula.is_some())
-        };
+        let untold = RULES.untold.iter().map(|rule| &rule.ability);
+        let mut ruled = untold.chain(RULES.grows.iter().map(|rule| &rule.ability));
+        let ruled = ruled.any(|of| of.hash() == ability);
         self.buffs.iter().any(|(_, buff)| {
+            let tells = |change: &Change| {
+                change.stat == stat
+                    && (ruled
+                        || change.value.is_some()
+                        || change.formula.is_some()
+                        || self.follows(buff, change).is_some())
+            };
             buff.to == name && buff.ability.hash() == Some(ability) && buff.stats.iter().any(tells)
         })
     }
@@ -731,9 +754,12 @@ impl<'a> Scene<'a> {
             return None;
         }
         let event = attack.event.as_ref();
+        let has = |tags: &[String]| tags.iter().any(|tag| attack.tags.contains(tag));
         let allows = |limit: &Limit| {
             (limit.events.is_empty() || event.is_some_and(|event| limit.events.contains(event)))
-                && (limit.tags.is_empty() || limit.tags.iter().any(|tag| attack.tags.contains(tag)))
+                && (limit.tags.is_empty() || has(&limit.tags))
+                && (limit.with.is_empty() || has(&limit.with))
+                && !has(&limit.without)
                 && (limit.reach.is_none() || attack.reach.is_none() || limit.reach == attack.reach)
                 && (!limit.blunt || attack.blunt)
                 && (!limit.strong || !attack.weak)
@@ -744,7 +770,7 @@ impl<'a> Scene<'a> {
         let part = |limit: &&Limit| {
             !limit.attacks.is_empty() && limit.attacks.iter().all(|kind| told.contains(kind))
         };
-        let kept: Vec<_> = if limits.iter().any(|limit| same(&limit)) {
+        let mut kept: Vec<_> = if limits.iter().any(|limit| same(&limit)) {
             limits.iter().filter(same).collect()
         } else if limits.iter().any(|limit| part(&limit)) {
             limits.iter().filter(part).collect()
@@ -753,6 +779,10 @@ impl<'a> Scene<'a> {
         } else {
             return None;
         };
+        let counted = |limit: &&Limit| limit.counted == buff.hits.is_some();
+        if kept.iter().any(counted) {
+            kept.retain(counted);
+        }
         let mut open = kept.into_iter().filter(|limit| allows(limit)).peekable();
         if open.peek().is_none() {
             return Some(false);

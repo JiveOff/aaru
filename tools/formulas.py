@@ -636,10 +636,17 @@ class Formulas:
                         and test.get("compareType") == "MoreThan"
                     ):
                         limit["strong"] = True
+                    elif test["$type"] == "ByAttackTags" and test["attackTags"] != tags:
+                        limit["with"] = test["attackTags"]
+                    elif test["$type"] == "ByNot":
+                        for other in test["predicates"]:
+                            if other["$type"] == "ByAttackTags":
+                                limit["without"] = other["attackTags"]
                 steps = {tag for tag in tags if re.fullmatch(r"NormalAttack_0\d", tag)}
                 some = 0 < len(steps) < 5 or any(not buffs.attack(tag) for tag in tags)
                 # Its tags can only leave attacks out.
                 limit["plain"] = not (some or events or len(limit) > 3)
+                limit["counted"] = mixin["$type"] == "ModifyDamageCountMixin"
                 for field, stat in buffs.BONUSES.items():
                     if mixin.get(field) and limit not in stats.setdefault(stat, []):
                         stats[stat].append(limit)

@@ -155,6 +155,14 @@ pub(crate) struct Limit {
     pub blunt: bool,
     #[serde(default)]
     pub strong: bool,
+    /// The attack also has one of them, or none.
+    #[serde(default)]
+    pub with: Vec<String>,
+    #[serde(default)]
+    pub without: Vec<String>,
+    /// For a number of hits.
+    #[serde(default)]
+    pub counted: bool,
     /// Its tags are for a whole kind of attack: it can leave one out, not prove that it is for one.
     #[serde(default)]
     pub plain: bool,

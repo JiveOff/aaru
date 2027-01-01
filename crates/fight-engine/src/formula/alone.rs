@@ -63,7 +63,6 @@ pub(super) fn amounts(
         sheet.is_some_and(|c| c.key == CRITICAL.0 && c.constellation >= needed)
     });
     let level = member.reaction_level().ok_or(Reason::Reaction)?;
-    let mastery = scene.stat("@em", from, strike.t).ok_or(Reason::Amount)?;
     let resistance = scene.resistance(strike, element);
     let left = resisted(resistance.ok_or(Reason::Enemy)? + scene.shift(place));
     let mut amounts = Vec::new();
@@ -73,9 +72,17 @@ pub(super) fn amounts(
             Some(true) => continue,
             _ => 1.0,
         };
-        let more = scene.plain(&format!("{reaction}_reaction"), from, strike.t);
-        let bonus = 1.0 + 16.0 * mastery / (mastery + 2000.0) + more.ok_or(Reason::Amount)?;
-        amounts.push(share * level * bonus * crit * left);
+        // It can keep the Elemental Mastery of the hit that triggered it, before what that hit gives.
+        let started = scene.triggered(from, reaction, strike.t);
+        for at in [strike.t].into_iter().chain(started) {
+            let mastery = scene.stat("@em", from, at).ok_or(Reason::Amount)?;
+            let more = scene.plain(&format!("{reaction}_reaction"), from, at);
+            let bonus = 1.0 + 16.0 * mastery / (mastery + 2000.0) + more.ok_or(Reason::Amount)?;
+            let amount = share * level * bonus * crit * left;
+            if !amounts.contains(&amount) {
+                amounts.push(amount);
+            }
+        }
     }
     Ok(amounts)
 }

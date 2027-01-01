@@ -32,6 +32,9 @@ nightsoul = [
     "Xilonen",
 ]
 
+# They also raise the hit that starts them: 8 of 8 and 5 of 5 in recordings. The others never do.
+prompt = ["Weapon_Catalyst_Sistrum", "Weapon_Sword_XochitlsTube"]
+
 # What they give changes by steps: a new amount comes while the one before still lasts.
 replaced = [
     { ability = "Weapon_Catalyst_Bludnye", stat = "atk" },

@@ -21,7 +21,10 @@ pub(super) fn buffs(
         .events
         .iter()
         .filter_map(|event| match &event.what {
-            What::Buff(buff) => Some((event.t, buff.clone())),
+            What::Buff(buff) => {
+                let prompt = RULES.prompt.iter().any(|of| of.is(&buff.ability));
+                Some((event.t - i64::from(prompt), buff.clone()))
+            }
             _ => None,
         })
         .collect();

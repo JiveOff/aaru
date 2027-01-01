@@ -1643,3 +1643,44 @@ fn some_formulas_need_a_constellation() {
     let check = formula_with(&file, &of_yanfei(&tables));
     assert_eq!((check.confirmed, check.unchecked), (0, 1));
 }
+
+#[test]
+fn some_effects_raise_the_hit_that_starts_them() {
+    let (tables, hit) = with_skill("cryo");
+    let raised = |ability: &str| {
+        let mut up = buff(100, "c1", "damage", 0.5);
+        up["ability"] = json!(ability);
+        let hits = vec![up, hit(100, 207.0 * 1.5)];
+        formula_with(&fight(hits), &tables).confirmed
+    };
+    assert_eq!(raised("Weapon_Catalyst_Sistrum"), 1);
+    assert_eq!(raised("Weapon_Sword_Widsith"), 0);
+}
+
+#[test]
+fn a_reaction_can_keep_the_mastery_of_the_hit_that_triggers_it() {
+    let mut tables = tables();
+    tables["reaction_levels"] = json!([1000.0]);
+    let reaction = json!({
+        "t": 100, "type": "reaction", "from": "c1", "to": "e1", "reaction": "superconduct",
+    });
+    let em = |t: i64| buff(t, "c1", "em", 2000.0);
+    let hit = |t: i64, damage: f64| {
+        json!({
+            "t": t, "type": "hit", "from": "c1", "to": "e1", "damage": damage, "crit": false,
+            "element": "cryo",
+        })
+    };
+    let fits = |events: Vec<Value>| {
+        let check = formula_with(&fight(events), &tables);
+        check.confirmed + check.inferred
+    };
+    let plain = 1000.0 * 1.5 * 0.9;
+    assert_eq!(fits(vec![reaction.clone(), em(100), hit(150, plain)]), 1);
+    assert_eq!(
+        fits(vec![reaction.clone(), em(100), hit(150, plain * 9.0)]),
+        1
+    );
+    assert_eq!(fits(vec![reaction.clone(), em(50), hit(150, plain)]), 0);
+    assert_eq!(fits(vec![reaction, em(100), hit(900, plain)]), 0);
+}
