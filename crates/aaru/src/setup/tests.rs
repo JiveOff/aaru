@@ -35,6 +35,43 @@ fn only_our_files_are_removed() {
     fs::remove_dir_all(&folder).unwrap();
 }
 
+/// The usual folder of the program is also that of the data, in which Aaru may have been used
+/// before it was installed.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_program_goes_beside_the_data() {
+    let place = a_player("beside");
+    let folder = place.folders(&[]).data;
+    write_in(&folder.join("accounts/800000001/account.json"), "account");
+    write_in(&folder.join("teyvat.secret"), "key");
+    write_in(
+        &folder.join("accounts.new/800000001/account.json"),
+        "unfinished",
+    );
+    let data = content(&folder);
+    // With what an unfinished removal left.
+    write_in(&folder.join(PROGRAM), "old program");
+    make_folder(&folder).unwrap();
+    assert_eq!(content(&folder), data);
+
+    write_in(&folder.join("notes.txt"), "not ours");
+    let refused = make_folder(&folder).unwrap_err();
+    assert_eq!(refused.downcast_ref(), Some(&Problem::NotEmpty));
+}
+
+/// It may hold the data later.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_new_folder_is_closed_to_other_users() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let place = a_player("closed");
+    let folder = place.folders(&[]).data;
+    make_folder(&folder).unwrap();
+    let mode = fs::metadata(&folder).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o700);
+}
+
 #[test]
 fn images_leave_the_program() {
     for is_single in [false, true] {
@@ -226,7 +263,7 @@ fn uninstalling_takes_the_data_only_when_asked() {
     }
 }
 
-/// The variables can put the state or the settings where the program is installed.
+/// The data is there on Linux, and the variables can put the state or the settings there too.
 #[test]
 fn deleting_the_data_spares_the_program() {
     let place = a_player("program");
@@ -326,6 +363,14 @@ fn linux_installs_and_removes_it() {
     restart::prepare();
     let folder = usual_folder();
     assert!(!folder.exists(), "Aaru is installed on this computer");
+    // Never `folders::layouts()`: the old folder is the real one.
+    let place = a_player("installed");
+    let mut folders = place.folders(&[]);
+    folders.data.clone_from(&folder);
+    folders.accounts = folder.join("accounts");
+    let layouts = [folders];
+    let account = folder.join("accounts/1/account.json");
+    write_in(&account, "account");
     assert_eq!(system::installed(), None);
     // One used from its archive until then, and opened with the computer.
     desktop::add_to_menu(Path::new("/usr/bin/env"), None).unwrap();
@@ -359,17 +404,17 @@ fn linux_installs_and_removes_it() {
 
     fs::write(folder.join("notes.txt"), "").unwrap();
     fs::create_dir(folder.join(IMAGES)).unwrap();
-    let data = folder.join("data");
-    fs::create_dir(&data).unwrap();
-    fs::write(data.join("settings.toml"), "").unwrap();
-    remove(&program, &[Folders::single(&data)], false).unwrap();
-    assert!(data.join("settings.toml").exists());
-    fs::remove_dir_all(&data).unwrap();
+    remove(&program, &layouts, false).unwrap();
     assert_eq!(system::installed(), None);
     assert_eq!(startup::is_on().ok(), Some(false));
-    let left: Vec<_> = fs::read_dir(&folder).unwrap().flatten().collect();
-    assert_eq!(left.len(), 1, "{left:?}");
-    fs::remove_dir_all(&folder).unwrap();
+    assert_eq!(names(&folder), ["accounts", "notes.txt"]);
+    assert_eq!(fs::read_to_string(&account).unwrap(), "account");
+
+    // Installed again beside the data, which then goes with it.
+    fs::remove_file(folder.join("notes.txt")).unwrap();
+    let program = install(&folder, false).unwrap();
+    remove(&program, &layouts, true).unwrap();
+    assert!(!folder.exists());
 }
 
 #[cfg(any(windows, target_os = "linux"))]

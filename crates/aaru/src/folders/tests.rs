@@ -144,10 +144,10 @@ fn unix_folders_follow_the_variables() {
     ]))
     .unwrap();
     assert_eq!(folders.config, root.join("config/Aaru"));
-    assert_eq!(folders.data, root.join("data/aaru-data"));
+    assert_eq!(folders.data, root.join("data/Aaru"));
     assert_eq!(folders.state, root.join("state/Aaru"));
     assert_eq!(folders.cache, root.join("cache/Aaru"));
-    assert_eq!(folders.accounts, root.join("data/aaru-data/accounts"));
+    assert_eq!(folders.accounts, root.join("data/Aaru/accounts"));
     assert!(!folders.is_single());
     #[cfg(unix)]
     assert_eq!(folders.socket.parent().unwrap(), root.join("run/Aaru"));
@@ -171,7 +171,7 @@ fn unix_folders_are_in_the_home_folder_without_usable_variables() {
     };
     for folders in [with(None), with(Some("")), with(Some("some/folder"))] {
         assert_eq!(folders.config, home.join(".config/Aaru"));
-        assert_eq!(folders.data, home.join(".local/share/aaru-data"));
+        assert_eq!(folders.data, home.join(".local/share/Aaru"));
         assert_eq!(folders.state, home.join(".local/state/Aaru"));
         assert_eq!(folders.cache, home.join(".cache/Aaru"));
         assert_eq!(folders.accounts, folders.data.join("accounts"));
@@ -210,9 +210,9 @@ fn windows_keeps_only_the_settings_in_appdata() {
     let folders = Folders::split_windows(variables(&both)).unwrap();
     assert_eq!(folders.config, roaming.join("Aaru"));
     for folder in [&folders.data, &folders.state, &folders.cache] {
-        assert_eq!(folder, &local.join("aaru-data"));
+        assert_eq!(folder, &local.join("Aaru"));
     }
-    assert_eq!(folders.accounts, local.join("aaru-data").join("accounts"));
+    assert_eq!(folders.accounts, local.join("Aaru").join("accounts"));
     assert!(!folders.is_single());
 }
 
@@ -224,8 +224,8 @@ fn windows_without_localappdata_uses_appdata() {
         set.extend(local.map(|local| ("LOCALAPPDATA", Path::new(local))));
         let folders = Folders::split_windows(variables(&set)).unwrap();
         assert_eq!(folders.config, roaming.join("Aaru"));
-        assert_eq!(folders.data, roaming.join("aaru-data"));
-        assert_eq!(folders.accounts, roaming.join("aaru-data").join("accounts"));
+        assert_eq!(folders.data, roaming.join("Aaru"));
+        assert_eq!(folders.accounts, roaming.join("Aaru").join("accounts"));
     }
     assert_eq!(Folders::split_windows(|_| None), None);
 }
