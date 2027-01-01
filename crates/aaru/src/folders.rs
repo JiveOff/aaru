@@ -59,7 +59,7 @@ impl Folders {
     }
 
     /// The accounts only have a folder of their own when the others do too.
-    fn is_single(&self) -> bool {
+    pub fn is_single(&self) -> bool {
         self.accounts == self.data
     }
 
@@ -173,17 +173,9 @@ pub fn accounts() -> Option<PathBuf> {
     in_use(|folders| folders.accounts.clone())
 }
 
-/// Of the running Aaru.
-#[cfg(unix)]
-pub fn socket() -> Option<PathBuf> {
-    in_use(|folders| folders.socket.clone())
-}
-
-/// Of an Aaru that still uses the old folder, unless this one does too.
-#[cfg(unix)]
-pub fn older_socket() -> Option<PathBuf> {
-    let older = Folders::single(&old_folder()?).socket;
-    (socket().as_ref() != Some(&older)).then_some(older)
+/// All of them.
+pub fn used() -> Option<Folders> {
+    in_use(Folders::clone)
 }
 
 /// The old folder and the new ones, whichever is in use.
@@ -280,7 +272,7 @@ fn leads_nowhere(path: &Path) -> bool {
 /// new ones if nothing else can be writing there. `claimed`: as far as the system tells.
 /// `false`: another one is open after all, so this one must close.
 pub fn take_over(claimed: bool, another_is_open: impl FnOnce() -> bool) -> Result<bool> {
-    let (Some(new), Some(chosen)) = (split(), in_use(Folders::clone)) else {
+    let (Some(new), Some(chosen)) = (split(), used()) else {
         return Ok(true);
     };
     let Some(old) = old_folder() else {
@@ -293,12 +285,10 @@ pub fn take_over(claimed: bool, another_is_open: impl FnOnce() -> bool) -> Resul
             migration::finish(&old, &new);
         }
     };
-    if settled == chosen {
-        finish();
-        return Ok(true);
+    if settled != chosen {
+        set_in_use(Some(settled.clone()));
+        prepare();
     }
-    set_in_use(Some(settled.clone()));
-    prepare();
     Ok(instance::follow(finish))
 }
 
@@ -332,9 +322,7 @@ fn settle(
 /// The folders in use: not everything that writes there creates them.
 fn prepare() {
     #[cfg(unix)]
-    if older_socket().is_some()
-        && absolute(|name| std::env::var_os(name), "XDG_RUNTIME_DIR").is_none()
-    {
+    if !is_single() && absolute(|name| std::env::var_os(name), "XDG_RUNTIME_DIR").is_none() {
         eprintln!("XDG_RUNTIME_DIR is not set: the socket goes in the state folder");
     }
     for folder in [config(""), data(""), state(""), cache("")] {

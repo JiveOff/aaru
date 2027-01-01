@@ -248,9 +248,13 @@ opens there with the computer, and it notifies before a loss.
   - Linux: by D-Bus, `org.freedesktop.Notifications`.
 - One Aaru at a time (`crates/aaru/src/instance.rs`): opened again, it calls the first one, which shows
   its window. There is one per settings folder on Windows, which names the event, and one per data
-  folder on Linux, which names the socket: there, an older Aaru, whose `aaru.sock` is in the old
-  folder, is found too. Never with `--replay`. It is given up first when
-  quitting, or the Aaru started by an update would call the one that leaves.
+  folder on Linux. There, a lock (`flock`) on the data folder tells who is the first, and a socket
+  only carries the calls: two that look for the socket in different folders still cannot share the
+  data. The second one then closes without showing the first, and says so in the terminal. On a
+  disk that refuses locks, the socket decides alone, and two opened at the same instant could both
+  stay. An older Aaru has no lock: its `aaru.sock`, in the old folder, is looked for too. Never with
+  `--replay`. It is given up first when quitting, or the Aaru started by an update would call the
+  one that leaves.
 - With the computer (`crates/aaru/src/startup.rs`): `--hidden`, from a file in
   `~/.config/autostart` on Linux, or a task of Windows' scheduler, since the registry and the
   Startup folder do not open a program that asks for administrator rights. The system is asked

@@ -14,7 +14,7 @@ pub(crate) struct Place(PathBuf);
 
 impl Place {
     /// Numbered: tests run at the same time, and several can give the same name.
-    fn new(name: &str) -> Self {
+    pub(crate) fn new(name: &str) -> Self {
         static MADE: AtomicUsize = AtomicUsize::new(0);
         let (process, number) = (std::process::id(), MADE.fetch_add(1, Ordering::Relaxed));
         let folder = std::env::temp_dir().join(format!("aaru-{name}-{process}-{number}"));
