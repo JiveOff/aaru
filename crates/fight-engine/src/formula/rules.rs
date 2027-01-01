@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use serde::Deserialize;
 
 use crate::file::{Ability, Change, hash};
-use crate::tables::Token;
+use crate::tables::{Token, Worn};
 
 pub(super) static RULES: LazyLock<Rules> =
     LazyLock::new(|| toml::from_str(include_str!("rules.toml")).expect("rules.toml is valid"));
@@ -23,6 +23,7 @@ pub(super) struct Rules {
     pub resonance: Vec<Resonance>,
     pub given: Vec<Given>,
     pub near: Vec<Near>,
+    pub away: Vec<Away>,
     pub unsaid: Vec<Unsaid>,
     pub shared: Vec<Shared>,
     pub raised: Vec<Raised>,
@@ -140,7 +141,8 @@ pub(super) struct Resonance {
     pub stats: Vec<Change>,
 }
 
-/// An effect that never ends, used when the file does not have it.
+/// An effect that never ends, used when the file does not have it. Of those of an ability, the one
+/// with the highest constellation that they have.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Given {
@@ -162,10 +164,13 @@ pub(super) struct Given {
     /// Nothing tells if the hit has it, but it usually does.
     #[serde(default)]
     pub maybe: bool,
-    pub stats: Vec<Change>,
+    /// Its amount is only known when the file has this effect, on anyone.
+    pub seen_with: Option<Named>,
+    pub stats: Vec<Worn>,
     /// The amount with one element in the team, then with two...
     #[serde(default)]
     pub by_elements: Vec<f64>,
+    /// The amount, or `refined` in the formulas.
     #[serde(default)]
     pub by_refinement: Vec<f64>,
 }
@@ -179,6 +184,18 @@ pub(super) struct Near {
     pub ability: Named,
     /// By refinement.
     pub values: Vec<f64>,
+}
+
+/// What four pieces of a set give away from the field. The file only tells it once it came back:
+/// before that, it was there from the start.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Away {
+    pub set: String,
+    pub ability: Named,
+    pub stats: Vec<Change>,
+    /// As in `Given`.
+    pub seen_with: Named,
 }
 
 #[derive(Debug, Deserialize)]

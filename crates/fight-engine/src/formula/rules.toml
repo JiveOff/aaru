@@ -189,6 +189,28 @@ team = true
 maybe = true
 stats = [{ stat = "crit_damage", value = 0.2, reactions = ["lunar_bloom"] }]
 
+[[given]]
+of = "Flins"
+ascension = 1
+ability = "Avatar_Flins_MoonPhase"
+seen_with = "TeamAbility_MoonPhase"
+stats = [{ stat = "lunar_charged_reaction", value = 0.2 }]
+
+# His second passive gives more with his fourth constellation.
+[[given]]
+of = "Flins"
+ascension = 4
+constellation = 0
+ability = "Avatar_Flins_PermanentSkill_2"
+stats = [{ stat = "em", formula = ["@own_atk", 0.08, "*", 160.0, "min"] }]
+
+[[given]]
+of = "Flins"
+ascension = 4
+constellation = 4
+ability = "Avatar_Flins_PermanentSkill_2"
+stats = [{ stat = "em", formula = ["@own_atk", 0.1, "*", 220.0, "min"] }]
+
 # For the others. Some files only tell it for who came on the field first.
 [[given]]
 weapon = "AThousandFloatingDreams"
@@ -197,10 +219,49 @@ others = true
 stats = [{ stat = "em" }]
 by_refinement = [40.0, 42.0, 44.0, 46.0, 48.0]
 
+# ATK that follows a stat: the file only tells it when the stat changes.
+[[given]]
+weapon = "StaffOfHoma"
+ability = "Weapon_Pole_Homa_MaxHpToAtk"
+stats = [{ stat = "atk", formula = ["@own_hp", "refined", "*"] }]
+by_refinement = [0.008, 0.01, 0.012, 0.014, 0.016]
+
+[[given]]
+weapon = "PrimordialJadeCutter"
+ability = "Weapon_Sword_Morax_HpToAtk"
+stats = [{ stat = "atk", formula = ["@own_hp", "refined", "*"] }]
+by_refinement = [0.012, 0.015, 0.018, 0.021, 0.024]
+
+[[given]]
+weapon = "StaffOfTheScarletSands"
+ability = "Weapon_Pole_Deshret"
+stats = [{ stat = "atk", formula = ["@own_em", "refined", "*"] }]
+by_refinement = [0.52, 0.65, 0.78, 0.91, 1.04]
+
+# Up to 80% of the base ATK, and 10% more at each refinement.
+[[given]]
+weapon = "EngulfingLightning"
+ability = "Weapon_Pole_Narukami"
+stats = [
+    { stat = "atk", formula = ["@own_recharge", 1.0, "-", 0.0, "max", "refined", "*", "refined", 0.7, "/", 0.4, "+", "min", "@base_atk", "*"] },
+]
+by_refinement = [0.28, 0.35, 0.42, 0.49, 0.56]
+
 [[near]]
 weapon = "AquaSimulacra"
 ability = "Weapon_Bow_Kirin"
 values = [0.2, 0.25, 0.3, 0.35, 0.4]
+
+# Three times more with two characters of Nod-Krai, as the Moonsign's own effect.
+[[away]]
+set = "AubadeOfMorningstarAndMoon"
+ability = "Relic_6.3_Columbia"
+seen_with = "TeamAbility_MoonPhase"
+stats = [
+    { stat = "lunar_charged_reaction", value = 0.6 },
+    { stat = "lunar_bloom_reaction", value = 0.6 },
+    { stat = "lunar_crystallize_reaction", value = 0.6 },
+]
 
 [[unsaid]]
 ability = "Weapon_Bow_Ullr"

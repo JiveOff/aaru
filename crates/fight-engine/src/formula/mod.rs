@@ -310,7 +310,8 @@ fn expected(
         }
     }
     let level = f64::from(sheet.character.level);
-    let own = 1.0 + sheet.get("dmg_") + sheet.get(&format!("{element}_dmg_")) + recipe.bonus;
+    let own = 1.0 + sheet.get("dmg_") + sheet.get(&format!("{element}_dmg_")) + recipe.bonus
+        - scene.avoided(strike).ok_or(Reason::Enemy)?;
     let amounts = ways.iter().map(|(given, sure)| {
         let defended = defended(strike, scene, level, given.ignored_def + recipe.ignored_def)?;
         let hit = (recipe.base + flat + given.flat) * times * (own + given.bonus);

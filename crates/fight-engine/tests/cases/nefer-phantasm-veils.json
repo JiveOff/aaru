@@ -55,7 +55,7 @@
    {"t": -2000, "type": "swap", "to": "c1"},
    {"t": -1500, "type": "buff", "from": "c1", "to": "c1", "origin": "set", "ability": "NightOfTheSkysUnveiling", "stats": [{"stat": "lunar_bloom_reaction", "value": 0.1}], "until": 60000},
    {"t": -1500, "type": "buff", "from": "c1", "to": "c2", "origin": "set", "ability": "NightOfTheSkysUnveiling", "stats": [{"stat": "lunar_bloom_reaction", "value": 0.1}], "until": 60000},
-   {"t": -1500, "type": "buff", "from": "c2", "to": "c2", "origin": "set", "ability": "AubadeOfMorningstarAndMoon", "stats": [{"stat": "lunar_bloom_reaction", "value": 0.6}], "until": 60000},
+   {"t": -1500, "type": "buff", "from": "c2", "to": "c2", "origin": "set", "ability": "Relic_6.3_Columbia", "stats": [{"stat": "lunar_bloom_reaction", "value": 0.6}], "until": 60000},
    {"t": -1500, "type": "buff", "from": "c2", "to": "c2", "origin": "weapon", "ability": "NocturnesCurtainCall", "stats": [{"stat": "hp%", "value": 0.14}, {"stat": "crit_damage", "value": 0.6, "reactions": ["lunar_charged", "lunar_bloom", "lunar_crystallize"]}], "until": 60000},
    {"t": -1400, "type": "buff", "from": "c2", "to": "c1", "origin": "burst", "ability": "Avatar_Columbina_ElementalBurst_MoonField", "stats": [{"stat": "lunar_bloom_reaction", "value": 0.34}], "until": 60000},
    {"t": -1400, "type": "buff", "from": "c2", "to": "c2", "origin": "burst", "ability": "Avatar_Columbina_ElementalBurst_MoonField", "stats": [{"stat": "lunar_bloom_reaction", "value": 0.34}], "until": 60000},

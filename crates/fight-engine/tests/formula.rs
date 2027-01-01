@@ -972,3 +972,36 @@ fn a_hit_has_the_resistance_that_it_lowers() {
     tables["at_once"] = json!([3]);
     assert_eq!(formula_with(&file, &tables).confirmed, 1);
 }
+
+#[test]
+fn an_enemy_can_take_more_damage() {
+    let omen = buff(0, "e1", "resist", -0.4);
+    // 230 x (1 + 0.2 + 0.4) / 2 x 0.9.
+    let hit = normal(100, "physical", 1, false, 165.6);
+    let file = fight(vec![omen, buff(0, "c1", "damage", 0.2), hit]);
+    assert_eq!(formula(&file).confirmed, 1);
+}
+
+#[test]
+fn what_never_ends_was_there_before_the_file_tells_it() {
+    let mut tables = tables();
+    let always = json!({ "ability": 9, "levels": [[{ "stat": "atk%", "value": 0.5 }]] });
+    tables["weapons"]["Sword"]["always"] = always;
+    let mut told = buff(150, "c1", "atk%", 0.2);
+    told["ability_hash"] = json!(9);
+    // 230 + 150 x 0.5, then 230 + 150 x 0.2, by 0.45.
+    let hit = |t, damage| normal(t, "physical", 1, false, damage);
+    let file = fight(vec![hit(100, 137.25), told, hit(200, 117.0)]);
+    assert_eq!(formula_with(&file, &tables).confirmed, 2);
+}
+
+#[test]
+fn a_weapon_can_turn_a_stat_into_atk() {
+    let mut tables = tables();
+    tables["weapons"]["StaffOfTheScarletSands"] = tables["weapons"]["Sword"].clone();
+    let hit = normal(100, "physical", 1, false, 126.9);
+    let mut file = fight(vec![buff(0, "c1", "em", 100.0), hit]);
+    file["build"]["weapons"][0]["key"] = json!("StaffOfTheScarletSands");
+    // 230 + 100 x 0.52, by 0.45.
+    assert_eq!(formula_with(&file, &tables).confirmed, 1);
+}

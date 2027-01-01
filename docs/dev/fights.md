@@ -400,6 +400,11 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
 - A reaction deals damage by itself (`alone.rs`): a share of `reaction_levels`, 16 x EM /
   (EM + 2000), the reaction bonuses and the resistance, without DEF. The hit keeps the ability of the
   attack that triggered it, and is known by its element or by the `reaction` event beside it.
+- What lowers a share of any damage on the enemy (`resist`: Mona's Omen, Ganyu's fourth
+  constellation) goes with the damage bonuses, not with the resistance.
+- The file only tells an effect when it starts. What was there before the fight is added: what gear
+  and passives always give (`always`, with what follows a stat), the `given` rules, and a set that
+  is for those off the field (`away`). When the file tells it later, ours ends there.
 - An attack or a value can need a talent, or be replaced by one (`needs`: `c6`, `!c6`): the game's
   tests on the talents, read by `needs()` in `tools/formulas.py`.
 - What the game counts has its limit in the data (`counted`): each count is tried, up to 12.

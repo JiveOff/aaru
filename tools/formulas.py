@@ -124,20 +124,68 @@ def work_out(formula, named):
     return stack.pop()
 
 
+# Whether a stat still has the value that the ability keeps.
+SAME = ("ByTargetGlobalValue", "ByTargetOverrideMapValue")
+
+
 def lasting(ability):
     """What an ability gives its owner at once and for good, and to the holders of which weapons."""
     yield {"modifierMixins": ability.get("abilityMixins")}, None
-    for action in ability.get("onAdded") or []:
-        modifier = (ability.get("modifiers") or {}).get(action.get("modifierName")) or {}
+    modifiers, seen = ability.get("modifiers") or {}, set()
+    removed = {
+        d.get("modifierName") for d in dicts(ability) if str(d.get("$type")).startswith("Remove")
+    }
+    left = [(action, []) for action in ability.get("onAdded") or []]
+    while left:
+        action, needed = left.pop(0)
+        name = action.get("modifierName")
+        modifier = modifiers.get(name) or {}
         tests = action.get("predicates") or []
-        holders = [w for test in tests for w in test.get("weaponTypes") or []]
+        holders = needed + [w for test in tests for w in test.get("weaponTypes") or []]
         if (
             action.get("$type") in ("AttachModifier", "ApplyModifier")
             and all(test["$type"] == "ByAvatarWeaponType" for test in tests)
             and action.get("target", "Self") in ("", "Self")
             and not modifier.get("duration")
+            and name not in seen
         ):
+            seen.add(name)
             yield modifier, holders
+            # One can bring another, which stays if nothing takes it away.
+            left += [
+                (more, holders)
+                for more in modifier.get("onAdded") or []
+                if more.get("modifierName") not in removed
+            ]
+
+
+def followed(ability):
+    """What an ability gives its owner again each time that a stat changes."""
+    found = []
+
+    def search(actions, usual=True):
+        for action in actions or []:
+            kind, tests = str(action.get("$type")), [*(action.get("predicates") or [])]
+            tests += action.get("targetPredicates") or []
+            same = [t.get("logic") == "Equal" for t in tests]
+            changed = [t["$type"] == "ByNot" and is_same(t) for t in tests]
+            usual_here = usual and action.get("target", "Self") in ("", "Self", "Caster")
+            if kind in ("AttachModifier", "ApplyModifier") and usual_here and not tests:
+                found.append(action.get("modifierName"))
+            search(action.get("successActions"), usual_here and all(changed))
+            search(action.get("failActions"), usual_here and bool(same) and all(same))
+
+    def is_same(test):
+        inner = test.get("predicates") or []
+        return len(inner) == 1 and inner[0]["$type"] in SAME and not inner[0].get("compareType")
+
+    modifiers = ability.get("modifiers") or {}
+    for modifier, _ in lasting(ability):
+        search(modifier.get("onThinkInterval"))
+    for name in dict.fromkeys(found):
+        modifier = modifiers.get(name) or {}
+        if not modifier.get("duration"):
+            yield modifier
 
 
 def capped(mixin, fixed):
@@ -385,15 +433,20 @@ class Formulas:
             raise KeyError(param)
         [formula] = found
         for limit, tests in limits:
-            # Set to its limit once the formula is above it.
             [test, *more] = tests
-            if (
-                more
-                or test.get("compareType") != "LessAndEqual"
-                or tokens(test.get("value")) != formula
-            ):
+            how = test.get("compareType") or test.get("logic")
+            with_what = test.get("key") or test.get("targetKey")
+            value = tokens(test.get("value", test.get("targetValue"))) or [0]
+            if more:
                 raise KeyError(param)
-            formula = [*formula, *limit, "min"]
+            # Set to its limit once the formula is above it.
+            if how == "LessAndEqual" and value == formula:
+                formula = [*formula, *limit, "min"]
+            elif with_what == param and value == limit and how in ("LessAndEqual", None):
+                formula = [*formula, *limit, "min" if how is None else "max"]
+            # A stat is never below 0.
+            elif how != "Lesser" or value != [0]:
+                raise KeyError(param)
         return formula
 
     def learn(self, character, source, config):
@@ -633,7 +686,13 @@ class Formulas:
             for modifier, holders in lasting(ability):
                 holders = {"holders": holders} if holders else {}
                 found += [c | holders for c in plain_changes(modifier, fixed)]
-            levels = [[change(name, c, numbers) for c in found] for numbers in rows]
+            again = [c for modifier in followed(ability) for c in plain_changes(modifier, fixed)]
+            # Those that do not go by a stat alone are in the file.
+            levels = [
+                [change(name, c, numbers) for c in found]
+                + [v for c in again if "formula" in (v := change(name, c, numbers))]
+                for numbers in rows
+            ]
             # Some are there without an amount of their own.
             levels = [[c for c in changes if c["value"] != 0] for changes in levels]
             if any(levels):

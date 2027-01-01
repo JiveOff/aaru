@@ -51,7 +51,7 @@
    {"t": -100, "type": "buff", "from": "c1", "to": "c1", "origin": "passive", "ability": "Avatar_Flins_MoonPhase", "stats": [{"stat": "lunar_charged_reaction", "value": 0.2}], "until": 60000},
    {"t": -100, "type": "buff", "from": "c1", "to": "c1", "origin": "set", "ability": "NightOfTheSkysUnveiling", "stats": [{"stat": "lunar_charged_reaction", "value": 0.1}], "until": 60000},
    {"t": -100, "type": "buff", "from": "c1", "to": "c2", "origin": "set", "ability": "NightOfTheSkysUnveiling", "stats": [{"stat": "lunar_charged_reaction", "value": 0.1}], "until": 60000},
-   {"t": -100, "type": "buff", "from": "c2", "to": "c2", "origin": "set", "ability": "AubadeOfMorningstarAndMoon", "stats": [{"stat": "lunar_charged_reaction", "value": 0.6}], "until": 60000},
+   {"t": -100, "type": "buff", "from": "c2", "to": "c2", "origin": "set", "ability": "Relic_6.3_Columbia", "stats": [{"stat": "lunar_charged_reaction", "value": 0.6}], "until": 60000},
    {"t": -100, "type": "buff", "from": "c1", "to": "c1", "origin": "weapon", "ability": "BloodsoakedRuins_Requiem", "stats": [{"stat": "crit_damage", "value": 0.28}], "until": 60000},
    {"t": -100, "type": "buff", "from": "c2", "to": "c2", "origin": "weapon", "ability": "NocturnesCurtainCall", "stats": [{"stat": "crit_damage", "value": 0.6, "reactions": ["lunar_charged"]}], "until": 60000},
    {"t": -10, "type": "swap", "to": "c1"},

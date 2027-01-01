@@ -3,10 +3,10 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::rules::{Given, RULES, Shared, Unsaid};
+use super::rules::{Given, Named, RULES, Shared, Unsaid};
 use super::stats::Sheet;
 use crate::file::{Ability, Buff, Change, File, Member, What};
-use crate::tables::{Always, Tables, Worn};
+use crate::tables::{Always, Formula, Tables, Token, Worn};
 
 /// Steps that replace each other at once.
 const AT_ONCE: i64 = 100;
@@ -46,7 +46,11 @@ pub(super) fn buffs(
                 .team
                 .iter()
                 .filter(|to| rule.team || rule.others != (to.name == member.name));
-            let mut stats = rule.stats.clone();
+            let mut stats: Vec<_> = rule.stats.iter().map(Worn::change).collect();
+            let seen = |with: &Named| all.iter().any(|(_, buff)| with.is(&buff.ability));
+            if !rule.seen_with.as_ref().is_none_or(seen) {
+                stats.iter_mut().for_each(|change| change.value = None);
+            }
             if !rule.by_elements.is_empty() {
                 let count = elements.len().checked_sub(1);
                 let value = count.and_then(|index| rule.by_elements.get(index));
@@ -56,9 +60,14 @@ pub(super) fn buffs(
             }
             if !rule.by_refinement.is_empty() {
                 let level = (sheet.weapon.refinement as usize).checked_sub(1);
-                let value = level.and_then(|level| rule.by_refinement.get(level));
+                let value = level
+                    .and_then(|level| rule.by_refinement.get(level))
+                    .copied();
                 for change in &mut stats {
-                    change.value = value.copied();
+                    match &mut change.formula {
+                        Some(formula) => refine(formula, value),
+                        None => change.value = value,
+                    }
                 }
             }
             more.extend(to.map(|to| Buff {
@@ -71,17 +80,28 @@ pub(super) fn buffs(
         }
     }
     more.extend(resonances(file, tables));
-    more.retain(|buff| {
-        let mut told = false;
-        for (_, known) in &mut all {
+    let maybe = |buff: &Buff| {
+        let mut rules = RULES.given.iter().filter(|rule| rule.maybe);
+        rules.any(|rule| rule.ability.is(&buff.ability))
+    };
+    more.retain_mut(|buff| {
+        let mut first = None;
+        for (t, known) in &mut all {
             let same = known.ability.hash() == buff.ability.hash();
             if known.to == buff.to && same && is_about(known, buff) {
-                told = true;
+                first = Some(first.map_or(*t, |first: i64| first.min(*t)));
                 complete(known, buff);
             }
         }
-        !told
+        // The file tells when it changes: before that, it was there from the start.
+        buff.until = first;
+        first.is_none() || !maybe(buff)
     });
+    for member in &file.team {
+        if let Some(sheet) = sheets.get(member.name.as_str()) {
+            more.extend(away(sheet, member, &all));
+        }
+    }
     all.extend(more.into_iter().map(|buff| (ALWAYS, buff)));
     // One effect can come as several buffs: what one of them tells is not added to the others.
     let said: Vec<_> = RULES.unsaid.iter().map(|rule| said(&all, rule)).collect();
@@ -120,6 +140,16 @@ fn complete(told: &mut Buff, known: &Buff) {
     }
 }
 
+fn refine(formula: &mut Formula, value: Option<f64>) {
+    for token in formula {
+        if let (Token::Name(name), Some(value)) = (&*token, value)
+            && name == "refined"
+        {
+            *token = Token::Number(value);
+        }
+    }
+}
+
 fn resonances(file: &File, tables: &Tables) -> Vec<Buff> {
     let same = |element: &String| {
         let team = file.team.iter();
@@ -149,7 +179,13 @@ pub(super) fn element_of<'a>(member: &Member, tables: &'a Tables) -> Option<&'a 
 fn applies(rule: &Given, sheet: &Sheet) -> bool {
     let character = sheet.character;
     let held = rule.weapon.as_ref() == Some(&sheet.weapon.key);
+    let better = RULES.given.iter().any(|other| {
+        other.ability.hash() == rule.ability.hash()
+            && other.constellation > rule.constellation
+            && character.constellation >= other.constellation
+    });
     (rule.of == character.key || held)
+        && !better
         && character.constellation >= rule.constellation
         && character.ascension >= rule.ascension
 }
@@ -217,6 +253,40 @@ fn near(sheet: &Sheet, member: &Member) -> Option<Buff> {
         }],
         ..Buff::default()
     })
+}
+
+fn away(sheet: &Sheet, member: &Member, told: &[(i64, Buff)]) -> Vec<Buff> {
+    let Some(rule) = RULES.away.iter().find(|rule| sheet.wears(&rule.set, 4)) else {
+        return Vec::new();
+    };
+    let same = |buff: &&(i64, Buff)| buff.1.to == member.name && rule.ability.is(&buff.1.ability);
+    let first = told.iter().filter(same).map(|(t, _)| *t).min();
+    let later = told
+        .iter()
+        .filter(same)
+        .filter(|(t, _)| first.is_some_and(|first| t - first <= AT_ONCE));
+    let whole = Buff {
+        from: Some(member.name.clone()),
+        to: member.name.clone(),
+        ability: Ability::numbered(rule.ability.hash()),
+        until: first,
+        on_field: Some(false),
+        ..Buff::default()
+    };
+    let mut found: Vec<_> = later
+        .map(|(_, buff)| Buff {
+            stats: buff.stats.clone(),
+            ..whole.clone()
+        })
+        .collect();
+    if found.is_empty() {
+        let mut stats = rule.stats.clone();
+        if !told.iter().any(|(_, b)| rule.seen_with.is(&b.ability)) {
+            stats.iter_mut().for_each(|change| change.value = None);
+        }
+        found.push(Buff { stats, ..whole });
+    }
+    found
 }
 
 fn said(all: &[(i64, Buff)], rule: &Unsaid) -> bool {

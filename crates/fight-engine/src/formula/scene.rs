@@ -338,7 +338,11 @@ impl<'a> Scene<'a> {
                 // It only matters for a hit that the reaction raises.
                 let boosted =
                     stat.ends_with("_reaction") && buff.only.as_deref() == Some("boosted");
-                let value = change.value.filter(|_| buff.only.is_none() || boosted);
+                let value = change.value.or_else(|| {
+                    let formula = change.formula.as_ref()?;
+                    work_out(formula, |from| self.stat(from, name, t))
+                });
+                let value = value.filter(|_| buff.only.is_none() || boosted);
                 sum += value.or(untold)?;
             }
         }
@@ -393,12 +397,18 @@ impl<'a> Scene<'a> {
         let (enemy, t) = (strike.blow.to.as_str(), strike.t);
         let usual = *self.enemy(enemy)?.resistances.get(element)?;
         let own = format!("{element}_resist");
-        let brought = self.brought(strike, &[&own, "resist"])?;
-        Some(usual + self.plain("resist", enemy, t)? + self.plain(&own, enemy, t)? + brought)
+        Some(usual + self.plain(&own, enemy, t)? + self.brought(strike, &own)?)
+    }
+
+    /// The share of any damage that the enemy avoids: taken from the damage bonuses, unlike a
+    /// resistance.
+    pub fn avoided(&self, strike: &Strike) -> Option<f64> {
+        let sum = self.plain("resist", &strike.blow.to, strike.t)?;
+        Some(sum + self.brought(strike, "resist")?)
     }
 
     /// What a hit brings to the enemy and already has, although the file tells it just after.
-    fn brought(&self, strike: &Strike, stats: &[&str]) -> Option<f64> {
+    fn brought(&self, strike: &Strike, stat: &str) -> Option<f64> {
         let (enemy, t) = (strike.blow.to.as_str(), strike.t);
         let mut sum = 0.0;
         for (_, buff) in self.buffs.iter().filter(|(at, buff)| {
@@ -409,11 +419,7 @@ impl<'a> Scene<'a> {
             if buff.ability.hash().is_some_and(at_once)
                 && !self.on(enemy, t).any(|(_, known)| same(known))
             {
-                for change in buff
-                    .stats
-                    .iter()
-                    .filter(|c| stats.contains(&c.stat.as_str()))
-                {
+                for change in buff.stats.iter().filter(|c| c.stat == stat) {
                     sum += change.value?;
                 }
             }

@@ -32,7 +32,6 @@
   },
   "events": [
    {"t": -5000, "type": "buff", "from": "c1", "to": "c1", "origin": "other", "ability": "Stygian", "stats": [{"stat": "hp%", "value": 0.2}, {"stat": "atk%", "value": 0.2}, {"stat": "def%", "value": 0.2}]},
-   {"t": -400, "type": "buff", "from": "c1", "to": "c1", "origin": "weapon", "ability": "Weapon_Pole_Homa_ExtraATK", "stats": [{"stat": "atk", "value": 193.016}]},
    {"t": -10, "type": "swap", "to": "c1"},
    {"t": 100, "type": "hit", "from": "c1", "to": "e1", "damage": 396, "crit": false, "element": "pyro", "origin": "skill", "ability": "Avatar_Arlecchino_ElementalArt"},
    {"t": 200, "type": "buff", "from": "c1", "to": "c1", "origin": "passive", "ability": "Avatar_Arlecchino_PermanentSkill_3", "stats": [{"stat": "pyro_damage", "value": 0.4}]},
