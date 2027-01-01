@@ -3,6 +3,7 @@
 mod active;
 mod auras;
 pub mod buffs;
+mod client;
 mod effects;
 pub mod endgame;
 mod entities;
@@ -115,6 +116,7 @@ pub struct Combat {
     engaged: Engaged,
     seen: VecDeque<Seen>,
     locked: locked::Locked,
+    client: client::Client,
 }
 
 /// Where an entity was last told to be.
@@ -276,6 +278,8 @@ impl Combat {
             | Command::Stage
             | Command::Loading
             | Command::StageTimer
+            | Command::Heartbeat
+            | Command::Pings
             | Command::Cast => {}
             _ => return false,
         }
@@ -494,6 +498,8 @@ impl Combat {
                 }
             }
             Command::StageTimer => self.stage_timer(at, message),
+            Command::Heartbeat => self.heartbeat(at, message),
+            Command::Pings => self.pings(at, message),
             Command::Team if self.lobby => {}
             Command::Team => self.new_team(at, message),
             Command::Props => self.changed_props(at, message),

@@ -391,7 +391,7 @@ message Event {
   optional uint32 stacks = 33;
   optional string only = 34;
 
-  // hp, energy, special_energy and bond
+  // hp, energy, special_energy and bond; fps and ping only have value
   optional string of = 25;
   optional double value = 26;
   optional double max = 27;

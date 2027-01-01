@@ -301,6 +301,7 @@ impl Combat {
         fight.auras = auras;
         fight.field.extend(&self.played);
         fight.keep_opening_field(at);
+        self.client.open(fight, at);
         for id in &self.team {
             fight.note(at, *id, &self.gauges);
         }
