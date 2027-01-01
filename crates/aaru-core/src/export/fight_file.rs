@@ -67,8 +67,8 @@ pub fn export(fight: &Fight, names: &Names, with_build: bool) -> Result<Option<S
     Ok(Some(out))
 }
 
-/// A file name that says what the fight was, such as
-/// `2026-12-27-HydroSlime.fight.json`.
+/// A file name that says what the fight was and when it started, such as
+/// `2026-12-27_21-04-59-HydroSlime.fight.json`.
 pub fn file_name(fight: &Fight, names: &Names) -> String {
     let mut counts: BTreeMap<u64, usize> = BTreeMap::new();
     for enemy in fight.enemies.values() {
@@ -78,8 +78,8 @@ pub fn file_name(fight: &Fight, names: &Names) -> String {
     }
     let date = fight
         .started()
-        .and_then(|at| Local.timestamp_millis_opt(at).single())
-        .map(|date| date.format("%Y-%m-%d-").to_string());
+        .and_then(|at| Local.timestamp_millis_opt(at).earliest())
+        .map(|date| date.format("%Y-%m-%d_%H-%M-%S-").to_string());
     let most = counts.into_iter().max_by_key(|(_, count)| *count);
     let enemy = most.map_or("fight".into(), |(id, _)| good::key(&names.monster(id)));
     format!("{}{enemy}.fight.json", date.unwrap_or_default())
