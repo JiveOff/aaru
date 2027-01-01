@@ -28,7 +28,9 @@
     const socket = new WebSocket(location.hash.slice(1));
     socket.onmessage = ({ data }) => {
       const message = JSON.parse(data);
-      if (message.type === "fight") show(message);
+      if (message.type === "fight") {
+        show(message);
+      }
     };
     // Aaru closed or restarted.
     socket.onclose = () => setTimeout(connect, 2000);
