@@ -2499,6 +2499,21 @@ fn shared_param(entity: u64, name: &str, value: f32) -> Vec<u8> {
     group(p().reaction.entry, &shared_change(entity, name, value))
 }
 
+/// An amount of one ability only.
+fn changed_param(caster: u64, number: u64, name: &str, value: f32) -> Vec<u8> {
+    let head = [
+        int(p().effect.caster, caster),
+        int(p().effect.number, number),
+    ];
+    let entry = [
+        int(p().reaction.kind, p().ability.changed_param),
+        int(p().reaction.target, caster),
+        group(p().effect.head, &head),
+        group(p().reaction.data, &named(name, value)),
+    ];
+    group(p().reaction.entry, &entry)
+}
+
 fn add_ability(combat: &mut Combat, entity: u64, ability: Vec<u8>) {
     let entry = [
         int(p().abilities.entity, entity),
@@ -2583,6 +2598,48 @@ fn counts_the_hits_a_bonus_is_for() {
     let odette = (some, Some(true), Some(2), vec![(1000, 1370), (2000, 3000)]);
     let danica = (some, Some(false), Some(1), vec![(1000, 1200), (2000, 3000)]);
     assert_eq!([shown(ODETTE), shown(DANICA)], [[odette], [danica]]);
+}
+
+/// For Song of Days Past, they give what is left after each hit, in the same message as the hit or
+/// just before it.
+#[test]
+fn leaves_the_count_to_the_game_when_it_tells_it() {
+    let mut combat = combat();
+    let reports = p().reaction.command;
+    let mut song = ability("Relic_HealToDamageExtra", 12).concat();
+    for (name, value) in [
+        ("_HealSumToBuff", 15_000.0),
+        ("DamageExtraRatio", 0.08),
+        ("Current_Count", 3.0),
+    ] {
+        song.extend(param(name, value));
+    }
+    add_ability(&mut combat, DANICA, song);
+    add_ability(
+        &mut combat,
+        ODETTE,
+        ability("Avatar_Odette_ElementalArt", 5).concat(),
+    );
+    combat.command(900, reports, &buff(ODETTE, 20, DANICA, 12, 1, &[]));
+    for (stamp, at, told, count) in [(1, 1000, 1000, 2.0), (2, 1530, 1500, 1.0)] {
+        combat.command(
+            told,
+            reports,
+            &changed_param(DANICA, 12, "Current_Count", count),
+        );
+        let body = hit(ODETTE, SLIME, 100.0, stamp, &cast(ODETTE, 5));
+        combat.command(at, p().combat.command, &body);
+    }
+    combat.command(1970, reports, &buff_end(ODETTE, 20));
+    for (stamp, at) in [(3, 2000), (4, 2500)] {
+        let body = hit(ODETTE, SLIME, 100.0, stamp, &cast(ODETTE, 5));
+        combat.command(at, p().combat.command, &body);
+    }
+    let fight = &combat.fights[0];
+    let on = fight.hits.iter().map(|hit| fight.hit_buffs(hit)[0].len());
+    assert_eq!(on.collect::<Vec<_>>(), [1, 1, 1, 0]);
+    let spans = fight.buff_lines(ODETTE, 2500).into_iter().map(|l| l.spans);
+    assert_eq!(spans.collect::<Vec<_>>(), [[(1000, 1970)]]);
 }
 
 /// Yun Jin's second constellation is for normal attacks only.

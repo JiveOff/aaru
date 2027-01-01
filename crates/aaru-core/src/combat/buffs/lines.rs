@@ -187,6 +187,27 @@ impl Fight {
             })
     }
 
+    /// For some bonuses, the packets tell what is left after each hit: how many it had at first.
+    /// They end when the game says so.
+    fn counts_down(&self, buff: &Buff, stacks: Stacks) -> Option<u32> {
+        let mut most = stacks.count?;
+        let mut since = stacks.since;
+        for before in self.buffs.iter().rev() {
+            let same = (before.source, before.effect, before.step)
+                == (buff.source, buff.effect, buff.step);
+            let goes_on = before
+                .end
+                .is_some_and(|end| (since - end).abs() <= BLINK_MS);
+            if let Some(earlier) = before.stacks().filter(|_| same && goes_on)
+                && let Some(count) = earlier.count.filter(|count| *count >= most)
+                && before.at < since
+            {
+                (most, since) = (count, earlier.since.min(before.at));
+            }
+        }
+        (Some(most) != stacks.count).then_some(most)
+    }
+
     /// The hits a limited bonus was for, in order. `None` if their number is not known.
     fn takers<'a>(&'a self, buff: &Buff, stacks: Stacks) -> Option<Vec<&'a Hit>> {
         // Nor which hits are the damage of a reaction, or meet an enemy in the right state.
@@ -224,19 +245,27 @@ impl Fight {
             .filter(|h| given.iter().any(|b| self.reaches(b, h)))
             .collect();
         takers.sort_by_key(|h| h.at);
-        takers.truncate(stacks.count? as usize);
+        if self.counts_down(buff, stacks).is_none() {
+            takers.truncate(stacks.count? as usize);
+        }
         Some(takers)
     }
 
     /// Share of the hits of a limited bonus that are left.
     pub(crate) fn hits_left(&self, buff: &Buff) -> Option<f32> {
         let stacks = buff.stacks()?;
+        if let Some(most) = self.counts_down(buff, stacks) {
+            return Some(stacks.count? as f32 / most as f32);
+        }
         let used = self.takers(buff, stacks)?.len() as f32;
         Some(1. - used / stacks.count? as f32)
     }
 
     pub fn used_up(&self, buff: &Buff) -> Option<i64> {
         let stacks = buff.stacks()?;
+        if self.counts_down(buff, stacks).is_some() {
+            return None;
+        }
         let takers = self.takers(buff, stacks)?;
         let last = takers
             .last()
