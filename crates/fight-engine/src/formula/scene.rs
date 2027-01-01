@@ -582,17 +582,12 @@ impl<'a> Scene<'a> {
                 if change.reach.is_some() && attack.reach.is_none() {
                     return None;
                 }
-                let only = match buff.only.as_deref() {
-                    None => false,
-                    Some("boosted") if blow.reaction.is_some() => false,
-                    Some("some_attacks") => limited.is_none(),
-                    Some(_) => true,
-                };
                 let follows = self.follows(buff, change);
                 let untold = RULES.untold.iter().find(|r| r.ability.is(&buff.ability));
                 let grows = &mut RULES.grows.iter().filter(|_| change.value.is_none());
                 let grows = grows.find(|r| r.ability.is(&buff.ability));
-                let maybe = near || only || follows.is_some_and(|rule| rule.maybe);
+                let maybe =
+                    near || may_miss(buff, blow, limited) || follows.is_some_and(|rule| rule.maybe);
                 if let Some(rule) = grows {
                     let press = self.pressed(buff.from.as_deref()?, &rule.press, strike.t)?;
                     let (value, other) = rule.amount(strike.t - press);
@@ -792,6 +787,16 @@ fn is_maybe(buff: &Buff) -> bool {
     let mut given = RULES.given.iter().filter(|rule| rule.maybe);
     let mut near = RULES.near.iter();
     near.any(|r| r.ability.is(&buff.ability)) || given.any(|r| r.ability.is(&buff.ability))
+}
+
+/// Whether the file does not tell if a hit gets a buff that is not for all of them.
+fn may_miss(buff: &Buff, blow: &Blow, limited: Option<bool>) -> bool {
+    match buff.only.as_deref() {
+        None => false,
+        Some("boosted") => blow.reaction.is_none(),
+        Some("some_attacks") => limited.is_none(),
+        Some(_) => true,
+    }
 }
 
 /// Whether a bonus is for some hits only.
