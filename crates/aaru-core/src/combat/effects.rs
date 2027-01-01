@@ -174,14 +174,7 @@ impl Combat {
         } else {
             computed.unwrap_or_default()
         };
-        let source = if int(head, p.server).is_some() {
-            // Food or a benediction of the Abyss: nobody's talent.
-            Source::Unattributed
-        } else if caster == target {
-            self.source(target)
-        } else {
-            self.origin(caster, target).0
-        };
+        let source = self.giver(head, caster, target);
         let lasts = effect.and_then(|effect| {
             self.start_step(at, (caster, effect, step), (target, number));
             let started = |step| {
@@ -227,6 +220,18 @@ impl Combat {
             lasts,
         };
         self.start_buff(buff);
+    }
+
+    fn giver(&self, head: Option<Message>, caster: EntityId, target: EntityId) -> Source {
+        let p = &protocol::current().effect;
+        if head.is_some_and(|head| head.int(p.server).is_some()) {
+            // Food or a benediction of the Abyss: nobody's talent.
+            Source::Unattributed
+        } else if caster == target {
+            self.source(target)
+        } else {
+            self.origin(caster, target).0
+        }
     }
 
     fn start_step(&mut self, at: i64, step: (EntityId, u64, u64), place: (EntityId, u64)) {
