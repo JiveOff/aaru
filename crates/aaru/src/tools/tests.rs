@@ -46,6 +46,12 @@ const RUN: Motion = Motion {
     gait: Gait::Run,
 };
 
+const THERE: Position = Position {
+    at: 1_001_100,
+    entity: 2,
+    here: [1.5, 200.0, 0.0],
+};
+
 pub fn a_fight() -> Fight {
     let own = Source::Avatar {
         entity: 1,
@@ -101,11 +107,7 @@ pub fn a_fight() -> Fight {
             avatar: AVATAR,
             meters: 2.5,
         }],
-        positions: vec![Position {
-            at: 1_001_100,
-            entity: 2,
-            here: [1.5, 200.0, 0.0],
-        }],
+        positions: vec![THERE],
         motions: vec![RUN],
         reactions: vec![
             triggered(Reaction::StellarConduct),

@@ -122,6 +122,9 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
 - Going in a straight line to the next one changes the place by 10 to 25 cm in most recordings, and by
   0.6 to 3 m for one hit in ten, up to 17 m for an enemy that jumps. It changes the side of an 8 m limit
   for 73 hits. So the file has what was told, with its time, and the reader works out the rest.
+- Replayed on four recordings (22 fights, 523 s): the exports are the same as before, apart from these
+  two. They add 11 to 13% to a file, 48% where many enemies move, or about 3 KB compressed for
+  each minute.
 - Characters off the field send nothing: their entity stays where it left.
 - A position told while the fight is thought to be over is lost, but the last one comes back with
   the next hit.
