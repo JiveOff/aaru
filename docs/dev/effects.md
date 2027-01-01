@@ -138,6 +138,8 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
   was given in between (`buffs::catch_up`), and those that ended meanwhile end then. A buff
   already over on the first hit is left out.
 - Some effects are taken off and put back every second: gaps under 300 ms are ignored.
+  An amount replaced within 5 ms by another of the same effect is left out: when a shared effect
+  changes, each share moves in turn.
 - What is left of a buff (`Buff::time_left`, for the overlay only, never saved): the start of
   a buff does not tell, but the game's data gives a duration (`lasts` in `data/buffs.json`),
   sometimes with a parameter of the ability.

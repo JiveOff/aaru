@@ -24,6 +24,9 @@ use crate::lang::Lang;
 /// Some effects are taken off and put back at once, every second for example: a gap this
 /// short is not one.
 const BLINK_MS: i64 = 300;
+/// When a shared effect changes, each share moves in turn: an amount replaced this fast was only
+/// on its way to the next one.
+const FLASH_MS: i64 = 5;
 
 impl From<Stat> for String {
     fn from(stat: Stat) -> Self {
@@ -173,6 +176,14 @@ impl Buff {
             && self.bonus == other.bonus
     }
 
+    fn replaces_flash(&self, before: &Self) -> bool {
+        let same = (self.target, self.source, self.effect)
+            == (before.target, before.source, before.effect);
+        let at_once = |from: i64, to: i64| (0..=FLASH_MS).contains(&(to - from));
+        let flash = |end| at_once(before.at, end) && at_once(end, self.at);
+        same && self.effect.is_some() && before.end.is_some_and(flash)
+    }
+
     pub fn origin(&self) -> Option<Origin> {
         Origin::new(self.known()?.from.as_deref()?)
     }
@@ -234,6 +245,9 @@ impl Buff {
 /// Adds an effect, or goes on with the one it replaces: few add up with themselves.
 pub(crate) fn start(buffs: &mut Vec<Buff>, buff: Buff) {
     let stacks = buff.known().is_some_and(|step| step.stacks);
+    if !stacks {
+        buffs.retain(|before| !buff.replaces_flash(before));
+    }
     let before = buffs.iter_mut().rev().find(|b| b.same(&buff));
     if let Some(before) = before
         && before.end.map_or(!stacks, |end| buff.at - end <= BLINK_MS)
@@ -335,6 +349,35 @@ mod tests {
         };
         assert_eq!(buff.origin(), Some(Origin::Burst));
         assert_eq!(buff.name(Lang::French), Some("Merveilleux voyage"));
+    }
+
+    #[test]
+    fn amounts_replaced_at_once_are_left_out() {
+        let buff = |at, end, amount| Buff {
+            at,
+            end,
+            target: 1,
+            number: 1,
+            source: Source::Monster(2),
+            effect: Some(hash("Avatar_Anastasya_Constellation_1")),
+            step: 5,
+            stats: vec![(Stat::AtkRatio, Some(amount))],
+            bonus: None,
+            lasts: None,
+        };
+        let mut buffs = Vec::new();
+        for given in [
+            buff(0, Some(9000), 0.15),
+            buff(9000, Some(9001), 0.225),
+            buff(9001, Some(15000), 0.3),
+            buff(15000, Some(15000), 0.225),
+            buff(15001, None, 0.15),
+        ] {
+            start(&mut buffs, given);
+        }
+        let times: Vec<_> = buffs.iter().map(|b| (b.at, b.end)).collect();
+        let expected = [(0, Some(9000)), (9001, Some(15000)), (15001, None)];
+        assert_eq!(times, expected);
     }
 
     #[test]
