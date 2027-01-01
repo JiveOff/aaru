@@ -123,7 +123,7 @@ your keys.
   there. Aaru changes nothing to that. It only listens to the network: it never touches the
   game, its files or its memory.
 - With a VPN or not, Aaru reads the traffic of every network connection of the computer.
-- The folders that Aaru creates are closed to the other users of the computer. A
+- The folders for your settings and your data are closed to the other users of the computer. A
   `~/.config/Aaru` made by an older version stays as it was: close it with
   `chmod 700 ~/.config/Aaru`.
 - To remove it: **Uninstall**, in Settings > General, or with a right click on Aaru in the
