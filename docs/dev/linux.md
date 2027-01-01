@@ -15,6 +15,9 @@ Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml
   `~/.local/share/aaru-data`, state in `~/.local/state/Aaru`, images and other downloads in
   `~/.cache/Aaru`, and the socket of the running Aaru in `$XDG_RUNTIME_DIR/Aaru`, or in the state
   folder without it. An empty or relative `XDG_*` variable counts as unset.
+- While it runs, Aaru holds a lock on `~/.local/share/aaru-data`, or on `~/.config/Aaru` as long as
+  that one is in use, without any file for it. Until it has settled which one, it holds the old one
+  too. See "One Aaru at a time" in [interface.md](interface.md).
 - The folders that Aaru creates have mode `0700`. An existing one keeps its own, as the rules ask.
 - The data folder is not named `Aaru`: the program is installed in `~/.local/share/Aaru` by
   default, and deleting the data must never reach it.
