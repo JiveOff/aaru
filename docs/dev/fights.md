@@ -371,6 +371,8 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   assumed to reach the limit). Only amounts, gear and rules go there: no link, name or UID.
 - Not in the file: Arlecchino's Bond of Life (absorbed at the charged attack, then x 0.925 at each
   normal attack), and the 20% of HP, ATK and DEF that the Stygian Onslaught gives to some.
+- DEF: what lowers the DEF of the enemy (`def%`, 90% at most) and what the attack ignores of it
+  (`ignored_def`) multiply each other.
 - A buff without its amount leaves its hits out, unless a `[[bonus]]` of `rules.toml` works it out
   (Skirk's Extinction).
 - Older files have no event for the Pyro, Hydro and Dendro resonances: `rules.toml` has their
@@ -407,7 +409,7 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
 - Older files: without `action` on the hits, it is the last one started, by the `move` events;
   without `swap`, who acts is on the field; and the CRIT DMG of Vodyanitsa's second
   constellation, without an amount, is the 50% of its description.
-- Not worked out: less DEF on the enemy, buffs with `only`
+- Not worked out: buffs with `only`
   or without an amount, the Traveler, and bonuses of gear with a condition that no event tells.
 - Tried on 2027-01-01 on a shared file of a level 95 Skirk, from Aaru 0.1.3: 48 hits out of 48.
   On a long fight with Anastasya, Odette, Danica and Alyosha, from 0.1.5: 323 hits confirmed and

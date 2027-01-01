@@ -51,6 +51,8 @@ pub(super) struct Given {
     pub flat: f64,
     pub bonus: f64,
     pub crit_damage: f64,
+    /// The share of the DEF of the enemy.
+    pub ignored_def: f64,
 }
 
 impl<'a> Scene<'a> {
@@ -235,12 +237,16 @@ impl<'a> Scene<'a> {
 
     pub fn resistance(&self, enemy: &str, element: &str, t: i64) -> Option<f64> {
         let usual = *self.enemy(enemy)?.resistances.get(element)?;
-        // Less DEF is not part of the formula.
-        if self.on(enemy, t).any(|(_, buff)| lowers_defense(buff)) {
-            return None;
-        }
         let own = format!("{element}_resist");
         Some(usual + self.plain("resist", enemy, t)? + self.plain(&own, enemy, t)?)
+    }
+
+    /// What is left of the DEF of an enemy.
+    pub fn defense(&self, enemy: &str, t: i64) -> Option<f64> {
+        if self.plain("def", enemy, t)? != 0.0 {
+            return None;
+        }
+        Some((1.0 + self.plain("def%", enemy, t)?).max(0.1))
     }
 
     /// What buffs give to the hit itself. `attack` is the one it can be.
@@ -274,7 +280,7 @@ impl<'a> Scene<'a> {
                     "flat_damage" => &mut given.flat,
                     "crit_damage" if scoped => &mut given.crit_damage,
                     "damage" => &mut given.bonus,
-                    "ignored_def" => return None,
+                    "ignored_def" => &mut given.ignored_def,
                     stat if stat == own => &mut given.bonus,
                     _ => continue,
                 };
@@ -358,12 +364,6 @@ fn step(buff: &Buff) -> Option<u64> {
 
 fn late(buff: &Buff) -> i64 {
     if buff.hits.is_some() { LATE } else { 0 }
-}
-
-fn lowers_defense(buff: &Buff) -> bool {
-    buff.stats
-        .iter()
-        .any(|change| change.stat.starts_with("def"))
 }
 
 fn applies(change: &Change, kind: Option<&str>, element: &str, reaction: Option<&str>) -> bool {

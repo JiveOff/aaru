@@ -661,6 +661,18 @@ fn yelan_gets_hp_by_the_elements_of_her_team() {
 }
 
 #[test]
+fn less_def_lets_more_damage_through() {
+    let (tables, hit) = with_skill("cryo");
+    let weaker = buff(0, "e1", "def%", -0.3);
+    let mut ignores = buff(150, "c1", "ignored_def", 0.5);
+    ignores["stats"][0]["attacks"] = json!(["skill"]);
+    // 230 x 2 x 0.9 / (1 + 0.7), then / (1 + 0.7 x 0.5), at the level of the enemy.
+    let events = vec![weaker, hit(100, 243.53), ignores, hit(200, 306.67)];
+    let check = formula_with(&fight(events), &tables);
+    assert_eq!((check.confirmed, check.unchecked), (2, 0));
+}
+
+#[test]
 fn two_of_an_element_raise_a_full_team() {
     let (mut tables, hit) = with_skill("cryo");
     tables["characters"]["Bennett"] = json!({

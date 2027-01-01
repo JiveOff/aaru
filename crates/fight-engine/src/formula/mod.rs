@@ -255,12 +255,13 @@ fn expected(
             }
         }
     }
+    let level = f64::from(sheet.character.level);
     let bonus = 1.0 + sheet.get(&format!("{element}_dmg_")) + given.bonus + recipe.bonus;
     Ok((recipe.base + flat)
         * times
         * bonus
         * crit
-        * defense(scene, blow, f64::from(sheet.character.level)).ok_or(Reason::Enemy)?
+        * defended(strike, scene, level, given.ignored_def)?
         * resisted)
 }
 
@@ -283,9 +284,13 @@ impl Raise {
     }
 }
 
-fn defense(scene: &Scene, blow: &Blow, level: f64) -> Option<f64> {
-    let enemy = f64::from(scene.enemy(&blow.to)?.level?);
-    Some((level + 100.0) / ((level + 100.0) + (enemy + 100.0)))
+/// What the DEF of the enemy leaves.
+fn defended(strike: &Strike, scene: &Scene, level: f64, ignored: f64) -> Result<f64, Reason> {
+    let enemy = &strike.blow.to;
+    let known = scene.enemy(enemy).and_then(|enemy| enemy.level);
+    let left = scene.defense(enemy, strike.t).ok_or(Reason::Amount)?;
+    let defense = f64::from(known.ok_or(Reason::Enemy)?) + 100.0;
+    Ok((level + 100.0) / (level + 100.0 + defense * left * (1.0 - ignored).max(0.0)))
 }
 
 /// What is left of the damage.
