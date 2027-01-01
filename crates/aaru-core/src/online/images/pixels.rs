@@ -30,6 +30,21 @@ pub(super) fn shrink(bytes: &[u8], width: u32) -> Result<Vec<u8>> {
     Ok(out.into_inner())
 }
 
+/// Whether a file kept here was cut short, emptied or filled with zeros. Only one whose length is
+/// not what its header says is decoded to know: one that can be read is never refused.
+pub(super) fn is_damaged(bytes: &[u8]) -> bool {
+    let whole = told_length(bytes) == Some(bytes.len() as u64);
+    !whole && decode(bytes, false).is_none()
+}
+
+/// Length of a WebP file, according to its header.
+fn told_length(bytes: &[u8]) -> Option<u64> {
+    let (size, rest) = bytes.strip_prefix(b"RIFF")?.split_first_chunk()?;
+    // The size does not count what comes before "WEBP".
+    rest.starts_with(b"WEBP")
+        .then(|| u64::from(u32::from_le_bytes(*size)) + 8)
+}
+
 /// An image kept here, ready to be drawn: its colours are in the order that the
 /// graphics card expects, blue first. `edge`: with a border of one pixel that repeats
 /// its sides, to put images side by side without a line between them.
