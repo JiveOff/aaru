@@ -67,6 +67,34 @@ pub(super) fn state_events(
         };
         add(vital.at, event);
     }
+    for (at, value) in fight.fps.iter().copied().filter(|(at, _)| *at <= end) {
+        add(
+            at,
+            Event::Fps {
+                value: value.into(),
+            },
+        );
+    }
+    for (at, value) in fight.pings.iter().copied().filter(|(at, _)| *at <= end) {
+        add(
+            at,
+            Event::Ping {
+                value: value.into(),
+            },
+        );
+    }
+    let round = |value: f32| (f64::from(value) * 1000.0).round() / 1000.0;
+    for level in fight.auras.iter().filter(|a| a.at <= end) {
+        if let Some(of) = refs.target(level.target) {
+            let event = Event::Aura {
+                of,
+                aura: level.aura.key(),
+                left: round(level.left),
+                rate: (level.left > 0.0).then(|| round(level.rate)),
+            };
+            add(level.at, event);
+        }
+    }
     for applied in &fight.applications {
         if let Some(to) = refs.target(applied.target)
             && let Some(element) = element(applied.element)

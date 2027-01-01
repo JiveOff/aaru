@@ -15,6 +15,7 @@ use aaru_core::lang::Lang;
 use aaru_core::names::Names;
 use aaru_core::protocol::tree::Message;
 use aaru_core::protocol::{self, PROP_HP, PROP_MAX_HP, PROP_RESISTS, Protocol};
+use chrono::{Local, TimeZone};
 
 const ODETTE: u64 = 134226701;
 const DANICA: u64 = 134226699;
@@ -1362,6 +1363,18 @@ fn exports_a_fight_without_anything_personal() {
 
     let without = fight_file::export(fight, &names, false).unwrap().unwrap();
     assert!(!without.contains("build"));
+}
+
+#[test]
+fn names_the_file_of_a_fight_after_its_start() {
+    let (mut combat, _) = fight_with_a_friend();
+    let names = Names::load(Lang::English).unwrap();
+    let fight = &mut combat.fights[0];
+    let start = Local.with_ymd_and_hms(2026, 12, 31, 15, 56, 23).unwrap();
+    fight.hits[0].at = start.timestamp_millis();
+    let name = fight_file::file_name(fight, &names);
+    assert!(name.starts_with("2026-12-31_15-56-23-"), "{name}");
+    assert!(name.ends_with(".fight.json"), "{name}");
 }
 
 fn engaged(monsters: &[u64]) -> Vec<u8> {
@@ -3182,6 +3195,123 @@ fn tells_who_heals() {
     assert_eq!(totals, expected);
     assert_eq!(healing[0].source, Source::Unattributed);
     assert_eq!(healing[2].source, odette());
+}
+
+#[test]
+fn keeps_the_fps_and_the_ping() {
+    let mut combat = combat();
+    let fps = |combat: &mut Combat, at, value| {
+        combat.command(at, p().heartbeat.command, &int(p().heartbeat.fps, value));
+    };
+    // Each entry also has a UID, which must stay out.
+    let ping = |combat: &mut Combat, at, values: &[u64]| {
+        let entry = |v: &u64| {
+            group(
+                p().pings.player,
+                &[int(12, 700_000_001), int(p().pings.ping, *v)],
+            )
+        };
+        let list: Vec<_> = values.iter().map(entry).collect();
+        combat.command(at, p().pings.command, &list.concat());
+    };
+    fps(&mut combat, 1000, 60);
+    ping(&mut combat, 4000, &[14]);
+    hit_another(&mut combat, 5000, ODETTE);
+    fps(&mut combat, 6000, 60);
+    // Nothing tells who is who.
+    ping(&mut combat, 6500, &[90, 200]);
+    ping(&mut combat, 7000, &[34]);
+    fps(&mut combat, 11_000, 30);
+    hit_another(&mut combat, 13_000, ODETTE);
+    let fight = &combat.fights[0];
+    assert_eq!(fight.fps, [(5000, 60), (11_000, 30)]);
+    assert_eq!(fight.pings, [(5000, 14), (7000, 34)]);
+    // 6 s at 60 then 2 s at 30; 2 s at 14 then 6 s at 34.
+    assert_eq!((fight.mean_fps(), fight.mean_ping()), (Some(53), Some(29)));
+
+    let names = Names::load(Lang::English).unwrap();
+    let text = fight_file::export(fight, &names, false).unwrap().unwrap();
+    assert!(
+        text.contains(r#"{"t":6000,"type":"fps","value":30.0}"#),
+        "{text}"
+    );
+    assert!(
+        text.contains(r#"{"t":2000,"type":"ping","value":34.0}"#),
+        "{text}"
+    );
+    assert!(!text.contains("700000001"));
+
+    // Too old for the next fight.
+    hit_another(&mut combat, 80_000, ODETTE);
+    let fight = combat.fights.back().unwrap();
+    assert_eq!((fight.mean_fps(), fight.mean_ping()), (None, None));
+}
+
+#[test]
+fn follows_what_is_left_of_each_element() {
+    let mut combat = combat();
+    let reports = p().reaction.command;
+    let strike = |combat: &mut Combat, at, stamp| {
+        let body = hit(ODETTE, SLIME, 100.0, stamp, &[]);
+        combat.command(at, p().combat.command, &body);
+    };
+    let put = |combat: &mut Combat, at, instance, step, element, amount| {
+        if let Some((name, value)) = amount {
+            combat.command(at, reports, &shared_param(SLIME, name, value));
+        }
+        let start = buff(SLIME, instance, WORLD, 3, step, &changes(element, &[]));
+        combat.command(at, reports, &start);
+    };
+    // 1U of Hydro, 2 s before the fight.
+    let amount = Some(("Ability_StickWater_Durability", 20.0));
+    put(&mut combat, 1000, 4, 0, "ElementAbility_StickWater", amount);
+    strike(&mut combat, 3000, 1);
+    // What was expected, then hits that slow it down.
+    combat.command(4000, reports, &timer(SLIME, 4, 13.684, 2.1053));
+    combat.command(4000, reports, &timer(SLIME, 4, 13.684, 0.021));
+    combat.command(5000, reports, &buff_end(SLIME, 4));
+    let amount = Some(("Ability_Freeze_Durability", 36.23));
+    put(&mut combat, 5000, 4, 1, "ElementAbility_Freeze", amount);
+    combat.command(5100, reports, &buff_end(SLIME, 4));
+    // The amount is not told again when it is the same.
+    put(&mut combat, 6000, 9, 0, "ElementAbility_StickWater", None);
+    put(&mut combat, 6000, 10, 0, "ElementAbility_Burning", None);
+    // A shock is not an aura, nor is what the game tells of other effects.
+    put(&mut combat, 6000, 11, 2, "ElementAbility_Electric", None);
+    combat.command(6000, reports, &timer(SLIME, 11, 99.0, 20.0));
+    strike(&mut combat, 7000, 2);
+
+    let file = fight_file::export(
+        &combat.fights[0],
+        &Names::load(Lang::English).unwrap(),
+        false,
+    );
+    let file: serde_json::Value = serde_json::from_str(&file.unwrap().unwrap()).unwrap();
+    let events = file["events"].as_array().unwrap();
+    let auras = events.iter().filter(|e| e["type"] == "aura").map(|e| {
+        let number = |name: &str| e[name].as_f64();
+        let of = e["of"].as_str().unwrap();
+        assert_eq!(of, "e1");
+        let aura = e["aura"].as_str().unwrap();
+        (
+            e["t"].as_i64().unwrap(),
+            aura,
+            number("left"),
+            number("rate"),
+        )
+    });
+    assert_eq!(
+        auras.collect::<Vec<_>>(),
+        [
+            (0, "hydro", Some(0.632), Some(0.084)),
+            (1000, "hydro", Some(0.547), Some(0.001)),
+            (2000, "hydro", Some(0.0), None),
+            (2000, "frozen", Some(1.449), Some(0.4)),
+            (2100, "frozen", Some(0.0), None),
+            (3000, "hydro", Some(0.8), Some(0.084)),
+            (3000, "burning", Some(2.0), Some(0.0)),
+        ]
+    );
 }
 
 #[test]

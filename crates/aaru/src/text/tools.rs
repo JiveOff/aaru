@@ -47,7 +47,7 @@ pub struct Tools {
 
 pub(super) static ENGLISH: Tools = Tools {
     open_to_tools: "Open Aaru to other tools",
-    open_to_tools_detail: "Overlays, web pages and scripts on this PC can follow your game live.",
+    open_to_tools_detail: "Overlays, web sites and scripts can ask to read your game. None of them gets anything before you accept.",
     address: "Addresses",
     address_detail: "WebSocket to follow what happens, HTTP to ask for what is already there. A tool that has one of them can read your fights and your account: characters, items, wishes, achievements, exploration. Your UID and nickname never go out.",
     copy_address: "Copy",
@@ -87,7 +87,7 @@ pub(super) static ENGLISH: Tools = Tools {
 
 pub(super) static FRENCH: Tools = Tools {
     open_to_tools: "Ouvrir Aaru aux autres outils",
-    open_to_tools_detail: "Overlays, pages web et scripts sur ce PC peuvent suivre ta partie en direct.",
+    open_to_tools_detail: "Overlays, sites web et scripts peuvent demander à lire ta partie. Aucun n'obtient rien avant ton accord.",
     address: "Adresses",
     address_detail: "WebSocket pour suivre en direct, HTTP pour demander ce qui est déjà là. Un outil qui a l'une des deux peut lire tes combats et ton compte : persos, objets, vœux, succès, exploration. Ton UID et ton pseudo ne sortent jamais.",
     copy_address: "Copier",

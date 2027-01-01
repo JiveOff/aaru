@@ -123,6 +123,25 @@ Reactions triggered by other players may be missing.
 `from`, as for a reaction, `to`, the `ref` of the enemy, and `element`. A file without any
 may come from a writer that does not record them.
 
+### `aura`: what is left of an element on an enemy
+
+| Field | Required | Content |
+|---|---|---|
+| `of` | yes | `ref` of the enemy |
+| `aura` | yes | `pyro`, `hydro`, `cryo`, `electro`, `dendro`, `quicken`, `frozen`, `burning` or `burning_fuel` (the Dendro that a burning enemy uses up) |
+| `left` | yes | The amount from now on, in units (U). An attack of 1U leaves 0.8 on an enemy without any element. 0 when it is gone |
+| `rate` | no | How many units go away each second from now on. Missing when it is gone |
+
+One event for each aura there at the first hit, then one for each change that time alone does
+not explain: the element was put again, a reaction used some, or hits slowed it down. In
+between, the amount at `t2` is `left - rate * (t2 - t) / 1000`, and the aura is over once that
+reaches 0, without another event. Several auras can be there at once, as for Electro-Charged:
+each has its own events. `burning` stays at 2 for as long as the enemy burns.
+
+These amounts are those of the player's game, not of the server, and come just after the hit
+of the same moment. A file without any may come from a writer that does not record them, and
+an aura from before the writer saw the enemy can be missing.
+
 ### `hp`, `energy`, `special_energy`, `bond`: how much is left
 
 | Field | Required | Content |
@@ -243,6 +262,15 @@ This is what tells a walk cancel (`W`) from a string played without one: `run` b
 `busy`, for a moment. After a `dash`, it is a dash walk (`DW`). Aaru takes up to 0.6 s for
 such a moment. The game does not say whether it was meant. A file without any `motion` may
 come from a writer that does not record them: nothing can be said of its walk cancels.
+
+### `fps`, `ping`: the player's game and connection
+
+`value`: frames per second, or milliseconds to the server and back. It holds until the next
+event of the same type. Both are what the game tells, `fps` every 5 s and `ping` every second,
+so a short drop can be missed. A file without any may come from a writer that does not record
+them, or from a fight with other players for `ping`.
+
+Some effects depend on them: with a high ping, Echoes of an Offering triggers less reliably.
 
 ## Computing DPS
 

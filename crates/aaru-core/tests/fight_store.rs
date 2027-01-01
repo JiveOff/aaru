@@ -101,6 +101,25 @@ fn keeps_whole_fights_until_they_are_too_old() {
     fs::remove_dir_all(&folder).unwrap();
 }
 
+/// The Cryo Traveler's skill used to be saved as a burst, and the other way round.
+#[test]
+fn old_fights_get_the_right_button() {
+    let folder = std::env::temp_dir().join(format!("buttons-{}", std::process::id()));
+    let mut fight: Fight = serde_json::from_str(SAVED).unwrap();
+    for (press, (skill, kind)) in fight
+        .casts
+        .iter_mut()
+        .zip([(10127, Move::Burst), (10128, Move::Skill)])
+    {
+        (press.skill, press.kind, press.paid) = (Some(skill), kind, false);
+    }
+    save(&folder, &fight).unwrap();
+    let read = load(&folder, fight.started().unwrap()).unwrap();
+    let casts: Vec<_> = read.casts.iter().map(|c| (c.kind, c.paid)).collect();
+    assert_eq!(casts, [(Move::Skill, false), (Move::Burst, true)]);
+    fs::remove_dir_all(&folder).unwrap();
+}
+
 #[test]
 fn a_pause_is_left_out_of_what_is_exported() {
     let old: Fight = serde_json::from_str(SAVED).unwrap();
