@@ -239,7 +239,7 @@
 - With `true_exploration`, the highest known follows ("109.2 / 112.4%"). That of a nation is the mean
   of its areas', left out when one of them has none or is exceeded by the player.
 - They are laid out like in the game: large, without a background, its "Exploration Progress:" in
-  white and the figure in yellow, at 100% too. In Inter, thick (`crates/aaru/src/view/map/letters.rs`): the
+  white and the figure in yellow, at 100% too. In Inter SemiBold, which the maintainer prefers to bold (`crates/aaru/src/view/map/letters.rs`): the
   game's own font is under a commercial licence, and letters that only look like it were refused by
   the maintainer on 2027-01-01. The bar at the bottom left belongs to the window: green once complete.
 - What makes them easy to read, compared with a capture of the game on 2026-12-31: their size and
@@ -247,8 +247,8 @@
   points under a name are faint (`Scene::paint_named`), and the letters have a soft shadow.
 - A figure leaves while another name on display is in its way (`Label::shows_figure`). Names and
   figures come and go in time (`Turn`), never along the zoom: it can stop anywhere.
-- The names are asked even when they are turned off: without the game, the corner at the bottom left
-  shows the mean of the areas of the map on display.
+- The names have no switch since 0.1.6: one that was turned off before is ignored. Without the game,
+  the corner at the bottom left shows the mean of the areas of the map on display.
 
 ## Points ticked on the official map
 

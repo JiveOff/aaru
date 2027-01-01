@@ -302,7 +302,6 @@ impl MapView {
                 labels.iter().any(|label| filters.shows_point(*label))
             }
             Toggle::Trail => filters.trail,
-            Toggle::Names => filters.names,
             Toggle::Official => self.official().is_some(),
             Toggle::Floor(id) => self.floors.is_on(id),
             Toggle::Group(id) => self.site.unfolded.contains(&id),

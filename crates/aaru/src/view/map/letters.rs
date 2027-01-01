@@ -14,8 +14,8 @@ const SHADOW: [[f32; 2]; 8] = [
     [0., -2.],
 ];
 const DARK: f32 = 0.16;
-/// Thick, to be read over any ground.
-const WEIGHT: FontWeight = FontWeight::BOLD;
+/// Chosen by the maintainer on a capture, over bold and over the letters of the game.
+const WEIGHT: FontWeight = FontWeight::SEMIBOLD;
 
 /// A line of text, in one or several colours.
 pub(super) struct Line<'a> {

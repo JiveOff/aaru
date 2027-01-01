@@ -22,7 +22,7 @@ place, and a route can be odd. If something looks wrong,
   The eye of a category hides all of it at once, then brings back what you had chosen in it.
   Under the ground, it shows the plan of the floor you are on, or of the one you pick.
   It changes world with you.
-- **Names** of nations, regions and places on the map, which can be turned off. Under a nation
+- **Names** of nations, regions and places on the map. Under a nation
   or a region, how much of it you have explored. The game does not count the smaller places apart.
   With "Above 100%" turned on in the Exploration page, the highest known is there too, as seen on
   other players. At the bottom left, the same for the region you are in, or for the whole map when you are not
