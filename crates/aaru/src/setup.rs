@@ -51,10 +51,10 @@ const FILES: &[&str] = if cfg!(windows) {
 
 /// The game's images, in the same folder: Aaru downloads them, so they are not data of the
 /// player. An Aaru that is not installed keeps them with the data.
-const IMAGES: &str = "images";
+pub(crate) const IMAGES: &str = "images";
 
 /// Where the program is that the player chose to use without installing it.
-const KEPT_AS_IS: &str = "not-installed.txt";
+pub(crate) const KEPT_AS_IS: &str = "not-installed.txt";
 
 /// Those of Aaru and of the libraries inside it: they go with the program.
 const LICENSES_TEXT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/licenses.txt"));
@@ -267,7 +267,7 @@ fn take_images(folder: &Path) {
 }
 
 /// Copied, then deleted: moved, they would keep the rights of the user's folder on Windows.
-fn move_images(from: &Path, to: &Path) -> Result<()> {
+pub(crate) fn move_images(from: &Path, to: &Path) -> Result<()> {
     copy_images(from, to)?;
     fs::remove_dir_all(from)?;
     Ok(())
