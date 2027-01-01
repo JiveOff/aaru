@@ -115,6 +115,16 @@ impl Pity {
         }
     }
 
+    /// The same with other counts for the characters. `lucky`: see the field.
+    pub(super) fn since(mut self, wishes: u32, losses: u32, lucky: Option<i64>) -> Self {
+        self.since[0].1 = wishes;
+        self.radiance = self
+            .radiance
+            .map(|radiance| Radiance { losses, ..radiance });
+        self.lucky = lucky.map(|at| (at, Banner::Character));
+        self
+    }
+
     /// Middle of the cell of this banner, from the left. Nothing if it is not there.
     fn middle(&self, banner: Banner) -> Option<f32> {
         if self.since.is_empty() {
@@ -237,7 +247,8 @@ impl Drawing<'_> {
         let [left, top] = self.layout.pity.position(pity.size(), self.screen);
         let left = left + pity.middle(pity.lucky?.1)?;
         let high = pity.size()[1];
-        let side = GAMBA_WIDE * size;
+        // In whole pixels: a part of one, over all the frames, would show the next one.
+        let side = ui.whole(GAMBA_WIDE * size) / px(ui.scale);
         let film = Child::Film {
             folder: EMOTES,
             name: GAMBA_EMOTE,

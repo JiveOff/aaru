@@ -16,6 +16,7 @@ use super::{DEMO, Drawing, Model, Ui, color, fighting, panel, theme};
 use crate::assets::has_image;
 use crate::settings::Settings;
 use crate::text::Text;
+use crate::view::motion::smooth;
 use serde::{Deserialize, Serialize};
 
 /// Side of a buff in a row this long at most, then in several rows.
@@ -38,6 +39,7 @@ const OUT: [f32; 2] = [0.14, 0.08];
 const STEPS: f32 = 120.;
 /// Seconds that each made-up buff lasts.
 const EXAMPLE_LASTS: f32 = 20.;
+const ARRIVES: f32 = 0.35;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Buffs {
@@ -64,6 +66,8 @@ struct Tile {
     /// In `STEPS`. `None`: nobody knows when it ends.
     left: Option<u8>,
     amount: Option<[String; 2]>,
+    /// How much of it has come, from 0 to 1. Only in an example.
+    shown: f32,
 }
 
 type Image = (&'static str, String);
@@ -148,6 +152,7 @@ impl Buffs {
             lowers: false,
             left,
             amount: Some([text.buff_amount(stat, value), text.buff_label(stat)]),
+            shown: 1.,
         });
         Self {
             tiles: tiles.into(),
@@ -157,15 +162,17 @@ impl Buffs {
         }
     }
 
-    /// The same, after this many seconds of a made-up fight that goes on.
-    pub(super) fn after(mut self, time: f32) -> Self {
-        for tile in &mut self.tiles {
+    /// The same, when each one came at this time of a made-up fight.
+    pub(super) fn arriving<const N: usize>(mut self, now: f32, came: [f32; N]) -> Option<Self> {
+        for (tile, came) in self.tiles.iter_mut().zip(came) {
+            tile.shown = smooth(now, (came, ARRIVES));
             if let Some(left) = &mut tile.left {
-                let share = (f32::from(*left) / STEPS - time / EXAMPLE_LASTS).rem_euclid(1.);
-                *left = (share * STEPS).ceil() as u8;
+                let share = 1. - (now - came) / EXAMPLE_LASTS;
+                *left = (share.clamp(0., 1.) * STEPS).ceil() as u8;
             }
         }
-        self
+        self.tiles.retain(|tile| tile.shown > 0.);
+        (!self.tiles.is_empty()).then_some(self)
     }
 
     fn side(&self) -> f32 {
@@ -187,8 +194,9 @@ impl Buffs {
         let rows = self.tiles.len().div_ceil(columns);
         let text = if self.amounts { LINES.iter().sum() } else { 0. };
         let length = |count: usize, side: f32, gap: f32| count as f32 * (side + gap) - gap;
+        let coming: f32 = self.tiles.iter().map(|tile| 1. - tile.shown).sum();
         [
-            length(columns, side, self.gap()) + PADDING[0] * 2.,
+            length(columns, side, self.gap()) - coming * (side + self.gap()) + PADDING[0] * 2.,
             length(rows, side + text, ROW_GAP) + PADDING[1] * 2.,
         ]
     }
@@ -244,6 +252,7 @@ impl Tile {
                 let value = value.map_or("?".into(), |value| text.buff_amount(stat, value));
                 [value, text.buff_label(stat)]
             }),
+            shown: 1.,
         }
     }
 }
@@ -285,6 +294,7 @@ impl Drawing<'_> {
                 let icon = tile(t, buffs.ring, side, ui);
                 match &t.amount {
                     Some(amount) if buffs.amounts => with_amount(icon, amount, buffs, ui),
+                    _ if t.shown < 1. => coming(icon, t.shown, buffs, ui),
                     _ => icon,
                 }
             });
@@ -303,6 +313,21 @@ impl Drawing<'_> {
             .justify_center()
             .child(v_flex().gap(ui.px(ROW_GAP)).children(rows))
     }
+}
+
+/// Makes room between the others as it comes.
+fn coming(icon: Node, shown: f32, buffs: &Buffs, ui: Ui) -> Node {
+    let side = buffs.side();
+    let width = side * shown - buffs.gap() * (1. - shown);
+    let left = (width - side) / 2.;
+    div()
+        .relative()
+        .flex_shrink_0()
+        .w(ui.px(width.max(0.)))
+        .ml(ui.px(width.min(0.)))
+        .h(ui.px(side))
+        .opacity(shown)
+        .child(div().absolute().top_0().left(ui.px(left)).child(icon))
 }
 
 /// The text is wider than the icon, and must not push the others.

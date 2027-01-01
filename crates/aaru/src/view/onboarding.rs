@@ -316,9 +316,7 @@ impl Stats {
     ) -> Option<AnyElement> {
         let onboarding = self.onboarding.as_ref()?;
         let (step, time) = (onboarding.step, onboarding.time());
-        // These examples are still. Discord's only changes each second, see `ticking`.
-        let calm = matches!(step, Step::Discord | Step::Exploration | Step::Wishes);
-        if !onboarding.still && (!calm || time < SETTLED) {
+        if !onboarding.still {
             window.request_animation_frame();
         }
         let logo = match (step, onboarding.before) {
@@ -506,7 +504,7 @@ impl Stats {
                 let yes = text
                     .onboarding
                     .chests_yes(self.settings.overlay_chests.shape);
-                let example = self.chests_example(example, cx);
+                let example = self.chests_example(time, example, cx);
                 self.question(step, texts, yes, time, example, cx)
             }
             Step::Combat => {
@@ -531,7 +529,7 @@ impl Stats {
             Step::Wishes => {
                 let texts = [text.onboarding.ask_pity, text.onboarding.ask_pity_detail];
                 let yes = text.onboarding.pity_yes(self.over_wishes());
-                let example = self.wishes_example(example, cx);
+                let example = self.wishes_example(time, example, cx);
                 self.question(step, texts, yes, time, example, cx)
             }
             Step::Tools => {
