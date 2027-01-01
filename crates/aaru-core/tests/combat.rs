@@ -3,7 +3,7 @@
 #![expect(clippy::unwrap_used, reason = "only a test")]
 
 use aaru_core::account::roster::Roster;
-use aaru_core::combat::buffs::Stat;
+use aaru_core::combat::buffs::{Only, Stat, Stats};
 use aaru_core::combat::endgame::Endgame;
 use aaru_core::combat::history::Summary;
 use aaru_core::combat::origins::{Origin, hash};
@@ -1926,6 +1926,43 @@ fn works_out_what_a_character_gives_itself() {
     assert_eq!(stats, [(Stat::Atk, Some(400.0)), (pyro, None)]);
 }
 
+/// Bennett in his own zone when it appears.
+#[test]
+fn a_zone_gives_to_those_already_in_it() {
+    const ZONE: u64 = 7001;
+    let mut combat = combat();
+    let mut added = ability(BENNETT_BURST, 3).concat();
+    added.extend(param("AttackUpRatio", 0.5));
+    added.extend(param("Bennett_WarmField_BaseAttack", 800.0));
+    let added = [
+        int(p().abilities.entity, ZONE),
+        group(p().abilities.data, &[group(p().abilities.added, &[added])]),
+    ];
+    let start = [
+        int(p().reaction.kind, p().effect.kind),
+        int(p().reaction.target, DANICA),
+        group(
+            p().effect.head,
+            &[
+                int(p().effect.instance, 1),
+                int(p().effect.number, 3),
+                int(p().effect.step, 2),
+                int(p().effect.caster, ZONE),
+            ],
+        ),
+        group(p().reaction.data, &[changes(BENNETT_BURST, &[])]),
+    ];
+    let added = group(p().abilities.entry, &added);
+    combat.command(800, p().abilities.command, &added);
+    let start = group(p().first_effects.entry, &start);
+    combat.command(900, p().first_effects.command, &start);
+    let body = hit(DANICA, SLIME, 100.0, 1, &[]);
+    combat.command(1000, p().combat.command, &body);
+    let fight = &combat.fights[0];
+    let stats: Vec<_> = fight.buffs.iter().flat_map(|b| b.stats.clone()).collect();
+    assert_eq!(stats, [(Stat::Atk, Some(400.0))]);
+}
+
 #[test]
 fn follows_a_bonus_that_grows() {
     const BURST: &str = "Avatar_Furina_ElementalBurst";
@@ -2520,13 +2557,31 @@ fn an_enemy_that_does_not_match_the_data_keeps_its_resistances() {
 
 const VODYANITSA_SKILL: &str = "Avatar_Vodyanitsa_ElementalArt";
 
-fn shared_param(entity: u64, name: &str, value: f32) -> Vec<u8> {
-    let change = [
+fn shared_change(entity: u64, name: &str, value: f32) -> [Vec<u8>; 3] {
+    [
         int(p().reaction.kind, p().ability.shared_param),
         int(p().reaction.target, entity),
         group(p().reaction.data, &named(name, value)),
+    ]
+}
+
+fn shared_param(entity: u64, name: &str, value: f32) -> Vec<u8> {
+    group(p().reaction.entry, &shared_change(entity, name, value))
+}
+
+/// An amount of one ability only.
+fn changed_param(caster: u64, number: u64, name: &str, value: f32) -> Vec<u8> {
+    let head = [
+        int(p().effect.caster, caster),
+        int(p().effect.number, number),
     ];
-    group(p().reaction.entry, &change)
+    let entry = [
+        int(p().reaction.kind, p().ability.changed_param),
+        int(p().reaction.target, caster),
+        group(p().effect.head, &head),
+        group(p().reaction.data, &named(name, value)),
+    ];
+    group(p().reaction.entry, &entry)
 }
 
 fn add_ability(combat: &mut Combat, entity: u64, ability: Vec<u8>) {
@@ -2613,6 +2668,48 @@ fn counts_the_hits_a_bonus_is_for() {
     let odette = (some, Some(true), Some(2), vec![(1000, 1370), (2000, 3000)]);
     let danica = (some, Some(false), Some(1), vec![(1000, 1200), (2000, 3000)]);
     assert_eq!([shown(ODETTE), shown(DANICA)], [[odette], [danica]]);
+}
+
+/// For Song of Days Past, they give what is left after each hit, in the same message as the hit or
+/// just before it.
+#[test]
+fn leaves_the_count_to_the_game_when_it_tells_it() {
+    let mut combat = combat();
+    let reports = p().reaction.command;
+    let mut song = ability("Relic_HealToDamageExtra", 12).concat();
+    for (name, value) in [
+        ("_HealSumToBuff", 15_000.0),
+        ("DamageExtraRatio", 0.08),
+        ("Current_Count", 3.0),
+    ] {
+        song.extend(param(name, value));
+    }
+    add_ability(&mut combat, DANICA, song);
+    add_ability(
+        &mut combat,
+        ODETTE,
+        ability("Avatar_Odette_ElementalArt", 5).concat(),
+    );
+    combat.command(900, reports, &buff(ODETTE, 20, DANICA, 12, 1, &[]));
+    for (stamp, at, told, count) in [(1, 1000, 1000, 2.0), (2, 1530, 1500, 1.0)] {
+        combat.command(
+            told,
+            reports,
+            &changed_param(DANICA, 12, "Current_Count", count),
+        );
+        let body = hit(ODETTE, SLIME, 100.0, stamp, &cast(ODETTE, 5));
+        combat.command(at, p().combat.command, &body);
+    }
+    combat.command(1970, reports, &buff_end(ODETTE, 20));
+    for (stamp, at) in [(3, 2000), (4, 2500)] {
+        let body = hit(ODETTE, SLIME, 100.0, stamp, &cast(ODETTE, 5));
+        combat.command(at, p().combat.command, &body);
+    }
+    let fight = &combat.fights[0];
+    let on = fight.hits.iter().map(|hit| fight.hit_buffs(hit)[0].len());
+    assert_eq!(on.collect::<Vec<_>>(), [1, 1, 1, 0]);
+    let spans = fight.buff_lines(ODETTE, 2500).into_iter().map(|l| l.spans);
+    assert_eq!(spans.collect::<Vec<_>>(), [[(1000, 1970)]]);
 }
 
 /// Yun Jin's second constellation is for normal attacks only.
@@ -3112,6 +3209,169 @@ fn a_bonus_for_some_attacks_goes_by_the_effect_of_the_hit() {
     let bonus = Some(vec![(Stat::FlatDamage, Some(6000.0))]);
     let with: Vec<_> = fight.hits.iter().map(of).collect();
     assert_eq!(with, [bonus.clone(), None, bonus, None]);
+}
+
+/// The stats of what one step of an effect gives to `target`.
+fn given(combat: &mut Combat, target: u64, caster: u64, number: u64, step: u64) -> Stats {
+    let body = hit(DANICA, SLIME, 100.0, target, &[]);
+    combat.command(1000, p().combat.command, &body);
+    let start = buff(target, 900, caster, number, step, &[]);
+    combat.command(1100, p().reaction.command, &start);
+    on(combat, target)
+}
+
+fn on(combat: &Combat, target: u64) -> Stats {
+    let on = combat.fights[0].buffs.iter();
+    let on = on.filter(|b| b.target == target && b.end.is_none());
+    on.flat_map(|b| b.stats.clone()).collect()
+}
+
+fn for_attacks(stat: &str, value: Option<f32>) -> Stats {
+    vec![(Stat::from_key(stat).unwrap(), value)]
+}
+
+/// Raiden Shogun's skill gives more when the burst of whoever gets it needs more energy.
+#[test]
+fn raidens_skill_goes_by_the_energy_of_the_burst() {
+    const GUID: u64 = 3_600_000_000_001;
+    const ENERGY: &str = "_ABILITY_Shougun_LocalAvatarEnergy";
+    let mut combat = combat();
+    let member = [
+        group(p().team.entity, &avatar(DANICA, 10000147)),
+        int(p().team.avatar_guid, GUID),
+    ];
+    let odette = [group(p().team.entity, &avatar(ODETTE, 10000150))];
+    let team = [member.as_slice(), &odette].map(|m| group(p().team.member, m));
+    combat.command(0, p().team.command, &team.concat());
+    let stat = props(p().stats.entry, &[(75, 70.0)]);
+    let stat = [stat.concat(), int(p().stats.avatar_guid, GUID)].concat();
+    combat.command(0, p().stats.command, &stat);
+    let mut skill = ability("Avatar_Shougun_Elf", 12).concat();
+    skill.extend(param("Shougun_LocalAvatarEnergyToBurstDamageRatio", 0.003));
+    add_ability(&mut combat, ODETTE, skill);
+
+    let amount = given(&mut combat, DANICA, ODETTE, 12, 4);
+    assert_eq!(amount, for_attacks("damage:burst:", Some(70.0 * 0.003)));
+    // Not a guess: only told once the energy is.
+    let amount = given(&mut combat, ODETTE, ODETTE, 12, 4);
+    assert_eq!(amount, for_attacks("damage:burst:", None));
+    let told = shared_param(ODETTE, ENERGY, 80.0);
+    combat.command(1200, p().reaction.command, &told);
+    let expected = for_attacks("damage:burst:", Some(80.0 * 0.003));
+    assert_eq!(on(&combat, ODETTE), expected);
+}
+
+#[test]
+fn a_bonus_that_follows_a_stat_can_have_a_limit() {
+    for (recharge, expected) in [(1.5, 0.525), (2.4, 0.7)] {
+        let mut combat = combat();
+        let mut passive = ability("Avatar_Alyosha_PermanentSkill_2", 12).concat();
+        passive.extend(param("Charge_To_SkillBurst_Damage", 0.0035));
+        passive.extend(param("MaxCharge", 2.0));
+        passive.extend(param("FIGHT_PROP_CHARGE_EFFICIENCY", recharge));
+        add_ability(&mut combat, DANICA, passive);
+        let stats = given(&mut combat, DANICA, DANICA, 12, 0);
+        let [(stat, Some(amount))] = stats[..] else {
+            panic!("{stats:?}");
+        };
+        assert_eq!(stat.key(), "damage:skill+burst:");
+        assert!((amount - expected).abs() < 1e-5, "{amount}");
+    }
+}
+
+/// Itto's combo is not known to be told each time it changes.
+#[test]
+fn a_bonus_that_may_not_count_has_no_amount() {
+    let mut combat = combat();
+    let mut passive = ability("Avatar_Itto_PermanentSkill_2", 12).concat();
+    passive.extend(param("Defence_Ratio", 0.35));
+    passive.extend(param("FIGHT_PROP_CUR_DEFENSE", 2000.0));
+    add_ability(&mut combat, DANICA, passive);
+    let stats = given(&mut combat, DANICA, DANICA, 12, 0);
+    assert_eq!(stats, for_attacks("flat_damage:charged:", None));
+}
+
+#[test]
+fn a_bonus_can_be_for_the_damage_of_reactions() {
+    let mut combat = combat();
+    let mut talent = ability("Avatar_Anastasya_Constellation_2", 12).concat();
+    talent.extend(param("Constellation_2_StarReactionCriticalHurt", 0.5));
+    talent.extend(param("Constellation_2_StarReactionDamageUp", 0.05));
+    add_ability(&mut combat, DANICA, talent);
+    let crit = given(&mut combat, DANICA, DANICA, 12, 2);
+    let key = "crit_damage:::stellar_conduct+stellar_swirl";
+    assert_eq!(crit, for_attacks(key, Some(0.5)));
+    assert_eq!(crit[0].0.key(), key);
+    let told = changes(
+        "Avatar_Anastasya_Constellation_2",
+        &[("Actor_ElemReactStarSConductIceEffectFactor", 0.05)],
+    );
+    let start = buff(ODETTE, 901, DANICA, 12, 3, &told);
+    combat.command(1200, p().reaction.command, &start);
+    let expected = for_attacks("stellar_conduct_elevation", Some(0.05));
+    assert_eq!(on(&combat, ODETTE), expected);
+
+    let change = serde_json::to_value(fight_file::change(&crit[0])).unwrap();
+    let expected = serde_json::json!({
+        "stat": "crit_damage", "value": 0.5, "reactions": ["stellar_conduct", "stellar_swirl"],
+    });
+    assert_eq!(change, expected);
+}
+
+/// Anastasya's formulas need a value of her fourth constellation, 0 without it, that only comes
+/// with what she starts with: when she appears, or with her effects.
+#[test]
+fn amounts_shared_from_the_start_are_known() {
+    const SHARED: &str = "_ABILITY_Anastasya_C4_BuffBonus";
+    let passive = || {
+        let mut passive = ability("Avatar_Anastasya_PermanentSkill_1", 12).concat();
+        passive.extend(param("PS1_CritShare", 0.12));
+        passive
+    };
+    let mut combat = combat();
+    add_ability(&mut combat, DANICA, passive());
+    let stats = given(&mut combat, DANICA, DANICA, 12, 1);
+    assert_eq!(stats, for_attacks("crit_damage", None));
+
+    let mut combat = self::combat();
+    let mut appears = avatar(DANICA, 10000149);
+    let shared = group(p().entity.shared_param, &named(SHARED, 0.0));
+    let state = group(p().entity.abilities_state, &[shared]);
+    appears.push(group(p().entity.abilities, &[state]));
+    let appears = group(p().appear.entity, &appears);
+    combat.command(0, p().appear.command, &appears);
+    add_ability(&mut combat, DANICA, passive());
+    let stats = given(&mut combat, DANICA, DANICA, 12, 1);
+    assert_eq!(stats, for_attacks("crit_damage", Some(0.12)));
+
+    let mut combat = self::combat();
+    let mut first = ability("Avatar_Anastasya_Constellation_1", 12).concat();
+    first.extend(param("Constellation_1_AttackRatio", 0.15));
+    first.extend(param("C1_AttackShare", 0.15));
+    first.extend(param("C1_MasteryShare", 0.0));
+    add_ability(&mut combat, DANICA, first);
+    let told = group(p().abilities.entry, &shared_change(DANICA, SHARED, 0.5));
+    combat.command(0, p().abilities.command, &told);
+    // (0.15 + 0.15) x (1 + 0.5).
+    let stats = given(&mut combat, DANICA, DANICA, 12, 2);
+    assert_eq!(stats, for_attacks("atk%", Some(0.45)));
+}
+
+/// Dragon's Bane: whether the enemy has Hydro or Pyro on it is not followed.
+#[test]
+fn a_bonus_on_some_enemies_is_not_told_behind_a_hit() {
+    let mut combat = combat();
+    let mut weapon = ability("Weapon_Pole_DamageUpToWaterEnemy", 12).concat();
+    weapon.extend(param("Rate", 0.36));
+    add_ability(&mut combat, DANICA, weapon);
+    let stats = given(&mut combat, DANICA, DANICA, 12, 0);
+    assert_eq!(stats, for_attacks("damage", Some(0.36)));
+    let body = hit(DANICA, SLIME, 100.0, 1, &[]);
+    combat.command(1200, p().combat.command, &body);
+    let fight = &combat.fights[0];
+    assert!(fight.hit_buffs(&fight.hits[1])[0].is_empty());
+    let lines = fight.buff_lines(DANICA, 2000);
+    assert_eq!(lines[0].only.map(Only::key), Some("enemy"));
 }
 
 #[test]

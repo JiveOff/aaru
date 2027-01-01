@@ -53,6 +53,10 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
   of `data/buffs.json` (`tools/build_buffs.py`, public game data) and the parameters sent
   with each ability (command 27029, then kinds 4, 6 and 7 of 6247). If one is missing,
   the buff shows without a number, never with a guess.
+- Some formulas need an amount shared by the effects of a character that never changes, so no
+  report tells it: it only comes with the character (`shared_param` of `[entity]`, when the team is
+  sent or at a swap) or among its effects in 27029. Anastasya's first passive and constellation on
+  herself had no amount for that reason.
 - `analyze <capture> --buffs x` compares both ways on effects where the packets give the
   amounts. On the 8 captures of 2026-12-27 and 28 that had some: none wrong, 0 to 30%
   per capture could not be worked out.
@@ -63,8 +67,23 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
 - These bonuses can be for some attacks, some elements, on or off the field only
   (`Scope`, `Limits`). The kind of each attack comes from `attacks` and `gadgets`
   (projectiles) in the same file. When
-  a hit can be of several kinds and not all count, the bonus is not shown on it. Bonuses
-  with a condition we cannot check (reactions, HP of the enemy...) are left out.
+  a hit can be of several kinds and not all count, the bonus is not shown on it.
+- `limits()` in `tools/build_buffs.py` reads what each bonus needs. What it cannot read is left
+  out, and **listed when the script runs**: 38 on 7.3. Read that list after each update.
+  - A test on a value of the character (`when`) is only trusted for `KNOWN_VALUES`: others are
+    not known to be sent each time they change. Those bonuses are shown without an amount
+    (`unsure`): Itto's combo, Skirk's rifts, Candace's second passive.
+  - Raiden Shogun's skill goes by the energy that the burst of each character needs: a stat of the
+    game, except for Varesa and Flins, whose second burst costs less.
+  - A limit on an amount is written as two bonuses with opposite tests: Alyosha's 200% recharge.
+  - `reactions`: only for their damage (Lauma's burst, Anastasya's constellation 2). The packets
+    do not tell it from the other hits, so a bonus of this kind shows on each hit of the right
+    element, and its hits are not counted.
+  - A plunge has hits on the way down and one at the end, and the packets give the same effect to
+    both: a bonus for the end only, such as Xianyun's, is `some_attacks` and shows on no hit.
+- "Elevated" damage is a property of its own (`...EffectFactor`), which the packets tell like
+  any other: `<reaction>_elevation`. Seen in a shared fight, without its name then: Anastasya's
+  constellation 2, whose 5% explains the amounts of her team's Stellar-Conducts.
 - Some are for a number of hits: Shenhe's quills, Vodyanitsa's skill (25 for the character
   on the field, 10 for the others). The packets give the number at the start and never
   what is left, so `Fight::takers` counts the hits since it was given. Vodyanitsa's skill
@@ -72,7 +91,7 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
   the count says so, up to 93 ms before it tells the last hit (`LAST_HIT_MS`). It can
   also be up to 0.5 s late. Shenhe and Yun Jin are in no capture.
 - Vodyanitsa's skill goes to Stellar Swirl instead for some characters
-  (`_ABILITY_Vodyanitsa_StarSwirl_AlterMark`): that part, 6,500, is not shown.
+  (`_ABILITY_Vodyanitsa_StarSwirl_AlterMark`).
 - Amounts that depend on a character's stats (`FIGHT_PROP_*`) use the latest `[stats]`.
 - Stellar-Conduct's field (`TeamAbility_StarSuperconductor`): the game sends the number of stacks
   to each character (`_StarSuperconductor_AllCountGV_OnAvatar`, 0 to 12), then puts the effect
@@ -81,8 +100,8 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
   number can be sent twice at once, one apart: the last one counts. Checked on two captures: 31
   pairs of hits before and after a change have exactly the ratio of the multipliers. The 20 to
   40% bonus was not checked alone, and co-op was not seen.
-- Cryo resonance needs Cryo or Frozen on the enemy (`on_cryo`; not done for sets and
-  constellations): `Combat::cryo`
+- Cryo resonance needs Cryo or Frozen on the enemy (`on_cryo`), as do Blizzard Strayer and Kaeya's
+  constellation 1: `Combat::cryo`
   follows `ElementAbility_Ice` and `ElementAbility_Freeze` on each enemy. It is read when the
   player's client sends the hit: by the server's echo, it has changed for 1 hit in 6. The Cryo of
   the hit itself comes after it, so it does not count. On 1,470 hits, such targets give 11 to 12
@@ -99,9 +118,14 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
     Pyro ones of her burst, which also hits once by itself), Razor's wolf (by its animations,
     `events`), Navia's blade, Dehya's field.
   - `boosted`: the reaction that raises the hit. Mona's stars, all used by one Vaporize.
-  - Left out: Klee's constellation 4 (two attacks, one without
-    the bonus), Albedo's 4 (it goes by the amount of element of the hit).
-- The team's resonances start in command 27029, with the abilities, not in 6247.
+  - `enemy`: its HP, or an element on it that is not followed (Lyney's passive, Dragon's Bane, the
+    second half of Blizzard Strayer). On the timeline, never behind a hit.
+  - Left out: Klee's constellation 4 (two attacks, one without the bonus).
+- The team's resonances start in command 27029, with the abilities, not in 6247. So do a few
+  effects that a teammate gives (Mona's constellation 4).
+- What a zone gives to those who are in it when it appears comes in 22324 (`[first_effects]`), not in
+  6247: Bennett's burst on himself, Yelan's on her, Xiangling's constellation 6, Kazuha's
+  constellation 2.
 - Furina's burst: each time the count changes, kind 4 gives it, then the effect is taken
   off and put back on everyone. A line whose amount changed shows the highest, marked
   "(max)"; a hit shows the amount of its moment.
@@ -118,6 +142,8 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
   was given in between (`buffs::catch_up`), and those that ended meanwhile end then. A buff
   already over on the first hit is left out.
 - Some effects are taken off and put back every second: gaps under 300 ms are ignored.
+  An amount replaced within 5 ms by another of the same effect is left out: when a shared effect
+  changes, each share moves in turn.
 - Nicole's weapon gives the character on the field the half meant for the others every half
   second, and takes it off at once. The overlay leaves out what had no duration, and only adds
   to an amount what stays for 300 ms.

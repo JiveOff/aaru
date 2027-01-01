@@ -292,6 +292,17 @@ mod tests {
     }
 
     #[test]
+    fn a_bonus_for_a_reaction_names_it() {
+        let stats = |key| vec![(buffs::Stat::from_key(key).expect("a stat"), Some(0.05))];
+        let of = |lang, key| Text::of(lang).buff_stats(&stats(key));
+        let elevated = "stellar_conduct_elevation";
+        assert_eq!(of(Lang::English, elevated), "Elevated Stellar-Conduct +5%");
+        assert!(of(Lang::French, elevated).starts_with("Élévation "));
+        let crit = of(Lang::English, "crit_damage:::stellar_conduct");
+        assert_eq!(crit, "CRIT DMG (Stellar-Conduct) +5%");
+    }
+
+    #[test]
     fn buffs_are_short() {
         use buffs::Stat;
         let stats = vec![

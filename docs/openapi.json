@@ -930,6 +930,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "reactions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
