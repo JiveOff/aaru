@@ -33,7 +33,9 @@ only you can read. Turning the points off forgets the token. Teyvat.me counts yo
 figures of all its players, without your name, unless you turn that off there. What was sent stays on the site
 when you turn this off: it is deleted there.
 
-With the tools on, programs on your PC that have the key can follow your game, and read your
+Tools are on by default, in Settings, Tools, and get nothing until you accept them there or give
+them the key. A program or a web site can still find out that Aaru is open, and ask. With the key,
+programs on your PC can follow your game, and read your
 fights and your account: characters and what they wear, items, wishes, achievements,
 exploration. Never your UID nor your nickname. Only give it to tools you trust.
 

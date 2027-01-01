@@ -46,7 +46,7 @@ pub struct Tools {
     /// Also gives the game's packets to those who ask. Ignored outside debug builds.
     pub packets: bool,
     pub port: u16,
-    /// Empty until the first use.
+    /// Empty until the tools are on for the first time.
     pub key: String,
     /// Lets tools in without the key, web pages excepted.
     pub keyless: bool,
@@ -55,7 +55,7 @@ pub struct Tools {
 impl Default for Tools {
     fn default() -> Self {
         Self {
-            on: false,
+            on: true,
             packets: false,
             port: 22780,
             key: String::new(),
@@ -65,6 +65,22 @@ impl Default for Tools {
 }
 
 impl Tools {
+    pub fn off() -> Self {
+        Self {
+            on: false,
+            ..Self::default()
+        }
+    }
+
+    /// True if they had none and needed it.
+    pub fn make_key(&mut self) -> anyhow::Result<bool> {
+        let missing = self.on && self.key.is_empty();
+        if missing {
+            self.key = server::new_key()?;
+        }
+        Ok(missing)
+    }
+
     pub fn address(&self) -> String {
         server::address(self.port, (!self.keyless).then_some(self.key.as_str()))
     }

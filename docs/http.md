@@ -3,7 +3,8 @@
 Aaru answers over HTTP on the same port and with the same key as its
 [WebSocket](websocket.md): the WebSocket tells what happens, HTTP is for what is already
 there, such as past fights or the characters. Both speak of the same things with the same
-fields. Turn both on under Settings, Tools: that page gives the address,
+fields. Both are on by default since 0.1.7, and nothing is given without a key: a tool
+[asks for its own](#asking-for-access). Settings, Tools turns them off, and has an address to copy
 and examples to copy, with the answers of your own Aaru.
 
 [openapi.json](openapi.json) describes it all in [OpenAPI](https://www.openapis.org) 3.1, to

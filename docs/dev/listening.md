@@ -21,6 +21,9 @@ The WebSocket's debug mode, and what it withholds.
   `Text::event`: a test fails if it is missing from the first two.
 - Without the key, only programs and local servers come in. `Origin: null` stays
   refused: Chrome sends it for a local file, and for a web site's sandboxed frame.
+- On by default since 0.1.7, at the maintainer's request: a site or a program can ask without any
+  setting first. Up to 0.1.6 they were off: `Settings::read` turns them on for those without a key,
+  who never used them, and leaves them off for the others. The key is made at launch.
 - Tools that ask for access: `crates/aaru-core/src/local/access.rs`, `crates/aaru/src/view/access.rs`.
   Only the hash of their keys is kept, in `tools.toml`, apart from the settings: changing a
   setting starts the server again, which would disconnect them all. The packets of the debug mode

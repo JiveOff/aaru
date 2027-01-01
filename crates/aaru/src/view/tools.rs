@@ -708,12 +708,7 @@ impl Stats {
 
     fn edit_tools(&mut self, edit: impl FnOnce(&mut Tools), cx: &mut Context<Self>) {
         edit(&mut self.settings.tools);
-        let tools = &mut self.settings.tools;
-        let key = if tools.on && tools.key.is_empty() {
-            server::new_key().map(|key| tools.key = key)
-        } else {
-            Ok(())
-        };
+        let key = self.settings.tools.make_key();
         self.engine.set_tools(&self.settings.tools);
         self.save();
         if let Err(e) = key {

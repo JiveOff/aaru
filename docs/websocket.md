@@ -1,8 +1,9 @@
 # WebSocket for other tools
 
 Aaru can tell other programs on the same computer what happens in the game: an
-overlay in OBS, a web page, a script. Turn it on under Settings, Tools, then copy
-the address shown there. That page also shows the events going through, live, and an
+overlay in OBS, a web page, a script. It is on by default since 0.1.7, and only
+answers those who have a key: [ask the player for one](http.md#asking-for-access), or copy the
+address under Settings, Tools. That page turns it off, shows the events going through, live, and an
 example to copy in JavaScript or in Python.
 
 To ask for something once, such as a past fight, the same port also answers over HTTP: see

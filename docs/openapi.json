@@ -3,7 +3,7 @@
   "info": {
     "title": "Aaru",
     "version": "1",
-    "description": "What Aaru answers over HTTP to the tools of the same computer. Only reads: nothing of the game or of the account can be changed. Turn it on under Settings, Tools. Rules and examples: http.md. For what happens live, see websocket.md.",
+    "description": "What Aaru answers over HTTP to the tools of the same computer. Only reads: nothing of the game or of the account can be changed. On by default since 0.1.7, see Settings, Tools. Rules and examples: http.md. For what happens live, see websocket.md.",
     "license": {
       "name": "MIT",
       "identifier": "MIT"

@@ -117,6 +117,16 @@ fn missing_and_older_fields_take_the_default() {
 }
 
 #[test]
+fn tools_are_on_unless_they_were_turned_off() {
+    let on = |text: &str| Settings::read(text).unwrap().tools.on;
+    assert!(on(""));
+    // Saved up to 0.1.6 by those who never used them.
+    assert!(on("[tools]\non = false\nkey = \"\""));
+    assert!(!on("[tools]\non = false\nkey = \"abc\""));
+    assert!(on("[tools]\non = true\nkey = \"abc\""));
+}
+
+#[test]
 fn fights_never_expire_sooner_than_before() {
     let days = |text: &str| Settings::read(text).unwrap().keep_fights;
     // The old default, then the other choices of back then.
