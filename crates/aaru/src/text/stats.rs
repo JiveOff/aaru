@@ -251,6 +251,14 @@ impl Text {
                 };
             }
             Stat::ReactionMultiplier(reaction) => return self.reaction(reaction),
+            // The game's own word.
+            Stat::ReactionElevation(reaction) => {
+                let reaction = self.reaction(reaction);
+                return match self.lang {
+                    Lang::English => format!("Elevated {reaction}"),
+                    Lang::French => format!("Élévation {reaction}"),
+                };
+            }
             Stat::Atk | Stat::AtkRatio => self.stats.atk,
             Stat::Hp | Stat::HpRatio => self.stats.hp,
             Stat::Def | Stat::DefRatio => self.stats.def,
@@ -272,7 +280,9 @@ impl Text {
                 // All five is what a character does itself: no need to list them.
                 let attacks = attacks.join(", ");
                 let every = scope.attacks().count() == self.stats.attacks.len();
+                let reactions = scope.reactions().map(|r| self.reaction(r));
                 let hits = [
+                    reactions.collect::<Vec<_>>().join(", "),
                     elements.join(", "),
                     if every { String::new() } else { attacks },
                 ];

@@ -131,6 +131,8 @@ pub struct Change {
     pub(super) attacks: Vec<&'static str>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(super) elements: Vec<&'static str>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) reactions: Vec<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) value: Option<f64>,
 }

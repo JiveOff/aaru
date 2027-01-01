@@ -197,6 +197,13 @@ pub struct Puzzle {
     pub at: [f32; 2],
 }
 
+impl Puzzle {
+    /// The game says whether it is done, once the player is near.
+    pub fn is_followed(&self) -> bool {
+        [CHALLENGE, SEELIE].contains(&self.label)
+    }
+}
+
 /// Points of the same family, such as the animals.
 #[derive(Debug, PartialEq)]
 pub struct Group {
