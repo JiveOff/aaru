@@ -356,7 +356,13 @@ impl<'a> Member<'a> {
         let likely = moments.len();
         // What is launched can be so a while after the press.
         for press in self.pressed(t) {
-            let late = changes(press, t.min(press + KEPT)).into_iter();
+            // Each moment has the stats of just before its change: the end has those of the last.
+            let slow = RULES.slow.iter().find(|rule| {
+                rule.of == self.key
+                    && self.scene.pressed(self.name, &rule.press, t) == Some(press - 1)
+            });
+            let end = t.min(press + slow.map_or(KEPT, |rule| rule.within));
+            let late = changes(press, end).into_iter().chain([end]);
             let late: Vec<_> = late.filter(|t| !moments.contains(t)).collect();
             moments.extend(late);
         }
@@ -1165,6 +1171,23 @@ impl<'a> Member<'a> {
                 number(index, self.talents.get(talent)?)
             }
         }
+    }
+
+    /// A number of a talent that gave something: it is unlocked.
+    pub fn given_number(&self, name: &str) -> Option<f64> {
+        let (talent, index) = name.split_once('%')?;
+        let known = self.talents.get(talent).copied();
+        number(
+            index,
+            known.or_else(|| {
+                self.kind
+                    .talents
+                    .get(talent)?
+                    .levels
+                    .first()
+                    .map(Vec::as_slice)
+            })?,
+        )
     }
 
     fn count(&self, counted: &Counted, at: i64) -> usize {

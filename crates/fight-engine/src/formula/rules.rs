@@ -40,6 +40,8 @@ pub(super) struct Rules {
     pub strengthened: Vec<Strengthened>,
     pub lent: Vec<Lent>,
     pub marked: Vec<Marked>,
+    pub highest: Vec<Highest>,
+    pub slow: Vec<Slow>,
     pub allies: Vec<Allies>,
     pub spent: Vec<Spent>,
     pub gathered: Vec<Gathered>,
@@ -409,6 +411,22 @@ pub(super) struct Marked {
     pub stat: String,
     /// The share of that stat, a number of a talent, by reaction.
     pub reactions: BTreeMap<String, String>,
+}
+
+/// What a skill or a burst leaves behind takes its stats longer than usual after the press.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Slow {
+    pub of: String,
+    pub press: String,
+    pub within: i64,
+}
+
+/// An effect whose amounts do not add up: a hit only has the highest one.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Highest {
+    pub ability: Named,
 }
 
 #[derive(Debug, Deserialize)]

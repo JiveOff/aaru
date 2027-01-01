@@ -85,16 +85,6 @@ kinds = ["plunge"]
 
 # The event has the amount of when it was given, but it follows a stat of who gave it.
 [[follows]]
-ability = "Avatar_Escoffier_Constellation_2"
-stat = "@atk"
-ratio = 2.4
-
-[[follows]]
-ability = "Avatar_Citlali_Talent1"
-stat = "@em"
-ratio = 2.0
-
-[[follows]]
 ability = "Avatar_Alyosha_PermanentSkill_2"
 stat = "@recharge"
 ratio = 0.35
@@ -486,6 +476,16 @@ stat = "@em"
 [marked.reactions]
 swirl = "c1%1"
 stellar_swirl = "c1%6"
+
+# Oz comes back once she is no longer the raven herself: 1.6 to 2.7 s in a real fight.
+[[slow]]
+of = "Fischl"
+press = "burst"
+within = 2500
+
+# Half of it is for who is off the field: the file can have both for a while.
+[[highest]]
+ability = "Weapon_Catalyst_Nicole"
 
 # How many of the others dealt their own element, one of these, picks the value, in the game's order.
 [[allies]]

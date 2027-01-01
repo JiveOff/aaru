@@ -163,6 +163,9 @@ pub(crate) struct Limit {
     pub with: Vec<String>,
     #[serde(default)]
     pub without: Vec<String>,
+    /// The amount, when it goes by a stat of who gives it: it is read at each hit.
+    #[serde(default)]
+    pub live: Vec<Token>,
     /// For a number of hits.
     #[serde(default)]
     pub counted: bool,

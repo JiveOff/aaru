@@ -11,7 +11,7 @@ use super::stats::Sheet;
 use super::{Raise, alone, phases, verdict};
 use crate::file::{self, Blow, Buff, Change, Enemy, File, What};
 use crate::report::Reason;
-use crate::tables::{Attack, Limit, Tables, Token};
+use crate::tables::{Attack, Formula, Limit, Tables, Token};
 
 /// Between a reaction and the hit that it raises.
 const TOGETHER: i64 = 200;
@@ -22,6 +22,10 @@ const JUST_BEFORE: i64 = 200;
 /// Between a hit and the effect that it brings.
 const AT_ONCE: i64 = 100;
 const MOST_MAYBE: usize = 3;
+/// The share under which a stat has not changed.
+const SAME: f64 = 1e-4;
+/// Between an amount and the one worked out for the same moment, as a logarithm.
+const MOST_DRIFT: f64 = 0.5;
 /// Around a hit, when nothing is sure enough for a finding.
 const UNSETTLED: i64 = 100;
 const ELEMENTS: [&str; 8] = [
@@ -602,6 +606,9 @@ impl<'a> Scene<'a> {
             if buff.on_cryo && !blow.on_cryo || self.is_used_up(at, buff, place) {
                 continue;
             }
+            if self.is_outdone(buff, from, if stats { launched } else { t }) {
+                continue;
+            }
             // Worked out with the attack.
             let poured = counted && RULES.poured.iter().any(|r| r.ability.is(&buff.ability));
             let changes = buff.stats.iter().filter(|c| {
@@ -638,7 +645,6 @@ impl<'a> Scene<'a> {
                     return None;
                 }
                 let follows = self.follows(buff, change);
-                let untold = RULES.untold.iter().find(|r| r.ability.is(&buff.ability));
                 let grows = &mut RULES.grows.iter().filter(|_| change.value.is_none());
                 let grows = grows.find(|r| r.ability.is(&buff.ability));
                 let maybe =
@@ -654,22 +660,12 @@ impl<'a> Scene<'a> {
                     }));
                     continue;
                 }
-                let value = match (follows, untold) {
-                    (Some(rule), _) if rule.untold => match change.value {
-                        Some(value) => value,
-                        None => self.stat(&rule.stat, buff.from.as_deref()?, at)? * rule.ratio,
-                    },
-                    (Some(rule), _) => self.followed(rule, buff, t)?,
-                    (_, Some(rule)) => change.value.unwrap_or_else(|| {
-                        let back = rule.off_field.zip(self.time_on_field(from, strike.t));
-                        let gone = back.is_some_and(|(kept, time)| time > kept);
-                        if gone { 0.0 } else { rule.value }
-                    }),
-                    _ => match &change.formula {
-                        Some(formula) => work_out(formula, |stat| self.stat(stat, from, t))?,
-                        None => change.value?,
-                    },
-                };
+                let (value, drift) = self.amount(buff, change, from, (at, t, strike.t))?;
+                given.maybe.extend(drift.map(|value| Maybe {
+                    stat,
+                    value,
+                    likely: true,
+                }));
                 if maybe {
                     let likely = near;
                     given.maybe.push(Maybe {
@@ -689,6 +685,84 @@ impl<'a> Scene<'a> {
             likely: false,
         }));
         Some(given)
+    }
+
+    /// What a buff given at `at` adds to a hit at `hit` with the stats of `t`, and what has to be
+    /// added if its amount has changed since.
+    fn amount(
+        &self,
+        buff: &Buff,
+        change: &Change,
+        from: &str,
+        (at, t, hit): (i64, i64, i64),
+    ) -> Option<(f64, Option<f64>)> {
+        if let Some(rule) = self.follows(buff, change) {
+            let value = match change.value.filter(|_| rule.untold) {
+                Some(value) => value,
+                None if rule.untold => {
+                    self.stat(&rule.stat, buff.from.as_deref()?, at)? * rule.ratio
+                }
+                None => self.followed(rule, buff, t)?,
+            };
+            return Some((value, None));
+        }
+        let mut untold = RULES.untold.iter();
+        if let Some(rule) = untold.find(|r| r.ability.is(&buff.ability)) {
+            let back = rule.off_field.zip(self.time_on_field(from, hit));
+            let gone = back.is_some_and(|(kept, time)| time > kept);
+            let usual = if gone { 0.0 } else { rule.value };
+            return Some((change.value.unwrap_or(usual), None));
+        }
+        if let Some(formula) = &change.formula {
+            return Some((work_out(formula, |stat| self.stat(stat, from, t))?, None));
+        }
+        let live = self.live(buff, change, at, t);
+        let value = change.value.or(live)?;
+        let drift = live.map(|live| live - value);
+        Some((
+            value,
+            drift.filter(|drift| drift.abs() > SAME * value.abs()),
+        ))
+    }
+
+    /// An amount that goes by a stat of who gave it, as it is at the hit: the file has the one of
+    /// when the buff was given, if it has one.
+    fn live(&self, buff: &Buff, change: &Change, at: i64, t: i64) -> Option<f64> {
+        let limits = self.tables.limits.get(&buff.ability.hash()?)?;
+        let giver = buff.from.as_deref()?;
+        let member = self.file.team.iter().find(|member| member.name == giver)?;
+        let member = Member::new(self, self.tables, member)?;
+        let amount = |formula: &Formula, t: i64| {
+            work_out(formula, |name| match name.strip_prefix('@') {
+                Some(_) => self.stat(name, giver, t),
+                None => member.given_number(name),
+            })
+        };
+        let formulas = limits.get(&change.stat)?.iter().map(|limit| &limit.live);
+        let mut formulas: Vec<_> = formulas.filter(|formula| !formula.is_empty()).collect();
+        formulas.dedup();
+        let Some(told) = change.value else {
+            return (formulas.len() == 1)
+                .then(|| amount(formulas.first()?, t))
+                .flatten();
+        };
+        // The effect can have several amounts.
+        let gap = |formula: &&Formula| Some((amount(formula, at + 1)? / told).ln().abs());
+        let (_, formula) = formulas
+            .into_iter()
+            .filter_map(|formula| Some((gap(&formula)?, formula)))
+            .filter(|(gap, _)| *gap < MOST_DRIFT)
+            .min_by(|(a, _), (b, _)| a.total_cmp(b))?;
+        amount(formula, t)
+    }
+
+    /// Whether the same effect gives more, when only its highest amount counts.
+    fn is_outdone(&self, buff: &Buff, name: &str, t: i64) -> bool {
+        let value = |buff: &Buff| buff.stats.first().and_then(|change| change.value);
+        RULES.highest.iter().any(|r| r.ability.is(&buff.ability))
+            && self
+                .on(name, t)
+                .any(|(_, other)| other.ability == buff.ability && value(other) > value(buff))
     }
 
     /// The last time that someone started their skill or burst.

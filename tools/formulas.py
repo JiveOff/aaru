@@ -649,6 +649,9 @@ class Formulas:
                 limit["plain"] = not (some or events or len(limit) > 3)
                 limit["counted"] = mixin["$type"] == "ModifyDamageCountMixin"
                 for field, stat in buffs.BONUSES.items():
+                    limit = {k: v for k, v in limit.items() if k != "live"}
+                    if stat in ("damage", "flat_damage"):
+                        limit["live"] = self.live(name, tokens(mixin.get(field)))
                     if mixin.get(field) and limit not in stats.setdefault(stat, []):
                         stats[stat].append(limit)
                         if tags or not limit["plain"]:
@@ -658,6 +661,24 @@ class Formulas:
                     stat: [{k: v for k, v in limit.items() if v} for limit in stats[stat]]
                     for stat in sorted(finer)
                 }
+        return found
+
+    def live(self, name, formula):
+        """An amount that goes by a stat of who gives it, with the numbers of their talents."""
+        if not any(isinstance(t, str) and t[0] == "@" for t in formula or []):
+            return None
+        starts, found = self.abilities.get(name, {}).get("abilitySpecials") or {}, []
+        for t in formula:
+            if not list(names([t])):
+                found.append(t)
+                continue
+            changes = self.changes.get((name, t))
+            if starts.get(t) or not changes:
+                return None
+            for index, (_, source, ratio, delta) in enumerate(changes):
+                if ratio or not delta or len(delta) > 1 or not str(delta[0]).startswith("%"):
+                    return None
+                found += [source + delta[0]] + ["+"] * (index > 0)
         return found
 
     def tags(self):

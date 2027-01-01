@@ -1874,3 +1874,61 @@ fn deathmatch_is_known_against_one_enemy() {
         .push(second);
     assert_eq!(formula_with(&file, &tables).unchecked, 1);
 }
+
+#[test]
+fn an_amount_can_follow_a_stat_of_who_gives_it() {
+    let (mut tables, hit) = with_skill("cryo");
+    tables["abilities"]["2"]["attacks"][0]["tags"] = json!(["Star"]);
+    tables["characters"]["Skirk"]["talents"]["a1"] = json!({ "levels": [[0.1]], "ascension": 1 });
+    tables["limits"] = json!({ "3": { "flat_damage": [
+        { "attacks": ["skill"], "tags": ["Star"], "live": ["@atk", "a1%1", "*"] },
+    ] } });
+    // A tenth of 230, then of 330.
+    let mut flat = buff(0, "c1", "flat_damage", 23.0);
+    flat["from"] = json!("c1");
+    flat["ability_hash"] = json!(3);
+    let more = buff(150, "c1", "atk", 100.0);
+    let with = |atk: f64, flat: f64| (atk * 2.0 + flat) * 0.45;
+    let hits = [hit(100, with(230.0, 23.0)), hit(200, with(330.0, 33.0))];
+    let check = formula_with(
+        &fight([vec![flat.clone(), more.clone()], hits.to_vec()].concat()),
+        &tables,
+    );
+    assert_eq!((check.confirmed, check.unchecked), (2, 0));
+    let hits = vec![flat, more, hit(200, with(330.0, 43.0))];
+    assert_eq!(formula_with(&fight(hits), &tables).unchecked, 1);
+}
+
+#[test]
+fn some_amounts_do_not_add_up() {
+    let (tables, hit) = with_skill("cryo");
+    let given = |ability: &str| {
+        let mut buffs = [0.26, 0.13].map(|value| buff(0, "c1", "damage", value));
+        for buff in &mut buffs {
+            buff["ability"] = json!(ability);
+        }
+        buffs.to_vec()
+    };
+    let check = |ability: &str, times: f64| {
+        let events = [given(ability), vec![hit(100, 207.0 * times)]].concat();
+        formula_with(&fight(events), &tables).confirmed
+    };
+    assert_eq!(check("Weapon_Catalyst_Nicole", 1.26), 1);
+    assert_eq!(check("Weapon_Catalyst_Nicole", 1.39), 0);
+    assert_eq!(check("Another", 1.39), 1);
+}
+
+#[test]
+fn what_is_left_behind_can_take_its_stats_late() {
+    let (tables, hit) = with_skill("electro");
+    let mut left = hit(6000, 207.0);
+    left["summon"] = json!(true);
+    let mut early = buff(0, "c1", "atk", 100.0);
+    early["until"] = json!(1800);
+    let later = buff(3000, "c1", "atk", 200.0);
+    let mut file = fight(vec![early, press(0, "c1", "burst"), later, left]);
+    file["enemies"][0]["resistances"]["electro"] = json!(0.1);
+    assert_eq!(formula_with(&file, &tables).unchecked, 1);
+    let (file, tables) = played_by("Fischl", &file, &tables);
+    assert_eq!(formula_with(&file, &tables).inferred, 1);
+}

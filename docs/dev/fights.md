@@ -461,6 +461,10 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   the teammate, the stats those of who makes it.
 - `[[lent]]`: what a teammate gives to a reaction of the whole team while something of theirs is
   there, and that no event tells (Qiqi's Herald of Frost). Tried with and without, so `inferred`.
+- `[[slow]]`: what Fischl's burst leaves behind takes its stats when she comes back from the raven,
+  not in the usual 1.5 s after the press.
+- `[[highest]]`: amounts of one effect that do not add up. Nicole's weapon gives 26% to who is on the
+  field, and 13% to a Hexerei character off it: the file has both for a while.
 - `[[marked]]`: a mark on enemies that adds flat damage to the next reaction on them, which no event
   tells (Mizuki's first constellation). With and without, so `inferred`. Her sixth lets Swirl land
   CRIT Hits (`CRITICAL` in `alone.rs`). No real fight with either yet.
@@ -566,8 +570,10 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   animation (Mavuika, Arlecchino, Ayato, Diluc): the `events` of `limits` have it, from the
   game's data.
 - Citlali's first constellation goes by her EM: a file can tell it without the 125 EM of her second.
-- Escoffier's second constellation follows her ATK during its time, though the event tells the
-  amount of its start. Flat damage limited to some hits is shared by its holders, and who gives
+- Flat damage and bonuses that are a share of a stat of who gives them follow that stat during their
+  time, though the event tells the amount of their start: `live` in `limits`, read from the game's
+  data (Escoffier, Citlali, Nicole: seen in real fights). Nicole's is given at login, before the
+  ATK of her team. Both amounts are tried, the one of the hit first. Flat damage limited to some hits is shared by its holders, and who gives
   it takes none of them. When hits are added to one that goes on, as with Citlali's first
   constellation (10, then 13, then 16), `hits` has all those since its start, the used ones too.
 - An ATK buff of Vodyanitsa or of her weapon replaces the one before, even if that one seems to
