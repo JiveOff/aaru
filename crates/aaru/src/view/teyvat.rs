@@ -271,6 +271,13 @@ impl Stats {
 
     fn teyvat_part(&self, part: Part, cx: &Context<Self>) -> impl IntoElement + use<> {
         let (name, detail) = self.text().teyvat.part(part);
+        let detail = match part {
+            Part::Artifacts => {
+                let hidden = &self.settings.hidden_rarities;
+                self.text().export.left_out(hidden)
+            }
+            _ => detail.map(String::from),
+        };
         let checked = self.settings.teyvat.parts.contains(&part);
         press(name, name)
             .role(Role::CheckBox)
@@ -295,7 +302,12 @@ impl Stats {
                     .pt(px(2.))
                     .child(Checkbox::new(name).checked(checked).tab_stop(false)),
             )
-            .child(v_flex().min_w_0().child(name).children(detail.map(small)))
+            .child(
+                v_flex()
+                    .min_w_0()
+                    .child(name)
+                    .children(detail.map(small_text)),
+            )
     }
 
     fn teyvat_state(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement + use<> {

@@ -13,6 +13,9 @@ arrived. Do not send anything to the real site from a test, nor without the main
 - The player chooses the parts (`Part`). Those left out are named in `gi_off`, for the site not
   to take them for empty. The UID always goes, since it says whose account it is. The profile
   is the only part off by default: it has words written by the player.
+- The spare artifacts of the rarities hidden on the Artifacts page do not go (`HiddenRarities`).
+  Changing them does not send a whole file again: the site limits how many it takes in a day. The
+  live sync removes them, otherwise the next login does.
 - Not sent, though the format has a place for it: teleport points (it wants the revealed areas
   with them, which Aaru does not know), endgame, wishes, the progress of unfinished
   achievements, and the experience of artifacts.

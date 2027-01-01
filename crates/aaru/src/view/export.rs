@@ -1,5 +1,6 @@
 //! Exports: writing a file, and what the game sent about the account in the GOOD format.
 
+use aaru_core::account::rarities::HiddenRarities;
 use aaru_core::export::good::{self, Part};
 use aaru_core::wishes::ledger::Coin;
 use aaru_core::wishes::ledger_files;
@@ -9,7 +10,8 @@ use gpui_kit::component::popover::Popover;
 
 use super::*;
 
-/// What can be exported: always whole lists, whatever a page's filters, see `Part`.
+/// What can be exported: always whole lists, whatever a page's filters, besides the hidden
+/// rarities. See `Part`.
 #[derive(Clone, Copy)]
 pub(super) struct Export {
     save: &'static str,
@@ -94,9 +96,9 @@ impl Kind {
         format!("{name}-{}.{extension}", Local::now().format("%Y-%m-%d"))
     }
 
-    fn content(self, engine: &Engine) -> Option<String> {
+    fn content(self, engine: &Engine, hidden: &HiddenRarities) -> Option<String> {
         if self == Self::Good {
-            return Some(ACCOUNT.content(engine));
+            return Some(ACCOUNT.content(engine, hidden));
         }
         let now = Local::now().timestamp();
         let model = engine.model();
@@ -135,9 +137,9 @@ impl Held {
 }
 
 impl Export {
-    fn content(self, engine: &Engine) -> String {
+    fn content(self, engine: &Engine, hidden: &HiddenRarities) -> String {
         // This format requires the English names.
-        good::export(&engine.model().roster, &ENGLISH_NAMES, self.parts)
+        good::export(&engine.model().roster, &ENGLISH_NAMES, self.parts, hidden)
     }
 }
 
@@ -192,12 +194,12 @@ impl Stats {
 
     fn save_good(&mut self, what: Export, cx: &mut Context<Self>) {
         let name = format!("{}-{}.json", what.file, Local::now().format("%Y-%m-%d"));
-        let content = what.content(&self.engine);
+        let content = what.content(&self.engine, &self.settings.hidden_rarities);
         self.save_file(what.save, &name, Some(content), cx);
     }
 
     fn copy_good(&mut self, what: Export, cx: &mut Context<Self>) {
-        let content = what.content(&self.engine);
+        let content = what.content(&self.engine, &self.settings.hidden_rarities);
         cx.write_to_clipboard(ClipboardItem::new_string(content));
         self.copied = Some((what.copy, Instant::now()));
         cx.notify();
@@ -268,6 +270,7 @@ impl Stats {
             _ => text.export.only_inventory,
         };
         let choices = [(page, only), (ACCOUNT, text.export.whole_account)];
+        let left_out = text.export.left_out(&self.settings.hidden_rarities);
         let stats = cx.entity();
         Popover::new(SharedString::from(format!("choose-{id}")))
             .anchor(Anchor::TopRight)
@@ -276,8 +279,10 @@ impl Stats {
             .content(move |_, _, cx| {
                 v_flex().children(choices.map(|(what, label)| {
                     let stats = stats.clone();
+                    let left_out = left_out.clone();
+                    let left_out = left_out.filter(|_| what.parts.contains(&Part::Artifacts));
                     press(what.file, label)
-                        .h(px(30.))
+                        .py(px(5.))
                         .px(px(10.))
                         .rounded(px(5.))
                         .hover(|style| style.bg(theme::hover()))
@@ -285,7 +290,7 @@ impl Stats {
                             menu.dismiss(window, cx);
                             stats.update(cx, |this, cx| run(this, what, cx));
                         }))
-                        .child(label)
+                        .child(v_flex().child(label).children(left_out.map(small_text)))
                 }))
             })
     }
@@ -345,7 +350,11 @@ impl Stats {
                 Part::Weapons => text.weapons,
                 Part::Materials => text.export.materials,
             };
-            let count = part.count(&model.roster, &ENGLISH_NAMES);
+            let count = part.count(
+                &model.roster,
+                &ENGLISH_NAMES,
+                &self.settings.hidden_rarities,
+            );
             format!("{label} {}", text.number(count as f64))
         });
         let achievements = model.account.achievements.values();
@@ -379,10 +388,16 @@ impl Stats {
                 .child(div().font_weight(FontWeight::SEMIBOLD).child(label))
                 .child(small_text(count))
         };
+        let left_out = text.export.left_out(&self.settings.hidden_rarities);
         let mut row = |choice| self.export_row(choice, choice == kind, held.has(choice), cx);
         let formats = v_flex()
             .child(group(text.export.gear, String::new()).pb_0())
-            .child(small_text(held.parts.clone()).pb(px(4.)))
+            .child(
+                v_flex()
+                    .pb(px(4.))
+                    .child(small_text(held.parts.clone()))
+                    .children(left_out.map(small_text)),
+            )
             .child(row(Kind::Good))
             .child(group(text.menu.achievements, number(held.achievements)).mt(px(12.)))
             .child(row(Kind::Uiaf))
@@ -394,7 +409,8 @@ impl Stats {
             .child(row(Kind::Ledger));
 
         let engine = self.engine.clone();
-        let content = move |_: &mut App| kind.content(&engine).unwrap_or_default();
+        let hidden = self.settings.hidden_rarities.clone();
+        let content = move |_: &mut App| kind.content(&engine, &hidden).unwrap_or_default();
         let copy = self
             .copy_button("copy-export", text.tools.copy_address, content, cx)
             .framed()
@@ -404,7 +420,7 @@ impl Stats {
             .framed()
             .disabled(!kind.can_save())
             .on_click(cx.listener(move |this, _, _, cx| {
-                let content = kind.content(&this.engine);
+                let content = kind.content(&this.engine, &this.settings.hidden_rarities);
                 this.save_file("save-export", &kind.file(), content, cx);
             }));
         let unknown = kind == Kind::Uiaf && !model.account.knows_rewards();

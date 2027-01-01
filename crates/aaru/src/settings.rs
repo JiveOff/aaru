@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use aaru_core::account::rarities::HiddenRarities;
 use aaru_core::account::roster::Sort;
 use aaru_core::combat::Count;
 use aaru_core::lang::Lang;
@@ -83,6 +84,8 @@ pub struct Settings {
     pub wonderland_timer: bool,
     /// How the characters are listed, below the team.
     pub characters_by: Sort,
+    /// Artifacts left out of their page and of the exports.
+    pub hidden_rarities: HiddenRarities,
     pub rotation: Option<String>,
     pub animations: bool,
     pub tray: bool,
@@ -155,6 +158,7 @@ impl Default for Settings {
             show_health: false,
             wonderland_timer: true,
             characters_by: Sort::default(),
+            hidden_rarities: HiddenRarities::default(),
             rotation: None,
             animations: true,
             tray: false,
@@ -199,7 +203,6 @@ pub struct MapFilters {
     pub puzzles_aside: Option<(bool, BTreeSet<u64>)>,
     /// The points of the World Quests that the game has not opened yet.
     pub closed_quests: bool,
-    pub names: bool,
     pub trail: bool,
     /// Aaru's own route is wanted even when the site has one, whatever the material.
     pub complete_routes: bool,
@@ -215,6 +218,10 @@ pub struct MapFilters {
     /// Routes that the player keeps at hand: kinds of points, then those of players.
     pub favorite_labels: BTreeSet<u64>,
     pub favorite_routes: Vec<Listed>,
+    /// Never saved. Shown whole, found or not, whatever the switches of the states say: the kinds
+    /// of chests, then those of the official map.
+    #[serde(skip)]
+    pub whole: (BTreeSet<Kind>, BTreeSet<u64>),
 }
 
 impl Default for MapFilters {
@@ -228,7 +235,6 @@ impl Default for MapFilters {
             puzzles_apart: BTreeSet::new(),
             puzzles_aside: None,
             closed_quests: true,
-            names: true,
             trail: true,
             complete_routes: false,
             points: BTreeSet::new(),
@@ -238,6 +244,7 @@ impl Default for MapFilters {
             mora: false,
             favorite_labels: BTreeSet::new(),
             favorite_routes: Vec::new(),
+            whole: Default::default(),
         }
     }
 }
@@ -281,6 +288,32 @@ impl MapFilters {
         } else if !self.hidden.remove(&kind) {
             self.hidden.insert(kind);
         }
+    }
+
+    pub fn add_kind(&mut self, kind: Kind) {
+        if !self.shows_kind(kind) {
+            self.turn_kind(kind);
+        }
+        self.whole.0.insert(kind);
+    }
+
+    pub fn add_puzzle(&mut self, label: u64) {
+        if !self.shows_puzzle(label) {
+            self.turn_puzzle(label);
+        }
+        self.whole.1.insert(label);
+    }
+
+    pub fn add_point(&mut self, label: u64) {
+        if !self.shows_point(label) {
+            self.turn_point(label);
+        }
+        self.whole.1.insert(label);
+    }
+
+    /// Among the points of this kind, those already found.
+    pub fn shows_found(&self, label: u64) -> bool {
+        self.opened || self.whole.1.contains(&label)
     }
 
     pub fn shows_puzzle(&self, label: u64) -> bool {

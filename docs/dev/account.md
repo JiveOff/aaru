@@ -162,8 +162,10 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
   "Reshape" finds no artifact. Its import code, run on 2026-12-31 on made-up artifacts of every
   rarity, accepts these values.
 - Genshin Optimizer calls 1 and 2-star artifacts "Invalid": it only knows 3 stars and more. They
-  stay in the export, since GOOD allows them. Irminsul leaves them out through its filter, 5 stars
-  only by default.
+  are hidden by default, as the 3-star ones, unless a character wears them (`HiddenRarities`).
+  The choice is kept in the settings and made on the Artifacts page, which it filters along with
+  every list of the account that leaves Aaru (GOOD and Teyvat.me). What a fight was played with
+  is exported whole. Wherever one exports, the rarities left out are told.
 - Sorting artifacts by a stat (`Artifact::standing`): main stat first, then substat, then
   substat not unlocked yet, each by value; those without it come last.
 - The currencies are properties of the player, sent before the characters at login:
@@ -176,9 +178,10 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
   not exported, because some are named like a real material.
 - "Export the account" on the overview gathers every format (`Stats::export_window`), each with
   the tools that read it. The pages keep their own buttons.
-- A page exports whole lists, whatever its filters (`good::Part`). Read in Genshin
-  Optimizer's code on 2026-12-29: a list missing from the file changes nothing there, but
-  by default the import deletes the artifacts and weapons missing from a list it has.
+- A page exports whole lists, whatever its filters besides the rarities (`good::Part`). Read in
+  Genshin Optimizer's code on 2026-12-29: a list missing from the file changes nothing there,
+  but by default the import deletes the artifacts and weapons missing from a list it has. So
+  when the hidden rarities leave nothing, there is no list rather than an empty one.
 
 ## Raising characters
 

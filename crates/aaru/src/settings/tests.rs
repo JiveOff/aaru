@@ -33,6 +33,7 @@ fn survives_a_round_trip() {
         show_health: true,
         wonderland_timer: false,
         characters_by: Sort::Friendship,
+        hidden_rarities: HiddenRarities::none(),
         rotation: Some("abc".into()),
         animations: false,
         tray: true,
@@ -114,6 +115,9 @@ fn missing_and_older_fields_take_the_default() {
     // Saved by 0.1.1, where it was the default.
     let old = toml::from_str::<Settings>("wonderland_timer = false").unwrap();
     assert!(old.wonderland_timer);
+    // Up to 0.1.5, the names of the map could be turned off.
+    let old = toml::from_str::<Settings>("[map]\nnames = false").unwrap();
+    assert_eq!(old, Settings::default());
 }
 
 #[test]
