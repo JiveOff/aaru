@@ -841,11 +841,15 @@ fn a_summon_can_attack_as_another_talent() {
 fn a_weapon_can_raise_damage_near_an_enemy() {
     let mut tables = tables();
     tables["weapons"]["AquaSimulacra"] = tables["weapons"]["Sword"].clone();
-    let mut file = fight(vec![normal(100, "physical", 1, false, 124.2)]);
+    let hit = |t, damage| normal(t, "physical", 1, false, damage);
+    let mut file = fight(vec![hit(100, 124.2), hit(200, 103.5)]);
     file["build"]["weapons"][0]["key"] = json!("AquaSimulacra");
-    // 230 x 1.2 / 2 x 0.9.
+    // 230 x 1.2 / 2 x 0.9, then too far for the bonus.
     let check = formula_with(&file, &tables);
-    assert_eq!((check.confirmed, check.unchecked), (1, 0));
+    assert_eq!(
+        (check.confirmed, check.inferred, check.unchecked),
+        (1, 1, 0)
+    );
 }
 
 #[test]

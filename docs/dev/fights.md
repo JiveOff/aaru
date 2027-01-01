@@ -420,7 +420,8 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   that each version renames (`MASTERY`).
 - Some amounts that older files leave out are in `rules.toml`: Kazuha's share of his EM and the
   second half of Golden Troupe, which ends 2 s after coming back to the field (`[[untold]]`,
-  `[[follows]]`), and the bonus of Aqua Simulacra, never told and always counted (`[[near]]`).
+  `[[follows]]`), and the bonus of Aqua Simulacra with an enemy near (`[[near]]`). The distance
+  is not told: a hit that only fits without that bonus is inferred.
 - A share of a stat can leave out what another effect gave as a share (`NONEXTRA_` in the game's
   data, `@own_em` here): the effects that give such shares are in `extra`.
 - A summon can attack when its owner does, but as another talent (Fischl's raven at C6): when no

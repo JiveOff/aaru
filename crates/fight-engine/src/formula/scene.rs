@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use super::Raise;
 use super::expression::work_out;
-use super::given;
+use super::given::{self, ALWAYS};
 use super::rules::{Named, RULES};
 use super::stats::Sheet;
 use crate::file::{Blow, Buff, Change, Enemy, File, What};
@@ -54,6 +54,8 @@ pub(super) struct Given {
     pub crit_damage: f64,
     /// The share of the DEF of the enemy.
     pub ignored_def: f64,
+    /// The part of `bonus` that needs an enemy near, when the file does not tell it.
+    pub near: f64,
 }
 
 impl<'a> Scene<'a> {
@@ -307,7 +309,9 @@ impl<'a> Scene<'a> {
                 let scoped = !change.attacks.is_empty()
                     || !change.elements.is_empty()
                     || !change.reactions.is_empty();
+                let near = at == ALWAYS && RULES.near.iter().any(|r| r.ability.is(&buff.ability));
                 let total = match change.stat.as_str() {
+                    "damage" if near => &mut given.near,
                     "flat_damage" => &mut given.flat,
                     "crit_damage" if scoped => &mut given.crit_damage,
                     "damage" => &mut given.bonus,

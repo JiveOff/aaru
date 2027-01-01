@@ -10,7 +10,7 @@ use crate::tables::{Always, Tables, Worn};
 
 /// Steps that replace each other at once.
 const AT_ONCE: i64 = 100;
-const ALWAYS: i64 = i64::MIN;
+pub(super) const ALWAYS: i64 = i64::MIN;
 
 pub(super) fn buffs(
     file: &File,

@@ -144,13 +144,25 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> Verdict {
     let mut guesses: Vec<f64> = Vec::new();
     // With the stats of another moment.
     let mut others: Vec<f64> = Vec::new();
+    let add = |amounts: &mut Vec<f64>, new: f64| {
+        if !amounts.iter().any(|a| (a / new - 1.0).abs() < GUESSED) {
+            amounts.push(new);
+        }
+    };
     let ways = recipes.iter().flat_map(|recipe| {
         let other = near.map(|reaction| (recipe, Some(reaction), false));
         std::iter::once((recipe, told, recipe.sure && near.is_none())).chain(other)
     });
     for (recipe, reaction, sure) in ways {
         let expected = match expected(scene, member, place, recipe, reaction) {
-            Ok(expected) => expected,
+            Ok((expected, far)) => {
+                // Nothing tells how far the enemy was.
+                if let Some(far) = far {
+                    whole = false;
+                    add(&mut others, far);
+                }
+                expected
+            }
             Err(reason) => {
                 missing = missing.or(Some(reason));
                 whole = false;
@@ -165,9 +177,7 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> Verdict {
         } else {
             &mut others
         };
-        if !amounts.iter().any(|a| (a / expected - 1.0).abs() < GUESSED) {
-            amounts.push(expected);
-        }
+        add(amounts, expected);
     }
     let fits = |amounts: &[f64], within| amounts.iter().any(|&amount| gap(amount) <= within);
     let close = if known.len() > MOST_HITS {
@@ -195,14 +205,15 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> Verdict {
     }
 }
 
-/// `raised` is the reaction that raised the hit.
+/// `raised` is the reaction that raised the hit. Also gives the amount with no enemy near, if it
+/// changes it.
 fn expected(
     scene: &Scene,
     member: &Member,
     place: usize,
     recipe: &Recipe,
     raised: Option<&str>,
-) -> Result<f64, Reason> {
+) -> Result<(f64, Option<f64>), Reason> {
     let strike = scene.strikes.get(place).ok_or(Reason::Attack)?;
     let blow = strike.blow;
     let element = blow.element.as_deref().ok_or(Reason::Attack)?;
@@ -237,12 +248,8 @@ fn expected(
             "lunar_crystallize" => 1.6,
             _ => 1.0,
         });
-        return Ok(
-            (recipe.base * more * multiplier * bonus + given.flat + recipe.added)
-                * all
-                * crit
-                * resisted,
-        );
+        let hit = recipe.base * more * multiplier * bonus + given.flat + recipe.added;
+        return Ok((hit * all * crit * resisted, None));
     }
     let (mut flat, mut times) = (given.flat + recipe.added, 1.0);
     if let Some(reaction) = raised {
@@ -262,12 +269,10 @@ fn expected(
     }
     let level = f64::from(sheet.character.level);
     let bonus = 1.0 + sheet.get(&format!("{element}_dmg_")) + given.bonus + recipe.bonus;
-    Ok((recipe.base + flat)
-        * times
-        * bonus
-        * crit
-        * defended(strike, scene, level, given.ignored_def)?
-        * resisted)
+    let defended = defended(strike, scene, level, given.ignored_def)?;
+    let hit = |bonus| (recipe.base + flat) * times * bonus * crit * defended * resisted;
+    let far = (given.near > 0.0).then(|| hit(bonus));
+    Ok((hit(bonus + given.near), far))
 }
 
 /// What a reaction does to the hit that triggers it.
