@@ -9,7 +9,7 @@ use std::time::{Duration, SystemTime};
 use super::*;
 
 /// A folder of this test alone, deleted with it.
-struct Place(PathBuf);
+pub(crate) struct Place(PathBuf);
 
 impl Place {
     fn new(name: &str) -> Self {
@@ -20,16 +20,16 @@ impl Place {
     }
 
     /// The old folder.
-    fn old(&self) -> PathBuf {
+    pub(crate) fn old(&self) -> PathBuf {
         self.0.join(".config").join(FOLDER)
     }
 
-    fn write(&self, name: &str, text: &str) {
+    pub(crate) fn write(&self, name: &str, text: &str) {
         write(&self.old().join(name), text);
     }
 
     /// The new folders, with these variables beside `HOME`.
-    fn folders(&self, set: &[(&str, &Path)]) -> Folders {
+    pub(crate) fn folders(&self, set: &[(&str, &Path)]) -> Folders {
         let mut set = set.to_vec();
         set.push(("HOME", &self.0));
         Folders::split_unix(variables(&set)).unwrap()
@@ -51,7 +51,7 @@ fn variables(set: &[(&str, &Path)]) -> impl Fn(&str) -> Option<OsString> {
 }
 
 /// Dated in the past, each differently, so that a time that is lost shows.
-fn write(path: &Path, text: &str) {
+pub(crate) fn write(path: &Path, text: &str) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, text).unwrap();
     let length = path.as_os_str().len() + text.len();
@@ -66,7 +66,7 @@ fn read(path: impl AsRef<Path>) -> String {
 }
 
 /// Every file in there, with what it holds and its time.
-fn content(folder: &Path) -> BTreeMap<PathBuf, (String, SystemTime)> {
+pub(crate) fn content(folder: &Path) -> BTreeMap<PathBuf, (String, SystemTime)> {
     let mut found = BTreeMap::new();
     for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
         let name = PathBuf::from(entry.file_name());
@@ -91,7 +91,7 @@ fn is_listed(name: &str, new: &Folders) -> bool {
     read(new.accounts.join("copied.json")).contains(&format!("\"{name}\""))
 }
 
-fn names(folder: &Path) -> Vec<String> {
+pub(crate) fn names(folder: &Path) -> Vec<String> {
     let entries = fs::read_dir(folder).into_iter().flatten().flatten();
     let mut names: Vec<String> = entries
         .map(|entry| entry.file_name().into_string().unwrap())
@@ -247,7 +247,7 @@ const DATA: [&str; 2] = ["stages.json", "teyvat.secret"];
 const STATE: [&str; 2] = ["unknown.log", "not-installed.txt"];
 const CONFIG: [&str; 3] = ["settings.toml", "protocol.toml", "tools.toml"];
 
-fn a_player(name: &str) -> Place {
+pub(crate) fn a_player(name: &str) -> Place {
     let place = Place::new(name);
     for name in [&ACCOUNTS[..], &DATA, &STATE, &CONFIG].concat() {
         place.write(name, &format!("what {name} holds"));
@@ -694,4 +694,272 @@ fn what_it_creates_is_closed_to_others() {
     assert_eq!(mode(&new.data.join("teyvat.secret")), 0o600);
     // One that exists keeps its rights.
     assert_eq!(mode(&new.state), 0o755);
+}
+
+/// What the launch chooses for this player, with these variables beside `HOME`.
+fn chosen(place: &Place, set: &[(&str, &Path)]) -> Result<Folders> {
+    choose_between(&place.old(), place.folders(set))
+}
+
+#[test]
+fn the_accounts_in_the_new_folders_decide() {
+    let place = a_player("decide");
+    let new = place.folders(&[]);
+    assert_eq!(
+        chosen(&place, &[]).unwrap(),
+        Folders::single(&place.old()),
+        "nothing was copied"
+    );
+    // What a failed copy leaves does not count.
+    write(&new.data.join("accounts.new/history.jsonl"), "unfinished");
+    assert_ne!(chosen(&place, &[]).unwrap(), new);
+    fs::create_dir(&new.accounts).unwrap();
+    assert_eq!(chosen(&place, &[]).unwrap(), new);
+}
+
+#[test]
+fn someone_new_starts_in_the_new_folders() {
+    let place = Place::new("new");
+    assert_eq!(chosen(&place, &[]).unwrap(), place.folders(&[]));
+    place.write("images/icon.png", "image");
+    place.write("notes.txt", "of the player");
+    assert_eq!(chosen(&place, &[]).unwrap(), place.folders(&[]));
+}
+
+#[test]
+fn each_kind_of_data_keeps_the_old_folder_in_use() {
+    for name in [&ACCOUNTS[..], &DATA, &STATE].concat() {
+        let place = Place::new("kinds");
+        place.write(name, "something");
+        let single = Folders::single(&place.old());
+        assert_eq!(chosen(&place, &[]).unwrap(), single, "{name}");
+    }
+}
+
+#[test]
+fn settings_alone_only_keep_it_when_they_must_move() {
+    for name in CONFIG {
+        let place = Place::new("settings");
+        place.write(name, "something");
+        assert_eq!(chosen(&place, &[]).unwrap(), place.folders(&[]), "{name}");
+        let elsewhere = place.0.join("elsewhere");
+        let set = [("XDG_CONFIG_HOME", elsewhere.as_path())];
+        let single = Folders::single(&place.old());
+        assert_eq!(chosen(&place, &set).unwrap(), single, "{name}");
+        // Also once that folder exists.
+        fs::create_dir_all(place.folders(&set).config).unwrap();
+        assert_eq!(chosen(&place, &set).unwrap(), single, "{name}");
+    }
+}
+
+/// A file where a folder is expected: even an administrator cannot read it.
+#[test]
+fn a_folder_that_cannot_be_read_stops_the_launch() {
+    let place = Place::new("unreadable");
+    write(&place.old(), "not a folder");
+    assert!(chosen(&place, &[]).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn new_folders_that_cannot_be_read_stop_the_launch() {
+    let place = Place::new("unreadable-new");
+    write(&place.folders(&[]).data, "not a folder");
+    assert!(chosen(&place, &[]).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_closed_to_the_user_stops_the_launch() {
+    let place = a_player("shut");
+    let old = place.old();
+    fs::set_permissions(&old, fs::Permissions::from_mode(0o000)).unwrap();
+    let is_root = fs::read_dir(&old).is_ok();
+    let found = chosen(&place, &[]);
+    fs::set_permissions(&old, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(found.is_ok(), is_root);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_among_the_data_keeps_the_old_folder_in_use() {
+    let place = Place::new("link-chosen");
+    fs::create_dir_all(place.old()).unwrap();
+    symlink(place.0.join("missing"), place.old().join("800000001")).unwrap();
+    let single = Folders::single(&place.old());
+    assert_eq!(chosen(&place, &[]).unwrap(), single);
+    let settled = settle(&place.old(), &place.folders(&[]), true, || false);
+    assert_eq!(settled.unwrap(), single);
+}
+
+/// As when the disk it leads to is not there yet.
+#[cfg(unix)]
+#[test]
+fn a_link_to_a_missing_folder_is_not_someone_new() {
+    for link in [".config", ".config/Aaru"] {
+        let place = Place::new("unplugged");
+        let link = place.0.join(link);
+        fs::create_dir_all(link.parent().unwrap()).unwrap();
+        symlink(place.0.join("disk"), &link).unwrap();
+        let single = Folders::single(&place.old());
+        assert_eq!(chosen(&place, &[]).unwrap(), single);
+    }
+}
+
+#[test]
+fn nothing_moves_unless_this_one_is_surely_alone() {
+    for (claimed, open) in [(false, false), (true, true), (false, true)] {
+        let place = a_player("alone");
+        let (old, new) = (place.old(), place.folders(&[]));
+        let before = content(&old);
+        let single = Folders::single(&old);
+        let settled = settle(&old, &new, claimed, || open).unwrap();
+        assert_eq!(settled, single, "claimed: {claimed}, open: {open}");
+        assert_eq!(content(&old), before);
+        assert!(!new.data.exists());
+    }
+}
+
+#[test]
+fn the_one_that_is_alone_moves_to_the_new_folders() {
+    let place = a_player("moves");
+    let (old, new) = (place.old(), place.folders(&[]));
+    let settled = settle(&old, &new, true, || false).unwrap();
+    assert_eq!(settled, new);
+    assert_eq!(content(&new.accounts).len(), ACCOUNTS.len() + 1);
+}
+
+#[test]
+fn a_copy_that_fails_keeps_the_old_folder_in_use() {
+    let place = a_player("keeps");
+    let (old, new) = (place.old(), place.folders(&[]));
+    let before = content(&old);
+    fs::create_dir_all(new.state.join("unknown.log")).unwrap();
+    let single = Folders::single(&old);
+    let settled = settle(&old, &new, true, || false).unwrap();
+    assert_eq!(settled, single);
+    assert_eq!(content(&old), before);
+    assert!(!new.accounts.exists());
+}
+
+#[test]
+fn what_another_one_moved_since_is_used_and_not_moved_again() {
+    // Before this one had the claim, or while it waited for the other one to close.
+    for while_waiting in [false, true] {
+        let place = a_player("since");
+        let (old, new) = (place.old(), place.folders(&[]));
+        let moved = || write(&new.accounts.join("800000001/account.json"), "in use");
+        if !while_waiting {
+            moved();
+        }
+        let before = content(&old);
+        let settled = settle(&old, &new, true, || {
+            if while_waiting {
+                moved();
+            }
+            false
+        });
+        assert_eq!(settled.unwrap(), new);
+        assert_eq!(content(&old), before);
+        assert_eq!(content(&new.accounts).len(), 1);
+    }
+}
+
+/// An older version on its first use, that was closing when `choose` looked.
+#[test]
+fn what_an_older_one_saved_since_is_moved() {
+    for while_waiting in [false, true] {
+        let place = Place::new("closing");
+        let (old, new) = (place.old(), place.folders(&[]));
+        assert_eq!(chosen(&place, &[]).unwrap(), new);
+        let save = || place.write("800000001/account.json", "its first data");
+        if !while_waiting {
+            save();
+        }
+        let settled = settle(&old, &new, true, || {
+            if while_waiting {
+                save();
+            }
+            false
+        });
+        assert_eq!(settled.unwrap(), new);
+        let moved = read(new.accounts.join("800000001/account.json"));
+        assert_eq!(moved, "its first data");
+    }
+}
+
+#[test]
+fn what_an_older_one_saved_since_is_used_if_it_cannot_move() {
+    let place = Place::new("closing-fails");
+    let (old, new) = (place.old(), place.folders(&[]));
+    assert_eq!(chosen(&place, &[]).unwrap(), new);
+    place.write("800000001/account.json", "its first data");
+    place.write("unknown.log", "log");
+    fs::create_dir_all(new.state.join("unknown.log")).unwrap();
+    let settled = settle(&old, &new, true, || false).unwrap();
+    assert_eq!(settled, Folders::single(&old));
+    assert!(!new.accounts.exists());
+}
+
+#[test]
+fn someone_new_waits_in_the_old_folder_unless_surely_alone() {
+    for (claimed, open) in [(false, false), (true, true), (false, true)] {
+        let place = Place::new("waits");
+        let (old, new) = (place.old(), place.folders(&[]));
+        assert_eq!(chosen(&place, &[]).unwrap(), new);
+        let settled = settle(&old, &new, claimed, || open).unwrap();
+        let single = Folders::single(&old);
+        assert_eq!(settled, single, "claimed: {claimed}, open: {open}");
+        assert!(!new.accounts.exists());
+        // What it then saves there is moved by the next launch.
+        place.write("history.jsonl", "fights");
+        assert_eq!(chosen(&place, &[]).unwrap(), single);
+        assert_eq!(settle(&old, &new, true, || false).unwrap(), new);
+        assert_eq!(read(new.accounts.join("history.jsonl")), "fights");
+    }
+}
+
+/// Once the accounts are there, the old folder no longer counts, whoever is open.
+#[test]
+fn the_new_folders_stay_in_use_with_another_one_open() {
+    let place = a_player("stay");
+    let (old, new) = (place.old(), place.folders(&[]));
+    fs::create_dir_all(&new.accounts).unwrap();
+    assert_eq!(settle(&old, &new, false, || true).unwrap(), new);
+}
+
+#[test]
+fn an_account_deleted_by_the_player_does_not_keep_the_old_folder() {
+    let place = Place::new("deleted");
+    place.write("800000003-1700000000000.deleted/account.json", "deleted");
+    assert_eq!(chosen(&place, &[]).unwrap(), place.folders(&[]));
+}
+
+/// Otherwise an older version, opened later, would bring back the old folder.
+#[test]
+fn someone_new_has_the_accounts_folder_from_the_start() {
+    let place = Place::new("start");
+    let (old, new) = (place.old(), place.folders(&[]));
+    let settled = settle(&old, &new, true, || false).unwrap();
+    assert_eq!(settled, new);
+    assert!(new.accounts.is_dir());
+    place.write("history.jsonl", "of an older version");
+    assert_eq!(chosen(&place, &[]).unwrap(), new);
+}
+
+#[cfg(unix)]
+#[test]
+fn what_someone_new_gets_is_closed_to_others() {
+    let place = Place::new("closed-new");
+    let (old, new) = (place.old(), place.folders(&[]));
+    fs::create_dir_all(&new.config).unwrap();
+    fs::set_permissions(&new.config, fs::Permissions::from_mode(0o755)).unwrap();
+    for folder in [&new.config, &new.state, &new.cache] {
+        create(folder).unwrap();
+    }
+    settle(&old, &new, true, || false).unwrap();
+    for folder in [&new.data, &new.accounts, &new.state, &new.cache] {
+        assert_eq!(mode(folder), 0o700, "{}", folder.display());
+    }
+    assert_eq!(mode(&new.config), 0o755);
 }

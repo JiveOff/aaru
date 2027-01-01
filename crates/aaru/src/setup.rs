@@ -24,8 +24,9 @@ use aaru_core::lang::Lang;
 use aaru_core::online::updates;
 use anyhow::{Context as _, Result, ensure};
 
+use crate::folders::{self, Folders};
 use crate::view::OFFICIAL;
-use crate::{accounts, folders, instance, restart};
+use crate::{accounts, instance, restart};
 
 /// Whether Aaru can install itself on this system.
 pub const AVAILABLE: bool = cfg!(any(windows, target_os = "linux"));
@@ -61,6 +62,9 @@ const LICENSES_TEXT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/licenses.
 
 /// What an open Aaru has to save itself and quit, before it is closed anyway.
 const TO_QUIT: Duration = Duration::from_secs(10);
+
+/// What one that is closing has to end, once it no longer answers.
+const TO_CLOSE: Duration = Duration::from_secs(2);
 
 /// From the window that installs Aaru to the one it opens.
 const LANGUAGE: &str = "AARU_LANGUAGE";
@@ -370,6 +374,18 @@ fn remove_files(folder: &Path, files: &[&str]) -> Result<()> {
     Ok(())
 }
 
+/// Whether one is open, and not only closing: it may still be saving.
+pub fn another_stays_open() -> bool {
+    let asked = Instant::now();
+    while system::another_is_open() {
+        if asked.elapsed() > TO_CLOSE {
+            return true;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    false
+}
+
 pub fn ask_to_uninstall() -> Result<()> {
     Command::new(restart::program()?).arg(UNINSTALL).spawn()?;
     Ok(())
@@ -382,13 +398,15 @@ pub fn uninstall(data: bool) -> Result<()> {
         return Ok(());
     }
     let program = restart::program()?;
-    let data = folders::config("").filter(|folder| data && folder.exists());
-    close(program, data.is_some())?;
-    if let Some(data) = &data {
-        crate::teyvat::forget_secrets(data)?;
-        crate::tools::forget_identity(data)?;
+    let layouts = folders::layouts();
+    close(program, data)?;
+    if data {
+        for folders in &layouts {
+            crate::teyvat::forget_secrets(&folders.data)?;
+            crate::tools::forget_identity(&folders.data)?;
+        }
     }
-    remove(program, data.as_deref())
+    remove(program, &layouts, data)
 }
 
 /// Closes the Aaru that runs this program: it is asked to quit, as with its own button, then
@@ -412,16 +430,65 @@ fn close(program: &Path, any: bool) -> Result<()> {
     Ok(())
 }
 
-fn remove(program: &Path, data: Option<&Path>) -> Result<()> {
+/// `data`: also that of the player.
+fn remove(program: &Path, layouts: &[Folders], data: bool) -> Result<()> {
     let folder = program.parent().context("no folder")?;
     crate::startup::forget(program)?;
-    if let Some(data) = data {
-        fs::remove_dir_all(data).context("cannot delete the data")?;
-    }
+    delete_stored(layouts, data, folder)?;
     remove_images(folder)?;
     remove_files(folder, &FILES[1..])?;
     system::forget();
     system::delete_once_closed(program)
+}
+
+/// What can be had again, and the data only when asked. Both may share a folder.
+fn delete_stored(layouts: &[Folders], data: bool, program_folder: &Path) -> Result<()> {
+    for folders in layouts {
+        for name in [IMAGES, "notebook"] {
+            delete(&folders.cache.join(name)).context("cannot delete the images")?;
+        }
+        if data {
+            for folder in [&folders.config, &folders.data, &folders.state] {
+                delete_data(folder, program_folder).context("cannot delete the data")?;
+            }
+        }
+        // Unless something else is there.
+        let _ = fs::remove_dir(&folders.cache);
+    }
+    Ok(())
+}
+
+/// The whole folder, unless the program is there too: the variables of the user, or the folder
+/// that they chose for it, can make them the same.
+fn delete_data(folder: &Path, program_folder: &Path) -> Result<()> {
+    let real = |path: &Path| path.canonicalize().ok();
+    let shared = real(program_folder)
+        .zip(real(folder))
+        .is_some_and(|(program, folder)| program.starts_with(folder));
+    if !shared {
+        return Ok(delete(folder)?);
+    }
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        if entry.file_name().to_str().is_some_and(folders::is_stored) {
+            delete(&entry.path())?;
+        }
+    }
+    Ok(())
+}
+
+/// A file or a folder, if it is there. Of a link, only the link.
+fn delete(path: &Path) -> std::io::Result<()> {
+    let is_file = fs::symlink_metadata(path).is_ok_and(|known| known.is_file());
+    let deleted = if is_file {
+        fs::remove_file(path)
+    } else {
+        fs::remove_dir_all(path)
+    };
+    deleted.or_else(|e| match e.kind() {
+        std::io::ErrorKind::NotFound => Ok(()),
+        _ => Err(e),
+    })
 }
 
 /// At launch: the system knows the version of this Aaru, which an update changed.
@@ -456,6 +523,6 @@ pub fn keep_as_is() -> Result<()> {
         .to_str()
         .context("the path is not in Unicode")?;
     let file = folders::state(KEPT_AS_IS).context("user folder not found")?;
-    fs::create_dir_all(file.parent().context("no folder")?)?;
+    folders::create(file.parent().context("no folder")?)?;
     fs::write(&file, program).with_context(|| file.display().to_string())
 }

@@ -11,6 +11,8 @@ on:
       - .github/workflows/data.yml
       - tools/pack_linux.sh
       - crates/aaru/src/desktop.rs
+      - crates/aaru/src/folders.rs
+      - crates/aaru/src/folders/**
       - crates/aaru/src/setup.rs
       - crates/aaru/src/setup/linux.rs
       - crates/aaru/src/overlay/linux.rs
@@ -103,7 +105,8 @@ jobs:
 
       - name: Install Aaru, and remove it
         run: |
-          XDG_DATA_HOME=$(mktemp -d) XDG_CONFIG_HOME=$(mktemp -d) \
+          XDG_DATA_HOME=$(mktemp -d) XDG_CONFIG_HOME=$(mktemp -d) XDG_STATE_HOME=$(mktemp -d) \
+            XDG_CACHE_HOME=$(mktemp -d) XDG_RUNTIME_DIR=$(mktemp -d) \
             cargo test --release -p aaru --locked linux_installs -- --ignored
 
       - name: Build and pack

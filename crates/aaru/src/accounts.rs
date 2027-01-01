@@ -1,8 +1,8 @@
 //! One folder per account, named after its UID, and which one is on display.
 //!
-//! `Aaru\` itself holds what all accounts share: settings and packet numbers.
-//! It also holds the data saved before accounts were told apart, until the
-//! account it belongs to logs in.
+//! Beside them is the data saved before accounts were told apart, until the
+//! account it belongs to logs in. `folders` says where all this is, and what
+//! the accounts share.
 
 mod files;
 #[cfg(test)]

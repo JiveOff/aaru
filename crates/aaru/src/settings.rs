@@ -484,7 +484,7 @@ impl Settings {
     pub fn save(&self) -> Result<()> {
         let path = folders::config(FILE).context("user folder not found")?;
         if let Some(folder) = path.parent() {
-            fs::create_dir_all(folder)?;
+            folders::create(folder)?;
         }
         fs::write(&path, toml::to_string(self)?).with_context(|| path.display().to_string())
     }

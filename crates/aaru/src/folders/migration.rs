@@ -17,7 +17,7 @@ use super::{Folders, create};
 use crate::{accounts, settings, setup};
 
 /// The accounts until the copy is complete, beside their final place.
-const UNFINISHED: &str = "accounts.new";
+pub(super) const UNFINISHED: &str = "accounts.new";
 
 /// Among the accounts: what is left to delete from the old folder.
 const COPIED: &str = "copied.json";
@@ -156,7 +156,7 @@ pub fn finish(old: &Path, new: &Folders) {
 }
 
 /// The folder for this name of the old one. `None`: it is not ours, or it is not kept.
-fn place<'a>(name: &str, new: &'a Folders) -> Option<&'a Path> {
+pub(super) fn place<'a>(name: &str, new: &'a Folders) -> Option<&'a Path> {
     match name {
         settings::FILE | "protocol.toml" | "tools.toml" => Some(&new.config),
         "stages.json" => Some(&new.data),
@@ -383,7 +383,7 @@ fn delete_deleted_accounts(old: &Path, new: &Folders) -> Result<()> {
 }
 
 /// As `accounts` names them: a UID, a dash and a date.
-fn is_deleted_account(name: &str) -> bool {
+pub(super) fn is_deleted_account(name: &str) -> bool {
     name.strip_suffix(".deleted")
         .and_then(|name| name.split_once('-'))
         .is_some_and(|(uid, at)| uid.parse::<u64>().is_ok() && at.parse::<i64>().is_ok())
