@@ -3,7 +3,7 @@
 #![expect(clippy::unwrap_used, reason = "only a test")]
 
 use aaru_core::account::roster::Roster;
-use aaru_core::combat::buffs::Stat;
+use aaru_core::combat::buffs::{Only, Stat, Stats};
 use aaru_core::combat::endgame::Endgame;
 use aaru_core::combat::history::Summary;
 use aaru_core::combat::origins::{Origin, hash};
@@ -3042,6 +3042,130 @@ fn a_bonus_for_some_attacks_goes_by_the_effect_of_the_hit() {
     let bonus = Some(vec![(Stat::FlatDamage, Some(6000.0))]);
     let with: Vec<_> = fight.hits.iter().map(of).collect();
     assert_eq!(with, [bonus.clone(), None, bonus, None]);
+}
+
+/// The stats of what one step of an effect gives to `target`.
+fn given(combat: &mut Combat, target: u64, caster: u64, number: u64, step: u64) -> Stats {
+    let body = hit(DANICA, SLIME, 100.0, target, &[]);
+    combat.command(1000, p().combat.command, &body);
+    let start = buff(target, 900, caster, number, step, &[]);
+    combat.command(1100, p().reaction.command, &start);
+    on(combat, target)
+}
+
+fn on(combat: &Combat, target: u64) -> Stats {
+    let on = combat.fights[0].buffs.iter();
+    let on = on.filter(|b| b.target == target && b.end.is_none());
+    on.flat_map(|b| b.stats.clone()).collect()
+}
+
+fn for_attacks(stat: &str, value: Option<f32>) -> Stats {
+    vec![(Stat::from_key(stat).unwrap(), value)]
+}
+
+/// Raiden Shogun's skill gives more when the burst of whoever gets it needs more energy.
+#[test]
+fn raidens_skill_goes_by_the_energy_of_the_burst() {
+    const GUID: u64 = 3_600_000_000_001;
+    const ENERGY: &str = "_ABILITY_Shougun_LocalAvatarEnergy";
+    let mut combat = combat();
+    let member = [
+        group(p().team.entity, &avatar(DANICA, 10000147)),
+        int(p().team.avatar_guid, GUID),
+    ];
+    let odette = [group(p().team.entity, &avatar(ODETTE, 10000150))];
+    let team = [member.as_slice(), &odette].map(|m| group(p().team.member, m));
+    combat.command(0, p().team.command, &team.concat());
+    let stat = props(p().stats.entry, &[(75, 70.0)]);
+    let stat = [stat.concat(), int(p().stats.avatar_guid, GUID)].concat();
+    combat.command(0, p().stats.command, &stat);
+    let mut skill = ability("Avatar_Shougun_Elf", 12).concat();
+    skill.extend(param("Shougun_LocalAvatarEnergyToBurstDamageRatio", 0.003));
+    add_ability(&mut combat, ODETTE, skill);
+
+    let amount = given(&mut combat, DANICA, ODETTE, 12, 4);
+    assert_eq!(amount, for_attacks("damage:burst:", Some(70.0 * 0.003)));
+    // Not a guess: only told once the energy is.
+    let amount = given(&mut combat, ODETTE, ODETTE, 12, 4);
+    assert_eq!(amount, for_attacks("damage:burst:", None));
+    let told = shared_param(ODETTE, ENERGY, 80.0);
+    combat.command(1200, p().reaction.command, &told);
+    let expected = for_attacks("damage:burst:", Some(80.0 * 0.003));
+    assert_eq!(on(&combat, ODETTE), expected);
+}
+
+#[test]
+fn a_bonus_that_follows_a_stat_can_have_a_limit() {
+    for (recharge, expected) in [(1.5, 0.525), (2.4, 0.7)] {
+        let mut combat = combat();
+        let mut passive = ability("Avatar_Alyosha_PermanentSkill_2", 12).concat();
+        passive.extend(param("Charge_To_SkillBurst_Damage", 0.0035));
+        passive.extend(param("MaxCharge", 2.0));
+        passive.extend(param("FIGHT_PROP_CHARGE_EFFICIENCY", recharge));
+        add_ability(&mut combat, DANICA, passive);
+        let stats = given(&mut combat, DANICA, DANICA, 12, 0);
+        let [(stat, Some(amount))] = stats[..] else {
+            panic!("{stats:?}");
+        };
+        assert_eq!(stat.key(), "damage:skill+burst:");
+        assert!((amount - expected).abs() < 1e-5, "{amount}");
+    }
+}
+
+/// Itto's combo is not known to be told each time it changes.
+#[test]
+fn a_bonus_that_may_not_count_has_no_amount() {
+    let mut combat = combat();
+    let mut passive = ability("Avatar_Itto_PermanentSkill_2", 12).concat();
+    passive.extend(param("Defence_Ratio", 0.35));
+    passive.extend(param("FIGHT_PROP_CUR_DEFENSE", 2000.0));
+    add_ability(&mut combat, DANICA, passive);
+    let stats = given(&mut combat, DANICA, DANICA, 12, 0);
+    assert_eq!(stats, for_attacks("flat_damage:charged:", None));
+}
+
+#[test]
+fn a_bonus_can_be_for_the_damage_of_reactions() {
+    let mut combat = combat();
+    let mut talent = ability("Avatar_Anastasya_Constellation_2", 12).concat();
+    talent.extend(param("Constellation_2_StarReactionCriticalHurt", 0.5));
+    talent.extend(param("Constellation_2_StarReactionDamageUp", 0.05));
+    add_ability(&mut combat, DANICA, talent);
+    let crit = given(&mut combat, DANICA, DANICA, 12, 2);
+    let key = "crit_damage:::stellar_conduct+stellar_swirl";
+    assert_eq!(crit, for_attacks(key, Some(0.5)));
+    assert_eq!(crit[0].0.key(), key);
+    let told = changes(
+        "Avatar_Anastasya_Constellation_2",
+        &[("Actor_ElemReactStarSConductIceEffectFactor", 0.05)],
+    );
+    let start = buff(ODETTE, 901, DANICA, 12, 3, &told);
+    combat.command(1200, p().reaction.command, &start);
+    let expected = for_attacks("stellar_conduct_elevation", Some(0.05));
+    assert_eq!(on(&combat, ODETTE), expected);
+
+    let change = serde_json::to_value(fight_file::change(&crit[0])).unwrap();
+    let expected = serde_json::json!({
+        "stat": "crit_damage", "value": 0.5, "reactions": ["stellar_conduct", "stellar_swirl"],
+    });
+    assert_eq!(change, expected);
+}
+
+/// Dragon's Bane: whether the enemy has Hydro or Pyro on it is not followed.
+#[test]
+fn a_bonus_on_some_enemies_is_not_told_behind_a_hit() {
+    let mut combat = combat();
+    let mut weapon = ability("Weapon_Pole_DamageUpToWaterEnemy", 12).concat();
+    weapon.extend(param("Rate", 0.36));
+    add_ability(&mut combat, DANICA, weapon);
+    let stats = given(&mut combat, DANICA, DANICA, 12, 0);
+    assert_eq!(stats, for_attacks("damage", Some(0.36)));
+    let body = hit(DANICA, SLIME, 100.0, 1, &[]);
+    combat.command(1200, p().combat.command, &body);
+    let fight = &combat.fights[0];
+    assert!(fight.hit_buffs(&fight.hits[1])[0].is_empty());
+    let lines = fight.buff_lines(DANICA, 2000);
+    assert_eq!(lines[0].only.map(Only::key), Some("enemy"));
 }
 
 #[test]

@@ -15,6 +15,10 @@ use crate::protocol::tree::Message;
 
 /// What proves that a skill is held comes within this time.
 const HOLD_MS: i64 = 1_500;
+/// The most energy of a character, for each element.
+const MAX_ENERGY: std::ops::RangeInclusive<u64> = 70..=76;
+/// Varesa and Flins: their second burst costs less.
+const TWO_BURSTS: [u64; 2] = [10000111, 10000120];
 /// No effect lasts a day, even slowed down.
 const LONGEST_MS: f64 = 86_400_000.0;
 
@@ -540,7 +544,20 @@ impl buffs::Known for (&Combat, Giver) {
 
     fn theirs(&self, name: u64) -> Option<f32> {
         let (combat, giver) = self;
-        combat.shared(giver.target, name)
+        let told = combat.shared(giver.target, name);
+        if !buffs::is_burst_energy(name) {
+            // The game does not tell those that are still 0.
+            return told.or(Some(0.0));
+        }
+        told.or_else(|| {
+            let Some(Kind::Avatar(avatar)) = combat.kind(giver.target) else {
+                return None;
+            };
+            let stats = combat.stats.get(&avatar)?;
+            let energy = MAX_ENERGY.filter_map(|prop| stats.get(&prop).copied());
+            let energy: f32 = energy.fold(0.0, f32::max);
+            (energy > 0.0 && !TWO_BURSTS.contains(&avatar)).then_some(energy)
+        })
     }
 
     fn told_at(&self, name: u64) -> Option<i64> {

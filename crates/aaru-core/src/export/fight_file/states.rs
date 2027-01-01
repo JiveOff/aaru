@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 use super::element;
 use super::event::{Change, Event, Level, Refs};
+use crate::combat::reactions::Reaction;
 use crate::combat::{Cause, Element, Fight, Gait, Gauge, OPENING_MS, Timer, buffs};
 
 /// The server tells the HP left this soon after a hit.
@@ -99,6 +100,7 @@ pub fn change((stat, value): &(buffs::Stat, Option<f32>)) -> Change {
         stat: stat.key(),
         attacks: scope.attacks().filter_map(buffs::Attack::key).collect(),
         elements: scope.elements().map(buffs::element_key).collect(),
+        reactions: scope.reactions().filter_map(Reaction::key).collect(),
         value: value.map(round),
     }
 }
