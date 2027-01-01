@@ -215,6 +215,10 @@ pub struct MapFilters {
     /// Routes that the player keeps at hand: kinds of points, then those of players.
     pub favorite_labels: BTreeSet<u64>,
     pub favorite_routes: Vec<Listed>,
+    /// Never saved. Shown whole, found or not, whatever the switches of the states say: the kinds
+    /// of chests, then those of the official map.
+    #[serde(skip)]
+    pub whole: (BTreeSet<Kind>, BTreeSet<u64>),
 }
 
 impl Default for MapFilters {
@@ -238,6 +242,7 @@ impl Default for MapFilters {
             mora: false,
             favorite_labels: BTreeSet::new(),
             favorite_routes: Vec::new(),
+            whole: Default::default(),
         }
     }
 }
@@ -281,6 +286,32 @@ impl MapFilters {
         } else if !self.hidden.remove(&kind) {
             self.hidden.insert(kind);
         }
+    }
+
+    pub fn add_kind(&mut self, kind: Kind) {
+        if !self.shows_kind(kind) {
+            self.turn_kind(kind);
+        }
+        self.whole.0.insert(kind);
+    }
+
+    pub fn add_puzzle(&mut self, label: u64) {
+        if !self.shows_puzzle(label) {
+            self.turn_puzzle(label);
+        }
+        self.whole.1.insert(label);
+    }
+
+    pub fn add_point(&mut self, label: u64) {
+        if !self.shows_point(label) {
+            self.turn_point(label);
+        }
+        self.whole.1.insert(label);
+    }
+
+    /// Among the points of this kind, those already found.
+    pub fn shows_found(&self, label: u64) -> bool {
+        self.opened || self.whole.1.contains(&label)
     }
 
     pub fn shows_puzzle(&self, label: u64) -> bool {

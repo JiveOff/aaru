@@ -23,6 +23,8 @@ fn a_main_stat_comes_before_the_same_substat() {
         subs: subs.to_vec(),
         inactive_subs: inactive.to_vec(),
         locked: false,
+        starred: false,
+        elixir: false,
     };
     let (mastery, recharge) = (10008, 10007);
     let standing = |a: Artifact| a.standing(Stat::ElementMastery);
@@ -338,6 +340,8 @@ fn joins_equipment_and_counts_sets() {
             subs: Vec::new(),
             inactive_subs: Vec::new(),
             locked: false,
+            starred: false,
+            elixir: false,
         })
     };
     let weapon = Weapon {
@@ -399,6 +403,8 @@ fn keeps_inactive_substats_apart() {
         level: 1,
         append_prop_id_list: vec![501_221, 501_201],
         unactivated_prop_id_list: vec![501_231],
+        starred: true,
+        elixer_choices: vec![1, 2],
         ..Default::default()
     });
     let equip = Equip {
@@ -411,6 +417,7 @@ fn keeps_inactive_substats_apart() {
         panic!("not an artifact");
     };
     assert_eq!(artifact.subs, [501_221, 501_201]);
+    assert!(artifact.starred && artifact.elixir);
     let inactive = |a: &Artifact| a.inactive().map(|(s, at)| (s.stat, at)).collect::<Vec<_>>();
     let expected = gear::sub_stats(&[501_231])[0].stat;
     assert_eq!(inactive(&artifact), [(expected, 4)]);
@@ -418,9 +425,11 @@ fn keeps_inactive_substats_apart() {
     assert_eq!(inactive(&artifact), [(expected, 4)]);
     // Data saved by an earlier version.
     let mut saved = serde_json::to_value(&artifact).unwrap();
-    saved.as_object_mut().unwrap().remove("inactive_subs");
+    for field in ["inactive_subs", "starred", "elixir"] {
+        saved.as_object_mut().unwrap().remove(field);
+    }
     let saved: Artifact = serde_json::from_value(saved).unwrap();
-    assert!(saved.inactive_subs.is_empty());
+    assert!(saved.inactive_subs.is_empty() && !saved.starred && !saved.elixir);
 }
 
 #[test]
@@ -434,6 +443,8 @@ fn follows_a_changed_piece_right_away() {
             subs: Vec::new(),
             inactive_subs: Vec::new(),
             locked: false,
+            starred: false,
+            elixir: false,
         })
     };
     let mut plumes = (1..100_000).filter(|id| gear::artifact(*id).is_some_and(|a| a.slot == 1));
