@@ -396,7 +396,9 @@ command = 24001
 avatar_guid = 7
 talent = 13
 
-# A character's recomputed stats, combat buffs included: entry = { id, value }.
+# A character's recomputed stats: entry = { id, value }. During a fight, only the HP and the
+# base ATK were seen to follow the buffs: ATK, Elemental Mastery and the rest stay those of the
+# character's page (five recordings, 2026-12-27 and 28).
 [stats]
 command = 2799
 avatar_guid = 10
