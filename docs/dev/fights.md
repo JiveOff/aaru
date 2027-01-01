@@ -336,6 +336,10 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   dealt by itself: no DEF nor damage bonus, but the multiplier of the field, 6 x EM / (EM +
   2000) and the reaction bonuses, the base that the team's passives add, and the final factor of
   some constellations.
+- A hit that a reaction raised tells it (`reaction`): x 2 or x 1.5 and 2.78 x EM / (EM + 1400) for
+  Melt and Vaporize, or a share of `reaction_levels` and 5 x EM / (EM + 1200) as flat damage for
+  Aggravate and Spread. Older files only have the `reaction` event beside it: with one within
+  200 ms, the hit is tried with and without, and can only be `inferred`.
 - What the game sets during the fight (`values`) is not in the file: each value of its list is
   tried. A hit that fits with one of them, or with the stats of up to 1.5 s before or of the last
   skill or burst, within 0.1%, is `inferred`, apart from `confirmed`. With more than 16
@@ -347,7 +351,16 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   Disenchantment in Deep Shadow, The Catch) has no event in the file: `always` in
   `tools/formulas.py` finds it in the game's data, an effect put on its owner at once, without an end
   nor a condition. If the file has an event for the same effect, that one is used.
-- Each hit that is not checked has a reason (`reasons`): no gear in the file, Melt or Vaporize, a
+- The passives and constellations have an `always` too. When the amount goes by a stat (Emblem of
+  Severed Fate, Furina's second passive), it is a `formula` of the stats of that moment, with its
+  limit in `most`. `reach` is for those that only raise melee or ranged attacks. Without an amount
+  that the data tells, the hits it would raise are not checked.
+- Older files have no event for the Pyro, Hydro and Dendro resonances: `rules.toml` has their
+  stats, for full teams.
+- Skirk's passive raises the skill of the whole team, not only hers.
+- Furina's summons deal 10% more for each member whose HP they take. No file tells how many: 0
+  to 4 are tried (`count`).
+- Each hit that is not checked has a reason (`reasons`): no gear in the file, a
   buff without its amount, too many possible amounts...
 - Findings only come for the characters of `tried`, those compared with real fights: Skirk so
   far. They need at least 10 right hits, nine in ten of the character's hits right, and as many
@@ -376,7 +389,7 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
 - Older files: without `action` on the hits, it is the last one started, by the `move` events;
   without `swap`, who acts is on the field; and the CRIT DMG of Vodyanitsa's second
   constellation, without an amount, is the 50% of its description.
-- Not worked out: Melt, Vaporize, Aggravate and Spread, less DEF on the enemy, buffs with `only`
+- Not worked out: less DEF on the enemy, buffs with `only`
   or without an amount, the Traveler, and bonuses of gear with a condition that no event tells.
 - Tried on 2027-01-01 on a shared file of a level 95 Skirk, from Aaru 0.1.3: 48 hits out of 48.
   On a long fight with Anastasya, Odette, Danica and Alyosha, from 0.1.5: 323 hits confirmed and

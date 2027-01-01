@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use super::rules::RULES;
 use crate::tables::{Formula, Tables, Token};
 
 /// Above it, a hit would fit by chance.
@@ -139,7 +140,9 @@ impl<'a> Known<'a> {
             return self.value(*there, formula, way);
         }
         let here = (ability, name);
-        let index = match (param.values.len(), own) {
+        let rule = RULES.count.iter().find(|rule| rule.param == name);
+        let counted = rule.map_or(0, |rule| rule.most);
+        let index = match (param.values.len() + counted, own) {
             (0, own) => return own,
             (1, None) => 1,
             (count, _) => match way.taken.iter().find(|(known, ..)| *known == here) {
@@ -153,6 +156,9 @@ impl<'a> Known<'a> {
         let Some(index) = index.checked_sub(1) else {
             return Some(own.unwrap_or_default());
         };
+        if let Some(more) = index.checked_sub(param.values.len()) {
+            return Some(more as f64 + 1.0);
+        }
         if way.open.contains(&here) {
             return None;
         }
@@ -182,6 +188,10 @@ impl<'a> Known<'a> {
 
 /// A formula with only the numbers of a talent.
 fn numbered(formula: &Formula, numbers: &[f64]) -> Option<f64> {
+    work_out(formula, |name| number(name.strip_prefix('%')?, numbers))
+}
+
+pub(super) fn work_out(formula: &Formula, named: impl Fn(&str) -> Option<f64>) -> Option<f64> {
     let mut stack = Vec::new();
     for token in formula {
         let value = match token {
@@ -191,7 +201,7 @@ fn numbered(formula: &Formula, numbers: &[f64]) -> Option<f64> {
                     let (second, first) = (stack.pop()?, stack.pop()?);
                     operation(first, second)
                 }
-                None => number(name.strip_prefix('%')?, numbers)?,
+                None => named(name)?,
             },
         };
         stack.push(value);

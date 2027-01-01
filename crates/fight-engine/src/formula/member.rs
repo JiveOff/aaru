@@ -63,6 +63,7 @@ impl<'a> Member<'a> {
             kind.element.as_deref()
         };
         let team: Vec<_> = scene.file.team.iter().map(element).collect();
+        let keys: Vec<_> = scene.file.team.iter().map(|m| m.key.as_ref()).collect();
         let level = |talent: &str| {
             let own = match talent {
                 "auto" => character.talent.auto,
@@ -74,7 +75,7 @@ impl<'a> Member<'a> {
                 **needed <= constellation && raised.as_str() == talent
             };
             let together = RULES.raised.iter().filter(|rule| {
-                rule.of == key
+                keys.contains(&Some(&rule.of))
                     && rule.talent == talent
                     && rule.team.iter().all(|e| team.contains(&Some(e)))
                     && team
@@ -109,6 +110,13 @@ impl<'a> Member<'a> {
 
     pub fn owns(&self, blow: &Blow) -> bool {
         blow.from.as_deref() == Some(self.name)
+    }
+
+    /// What Aggravate and Spread take a share of.
+    pub fn reaction_level(&self) -> Option<f64> {
+        let level = self.scene.sheet(self.name)?.character.level as usize;
+        let levels = &self.tables.reaction_levels;
+        levels.get(level.checked_sub(1)?).copied()
     }
 
     pub fn is_tried(&self) -> bool {

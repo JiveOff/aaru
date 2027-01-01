@@ -46,6 +46,21 @@ share = 0.00007
 most = 0.14
 
 # What older files leave out.
+[[resonance]]
+element = "pyro"
+ability = "TeamResonance_Fire_Lv2"
+stats = [{ stat = "atk%", value = 0.25 }]
+
+[[resonance]]
+element = "hydro"
+ability = "TeamResonance_Water_Lv2"
+stats = [{ stat = "hp%", value = 0.25 }]
+
+[[resonance]]
+element = "dendro"
+ability = "TeamResonance_Grass_Lv2"
+stats = [{ stat = "em", value = 50.0 }]
+
 [[given]]
 of = "Anastasya"
 constellation = 2
@@ -103,7 +118,7 @@ usual = 0.12
 of = "Skirk"
 talent = "skill"
 by = 1
-# With a team of these elements only, all of them.
+# For everyone, with a team of these elements only, all of them.
 team = ["hydro", "cryo"]
 
 # Keep the ATK, the CRIT DMG and the like of when they were launched.
@@ -139,6 +154,11 @@ params = [
 ]
 elements = ["hydro", "cryo"]
 within = 20000
+
+# The members whose HP Furina's summons took.
+[[count]]
+param = "LoseHP_Count"
+most = 4
 
 # The special energy that the burst took, without the first 50 points.
 [[spent]]

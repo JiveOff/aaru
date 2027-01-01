@@ -19,6 +19,7 @@ pub(super) struct Rules {
     pub replaced: Vec<Named>,
     pub follows: Vec<Follows>,
     pub untold: Vec<Untold>,
+    pub resonance: Vec<Resonance>,
     pub given: Vec<Given>,
     pub unsaid: Vec<Unsaid>,
     pub shared: Vec<Shared>,
@@ -27,6 +28,7 @@ pub(super) struct Rules {
     pub launched: Vec<Launched>,
     pub allies: Vec<Allies>,
     pub spent: Vec<Spent>,
+    pub count: Vec<Count>,
     pub bonus: Vec<Bonus>,
 }
 
@@ -75,6 +77,15 @@ pub(super) struct Base {
     pub stat: String,
     pub share: f64,
     pub most: f64,
+}
+
+/// What two characters of an element give a full team, used when the file does not have it.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Resonance {
+    pub element: String,
+    pub ability: Named,
+    pub stats: Vec<Change>,
 }
 
 /// An effect that never ends, used when the file does not have it.
@@ -153,6 +164,14 @@ pub(super) struct Allies {
     pub params: Vec<String>,
     pub elements: Vec<String>,
     pub within: i64,
+}
+
+/// A parameter that the game counts, from 0 to `most`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Count {
+    pub param: String,
+    pub most: usize,
 }
 
 #[derive(Debug, Deserialize)]

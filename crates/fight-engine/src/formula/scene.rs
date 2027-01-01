@@ -2,12 +2,16 @@
 
 use std::collections::HashMap;
 
+use super::Raise;
+use super::expression::work_out;
 use super::given;
 use super::rules::RULES;
 use super::stats::Sheet;
 use crate::file::{Blow, Buff, Change, Enemy, File, What};
-use crate::tables::Tables;
+use crate::tables::{Attack, Tables};
 
+/// Between a reaction and the hit that it raises.
+const TOGETHER: i64 = 200;
 /// A hit sent just before the end of a buff can come after it.
 const LATE: i64 = 60;
 
@@ -117,6 +121,22 @@ impl<'a> Scene<'a> {
         self.file.enemies.iter().find(|enemy| enemy.name == name)
     }
 
+    /// The reaction that may have raised a hit, when the hit does not tell.
+    pub fn raised_by(&self, strike: &Strike) -> Option<&'a str> {
+        let blow = strike.blow;
+        let events = self.file.events.iter();
+        let mut around = events.filter(|event| (event.t - strike.t).abs() <= TOGETHER);
+        around.find_map(|event| match &event.what {
+            What::Reaction { from, to, reaction } => {
+                let reaction = reaction.as_deref()?;
+                let same = *from == blow.from && to.as_ref() == Some(&blow.to);
+                let raises = Raise::new(reaction, blow.element.as_deref()?).is_some();
+                (same && raises).then_some(reaction)
+            }
+            _ => None,
+        })
+    }
+
     fn is_on_field(&self, name: &str, t: i64) -> bool {
         let last = self.swaps.iter().take_while(|(at, _)| *at <= t).last();
         last.is_some_and(|(_, on)| *on == name)
@@ -223,14 +243,15 @@ impl<'a> Scene<'a> {
         Some(usual + self.plain("resist", enemy, t)? + self.plain(&own, enemy, t)?)
     }
 
-    /// What buffs give to the hit itself. `reaction` is the one whose damage it deals.
+    /// What buffs give to the hit itself. `attack` is the one it can be.
     pub fn on_hit(
         &self,
         place: usize,
         t: i64,
         kind: Option<&str>,
-        reaction: Option<&str>,
+        attack: &Attack,
     ) -> Option<Given> {
+        let reaction = attack.direct.as_deref();
         let strike = self.strikes.get(place)?;
         let blow = strike.blow;
         let (from, element) = (blow.from.as_deref()?, blow.element.as_deref()?);
@@ -244,6 +265,7 @@ impl<'a> Scene<'a> {
                 .stats
                 .iter()
                 .filter(|c| applies(c, kind, element, reaction))
+                .filter(|c| c.reach.is_none() || attack.reach.is_none() || c.reach == attack.reach)
             {
                 let scoped = !change.attacks.is_empty()
                     || !change.elements.is_empty()
@@ -267,7 +289,10 @@ impl<'a> Scene<'a> {
                         rule.most.map_or(amount, |most| amount.min(most))
                     }
                     (_, Some(rule)) => change.value.unwrap_or(rule.value),
-                    _ => change.value?,
+                    _ => match &change.formula {
+                        Some(formula) => work_out(formula, |stat| self.stat(stat, from, t))?,
+                        None => change.value?,
+                    },
                 };
             }
         }

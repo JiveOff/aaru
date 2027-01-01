@@ -136,13 +136,20 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> Verdict {
     let damage = strike.blow.damage;
     let gap = |expected: f64| (damage / expected - 1.0).abs();
     let (recipes, mut whole) = member.recipes(place);
-    let mut missing = (strike.blow.reaction.is_some()).then_some(Reason::Reaction);
+    let mut missing = None;
+    let told = strike.blow.reaction.as_deref();
+    // Older files only tell that there was one.
+    let near = told.is_none().then(|| scene.raised_by(strike)).flatten();
     let mut known: Vec<f64> = Vec::new();
     let mut guesses: Vec<f64> = Vec::new();
     // With the stats of another moment.
     let mut others: Vec<f64> = Vec::new();
-    for recipe in &recipes {
-        let expected = match expected(scene, member, place, recipe) {
+    let ways = recipes.iter().flat_map(|recipe| {
+        let other = near.map(|reaction| (recipe, Some(reaction), false));
+        std::iter::once((recipe, told, recipe.sure && near.is_none())).chain(other)
+    });
+    for (recipe, reaction, sure) in ways {
+        let expected = match expected(scene, member, place, recipe, reaction) {
             Ok(expected) => expected,
             Err(reason) => {
                 missing = missing.or(Some(reason));
@@ -150,8 +157,8 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> Verdict {
                 continue;
             }
         };
-        whole &= recipe.sure || !recipe.usual;
-        let amounts = if recipe.sure {
+        whole &= sure || !recipe.usual;
+        let amounts = if sure {
             &mut known
         } else if recipe.usual {
             &mut guesses
@@ -188,7 +195,14 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> Verdict {
     }
 }
 
-fn expected(scene: &Scene, member: &Member, place: usize, recipe: &Recipe) -> Result<f64, Reason> {
+/// `raised` is the reaction that raised the hit.
+fn expected(
+    scene: &Scene,
+    member: &Member,
+    place: usize,
+    recipe: &Recipe,
+    raised: Option<&str>,
+) -> Result<f64, Reason> {
     let strike = scene.strikes.get(place).ok_or(Reason::Attack)?;
     let blow = strike.blow;
     let element = blow.element.as_deref().ok_or(Reason::Attack)?;
@@ -197,7 +211,7 @@ fn expected(scene: &Scene, member: &Member, place: usize, recipe: &Recipe) -> Re
     let kind = strike.action.or(recipe.attack.kind.as_deref());
     let read = if recipe.kept { recipe.at } else { strike.t };
     let direct = recipe.attack.direct.as_deref();
-    let given = scene.on_hit(place, read, kind, direct);
+    let given = scene.on_hit(place, read, kind, recipe.attack);
     let given = given.ok_or(Reason::Amount)?;
     let plain = |stat: &str| scene.plain(stat, from, recipe.at).ok_or(Reason::Amount);
     let crit = if blow.crit.ok_or(Reason::Attack)? {
@@ -225,15 +239,48 @@ fn expected(scene: &Scene, member: &Member, place: usize, recipe: &Recipe) -> Re
                 .team_factor(reaction, strike.t)
                 .ok_or(Reason::Amount)?);
     }
-    if blow.reaction.is_some() {
-        return Err(Reason::Reaction);
+    let (mut flat, mut times) = (given.flat, 1.0);
+    if let Some(reaction) = raised {
+        let raise = Raise::new(reaction, element).ok_or(Reason::Reaction)?;
+        let mastery = scene.stat("@em", from, recipe.at);
+        let mastery = mastery.ok_or(Reason::Amount)?;
+        let more = plain(&format!("{reaction}_reaction"))?;
+        match raise {
+            Raise::Times(multiplier) => {
+                times = multiplier * (1.0 + 2.78 * mastery / (mastery + 1400.0) + more);
+            }
+            Raise::Plus(share) => {
+                let level = member.reaction_level().ok_or(Reason::Reaction)?;
+                flat += share * level * (1.0 + 5.0 * mastery / (mastery + 1200.0) + more);
+            }
+        }
     }
     let bonus = 1.0 + sheet.get(&format!("{element}_dmg_")) + given.bonus + recipe.bonus;
-    Ok((recipe.base + given.flat)
+    Ok((recipe.base + flat)
+        * times
         * bonus
         * crit
         * defense(scene, blow, f64::from(sheet.character.level)).ok_or(Reason::Enemy)?
         * resisted)
+}
+
+/// What a reaction does to the hit that triggers it.
+enum Raise {
+    Times(f64),
+    /// Flat damage: a share of an amount that goes by the character's level.
+    Plus(f64),
+}
+
+impl Raise {
+    fn new(reaction: &str, element: &str) -> Option<Self> {
+        Some(match (reaction, element) {
+            ("vaporize", "hydro") | ("melt", "pyro") => Self::Times(2.0),
+            ("vaporize", "pyro") | ("melt", "cryo") => Self::Times(1.5),
+            ("aggravate", "electro") => Self::Plus(1.15),
+            ("spread", "dendro") => Self::Plus(1.25),
+            _ => return None,
+        })
+    }
 }
 
 fn defense(scene: &Scene, blow: &Blow, level: f64) -> Option<f64> {

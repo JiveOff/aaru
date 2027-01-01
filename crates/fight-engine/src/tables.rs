@@ -27,6 +27,9 @@ pub struct Tables {
     /// The effects that sets give for good, by number of pieces.
     #[serde(default)]
     pub(crate) set_effects: HashMap<String, HashMap<usize, Always>>,
+    /// The damage of reactions, by level of the character.
+    #[serde(default)]
+    pub(crate) reaction_levels: Vec<f64>,
     /// The main stat of an artifact, by stars, stat and level.
     artifacts: HashMap<u32, HashMap<String, Vec<f64>>>,
 }
@@ -56,6 +59,8 @@ pub(crate) struct Talent {
     pub ascension: u32,
     #[serde(default)]
     pub constellation: u32,
+    /// What a passive talent always gives.
+    pub always: Option<Always>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -76,6 +81,8 @@ pub(crate) struct Attack {
     pub element: Option<String>,
     /// The reaction whose damage it deals.
     pub direct: Option<String>,
+    /// `melee` or `range`, which some effects are limited to.
+    pub reach: Option<String>,
     pub formula: Formula,
     /// Added to the character's own.
     #[serde(default)]
@@ -109,7 +116,7 @@ pub(crate) enum Token {
 #[derive(Debug, Deserialize)]
 pub(crate) struct Always {
     pub ability: u64,
-    /// By refinement. Without an amount, the game sets it during the fight.
+    /// By refinement. Without an amount nor a formula, the game sets it during the fight.
     pub levels: Vec<Vec<Worn>>,
 }
 
@@ -117,6 +124,10 @@ pub(crate) struct Always {
 pub(crate) struct Worn {
     #[serde(flatten)]
     pub change: Change,
+    /// For an amount that follows a stat, and its limit.
+    pub formula: Option<Formula>,
+    pub most: Option<f64>,
+    pub reach: Option<String>,
     /// The types of weapons that it needs, if not any.
     #[serde(default)]
     pub holders: Vec<String>,
@@ -131,6 +142,20 @@ pub(crate) struct Weapon {
     /// What it always gives. Empty if that is nothing.
     pub refinements: Vec<Stats>,
     pub always: Option<Always>,
+}
+
+impl Worn {
+    pub fn change(&self) -> Change {
+        let mut formula = self.formula.clone();
+        if let (Some(formula), Some(most)) = (&mut formula, self.most) {
+            formula.extend([Token::Number(most), Token::Name("min".into())]);
+        }
+        Change {
+            formula,
+            reach: self.reach.clone(),
+            ..self.change.clone()
+        }
+    }
 }
 
 impl Tables {

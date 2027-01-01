@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use crate::tables::Formula;
 use serde::Deserialize;
 
 pub const VERSION: u32 = 1;
@@ -70,6 +71,11 @@ pub(crate) enum What {
     },
     Swap {
         to: String,
+    },
+    Reaction {
+        from: Option<String>,
+        to: Option<String>,
+        reaction: Option<String>,
     },
     #[serde(other)]
     Other,
@@ -156,6 +162,12 @@ pub(crate) struct Change {
     /// Only for the damage that these reactions deal by themselves.
     #[serde(default)]
     pub reactions: Vec<String>,
+    /// For an amount that follows a stat of who has the buff. Never from a file.
+    #[serde(skip)]
+    pub formula: Option<Formula>,
+    /// `melee` or `range`. Never from a file.
+    #[serde(skip)]
+    pub reach: Option<String>,
 }
 
 /// A GOOD object.

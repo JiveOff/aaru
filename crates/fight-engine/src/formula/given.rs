@@ -1,4 +1,5 @@
-//! The buffs of a file, with what it does not tell: the effects of gear that never end, and what
+//! The buffs of a file, with what it does not tell: the effects of gear and talents
+//! that never end, and what
 //! `rules.toml` adds.
 
 use std::collections::HashMap;
@@ -6,7 +7,7 @@ use std::collections::HashMap;
 use super::rules::{Given, RULES, Shared};
 use super::stats::Sheet;
 use crate::file::{Ability, Buff, Change, File, Member, What};
-use crate::tables::{Always, Tables};
+use crate::tables::{Always, Tables, Worn};
 
 /// Steps that replace each other at once.
 const AT_ONCE: i64 = 100;
@@ -30,7 +31,8 @@ pub(super) fn buffs(
         let Some(sheet) = sheets.get(member.name.as_str()) else {
             continue;
         };
-        for (always, refinement) in worn(sheet, tables) {
+        let passives = passives(sheet, tables).map(|always| (always, 1));
+        for (always, refinement) in worn(sheet, tables).into_iter().chain(passives) {
             more.extend(endless(always, refinement, sheet, tables, member));
         }
         for rule in RULES.given.iter().filter(|rule| applies(rule, sheet)) {
@@ -47,6 +49,7 @@ pub(super) fn buffs(
             }));
         }
     }
+    more.extend(resonances(file, tables));
     more.retain(|buff| {
         let told = |(_, known): &(i64, Buff)| {
             known.to == buff.to && known.ability.hash() == buff.ability.hash()
@@ -63,6 +66,32 @@ pub(super) fn buffs(
     }
     all.sort_by_key(|(t, _)| *t);
     all
+}
+
+fn resonances(file: &File, tables: &Tables) -> Vec<Buff> {
+    let same = |element: &String| {
+        let team = file.team.iter();
+        team.filter(|member| element_of(member, tables) == Some(element))
+            .count()
+    };
+    let full = file.team.len() == 4;
+    let rules = RULES.resonance.iter();
+    let active = rules.filter(|rule| full && same(&rule.element) >= 2);
+    active
+        .flat_map(|rule| {
+            file.team.iter().map(|to| Buff {
+                to: to.name.clone(),
+                ability: Ability::numbered(rule.ability.hash()),
+                stats: rule.stats.clone(),
+                ..Buff::default()
+            })
+        })
+        .collect()
+}
+
+fn element_of<'a>(member: &Member, tables: &'a Tables) -> Option<&'a String> {
+    let kind = tables.characters.get(member.key.as_ref()?)?;
+    kind.element.as_ref()
 }
 
 fn applies(rule: &Given, sheet: &Sheet) -> bool {
@@ -88,6 +117,15 @@ fn worn<'a>(sheet: &Sheet, tables: &'a Tables) -> Vec<(&'a Always, u32)> {
     found
 }
 
+fn passives<'a>(sheet: &Sheet, tables: &'a Tables) -> impl Iterator<Item = &'a Always> {
+    let (ascension, constellation) = (sheet.character.ascension, sheet.character.constellation);
+    let kind = tables.characters.get(&sheet.character.key);
+    let talents = kind.into_iter().flat_map(|kind| kind.talents.values());
+    let open =
+        talents.filter(move |t| t.ascension <= ascension && t.constellation <= constellation);
+    open.filter_map(|talent| talent.always.as_ref())
+}
+
 fn endless(
     always: &Always,
     refinement: u32,
@@ -103,7 +141,7 @@ fn endless(
         from: Some(member.name.clone()),
         to: member.name.clone(),
         ability: Ability::numbered(always.ability),
-        stats: stats.map(|worn| worn.change.clone()).collect(),
+        stats: stats.map(Worn::change).collect(),
         ..Buff::default()
     })
 }
@@ -118,6 +156,8 @@ fn add_unsaid(buff: &mut Buff, from: Option<&Sheet>) {
                 attacks: Vec::new(),
                 elements: Vec::new(),
                 reactions: rule.reactions.clone(),
+                formula: None,
+                reach: None,
             });
         }
     }
@@ -142,11 +182,7 @@ fn share(
         return;
     };
     let brings = |member: &Member| {
-        let kind = member
-            .key
-            .as_ref()
-            .and_then(|key| tables.characters.get(key));
-        let element = kind.and_then(|kind| kind.element.as_ref());
+        let element = element_of(member, tables);
         rule.elements.is_empty() || element.is_some_and(|e| rule.elements.contains(e))
     };
     let own = if brings(giver) { rule.each } else { 0.0 };

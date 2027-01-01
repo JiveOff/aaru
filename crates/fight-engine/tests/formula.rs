@@ -506,3 +506,118 @@ fn whoever_gives_a_shared_effect_gets_what_the_others_leave() {
     let check = formula_with(&file, &tables);
     assert_eq!((check.confirmed, check.unchecked), (3, 0));
 }
+
+/// Tables with a skill of 200% ATK, as ability 2, and a hit of it.
+fn with_skill(element: &str) -> (Value, impl Fn(i64, f64) -> Value) {
+    let mut tables = tables();
+    let skill = attack("skill", 0, element, "star");
+    tables["abilities"]["2"] =
+        json!({ "attacks": [skill], "params": { "star": { "start": 2.0 } } });
+    let element = element.to_owned();
+    let hit = move |t: i64, damage: f64| {
+        json!({
+            "t": t, "type": "hit", "from": "c1", "to": "e1", "damage": damage, "crit": false,
+            "element": element, "origin": "skill", "ability_hash": 2,
+        })
+    };
+    (tables, hit)
+}
+
+#[test]
+fn melt_multiplies_the_hit() {
+    let (tables, hit) = with_skill("cryo");
+    // 230 x 2 / 2 x 0.9 x 1.5 x (1 + 2.78 x 1400 / 2800).
+    let mut melted = hit(100, 742.095);
+    melted["reaction"] = json!("melt");
+    let em = buff(0, "c1", "em", 1400.0);
+    let check = formula_with(&fight(vec![em.clone(), melted, hit(200, 207.0)]), &tables);
+    assert_eq!((check.confirmed, check.unchecked), (2, 0));
+
+    // Older files only have the reaction beside the hit.
+    let reaction = json!({
+        "t": 101, "type": "reaction", "from": "c1", "to": "e1", "reaction": "melt",
+    });
+    let check = formula_with(&fight(vec![em, hit(100, 742.095), reaction]), &tables);
+    assert_eq!((check.confirmed, check.inferred), (0, 1));
+}
+
+#[test]
+fn spread_adds_to_the_hit_by_level() {
+    let (mut tables, hit) = with_skill("dendro");
+    tables["reaction_levels"] = json!([100.0]);
+    // (230 x 2 + 1.25 x 100 x (1 + 5 x 1200 / 2400)) / 2 x 0.9.
+    let mut spread = hit(100, 403.875);
+    spread["reaction"] = json!("spread");
+    let mut file = fight(vec![buff(0, "c1", "em", 1200.0), spread]);
+    file["enemies"][0]["resistances"]["dendro"] = json!(0.1);
+    let check = formula_with(&file, &tables);
+    assert_eq!((check.confirmed, check.unchecked), (1, 0));
+}
+
+#[test]
+fn a_passive_can_follow_a_stat_up_to_a_limit() {
+    let (mut tables, hit) = with_skill("cryo");
+    let given = |reach: &str| {
+        json!({ "ability": 9, "levels": [[{
+            "stat": "damage", "value": null, "formula": ["@atk", 0.001, "*"], "most": 0.2,
+            "reach": reach,
+        }]] })
+    };
+    tables["abilities"]["2"]["attacks"][0]["reach"] = json!("range");
+    tables["characters"]["Skirk"]["talents"]["a2"]["always"] = given("range");
+    // 230 x 2 x 1.2 / 2 x 0.9.
+    let check = formula_with(&fight(vec![hit(100, 248.4)]), &tables);
+    assert_eq!((check.confirmed, check.unchecked), (1, 0));
+    // For the other attacks only.
+    tables["characters"]["Skirk"]["talents"]["a2"]["always"] = given("melee");
+    let check = formula_with(&fight(vec![hit(100, 207.0)]), &tables);
+    assert_eq!((check.confirmed, check.unchecked), (1, 0));
+}
+
+#[test]
+fn two_of_an_element_raise_a_full_team() {
+    let (mut tables, hit) = with_skill("cryo");
+    tables["characters"]["Bennett"] = json!({
+        "element": "pyro", "stats": {}, "ascensions": [{}], "talents": {}, "raised": {},
+    });
+    // (230 + 0.25 x 150) x 2 / 2 x 0.9.
+    let mut file = fight(vec![hit(100, 240.75)]);
+    for ally in ["c3", "c4"] {
+        let team = file["team"].as_array_mut().unwrap();
+        team.push(json!({ "ref": ally, "key": "Bennett" }));
+    }
+    let check = formula_with(&file, &tables);
+    assert_eq!((check.confirmed, check.unchecked), (1, 0));
+    file["team"].as_array_mut().unwrap().remove(1);
+    let check = formula_with(&file, &tables);
+    assert_eq!((check.confirmed, check.unchecked), (0, 1));
+}
+
+#[test]
+fn skirk_raises_the_skill_of_her_team() {
+    // At the second level: 230 x 2 / 2 x 0.9.
+    let hit = normal(100, "cryo", 2, false, 207.0);
+    let (mut file, mut renamed) = played_by("Escoffier", &fight(vec![hit]), &tables());
+    let check = formula_with(&file, &renamed);
+    assert_eq!((check.confirmed, check.unchecked), (0, 1));
+    renamed["characters"]["Skirk"] = tables()["characters"]["Skirk"].clone();
+    let team = file["team"].as_array_mut().unwrap();
+    team.push(json!({ "ref": "c3", "key": "Skirk" }));
+    let check = formula_with(&file, &renamed);
+    assert_eq!((check.confirmed, check.unchecked), (1, 0));
+}
+
+#[test]
+fn what_the_game_counts_is_inferred() {
+    let (mut tables, hit) = with_skill("cryo");
+    let skill = &mut tables["abilities"]["2"];
+    skill["attacks"][0]["formula"] = json!(["star", "@atk", "*", "more", "*"]);
+    skill["params"]["more"] = json!({ "values": [[2, [1.0, 0.1, "LoseHP_Count", "*", "+"]]] });
+    skill["params"]["LoseHP_Count"] = json!({ "values": [null] });
+    // 230 x 2 / 2 x 0.9 x 1.3, then with five of them, for a team of four.
+    let check = formula_with(&fight(vec![hit(100, 269.1), hit(200, 310.5)]), &tables);
+    assert_eq!(
+        (check.confirmed, check.inferred, check.unchecked),
+        (0, 1, 1)
+    );
+}

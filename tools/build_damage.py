@@ -24,6 +24,7 @@ FILES = {
         "AvatarSkillDepot",
         "AvatarSkill",
         "AvatarTalent",
+        "ElementCoeff",
         "ProudSkill",
         "EquipAffix",
         "ReliquaryLevel",
@@ -124,6 +125,9 @@ def talents(character, avatar, t, formulas):
 
     def add(name, rows, config, **needs):
         found[name] = {"levels": numbers(rows), **needs}
+        passive = name[0] in "ac" and name[1:].isdigit()
+        if passive and (effect := formulas.always(config, [rows[0]["paramList"]])):
+            found[name]["always"] = effect
         return formulas.learn(character, name, config)
 
     def of_group(name, group, **needs):
@@ -286,6 +290,7 @@ def build(commit, t, text, formulas):
         "weapons": weapons,
         "sets": sets,
         "set_effects": effects,
+        "reaction_levels": [r["playerElementLevelCo"] for r in t["ElementCoeff"] if r.get("level")],
         "artifacts": artifacts,
     }
     print({k: len(v) for k, v in table.items() if k != "commit"})

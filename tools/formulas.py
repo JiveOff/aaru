@@ -21,6 +21,8 @@ STATS = {
     "ELEMENT_MASTERY": "@em",
     "CHARGE_EFFICIENCY": "@recharge",
     "HEAL_ADD": "@heal",
+    # Without what other stats give to it: nothing does so far, for the characters who use it.
+    "NONEXTRA_CHARGE_EFFICIENCY": "@recharge",
 }
 OPERATIONS = {"ADD": "+", "SUB": "-", "MUL": "*", "DIV": "/", "MAX": "max", "MIN": "min"}
 DO = {
@@ -117,16 +119,41 @@ def lasting(ability):
             yield modifier, holders
 
 
-def plain_changes(modifier):
-    """What an effect changes without a condition, in the shape of a file's buff."""
+def capped(mixin, fixed):
+    """Whether the only conditions of a bonus are those of a limit, written as two bonuses with
+    opposite tests, and that limit. `None` for the one that stands for the limit."""
+    value, most = tokens(next((mixin[n] for n in buffs.BONUSES if mixin.get(n)), None)), None
+    for test in mixin.get("predicates") or []:
+        if test["$type"] in ("ByEntityTypes", "ByAttackType"):
+            continue
+        if test["$type"] != "ByTargetGlobalValue" or test.get("target") != "Self":
+            return False, None
+        limit, how = fixed.get(test.get("key")), test.get("compareType")
+        if how == "LessAndEqual" and [limit] == value:
+            return None, None
+        if tokens(test.get("value")) != value or limit is None:
+            return False, None
+        if how == "MoreThan":
+            most = limit
+        elif how != "LessAndEqual" or limit:
+            return False, None
+    return True, most
+
+
+def plain_changes(modifier, fixed):
+    """What an effect changes without a condition, in the shape of a file's buff. `fixed`: what
+    the ability sets at its start."""
     found = []
     for prop, value in (modifier.get("properties") or {}).items():
         if (stat := buffs.stat(prop)) and not stat.endswith(("speed", "resist")) and value:
             found.append({"stat": stat, "value": value})
     for mixin in modifier.get("modifierMixins") or []:
-        tests = {test["$type"] for test in mixin.get("predicates") or []}
-        if mixin.get("$type") != "ModifyDamageMixin" or tests - {"ByEntityTypes"}:
+        if mixin.get("$type") != "ModifyDamageMixin":
             continue
+        plain, most = capped(mixin, fixed)
+        if not plain:
+            continue
+        most = {"most": most} if most else {}
         tags = mixin.get("attackTags") or []
         limit = {
             "attacks": buffs.attacks(tags),
@@ -134,9 +161,14 @@ def plain_changes(modifier):
         }
         if mixin.get("animEventNames") or tags and not any(limit.values()):
             continue
+        tests = mixin.get("predicates") or []
+        reach = {t.get("attackType") for t in tests if t["$type"] == "ByAttackType"}
+        # "Default" is for any attack.
+        limit["reach"] = next(iter(reach - {"Default"}), "").lower()
         for name, stat in buffs.BONUSES.items():
             if value := mixin.get(name):
-                found.append({"stat": stat, "value": value, **{k: v for k, v in limit.items() if v}})
+                limits = {k: v for k, v in limit.items() if v}
+                found.append({"stat": stat, "value": value, **limits, **most})
     return [change for i, change in enumerate(found) if change not in found[:i]]
 
 
@@ -216,6 +248,43 @@ class Formulas:
                 found.append(None)
         return [v for i, v in enumerate(found) if v not in found[:i]]
 
+    def kept_up(self, ability, param):
+        """The formula of a parameter that the game only sets to follow a stat. `KeyError` if it
+        does anything else with it."""
+        found, limits = [], []
+        setters = self.local.get((ability, param)) or self.shared.get(param, [])
+        for _, kind, d in setters:
+            if kind == "SetGlobalValueToOverrideMap":
+                formula = [d.get("globalValueKey")]
+            elif kind in SET_LOCAL - {"SetRandomOverrideMapValue"} | SET_GLOBAL:
+                formula = tokens(d.get("value")) or [0]
+            else:
+                raise KeyError(param)
+            tests = d.get("predicates") or []
+            if tests:
+                if (formula, tests) not in limits:
+                    limits.append((formula, tests))
+                continue
+            if d.get("useLimitRange"):
+                most = tokens(d.get("maxValue")) or [0]
+                formula = [*formula, *(tokens(d.get("minValue")) or [0]), "max", *most, "min"]
+            if formula != [0] and formula not in found:
+                found.append(formula)
+        if len(found) != 1:
+            raise KeyError(param)
+        [formula] = found
+        for limit, tests in limits:
+            # Set to its limit once the formula is above it.
+            [test, *more] = tests
+            if (
+                more
+                or test.get("compareType") != "LessAndEqual"
+                or tokens(test.get("value")) != formula
+            ):
+                raise KeyError(param)
+            formula = [*formula, *limit, "min"]
+        return formula
+
     def learn(self, character, source, config):
         """What one talent changes, and the talent that it raises."""
         raised = None
@@ -262,44 +331,70 @@ class Formulas:
         return found
 
     def always(self, config, rows):
-        """What a weapon or a set gives for good, by the numbers of each of its levels. Without an
-        amount for what the game sets during the fight."""
+        """What a weapon, a set or a passive talent gives for good, by the numbers of each of its
+        levels. Without an amount for what the game sets during the fight, and with a `formula`
+        for what goes by a stat of its owner."""
         actions = self.open.get(config or "", [])
         changes = {}
         for action in actions:
             if action.get("$type") == "ModifyAbility" and action.get("paramSpecial"):
-                change = [tokens(action.get(k)) for k in ("paramRatio", "paramDelta")]
-                changes[action.get("abilityName"), action["paramSpecial"]] = change
+                by = [tokens(action.get(k)) for k in ("paramRatio", "paramDelta")]
+                changes[action.get("abilityName"), action["paramSpecial"]] = by
 
-        def value(name, formula, numbers):
-            specials = self.worn[name].get("abilitySpecials") or {}
+        known = self.worn | self.abilities
+
+        def resolved(name, formula, numbers, seen=()):
+            """With numbers and stats only. `KeyError` if the game sets a part of it."""
+            specials = known[name].get("abilitySpecials") or {}
 
             def numbered(token):
                 return numbers[int(token.removeprefix("%")) - 1]
 
             def param(token):
+                if token[0] == "@":
+                    return [token]
                 start = specials.get(token) or 0
                 if (name, token) in changes:
                     ratio, delta = (f and work_out(f, numbered) for f in changes[name, token])
-                    return start * (1 + (ratio or 0)) + (delta or 0)
-                if not start:
+                    return [start * (1 + (ratio or 0)) + (delta or 0)]
+                if start:
+                    return [start]
+                if token in seen:
                     raise KeyError(token)
-                return start
+                found = self.kept_up(name, token)
+                return resolved(name, found, numbers, (*seen, token))
 
+            found = []
+            for t in tokens(formula):
+                found += param(t) if isinstance(t, str) and t not in DO else [t]
+            return found
+
+        def value(name, formula, numbers):
             try:
-                return round(work_out(tokens(formula), param), 6)
+                found = resolved(name, formula, numbers)
             except KeyError:
-                return None
+                return {"value": None}
+            if any(isinstance(t, str) and t[0] == "@" for t in found):
+                return {"value": None, "formula": found}
+            return {"value": round(work_out(found, None), 6)}
+
+        def change(name, found, numbers):
+            most = found.get("most")
+            most = {"most": value(name, most, numbers)["value"]} if most else {}
+            return found | value(name, found["value"], numbers) | most
 
         for name in (a["abilityName"] for a in actions if a.get("$type") == "AddAbility"):
             found = []
-            for modifier, holders in lasting(self.worn.get(name) or {}):
+            ability = known.get(name) or {}
+            fixed = {
+                a.get("key"): a.get("value")
+                for a in ability.get("onAdded") or []
+                if a.get("$type") in SET_GLOBAL
+            }
+            for modifier, holders in lasting(ability):
                 holders = {"holders": holders} if holders else {}
-                found += [(change, holders) for change in plain_changes(modifier)]
-            levels = [
-                [{**c, "value": value(name, c["value"], numbers), **holders} for c, holders in found]
-                for numbers in rows
-            ]
+                found += [c | holders for c in plain_changes(modifier, fixed)]
+            levels = [[change(name, c, numbers) for c in found] for numbers in rows]
             if found:
                 return {"ability": name_hash(name), "levels": levels}
         return None
@@ -313,6 +408,8 @@ class Formulas:
         element = p.get("elementType")
         # As in build_buffs.py.
         hit["element"] = buffs.ELEMENTS.get({"Electric": "Elec"}.get(element, element), "physical")
+        if (reach := p.get("attackType")) in ("Melee", "Range"):
+            hit["reach"] = reach.lower()
         if direct:
             hit["direct"] = REACTIONS.get(tag, tag)
         if crit := tokens(p.get("bonusCriticalHurt")):
