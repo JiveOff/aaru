@@ -344,6 +344,14 @@ mod tests {
     }
 
     #[test]
+    fn every_origin_is_understood() {
+        let steps = TABLE.effects.values().flat_map(|e| e.steps.values());
+        for from in steps.filter_map(|step| step.from.as_deref()) {
+            assert!(Origin::new(from).is_some(), "{from}");
+        }
+    }
+
+    #[test]
     fn names_a_ley_line_disorder() {
         let buff = |name| Buff {
             at: 0,
@@ -365,13 +373,5 @@ mod tests {
         assert_eq!(domain.name(Lang::French), Some("Anomalie énergétique"));
         let stats = computed(hash("LevelBuff_LoopDungeon_StarRection_7_3"), 2, |_| None);
         assert!(stats.unwrap().contains(&(Stat::AtkRatio, Some(0.2))));
-    }
-
-    #[test]
-    fn every_origin_is_understood() {
-        let steps = TABLE.effects.values().flat_map(|e| e.steps.values());
-        for from in steps.filter_map(|step| step.from.as_deref()) {
-            assert!(Origin::new(from).is_some(), "{from}");
-        }
     }
 }
