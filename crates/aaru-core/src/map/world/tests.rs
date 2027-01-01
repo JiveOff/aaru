@@ -160,6 +160,17 @@ fn a_chest_can_be_the_reward_of_a_challenge() {
 }
 
 #[test]
+fn every_pedestal_tells_an_old_success() {
+    for pedestal in [70350082, 70350094, 70330343, 70330438, 70330658] {
+        let mut world = in_teyvat();
+        let starter = [int(1, pedestal), int(2, 133319035), int(3, 9), int(6, 202)];
+        let parts = [int(2, 5), message(4, &[at(0., 0.)]), message(13, &starter)];
+        assert!(received(&mut world, 1, 23648, &message(7, &parts)));
+        assert_eq!(world.challenges[0].progress, Progress::Done, "{pedestal}");
+    }
+}
+
+#[test]
 fn a_seelie_waits_away_from_its_court() {
     let object = |id, kind, config, state, x| {
         let gadget = [

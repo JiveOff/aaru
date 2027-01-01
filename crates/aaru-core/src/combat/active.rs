@@ -50,7 +50,7 @@ impl Combat {
             b.target == holder
                 && b.on_field() != Some(false)
                 && b.bonus.is_none_or(|bonus| {
-                    let some = matches!(bonus.only, Some(Only::Against | Only::SomeAttacks));
+                    let some = bonus.only.is_some_and(|only| only != Only::Boosted);
                     bonus.level.is_none() && (!some || b.lasts.is_some())
                 })
         };

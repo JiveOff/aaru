@@ -69,6 +69,7 @@ ELEMENTS = {
     "Water": "hydro",
     "Grass": "dendro",
     "Elec": "electro",
+    "Electric": "electro",
     "Ice": "cryo",
     "Wind": "anemo",
     "Rock": "geo",
@@ -138,16 +139,44 @@ AMPLIFIES = "ModifyDamageCountAfterAmplifyReactionMixin"
 AMPLIFYING = {"Stream": "vaporize", "Melt": "melt"}
 MIXINS = ("ModifyDamageMixin", "ModifyDamageCountMixin", AMPLIFIES)
 ATTACKS = ["normal", "charged", "plunge", "skill", "burst"]
-# Set on the character while Vodyanitsa's stacks go to the reaction instead. Conditions on
-# other values are not known to be sent each time they change: those bonuses are left out.
+# Tags of the damage of reactions.
+REACTION_TAGS = {
+    "OverGrowDamage": "bloom",
+    "OverGrow_Alter_Damage": "bloom",
+    "OverGrow_Fire_Damage": "burgeon",
+    "OverGrow_Electric_Damage": "hyperbloom",
+    "MoonShockDamage": "lunar_charged",
+    "MoonOvergrowDamage": "lunar_bloom",
+    "MoonCrystallizeWaterDamage": "lunar_crystallize",
+    "StarSuperconductorIceDamage": "stellar_conduct",
+    "StarSuperconductorElectricDamage": "stellar_conduct",
+    "StarSwirlIceDamage": "stellar_swirl",
+    "StarSwirlWindDamage": "stellar_swirl",
+}
+# Set on the character while Vodyanitsa's stacks go to the reaction instead. Other values are
+# not known to be sent each time they change: those bonuses are told without their amount.
 KNOWN_VALUES = {"_ABILITY_Vodyanitsa_StarSwirl_AlterMark"}
+# The energy that the burst of whoever has the effect needs: one of the game's stats.
+ENERGY_VALUE = "_ABILITY_Shougun_LocalAvatarEnergy"
+# Only ever set to this.
+FIXED_VALUES = {"_ABILITY_Alyosha_PermanentSkill2_ChargeZero": 0.0, "_ABILITY_Player_Element_Mastery_Lower_Limit": 0.0}
+# Not 0 on Danica alone, while another step gives her the same bonus.
+OTHERS_VALUES = {"_ABILITY_Danica_C2_SelfDamageExtraActive"}
+# Only set on a character, and looked for on the enemy: always 0.
+NEVER_ON_ENEMIES = {"_ABILITY_Danica_IsCombatMaid"}
+COMPARISONS = {
+    None: "is",
+    "NoneOrEqual": "is",
+    "MoreThan": "above",
+    "MoreThanAndEqual": "at_least",
+    "LessThan": "below",
+    "LessAndEqual": "at_most",
+}
 # Values set on an enemy exactly while it is under these steps of an effect.
 ENEMY_VALUES = {
     "Is_Mona_StarChart_HurtUp": ("Avatar_Mona_StarChart", ["UNIQUE_Debuff_Bubble_RemoveDamage", "UNIQUE_Debuff_HurtUp"]),
     "_ABILITY_Venti_Constellation_6_MonsterFlag": ("Hurricane_FX", ["UNIQUE_Hurricane_Twisted_Wind"]),
 }
-# Attacks that have a tag of their own.
-OWN_TAGS = {"Nicole_AngelAttack_Tag", "Razor_WolfDamage"}
 # Set on whoever gives the effect, once and for good.
 CASTER_VALUES = {"_ABILITY_Venti_Is_Hexenzirkel"}
 # What Stellar-Conduct's field gives for 0 to 12 stacks, and where the game's data has it.
@@ -190,9 +219,9 @@ def stat(prop):
     if found := re.fullmatch(r"([A-Z][a-z]+)(Add|Sub)Hurt(?:Extra)?Delta", name):
         if element := ELEMENTS.get(found[1]):
             return f"{element}_{'damage' if found[2] == 'Add' else 'resist'}"
-    if found := re.fullmatch(r"ElemReact(\w+)Delta", name):
+    if found := re.fullmatch(r"ElemReact(\w+?)(Delta|EffectFactor)", name):
         if reaction := REACTIONS.get(found[1]):
-            return f"{reaction}_reaction"
+            return f"{reaction}_{'reaction' if found[2] == 'Delta' else 'elevation'}"
     return None
 
 
@@ -215,8 +244,30 @@ def attack(tag):
     return None
 
 
+def about_enemy(test):
+    """Whether a test is about the state of the enemy: its HP, what is on it..."""
+    if inner := test.get("predicates"):
+        return all(about_enemy(t) for t in inner)
+    return test["$type"] in ("ByTargetHPRatio", "ByHasElement", "ByHasAbilityState", "ByTargetGlobalValue") and (
+        "target" not in test
+    )
+
+
+def compared(test, out):
+    """Adds a test on a value of whoever has the effect, `False` if we cannot tell its name."""
+    key, how = test["key"], COMPARISONS.get(test.get("compareType"))
+    if how is None:
+        return False
+    if key in KNOWN_VALUES or key in FIXED_VALUES or key == ENERGY_VALUE:
+        out.setdefault("when", []).append([formula(FIXED_VALUES.get(key, key)), how, formula(test["value"])])
+    else:
+        out["unsure"] = True
+    return True
+
+
 def limits(predicates):
-    """What a hit needs for a bonus to apply, `None` if we could not tell."""
+    """What a hit needs for a bonus to apply, `None` if we could not tell. With `unsure`, it
+    may not apply at all."""
     out = {}
     for test in predicates:
         kind, inner = test["$type"], test.get("predicates") or []
@@ -224,13 +275,12 @@ def limits(predicates):
         if kind == "ByEntityTypes" or test.get("key") == "_ANIMAL_ENTITY_TYPE":
             continue
         elif kind == "ByHitElement" or kind == "ByAny" and kinds == {"ByHitElement"}:
-            elements = [ELEMENTS.get(t.get("element")) for t in inner or [test]]
+            # Physical when nothing is written.
+            elements = [ELEMENTS.get(t.get("element", "Physical")) for t in inner or [test]]
             if None in elements or "elements" in out:
                 return None
             out["elements"] = elements
-        elif kind == "ByAny" and kinds == {"ByHasElement"}:
-            if {t.get("element") for t in inner} != {"Ice", "Frozen"}:
-                return None
+        elif kind == "ByAny" and kinds == {"ByHasElement"} and {t.get("element") for t in inner} == {"Ice", "Frozen"}:
             out["on_cryo"] = True
         elif kind == "ByAttackTags":
             out["attacks"] = attacks(test["attackTags"])
@@ -253,15 +303,29 @@ def limits(predicates):
             if test.get("isTarget", True):
                 return None
             out["others"] = True
+        elif test.get("key") in OTHERS_VALUES and test.get("target") == "Self":
+            out["others"] = True
         elif test.get("key") in ENEMY_VALUES and "target" not in test and test.get("value") == 1:
             out["against"] = test["key"]
         elif test.get("key") in CASTER_VALUES and test.get("forceByCaster"):
-            out["when"] = [test["key"], test["value"]]
-        elif kind == "ByAttackType" and test["attackType"] == "Default":
-            # What the attacks of a character's own effects are when nothing else is written.
-            out["type"] = "Default"
-        elif test.get("key") in KNOWN_VALUES and test.get("target") == "Self":
-            out["when"] = [test["key"], test["value"]]
+            out.setdefault("when", []).append([formula(test["key"]), "is", formula(test["value"])])
+        elif kind == "ByAttackType":
+            # "Default" is what the attacks of a character's own effects are when nothing else
+            # is written.
+            out["type"] = test["attackType"]
+        elif kind in ("ByHitElementDurability", "ByHitStrikeType"):
+            # What tells the end of a plunge from the hits on the way down: the packets give
+            # the same effect to both.
+            out["part"] = True
+        elif kind == "ByUnlockTalentParam":
+            out["unsure"] = True
+        elif kind == "ByTargetGlobalValue" and test.get("target") == "Self":
+            if not compared(test, out):
+                return None
+        elif kind == "ByAny" and any(t.get("key") in NEVER_ON_ENEMIES and t.get("value") == 0 for t in inner):
+            continue
+        elif about_enemy(test):
+            out["enemy"] = True
         else:
             return None
     return out
@@ -295,7 +359,7 @@ def makers(hits, tags, kind):
             fits[element] = fits.get(element, True) and right
         if fits and all(fits.values()):
             out[name] = []
-        elif sure := sorted(ELEMENTS[e if e != "Electric" else "Elec"] for e, fit in fits.items() if fit and e):
+        elif sure := sorted(ELEMENTS[e] for e, fit in fits.items() if fit and e):
             out[name] = sure
     return out
 
@@ -330,35 +394,47 @@ def amplified(mixin, params):
     return None
 
 
-def bonuses(modifier, params, hits, avatar):
+def bonuses(modifier, params, hits, avatar, left_out):
     """What an effect adds to the hits themselves, and to which ones. `hits` are those of each
-    effect of the same character, whose settings are `avatar`."""
+    effect of the same character, whose settings are `avatar`. Adds to `left_out` what each of
+    those that we cannot read needs."""
     out = []
     for mixin in modifier.get("modifierMixins") or []:
         if mixin.get("$type") not in MIXINS:
             continue
-        limit = limits(mixin.get("predicates") or [])
+        needs = mixin.get("predicates") or []
+        gives = mixin["$type"] == AMPLIFIES or any(mixin.get(field) for field in BONUSES)
+        limit = limits(needs)
         if limit is None:
+            if gives:
+                left_out.append(", ".join(sorted({t["$type"] for t in needs if limits([t]) is None})))
             continue
         tags = mixin.get("attackTags") or []
-        kind = limit.pop("type", None)
-        if kind or tags and tags == [t for t in tags if t in OWN_TAGS]:
+        kind, part = limit.pop("type", None), limit.pop("part", False)
+        own = tags and not attacks(tags) and not REACTION_TAGS.keys() & set(tags)
+        if kind or own:
             # Without a tag, every attack counts, others' too.
             made_by = makers(hits, tags, kind)
             events = [] if kind else tagged_events(avatar, tags)
             if not made_by and not events:
+                if gives:
+                    left_out.append(f"{kind or ''} {' '.join(tags)}".strip())
                 continue
             limit["made_by"] = made_by
             if events:
                 limit["events"] = events
-        if tags:
-            both = [k for k in attacks(tags) if k in limit.get("attacks", ATTACKS)]
-            limit["attacks"] = both
-        # Reactions only.
-        if limit.get("attacks") == []:
-            if "made_by" not in limit:
-                continue
-            del limit["attacks"]
+        elif part:
+            limit["made_by"] = {}
+        if "made_by" in limit and limit.get("unsure"):
+            left_out.append("a value of the character")
+            continue
+        if kinds := [k for k in attacks(tags) if k in limit.get("attacks", ATTACKS)]:
+            limit["attacks"] = kinds
+        elif reactions := sorted({REACTION_TAGS[tag] for tag in tags if tag in REACTION_TAGS}):
+            limit.pop("attacks", None)
+            limit["reactions"] = reactions
+        elif tags and not own or limit.get("attacks") == []:
+            continue
         if "maxModifyCount" in mixin:
             limit["count"] = formula(mixin["maxModifyCount"])
             if mixin.get("HBPFICEOKNK"):
@@ -653,7 +729,7 @@ def main():
                         setters.setdefault((name, param), []).append(group)
                         setters.setdefault((name, None), []).append(group)
 
-    out, names, made = {}, {}, {}
+    out, names, made, missed = {}, {}, {}, []
     places = {}
     for config, avatar in effects:
         config = [entry.get("Default") or entry for entry in config] if isinstance(config, list) else []
@@ -672,10 +748,11 @@ def main():
                     continue
                 properties = modifier.get("properties") or {}
                 props = {prop: formula(value) for prop, value in properties.items() if stat(prop)}
-                # Elsewhere it is only a part: Blizzard Strayer gives more on Frozen enemies.
-                alone = name.startswith("TeamResonance_")
                 own = set(ability.get("abilitySpecials") or {})
-                extra = [b for b in bonuses(modifier, own, hits, avatar) if alone or not b.get("on_cryo")]
+                left_out = []
+                extra = bonuses(modifier, own, hits, avatar, left_out)
+                if left_out and not re.match(OTHERS, name):
+                    missed += [f"{name}, {title}: {needs}" for needs in left_out]
                 for gives, table in FIELD_TABLES.get(title, {}).items():
                     extra.append({"stat": gives, "value": [FIELD_STACKS], "table": tables_of_field[table]})
                 if not props and not extra:
@@ -742,6 +819,7 @@ def main():
     # Those already there have more: the ones put on characters.
     out = own | out
     write(out, enemies, made, thrown, names, texts, commit)
+    print(f"{len(missed)} bonuses left out, for what they need:", *missed, sep="\n  ")
 
 
 def write(out, enemies, made, thrown, names, texts, commit):

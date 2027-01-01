@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 use super::element;
 use super::event::{Change, Event, Level, Refs};
+use crate::combat::reactions::Reaction;
 use crate::combat::{Cause, Element, Fight, Gait, Gauge, OPENING_MS, Timer, buffs};
 
 /// The server tells the HP left this soon after a hit.
@@ -67,6 +68,34 @@ pub(super) fn state_events(
         };
         add(vital.at, event);
     }
+    for (at, value) in fight.fps.iter().copied().filter(|(at, _)| *at <= end) {
+        add(
+            at,
+            Event::Fps {
+                value: value.into(),
+            },
+        );
+    }
+    for (at, value) in fight.pings.iter().copied().filter(|(at, _)| *at <= end) {
+        add(
+            at,
+            Event::Ping {
+                value: value.into(),
+            },
+        );
+    }
+    let round = |value: f32| (f64::from(value) * 1000.0).round() / 1000.0;
+    for level in fight.auras.iter().filter(|a| a.at <= end) {
+        if let Some(of) = refs.target(level.target) {
+            let event = Event::Aura {
+                of,
+                aura: level.aura.key(),
+                left: round(level.left),
+                rate: (level.left > 0.0).then(|| round(level.rate)),
+            };
+            add(level.at, event);
+        }
+    }
     for applied in &fight.applications {
         if let Some(to) = refs.target(applied.target)
             && let Some(element) = element(applied.element)
@@ -116,6 +145,7 @@ pub fn change((stat, value): &(buffs::Stat, Option<f32>)) -> Change {
         stat: stat.key(),
         attacks: scope.attacks().filter_map(buffs::Attack::key).collect(),
         elements: scope.elements().map(buffs::element_key).collect(),
+        reactions: scope.reactions().filter_map(Reaction::key).collect(),
         value: value.map(round),
     }
 }

@@ -61,6 +61,8 @@ pub enum Stat {
     ElementResist(Element),
     ReactionDamage(Reaction),
     ReactionMultiplier(Reaction),
+    /// Multiplies its whole damage too, apart from the rest: 0.05 is 5% more.
+    ReactionElevation(Reaction),
     /// Damage added to a hit, before what multiplies it.
     FlatDamage,
     /// Only for some hits.
@@ -146,24 +148,33 @@ impl Attack {
     }
 }
 
-/// The hits a bonus is for: any of these attacks, with any of these elements. Bits, in
-/// `Attack::ALL` and `ELEMENTS` order; 0 does not limit anything.
+/// The hits a bonus is for: any of these attacks, with any of these elements, or the damage
+/// of any of these reactions. Bits, in `Attack::ALL`, `ELEMENTS` and `Reaction::NAMED` order; 0
+/// does not limit anything.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Scope {
     pub(super) attacks: u8,
     pub(super) elements: u8,
+    pub(super) reactions: u32,
 }
 
 impl Scope {
-    /// "normal+charged:hydro+cryo", either part empty if it limits nothing.
+    /// "normal+charged:hydro+cryo", either part empty if it limits nothing, or "::melt".
     pub(super) fn key(self) -> String {
         let attacks: Vec<_> = self.attacks().filter_map(Attack::key).collect();
         let elements: Vec<_> = self.elements().map(element_key).collect();
-        format!("{}:{}", attacks.join("+"), elements.join("+"))
+        let hits = format!("{}:{}", attacks.join("+"), elements.join("+"));
+        let reactions: Vec<_> = self.reactions().filter_map(Reaction::key).collect();
+        if reactions.is_empty() {
+            hits
+        } else {
+            format!("{hits}:{}", reactions.join("+"))
+        }
     }
 
     pub(super) fn from_key(key: &str) -> Option<Self> {
-        let (attacks, elements) = key.split_once(':')?;
+        let (attacks, rest) = key.split_once(':')?;
+        let (elements, reactions) = rest.split_once(':').unwrap_or((rest, ""));
         let mut scope = Self::default();
         for name in attacks.split('+').filter(|name| !name.is_empty()) {
             let (_, attack) = Attack::NAMED.iter().find(|(known, _)| *known == name)?;
@@ -171,6 +182,9 @@ impl Scope {
         }
         for name in elements.split('+').filter(|name| !name.is_empty()) {
             scope.elements |= element_bit(name)?;
+        }
+        for name in reactions.split('+').filter(|name| !name.is_empty()) {
+            scope.reactions |= reaction_bit(name)?;
         }
         Some(scope)
     }
@@ -188,8 +202,19 @@ impl Scope {
             .map(|(_, element)| element)
     }
 
-    /// Only when we are sure.
+    /// Empty when it is not for reactions.
+    pub fn reactions(self) -> impl Iterator<Item = Reaction> {
+        let all = Reaction::NAMED.into_iter().enumerate();
+        all.filter(move |(i, _)| self.reactions & (1 << i) != 0)
+            .map(|(_, reaction)| reaction)
+    }
+
+    /// Only when we are sure, except for reactions: the packets do not tell their damage
+    /// from the rest.
     fn includes(self, hit: &Hit) -> bool {
+        if self.reactions != 0 {
+            return self.reactions().any(|reaction| may_be(hit, reaction));
+        }
         let attack = self.attacks == 0 || Attack::bits(hit) & !self.attacks == 0;
         attack && (self.elements == 0 || self.elements().any(|e| e == hit.element))
     }
@@ -198,6 +223,26 @@ impl Scope {
 pub(super) fn element_bit(key: &str) -> Option<u8> {
     let place = ELEMENTS.iter().position(|e| element_key(*e) == key)?;
     Some(1 << place)
+}
+
+pub(super) fn reaction_bit(key: &str) -> Option<u32> {
+    let place = Reaction::NAMED.iter().position(|r| r.key() == Some(key))?;
+    Some(1 << place)
+}
+
+/// Whether a hit has an element that the damage of this reaction can have.
+fn may_be(hit: &Hit, reaction: Reaction) -> bool {
+    let elements: &[Element] = match reaction {
+        Reaction::StellarConduct => &[Element::Cryo, Element::Electro],
+        Reaction::StellarSwirl => &[Element::Cryo, Element::Anemo],
+        Reaction::LunarCharged => &[Element::Electro],
+        Reaction::LunarCrystallize => &[Element::Geo],
+        Reaction::LunarBloom | Reaction::Bloom | Reaction::Burgeon | Reaction::Hyperbloom => {
+            &[Element::Dendro]
+        }
+        _ => return true,
+    };
+    elements.contains(&hit.element)
 }
 
 pub(crate) fn element_key(element: Element) -> &'static str {
@@ -215,6 +260,9 @@ impl Stat {
             }
             Self::ReactionMultiplier(reaction) => {
                 format!("{}_multiplier", reaction.key().unwrap_or("unknown"))
+            }
+            Self::ReactionElevation(reaction) => {
+                format!("{}_elevation", reaction.key().unwrap_or("unknown"))
             }
             Self::Limited(bonus, scope) => format!("{}:{}", bonus.stat().key(), scope.key()),
             plain => {
@@ -239,6 +287,7 @@ impl Stat {
             "resist" => element().map(Self::ElementResist),
             "reaction" => Reaction::from_key(name).map(Self::ReactionDamage),
             "multiplier" => Reaction::from_key(name).map(Self::ReactionMultiplier),
+            "elevation" => Reaction::from_key(name).map(Self::ReactionElevation),
             _ => None,
         }
     }
@@ -279,8 +328,8 @@ impl Stat {
     pub(super) fn concerns(self, hit: &Hit) -> bool {
         match self {
             Self::ElementDamage(own) | Self::ElementResist(own) => own == hit.element,
-            Self::ReactionMultiplier(Reaction::StellarConduct) => {
-                matches!(hit.element, Element::Cryo | Element::Electro)
+            Self::ReactionMultiplier(reaction) | Self::ReactionElevation(reaction) => {
+                may_be(hit, reaction)
             }
             Self::Limited(_, scope) => scope.includes(hit),
             Self::Healing | Self::HealingReceived | Self::AttackSpeed => false,
