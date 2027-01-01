@@ -418,3 +418,26 @@ fn past_fights_are_listed_from_the_newest() {
     assert_eq!(fight["enemies"][0]["count"], 1);
     assert_eq!(fight["damage"], json!(first.total));
 }
+
+#[test]
+fn tools_get_the_time_that_the_game_shows() {
+    let names = Names::load(Lang::English).unwrap();
+    let told = |of: &Fight| {
+        let past = summary(&Summary::new(of).unwrap(), true, &names);
+        let live = fight(of, true, &names, &mut Numbers::default()).unwrap();
+        assert_eq!(past["timer"], live["timer"]);
+        live
+    };
+    let timed = told(&a_fight());
+    let timer = &timed["timer"];
+    assert_eq!(timer["seconds"], 5.5);
+    assert_eq!(timer["damage"], timed["damage"]);
+    let damage = timed["damage"].as_f64().unwrap();
+    assert_eq!(timer["dps"], damage / 5.5);
+    let without = told(&Fight {
+        timer: None,
+        ..a_fight()
+    });
+    assert_eq!(without["timer"], Value::Null);
+    assert_eq!(without["dps"], timed["dps"]);
+}

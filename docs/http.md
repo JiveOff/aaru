@@ -54,7 +54,7 @@ included, not the fights that the player deleted, nor the one going on.
 |---|---|
 | `started` | First hit, in Unix milliseconds. Identifies the fight |
 | `mode` | Endgame mode, as in [fight-format.md](fight-format.md), or `null` |
-| `seconds`, `damage`, `dps` | As in [`fight`](websocket.md#fight) |
+| `seconds`, `damage`, `dps`, `timer` | As in [`fight`](websocket.md#fight) |
 | `characters` | The team, highest damage first: `id`, `key`, `name`, `damage`, `dps`, `hits`, `crits`, `best` |
 | `enemies` | `id`, `name`, and `count` for several of a kind |
 | `whole` | Whether Aaru still has its details. They are erased after a while, the totals stay |
