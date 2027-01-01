@@ -62,6 +62,8 @@ pub(super) fn chosen(offer: &str, settings: &Settings) -> bool {
         "chests" => settings.overlay_chests.on,
         // Until then, these follow the DPS.
         BUFFS => settings.overlay_buffs.is_some(),
+        // Left off, or used before they were on for everyone.
+        "tools" => !settings.tools.by_default,
         "pity" => settings.overlay_pity.is_some(),
         // Without an answer from the system, nothing to offer. In a thread: Windows wants
         // its own way to be asked, other than the window's.
@@ -473,7 +475,7 @@ fn piece(
 }
 
 /// `note`: says that what is on the picture is not real.
-fn made_up(picture: Div, note: &'static str) -> Div {
+pub(super) fn made_up(picture: Div, note: &'static str) -> Div {
     let note = div().text_size(px(12.)).text_color(dim_sand()).child(note);
     v_flex()
         .items_center()

@@ -4,10 +4,13 @@
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use aaru_core::capture::decoder::{Decoded, Direction};
+use aaru_core::local::access::identity::Master;
+use aaru_core::local::access::{Access, Answer, Source};
 use aaru_core::local::protobuf;
 use aaru_core::local::server::{self, Ask, Library, Packets, Server, http_address};
 use aaru_core::protocol;
@@ -43,7 +46,7 @@ fn command(id: u16, message: &[u8]) -> Decoded {
 
 #[test]
 fn a_client_gets_the_last_messages_then_the_new_ones() {
-    let server = Server::start(0, "secret", false, false, nothing()).unwrap();
+    let server = Server::start(0, "secret", false, false, nothing(), Arc::default()).unwrap();
     server.publish("state", json!({ "type": "state", "n": 1 }).to_string());
     server.publish("state", json!({ "type": "state", "n": 2 }).to_string());
     let mut socket = connect(&server, "secret", "").unwrap();
@@ -60,7 +63,15 @@ fn a_client_gets_the_last_messages_then_the_new_ones() {
     server.stop();
     assert!(socket.read().unwrap().is_close());
     // The port is free again.
-    Server::start(server.port(), "secret", false, false, nothing()).unwrap();
+    Server::start(
+        server.port(),
+        "secret",
+        false,
+        false,
+        nothing(),
+        Arc::default(),
+    )
+    .unwrap();
 }
 
 #[test]
@@ -75,7 +86,7 @@ fn a_client_may_ask_for_protobuf() {
         let chosen = response.headers().get(name).unwrap().clone();
         (socket, chosen)
     };
-    let server = Server::start(0, "secret", false, true, nothing()).unwrap();
+    let server = Server::start(0, "secret", false, true, nothing(), Arc::default()).unwrap();
     let playing = json!({ "type": "state", "status": "playing", "team": [] });
     server.publish("state", playing.to_string());
     let (mut binary, chosen) = ask(&server, "other, aaru.protobuf, aaru.json");
@@ -143,7 +154,7 @@ fn same(a: &Value, b: &Value) {
 
 #[test]
 fn the_key_is_required() {
-    let server = Server::start(0, "secret", false, true, nothing()).unwrap();
+    let server = Server::start(0, "secret", false, true, nothing(), Arc::default()).unwrap();
     for key in ["", "other", "secret2"] {
         match connect(&server, key, "") {
             Err(Error::Http(response)) => assert_eq!(response.status(), 401),
@@ -156,7 +167,7 @@ fn the_key_is_required() {
 
 #[test]
 fn a_client_only_gets_the_events_it_asks_for() {
-    let server = Server::start(0, "secret", false, false, nothing()).unwrap();
+    let server = Server::start(0, "secret", false, false, nothing(), Arc::default()).unwrap();
     server.publish("state", json!({ "type": "state" }).to_string());
     server.publish("fight", json!({ "type": "fight" }).to_string());
     let mut chosen = connect(&server, "secret", "&events=hit,state,later").unwrap();
@@ -183,7 +194,7 @@ fn a_client_only_gets_the_events_it_asks_for() {
 
 #[test]
 fn a_client_that_leaves_no_longer_counts() {
-    let server = Server::start(0, "secret", false, false, nothing()).unwrap();
+    let server = Server::start(0, "secret", false, false, nothing(), Arc::default()).unwrap();
     server.publish("state", json!({ "type": "state" }).to_string());
     let mut stays = connect(&server, "secret", "").unwrap();
     let mut leaves = connect(&server, "secret", "&events=state,wish").unwrap();
@@ -227,7 +238,7 @@ fn answers_over_http_on_the_same_port() {
         Ask::Wishes { limit, before } => Some(json!(["wishes", limit, before]).to_string()),
         other => Some(format!("{other:?}")),
     });
-    let server = Server::start(0, "secret", false, false, library).unwrap();
+    let server = Server::start(0, "secret", false, false, library, Arc::default()).unwrap();
     let get = |path: &str| {
         let (status, _, body) = ask(&server, &format!("GET {path}"), "");
         (status, body)
@@ -277,7 +288,7 @@ fn answers_over_http_on_the_same_port() {
 #[test]
 fn http_without_the_key_is_not_for_web_pages() {
     let library: Library = Box::new(|_| Some("[]".into()));
-    let server = Server::start(0, "secret", true, false, library).unwrap();
+    let server = Server::start(0, "secret", true, false, library, Arc::default()).unwrap();
     let status = |headers: &str| ask(&server, "GET /fights", headers).0;
     for local in [
         "",
@@ -300,7 +311,7 @@ fn http_without_the_key_is_not_for_web_pages() {
 /// Any page open in a browser could listen otherwise.
 #[test]
 fn doing_without_the_key_is_not_for_web_pages() {
-    let server = Server::start(0, "secret", true, true, nothing()).unwrap();
+    let server = Server::start(0, "secret", true, true, nothing(), Arc::default()).unwrap();
     let ask_with = |key: &str, origin: Option<&'static str>| {
         let address = server::address(server.port(), None);
         let mut request = (address + "?packets=1" + key)
@@ -346,7 +357,8 @@ fn doing_without_the_key_is_not_for_web_pages() {
 fn packets_are_only_for_those_who_ask_when_allowed() {
     let characters = protocol::current().avatars.command;
     for switched_on in [true, false] {
-        let server = Server::start(0, "secret", false, switched_on, nothing()).unwrap();
+        let server =
+            Server::start(0, "secret", false, switched_on, nothing(), Arc::default()).unwrap();
         // Never in a normal build, whatever the settings say.
         let allowed = switched_on && server::DEBUG;
         let mut asked = connect(&server, "secret", "&packets=1").unwrap();
@@ -373,7 +385,7 @@ fn packets_are_only_for_those_who_ask_when_allowed() {
 #[cfg(feature = "debug")]
 #[test]
 fn what_opens_the_account_is_withheld() {
-    let server = Server::start(0, "secret", false, true, nothing()).unwrap();
+    let server = Server::start(0, "secret", false, true, nothing(), Arc::default()).unwrap();
     let mut socket = connect(&server, "secret", "&packets=1").unwrap();
     next(&mut socket);
     server.publish("state", json!({ "type": "state" }).to_string());
@@ -429,4 +441,133 @@ fn varint(mut value: u64) -> Vec<u8> {
     }
     out.push(value as u8);
     out
+}
+
+fn ask_access(server: &Server, headers: &str, body: &str) -> (u16, Value) {
+    let length = body.len();
+    let request = format!(
+        "Content-Type: application/json\r\nContent-Length: {length}\r\n{headers}\r\n{body}"
+    );
+    // `ask` ends the headers itself: what follows the body is ignored.
+    let (status, _, answer) = ask(server, "POST /access", &request);
+    (status, serde_json::from_str(&answer).unwrap())
+}
+
+#[test]
+fn a_tool_asks_for_access_and_loses_it() {
+    let text = Master::new().unwrap().to_text();
+    let master = move || Master::from_text(&text).ok();
+    let access = Arc::new(Access::open(None, Box::new(master)));
+    let library: Library = Box::new(|_| Some("[]".into()));
+    let server = Server::start(0, "secret", false, false, library, access.clone()).unwrap();
+    server.publish("state", json!({ "type": "state" }).to_string());
+    let get = |path: &str, key: &str, origin: &str| {
+        let headers = format!("Authorization: Bearer {key}\r\n{origin}");
+        let (status, _, body) = ask(&server, &format!("GET {path}"), &headers);
+        (status, serde_json::from_str::<Value>(&body).unwrap())
+    };
+
+    let (status, asked) = ask_access(&server, "", r#"{ "name": "Tool", "description": "é" }"#);
+    assert_eq!((status, &asked["expires_in"]), (202, &json!(600)));
+    let waiting = access.waiting().remove(0);
+    assert_eq!(asked["code"], waiting.code);
+    assert_eq!(waiting.description, "é");
+    let request = asked["request"].as_str().unwrap();
+    let pending = json!({ "status": "pending" });
+    assert_eq!(get("/access", request, ""), (200, pending));
+    assert_eq!(get("/fights", request, "").0, 401);
+    assert_eq!(get("/access", "other", "").0, 404);
+
+    access.accept(waiting.number).unwrap();
+    let (_, answer) = get("/access", request, "");
+    assert_eq!(answer["status"], "allowed");
+    let key = answer["key"].as_str().unwrap();
+    assert_eq!(get("/fights", key, "").0, 200);
+    let identity = answer["identity"].as_str().unwrap();
+    let prove = |challenge: &str| {
+        let path = format!("GET /identity?id={identity}&challenge={challenge}");
+        ask(&server, &path, "").0
+    };
+    assert_eq!(prove("0123456789abcdef"), 200);
+    assert_eq!(prove("short"), 400);
+    let mut socket = connect(&server, key, "").unwrap();
+    assert_eq!(next(&mut socket)["packets"], false);
+    assert_eq!(next(&mut socket)["type"], "state");
+
+    let app = access.apps().remove(0).hash;
+    assert!(server.is_connected(&app));
+    access.revoke(&app);
+    server.disconnect(&app);
+    assert!(socket.read().unwrap().is_close());
+    assert_eq!(get("/fights", key, "").0, 401);
+    assert_eq!(prove("0123456789abcdef"), 404);
+}
+
+#[test]
+fn only_asks_for_access_in_the_open() {
+    let access = Arc::new(Access::default());
+    let server = Server::start(0, "secret", true, false, nothing(), access.clone()).unwrap();
+    let named = r#"{ "name": "Tool" }"#;
+    assert_eq!(ask_access(&server, "Origin: null\r\n", named).0, 403);
+    assert_eq!(ask_access(&server, "Host: a.example\r\n", named).0, 400);
+    assert_eq!(ask_access(&server, "", "{}").0, 400);
+    assert_eq!(ask_access(&server, "", "name").0, 400);
+    // What a page can send without the browser asking first.
+    let plain = format!("Content-Type: text/plain\r\nContent-Length: 18\r\n\r\n{named}");
+    assert_eq!(ask(&server, "POST /access", &plain).0, 415);
+    assert!(access.waiting().is_empty());
+
+    let (status, headers, _) = ask(&server, "OPTIONS /access", "Origin: https://a.b\r\n");
+    assert_eq!(status, 204);
+    assert!(headers.contains("Access-Control-Allow-Methods: GET, POST\r\n"));
+    assert!(headers.contains("Content-Type"));
+
+    assert_eq!(ask_access(&server, "Origin: https://a.b\r\n", named).0, 202);
+    access.refuse(access.waiting()[0].number);
+    let (status, answer) = ask_access(&server, "Origin: https://a.b\r\n", named);
+    assert_eq!((status, &answer["retry_after"]), (429, &json!(600)));
+}
+
+/// As `docs/openapi.json` lists them: a new one is checked too.
+#[test]
+fn every_address_needs_the_key() {
+    let api: Value = serde_json::from_str(include_str!("../../../docs/openapi.json")).unwrap();
+    let access = Arc::new(Access::default());
+    let library: Library = Box::new(|_| Some("[]".into()));
+    let server = Server::start(0, "secret", false, false, library, access.clone()).unwrap();
+    for kind in ["state", "fight"] {
+        server.publish(kind, "{}".into());
+    }
+    let source = Source::Site("https://a.b".into());
+    let asked = access.ask("Tool", "", source).unwrap();
+    access.accept(access.waiting()[0].number).unwrap();
+    let Some(Answer::Allowed { key, .. }) = access.follow(&asked.request, Some("https://a.b"))
+    else {
+        panic!("not allowed");
+    };
+    let mut checked = 0;
+    for path in api["paths"].as_object().unwrap().keys() {
+        // They give nothing of the player's.
+        if ["/access", "/identity"].contains(&path.as_str()) {
+            continue;
+        }
+        let path = path.replace("{started}", "12");
+        let status = |headers: &str| ask(&server, &format!("GET {path}"), headers).0;
+        let bearer = format!("Authorization: Bearer {key}\r\n");
+        assert_eq!(status(&format!("{bearer}Origin: https://a.b\r\n")), 200);
+        for refused in [
+            String::new(),
+            "Origin: http://localhost\r\n".into(),
+            "Authorization: Bearer \r\n".into(),
+            // The key of a site, from elsewhere.
+            bearer.clone(),
+            format!("{bearer}Origin: https://c.d\r\n"),
+            format!("{bearer}Origin: null\r\n"),
+        ] {
+            assert_eq!(status(&refused), 401, "{path} {refused}");
+        }
+        checked += 1;
+    }
+    assert!(checked >= 10);
+    assert!(connect(&server, &key, "").is_err());
 }

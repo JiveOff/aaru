@@ -3,6 +3,7 @@
 //!
 //! Each page has its file, with both languages. What several pages share is here.
 
+mod access;
 mod accounts;
 mod achievements;
 mod artifacts;
@@ -68,6 +69,7 @@ pub struct Text {
     pub close: &'static str,
     pub filled_by_game: &'static str,
     pub of: &'static str,
+    pub access: &'static access::Access,
     pub achievements: &'static achievements::Achievements,
     pub artifacts: &'static artifacts::Artifacts,
     pub characters: &'static characters::Characters,
@@ -129,6 +131,7 @@ static ENGLISH: Text = Text {
     close: "Close",
     filled_by_game: "They appear when the game connects.",
     of: "of",
+    access: &access::ENGLISH,
     achievements: &achievements::ENGLISH,
     artifacts: &artifacts::ENGLISH,
     characters: &characters::ENGLISH,
@@ -190,6 +193,7 @@ static FRENCH: Text = Text {
     close: "Fermer",
     filled_by_game: "Ils apparaissent à la connexion du jeu.",
     of: "sur",
+    access: &access::FRENCH,
     achievements: &achievements::FRENCH,
     artifacts: &artifacts::FRENCH,
     characters: &characters::FRENCH,

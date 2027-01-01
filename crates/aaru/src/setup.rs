@@ -385,6 +385,7 @@ pub fn uninstall(data: bool) -> Result<()> {
     close(program, data.is_some())?;
     if let Some(data) = &data {
         crate::teyvat::forget_secrets(data)?;
+        crate::tools::forget_identity(data)?;
     }
     remove(program, data.as_deref())
 }

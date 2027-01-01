@@ -95,7 +95,12 @@ fn main() -> Result<()> {
     }
     // The first questions need the window.
     let hidden = asked_hidden && !accounts::first_launch();
-    let settings = Settings::load();
+    let mut settings = Settings::load();
+    if args.is_empty()
+        && let Err(e) = settings.make_tools_key()
+    {
+        eprintln!("the key of the tools was not kept: {e:#}");
+    }
     aaru_core::capture::report::start(&view::build());
     let engine = Arc::new(match args.as_slice() {
         [] => Engine::live(&settings)?,
