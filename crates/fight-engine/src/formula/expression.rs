@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use super::rules::RULES;
+use super::rules::{RULES, at_constellation};
 use crate::tables::{Formula, Tables, Token};
 
 /// Above it, a hit would fit by chance.
@@ -15,6 +15,7 @@ pub(super) struct Known<'a> {
     /// The numbers of each talent, at the level of the character.
     pub talents: &'a HashMap<String, &'a [f64]>,
     pub key: &'a str,
+    pub constellation: u32,
     pub params: HashMap<&'a str, Pinned>,
     /// By name, such as `@atk`.
     pub stat: &'a dyn Fn(&str) -> Option<f64>,
@@ -154,7 +155,8 @@ impl<'a> Known<'a> {
         }
         let here = (ability, name);
         let rule = RULES.count.iter().find(|rule| rule.param == name);
-        let counted = rule.map_or(0, |rule| rule.most);
+        let counted = rule.and_then(|rule| at_constellation(&rule.most, self.constellation));
+        let counted = counted.unwrap_or_default();
         let index = match (param.values.len() + counted, own) {
             (0, own) => return own,
             (1, None) => 1,

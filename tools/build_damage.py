@@ -170,6 +170,14 @@ def attacks(formulas, animated):
     def want(ability, formula):
         wanted.extend((ability, param) for param in names(formula))
 
+    names_by_hash = {name_hash(name): name for name in formulas.abilities}
+
+    def want_all(hit, ability):
+        want(names_by_hash.get(hit.get("ability"), ability), hit["formula"])
+        for other, ways in hit.get("added", []):
+            for formula in ways:
+                want(names_by_hash[other], formula)
+
     for name in formulas.abilities:
         hits, left = formulas.hits(name)
         if hits:
@@ -177,13 +185,10 @@ def attacks(formulas, animated):
             if left:
                 entry(name)["left"] = True
         for hit in hits:
-            want(name, hit["formula"] + hit.get("crit_damage", []))
-    names_by_hash = {name_hash(name): name for name in formulas.abilities}
+            want_all(hit, name)
+            want(name, hit.get("crit_damage", []))
     for hit in animated:
-        want(names_by_hash[hit["ability"]], hit["formula"])
-        for ability, ways in hit.get("added", []):
-            for formula in ways:
-                want(names_by_hash[ability], formula)
+        want_all(hit, None)
     while wanted:
         name, param = wanted.pop()
         params = entry(name)["params"]

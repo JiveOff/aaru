@@ -106,7 +106,7 @@ pub(crate) struct Attack {
     /// Added to the character's own.
     #[serde(default)]
     pub crit_damage: Formula,
-    /// Where the parameters of an animated attack are.
+    /// Where the parameters are, when it is not the ability of the attack.
     pub ability: Option<u64>,
     /// Flat damage that effects can add: for each ability, one of its formulas.
     #[serde(default)]

@@ -188,12 +188,12 @@ pub(super) struct Poured {
     pub ratio: String,
 }
 
-/// A parameter that the game counts, from 0 to `most`.
+/// A parameter that the game counts, from 0 to `most`, by constellation.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Count {
     pub param: String,
-    pub most: usize,
+    pub most: BTreeMap<String, usize>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -242,4 +242,16 @@ pub(super) struct Counted {
     pub abilities: Vec<Named>,
     /// Before or after the start.
     pub around: i64,
+}
+
+/// The value for a constellation, of those that raise it.
+pub(super) fn at_constellation<T: Copy + PartialOrd>(
+    values: &BTreeMap<String, T>,
+    constellation: u32,
+) -> Option<T> {
+    let open = |needed: &String| needed.parse::<u32>().is_ok_and(|n| n <= constellation);
+    let values = values.iter().filter(|(needed, _)| open(needed));
+    values
+        .map(|(_, value)| *value)
+        .max_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
 }

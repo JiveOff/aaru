@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::expression::{Known, Pinned, Values, number};
-use super::rules::{Bonus, Counted, Launched, RULES, Spent, Started};
+use super::rules::{Bonus, Counted, Launched, RULES, Spent, Started, at_constellation};
 use super::scene::{Scene, Strike};
 use crate::file::{Blow, Member as Name, What};
 use crate::tables::{Attack, Character, Tables, Token};
@@ -140,7 +140,8 @@ impl<'a> Member<'a> {
         for hash in told.into_iter().chain(made.into_iter().flatten().copied()) {
             if let Some(effect) = self.tables.abilities.get(&hash) {
                 whole &= !effect.left;
-                found.extend(effect.attacks.iter().map(|attack| (hash, attack)));
+                let attacks = effect.attacks.iter();
+                found.extend(attacks.map(|attack| (attack.ability.unwrap_or(hash), attack)));
             }
         }
         if found.is_empty() {
@@ -297,12 +298,7 @@ impl<'a> Member<'a> {
 
     /// The special energy that counts for a hit.
     fn points(&self, rule: &Spent, place: usize, strike: &Strike) -> Option<f64> {
-        let most = rule.most.iter().filter(|(needed, _)| {
-            needed
-                .parse::<u32>()
-                .is_ok_and(|needed| needed <= self.constellation)
-        });
-        let most = most.map(|(_, most)| *most).fold(0.0, f64::max);
+        let most = at_constellation(&rule.most, self.constellation).unwrap_or_default();
         let spent = match rule.lasts.filter(|_| strike.kind() != Some("burst")) {
             None => self.spent(place, strike.t)?,
             Some(lasts) => {
@@ -326,7 +322,7 @@ impl<'a> Member<'a> {
         Some((spent - rule.over).clamp(0.0, most))
     }
 
-    /// What the effects of an animated attack add to its base: each amount, and whether it is the
+    /// What the effects on an attack add to its base: each amount, and whether it is the
     /// one for sure. The file does not tell if an effect is there.
     fn added(
         &self,
@@ -404,6 +400,7 @@ impl<'a> Member<'a> {
                     tables: self.tables,
                     talents,
                     key: self.key,
+                    constellation: self.constellation,
                     params: params.clone(),
                     stat: &|stat| self.scene.stat(stat, self.name, at),
                 };

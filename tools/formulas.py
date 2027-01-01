@@ -36,6 +36,9 @@ DO = {
 # Lunar and Stellar damage, dealt without another element. The block has its own formula.
 DIRECT = "MIELAPGOMPE"
 DIRECT_FORMULA = "JMHEIPMAIEF"
+# The same in an effect, and the names that an attack has of its own.
+DIRECT_SHARE = "GGLPGGKMLFL"
+OWN_TAGS = "JELLLGLCFJF"
 REACTIONS = {
     "MoonOvergrowDamage": "lunar_bloom",
     "MoonShockDamage": "lunar_charged",
@@ -202,6 +205,7 @@ class Formulas:
         self.read_setters()
         self.changes = {}
         self.changed = None
+        self.tagged = None
 
     @staticmethod
     def read(folders):
@@ -338,11 +342,34 @@ class Formulas:
                 continue
             if step := steps.get(id(d)):
                 hit["step"] = step
+            hit |= self.handled(name, d.get(OWN_TAGS) or [])
             if p.get("ignoreAttackerProperty") or p.get("trueDamage") or not hit["formula"]:
                 left = True
             elif hit not in found:
                 found.append(hit)
         return found, left
+
+    def handled(self, name, tags):
+        """The formula of an attack that another ability of the character has, by its own name, and
+        the flat damage that effects add to it."""
+        if self.tagged is None:
+            self.tagged = {}
+            for other, ability in self.abilities.items():
+                for mixin in dicts(ability):
+                    if mixin.get("$type") == "ModifyDamageMixin":
+                        for tag in mixin.get("attackTags") or []:
+                            self.tagged.setdefault((self.files[other], tag), []).append((other, mixin))
+        found, added = {}, {}
+        for tag in tags:
+            for other, mixin in self.tagged.get((self.files[name], tag), []):
+                direct = tokens(mixin.get(DIRECT_SHARE))
+                if not (formula := self.damage(mixin, direct)):
+                    continue
+                if direct or mixin.get("damagePercentage"):
+                    found = {"ability": name_hash(other), "formula": formula}
+                elif formula not in (ways := added.setdefault(name_hash(other), [])):
+                    ways.append(formula)
+        return found | ({"added": list(map(list, added.items()))} if added else {})
 
     def steps(self, ability):
         """Stellar and Lunar hits have a tag without the step of the normal attack they stand for,

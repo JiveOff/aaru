@@ -410,8 +410,12 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
 - The Stellar normal attacks of a skill have no kind in the data: they go with the `action` and the
   `move` of the same step, and only one of
   Stellar-Conduct and Stellar Swirl has its field at a time: that leaves few possible amounts.
-- Flat damage that an effect adds to an animated attack (Ayato's, Cyno's, Arlecchino's, Emilie's,
-  Mavuika's) is in `added`, by ability: it is not an attack of its own. The file does not tell if
+- Some attacks have a placeholder in their ability, and their numbers in another one that knows them
+  by a name of their own (Nefer's shadows): `handled()` joins them. Her Veils of Falsehood are not
+  told: 0 to 3 are tried, 5 from her second constellation.
+- Flat damage that an effect adds to an attack known by its animation (Ayato's, Cyno's,
+  Arlecchino's, Emilie's, Mavuika's) or by such a name (Xilonen's, Mizuki's, Kinich's, Zibai's) is
+  in `added`, by ability: it is not an attack of its own. The file does not tell if
   the effect is there, so the hit is tried without it, then with one of its amounts.
 - Mavuika's burst takes all her Fighting Spirit, told by `special_energy`: each point adds a share
   of ATK to the burst, then for 7 s to her normal and charged attacks, not to the sprint.
