@@ -278,6 +278,9 @@ impl<'a> Scene<'a> {
                     stat if stat == own => &mut given.bonus,
                     _ => continue,
                 };
+                if change.value.is_none() && self.has_rule(buff, from, kind, element) {
+                    continue;
+                }
                 if buff.only.is_some() || change.reach.is_some() && attack.reach.is_none() {
                     return None;
                 }
@@ -297,6 +300,18 @@ impl<'a> Scene<'a> {
             }
         }
         Some(given)
+    }
+
+    /// Whether `Member::bonus` works out what this buff has no amount for.
+    fn has_rule(&self, buff: &Buff, from: &str, kind: Option<&str>, element: &str) -> bool {
+        let key = self.sheet(from).map(|sheet| &sheet.character.key);
+        RULES.bonus.iter().any(|rule| {
+            let started = rule.started.as_ref();
+            started.is_some_and(|started| started.buff.is(&buff.ability))
+                && key == Some(&rule.of)
+                && kind == Some(&rule.kind)
+                && rule.element.as_deref().is_none_or(|known| known == element)
+        })
     }
 
     /// Whether earlier hits took all those of a buff. Its holders share them, in the same state

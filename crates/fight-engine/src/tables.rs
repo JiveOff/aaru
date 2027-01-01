@@ -59,6 +59,12 @@ pub(crate) struct Talent {
     pub ascension: u32,
     #[serde(default)]
     pub constellation: u32,
+    /// A quest gives it, and the file does not tell if it is done.
+    #[serde(default)]
+    pub quest: bool,
+    /// What it adds for good to the character's own stats.
+    #[serde(default)]
+    pub stats: Stats,
     /// What a passive talent always gives.
     pub always: Option<Always>,
 }
@@ -143,6 +149,12 @@ pub(crate) struct Weapon {
     /// What it always gives. Empty if that is nothing.
     pub refinements: Vec<Stats>,
     pub always: Option<Always>,
+}
+
+impl Talent {
+    pub fn is_open(&self, character: &crate::file::Character) -> bool {
+        self.constellation <= character.constellation && self.ascension <= character.ascension
+    }
 }
 
 impl Worn {

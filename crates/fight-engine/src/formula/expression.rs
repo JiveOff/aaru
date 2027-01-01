@@ -43,6 +43,23 @@ impl Values {
             sure: true,
         }
     }
+
+    /// Either these or the others.
+    pub fn or(mut self, others: Self) -> Self {
+        let count = self.all.len();
+        for value in others.all {
+            self.add(value);
+        }
+        self.sure &= others.sure && self.all.len() == count;
+        self
+    }
+
+    fn add(&mut self, value: f64) {
+        let same = |known: &f64| (known / value - 1.0).abs() < 1e-9;
+        if !self.all.iter().any(same) {
+            self.all.push(value);
+        }
+    }
 }
 
 /// The value taken by each parameter that can have many, and how many it has.
@@ -77,22 +94,18 @@ impl<'a> Known<'a> {
             };
         }
         let mut way = Way::default();
-        let mut all: Vec<f64> = Vec::new();
+        let mut found = Values::default();
         let mut lost = false;
         for _ in 0..MOST_WAYS {
             way.open.clear();
             match self.value(ability, formula, &mut way) {
-                Some(value) if value > 0.0 => {
-                    if !all.iter().any(|known| (known / value - 1.0).abs() < 1e-9) {
-                        all.push(value);
-                    }
-                }
+                Some(value) if value > 0.0 => found.add(value),
                 Some(_) => {}
                 None => lost = true,
             }
             if !way.next() {
-                let sure = all.len() <= 1 && !lost;
-                return Values { all, sure };
+                found.sure = found.all.len() <= 1 && !lost;
+                return found;
             }
         }
         Values::default()

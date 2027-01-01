@@ -343,9 +343,15 @@ fn a_burst_gives_a_bonus_that_the_file_may_not_date() {
     let mut dated = buff(1050, "c1", "def", 0.0);
     dated["ability"] = json!(BURST);
     events.insert(1, dated);
-    let mut file = fight(after_ten(events));
+    let mut file = fight(after_ten(events.clone()));
     file["build"]["characters"][0]["constellation"] = json!(2);
     let check = formula(&file);
+    assert_eq!(counts(&check), (11, 0, 0));
+    assert_eq!(check.findings.len(), 1);
+
+    // Later files tell it at any constellation, without its amount.
+    events[1]["stats"] = json!([{ "stat": "damage", "attacks": ["normal"] }]);
+    let check = formula(&fight(after_ten(events)));
     assert_eq!(counts(&check), (11, 0, 0));
     assert_eq!(check.findings.len(), 1);
 }
@@ -576,6 +582,33 @@ fn a_passive_can_follow_a_stat_up_to_a_limit() {
     tables["abilities"]["2"]["attacks"][0]["reach"] = json!(null);
     let check = formula_with(&fight(vec![hit(100, 207.0)]), &tables);
     assert_eq!(check.reasons[&Reason::Amount], 1);
+}
+
+#[test]
+fn a_passive_can_add_to_the_stats_for_good() {
+    let (mut tables, hit) = with_skill("cryo");
+    let passive = json!({ "levels": [[]], "ascension": 1, "stats": { "cryo_dmg_": 0.2 } });
+    tables["characters"]["Skirk"]["talents"]["a3"] = passive;
+    tables["characters"]["Skirk"]["ascensions"] = json!([{}, {}]);
+    // 230 x 2 / 2 x 0.9, then with 20% more.
+    let mut file = fight(vec![hit(100, 207.0)]);
+    let check = formula_with(&file, &tables);
+    assert_eq!((check.confirmed, check.unchecked), (1, 0));
+    file["build"]["characters"][0]["ascension"] = json!(1);
+    file["events"] = json!([hit(100, 248.4)]);
+    let check = formula_with(&file, &tables);
+    assert_eq!((check.confirmed, check.unchecked), (1, 0));
+}
+
+#[test]
+fn a_passive_from_a_quest_may_be_there() {
+    let (mut tables, hit) = with_skill("cryo");
+    tables["characters"]["Skirk"]["talents"]["extra"] = json!({ "levels": [[0.5]], "quest": true });
+    tables["abilities"]["2"]["params"]["star"]["changes"] =
+        json!([["Skirk", "extra", null, ["%1"]]]);
+    // 230 x 2 / 2 x 0.9, then with 250%.
+    let check = formula_with(&fight(vec![hit(100, 207.0), hit(200, 258.75)]), &tables);
+    assert_eq!((check.inferred, check.unchecked), (2, 0));
 }
 
 #[test]

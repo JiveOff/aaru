@@ -355,6 +355,12 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   Severed Fate, Furina's second passive), it is a `formula` of the stats of that moment, with its
   limit in `most`. `reach` is the type of attack (melee, range, none, default) that some are for only. Without an amount
   that the data tells, the hits it would raise are not checked.
+- A passive that adds to the character's own stats for good (Xingqiu's Hydro damage, Kokomi's CRIT
+  Rate) has them in `stats`. One that a quest gives (`quest`: Hexerei's, Yae Miko's third) may not be
+  there, and the file does not tell: the hit is tried with and without, and is `inferred` if that
+  changes it. Aaru has the same for the bonuses it lists, from the packets.
+- A buff without its amount leaves its hits out, unless a `[[bonus]]` of `rules.toml` works it out
+  (Skirk's Extinction).
 - Older files have no event for the Pyro, Hydro and Dendro resonances: `rules.toml` has their
   stats, for full teams.
 - Skirk's passive raises the skill of the whole team, not only hers.

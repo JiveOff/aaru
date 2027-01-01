@@ -29,6 +29,9 @@ impl<'a> Sheet<'a> {
         let kind = tables.characters.get(key)?;
         sheet.add_all(&tables.character_stats(kind, character.level)?);
         sheet.add_all(kind.ascensions.get(character.ascension as usize)?);
+        for talent in kind.talents.values().filter(|t| t.is_open(character)) {
+            sheet.add_all(&talent.stats);
+        }
         let kind = tables.weapons.get(&weapon.key)?;
         sheet.add_all(&tables.weapon_stats(kind, weapon.level)?);
         sheet.add_all(kind.ascensions.get(weapon.ascension as usize)?);

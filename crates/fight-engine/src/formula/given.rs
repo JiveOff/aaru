@@ -118,11 +118,10 @@ fn worn<'a>(sheet: &Sheet, tables: &'a Tables) -> Vec<(&'a Always, u32)> {
 }
 
 fn passives<'a>(sheet: &Sheet, tables: &'a Tables) -> impl Iterator<Item = &'a Always> {
-    let (ascension, constellation) = (sheet.character.ascension, sheet.character.constellation);
+    let character = sheet.character;
     let kind = tables.characters.get(&sheet.character.key);
     let talents = kind.into_iter().flat_map(|kind| kind.talents.values());
-    let open =
-        talents.filter(move |t| t.ascension <= ascension && t.constellation <= constellation);
+    let open = talents.filter(move |talent| talent.is_open(character));
     open.filter_map(|talent| talent.always.as_ref())
 }
 

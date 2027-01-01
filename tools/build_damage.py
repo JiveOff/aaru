@@ -125,7 +125,9 @@ def talents(character, avatar, t, formulas):
 
     def add(name, rows, config, **needs):
         found[name] = {"levels": numbers(rows), **needs}
-        passive = name[0] in "ac" and name[1:].isdigit()
+        if stats := given(rows[0].get("addProps", [])):
+            found[name]["stats"] = stats
+        passive = name == "extra" or name[0] in "ac" and name[1:].isdigit()
         if passive and (effect := formulas.always(config, [rows[0]["paramList"]])):
             found[name]["always"] = effect
         return formulas.learn(character, name, config)
@@ -141,6 +143,11 @@ def talents(character, avatar, t, formulas):
     for i, passive in enumerate(depot.get("inherentProudSkillOpens", []), 1):
         ascension = passive.get("needAvatarPromoteLevel", 0)
         of_group(f"a{i}", passive.get("proudSkillGroupId"), ascension=ascension)
+    # The list of those that a quest gives has a name that changes with each version.
+    for field, listed in depot.items():
+        if isinstance(listed, list) and field != "inherentProudSkillOpens":
+            for passive in (p for p in listed if isinstance(p, dict)):
+                of_group("extra", passive.get("proudSkillGroupId"), quest=True)
     constellations = {c["talentId"]: c for c in t["AvatarTalent"]}
     for i, talent in enumerate(depot.get("talents", []), 1):
         if row := constellations.get(talent):

@@ -30,6 +30,8 @@ pub(super) struct Member<'a> {
     kind: &'a Character,
     constellation: u32,
     talents: HashMap<String, &'a [f64]>,
+    /// The same with the passive that a quest gives, if there is one.
+    complete: Option<HashMap<String, &'a [f64]>>,
     bonuses: Vec<&'a Bonus>,
 }
 
@@ -85,13 +87,16 @@ impl<'a> Member<'a> {
             own + 3 * kind.raised.iter().filter(raised).count() as u32
                 + together.map(|rule| rule.by).sum::<u32>()
         };
-        let open = kind.talents.iter().filter(|(_, talent)| {
-            talent.constellation <= constellation && talent.ascension <= character.ascension
-        });
-        let talents = open.map(|(name, talent)| {
-            let index = (level(name) as usize).checked_sub(1)?;
-            Some((name.clone(), talent.levels.get(index)?.as_slice()))
-        });
+        let open = |quest: bool| {
+            let open = kind.talents.iter();
+            let open = open.filter(move |(_, t)| t.is_open(character) && (quest || !t.quest));
+            let numbers = open.map(|(name, talent)| {
+                let index = (level(name) as usize).checked_sub(1)?;
+                Some((name.clone(), talent.levels.get(index)?.as_slice()))
+            });
+            numbers.collect::<Option<HashMap<_, _>>>()
+        };
+        let later = kind.talents.values().any(|talent| talent.quest);
         let worn = |bonus: &&Bonus| {
             let set = bonus.set.as_ref();
             bonus.of == key && set.is_none_or(|set| sheet.wears(set, 4))
@@ -103,7 +108,8 @@ impl<'a> Member<'a> {
             name: &member.name,
             kind,
             constellation,
-            talents: talents.collect::<Option<_>>()?,
+            talents: open(false)?,
+            complete: later.then(|| open(true)).flatten(),
             bonuses: RULES.bonus.iter().filter(worn).collect(),
         })
     }
@@ -261,14 +267,21 @@ impl<'a> Member<'a> {
     ) -> impl Fn(u64, &'a Vec<Token>) -> Values {
         let params = self.pinned(place, strike);
         move |ability, formula| {
-            let known = Known {
-                tables: self.tables,
-                talents: &self.talents,
-                key: self.key,
-                params: params.clone(),
-                stat: &|stat| self.scene.stat(stat, self.name, at),
+            let with = |talents| {
+                let known = Known {
+                    tables: self.tables,
+                    talents,
+                    key: self.key,
+                    params: params.clone(),
+                    stat: &|stat| self.scene.stat(stat, self.name, at),
+                };
+                known.values(ability, formula)
             };
-            known.values(ability, formula)
+            let values = with(&self.talents);
+            match &self.complete {
+                Some(complete) => values.or(with(complete)),
+                None => values,
+            }
         }
     }
 
