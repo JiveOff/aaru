@@ -16,7 +16,7 @@ use state::Left;
 const ACROSS: usize = 3;
 /// Kinds of puzzles always in sight.
 const FIRST: usize = 5 * ACROSS;
-const TILE_WIDTH: f32 = 77.;
+const TILE_WIDTH: f32 = 74.;
 const TILE_HEIGHT: f32 = 68.;
 const GAP: f32 = 6.;
 const PICTURE: f32 = 26.;
@@ -171,7 +171,7 @@ impl MapView {
         })
     }
 
-    fn labels_among(&self, filters: &MapFilters) -> impl Iterator<Item = (u64, &Label)> {
+    pub(super) fn labels_among(&self, filters: &MapFilters) -> impl Iterator<Item = (u64, &Label)> {
         let groups = self.groups().iter();
         let labels = groups.flat_map(|group| group.labels.iter().map(|label| (group.id, label)));
         labels.filter(move |(_, label)| filters.shows_point(label.id))
@@ -246,7 +246,11 @@ impl MapView {
             // Drawn on its own.
             let places = places.filter(move |place| Some(place.id) != own);
             let (ticked, places): (Vec<&Place>, Vec<&Place>) = places.partition(is_ticked);
-            let ticked = if filters.opened { ticked } else { Vec::new() };
+            let ticked = if filters.shows_found(label.id) {
+                ticked
+            } else {
+                Vec::new()
+            };
             let is_open = |p: &&Place| label.id == LABEL && quests::is_open(p.id, &model.account);
             let (open, places): (Vec<&Place>, Vec<&Place>) = places.into_iter().partition(is_open);
             let is_quest = label.id == LABEL;
@@ -303,8 +307,9 @@ impl MapView {
             let Puzzle { id, label, at } = *puzzle;
             let state = left.state(id);
             let wanted = match state {
-                Some(_) => filters.opened,
-                None => filters.unseen,
+                Some(_) => filters.shows_found(label),
+                // Each kind has its own switch.
+                None => self.only.is_none() || filters.whole.1.contains(&label),
             };
             let wanted = wanted && filters.shows_puzzle(label);
             if !wanted || !(is_chosen(id) || self.floors.shows_point(id)) {
@@ -326,10 +331,7 @@ impl MapView {
         let marks = all
             .filter(|(at, ..)| seen(*at))
             .map(|(at, ids, label, found)| {
-                let layers = [
-                    Some(Layer::Puzzle(label)),
-                    Some(if found { Layer::Opened } else { Layer::Unseen }),
-                ];
+                let layers = [Some(Layer::Puzzle(label)), found.then_some(Layer::Opened)];
                 Mark {
                     at,
                     what: What::Puzzle(label, ids.len()),
@@ -477,7 +479,9 @@ impl Stats {
         let map = self.map_view.map;
         let searching = !self.query(cx).is_empty();
         let route = self.map_view.chosen_material();
-        let on = self.map_view.labels_on().chain(route);
+        let filters = self.map_view.filters_wanted();
+        let on = self.map_view.labels_on();
+        let on = on.chain(self.map_view.labels_among(&filters)).chain(route);
         let missing = on
             .map(|(group, _)| group)
             .chain(self.map_view.listed_groups(searching))
@@ -571,7 +575,10 @@ impl Stats {
         note: Option<Div>,
     ) -> Option<AnyElement> {
         let view = &self.map_view;
-        let (group, label) = view.labels_on().find(|(_, known)| known.id == label)?;
+        let filters = view.filters_wanted();
+        let (group, label) = view
+            .labels_among(&filters)
+            .find(|(_, known)| known.id == label)?;
         let mut gates = view.site.gates.get(&view.map.scene).into_iter().flatten();
         let mut places = view.found(group, label.id).iter();
         let at = match gates.find(|gate| gate.id == id) {
@@ -581,7 +588,7 @@ impl Stats {
         let rows = note_rows(note.is_some());
         let finished = quests::is_done(id, &model.account.quests);
         let ticked = finished || model.ticks.has(view.map, id);
-        if ticked && !view.filters.opened {
+        if ticked && !filters.shows_found(label.id) {
             return None;
         }
         let open = quests::is_open(id, &model.account);
@@ -775,7 +782,7 @@ impl Stats {
             }
             None => self.text().number(label.count as f64),
         };
-        let on = self.map_view.is_on(toggle);
+        let on = self.map_view.is_shown(toggle);
         let light = self.map_view.light(toggle);
         // It grows into place when it is turned on.
         let side = px((PICTURE * (0.72 + 0.28 * light.pop())).round());

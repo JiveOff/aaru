@@ -136,9 +136,10 @@ impl Stats {
         let view = &self.map_view;
         let left = view.left.as_ref()?;
         let mut puzzles = left.puzzles.iter();
-        let puzzle = puzzles.find(|p| p.id == id && view.filters.shows_puzzle(p.label))?;
+        let filters = view.filters_wanted();
+        let puzzle = puzzles.find(|p| p.id == id && filters.shows_puzzle(p.label))?;
         let state = left.state(id);
-        if state.is_some() && !view.filters.opened {
+        if state.is_some() && !filters.shows_found(puzzle.label) {
             return None;
         }
         let text = self.text().map;

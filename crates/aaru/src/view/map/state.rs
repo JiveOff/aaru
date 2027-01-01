@@ -81,6 +81,8 @@ pub(in crate::view) struct MapView {
     pub(super) chosen: Option<Chosen>,
     /// The only things on the map, and how many, after a click on their yellow number.
     pub(super) only: Option<(Sought, usize)>,
+    /// The kinds that the player added to it, in order.
+    pub(super) more: Vec<Layer>,
     pub(super) aimed: Option<[f32; 2]>,
     /// Whose map it is.
     pub(super) account: Option<u64>,
@@ -113,6 +115,7 @@ impl Default for MapView {
             bounds: Rc::default(),
             chosen: None,
             only: None,
+            more: Vec::new(),
             aimed: None,
             account: None,
             filters: MapFilters::default(),
@@ -304,8 +307,61 @@ impl MapView {
         }
     }
 
+    /// On the map. While a yellow number is on, only the kinds added to it are there whole.
+    pub(super) fn is_shown(&self, toggle: Toggle) -> bool {
+        if self.only.is_none() {
+            return self.is_on(toggle);
+        }
+        let mut more = self.more.iter();
+        match toggle {
+            Toggle::Layer(Layer::Opened | Layer::LikelyOpened | Layer::Unseen) | Toggle::Trail => {
+                false
+            }
+            Toggle::Layer(Layer::ClosedQuests) => self.is_on(toggle),
+            Toggle::Layer(layer) => self.more.contains(&layer),
+            Toggle::Puzzles => more.any(|layer| matches!(layer, Layer::Puzzle(_))),
+            Toggle::Points(group) => {
+                let labels = self.labels_of(group);
+                more.any(|layer| matches!(layer, Layer::Points(id) if labels.contains(id)))
+            }
+            _ => self.is_on(toggle),
+        }
+    }
+
+    /// What a click adds to a yellow number, or takes away. `None` for what goes with no kind.
+    pub(super) fn kinds_of(&self, toggle: Toggle) -> Option<Vec<Layer>> {
+        match toggle {
+            Toggle::Layer(layer @ (Layer::Chests(_) | Layer::Points(_) | Layer::Puzzle(_))) => {
+                Some(vec![layer])
+            }
+            Toggle::Puzzles => {
+                let kinds = self.puzzle_kinds().iter();
+                Some(kinds.map(|kind| Layer::Puzzle(kind.id)).collect())
+            }
+            Toggle::Points(group) => {
+                let filters = &self.filters;
+                let chosen =
+                    |id: &u64| filters.shows_point(*id) || filters.points_aside.contains(id);
+                let labels = self.labels_of(group).into_iter().filter(chosen);
+                Some(labels.map(Layer::Points).collect())
+            }
+            _ => None,
+        }
+    }
+
+    /// Without touching the settings.
+    pub(super) fn turn_more(&mut self, toggle: Toggle, kinds: &[Layer], animated: bool) {
+        let on = !self.is_shown(toggle);
+        self.moves.turn(toggle, on, animated);
+        self.more.retain(|layer| !kinds.contains(layer));
+        if on {
+            self.more.extend(kinds);
+        }
+        self.site.forget_failures();
+    }
+
     pub(super) fn light(&self, toggle: Toggle) -> Light {
-        self.moves.light(toggle, self.is_on(toggle))
+        self.moves.light(toggle, self.is_shown(toggle))
     }
 
     /// What has something to show on the map, for its points to come in once they are known.
@@ -348,8 +404,34 @@ impl MapView {
         self.moves.follow_route(route, animated);
     }
 
+    /// Those of the player, or what a yellow number leaves and the kinds added to it.
+    pub(super) fn filters_wanted(&self) -> MapFilters {
+        let Some((only, _)) = self.only else {
+            return self.filters.clone();
+        };
+        let mut filters = MapFilters {
+            gates_off: self.gate_labels(),
+            ..only.filters(self.filters.clone())
+        };
+        for layer in &self.more {
+            match layer {
+                Layer::Chests(kind) => filters.add_kind(*kind),
+                Layer::Points(id) => filters.add_point(*id),
+                Layer::Puzzle(kind) => filters.add_puzzle(*kind),
+                _ => {}
+            }
+        }
+        filters
+    }
+
+    /// All the kinds of teleport points, on or not.
+    fn gate_labels(&self) -> BTreeSet<u64> {
+        let on = self.labels_on().map(|(_, label)| label.id);
+        on.chain(self.filters.gates_off.iter().copied()).collect()
+    }
+
     pub(super) fn filters_drawn(&self) -> MapFilters {
-        let mut filters = self.filters.clone();
+        let mut filters = self.filters_wanted();
         if self.routes.open {
             let oculi = ChestKind::OCULI.map(|(item, ..)| ChestKind::Oculus(item));
             filters = MapFilters {
@@ -359,14 +441,11 @@ impl MapView {
                 puzzles_apart: BTreeSet::new(),
                 trail: false,
                 points: BTreeSet::new(),
-                gates_off: self.labels_on().map(|(_, label)| label.id).collect(),
+                gates_off: self.gate_labels(),
                 hidden: ChestKind::ALL.into_iter().chain(oculi).collect(),
                 mora: false,
                 ..filters
             };
-        } else if let Some((only, _)) = self.only {
-            filters = only.filters(filters);
-            filters.gates_off = self.labels_on().map(|(_, label)| label.id).collect();
         }
         for layer in self.moves.leaving() {
             match layer {
@@ -616,6 +695,9 @@ pub(super) fn plan_layers(scene: &Rc<Scene>) -> Vec<Div> {
 }
 
 pub(super) fn shows(filters: &MapFilters, kind: ChestKind, state: Option<State>) -> bool {
+    if filters.whole.0.contains(&kind) {
+        return true;
+    }
     let state = match state {
         Some(State::Opened) => filters.opened,
         Some(State::LikelyOpened) => filters.likely_opened,
@@ -627,7 +709,8 @@ pub(super) fn shows(filters: &MapFilters, kind: ChestKind, state: Option<State>)
 
 pub(super) fn shows_challenge(filters: &MapFilters, challenge: &Challenge) -> bool {
     let wanted = filters.shows_puzzle(challenge.task.label());
-    wanted && (filters.opened || challenge.progress != Progress::Done)
+    let found = filters.shows_found(challenge.task.label());
+    wanted && (found || challenge.progress != Progress::Done)
 }
 
 #[cfg(test)]

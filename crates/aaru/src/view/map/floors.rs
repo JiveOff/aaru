@@ -140,10 +140,7 @@ impl MapView {
     }
 
     fn count_on(&self, floor: &Floor, model: &Model) -> usize {
-        let filters = &match self.only {
-            Some((sought, _)) => sought.filters(self.filters.clone()),
-            None => self.filters.clone(),
-        };
+        let filters = &self.filters_wanted();
         let is_there = |id| self.floors.of_point(id) == Some(floor.id);
         let holds = |at: [f32; 3]| {
             let seen = floor.has(self.map.place(at), 0.);
@@ -160,17 +157,18 @@ impl MapView {
             let spots = spots.filter(|s| shows(filters, s.kind, left.state(s.id)));
             let puzzles = left.puzzles.iter().filter(|p| {
                 let on = match left.state(p.id) {
-                    Some(_) => filters.opened,
-                    None => filters.unseen,
+                    Some(_) => filters.shows_found(p.label),
+                    None => self.only.is_none() || filters.whole.1.contains(&p.label),
                 };
                 on && filters.shows_puzzle(p.label)
             });
             spots.map(|s| s.id).chain(puzzles.map(|p| p.id))
         });
-        let labels = self.labels_on().filter(|_| self.only.is_none());
+        let labels = self.labels_among(filters);
         let points = labels.flat_map(|(group, label)| {
             let places = self.found(group, label.id).iter().map(|p| p.id);
-            places.filter(|id| filters.opened || !self.is_done(model, *id))
+            let found = filters.shows_found(label.id);
+            places.filter(move |id| found || !self.is_done(model, *id))
         });
         let points = left.chain(points).filter(|id| is_there(*id));
         chests.count() + challenges.count() + points.count()
