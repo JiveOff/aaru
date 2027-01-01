@@ -1905,7 +1905,7 @@ fn works_out_what_a_character_gives_itself() {
     assert_eq!(stats, [(Stat::Atk, Some(400.0)), (pyro, None)]);
 }
 
-/// Bennett in his own zone when it appears: the game tells it with the zone's abilities.
+/// Bennett in his own zone when it appears.
 #[test]
 fn a_zone_gives_to_those_already_in_it() {
     const ZONE: u64 = 7001;
@@ -1931,9 +1931,10 @@ fn a_zone_gives_to_those_already_in_it() {
         ),
         group(p().reaction.data, &[changes(BENNETT_BURST, &[])]),
     ];
-    let mut message = group(p().abilities.entry, &added);
-    message.extend(group(p().abilities.entry, &start));
-    combat.command(900, p().abilities.command, &message);
+    let added = group(p().abilities.entry, &added);
+    combat.command(800, p().abilities.command, &added);
+    let start = group(p().first_effects.entry, &start);
+    combat.command(900, p().first_effects.command, &start);
     let body = hit(DANICA, SLIME, 100.0, 1, &[]);
     combat.command(1000, p().combat.command, &body);
     let fight = &combat.fights[0];

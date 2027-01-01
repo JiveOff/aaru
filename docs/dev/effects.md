@@ -121,8 +121,11 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
   - `enemy`: its HP, or an element on it that is not followed (Lyney's passive, Dragon's Bane, the
     second half of Blizzard Strayer). On the timeline, never behind a hit.
   - Left out: Klee's constellation 4 (two attacks, one without the bonus).
-- The team's resonances start in command 27029, with the abilities, not in 6247. So does what a
-  zone gives to those who are in it when it appears: Bennett's burst on himself, Yelan's on her.
+- The team's resonances start in command 27029, with the abilities, not in 6247. So do a few
+  effects that a teammate gives (Mona's constellation 4).
+- What a zone gives to those who are in it when it appears comes in 22324 (`[first_effects]`), not in
+  6247: Bennett's burst on himself, Yelan's on her, Xiangling's constellation 6, Kazuha's
+  constellation 2.
 - Furina's burst: each time the count changes, kind 4 gives it, then the effect is taken
   off and put back on everyone. A line whose amount changed shows the highest, marked
   "(max)"; a hit shows the amount of its moment.

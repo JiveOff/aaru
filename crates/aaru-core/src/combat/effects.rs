@@ -37,8 +37,8 @@ impl Combat {
         }
     }
 
-    /// Those of the team start with its abilities, not in a report. So does what a zone gives to
-    /// those already in it, such as Bennett in his own.
+    /// Those of the team start with its abilities, not in a report. So do some that a teammate
+    /// gives.
     fn started_with(&mut self, at: i64, entry: Message) {
         let p = protocol::current();
         let int = |field| {
@@ -50,20 +50,21 @@ impl Combat {
             && let Some(target) = entry.int(p.reaction.target)
             && let step = int(p.effect.step).unwrap_or_default()
             && let own = int(p.effect.number).and_then(|n| self.abilities.get(&(target, n)))
-            && (int(p.effect.caster).is_some_and(|caster| caster != target)
+            && (is_from_another(entry, target)
                 || own.is_some_and(|effect| buffs::is_resonance(*effect, step)))
         {
             self.buff(at, target, entry, entry.message(p.reaction.data));
         }
     }
 
-    /// The state an enemy appears in: protected already, for example.
+    /// The state an enemy appears in, protected already for example, and what a zone gives to
+    /// those who are in it when it appears, such as Bennett in his own.
     pub(super) fn first_effects(&mut self, at: i64, message: Message) {
         let p = protocol::current();
         for entry in message.messages(p.first_effects.entry) {
             if entry.int(p.reaction.kind) == Some(p.effect.kind)
                 && let Some(target) = entry.int(p.reaction.target)
-                && self.own_effects.contains_key(&target)
+                && (self.own_effects.contains_key(&target) || is_from_another(entry, target))
             {
                 self.buff(at, target, entry, entry.message(p.reaction.data));
             }
@@ -556,6 +557,13 @@ impl Combat {
             }
         }
     }
+}
+
+/// Whether a step of an effect comes from somebody else, or from a zone.
+fn is_from_another(entry: Message, target: EntityId) -> bool {
+    let p = &protocol::current().effect;
+    let caster = entry.message(p.head).and_then(|head| head.int(p.caster));
+    caster.is_some_and(|caster| caster != target)
 }
 
 /// An amount used by an effect: hash of its name, and value.

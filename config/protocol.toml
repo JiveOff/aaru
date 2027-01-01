@@ -295,7 +295,7 @@ group = 7
 config = 13
 
 # Sent by the player's client under a second after an entity appears: the steps of effects
-# it starts with. `entry` is that of `[reaction]`.
+# it starts with, and those it gives to who is there. `entry` is that of `[reaction]`.
 [first_effects]
 command = 22324
 entry = 10
