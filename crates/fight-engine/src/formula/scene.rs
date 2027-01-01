@@ -588,8 +588,7 @@ impl<'a> Scene<'a> {
             });
             for change in changes {
                 let limited = self.allows(buff, change, attack);
-                let is_for = applies(change, kind, element, reaction, limited);
-                if !is_for {
+                if !applies(change, kind, element, reaction, limited) {
                     continue;
                 }
                 let near = at == ALWAYS && is_maybe(buff);
@@ -606,10 +605,10 @@ impl<'a> Scene<'a> {
                     stat if stat == own => Stat::Bonus,
                     _ => continue,
                 };
-                if change.value.is_none()
-                    && change.formula.is_none()
-                    && (self.has_rule(buff, from, kind, element) || self.is_own(buff, change, from))
-                {
+                let silent = change.value.is_none() && change.formula.is_none();
+                let found =
+                    || self.has_rule(buff, from, kind, element) || self.is_own(buff, change, from);
+                if silent && found() {
                     continue;
                 }
                 if change.reach.is_some() && attack.reach.is_none() {
