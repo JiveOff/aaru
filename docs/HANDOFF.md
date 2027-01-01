@@ -16,7 +16,7 @@ A one-minute video shows it in use:
 https://github.com/user-attachments/assets/47dc365e-6aa5-408e-acf9-9d368e3bb2ae
 
 Formerly "Genshin Helper", in a folder called `rust-rp`. The only trace left is
-`OLD_FOLDER` in `crates/aaru/src/settings.rs`, which must stay: it carries over the
+`OLD_FOLDER` in `crates/aaru/src/folders.rs`, which must stay: it carries over the
 user's history and settings.
 
 ## Working with the maintainer
@@ -111,6 +111,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `crates/aaru-core/src/bin/` | `record` (capture to file), `analyze` (explore a capture), `presence` (command-line presence), `listen` (what the WebSocket sends). |
 | `crates/aaru/src/engine.rs` | Capture, fights and Discord, off the UI thread. |
 | `crates/aaru/src/accounts.rs` | One folder per account, and the one on display. |
+| `crates/aaru/src/folders.rs`, `crates/aaru/src/folders/` | Where settings, data, state, cache and the socket are, and the move from the single folder of older versions (`migration.rs`). See `dev/account.md` and `dev/linux.md`. |
 | `crates/aaru/src/view.rs`, `crates/aaru/src/view/` | The window, one file per page. What a page alone remembers goes in a struct of its own there (`FightView`, `WishView`…), not in `Stats`. |
 | `crates/aaru/src/view/accounts.rs` | The account at the top of the menu, the list to switch, and the one in the settings to delete. |
 | `crates/aaru/src/view/motion.rs` | Movements in the window: pages, blocks, menu highlight. |
@@ -132,7 +133,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `crates/aaru-core/src/map/camps.rs` | The enemies beaten, until they come back. |
 | `crates/aaru-core/src/map/unfinished.rs`, `crates/aaru/src/view/map/routes/unfinished.rs` | The routes left before their end, and taking them up again. |
 | `crates/aaru-core/src/map/notebook.rs`, `crates/aaru/src/view/map/players.rs` | The routes made by players, read live from Qiqi's Notebook with its team's agreement: see `dev/routes.md`. |
-| `crates/aaru-core/src/online/images.rs`, `crates/aaru/src/assets.rs` | The game's images: downloaded when first shown, then kept in `images`, beside an installed Aaru, otherwise in `%APPDATA%\Aaru`. |
+| `crates/aaru-core/src/online/images.rs`, `crates/aaru/src/assets.rs` | The game's images: downloaded when first shown, then kept in `images`, in the user's cache: `%LOCALAPPDATA%\aaru-data` on Windows, `~/.cache/Aaru` on Linux. |
 | `crates/aaru/src/arrival.rs` | The grey shape in the place of an image that is not there yet, and how the image comes in. |
 | `crates/aaru/src/pictures.rs` | The same images once decoded: show them with `picture`, never with `img` and a name, or GPUI keeps them until Aaru closes. |
 | `crates/aaru-core/src/account/wiki.rs`, `crates/aaru/src/view/skills.rs` | What talents and constellations do, asked to gi.yatta.moe when a character's page is opened. Never written to disk: the maintainer does not want this data stored. |
@@ -172,8 +173,8 @@ ssh "$PC" 'cd Dev\Genshin\aaru && set "PATH=%USERPROFILE%\.cargo\bin;%PATH%" && 
 `tools/ask_admin.ps1` makes `aaru.exe` ask for administrator rights when it is opened, as
 the published one does. Without it, start it as administrator. Never use it on a `driver`
 build: Windows starts a program that asks for rights in a new environment, without the
-`APPDATA` or the redirections given by a script that does not have those rights itself, so
-it would open the real data.
+`APPDATA`, the `LOCALAPPDATA` or the redirections given by a script that does not have those
+rights itself, so it would open the real data.
 
 `AARU_COMMIT` is the commit shown at the bottom left of the window: the PC has no Git
 folder to read it from.
@@ -218,12 +219,14 @@ Then run a `.cmd` file on the PC like this one:
 cd /d %USERPROFILE%\Dev\Genshin\aaru
 set GPUI_KIT_DRIVER=stdin
 set APPDATA=%CD%\target\driver\appdata
+set LOCALAPPDATA=%CD%\target\driver\localappdata
 target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\steps.txt > target\driver\out.txt 2>&1
 ```
 
 - `steps.txt` holds one command per line: `wait 8000`, `click X Y`, `type`,
   `resize`, `screenshot <absolute path>.png`, `quit`.
-- Setting `APPDATA` keeps the check away from the user's real history.
+- Setting both `APPDATA` and `LOCALAPPDATA` keeps the check away from the user's real history:
+  the accounts are under the second. With `APPDATA` alone, it would open the real data.
 - A window cannot open from an SSH session. Start the `.cmd` with a temporary
   scheduled task (`schtasks /create … /it`, `/run`, then `/delete`).
 - The picture may land a second after the task ends: retry before assuming a

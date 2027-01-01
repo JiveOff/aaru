@@ -4,9 +4,17 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
 
 ## Accounts
 
-- `%APPDATA%\Aaru\<UID>\` holds one account's `characters.json`,
-  `account.json`, `history.jsonl`, `marks.json`, `wishes.json`, `gifts.json` and the `fights` folder.
-  Settings and `protocol.toml` stay in `Aaru\` and are shared.
+- `%LOCALAPPDATA%\aaru-data\accounts\<UID>\` (`~/.local/share/aaru-data/accounts/<UID>/` on
+  Linux) holds one account's `characters.json`, `account.json`, `history.jsonl`, `marks.json`,
+  `wishes.json`, `gifts.json` and the `fights` folder. Settings, `protocol.toml` and `tools.toml` are in
+  `%APPDATA%\Aaru` (`~/.config/Aaru`) and are shared.
+- Older versions kept everything in `%APPDATA%\Aaru` (`~/.config/Aaru`). An ordinary launch
+  moves it (`folders/migration.rs`): the files are copied, the copy is committed by renaming
+  `accounts.new` to `accounts`, and only then are the originals deleted. `settings.toml`,
+  `protocol.toml` and `tools.toml` only move when the config folder is not the old one, as with
+  `XDG_CONFIG_HOME` set; everything else leaves the old folder. When that cannot be done, for
+  example while another Aaru is still closing, this launch uses the old folder and the next one
+  tries again.
 - The UID is only known with the profile, which may come after the characters
   and the inventory. Until the character list arrives, messages about the player
   are set aside and the account on display does not change; then the previous
@@ -17,7 +25,7 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
   renamed `<UID>-<time>.deleted`, all or nothing, then removed in the background, or at the next
   launch if Aaru was closed too early. Not for the account being played, which would be
   written again. A new file must be added to `ALL` in `crates/aaru/src/accounts.rs`: it is how
-  the data from before the split, beside the settings, is told apart.
+  the data from before the split, at the root of `accounts/`, is told apart.
 - When a login starts while saved data is on display, the window goes back to the loading
   screen until the profile arrives (`Stats::advance`), once per login: the pages would
   change piece by piece. It then opens on the same page.

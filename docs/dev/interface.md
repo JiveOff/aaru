@@ -159,8 +159,10 @@ In both cases:
   either. Left before the end, the questions come back at the next launch.
 - A button in the Help settings plays it again, with `--replay` too. Accounts
   stay, and the answers replace the settings. The system keeps the one about the computer.
-- To see it as a new player does, start Aaru with `APPDATA` (`HOME`
-  outside Windows) set to an empty folder. It does not come by itself with `--replay`.
+- To see it as a new player does, start Aaru with `APPDATA` and `LOCALAPPDATA` set to empty
+  folders. Outside Windows, set `HOME` to an empty folder, with `APPDATA`, `XDG_CONFIG_HOME`,
+  `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` unset. It does not come by itself with
+  `--replay`.
 - What the questions show is made up. The overlay is the real one's drawing (`Preview`): a fight
   over a drawn screen, the pity over a character's wish art, downloaded like the other images, larger than it is in the game to be readable, the chests over a
   screenshot of the game by the maintainer (`crates/aaru/assets/onboarding/game.webp`), cut to what they show,
@@ -245,7 +247,9 @@ opens there with the computer, and it notifies before a loss.
     one, and removed when the setting is turned off or Aaru uninstalled.
   - Linux: by D-Bus, `org.freedesktop.Notifications`.
 - One Aaru at a time (`crates/aaru/src/instance.rs`): opened again, it calls the first one, which shows
-  its window. One per data folder, and never with `--replay`. It is given up first when
+  its window. There is one per settings folder on Windows, which names the event, and one per data
+  folder on Linux, which names the socket: there, an older Aaru, whose `aaru.sock` is in the old
+  folder, is found too. Never with `--replay`. It is given up first when
   quitting, or the Aaru started by an update would call the one that leaves.
 - With the computer (`crates/aaru/src/startup.rs`): `--hidden`, from a file in
   `~/.config/autostart` on Linux, or a task of Windows' scheduler, since the registry and the
