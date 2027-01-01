@@ -376,6 +376,8 @@ message Event {
   optional uint32 gadget = 12;
   // Also for a buff.
   optional bool on_cryo = 32;
+  // Three numbers, as for at.
+  repeated double impact = 35;
 
   // reaction, with from and to; also what raised the damage of a hit
   optional string reaction = 18;
@@ -419,6 +421,9 @@ message Event {
 
   // motion
   optional string state = 31;
+
+  // position, with of: the two axes of the ground around the height
+  repeated double at = 36;
 
   // application uses from, to and element; swap uses to
 }
