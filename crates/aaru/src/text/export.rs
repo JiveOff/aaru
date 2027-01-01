@@ -1,5 +1,7 @@
 //! Export of the account.
 
+use aaru_core::account::rarities::HiddenRarities;
+
 pub struct Export {
     pub account: &'static str,
     pub export_account: &'static str,
@@ -22,6 +24,23 @@ pub struct Export {
     pub copied: &'static str,
     pub export_failed: &'static str,
     pub exported: &'static str,
+    /// Around the rarities, then between the last two.
+    pub without: [&'static str; 3],
+}
+
+impl Export {
+    /// The artifacts that no export has, for no one to take it for whole.
+    pub fn left_out(&self, hidden: &HiddenRarities) -> Option<String> {
+        let [before, after, and] = self.without;
+        let mut stars: Vec<String> = hidden.iter().map(|stars| format!("{stars}★")).collect();
+        let last = stars.pop()?;
+        let list = if stars.is_empty() {
+            last
+        } else {
+            format!("{}{and}{last}", stars.join(", "))
+        };
+        Some(format!("{before}{list}{after}"))
+    }
 }
 
 pub(super) static ENGLISH: Export = Export {
@@ -46,6 +65,7 @@ pub(super) static ENGLISH: Export = Export {
     copied: "Copied",
     export_failed: "Export failed",
     exported: "Exported",
+    without: ["Without the spare ", " artifacts", " and "],
 };
 
 pub(super) static FRENCH: Export = Export {
@@ -70,4 +90,5 @@ pub(super) static FRENCH: Export = Export {
     copied: "Copié",
     export_failed: "Échec de l’export",
     exported: "Exporté",
+    without: ["Sans les artéfacts ", " non équipés", " et "],
 };

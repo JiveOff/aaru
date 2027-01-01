@@ -61,7 +61,14 @@ pub fn account() -> Account {
 
 pub fn shared(roster: &Roster, account: &Account, parts: &[Part]) -> Shared {
     let names = Names::load(Lang::English).unwrap();
-    Shared::new(UID, roster, account, &names, parts)
+    Shared::new(
+        UID,
+        roster,
+        account,
+        &names,
+        parts,
+        &HiddenRarities::default(),
+    )
 }
 
 #[test]
@@ -151,5 +158,22 @@ fn a_delta_only_has_what_changed() {
     assert!(
         back.iter()
             .any(|c| c[0] == "add" && c[2]["setKey"].is_string())
+    );
+}
+
+#[test]
+fn a_rarity_hidden_later_leaves_the_site() {
+    let names = Names::load(Lang::English).unwrap();
+    let (roster, account) = (roster(), account());
+    let with =
+        |hidden: &HiddenRarities| Shared::new(UID, &roster, &account, &names, &Part::ALL, hidden);
+    let mut hidden = HiddenRarities::default();
+    let before = with(&hidden);
+    assert_eq!(before.list("artifacts").len(), 1);
+    hidden.turn(before.list("artifacts")[0]["rarity"].as_u64().unwrap());
+    let changes = with(&hidden).changes(&before);
+    assert_eq!(
+        changes,
+        [json!(["del", ["artifacts", guid(4).to_string()]])]
     );
 }

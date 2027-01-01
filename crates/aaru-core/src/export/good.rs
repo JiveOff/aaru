@@ -4,6 +4,7 @@ use serde_json::{Map, Value, json};
 
 use crate::account::gear::{self, Stat, Sub};
 use crate::account::materials::{self, Kind};
+use crate::account::rarities::HiddenRarities;
 use crate::account::roster::{Artifact, Roster, Weapon};
 use crate::names::Names;
 
@@ -13,7 +14,8 @@ const TRAVELERS: [u64; 2] = [10000005, 10000007];
 
 /// A list of the format. A file without one is valid: Genshin Optimizer then leaves what
 /// it knows of that list alone. It must be whole when it is there, because by default the
-/// import deletes the artifacts and weapons that the file does not have.
+/// import deletes the artifacts and weapons that the file does not have. Only the spare
+/// artifacts of the rarities that the player hides are missing from it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
     Characters,
@@ -39,10 +41,10 @@ impl Part {
         }
     }
 
-    pub fn count(self, roster: &Roster, names: &Names) -> usize {
+    pub fn count(self, roster: &Roster, names: &Names, hidden: &HiddenRarities) -> usize {
         match self {
             Self::Characters => roster.characters.len(),
-            Self::Artifacts => roster.all_artifacts().count(),
+            Self::Artifacts => roster.shown_artifacts(hidden).count(),
             Self::Weapons => roster.all_weapons().count(),
             Self::Materials => materials(roster, names).len(),
         }
@@ -50,19 +52,28 @@ impl Part {
 }
 
 /// `names` must be in English: the format depends on it.
-pub fn export(roster: &Roster, names: &Names, parts: &[Part]) -> String {
-    let mut good = object(roster, names);
+pub fn export(roster: &Roster, names: &Names, parts: &[Part], hidden: &HiddenRarities) -> String {
+    let mut good = lists(roster, names, hidden);
     if let Some(lists) = good.as_object_mut() {
         for part in Part::ALL {
             if !parts.contains(&part) {
                 lists.remove(part.key());
             }
         }
+        // All hidden: an empty list would delete those that the tool knows.
+        if roster.artifact_count() > 0 && roster.shown_artifacts(hidden).next().is_none() {
+            lists.remove(Part::Artifacts.key());
+        }
     }
     good.to_string()
 }
 
+/// With every artifact, whatever its rarity.
 pub fn object(roster: &Roster, names: &Names) -> Value {
+    lists(roster, names, &HiddenRarities::none())
+}
+
+fn lists(roster: &Roster, names: &Names, hidden: &HiddenRarities) -> Value {
     let owner = |avatar: Option<u64>| avatar.map_or(String::new(), |id| character(id, names));
     let characters: Vec<Value> = roster
         .characters
@@ -79,7 +90,7 @@ pub fn object(roster: &Roster, names: &Names) -> Value {
         })
         .collect();
     let artifacts: Vec<Value> = roster
-        .all_artifacts()
+        .shown_artifacts(hidden)
         .filter_map(|owned| artifact(owned.artifact, &owner(owned.owner), names))
         .collect();
     let weapons: Vec<Value> = roster
@@ -246,18 +257,89 @@ mod tests {
         let good = object(&roster, &names);
         let expected = json!({ "HerosWit": 7, "Mora": 5_000_000_000u64 });
         assert_eq!(good["materials"], expected);
-        assert_eq!(Part::Materials.count(&roster, &names), 2);
+        assert_eq!(
+            Part::Materials.count(&roster, &names, &HiddenRarities::none()),
+            2
+        );
     }
 
     #[test]
     fn leaves_out_the_other_lists() {
         let names = Names::load(crate::lang::Lang::English).unwrap();
-        let good = export(&Roster::default(), &names, &[Part::Characters]);
+        let good = export(
+            &Roster::default(),
+            &names,
+            &[Part::Characters],
+            &HiddenRarities::default(),
+        );
         let good: Value = serde_json::from_str(&good).unwrap();
         let expected = json!({
             "format": "GOOD", "version": 3, "source": "Aaru", "characters": [],
         });
         assert_eq!(good, expected);
+    }
+
+    #[test]
+    fn leaves_out_the_hidden_rarities() {
+        let names = Names::load(crate::lang::Lang::English).unwrap();
+        let stars = |id: &u64| gear::artifact(*id).map(|kind| kind.stars);
+        let of = |wanted| {
+            let mut ids = (20_000..100_000).filter(|id| gear::artifact(*id).is_some());
+            ids.find(|id| stars(id) == Some(wanted)).unwrap()
+        };
+        // The sixth, a 1-star one, is worn.
+        let items: Map<String, Value> = [1, 2, 3, 4, 5, 1]
+            .into_iter()
+            .zip(1..)
+            .map(|(wanted, guid)| {
+                let artifact = json!({
+                    "id": of(wanted), "level": 1, "main": 10001, "subs": [],
+                    "inactive_subs": [], "locked": false,
+                });
+                (guid.to_string(), json!({ "Artifact": artifact }))
+            })
+            .collect();
+        let account = |equipped: &[u64]| -> Roster {
+            serde_json::from_value(json!({
+                "characters": [{
+                    "avatar": 10000087, "guid": 9, "level": 80, "experience": 0,
+                    "ascension": 6, "constellations": 0, "friendship": 1, "depot": 8701,
+                    "talents": [1, 1, 1], "base_talents": [1, 1, 1], "stats": {},
+                    "equipped": equipped,
+                }],
+                "items": items,
+            }))
+            .unwrap()
+        };
+        let exported = |roster: &Roster, hidden: &HiddenRarities| {
+            let good = export(roster, &names, &[Part::Artifacts], hidden);
+            let good: Value = serde_json::from_str(&good).unwrap();
+            let list = good.get("artifacts")?.as_array()?.iter();
+            let mut list: Vec<u64> = list.filter_map(|a| a["rarity"].as_u64()).collect();
+            list.sort_unstable();
+            assert_eq!(list.len(), Part::Artifacts.count(roster, &names, hidden));
+            Some(list)
+        };
+        let (worn, spare) = (account(&[6]), account(&[]));
+        let mut hidden = HiddenRarities::default();
+        assert_eq!(exported(&worn, &hidden), Some(vec![1, 4, 5]));
+        assert_eq!(exported(&spare, &hidden), Some(vec![4, 5]));
+        hidden.turn(3);
+        hidden.turn(4);
+        assert_eq!(exported(&spare, &hidden), Some(vec![3, 5]));
+        hidden.turn(3);
+        hidden.turn(4);
+        hidden.turn(4);
+        hidden.turn(5);
+        assert_eq!(exported(&spare, &hidden), None);
+        // What a fight was played with stays whole.
+        assert_eq!(
+            object(&spare, &names)["artifacts"]
+                .as_array()
+                .unwrap()
+                .len(),
+            6
+        );
     }
 
     #[test]

@@ -7,6 +7,7 @@ pub mod materials;
 mod packets;
 pub mod planner;
 pub mod quests;
+pub mod rarities;
 pub mod roster;
 pub mod sessions;
 #[cfg(test)]

@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::account::Account;
+use crate::account::rarities::HiddenRarities;
 use crate::account::roster::{Character, Roster};
 use crate::export::good;
 use crate::names::Names;
@@ -96,6 +97,7 @@ impl Shared {
         account: &Account,
         names: &Names,
         parts: &[Part],
+        hidden: &HiddenRarities,
     ) -> Self {
         let mut file = Map::new();
         let mut player = Map::from_iter([("uid".to_owned(), uid.into())]);
@@ -106,7 +108,7 @@ impl Shared {
                     file.insert("weapons".into(), weapons(roster, names));
                 }
                 Part::Artifacts => {
-                    file.insert("artifacts".into(), artifacts(roster, names));
+                    file.insert("artifacts".into(), artifacts(roster, names, hidden));
                 }
                 Part::Materials => {
                     let materials = good::materials(roster, names);
@@ -313,8 +315,8 @@ fn weapons(roster: &Roster, names: &Names) -> Value {
     in_order(weapons)
 }
 
-fn artifacts(roster: &Roster, names: &Names) -> Value {
-    let owned = roster.all_artifacts();
+fn artifacts(roster: &Roster, names: &Names, hidden: &HiddenRarities) -> Value {
+    let owned = roster.shown_artifacts(hidden);
     let artifacts = owned.filter_map(|owned| {
         let owner = location(owned.owner, names);
         let mut item = good::artifact(owned.artifact, &owner, names)?;

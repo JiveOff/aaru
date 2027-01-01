@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use aaru_core::account::rarities::HiddenRarities;
 use aaru_core::account::roster::Sort;
 use aaru_core::combat::Count;
 use aaru_core::lang::Lang;
@@ -83,6 +84,8 @@ pub struct Settings {
     pub wonderland_timer: bool,
     /// How the characters are listed, below the team.
     pub characters_by: Sort,
+    /// Artifacts left out of their page and of the exports.
+    pub hidden_rarities: HiddenRarities,
     pub rotation: Option<String>,
     pub animations: bool,
     pub tray: bool,
@@ -155,6 +158,7 @@ impl Default for Settings {
             show_health: false,
             wonderland_timer: true,
             characters_by: Sort::default(),
+            hidden_rarities: HiddenRarities::default(),
             rotation: None,
             animations: true,
             tray: false,

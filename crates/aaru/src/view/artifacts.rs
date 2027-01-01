@@ -44,7 +44,6 @@ const MAIN_STATS: [Stat; 15] = [
 pub(super) struct ArtifactView {
     pub(super) set: Option<u64>,
     pub(super) slot: Option<usize>,
-    pub(super) stars: Option<u64>,
     pub(super) main: Option<Stat>,
     pub(super) unequipped: bool,
     pub(super) sort: Sort,
@@ -54,7 +53,6 @@ impl ArtifactView {
     fn holds(&self, owned: &Owned, kind: &gear::Artifact) -> bool {
         self.set.is_none_or(|set| kind.set == set)
             && self.slot.is_none_or(|slot| kind.slot == slot)
-            && self.stars.is_none_or(|stars| kind.stars == stars)
             && !(self.unequipped && owned.owner.is_some())
     }
 }
@@ -64,7 +62,6 @@ impl Default for ArtifactView {
         Self {
             set: None,
             slot: None,
-            stars: None,
             main: None,
             unequipped: false,
             sort: Sort::CritValue,
@@ -80,7 +77,7 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let text = self.text();
-        let all: Vec<(Owned, gear::Artifact)> = model
+        let mut all: Vec<(Owned, gear::Artifact)> = model
             .roster
             .all_artifacts()
             .filter_map(|owned| Some((owned, gear::artifact(owned.artifact.id)?)))
@@ -91,6 +88,7 @@ impl Stats {
         let mut rarities: Vec<u64> = all.iter().map(|(_, kind)| kind.stars).collect();
         rarities.sort_unstable_by_key(|stars| Reverse(*stars));
         rarities.dedup();
+        all.retain(|(owned, _)| !self.settings.hidden_rarities.hides(owned));
         let mut list: Vec<Owned> = all
             .iter()
             .filter(|(owned, kind)| self.artifact_view.holds(owned, kind))
@@ -116,7 +114,8 @@ impl Stats {
                     .h_full()
                     .child(self.artifacts_header(cx))
                     .child(self.artifacts_summary(&list))
-                    .child(self.artifacts_filters(&mains, &rarities, cx))
+                    .child(self.artifacts_rarities(&rarities, cx))
+                    .child(self.artifacts_filters(&mains, cx))
                     .child(self.artifacts_sorts(cx))
                     .child(self.artifacts_grid(list, window, cx)),
             )
@@ -223,12 +222,28 @@ impl Stats {
             .children(facts.map(|(label, value)| v_flex().child(small(label)).child(big(value))))
     }
 
-    fn artifacts_filters(
-        &self,
-        mains: &[Stat],
-        rarities: &[u64],
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    /// Apart from the other filters: kept, and for the exports too.
+    fn artifacts_rarities(&self, rarities: &[u64], cx: &mut Context<Self>) -> impl IntoElement {
+        let text = self.text();
+        let chips = rarities.iter().map(|&stars| {
+            let shown = !self.settings.hidden_rarities.has(stars);
+            chip(format!("{stars}★"), shown)
+                .when(shown, |this| this.text_color(star_color(stars as u8)))
+                .when(!shown, |this| this.opacity(0.6))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.settings.hidden_rarities.turn(stars);
+                    this.engine.hide_rarities(&this.settings.hidden_rarities);
+                    this.save();
+                    this.filtered(cx);
+                }))
+                .into_any_element()
+        });
+        let detail = small(text.artifacts.rarity_detail).pl_2();
+        let chips = chips.chain([detail.into_any_element()]).collect();
+        chip_row("artifact-rarities", text.artifacts.rarity, chips)
+    }
+
+    fn artifacts_filters(&self, mains: &[Stat], cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let mut stats = Vec::new();
         for &stat in mains {
@@ -261,20 +276,6 @@ impl Stats {
                         this.filtered(cx);
                     }))
                     .child(picture("artifacts", format!("15031_{slot}")).size(px(22.))),
-            );
-        }
-        for &stars in rarities {
-            let active = self.artifact_view.stars == Some(stars);
-            slots.push(
-                chip(format!("{stars}★"), active)
-                    .when(!active, |this| {
-                        this.text_color(star_color(stars as u8).opacity(0.8))
-                    })
-                    .when(active, |this| this.text_color(star_color(stars as u8)))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.artifact_view.stars = (!active).then_some(stars);
-                        this.filtered(cx);
-                    })),
             );
         }
         slots.push(
@@ -527,7 +528,7 @@ impl Stats {
     }
 }
 
-fn chip_row(id: &'static str, label: &'static str, chips: Vec<Press>) -> Stateful<Div> {
+fn chip_row(id: &'static str, label: &'static str, chips: Vec<impl IntoElement>) -> Stateful<Div> {
     h_flex()
         // The same stat can be on two lines.
         .id(id)
