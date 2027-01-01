@@ -8,13 +8,14 @@ use aaru_core::combat::endgame::Endgame;
 use aaru_core::combat::history::Summary;
 use aaru_core::combat::origins::{Origin, hash};
 use aaru_core::combat::reactions::Reaction;
-use aaru_core::combat::{Applied, Combat, Count, Element, Gait, Move, Source};
+use aaru_core::combat::{Applied, Combat, Count, Element, Gait, Gauge, Move, Source};
 use aaru_core::export::fight_file;
 use aaru_core::export::gcsim;
 use aaru_core::lang::Lang;
 use aaru_core::names::Names;
 use aaru_core::protocol::tree::Message;
 use aaru_core::protocol::{self, PROP_HP, PROP_MAX_HP, PROP_RESISTS, Protocol};
+use chrono::{Local, TimeZone};
 
 const ODETTE: u64 = 134226701;
 const DANICA: u64 = 134226699;
@@ -1362,6 +1363,18 @@ fn exports_a_fight_without_anything_personal() {
 
     let without = fight_file::export(fight, &names, false).unwrap().unwrap();
     assert!(!without.contains("build"));
+}
+
+#[test]
+fn names_the_file_of_a_fight_after_its_start() {
+    let (mut combat, _) = fight_with_a_friend();
+    let names = Names::load(Lang::English).unwrap();
+    let fight = &mut combat.fights[0];
+    let start = Local.with_ymd_and_hms(2026, 12, 31, 15, 56, 23).unwrap();
+    fight.hits[0].at = start.timestamp_millis();
+    let name = fight_file::file_name(fight, &names);
+    assert!(name.starts_with("2026-12-31_15-56-23-"), "{name}");
+    assert!(name.ends_with(".fight.json"), "{name}");
 }
 
 fn engaged(monsters: &[u64]) -> Vec<u8> {
@@ -3184,5 +3197,67 @@ fn follows_what_is_left_of_each_element() {
             (3000, "hydro", Some(0.8), Some(0.084)),
             (3000, "burning", Some(2.0), Some(0.0)),
         ]
+    );
+}
+
+#[test]
+fn follows_the_bond_of_life() {
+    const PROP_BOND: u64 = 2004;
+    let (c, values) = (&p().change, p().props.command);
+    let set = |value: f32| {
+        let mut message = props(p().props.prop, &[(PROP_BOND, value)]);
+        message.push(int(p().props.entity, ODETTE));
+        message.concat()
+    };
+    let why = |amount: f32, reason| {
+        let prop = int(c.prop, PROP_BOND);
+        let reason = int(c.bond_reason, reason);
+        [prop, int(c.entity, ODETTE), float(c.amount, amount), reason].concat()
+    };
+    let mut combat = combat();
+    combat.command(0, values, &set(0.0));
+    combat.command(1000, p().combat.command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
+    let changes = [
+        (1100, 25090.47, 25090.47, c.bond_given),
+        // At the very time of a hit.
+        (1200, 23208.686, -1881.784, c.bond_taken),
+        // Only a name so far.
+        (1300, 23000.0, -208.686, 21),
+        (1400, 0.0, -23000.0, c.bond_paid),
+    ];
+    for (at, value, amount, reason) in changes {
+        if at == 1200 {
+            let body = hit(ODETTE, SLIME, 100.0, 2, &[]);
+            combat.command(at, p().combat.command, &body);
+        }
+        combat.command(at, values, &set(value));
+        combat.command(at, c.command, &why(amount, reason));
+    }
+
+    let names = Names::load(Lang::English).unwrap();
+    let text = fight_file::export(&combat.fights[0], &names, false);
+    let file: serde_json::Value = serde_json::from_str(&text.unwrap().unwrap()).unwrap();
+    let events = file["events"].as_array().unwrap();
+    let told: Vec<_> = events
+        .iter()
+        .filter(|e| e["type"] == "bond" || e["type"] == "hit")
+        .map(|e| serde_json::json!([e["type"], e["t"], e["value"], e["change"], e["cause"]]))
+        .collect();
+    let none = serde_json::Value::Null;
+    let expected = serde_json::json!([
+        ["hit", 0, none, none, none],
+        ["bond", 0, 0.0, none, none],
+        ["bond", 100, 25090.47, 25090.47, "talent"],
+        ["hit", 200, none, none, none],
+        ["bond", 200, 23208.686, -1881.784, "drain"],
+        ["bond", 300, 23000.0, -208.686, none],
+        ["bond", 400, 0.0, -23000.0, "paid"],
+    ]);
+    assert_eq!(serde_json::Value::from(told), expected);
+    assert!(
+        combat.fights[0]
+            .vitals
+            .iter()
+            .all(|v| v.gauge != Gauge::Bond)
     );
 }

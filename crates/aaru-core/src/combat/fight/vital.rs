@@ -1,4 +1,4 @@
-//! HP and energy.
+//! HP, energy and Bond of Life.
 
 use serde::{Deserialize, Serialize};
 
@@ -11,6 +11,8 @@ pub enum Gauge {
     Energy,
     /// What Skirk and Mavuika use instead of energy, see `Special`.
     Special,
+    /// Bond of Life, in HP. Without a maximum, and only in `Fight::bonds`.
+    Bond,
 }
 
 /// What a character's burst uses instead of energy. Its maximum is in `Vital`.
@@ -65,6 +67,8 @@ pub enum Cause {
     Drain,
     Fall,
     Statue,
+    /// A Bond of Life that is all paid.
+    Paid,
 }
 
 impl Cause {

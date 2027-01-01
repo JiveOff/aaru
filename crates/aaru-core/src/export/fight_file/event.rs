@@ -93,6 +93,8 @@ pub(super) enum Event {
     Energy(Level),
     #[serde(rename = "special_energy")]
     SpecialEnergy(Level),
+    /// Bond of Life.
+    Bond(Level),
 }
 
 #[derive(Serialize)]

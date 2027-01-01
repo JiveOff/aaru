@@ -458,12 +458,30 @@ impl Settings {
         if settings.keep_fights == 30 && !settings.keep_fights_chosen {
             settings.keep_fights = Self::default().keep_fights;
         }
+        // Off by default up to 0.1.6. Those who turned them off after using them have a key.
+        if settings.tools.key.is_empty() {
+            settings.tools.on = true;
+            settings.tools.by_default = true;
+        }
         let map = &mut settings.map;
         if map.challenges.take() == Some(true) && !map.puzzles {
             let tasks = [Task::Challenge, Task::Seelie];
             map.puzzles_apart.extend(tasks.map(Task::label));
         }
         Ok(settings)
+    }
+
+    /// At launch. Written only over settings that were read: the first launch is known by their
+    /// absence, and those of a newer version may come back.
+    pub fn make_tools_key(&mut self) -> Result<()> {
+        if !self.tools.make_key()? {
+            return Ok(());
+        }
+        let text = file(FILE).and_then(|path| fs::read_to_string(path).ok());
+        if text.is_some_and(|text| Self::read(&text).is_ok()) {
+            self.save()?;
+        }
+        Ok(())
     }
 
     pub fn save(&self) -> Result<()> {

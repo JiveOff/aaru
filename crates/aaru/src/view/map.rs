@@ -40,7 +40,7 @@ use self::state::{Decoded, forget, plan_layers, shows, shows_challenge};
 use super::achievements::check;
 use super::motion::slide;
 use super::*;
-use crate::assets::read_image;
+use crate::assets::{damages, read_image};
 use crate::settings::MapFilters;
 
 const CLOSEST: f32 = 4.;
@@ -315,7 +315,11 @@ impl Stats {
 
     /// Reads a picture away from the window's thread, once it is on this computer.
     fn want(&mut self, name: &str, cx: &mut Context<Self>) {
-        if self.map_view.pictures.contains_key(name) || !has_image(name) {
+        if self.map_view.pictures.contains_key(name) {
+            return;
+        }
+        let damaged = damages(name);
+        if !has_image(name) {
             return;
         }
         let name = name.to_owned();
@@ -332,14 +336,19 @@ impl Stats {
                 cx.background_executor().spawn(read).await
             };
             let _ = this.update(cx, |this, cx| {
-                // An unreadable one stays marked as being decoded: never asked again.
-                // The page may have been left since.
-                if let Some(frame) = read
-                    && let Some(decoded) = this.map_view.pictures.get_mut(&name)
-                {
-                    decoded.picture = Some(Arc::new(RenderImage::new([frame])));
+                let pictures = &mut this.map_view.pictures;
+                if let Some(frame) = read {
+                    // The page may have been left since.
+                    if let Some(decoded) = pictures.get_mut(&name) {
+                        decoded.picture = Some(Arc::new(RenderImage::new([frame])));
+                        cx.notify();
+                    }
+                } else if damages(&name) != damaged {
+                    // To be downloaded, then read again.
+                    pictures.remove(&name);
                     cx.notify();
                 }
+                // Any other unreadable one stays marked as being decoded: never asked again.
             });
         })
         .detach();

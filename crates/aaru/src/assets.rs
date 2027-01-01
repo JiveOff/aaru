@@ -91,6 +91,13 @@ pub fn is_coming(name: &str) -> bool {
     STORE.as_ref().is_some_and(|store| store.is_coming(name))
 }
 
+/// How many times this image was found damaged on the disk, or the site's answer for it was
+/// unreadable. To count before asking whether it is there: a failure to read it is only worth
+/// remembering while this stays the same.
+pub fn damages(name: &str) -> usize {
+    STORE.as_ref().map_or(0, |store| store.damages(name))
+}
+
 /// What to give to `img`. Draws nothing until the image is there.
 pub fn image(name: &str) -> String {
     if has_image(name) {

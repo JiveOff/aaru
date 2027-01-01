@@ -1,6 +1,7 @@
 //! The window: sidebar, history, and what the pages share.
 
 mod about;
+pub mod access;
 mod accounts;
 mod achievements;
 mod artifacts;
@@ -69,6 +70,7 @@ use aaru_core::names::Names;
 use aaru_core::online::github::Schedule;
 use aaru_core::online::updates;
 use aaru_core::wishes::ledger::Coin;
+use access::Requests;
 use accounts::AccountsView;
 use achievements::AchievementView;
 use artifacts::ArtifactView;
@@ -265,6 +267,7 @@ pub struct Stats {
     placement: Placement,
     stream: Stream,
     watched: Watched,
+    requests: Requests,
     accounts_view: AccountsView,
     sessions_view: SessionsView,
     stage: Stage,
@@ -344,6 +347,7 @@ impl Stats {
             placement: Placement::default(),
             stream: Stream::default(),
             watched: Watched::default(),
+            requests: Requests::default(),
             accounts_view: AccountsView::default(),
             sessions_view: SessionsView::default(),
             stage: match onboarding {
@@ -772,6 +776,7 @@ fn inner_size(window: &Window) -> Size<Pixels> {
 
 impl Render for Stats {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.follow_requests(window, cx);
         let engine = self.engine.clone();
         let model = engine.model();
         self.animated = !cx.reduce_motion();
@@ -799,7 +804,8 @@ impl Render for Stats {
             .children(self.import_window(&model, window, cx))
             .children(self.delete_window(cx))
             .children(self.hit_window(&model, cx))
-            .children(self.whats_new(cx));
+            .children(self.whats_new(cx))
+            .children(self.request_window(cx));
         if asking {
             let questions = self.onboarding(window, cx);
             return root.child(div().flex_1().min_h_0().w_full().children(questions));

@@ -13,7 +13,7 @@ use flate2::Compression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 
-use crate::combat::Fight;
+use crate::combat::{Cast, Fight};
 
 const EXTENSION: &str = ".json.gz";
 
@@ -42,7 +42,10 @@ pub fn load(folder: &Path, at: i64) -> Result<Fight> {
     let file = File::open(&path).with_context(|| path.display().to_string())?;
     let mut json = Vec::new();
     GzDecoder::new(file).read_to_end(&mut json)?;
-    serde_json::from_slice(&json).with_context(|| path.display().to_string())
+    let mut fight: Fight =
+        serde_json::from_slice(&json).with_context(|| path.display().to_string())?;
+    fight.casts.iter_mut().for_each(Cast::reread);
+    Ok(fight)
 }
 
 pub fn list(folder: &Path) -> BTreeSet<i64> {

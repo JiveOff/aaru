@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 use ureq::typestate::{WithBody, WithoutBody};
 use ureq::{Agent, RequestBuilder};
@@ -96,6 +96,13 @@ pub fn download_file(address: &str, max: u64) -> Result<Vec<u8>> {
     let request = agent.get(address).config().max_redirects(3).build();
     let mut answer = request.call()?;
     Ok(answer.body_mut().with_config().limit(max).read_to_vec()?)
+}
+
+/// Where this address sends to, without going there.
+pub fn redirection(address: &str) -> Result<String> {
+    let answer = agent(Duration::from_secs(20)).head(address).call()?;
+    let target = answer.headers().get("location");
+    Ok(target.context("no redirection")?.to_str()?.to_owned())
 }
 
 pub fn agent(timeout: Duration) -> Agent {

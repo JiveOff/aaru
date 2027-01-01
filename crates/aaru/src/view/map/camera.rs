@@ -9,6 +9,8 @@ use crate::view::*;
 /// Pixels of the screen for one of the map: the longest side of the smallest view, and the
 /// largest zoom.
 const SMALLEST: f32 = 920.;
+/// Half of Teyvat's image is only sea.
+const SMALLEST_TEYVAT: f32 = 1472.;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct Camera {
@@ -18,7 +20,12 @@ pub(super) struct Camera {
 }
 
 pub(super) fn farthest(map: &Map) -> f32 {
-    SMALLEST / map.size[0].max(map.size[1])
+    let smallest = if *map == maps::MAPS[0] {
+        SMALLEST_TEYVAT
+    } else {
+        SMALLEST
+    };
+    smallest / map.size[0].max(map.size[1])
 }
 
 /// Around the points shown together, in pixels of the screen.
