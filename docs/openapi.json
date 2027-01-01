@@ -750,6 +750,26 @@
           }
         }
       },
+      "OnTimer": {
+        "type": "object",
+        "required": [
+          "seconds",
+          "damage",
+          "dps"
+        ],
+        "properties": {
+          "seconds": {
+            "type": "number"
+          },
+          "damage": {
+            "type": "number"
+          },
+          "dps": {
+            "type": "number"
+          }
+        },
+        "description": "A DPS test of the Miliastra Wonderland, as the game counts it."
+      },
       "Fight": {
         "type": "object",
         "required": [
@@ -760,6 +780,7 @@
           "seconds",
           "damage",
           "dps",
+          "timer",
           "absorbed",
           "characters",
           "enemies"
@@ -795,6 +816,16 @@
           },
           "dps": {
             "type": "number"
+          },
+          "timer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OnTimer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "absorbed": {
             "type": "number",
@@ -918,6 +949,7 @@
           "seconds",
           "damage",
           "dps",
+          "timer",
           "characters",
           "enemies",
           "whole"
@@ -946,6 +978,16 @@
           },
           "dps": {
             "type": "number"
+          },
+          "timer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OnTimer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "characters": {
             "type": "array",
@@ -1082,6 +1124,7 @@
               "hp",
               "energy",
               "special_energy",
+              "bond",
               "buff",
               "press",
               "move",
@@ -1108,7 +1151,7 @@
           },
           "of": {
             "type": "string",
-            "description": "`ref`, for `hp` and energy."
+            "description": "`ref`, for `hp`, energy and `bond`."
           },
           "by": {
             "type": "string",

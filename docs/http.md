@@ -62,6 +62,9 @@ curl http://127.0.0.1:22780/access -H "Content-Type: application/json" \
    settings, here and for the WebSocket, until the player takes it back: then 401. Do not ask
    again by yourself, only when the player wants it.
 
+<https://jiveoff.github.io/aaru/try/> does all of this in a page, with Aaru 0.1.7 or
+later: its code, [tool.js](../pages/try/tool.js), can be copied.
+
 `request` still answers with the key until the key is used, in case an answer is lost.
 
 - The key of a web site only works from that site (`Origin`). A page without an address, such as a
@@ -118,7 +121,7 @@ included, not the fights that the player deleted, nor the one going on.
 |---|---|
 | `started` | First hit, in Unix milliseconds. Identifies the fight |
 | `mode` | Endgame mode, as in [fight-format.md](fight-format.md), or `null` |
-| `seconds`, `damage`, `dps` | As in [`fight`](websocket.md#fight) |
+| `seconds`, `damage`, `dps`, `timer` | As in [`fight`](websocket.md#fight) |
 | `characters` | The team, highest damage first: `id`, `key`, `name`, `damage`, `dps`, `hits`, `crits`, `best` |
 | `enemies` | `id`, `name`, and `count` for several of a kind |
 | `whole` | Whether Aaru still has its details. They are erased after a while, the totals stay |

@@ -9,8 +9,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use aaru_core::capture::decoder::{Decoded, Direction};
-use aaru_core::local::access::Access;
 use aaru_core::local::access::identity::Master;
+use aaru_core::local::access::{Access, Answer, Source};
 use aaru_core::local::protobuf;
 use aaru_core::local::server::{self, Ask, Library, Packets, Server, http_address};
 use aaru_core::protocol;
@@ -526,4 +526,48 @@ fn only_asks_for_access_in_the_open() {
     access.refuse(access.waiting()[0].number);
     let (status, answer) = ask_access(&server, "Origin: https://a.b\r\n", named);
     assert_eq!((status, &answer["retry_after"]), (429, &json!(600)));
+}
+
+/// As `docs/openapi.json` lists them: a new one is checked too.
+#[test]
+fn every_address_needs_the_key() {
+    let api: Value = serde_json::from_str(include_str!("../../../docs/openapi.json")).unwrap();
+    let access = Arc::new(Access::default());
+    let library: Library = Box::new(|_| Some("[]".into()));
+    let server = Server::start(0, "secret", false, false, library, access.clone()).unwrap();
+    for kind in ["state", "fight"] {
+        server.publish(kind, "{}".into());
+    }
+    let source = Source::Site("https://a.b".into());
+    let asked = access.ask("Tool", "", source).unwrap();
+    access.accept(access.waiting()[0].number).unwrap();
+    let Some(Answer::Allowed { key, .. }) = access.follow(&asked.request, Some("https://a.b"))
+    else {
+        panic!("not allowed");
+    };
+    let mut checked = 0;
+    for path in api["paths"].as_object().unwrap().keys() {
+        // They give nothing of the player's.
+        if ["/access", "/identity"].contains(&path.as_str()) {
+            continue;
+        }
+        let path = path.replace("{started}", "12");
+        let status = |headers: &str| ask(&server, &format!("GET {path}"), headers).0;
+        let bearer = format!("Authorization: Bearer {key}\r\n");
+        assert_eq!(status(&format!("{bearer}Origin: https://a.b\r\n")), 200);
+        for refused in [
+            String::new(),
+            "Origin: http://localhost\r\n".into(),
+            "Authorization: Bearer \r\n".into(),
+            // The key of a site, from elsewhere.
+            bearer.clone(),
+            format!("{bearer}Origin: https://c.d\r\n"),
+            format!("{bearer}Origin: null\r\n"),
+        ] {
+            assert_eq!(status(&refused), 401, "{path} {refused}");
+        }
+        checked += 1;
+    }
+    assert!(checked >= 10);
+    assert!(connect(&server, &key, "").is_err());
 }

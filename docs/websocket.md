@@ -74,8 +74,9 @@ Characters are `{ "id", "key", "name" }`: the game's ID, the name in the
 [GOOD](https://frzyc.github.io/genshin-optimizer/) format, which never changes, and
 the name in Aaru's language.
 
-Chrome asks the user's permission before a public website reaches a program on the
-computer (WebSockets included, planned from version 147).
+Chrome, Edge and Firefox ask the user's permission before a public website reaches a program on
+the computer. Connect after a click, and tell the user what the question is about. Safari does
+not let such a site connect at all.
 
 ## Protobuf
 
@@ -134,7 +135,8 @@ The current fight, or the last one. Sent again as it goes on.
 | `started` | First hit on an enemy, in Unix milliseconds. Identifies the fight |
 | `over` | Boolean. A fight can resume after it seemed over |
 | `mode` | As in `state`, when the fight started |
-| `seconds`, `damage`, `dps` | For everyone, unattributed damage included |
+| `seconds`, `damage`, `dps` | For everyone, unattributed damage included. `seconds` goes from the first to the last hit, without the pauses |
+| `timer` | In a DPS test of the Miliastra Wonderland, `seconds`, `damage` and `dps` on the game's own timer: what the game shows, and Aaru's window by default. `null` elsewhere |
 | `absorbed` | What the enemies' shields took, not in `damage` nor `dps`, whatever Aaru's own window shows |
 | `characters` | Highest damage first. Each has also `damage`, `dps`, `hits`, `crits`, `best`, `absorbed`, and `ally`: `true` for another player's character |
 | `enemies` | `number`, as in the events of the fight, `id`, `name`, `level`, `hp`, `max_hp` (the most it had while it was hit), and `resistances` as in [genshin-fight](fight-format.md) |

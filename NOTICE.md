@@ -13,8 +13,8 @@ Versions up to 0.1.3 were published under the MIT license, and stay under it.
 
 These files stay under the [MIT license](docs/LICENSE-MIT), so that any tool can use them,
 whatever its own license: `docs/fight-format.md`, `docs/fight-format.example.json`,
-`docs/websocket.md`, `docs/http.md`, `docs/openapi.json`, `docs/websocket-example.html` and
-`docs/aaru.proto`. A tool that only talks to Aaru over WebSocket or HTTP, or reads its files,
+`docs/websocket.md`, `docs/http.md`, `docs/openapi.json`, `docs/websocket-example.html`,
+`docs/aaru.proto` and `pages/try/tool.js`. A tool that only talks to Aaru over WebSocket or HTTP, or reads its files,
 does not have to be under the GPL.
 
 ## Genshin Impact
