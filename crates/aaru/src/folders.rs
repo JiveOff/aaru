@@ -3,6 +3,7 @@
 //! long as its data could not be copied.
 
 mod migration;
+mod same;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -16,6 +17,7 @@ use std::sync::{LazyLock, PoisonError, RwLock};
 
 use anyhow::{Context, Result};
 
+pub use self::same::{is_inside, is_same, is_same_file};
 use crate::instance;
 
 const FOLDER: &str = "Aaru";
@@ -255,14 +257,12 @@ fn holds_data(old: &Path, new: &Folders) -> Result<bool> {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(leads_nowhere(old)),
         entries => entries.with_context(cannot_read)?,
     };
-    let this = old.canonicalize().with_context(cannot_read)?;
     for entry in entries {
         let name = entry.with_context(cannot_read)?.file_name();
         let place = name.to_str().and_then(|name| migration::place(name, new));
         // One that does not exist yet is another one. At worst, the copy finds nothing to do.
-        let moves = |folder: &Path| {
-            folder == new.accounts || folder.canonicalize().ok().as_ref() != Some(&this)
-        };
+        let moves =
+            |folder: &Path| folder == new.accounts || !is_same(folder, old).unwrap_or(false);
         if place.is_some_and(moves) {
             return Ok(true);
         }

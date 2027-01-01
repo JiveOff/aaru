@@ -978,3 +978,98 @@ fn what_someone_new_gets_is_closed_to_others() {
     }
     assert_eq!(mode(&new.config), 0o755);
 }
+
+/// Hard links stand for what is mounted at two places, which takes an administrator: two paths
+/// that no link relates, and one thing behind them.
+#[cfg(unix)]
+#[test]
+fn what_two_paths_lead_to_tells_whether_they_are_the_same() {
+    let place = a_player("identity");
+    let one = place.old().join("settings.toml");
+    let other = place.0.join("other.toml");
+    fs::hard_link(&one, &other).unwrap();
+    assert_ne!(one.canonicalize().unwrap(), other.canonicalize().unwrap());
+    assert!(is_same(&one, &other).unwrap());
+    assert!(!is_same_file(&one, &other).unwrap());
+    assert!(is_same_file(&one, &place.old().join("fights/../settings.toml")).unwrap());
+    fs::copy(&one, place.0.join("copy.toml")).unwrap();
+    assert!(!is_same(&one, &place.0.join("copy.toml")).unwrap());
+    assert!(!is_same(&one, &place.0.join("missing")).unwrap());
+    assert!(!is_same(&place.0.join("missing"), &place.0.join("missing")).unwrap());
+}
+
+/// As on some file systems, which number their files anew.
+#[cfg(unix)]
+#[test]
+fn a_path_is_the_same_whatever_its_number() {
+    let found = |real: &str, inode| same::Found {
+        real: real.into(),
+        identity: (1, inode),
+    };
+    assert!(found("/one", 1).is(&found("/one", 2)));
+    assert!(found("/one", 1).is(&found("/mounted", 1)));
+    assert!(!found("/one", 1).is(&found("/other", 2)));
+}
+
+/// Nothing may be deleted on a guess.
+#[test]
+fn what_cannot_be_looked_at_is_not_another_folder() {
+    let place = a_player("unknown");
+    let old = place.old();
+    let nul = old.join("nul\0");
+    assert!(is_same(&nul, &old).is_err());
+    assert!(is_same(&old, &nul).is_err());
+    assert!(is_inside(&nul, &old).is_err());
+    assert!(is_inside(&old, &nul).is_err());
+}
+
+#[test]
+fn a_folder_is_inside_those_above_it() {
+    let place = a_player("inside");
+    let (old, account) = (place.old(), place.old().join("800000001"));
+    assert!(is_inside(&account, &old).unwrap());
+    assert!(is_inside(&old, &old).unwrap());
+    assert!(is_inside(&account.join("../800000002"), &old).unwrap());
+    assert!(!is_inside(&old, &account).unwrap());
+    assert!(!is_inside(&account, &old.join("800000002")).unwrap());
+    assert!(!is_inside(&account.join("missing"), &old).unwrap());
+}
+
+#[test]
+fn nothing_goes_among_the_accounts_that_are_copied() {
+    let place = a_player("among");
+    let old = place.old();
+    for inside in ["800000001", "800000001/fights"] {
+        let inside = old.join(inside);
+        let new = place.folders(&[("XDG_STATE_HOME", &inside)]);
+        let before = content(&old);
+        assert!(migration::run(&old, &new).is_err());
+        assert_eq!(content(&old), before);
+    }
+}
+
+/// Some tools replace files that hold the same by hard links.
+#[cfg(unix)]
+#[test]
+fn a_hard_link_is_a_copy_of_its_own() {
+    let place = a_player("hard-link");
+    let elsewhere = place.0.join("elsewhere");
+    let (old, new) = (
+        place.old(),
+        place.folders(&[("XDG_CONFIG_HOME", &elsewhere)]),
+    );
+    let (original, copy) = (old.join("settings.toml"), new.config.join("settings.toml"));
+    fs::create_dir_all(&new.config).unwrap();
+    fs::hard_link(&original, &copy).unwrap();
+    let before = content(&old);
+    migration::run(&old, &new).unwrap();
+    assert_eq!(content(&old), before);
+    assert!(!is_same(&original, &copy).unwrap());
+
+    fs::remove_file(&copy).unwrap();
+    fs::hard_link(&original, &copy).unwrap();
+    assert!(!is_same_file(&original, &copy).unwrap());
+    migration::finish(&old, &new);
+    assert!(!old.exists());
+    assert_eq!(read(&copy), "what settings.toml holds");
+}
