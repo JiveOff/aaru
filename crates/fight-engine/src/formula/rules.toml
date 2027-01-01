@@ -92,6 +92,12 @@ stat = "@own_em"
 ratio = 0.0004
 untold = true
 
+[[follows]]
+ability = "Avatar_Candace_ElementalBurst"
+stat = "@hp"
+ratio = 0.000005
+untold = true
+
 # Each stack.
 [[follows]]
 ability = "Avatar_Clorinde_Talent_PassiveSkill"
@@ -364,6 +370,12 @@ before = 4
 told_by = "Avatar_Anastasya_PermanentSkill_1"
 usual = 0.12
 
+# For everyone.
+[[raised]]
+of = "Tartaglia"
+talent = "auto"
+by = 1
+
 [[raised]]
 of = "Skirk"
 talent = "skill"
@@ -442,6 +454,17 @@ param = "_ABILITY_Mavuika_BurstEnergy"
 over = 0
 most = { 0 = 200 }
 lasts = 7000
+
+# Her Resolve.
+[[gathered]]
+of = "RaidenShogun"
+params = { BurstDamageDelta = "burst%2", KatanaDamageDelta = "burst%3" }
+each = "burst%4"
+element = "electro"
+more = ["c1%1", "c1%2"]
+particle = "a1%1"
+every = 3000
+most = 60.0
 
 [[poured]]
 of = "Mavuika"

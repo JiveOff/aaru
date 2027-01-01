@@ -36,6 +36,7 @@ pub(super) struct Rules {
     pub strengthened: Vec<Strengthened>,
     pub allies: Vec<Allies>,
     pub spent: Vec<Spent>,
+    pub gathered: Vec<Gathered>,
     pub poured: Vec<Poured>,
     pub count: Vec<Count>,
     pub bonus: Vec<Bonus>,
@@ -279,6 +280,8 @@ pub(super) struct Raised {
     pub of: String,
     pub talent: String,
     pub by: u32,
+    /// Only with a team of these elements, all of them.
+    #[serde(default)]
     pub team: Vec<String>,
 }
 
@@ -352,6 +355,24 @@ pub(super) struct Spent {
     /// How long it counts for the other attacks after the last hit of the burst, until its owner
     /// leaves the field. They have no points then.
     pub lasts: Option<i64>,
+}
+
+/// What the Energy that the others spend gives to the next burst.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Gathered {
+    pub of: String,
+    /// The parameters, and the number of a talent that each is a multiple of.
+    pub params: BTreeMap<String, String>,
+    /// For each point of Energy.
+    pub each: String,
+    /// More of it, for an element then for the others.
+    pub element: String,
+    pub more: [String; 2],
+    /// For each particle, this many milliseconds apart.
+    pub particle: String,
+    pub every: i64,
+    pub most: f64,
 }
 
 #[derive(Debug, Deserialize)]

@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::expression::{Known, Pinned, Values, has, number};
 use super::given::element_of;
-use super::rules::{Bonus, Counted, Launched, RULES, Spent, Started, at_constellation};
+use super::rules::{Bonus, Counted, Gathered, Launched, RULES, Spent, Started, at_constellation};
 use super::scene::{Scene, Strike};
 use crate::file::{Blow, Member as Name, What};
 use crate::tables::{Attack, Character, Raised, Tables, Token};
@@ -13,6 +13,8 @@ use crate::tables::{Attack, Character, Raised, Tables, Token};
 const KEPT: i64 = 1500;
 /// The burst takes the special energy a while before its first hit.
 const SPENT: i64 = 4000;
+/// The most particles that the file may leave out between two bursts.
+const MISSED: u32 = 5;
 /// Between the hits of one burst.
 const BURST_GAP: i64 = 1500;
 const DIRECT: [&str; 5] = [
@@ -110,9 +112,10 @@ impl<'a> Member<'a> {
                 keys.contains(&Some(&rule.of))
                     && rule.talent == talent
                     && rule.team.iter().all(|e| team.contains(&Some(e)))
-                    && team
-                        .iter()
-                        .all(|e| e.is_some_and(|e| rule.team.iter().any(|known| known == e)))
+                    && (rule.team.is_empty()
+                        || team
+                            .iter()
+                            .all(|e| e.is_some_and(|e| rule.team.iter().any(|known| known == e))))
             });
             own + 3 * kind.raised.iter().filter(raised).count() as u32
                 + together.map(|rule| rule.by).sum::<u32>()
@@ -184,6 +187,10 @@ impl<'a> Member<'a> {
         if found.is_empty() {
             let animated = self.kind.animated.iter();
             found.extend(animated.filter_map(|attack| Some((attack.ability?, attack))));
+            let origin = |attack: &Attack| blow.origin == attack.kind;
+            if strike.action.is_none() && found.iter().any(|(_, attack)| origin(attack)) {
+                found.retain(|(_, attack)| origin(attack));
+            }
         }
         let fits = |attack: &Attack| {
             strike.action.is_none_or(|action| {
@@ -606,7 +613,59 @@ impl<'a> Member<'a> {
                 pinned.insert(rule.param.as_str(), Pinned::Value(points));
             }
         }
+        for rule in RULES.gathered.iter().filter(|rule| rule.of == self.key) {
+            let levels = self.gathered(rule, strike.t).unwrap_or_default();
+            for (param, number) in &rule.params {
+                let number = self.number(&Token::Name(number.clone()));
+                if let Some(number) = number.filter(|_| !levels.is_empty()) {
+                    let values = levels.iter().map(|level| level * number).collect();
+                    pinned.insert(param.as_str(), Pinned::Among(values));
+                }
+            }
+        }
         pinned
+    }
+
+    /// What the last burst may have taken: the file does not tell the particles caught with a full
+    /// bar of Energy.
+    fn gathered(&self, rule: &Gathered, t: i64) -> Option<Vec<f64>> {
+        let number = |number: &String| self.number(&Token::Name(number.clone()));
+        let burst = self.scene.pressed(self.name, "burst", t)?;
+        let before = self.scene.pressed(self.name, "burst", burst - 1);
+        let (mut spent, mut caught, mut last) = (0.0, 0, None);
+        for event in &self.scene.file.events {
+            let What::Energy(level) = &event.what else {
+                continue;
+            };
+            if event.t > burst || before.is_some_and(|before| event.t <= before) {
+                continue;
+            }
+            let change = level.change.unwrap_or_default();
+            if level.of == self.name {
+                let apart = last.is_none_or(|last| event.t - last >= rule.every);
+                if change > 0.0 && apart && level.cause.as_deref() != Some("talent") {
+                    (caught, last) = (caught + 1, Some(event.t));
+                }
+            } else if change < 0.0 && level.cause.as_deref() == Some("burst") {
+                let mut team = self.scene.file.team.iter();
+                let member = team.find(|member| member.name == level.of)?;
+                let same = element_of(member, self.tables) == Some(&rule.element);
+                let [of_element, of_others] = &rule.more;
+                let more = number(if same { of_element } else { of_others });
+                spent -= change * (1.0 + more.unwrap_or_default());
+            }
+        }
+        if spent == 0.0 {
+            return None;
+        }
+        let (spent, particle) = (spent * number(&rule.each)?, number(&rule.particle));
+        let Some(particle) = particle else {
+            return Some(vec![spent.min(rule.most)]);
+        };
+        let levels = (caught..=caught + MISSED).map(|n| spent + f64::from(n) * particle);
+        let mut levels: Vec<_> = levels.map(|level| level.min(rule.most)).collect();
+        levels.dedup();
+        Some(levels)
     }
 
     /// The special energy that the burst of a hit took.

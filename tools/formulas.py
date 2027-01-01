@@ -497,16 +497,19 @@ class Formulas:
         ]
         return found[0] if len(found) == 1 else None
 
-    def is_zero(self, name, param):
-        """Whether it starts at 0 and nothing changes it."""
+    def is_fixed(self, name, param):
+        """Whether nothing changes it."""
         if self.changed is None:
             actions = (action for actions in self.open.values() for action in actions)
             named = {(a.get("abilityName"), a.get("paramSpecial")) for a in actions}
             named.update(self.local)
             self.changed = {(self.files.get(ability), known) for ability, known in named}
+        return (self.files[name], param) not in self.changed and param not in self.shared
+
+    def is_zero(self, name, param):
+        """The same, and it starts at 0."""
         start = (self.abilities[name].get("abilitySpecials") or {}).get(param)
-        changed = (self.files[name], param) in self.changed or param in self.shared
-        return start == 0 and not changed
+        return start == 0 and self.is_fixed(name, param)
 
     def hits(self, name):
         """The attacks of an ability, and whether some of them are left out."""
@@ -519,7 +522,8 @@ class Formulas:
             tag = d.get("attackTag", "")
             set_by = self.set_by_tag(self.files[name], tag)
             # Its own number is then only a placeholder.
-            placed = set_by and not isinstance(p.get("damagePercentage"), (str, list))
+            own = list(names(tokens(p.get("damagePercentage"))))
+            placed = set_by and len(own) <= 1 and all(self.is_fixed(name, param) for param in own)
             hit = self.hit(tag, p | {"damagePercentage": 1} if placed else p)
             if hit is None:
                 continue
@@ -954,6 +958,10 @@ class Formulas:
                     hit["element"] = buffs.ELEMENTS[{"Electric": "Elec"}.get(element, element)]
                 if move[2]:
                     hit["step"] = int(move[2])
+            # Unlike the others, these never take the element of what is on the character.
+            element = (attack.get("attackProperty") or {}).get("elementType")
+            if hit.get("kind") in ("skill", "burst") and element and "element" not in hit:
+                hit["element"] = buffs.ELEMENTS.get({"Electric": "Elec"}.get(element, element), "physical")
             hit |= self.marks(attack) if attack else {"tags": [tag]} if tag else {}
             if event:
                 hit["event"] = event

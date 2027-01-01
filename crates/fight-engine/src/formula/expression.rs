@@ -24,9 +24,11 @@ pub(super) struct Known<'a> {
 }
 
 /// A parameter told by `rules.toml`.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(super) enum Pinned {
     Value(f64),
+    /// One of them.
+    Among(Vec<f64>),
     /// Which of the values that the game gives it.
     Nth(usize),
 }
@@ -85,7 +87,16 @@ struct Way<'a> {
     open: Vec<(u64, &'a str)>,
 }
 
-impl Way<'_> {
+impl<'a> Way<'a> {
+    /// Which of its values a parameter has, among this many.
+    fn take(&mut self, param: (u64, &'a str), count: usize) -> usize {
+        if let Some((_, taken, _)) = self.taken.iter().find(|(known, ..)| *known == param) {
+            return *taken;
+        }
+        self.taken.push((param, 0, count));
+        0
+    }
+
     /// `false` after the last one.
     fn next(&mut self) -> bool {
         while let Some((_, taken, count)) = self.taken.last_mut() {
@@ -174,6 +185,10 @@ impl<'a> Known<'a> {
         if let Some(Pinned::Value(value)) = pinned {
             return Some(*value);
         }
+        if let Some(Pinned::Among(values)) = pinned {
+            let taken = way.take((ability, name), values.len());
+            return values.get(taken).copied();
+        }
         let param = self.tables.abilities.get(&ability)?.params.get(name)?;
         if let Some(Pinned::Nth(index)) = pinned {
             let (there, formula, _) = param.values.get(*index)?.as_ref()?;
@@ -247,13 +262,7 @@ impl<'a> Known<'a> {
             }
             (0, own) => return own,
             (1, _) if !starts => 1,
-            (count, _) => match way.taken.iter().find(|(known, ..)| *known == here) {
-                Some((_, taken, _)) => *taken,
-                None => {
-                    way.taken.push((here, 0, count + 1));
-                    0
-                }
-            },
+            (count, _) => way.take(here, count + 1),
         };
         let Some(index) = index.checked_sub(1) else {
             return Some(own.unwrap_or_default());
