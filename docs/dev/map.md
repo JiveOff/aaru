@@ -239,16 +239,15 @@
   game each had one region on the 7 maps, in both languages. One that no longer matches stays without a figure.
 - With `true_exploration`, the highest known follows ("109.2 / 112.4%"). That of a nation is the mean
   of its areas', left out when one of them has none or is exceeded by the player.
-- They are laid out like in the game: large, without a background, its "Exploration Progress:" in
-  white and the figure in yellow, at 100% too. In Inter SemiBold, which the maintainer prefers to bold (`crates/aaru/src/view/map/letters.rs`): the
+- They are laid out like in the game: large, without a background, the figure in yellow, at 100% too,
+  but without the game's "Exploration Progress:" (the maintainer's choice). In Inter SemiBold, which the maintainer prefers to bold (`crates/aaru/src/view/map/letters.rs`): the
   game's own font is under a commercial licence, and letters that only look like it were refused by
   the maintainer on 2027-01-01. The bar at the bottom left belongs to the window: green once complete.
 - What makes them easy to read, compared with a capture of the game on 2026-12-31: their size and
   weight, not an outline. The game shows fewer pins, though, as white as the letters: the teleport
   points under a name are faint (`Scene::paint_named`), and the letters have a soft shadow.
 - A name that is shown always has its figure: the room of the others counts it (`Label::apart`,
-  `FIGURE_ALONE`). Only "Exploration Progress:" goes while it does not fit (`Label::has_room`). Names
-  come and go in time (`Turn`), never along the zoom: it can stop anywhere.
+  `FIGURE_WIDTH`). Names come and go in time (`Turn`), never along the zoom: it can stop anywhere.
 - In a small world, the farthest zoom is already past 0.285: the region stays there up to 1.3 times the
   farthest zoom (`FROM_AFAR`), or its figure would never be seen.
 - The names have no switch since 0.1.6: one that was turned off before is ignored. Without the game,
