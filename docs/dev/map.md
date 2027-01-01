@@ -20,6 +20,13 @@
   state 0 to do, 201 running, 202 done, still sent after a teleport and a new login,
   and for the challenges done long before Aaru (six of them, 2026-12-29);
   the map shows it (`World::challenges`). Command 8557 ends one; its field 7 is 1 on success.
+  Its pedestal has many numbers, all named `Challengestarter` in `GadgetExcelConfigData`. Seen in
+  game: 70350082 to 84 and 93. 70350092, 94 and those of Sumeru and of the mirages are in the
+  public scene scripts, with the same three states; with them, 274 of the 283 Time Trial Challenges
+  of the official map that have a script nearby are followed, 207 before. Those under water are only known by their
+  name. The ones of events (`PursinaActivity`, `_Keep`, `MichiaeMatsuri`) and `_Special204`, whose
+  states may differ, are left out. No script is public for Fontaine and after: which number stands
+  there is not checked.
 - A Seelie (`seelie`) waits away from its court, which is in the same group: 0 empty, 201 when
   it arrives, 203 2 s later, with the chest. The map shows it where it was first seen, then its
   court. Seen twice; a group with several Seelies was not. A finished one stays finished: its
@@ -170,7 +177,8 @@
   point is chosen. For a chest locked by something unknown, it is the one of the nearest puzzle, 25 m at most, which also says
   what may lock it when the game does not: "Sealed Chest" at 6 m from the one under brambles.
 - The puzzles are the group 186 of the site, whose names are asked too, in the player's language.
-  The game does not say whether most are solved: the map only shows where they are. A challenge
+  The game does not say whether most are solved: the map only shows where they are, and the card
+  says so, except for the kinds that are followed (`Puzzle::is_followed`). A challenge
   or a Seelie that the game has shown replaces its point, and follows the switch of its kind
   (`Task::label`), with the same icon.
 - Each kind of puzzle has its icon and its switch: 113 of them in Teyvat, the 15 most common always
