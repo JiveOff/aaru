@@ -638,10 +638,12 @@ class Formulas:
                         limit["strong"] = True
                 steps = {tag for tag in tags if re.fullmatch(r"NormalAttack_0\d", tag)}
                 some = 0 < len(steps) < 5 or any(not buffs.attack(tag) for tag in tags)
+                # Its tags can only leave attacks out.
+                limit["plain"] = not (some or events or len(limit) > 3)
                 for field, stat in buffs.BONUSES.items():
                     if mixin.get(field) and limit not in stats.setdefault(stat, []):
                         stats[stat].append(limit)
-                        if some or events or len(limit) > 3:
+                        if tags or not limit["plain"]:
                             finer.add(stat)
             if finer:
                 found[name_hash(name)] = {

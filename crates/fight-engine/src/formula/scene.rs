@@ -744,15 +744,20 @@ impl<'a> Scene<'a> {
         let part = |limit: &&Limit| {
             !limit.attacks.is_empty() && limit.attacks.iter().all(|kind| told.contains(kind))
         };
-        Some(if limits.iter().any(|limit| same(&limit)) {
-            limits.iter().filter(same).any(allows)
+        let kept: Vec<_> = if limits.iter().any(|limit| same(&limit)) {
+            limits.iter().filter(same).collect()
         } else if limits.iter().any(|limit| part(&limit)) {
-            limits.iter().filter(part).any(allows)
+            limits.iter().filter(part).collect()
         } else if told.is_empty() {
-            limits.iter().any(allows)
+            limits.iter().collect()
         } else {
             return None;
-        })
+        };
+        let mut open = kept.into_iter().filter(|limit| allows(limit)).peekable();
+        if open.peek().is_none() {
+            return Some(false);
+        }
+        open.any(|limit| !limit.plain).then_some(true)
     }
 
     /// Whether `Member::own` tries what an effect of the character has no amount for.

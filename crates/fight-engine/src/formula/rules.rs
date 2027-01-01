@@ -43,6 +43,7 @@ pub(super) struct Rules {
     pub gathered: Vec<Gathered>,
     pub poured: Vec<Poured>,
     pub count: Vec<Count>,
+    pub reserved: Vec<Reserved>,
     pub stacked: Vec<Stacked>,
     pub bonus: Vec<Bonus>,
     pub critical: Vec<Critical>,
@@ -420,6 +421,15 @@ pub(super) struct Poured {
 pub(super) struct Count {
     pub param: String,
     pub most: BTreeMap<String, usize>,
+}
+
+/// Formulas with all these pieces need a constellation.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Reserved {
+    pub of: String,
+    pub constellation: u32,
+    pub with: Vec<Token>,
 }
 
 /// A parameter that hits raise by one each, from an action to the hit.

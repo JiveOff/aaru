@@ -486,6 +486,18 @@ most = { 0 = 3, 2 = 5 }
 param = "_ABILITY_Mitya_ShardCount_Destroy"
 most = { 0 = 4, 1 = 5 }
 
+# The fourth Scarlet Seal of Yanfei.
+[[reserved]]
+of = "Yanfei"
+constellation = 6
+with = ["Feiyan_ExtraAttack_Weight_Damage_Lv04"]
+
+# Ayato's fifth stack of Namisen.
+[[reserved]]
+of = "KamisatoAyato"
+constellation = 2
+with = ["PropToDamageExtraRatio", 5.0]
+
 # The energy of her sword. With her last constellation, each stack brings a second one half of the
 # time.
 [[stacked]]

@@ -155,6 +155,9 @@ pub(crate) struct Limit {
     pub blunt: bool,
     #[serde(default)]
     pub strong: bool,
+    /// Its tags are for a whole kind of attack: it can leave one out, not prove that it is for one.
+    #[serde(default)]
+    pub plain: bool,
 }
 
 #[derive(Debug, Deserialize)]

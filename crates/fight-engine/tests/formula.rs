@@ -1608,3 +1608,38 @@ fn a_buff_without_its_amount_is_tried_with_those_of_the_game() {
     let check = formula_with(&fight(hits.to_vec()), &tables);
     assert_eq!((check.inferred, check.unchecked), (0, 2));
 }
+
+#[test]
+fn a_bonus_for_a_kind_of_attack_leaves_out_those_without_its_tag() {
+    let (mut tables, hit) = with_skill("cryo");
+    tables["abilities"]["2"]["attacks"][0]["tags"] = json!(["Star"]);
+    let mut up = buff(0, "c1", "damage", 0.5);
+    up["stats"][0]["attacks"] = json!(["skill"]);
+    up["ability_hash"] = json!(3);
+    up.as_object_mut().expect("a buff").remove("ability");
+    let limit = |tag: &str| json!({ "3": { "damage": [{ "attacks": ["skill"], "tags": [tag], "plain": true }] } });
+    let hits = [hit(100, 207.0), hit(200, 207.0 * 1.5)];
+    tables["limits"] = limit("Other");
+    let check = formula_with(&fight([vec![up.clone()], hits.to_vec()].concat()), &tables);
+    assert_eq!((check.confirmed, check.unchecked), (1, 1));
+    // The tag alone does not prove that the hit has it.
+    tables["limits"] = limit("Star");
+    up["only"] = json!("some_attacks");
+    let check = formula_with(&fight([vec![up], hits.to_vec()].concat()), &tables);
+    assert_eq!((check.inferred, check.unchecked), (2, 0));
+}
+
+#[test]
+fn some_formulas_need_a_constellation() {
+    let (mut tables, hit) = with_skill("cryo");
+    let seals = "Feiyan_ExtraAttack_Weight_Damage_Lv04";
+    tables["abilities"]["2"]["attacks"][0]["formula"] = json!([seals, "@atk", "*"]);
+    tables["abilities"]["2"]["params"] = json!({ seals: { "start": 2.0 } });
+    let of_yanfei = |value: &Value| -> Value {
+        let text = value.to_string().replace("Skirk", "Yanfei");
+        serde_json::from_str(&text).expect("JSON")
+    };
+    let file = of_yanfei(&fight(vec![hit(100, 207.0)]));
+    let check = formula_with(&file, &of_yanfei(&tables));
+    assert_eq!((check.confirmed, check.unchecked), (0, 1));
+}

@@ -237,7 +237,8 @@ impl<'a> Member<'a> {
         let talents = [Some(&self.talents), self.complete.as_ref()];
         found.retain(|(_, attack)| {
             let mut talents = talents.iter().flatten();
-            talents.any(|talents| has(&attack.needs, |talent| talents.contains_key(talent)))
+            !self.is_reserved(&attack.formula)
+                && talents.any(|talents| has(&attack.needs, |t| talents.contains_key(t)))
         });
         if found.is_empty() {
             let animated = self.kind.animated.iter();
@@ -653,7 +654,7 @@ impl<'a> Member<'a> {
                 continue;
             }
             let mut more = Vec::new();
-            for formula in ways {
+            for formula in ways.iter().filter(|formula| !self.is_reserved(formula)) {
                 let values = known(*ability, formula);
                 whole &= values.sure;
                 let told = formula
@@ -719,6 +720,15 @@ impl<'a> Member<'a> {
         // Another hit had it too recently, or has it too soon.
         let taken = signs.any(|after| (rule.within - rule.every..rule.every).contains(&after));
         (follows || !taken).then_some((more, follows))
+    }
+
+    /// Whether a formula is for a constellation that the character does not have.
+    fn is_reserved(&self, formula: &[Token]) -> bool {
+        RULES.reserved.iter().any(|rule| {
+            rule.of == self.key
+                && self.constellation < rule.constellation
+                && rule.with.iter().all(|token| formula.contains(token))
+        })
     }
 
     /// Works out formulas with the stats of a moment.
