@@ -100,7 +100,9 @@ const socket = new WebSocket(address, "aaru.protobuf");
 socket.binaryType = "arraybuffer";
 socket.onmessage = ({ data }) => {
   const { fight } = Message.decode(new Uint8Array(data));
-  if (fight) console.log(fight.dps);
+  if (fight) {
+    console.log(fight.dps);
+  }
 };
 ```
 

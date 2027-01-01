@@ -31,6 +31,7 @@ pub(super) fn serve(model: &Arc<Mutex<Model>>, stop: &Arc<AtomicBool>, settings:
     tools::open(model);
     tools::apply(model, &settings.tools);
     tools::spawn(model.clone(), stop.clone());
+    teyvat::hide(model, &settings.hidden_rarities);
     teyvat::apply(model, &settings.teyvat);
     teyvat::spawn(model.clone(), stop.clone());
 }

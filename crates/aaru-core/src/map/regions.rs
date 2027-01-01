@@ -30,6 +30,8 @@ pub struct Name {
     /// The middle of what it names, on the map.
     pub at: [f32; 2],
     pub area: f32,
+    /// What the game counts the exploration of there, for `Account::points`. None for a place.
+    pub explored: Vec<u64>,
 }
 
 #[derive(Deserialize)]
@@ -74,7 +76,10 @@ impl Map {
                 [] => Rank::Whole,
                 _ => Rank::Region,
             };
-            names.push(self.name(region, rank));
+            names.push(Name {
+                explored: zones.area(&region.name).into_iter().collect(),
+                ..self.name(region, rank)
+            });
             let places = region.children.iter();
             names.extend(places.map(|place| self.name(place, Rank::Place)));
         }
@@ -97,6 +102,7 @@ impl Map {
                 sum / area.max(1.)
             };
             Some(Name {
+                explored: zones.areas_of(text),
                 text: text.to_owned(),
                 rank: Rank::Nation,
                 at: [middle(0), middle(1)],
@@ -116,6 +122,7 @@ impl Map {
             rank,
             at: self.at(middle),
             area: (anchor.r_x - anchor.l_x).abs() * (anchor.r_y - anchor.l_y).abs(),
+            explored: Vec::new(),
         }
     }
 }
@@ -147,6 +154,10 @@ mod tests {
         );
         assert_eq!(names[0].at, MAPS[0].at([200., 125.]));
         assert_eq!(names[2].at, MAPS[0].at([20., 30.]));
+        let belleau = zones.area("Belleau Region").unwrap();
+        assert!(names[0].explored.contains(&belleau));
+        assert_eq!(names[1].explored, [belleau]);
+        assert!(names[2..].iter().all(|name| name.explored.is_empty()));
     }
 
     #[test]

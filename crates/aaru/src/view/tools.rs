@@ -99,7 +99,7 @@ impl Language {
         for event in events {
             code += &match self {
                 Self::JavaScript => format!(
-                    "  if (e.type === \"{event}\")\n    console.log({});\n",
+                    "  if (e.type === \"{event}\") {{\n    console.log({});\n  }}\n",
                     fields(event).0
                 ),
                 Self::Python => format!(
@@ -116,7 +116,7 @@ impl Language {
 
     fn keywords(self) -> &'static [&'static str] {
         match self {
-            Self::JavaScript => &["const", "new", "if", "await"],
+            Self::JavaScript => &["const", "new", "if", "for", "of", "await"],
             Self::Python => &["import", "from", "with", "as", "for", "in", "if"],
         }
     }

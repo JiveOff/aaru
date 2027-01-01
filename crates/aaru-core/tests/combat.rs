@@ -2767,7 +2767,7 @@ fn tells_where_energy_and_hp_come_from() {
     let healed = [int(c.hp_reason, c.healed)];
     combat.command(1400, reasons, &why(DANICA, PROP_HP, 90.0, &healed));
     // Off the field, by the account's own number for the character.
-    let stat = props(p().stats.entry, &[(1002, 1.5)]);
+    let stat = props(p().stats.entry, &[(1002, 59.5)]);
     let stat = [stat.concat(), int(p().stats.avatar_guid, GUID)].concat();
     combat.command(1450, p().stats.command, &stat);
     combat.command(1450, reasons, &why(DANICA, 1002, 1.5, &picked(2006)));
@@ -2778,6 +2778,14 @@ fn tells_where_energy_and_hp_come_from() {
         reasons,
         &why(DANICA, PROP_HP, -10.0, &[int(c.hp_reason, 77)]),
     );
+    // Told a little after the value: not to be added again.
+    combat.command(1510, values, &set(DANICA, 1002, 39.5));
+    combat.command(1513, reasons, &why(DANICA, 1002, -20.0, &[]));
+    combat.command(1520, values, &set(DANICA, 1002, 45.0));
+    combat.command(1536, reasons, &why(DANICA, 1002, 5.5, &picked(2006)));
+    // Another change than the value just told.
+    combat.command(1550, values, &set(DANICA, 1002, 50.0));
+    combat.command(1560, reasons, &why(DANICA, 1002, 1.0, &picked(2018)));
     // Not of the team.
     let usual = [group(p().team.entity, &avatar(OTHER, 10000007))];
     let usual = group(p().team.member, &usual);
@@ -2804,9 +2812,14 @@ fn tells_where_energy_and_hp_come_from() {
           "change": -60.0, "cause": "burst" },
         { "t": 400, "type": "hp", "of": "c1", "value": 900.0,
           "change": 90.0, "cause": "healing" },
-        { "t": 450, "type": "energy", "of": "c1", "value": 1.5, "max": 60.0,
+        { "t": 450, "type": "energy", "of": "c1", "value": 59.5, "max": 60.0,
           "change": 1.5, "cause": "orb", "element": "cryo" },
         { "t": 500, "type": "hp", "of": "c1", "value": 890.0, "change": -10.0 },
+        { "t": 510, "type": "energy", "of": "c1", "value": 39.5, "max": 60.0, "change": -20.0 },
+        { "t": 520, "type": "energy", "of": "c1", "value": 45.0, "max": 60.0,
+          "change": 5.5, "cause": "orb", "element": "cryo" },
+        { "t": 560, "type": "energy", "of": "c1", "value": 51.0, "max": 60.0,
+          "change": 1.0, "cause": "particle", "element": "hydro" },
     ]);
     assert_eq!(serde_json::Value::from(told), expected);
 }

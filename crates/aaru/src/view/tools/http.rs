@@ -44,7 +44,7 @@ impl Language {
         let (field, script, python) = match request {
             Request::Fights => (
                 Some("fights"),
-                "for (const f of fights)\n  console.log(f.enemies[0]?.name, f.dps);",
+                "for (const f of fights) {\n  console.log(f.enemies[0]?.name, f.dps);\n}",
                 "for f in fights:\n  print(f[\"enemies\"][0][\"name\"], f[\"dps\"])",
             ),
             Request::Whole => (
@@ -60,17 +60,17 @@ impl Language {
             ),
             Request::Characters => (
                 Some("characters"),
-                "for (const c of characters)\n  console.log(c.character.name, c.weapon?.name);",
+                "for (const c of characters) {\n  console.log(c.character.name, c.weapon?.name);\n}",
                 "for c in characters:\n  print(c[\"character\"][\"name\"], c[\"weapon\"])",
             ),
             Request::Items => (
                 Some("items"),
-                "for (const i of items)\n  console.log(i.name, i.count);",
+                "for (const i of items) {\n  console.log(i.name, i.count);\n}",
                 "for i in items:\n  print(i[\"name\"], i[\"count\"])",
             ),
             Request::Wishes => (
                 Some("wishes"),
-                "for (const w of wishes)\n  console.log(w.name, w.stars, w.pity);",
+                "for (const w of wishes) {\n  console.log(w.name, w.stars, w.pity);\n}",
                 "for w in wishes:\n  print(w[\"name\"], w[\"stars\"], w[\"pity\"])",
             ),
             Request::Achievements => (
@@ -80,7 +80,7 @@ impl Language {
             ),
             Request::Exploration => (
                 Some("areas"),
-                "for (const a of areas)\n  console.log(a.area.name, a.explored);",
+                "for (const a of areas) {\n  console.log(a.area.name, a.explored);\n}",
                 "for a in areas:\n  print(a[\"area\"][\"name\"], a[\"explored\"])",
             ),
             Request::About => (
