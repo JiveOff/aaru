@@ -7,15 +7,18 @@ mod buffs;
 mod enemies;
 mod field;
 mod file;
+mod formula;
 mod gauges;
 mod gear;
 mod report;
 mod shape;
+mod tables;
 
 use anyhow::{Result, ensure};
 
 pub use file::{File, VERSION};
 pub use report::{Check, Finding, Problem, Report, Topic};
+pub use tables::Tables;
 
 pub fn read(text: &str) -> Result<File> {
     let file: File = serde_json::from_str(text)?;
@@ -39,4 +42,11 @@ pub fn check(file: &File) -> Report {
             gear::check(file),
         ],
     }
+}
+
+/// Also works out the damage of the hits from what the characters wear and the buffs.
+pub fn check_with(file: &File, tables: &Tables) -> Report {
+    let mut report = check(file);
+    report.checks.push(formula::check(file, tables));
+    report
 }

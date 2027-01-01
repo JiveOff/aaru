@@ -1,5 +1,7 @@
 //! What the checks read of a file. Anything else is ignored, as the format asks.
 
+use std::collections::HashMap;
+
 use serde::Deserialize;
 
 pub const VERSION: u32 = 1;
@@ -33,6 +35,9 @@ pub(crate) struct Special {
 pub(crate) struct Enemy {
     #[serde(rename = "ref")]
     pub name: String,
+    pub level: Option<u32>,
+    #[serde(default)]
+    pub resistances: HashMap<String, f64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -53,9 +58,14 @@ pub(crate) enum What {
     Buff(Buff),
     Press {
         by: String,
+        #[serde(default)]
+        action: String,
+        skill: Option<u64>,
     },
     Move {
         by: String,
+        #[serde(default)]
+        action: String,
     },
     Swap {
         to: String,
@@ -69,6 +79,34 @@ pub(crate) struct Blow {
     pub from: Option<String>,
     pub to: String,
     pub damage: f64,
+    pub crit: Option<bool>,
+    pub element: Option<String>,
+    pub origin: Option<String>,
+    #[serde(flatten)]
+    pub ability: Ability,
+    pub reaction: Option<String>,
+    #[serde(default)]
+    pub on_cryo: bool,
+    pub action: Option<String>,
+    pub step: Option<usize>,
+}
+
+#[derive(Debug, Default, PartialEq, Deserialize)]
+pub(crate) struct Ability {
+    ability: Option<String>,
+    ability_hash: Option<u64>,
+}
+
+impl Ability {
+    /// The same whether the name is known or not.
+    pub fn hash(&self) -> Option<u64> {
+        self.ability.as_deref().map(hash).or(self.ability_hash)
+    }
+}
+
+pub(crate) fn hash(name: &str) -> u64 {
+    let hash = |hash: u32, byte| hash.wrapping_mul(131).wrapping_add(u32::from(byte));
+    u64::from(name.bytes().fold(0, hash))
 }
 
 #[derive(Debug, Deserialize)]
@@ -87,6 +125,25 @@ pub(crate) struct Buff {
     pub to: String,
     pub origin: Option<String>,
     pub origin_id: Option<u64>,
+    #[serde(flatten)]
+    pub ability: Ability,
+    pub on_field: Option<bool>,
+    pub hits: Option<usize>,
+    #[serde(default)]
+    pub on_cryo: bool,
+    pub only: Option<String>,
+    #[serde(default)]
+    pub stats: Vec<Change>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct Change {
+    pub stat: String,
+    pub value: Option<f64>,
+    #[serde(default)]
+    pub attacks: Vec<String>,
+    #[serde(default)]
+    pub elements: Vec<String>,
 }
 
 /// A GOOD object.
@@ -128,6 +185,8 @@ pub(crate) struct Weapon {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Artifact {
+    #[serde(default)]
+    pub set_key: String,
     pub slot_key: String,
     pub level: u32,
     pub rarity: u32,

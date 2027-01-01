@@ -17,7 +17,7 @@ pub fn check(file: &File) -> Check {
         })
         .collect();
     for (index, event) in file.events.iter().enumerate() {
-        let (What::Press { by } | What::Move { by }) = &event.what else {
+        let (What::Press { by, .. } | What::Move { by, .. }) = &event.what else {
             continue;
         };
         let (from, to) = (

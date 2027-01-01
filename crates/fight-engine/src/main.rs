@@ -1,16 +1,26 @@
-//! `fight-engine <file>...`: checks genshin-fight files. Fails if one of them has
-//! something to look at.
+//! `fight-engine [--tables data/damage.json] <file>...`: checks genshin-fight files. Fails if
+//! one of them has something to look at. With the tables, also works out the damage.
 
 use std::process::ExitCode;
 
 use anyhow::{Context, Result};
+use fight_engine::Tables;
 
 fn main() -> Result<ExitCode> {
     let mut code = ExitCode::SUCCESS;
-    for path in std::env::args().skip(1) {
-        let text = std::fs::read_to_string(&path).with_context(|| path.clone())?;
-        let file = fight_engine::read(&text).with_context(|| path.clone())?;
-        let report = fight_engine::check(&file);
+    let mut paths: Vec<String> = std::env::args().skip(1).collect();
+    let mut tables = None;
+    if paths.first().is_some_and(|first| first == "--tables") {
+        let path = paths.get(1).context("--tables needs a file")?;
+        tables = Some(Tables::read(&read(path)?)?);
+        paths.drain(..2);
+    }
+    for path in paths {
+        let file = fight_engine::read(&read(&path)?).with_context(|| path.clone())?;
+        let report = match &tables {
+            Some(tables) => fight_engine::check_with(&file, tables),
+            None => fight_engine::check(&file),
+        };
         let verdict = if report.is_consistent() {
             "consistent"
         } else {
@@ -32,4 +42,8 @@ fn main() -> Result<ExitCode> {
         }
     }
     Ok(code)
+}
+
+fn read(path: &str) -> Result<String> {
+    std::fs::read_to_string(path).with_context(|| path.to_owned())
 }

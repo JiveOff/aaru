@@ -38,6 +38,8 @@ pub enum Topic {
     Buffs,
     /// What the characters wear can exist.
     Gear,
+    /// The damage against the stats, talents, buffs and resistances behind it.
+    Formula,
 }
 
 #[derive(Debug, Serialize)]
@@ -101,6 +103,7 @@ pub enum Problem {
     ImpossibleWeapon { name: String },
     ImpossibleArtifact { owner: String, slot: String },
     TwiceTheSlot { owner: String, slot: String },
+    WrongDamage { expected: f64, damage: f64 },
 }
 
 impl fmt::Display for Finding {
@@ -152,6 +155,9 @@ impl fmt::Display for Problem {
                 write!(f, "{owner}'s {slot} cannot exist")
             }
             Self::TwiceTheSlot { owner, slot } => write!(f, "{owner} wears two of: {slot}"),
+            Self::WrongDamage { expected, damage } => {
+                write!(f, "a hit of {damage:.0} should deal {expected:.0}")
+            }
         }
     }
 }
