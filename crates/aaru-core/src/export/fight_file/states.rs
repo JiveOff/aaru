@@ -68,6 +68,22 @@ pub(super) fn state_events(
         };
         add(vital.at, event);
     }
+    for (at, value) in fight.fps.iter().copied().filter(|(at, _)| *at <= end) {
+        add(
+            at,
+            Event::Fps {
+                value: value.into(),
+            },
+        );
+    }
+    for (at, value) in fight.pings.iter().copied().filter(|(at, _)| *at <= end) {
+        add(
+            at,
+            Event::Ping {
+                value: value.into(),
+            },
+        );
+    }
     for applied in &fight.applications {
         if let Some(to) = refs.target(applied.target)
             && let Some(element) = element(applied.element)

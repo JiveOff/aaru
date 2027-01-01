@@ -101,6 +101,16 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
 - `analyze --ends all` shows when each recorded fight is declared over. That the
   list follows the combat music is a guess: captures do not tell.
 
+## FPS and ping
+
+- `[heartbeat]` (sent by the game every 5 s) and `[pings]` (received every second), kept with
+  the fight each time they change, and averaged over its length in the title of its page.
+- Read on two recordings of 7.3, on 2027-01-01. The ping was 12 to 18 ms in one of them;
+  alone, the list has one player. With others it names them by UID only, so nothing is kept:
+  the fight does not know the player's.
+- Never seen: more than 60 FPS. Whether the game tells the real figure with an FPS unlocker
+  is not known, so nothing may be said of one yet.
+
 ## What does not count
 
 - Hits on objects, and on ordinary animals: birds, squirrels, fish and pets, but also those

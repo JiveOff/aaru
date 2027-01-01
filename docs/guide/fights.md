@@ -20,6 +20,8 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
   or not. The same goes for hits on an enemy whose HP are locked, between two phases.
 - **Healing**: who heals, how much HP it gave back, and how much was not received.
 - **Where the damage comes from**: each attack, skill, burst, passive and reaction.
+- **FPS and ping** of your game, on average, beside the time of the fight. The ping is only
+  known when you play alone. Some effects depend on it, such as Echoes of an Offering.
 - **Reactions** triggered by each character, and the **resistances** of enemies.
 
 ## The timeline
