@@ -56,6 +56,11 @@ impl Folders {
         }
     }
 
+    /// The accounts only have a folder of their own when the others do too.
+    fn is_single(&self) -> bool {
+        self.accounts == self.data
+    }
+
     /// Those of the XDG Base Directory Specification. `None`: there is no home folder.
     #[cfg(any(unix, test))]
     pub fn split_unix(variable: impl Fn(&str) -> Option<OsString>) -> Option<Self> {
@@ -154,6 +159,11 @@ pub fn state(name: &str) -> Option<PathBuf> {
 /// What can be had again.
 pub fn cache(name: &str) -> Option<PathBuf> {
     in_use(|folders| folders.cache.join(name))
+}
+
+/// Whether everything is still in the old folder.
+pub fn is_single() -> bool {
+    in_use(Folders::is_single).unwrap_or(false)
 }
 
 /// The folder of the accounts.

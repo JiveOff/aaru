@@ -36,24 +36,157 @@ fn only_our_files_are_removed() {
 }
 
 #[test]
-fn images_follow_the_program() {
-    let folder = std::env::temp_dir().join(format!("aaru-images-{}", std::process::id()));
-    let (from, to) = (folder.join("data"), folder.join("program"));
-    for (place, file) in [
-        (&from, "avatars/1.png"),
-        (&from, "2"),
-        (&to, "avatars/3.png"),
-    ] {
-        let file = place.join(file);
-        fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(file, "image").unwrap();
+fn images_leave_the_program() {
+    for is_single in [false, true] {
+        let place = a_player("images");
+        let (program, cache) = (place.old().join("program"), place.folders(&[]).cache);
+        write_in(&program.join("images/avatars/1"), "of the program");
+        write_in(&program.join("images/2.png"), "of the program");
+        write_in(&cache.join("images/avatars/1"), "of the cache");
+        write_in(&cache.join("images/avatars/3"), "of the cache");
+
+        let (from, to) = images_from_to(&program, &cache, is_single);
+        move_images(&from, &to).unwrap();
+        let (kept_in, left, first) = if is_single {
+            (&program, &cache, "of the program")
+        } else {
+            (&cache, &program, "of the cache")
+        };
+        assert_eq!(to, kept_in.join(IMAGES));
+        assert!(!left.join(IMAGES).exists());
+        for (file, text) in [
+            ("avatars/1", first),
+            ("2.png", "of the program"),
+            ("avatars/3", "of the cache"),
+        ] {
+            assert_eq!(fs::read_to_string(to.join(file)).unwrap(), text, "{file}");
+        }
     }
+}
+
+#[test]
+fn an_interrupted_move_leaves_no_half_image() {
+    let place = a_player("half-image");
+    let (from, to) = (place.old().join(IMAGES), place.folders(&[]).cache);
+    write_in(&from.join("avatars/1"), "the whole image");
+    write_in(&to.join("avatars/1.part"), "the wh");
     move_images(&from, &to).unwrap();
+    let image = fs::read_to_string(to.join("avatars/1")).unwrap();
+    assert_eq!(image, "the whole image");
+    assert_eq!(names(&to.join("avatars")), ["1"]);
     assert!(!from.exists());
-    for file in ["avatars/1.png", "2", "avatars/3.png"] {
-        assert_eq!(fs::read(to.join(file)).unwrap(), b"image");
+
+    // Stopped before the end of a copy: nothing under the final name.
+    write_in(&from.join("avatars/2"), "the whole image");
+    fs::create_dir(to.join("avatars/2.part")).unwrap();
+    move_images(&from, &to).unwrap_err();
+    assert!(!to.join("avatars/2").exists());
+    assert!(from.join("avatars/2").exists());
+}
+
+#[test]
+fn only_a_whole_image_counts_as_already_there() {
+    let place = a_player("whole-image");
+    let (from, to) = (place.old().join(IMAGES), place.folders(&[]).cache);
+    // Empty: the site did not have it.
+    write_in(&from.join("avatars/1"), "image");
+    write_in(&to.join("avatars/1"), "");
+    write_in(&from.join("avatars/2"), "");
+    write_in(&to.join("avatars/2"), "image");
+    write_in(&from.join("avatars/3"), "");
+    move_images(&from, &to).unwrap();
+    assert_eq!(names(&to.join("avatars")), ["1", "2"]);
+    for file in ["avatars/1", "avatars/2"] {
+        assert_eq!(
+            fs::read_to_string(to.join(file)).unwrap(),
+            "image",
+            "{file}"
+        );
     }
-    fs::remove_dir_all(&folder).unwrap();
+
+    write_in(&from.join("avatars/3"), "image");
+    fs::create_dir(to.join("avatars/3")).unwrap();
+    move_images(&from, &to).unwrap_err();
+    assert!(from.join("avatars/3").exists());
+}
+
+#[test]
+fn images_that_cannot_be_moved_stay() {
+    let place = a_player("images-stay");
+    let (from, to) = (place.old().join(IMAGES), place.folders(&[]).cache);
+    write_in(&from.join("avatars/1"), "image");
+    write_in(&to.join("avatars"), "a file instead of a folder");
+    move_images(&from, &to).unwrap_err();
+    assert!(from.join("avatars/1").exists());
+}
+
+/// The variables of the user, or the folder that they chose for the program, can do that.
+#[test]
+fn images_are_not_moved_into_themselves() {
+    let place = a_player("images-same");
+    let program = place.old();
+    let images = program.join(IMAGES);
+    write_in(&images.join("avatars/1"), "image");
+    for cache in [&program, &images, &images.join("avatars")] {
+        let (from, to) = images_from_to(&program, cache, false);
+        move_images(&from, &to).unwrap();
+        assert!(images.join("avatars/1").exists(), "{}", cache.display());
+        // Nor is anything left there.
+        assert_eq!(names(&images), ["avatars"]);
+        assert_eq!(names(&images.join("avatars")), ["1"]);
+    }
+    let winding = program.join("missing/../images");
+    let (from, to) = images_from_to(&program, &winding, false);
+    move_images(&from, &to).unwrap();
+    assert!(images.join("avatars/1").exists());
+    // The program inside the images of the cache.
+    let inside = images.join("program");
+    write_in(&inside.join("images/2"), "image");
+    let (from, to) = images_from_to(&inside, &program, false);
+    move_images(&from, &to).unwrap();
+    assert!(inside.join("images/2").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn links_lose_no_image() {
+    use std::os::unix::fs::symlink;
+
+    let place = a_player("images-links");
+    let (from, to) = (place.old().join(IMAGES), place.folders(&[]).cache);
+    let elsewhere = place.old().join("notes.txt");
+    write_in(&from.join("avatars/1"), "image");
+    write_in(&elsewhere, "not an image");
+
+    // The whole folder, then one inside it, leads back to what would be deleted.
+    fs::create_dir_all(to.parent().unwrap()).unwrap();
+    symlink(&from, &to).unwrap();
+    move_images(&from, &to).unwrap();
+    assert!(from.join("avatars/1").exists());
+    fs::remove_file(&to).unwrap();
+    fs::create_dir(&to).unwrap();
+    symlink(from.join("avatars"), to.join("avatars")).unwrap();
+    move_images(&from, &to).unwrap_err();
+    assert!(from.join("avatars/1").exists());
+    fs::remove_file(to.join("avatars")).unwrap();
+
+    // One image alone is a link to the one that would be deleted.
+    fs::create_dir(to.join("avatars")).unwrap();
+    symlink(from.join("avatars/1"), to.join("avatars/1")).unwrap();
+    move_images(&from, &to).unwrap();
+    assert!(!to.join("avatars/1").is_symlink());
+    assert_eq!(fs::read_to_string(to.join("avatars/1")).unwrap(), "image");
+    fs::remove_dir_all(to.join("avatars")).unwrap();
+    write_in(&from.join("avatars/1"), "image");
+
+    // A link among the images is not followed, nor one left where a copy is written.
+    symlink(&elsewhere, from.join("2")).unwrap();
+    fs::create_dir(to.join("avatars")).unwrap();
+    symlink(&elsewhere, to.join("avatars/1.part")).unwrap();
+    move_images(&from, &to).unwrap();
+    assert_eq!(names(&to), ["avatars"]);
+    assert!(!to.join("avatars/1").is_symlink());
+    assert_eq!(fs::read_to_string(&elsewhere).unwrap(), "not an image");
 }
 
 /// With what a failed copy left in the new folders, and the images in both caches.
