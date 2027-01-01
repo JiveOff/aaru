@@ -41,7 +41,11 @@ impl Combat {
         let Some(&(_, holder)) = self.played.back() else {
             return Vec::new();
         };
-        let lingers = |b: &&Buff| b.end.is_none_or(|end| now - end < LINGER_MS);
+        // Some are taken off as soon as they are given: they were never there.
+        let lingers = |b: &&Buff| {
+            let recent = |end| end > b.at && now - end < LINGER_MS;
+            b.end.is_none_or(recent)
+        };
         let all = self.buffs.iter().chain(&self.ended).filter(lingers);
         let mut groups: Vec<Vec<&Buff>> = Vec::new();
         // Stellar-Conduct's field gives its own again every 4 s. What only some hits get is
@@ -106,9 +110,16 @@ impl Combat {
         let (buff, left) = best;
         let since = group.iter().map(|b| b.lasts.map_or(b.at, |l| l.until));
         // One that was put back with another amount is not counted twice.
+        let last = group.iter().map(|b| b.at).max().unwrap_or(now);
         let all_ended = group.iter().all(|b| b.end.is_some());
-        let live = group.iter().filter(|b| all_ended || b.end.is_none());
-        let stats = buffs::sum(live.flat_map(|b| &b.stats));
+        let live = |b: &Buff| b.end.is_none() || all_ended && b.is_active(last);
+        // The game can add a part for a moment only.
+        let settled = |b: &Buff| b.end.unwrap_or(now) - b.at >= LINGER_MS;
+        let any_settled = group.iter().any(|b| live(b) && settled(b));
+        let parts = group
+            .iter()
+            .filter(|b| live(b) && (!any_settled || settled(b)));
+        let stats = buffs::sum(parts.flat_map(|b| &b.stats));
         let lowers = stats.iter().all(|(_, v)| v.is_some_and(|v| v < 0.));
         Active {
             since: since.max().unwrap_or(buff.at),

@@ -2285,6 +2285,55 @@ fn shows_a_second_part_that_comes_later() {
     assert!(amounts(&combat, 25_000).iter().all(|(_, ms)| *ms == 5000));
 }
 
+/// Every half second, her weapon gives the half meant for those off the field and takes it off
+/// at once.
+#[test]
+fn nicoles_weapon_does_not_blink() {
+    const WEAPON: &str = "Weapon_Catalyst_Nicole";
+    let mut combat = combat();
+    enter_field(&mut combat, 100, DANICA, 10000147);
+    let mut added = ability(WEAPON, 3).concat();
+    for (name, value) in [
+        ("BuffDura", 20.0),
+        ("BuffRatio", 0.26),
+        ("BuffRatio_Hexenzirkel", 0.13),
+    ] {
+        added.extend(param(name, value));
+    }
+    let entry = [
+        int(p().abilities.entity, DANICA),
+        group(p().abilities.data, &[group(p().abilities.added, &[added])]),
+    ];
+    let entry = group(p().abilities.entry, &entry);
+    combat.command(0, p().abilities.command, &entry);
+    let reports = p().reaction.command;
+    let start = |combat: &mut Combat, at, instance, step| {
+        let start = buff(DANICA, instance, DANICA, 3, step, &changes(WEAPON, &[]));
+        combat.command(at, reports, &start);
+    };
+    let shown = |combat: &Combat, now| -> Vec<_> {
+        let active = combat.active_buffs(now);
+        let left = |a: &aaru_core::combat::Active| a.left.and_then(|left| left.ms);
+        active.iter().map(|a| (a.stats[0].1, left(a))).collect()
+    };
+    start(&mut combat, 1000, 7, 3);
+    start(&mut combat, 1000, 8, 9);
+    for (instance, at) in (9..).zip((1500..20_900).step_by(500)) {
+        start(&mut combat, at, instance, 5);
+        combat.command(at, reports, &buff_end(DANICA, instance));
+        for now in [at, at + 100, at + 400] {
+            assert_eq!(shown(&combat, now), [(Some(0.26), Some(21_000 - now))]);
+        }
+    }
+    // The last one stays a little, until both end.
+    start(&mut combat, 20_900, 60, 5);
+    assert_eq!(shown(&combat, 20_950), [(Some(0.26), Some(50))]);
+    combat.command(21_000, reports, &buff_end(DANICA, 60));
+    combat.command(21_000, reports, &buff_end(DANICA, 8));
+    assert_eq!(shown(&combat, 21_100), [(Some(0.26), None)]);
+    assert_eq!(shown(&combat, 21_300), []);
+}
+
 #[test]
 fn a_buff_given_again_starts_its_ring_again() {
     let mut combat = combat();
