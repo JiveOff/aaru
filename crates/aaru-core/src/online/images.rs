@@ -21,8 +21,8 @@ use self::catalog::{CATALOG, find, in_memory};
 pub use self::catalog::{
     CHESTS, LABELS, PLANS, TALENTS, UPCOMING_SPLASH, UPCOMING_TALENTS, is_talent, label_name,
 };
-use self::pixels::shrink;
 pub use self::pixels::{decode, drawn};
+use self::pixels::{is_damaged, shrink};
 use crate::map::MAPS;
 
 /// Enough to go fast without weighing on the site.
@@ -33,13 +33,18 @@ const MAX_BYTES: u64 = 20 * 1024 * 1024;
 
 const MAX_SIDE: u32 = 8192;
 
+/// In place of an image that the site does not have. Not an empty file, which a power cut can
+/// leave too.
+const MISSING: &[u8] = b"missing";
+
 /// Before asking again for an image that the site does not have.
 const ASK_AGAIN: Duration = Duration::from_secs(7 * 24 * 3600);
 
 /// After a failure, doubled each time.
 const RETRY: (Duration, Duration) = (Duration::from_secs(5), Duration::from_secs(300));
 
-/// Unreadable answers for the same image before giving it up until the next launch.
+/// Unreadable answers, or files found damaged, for the same image before giving it up until
+/// the next launch.
 const TRIES: usize = 3;
 
 const LOOK_EVERY: Duration = Duration::from_millis(200);
@@ -73,7 +78,7 @@ struct Wanted {
     coming: HashSet<String>,
     /// Someone is downloading: the setting may be off.
     served: bool,
-    /// Unreadable answers.
+    /// Unreadable answers, and files found damaged.
     failures: HashMap<String, usize>,
     /// The site did not answer: nobody asks before this moment.
     resume: Option<Instant>,
@@ -94,15 +99,16 @@ impl Store {
             let files = fs::read_dir(folder.join(name)).into_iter().flatten();
             for file in files.flatten() {
                 let name = format!("{name}/{}", file.file_name().to_string_lossy());
-                let Ok(file) = file.metadata() else {
+                let Ok(known) = file.metadata() else {
                     continue;
                 };
-                if find(&name).is_none() {
+                // An empty file is nothing: the image will be asked for.
+                if find(&name).is_none() || known.len() == 0 {
                     continue;
                 }
-                if file.len() > 0 {
+                if !is_missing(&file.path(), &known) {
                     ready.insert(name);
-                } else if is_recent(&file) {
+                } else if is_recent(&known) {
                     wanted.known.insert(name);
                 }
             }
@@ -133,10 +139,10 @@ impl Store {
 
     /// The image, downloaded now if it is not there, without waiting for the others.
     pub fn get(&self, name: &str, ask: impl Fn(&str) -> Answer) -> Option<Vec<u8>> {
-        if !self.is_ready(name) {
+        self.load(name).or_else(|| {
             self.fetch(name, ask);
-        }
-        self.load(name)
+            self.load(name)
+        })
     }
 
     /// Whether this image, asked for by `has`, will soon be there. Not when the site does
@@ -146,14 +152,46 @@ impl Store {
         wanted.served && wanted.wait.is_zero() && wanted.coming.contains(name)
     }
 
+    /// The image, if it is there. A damaged one no longer counts, and will be downloaded again.
     pub fn load(&self, name: &str) -> Option<Vec<u8>> {
         if in_memory(name) {
             let memory = self.memory.read().unwrap_or_else(PoisonError::into_inner);
             return memory.get(name).cloned();
         }
         // Only known names: never another file of the computer.
-        self.is_ready(name)
-            .then(|| fs::read(self.folder.join(name)).ok())?
+        if !self.is_ready(name) {
+            return None;
+        }
+        let bytes = fs::read(self.folder.join(name)).ok()?;
+        if is_damaged(&bytes) {
+            self.forget_damaged(name);
+            return None;
+        }
+        Some(bytes)
+    }
+
+    /// How many times this image was unreadable. Changes each time `load` finds its file damaged.
+    pub fn damages(&self, name: &str) -> usize {
+        self.wanted().failures.get(name).copied().unwrap_or(0)
+    }
+
+    /// `has` then asks for this image again. Its file stays until the new one takes its place:
+    /// another Aaru may use the same folder, and have replaced it already.
+    fn forget_damaged(&self, name: &str) {
+        let mut ready = self.ready.write().unwrap_or_else(PoisonError::into_inner);
+        // Another reader of the same file was first.
+        if !ready.remove(name) {
+            return;
+        }
+        let mut wanted = self.wanted();
+        let failures = wanted.failures.entry(name.to_owned()).or_default();
+        *failures += 1;
+        if *failures < TRIES {
+            wanted.known.remove(name);
+        } else {
+            // The disk damages it each time: given up until the next launch.
+            wanted.known.insert(name.to_owned());
+        }
     }
 
     fn is_ready(&self, name: &str) -> bool {
@@ -223,8 +261,7 @@ impl Store {
         }
         self.wanted().wait = Duration::ZERO;
         let Answer::Image(bytes) = answer else {
-            // An empty file remembers it.
-            let _ = self.write(name, &[]);
+            let _ = self.write(name, MISSING);
             self.wanted().coming.remove(name);
             return false;
         };
@@ -264,6 +301,11 @@ impl Store {
         fs::rename(&part, &path)?;
         Ok(())
     }
+}
+
+/// Only reads the files that have the right length.
+fn is_missing(path: &Path, known: &fs::Metadata) -> bool {
+    known.len() == MISSING.len() as u64 && fs::read(path).is_ok_and(|bytes| bytes == MISSING)
 }
 
 fn is_recent(file: &fs::Metadata) -> bool {

@@ -246,8 +246,11 @@
 - What makes them easy to read, compared with a capture of the game on 2026-12-31: their size and
   weight, not an outline. The game shows fewer pins, though, as white as the letters: the teleport
   points under a name are faint (`Scene::paint_named`), and the letters have a soft shadow.
-- A figure leaves while another name on display is in its way (`Label::shows_figure`). Names and
-  figures come and go in time (`Turn`), never along the zoom: it can stop anywhere.
+- A name that is shown always has its figure: the room of the others counts it (`Label::apart`,
+  `FIGURE_ALONE`). Only "Exploration Progress:" goes while it does not fit (`Label::has_room`). Names
+  come and go in time (`Turn`), never along the zoom: it can stop anywhere.
+- In a small world, the farthest zoom is already past 0.285: the region stays there up to 1.3 times the
+  farthest zoom (`FROM_AFAR`), or its figure would never be seen.
 - The names have no switch since 0.1.6: one that was turned off before is ignored. Without the game,
   the corner at the bottom left shows the mean of the areas of the map on display.
 

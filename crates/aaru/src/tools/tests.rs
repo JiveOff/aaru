@@ -134,6 +134,7 @@ pub fn a_fight() -> Fight {
             vital(1, Gauge::Special, 12.5),
             vital(2, Gauge::Hp, 4_000_000.0),
         ],
+        bonds: vec![vital(1, Gauge::Bond, 25_090.47)],
         timer: Some(Timer {
             start: 999_000,
             stop: Some(Stop {
@@ -256,7 +257,15 @@ fn every_answer_over_http_follows_its_description() {
     model.history = vec![Summary::new(&a_fight()).unwrap()];
     model.combat.fights.push_back(a_fight());
     let model = Arc::new(Mutex::new(model));
-    let server = Server::start(0, "key", false, false, library(Arc::downgrade(&model))).unwrap();
+    let server = Server::start(
+        0,
+        "key",
+        false,
+        false,
+        library(Arc::downgrade(&model)),
+        Arc::default(),
+    )
+    .unwrap();
     let mut numbers = Numbers::default();
     for state in states(&names) {
         server.publish("state", state.to_string());
@@ -264,6 +273,9 @@ fn every_answer_over_http_follows_its_description() {
         fight["mode"] = state["mode"].clone();
         server.publish("fight", fight.to_string());
         for (path, about) in api["paths"].as_object().unwrap() {
+            if ["/access", "/identity"].contains(&path.as_str()) {
+                continue;
+            }
             let answer = server.ask(&path.replace("{started}", "1000000"));
             let answer = answer.unwrap_or_else(|| panic!("nothing at {path}"));
             let answer = serde_json::from_str(&answer).unwrap();
@@ -417,4 +429,27 @@ fn past_fights_are_listed_from_the_newest() {
     assert_eq!(fight["whole"], true);
     assert_eq!(fight["enemies"][0]["count"], 1);
     assert_eq!(fight["damage"], json!(first.total));
+}
+
+#[test]
+fn tools_get_the_time_that_the_game_shows() {
+    let names = Names::load(Lang::English).unwrap();
+    let told = |of: &Fight| {
+        let past = summary(&Summary::new(of).unwrap(), true, &names);
+        let live = fight(of, true, &names, &mut Numbers::default()).unwrap();
+        assert_eq!(past["timer"], live["timer"]);
+        live
+    };
+    let timed = told(&a_fight());
+    let timer = &timed["timer"];
+    assert_eq!(timer["seconds"], 5.5);
+    assert_eq!(timer["damage"], timed["damage"]);
+    let damage = timed["damage"].as_f64().unwrap();
+    assert_eq!(timer["dps"], damage / 5.5);
+    let without = told(&Fight {
+        timer: None,
+        ..a_fight()
+    });
+    assert_eq!(without["timer"], Value::Null);
+    assert_eq!(without["dps"], timed["dps"]);
 }

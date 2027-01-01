@@ -323,7 +323,8 @@ impl Stat {
         )
     }
 
-    /// Whether it may matter to a hit: another element's bonus does not.
+    /// Whether it may matter to a hit: another element's bonus does not. Energy Recharge does,
+    /// it is among the stats shown above the buffs, and some damage follows it.
     pub(super) fn concerns(self, hit: &Hit) -> bool {
         match self {
             Self::ElementDamage(own) | Self::ElementResist(own) => own == hit.element,
@@ -331,7 +332,7 @@ impl Stat {
                 may_be(hit, reaction)
             }
             Self::Limited(_, scope) => scope.includes(hit),
-            Self::Recharge | Self::Healing | Self::HealingReceived | Self::AttackSpeed => false,
+            Self::Healing | Self::HealingReceived | Self::AttackSpeed => false,
             _ => true,
         }
     }

@@ -1,6 +1,7 @@
 //! General settings, and the help.
 
 use super::{block, choices, setting};
+use crate::packager::packager;
 use crate::presence::{Picture, Presence};
 use crate::setup::Place;
 use crate::view::*;
@@ -142,9 +143,12 @@ impl Stats {
             ))
             .child(notebook.row(text.settings.notebook, Some(text.settings.notebook_detail)))
             .when(updates::AVAILABLE, |this| {
-                this.child(
-                    look_for_updates.row(text.settings.updates, Some(text.settings.updates_detail)),
-                )
+                let detail = if packager().is_some() {
+                    text.settings.updates_packaged
+                } else {
+                    text.settings.updates_detail
+                };
+                this.child(look_for_updates.row(text.settings.updates, Some(detail)))
             })
             .child(announcements.row(
                 text.settings.announcements,
@@ -262,7 +266,7 @@ impl Stats {
     }
 
     fn install_setting(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !setup::AVAILABLE {
+        if !setup::AVAILABLE || packager().is_some() {
             return None;
         }
         let text = self.text().setup;

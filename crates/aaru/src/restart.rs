@@ -78,7 +78,7 @@ pub fn start_if_wanted(engine: &Engine) {
         return;
     }
     // The new one needs the port of the WebSocket.
-    engine.set_tools(&Tools::default());
+    engine.set_tools(&Tools::off());
     if let Ok(program) = program() {
         let mut args: Vec<OsString> = env::args_os().skip(1).collect();
         args.retain(|arg| arg != HIDDEN && arg != INSTALL);

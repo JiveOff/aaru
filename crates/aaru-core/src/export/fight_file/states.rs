@@ -32,9 +32,14 @@ pub(super) fn state_events(
             add((*at).max(start - OPENING_MS), Event::Swap { to });
         }
     }
-    let round = |value: f32| (f64::from(value) * 100.0).round() / 100.0;
+    let round: fn(f32) -> f64 = |value| (f64::from(value) * 100.0).round() / 100.0;
     // The HP left come after the last hit, which can be what killed the enemy.
-    for vital in fight.vitals.iter().filter(|v| v.at <= end + LAST_HP_MS) {
+    for vital in fight
+        .vitals
+        .iter()
+        .chain(&fight.bonds)
+        .filter(|v| v.at <= end + LAST_HP_MS)
+    {
         if fight.own.contains_key(&vital.entity) && !fight.fielded(vital.entity) {
             continue;
         }
@@ -42,6 +47,11 @@ pub(super) fn state_events(
             continue;
         };
         let cause = vital.cause.map(cause_fields);
+        // The damage of Arlecchino's attacks is worked out from it.
+        let round = match vital.gauge {
+            Gauge::Bond => exact,
+            _ => round,
+        };
         let level = Level {
             of,
             value: round(vital.value),
@@ -54,8 +64,21 @@ pub(super) fn state_events(
             Gauge::Hp => Event::Hp(level),
             Gauge::Energy => Event::Energy(level),
             Gauge::Special => Event::SpecialEnergy(level),
+            Gauge::Bond => Event::Bond(level),
         };
         add(vital.at, event);
+    }
+    let round = |value: f32| (f64::from(value) * 1000.0).round() / 1000.0;
+    for level in fight.auras.iter().filter(|a| a.at <= end) {
+        if let Some(of) = refs.target(level.target) {
+            let event = Event::Aura {
+                of,
+                aura: level.aura.key(),
+                left: round(level.left),
+                rate: (level.left > 0.0).then(|| round(level.rate)),
+            };
+            add(level.at, event);
+        }
     }
     for applied in &fight.applications {
         if let Some(to) = refs.target(applied.target)
@@ -65,6 +88,11 @@ pub(super) fn state_events(
             add(applied.at, Event::Application { from, to, element });
         }
     }
+}
+
+/// Without the noise of the conversion: 0.1 stays 0.1.
+fn exact(value: f32) -> f64 {
+    value.to_string().parse().unwrap_or(f64::from(value))
 }
 
 /// The `cause` field, and the `element` of what was picked up.
@@ -79,6 +107,7 @@ fn cause_fields(cause: Cause) -> (&'static str, Option<&'static str>) {
         Cause::Drain => ("drain", None),
         Cause::Fall => ("fall", None),
         Cause::Statue => ("statue", None),
+        Cause::Paid => ("paid", None),
     }
 }
 

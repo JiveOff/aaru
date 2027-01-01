@@ -236,7 +236,8 @@ impl Stats {
                     .child(format!("{} ({error})", text.tools.failed))
             }))
             .when(tools.on, |this| {
-                this.child(block(text.tools.address, self.tools_address(cx)))
+                this.child(narrow(self.allowed_tools(model, cx)))
+                    .child(block(text.tools.address, self.tools_address(cx)))
                     .child(self.ways(cx))
                     .map(|this| match self.watched.way {
                         Way::WebSocket => {
@@ -705,14 +706,20 @@ impl Stats {
             )
     }
 
+    /// The server starts again only if it must: that disconnects the tools.
+    pub(super) fn let_tools_ask(&mut self, on: bool, cx: &mut Context<Self>) {
+        if self.settings.tools.on == on {
+            self.settings.tools.by_default = false;
+            self.save();
+        } else {
+            self.edit_tools(|tools| tools.on = on, cx);
+        }
+    }
+
     fn edit_tools(&mut self, edit: impl FnOnce(&mut Tools), cx: &mut Context<Self>) {
         edit(&mut self.settings.tools);
-        let tools = &mut self.settings.tools;
-        let key = if tools.on && tools.key.is_empty() {
-            server::new_key().map(|key| tools.key = key)
-        } else {
-            Ok(())
-        };
+        self.settings.tools.by_default = false;
+        let key = self.settings.tools.make_key();
         self.engine.set_tools(&self.settings.tools);
         self.save();
         if let Err(e) = key {

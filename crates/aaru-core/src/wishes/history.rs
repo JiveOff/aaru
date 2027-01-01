@@ -46,6 +46,8 @@ pub struct Pulls<'a> {
     /// Wishes since the last 5-star and the last 4-star; 0 for all banners.
     pub since_five: u32,
     pub since_four: u32,
+    /// Only for the character banner. `None` without a 5-star since the rule exists.
+    pub radiance: Option<Radiance>,
 }
 
 impl Pulls<'_> {
@@ -64,7 +66,7 @@ impl Pulls<'_> {
     /// 5-stars won against the odds of the banner, and those that were at stake.
     pub fn odds(&self) -> (usize, usize) {
         let count = |luck| self.all.iter().filter(|p| p.luck == Some(luck)).count();
-        let won = count(Luck::Won);
+        let won = count(Luck::Won) + count(Luck::Radiance);
         (won, won + count(Luck::Lost))
     }
 }
@@ -86,44 +88,34 @@ impl Radiance {
     pub fn is_certain(self) -> bool {
         self.losses == Self::CERTAIN
     }
+
+    fn after(self, luck: Option<Luck>) -> Self {
+        match luck {
+            Some(Luck::Won | Luck::Radiance) => Self {
+                losses: 0,
+                at_least: false,
+            },
+            // The count was wrong: it cannot be lost then.
+            Some(Luck::Lost) if self.is_certain() => Self {
+                losses: 1,
+                at_least: true,
+            },
+            Some(Luck::Lost) => Self {
+                losses: self.losses + 1,
+                ..self
+            },
+            Some(Luck::Guaranteed) => self,
+            None => Self {
+                losses: 0,
+                at_least: true,
+            },
+        }
+    }
 }
 
 impl History {
-    /// `None` without a 5-star since the rule exists.
     pub fn radiance(&self) -> Option<Radiance> {
-        let pulls = self.pulls(Banner::Character).all;
-        let from_the_start = pulls.first()?.wish.time < RADIANCE_START;
-        let mut radiance = Radiance {
-            losses: 0,
-            at_least: !from_the_start,
-        };
-        let mut fives = pulls
-            .iter()
-            .filter(|p| p.wish.stars == 5 && p.wish.time >= RADIANCE_START)
-            .peekable();
-        fives.peek()?;
-        for pull in fives {
-            radiance = match pull.luck {
-                Some(Luck::Won) => Radiance {
-                    losses: 0,
-                    at_least: false,
-                },
-                // The count was wrong: it cannot be lost then.
-                Some(Luck::Lost) if radiance.is_certain() => Radiance {
-                    losses: 1,
-                    at_least: true,
-                },
-                Some(Luck::Lost) => Radiance {
-                    losses: radiance.losses + 1,
-                    ..radiance
-                },
-                Some(Luck::Guaranteed) => radiance,
-                None => Radiance {
-                    losses: 0,
-                    at_least: true,
-                },
-            };
-        }
+        let mut radiance = self.pulls(Banner::Character).radiance?;
         // No more than the most there can be.
         radiance.at_least &= !radiance.is_certain();
         Some(radiance)
@@ -133,6 +125,11 @@ impl History {
         let mut pulls = Pulls::default();
         // Unknown at first: older wishes may be missing.
         let mut guaranteed = None;
+        let first = self.of(banner).next();
+        let unknown = Radiance {
+            losses: 0,
+            at_least: first.is_none_or(|first| first.time >= RADIANCE_START),
+        };
         for wish in self.of(banner) {
             pulls.since_five += 1;
             pulls.since_four += 1;
@@ -157,6 +154,13 @@ impl History {
                     _ => None,
                 };
                 guaranteed = featured.map(|featured| !featured);
+                if banner == Banner::Character && wish.time >= RADIANCE_START {
+                    let radiance = pulls.radiance.unwrap_or(unknown);
+                    if luck == Some(Luck::Won) && radiance.is_certain() {
+                        luck = Some(Luck::Radiance);
+                    }
+                    pulls.radiance = Some(radiance.after(luck));
+                }
             }
             pulls.all.push(Pull { wish, pity, luck });
         }

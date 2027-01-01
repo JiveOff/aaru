@@ -1,6 +1,6 @@
 //! Effects that change stats during a fight: when, by whom, and those behind a hit.
 
-use aaru_core::combat::buffs::{Line, Only, sum};
+use aaru_core::combat::buffs::{Figures, Line, Only, sum};
 use aaru_core::combat::{EntityId, Hit};
 
 use super::*;
@@ -431,7 +431,8 @@ impl Stats {
             .children(others.into_iter().map(|avatar| portrait(avatar, 18.)))
     }
 
-    /// What was active when a hit landed: on the attacker, then on the enemy.
+    /// The stats of the attacker when a hit landed, then what was active: on them, and on
+    /// the enemy.
     pub(super) fn hit_details(&self, fight: &Fight, hit: &Hit) -> impl IntoElement + use<> {
         let text = self.text();
         let target = self.fighter(fight.enemies.get(&hit.target));
@@ -462,15 +463,53 @@ impl Stats {
                 )
                 .children(lines.iter().map(|line| self.buff_details(line)))
         });
-        h_flex()
-            .items_start()
+        let columns = h_flex().items_start().gap_8().children(columns);
+        let figures = fight.figures(hit);
+        v_flex()
             .flex_shrink_0()
-            .gap_8()
+            .gap_4()
             .pl(px(96.))
             .pr_5()
             .py_3()
             .bg(theme::raised())
-            .children(columns)
+            .children(figures.map(|figures| self.hit_figures(&figures)))
+            .child(columns)
+    }
+
+    fn hit_figures(&self, figures: &Figures) -> Div {
+        let text = self.text();
+        let cells = figures.stats.iter().enumerate().map(|(i, figure)| {
+            let (value, added) = text.figure(figure);
+            let color = match figure.added < 0. {
+                true => theme::red(),
+                false => theme::green(),
+            };
+            let small = || div().text_size(px(12.));
+            v_flex()
+                .id(("figure", i))
+                .child(small_text(text.buff_label(figure.stat)))
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(value))
+                .child(
+                    h_flex()
+                        .h(px(16.))
+                        .gap_1()
+                        .children(added.map(|added| small().text_color(color).child(added)))
+                        .when(figure.partial, |this| {
+                            this.child(small().text_color(theme::muted()).child("+ ?"))
+                        }),
+                )
+                .when(figure.partial, |this| {
+                    let hint = text.fight.partial_stat;
+                    this.tooltip(move |window, cx| Tooltip::new(hint).build(window, cx))
+                })
+        });
+        v_flex()
+            .gap_1()
+            .child(small_text(text.fight.stats_on_impact.into()))
+            .child(h_flex().flex_wrap().gap_x_6().gap_y_2().children(cells))
+            .when(figures.untold, |this| {
+                this.child(small_text(text.fight.untold_stats.into()))
+            })
     }
 }
 

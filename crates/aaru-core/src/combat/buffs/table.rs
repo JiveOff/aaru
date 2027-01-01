@@ -168,6 +168,10 @@ pub(super) struct Step {
 }
 
 impl Step {
+    pub(super) fn raises_base(&self) -> bool {
+        self.props.contains_key("Actor_BaseAttackDelta")
+    }
+
     pub(super) fn given(&self, only: Only) -> Option<&Given> {
         self.bonuses.iter().find(|given| given.only() == Some(only))
     }

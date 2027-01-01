@@ -17,6 +17,7 @@ use super::guide::{Picture, picture_of, seen};
 use super::land::Plan;
 use super::*;
 use crate::settings::MapFilters;
+use crate::view::motion::glide;
 
 /// Choices for `Chests::range`, in metres.
 pub const RANGES: [u32; 3] = [50, 100, 150];
@@ -324,6 +325,52 @@ impl Nearby {
         };
         let nearby = Self::around(player, found, chosen).filter(|_| chosen.on);
         nearby.map(|nearby| nearby.over(settings))
+    }
+
+    /// The same at this time of a walk to the nearest one, then to the next. `walks`: when each
+    /// begins and ends. It takes `turn` to face what it goes to, and `takes` to take it. `None`
+    /// once nothing is left around.
+    pub(super) fn walking<const N: usize>(
+        &self,
+        now: f32,
+        walks: [[f32; 2]; N],
+        turn: f32,
+        takes: f32,
+    ) -> Option<Self> {
+        /// In metres, from what it goes to.
+        const STOPS: f32 = 2.;
+        let mut nearby = self.clone();
+        let mut left = self.found.clone();
+        for [from, to] in walks.into_iter().filter(|[from, _]| *from <= now) {
+            let (start, goal) = (nearby.player, nearby.found.first()?.at);
+            let way = Way::new(start.at, goal);
+            let share = glide((now - from) / (to - from)) * (1. - STOPS / way.away.max(STOPS));
+            let turned = (way.toward - start.facing + 540.).rem_euclid(360.) - 180.;
+            let at = [0, 1, 2].map(|i| start.at[i] + (goal[i] - start.at[i]) * share);
+            let player = Player {
+                at,
+                facing: start.facing + turned * glide((now - from + turn / 2.) / turn),
+                ..start
+            };
+            if now >= to + takes {
+                left.retain(|f| f.at != goal);
+            }
+            let chosen = Chests {
+                range: nearby.range as u32,
+                shape: nearby.shape,
+                ..Chests::default()
+            };
+            nearby = Self {
+                land: nearby.land,
+                ..Self::around(player, left.clone(), chosen)?
+            };
+        }
+        Some(nearby)
+    }
+
+    #[cfg(test)]
+    pub(super) fn nearest(&self) -> f32 {
+        Way::new(self.player.at, self.found[0].at).away
     }
 }
 

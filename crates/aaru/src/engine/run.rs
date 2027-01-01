@@ -28,6 +28,7 @@ pub(super) fn load_protocol() -> Result<()> {
 }
 
 pub(super) fn serve(model: &Arc<Mutex<Model>>, stop: &Arc<AtomicBool>, settings: &Settings) {
+    tools::open(model);
     tools::apply(model, &settings.tools);
     tools::spawn(model.clone(), stop.clone());
     teyvat::hide(model, &settings.hidden_rarities);
