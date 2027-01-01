@@ -173,7 +173,8 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
   a buff does not tell, but the game's data gives a duration (`lasts` in `data/buffs.json`),
   sometimes with a parameter of the ability.
   - One given again while it lasts has no new start. Another report does tell: `timer` in
-    `[effect]`, with what is left in percent and how fast it goes (`Combat::timer`). It also
+    `[effect]`, with what is left in percent and how fast it goes (`Combat::timer`). Some, as Nicole's weapon,
+    count seconds instead, one a second: the whole is then the duration of the data. It also
     comes when hits slow the effect down. Until the first one, the duration of the data
     counts. On a fight recorded on 2026-12-30 (Nefer, Lauma, Columbina, Nahida), 23 of the 24
     buffs with a duration were given again, and their rings ended up to 22 s too early; the

@@ -283,7 +283,7 @@ impl Combat {
         buffs
             .chain(givers)
             .flatten()
-            .for_each(|lasts| *lasts = timer);
+            .for_each(|lasts| *lasts = lasts.retold(timer));
     }
 
     fn own_effect(&mut self, id: EntityId, number: u64, step: u64) -> Option<u64> {
