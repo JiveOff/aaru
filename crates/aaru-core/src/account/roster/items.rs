@@ -39,12 +39,19 @@ pub struct Artifact {
     /// 1 for a fresh artifact, 21 for a "+20".
     pub level: u32,
     pub main: u32,
+    /// Each roll, oldest first.
     pub subs: Vec<u32>,
     /// Shown greyed out by the game until the artifact is leveled up: counts for nothing.
     #[serde(default)]
     pub inactive_subs: Vec<u32>,
     #[serde(default)]
     pub locked: bool,
+    /// Marked with a star by the player.
+    #[serde(default)]
+    pub starred: bool,
+    /// Made with a Sanctifying Elixir.
+    #[serde(default)]
+    pub elixir: bool,
 }
 
 /// An artifact from the inventory and the character wearing it.
@@ -144,6 +151,8 @@ impl Item {
                 subs: r.append_prop_id_list,
                 inactive_subs: r.unactivated_prop_id_list,
                 locked,
+                starred: r.starred,
+                elixir: !r.elixer_choices.is_empty(),
             }),
             _ => return None,
         })

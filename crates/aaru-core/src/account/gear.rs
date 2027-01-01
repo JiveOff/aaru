@@ -283,6 +283,8 @@ pub fn main_stat(id: u32, stars: u64, level: u32) -> Option<(Stat, f32)> {
 pub struct Sub {
     pub stat: Stat,
     pub value: f32,
+    /// Its first roll alone.
+    pub initial: f32,
     /// Number of rolls added together, including the first.
     pub rolls: usize,
 }
@@ -301,6 +303,7 @@ pub fn sub_stats(ids: &[u32]) -> Vec<Sub> {
             None => stats.push(Sub {
                 stat: sub.stat,
                 value: sub.value,
+                initial: sub.value,
                 rolls: 1,
             }),
         }

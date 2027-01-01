@@ -157,6 +157,13 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
   `Reliquary`, `Artifact::inactive_subs`). They are shown greyed out and exported as
   `unactivatedSubstats` (GOOD version 3), and count in no stat, crit value or gcsim
   export. `analyze <capture.jsonl> --bag x` counts them.
+- `Artifact::subs` has each roll, oldest first: the first one of a stat is its `initialValue` in
+  GOOD version 3, as Irminsul reads it. Without it on every substat, Genshin Optimizer's
+  "Reshape" finds no artifact. Its import code, run on 2026-12-31 on made-up artifacts of every
+  rarity, accepts these values.
+- Genshin Optimizer calls 1 and 2-star artifacts "Invalid": it only knows 3 stars and more. They
+  stay in the export, since GOOD allows them. Irminsul leaves them out through its filter, 5 stars
+  only by default.
 - Sorting artifacts by a stat (`Artifact::standing`): main stat first, then substat, then
   substat not unlocked yet, each by value; those without it come last.
 - The currencies are properties of the player, sent before the characters at login:
