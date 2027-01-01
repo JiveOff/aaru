@@ -1,12 +1,14 @@
 //! What other tools receive over the WebSocket, see `docs/websocket.md`.
 
+mod account;
 mod events;
+mod gear;
 #[cfg(test)]
 pub mod tests;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::thread;
 use std::time::Duration;
 
@@ -61,8 +63,10 @@ impl Tools {
         server::address(self.port, (!self.keyless).then_some(self.key.as_str()))
     }
 
-    pub fn http_address(&self) -> String {
-        server::http_address(self.port, (!self.keyless).then_some(self.key.as_str()))
+    /// To ask for this path over HTTP.
+    pub fn http_address(&self, path: &str) -> String {
+        let key = (!self.keyless).then_some(self.key.as_str());
+        server::http_address(self.port, key, path)
     }
 
     fn start(&self, library: Library) -> Result<Option<Arc<Server>>, String> {
@@ -163,11 +167,24 @@ pub fn apply(model: &Arc<Mutex<Model>>, tools: &Tools) {
 
 /// Answers what the tools ask over HTTP.
 fn library(model: Weak<Mutex<Model>>) -> Library {
+    let words = Mutex::new(None);
     Box::new(move |ask| {
         let model = model.upgrade()?;
+        let named = |list: fn(&Model, &Words) -> Option<Value>| {
+            let mut words = words.lock().unwrap_or_else(PoisonError::into_inner);
+            let model = lock(&model);
+            Some(list(&model, Words::of(model.lang(), &mut words)?)?.to_string())
+        };
         match ask {
             Ask::Fights { limit, before } => Some(fights(&model, limit, before).to_string()),
             Ask::Fight(at) => past_fight(&model, at),
+            Ask::Wishes { limit, before } => {
+                Some(account::wishes(&lock(&model), limit, before).to_string())
+            }
+            Ask::Characters => Some(account::characters(&lock(&model))?.to_string()),
+            Ask::Items => Some(account::items_held(&lock(&model))?.to_string()),
+            Ask::Achievements => named(account::achievements),
+            Ask::Exploration => named(account::exploration),
         }
     })
 }
@@ -231,6 +248,73 @@ fn log(fight: &Fight) -> Option<String> {
     fight_file::export(fight, &ENGLISH_NAMES, false).ok()?
 }
 
+/// The examples of the settings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Request {
+    #[default]
+    Fights,
+    Whole,
+    Fight,
+    State,
+    Characters,
+    Items,
+    Wishes,
+    Achievements,
+    Exploration,
+    About,
+}
+
+impl Request {
+    pub const ALL: [Self; 10] = [
+        Self::Fights,
+        Self::Whole,
+        Self::Fight,
+        Self::State,
+        Self::Characters,
+        Self::Items,
+        Self::Wishes,
+        Self::Achievements,
+        Self::Exploration,
+        Self::About,
+    ];
+
+    /// `last`: a fight that can be asked whole.
+    pub fn path(self, last: Option<i64>) -> String {
+        match self {
+            Self::Fights => "/fights?limit=10".into(),
+            Self::Whole => match last {
+                Some(started) => format!("/fights/{started}"),
+                None => "/fights/<started>".into(),
+            },
+            Self::Fight => "/fight".into(),
+            Self::State => "/state".into(),
+            Self::Characters => "/characters".into(),
+            Self::Items => "/items".into(),
+            Self::Wishes => "/wishes?limit=10".into(),
+            Self::Achievements => "/achievements".into(),
+            Self::Exploration => "/exploration".into(),
+            Self::About => "/".into(),
+        }
+    }
+}
+
+/// What a tool gets over HTTP for this path.
+pub fn ask(model: &Mutex<Model>, path: &str) -> Option<String> {
+    // Unlocked first: the answer may need the model.
+    let server = lock(model).tools.server.clone();
+    server?.ask(path)
+}
+
+/// The last fight whose details are still there.
+pub fn last_whole(model: &Mutex<Model>) -> Option<i64> {
+    let list = fights(model, 50, None);
+    let whole = list["fights"]
+        .as_array()?
+        .iter()
+        .find(|f| f["whole"] == true);
+    whole?["started"].as_i64()
+}
+
 /// A message as the tools got it, with what `remember` left out.
 pub fn whole(model: &Mutex<Model>, message: &Value) -> String {
     let at = message["started"].as_i64();
@@ -289,9 +373,6 @@ impl Watch {
             (self.follower, self.gains) = Default::default();
         }
         let lang = model.lang();
-        if self.words.as_ref().is_none_or(|words| words.lang != lang) {
-            self.words = Words::load(lang).ok();
-        }
 
         let state = state(&model);
         let fights = &model.combat.fights;
@@ -300,7 +381,7 @@ impl Watch {
             (&model.names, lang),
             Local::now().timestamp_millis(),
         );
-        if let Some(words) = &self.words {
+        if let Some(words) = Words::of(lang, &mut self.words) {
             events.extend(self.gains.look(&model, words));
         }
         if started {

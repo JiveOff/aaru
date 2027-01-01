@@ -1,8 +1,13 @@
 # HTTP for other tools
 
 Aaru answers over HTTP on the same port and with the same key as its
-[WebSocket](websocket.md): the WebSocket tells what happens, HTTP is for what a tool asks
-once, such as past fights. Turn both on under Settings, Tools, and copy the address there.
+[WebSocket](websocket.md): the WebSocket tells what happens, HTTP is for what is already
+there, such as past fights or the characters. Both speak of the same things with the same
+fields. Turn both on under Settings, Tools: that page gives the address,
+and examples to copy, with the answers of your own Aaru.
+
+[openapi.json](openapi.json) describes it all in [OpenAPI](https://www.openapis.org) 3.1, to
+make a client in your language or to open it in a tool such as Swagger UI, Bruno or Postman.
 
 ```
 curl "http://127.0.0.1:22780/fights?key=<key>"
@@ -15,6 +20,13 @@ curl "http://127.0.0.1:22780/fights?key=<key>"
 | `/fight` | The current [`fight`](websocket.md#fight), or the last one |
 | [`/fights`](#fights) | The finished fights, with their totals |
 | [`/fights/<started>`](#one-fight) | A whole fight, hit by hit |
+| [`/characters`](#the-account) | The player's characters |
+| [`/items`](#the-account) | Materials and currencies |
+| [`/wishes`](#the-account) | The wishes, newest first |
+| [`/achievements`](#the-account) | Every achievement, done or not |
+| [`/exploration`](#the-account) | How much of each area is explored |
+
+The key gives access to all of it. The UID and the nickname are in none of these answers.
 
 ## Rules
 
@@ -60,6 +72,28 @@ const last = await (await fetch(`${aaru}/fights/${fights[0].started}`, { headers
 console.log(last.events.length);
 ```
 
+## The account
+
+What Aaru shows for the account on display, even with the game closed: it learns it when the
+player logs in, and keeps it. 404 until then, except for `/wishes`, whose list is then empty.
+
+Each entry has the fields of the [event](websocket.md#events-of-the-game) that tells the same
+thing live, without `type` nor what is only about that moment (`new`, `gained`).
+
+| Address | Answer | An entry |
+|---|---|---|
+| `/characters` | `{ "characters": [...] }` | [`character`](websocket.md#events-of-the-game), with the `weapon` and `artifacts` of [`gear`](websocket.md#gear) |
+| `/items` | `{ "items": [...] }` | `item` |
+| `/wishes` | `{ "wishes": [...] }` | `wish`, and `number`: 1 is the oldest one that Aaru knows of |
+| `/achievements` | `{ "achievements": [...] }` | `achievement`, and `done`, and `finished`: when, in Unix seconds, or `null` |
+| `/exploration` | `{ "areas": [...] }` | `exploration` |
+
+`/wishes` takes a `limit`, 50 by default and 500 at most, and `before`: only the wishes from
+before this `number`. An imported wish that Aaru does not recognise has `id` 0, and `null` for
+`kind` and `key`.
+
+Weapons and artifacts that nobody wears are not given.
+
 ## License
 
-This document is under the [MIT license](LICENSE-MIT), like [websocket.md](websocket.md).
+This document and `openapi.json` are under the [MIT license](LICENSE-MIT), like [websocket.md](websocket.md).

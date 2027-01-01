@@ -34,7 +34,8 @@
 - State 103 was seen on 3 chests without anything else in their group: another lock, unknown.
   The 5 seen since are all in `data/earned.json`: something gives them.
 - `scene.place` above 1 is taken as someone else's world, whose chests are ignored. Guess:
-  seen in the Wonderland's lobby, never in co-op.
+  seen in the Wonderland's lobby, never in co-op. The chests sent to Teyvat.me have a second check,
+  `crates/aaru-core/src/map/world/hosts.rs`: see [teyvat.md](teyvat.md).
 - `data/chests.json` (`tools/build_chests.py`) gives the kind of each object of the game. Many
   objects of type `Chest` are not chests: investigation spots, runes. The name shown in game decides,
   then the `Lv` of the file's name for the old ones without a name: some `Lv4` are Luxurious
@@ -175,13 +176,19 @@
 - Each kind of puzzle has its icon and its switch: 113 of them in Teyvat, the 15 most common always
   in sight. `MapFilters::puzzles` is for all, `puzzles_apart` for those that do the opposite, so a new
   kind follows the others. A kind picked alone shows from afar too, in piles.
+- The eye of a category, puzzles or a group of the official map, hides all of it and brings back
+  what was chosen: `puzzles_aside`, `points_aside`. A click on a kind in between starts a new choice.
 - Yellow is for what the game itself has shown and that is left to take: a number beside its kind,
-  "Seen in game" above the list, and a badge on the map from any height (`Mark::is_to_take`). A click
+  "Detected by Aaru" above the list, and a badge on the map from any height (`Mark::is_to_take`). A click
   on a number leaves only them on the map (`MapView::only`), all in the window, without touching the
   settings. The rest comes back with a second click, the label beside the world's name, a switch of
   the list, another page, or once they are all taken.
   Those that would cover each other make a pile (`pile_up`): the picture of their kind when they
   share it, else a yellow number alone. A click on a pile zooms in.
+- The list of worlds has the yellow number of each other world, on all its floors
+  (`left_elsewhere`). Its button only has a tooltip: a dot that stays there would nag. It counts what
+  the number that is on counts, which stays on in the world picked if that one has some of it
+  (`change_world`). One map for all worlds was left out: their coordinates have nothing in common.
 - "Not checked yet" turned off hides the puzzles of the site too: only what was seen in game is left.
 - The ordinary Seelies have a single model in the game's data, blue, in the desert too. The Electro and
   the warming ones are other objects, and other kinds on the site.
@@ -276,8 +283,15 @@
   silence. `crates/aaru-core/src/map/passed.rs` then keeps their cell of 20 m, in `passed.json` for each account: under the
   same switch as the trail, and erased with it.
 - A point of the official map that the game has not shown, 3 cells at most from one of these, is
-  probably opened. The game sends up to 4: one is left for points placed by hand. Not below the
-  surface (`Spot::floor`): the effect of the height is not known.
+  probably opened. The game sends up to 4: one is left for points placed by hand. The player
+  must have been on the floor of the point (`Spot::floor`), or at the surface for a point of the surface:
+  the effect of the height is not known. 0.1.5 did not keep the floor: its cells only count for the
+  surface.
+- On the floors, up to 5.0: 75 of 99 Mora chests were there from the start (429 of 482 at the
+  surface), and 62 of 68 of the common and exquisite ones that count.
+- Every point of these kinds can be reached on the seven maps (2026-12-31), but 44 of Teyvat on
+  18 plans that the game gives no volume for, mostly tunnels in the desert and Inazuma: never
+  probably opened.
 - A chest or an oculus already sent, still to take, but absent for a player who is near,
   80 m above or below at most, is `missing`.
 - The game has the last word: sent again, the chest is to take. Turning the opened chests off or on

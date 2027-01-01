@@ -1,35 +1,64 @@
 use std::collections::BTreeSet;
 
 use aaru_core::account::Progress;
+use aaru_core::account::roster::Roster;
 use aaru_core::combat::Element;
 use aaru_core::combat::buffs::{Limits, Stacks, Stat};
 use chrono::DateTime;
 
 use super::super::tests::{AVATAR, a_fight};
+
 use super::*;
 use crate::settings::Settings;
+
+const OTHER: u64 = 10_000_087;
 
 fn kinds(events: &[Event]) -> Vec<&'static str> {
     events.iter().map(|(kind, _)| *kind).collect()
 }
 
-fn gains() -> Vec<Event> {
+/// A made-up account: two characters, one of them with an artifact.
+pub fn an_account() -> Model {
     let mut model = Model::new(&Settings::default()).unwrap();
-    let words = Words::load(Lang::English).unwrap();
+    model.roster = wearing(&[1, 3], &[2]);
+    model
+}
+
+/// What each of the two characters wears.
+fn wearing(first: &[u64], second: &[u64]) -> Roster {
+    let character = |avatar: u64, equipped: &[u64]| {
+        json!({
+            "avatar": avatar, "guid": avatar, "level": 21, "experience": 12, "ascension": 1,
+            "constellations": 0, "friendship": 7, "depot": 1, "talents": [1, 1, 1],
+            "base_talents": [1, 1, 1], "stats": {}, "equipped": equipped,
+        })
+    };
+    let weapon = |id: u64| {
+        json!({ "Weapon": {
+            "id": id, "level": 90, "experience": 5, "ascension": 6, "refinement": 1,
+            "locked": true,
+        } })
+    };
+    serde_json::from_value(json!({
+        "characters": [character(AVATAR, first), character(OTHER, second)],
+        "items": {
+            "1": weapon(14511),
+            "2": weapon(14514),
+            "3": { "Artifact": {
+                "id": 23684, "level": 1, "main": 10001, "subs": [501_221, 501_201],
+                "inactive_subs": [501_231], "locked": false,
+            } },
+        },
+        "stacks": { "5": { "id": 104_003, "count": 5 } },
+        "wallet": { materials::MORA.to_string(): 350 },
+    }))
+    .unwrap()
+}
+
+/// Then an area explored, an achievement done and a wish made.
+pub fn with_gains(mut model: Model) -> Model {
     let area = AREAS[0];
     let achievement = TABLE.achievements[0].id;
-    let mut before = Known::new(&model, 1, Instant::now());
-    before.explored = [(area.id, 1)].into();
-    before.done = [0].into();
-    before.items = [(materials::MORA, 100)].into();
-    let level = |level| Level {
-        level,
-        ascension: 1,
-        constellations: 0,
-        depot: 1,
-        talents: [1; 3],
-    };
-    before.characters = [(1, level(20))].into();
     model.account.exploration = [(area.id, area.total)].into();
     let done = Progress {
         done: true,
@@ -51,8 +80,28 @@ fn gains() -> Vec<Event> {
         live: true,
     };
     model.wishes.wishes = vec![wish];
-    let mut now = Known::new(&model, 1, Instant::now());
-    now.items = [(materials::MORA, 350)].into();
+    model
+}
+
+fn gains() -> Vec<Event> {
+    let model = an_account();
+    let words = Words::load(Lang::English).unwrap();
+    let area = AREAS[0];
+    let mut before = Known::new(&model, 1, Instant::now());
+    before.explored = [(area.id, 1)].into();
+    before.done = [0].into();
+    before.items = [(materials::MORA, 100)].into();
+    let level = |level| Level {
+        level,
+        ascension: 1,
+        constellations: 0,
+        depot: 1,
+        talents: [1; 3],
+    };
+    before.characters = [(AVATAR, level(20)), (OTHER, level(21))].into();
+    before.worn.remove(&AVATAR);
+    let model = with_gains(model);
+    let now = Known::new(&model, 1, Instant::now());
     assert!(level(21).above(&level(20)) && !level(20).above(&level(20)));
     // Resonating with an element that has more constellations raises nothing.
     let other = |depot| Level {
@@ -61,20 +110,25 @@ fn gains() -> Vec<Event> {
         ..level(20)
     };
     assert!(!other(2).above(&level(20)) && other(1).above(&level(20)));
-    let mut events = gained(&before, &now, &model, &words);
+    let events = gained(&before, &now, &model, &words);
     assert_eq!(events[0].1["explored"], 1.0);
     assert_eq!(events[2].1["pity"], 76);
+    let last: Vec<_> = kinds(&events).into_iter().skip(3).collect();
+    assert_eq!(last, ["item", "item", "character", "gear"]);
     assert_eq!(events[3].1["gained"], 250);
-    let raised = json!({
-        "type": "character",
-        "character": character(AVATAR, &model.names),
-        "new": false,
-        "level": 21,
-        "ascension": 1,
-        "constellations": 0,
-        "talents": [1, 1, 1],
-    });
-    events.push(("character", raised));
+    assert_eq!(
+        (&events[5].1["level"], &events[5].1["new"]),
+        (&json!(21), &json!(false))
+    );
+    let gear = &events[6].1;
+    assert_eq!(gear["weapon"]["refinement"], 1);
+    let artifact = &gear["artifacts"][0];
+    assert_eq!(
+        (&artifact["slot"], &artifact["level"]),
+        (&json!("flower"), &json!(0))
+    );
+    assert_eq!(artifact["substats"].as_array().unwrap().len(), 2);
+    assert_eq!(artifact["locked_substats"].as_array().unwrap().len(), 1);
     // The same again is nothing new.
     assert!(gained(&now, &now, &model, &words).is_empty());
     events
@@ -242,4 +296,33 @@ fn what_the_login_brings_is_not_a_gain() {
     assert_eq!(look(None, area.total, false), 0);
     assert_eq!(look(Some(2), half, false), 0);
     assert_eq!(look(Some(1), area.total, true), 0);
+}
+
+#[test]
+fn what_is_worn_is_told_when_it_changes() {
+    let mut model = an_account();
+    let words = Words::load(Lang::English).unwrap();
+    let mut gains = Gains::default();
+    assert!(gains.follow(Some(1), &model, &words).is_empty());
+    let known = gains.0.as_mut().unwrap();
+    known.since = known.since.checked_sub(LOGIN * 2).unwrap();
+    let mut look = |model: &Model| {
+        let events = gains.follow(Some(1), model, &words);
+        assert!(events.iter().all(|(kind, _)| *kind == "gear"));
+        let worn = |(_, e): &Event| (e["character"]["id"].as_u64(), e["weapon"]["id"].as_u64());
+        events.iter().map(worn).collect::<Vec<_>>()
+    };
+    assert!(look(&model).is_empty());
+
+    // Halfway through a swap, nobody is left without a weapon.
+    model.roster = wearing(&[1, 3], &[]);
+    assert!(look(&model).is_empty());
+    model.roster = wearing(&[2, 3], &[1]);
+    let both = [(Some(AVATAR), Some(14514)), (Some(OTHER), Some(14511))];
+    assert_eq!(look(&model), both);
+    assert!(look(&model).is_empty());
+
+    // An artifact taken off.
+    model.roster = wearing(&[2], &[1]);
+    assert_eq!(look(&model), both[..1]);
 }

@@ -176,7 +176,8 @@ One section for each subject (`Tab::MENU` in `crates/aaru/src/view/settings.rs`)
 - Play sessions: when the game was played. Not in the menu on the left, already long.
 - Third-party services: every switch for what Aaru asks to websites by itself.
 - Teyvat.me: sending the account there. A section of its own, chosen by the maintainer on a mockup
-  (2026-12-30): it sends data, when the third-party services are only asked for some.
+  (2026-12-30): it sends data, when the third-party services are only asked for some. Reading the points of its map again by
+  itself is there too, under the import.
 - Release notes: what each version of Aaru changed, the latest one open. A click on the version
   at the bottom left opens it too, unless an update waits there. GitHub is asked when the
   section opens, once for as long as Aaru runs, and again when a newer version is out. With

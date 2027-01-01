@@ -10,11 +10,13 @@
 - **A local WebSocket**, off by default, for your own overlays, web pages and scripts:
   each hit, reaction, buff, wish or achievement as it happens. See
   [its documentation](../websocket.md). The same port answers over
-  [HTTP](../http.md) for the current state and past fights.
+  [HTTP](../http.md) for the current state, past fights and your account.
 - **Your account on [Teyvat.me](https://teyvat.me)**, off by default: a fan site that follows
   an account over time. With an import key that you make there, Aaru sends the parts you
-  choose each time you log into the game, or as they change with the live sync. This is a
-  first try.
+  choose each time you log into the game, or as they change with the live sync, and the chests
+  as you open them. The other way, it can keep the points you marked by hand on its map up to date
+  in Aaru; the site does not give the chests recorded by its own app, Teyvat.me Capture. This is
+  a first try.
 
 ## Always there
 

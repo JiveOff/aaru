@@ -285,6 +285,10 @@ impl MapView {
         let filters = &self.filters;
         match toggle {
             Toggle::Puzzles => self.puzzles_on() > 0,
+            Toggle::Points(group) => {
+                let labels = self.labels_of(group);
+                labels.iter().any(|label| filters.shows_point(*label))
+            }
             Toggle::Trail => filters.trail,
             Toggle::Names => filters.names,
             Toggle::Official => self.official().is_some(),

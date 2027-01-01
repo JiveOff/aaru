@@ -22,7 +22,8 @@ The WebSocket's debug mode, and what it withholds.
 - Without the key, only programs and local servers come in. `Origin: null` stays
   refused: Chrome sends it for a local file, and for a web site's sandboxed frame.
 - The WebSocket is for what happens, HTTP on the same port for what is asked, such as past
-  fights: never send a history at connection. HTTP leaves out what the WebSocket does: the
-  gear, the UID, the nickname.
+  fights: never send a history at connection. Both speak of the account through the same
+  functions of `events.rs` and `gear.rs`: a field added to one is in the other. Neither gives
+  the UID, the nickname, nor the gear of a fight, whose file is made to be shared.
 - A tool may rely on `docs/websocket.md` and `docs/http.md`: add fields freely, but raise `API` when
   one is removed or changes meaning.

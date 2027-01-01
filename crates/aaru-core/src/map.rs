@@ -330,7 +330,7 @@ impl Map {
     }
 
     /// The spots that the game did not send to a player who went by, though it would have if they
-    /// were left to take. Under the surface, nothing proves that it would.
+    /// were left to take. They must have been on the same floor: the effect of the height is not known.
     pub fn likely_opened<'a>(
         &self,
         unseen: &'a [Spot],
@@ -341,7 +341,7 @@ impl Map {
         let near = |a, b| self.distance(a, b) <= REACH;
         let went_by = unseen
             .iter()
-            .filter(|spot| spot.floor == 0 && passed.by(self.scene, self.ground(spot.at)));
+            .filter(|spot| passed.by(self.scene, spot.floor, self.ground(spot.at)));
         went_by.filter(move |spot| {
             // The site and the game do not always agree on the kind of a chest.
             let mut to_take = chests

@@ -25,6 +25,7 @@ message Message {
     ItemGained item = 12;
     CharacterRaised character = 13;
     Buff buff = 14;
+    GearChanged gear = 15;
   }
 }
 
@@ -210,6 +211,8 @@ message Wish {
   uint32 stars = 6;
   uint32 pity = 7;
   optional string luck = 8;
+  // As the game shows it, on the clock of its server.
+  string time = 9;
 }
 
 message AchievementDone {
@@ -234,6 +237,43 @@ message CharacterRaised {
   uint32 constellations = 5;
   // Attack, skill, burst.
   repeated uint32 talents = 6;
+}
+
+// All that a character wears from now on.
+message GearChanged {
+  Character character = 1;
+  optional Weapon weapon = 2;
+  repeated Artifact artifacts = 3;
+}
+
+message Weapon {
+  uint32 id = 1;
+  string key = 2;
+  string name = 3;
+  optional uint32 stars = 4;
+  uint32 level = 5;
+  uint32 ascension = 6;
+  // 1 to 5.
+  uint32 refinement = 7;
+}
+
+message Artifact {
+  // `flower`, `plume`, `sands`, `goblet` or `circlet`.
+  string slot = 1;
+  ArtifactSet set = 2;
+  uint32 stars = 3;
+  // 0 to 20.
+  uint32 level = 4;
+  optional StatChange main = 5;
+  repeated StatChange substats = 6;
+  // Not counting until the artifact is raised.
+  repeated StatChange locked_substats = 7;
+}
+
+message ArtifactSet {
+  uint32 id = 1;
+  string key = 2;
+  string name = 3;
 }
 
 message Enemy {

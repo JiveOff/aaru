@@ -57,6 +57,9 @@ impl World {
         let mut changed = false;
         for (id, message) in p.open(id, message) {
             let command = p.identify(id);
+            if command.is_none() && dir == Direction::Sent {
+                self.hosts.asked(at, id, message);
+            }
             let Some(message) = is_wanted(command).then(|| Message::new(message)).flatten() else {
                 continue;
             };
@@ -170,6 +173,7 @@ impl World {
 
     fn enter(&mut self, at: i64, scene: Option<u64>) {
         self.scene = scene;
+        self.hosts.enter(at);
         self.player = None;
         self.floor = None;
         self.stop_watching(at);
@@ -278,6 +282,8 @@ impl World {
             config,
             scene,
             kind,
+            gadget: number,
+            raw_state: gadget.int(p.gadget_state).unwrap_or_default(),
             at: place,
             state,
             seen: at,
@@ -394,8 +400,11 @@ impl World {
             known.marked = None;
             return std::mem::replace(&mut known.progress, progress) != progress;
         }
-        let state = state(message.int(p.state));
-        self.set(at, group, config, state)
+        let raw = message.int(p.state);
+        if let Some(chest) = self.find(group, config) {
+            chest.raw_state = raw.unwrap_or_default();
+        }
+        self.set(at, group, config, state(raw))
     }
 
     /// An oculus or a Mora chest that goes away was taken, or is too far.

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use aaru_core::capture::decoder::{Decoded, Direction};
 use aaru_core::local::protobuf;
-use aaru_core::local::server::{self, Ask, Library, Packets, Server};
+use aaru_core::local::server::{self, Ask, Library, Packets, Server, http_address};
 use aaru_core::protocol;
 use serde_json::{Value, json};
 use tungstenite::client::IntoClientRequest;
@@ -224,6 +224,8 @@ fn answers_over_http_on_the_same_port() {
     let library: Library = Box::new(|ask| match ask {
         Ask::Fights { limit, before } => Some(json!([limit, before]).to_string()),
         Ask::Fight(at) => (at == 12).then(|| "whole".into()),
+        Ask::Wishes { limit, before } => Some(json!(["wishes", limit, before]).to_string()),
+        other => Some(format!("{other:?}")),
     });
     let server = Server::start(0, "secret", false, false, library).unwrap();
     let get = |path: &str| {
@@ -237,6 +239,21 @@ fn answers_over_http_on_the_same_port() {
     let some = get("/fights?limit=9999&before=7&key=secret");
     assert_eq!(some, (200, "[500,7]".into()));
     assert_eq!(get("/fights/12?key=secret"), (200, "whole".into()));
+    let some = get("/wishes?before=7&key=secret");
+    assert_eq!(some, (200, r#"["wishes",50,7]"#.into()));
+    for (path, asked) in [
+        ("/characters", "Characters"),
+        ("/items", "Items"),
+        ("/achievements", "Achievements"),
+        ("/exploration", "Exploration"),
+    ] {
+        assert_eq!(get(path).0, 401);
+        assert_eq!(server.ask(path), Some(asked.into()));
+    }
+    assert_eq!(server.ask("/fights?limit=3"), Some("[3,null]".into()));
+    let address = http_address(1, Some("k"), "/fights?limit=3");
+    assert_eq!(address, "http://127.0.0.1:1/fights?limit=3&key=k");
+    assert_eq!(http_address(1, None, "/"), "http://127.0.0.1:1/");
     for path in ["/fights/13", "/fights/", "/fights/../12", "/other"] {
         assert_eq!(get(&format!("{path}?key=secret")).0, 404);
     }
