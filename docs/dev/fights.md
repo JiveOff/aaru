@@ -461,6 +461,12 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   the teammate, the stats those of who makes it.
 - `[[lent]]`: what a teammate gives to a reaction of the whole team while something of theirs is
   there, and that no event tells (Qiqi's Herald of Frost). Tried with and without, so `inferred`.
+- `[[marked]]`: a mark on enemies that adds flat damage to the next reaction on them, which no event
+  tells (Mizuki's first constellation). With and without, so `inferred`. Her sixth lets Swirl land
+  CRIT Hits (`CRITICAL` in `alone.rs`). No real fight with either yet.
+- Some constellations have a second text, shown once a quest passive is unlocked: the field
+  `MNBPPNEJGMB` (renamed by each version) of `AvatarTalentExcelConfigData`, in `TextMap_Medium`.
+  Read both before saying that a constellation does not do something.
 - `own` has what the effects of a character raise in some of their own attacks only: by the game's
   names of the attacks, by event of the animation, or by the HP of the enemy. Mostly things that no
   event tells. One with another condition is tried with and without.

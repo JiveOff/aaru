@@ -39,6 +39,7 @@ pub(super) struct Rules {
     pub launched: Vec<Launched>,
     pub strengthened: Vec<Strengthened>,
     pub lent: Vec<Lent>,
+    pub marked: Vec<Marked>,
     pub allies: Vec<Allies>,
     pub spent: Vec<Spent>,
     pub gathered: Vec<Gathered>,
@@ -395,6 +396,19 @@ pub(super) struct Lent {
     pub lasts: i64,
     pub reactions: Vec<String>,
     pub value: f64,
+}
+
+/// A mark on enemies that adds flat damage to the next reaction on them, whoever deals it. The file
+/// does not tell it.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Marked {
+    pub of: String,
+    pub constellation: u32,
+    /// Of who left it.
+    pub stat: String,
+    /// The share of that stat, a number of a talent, by reaction.
+    pub reactions: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Deserialize)]

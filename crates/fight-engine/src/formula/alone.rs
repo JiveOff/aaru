@@ -23,7 +23,7 @@ const REACTIONS: [(&str, &str, f64); 9] = [
 const SWIRLED: [&str; 4] = ["pyro", "hydro", "electro", "cryo"];
 /// They let these land a CRIT Hit, from a constellation or an ascension. The CRIT DMG is fixed, and
 /// those of both do not add up.
-const CRITICAL: [(&str, u32, u32, &[&str]); 2] = [
+const CRITICAL: [(&str, u32, u32, &[&str]); 3] = [
     (
         "Nahida",
         2,
@@ -31,6 +31,7 @@ const CRITICAL: [(&str, u32, u32, &[&str]); 2] = [
         &["burning", "bloom", "burgeon", "hyperbloom"],
     ),
     ("Lauma", 0, 1, &["bloom", "burgeon", "hyperbloom"]),
+    ("YumemizukiMizuki", 6, 0, &["swirl"]),
 ];
 const CRITICAL_DAMAGE: f64 = 1.0;
 
@@ -97,9 +98,11 @@ pub(super) fn amounts(
             let mastery = scene.stat("@em", from, at).ok_or(Reason::Amount)?;
             let more = scene.plain(&format!("{reaction}_reaction"), from, at);
             let bonus = 1.0 + 16.0 * mastery / (mastery + 2000.0) + more.ok_or(Reason::Amount)?;
-            let amount = (share * level * bonus + flat) * crit * left;
-            if !amounts.contains(&amount) {
-                amounts.push(amount);
+            for marked in [0.0].into_iter().chain(scene.marked(reaction, at)) {
+                let amount = (share * level * bonus + flat + marked) * crit * left;
+                if !amounts.contains(&amount) {
+                    amounts.push(amount);
+                }
             }
         }
     }

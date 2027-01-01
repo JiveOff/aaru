@@ -682,6 +682,12 @@ impl<'a> Scene<'a> {
                 }
             }
         }
+        let marked = reaction.and_then(|reaction| self.marked(reaction, t));
+        given.maybe.extend(marked.map(|value| Maybe {
+            stat: Stat::Flat,
+            value,
+            likely: false,
+        }));
         Some(given)
     }
 
@@ -706,6 +712,17 @@ impl<'a> Scene<'a> {
                 && !self.ever_tells(rule.ability.hash(), &format!("{reaction}_reaction"), name)
         });
         rules.map(|rule| rule.value).sum()
+    }
+
+    /// What a mark on the enemy may add to a reaction.
+    pub fn marked(&self, reaction: &str, t: i64) -> Option<f64> {
+        RULES.marked.iter().find_map(|rule| {
+            let mut team = self.file.team.iter();
+            let giver = team.find(|member| member.key.as_ref() == Some(&rule.of))?;
+            let has = self.sheet(&giver.name)?.character.constellation >= rule.constellation;
+            let number = rule.reactions.get(reaction).filter(|_| has)?;
+            Some(self.number(&giver.name, number)? * self.stat(&rule.stat, &giver.name, t)?)
+        })
     }
 
     /// A number of a talent of someone.

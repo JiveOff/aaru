@@ -478,6 +478,15 @@ lasts = 17500
 reactions = ["stellar_conduct", "stellar_swirl"]
 value = 0.5
 
+# A mark that she leaves on enemies: the next Swirl of anyone on them takes it.
+[[marked]]
+of = "YumemizukiMizuki"
+constellation = 1
+stat = "@em"
+[marked.reactions]
+swirl = "c1%1"
+stellar_swirl = "c1%6"
+
 # How many of the others dealt their own element, one of these, picks the value, in the game's order.
 [[allies]]
 params = [

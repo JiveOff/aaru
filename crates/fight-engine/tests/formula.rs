@@ -957,6 +957,38 @@ fn a_reaction_deals_damage_by_itself() {
 }
 
 #[test]
+fn a_mark_raises_the_next_swirl() {
+    let mut tables = tables();
+    tables["reaction_levels"] = json!([10.0]);
+    tables["characters"]["Skirk"]["element"] = json!("anemo");
+    tables["characters"]["Skirk"]["ascensions"][0]["eleMas"] = json!(100.0);
+    tables["characters"]["Skirk"]["talents"]["c1"] =
+        json!({ "levels": [[11.0]], "constellation": 1 });
+    let check = |constellation: u32, crit: bool, damage: f64| {
+        let mut hit = normal(100, "pyro", 1, crit, damage);
+        for key in ["ability", "ability_hash", "action", "step"] {
+            hit.as_object_mut().expect("a hit").remove(key);
+        }
+        let mut file = fight(vec![hit]);
+        file["enemies"][0]["resistances"]["pyro"] = json!(0.1);
+        file["build"]["characters"][0]["constellation"] = json!(constellation);
+        let (file, tables) = played_by("YumemizukiMizuki", &file, &tables);
+        formula_with(&file, &tables).unchecked
+    };
+    // (0.6 x 10 x (1 + 16 x 100 / 2100) + 11 x 100) x 0.9
+    let plain = 0.6 * 10.0 * (1.0 + 1600.0 / 2100.0) * 0.9;
+    let marked = plain + 990.0;
+    assert_eq!(check(0, false, plain), 0);
+    assert_eq!(check(0, false, marked), 1);
+    assert_eq!(check(1, false, plain), 0);
+    assert_eq!(check(1, false, marked), 0);
+    // A CRIT Hit takes her last constellation.
+    assert_eq!(check(1, true, 2.0 * plain), 1);
+    assert_eq!(check(6, true, 2.0 * plain), 0);
+    assert_eq!(check(6, true, 2.0 * marked), 0);
+}
+
+#[test]
 fn a_talent_can_replace_an_attack() {
     let (mut tables, hit) = with_skill("cryo");
     let plain = tables["abilities"]["2"]["attacks"][0].clone();
