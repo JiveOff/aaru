@@ -48,6 +48,7 @@ pub struct MapText {
     pub show_seen: &'static str,
     /// Before the name of what is left alone on the map, then the button to show the rest again.
     pub only: &'static str,
+    pub more_kinds: &'static str,
     pub show_all: &'static str,
     pub none_left: &'static str,
     pub none_left_detail: &'static str,
@@ -169,6 +170,7 @@ pub static ENGLISH: MapText = MapText {
     left_elsewhere: "Aaru also detected things to take in other worlds",
     show_seen: "Show only these on the map",
     only: "Only:",
+    more_kinds: "kinds",
     show_all: "Show everything again",
     none_left: "Nothing in sight",
     none_left_detail: "The chests, challenges and Seelies around you show up here while you play.",
@@ -299,6 +301,7 @@ pub static FRENCH: MapText = MapText {
     left_elsewhere: "Aaru a aussi détecté des choses à prendre dans d'autres mondes",
     show_seen: "Voir seulement ceux-ci",
     only: "Seulement :",
+    more_kinds: "types",
     show_all: "Tout réafficher",
     none_left: "Rien en vue",
     none_left_detail: "Les coffres, défis et Fées autour de toi s'affichent ici pendant que tu joues.",
@@ -413,6 +416,10 @@ impl MapText {
     pub fn world(&self, map: &Map) -> &'static str {
         let place = MAPS.iter().position(|m| m == map);
         place.map_or("", |place| self.worlds[place])
+    }
+
+    pub fn kinds_more(&self, count: usize) -> String {
+        format!("{count} {}", self.more_kinds)
     }
 
     pub fn period(&self, place: usize) -> &'static str {

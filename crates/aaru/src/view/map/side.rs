@@ -134,6 +134,8 @@ impl MapView {
             let left = self.left_to_take(model);
             let count = left.filter(|seen| sought.counts(self, seen)).count();
             self.only = Some((sought, count));
+        } else {
+            self.more.clear();
         }
     }
 }
@@ -145,17 +147,16 @@ impl Stats {
         let (sought, count) = self.map_view.only?;
         let name = match sought {
             Sought::All => text.nearest.into(),
-            Sought::Chests(kind) => self.kind_name(kind),
-            Sought::Puzzle(kind) => {
-                let kinds = self.map_view.puzzle_kinds().iter();
-                let mut name = kinds
-                    .filter(|label| label.id == kind)
-                    .map(|label| &label.name);
-                name.next().cloned().unwrap_or_default().into()
-            }
+            Sought::Chests(kind) => self.layer_name(Layer::Chests(kind)),
+            Sought::Puzzle(kind) => self.layer_name(Layer::Puzzle(kind)),
+        };
+        let more = match self.map_view.more[..] {
+            [] => String::new(),
+            [layer] => format!(" + {}", self.layer_name(layer)),
+            ref more => format!(" + {}", text.kinds_more(more.len())),
         };
         let name = format!(
-            "{} {name} ({})",
+            "{} {name} ({}){more}",
             text.only,
             self.text().number(count as f64)
         );
@@ -184,6 +185,20 @@ impl Stats {
                 .border_color(theme::yellow())
                 .child(button),
         )
+    }
+
+    fn layer_name(&self, layer: Layer) -> SharedString {
+        let view = &self.map_view;
+        let name = match layer {
+            Layer::Chests(kind) => return self.kind_name(kind),
+            Layer::Puzzle(id) => {
+                let mut kinds = view.puzzle_kinds().iter();
+                kinds.find(|kind| kind.id == id).map(|kind| &kind.name)
+            }
+            Layer::Points(id) => view.label(id).map(|(_, label)| &label.name),
+            _ => None,
+        };
+        name.cloned().unwrap_or_default().into()
     }
 
     pub(super) fn map_side(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
@@ -508,6 +523,7 @@ impl Stats {
         let seen: Vec<_> = seen.map(|seen| (seen.which(), seen.place())).collect();
         drop(model);
         self.map_view.only = Some((sought, seen.len()));
+        self.map_view.more.clear();
         if let [(which, inside)] = seen[..] {
             return self.go_to_seen(which, inside, cx);
         }
@@ -663,7 +679,10 @@ pub(super) fn note_rows(some: bool) -> usize {
 mod tests {
     use aaru_core::map::MAPS;
 
-    use super::{ChestKind, Layer, MapFilters, MapView, Model, Settings, Sought, Task, Toggle};
+    use super::super::state::shows;
+    use super::{
+        ChestKind, Layer, MapFilters, MapView, Model, Settings, Sought, State, Task, Toggle,
+    };
 
     #[test]
     fn the_other_worlds_count_the_same_thing_as_the_number_that_is_on() {
@@ -696,15 +715,37 @@ mod tests {
     }
 
     #[test]
-    fn a_row_says_what_the_map_shows_while_a_number_is_on() {
+    fn a_click_adds_a_whole_kind_to_a_yellow_number() {
         let mut view = MapView::default();
-        let [common, exquisite] = [ChestKind::Common, ChestKind::Exquisite]
-            .map(|kind| Toggle::Layer(Layer::Chests(kind)));
-        assert!(view.is_shown(common) && view.is_shown(exquisite));
-        view.only = Some((Sought::Chests(ChestKind::Common), 1));
-        assert!(view.is_shown(common) && !view.is_shown(exquisite));
-        assert!(!view.is_shown(Toggle::Puzzles) && view.is_on(Toggle::Puzzles));
-        assert!(view.is_on(exquisite) && view.is_shown(Toggle::Names));
+        view.filters.opened = false;
+        view.filters.unseen = false;
+        let mine = view.filters.clone();
+        let seelies = Task::Seelie.label();
+        let [exquisite, seelie] =
+            [Layer::Chests(ChestKind::Exquisite), Layer::Puzzle(seelies)].map(Toggle::Layer);
+        assert!(view.is_shown(exquisite) && view.is_shown(seelie));
+        view.only = Some((Sought::All, 1));
+        // Some of them are there, not all.
+        assert!(!view.is_shown(exquisite) && !view.is_shown(seelie));
+        assert!(view.filters_wanted().shows_puzzle(seelies));
+        assert!(!view.filters_wanted().shows_found(seelies));
+        for toggle in [exquisite, seelie] {
+            let kinds = view.kinds_of(toggle).unwrap();
+            view.turn_more(toggle, &kinds, false);
+        }
+        let wanted = view.filters_wanted();
+        assert!(view.is_shown(exquisite) && view.is_shown(seelie));
+        assert!(wanted.shows_found(seelies) && !wanted.opened);
+        let opened = Some(State::Opened);
+        assert!(shows(&wanted, ChestKind::Exquisite, opened));
+        assert!(shows(&wanted, ChestKind::Exquisite, None));
+        assert!(!shows(&wanted, ChestKind::Common, opened));
+        let kinds = view.kinds_of(seelie).unwrap();
+        view.turn_more(seelie, &kinds, false);
+        assert!(!view.is_shown(seelie) && !view.filters_wanted().shows_found(seelies));
+        // What goes with no kind, and the settings.
+        assert_eq!(view.kinds_of(Toggle::Trail), None);
+        assert_eq!(view.filters, mine);
     }
 
     #[test]
