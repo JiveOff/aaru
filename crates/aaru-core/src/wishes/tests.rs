@@ -223,6 +223,15 @@ fn reads_the_wishes_being_made() {
 }
 
 #[test]
+fn reads_the_wish_of_a_recent_character() {
+    let wishes = made(0, RESULT, &result(&[4149, 4148, 11301]), 1);
+    let items: Vec<_> = wishes.iter().map(|w| (w.item, w.stars)).collect();
+    assert_eq!(items, [(10000149, 5), (10000148, 4), (11301, 3)]);
+    // A constellation, not a character.
+    assert_eq!(item_id(1174), 1174);
+}
+
+#[test]
 fn records_take_the_place_of_live_wishes() {
     let live = |minute: i64, items: &[u64]| {
         let at = (1_700_000_000 - 3600 + minute * 60) * 1000;
