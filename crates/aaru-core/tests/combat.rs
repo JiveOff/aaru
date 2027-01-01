@@ -8,7 +8,7 @@ use aaru_core::combat::endgame::Endgame;
 use aaru_core::combat::history::Summary;
 use aaru_core::combat::origins::{Origin, hash};
 use aaru_core::combat::reactions::Reaction;
-use aaru_core::combat::{Applied, Combat, Count, Element, Gait, Move, Source};
+use aaru_core::combat::{Applied, Combat, Count, Element, Fight, Gait, Move, Source};
 use aaru_core::export::fight_file;
 use aaru_core::export::gcsim;
 use aaru_core::lang::Lang;
@@ -21,6 +21,17 @@ const DANICA: u64 = 134226699;
 const SLIME: u64 = 268445847;
 const OTHER: u64 = 268445848;
 const WORLD: u64 = 2551185409;
+
+/// The fight in the open format, which must hold together.
+fn exported(fight: &Fight, names: &Names, build: bool) -> anyhow::Result<Option<String>> {
+    let text = fight_file::export(fight, names, build)?;
+    if let Some(text) = &text {
+        let report = fight_engine::check(&fight_engine::read(text)?);
+        let found: Vec<_> = report.findings().map(ToString::to_string).collect();
+        assert!(found.is_empty(), "{found:#?}");
+    }
+    Ok(text)
+}
 
 fn p() -> &'static Protocol {
     protocol::current()
@@ -454,7 +465,7 @@ fn keeps_what_a_shield_absorbs_apart() {
     assert_eq!((shares[0].source, shares[0].crits), (odette(), 2));
 
     let names = Names::load(Lang::English).unwrap();
-    let text = fight_file::export(fight, &names, false).unwrap().unwrap();
+    let text = exported(fight, &names, false).unwrap().unwrap();
     let file: serde_json::Value = serde_json::from_str(&text).unwrap();
     let events = file["events"].as_array().unwrap();
     let of = |kind: &str| -> Vec<_> {
@@ -592,7 +603,7 @@ fn reads_enemy_resistances() {
     assert_eq!(combat.fights[0].enemies[&OTHER].resists, Some(values));
 
     let names = Names::load(Lang::English).unwrap();
-    let text = fight_file::export(&combat.fights[0], &names, false);
+    let text = exported(&combat.fights[0], &names, false);
     let file: serde_json::Value = serde_json::from_str(&text.unwrap().unwrap()).unwrap();
     let resists = &file["enemies"][0]["resistances"];
     assert_eq!(
@@ -1106,7 +1117,7 @@ fn follows_attacks_and_moves() {
     let expected = [(600, Gait::Run), (2_000, Gait::Dash), (4_500, Gait::Sprint)];
     assert_eq!(gaits, expected);
     let names = Names::load(Lang::English).unwrap();
-    let text = fight_file::export(fight, &names, false).unwrap().unwrap();
+    let text = exported(fight, &names, false).unwrap().unwrap();
     let file: serde_json::Value = serde_json::from_str(&text).unwrap();
     let events = file["events"].as_array().unwrap().iter();
     let states: Vec<_> = events
@@ -1174,7 +1185,7 @@ fn follows_the_attacks_of_a_stance() {
         &hit(ODETTE, SLIME, 100.0, 4, &[]),
     );
     let names = Names::load(Lang::English).unwrap();
-    let text = fight_file::export(&combat.fights[0], &names, false);
+    let text = exported(&combat.fights[0], &names, false);
     let file: serde_json::Value = serde_json::from_str(&text.unwrap().unwrap()).unwrap();
     let hits = file["events"].as_array().unwrap().iter();
     let hits = hits.filter(|e| e["type"] == "hit");
@@ -1199,7 +1210,7 @@ fn keeps_the_hp_a_dummy_had_while_it_was_hit() {
     let (usual, raised) = (14_679_492.0, 146_794_912.0);
     let exported = |combat: &Combat| {
         let names = Names::load(Lang::English).unwrap();
-        let text = fight_file::export(&combat.fights[0], &names, false);
+        let text = exported(&combat.fights[0], &names, false);
         let file: serde_json::Value = serde_json::from_str(&text.unwrap().unwrap()).unwrap();
         file["enemies"][0]["max_hp"].as_f64().unwrap()
     };
@@ -1305,7 +1316,7 @@ fn exports_a_fight_without_anything_personal() {
     let (combat, skill) = fight_with_a_friend();
     let names = Names::load(Lang::English).unwrap();
     let fight = &combat.fights[0];
-    let text = fight_file::export(fight, &names, true).unwrap().unwrap();
+    let text = exported(fight, &names, true).unwrap().unwrap();
     for personal in [ODETTE, DANICA, SLIME, FRIEND, WORLD, FRIEND_GUID] {
         assert!(
             !text.contains(&personal.to_string()),
@@ -1360,7 +1371,7 @@ fn exports_a_fight_without_anything_personal() {
         (&42114003.into(), &true.into())
     );
 
-    let without = fight_file::export(fight, &names, false).unwrap().unwrap();
+    let without = exported(fight, &names, false).unwrap().unwrap();
     assert!(!without.contains("build"));
 }
 
@@ -1765,7 +1776,7 @@ fn follows_who_buffs_whom() {
     assert_eq!(line.spans, [(1000, 3000)]);
 
     let names = Names::load(Lang::English).unwrap();
-    let text = fight_file::export(fight, &names, false).unwrap().unwrap();
+    let text = exported(fight, &names, false).unwrap().unwrap();
     let file: serde_json::Value = serde_json::from_str(&text).unwrap();
     let events = file["events"].as_array().unwrap();
     let buffs: Vec<_> = events.iter().filter(|e| e["type"] == "buff").collect();
@@ -2577,7 +2588,7 @@ fn keeps_a_bonus_for_its_own_attacks() {
 
     // The same in an exported fight.
     let names = Names::load(Lang::English).unwrap();
-    let text = fight_file::export(fight, &names, false).unwrap().unwrap();
+    let text = exported(fight, &names, false).unwrap().unwrap();
     let file: serde_json::Value = serde_json::from_str(&text).unwrap();
     let events = file["events"].as_array().unwrap();
     let given = events.iter().find(|e| e["type"] == "buff").unwrap();
@@ -2681,7 +2692,7 @@ fn follows_hp_and_energy() {
     );
 
     let names = Names::load(Lang::English).unwrap();
-    let text = fight_file::export(&combat.fights[0], &names, false);
+    let text = exported(&combat.fights[0], &names, false);
     let file: serde_json::Value = serde_json::from_str(&text.unwrap().unwrap()).unwrap();
     let events = file["events"].as_array().unwrap();
     let levels: Vec<_> = events
@@ -2767,7 +2778,7 @@ fn tells_where_energy_and_hp_come_from() {
     let healed = [int(c.hp_reason, c.healed)];
     combat.command(1400, reasons, &why(DANICA, PROP_HP, 90.0, &healed));
     // Off the field, by the account's own number for the character.
-    let stat = props(p().stats.entry, &[(1002, 1.5)]);
+    let stat = props(p().stats.entry, &[(1002, 59.5)]);
     let stat = [stat.concat(), int(p().stats.avatar_guid, GUID)].concat();
     combat.command(1450, p().stats.command, &stat);
     combat.command(1450, reasons, &why(DANICA, 1002, 1.5, &picked(2006)));
@@ -2791,7 +2802,7 @@ fn tells_where_energy_and_hp_come_from() {
     combat.command(1600, reasons, &why(SLIME, PROP_HP, -10.0, &healed));
 
     let names = Names::load(Lang::English).unwrap();
-    let text = fight_file::export(&combat.fights[0], &names, false);
+    let text = exported(&combat.fights[0], &names, false);
     let file: serde_json::Value = serde_json::from_str(&text.unwrap().unwrap()).unwrap();
     let events = file["events"].as_array().unwrap().iter();
     let told: Vec<_> = events.filter(|e| !e["change"].is_null()).cloned().collect();
@@ -2804,7 +2815,7 @@ fn tells_where_energy_and_hp_come_from() {
           "change": -60.0, "cause": "burst" },
         { "t": 400, "type": "hp", "of": "c1", "value": 900.0,
           "change": 90.0, "cause": "healing" },
-        { "t": 450, "type": "energy", "of": "c1", "value": 1.5, "max": 60.0,
+        { "t": 450, "type": "energy", "of": "c1", "value": 59.5, "max": 60.0,
           "change": 1.5, "cause": "orb", "element": "cryo" },
         { "t": 500, "type": "hp", "of": "c1", "value": 890.0, "change": -10.0 },
     ]);
