@@ -4,7 +4,6 @@
 //! Stopped after it, `finish` goes on with what is left to delete.
 
 use std::collections::BTreeSet;
-use std::ffi::OsStr;
 use std::fs::{self, DirEntry, File, Metadata, OpenOptions};
 use std::io::{self, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
@@ -13,7 +12,7 @@ use std::time::UNIX_EPOCH;
 use anyhow::{Context as _, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 
-use super::{Folders, create};
+use super::{Folders, create, is_inside, is_same, is_same_file};
 use crate::{accounts, settings, setup};
 
 /// The accounts until the copy is complete, beside their final place.
@@ -64,18 +63,18 @@ fn ensure_apart(old: &Path, new: &Folders) -> Result<()> {
         !is_inside(old, &new.data.join(UNFINISHED))?,
         "the old folder is where its copy goes"
     );
-    let old = old.canonicalize().context("cannot find the old folder")?;
     for folder in [&new.config, &new.data, &new.state] {
-        let real = folder.canonicalize()?;
-        let name = real
-            .strip_prefix(&old)
-            .ok()
-            .and_then(|path| path.iter().next());
-        ensure!(
-            !name.and_then(OsStr::to_str).is_some_and(is_of_accounts),
-            "{} is among the accounts",
-            folder.display()
-        );
+        for path in folder.canonicalize()?.ancestors() {
+            let name = path.file_name().and_then(|name| name.to_str());
+            let (Some(above), true) = (path.parent(), name.is_some_and(is_of_accounts)) else {
+                continue;
+            };
+            ensure!(
+                !is_same(above, old)?,
+                "{} is among the accounts",
+                folder.display()
+            );
+        }
     }
     Ok(())
 }
@@ -90,7 +89,7 @@ fn copy_all(old: &Path, new: &Folders, mut written: BTreeSet<PathBuf>) -> Result
     unless_missing(fs::remove_dir_all(&unfinished.accounts))
         .context("cannot delete an unfinished copy")?;
     create_noting(&unfinished.accounts, &mut written)?;
-    if old.canonicalize()? != new.data.canonicalize()? {
+    if !is_same(old, &new.data)? {
         forget_stale_secrets(&new.data)?;
     }
     for file in &found {
@@ -190,7 +189,6 @@ fn target(path: &Path, new: &Folders) -> Option<PathBuf> {
 /// An error if that folder does not exist: it could not be told.
 fn scan(old: &Path, new: &Folders) -> Result<Vec<Copied>> {
     let cannot_read = |folder: &Path| format!("cannot read {}", folder.display());
-    let real = old.canonicalize().with_context(|| cannot_read(old))?;
     let mut found = Vec::new();
     for entry in fs::read_dir(old).with_context(|| cannot_read(old))? {
         let name = entry?.file_name();
@@ -198,7 +196,10 @@ fn scan(old: &Path, new: &Folders) -> Result<Vec<Copied>> {
             continue;
         };
         let whole = folder == new.accounts;
-        if whole || folder.canonicalize().with_context(|| cannot_read(folder))? != real {
+        if !whole {
+            folder.metadata().with_context(|| cannot_read(folder))?;
+        }
+        if whole || !is_same(folder, old).with_context(|| cannot_read(folder))? {
             add(old, Path::new(&name), whole, &mut found)?;
         }
     }
@@ -351,8 +352,7 @@ fn delete_original(old: &Path, new: &Folders, file: &Copied) -> Result<()> {
     let unchanged =
         known.is_file() && known.len() == file.size && modified(&known)? == file.modified;
     let copy = target(&file.path, new).context("no place for this file")?;
-    let is_the_copy = real(&copy)? == Some(original.canonicalize()?);
-    if unchanged && !is_the_copy && is_inside(&original, old)? {
+    if unchanged && !is_same_file(&copy, &original)? && is_inside(&original, old)? {
         fs::remove_file(original)?;
     }
     Ok(())
@@ -370,7 +370,7 @@ fn delete_empty_folders(folder: &Path) -> io::Result<()> {
 /// Those that the player deleted while Aaru was closing, or with an older version since. Nothing
 /// else looks for them in the old folder.
 fn delete_deleted_accounts(old: &Path, new: &Folders) -> Result<()> {
-    if real(old)? == real(&new.accounts)? {
+    if is_same(old, &new.accounts)? {
         return Ok(());
     }
     for entry in entries(old)? {
@@ -391,7 +391,7 @@ pub(super) fn is_deleted_account(name: &str) -> bool {
 
 /// It ends by deleting where it copied from, which must then be elsewhere.
 fn move_cache(old: &Path, new: &Folders) -> Result<()> {
-    if real(old)? == real(&new.cache)? {
+    if is_same(old, &new.cache)? {
         return Ok(());
     }
     for name in CACHED {
@@ -408,7 +408,6 @@ fn delete_if_empty(old: &Path, new: &Folders) -> Result<()> {
     if !is_true_folder(old) {
         return Ok(());
     }
-    let this = real(old)?;
     for folder in [
         &new.config,
         &new.data,
@@ -416,7 +415,7 @@ fn delete_if_empty(old: &Path, new: &Folders) -> Result<()> {
         &new.cache,
         &new.accounts,
     ] {
-        if real(folder)? == this {
+        if is_same(folder, old)? {
             return Ok(());
         }
     }
@@ -433,22 +432,6 @@ fn entries(folder: &Path) -> io::Result<Vec<DirEntry>> {
 
 fn is_true_folder(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|known| known.is_dir())
-}
-
-/// Whatever the links that lead to them. Also when they are the same.
-fn is_inside(path: &Path, folder: &Path) -> io::Result<bool> {
-    let (path, folder) = (real(path)?, real(folder)?);
-    Ok(path
-        .zip(folder)
-        .is_some_and(|(path, folder)| path.starts_with(folder)))
-}
-
-/// `None`: nothing is there. Any other failure is not an answer.
-fn real(path: &Path) -> io::Result<Option<PathBuf>> {
-    match path.canonicalize() {
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-        path => path.map(Some),
-    }
 }
 
 fn unless_missing(done: io::Result<()>) -> io::Result<()> {

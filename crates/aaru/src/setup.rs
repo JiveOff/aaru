@@ -197,8 +197,7 @@ pub fn place() -> Place {
 
 /// Whatever the way they are written: Windows ignores capitals.
 pub fn same(one: &Path, other: &Path) -> bool {
-    let real = |path: &Path| path.canonicalize().ok();
-    one == other || real(one).is_some_and(|one| real(other) == Some(one))
+    one == other || folders::is_same_file(one, other).unwrap_or(false)
 }
 
 pub fn size() -> u64 {
@@ -293,18 +292,18 @@ fn images_from_to(program_folder: &Path, cache: &Path, is_single: bool) -> (Path
 /// Copied, then deleted: moved, they would keep the rights of the folder that they leave on
 /// Windows. Does nothing if one folder is inside the other, whatever the links.
 pub(crate) fn move_images(from: &Path, to: &Path) -> Result<()> {
-    let source = from.canonicalize()?;
-    let existing = to.ancestors().find_map(|path| path.canonicalize().ok());
-    if existing.is_some_and(|folder| folder.starts_with(&source)) {
+    let existing = to.ancestors().find(|path| path.exists());
+    if let Some(folder) = existing
+        && folders::is_inside(folder, from)?
+    {
         return Ok(());
     }
     fs::create_dir_all(to)?;
     // Again: a path such as `missing/../images` only leads there once it exists.
-    let target = to.canonicalize()?;
-    if source.starts_with(&target) || target.starts_with(&source) {
+    if folders::is_inside(from, to)? || folders::is_inside(to, from)? {
         return Ok(());
     }
-    copy_images(&source, &target, &source)?;
+    copy_images(from, to, from)?;
     fs::remove_dir_all(from)?;
     Ok(())
 }
@@ -314,7 +313,7 @@ pub(crate) fn move_images(from: &Path, to: &Path) -> Result<()> {
 fn copy_images(from: &Path, to: &Path, leaving: &Path) -> Result<()> {
     fs::create_dir_all(to)?;
     ensure!(
-        !to.canonicalize()?.starts_with(leaving),
+        !folders::is_inside(to, leaving)? && !folders::is_same(to, from)?,
         "{} leads back to the images to move",
         to.display()
     );
@@ -516,11 +515,7 @@ fn delete_stored(layouts: &[Folders], data: bool, program_folder: &Path) -> Resu
 /// The whole folder, unless the program is there too: the variables of the user, or the folder
 /// that they chose for it, can make them the same.
 fn delete_data(folder: &Path, program_folder: &Path) -> Result<()> {
-    let real = |path: &Path| path.canonicalize().ok();
-    let shared = real(program_folder)
-        .zip(real(folder))
-        .is_some_and(|(program, folder)| program.starts_with(folder));
-    if !shared {
+    if !folders::is_inside(program_folder, folder)? {
         return Ok(delete(folder)?);
     }
     for entry in fs::read_dir(folder)? {
