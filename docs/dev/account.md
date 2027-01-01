@@ -81,7 +81,9 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
 - 50/50s compare each 5-star with `data/banners.json`, made from paimon-moe
   (MIT): nothing in the game says what was featured. The first 5-star of a
   history says nothing when featured, since it may have been guaranteed.
-  Capturing Radiance counts as won: the history does not tell it apart.
+  Won after three losses in a row, it is marked "Radiance", which is certain then. Capturing
+  Radiance can come earlier: the history does not tell it apart, so it stays "Won". In the
+  figures and for tools, both count as won.
 - `History::radiance` counts the 50/50s lost in a row since 5.0, in the "Radiance" figure.
   Official since 2025-02-10 (hoyolab.com/article/32168979): after three, the next one is
   won. The page only states that. The chances after one or two losses are the community's

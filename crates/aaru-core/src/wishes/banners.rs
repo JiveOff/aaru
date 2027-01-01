@@ -45,6 +45,9 @@ impl Period {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Luck {
     Won,
+    /// Won for certain, after enough losses in a row. One that came earlier is `Won`: the
+    /// history does not tell it apart.
+    Radiance,
     Lost,
     Guaranteed,
 }
