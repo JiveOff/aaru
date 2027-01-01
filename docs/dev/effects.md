@@ -136,6 +136,17 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
     zone itself is the `driver`.
   - A step given again without a packet is not known: once its time is over, it is shown
     without a time for as long as it is there.
+- The stats of the attacker at a hit (`Fight::figures`, `buffs/figures.rs`) are shown above
+  these buffs: those of the gear saved with the fight, plus the buffs active on them. No
+  gear saved, no stats.
+  - The game's `[stats]` only follow the buffs for the max HP: ATK and Elemental Mastery stay
+    as out of a fight, seen on five recordings. Only Mavuika's C2, which raises the base ATK,
+    moves the ATK. So the HP are the game's, and the rest is worked out.
+  - Some fights, the Stygian's among them, give 20% of base HP, ATK and DEF without telling.
+    When the game's HP are exactly that much above ours, the ATK and DEF get it too.
+  - A bonus for some attacks or for a number of hits only is left to the list below. A buff
+    without an amount is left out, and its stat marked `+ ?`.
+  - A buff that Aaru did not read is missing here too.
 - Limits: the buffs of a hit are those active when it lands, while the game sometimes
   keeps the stats of the cast. The damage of a reaction counts as the attack that made
   it when both come from the same effect. Bennett's burst was seen in a real fight on

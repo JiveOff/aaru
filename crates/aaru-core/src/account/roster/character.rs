@@ -29,6 +29,9 @@ pub const BASE_HP: u32 = 1;
 
 pub const BASE_ATTACK: u32 = 4;
 
+/// Already in `ATTACK`.
+pub const ATTACK_RATIO: u32 = 6;
+
 pub const BASE_DEFENSE: u32 = 7;
 
 pub const MAX_HP: u32 = 2000;
