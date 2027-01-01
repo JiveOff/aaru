@@ -15,6 +15,7 @@ use super::press::press_if;
 use super::settings::Tab;
 use super::{OFFICIAL, Stats, build};
 use crate::assets::LOGO_ICON;
+use crate::packager::{Packager, packager};
 use crate::{overlay, restart, theme};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -60,7 +61,10 @@ impl Stats {
         });
     }
 
-    fn click_update(&mut self, cx: &mut Context<Self>) {
+    fn click_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if packager().is_some() {
+            return self.open_settings(Tab::Releases, window, cx);
+        }
         match self.installing {
             Installing::No => self.install_update(cx),
             Installing::Running | Installing::Refused => {}
@@ -104,13 +108,18 @@ impl Stats {
     }
 
     /// Name, version and commit. A click opens the release notes or, with a newer version
-    /// and its orange dot, installs it.
+    /// and its orange dot, installs it. Not if something else installed Aaru: it only tells.
     pub(super) fn build_info(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.text();
         let (label, tip) = match (self.installing, &self.update) {
             (Installing::No, None) => (None, None),
             (Installing::No, Some(version)) => {
-                (None, Some(format!("{} {version}", text.updates.ready)))
+                let ready = match packager() {
+                    None => text.updates.ready,
+                    Some(Packager::System) => text.updates.packaged,
+                    Some(Packager::Flatpak) => text.updates.flatpak,
+                };
+                (None, Some(format!("{ready} {version}")))
             }
             (Installing::Running, _) => (
                 Some(text.updates.updating),
@@ -164,8 +173,9 @@ impl Stats {
                 this.child(dot(theme::orange()))
                     .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                     .when(clickable, |this| {
-                        this.hover(|style| style.bg(theme::hover()))
-                            .on_click(cx.listener(|this, _, _, cx| this.click_update(cx)))
+                        this.hover(|style| style.bg(theme::hover())).on_click(
+                            cx.listener(|this, _, window, cx| this.click_update(window, cx)),
+                        )
                     })
             })
     }

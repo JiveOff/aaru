@@ -2,6 +2,9 @@
 
 pub struct Updates {
     pub ready: &'static str,
+    /// Before the version, when it is not for Aaru to install it.
+    pub packaged: &'static str,
+    pub flatpak: &'static str,
     pub updating: &'static str,
     pub updating_detail: &'static str,
     pub done: &'static str,
@@ -29,6 +32,8 @@ pub struct Updates {
 
 pub(super) static ENGLISH: Updates = Updates {
     ready: "Click to install version",
+    packaged: "Use your package manager to update to version",
+    flatpak: "Use Flatpak to update to version",
     updating: "Updating…",
     updating_detail: "Downloads the new version and checks its signature.",
     done: "Restart to update",
@@ -54,6 +59,8 @@ pub(super) static ENGLISH: Updates = Updates {
 
 pub(super) static FRENCH: Updates = Updates {
     ready: "Clique pour installer la version",
+    packaged: "Passe par ton gestionnaire de paquets pour installer la version",
+    flatpak: "Passe par Flatpak pour installer la version",
     updating: "Mise à jour…",
     updating_detail: "Télécharge la nouvelle version et vérifie sa signature.",
     done: "Redémarrer Aaru",

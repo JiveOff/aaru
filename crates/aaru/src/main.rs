@@ -21,6 +21,7 @@ mod instance;
 mod ledger;
 mod listing;
 mod overlay;
+mod packager;
 mod pictures;
 mod presence;
 mod restart;

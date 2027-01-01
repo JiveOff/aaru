@@ -9,6 +9,9 @@ Everything is there, updates included: an orange dot at the bottom left tells th
 version is out, and a click installs it. Versions up to 0.1.3 do not have it: replace them
 by hand once, with the archive of a later one.
 
+If a package of your distribution or Flatpak installed Aaru, the dot only tells that there is a
+newer version: update it there, like your other programs. It may take a while to come.
+
 ## What you need
 
 - A 64-bit PC (x86-64) with a distribution from 2022 or later: Ubuntu 22.04, Debian 12,
