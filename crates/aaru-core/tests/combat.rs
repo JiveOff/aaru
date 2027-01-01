@@ -1117,6 +1117,86 @@ fn follows_attacks_and_moves() {
     assert_eq!(states, [(-400, "run"), (1_000, "dash"), (3_500, "sprint")]);
 }
 
+/// Each hit says where it landed. The positions come beside it, when the game wants.
+#[test]
+fn keeps_where_everyone_was() {
+    let mut combat = combat();
+    let position = |x| group(p().motion.position, &[float(1, x), float(3, 1.0)]);
+    let motion = |entity, x| {
+        let info = group(p().motion.info, &[position(x), int(p().motion.state, 5)]);
+        let data = group(p().combat.data, &[int(p().motion.entity, entity), info]);
+        group(
+            p().combat.entry,
+            &[data, int(p().combat.kind, p().combat.motion)],
+        )
+    };
+    let blow = |target, stamp| {
+        let point = group(p().hit.point, &[float(1, 2.504), float(2, 1.5)]);
+        let extra = [group(p().hit.collision, &[point])];
+        hit(ODETTE, target, 100.0, stamp, &extra)
+    };
+    // This one never moves: it is only known from when it appeared.
+    let still = [
+        int(p().entity.id, OTHER),
+        group(p().entity.monster, &[int(p().entity.monster_id, 20011001)]),
+        group(p().entity.motion, &[position(7.0)]),
+    ];
+    let appear = group(p().appear.entity, &still);
+    combat.command(100, p().appear.command, &appear);
+    let all = [
+        (200, motion(SLIME, 1.0)),
+        (600, motion(ODETTE, 3.0)),
+        (1_000, blow(SLIME, 1)),
+        (1_100, blow(OTHER, 2)),
+        (1_500, motion(ODETTE, 4.0)),
+        (2_000, blow(SLIME, 3)),
+        (2_300, motion(ODETTE, 5.0)),
+        (2_800, motion(ODETTE, 6.0)),
+        // Neither in the team nor hit.
+        (2_900, motion(WORLD, 6.0)),
+    ];
+    for (at, message) in all {
+        combat.command(at, p().combat.command, &message);
+    }
+    let fight = &combat.fights[0];
+    assert_eq!(fight.hits[0].impact, Some([2.504, 1.5, 0.0]));
+    let positions: Vec<_> = fight
+        .positions
+        .iter()
+        .map(|p| (p.at, p.entity, p.here[0]))
+        .collect();
+    let expected = [
+        (600, ODETTE, 3.0),
+        (200, SLIME, 1.0),
+        (100, OTHER, 7.0),
+        (1_500, ODETTE, 4.0),
+        (2_300, ODETTE, 5.0),
+        (2_800, ODETTE, 6.0),
+    ];
+    assert_eq!(positions, expected);
+
+    let names = Names::load(Lang::English).unwrap();
+    let text = fight_file::export(fight, &names, false).unwrap().unwrap();
+    let file: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let events = file["events"].as_array().unwrap();
+    let told: Vec<_> = events
+        .iter()
+        .filter(|e| e["type"] == "position")
+        .map(|e| (e["t"].as_i64().unwrap(), e["of"].as_str().unwrap()))
+        .collect();
+    // Only the first one after the last hit.
+    let expected = [
+        (-900, "e2"),
+        (-800, "e1"),
+        (-400, "c2"),
+        (500, "c2"),
+        (1_300, "c2"),
+    ];
+    assert_eq!(told, expected);
+    let first = events.iter().find(|e| e["type"] == "hit").unwrap();
+    assert_eq!(first["impact"], serde_json::json!([2.5, 1.5, 0.0]));
+}
+
 /// After some skills, normal attacks come from an effect of the character.
 #[test]
 fn follows_the_attacks_of_a_stance() {
@@ -3696,4 +3776,57 @@ fn follows_the_bond_of_life() {
             .iter()
             .all(|v| v.gauge != Gauge::Bond)
     );
+}
+
+#[test]
+fn tells_who_shields_and_what_it_stops() {
+    const NOELLE: &str = "Avatar_Noel_Skill_S";
+    const BEIDOU: &str = "Avatar_Beidou_ThunderCounter_Handler";
+    let effect = |name| changes(name, &[]);
+    let reports = p().reaction.command;
+    let mut combat = combat();
+    let taken = |damage, sent, stamp| {
+        let sent = float(p().hit.sent_damage, sent);
+        hit(SLIME, ODETTE, damage, stamp, &[sent])
+    };
+    // On the world: for whoever is on the field. Put twice at once.
+    let team = buff(WORLD, 1, DANICA, 3, 6, &effect(NOELLE));
+    combat.command(500, reports, &team);
+    combat.command(500, reports, &buff_end(WORLD, 1));
+    combat.command(500, reports, &team);
+    combat.command(1000, p().combat.command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
+    combat.command(1100, p().combat.command, &taken(0.0, 900.0, 2));
+    // The server's copy does not count twice.
+    combat.command(1120, p().combat.command, &taken(0.0, 900.0, 2));
+    combat.command(1200, p().combat.command, &taken(300.0, 1000.0, 3));
+    combat.command(1200, p().combat.command, &taken(300.0, 1000.0, 3));
+    combat.command(1200, reports, &buff_end(WORLD, 1));
+    combat.command(1300, p().combat.command, &taken(0.0, 800.0, 4));
+    // Only for Danica: it does nothing for Odette.
+    let own = buff(DANICA, 2, DANICA, 4, 14, &effect(BEIDOU));
+    combat.command(1400, reports, &own);
+    combat.command(1500, p().combat.command, &taken(0.0, 700.0, 5));
+    // Another step of the same effect.
+    combat.command(
+        1600,
+        reports,
+        &buff(WORLD, 3, DANICA, 3, 7, &effect(NOELLE)),
+    );
+    // Put again and taken off at once.
+    combat.command(1700, reports, &team);
+    combat.command(1701, reports, &buff_end(WORLD, 1));
+    combat.command(2000, p().combat.command, &hit(ODETTE, SLIME, 100.0, 6, &[]));
+
+    let shields: Vec<_> = events(&combat, "shield").collect();
+    let expected = serde_json::json!([
+        { "t": -500, "type": "shield", "until": 200, "from": "c1", "ability": NOELLE },
+        { "t": 400, "type": "shield", "from": "c1", "to": "c1", "ability": BEIDOU },
+    ]);
+    assert_eq!(serde_json::Value::from(shields), expected);
+    let blocked: Vec<_> = events(&combat, "blocked")
+        .map(|e| serde_json::json!([e["t"], e["from"], e["to"], e["damage"]]))
+        .collect();
+    let expected = serde_json::json!([[100, "e1", "c2", 900.0], [200, "e1", "c2", 700.0]]);
+    assert_eq!(serde_json::Value::from(blocked), expected);
+    assert_eq!(combat.fights[0].total_taken(), 300.0);
 }

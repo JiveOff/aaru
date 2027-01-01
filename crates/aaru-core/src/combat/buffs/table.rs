@@ -31,10 +31,13 @@ pub(super) static TABLE: LazyLock<Table> = LazyLock::new(|| {
     let attacks = file.attacks.iter();
     let attacks = attacks.map(|(name, kinds)| (hash(name), bits(kinds)));
     let gadgets = file.gadgets.iter().map(|(id, kinds)| (*id, bits(kinds)));
+    let shields = file.shields.into_iter();
+    let shields = shields.map(|(name, steps)| (hash(&name), ShieldSteps { name, ..steps }));
     Table {
         enemies: file.enemies,
         stats: stats.map(|(name, stat)| (hash(name), *stat)).collect(),
         effects: effects.collect(),
+        shields: shields.collect(),
         attacks: attacks.collect(),
         gadgets: gadgets.collect(),
     }
@@ -71,9 +74,43 @@ pub(super) struct File {
     pub(super) enemies: Enemies,
     pub(super) stats: HashMap<String, Stat>,
     pub(super) effects: HashMap<String, Effect>,
+    shields: HashMap<String, ShieldSteps>,
     pub(super) attacks: HashMap<String, Vec<Attack>>,
     #[serde(deserialize_with = "by_id")]
     pub(super) gadgets: HashMap<u64, Vec<Attack>>,
+}
+
+/// The steps of an effect that are a shield.
+#[derive(Deserialize)]
+pub(super) struct ShieldSteps {
+    #[serde(skip)]
+    name: String,
+    #[serde(default)]
+    team: Vec<u64>,
+    #[serde(default)]
+    own: Vec<u64>,
+}
+
+/// Who a shield protects.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Reach {
+    /// Whoever is on the field.
+    Team,
+    Own,
+}
+
+/// The game's internal name for an effect that puts a shield.
+pub(crate) fn shield_name(effect: u64) -> Option<&'static str> {
+    Some(&TABLE.shields.get(&effect)?.name)
+}
+
+pub(crate) fn shield(effect: u64, step: u64) -> Option<Reach> {
+    let steps = TABLE.shields.get(&effect)?;
+    if steps.team.contains(&step) {
+        Some(Reach::Team)
+    } else {
+        steps.own.contains(&step).then_some(Reach::Own)
+    }
 }
 
 /// The enemies that change their own resistances: armour, stages...
@@ -314,6 +351,7 @@ pub(super) struct Table {
     pub(super) enemies: Enemies,
     pub(super) stats: HashMap<u64, Stat>,
     pub(super) effects: HashMap<u64, Effect>,
+    shields: HashMap<u64, ShieldSteps>,
     /// The kinds of attacks each effect makes, as bits.
     pub(super) attacks: HashMap<u64, u8>,
     /// The same for projectiles and summons, by the game's type of object.

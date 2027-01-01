@@ -56,7 +56,8 @@ fn without_absent(json: &mut Json) {
                 Json::Object(map) => !map.is_empty(),
                 Json::Array(items) => {
                     !items.is_empty()
-                        || !["stats", "attacks", "elements", "reactions"].contains(&&**name)
+                        || !["stats", "attacks", "elements", "reactions", "at", "impact"]
+                            .contains(&&**name)
                 }
                 _ => true,
             });

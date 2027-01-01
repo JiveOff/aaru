@@ -15,6 +15,8 @@ pub(super) enum Event {
     Hit(Blow),
     /// What a shield took. Not a `hit`: readers add those up to get the DPS.
     Absorbed(Blow),
+    /// What a shield of the team stopped.
+    Blocked(Blow),
     Reaction {
         from: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -67,6 +69,11 @@ pub(super) enum Event {
         by: String,
         meters: f64,
     },
+    /// Where someone was, as the game told it.
+    Position {
+        of: String,
+        at: [f64; 3],
+    },
     Motion {
         by: String,
         state: &'static str,
@@ -93,6 +100,17 @@ pub(super) enum Event {
         gained: f64,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         food: bool,
+    },
+    Shield {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        until: Option<i64>,
+        from: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        to: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ability: Option<&'static str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ability_hash: Option<u64>,
     },
     Particle {
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -181,6 +199,13 @@ pub(super) struct Blow {
     action: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     step: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    impact: Option<[f64; 3]>,
+}
+
+/// To the centimetre.
+pub(super) fn point(point: [f32; 3]) -> [f64; 3] {
+    point.map(|axis| (f64::from(axis) * 100.0).round() / 100.0)
 }
 
 #[derive(Serialize)]
@@ -269,6 +294,7 @@ impl<'a> Refs<'a> {
             on_cryo: hit.on_cryo,
             action,
             step: step.flatten(),
+            impact: hit.impact.map(point),
         })
     }
 }

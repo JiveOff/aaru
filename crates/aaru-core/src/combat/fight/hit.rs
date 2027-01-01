@@ -35,6 +35,9 @@ pub struct Hit {
     /// or for another player's character.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub step: Option<Move>,
+    /// Where it landed, as in `Position`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub impact: Option<[f32; 3]>,
 }
 
 impl Hit {

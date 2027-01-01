@@ -81,10 +81,12 @@ impl Fight {
             &mut fight.taken,
             &mut fight.self_inflicted,
             &mut fight.absorbed,
+            &mut fight.blocked,
         ];
         hits.into_iter().flatten().for_each(|h| sooner(&mut h.at));
         fight.casts.iter_mut().for_each(|c| sooner(&mut c.at));
         fight.distances.iter_mut().for_each(|d| sooner(&mut d.at));
+        fight.positions.iter_mut().for_each(|p| sooner(&mut p.at));
         fight.motions.iter_mut().for_each(|m| sooner(&mut m.at));
         fight.reactions.iter_mut().for_each(|r| sooner(&mut r.at));
         fight
@@ -101,6 +103,10 @@ impl Fight {
         for particle in &mut fight.particles {
             sooner(&mut particle.at);
             particle.taken.iter_mut().for_each(sooner);
+        }
+        for shield in &mut fight.shields {
+            sooner(&mut shield.at);
+            shield.end.iter_mut().for_each(sooner);
         }
         for buff in &mut fight.buffs {
             sooner(&mut buff.at);

@@ -1,9 +1,11 @@
 //! Buffs, HP, energy and timers, as events.
 
+use std::collections::HashSet;
+
 use serde_json::{Value, json};
 
 use super::element;
-use super::event::{Change, Event, Level, Refs};
+use super::event::{Change, Event, Level, Refs, point};
 use crate::combat::reactions::Reaction;
 use crate::combat::{
     Cause, Element, Fight, Gait, Gauge, OPENING_MS, Particle, Source, Timer, buffs, origins,
@@ -110,7 +112,7 @@ pub(super) fn state_events(
     }
 }
 
-/// What the characters do for each other: healing and energy.
+/// What the characters do for each other: healing, shields and energy.
 fn support_events(
     fight: &Fight,
     refs: &mut Refs,
@@ -131,6 +133,17 @@ fn support_events(
             add(heal.at, event);
         }
     }
+    for shield in fight.shields.iter().filter(|s| s.at <= end) {
+        let ability = buffs::shield_name(shield.ability);
+        let event = Event::Shield {
+            until: shield.end.map(|at| at - start),
+            from: refs.character(shield.source),
+            to: shield.target.and_then(|id| refs.target(id)),
+            ability,
+            ability_hash: ability.is_none().then_some(shield.ability),
+        };
+        add(shield.at, event);
+    }
     let there = |p: &&Particle| p.at <= end + LAST_HP_MS;
     for particle in fight.particles.iter().filter(there) {
         let (cause, element) = cause_fields(particle.what);
@@ -147,6 +160,28 @@ fn support_events(
             ability_hash: particle.ability.filter(|_| ability.is_none()),
         };
         add(particle.at, event);
+    }
+}
+
+pub(super) fn positions(
+    fight: &Fight,
+    refs: &mut Refs,
+    end: i64,
+    add: &mut impl FnMut(i64, Event),
+) {
+    // The one that follows the last hit tells where they were going.
+    let mut done = HashSet::new();
+    for position in &fight.positions {
+        let id = position.entity;
+        if fight.own.contains_key(&id) && !fight.fielded(id)
+            || position.at > end && !done.insert(id)
+        {
+            continue;
+        }
+        if let Some(of) = refs.target(id) {
+            let at = point(position.here);
+            add(position.at, Event::Position { of, at });
+        }
     }
 }
 

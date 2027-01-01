@@ -15,8 +15,8 @@ pub use self::lines::{Line, sum};
 pub(crate) use self::stat::element_key;
 pub use self::stat::{Attack, Bonus, Scope, Stat};
 pub(crate) use self::table::{
-    Known, OwnEffects, bonuses, computed, depends, driver, fight_prop, follows, has_bonuses,
-    is_burst_energy, is_cryo, is_resonance, lasts, told, uses_event,
+    Known, OwnEffects, Reach, bonuses, computed, depends, driver, fight_prop, follows, has_bonuses,
+    is_burst_energy, is_cryo, is_resonance, lasts, shield, shield_name, told, uses_event,
 };
 use self::table::{Step, TABLE, names, step};
 use crate::combat::origins::hash;
