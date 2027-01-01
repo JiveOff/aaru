@@ -499,6 +499,16 @@ fn another_hit_tells_which_ones_a_passive_raises() {
 }
 
 /// The same fight and tables with another character.
+/// Gives Furina what Skirk has.
+fn dress_the_second(file: &mut Value) {
+    for (list, key) in [("characters", "key"), ("weapons", "location")] {
+        let mut other = file["build"][list][0].clone();
+        other[key] = json!("Furina");
+        let list = file["build"][list].as_array_mut().expect("a list");
+        list.push(other);
+    }
+}
+
 fn played_by(key: &str, file: &Value, tables: &Value) -> (Value, Value) {
     let renamed = |value: &Value| {
         let text = value
@@ -1052,12 +1062,7 @@ fn a_thundercloud_shares_its_damage() {
         });
         let mut file = fight(events.into_iter().chain([hit]).collect());
         file["enemies"][0]["resistances"]["electro"] = json!(0.1);
-        for (list, key) in [("characters", "key"), ("weapons", "location")] {
-            let mut other = file["build"][list][0].clone();
-            other[key] = json!("Furina");
-            let list = file["build"][list].as_array_mut().expect("a list");
-            list.push(other);
-        }
+        dress_the_second(&mut file);
         let check = formula_with(&file, &tables);
         check.confirmed + check.inferred
     };
@@ -1497,4 +1502,79 @@ fn the_bond_of_life_raises_a_hit() {
         (check.confirmed, check.inferred, check.unchecked),
         (3, 1, 2)
     );
+}
+
+#[test]
+fn the_bond_of_life_raises_a_burst_up_to_a_limit() {
+    let mut tables = tables();
+    let ratio = "Clorinde_Constellation_4_final_ratio";
+    tables["characters"]["Skirk"]["stats"]["base_hp"] = json!([1000.0, "flat"]);
+    tables["characters"]["Skirk"]["talents"]["c4"] =
+        json!({ "levels": [[0.02, 2.0]], "constellation": 4 });
+    tables["abilities"]["2"] = json!({
+        "attacks": [attack("burst", 0, "cryo", "star")],
+        "params": { "star": { "start": 2.0 }, ratio: { "values": [null] } },
+    });
+    tables["characters"]["Skirk"]["own"] = json!([{
+        "ability": 2, "stat": "damage", "formula": [ratio], "needs": ["c4"], "certain": true,
+        "tags": ["Burst"],
+    }]);
+    tables["abilities"]["2"]["attacks"][0]["tags"] = json!(["Burst"]);
+    let cut = |t: i64, damage: f64| {
+        json!({
+            "t": t, "type": "hit", "from": "c1", "to": "e1", "damage": damage, "crit": false,
+            "element": "cryo", "origin": "burst", "ability_hash": 2,
+        })
+    };
+    let bond = |t: i64, value: f64| json!({ "t": t, "type": "bond", "of": "c1", "value": value });
+    let hits = [
+        cut(100, 207.0 * 1.5),
+        cut(600, 207.0 * 3.0),
+        cut(700, 207.0 * 3.4),
+    ];
+    let mut events = vec![bond(0, 250.0), bond(500, 1200.0)];
+    events.extend(hits);
+    let mut file = fight(events);
+    file["build"]["characters"][0]["constellation"] = json!(4);
+    let (file, tables) = played_by("Clorinde", &file, &tables);
+    let check = formula_with(&file, &tables);
+    assert_eq!(
+        (check.confirmed, check.inferred, check.unchecked),
+        (2, 0, 1)
+    );
+}
+
+#[test]
+fn an_attack_can_take_several_charges_at_once() {
+    let (mut tables, hit) = with_skill("cryo");
+    let param = "AttackSkill_03_Damage";
+    tables["characters"]["Skirk"]["stats"]["base_def"] = json!([100.0, "flat"]);
+    tables["characters"]["Skirk"]["talents"]["c1"] =
+        json!({ "levels": [[6.0, 18.0, 10.0, 0.75, 5.0, 1.5]], "constellation": 1 });
+    tables["abilities"]["2"]["attacks"][0]["formula"] = json!([param, "@def", "*"]);
+    tables["abilities"]["2"]["params"][param] = json!({ "start": 2.0 });
+    let mut hits = vec![];
+    for (index, more) in [0.0, 1.5, 7.5, 9.0, 0.75].into_iter().enumerate() {
+        hits.push(hit(100 * index as i64, (2.0 + more) * 100.0 / 2.0 * 0.9));
+    }
+    let mut file = fight(hits);
+    file["build"]["characters"][0]["constellation"] = json!(1);
+    let (file, tables) = played_by("Linnea", &file, &tables);
+    let check = formula_with(&file, &tables);
+    assert_eq!(
+        (check.confirmed, check.inferred, check.unchecked),
+        (0, 3, 2)
+    );
+}
+
+#[test]
+fn a_teammate_can_make_an_attack_with_the_talent_of_another() {
+    let (mut tables, hit) = with_skill("cryo");
+    tables["abilities"]["2"]["params"]["star"] =
+        json!({ "changes": [["Furina", "skill", null, ["%1"]]] });
+    tables["characters"]["Furina"]["talents"]["skill"] = json!({ "levels": vec![vec![2.0]; 15] });
+    let mut file = fight(vec![hit(100, 207.0), hit(200, 250.0)]);
+    dress_the_second(&mut file);
+    let check = formula_with(&file, &tables);
+    assert_eq!((check.confirmed, check.unchecked), (1, 1));
 }

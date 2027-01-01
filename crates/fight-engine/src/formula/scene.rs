@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use super::expression::work_out;
 use super::given::{self, ALWAYS};
 use super::member::Member;
-use super::rules::{Follows, Named, RULES, counted_down};
+use super::rules::{Consumed, Follows, Named, RULES, counted_down};
 use super::stats::Sheet;
 use super::{Raise, alone, phases, verdict};
 use crate::file::{self, Blow, Buff, Change, Enemy, File, What};
@@ -708,6 +708,10 @@ impl<'a> Scene<'a> {
 
     /// Whether the game's own limits let an attack have a bonus. Nothing if they are not known.
     fn allows(&self, buff: &Buff, change: &Change, attack: &Attack) -> Option<bool> {
+        let other = |rule: &Consumed| rule.instead_of.is(&buff.ability) && rule.is_for(attack);
+        if RULES.consumed.iter().any(other) {
+            return Some(false);
+        }
         // The game goes by the animation, which the limits do not have.
         if narrowed(buff, change).next().is_some() {
             return None;

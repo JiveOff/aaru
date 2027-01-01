@@ -440,6 +440,10 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   effect, and it tells whether she is in her Masque. Her ATK in it is the one of the last change of
   the Bond, or a later one: both are tried. 97 hits of two fights, all found. Clorinde's fourth
   constellation is only read from the data: no fight has it yet.
+- `[[consumed]]`: an attack that takes several charges at once (Linnea's last hammer, up to 5). The
+  file does not tell how many, so each count is tried.
+- An attack can come from the talent of a teammate (Nicole's projections): the numbers are those of
+  the teammate, the stats those of who makes it.
 - `[[lent]]`: what a teammate gives to a reaction of the whole team while something of theirs is
   there, and that no event tells (Qiqi's Herald of Frost). Tried with and without, so `inferred`.
 - `own` has what the effects of a character raise in some of their own attacks only: by the game's

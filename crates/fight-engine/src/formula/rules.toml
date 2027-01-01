@@ -59,6 +59,17 @@ param = "Clorinde_Constellation_4_final_ratio"
 each = "c4%1"
 most = "c4%2"
 
+# The same charges give something else to the whole team.
+[[consumed]]
+of = "Linnea"
+constellation = 1
+param = "AttackSkill_03_Damage"
+stat = "@def"
+each = "c1%6"
+most = "c1%5"
+times = { 1 = 1.0, 6 = 1.5 }
+instead_of = "Avatar_Linnea_Constellation_1"
+
 [[spared]]
 abilities = ["Avatar_Shenhe_ElementalArt_Attack_L", "Avatar_Shenhe_ElementalArt_Attack_H"]
 constellation = 6
@@ -572,12 +583,13 @@ values = [0.6]
 stopped_by = "normal"
 stopped_for = 6000
 
-# Her Bond of Life: the burst gives her enough for the limit, from level 7.
+# For files without her Bond of Life: the burst gives her enough for the limit, from level 7.
 [[bonus]]
 of = "Clorinde"
 constellation = 4
 kind = "burst"
 values = [2.0]
+without_bond = true
 
 # Her spark.
 [[bonus]]
@@ -614,6 +626,13 @@ started = { skill = 11147, lasts = 15000, hits = 10, buff = "Avatar_SkirkNew_Ele
 counted = { abilities = ["Avatar_SkirkNew_Pickable", 1189238326], around = 900 }
 
 # Her wave, by the Skyladders before it.
+[[critical]]
+of = "Linnea"
+constellation = 2
+param = "AttackSkill_03_Damage"
+value = "c2%3"
+with = "Avatar_Linnea_Constellation_2"
+
 [[critical]]
 of = "Xianyun"
 constellation = 6

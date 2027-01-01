@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use serde::Deserialize;
 
 use crate::file::{Ability, Buff, Change, hash};
-use crate::tables::{Token, Worn};
+use crate::tables::{Attack, Token, Worn};
 
 pub(super) static RULES: LazyLock<Rules> =
     LazyLock::new(|| toml::from_str(include_str!("rules.toml")).expect("rules.toml is valid"));
@@ -22,6 +22,7 @@ pub(super) struct Rules {
     pub counted_down: Vec<CountedDown>,
     pub spared: Vec<Spared>,
     pub bond: Vec<Bond>,
+    pub consumed: Vec<Consumed>,
     pub follows: Vec<Follows>,
     pub narrow: Vec<Narrow>,
     pub untold: Vec<Untold>,
@@ -103,6 +104,31 @@ pub(super) struct Bond {
     pub most: Option<String>,
     /// The effect that tells the same in the file, and is not needed then.
     pub instead_of: Option<Named>,
+}
+
+/// An attack that takes several charges at once, and is raised by a share of a stat for each. The
+/// file does not tell how many there are: each count is tried.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Consumed {
+    pub of: String,
+    pub constellation: u32,
+    /// In the formula of the attack.
+    pub param: String,
+    pub stat: String,
+    pub each: String,
+    pub most: String,
+    /// By constellation.
+    pub times: BTreeMap<String, f64>,
+    /// The buff of the same charges for the other hits.
+    pub instead_of: Named,
+}
+
+impl Consumed {
+    pub fn is_for(&self, attack: &Attack) -> bool {
+        let same = |token: &Token| matches!(token, Token::Name(name) if *name == self.param);
+        attack.formula.iter().any(same)
+    }
 }
 
 /// Hits that have a limited buff without taking one of its own, from a constellation of who gives
@@ -482,6 +508,9 @@ pub(super) struct Bonus {
     /// Nothing tells if the hit has it.
     #[serde(default)]
     pub maybe: bool,
+    /// Only when the file does not tell the Bond of Life.
+    #[serde(default)]
+    pub without_bond: bool,
     /// Numbers, or `talent%number`.
     #[serde(default)]
     pub values: Vec<Token>,
@@ -518,6 +547,8 @@ pub(super) struct Critical {
     pub param: String,
     /// A number of a talent.
     pub value: Token,
+    /// Only while this buff is there. The attack can bring it: tried both ways without it.
+    pub with: Option<Named>,
 }
 
 #[derive(Debug, Deserialize)]

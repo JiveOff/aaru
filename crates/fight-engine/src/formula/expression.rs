@@ -12,11 +12,15 @@ const MOST_WAYS: usize = 64;
 const MOST_COUNTED: f64 = 12.0;
 
 /// What is known when a hit is worked out.
+pub(super) type Talents<'a> = HashMap<&'a str, HashMap<String, &'a [f64]>>;
+
 pub(super) struct Known<'a> {
     pub tables: &'a Tables,
     /// The numbers of each talent, at the level of the character.
     pub talents: &'a HashMap<String, &'a [f64]>,
     pub key: &'a str,
+    /// Those of the others, by character: an attack can be from the talent of a teammate.
+    pub others: &'a Talents<'a>,
     pub constellation: u32,
     pub params: HashMap<&'a str, Pinned>,
     /// By name, such as `@atk`.
@@ -307,7 +311,12 @@ impl<'a> Known<'a> {
     fn changed(&self, param: &'a crate::tables::Param) -> Option<f64> {
         let mut value = param.start.unwrap_or_default();
         for (key, talent, ratio, delta) in &param.changes {
-            let numbers = self.talents.get(talent).filter(|_| key == self.key);
+            let talents = if key == self.key {
+                Some(self.talents)
+            } else {
+                self.others.get(key.as_str())
+            };
+            let numbers = talents.and_then(|talents| talents.get(talent));
             if let Some(numbers) = numbers {
                 let of = |formula: &Option<Formula>| match formula {
                     Some(formula) => numbered(formula, numbers),

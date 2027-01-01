@@ -1,12 +1,13 @@
 //! What the rules and the talents say of one character of the team, and of its hits.
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
 
-use super::expression::{Known, Pinned, Values, has, number};
+use super::expression::{Known, Pinned, Talents, Values, has, number};
 use super::given::element_of;
 use super::rules::{
-    Bond, Bonus, Counted, Gathered, Launched, RULES, Spent, Stacked, Started, at_constellation,
+    Bond, Bonus, Counted, Critical, Gathered, Launched, RULES, Spent, Stacked, Started,
+    at_constellation,
 };
 use super::scene::{Scene, Strike};
 use crate::file::{Blow, Event, Member as Name, What};
@@ -43,6 +44,7 @@ pub(super) struct Member<'a> {
     /// The same with the passive that a quest gives, if there is one.
     complete: Option<HashMap<String, &'a [f64]>>,
     bonuses: Vec<&'a Bonus>,
+    others: OnceCell<Talents<'a>>,
     /// By burst, how many particles the file may have left out. Any number, if it is not there.
     missed: RefCell<HashMap<i64, Vec<u32>>>,
 }
@@ -158,6 +160,16 @@ impl<'a> Member<'a> {
             complete: later.then(|| open(true)).flatten(),
             bonuses: RULES.bonus.iter().filter(worn).collect(),
             missed: RefCell::default(),
+            others: OnceCell::new(),
+        })
+    }
+
+    fn others(&self) -> &Talents<'a> {
+        self.others.get_or_init(|| {
+            let team = self.scene.file.team.iter();
+            let others = team.filter(|member| member.name != self.name);
+            let known = others.filter_map(|member| Member::new(self.scene, self.tables, member));
+            known.map(|member| (member.key, member.talents)).collect()
         })
     }
 
@@ -363,12 +375,7 @@ impl<'a> Member<'a> {
                 let poured = self.poured(attack, place, strike, at);
                 let known = self.known(&pinned, at);
                 let bases = known(*ability, &attack.formula);
-                let mut crit = known(*ability, &attack.crit_damage);
-                if crit.all.is_empty() {
-                    crit.all.push(0.0);
-                }
-                let own = self.critical(attack);
-                crit.all.iter_mut().for_each(|crit| *crit += own);
+                let crit = self.critical(attack, strike.t, known(*ability, &attack.crit_damage));
                 let kind = attack.kind.as_deref().or(strike.action);
                 let bonus = match attack.direct.as_deref() {
                     Some(reaction) => {
@@ -387,6 +394,7 @@ impl<'a> Member<'a> {
                 whole &= bases.sure || !bases.all.is_empty();
                 let (added, all) = self.added(attack, &pinned, strike.t, &known);
                 whole &= all;
+                let added = self.consumed(attack, at, added);
                 let volley = match attack.volley.as_slice() {
                     [] => &[0.0][..],
                     volley => volley,
@@ -516,6 +524,13 @@ impl<'a> Member<'a> {
 
     /// Whether `bonus` already works it out.
     fn has_rule(&self, raised: &Raised) -> bool {
+        let critical = |rule: &Critical| {
+            let needed = format!("c{}", rule.constellation);
+            rule.of == self.key && raised.needs == [needed]
+        };
+        if raised.stat == "crit_damage" && RULES.critical.iter().any(critical) {
+            return true;
+        }
         raised.stat == "damage"
             && RULES.bonus.iter().any(|rule| {
                 let started = rule.started.as_ref().map(|started| &started.buff);
@@ -537,6 +552,7 @@ impl<'a> Member<'a> {
             tables: self.tables,
             talents: &self.talents,
             key: self.key,
+            others: self.others(),
             constellation: self.constellation,
             params: HashMap::new(),
             stat: &stat,
@@ -641,6 +657,25 @@ impl<'a> Member<'a> {
         (sums, whole)
     }
 
+    /// The same amounts, with each number of charges that the attack can take.
+    fn consumed(&self, attack: &Attack, at: i64, added: Vec<(f64, bool)>) -> Vec<(f64, bool)> {
+        let mut rules = RULES.consumed.iter().filter(|rule| {
+            rule.of == self.key && self.constellation >= rule.constellation && rule.is_for(attack)
+        });
+        let more = rules.next().and_then(|rule| {
+            let number = |name: &String| self.number(&Token::Name(name.clone()));
+            let each = number(&rule.each)? * self.scene.stat(&rule.stat, self.name, at)?;
+            let times = at_constellation(&rule.times, self.constellation)?;
+            Some((each * times, number(&rule.most)? as usize))
+        });
+        let Some((each, most)) = more else {
+            return added;
+        };
+        let counts = (0..=most).map(|count| count as f64 * each);
+        let all = counts.flat_map(|more| added.iter().map(move |(add, _)| (add + more, false)));
+        all.collect()
+    }
+
     /// What a passive adds to the base of some hits, and whether this one shows its sign.
     fn strengthened(&self, strike: &Strike, at: i64) -> Option<(f64, bool)> {
         let complete = self.complete.as_ref()?;
@@ -682,6 +717,7 @@ impl<'a> Member<'a> {
                     tables: self.tables,
                     talents,
                     key: self.key,
+                    others: self.others(),
                     constellation: self.constellation,
                     params: params.clone(),
                     stat: &|stat| self.scene.stat(stat, self.name, at),
@@ -927,6 +963,7 @@ impl<'a> Member<'a> {
         for rule in &self.bonuses {
             let element = rule.element.as_deref();
             if kind != Some(&rule.kind)
+                || rule.without_bond && self.scene.bonds(self.name).next().is_some()
                 || !rule.abilities.is_empty()
                     && !rule.abilities.iter().any(|a| a.is(&strike.blow.ability))
                 || element.is_some_and(|element| strike.blow.element.as_deref() != Some(element))
@@ -985,15 +1022,31 @@ impl<'a> Member<'a> {
         values
     }
 
-    /// The CRIT DMG that the rules give to this attack only.
-    fn critical(&self, attack: &Attack) -> f64 {
+    /// The CRIT DMG of this attack only: its own, with what the rules give.
+    fn critical(&self, attack: &Attack, t: i64, mut crit: Values) -> Values {
         let mine = RULES.critical.iter().filter(|rule| {
             let has = |token: &Token| matches!(token, Token::Name(name) if *name == rule.param);
             rule.of == self.key
                 && rule.constellation <= self.constellation
                 && attack.formula.iter().any(has)
         });
-        mine.filter_map(|rule| self.number(&rule.value)).sum()
+        let mut supposed = false;
+        let values = mine.filter_map(|rule| {
+            let with = rule.with.as_ref();
+            supposed |= with.is_some_and(|with| !self.scene.tells(with, self.name, t));
+            self.number(&rule.value)
+        });
+        let more: f64 = values.sum();
+        if crit.all.is_empty() {
+            crit.all.push(0.0);
+        }
+        let mut all: Vec<_> = crit.all.iter().map(|crit| crit + more).collect();
+        if supposed {
+            all.append(&mut crit.all);
+            crit.sure = false;
+        }
+        crit.all = all;
+        crit
     }
 
     pub fn number(&self, token: &Token) -> Option<f64> {
