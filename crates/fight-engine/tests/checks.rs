@@ -119,17 +119,53 @@ fn a_dummy_can_lose_the_hp_given_for_a_test() {
 }
 
 #[test]
+fn a_boss_can_stop_at_a_share_of_its_hp() {
+    // At 15%, where hits no longer count, then it loses 2% of its HP by itself.
+    let boss = |t, value| {
+        let mut told = hp(t, value);
+        told["max"] = json!(100_000);
+        told
+    };
+    let file = fight(json!([
+        boss(0, 100_000.0),
+        hit(0, 200_000.0),
+        boss(40, 15_000.0),
+        hit(3000, 300.0),
+        boss(9000, 13_000.0),
+        hit(9500, 333.3),
+        boss(9540, 12_666.7),
+    ]));
+    let report = check(&file);
+    assert!(report.is_consistent(), "{:?}", problems(&report));
+    assert_eq!(counts(&report, Topic::Damage), (1, 2));
+}
+
+#[test]
+fn a_shield_can_let_damage_through() {
+    let mut absorbed = hit(0, 77.7);
+    absorbed["type"] = json!("absorbed");
+    let mut whole = absorbed.clone();
+    whole["t"] = json!(500);
+    let file = fight(json!([hp(0, 1000.0), absorbed, hp(40, 922.3), whole]));
+    let report = check(&file);
+    assert!(report.is_consistent(), "{:?}", problems(&report));
+    assert_eq!(counts(&report, Topic::Damage), (1, 0));
+}
+
+#[test]
 fn notices_a_changed_hit() {
     let file = fight(json!([
         hp(0, 1000.0),
         hit(0, 300.0),
-        hp(40, 900.0),
+        hp(40, 876.6),
         hit(2000, 50.0),
-        hp(2040, 850.0),
+        hp(2040, 826.6),
     ]));
     let report = check(&file);
     let expected = [
-        &Problem::LossWithoutDamage { lost: 100.0 },
+        &Problem::LossWithoutDamage {
+            lost: 1000.0 - 876.6,
+        },
         &Problem::DamageWithoutLoss { damage: 300.0 },
     ];
     assert_eq!(problems(&report), expected);
