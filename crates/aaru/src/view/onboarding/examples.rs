@@ -6,7 +6,7 @@ use crate::overlay::layout::{Element as Part, Layout, Scene};
 use crate::overlay::nearby::Shape;
 use crate::overlay::{DEMO, FULL_SIZE, Preview};
 use crate::startup;
-use crate::view::motion::smooth;
+use crate::view::motion::{glide, smooth};
 use crate::view::placement::game_screen;
 use crate::view::settings::activity;
 use crate::view::*;
@@ -50,10 +50,34 @@ const TIP: f32 = 260.;
 /// The clock, two other icons and half of Aaru's are on the right of the bubble's middle.
 const TIP_RIGHT: f32 = 22. + CLOCK + 3. * 16. + 2. * 22. + 25. - TIP / 2.;
 
-/// Areas of Natlan and characters of the made-up activity, in turn.
-const PLAYED: [(u64, u64); 3] = [(44, 10000106), (45, 10000103), (43, 10000107)];
+/// Areas and characters of the made-up activity, in turn.
+const PLAYED: [(u64, u64); 3] = [(44, 10000106), (35, 10000103), (5, 10000107)];
 
-const PLAYED_FOR: i64 = 3;
+/// Once the page itself has nearly arrived.
+const BEGINS: f32 = 0.5;
+
+const PLAYED_FOR: f32 = 4.;
+
+/// In each place, the character on the field changes after this long.
+const SWAPS: f32 = 2.;
+
+/// The computer starts: its icons, Aaru's, the game, a fight, then the game closes.
+const ICONS: [f32; 3] = [0.5, 0.65, 0.8];
+
+const AARU: f32 = 1.3;
+
+const TELLS: f32 = 1.7;
+
+const GAME_OPENS: f32 = 4.2;
+
+const FIGHTS: [f32; 2] = [5.8, 8.8];
+
+const GAME_CLOSES: f32 = 9.6;
+
+const STARTING: f32 = 12.;
+
+/// Everything about the example that does not move.
+const WAITING: f32 = 3.5;
 
 pub(super) fn chosen(offer: &str, settings: &Settings) -> bool {
     match offer {
@@ -76,11 +100,19 @@ pub(super) fn chosen(offer: &str, settings: &Settings) -> bool {
 }
 
 impl Stats {
+    /// Since an example began. `None`: without animations, it stays still.
+    fn played(&self, time: f32) -> Option<f32> {
+        self.animated.then(|| (time - BEGINS).max(0.))
+    }
+
     /// What friends would see, on a made-up profile.
     pub(super) fn discord_example(&self, time: f32, width: f32) -> Div {
         let text = self.text();
-        let time = time as i64;
-        let (area, avatar) = PLAYED[(time / PLAYED_FOR) as usize % PLAYED.len()];
+        let time = self.played(time).unwrap_or_default();
+        let (place, arrived) = changing(time, PLAYED_FOR);
+        let (area, _) = PLAYED[place % PLAYED.len()];
+        let (swap, swapped) = changing(time + PLAYED_FOR - SWAPS, PLAYED_FOR);
+        let (_, avatar) = PLAYED[swap % PLAYED.len()];
         let zone = self.zones.zone(area);
         let region = zone
             .and_then(|zone| self.zones.image(&zone.region))
@@ -90,6 +122,7 @@ impl Stats {
             div()
                 .truncate()
                 .line_height(px(18.))
+                .opacity(arrived)
                 .child(value.to_owned())
         };
         let face = div()
@@ -137,13 +170,13 @@ impl Stats {
                 .child(playing),
         );
         let card = activity(
-            Some(picture("regions", region).size(px(68.))),
-            Some(picture("avatars", avatar).size(px(24.))),
+            Some(picture("regions", region).size(px(68.)).opacity(arrived)),
+            Some(picture("avatars", avatar).size(px(24.)).opacity(swapped)),
             [
                 zone.map(|zone| line(&zone.region)),
                 zone.map(|zone| line(&zone.name)),
             ],
-            Some(754 + time),
+            Some(754 + time as i64),
         );
         h_flex().w(px(width)).justify_center().child(
             v_flex()
@@ -173,7 +206,7 @@ impl Stats {
     /// The real last actions, DPS and buffs over a rough copy of the game, placed as they are
     /// there. Each one can be ticked.
     pub(super) fn overlay_example(&self, time: f32, width: f32, cx: &mut Context<Self>) -> Div {
-        let time = if self.animated { time } else { 0. };
+        let time = self.played(time);
         let text = self.text();
         let chosen = self.over_fights();
         let adds = self
@@ -205,8 +238,10 @@ impl Stats {
             ),
         ];
         let [log, damage, buffs] = parts.map(|(at, part, name, size, around)| {
+            let played = Preview::fighting(text, &self.names, None);
+            let element = played.size(part).unwrap_or_default();
             let preview = Preview::fighting(text, &self.names, time).only(part);
-            let picture = piece(size, around, &preview, part, None);
+            let picture = piece(size, around, &preview, (part, element), None);
             let new = (adds && part == Part::Buffs).then_some(text.onboarding.new_here);
             card(name, chosen[at], new, picture).on_click(cx.listener(move |this, _, _, cx| {
                 if let Some(onboarding) = &mut this.onboarding {
@@ -229,20 +264,33 @@ impl Stats {
     }
 
     /// The real pity, in the corner of a wish screen: its lines can be ticked.
-    pub(super) fn wishes_example(&self, width: f32, cx: &mut Context<Self>) -> Div {
+    pub(super) fn wishes_example(&self, time: f32, width: f32, cx: &mut Context<Self>) -> Div {
         let text = self.text();
         let chosen = self.over_wishes();
-        let preview = Preview::wishing(text, chosen);
+        let time = self.played(time);
+        let preview = Preview::wishing(text, chosen, time);
+        let element = preview.size(Part::Pity).unwrap_or_default();
         let size = [width, width * WISHES_SHAPE];
         let banner = picture("splash", DEMO[0].0)
             .absolute()
             .size_full()
             .object_fit(ObjectFit::Cover);
+        let gold = |light: f32| theme::yellow().opacity(light * time.map_or(0., Preview::golden));
+        let gold = linear_gradient(
+            0.,
+            linear_color_stop(gold(0.75), 0.),
+            linear_color_stop(gold(0.15), 1.),
+        );
+        let banner = div()
+            .absolute()
+            .size_full()
+            .child(banner)
+            .child(div().absolute().size_full().bg(gold));
         let picture = piece(
             size,
             WISHES_AROUND,
             &preview,
-            Part::Pity,
+            (Part::Pity, element),
             Some(banner.into_any_element()),
         );
         let lines = [(0, text.onboarding.pity), (1, text.wishes.radiance)];
@@ -260,11 +308,13 @@ impl Stats {
     }
 
     /// The real radar and the real circle, side by side over the game. Each one can be ticked.
-    pub(super) fn chests_example(&self, width: f32, cx: &mut Context<Self>) -> Div {
+    pub(super) fn chests_example(&self, time: f32, width: f32, cx: &mut Context<Self>) -> Div {
         let side = (width - CARDS_GAP) / 2.;
         let cards = [Shape::Radar, Shape::Circle].map(|shape| {
-            let preview = Preview::exploring(&self.settings, shape);
-            let (middle, around) = match preview.size(Part::Radar) {
+            let before = Preview::exploring(&self.settings, shape, None);
+            let time = self.played(time);
+            let preview = Preview::exploring(&self.settings, shape, time);
+            let (middle, around) = match before.size(Part::Radar) {
                 Some(size) => {
                     let [left, top] = Layout::default().radar.position(size, FULL_SIZE.into());
                     ([left + size[0] / 2., top + size[1] / 2.], RADAR_AROUND)
@@ -293,9 +343,15 @@ impl Stats {
     /// time, as in a fight.
     pub(super) fn startup_example(&self, time: f32, width: f32) -> Div {
         let text = self.text();
-        let red = if self.animated { fight(time) } else { 0. };
+        let time = self.played(time).map_or(WAITING, |time| time % STARTING);
+        // Off then on again, as the computer.
+        let on = smooth(time, (0., 0.5)) - smooth(time, (STARTING - 0.5, 0.5));
+        let red = smooth(time, (FIGHTS[0], 0.3)) - smooth(time, (FIGHTS[1], 0.3));
+        let game = glide((time - GAME_OPENS) / 0.5) - smooth(time, (GAME_CLOSES, 0.25));
         let tip = if red > 0.5 {
             text.tray.fighting
+        } else if game > 0.5 {
+            text.status.playing
         } else {
             text.status.waiting
         };
@@ -306,7 +362,14 @@ impl Stats {
             .child(logo(TRAY))
             .when(red > 0., |this| this.child(logo(TRAY_FIGHT).opacity(red)));
         // Other programs, that nobody has to recognise.
-        let other = || div().size(px(22.)).rounded(px(6.)).bg(rgba(0xffffff1f));
+        let other = |came: f32| {
+            div()
+                .size(px(22.))
+                .rounded(px(6.))
+                .bg(rgba(0xffffff1f))
+                .opacity(smooth(time, (came, 0.3)))
+        };
+        let [first, second, clock] = ICONS;
         let bar = h_flex()
             .absolute()
             .bottom_0()
@@ -322,16 +385,18 @@ impl Stats {
                     .size(px(50.))
                     .rounded(px(8.))
                     .bg(rgba(0xffffff14))
+                    .opacity(smooth(time, (AARU, 0.35)))
                     .child(icon),
             )
-            .child(other())
-            .child(other())
+            .child(other(second))
+            .child(other(first))
             .child(
                 div()
                     .w(px(CLOCK))
                     .text_right()
                     .text_size(px(15.))
                     .text_color(theme::secondary())
+                    .opacity(smooth(time, (clock, 0.3)))
                     .child("20:04"),
             );
         // Its middle is the icon's.
@@ -341,6 +406,7 @@ impl Stats {
             .right(px(TIP_RIGHT))
             .w(px(TIP))
             .justify_center()
+            .opacity(smooth(time, (TELLS, 0.35)))
             .child(
                 h_flex()
                     .gap(px(8.))
@@ -354,16 +420,64 @@ impl Stats {
                     .child(div().font_weight(FontWeight::SEMIBOLD).child("Aaru"))
                     .child(div().text_color(theme::muted()).child(tip)),
             );
+        let height = width * 0.56;
         div()
             .relative()
             .w(px(width))
-            .h(px(width * 0.56))
+            .h(px(height))
             .rounded(px(8.))
             .overflow_hidden()
             .bg(theme::scenery())
-            .child(bar)
-            .child(bubble)
+            .child(
+                div()
+                    .absolute()
+                    .size_full()
+                    .opacity(on)
+                    .when(game > 0., |this| {
+                        this.child(game_window([width, height], game))
+                    })
+                    .child(bar)
+                    .child(bubble),
+            )
     }
+}
+
+/// The game in its window, on a desktop of this size. `open`: from 0 to 1.
+fn game_window([width, height]: [f32; 2], open: f32) -> Div {
+    let wide = width * 0.5 * (0.94 + 0.06 * open);
+    let high = wide * 0.6;
+    v_flex()
+        .absolute()
+        .left(px(width * 0.34 - wide / 2.))
+        .top(px((height - BAR - high) / 2. - 14.))
+        .w(px(wide))
+        .h(px(high))
+        .rounded(px(6.))
+        .overflow_hidden()
+        .border_1()
+        .border_color(rgba(0xffffff24))
+        .opacity(open.max(0.))
+        .child(
+            div()
+                .h(px(20.))
+                .px(px(9.))
+                .bg(theme::raised())
+                .text_size(px(11.))
+                .line_height(px(20.))
+                .text_color(theme::muted())
+                .child("Genshin Impact"),
+        )
+        .child(
+            div().relative().flex_1().overflow_hidden().child(
+                // Without its corner, where the quest was painted out.
+                img(GAME)
+                    .absolute()
+                    .left(px(wide * -0.18))
+                    .top(px(wide * -0.14))
+                    .w(px(wide * 1.18))
+                    .h(px(wide * 1.18 * GAME_PLACE[3] / GAME_PLACE[2])),
+            ),
+        )
 }
 
 /// Over a question: whether an update brought it, and when the overlay shows it.
@@ -432,18 +546,17 @@ pub(super) fn ticking<const N: usize>(mut chosen: [bool; N], one: usize) -> [boo
     chosen
 }
 
-/// A piece of the screen around this element of the overlay, `around` wide. `behind`: over the
+/// A piece of the screen around an element of the overlay of this size, `around` wide. `behind`: over the
 /// whole piece, or a rough copy of the game.
 fn piece(
     size: [f32; 2],
     around: f32,
     preview: &Preview,
-    part: Part,
+    (part, element): (Part, [f32; 2]),
     behind: Option<AnyElement>,
 ) -> Div {
     let scale = size[0] / around;
     let layout = Layout::default();
-    let element = preview.size(part).unwrap_or_default();
     let place = layout.place(part).position(element, FULL_SIZE.into());
     // Nothing from outside the screen.
     let from = |axis: usize, screen: f32| {
@@ -525,8 +638,14 @@ fn rounding() -> Div {
         .border_color(theme::sidebar())
 }
 
-/// How red the crystal of the example is: a fight of 3 s, every 7 s.
-fn fight(time: f32) -> f32 {
-    let time = time.rem_euclid(7.);
-    smooth(time, (3., 0.3)) - smooth(time, (6., 0.3))
+/// Which one is there when they take turns, this long each, and how clear it is as it
+/// gives way to the next.
+fn changing(time: f32, each: f32) -> (usize, f32) {
+    let (which, since) = ((time / each) as usize, time % each);
+    let came = if which == 0 {
+        1.
+    } else {
+        smooth(since, (0., 0.35))
+    };
+    (which, came - smooth(since, (each - 0.2, 0.2)))
 }

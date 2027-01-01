@@ -1,6 +1,8 @@
 //! The pity over the wish screen, with the count of Capturing Radiance. The game
 //! never tells which banner is on display: all of them are there, side by side.
 
+use std::cmp::Ordering;
+
 use aaru_core::wishes::banners;
 use aaru_core::wishes::{Banner, History, Radiance};
 use gpui_kit::{FontWeight, Styled as _, px, rgba};
@@ -10,9 +12,12 @@ use super::{Drawing, Model, faint, panel, progress, theme};
 use crate::assets::{EMOTES, GAMBA as GAMBA_EMOTE, GAMBA_FRAMES};
 use crate::settings::Settings;
 use crate::text::Text;
+use crate::view::motion::glide;
 
 /// Of a name, then of a count.
 const LINES: [f32; 2] = [15., 21.];
+/// Size of the text of a count.
+const COUNT: f32 = 17.;
 /// Around the cells. The border is part of it.
 const PADDING: [f32; 2] = [4., 7.];
 /// The marks of Radiance, side by side.
@@ -27,11 +32,13 @@ const ALONE: f32 = 78.;
 const ROLL: [f32; 2] = [0.6, 1.2];
 /// Seconds that a mark of Radiance takes to light up.
 const LIGHTS: f32 = 0.8;
+/// Seconds that what follows a count takes to move, for one more digit or one less.
+const MOVES: f32 = 0.6;
 /// Then everything is in place.
-pub(super) const CHANGE: f32 = 1.2;
+pub(super) const CHANGE: f32 = 1.9;
 
 /// Wishes out of 100 for which Pepe comes to pull the lever of a slot machine, a 7TV emote.
-const LUCKY: i64 = 10;
+const LUCKY: i64 = 5;
 /// Seconds that it stays, then of one pull of the lever.
 pub(super) const GAMBA: f32 = 1.8;
 const GAMBA_LOOP: f32 = 0.9;
@@ -115,6 +122,16 @@ impl Pity {
         }
     }
 
+    /// The same with other counts for the characters. `lucky`: see the field.
+    pub(super) fn since(mut self, wishes: u32, losses: u32, lucky: Option<i64>) -> Self {
+        self.since[0].1 = wishes;
+        self.radiance = self
+            .radiance
+            .map(|radiance| Radiance { losses, ..radiance });
+        self.lucky = lucky.map(|at| (at, Banner::Character));
+        self
+    }
+
     /// Middle of the cell of this banner, from the left. Nothing if it is not there.
     fn middle(&self, banner: Banner) -> Option<f32> {
         if self.since.is_empty() {
@@ -190,6 +207,19 @@ fn between(before: u32, after: u32, share: f32) -> (u32, f32) {
     (place.floor() as u32, place.fract())
 }
 
+/// The digits that a count has room for, and the share of one more: it comes as the count starts to
+/// change, and goes once it has.
+fn room(before: u32, after: u32, since: f32) -> (usize, f32) {
+    let digits = |count: u32| count.to_string().len();
+    let (from, to) = (digits(before), digits(after));
+    let more = match from.cmp(&to) {
+        Ordering::Less => glide(since / MOVES),
+        Ordering::Equal => 0.,
+        Ordering::Greater => 1. - glide((since - roll_length(before - after)) / MOVES),
+    };
+    (from.min(to), more)
+}
+
 fn name(banner: Banner, text: &Text) -> &'static str {
     match banner {
         Banner::Character => text.overlay.pity_character,
@@ -237,7 +267,8 @@ impl Drawing<'_> {
         let [left, top] = self.layout.pity.position(pity.size(), self.screen);
         let left = left + pity.middle(pity.lucky?.1)?;
         let high = pity.size()[1];
-        let side = GAMBA_WIDE * size;
+        // In whole pixels: a part of one, over all the frames, would show the next one.
+        let side = ui.whole(GAMBA_WIDE * size) / px(ui.scale);
         let film = Child::Film {
             folder: EMOTES,
             name: GAMBA_EMOTE,
@@ -290,7 +321,7 @@ impl Drawing<'_> {
             .child(name);
         let counts = line(LINES[1])
             .gap(ui.px(6.))
-            .text_size(ui.px(17.))
+            .text_size(ui.px(COUNT))
             .font_weight(FontWeight::BOLD)
             .children(count)
             .children(radiance.map(|radiance| self.radiance(radiance)));
@@ -309,29 +340,27 @@ impl Drawing<'_> {
         let ui = self.ui;
         let before = self.motion.rolled.as_ref();
         let before = before.and_then(|(pity, at)| Some((pity.count(banner)?, *at)));
-        let at_rest = || div().child(count.to_string());
-        let Some((before, at)) = before.filter(|(before, _)| *before != count) else {
-            return at_rest();
-        };
-        let share = progress(Some(at), roll_length(before.abs_diff(count)));
-        if share >= 1. {
-            return at_rest();
-        }
-        let (first, risen) = between(before, count, share);
+        let (before, at) = before.map_or((count, None), |(before, at)| (before, Some(at)));
+        let length = roll_length(before.abs_diff(count));
+        let (first, risen) = between(before, count, progress(at, length));
         let number = |number: u32, line: f32| {
             let top = ui.px(line * LINES[1]);
             div().absolute().left_0().top(top).child(number.to_string())
         };
-        // Out of sight, zeros give their width: what follows only moves with one more digit or less.
-        let digits = (first + 1).to_string().len();
-        let widest = div().opacity(0.).child("0".repeat(digits));
-        div()
+        // Out of sight, zeros give the width: a 1 is narrower, and what follows would move with
+        // every count.
+        let since = at.map_or(CHANGE, |at| at.elapsed().as_secs_f32());
+        let (digits, more) = room(before, count, since);
+        let zeros = |digits: usize| div().opacity(0.).child("0".repeat(digits));
+        let more = (more > 0.05).then(|| zeros(1).text_size(ui.px(COUNT * more)));
+        h_flex()
             .relative()
             .overflow_hidden()
             .h(ui.px(LINES[1]))
-            .child(widest)
+            .child(zeros(digits))
+            .children(more)
             .child(number(first, -risen))
-            .child(number(first + 1, 1. - risen))
+            .children((risen > 0.).then(|| number(first + 1, 1. - risen)))
     }
 
     /// One mark for each 50/50 lost.
@@ -372,12 +401,22 @@ mod tests {
         assert_eq!(between(41, 0, 1.), (0, 0.));
         assert_eq!(between(7, 6, 0.5), (6, 0.5));
         assert!(roll_length(1) < roll_length(10));
-        assert!(roll_length(90).max(LIGHTS) <= CHANGE);
+        assert!((roll_length(90) + MOVES).max(LIGHTS) <= CHANGE);
     }
 
     #[test]
-    fn one_wish_in_ten_is_lucky() {
-        assert_eq!((0..1_000).filter(|at| is_lucky(*at)).count(), 100);
+    fn what_follows_a_count_moves_slowly() {
+        assert_eq!(room(41, 51, 0.3), (2, 0.));
+        assert_eq!(room(9, 10, 0.), (1, 0.));
+        assert_eq!(room(9, 10, MOVES), (1, 1.));
+        // Only once it has rolled.
+        assert_eq!(room(71, 4, ROLL[1]), (1, 1.));
+        assert_eq!(room(71, 4, CHANGE), (1, 0.));
+    }
+
+    #[test]
+    fn one_wish_in_twenty_is_lucky() {
+        assert_eq!((0..1_000).filter(|at| is_lucky(*at)).count(), 50);
         assert!(pull(0.).1 < 0.01 && pull(GAMBA).1 < 0.01);
         assert!(pull(0.25).1 > 1.05, "it pops");
         let example = Pity::example();
