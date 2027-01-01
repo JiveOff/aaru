@@ -391,6 +391,35 @@ fn stellar_damage_ignores_def() {
     assert_eq!((check.confirmed, check.unchecked), (1, 0));
 }
 
+#[test]
+fn what_the_file_tells_is_not_added_again() {
+    let (mut tables, hit) = with_skill("cryo");
+    tables["abilities"]["2"]["attacks"][0]["direct"] = json!("stellar_conduct");
+    let check = |buffs: Vec<Value>| {
+        let mut blow = hit(100, 1490.4);
+        blow["crit"] = json!(true);
+        let multiplier = buff(0, "c1", "stellar_conduct_multiplier", 1.5);
+        let events = buffs.into_iter().chain([multiplier, blow]);
+        let mut file = fight(events.collect());
+        file["team"] = json!([{ "ref": "c1", "key": "Skirk" }]);
+        formula_with(&file, &tables)
+    };
+    let of_the_bow = |stat: &str, value: f64| {
+        let mut buff = buff(0, "c1", stat, value);
+        buff["from"] = json!("c1");
+        buff["ability"] = json!("Weapon_Bow_Ullr");
+        buff
+    };
+    // 230 x 2 x 1.5 x 0.9 x (1 + 1 + 0.4): the 0.4 is in a file, or known from the weapon.
+    let mut told = of_the_bow("crit_damage", 0.4);
+    told["stats"][0]["reactions"] = json!(["stellar_conduct"]);
+    let atk = of_the_bow("atk%", 0.0);
+    for buffs in [vec![atk.clone()], vec![atk, told]] {
+        let check = check(buffs);
+        assert_eq!((check.confirmed, check.unchecked), (1, 0));
+    }
+}
+
 /// The same fight and tables with another character.
 fn played_by(key: &str, file: &Value, tables: &Value) -> (Value, Value) {
     let renamed = |value: &Value| {

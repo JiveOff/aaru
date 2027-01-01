@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::rules::{Given, RULES, Shared};
+use super::rules::{Given, RULES, Shared, Unsaid};
 use super::stats::Sheet;
 use crate::file::{Ability, Buff, Change, File, Member, What};
 use crate::tables::{Always, Tables, Worn};
@@ -74,9 +74,13 @@ pub(super) fn buffs(
         !told
     });
     all.extend(more.into_iter().map(|buff| (ALWAYS, buff)));
+    // One effect can come as several buffs: what one of them tells is not added to the others.
+    let said: Vec<_> = RULES.unsaid.iter().map(|rule| said(&all, rule)).collect();
     for (_, buff) in &mut all {
         let from = buff.from.as_deref().and_then(|from| sheets.get(from));
-        add_unsaid(buff, from);
+        for (rule, _) in RULES.unsaid.iter().zip(&said).filter(|(_, said)| !**said) {
+            add_unsaid(buff, from, rule);
+        }
     }
     for rule in &RULES.shared {
         share(&mut all, file, tables, sheets, rule);
@@ -178,20 +182,25 @@ fn endless(
     })
 }
 
-fn add_unsaid(buff: &mut Buff, from: Option<&Sheet>) {
-    for rule in RULES.unsaid.iter().filter(|r| r.ability.is(&buff.ability)) {
+fn said(all: &[(i64, Buff)], rule: &Unsaid) -> bool {
+    let mut same = all
+        .iter()
+        .filter(|(_, buff)| rule.ability.is(&buff.ability));
+    same.any(|(_, buff)| buff.stats.iter().any(|change| change.stat == rule.stat))
+}
+
+fn add_unsaid(buff: &mut Buff, from: Option<&Sheet>, rule: &Unsaid) {
+    if rule.ability.is(&buff.ability) {
         let level = from.and_then(|from| (from.weapon.refinement as usize).checked_sub(1));
-        if !buff.stats.iter().any(|change| change.stat == rule.stat) {
-            buff.stats.push(Change {
-                stat: rule.stat.clone(),
-                value: level.and_then(|level| rule.values.get(level).copied()),
-                attacks: Vec::new(),
-                elements: Vec::new(),
-                reactions: rule.reactions.clone(),
-                formula: None,
-                reach: None,
-            });
-        }
+        buff.stats.push(Change {
+            stat: rule.stat.clone(),
+            value: level.and_then(|level| rule.values.get(level).copied()),
+            attacks: Vec::new(),
+            elements: Vec::new(),
+            reactions: rule.reactions.clone(),
+            formula: None,
+            reach: None,
+        });
     }
 }
 
