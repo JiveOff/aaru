@@ -2450,13 +2450,16 @@ fn an_enemy_that_does_not_match_the_data_keeps_its_resistances() {
 
 const VODYANITSA_SKILL: &str = "Avatar_Vodyanitsa_ElementalArt";
 
-fn shared_param(entity: u64, name: &str, value: f32) -> Vec<u8> {
-    let change = [
+fn shared_change(entity: u64, name: &str, value: f32) -> [Vec<u8>; 3] {
+    [
         int(p().reaction.kind, p().ability.shared_param),
         int(p().reaction.target, entity),
         group(p().reaction.data, &named(name, value)),
-    ];
-    group(p().reaction.entry, &change)
+    ]
+}
+
+fn shared_param(entity: u64, name: &str, value: f32) -> Vec<u8> {
+    group(p().reaction.entry, &shared_change(entity, name, value))
 }
 
 fn add_ability(combat: &mut Combat, entity: u64, ability: Vec<u8>) {
@@ -3149,6 +3152,45 @@ fn a_bonus_can_be_for_the_damage_of_reactions() {
         "stat": "crit_damage", "value": 0.5, "reactions": ["stellar_conduct", "stellar_swirl"],
     });
     assert_eq!(change, expected);
+}
+
+/// Anastasya's formulas need a value of her fourth constellation, 0 without it, that only comes
+/// with what she starts with: when she appears, or with her effects.
+#[test]
+fn amounts_shared_from_the_start_are_known() {
+    const SHARED: &str = "_ABILITY_Anastasya_C4_BuffBonus";
+    let passive = || {
+        let mut passive = ability("Avatar_Anastasya_PermanentSkill_1", 12).concat();
+        passive.extend(param("PS1_CritShare", 0.12));
+        passive
+    };
+    let mut combat = combat();
+    add_ability(&mut combat, DANICA, passive());
+    let stats = given(&mut combat, DANICA, DANICA, 12, 1);
+    assert_eq!(stats, for_attacks("crit_damage", None));
+
+    let mut combat = self::combat();
+    let mut appears = avatar(DANICA, 10000149);
+    let shared = group(p().entity.shared_param, &named(SHARED, 0.0));
+    let state = group(p().entity.abilities_state, &[shared]);
+    appears.push(group(p().entity.abilities, &[state]));
+    let appears = group(p().appear.entity, &appears);
+    combat.command(0, p().appear.command, &appears);
+    add_ability(&mut combat, DANICA, passive());
+    let stats = given(&mut combat, DANICA, DANICA, 12, 1);
+    assert_eq!(stats, for_attacks("crit_damage", Some(0.12)));
+
+    let mut combat = self::combat();
+    let mut first = ability("Avatar_Anastasya_Constellation_1", 12).concat();
+    first.extend(param("Constellation_1_AttackRatio", 0.15));
+    first.extend(param("C1_AttackShare", 0.15));
+    first.extend(param("C1_MasteryShare", 0.0));
+    add_ability(&mut combat, DANICA, first);
+    let told = group(p().abilities.entry, &shared_change(DANICA, SHARED, 0.5));
+    combat.command(0, p().abilities.command, &told);
+    // (0.15 + 0.15) x (1 + 0.5).
+    let stats = given(&mut combat, DANICA, DANICA, 12, 2);
+    assert_eq!(stats, for_attacks("atk%", Some(0.45)));
 }
 
 /// Dragon's Bane: whether the enemy has Hydro or Pyro on it is not followed.

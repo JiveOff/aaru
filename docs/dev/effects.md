@@ -53,6 +53,10 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
   of `data/buffs.json` (`tools/build_buffs.py`, public game data) and the parameters sent
   with each ability (command 27029, then kinds 4, 6 and 7 of 6247). If one is missing,
   the buff shows without a number, never with a guess.
+- Some formulas need an amount shared by the effects of a character that never changes, so no
+  report tells it: it only comes with the character (`shared_param` of `[entity]`, when the team is
+  sent or at a swap) or among its effects in 27029. Anastasya's first passive and constellation on
+  herself had no amount for that reason.
 - `analyze <capture> --buffs x` compares both ways on effects where the packets give the
   amounts. On the 8 captures of 2026-12-27 and 28 that had some: none wrong, 0 to 30%
   per capture could not be worked out.

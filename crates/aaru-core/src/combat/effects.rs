@@ -32,6 +32,7 @@ impl Combat {
             {
                 self.ability(entity, added);
             }
+            self.params_of(at, entry);
             self.resonance(at, entry);
         }
     }
@@ -77,12 +78,9 @@ impl Combat {
                 self.effect_step(at, target, entry, data);
             } else if kind == Some(p.effect.timer) {
                 self.timer(at, target, entry, data);
-            } else if kind.is_some_and(|kind| {
-                let a = &p.ability;
-                [a.changed_param, a.all_params, a.shared_param].contains(&kind)
-            }) {
-                self.change_params(at, target, kind, entry, data);
-            } else if let Some(data) = data {
+            } else if !self.params_of(at, entry)
+                && let Some(data) = data
+            {
                 if kind == Some(p.reaction.triggered) {
                     self.reaction(at, target, data);
                 } else if kind == Some(p.reaction.owned) {
@@ -363,6 +361,35 @@ impl Combat {
 
     fn shared(&self, entity: EntityId, name: u64) -> Option<f32> {
         self.shared_params.get(&(entity, name)).map(|(v, _)| *v)
+    }
+
+    /// What the effects of an entity share when it appears. It appears again at each swap.
+    pub(super) fn shared_start<'m>(
+        &mut self,
+        at: i64,
+        entity: EntityId,
+        params: impl Iterator<Item = Message<'m>>,
+    ) {
+        for (name, value) in params.filter_map(param) {
+            if self.shared(entity, name) != Some(value) {
+                self.shared_params.insert((entity, name), (value, at));
+            }
+        }
+    }
+
+    /// Whether an entry is about the amounts of effects.
+    fn params_of(&mut self, at: i64, entry: Message) -> bool {
+        let p = protocol::current();
+        let a = &p.ability;
+        let kind = entry.int(p.reaction.kind);
+        let told = [a.changed_param, a.all_params, a.shared_param];
+        if !kind.is_some_and(|kind| told.contains(&kind)) {
+            return false;
+        }
+        if let Some(target) = entry.int(p.reaction.target) {
+            self.change_params(at, target, kind, entry, entry.message(p.reaction.data));
+        }
+        true
     }
 
     fn change_params(
