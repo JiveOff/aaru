@@ -78,6 +78,7 @@ impl Combat {
         self.places.insert(id, (place, state));
         if self.team.contains(&id) {
             self.mover = Some(id);
+            self.moved(at, id);
             if before.map(|(_, state)| state) != Some(state) {
                 if state == p.motion.dash {
                     self.step(at, Some(id), Move::Dash);

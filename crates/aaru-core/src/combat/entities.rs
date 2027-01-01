@@ -21,18 +21,26 @@ impl Combat {
             // players' characters do too.
             if !self.lobby
                 && let Some(Kind::Avatar(avatar)) = self.kind(id)
+                && (self.team.is_empty() || self.team_avatars().contains(&avatar))
             {
-                if self.team.is_empty() || self.team_avatars().contains(&avatar) {
-                    self.take_field(at, id, avatar);
-                } else {
-                    self.stranger = Some((at, id));
-                }
+                self.take_field(at, id, avatar);
             }
         }
     }
 
+    /// A team changed from the menu does not appear: whoever moves first is played. All the
+    /// others stay still.
+    pub(super) fn moved(&mut self, at: i64, id: EntityId) {
+        let Some(Kind::Avatar(avatar)) = self.kind(id).filter(|_| !self.lobby) else {
+            return;
+        };
+        let team = self.team_avatars();
+        if self.on_field.is_none_or(|played| !team.contains(&played)) {
+            self.take_field(at, id, avatar);
+        }
+    }
+
     fn take_field(&mut self, at: i64, id: EntityId, avatar: u64) {
-        self.stranger = None;
         self.on_field = Some(avatar);
         self.played.push_back((at, id));
         if self.played.len() > KEPT_SWAPS {
@@ -77,12 +85,6 @@ impl Combat {
         // The game puts their effects back, without a word on the old ones.
         self.forget_buffs(|_, kind| !matches!(kind, Some(Kind::Monster(_))));
         self.claim_early_hits();
-        if let Some((at, id)) = self.stranger.take()
-            && self.team.contains(&id)
-            && let Some(Kind::Avatar(avatar)) = self.kind(id)
-        {
-            self.take_field(at, id, avatar);
-        }
     }
 
     /// A projectile or summon created by the game itself.

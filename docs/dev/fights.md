@@ -315,6 +315,11 @@ the game. `cargo run -p fight-engine -- <file>...` prints what it finds, and the
   (10), and losses of HP without a hit (4), 14 of them by one boss, 29121101.
 - In 16 of them, changing one confirmed hit at a time by 10% was noticed 282 times out of
   320. The others dealt less than 5: HP are compared to half a point.
+- Why some first characters were missing: a team changed from the menu, without a loading
+  screen, is announced without its active character. It only appears at the next swap back to
+  it: 75 s later in the one recording that shows it (2026-12-27). Aaru goes by who moves
+  first (`Combat::moved`): out of 1,953 movements, 5 came from someone else than the character
+  on the field, within 0.5 s of a swap.
 - A saved fight keeps the amounts that Aaru read that day: a fix only shows on new ones.
 
 ## Enemy resistances

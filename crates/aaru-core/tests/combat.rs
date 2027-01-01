@@ -804,18 +804,26 @@ fn knows_who_is_on_the_field() {
     assert_eq!(combat.team_avatars(), [10000147, 10000150]);
 }
 
-/// Seen on entering a stage with another team.
+/// As seen in the open world: the new character only appears when it comes back later.
 #[test]
-fn a_character_can_appear_before_its_team() {
+fn a_team_changed_from_the_menu_is_known_by_who_moves() {
     let mut combat = combat();
     enter_field(&mut combat, 0, ODETTE, 10000150);
-    enter_field(&mut combat, 1000, OTHER, 10000007);
+    combat.command(500, p().combat.command, &motion(DANICA, 1.0, 1));
     assert_eq!(combat.on_field, Some(10000150));
-    let team = [group(p().team.entity, &avatar(OTHER, 10000007))];
-    combat.command(1010, p().team.command, &group(p().team.member, &team));
+    let member = |id, kind| {
+        group(
+            p().team.member,
+            &[group(p().team.entity, &avatar(id, kind))],
+        )
+    };
+    let team = [member(DANICA, 10000147), member(OTHER, 10000007)];
+    combat.command(1000, p().team.command, &team.concat());
+    combat.command(1800, p().combat.command, &motion(OTHER, 1.0, 1));
+    combat.command(1900, p().combat.command, &motion(DANICA, 2.0, 1));
     assert_eq!(combat.on_field, Some(10000007));
     combat.command(2000, p().combat.command, &hit(OTHER, SLIME, 100.0, 1, &[]));
-    assert_eq!(combat.fights[0].field, [(0, ODETTE), (1000, OTHER)]);
+    assert_eq!(combat.fights[0].field, [(0, ODETTE), (1800, OTHER)]);
 }
 
 #[test]
@@ -1104,18 +1112,19 @@ fn exports_who_acts_after_the_last_hit() {
     assert_eq!(swaps, [(-1000, "c2"), (1000, "c1")]);
 }
 
+fn motion(entity: u64, x: f32, state: u64) -> Vec<u8> {
+    let position = group(p().motion.position, &[float(1, x), float(3, 1.0)]);
+    let info = group(p().motion.info, &[position, int(p().motion.state, state)]);
+    let data = group(p().combat.data, &[int(p().motion.entity, entity), info]);
+    group(
+        p().combat.entry,
+        &[data, int(p().combat.kind, p().combat.motion)],
+    )
+}
+
 #[test]
 fn follows_attacks_and_moves() {
     let mut combat = combat();
-    let motion = |entity, x, state| {
-        let position = group(p().motion.position, &[float(1, x), float(3, 1.0)]);
-        let info = group(p().motion.info, &[position, int(p().motion.state, state)]);
-        let data = group(p().combat.data, &[int(p().motion.entity, entity), info]);
-        group(
-            p().combat.entry,
-            &[data, int(p().combat.kind, p().combat.motion)],
-        )
-    };
     let attack = |stamp, damage, event: &str| {
         let event = [int(p().hit.event, hash(event))];
         hit(ODETTE, SLIME, damage, stamp, &event)
