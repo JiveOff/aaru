@@ -5,6 +5,7 @@ value, changed by talents (`%3` is the third number of the talent) and, during a
 game itself: then only the list of the values it can take is known.
 """
 
+import itertools
 import re
 
 import build_buffs as buffs
@@ -294,6 +295,7 @@ class Formulas:
             for name in (a["abilityName"] for a in named if a.get("abilityName") in self.abilities):
                 if own := [d for d in dicts(gadget) if d.get("$type") == "ConfigGadgetDamageByAttackValue"]:
                     self.abilities[name] = self.abilities[name] | {"own": own}
+        self.add_events(made.values())
         self.avatars = game.root / buffs.AVATARS
         self.add_missing()
         self.read_modifiers()
@@ -304,6 +306,29 @@ class Formulas:
         self.guarded = {}
         self.changed = None
         self.tagged = None
+
+    def add_events(self, gadgets):
+        """The animation of an object can make an attack too, whose damage another ability of its
+        owner sets: Qiqi's Herald of Frost. Arrows are left to `animated`."""
+        handlers = {
+            (self.files[name], event): (name, mixin)
+            for name, ability in self.abilities.items()
+            for mixin in dicts(ability)
+            if mixin.get("$type") == "ModifyDamageMixin" and mixin.get("damagePercentage")
+            for event in mixin.get("animEventNames") or []
+        }
+        for gadget in (g for g in gadgets if isinstance(g, dict)):
+            events = (gadget.get("combat") or {}).get("animEvents") or {}
+            named = [a["abilityName"] for a in gadget.get("abilities") or [] if a.get("abilityName") in self.abilities]
+            for name, (event, attack) in itertools.product(named, events.items()):
+                info = attack.get("attackInfo")
+                by = handlers.get((self.files[name], event))
+                if not (info and by) or info.get("attackTag", "").startswith(("NormalAttack", "ExtraAttack")):
+                    continue
+                share = {"damagePercentage": by[1]["damagePercentage"]}
+                own = info | {"attackProperty": info["attackProperty"] | share, "set_by": by[0]}
+                ability = self.abilities[name]
+                self.abilities[name] = ability | {"own": [*ability.get("own", []), own]}
 
     @staticmethod
     def read(folders):
@@ -547,6 +572,8 @@ class Formulas:
                 continue
             if placed:
                 hit |= {"ability": name_hash(set_by[0][0]), "formula": set_by[0][1]}
+            if d.get("set_by"):
+                hit["ability"] = name_hash(d["set_by"])
             if step := steps.get(id(d)):
                 hit["step"] = step
             if needs := self.needed(name, d):
@@ -857,6 +884,16 @@ class Formulas:
         for name, ability in (self.worn | self.abilities).items():
             props = {buffs.stat(p) for d in dicts(ability) for p in d.get("properties") or {}}
             if "damage" in props and not any(d.get("damagePercentageRatio") for d in dicts(ability)):
+                found.add(name_hash(name))
+        return sorted(found)
+
+    def counted_alone(self):
+        """The effects for a number of hits that each holder counts for themselves. For the others,
+        the team shares them."""
+        found = set()
+        for name, ability in (self.worn | self.abilities).items():
+            counted = [d for d in dicts(ability) if d.get("maxModifyCount")]
+            if counted and not any(d.get("HBPFICEOKNK") for d in counted):
                 found.add(name_hash(name))
         return sorted(found)
 

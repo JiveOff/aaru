@@ -39,6 +39,22 @@ replaced = [
     { ability = "Avatar_Lauma_ElementalBurst", stat = "flat_damage" },
 ]
 
+# The file tells what is left of it after each hit, and its giver takes some too. Up to 0.1.6, it
+# ends the last one too soon: the hit that takes it is supposed.
+[[counted_down]]
+ability = "Relic_HealToDamageExtra"
+lasts = 10000
+
+[[spared]]
+abilities = ["Avatar_Shenhe_ElementalArt_Attack_L", "Avatar_Shenhe_ElementalArt_Attack_H"]
+constellation = 6
+kinds = ["normal", "charged"]
+
+# Only the landing takes it, and the file does not tell it from the fall.
+[[spared]]
+abilities = ["Avatar_Liuyun_ElementBurst_Drone"]
+kinds = ["plunge"]
+
 # The event has the amount of when it was given, but it follows a stat of who gave it.
 [[follows]]
 ability = "Avatar_Escoffier_Constellation_2"
@@ -432,6 +448,15 @@ followed_by = "Avatar_Yae_PermanentSkill_3"
 within = 150
 every = 2500
 
+# While her Herald of Frost is there.
+[[lent]]
+of = "Qiqi"
+ability = "Avatar_Qiqi_PermanentSkill_3"
+press = "skill"
+lasts = 17500
+reactions = ["stellar_conduct", "stellar_swirl"]
+value = 0.5
+
 # How many of the others dealt their own element, one of these, picks the value, in the game's order.
 [[allies]]
 params = [
@@ -450,6 +475,29 @@ most = { 0 = 3, 2 = 5 }
 [[count]]
 param = "_ABILITY_Mitya_ShardCount_Destroy"
 most = { 0 = 4, 1 = 5 }
+
+# The energy of her sword. With her last constellation, each stack brings a second one half of the
+# time.
+[[stacked]]
+of = "Eula"
+param = "Elemental_Burst_Judgment_Ratio"
+since = "burst"
+kinds = ["normal", "skill", "burst"]
+every = 100
+most = "burst%4"
+first = { 6 = 5 }
+more = { 6 = 1 }
+
+# Her Skyfrost Mantras: the hits that her Icy Quills raised since the skill before.
+[[stacked]]
+of = "Shenhe"
+constellation = 4
+param = "Buff_Talent_Level"
+since = "skill"
+taken = true
+with = ["Avatar_Shenhe_ElementalArt_Attack_L", "Avatar_Shenhe_ElementalArt_Attack_H"]
+every = 0
+most = "c4%2"
 
 # The special energy that the burst took, without the first 50 points.
 [[spent]]

@@ -348,6 +348,7 @@ def build(commit, t, text, formulas):
         "extra": formulas.extra(),
         "at_once": formulas.at_once(),
         "damage_stats": formulas.damage_stats(),
+        "counted_alone": formulas.counted_alone(),
         "limits": formulas.limits(),
         "weapons": weapons,
         "sets": sets,

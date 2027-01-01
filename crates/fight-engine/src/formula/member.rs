@@ -5,7 +5,9 @@ use std::collections::{HashMap, HashSet};
 
 use super::expression::{Known, Pinned, Values, has, number};
 use super::given::element_of;
-use super::rules::{Bonus, Counted, Gathered, Launched, RULES, Spent, Started, at_constellation};
+use super::rules::{
+    Bonus, Counted, Gathered, Launched, RULES, Spent, Stacked, Started, at_constellation,
+};
 use super::scene::{Scene, Strike};
 use crate::file::{Blow, Event, Member as Name, What};
 use crate::tables::{Attack, Character, Raised, Tables, Token};
@@ -18,6 +20,8 @@ const ON_ITS_WAY: i64 = 200;
 const SPENT: i64 = 4000;
 /// The most particles that the file may leave out between two bursts.
 const MISSED: u32 = 5;
+/// The same action can be told twice in a row.
+const AGAIN: i64 = 1000;
 /// Between the hits of one burst.
 const BURST_GAP: i64 = 1500;
 const DIRECT: [&str; 5] = [
@@ -351,8 +355,11 @@ impl<'a> Member<'a> {
                 let own = self.critical(attack);
                 crit.all.iter_mut().for_each(|crit| *crit += own);
                 let kind = attack.kind.as_deref().or(strike.action);
-                let bonus = match attack.direct {
-                    Some(_) => raised(attack, &known),
+                let bonus = match attack.direct.as_deref() {
+                    Some(reaction) => {
+                        let more = self.scene.lent(reaction, self.name, strike.t);
+                        raised(attack, more, &known)
+                    }
                     None => self.bonus(place, strike, kind),
                 };
                 let bonus = match attack.bonus.as_slice() {
@@ -696,6 +703,12 @@ impl<'a> Member<'a> {
                 pinned.insert(rule.param.as_str(), Pinned::Value(points));
             }
         }
+        let stacked = RULES.stacked.iter().filter(|rule| rule.of == self.key);
+        for rule in stacked.filter(|rule| self.constellation >= rule.constellation) {
+            if let Some(counts) = self.stacked(rule, place, strike.t) {
+                pinned.insert(rule.param.as_str(), Pinned::Among(counts));
+            }
+        }
         for rule in RULES.gathered.iter().filter(|rule| rule.of == self.key) {
             let (levels, sure) = self.gathered(rule, strike.t).unwrap_or_default();
             for (param, number) in &rule.params {
@@ -711,6 +724,36 @@ impl<'a> Member<'a> {
             }
         }
         pinned
+    }
+
+    /// How many stacks a hit can have, give or take one: the game does not tell when it counts.
+    fn stacked(&self, rule: &Stacked, place: usize, t: i64) -> Option<Vec<f64>> {
+        let pressed = self.scene.pressed(self.name, &rule.since, t)?;
+        let (from, to) = if rule.taken {
+            let before = self.scene.pressed(self.name, &rule.since, pressed - AGAIN);
+            (before.unwrap_or(i64::MIN), pressed)
+        } else {
+            (pressed, t)
+        };
+        let (mut count, mut last) = (0, None);
+        let strikes = self.scene.strikes.iter().enumerate().take(place);
+        for (index, strike) in strikes.filter(|(_, s)| (from..=to).contains(&s.t)) {
+            let own = self.owns(strike.blow)
+                && strike
+                    .kind()
+                    .is_some_and(|k| rule.kinds.iter().any(|known| k == known));
+            let counts = own || rule.with.iter().any(|with| self.scene.raises(with, index));
+            if counts && last.is_none_or(|last| strike.t - last >= rule.every) {
+                (count, last) = (count + 1, Some(strike.t));
+            }
+        }
+        let by = |values| at_constellation(values, self.constellation).unwrap_or_default();
+        let (first, more) = (by(&rule.first), by(&rule.more));
+        let most = self.number(&Token::Name(rule.most.clone()))?;
+        let counts = first + count.max(1) - 1..=first + (count + 1) * (1 + more);
+        let mut counts: Vec<_> = counts.map(|count| (count as f64).min(most)).collect();
+        counts.dedup();
+        Some(counts)
     }
 
     /// What the last burst may have taken, and whether it is sure: the file does not tell what was
@@ -992,13 +1035,22 @@ impl<'a> Member<'a> {
 
 /// What effects can add to the reaction bonus of a Lunar or Stellar hit. The file does not tell if
 /// they are there.
-fn raised<'a>(attack: &'a Attack, known: impl Fn(u64, &'a Vec<Token>) -> Values) -> Values {
+fn raised<'a>(
+    attack: &'a Attack,
+    lent: f64,
+    known: impl Fn(u64, &'a Vec<Token>) -> Values,
+) -> Values {
     let mut values = Values::one(0.0);
     for (ability, formula) in &attack.raised {
         for more in known(*ability, formula).all {
             values.all.push(more);
             values.sure = false;
         }
+    }
+    if lent > 0.0 {
+        let with: Vec<_> = values.all.iter().map(|value| value + lent).collect();
+        values.all.extend(with);
+        values.sure = false;
     }
     values
 }

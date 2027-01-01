@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::rules::{Given, Grows, Named, RULES, Shared, Unsaid};
+use super::rules::{Given, Grows, Named, RULES, Shared, Unsaid, counted_down};
 use super::stats::Sheet;
 use crate::file::{Ability, Buff, Change, File, Member, What};
 use crate::tables::{Always, Formula, Tables, Token, Worn};
@@ -25,6 +25,7 @@ pub(super) fn buffs(
             _ => None,
         })
         .collect();
+    extend_last(&mut all);
     let mut more = Vec::new();
     let elements = file.team.iter().map(|member| element_of(member, tables));
     let elements: HashSet<_> = elements.collect();
@@ -61,16 +62,7 @@ pub(super) fn buffs(
                 }
             }
             if !rule.by_refinement.is_empty() {
-                let level = (sheet.weapon.refinement as usize).checked_sub(1);
-                let value = level
-                    .and_then(|level| rule.by_refinement.get(level))
-                    .copied();
-                for change in &mut stats {
-                    match &mut change.formula {
-                        Some(formula) => refine(formula, value),
-                        None => change.value = value,
-                    }
-                }
+                by_refinement(&mut stats, rule, sheet);
             }
             more.extend(to.map(|to| Buff {
                 from: Some(member.name.clone()),
@@ -120,6 +112,31 @@ pub(super) fn buffs(
     }
     all.sort_by_key(|(t, _)| *t);
     all
+}
+
+fn by_refinement(stats: &mut [Change], rule: &Given, sheet: &Sheet) {
+    let level = (sheet.weapon.refinement as usize).checked_sub(1);
+    let value = level
+        .and_then(|level| rule.by_refinement.get(level))
+        .copied();
+    for change in stats {
+        match &mut change.formula {
+            Some(formula) => refine(formula, value),
+            None => change.value = value,
+        }
+    }
+}
+
+/// Some files end the last hit of a buff too soon.
+fn extend_last(all: &mut [(i64, Buff)]) {
+    for (at, buff) in all {
+        let last = counted_down(buff).filter(|_| buff.hits == Some(1));
+        if let Some(rule) = last.filter(|_| buff.until.is_some_and(|until| until - *at <= AT_ONCE))
+        {
+            buff.until = Some(*at + rule.lasts);
+            buff.only = Some("enemy".to_owned());
+        }
+    }
 }
 
 fn add_silent(all: &mut Vec<(i64, Buff)>, file: &File, sheets: &HashMap<&str, Sheet>) {

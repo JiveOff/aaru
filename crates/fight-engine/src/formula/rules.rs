@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
-use crate::file::{Ability, Change, hash};
+use crate::file::{Ability, Buff, Change, hash};
 use crate::tables::{Token, Worn};
 
 pub(super) static RULES: LazyLock<Rules> =
@@ -19,6 +19,8 @@ pub(super) struct Rules {
     /// Who can be in Nightsoul's Blessing.
     pub nightsoul: Vec<String>,
     pub replaced: Vec<Replaced>,
+    pub counted_down: Vec<CountedDown>,
+    pub spared: Vec<Spared>,
     pub follows: Vec<Follows>,
     pub narrow: Vec<Narrow>,
     pub untold: Vec<Untold>,
@@ -34,11 +36,13 @@ pub(super) struct Rules {
     pub raised: Vec<Raised>,
     pub launched: Vec<Launched>,
     pub strengthened: Vec<Strengthened>,
+    pub lent: Vec<Lent>,
     pub allies: Vec<Allies>,
     pub spent: Vec<Spent>,
     pub gathered: Vec<Gathered>,
     pub poured: Vec<Poured>,
     pub count: Vec<Count>,
+    pub stacked: Vec<Stacked>,
     pub bonus: Vec<Bonus>,
     pub critical: Vec<Critical>,
     pub phases: Vec<Phases>,
@@ -71,6 +75,24 @@ pub(super) struct Replaced {
     pub ability: Named,
     /// The start of its name.
     pub stat: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct CountedDown {
+    pub ability: Named,
+    pub lasts: i64,
+}
+
+/// Hits that have a limited buff without taking one of its own, from a constellation of who gives
+/// it.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Spared {
+    pub abilities: Vec<Named>,
+    #[serde(default)]
+    pub constellation: u32,
+    pub kinds: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -319,6 +341,19 @@ pub(super) struct Strengthened {
     pub every: i64,
 }
 
+/// A reaction bonus that the whole team may have for a while after an action of its giver: nothing
+/// in the file tells if the quest that gives it is done.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Lent {
+    pub of: String,
+    pub ability: Named,
+    pub press: String,
+    pub lasts: i64,
+    pub reactions: Vec<String>,
+    pub value: f64,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Allies {
@@ -348,6 +383,35 @@ pub(super) struct Poured {
 pub(super) struct Count {
     pub param: String,
     pub most: BTreeMap<String, usize>,
+}
+
+/// A parameter that hits raise by one each, from an action to the hit.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Stacked {
+    pub of: String,
+    #[serde(default)]
+    pub constellation: u32,
+    pub param: String,
+    pub since: String,
+    /// The action takes what was gathered since the one before.
+    #[serde(default)]
+    pub taken: bool,
+    /// Of the character's own hits.
+    #[serde(default)]
+    pub kinds: Vec<String>,
+    /// Or the hits of anyone that one of these raises.
+    #[serde(default)]
+    pub with: Vec<Named>,
+    /// Between two that count.
+    pub every: i64,
+    /// A number of a talent.
+    pub most: String,
+    /// By constellation: how many it starts with, and how many more each hit can give.
+    #[serde(default)]
+    pub first: BTreeMap<String, usize>,
+    #[serde(default)]
+    pub more: BTreeMap<String, usize>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -452,6 +516,11 @@ pub(super) struct Counted {
     pub abilities: Vec<Named>,
     /// Before or after the start.
     pub around: i64,
+}
+
+pub(super) fn counted_down(buff: &Buff) -> Option<&'static CountedDown> {
+    let mut rules = RULES.counted_down.iter();
+    rules.find(|rule| rule.ability.is(&buff.ability))
 }
 
 /// The value for a constellation, of those that raise it.

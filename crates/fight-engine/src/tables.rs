@@ -30,6 +30,9 @@ pub struct Tables {
     /// Effects whose bonus to any damage is one of the stats that some attacks keep.
     #[serde(default)]
     pub(crate) damage_stats: HashSet<u64>,
+    /// Effects for a number of hits that each holder counts for themselves.
+    #[serde(default)]
+    pub(crate) counted_alone: HashSet<u64>,
     /// Which attacks the bonuses of an effect are for, by stat: one of these. Only when a file
     /// does not tell it all.
     #[serde(default)]

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use super::expression::work_out;
 use super::given::{self, ALWAYS};
 use super::member::Member;
-use super::rules::{Follows, Named, RULES};
+use super::rules::{Follows, Named, RULES, counted_down};
 use super::stats::Sheet;
 use super::{Raise, alone, phases, verdict};
 use crate::file::{self, Blow, Buff, Change, Enemy, File, What};
@@ -667,6 +667,19 @@ impl<'a> Scene<'a> {
         })
     }
 
+    /// What the team may add to the bonus of a reaction, without a word in the file.
+    pub fn lent(&self, reaction: &str, name: &str, t: i64) -> f64 {
+        let rules = RULES.lent.iter().filter(|rule| {
+            let mut team = self.file.team.iter();
+            let giver = team.find(|member| member.key.as_ref() == Some(&rule.of));
+            let press = giver.and_then(|giver| self.pressed(&giver.name, &rule.press, t));
+            press.is_some_and(|press| t - press <= rule.lasts)
+                && rule.reactions.iter().any(|known| known == reaction)
+                && !self.ever_tells(rule.ability.hash(), &format!("{reaction}_reaction"), name)
+        });
+        rules.map(|rule| rule.value).sum()
+    }
+
     /// A number of a talent of someone.
     fn number(&self, name: &str, number: &str) -> Option<f64> {
         let member = self.file.team.iter().find(|member| member.name == name)?;
@@ -740,33 +753,76 @@ impl<'a> Scene<'a> {
         })
     }
 
-    /// Whether earlier hits took all those of a buff. Its holders share them, in the same state
-    /// on or off the field. Who gives it takes none.
+    /// Whether a limited buff raises a hit.
+    pub fn raises(&self, ability: &Named, place: usize) -> bool {
+        let Some(strike) = self.strikes.get(place) else {
+            return false;
+        };
+        let from = strike.blow.from.as_deref();
+        let mut buffs = from.into_iter().flat_map(|from| self.on(from, strike.t));
+        buffs.any(|(at, buff)| {
+            ability.is(&buff.ability) && takes(buff, strike) && !self.is_used_up(at, buff, place)
+        })
+    }
+
+    /// Whether earlier hits took all those of a buff. Most of the time, its holders share them, in
+    /// the same state on or off the field, and who gives it takes none.
     fn is_used_up(&self, at: i64, buff: &Buff, place: usize) -> bool {
         let Some(hits) = buff.hits else {
             return false;
         };
-        let at = self.first_given(at, buff, hits);
+        let told = counted_down(buff).is_some();
+        let ability = buff.ability.hash();
+        let alone = told || ability.is_some_and(|a| self.tables.counted_alone.contains(&a));
+        if told && hits > 1 {
+            return false;
+        }
+        let at = if told {
+            at + LATE
+        } else {
+            self.first_given(at, buff, hits)
+        };
         let used = self.strikes.iter().take(place).filter(|strike| {
-            let (from, element) = (&strike.blow.from, strike.blow.element.as_deref());
+            let from = &strike.blow.from;
             strike.t > at
-                && *from != buff.from
-                && buff.stats.iter().any(|change| {
-                    let (attacks, elements) = (&change.attacks, &change.elements);
-                    let of_kind = strike.kind().map(|kind| attacks.iter().any(|a| a == kind));
-                    if elements.is_empty() {
-                        of_kind == Some(true)
-                    } else {
-                        (attacks.is_empty() || of_kind != Some(false))
-                            && element.is_some_and(|own| elements.iter().any(|e| e == own))
-                    }
-                })
+                && !(told && self.can_be_direct(strike))
+                && !self.is_spared(buff, strike)
+                && if alone {
+                    from.as_ref() == Some(&buff.to)
+                } else {
+                    *from != buff.from
+                }
+                && takes(buff, strike)
                 && from.as_deref().is_some_and(|from| {
                     let on_field = self.is_on_field(from, strike.t);
                     buff.on_field.is_none_or(|on| on == on_field)
                 })
         });
         used.count() >= hits
+    }
+
+    /// Whether a constellation of who gives a buff lets this hit have it without taking one.
+    fn is_spared(&self, buff: &Buff, strike: &Strike) -> bool {
+        let giver = buff.from.as_deref().and_then(|from| self.sheet(from));
+        let constellation = giver.map_or(0, |giver| giver.character.constellation);
+        RULES.spared.iter().any(|rule| {
+            rule.abilities
+                .iter()
+                .any(|ability| ability.is(&buff.ability))
+                && constellation >= rule.constellation
+                && strike
+                    .kind()
+                    .is_some_and(|kind| rule.kinds.iter().any(|known| known == kind))
+        })
+    }
+
+    /// Whether the hit can be Lunar or Stellar damage, which takes none of these.
+    fn can_be_direct(&self, strike: &Strike) -> bool {
+        let made = strike.blow.gadget;
+        let made = made.and_then(|made| self.tables.gadgets.get(&made));
+        let effects = made.into_iter().flatten();
+        let mut effects = effects.filter_map(|made| self.tables.abilities.get(made));
+        effects.any(|effect| effect.attacks.iter().any(|attack| attack.direct.is_some()))
     }
 
     /// Hits added to a buff that goes on: the file then tells all those since its start.
@@ -784,6 +840,21 @@ impl<'a> Scene<'a> {
     }
 }
 
+/// Whether a hit is one of those that a limited buff is for.
+fn takes(buff: &Buff, strike: &Strike) -> bool {
+    let element = strike.blow.element.as_ref();
+    buff.stats.iter().any(|change| {
+        let (attacks, elements) = (&change.attacks, &change.elements);
+        let of_kind = strike.kind().map(|kind| attacks.iter().any(|a| a == kind));
+        if elements.is_empty() {
+            of_kind == Some(true)
+        } else {
+            (attacks.is_empty() || of_kind != Some(false))
+                && element.is_some_and(|own| elements.contains(own))
+        }
+    })
+}
+
 /// Older files have no `swap`: who acts is on the field.
 fn actors(file: &File) -> Vec<(i64, &str)> {
     let acts = file.events.iter().filter_map(|event| match &event.what {
@@ -799,6 +870,7 @@ fn step(buff: &Buff) -> Option<u64> {
         let mut stats = buff.stats.iter();
         rule.ability.is(&buff.ability) && stats.any(|c| c.stat.starts_with(&rule.stat))
     });
+    let known = known || counted_down(buff).is_some();
     buff.ability.hash().filter(|_| known)
 }
 

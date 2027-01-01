@@ -1345,3 +1345,118 @@ fn substats_are_those_of_the_rolls_and_not_the_rounded_ones() {
     // Written in full.
     assert_eq!(check(33.1, melt(33.1)), 1);
 }
+
+fn press(t: i64, by: &str, action: &str) -> Value {
+    json!({ "t": t, "type": "press", "by": by, "action": action })
+}
+
+#[test]
+fn hits_gather_stacks_for_a_later_one() {
+    let (mut tables, hit) = with_skill("cryo");
+    let sword = "Elemental_Burst_Judgment_Ratio";
+    tables["abilities"]["2"]["attacks"][0]["formula"] = json!([sword, "@atk", "*"]);
+    tables["abilities"]["2"]["params"][sword] = json!({ "values": [null] });
+    tables["characters"]["Skirk"]["talents"]["burst"]["levels"][0][3] = json!(30.0);
+    let stacks = |count: f64| 230.0 * count / 2.0 * 0.9;
+    for (count, inferred) in [(5.0, 1), (6.0, 1), (8.0, 0)] {
+        let mut events = vec![press(0, "c1", "burst")];
+        // The second one comes too soon after the first.
+        let times = [100, 150, 300, 500, 700, 900];
+        events.extend(times.map(|t| normal(t, "physical", 1, false, 103.5)));
+        events.push(hit(2000, stacks(count)));
+        let (file, tables) = played_by("Eula", &fight(events), &tables);
+        let check = formula_with(&file, &tables);
+        let found = (check.inferred, check.unchecked);
+        assert_eq!(found, (inferred, 1 - inferred), "{count} stacks");
+    }
+}
+
+/// Shenhe's Icy Quills: each holder has its own, and her next skill takes what they gathered.
+#[test]
+fn each_holder_can_count_its_own_hits() {
+    let (mut tables, hit) = with_skill("cryo");
+    let mantras = "Buff_Talent_Level";
+    let quill = "Avatar_Shenhe_ElementalArt_Attack_L";
+    tables["counted_alone"] = json!([hash(quill).parse::<u64>().expect("a number")]);
+    tables["characters"]["Skirk"]["talents"]["c4"] =
+        json!({ "levels": [[0.05, 50.0]], "constellation": 4 });
+    tables["abilities"]["3"] = json!({
+        "attacks": [attack("skill", 0, "cryo", mantras)],
+        "params": { mantras: { "values": [null] } },
+    });
+    let given = |to: &str| {
+        json!({
+            "t": 0, "type": "buff", "from": "c1", "to": to, "ability": quill, "hits": 2,
+            "until": 1500,
+            "stats": [{
+                "stat": "flat_damage", "value": 100.0, "attacks": ["skill"], "elements": ["cryo"],
+            }],
+        })
+    };
+    let (with, without) = (252.0, 207.0);
+    let mut last = hit(2100, 230.0 * 2.0 / 2.0 * 0.9);
+    last["ability_hash"] = json!(3);
+    let mut other = hit(150, 10.0);
+    other["from"] = json!("c2");
+    let mut events = vec![given("c1"), given("c2"), press(0, "c1", "skill"), other];
+    events.extend([hit(100, with), hit(200, with), hit(300, without)]);
+    events.extend([press(2000, "c1", "skill"), last]);
+    let mut file = fight(events);
+    file["build"]["characters"][0]["constellation"] = json!(4);
+    let (file, tables) = played_by("Shenhe", &file, &tables);
+    let check = formula_with(&file, &tables);
+    // Nothing is known of the other character.
+    assert_eq!(
+        (check.confirmed, check.inferred, check.unchecked),
+        (3, 1, 1)
+    );
+}
+
+#[test]
+fn a_file_can_end_the_last_hit_of_a_buff_too_soon() {
+    let (tables, hit) = with_skill("cryo");
+    let song = |t: i64, hits: usize| {
+        json!({
+            "t": t, "type": "buff", "from": "c2", "to": "c1", "until": 200, "hits": hits,
+            "ability": "Relic_HealToDamageExtra",
+            "stats": [{ "stat": "flat_damage", "value": 100.0, "attacks": ["skill"] }],
+        })
+    };
+    let (with, without) = (252.0, 207.0);
+    let hits = [
+        hit(200, with),
+        hit(300, with),
+        hit(400, without),
+        hit(500, with),
+    ];
+    let mut events = vec![song(0, 2), song(200, 1)];
+    events.extend(hits);
+    let check = formula_with(&fight(events), &tables);
+    assert_eq!(
+        (check.confirmed, check.inferred, check.unchecked),
+        (2, 1, 1)
+    );
+}
+
+#[test]
+fn the_team_can_lend_a_reaction_bonus() {
+    let (mut tables, hit) = with_skill("cryo");
+    tables["abilities"]["2"]["attacks"][0]["direct"] = json!("stellar_conduct");
+    // 230 x 2 x 0.9, without DEF, then half more.
+    let (alone, lent) = (414.0, 621.0);
+    let events = vec![
+        hit(100, alone),
+        press(200, "c1", "skill"),
+        hit(300, lent),
+        hit(30_000, lent),
+        hit(30_100, alone),
+    ];
+    let mut file = fight(events);
+    file["team"].as_array_mut().unwrap().truncate(1);
+    let (file, tables) = played_by("Qiqi", &file, &tables);
+    let check = formula_with(&file, &tables);
+    assert_eq!(
+        (check.confirmed, check.inferred, check.unchecked),
+        (2, 1, 1)
+    );
+}

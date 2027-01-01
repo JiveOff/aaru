@@ -422,6 +422,15 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
 - An attack or a value can need a talent, or be replaced by one (`needs`: `c6`, `!c6`): the game's
   tests on the talents, read by `needs()` in `tools/formulas.py`.
 - What the game counts has its limit in the data (`counted`): each count is tried, up to 12.
+- A buff for so many hits (`is_used_up()`): either the whole team takes from one count (Lauma), or
+  each holder has their own, the giver too (Shenhe, Xilonen, Nicole...): `counted_alone`, read from
+  the game's data. `[[spared]]` has the hits that take none, `[[counted_down]]` a count that the
+  game tells after each hit (Song of Days Past), which files of 0.1.6 end one hit too soon.
+- Some counts can be found from the hits of the file (`[[stacked]]`): Eula's sword from her hits
+  since the burst, Shenhe's fourth constellation from the hits that her quills raised since her
+  last skill. One more or one less is tried too: a hit on two enemies may count once.
+- `[[lent]]`: what a teammate gives to a reaction of the whole team while something of theirs is
+  there, and that no event tells (Qiqi's Herald of Frost). Tried with and without, so `inferred`.
 - `own` has what the effects of a character raise in some of their own attacks only: by the game's
   names of the attacks, by event of the animation, or by the HP of the enemy. Mostly things that no
   event tells. One with another condition is tried with and without.
