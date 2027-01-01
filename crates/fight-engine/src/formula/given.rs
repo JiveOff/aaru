@@ -134,7 +134,7 @@ fn resonances(file: &File, tables: &Tables) -> Vec<Buff> {
         .collect()
 }
 
-fn element_of<'a>(member: &Member, tables: &'a Tables) -> Option<&'a String> {
+pub(super) fn element_of<'a>(member: &Member, tables: &'a Tables) -> Option<&'a String> {
     let kind = tables.characters.get(member.key.as_ref()?)?;
     kind.element.as_ref()
 }

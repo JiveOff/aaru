@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::expression::{Known, Pinned, Values, number};
+use super::given::element_of;
 use super::rules::{Bonus, Counted, Launched, RULES, Spent, Started, at_constellation};
 use super::scene::{Scene, Strike};
 use crate::file::{Blow, Member as Name, What};
@@ -423,8 +424,12 @@ impl<'a> Member<'a> {
         for rule in &RULES.allies {
             let others = self.since(place, strike.t - rule.within).filter(|strike| {
                 let element = strike.blow.element.as_ref();
+                // Not what an Electro member does by Superconduct.
+                let team = self.scene.file.team.iter();
+                let mut from = team.filter(|m| Some(&m.name) == strike.blow.from.as_ref());
                 !self.owns(strike.blow)
                     && element.is_some_and(|element| rule.elements.contains(element))
+                    && from.any(|m| element_of(m, self.tables) == element)
             });
             let names: HashSet<_> = others.map(|s| &s.blow.from).collect();
             for param in &rule.params {
