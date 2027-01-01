@@ -33,6 +33,8 @@ STAGE_PLACES = [
     "MonsterAffixAbilities/*.json",
 ]
 STAGES = "BinOutput/LevelEntity/"
+# Those of the benedictions that the player chooses in the Spiral Abyss, among others.
+ITEM_ABILITIES = ABILITIES + "ItemAbilities.json"
 MONSTER_ABILITIES = ABILITIES + "MonsterAbilities/"
 MONSTERS = "BinOutput/Monster/"
 TALENTS = "BinOutput/Talent/"
@@ -48,12 +50,14 @@ TABLES = {
         "AvatarSkill",
         "AvatarSkillDepot",
         "AvatarTalent",
+        "Buff",
         "EquipAffix",
         "Monster",
         "MonsterAffix",
         "ProudSkill",
         "ReliquarySet",
         "TeamResonance",
+        "TowerBuff",
         "TowerSchedule",
         "Weapon",
     )
@@ -576,9 +580,25 @@ def ley_lines(tables, stages, texts):
     return {name: titles.pop() if len(titles) == 1 and None not in titles else int(usual) for name, titles in found.items()}
 
 
+def benedictions(tables, items):
+    """What the player chooses in the Spiral Abyss, by effect and step: its number, and its text,
+    as it has no name."""
+    buffs = {row.get("serverBuffId"): row for row in tables["Buff"]}
+    found = {}
+    for row in tables["TowerBuff"]:
+        buff = buffs[row["buffId"]]
+        modifiers = items[buff["abilityName"]]["modifiers"]
+        # Some only give another step: below half HP, for example.
+        steps = [buff["modifierName"]]
+        for step in steps:
+            steps += [s for s in given(modifiers.get(step)) if s in modifiers and s not in steps]
+            found[buff["abilityName"], step] = (row["buffId"], row["descTextMapHash"])
+    return found
+
+
 def main():
     commit = sys.argv[1] if len(sys.argv) > 1 else None
-    paths = [ABILITIES + p for p in PLACES] + [MONSTER_ABILITIES, MONSTERS, TALENTS, GADGETS, AVATARS, GADGET_IDS, COMBAT, STAGES]
+    paths = [ABILITIES + p for p in PLACES] + [MONSTER_ABILITIES, MONSTERS, TALENTS, GADGETS, AVATARS, GADGET_IDS, COMBAT, STAGES, ITEM_ABILITIES]
     paths += [ABILITIES + p for p in STAGE_PLACES]
     paths += [*TABLES.values(), *text_files()]
     with source(commit, paths) as game:
@@ -595,6 +615,7 @@ def main():
             for place in STAGE_PLACES
             for path in sorted((game.root / ABILITIES).glob(place))
         ]
+        items = {a["abilityName"]: a for entry in game.read(ITEM_ABILITIES) if (a := entry.get("Default") or entry).get("abilityName")}
         stages = {k: v for c in configs(game.root / STAGES) if isinstance(c, dict) for k, v in c.items()}
         talents = [c for c in configs(game.root / TALENTS) if isinstance(c, dict)]
         gadgets = {k: v for c in configs(game.root / GADGETS) if isinstance(c, dict) for k, v in c.items()}
@@ -615,6 +636,8 @@ def main():
     for config in stage_effects:
         entries = [entry.get("Default") or entry for entry in config] if isinstance(config, list) else []
         effects.append(([entry for entry in entries if entry.get("abilityName") in disorders], {}))
+    chosen = benedictions(tables, items)
+    effects.append(([items[name] for name in dict.fromkeys(name for name, _ in chosen)], {}))
     overrides = {row.get("abilityName"): row for row in tables["AbilityOverride"]}
     late = {row.get("openConfig") for row in tables["ProudSkill"] if row.get("proudSkillType") == 5}
     debuffs = {text for steps in DEBUFFS.values() for text in steps.values()}
@@ -644,6 +667,9 @@ def main():
             steps, used = {}, set()
             # The game numbers these steps in alphabetical order.
             for step, (title, modifier) in enumerate(sorted((ability.get("modifiers") or {}).items())):
+                choice = chosen.get((name, title))
+                if not choice and name in items:
+                    continue
                 properties = modifier.get("properties") or {}
                 props = {prop: formula(value) for prop, value in properties.items() if stat(prop)}
                 # Elsewhere it is only a part: Blizzard Strayer gives more on Frozen enemies.
@@ -665,7 +691,7 @@ def main():
                 if number := re.search(r"Hexenzirkel_(?:Constellation_|C)([1-6])(?!\d)", title):
                     groups = [g for g in groups if known[g][0] == f"c{number[1]}"] or groups
                 group = min(groups, key=lambda g: ORDER.index(known[g][0].split(":")[0]), default=None)
-                if not group and name not in DEBUFFS and not re.match(OWN, name):
+                if not group and not choice and name not in DEBUFFS and not re.match(OWN, name):
                     continue
                 steps[step] = {"props": props}
                 if extra:
@@ -686,6 +712,10 @@ def main():
                     if icon:
                         steps[step]["icon"] = icon
                     steps[step]["name"] = text
+                    names[text] = None
+                elif choice:
+                    number, text = choice
+                    steps[step] |= {"from": f"benediction:{number}", "name": text}
                     names[text] = None
                 elif text := DEBUFFS.get(name, {}).get(title):
                     steps[step]["name"] = debuffs[text]

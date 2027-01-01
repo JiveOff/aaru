@@ -96,6 +96,7 @@ pub fn origin(origin: buffs::Origin) -> (&'static str, Option<u64>) {
         Origin::Constellation(rank) => ("constellation", Some(rank.into())),
         Origin::Weapon(id) => ("weapon", Some(id)),
         Origin::Set(id) => ("set", Some(id)),
+        Origin::Benediction(id) => ("benediction", Some(id)),
         Origin::Resonance => ("resonance", None),
         Origin::Reaction => ("reaction", None),
         Origin::Moonsign => ("moonsign", None),

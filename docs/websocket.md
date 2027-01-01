@@ -198,8 +198,8 @@ starts at the same moment.
 | `from` | The character it comes from, or `null` if the game does not say, as for a reaction |
 | `to` | The character or the enemy who has it. Only an enemy has a `number` |
 | `name` | The talent, weapon, artifact set or reaction, in Aaru's language, or `null` |
-| `origin` | `attack`, `skill`, `burst`, `passive`, `constellation`, `weapon`, `set`, `resonance`, `reaction`, `moonsign`, `ley_line`, or `null` |
-| `origin_id` | The number of the constellation, or the game's ID of the weapon or set |
+| `origin` | `attack`, `skill`, `burst`, `passive`, `constellation`, `weapon`, `set`, `resonance`, `reaction`, `moonsign`, `ley_line`, `benediction`, or `null` |
+| `origin_id` | The number of the constellation, or the game's ID of the weapon, set or benediction of the Spiral Abyss |
 | `effect` | Hash of the effect's internal name, as in [genshin-fight](fight-format.md) |
 | `stats` | What it changes: `stat`, such as `atk%`, `crit_rate`, `pyro_damage` or `cryo_resist`, and `value`: 0.2 is 20%, `null` if unknown. `atk`, `hp`, `def`, `em` and `flat_damage` are in points. With `attacks` or `elements`, only for these hits |
 | `on_field` | `true` if it only counts while `to` is on the field, `false` if only while off it, `null` if always |

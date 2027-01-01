@@ -112,6 +112,10 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
   `tools/build_buffs.py`). Their usual amounts and durations are in
   `AbilityOverrideExcelConfigData`. Seen on 2027-01-02 in a 7.3 domain (+20% ATK, +40% Stellar
   reactions, one effect on each character). The others are only known from the data.
+- The benedictions that the player chooses in the Spiral Abyss (origin `benediction`, with the
+  game's ID) come from `TowerBuffExcelConfigData`, then `BuffExcelConfigData` and
+  `ItemAbilities.json`. They have no name: their text is shown. It is the server that puts them on
+  the team: **not seen on a recording yet**, so nothing says that they come as the other effects do.
 - When the team is sent again (loading screen, restarted challenge), the game puts the
   effects back on it without ending the old ones: those are forgotten.
 - The name's hash comes with each start, also when a projectile or a summon is the

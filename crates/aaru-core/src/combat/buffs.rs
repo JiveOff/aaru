@@ -48,6 +48,8 @@ pub enum Origin {
     Moonsign,
     /// Of a domain, the Spiral Abyss or an event.
     LeyLine,
+    /// Chosen by the player in the Spiral Abyss.
+    Benediction(u64),
 }
 
 impl Origin {
@@ -57,6 +59,7 @@ impl Origin {
             return match kind {
                 "weapon" => Some(Self::Weapon(id)),
                 "set" => Some(Self::Set(id)),
+                "benediction" => Some(Self::Benediction(id)),
                 _ => None,
             };
         }
@@ -373,5 +376,13 @@ mod tests {
         assert_eq!(domain.name(Lang::French), Some("Anomalie énergétique"));
         let stats = computed(hash("LevelBuff_LoopDungeon_StarRection_7_3"), 2, |_| None);
         assert!(stats.unwrap().contains(&(Stat::AtkRatio, Some(0.2))));
+        let step = |step| Buff {
+            step,
+            ..buff("Atk_Dungeon")
+        };
+        assert_eq!(step(6).origin(), Some(Origin::Benediction(701001)));
+        assert_eq!(step(6).name(Lang::English), Some("Character ATK +20%"));
+        // Given by another step, below half HP.
+        assert_eq!(step(2).origin(), Some(Origin::Benediction(701026)));
     }
 }
