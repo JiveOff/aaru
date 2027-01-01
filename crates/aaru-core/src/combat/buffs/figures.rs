@@ -185,7 +185,9 @@ impl Fight {
 fn gives(stat: Stat, bonus: Bonus, hit: &Hit) -> bool {
     match stat {
         Stat::Limited(own, scope) => {
-            own == bonus && scope.attacks().next().is_none() && stat.concerns(hit)
+            // A reaction may not be this hit: see `Scope::includes`.
+            let broad = scope.attacks().next().is_none() && scope.reactions().next().is_none();
+            own == bonus && broad && stat.concerns(hit)
         }
         plain => plain == bonus.stat(),
     }
@@ -317,6 +319,7 @@ mod tests {
             buff(&[(Stat::ElementDamage(Element::Hydro), Some(3.0))]),
             bonus(&[limited(":pyro", 0.1)]),
             bonus(&[limited("normal+charged+plunge:", 5.0)]),
+            bonus(&[limited("::swirl", 7.0)]),
         ]);
         let figures = fight.figures(&hit()).unwrap().stats;
         let damage = figures.last().unwrap();
