@@ -319,7 +319,6 @@ fn artifacts(roster: &Roster, names: &Names) -> Value {
         let owner = location(owned.owner, names);
         let mut item = good::artifact(owned.artifact, &owner, names)?;
         item["gi_guid"] = owned.guid.to_string().into();
-        item["totalRolls"] = owned.artifact.subs.len().into();
         Some((owned.guid, item))
     });
     in_order(artifacts)

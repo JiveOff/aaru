@@ -2,7 +2,7 @@
 
 use serde_json::{Map, Value, json};
 
-use crate::account::gear::{self, Stat};
+use crate::account::gear::{self, Stat, Sub};
 use crate::account::materials::{self, Kind};
 use crate::account::roster::{Artifact, Roster, Weapon};
 use crate::names::Names;
@@ -122,6 +122,7 @@ pub(crate) fn materials(roster: &Roster, names: &Names) -> Map<String, Value> {
 pub(crate) fn artifact(artifact: &Artifact, location: &str, names: &Names) -> Option<Value> {
     let kind = gear::artifact(artifact.id)?;
     let (main, _) = gear::main_stat(artifact.main, kind.stars, artifact.level)?;
+    let subs = gear::sub_stats(&artifact.subs);
     Some(json!({
         "setKey": key(&names.set(kind.set)),
         "slotKey": SLOTS[kind.slot],
@@ -130,17 +131,23 @@ pub(crate) fn artifact(artifact: &Artifact, location: &str, names: &Names) -> Op
         "mainStatKey": stat(main)?,
         "location": location,
         "lock": artifact.locked,
-        "substats": substats(&artifact.subs),
-        "unactivatedSubstats": substats(&artifact.inactive_subs),
+        "substats": substats(&subs),
+        "totalRolls": subs.iter().map(|sub| sub.rolls).sum::<usize>(),
+        "astralMark": artifact.starred,
+        "elixirCrafted": artifact.elixir,
+        "unactivatedSubstats": substats(&gear::sub_stats(&artifact.inactive_subs)),
     }))
 }
 
-fn substats(ids: &[u32]) -> Vec<Value> {
-    gear::sub_stats(ids)
-        .into_iter()
+/// Genshin Optimizer only reshapes an artifact whose initial values are all known.
+fn substats(subs: &[Sub]) -> Vec<Value> {
+    subs.iter()
         .filter_map(|sub| {
-            let value = sub.stat.shown(sub.value);
-            Some(json!({ "key": stat(sub.stat)?, "value": value }))
+            Some(json!({
+                "key": stat(sub.stat)?,
+                "value": sub.stat.shown(sub.value),
+                "initialValue": sub.stat.shown(sub.initial),
+            }))
         })
         .collect()
 }
@@ -263,10 +270,44 @@ mod tests {
             subs: vec![501_221, 501_201],
             inactive_subs: vec![501_231],
             locked: false,
+            starred: false,
+            elixir: false,
         };
         let good = artifact(&flower, "", &names).unwrap();
         assert_eq!(good["substats"].as_array().unwrap().len(), 2);
-        let inactive = json!([{ "key": "enerRech_", "value": 4.5 }]);
+        assert_eq!(good["totalRolls"], 2);
+        let inactive = json!([{ "key": "enerRech_", "value": 4.5, "initialValue": 4.5 }]);
         assert_eq!(good["unactivatedSubstats"], inactive);
+    }
+
+    #[test]
+    fn tells_the_first_roll_of_each_substat() {
+        let names = Names::load(crate::lang::Lang::English).unwrap();
+        let flower = Artifact {
+            id: 23684,
+            level: 21,
+            main: 10001,
+            // CRIT DMG has its highest roll first, then its lowest one.
+            subs: vec![
+                501_224, 501_201, 501_231, 501_063, 501_221, 501_064, 501_221,
+            ],
+            inactive_subs: Vec::new(),
+            locked: false,
+            starred: true,
+            elixir: true,
+        };
+        let good = artifact(&flower, "", &names).unwrap();
+        let expected = json!([
+            { "key": "critDMG_", "value": 18.7, "initialValue": 7.8 },
+            { "key": "critRate_", "value": 2.7, "initialValue": 2.7 },
+            { "key": "enerRech_", "value": 4.5, "initialValue": 4.5 },
+            { "key": "atk_", "value": 11.1, "initialValue": 5.3 },
+        ]);
+        assert_eq!(good["substats"], expected);
+        assert_eq!(good["totalRolls"], 7);
+        assert_eq!(
+            (&good["astralMark"], &good["elixirCrafted"]),
+            (&json!(true), &json!(true))
+        );
     }
 }

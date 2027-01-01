@@ -10,7 +10,7 @@ use crate::view::ENGLISH_NAMES;
 
 const SLOTS: [&str; 5] = ["flower", "plume", "sands", "goblet", "circlet"];
 
-/// Without what tools are not told: the lock and the experience.
+/// Without what tools are not told: the lock, the star and the experience.
 #[derive(Clone, PartialEq)]
 pub struct Worn {
     weapon: Option<Weapon>,
@@ -28,6 +28,7 @@ impl Worn {
             artifacts: roster.artifacts(character).map(|artifact| {
                 artifact.map(|artifact| Artifact {
                     locked: false,
+                    starred: false,
                     ..artifact.clone()
                 })
             }),
