@@ -56,6 +56,7 @@ impl Stats {
                     }
                     Err(e) => {
                         eprintln!("release notes: {e:#}");
+                        aaru_core::capture::report::note("Release notes", format!("{e:#}"));
                         Answer::Failed
                     }
                 };
