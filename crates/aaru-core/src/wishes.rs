@@ -25,10 +25,7 @@ use crate::protocol::tree::{Message, Value};
 /// exported by some trackers have none: they get a smaller one.
 const FIRST_REAL_ID: u64 = 1_000_000_000_000_000_000;
 
-/// In the game's messages, a character comes as an item: 1074 for 10000074.
-const CHARACTER_ITEMS: std::ops::Range<u64> = 1002..2000;
-
-const CHARACTER_ITEM: u64 = 10_000_000 - 1000;
+const FIRST_CHARACTER: u64 = 10_000_000;
 
 /// Banners that share the same pity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -112,15 +109,16 @@ impl Wish {
 
 /// Characters and weapons share one numbering, without overlap.
 pub fn is_character(item: u64) -> bool {
-    item >= 10_000_000
+    item >= FIRST_CHARACTER
 }
 
-/// The usual ID of an item found in a message of the game.
+/// The usual ID of an item found in a message of the game, where a character comes as an item:
+/// 1074 for 10000074, and 4149 for 10000149, as 1100 to 1199 are constellations.
 pub fn item_id(id: u64) -> u64 {
-    if CHARACTER_ITEMS.contains(&id) {
-        id + CHARACTER_ITEM
-    } else {
-        id
+    match id {
+        1002..1100 => id - 1000 + FIRST_CHARACTER,
+        4100..5000 => id - 4000 + FIRST_CHARACTER,
+        _ => id,
     }
 }
 

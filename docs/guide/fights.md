@@ -30,6 +30,8 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
   in with Ctrl and the mouse wheel, or switch from the DPS to **each hit**, one by one.
 - **Buffs and debuffs** on the same timeline: who buffs whom, when and by how much. Click a
   hit to see what was active when it landed, on your character and on the enemy.
+  Above them, **the stats of your character at that moment**, buffs included: HP, ATK, DEF,
+  Elemental Mastery, CRIT, Energy Recharge and damage bonus, with what the fight added in green.
 - **Your rotation**, written as it was played, for example
   `Furina E > Skirk E N2Q N5D N5C N5D N5`. It can show walk cancels too, such as `N3W`: this
   is a first try, and can miss some.
