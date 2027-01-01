@@ -78,6 +78,14 @@ message Fight {
   repeated Enemy enemies = 8;
   // Taken by the enemies' shields, not in `damage`.
   double absorbed = 9;
+  optional OnTimer timer = 10;
+}
+
+// A DPS test of the Miliastra Wonderland, as the game counts it.
+message OnTimer {
+  double seconds = 1;
+  double damage = 2;
+  double dps = 3;
 }
 
 message Fighter {
@@ -381,7 +389,7 @@ message Event {
   optional uint32 stacks = 33;
   optional string only = 34;
 
-  // hp, energy and special_energy
+  // hp, energy, special_energy and bond
   optional string of = 25;
   optional double value = 26;
   optional double max = 27;
