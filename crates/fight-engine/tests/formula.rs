@@ -369,6 +369,8 @@ fn says_nothing_with_a_team_whose_buffs_are_not_all_told() {
 fn stellar_damage_ignores_def() {
     let mut tables = tables();
     tables["characters"]["Danica"] = tables["characters"]["Skirk"].clone();
+    tables["characters"]["Danica"]["talents"]["a2"]["base"] =
+        json!({ "stellar_conduct": { "stat": "@atk", "share": 0.00007, "most": 0.14 } });
     let mut blow = attack("skill", 0, "cryo", "star");
     blow["direct"] = json!("stellar_conduct");
     tables["abilities"]["2"] = json!({ "attacks": [blow], "params": { "star": { "start": 2.0 } } });
@@ -398,6 +400,24 @@ fn played_by(key: &str, file: &Value, tables: &Value) -> (Value, Value) {
         serde_json::from_str::<Value>(&text).expect("still JSON")
     };
     (renamed(file), renamed(tables))
+}
+
+#[test]
+fn a_passive_raises_the_base_of_lunar_damage() {
+    let (mut tables, hit) = with_skill("electro");
+    tables["abilities"]["2"]["attacks"][0]["direct"] = json!("lunar_charged");
+    tables["characters"]["Skirk"]["talents"]["a2"]["base"] =
+        json!({ "lunar_charged": { "stat": "@atk", "share": 0.001, "most": 0.2 } });
+    let mut flat = buff(0, "c1", "flat_damage", 100.0);
+    flat["stats"][0]["reactions"] = json!(["lunar_charged"]);
+    flat["until"] = json!(150);
+    // (230 x 2 x 1.2 x 3 + 100) x 0.9, then without the 100.
+    let events = vec![flat, hit(100, 1580.4), hit(200, 1490.4)];
+    let mut file = fight(events);
+    file["enemies"][0]["resistances"]["electro"] = json!(0.1);
+    file["team"].as_array_mut().unwrap().truncate(1);
+    let check = formula_with(&file, &tables);
+    assert_eq!((check.confirmed, check.unchecked), (2, 0));
 }
 
 #[test]

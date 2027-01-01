@@ -478,30 +478,28 @@ impl<'a> Member<'a> {
         before.take_while(move |strike| strike.t >= from)
     }
 
-    /// What the team multiplies the damage of a reaction dealt by itself by, or nothing if it
-    /// is not known.
-    pub fn team_factor(&self, reaction: &str, t: i64) -> Option<f64> {
+    /// What the team multiplies the damage of a reaction dealt by itself by: its base, then all
+    /// of it. Nothing if it is not known.
+    pub fn team_factors(&self, reaction: &str, t: i64) -> Option<(f64, f64)> {
         if !DIRECT.contains(&reaction) {
             return None;
         }
-        let raises = |reactions: &[String]| reactions.iter().any(|known| known == reaction);
         let mut base = 1.0;
         for member in &self.scene.file.team {
             let sheet = self.scene.sheet(&member.name)?;
-            let key = sheet.character.key.as_str();
-            for rule in RULES.base.iter().filter(|rule| raises(&rule.reactions)) {
-                if rule.of.iter().any(|of| of == key) {
-                    let least = self.scene.stat_at_least(&rule.stat, &member.name, t)?;
-                    base += if least * rule.share >= rule.most {
-                        rule.most
-                    } else {
-                        self.scene.stat(&rule.stat, &member.name, t)? * rule.share
-                    };
-                }
+            let kind = self.tables.characters.get(&sheet.character.key)?;
+            let open = kind.talents.values().filter(|t| t.is_open(sheet.character));
+            for more in open.filter_map(|talent| talent.base.get(reaction)) {
+                let least = self.scene.stat_at_least(&more.stat, &member.name, t)?;
+                base += if least * more.share >= more.most {
+                    more.most
+                } else {
+                    self.scene.stat(&more.stat, &member.name, t)? * more.share
+                };
             }
         }
         let elevation = format!("{reaction}_elevation");
-        Some(base * (1.0 + self.scene.plain(&elevation, self.name, t)?))
+        Some((base, 1.0 + self.scene.plain(&elevation, self.name, t)?))
     }
 }
 

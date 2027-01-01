@@ -23,7 +23,6 @@ pub(super) struct Rules {
     pub given: Vec<Given>,
     pub unsaid: Vec<Unsaid>,
     pub shared: Vec<Shared>,
-    pub base: Vec<Base>,
     pub raised: Vec<Raised>,
     pub launched: Vec<Launched>,
     pub allies: Vec<Allies>,
@@ -67,16 +66,6 @@ pub(super) struct Follows {
 pub(super) struct Untold {
     pub ability: Named,
     pub value: f64,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct Base {
-    pub of: Vec<String>,
-    pub reactions: Vec<String>,
-    pub stat: String,
-    pub share: f64,
-    pub most: f64,
 }
 
 /// What two characters of an element give a full team, used when the file does not have it.

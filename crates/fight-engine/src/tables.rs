@@ -65,8 +65,20 @@ pub(crate) struct Talent {
     /// What it adds for good to the character's own stats.
     #[serde(default)]
     pub stats: Stats,
+    /// What it adds to the base of the team's Lunar and Stellar damage, by reaction.
+    #[serde(default)]
+    pub base: HashMap<String, Base>,
     /// What a passive talent always gives.
     pub always: Option<Always>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct Base {
+    /// Of its owner, such as `@atk`.
+    pub stat: String,
+    /// For each point of it.
+    pub share: f64,
+    pub most: f64,
 }
 
 #[derive(Debug, Deserialize)]

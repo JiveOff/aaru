@@ -130,6 +130,8 @@ def talents(character, avatar, t, formulas):
         passive = name == "extra" or name[0] in "ac" and name[1:].isdigit()
         if passive and (effect := formulas.always(config, [rows[0]["paramList"]])):
             found[name]["always"] = effect
+        if passive and (base := formulas.base(config, rows[0]["paramList"])):
+            found[name]["base"] = base
         return formulas.learn(character, name, config)
 
     def of_group(name, group, **needs):

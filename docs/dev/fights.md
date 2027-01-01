@@ -336,6 +336,9 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   dealt by itself: no DEF nor damage bonus, but the multiplier of the field, 6 x EM / (EM +
   2000) and the reaction bonuses, the base that the team's passives add, and the final factor of
   some constellations.
+  Lunar damage dealt by itself is the same, x 3 for Lunar-Charged and x 1.6 for Lunar-Crystallize
+  instead of the field. What passives add to the base (`base` in the tables) comes from the game's
+  data.
 - A hit that a reaction raised tells it (`reaction`): x 2 or x 1.5 and 2.78 x EM / (EM + 1400) for
   Melt and Vaporize, or a share of `reaction_levels` and 5 x EM / (EM + 1200) as flat damage for
   Aggravate and Spread. Older files only have the `reaction` event beside it: with one within

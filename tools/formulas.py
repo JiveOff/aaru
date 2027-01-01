@@ -45,6 +45,11 @@ REACTIONS = {
     "StarSwirlIceDamage": "stellar_swirl",
     "StarSwirlWindDamage": "stellar_swirl",
 }
+# What a passive adds to the base of the team's Lunar and Stellar damage: the reaction, the amount
+# for each point of a stat, and its limit.
+BASE = "SetNewElementReactionBaseDamageRatioParam"
+BASE_REACTION, BASE_SHARE, BASE_MOST = "POGEGODGCIH", "GEICMLMGPHB", "FFPKNOHHKAL"
+BASE_STATS = {"": "@atk", "MaxHp": "@hp", "Defense": "@def", "Mastery": "@em"}
 TALENT_INDEX = {1: "auto", 2: "skill", 9: "burst"}
 SET_LOCAL = {"SetOverrideMapValue", "SetRandomOverrideMapValue"}
 SET_GLOBAL = {"SetGlobalValue", "SetGlobalValueV2"}
@@ -399,6 +404,35 @@ class Formulas:
             if any(levels):
                 return {"ability": name_hash(name), "levels": levels}
         return None
+
+    def base(self, config, numbers):
+        """What a passive talent adds to the base of the team's Lunar and Stellar damage."""
+        changed = {}
+        for action in self.open.get(config or "", []):
+            if action.get("$type") == "ModifyAbility" and action.get("paramSpecial"):
+                changed.setdefault(action.get("abilityName"), {})[action["paramSpecial"]] = action
+
+        found = {}
+        for name, actions in changed.items():
+            ability = self.abilities.get(name) or {}
+
+            def named(t):
+                if t[0] == "%":
+                    return numbers[int(t[1:]) - 1]
+                start = (ability.get("abilitySpecials") or {}).get(t) or 0
+                ratio, delta = (tokens(actions.get(t, {}).get(k)) for k in ("paramRatio", "paramDelta"))
+                ratio, delta = (f and work_out(f, named) for f in (ratio, delta))
+                return start * (1 + (ratio or 0)) + (delta or 0)
+
+            for action in ability.get("onAdded") or []:
+                if action.get("$type") != BASE:
+                    continue
+                share, most = (work_out(tokens(action[k]), named) for k in (BASE_SHARE, BASE_MOST))
+                reaction = REACTIONS[f"{action[BASE_REACTION]}Damage"]
+                if share:
+                    stat = BASE_STATS[action.get("propType", "")]
+                    found[reaction] = {"stat": stat, "share": round(share, 9), "most": round(most, 6)}
+        return found
 
     def hit(self, tag, p):
         direct = p.get(DIRECT) or {}

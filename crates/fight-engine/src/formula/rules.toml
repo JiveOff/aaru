@@ -37,14 +37,6 @@ most = 0.7
 ability = "Bullet_Vodyanitsa_ElementalArt"
 value = 0.5
 
-# What their passives add to the base of the team's Stellar damage, from their own stat.
-[[base]]
-of = ["Anastasya", "Danica", "Odette"]
-reactions = ["stellar_conduct", "stellar_swirl"]
-stat = "@atk"
-share = 0.00007
-most = 0.14
-
 # What older files leave out.
 [[resonance]]
 element = "pyro"

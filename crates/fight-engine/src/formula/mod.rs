@@ -230,14 +230,14 @@ fn expected(
         let multiplier = scene.latest(&format!("{reaction}_multiplier"), from, strike.t);
         let bonus =
             1.0 + 6.0 * mastery / (mastery + 2000.0) + plain(&format!("{reaction}_reaction"))?;
-        return Ok(recipe.base
-            * multiplier.unwrap_or(1.0)
-            * bonus
-            * crit
-            * resisted
-            * member
-                .team_factor(reaction, strike.t)
-                .ok_or(Reason::Amount)?);
+        let factors = member.team_factors(reaction, strike.t);
+        let (more, all) = factors.ok_or(Reason::Amount)?;
+        let multiplier = multiplier.unwrap_or(match reaction {
+            "lunar_charged" => 3.0,
+            "lunar_crystallize" => 1.6,
+            _ => 1.0,
+        });
+        return Ok((recipe.base * more * multiplier * bonus + given.flat) * all * crit * resisted);
     }
     let (mut flat, mut times) = (given.flat, 1.0);
     if let Some(reaction) = raised {
