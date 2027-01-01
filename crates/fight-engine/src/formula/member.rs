@@ -43,7 +43,7 @@ pub(super) struct Recipe<'a> {
     pub base: f64,
     /// What effects add to the attack, after the bonuses of a Lunar or Stellar hit.
     pub added: f64,
-    /// Added to the other damage bonuses.
+    /// Added to the other damage bonuses, or to the reaction bonus of a Lunar or Stellar hit.
     pub bonus: f64,
     pub crit_damage: f64,
     /// When the stats were read.
@@ -102,7 +102,9 @@ impl<'a> Member<'a> {
         let later = kind.talents.values().any(|talent| talent.quest);
         let worn = |bonus: &&Bonus| {
             let set = bonus.set.as_ref();
-            bonus.of == key && set.is_none_or(|set| sheet.wears(set, 4))
+            bonus.of == key
+                && constellation >= bonus.constellation
+                && set.is_none_or(|set| sheet.wears(set, 4))
         };
         Some(Self {
             scene,
@@ -155,7 +157,9 @@ impl<'a> Member<'a> {
             strike.action.is_none_or(|action| {
                 // The Stellar and Lunar hits of a normal attack have no kind.
                 let kind = attack.kind.as_deref();
-                (kind == Some(action) || kind.is_none() && attack.direct.is_some())
+                (kind == Some(action)
+                    || attack.stands_for.as_deref() == Some(action)
+                    || kind.is_none() && attack.direct.is_some())
                     && (attack.step.is_none()
                         || strike.step.is_none()
                         || attack.step == strike.step)
@@ -191,10 +195,12 @@ impl<'a> Member<'a> {
             // Infused.
             found.retain(|(_, attack)| {
                 attack.element.as_deref().is_none_or(|e| e == "physical")
-                    && matches!(
-                        attack.kind.as_deref(),
-                        Some("normal" | "charged" | "plunge")
-                    )
+                    && (attack.direct.is_some()
+                        || attack.stands_for.is_some()
+                        || matches!(
+                            attack.kind.as_deref(),
+                            Some("normal" | "charged" | "plunge")
+                        ))
             });
         }
         (found, whole)
@@ -241,9 +247,11 @@ impl<'a> Member<'a> {
                 if crit.all.is_empty() {
                     crit.all.push(0.0);
                 }
+                let own = self.critical(attack);
+                crit.all.iter_mut().for_each(|crit| *crit += own);
                 let kind = attack.kind.as_deref().or(strike.action);
                 let bonus = match attack.direct {
-                    Some(_) => Values::one(0.0),
+                    Some(_) => raised(attack, &known),
                     None => self.bonus(place, strike, kind),
                 };
                 let sure = bases.sure && crit.sure && bonus.sure;
@@ -251,7 +259,16 @@ impl<'a> Member<'a> {
                 whole &= bases.sure || !bases.all.is_empty();
                 let (added, all) = self.added(attack, &pinned, strike.t, &known);
                 whole &= all;
-                let bases = bases.all.iter().flat_map(|base| {
+                let volley = match attack.volley.as_slice() {
+                    [] => &[0.0][..],
+                    volley => volley,
+                };
+                let bases = bases
+                    .all
+                    .iter()
+                    .flat_map(|base| volley.iter().map(move |more| base * (1.0 + more)));
+                let sure = sure && volley.len() == 1;
+                let bases = bases.flat_map(|base| {
                     let base = base + poured;
                     added.iter().map(move |(add, likely)| (base, *add, *likely))
                 });
@@ -561,6 +578,17 @@ impl<'a> Member<'a> {
         values
     }
 
+    /// The CRIT DMG that the rules give to this attack only.
+    fn critical(&self, attack: &Attack) -> f64 {
+        let mine = RULES.critical.iter().filter(|rule| {
+            let has = |token: &Token| matches!(token, Token::Name(name) if *name == rule.param);
+            rule.of == self.key
+                && rule.constellation <= self.constellation
+                && attack.formula.iter().any(has)
+        });
+        mine.filter_map(|rule| self.number(&rule.value)).sum()
+    }
+
     fn number(&self, token: &Token) -> Option<f64> {
         match token {
             Token::Number(number) => Some(*number),
@@ -649,6 +677,19 @@ impl<'a> Member<'a> {
         let elevation = format!("{reaction}_elevation");
         Some((base, 1.0 + self.scene.plain(&elevation, self.name, t)?))
     }
+}
+
+/// What effects can add to the reaction bonus of a Lunar or Stellar hit. The file does not tell if
+/// they are there.
+fn raised<'a>(attack: &'a Attack, known: impl Fn(u64, &'a Vec<Token>) -> Values) -> Values {
+    let mut values = Values::one(0.0);
+    for (ability, formula) in &attack.raised {
+        for more in known(*ability, formula).all {
+            values.all.push(more);
+            values.sure = false;
+        }
+    }
+    values
 }
 
 enum Start {

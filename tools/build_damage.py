@@ -66,6 +66,8 @@ STATS = {
     "WIND_ADD_HURT": "anemo_dmg_",
     "ROCK_ADD_HURT": "geo_dmg_",
     "ICE_ADD_HURT": "cryo_dmg_",
+    # Not a GOOD stat.
+    "ADD_HURT": "dmg_",
 }
 FOLDERS_READ = [
     *(buffs.ABILITIES + folder for folder in (*FOLDERS, WORN)),
@@ -179,6 +181,8 @@ def attacks(formulas, animated):
         for other, ways in hit.get("added", []):
             for formula in ways:
                 want(names_by_hash[other], formula)
+        for other, formula in hit.get("raised", []):
+            want(names_by_hash[other], formula)
 
     for name in formulas.abilities:
         hits, left = formulas.hits(name)
@@ -315,6 +319,7 @@ def build(commit, t, text, formulas):
         "abilities": abilities,
         "gadgets": gadgets,
         "extra": formulas.extra(),
+        "limits": formulas.limits(),
         "weapons": weapons,
         "sets": sets,
         "set_effects": effects,

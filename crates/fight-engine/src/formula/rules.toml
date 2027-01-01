@@ -44,6 +44,43 @@ stat = "@own_em"
 ratio = 0.0004
 untold = true
 
+# Each stack.
+[[follows]]
+ability = "Avatar_Clorinde_Talent_PassiveSkill"
+stat = "@atk"
+ratio = 0.2
+most = 600.0
+
+[[follows]]
+ability = "Avatar_Clorinde_Talent_PassiveSkill"
+constellation = 2
+stat = "@atk"
+ratio = 0.3
+most = 900.0
+
+# Not his last charged attack.
+[[follows]]
+ability = "Avatar_Itto_PermanentSkill_2"
+stat = "@def"
+ratio = 0.35
+maybe = true
+
+# One enemy at a time.
+[[follows]]
+ability = "Avatar_Liuyun_ElementBurst_Drone"
+stat = "@atk"
+ratio = 2.0
+most = 9000.0
+maybe = true
+
+[[follows]]
+ability = "Avatar_Liuyun_ElementBurst_Drone"
+constellation = 2
+stat = "@atk"
+ratio = 4.0
+most = 18000.0
+maybe = true
+
 [[untold]]
 ability = "Bullet_Vodyanitsa_ElementalArt"
 value = 0.5
@@ -251,6 +288,13 @@ values = [0.6]
 stopped_by = "normal"
 stopped_for = 6000
 
+# Her Bond of Life: the burst gives her enough for the limit, from level 7.
+[[bonus]]
+of = "Clorinde"
+constellation = 4
+kind = "burst"
+values = [2.0]
+
 # The Veils of Falsehood that her burst takes.
 [[bonus]]
 of = "Nefer"
@@ -268,3 +312,22 @@ element = "cryo"
 values = ["burst%4", "burst%5", "burst%6", "burst%7"]
 started = { skill = 11147, lasts = 15000, hits = 10, buff = "Avatar_SkirkNew_ElementalBurst", constellation = 2 }
 counted = { abilities = ["Avatar_SkirkNew_Pickable", 1189238326], around = 900 }
+
+# Her wave, by the Skyladders before it.
+[[critical]]
+of = "Xianyun"
+constellation = 6
+param = "Crane_FallingAttackRatio_01"
+value = "c6%1"
+
+[[critical]]
+of = "Xianyun"
+constellation = 6
+param = "Crane_FallingAttackRatio_02"
+value = "c6%2"
+
+[[critical]]
+of = "Xianyun"
+constellation = 6
+param = "Crane_FallingAttackRatio_03"
+value = "c6%3"

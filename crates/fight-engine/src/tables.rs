@@ -24,6 +24,10 @@ pub struct Tables {
     /// The stats that effects give as a share of another: some formulas leave them out.
     #[serde(default)]
     pub(crate) extra: HashMap<u64, Vec<String>>,
+    /// Which attacks the bonuses of an effect are for, by stat: one of these. Only when a file
+    /// does not tell it all.
+    #[serde(default)]
+    pub(crate) limits: HashMap<u64, HashMap<String, Vec<Limit>>>,
     pub(crate) weapons: HashMap<String, Weapon>,
     /// What two pieces give.
     pub(crate) sets: HashMap<String, Stats>,
@@ -96,10 +100,39 @@ pub(crate) struct Effect {
 }
 
 #[derive(Debug, Deserialize)]
+pub(crate) struct Limit {
+    /// What a file tells of it.
+    #[serde(default)]
+    pub attacks: Vec<String>,
+    /// The attack has one of them.
+    #[serde(default)]
+    pub tags: Vec<String>,
+    pub reach: Option<String>,
+    #[serde(default)]
+    pub blunt: bool,
+    #[serde(default)]
+    pub strong: bool,
+}
+
+#[derive(Debug, Deserialize)]
 pub(crate) struct Attack {
     /// Of the talent, for buffs limited to some.
     pub kind: Option<String>,
     pub step: Option<usize>,
+    /// For a skill or a burst that changes the normal and charged attacks: which one it stands for.
+    #[serde(rename = "move")]
+    pub stands_for: Option<String>,
+    /// The game's names for it. Not known for some of the animated ones.
+    #[serde(default)]
+    pub tags: Vec<String>,
+    /// It applies no element.
+    #[serde(default)]
+    pub weak: bool,
+    #[serde(default)]
+    pub blunt: bool,
+    /// What it deals more with one projectile on the enemy, with two...
+    #[serde(default)]
+    pub volley: Vec<f64>,
     /// Nothing for the animated ones.
     pub element: Option<String>,
     /// The reaction whose damage it deals.
@@ -116,6 +149,9 @@ pub(crate) struct Attack {
     /// Flat damage that effects can add: for each ability, one of its formulas.
     #[serde(default)]
     pub added: Vec<(u64, Vec<Formula>)>,
+    /// What effects can add to the reaction bonus of a Lunar or Stellar hit.
+    #[serde(default)]
+    pub raised: Vec<(u64, Formula)>,
 }
 
 #[derive(Debug, Deserialize)]

@@ -17,7 +17,7 @@ use crate::tables::Tables;
 pub(crate) use explain::explain;
 use member::{Member, Recipe};
 use rules::RULES;
-use scene::{Scene, Strike};
+use scene::{Given, Scene, Strike};
 
 /// The substats of a GOOD object are rounded: 0.3% in the worst case.
 const TOLERANCE: f64 = 0.005;
@@ -165,29 +165,25 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
     });
     for (recipe, reaction, sure) in ways {
         let expected = match expected(scene, member, place, recipe, reaction) {
-            Ok((expected, far)) => {
-                // Nothing tells how far the enemy was.
-                if let Some(far) = far {
-                    whole = false;
-                    add(&mut others, far);
-                }
-                expected
-            }
+            Ok(ways) => ways,
             Err(reason) => {
                 missing = missing.or(Some(reason));
                 whole = false;
                 continue;
             }
         };
-        whole &= sure || !recipe.usual;
-        let amounts = if sure {
-            &mut known
-        } else if recipe.usual {
-            &mut guesses
-        } else {
-            &mut others
-        };
-        add(amounts, expected);
+        for (expected, usual) in expected {
+            let sure = sure && usual;
+            whole &= sure || !recipe.usual;
+            let amounts = if sure {
+                &mut known
+            } else if recipe.usual {
+                &mut guesses
+            } else {
+                &mut others
+            };
+            add(amounts, expected);
+        }
     }
     let all = known.iter().chain(&guesses).chain(&others).copied();
     let tried = Tried {
@@ -222,15 +218,15 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
     (verdict, tried)
 }
 
-/// `raised` is the reaction that raised the hit. Also gives the amount with no enemy near, if it
-/// changes it.
+/// `raised` is the reaction that raised the hit. Each amount that it can have, and whether it is
+/// the usual one.
 fn expected(
     scene: &Scene,
     member: &Member,
     place: usize,
     recipe: &Recipe,
     raised: Option<&str>,
-) -> Result<(f64, Option<f64>), Reason> {
+) -> Result<Vec<(f64, bool)>, Reason> {
     let strike = scene.strikes.get(place).ok_or(Reason::Attack)?;
     let blow = strike.blow;
     let element = blow.element.as_deref().ok_or(Reason::Attack)?;
@@ -240,13 +236,17 @@ fn expected(
     let read = if recipe.kept { recipe.at } else { strike.t };
     let direct = recipe.attack.direct.as_deref();
     let given = scene.on_hit(place, read, kind, recipe.attack);
-    let given = given.ok_or(Reason::Amount)?;
+    let ways = given.ok_or(Reason::Amount)?.ways();
+    if ways.is_empty() {
+        return Err(Reason::Amount);
+    }
     let plain = |stat: &str| scene.plain(stat, from, recipe.at).ok_or(Reason::Amount);
-    let crit = if blow.crit.ok_or(Reason::Attack)? {
-        1.0 + sheet.get("critDMG_") + plain("crit_damage")? + given.crit_damage + recipe.crit_damage
+    let own_crit = if blow.crit.ok_or(Reason::Attack)? {
+        Some(1.0 + sheet.get("critDMG_") + plain("crit_damage")? + recipe.crit_damage)
     } else {
-        1.0
+        None
     };
+    let crit = |given: &Given| own_crit.map_or(1.0, |own| own + given.crit_damage);
     let resisted = resisted(
         scene
             .resistance(&blow.to, element, strike.t)
@@ -258,6 +258,7 @@ fn expected(
         let multiplier = scene.latest(&format!("{reaction}_multiplier"), from, strike.t);
         let bonus =
             1.0 + 6.0 * mastery / (mastery + 2000.0) + plain(&format!("{reaction}_reaction"))?;
+        let bonus = bonus + recipe.bonus;
         let factors = member.team_factors(reaction, strike.t);
         let (more, all) = factors.ok_or(Reason::Amount)?;
         let multiplier = multiplier.unwrap_or(match reaction {
@@ -265,10 +266,16 @@ fn expected(
             "lunar_crystallize" => 1.6,
             _ => 1.0,
         });
-        let hit = recipe.base * more * multiplier * bonus + given.flat + recipe.added;
-        return Ok((hit * all * crit * resisted, None));
+        let hit = |given: &Given| {
+            let hit = recipe.base * more * multiplier * bonus + given.flat + recipe.added;
+            hit * all * crit(given) * resisted
+        };
+        return Ok(ways
+            .iter()
+            .map(|(given, sure)| (hit(given), *sure))
+            .collect());
     }
-    let (mut flat, mut times) = (given.flat + recipe.added, 1.0);
+    let (mut flat, mut times) = (recipe.added, 1.0);
     if let Some(reaction) = raised {
         let raise = Raise::new(reaction, element).ok_or(Reason::Reaction)?;
         let mastery = scene.stat("@em", from, recipe.at);
@@ -285,11 +292,13 @@ fn expected(
         }
     }
     let level = f64::from(sheet.character.level);
-    let bonus = 1.0 + sheet.get(&format!("{element}_dmg_")) + given.bonus + recipe.bonus;
-    let defended = defended(strike, scene, level, given.ignored_def)?;
-    let hit = |bonus| (recipe.base + flat) * times * bonus * crit * defended * resisted;
-    let far = (given.near > 0.0).then(|| hit(bonus));
-    Ok((hit(bonus + given.near), far))
+    let own = 1.0 + sheet.get("dmg_") + sheet.get(&format!("{element}_dmg_")) + recipe.bonus;
+    let amounts = ways.iter().map(|(given, sure)| {
+        let defended = defended(strike, scene, level, given.ignored_def)?;
+        let hit = (recipe.base + flat + given.flat) * times * (own + given.bonus);
+        Ok((hit * crit(given) * defended * resisted, *sure))
+    });
+    amounts.collect()
 }
 
 /// What a reaction does to the hit that triggers it.

@@ -48,6 +48,10 @@ DIRECT_FORMULA = "JMHEIPMAIEF"
 # The same in an effect, and the names that an attack has of its own.
 DIRECT_SHARE = "GGLPGGKMLFL"
 OWN_TAGS = "JELLLGLCFJF"
+# What an attack deals more for each projectile that hits the same enemy.
+VOLLEY = "KJOAKNHIJNA"
+# What an effect adds to the reaction bonus of Lunar and Stellar hits.
+RAISED = "FINABGKECAO"
 REACTIONS = {
     "MoonOvergrowDamage": "lunar_bloom",
     "MoonShockDamage": "lunar_charged",
@@ -346,21 +350,90 @@ class Formulas:
             p = d.get("attackProperty")
             if not isinstance(p, dict):
                 continue
-            hit = self.hit(d.get("attackTag", ""), p)
+            tag = d.get("attackTag", "")
+            set_by = self.set_by_tag(self.files[name], tag)
+            # Its own number is then only a placeholder.
+            placed = set_by and not isinstance(p.get("damagePercentage"), (str, list))
+            hit = self.hit(tag, p | {"damagePercentage": 1} if placed else p)
             if hit is None:
                 continue
+            if placed:
+                hit |= {"ability": name_hash(set_by[0][0]), "formula": set_by[0][1]}
             if step := steps.get(id(d)):
                 hit["step"] = step
-            hit |= self.handled(name, d.get(OWN_TAGS) or [])
+            hit |= self.handled(name, d.get(OWN_TAGS) or []) | self.marks(d)
             if p.get("ignoreAttackerProperty") or p.get("trueDamage") or not hit["formula"]:
                 left = True
             elif hit not in found:
                 found.append(hit)
+        # The plunge of a burst's stance counts as the burst.
+        if any(hit.get("kind") == "plunge" for hit in found):
+            for hit in found:
+                if hit.get("kind") in ("skill", "burst"):
+                    hit["move"] = "plunge"
         return found, left
 
-    def handled(self, name, tags):
-        """The formula of an attack that another ability of the character has, by its own name, and
-        the flat damage that effects add to it."""
+    def set_by_tag(self, file, tag):
+        """The effects of a character's file that set the damage of the attacks with this tag, and
+        their formula."""
+        found = []
+        for other, mixin in self.tags().get((file, tag), []) if buffs.attack(tag) else []:
+            if mixin.get("damagePercentage") and not mixin.get("predicates"):
+                found.append((other, self.damage(mixin)))
+        return found
+
+    @staticmethod
+    def marks(attack):
+        """What the limits of an effect look at (`limits()`)."""
+        p = attack.get("attackProperty") or {}
+        marks = {"tags": [t for t in (attack.get("attackTag"), *(attack.get(OWN_TAGS) or [])) if t]}
+        if not p.get("elementDurability"):
+            marks["weak"] = True
+        if p.get("strikeType") == "Blunt":
+            marks["blunt"] = True
+        if volley := attack.get(VOLLEY):
+            marks["volley"] = volley
+        return marks
+
+    def limits(self):
+        """Which attacks the bonuses of each effect are for, when a file's `attacks` does not say
+        it all: for each stat, one of these."""
+        found = {}
+        for name, ability in (self.worn | self.abilities).items():
+            stats, finer = {}, set()
+            for mixin in dicts(ability):
+                if mixin.get("$type") not in ("ModifyDamageMixin", "ModifyDamageCountMixin"):
+                    continue
+                if mixin.get("animEventNames"):
+                    continue
+                tags = mixin.get("attackTags") or []
+                limit = {"attacks": buffs.attacks(tags), "tags": tags}
+                for test in mixin.get("predicates") or []:
+                    if test["$type"] == "ByAttackType":
+                        limit["reach"] = test.get("attackType", "Default").lower()
+                    elif test["$type"] == "ByHitStrikeType" and test.get("strikeType") == "Blunt":
+                        limit["blunt"] = True
+                    elif (
+                        test["$type"] == "ByHitElementDurability"
+                        and test.get("compareType") == "MoreThan"
+                    ):
+                        limit["strong"] = True
+                steps = {tag for tag in tags if re.fullmatch(r"NormalAttack_0\d", tag)}
+                some = 0 < len(steps) < 5 or any(not buffs.attack(tag) for tag in tags)
+                for field, stat in buffs.BONUSES.items():
+                    if mixin.get(field) and limit not in stats.setdefault(stat, []):
+                        stats[stat].append(limit)
+                        if some or len(limit) > 2:
+                            finer.add(stat)
+            if finer:
+                found[name_hash(name)] = {
+                    stat: [{k: v for k, v in limit.items() if v} for limit in stats[stat]]
+                    for stat in sorted(finer)
+                }
+        return found
+
+    def tags(self):
+        """The effects on the damage of a tag, by file and tag."""
         if self.tagged is None:
             self.tagged = {}
             for other, ability in self.abilities.items():
@@ -368,9 +441,16 @@ class Formulas:
                     if mixin.get("$type") == "ModifyDamageMixin":
                         for tag in mixin.get("attackTags") or []:
                             self.tagged.setdefault((self.files[other], tag), []).append((other, mixin))
-        found, added = {}, {}
+        return self.tagged
+
+    def handled(self, name, tags):
+        """The formula of an attack that another ability of the character has, by its own name, and
+        the flat damage that effects add to it."""
+        found, added, raised = {}, {}, []
         for tag in tags:
-            for other, mixin in self.tagged.get((self.files[name], tag), []):
+            for other, mixin in self.tags().get((self.files[name], tag), []):
+                if more := tokens(mixin.get(RAISED)):
+                    raised.append([name_hash(other), more])
                 direct = tokens(mixin.get(DIRECT_SHARE))
                 if not (formula := self.damage(mixin, direct)):
                     continue
@@ -378,7 +458,8 @@ class Formulas:
                     found = {"ability": name_hash(other), "formula": formula}
                 elif formula not in (ways := added.setdefault(name_hash(other), [])):
                     ways.append(formula)
-        return found | ({"added": list(map(list, added.items()))} if added else {})
+        more = {"added": list(map(list, added.items())), "raised": raised}
+        return found | {k: v for k, v in more.items() if v}
 
     def steps(self, ability):
         """Stellar and Lunar hits have a tag without the step of the normal attack they stand for,
@@ -560,24 +641,53 @@ class Formulas:
         whole = {e for _, m in mixins if m.get("damagePercentage") for e in m["animEventNames"]}
         made, added = [], {}
         for name, mixin in mixins:
-            if not (formula := self.damage(mixin)):
+            direct = tokens(mixin.get(DIRECT_SHARE))
+            if not (formula := self.damage(mixin, direct)):
                 continue
             for event in mixin["animEventNames"]:
-                if mixin.get("damagePercentage") or event not in whole:
-                    made.append((name, event, formula))
+                if direct or mixin.get("damagePercentage") or event not in whole:
+                    made.append((name, event, None, formula))
                     continue
                 ways = added.setdefault(event, {}).setdefault(name_hash(name), [])
                 if formula not in ways:
                     ways.append(formula)
+        # By the tag of the attack instead: also those that are not among the events.
+        for file in files:
+            for tag in [tag for known, tag in self.tags() if known == file]:
+                if not (set_by := self.set_by_tag(file, tag)):
+                    continue
+                tagged = [
+                    event
+                    for event, own in events.items()
+                    if event not in whole and (own.get("attackInfo") or {}).get("attackTag") == tag
+                ]
+                if tagged or buffs.attack(tag) in ("normal", "charged"):
+                    made += [(*set_by[0][:1], event, tag, set_by[0][1]) for event in tagged or [""]]
         found = []
-        for name, event, formula in made:
-            tag = ((events.get(event) or {}).get("attackInfo") or {}).get("attackTag")
+        for name, event, tag, formula in made:
+            attack = (events.get(event) or {}).get("attackInfo") or {}
+            tag = tag or attack.get("attackTag")
+            move = re.search(r"(?:^|_)(ATK(\d\d)|ExtraAttack)", event)
             # The arrows of bows are not among the events: ATK04_02 is the fourth attack.
-            if not tag and (arrow := re.match(r"ATK(\d\d)", event)):
-                tag = f"NormalAttack_{arrow[1]}"
+            if not tag and re.match(r"ATK\d\d", event):
+                tag = f"NormalAttack_{move[2]}"
             hit = self.kind(tag or "") | {"ability": name_hash(name), "formula": formula}
+            if reaction := REACTIONS.get(tag):
+                hit["direct"] = reaction
+            if move and hit.get("kind") not in ("normal", "charged"):
+                hit["move"] = "normal" if move[2] else "charged"
+                # Unlike the usual ones, which take the element of what is on them.
+                element = (attack.get("attackProperty") or {}).get("elementType")
+                if not reaction and element:
+                    hit["element"] = buffs.ELEMENTS[{"Electric": "Elec"}.get(element, element)]
+                if move[2]:
+                    hit["step"] = int(move[2])
+            hit |= self.marks(attack) if attack else {"tags": [tag]} if tag else {}
+            own = [t for t in attack.get(OWN_TAGS) or [] if t]
+            if name and (raised := self.handled(name, own).get("raised")):
+                hit["raised"] = raised
             if more := added.get(event):
                 hit["added"] = list(map(list, more.items()))
-            if hit.get("kind") and hit not in found:
+            if (hit.get("kind") or hit.get("direct")) and hit not in found:
                 found.append(hit)
         return found

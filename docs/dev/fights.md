@@ -352,6 +352,14 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
 - `rules.toml` has what is in neither the data nor the file, with the same few shapes for
   everyone: stats kept from the launch, allies counted, energy spent, bonuses of a set or after a
   press, effects that older files leave out. A new character normally needs nothing there.
+- An effect can set the damage of the attacks with a tag (`NormalAttack_01`): the number of the
+  attack itself is then a placeholder (`set_by_tag`).
+- `limits` in the tables has the game's own limits of a bonus: tags, type of attack, heavy attacks,
+  attacks that apply an element. They come before the file's `attacks` and `only`, which are wider.
+  Without them, a bonus with `only` is tried with and without, and the hit can only be `inferred`.
+- The attacks of Raiden Shogun's and Razor's bursts have the action of a normal attack in the file,
+  and count as the burst (`move` in the tables). Resolve is tried at 0 and 60 only.
+- Navia's shots on one enemy are not counted: each amount is tried (`volley`).
 - `given.rs` completes the buffs of the file. What weapons and sets give for good (Golden Troupe,
   Disenchantment in Deep Shadow, The Catch) has no event in the file: `always` in
   `tools/formulas.py` finds it in the game's data, an effect put on its owner at once, without an end

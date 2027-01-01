@@ -5,15 +5,16 @@ use std::collections::HashMap;
 use super::Raise;
 use super::expression::work_out;
 use super::given::{self, ALWAYS};
-use super::rules::{Named, RULES};
+use super::rules::{Follows, Named, RULES};
 use super::stats::Sheet;
 use crate::file::{Blow, Buff, Change, Enemy, File, What};
-use crate::tables::{Attack, Tables};
+use crate::tables::{Attack, Limit, Tables};
 
 /// Between a reaction and the hit that it raises.
 const TOGETHER: i64 = 200;
 /// A hit sent just before the end of a buff can come after it.
 const LATE: i64 = 60;
+const MOST_MAYBE: usize = 3;
 
 pub(super) struct Scene<'a> {
     pub file: &'a File,
@@ -54,8 +55,59 @@ pub(super) struct Given {
     pub crit_damage: f64,
     /// The share of the DEF of the enemy.
     pub ignored_def: f64,
-    /// The part of `bonus` that needs an enemy near, when the file does not tell it.
-    pub near: f64,
+    /// Nothing in the file tells if the hit has these.
+    pub maybe: Vec<Maybe>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Maybe {
+    pub stat: Stat,
+    pub value: f64,
+    /// It usually has it.
+    pub likely: bool,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Stat {
+    Flat,
+    Bonus,
+    CritDamage,
+    IgnoredDef,
+}
+
+impl Given {
+    fn add(&mut self, stat: Stat, value: f64) {
+        *match stat {
+            Stat::Flat => &mut self.flat,
+            Stat::Bonus => &mut self.bonus,
+            Stat::CritDamage => &mut self.crit_damage,
+            Stat::IgnoredDef => &mut self.ignored_def,
+        } += value;
+    }
+
+    /// Each way to have some of them, and whether it is the usual one. Nothing with too many.
+    pub fn ways(self) -> Vec<(Self, bool)> {
+        if self.maybe.len() > MOST_MAYBE {
+            return Vec::new();
+        }
+        let mut ways = Vec::new();
+        for choice in 0..1_usize << self.maybe.len() {
+            let mut way = Self {
+                maybe: Vec::new(),
+                ..self
+            };
+            let mut sure = true;
+            for (index, maybe) in self.maybe.iter().enumerate() {
+                let has = choice >> index & 1 == 1;
+                sure &= has && maybe.likely;
+                if has {
+                    way.add(maybe.stat, maybe.value);
+                }
+            }
+            ways.push((way, sure));
+        }
+        ways
+    }
 }
 
 impl<'a> Scene<'a> {
@@ -202,7 +254,10 @@ impl<'a> Scene<'a> {
         let mut sum = 0.0;
         for (_, buff) in self.on(name, t).filter(|(_, buff)| !shares(buff)) {
             for change in buff.stats.iter().filter(plain) {
-                let value = change.value.filter(|_| buff.only.is_none());
+                // It only matters for a hit that the reaction raises.
+                let boosted =
+                    stat.ends_with("_reaction") && buff.only.as_deref() == Some("boosted");
+                let value = change.value.filter(|_| buff.only.is_none() || boosted);
                 sum += value.or(untold)?;
             }
         }
@@ -300,34 +355,41 @@ impl<'a> Scene<'a> {
             if buff.on_cryo && !blow.on_cryo || self.is_used_up(at, buff, place) {
                 continue;
             }
-            for change in buff
-                .stats
-                .iter()
-                .filter(|c| applies(c, kind, element, reaction))
-                .filter(|c| c.reach.is_none() || attack.reach.is_none() || c.reach == attack.reach)
-            {
+            let own_reach =
+                |c: &Change| c.reach.is_none() || attack.reach.is_none() || c.reach == attack.reach;
+            for change in buff.stats.iter().filter(|change| own_reach(change)) {
+                let limited = self.allows(buff, change, attack);
+                if !applies(change, kind, element, reaction, limited) {
+                    continue;
+                }
                 let scoped = !change.attacks.is_empty()
                     || !change.elements.is_empty()
                     || !change.reactions.is_empty();
                 let near = at == ALWAYS && RULES.near.iter().any(|r| r.ability.is(&buff.ability));
-                let total = match change.stat.as_str() {
-                    "damage" if near => &mut given.near,
-                    "flat_damage" => &mut given.flat,
-                    "crit_damage" if scoped => &mut given.crit_damage,
-                    "damage" => &mut given.bonus,
-                    "ignored_def" => &mut given.ignored_def,
-                    stat if stat == own => &mut given.bonus,
+                let stat = match change.stat.as_str() {
+                    "flat_damage" => Stat::Flat,
+                    "crit_damage" if scoped && blow.crit == Some(true) => Stat::CritDamage,
+                    "damage" => Stat::Bonus,
+                    "ignored_def" => Stat::IgnoredDef,
+                    stat if stat == own => Stat::Bonus,
                     _ => continue,
                 };
                 if change.value.is_none() && self.has_rule(buff, from, kind, element) {
                     continue;
                 }
-                if buff.only.is_some() || change.reach.is_some() && attack.reach.is_none() {
+                if change.reach.is_some() && attack.reach.is_none() {
                     return None;
                 }
-                let follows = RULES.follows.iter().find(|r| r.ability.is(&buff.ability));
+                let only = match buff.only.as_deref() {
+                    None => false,
+                    Some("boosted") if blow.reaction.is_some() => false,
+                    Some("some_attacks") => limited.is_none(),
+                    Some(_) => true,
+                };
+                let follows = self.follows(buff);
                 let untold = RULES.untold.iter().find(|r| r.ability.is(&buff.ability));
-                *total += match (follows, untold) {
+                let maybe = near || only || follows.is_some_and(|rule| rule.maybe);
+                let value = match (follows, untold) {
                     (Some(rule), _) if rule.untold => match change.value {
                         Some(value) => value,
                         None => self.stat(&rule.stat, buff.from.as_deref()?, at)? * rule.ratio,
@@ -346,9 +408,56 @@ impl<'a> Scene<'a> {
                         None => change.value?,
                     },
                 };
+                if maybe {
+                    let likely = near;
+                    given.maybe.push(Maybe {
+                        stat,
+                        value,
+                        likely,
+                    });
+                } else {
+                    given.add(stat, value);
+                }
             }
         }
         Some(given)
+    }
+
+    fn follows(&self, buff: &Buff) -> Option<&'static Follows> {
+        let from = buff.from.as_deref().and_then(|from| self.sheet(from));
+        let constellation = from.map_or(0, |sheet| sheet.character.constellation);
+        let rules = RULES.follows.iter();
+        rules
+            .filter(|r| r.ability.is(&buff.ability) && r.constellation <= constellation)
+            .max_by_key(|rule| rule.constellation)
+    }
+
+    /// Whether the game's own limits let an attack have a bonus. Nothing if they are not known.
+    fn allows(&self, buff: &Buff, change: &Change, attack: &Attack) -> Option<bool> {
+        let limits = self.tables.limits.get(&buff.ability.hash()?)?;
+        let limits = limits.get(&change.stat)?;
+        if attack.tags.is_empty() {
+            return None;
+        }
+        let allows = |limit: &Limit| {
+            (limit.tags.is_empty() || limit.tags.iter().any(|tag| attack.tags.contains(tag)))
+                && (limit.reach.is_none() || attack.reach.is_none() || limit.reach == attack.reach)
+                && (!limit.blunt || attack.blunt)
+                && (!limit.strong || !attack.weak)
+        };
+        // The effect can give several bonuses of a kind: what the file tells picks one.
+        let told = &change.attacks;
+        let same = |limit: &&Limit| limit.attacks == *told;
+        let part = |limit: &&Limit| {
+            !limit.attacks.is_empty() && limit.attacks.iter().all(|kind| told.contains(kind))
+        };
+        Some(if limits.iter().any(|limit| same(&limit)) {
+            limits.iter().filter(same).any(allows)
+        } else if limits.iter().any(|limit| part(&limit)) {
+            limits.iter().filter(part).any(allows)
+        } else {
+            limits.iter().any(allows)
+        })
     }
 
     /// Whether `Member::bonus` works out what this buff has no amount for.
@@ -410,9 +519,17 @@ fn late(buff: &Buff) -> i64 {
     if buff.hits.is_some() { LATE } else { 0 }
 }
 
-fn applies(change: &Change, kind: Option<&str>, element: &str, reaction: Option<&str>) -> bool {
-    (change.attacks.is_empty() || change.attacks.iter().any(|a| Some(a.as_str()) == kind))
-        && (change.elements.is_empty() || change.elements.iter().any(|e| e == element))
+/// `limited`: what the game's own limits say, if they are known.
+fn applies(
+    change: &Change,
+    kind: Option<&str>,
+    element: &str,
+    reaction: Option<&str>,
+    limited: Option<bool>,
+) -> bool {
+    limited.unwrap_or_else(|| {
+        change.attacks.is_empty() || change.attacks.iter().any(|a| Some(a.as_str()) == kind)
+    }) && (change.elements.is_empty() || change.elements.iter().any(|e| e == element))
         && (change.reactions.is_empty()
             || change
                 .reactions

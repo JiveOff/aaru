@@ -32,6 +32,7 @@ pub(super) struct Rules {
     pub poured: Vec<Poured>,
     pub count: Vec<Count>,
     pub bonus: Vec<Bonus>,
+    pub critical: Vec<Critical>,
 }
 
 /// An ability, by its name or its number.
@@ -65,6 +66,12 @@ pub(super) struct Follows {
     /// The amount never changes, but the file may not have it: the stat is that of the start.
     #[serde(default)]
     pub untold: bool,
+    /// Of the giver: the highest one that they have.
+    #[serde(default)]
+    pub constellation: u32,
+    /// Only some of the hits have it, and nothing tells which ones.
+    #[serde(default)]
+    pub maybe: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -231,6 +238,8 @@ pub(super) struct Bonus {
     /// Four pieces of it.
     pub set: Option<String>,
     pub kind: String,
+    #[serde(default)]
+    pub constellation: u32,
     pub element: Option<String>,
     /// Numbers, or `talent%number`.
     #[serde(default)]
@@ -248,6 +257,17 @@ pub(super) struct Bonus {
     pub started: Option<Started>,
     /// How many of these hits picks the value.
     pub counted: Option<Counted>,
+}
+
+/// CRIT DMG of one attack only, told by a parameter of its formula.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Critical {
+    pub of: String,
+    pub constellation: u32,
+    pub param: String,
+    /// A number of a talent.
+    pub value: Token,
 }
 
 #[derive(Debug, Deserialize)]
