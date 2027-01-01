@@ -154,9 +154,11 @@ impl Stats {
         };
         let mark = can_mark.map(|marked| self.mark_button(which, marked, cx));
         let detail = ticked.unwrap_or_else(|| {
-            div()
-                .text_color(theme::secondary())
-                .child(text.puzzle_detail)
+            let detail = match puzzle.is_followed() {
+                true => text.unmet_detail,
+                false => text.puzzle_detail,
+            };
+            div().text_color(theme::secondary()).child(detail)
         });
         let facts = self.facts(puzzle.at, None).map(small_text);
         let rows = note_rows(note.is_some()) + mark_rows(mark.is_some());
