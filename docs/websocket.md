@@ -74,8 +74,9 @@ Characters are `{ "id", "key", "name" }`: the game's ID, the name in the
 [GOOD](https://frzyc.github.io/genshin-optimizer/) format, which never changes, and
 the name in Aaru's language.
 
-Chrome asks the user's permission before a public website reaches a program on the
-computer (WebSockets included, planned from version 147).
+Chrome, Edge and Firefox ask the user's permission before a public website reaches a program on
+the computer. Connect after a click, and tell the user what the question is about. Safari does
+not let such a site connect at all.
 
 ## Protobuf
 
