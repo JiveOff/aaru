@@ -9,11 +9,12 @@ mod news;
 #[cfg(test)]
 mod tests;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use serde::Deserialize;
 
 #[cfg(windows)]
 pub use self::install::clean;
+use self::install::has_signature;
 pub use self::install::{Refused, download, install};
 pub use self::news::{News, all_news, news_since};
 
@@ -75,11 +76,25 @@ pub fn newer() -> Result<Option<String>> {
     let Some(system) = SYSTEM else {
         return Ok(None);
     };
-    Ok(newer_in(
-        VERSION,
-        &crate::online::github::ask("/releases/latest")?,
-        &system,
-    ))
+    match crate::online::github::ask("/releases/latest") {
+        Ok(release) => Ok(newer_in(VERSION, &release, &system)),
+        Err(_) => newer_on_page(VERSION, &system),
+    }
+}
+
+/// The same from the site, which does not count the questions like the API: one address may
+/// have used them all, when several people share it.
+fn newer_on_page(version: &str, system: &System) -> Result<Option<String>> {
+    let target = crate::online::web::redirection(PAGE)?;
+    let tag = tag_of(&target).context("no published version")?;
+    let Some(latest) = newer_than(version, tag) else {
+        return Ok(None);
+    };
+    Ok(has_signature(system, &latest)?.then_some(latest))
+}
+
+fn tag_of(page: &str) -> Option<&str> {
+    page.strip_prefix(ALL_PAGE)?.strip_prefix("/tag/")
 }
 
 #[derive(Deserialize)]

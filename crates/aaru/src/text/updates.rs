@@ -18,7 +18,6 @@ pub struct Updates {
     pub available: &'static str,
     pub on_github: &'static str,
     pub asking: &'static str,
-    /// GitHub did not answer.
     pub no_notes: &'static str,
     /// Aaru may not ask GitHub by itself.
     pub notes_off: &'static str,
@@ -45,7 +44,7 @@ pub(super) static ENGLISH: Updates = Updates {
     available: "Available",
     on_github: "See on GitHub",
     asking: "Loading…",
-    no_notes: "GitHub did not answer.",
+    no_notes: "GitHub did not answer. It limits how often one connection may ask: try again in an hour.",
     notes_off: "\"Look for updates\" is off, so Aaru did not ask GitHub.",
     ask_notes: "Load release notes",
     read_more: "Read more",
@@ -70,7 +69,7 @@ pub(super) static FRENCH: Updates = Updates {
     available: "Disponible",
     on_github: "Voir sur GitHub",
     asking: "Chargement…",
-    no_notes: "GitHub n'a pas répondu.",
+    no_notes: "GitHub n'a pas répondu. Il limite les demandes d'une même connexion : réessaie dans une heure.",
     notes_off: "« Chercher les mises à jour » est coupé, Aaru n'a donc rien demandé à GitHub.",
     ask_notes: "Charger les notes",
     read_more: "Lire la suite",
