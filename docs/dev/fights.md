@@ -541,7 +541,8 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   for as long as the file says. The points are those at the press: what comes between it and the
   burst is taken too (`change`), but gives nothing. 121.38 were taken once, and 120.25 counted.
 - Aaru tells some bonuses without the kind of attack they are for, when the game knows it by the
-  animation (Mavuika, Arlecchino): `[[narrow]]` has it.
+  animation (Mavuika, Arlecchino, Ayato, Diluc): the `events` of `limits` have it, from the
+  game's data.
 - Citlali's first constellation goes by her EM: a file can tell it without the 125 EM of her second.
 - Escoffier's second constellation follows her ATK during its time, though the event tells the
   amount of its start. Flat damage limited to some hits is shared by its holders, and who gives

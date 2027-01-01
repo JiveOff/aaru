@@ -304,17 +304,30 @@ impl<'a> Member<'a> {
         (found, whole)
     }
 
-    /// Keeps the attacks of the state that the Bond of Life gives.
+    /// Keeps the attacks of the state that the Bond of Life gives. Without it in the file, the
+    /// effect tells the state.
     fn keep_state(&self, found: &mut Vec<(u64, &'a Attack)>, t: i64) {
         for rule in RULES.bond.iter().filter(|rule| rule.of == self.key) {
-            if let (Some((from, ending)), Some(ratios)) = (&rule.state, self.bond(rule, t)) {
-                found.retain(|(_, attack)| {
-                    attack.event.as_ref().is_none_or(|event| {
-                        let changed = event.ends_with(ending.as_str());
-                        ratios.iter().any(|ratio| (ratio >= from) == changed)
-                    })
-                });
-            }
+            let Some((from, ending)) = &rule.state else {
+                continue;
+            };
+            let states: Vec<_> = match self.bond(rule, t) {
+                Some(ratios) => ratios.iter().map(|ratio| ratio >= from).collect(),
+                None if rule
+                    .instead_of
+                    .as_ref()
+                    .is_some_and(|effect| self.scene.tells(effect, self.name, t)) =>
+                {
+                    vec![true]
+                }
+                None => continue,
+            };
+            found.retain(|(_, attack)| {
+                attack
+                    .event
+                    .as_ref()
+                    .is_none_or(|event| states.contains(&event.ends_with(ending.as_str())))
+            });
         }
     }
 

@@ -144,11 +144,21 @@ fn is_from_bond(file: &File, buff: &Buff) -> bool {
 
 /// Some files end the last hit of a buff too soon.
 fn extend_last(all: &mut [(i64, Buff)]) {
+    // The effect lasts from its first piece.
+    let mut started: HashMap<(String, Option<u64>), (i64, Option<i64>)> = HashMap::new();
     for (at, buff) in all {
-        let last = counted_down(buff).filter(|_| buff.hits == Some(1));
-        if let Some(rule) = last.filter(|_| buff.until.is_some_and(|until| until - *at <= AT_ONCE))
-        {
-            buff.until = Some(*at + rule.lasts);
+        let Some(rule) = counted_down(buff) else {
+            continue;
+        };
+        let key = (buff.to.clone(), buff.ability.hash());
+        let first = match started.get(&key) {
+            Some((first, until)) if *until == Some(*at) => *first,
+            _ => *at,
+        };
+        started.insert(key, (first, buff.until));
+        let short = buff.until.is_some_and(|until| until - *at <= AT_ONCE);
+        if buff.hits == Some(1) && short {
+            buff.until = Some(first + rule.lasts);
             buff.only = Some("enemy".to_owned());
         }
     }

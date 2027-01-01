@@ -24,7 +24,6 @@ pub(super) struct Rules {
     pub bond: Vec<Bond>,
     pub consumed: Vec<Consumed>,
     pub follows: Vec<Follows>,
-    pub narrow: Vec<Narrow>,
     pub untold: Vec<Untold>,
     pub grows: Vec<Grows>,
     pub resonance: Vec<Resonance>,
@@ -165,15 +164,6 @@ pub(super) struct Follows {
     /// Only some of the hits have it, and nothing tells which ones.
     #[serde(default)]
     pub maybe: bool,
-}
-
-/// What the file gives for any attack is only for one kind.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct Narrow {
-    pub ability: Named,
-    pub stat: String,
-    pub attack: String,
 }
 
 #[derive(Debug, Deserialize)]

@@ -1420,9 +1420,9 @@ fn each_holder_can_count_its_own_hits() {
 #[test]
 fn a_file_can_end_the_last_hit_of_a_buff_too_soon() {
     let (tables, hit) = with_skill("cryo");
-    let song = |t: i64, hits: usize| {
+    let song = |t: i64, until: i64, hits: usize| {
         json!({
-            "t": t, "type": "buff", "from": "c2", "to": "c1", "until": 200, "hits": hits,
+            "t": t, "type": "buff", "from": "c2", "to": "c1", "until": until, "hits": hits,
             "ability": "Relic_HealToDamageExtra",
             "stats": [{ "stat": "flat_damage", "value": 100.0, "attacks": ["skill"] }],
         })
@@ -1434,13 +1434,18 @@ fn a_file_can_end_the_last_hit_of_a_buff_too_soon() {
         hit(400, without),
         hit(500, with),
     ];
-    let mut events = vec![song(0, 2), song(200, 1)];
+    let mut events = vec![song(0, 200, 2), song(200, 200, 1)];
     events.extend(hits);
     let check = formula_with(&fight(events), &tables);
     assert_eq!(
         (check.confirmed, check.inferred, check.unchecked),
         (2, 1, 1)
     );
+
+    // It ends ten seconds after the first.
+    let late = |t: i64| vec![song(0, 9000, 2), song(9000, 9000, 1), hit(t, with)];
+    assert_eq!(formula_with(&fight(late(9500)), &tables).inferred, 1);
+    assert_eq!(formula_with(&fight(late(10_500)), &tables).unchecked, 1);
 }
 
 #[test]

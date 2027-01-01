@@ -578,7 +578,7 @@ impl<'a> Scene<'a> {
             for change in changes {
                 let limited = self.allows(buff, change, attack);
                 let is_for = applies(change, kind, element, reaction, limited);
-                if !is_for || is_narrowed(buff, change, kind) {
+                if !is_for {
                     continue;
                 }
                 let near = at == ALWAYS && is_maybe(buff);
@@ -712,17 +712,15 @@ impl<'a> Scene<'a> {
         if RULES.consumed.iter().any(other) {
             return Some(false);
         }
-        // The game goes by the animation, which the limits do not have.
-        if narrowed(buff, change).next().is_some() {
-            return None;
-        }
         let limits = self.tables.limits.get(&buff.ability.hash()?)?;
         let limits = limits.get(&change.stat)?;
         if attack.tags.is_empty() {
             return None;
         }
+        let event = attack.event.as_ref();
         let allows = |limit: &Limit| {
-            (limit.tags.is_empty() || limit.tags.iter().any(|tag| attack.tags.contains(tag)))
+            (limit.events.is_empty() || event.is_some_and(|event| limit.events.contains(event)))
+                && (limit.tags.is_empty() || limit.tags.iter().any(|tag| attack.tags.contains(tag)))
                 && (limit.reach.is_none() || attack.reach.is_none() || limit.reach == attack.reach)
                 && (!limit.blunt || attack.blunt)
                 && (!limit.strong || !attack.weak)
@@ -908,19 +906,6 @@ fn may_miss(buff: &Buff, blow: &Blow, limited: Option<bool>) -> bool {
 /// Whether a bonus is for some hits only.
 fn is_scoped(change: &Change) -> bool {
     !change.attacks.is_empty() || !change.elements.is_empty() || !change.reactions.is_empty()
-}
-
-/// The kinds of attack that a bonus is for, when the file leaves them out.
-fn narrowed(buff: &Buff, change: &Change) -> impl Iterator<Item = &'static str> {
-    let rules = RULES.narrow.iter().filter(|rule| {
-        rule.ability.is(&buff.ability) && rule.stat == change.stat && change.attacks.is_empty()
-    });
-    rules.map(|rule| rule.attack.as_str())
-}
-
-/// Whether what it gives is for another kind of attack.
-fn is_narrowed(buff: &Buff, change: &Change, kind: Option<&str>) -> bool {
-    narrowed(buff, change).any(|attack| Some(attack) != kind)
 }
 
 fn late(buff: &Buff) -> i64 {

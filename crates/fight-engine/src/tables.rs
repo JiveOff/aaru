@@ -147,6 +147,9 @@ pub(crate) struct Limit {
     /// The attack has one of them.
     #[serde(default)]
     pub tags: Vec<String>,
+    /// The animations that make them. Files leave these out of `attacks`.
+    #[serde(default)]
+    pub events: Vec<String>,
     pub reach: Option<String>,
     #[serde(default)]
     pub blunt: bool,

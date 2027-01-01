@@ -194,21 +194,6 @@ attack = "burst"
 stat = "@atk"
 ratio = 1.2
 
-[[narrow]]
-ability = "Avatar_Mavuika_Constellation_2"
-stat = "flat_damage"
-attack = "normal"
-
-[[narrow]]
-ability = "Avatar_Mavuika_ElementalBurst"
-stat = "flat_damage"
-attack = "normal"
-
-[[narrow]]
-ability = "Avatar_Arlecchino_HealToHpDebts"
-stat = "flat_damage"
-attack = "normal"
-
 [[untold]]
 ability = "Bullet_Vodyanitsa_ElementalArt"
 value = 0.5

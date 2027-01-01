@@ -621,10 +621,11 @@ class Formulas:
             for mixin in dicts(ability):
                 if mixin.get("$type") not in ("ModifyDamageMixin", "ModifyDamageCountMixin"):
                     continue
-                if mixin.get("animEventNames"):
+                tags, events = mixin.get("attackTags") or [], mixin.get("animEventNames") or []
+                # Otherwise it is what the attack itself deals.
+                if events and (tags or mixin.get("damagePercentage")):
                     continue
-                tags = mixin.get("attackTags") or []
-                limit = {"attacks": buffs.attacks(tags), "tags": tags}
+                limit = {"attacks": buffs.attacks(tags), "tags": tags, "events": events}
                 for test in mixin.get("predicates") or []:
                     if test["$type"] == "ByAttackType":
                         limit["reach"] = test.get("attackType", "Default").lower()
@@ -640,7 +641,7 @@ class Formulas:
                 for field, stat in buffs.BONUSES.items():
                     if mixin.get(field) and limit not in stats.setdefault(stat, []):
                         stats[stat].append(limit)
-                        if some or len(limit) > 2:
+                        if some or events or len(limit) > 3:
                             finer.add(stat)
             if finer:
                 found[name_hash(name)] = {
