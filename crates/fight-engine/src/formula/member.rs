@@ -750,9 +750,15 @@ impl<'a> Member<'a> {
                 strikes.filter(|other| self.owns(other.blow))
             };
             let can = || match &rule.beside {
-                Mark::Before(ability) => others()
-                    .filter(|other| ability.is(&other.blow.ability))
-                    .any(|other| fits(other.t - strike.t)),
+                Mark::Before(ability) => {
+                    let gaps: Vec<i64> = others()
+                        .filter(|other| ability.is(&other.blow.ability))
+                        .map(|other| other.t - strike.t)
+                        .collect();
+                    let within =
+                        |[from, to]: [i64; 2]| gaps.iter().any(|gap| (from..=to).contains(gap));
+                    within(rule.span) && !rule.without.is_some_and(within)
+                }
                 Mark::Press(action) => self
                     .scene
                     .pressed(self.name, action, strike.t)
@@ -766,7 +772,7 @@ impl<'a> Member<'a> {
                     .min()
                     .is_none_or(fits),
             };
-            rule.params.iter().any(has) && !can()
+            rule.params.iter().any(has) && can() == rule.never
         })
     }
 

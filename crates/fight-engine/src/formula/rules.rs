@@ -436,6 +436,11 @@ pub(super) struct Beside {
     pub beside: Mark,
     /// Since it, or until it for `Before`.
     pub span: [i64; 2],
+    /// For `Before`, and no other one in this span.
+    pub without: Option<[i64; 2]>,
+    /// They can't come then, instead of only then.
+    #[serde(default)]
+    pub never: bool,
 }
 
 #[derive(Debug, Deserialize)]

@@ -1699,3 +1699,33 @@ fn some_attacks_only_come_soon_after_a_press() {
     let check = formula_with(&of_ineffa(&file), &of_ineffa(&tables));
     assert_eq!((check.confirmed, check.unchecked), (1, 1));
 }
+
+#[test]
+fn nefers_two_hits_are_told_apart_by_her_shadows() {
+    let (mut tables, hit) = with_skill("cryo");
+    tables["abilities"]["2"]["attacks"][0]["formula"] = json!(["ExAtk_ML_01_DP", "@atk", "*"]);
+    tables["abilities"]["2"]["params"] = json!({ "ExAtk_ML_01_DP": { "start": 2.0 } });
+    let of_nefer = |value: &Value| -> Value {
+        let text = value.to_string().replace("Skirk", "Nefer");
+        serde_json::from_str(&text).expect("JSON")
+    };
+    let shadow = |t: i64| {
+        let mut shadow = hit(t, 1.0);
+        shadow["ability"] = json!("Avatar_Nefer_ExtraAttack");
+        shadow
+            .as_object_mut()
+            .expect("a hit")
+            .remove("ability_hash");
+        shadow
+    };
+    let confirmed = |shadows: &[i64]| {
+        let shadows = shadows.iter().map(|t| shadow(*t));
+        let file = fight(std::iter::once(hit(100, 207.0)).chain(shadows).collect());
+        formula_with(&of_nefer(&file), &of_nefer(&tables)).confirmed
+    };
+    assert_eq!(
+        (confirmed(&[]), confirmed(&[450]), confirmed(&[100, 450])),
+        (1, 1, 1)
+    );
+    assert_eq!(confirmed(&[130]), 0);
+}
