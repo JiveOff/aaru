@@ -189,7 +189,10 @@
   (`left_elsewhere`). Its button only has a tooltip: a dot that stays there would nag. It counts what
   the number that is on counts, which stays on in the world picked if that one has some of it
   (`change_world`). One map for all worlds was left out: their coordinates have nothing in common.
-- "Not checked yet" turned off hides the puzzles of the site too: only what was seen in game is left.
+- "Chests not seen in game" (`unseen`) is for the chests and the oculi of the site. Never for its puzzles:
+  many had turned it off long before, and their kinds seemed on with nothing on the map.
+- While a yellow number is on, the rows and the tiles say what the map shows (`is_shown`), not the settings.
+  A click on one that is dimmed brings the rest back, and turns nothing off.
 - The ordinary Seelies have a single model in the game's data, blue, in the desert too. The Electro and
   the warming ones are other objects, and other kinds on the site.
 - `crates/aaru/src/view/map.rs` decodes the images in sight, 256 KB each, and paints them itself: not

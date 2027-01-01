@@ -161,7 +161,7 @@ impl MapView {
             let puzzles = left.puzzles.iter().filter(|p| {
                 let on = match left.state(p.id) {
                     Some(_) => filters.opened,
-                    None => filters.unseen,
+                    None => self.only.is_none(),
                 };
                 on && filters.shows_puzzle(p.label)
             });

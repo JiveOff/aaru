@@ -279,9 +279,24 @@ impl MapView {
     }
 
     pub(super) fn is_on(&self, toggle: Toggle) -> bool {
-        let filters = &self.filters;
+        self.is_on_with(toggle, &self.filters)
+    }
+
+    /// On the map: a yellow number that is on hides the rest, whatever the player turned on.
+    pub(super) fn is_shown(&self, toggle: Toggle) -> bool {
+        match self.only {
+            Some((only, _)) => self.is_on_with(toggle, &self.filters_of(only)),
+            None => self.is_on(toggle),
+        }
+    }
+
+    fn is_on_with(&self, toggle: Toggle, filters: &MapFilters) -> bool {
         match toggle {
-            Toggle::Puzzles => self.puzzles_on() > 0,
+            Toggle::Puzzles => {
+                let kinds = self.puzzle_kinds();
+                let any = kinds.iter().any(|kind| filters.shows_puzzle(kind.id));
+                any || (kinds.is_empty() && filters.puzzles)
+            }
             Toggle::Points(group) => {
                 let labels = self.labels_of(group);
                 labels.iter().any(|label| filters.shows_point(*label))
@@ -305,7 +320,7 @@ impl MapView {
     }
 
     pub(super) fn light(&self, toggle: Toggle) -> Light {
-        self.moves.light(toggle, self.is_on(toggle))
+        self.moves.light(toggle, self.is_shown(toggle))
     }
 
     /// What has something to show on the map, for its points to come in once they are known.
@@ -348,6 +363,13 @@ impl MapView {
         self.moves.follow_route(route, animated);
     }
 
+    fn filters_of(&self, only: Sought) -> MapFilters {
+        MapFilters {
+            gates_off: self.labels_on().map(|(_, label)| label.id).collect(),
+            ..only.filters(self.filters.clone())
+        }
+    }
+
     pub(super) fn filters_drawn(&self) -> MapFilters {
         let mut filters = self.filters.clone();
         if self.routes.open {
@@ -365,8 +387,7 @@ impl MapView {
                 ..filters
             };
         } else if let Some((only, _)) = self.only {
-            filters = only.filters(filters);
-            filters.gates_off = self.labels_on().map(|(_, label)| label.id).collect();
+            filters = self.filters_of(only);
         }
         for layer in self.moves.leaving() {
             match layer {
