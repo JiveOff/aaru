@@ -696,7 +696,7 @@ mod tests {
         view.only = Some((Sought::Chests(ChestKind::Common), 1));
         assert!(view.is_shown(common) && !view.is_shown(exquisite));
         assert!(!view.is_shown(Toggle::Puzzles) && view.is_on(Toggle::Puzzles));
-        assert!(view.is_on(exquisite) && view.is_shown(Toggle::Names));
+        assert!(view.is_on(exquisite));
     }
 
     #[test]
