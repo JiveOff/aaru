@@ -253,12 +253,8 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
         whole = false;
     }
     let fits = |amounts: &[f64], within| amounts.iter().any(|&a| is_near(damage, a, within));
-    match known.len() {
-        0 => {}
-        1 if fits(&known, TOLERANCE) => return (Verdict::Right, tried),
-        1 => {}
-        _ if fits(&known, GUESSED) => return (Verdict::Among, tried),
-        _ => {}
+    if let Some(verdict) = by_known(damage, &known) {
+        return (verdict, tried);
     }
     // The likely ones first: the limit is for those that had to be looked at.
     for more in [&mut Vec::new(), &mut others, &mut unlikely] {
@@ -270,13 +266,25 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
     }
     let closest = known.into_iter().min_by(|a, b| gap(*a).total_cmp(&gap(*b)));
     let verdict = match closest {
-        Some(expected) if whole && !fits(&guesses, TOLERANCE) => Verdict::Wrong(expected),
+        Some(expected) if whole && !fits(&guesses, TOLERANCE) && !scene.is_changing(strike) => {
+            Verdict::Wrong(expected)
+        }
         _ if !member.knows(place) => Verdict::Unknown(missing.unwrap_or(Reason::Attack)),
         // None of its stats could be worked out.
         _ if is_empty => Verdict::Unknown(missing.unwrap_or(Reason::Amount)),
         _ => Verdict::Unknown(missing.unwrap_or(Reason::Guess)),
     };
     (verdict, tried)
+}
+
+/// `None` if it is none of the amounts worked out without a guess.
+fn by_known(damage: f64, known: &[f64]) -> Option<Verdict> {
+    let fits = |within| known.iter().any(|&amount| is_near(damage, amount, within));
+    match known.len() {
+        1 => fits(TOLERANCE).then_some(Verdict::Right),
+        2..=MOST_GUESSES => fits(GUESSED).then_some(Verdict::Among),
+        _ => fits(GUESSED).then_some(Verdict::Unknown(Reason::Guess)),
+    }
 }
 
 /// `raised` is the reaction that raised the hit. Each amount that it can have, and whether it is

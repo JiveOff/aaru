@@ -450,10 +450,16 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   fights, or the rules are wrong: the hits count as not checked. So a file with every hit raised
   shows nothing confirmed, and no finding. The same goes with a teammate of `unread`, whose
   buffs Aaru does not read in full.
+  One consequence: when one hit in five is changed, nothing is reported, but these hits are not
+  confirmed either. What tells such a file is its share of hits not checked.
+- A hit within 0.1 s of a change of the effects on the character or the enemy is never a finding,
+  only not checked: the file can leave out an amount that lasted a few milliseconds. Seen on a real
+  hit of Skirk, 0.46% above, while a teammate's ATK buff was replaced by another.
 - GOOD rounds the substats, so they are first brought back to what their rolls give
   (`before_rounding()`): 33 Elemental Mastery is 32.64. Before that, hits were 0.02% off in the
   middle, and up to 0.1% with Melt or Vaporize and little Elemental Mastery. Now half of them are
-  within 0.002%, and 99 in 100 within 0.01%.
+  within 0.002%, and 99 in 100 within 0.01%. From one to six rolls, every value that a
+  substat can show is brought back to within 0.06% of any rolls that give it.
 - A hit within 0.05% of the only amount it can have is confirmed. When the data does not tell
   which attack of an ability it is, the hit can only be `inferred`, within 0.02%: with two
   amounts 1.2 times apart, damage raised or lowered by that much would be confirmed. It still

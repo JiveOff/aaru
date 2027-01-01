@@ -241,6 +241,19 @@ fn a_hit_raised_by_a_little_stands_out() {
 }
 
 #[test]
+fn a_hit_during_a_change_of_buffs_is_no_finding() {
+    let findings = |t| {
+        let mut events = same_hits(10, 1);
+        events.push(buff(t, "c1", "atk", 10.0));
+        let check = formula(&fight(events));
+        assert_eq!(check.confirmed, 10);
+        check.findings.len()
+    };
+    assert_eq!(findings(1050), 0);
+    assert_eq!(findings(1200), 1);
+}
+
+#[test]
 fn says_nothing_when_the_formula_does_not_hold() {
     let check = formula(&fight(same_hits(5, 5)));
     assert!(check.findings.is_empty());
@@ -332,7 +345,7 @@ fn a_burst_gives_a_bonus_that_the_file_may_not_date() {
         "t": 1000, "type": "press", "by": "c1", "action": "burst", "skill": 11147,
     });
     // 230 x 2 x (1 + 0.2) / 2 x 0.9, then with 0.25, which is none of the burst's.
-    let hits = [248.4, 258.75].map(|damage| normal(1100, "cryo", 2, false, damage));
+    let hits = [248.4, 258.75].map(|damage| normal(1200, "cryo", 2, false, damage));
     let mut events = vec![pressed];
     events.extend(hits);
     let check = formula(&fight(after_ten(events.clone())));
