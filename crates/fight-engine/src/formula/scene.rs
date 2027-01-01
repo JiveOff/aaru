@@ -670,6 +670,10 @@ impl<'a> Scene<'a> {
 
     /// Whether the game's own limits let an attack have a bonus. Nothing if they are not known.
     fn allows(&self, buff: &Buff, change: &Change, attack: &Attack) -> Option<bool> {
+        // The game goes by the animation, which the limits do not have.
+        if narrowed(buff, change).next().is_some() {
+            return None;
+        }
         let limits = self.tables.limits.get(&buff.ability.hash()?)?;
         let limits = limits.get(&change.stat)?;
         if attack.tags.is_empty() {
@@ -762,12 +766,17 @@ fn is_scoped(change: &Change) -> bool {
     !change.attacks.is_empty() || !change.elements.is_empty() || !change.reactions.is_empty()
 }
 
-/// Whether what it gives is for another kind of attack.
-fn is_narrowed(buff: &Buff, change: &Change, kind: Option<&str>) -> bool {
-    let mut rules = RULES.narrow.iter().filter(|rule| {
+/// The kinds of attack that a bonus is for, when the file leaves them out.
+fn narrowed(buff: &Buff, change: &Change) -> impl Iterator<Item = &'static str> {
+    let rules = RULES.narrow.iter().filter(|rule| {
         rule.ability.is(&buff.ability) && rule.stat == change.stat && change.attacks.is_empty()
     });
-    rules.any(|rule| Some(rule.attack.as_str()) != kind)
+    rules.map(|rule| rule.attack.as_str())
+}
+
+/// Whether what it gives is for another kind of attack.
+fn is_narrowed(buff: &Buff, change: &Change, kind: Option<&str>) -> bool {
+    narrowed(buff, change).any(|attack| Some(attack) != kind)
 }
 
 fn late(buff: &Buff) -> i64 {
