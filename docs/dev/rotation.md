@@ -23,6 +23,10 @@ How attacks become `N1`, `E` or `Q`, and how far the gcsim export is from the ga
   hold each: Skirk, Yelan, Nahida and Mavuika. The others in the table are guessed from
   names. Whoever is missing from it always shows as `E`. Yelan's release is sent as a
   press of skill 10609, which is ignored.
+- What a button does comes from its place in the character's talents, not from its icon: the
+  icons of the skill and the burst are swapped for the Cryo and Dendro Travelers. Only the
+  variants, which have no place there, are told by their icon (`casts` in
+  `tools/build_gear.py`).
 - Presses of one skill less than 1 s apart count once: the game sends a mashed button too,
   every 140 to 325 ms. Unless the game's data (`casts` in `data/gear.json`) says that the
   skill can be used again that fast (`Presses` in `crates/aaru-core/src/export/gcsim.rs`, no list of characters):
