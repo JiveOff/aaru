@@ -147,11 +147,19 @@ end = 26297
 command = 830
 open = 9
 
-# Received every second, in a batch or not: one `player` for each one in this world. It holds their
-# UID: never log it. Always seen with one, never in co-op.
+# Sent by the game every 5 s, fights included. `fps` is read from its values, no name confirms
+# it: 60 in 154 of 160 messages, down to 11 around loading screens. Never seen above 60.
+[heartbeat]
+command = 7921
+fps = 15
+
+# Received every second, in a batch or not: player = { UID (12), ping in milliseconds }, one
+# for each player around. Never log it whole. More than one
+# player means co-op.
 [pings]
 command = 9350
 player = 7
+ping = 5
 
 # Hit data: { result = { … } }.
 [hit]
@@ -404,7 +412,9 @@ command = 24001
 avatar_guid = 7
 talent = 13
 
-# A character's recomputed stats, combat buffs included: entry = { id, value }.
+# A character's recomputed stats: entry = { id, value }. During a fight, only the HP and the
+# base ATK were seen to follow the buffs: ATK, Elemental Mastery and the rest stay those of the
+# character's page (five recordings, 2026-12-27 and 28).
 [stats]
 command = 2799
 avatar_guid = 10
@@ -430,6 +440,12 @@ drained = 8
 healed = 101
 # By a Statue of The Seven. Seen twice.
 statue = 105
+# Why the Bond of Life changed, in HP: given or taken by an ability, or all paid. 1 (paid)
+# and 21 (cleared) are only names so far.
+bond_reason = 13
+bond_given = 51
+bond_taken = 41
+bond_paid = 2
 # Why the energy changed: spent by a burst, a particle or an orb picked up, or given by
 # a talent.
 energy_reason = 9

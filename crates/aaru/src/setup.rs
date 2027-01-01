@@ -114,7 +114,8 @@ pub fn task(args: &[&str]) -> Option<Task> {
     if cfg!(feature = "driver") {
         return pretended(args);
     }
-    if !AVAILABLE || cfg!(debug_assertions) {
+    // Its copy would no longer be updated with the other programs.
+    if !AVAILABLE || cfg!(debug_assertions) || crate::packager::packager().is_some() {
         return None;
     }
     let program = restart::program().ok()?;
@@ -385,6 +386,7 @@ pub fn uninstall(data: bool) -> Result<()> {
     close(program, data.is_some())?;
     if let Some(data) = &data {
         crate::teyvat::forget_secrets(data)?;
+        crate::tools::forget_identity(data)?;
     }
     remove(program, data.as_deref())
 }

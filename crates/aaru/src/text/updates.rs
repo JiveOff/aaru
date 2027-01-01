@@ -2,6 +2,9 @@
 
 pub struct Updates {
     pub ready: &'static str,
+    /// Before the version, when it is not for Aaru to install it.
+    pub packaged: &'static str,
+    pub flatpak: &'static str,
     pub updating: &'static str,
     pub updating_detail: &'static str,
     pub done: &'static str,
@@ -18,7 +21,6 @@ pub struct Updates {
     pub available: &'static str,
     pub on_github: &'static str,
     pub asking: &'static str,
-    /// GitHub did not answer.
     pub no_notes: &'static str,
     /// Aaru may not ask GitHub by itself.
     pub notes_off: &'static str,
@@ -30,6 +32,8 @@ pub struct Updates {
 
 pub(super) static ENGLISH: Updates = Updates {
     ready: "Click to install version",
+    packaged: "Use your package manager to update to version",
+    flatpak: "Use Flatpak to update to version",
     updating: "Updating…",
     updating_detail: "Downloads the new version and checks its signature.",
     done: "Restart to update",
@@ -45,7 +49,7 @@ pub(super) static ENGLISH: Updates = Updates {
     available: "Available",
     on_github: "See on GitHub",
     asking: "Loading…",
-    no_notes: "GitHub did not answer.",
+    no_notes: "GitHub did not answer. It limits how often one connection may ask: try again in an hour.",
     notes_off: "\"Look for updates\" is off, so Aaru did not ask GitHub.",
     ask_notes: "Load release notes",
     read_more: "Read more",
@@ -55,6 +59,8 @@ pub(super) static ENGLISH: Updates = Updates {
 
 pub(super) static FRENCH: Updates = Updates {
     ready: "Clique pour installer la version",
+    packaged: "Passe par ton gestionnaire de paquets pour installer la version",
+    flatpak: "Passe par Flatpak pour installer la version",
     updating: "Mise à jour…",
     updating_detail: "Télécharge la nouvelle version et vérifie sa signature.",
     done: "Redémarrer Aaru",
@@ -70,7 +76,7 @@ pub(super) static FRENCH: Updates = Updates {
     available: "Disponible",
     on_github: "Voir sur GitHub",
     asking: "Chargement…",
-    no_notes: "GitHub n'a pas répondu.",
+    no_notes: "GitHub n'a pas répondu. Il limite les demandes d'une même connexion : réessaie dans une heure.",
     notes_off: "« Chercher les mises à jour » est coupé, Aaru n'a donc rien demandé à GitHub.",
     ask_notes: "Charger les notes",
     read_more: "Lire la suite",

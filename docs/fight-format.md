@@ -123,7 +123,26 @@ Reactions triggered by other players may be missing.
 `from`, as for a reaction, `to`, the `ref` of the enemy, and `element`. A file without any
 may come from a writer that does not record them.
 
-### `hp`, `energy`, `special_energy`: how much is left
+### `aura`: what is left of an element on an enemy
+
+| Field | Required | Content |
+|---|---|---|
+| `of` | yes | `ref` of the enemy |
+| `aura` | yes | `pyro`, `hydro`, `cryo`, `electro`, `dendro`, `quicken`, `frozen`, `burning` or `burning_fuel` (the Dendro that a burning enemy uses up) |
+| `left` | yes | The amount from now on, in units (U). An attack of 1U leaves 0.8 on an enemy without any element. 0 when it is gone |
+| `rate` | no | How many units go away each second from now on. Missing when it is gone |
+
+One event for each aura there at the first hit, then one for each change that time alone does
+not explain: the element was put again, a reaction used some, or hits slowed it down. In
+between, the amount at `t2` is `left - rate * (t2 - t) / 1000`, and the aura is over once that
+reaches 0, without another event. Several auras can be there at once, as for Electro-Charged:
+each has its own events. `burning` stays at 2 for as long as the enemy burns.
+
+These amounts are those of the player's game, not of the server, and come just after the hit
+of the same moment. A file without any may come from a writer that does not record them, and
+an aura from before the writer saw the enemy can be missing.
+
+### `hp`, `energy`, `special_energy`, `bond`: how much is left
 
 | Field | Required | Content |
 |---|---|---|
@@ -142,6 +161,11 @@ few hundredths of a second after what caused them, such as a hit.
 characters have instead: see `team`. Their burst needs less than the maximum and takes
 everything, so an `energy` event is never written for them.
 
+`bond` is the Bond of Life of a character, in HP points, not rounded and without `max`. An
+attack that takes a part of it is worked out from the amount before. Its `bond` event comes
+after the `hit`, also with the same `t`, but now and then up to 16 ms before it. A file
+without any may come from a writer that does not record it.
+
 | `cause` | Of | Meaning |
 |---|---|---|
 | `particle`, `orb` | energy | Picked up. An orb is worth three particles |
@@ -151,6 +175,9 @@ everything, so an `energy` event is never written for them.
 | `drain` | hp | Taken by an effect of the team, such as Furina's |
 | `fall` | hp | Lost by falling |
 | `statue` | hp | Given by a Statue of The Seven |
+| `talent` | bond | Added by an ability |
+| `drain` | bond | Taken by an ability, such as Arlecchino's attacks |
+| `paid` | bond | The last of it was paid, and nothing is left |
 
 Every particle gives one `energy` event per character, on the field or not. `change` is
 what the character really received, recharge included: 0 at full energy, and less than the
@@ -235,6 +262,15 @@ This is what tells a walk cancel (`W`) from a string played without one: `run` b
 `busy`, for a moment. After a `dash`, it is a dash walk (`DW`). Aaru takes up to 0.6 s for
 such a moment. The game does not say whether it was meant. A file without any `motion` may
 come from a writer that does not record them: nothing can be said of its walk cancels.
+
+### `fps`, `ping`: the player's game and connection
+
+`value`: frames per second, or milliseconds to the server and back. It holds until the next
+event of the same type. Both are what the game tells, `fps` every 5 s and `ping` every second,
+so a short drop can be missed. A file without any may come from a writer that does not record
+them, or from a fight with other players for `ping`.
+
+Some effects depend on them: with a high ping, Echoes of an Offering triggers less reliably.
 
 ## Computing DPS
 

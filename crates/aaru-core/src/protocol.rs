@@ -87,6 +87,7 @@ pub enum Command {
     TalkEnd,
     LoadingEnd,
     Menu,
+    Heartbeat,
     Pings,
     FirstEffects,
     Abilities,
@@ -138,6 +139,7 @@ pub struct Protocol {
     pub motion: Motion,
     pub talk: Talk,
     pub menu: Menu,
+    pub heartbeat: Heartbeat,
     pub pings: Pings,
     pub hit: Hit,
     pub heal: Heal,
@@ -218,7 +220,7 @@ impl Protocol {
         items.filter(|(id, _)| *id != self.union.command).collect()
     }
 
-    fn commands(&self) -> [(u16, Command); 50] {
+    fn commands(&self) -> [(u16, Command); 51] {
         [
             (self.area.command, Command::Area),
             (self.scene.command, Command::Scene),
@@ -239,6 +241,7 @@ impl Protocol {
             (self.talk.end, Command::TalkEnd),
             (self.loading.end, Command::LoadingEnd),
             (self.menu.command, Command::Menu),
+            (self.heartbeat.command, Command::Heartbeat),
             (self.pings.command, Command::Pings),
             (self.first_effects.command, Command::FirstEffects),
             (self.abilities.command, Command::Abilities),
@@ -436,9 +439,17 @@ pub struct Menu {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct Heartbeat {
+    pub command: u16,
+    pub fps: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Pings {
     pub command: u16,
     pub player: u32,
+    pub ping: u32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -728,6 +739,10 @@ pub struct Change {
     pub drained: u64,
     pub healed: u64,
     pub statue: u64,
+    pub bond_reason: u32,
+    pub bond_given: u64,
+    pub bond_taken: u64,
+    pub bond_paid: u64,
     pub energy_reason: u32,
     pub burst: u64,
     pub picked: u64,

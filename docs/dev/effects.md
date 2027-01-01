@@ -34,6 +34,28 @@ Who triggered a reaction, and who buffs whom.
   fights are the game's.
 - The fight export has one `reaction` event for each trigger.
 
+## Auras
+
+`crates/aaru-core/src/combat/auras.rs`, in `Fight.auras` and the `aura` events of the fight export. What is
+left of each element on an enemy, in U (the game counts 25 for 1U). Not shown anywhere yet.
+
+- The player's client works the auras out and reports them to the server, all in command 6247:
+  - kind 1, as for buffs: the aura starts or ends. It is an effect of the world
+    (`ElementAbility_StickWater`...), without an amount;
+  - kind 7, just before the start: a value shared by the enemy's effects gives the amount
+    (`Ability_StickWater_Durability`: 20 for 1U, 40 for 2U). It is only sent when it changes: the
+    last one holds for the next start. The names come from `ConfigAbility_Element.json`;
+  - kind 16 (`timer` in `[effect]`): what is left and how much goes away in a second, here in the
+    game's own amounts instead of percents. Sent when the element is put again, when a reaction takes
+    some, and when hits slow it down.
+- Nothing is sent while it goes down by itself, nor always when it reaches zero.
+- At the start, the rate is worked out from the durations of the same file: 7 s, plus 2.5 s for each U
+  of the attack; Quicken 6 s, plus 5 s for each U left. Frozen starts at 0.4 U per second, and the
+  game sends its rate again about every 0.3 s, as it climbs. Burning is 2 U and does not go down.
+- Electro-Charged is an effect of its own (`ElementAbility_Electric`), left out: Hydro and Electro
+  each keep their aura.
+- Not read: the elements of an enemy that appears with some already.
+
 ## Buffs
 
 `crates/aaru-core/src/combat/buffs.rs`, in `Fight.buffs`. Shown below the DPS chart, on the same axis, and
@@ -136,6 +158,18 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
     zone itself is the `driver`.
   - A step given again without a packet is not known: once its time is over, it is shown
     without a time for as long as it is there.
+- The stats of the attacker at a hit (`Fight::figures`, `buffs/figures.rs`) are shown above
+  these buffs: those of the gear saved with the fight, plus the buffs active on them. No
+  gear saved, no stats.
+  - The game's `[stats]` only follow the buffs for the max HP: ATK and Elemental Mastery stay
+    as out of a fight, seen on five recordings. Only Mavuika's C2, which raises the base ATK,
+    moves the ATK. So the HP are the game's, and the rest is worked out.
+  - Some fights, the Stygian's among them, give 20% of base HP, ATK and DEF without telling.
+    When the game's HP are exactly that much above ours, the ATK and DEF get it too. No buff of
+    the list explains it, so a line under the stats says it.
+  - A bonus for some attacks or for a number of hits only is left to the list below. A buff
+    without an amount is left out, and its stat marked `+ ?`.
+  - A buff that Aaru did not read is missing here too.
 - Limits: the buffs of a hit are those active when it lands, while the game sometimes
   keeps the stats of the cast. The damage of a reaction counts as the attack that made
   it when both come from the same effect. Bennett's burst was seen in a real fight on

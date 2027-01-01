@@ -126,8 +126,8 @@ IDs do not follow them. The Traveler has none, and counts as the oldest.
 
 ## First launch
 
-An entrance and the questions (Discord, one for each scene of the overlay, opening with the
-computer) come before the waiting screen (`crates/aaru/src/view/onboarding.rs`), only when nothing was
+An entrance and the questions (Discord, one for each scene of the overlay, the other tools,
+opening with the computer) come before the waiting screen (`crates/aaru/src/view/onboarding.rs`), only when nothing was
 ever saved: neither `settings.toml` nor an account (`accounts::first_launch`).
 
 After an update, only the questions that it brought are asked, once, without the entrance:
@@ -143,6 +143,15 @@ After an update, only the questions that it brought are asked, once, without the
 - The news of the update (`whats_new.rs`) wait for the end of the questions.
 - Exploration shows the radar and the circle, the fight the last actions, the DPS and the buffs,
   the wishes the pity and Radiance, drawn for real (`Preview`): each can be ticked, one at least.
+- Each picture plays a short story, over and over: an area then a character for Discord, a walk to
+  two chests, the first rotation of a real fight (`assets/onboarding/fight.json`), a few wishes until a 5-star, and a computer that starts. Like the
+  tools', they are functions of the time alone (`overlay/preview/playing.rs`, and `examples.rs`
+  for those without the overlay). Without animations, each stays on one readable moment.
+- The tools are on by default: their question tells that they exist, and "Not now" turns them off.
+  `Tools::by_default` is true until the player chooses, there or in the settings. Its picture
+  (`onboarding/tools.rs`) is a story of 9 seconds that starts again: every part is a function of
+  the time, without a state of its own, and without animations it stays on the moment when both
+  codes show.
 
 In both cases:
 
@@ -321,7 +330,7 @@ the other (`Crossing`), in OBS too, and are there at once without animations.
   wish comes before its animation, and the count moves at once, even for a 5-star: the maintainer does not
   want to wait (2026-12-30).
   A count that changes rolls to its new value (`Drawing::rolling`), and a mark of Radiance lights up slowly.
-  For one wish in ten (the maintainer chose it), drawn from its time and never from its result, the emote GAMBA of 7TV
+  For one wish in twenty (the maintainer chose it), drawn from its time and never from its result, the emote GAMBA of 7TV
   pops up over the count of the wish's banner and pulls its lever for 1.8 s, with coins (`Drawing::gamba`, easter egg). Its 30 frames are one image, `crates/aaru/assets/emotes/gamba.webp`, in the program:
   the maintainer wants no request to 7TV. It is not under Aaru's license (`NOTICE.md`). Not without animations.
 - Nearby chests (`overlay/nearby.rs`), off by default: a radar

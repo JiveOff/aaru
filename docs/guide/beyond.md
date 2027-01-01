@@ -7,10 +7,12 @@
 - **Discord presence**: show where you are, how much of it you explored, who you play,
   your server and even your DPS. You choose what goes on each line, or turn it all off. Aaru
   reconnects by itself when Discord restarts.
-- **A local WebSocket**, off by default, for your own overlays, web pages and scripts:
+- **A local WebSocket** for your own overlays, web pages and scripts:
   each hit, reaction, buff, wish or achievement as it happens. See
   [its documentation](../websocket.md). The same port answers over
   [HTTP](../http.md) for the current state, past fights and your account.
+  A tool can ask for access by itself: Aaru shows who asks and a code to compare, you accept or
+  refuse, and you can take it back later in Settings, Tools. That page also turns it all off.
 - **Your account on [Teyvat.me](https://teyvat.me)**, off by default: a fan site that follows
   an account over time. With an import key that you make there, Aaru sends the parts you
   choose each time you log into the game, or as they change with the live sync, and the chests
