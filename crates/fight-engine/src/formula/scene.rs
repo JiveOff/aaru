@@ -8,7 +8,7 @@ use super::given::{self, ALWAYS};
 use super::member::Member;
 use super::rules::{Follows, Named, RULES};
 use super::stats::Sheet;
-use super::{Raise, Verdict, alone, phases, verdict};
+use super::{Raise, alone, phases, verdict};
 use crate::file::{self, Blow, Buff, Change, Enemy, File, What};
 use crate::report::Reason;
 use crate::tables::{Attack, Limit, Tables, Token};
@@ -242,7 +242,7 @@ impl<'a> Scene<'a> {
         let own = own.filter(|(_, strike)| !strike.absorbed && known.owns(strike.blow));
         let fit = own.filter(|(place, _)| {
             let (verdict, _) = verdict(self, &known, *place);
-            matches!(verdict, Verdict::Right | Verdict::Inferred)
+            verdict.is_explained()
         });
         fit.count()
     }

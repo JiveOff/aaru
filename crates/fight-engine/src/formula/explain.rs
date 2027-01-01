@@ -23,7 +23,7 @@ pub(crate) fn explain(file: &File, tables: &Tables) -> Vec<Value> {
         let (verdict, tried) = verdict(&scene, member, place);
         let (verdict, reason) = match verdict {
             Verdict::Right => ("confirmed", None),
-            Verdict::Inferred => ("inferred", None),
+            Verdict::Among | Verdict::Inferred => ("inferred", None),
             Verdict::Wrong(_) => ("not_checked", Some(crate::Reason::Mismatch)),
             Verdict::Unknown(reason) => ("not_checked", Some(reason)),
         };

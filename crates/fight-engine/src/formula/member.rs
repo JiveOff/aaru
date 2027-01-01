@@ -7,7 +7,7 @@ use super::expression::{Known, Pinned, Values, has, number};
 use super::given::element_of;
 use super::rules::{Bonus, Counted, Gathered, Launched, RULES, Spent, Started, at_constellation};
 use super::scene::{Scene, Strike};
-use crate::file::{Blow, Member as Name, What};
+use crate::file::{Blow, Event, Member as Name, What};
 use crate::tables::{Attack, Character, Raised, Tables, Token};
 
 /// How long a hit can come after the stats it was made with.
@@ -769,14 +769,28 @@ impl<'a> Member<'a> {
             }
             first = earlier.t;
         }
-        let events = self.scene.file.events.iter().rev();
-        let mut around = events.filter(|e| (first - SPENT..=first + 300).contains(&e.t));
-        around.find_map(|event| match &event.what {
-            What::SpecialEnergy(level) if level.of == self.name => {
-                level.change.filter(|change| *change < 0.0).map(f64::abs)
-            }
+        let change = |event: &Event| match &event.what {
+            What::SpecialEnergy(level) if level.of == self.name => level.change,
             _ => None,
-        })
+        };
+        let events = &self.scene.file.events;
+        let mut around = events.iter().rev();
+        let around = around.find(|event| {
+            (first - SPENT..=first + 300).contains(&event.t)
+                && change(event).is_some_and(|change| change < 0.0)
+        })?;
+        // What came after the press is taken too, but does not count.
+        let press = self.scene.pressed(self.name, "burst", around.t);
+        let press = press.filter(|press| around.t - press <= SPENT);
+        let after = events
+            .iter()
+            .take_while(|event| !std::ptr::eq(*event, around));
+        let after = after.filter(|event| press.is_some_and(|press| event.t > press));
+        let late: f64 = after
+            .filter_map(change)
+            .filter(|change| *change > 0.0)
+            .sum();
+        change(around).map(|change| -change - late)
     }
 
     /// Its last skill and burst.

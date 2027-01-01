@@ -28,9 +28,6 @@ const TOLERANCE: f64 = 0.005;
 const GUESSED: f64 = 0.001;
 /// With more different amounts than that, one would fit by chance.
 const MOST_GUESSES: usize = 16;
-/// The game's data does not tell apart the hits of an ability: with more amounts than that,
-/// they must fit as well as a guess.
-const MOST_HITS: usize = 4;
 /// Share of a character's hits that must be right before the others say something. Below it,
 /// the file lacks a buff, or the formula does not hold for this fight.
 const TRUSTED: f64 = 0.9;
@@ -39,9 +36,17 @@ const ENOUGH: usize = 10;
 
 enum Verdict {
     Right,
+    /// One of the amounts of the ability, when the game's data does not tell which.
+    Among,
     Inferred,
     Wrong(f64),
     Unknown(Reason),
+}
+
+impl Verdict {
+    fn is_explained(&self) -> bool {
+        matches!(self, Self::Right | Self::Among | Self::Inferred)
+    }
 }
 
 pub fn check(file: &File, tables: &Tables) -> Check {
@@ -87,7 +92,7 @@ pub fn check(file: &File, tables: &Tables) -> Check {
 fn settle(scene: &Scene, member: &Member) {
     member.settle(|place| {
         let (verdict, _) = verdict(scene, member, place);
-        matches!(verdict, Verdict::Right | Verdict::Inferred)
+        verdict.is_explained()
     });
 }
 
@@ -95,6 +100,7 @@ fn settle(scene: &Scene, member: &Member) {
 #[derive(Default)]
 struct Tally<'s, 'a> {
     right: usize,
+    among: usize,
     inferred: usize,
     by_ability: HashMap<Option<u64>, usize>,
     wrong: Vec<(&'s Strike<'a>, f64)>,
@@ -103,8 +109,11 @@ struct Tally<'s, 'a> {
 impl<'s, 'a> Tally<'s, 'a> {
     fn add(&mut self, check: &mut Check, strike: &'s Strike<'a>, verdict: Verdict) {
         match verdict {
-            Verdict::Right => {
-                self.right += 1;
+            Verdict::Right | Verdict::Among => {
+                match verdict {
+                    Verdict::Right => self.right += 1,
+                    _ => self.among += 1,
+                }
                 let ability = strike.blow.ability.hash();
                 *self.by_ability.entry(ability).or_default() += 1;
             }
@@ -116,11 +125,12 @@ impl<'s, 'a> Tally<'s, 'a> {
 
     fn judge(self, check: &mut Check, tried: bool) {
         check.confirmed += self.right;
-        check.inferred += self.inferred;
-        let computed = self.right + self.inferred + self.wrong.len();
+        check.inferred += self.among + self.inferred;
+        let without_guess = self.right + self.among;
+        let computed = without_guess + self.inferred + self.wrong.len();
         let trusted = tried
-            && self.right >= ENOUGH
-            && (self.right + self.inferred) as f64 >= computed as f64 * TRUSTED;
+            && without_guess >= ENOUGH
+            && (without_guess + self.inferred) as f64 >= computed as f64 * TRUSTED;
         let mut wrong_by_ability: HashMap<_, usize> = HashMap::new();
         for (strike, _) in &self.wrong {
             *wrong_by_ability
@@ -150,6 +160,12 @@ struct Tried {
     closest: Option<f64>,
     sure: usize,
     guessed: usize,
+}
+
+/// Damage read on the screen has nothing after the point: it is cut, not rounded.
+fn is_near(damage: f64, amount: f64, within: f64) -> bool {
+    let cut = damage.fract().abs() < f64::EPSILON;
+    (damage / amount - 1.0).abs() <= within || cut && (0.0..1.0).contains(&(amount - damage))
 }
 
 /// Adds an amount, if none is as close.
@@ -236,14 +252,13 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
         guesses.append(&mut known);
         whole = false;
     }
-    let fits = |amounts: &[f64], within| amounts.iter().any(|&amount| gap(amount) <= within);
-    let close = if known.len() > MOST_HITS {
-        GUESSED
-    } else {
-        TOLERANCE
-    };
-    if fits(&known, close) {
-        return (Verdict::Right, tried);
+    let fits = |amounts: &[f64], within| amounts.iter().any(|&a| is_near(damage, a, within));
+    match known.len() {
+        0 => {}
+        1 if fits(&known, TOLERANCE) => return (Verdict::Right, tried),
+        1 => {}
+        _ if fits(&known, GUESSED) => return (Verdict::Among, tried),
+        _ => {}
     }
     // The likely ones first: the limit is for those that had to be looked at.
     for more in [&mut Vec::new(), &mut others, &mut unlikely] {

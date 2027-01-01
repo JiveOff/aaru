@@ -449,8 +449,11 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   fights, or the rules are wrong: the hits count as not checked. So a file with every hit raised
   shows nothing confirmed, and no finding. The same goes with a teammate of `unread`, whose
   buffs Aaru does not read in full.
-- A hit within 0.5% is confirmed. GOOD rounds the substats: 0.041% at most was seen, 0.3% is
-  the worst case. An ability with more than 4 possible amounts needs 0.1%.
+- A hit within 0.5% of the only amount it can have is confirmed. GOOD rounds the substats: 0.041%
+  at most was seen, 0.3% is the worst case. When the data does not tell which attack of an ability
+  it is, the hit can only be `inferred`, within 0.1%: with two amounts 1.2 times apart, damage
+  raised or lowered by that much would be confirmed. It still counts as one without a guess for
+  the findings.
 - A bonus for an element is one of the character's stats, and goes with them: an attack that
   keeps the stats of its launch keeps it. So do the few effects whose damage bonus is a property
   in the game's data (`damage_stats`), and the Elemental Mastery of Melt and Vaporize. The other
@@ -498,7 +501,8 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
 - Mavuika's burst takes all her Fighting Spirit, told by `special_energy`: each point adds a share
   of ATK to the burst, then for 7 s to her normal and charged attacks, not to the sprint. Files that
   tell it have the amount with the ATK of before the fight: it is worked out again (`[[poured]]`),
-  for as long as the file says.
+  for as long as the file says. The points are those at the press: what comes between it and the
+  burst is taken too (`change`), but gives nothing. 121.38 were taken once, and 120.25 counted.
 - Aaru tells some bonuses without the kind of attack they are for, when the game knows it by the
   animation (Mavuika, Arlecchino): `[[narrow]]` has it.
 - Citlali's first constellation goes by her EM: a file can tell it without the 125 EM of her second.

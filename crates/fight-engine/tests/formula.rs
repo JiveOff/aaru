@@ -210,12 +210,13 @@ fn the_burst_grows_with_the_points_it_takes() {
     events.push(burst(600, 517.5));
     let check = formula(&fight(events.clone()));
     assert!(check.findings.is_empty(), "{:?}", check.findings);
-    assert_eq!((check.confirmed, check.unchecked), (6, 0));
+    // Two attacks have that name: nothing tells which one it is.
+    assert_eq!((check.inferred, check.unchecked), (6, 0));
 
     events.extend((7..=12).map(|slash| burst(slash * 100, 310.5)));
     events.push(burst(1300, 315.0));
     let check = formula(&fight(events));
-    assert_eq!((check.confirmed, check.findings.len()), (12, 1));
+    assert_eq!((check.inferred, check.findings.len()), (12, 1));
 }
 
 fn same_hits(right: i64, wrong: i64) -> Vec<Value> {
@@ -443,7 +444,7 @@ fn a_normal_attack_can_be_stellar() {
     }
     file["team"] = json!([{ "ref": "c1", "key": "Skirk" }]);
     let check = formula_with(&file, &tables);
-    assert_eq!((check.confirmed, check.unchecked), (2, 0));
+    assert_eq!((check.inferred, check.unchecked), (2, 0));
 }
 
 #[test]
@@ -1038,7 +1039,8 @@ fn a_thundercloud_shares_its_damage() {
             let list = file["build"][list].as_array_mut().expect("a list");
             list.push(other);
         }
-        formula_with(&file, &tables).confirmed
+        let check = formula_with(&file, &tables);
+        check.confirmed + check.inferred
     };
     // 18 each, and twice as much for the one with a CRIT: 36 + 18 / 2, by 0.9.
     assert_eq!(
@@ -1071,7 +1073,7 @@ fn nightsoul_gives_base_atk() {
                 item["location"] = json!("Mavuika");
             }
         }
-        formula_with(&file, &tables).confirmed
+        formula_with(&file, &tables).inferred
     };
     // (150 + 200) x 1.2 + 50, by 0.45. The file does not tell when: both are right.
     assert_eq!((check(2, 103.5), check(2, 211.5)), (1, 1));
@@ -1289,4 +1291,20 @@ fn a_bonus_against_some_enemies_is_tried_with_and_without() {
     let hits = [207.0, 310.5, 280.0].map(|damage| normal(5000, "physical", 1, true, damage));
     let check = formula(&fight([marked].into_iter().chain(hits).collect()));
     assert_eq!((check.inferred, check.unchecked), (2, 1));
+}
+
+#[test]
+fn what_comes_after_the_press_does_not_raise_the_burst() {
+    let energy = |t: i64, change: f64| json!({ "t": t, "type": "special_energy", "of": "c1", "value": 0, "change": change });
+    let events = vec![
+        energy(-200, 5.0),
+        json!({ "t": -100, "type": "press", "by": "c1", "action": "burst" }),
+        energy(-50, 2.0),
+        energy(0, -62.0),
+        // 60 points, as above.
+        burst(100, 310.5),
+        burst(200, 331.2),
+    ];
+    let check = formula(&fight(events));
+    assert_eq!((check.inferred, check.unchecked), (1, 1));
 }
