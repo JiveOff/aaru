@@ -18,7 +18,8 @@ Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml
 - While it runs, Aaru holds a lock on `~/.local/share/aaru-data`, or on `~/.config/Aaru` as long as
   that one is in use, without any file for it. Until it has settled which one, it holds the old one
   too. See "One Aaru at a time" in [interface.md](interface.md).
-- The folders that Aaru creates have mode `0700`. An existing one keeps its own, as the rules ask.
+- The folders for the settings and the data are created with mode `0700`. An existing one keeps its
+  own, as the rules ask.
 - The data folder is not named `Aaru`: the program is installed in `~/.local/share/Aaru` by
   default, and deleting the data must never reach it.
 - `cap_net_raw`, given with `setcap`, is dropped once the socket is open, before any other

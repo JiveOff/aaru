@@ -163,6 +163,19 @@ In both cases:
   folders. Outside Windows, set `HOME` to an empty folder, with `APPDATA`, `XDG_CONFIG_HOME`,
   `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` unset. It does not come by itself with
   `--replay`.
+- **Set or unset all of these variables, never only some**: an ordinary launch moves the data of
+  older versions, and deletes the originals. Before deleting the folder of a check, look for
+  `aaru-data/accounts` in it: it can be the only copy of the real accounts. Aaru closed, repair:
+  - The new folders were temporary, not the old one (`XDG_DATA_HOME` alone, or `LOCALAPPDATA`
+    without `APPDATA`): the real accounts are in the temporary folder. Move back what is there, each
+    to its real place: `accounts`, `stages.json` and `*.secret`, then `unknown.log` and
+    `not-installed.txt` from the state folder, and the settings if `XDG_CONFIG_HOME` was set. Never
+    over one that is there: put aside first an `accounts` that a launch created since.
+  - The old folder was temporary, not the new ones (`APPDATA` alone, or `HOME` with a real
+    `XDG_DATA_HOME`): the real `aaru-data` got an `accounts` that hides what was not moved yet. Only
+    if it lacks the accounts expected, and the old folder has them: move that `accounts` out, start
+    Aaru as usual, and it moves the old data. Keep what was moved out until everything was seen in
+    Aaru. A key entered meanwhile has to be entered again, and `stages.json` may be replaced.
 - What the questions show is made up. The overlay is the real one's drawing (`Preview`): a fight
   over a drawn screen, the pity over a character's wish art, downloaded like the other images, larger than it is in the game to be readable, the chests over a
   screenshot of the game by the maintainer (`crates/aaru/assets/onboarding/game.webp`), cut to what they show,

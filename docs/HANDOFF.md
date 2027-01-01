@@ -223,7 +223,9 @@ target\driver\release\aaru.exe --replay captures\<file>.jsonl < target\driver\st
 - `steps.txt` holds one command per line: `wait 8000`, `click X Y`, `type`,
   `resize`, `screenshot <absolute path>.png`, `quit`.
 - Setting both `APPDATA` and `LOCALAPPDATA` keeps the check away from the user's real history:
-  the accounts are under the second. With `APPDATA` alone, it would open the real data.
+  the accounts are under the second. With only one of them, it would open the real data,
+  and an ordinary launch could move it into the temporary folder: read the warning under "First
+  launch" in [dev/interface.md](dev/interface.md) before deleting that folder.
 - A window cannot open from an SSH session. Start the `.cmd` with a temporary
   scheduled task (`schtasks /create … /it`, `/run`, then `/delete`).
 - The picture may land a second after the task ends: retry before assuming a

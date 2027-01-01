@@ -256,7 +256,9 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   `Summary` with `history::append`, in `aaru-data\accounts` under a temporary `LOCALAPPDATA`, and
   start Aaru with it and a temporary `APPDATA`. Outside Windows: in
   `.local/share/aaru-data/accounts` under a temporary `HOME`, with `APPDATA`, `XDG_CONFIG_HOME`,
-  `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` unset.
+  `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` unset. With only some of them, the
+  real data can move into the temporary folder: read the warning under "First launch" in
+  [interface.md](interface.md) before deleting it.
 
 ## Shields of enemies
 
