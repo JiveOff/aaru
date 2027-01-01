@@ -128,6 +128,8 @@ pub fn a_fight() -> Fight {
         }],
         own: [(1, AVATAR)].into(),
         field: vec![(999_500, 1)],
+        fps: vec![(1_000_000, 60)],
+        pings: vec![(1_000_000, 14)],
         vitals: vec![
             vital(1, Gauge::Hp, 20_000.0),
             vital(1, Gauge::Energy, 60.0),

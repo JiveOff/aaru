@@ -87,6 +87,8 @@ pub enum Command {
     TalkEnd,
     LoadingEnd,
     Menu,
+    Heartbeat,
+    Pings,
     FirstEffects,
     Abilities,
     Reaction,
@@ -137,6 +139,8 @@ pub struct Protocol {
     pub motion: Motion,
     pub talk: Talk,
     pub menu: Menu,
+    pub heartbeat: Heartbeat,
+    pub pings: Pings,
     pub hit: Hit,
     pub heal: Heal,
     pub appear: Appear,
@@ -216,7 +220,7 @@ impl Protocol {
         items.filter(|(id, _)| *id != self.union.command).collect()
     }
 
-    fn commands(&self) -> [(u16, Command); 49] {
+    fn commands(&self) -> [(u16, Command); 51] {
         [
             (self.area.command, Command::Area),
             (self.scene.command, Command::Scene),
@@ -237,6 +241,8 @@ impl Protocol {
             (self.talk.end, Command::TalkEnd),
             (self.loading.end, Command::LoadingEnd),
             (self.menu.command, Command::Menu),
+            (self.heartbeat.command, Command::Heartbeat),
+            (self.pings.command, Command::Pings),
             (self.first_effects.command, Command::FirstEffects),
             (self.abilities.command, Command::Abilities),
             (self.reaction.command, Command::Reaction),
@@ -428,6 +434,21 @@ pub struct Talk {
 pub struct Menu {
     pub command: u16,
     pub open: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Heartbeat {
+    pub command: u16,
+    pub fps: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Pings {
+    pub command: u16,
+    pub player: u32,
+    pub ping: u32,
 }
 
 #[derive(Debug, Deserialize)]
