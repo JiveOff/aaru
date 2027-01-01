@@ -163,8 +163,7 @@ def plain_changes(modifier, fixed):
             continue
         tests = mixin.get("predicates") or []
         reach = {t.get("attackType") for t in tests if t["$type"] == "ByAttackType"}
-        # "Default" is for any attack.
-        limit["reach"] = next(iter(reach - {"Default"}), "").lower()
+        limit["reach"] = next(iter(reach), "").lower()
         for name, stat in buffs.BONUSES.items():
             if value := mixin.get(name):
                 limits = {k: v for k, v in limit.items() if v}
@@ -395,7 +394,9 @@ class Formulas:
                 holders = {"holders": holders} if holders else {}
                 found += [c | holders for c in plain_changes(modifier, fixed)]
             levels = [[change(name, c, numbers) for c in found] for numbers in rows]
-            if found:
+            # Some are there without an amount of their own.
+            levels = [[c for c in changes if c["value"] != 0] for changes in levels]
+            if any(levels):
                 return {"ability": name_hash(name), "levels": levels}
         return None
 
@@ -408,8 +409,8 @@ class Formulas:
         element = p.get("elementType")
         # As in build_buffs.py.
         hit["element"] = buffs.ELEMENTS.get({"Electric": "Elec"}.get(element, element), "physical")
-        if (reach := p.get("attackType")) in ("Melee", "Range"):
-            hit["reach"] = reach.lower()
+        # Left out for the default type, which some effects are for.
+        hit["reach"] = p.get("attackType", "Default").lower()
         if direct:
             hit["direct"] = REACTIONS.get(tag, tag)
         if crit := tokens(p.get("bonusCriticalHurt")):

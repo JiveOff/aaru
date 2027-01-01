@@ -81,7 +81,8 @@ pub(crate) struct Attack {
     pub element: Option<String>,
     /// The reaction whose damage it deals.
     pub direct: Option<String>,
-    /// `melee` or `range`, which some effects are limited to.
+    /// `melee`, `range`, `none` or `default`: some effects are for one only. Not known for the
+    /// animated ones.
     pub reach: Option<String>,
     pub formula: Formula,
     /// Added to the character's own.

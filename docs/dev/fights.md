@@ -353,7 +353,7 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   nor a condition. If the file has an event for the same effect, that one is used.
 - The passives and constellations have an `always` too. When the amount goes by a stat (Emblem of
   Severed Fate, Furina's second passive), it is a `formula` of the stats of that moment, with its
-  limit in `most`. `reach` is for those that only raise melee or ranged attacks. Without an amount
+  limit in `most`. `reach` is the type of attack (melee, range, none, default) that some are for only. Without an amount
   that the data tells, the hits it would raise are not checked.
 - Older files have no event for the Pyro, Hydro and Dendro resonances: `rules.toml` has their
   stats, for full teams.

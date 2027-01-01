@@ -278,7 +278,7 @@ impl<'a> Scene<'a> {
                     stat if stat == own => &mut given.bonus,
                     _ => continue,
                 };
-                if buff.only.is_some() {
+                if buff.only.is_some() || change.reach.is_some() && attack.reach.is_none() {
                     return None;
                 }
                 let follows = RULES.follows.iter().find(|r| r.ability.is(&buff.ability));

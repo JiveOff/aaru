@@ -165,7 +165,7 @@ pub(crate) struct Change {
     /// For an amount that follows a stat of who has the buff. Never from a file.
     #[serde(skip)]
     pub formula: Option<Formula>,
-    /// `melee` or `range`. Never from a file.
+    /// The type of attacks that it is for, if not any. Never from a file.
     #[serde(skip)]
     pub reach: Option<String>,
 }

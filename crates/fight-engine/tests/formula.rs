@@ -569,9 +569,13 @@ fn a_passive_can_follow_a_stat_up_to_a_limit() {
     let check = formula_with(&fight(vec![hit(100, 248.4)]), &tables);
     assert_eq!((check.confirmed, check.unchecked), (1, 0));
     // For the other attacks only.
-    tables["characters"]["Skirk"]["talents"]["a2"]["always"] = given("melee");
+    tables["characters"]["Skirk"]["talents"]["a2"]["always"] = given("default");
     let check = formula_with(&fight(vec![hit(100, 207.0)]), &tables);
     assert_eq!((check.confirmed, check.unchecked), (1, 0));
+    // An attack whose type is not known.
+    tables["abilities"]["2"]["attacks"][0]["reach"] = json!(null);
+    let check = formula_with(&fight(vec![hit(100, 207.0)]), &tables);
+    assert_eq!(check.reasons[&Reason::Amount], 1);
 }
 
 #[test]
