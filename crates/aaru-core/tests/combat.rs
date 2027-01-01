@@ -2831,6 +2831,9 @@ fn tells_where_energy_and_hp_come_from() {
     combat.command(1513, reasons, &why(DANICA, 1002, -20.0, &[]));
     combat.command(1520, values, &set(DANICA, 1002, 45.0));
     combat.command(1536, reasons, &why(DANICA, 1002, 5.5, &picked(2006)));
+    // Another change than the value just told.
+    combat.command(1550, values, &set(DANICA, 1002, 50.0));
+    combat.command(1560, reasons, &why(DANICA, 1002, 1.0, &picked(2018)));
     // Not of the team.
     let usual = [group(p().team.entity, &avatar(OTHER, 10000007))];
     let usual = group(p().team.member, &usual);
@@ -2863,6 +2866,8 @@ fn tells_where_energy_and_hp_come_from() {
         { "t": 510, "type": "energy", "of": "c1", "value": 39.5, "max": 60.0, "change": -20.0 },
         { "t": 520, "type": "energy", "of": "c1", "value": 45.0, "max": 60.0,
           "change": 5.5, "cause": "orb", "element": "cryo" },
+        { "t": 560, "type": "energy", "of": "c1", "value": 51.0, "max": 60.0,
+          "change": 1.0, "cause": "particle", "element": "hydro" },
     ]);
     assert_eq!(serde_json::Value::from(told), expected);
 }
