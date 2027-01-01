@@ -4,6 +4,7 @@ use super::{
     Combat, Element, End, EntityId, Fight, Hit, HitKey, Kind, Move, OPENING_MS, Seen, Source, Timer,
 };
 use crate::combat::buffs::{self, Buff};
+use crate::combat::moves::point;
 use crate::combat::origins::{self, Origin};
 use crate::combat::reactions::Reaction;
 use crate::combat::steps;
@@ -217,6 +218,9 @@ impl Combat {
             on_cryo: self.cryo.contains_key(&target),
             event: result.int(p.hit.event).filter(|e| buffs::uses_event(*e)),
             step: step.or_else(|| made?.step),
+            impact: result
+                .message(p.hit.collision)
+                .and_then(|collision| point(collision.message(p.hit.point)?)),
         }
     }
 
@@ -241,12 +245,20 @@ impl Combat {
         let Some(fight) = self.fights.back_mut() else {
             return;
         };
+        if let Some(id) = self.mover
+            && let Some(place) = self.places.get(&id)
+        {
+            fight.place(id, *place);
+        }
         if taken {
             fight.taken.push(hit);
             return;
         }
         if let Some(enemy) = self.entities.get(&hit.target) {
             fight.enemies.insert(hit.target, enemy.clone());
+            if let Some(place) = self.places.get(&hit.target) {
+                fight.place(hit.target, *place);
+            }
         }
         // The HP left comes after the hit: this is what the enemy had before.
         fight.note(hit.at, hit.target, &self.gauges);

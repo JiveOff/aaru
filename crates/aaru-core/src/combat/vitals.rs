@@ -297,6 +297,7 @@ mod tests {
             on_cryo: false,
             event: None,
             step: None,
+            impact: None,
         }
     }
 

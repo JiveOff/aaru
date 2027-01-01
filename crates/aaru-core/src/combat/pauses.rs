@@ -82,6 +82,7 @@ impl Fight {
         hits.into_iter().flatten().for_each(|h| sooner(&mut h.at));
         fight.casts.iter_mut().for_each(|c| sooner(&mut c.at));
         fight.distances.iter_mut().for_each(|d| sooner(&mut d.at));
+        fight.positions.iter_mut().for_each(|p| sooner(&mut p.at));
         fight.motions.iter_mut().for_each(|m| sooner(&mut m.at));
         fight.reactions.iter_mut().for_each(|r| sooner(&mut r.at));
         fight

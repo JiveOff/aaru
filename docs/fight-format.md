@@ -86,6 +86,7 @@ the game was paused, when it is sure of it.
 | `on_cryo` | no | `true` if the enemy already had Cryo on it, or was Frozen, before this hit |
 | `action` | no | For an attack of the player's characters: `normal`, `charged` or `plunge`. The attacks of a skill's stance have it too: `normal` can come with `origin` `skill` or `other`. Missing if it is something else, or not identified |
 | `step` | no | Which hit of the string, from 1, for `normal` |
+| `impact` | no | Where it landed, as `at` of `position` |
 
 A hit whose `from` and `to` are the same enemy is damage it does to itself, such as
 a broken shield. It is not the team's damage.
@@ -233,6 +234,26 @@ fight.
 ### `distance`: distance to the nearest enemy
 
 `by`, and `meters`, height ignored. It holds until the next `distance` event.
+
+### `position`: where someone was
+
+`of`, the `ref` of a character or of an enemy, and `at`, three numbers in metres in the
+game's world: the height is the second one. Two places are only worth comparing within a file.
+
+The game does not tell them at each hit: about twice a second for the character who is played,
+and for an enemy when it moves, sometimes seconds apart. Each event is what was told, at the time
+when it was told, and writers do not guess the rest:
+
+- to place someone at a hit, take the events before and after it, and go from one to the other
+  in a straight line. The first event of someone can be long before the fight: they had not
+  moved since. One event of each can follow the last hit, for that reason;
+- the result is often within 30 cm, but metres away during a dash or a jump of the enemy. A rule
+  such as "within 8 m" is not settled near its limit;
+- `impact` is exact, at the time of the hit, but it is on the enemy's body, and not at its
+  centre;
+- a character off the field has no position: the game counts from the one who is played.
+
+A file without any may come from a writer that does not record them.
 
 ### `motion`: how a character moves
 

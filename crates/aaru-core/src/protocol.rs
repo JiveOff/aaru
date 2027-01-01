@@ -480,6 +480,8 @@ pub struct Hit {
     pub ability_caster: u32,
     pub ability_number: u32,
     pub ability_place: u32,
+    pub collision: u32,
+    pub point: u32,
     pub amplified: u32,
     pub added: u32,
 }
