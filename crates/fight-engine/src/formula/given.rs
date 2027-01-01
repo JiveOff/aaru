@@ -45,11 +45,18 @@ pub(super) fn buffs(
             let to = file
                 .team
                 .iter()
-                .filter(|to| rule.team || to.name == member.name);
+                .filter(|to| rule.team || rule.others != (to.name == member.name));
             let mut stats = rule.stats.clone();
             if !rule.by_elements.is_empty() {
                 let count = elements.len().checked_sub(1);
                 let value = count.and_then(|index| rule.by_elements.get(index));
+                for change in &mut stats {
+                    change.value = value.copied();
+                }
+            }
+            if !rule.by_refinement.is_empty() {
+                let level = (sheet.weapon.refinement as usize).checked_sub(1);
+                let value = level.and_then(|level| rule.by_refinement.get(level));
                 for change in &mut stats {
                     change.value = value.copied();
                 }
@@ -141,7 +148,8 @@ pub(super) fn element_of<'a>(member: &Member, tables: &'a Tables) -> Option<&'a 
 
 fn applies(rule: &Given, sheet: &Sheet) -> bool {
     let character = sheet.character;
-    rule.of == character.key
+    let held = rule.weapon.as_ref() == Some(&sheet.weapon.key);
+    (rule.of == character.key || held)
         && character.constellation >= rule.constellation
         && character.ascension >= rule.ascension
 }

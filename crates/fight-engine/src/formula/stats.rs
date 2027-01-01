@@ -7,12 +7,17 @@ use crate::tables::{Stats, Tables};
 
 /// What everyone has.
 const CRIT_DAMAGE: f64 = 0.5;
+/// Some characters have that much more of their base stats, in the Stygian Onslaught and in a
+/// few other places. Only their highest HP tells it.
+const BOOST: f64 = 0.2;
 
 pub(super) struct Sheet<'a> {
     pub character: &'a Character,
     pub weapon: &'a Weapon,
     stats: Stats,
     worn: HashMap<&'a str, usize>,
+    /// The boost is only what fits best: the file does not tell it.
+    pub supposed: bool,
 }
 
 impl<'a> Sheet<'a> {
@@ -25,6 +30,7 @@ impl<'a> Sheet<'a> {
             weapon,
             stats: Stats::from([("critDMG_".into(), CRIT_DAMAGE), ("enerRech_".into(), 1.0)]),
             worn: HashMap::new(),
+            supposed: false,
         };
         let kind = tables.characters.get(key)?;
         sheet.add_all(&tables.character_stats(kind, character.level)?);
@@ -67,6 +73,13 @@ impl<'a> Sheet<'a> {
     fn add_all(&mut self, stats: &Stats) {
         for (stat, value) in stats {
             self.add(stat, *value);
+        }
+    }
+
+    /// By `1.0` to boost the base stats, `-1.0` to go back.
+    pub fn boost(&mut self, by: f64) {
+        for stat in ["atk_", "hp_", "def_"] {
+            self.add(stat, by * BOOST);
         }
     }
 

@@ -388,7 +388,20 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   Lunar-Crystallize was never seen. The buffs of these cases are written by hand: they prove the
   formulas, not that Aaru records the buffs. Only amounts, gear and rules go there: no link, name or UID.
 - Not in the file: Arlecchino's Bond of Life (absorbed at the charged attack, then x 0.925 at each
-  normal attack), and the 20% of HP, ATK and DEF that the Stygian Onslaught gives to some.
+  normal attack).
+- Some fights raise the base HP, ATK and DEF of some characters by 20%, and no event tells it: seen
+  in the Stygian Onslaught, and for Furina and Xingqiu elsewhere, for a reason still unknown. Their
+  highest HP tells it when the file has it. If not, it is supposed when it explains at least three
+  hits and more than twice as many as without, which are then only `inferred` (`settle_boosts`).
+- Some bosses change all their resistances during the fight (`phases.rs`): +200% then -50%, +120%
+  then +70% then -40% were seen. No event tells it. The change is found from the hits of everyone
+  on that boss, by steps of 10%, from -50% to +400%, never by less than 30%: a smaller one would
+  explain hits that somebody raised by 5%. What it explains is only `inferred`.
+- A reaction deals damage by itself (`alone.rs`): a share of `reaction_levels`, 16 x EM /
+  (EM + 2000), the reaction bonuses and the resistance, without DEF. The hit keeps the ability of the
+  attack that triggered it, and is known by its element or by the `reaction` event beside it.
+- A bonus can grow with time (`[[grows]]`, Yelan's burst): near a step, the other value is tried as
+  a guess.
 - DEF: what lowers the DEF of the enemy (`def%`, 90% at most) and what the attack ignores of it
   (`ignored_def`) multiply each other.
 - A buff without its amount leaves its hits out, unless a `[[bonus]]` of `rules.toml` works it out

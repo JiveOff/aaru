@@ -2,19 +2,25 @@
 
 use std::collections::HashMap;
 
-use super::Raise;
 use super::expression::work_out;
 use super::given::{self, ALWAYS};
+use super::member::Member;
 use super::rules::{Follows, Named, RULES};
 use super::stats::Sheet;
-use crate::file::{Blow, Buff, Change, Enemy, File, What};
-use crate::tables::{Attack, Limit, Tables};
+use super::{Raise, Verdict, alone, phases, verdict};
+use crate::file::{self, Blow, Buff, Change, Enemy, File, What};
+use crate::report::Reason;
+use crate::tables::{Attack, Limit, Tables, Token};
 
 /// Between a reaction and the hit that it raises.
 const TOGETHER: i64 = 200;
 /// A hit sent just before the end of a buff can come after it.
 const LATE: i64 = 60;
 const MOST_MAYBE: usize = 3;
+/// The substats are rounded.
+const SAME_HEALTH: f64 = 0.002;
+/// Hits that must fit before a boost is supposed.
+const LEAST_FITS: usize = 3;
 
 pub(super) struct Scene<'a> {
     pub file: &'a File,
@@ -24,6 +30,8 @@ pub(super) struct Scene<'a> {
     pub strikes: Vec<Strike<'a>>,
     buffs: Vec<(i64, Buff)>,
     swaps: Vec<(i64, &'a str)>,
+    /// Of the resistances, by hit.
+    shifts: HashMap<usize, f64>,
 }
 
 pub(super) struct Strike<'a> {
@@ -119,6 +127,7 @@ impl<'a> Scene<'a> {
             strikes: Vec::new(),
             buffs: Vec::new(),
             swaps: Vec::new(),
+            shifts: HashMap::new(),
         };
         if let Some(build) = &file.build {
             let sheets = file.team.iter().filter_map(|member| {
@@ -163,7 +172,68 @@ impl<'a> Scene<'a> {
             scene.swaps = actors(file);
         }
         scene.buffs = given::buffs(file, tables, &scene.sheets);
+        scene.settle_boosts();
+        scene.shifts = phases::find(&scene, tables);
         scene
+    }
+
+    fn boost(&mut self, name: &str, by: f64) {
+        if let Some(sheet) = self.sheets.get_mut(name) {
+            sheet.boost(by);
+        }
+    }
+
+    /// Finds whose base stats are boosted.
+    fn settle_boosts(&mut self) {
+        for member in &self.file.team {
+            let name = member.name.as_str();
+            let usual = self.full_health(name);
+            self.boost(name, 1.0);
+            let boosted = self.full_health(name);
+            let told = usual + boosted > 0;
+            if told && boosted > usual {
+                continue;
+            }
+            let fits = if told { 0 } else { self.fits(member) };
+            self.boost(name, -1.0);
+            if fits >= LEAST_FITS && fits > 2 * self.fits(member) {
+                self.boost(name, 1.0);
+                if let Some(sheet) = self.sheets.get_mut(name) {
+                    sheet.supposed = true;
+                }
+            }
+        }
+    }
+
+    /// How many times the highest HP that the file tells is the one worked out.
+    fn full_health(&self, name: &str) -> usize {
+        let told = self
+            .file
+            .events
+            .iter()
+            .filter_map(|event| match &event.what {
+                What::Hp(level) if level.of == name => Some((event.t, level.max?)),
+                _ => None,
+            });
+        let same = told.filter(|(t, max)| {
+            let hp = self.stat("@hp", name, t + 1);
+            hp.is_some_and(|hp| (max / hp - 1.0).abs() < SAME_HEALTH)
+        });
+        same.count()
+    }
+
+    /// The hits of a character that the formula explains.
+    fn fits(&self, member: &file::Member) -> usize {
+        let Some(known) = Member::new(self, self.tables, member) else {
+            return 0;
+        };
+        let own = self.strikes.iter().enumerate();
+        let own = own.filter(|(_, strike)| !strike.absorbed && known.owns(strike.blow));
+        let fit = own.filter(|(place, _)| {
+            let (verdict, _) = verdict(self, &known, *place);
+            matches!(verdict, Verdict::Right | Verdict::Inferred)
+        });
+        fit.count()
     }
 
     fn is_ours(&self, blow: &Blow) -> bool {
@@ -192,6 +262,15 @@ impl<'a> Scene<'a> {
                 (same && raises).then_some(reaction)
             }
             _ => None,
+        })
+    }
+
+    /// Whether who deals a hit triggered this reaction with it.
+    pub fn triggers(&self, strike: &Strike, wanted: &str) -> bool {
+        self.file.events.iter().any(|event| {
+            let same = matches!(&event.what, What::Reaction { from, reaction, .. }
+                if *from == strike.blow.from && reaction.as_deref() == Some(wanted));
+            same && (event.t - strike.t).abs() <= TOGETHER
         })
     }
 
@@ -314,6 +393,16 @@ impl<'a> Scene<'a> {
         Some(usual + self.plain("resist", enemy, t)? + self.plain(&own, enemy, t)?)
     }
 
+    /// What the hit can be worth if a reaction dealt it.
+    pub fn alone(&self, member: &Member, place: usize) -> Result<Vec<f64>, Reason> {
+        alone::amounts(self, self.tables, member, place)
+    }
+
+    /// What no buff tells of the resistance to a hit.
+    pub fn shift(&self, place: usize) -> f64 {
+        self.shifts.get(&place).copied().unwrap_or_default()
+    }
+
     /// Whether the file already tells the flat damage of an effect.
     pub fn adds_flat(&self, ability: u64, name: &str, t: i64) -> bool {
         self.on(name, t).any(|(_, buff)| {
@@ -365,7 +454,12 @@ impl<'a> Scene<'a> {
                 let scoped = !change.attacks.is_empty()
                     || !change.elements.is_empty()
                     || !change.reactions.is_empty();
-                let near = at == ALWAYS && RULES.near.iter().any(|r| r.ability.is(&buff.ability));
+                let near = at == ALWAYS
+                    && (RULES.near.iter().any(|r| r.ability.is(&buff.ability))
+                        || RULES
+                            .given
+                            .iter()
+                            .any(|r| r.maybe && r.ability.is(&buff.ability)));
                 let stat = match change.stat.as_str() {
                     "flat_damage" => Stat::Flat,
                     "crit_damage" if scoped && blow.crit == Some(true) => Stat::CritDamage,
@@ -386,16 +480,34 @@ impl<'a> Scene<'a> {
                     Some("some_attacks") => limited.is_none(),
                     Some(_) => true,
                 };
-                let follows = self.follows(buff);
+                let follows = self.follows(buff, change);
                 let untold = RULES.untold.iter().find(|r| r.ability.is(&buff.ability));
+                let grows = RULES.grows.iter().find(|r| r.ability.is(&buff.ability));
+                let grows = grows.filter(|_| change.value.is_none());
                 let maybe = near || only || follows.is_some_and(|rule| rule.maybe);
+                if let Some(rule) = grows {
+                    let press = self.pressed(buff.from.as_deref()?, &rule.press, strike.t)?;
+                    let (value, other) = rule.amount(strike.t - press);
+                    given.add(stat, value);
+                    given.maybe.extend(other.map(|value| Maybe {
+                        stat,
+                        value,
+                        likely: false,
+                    }));
+                    continue;
+                }
                 let value = match (follows, untold) {
                     (Some(rule), _) if rule.untold => match change.value {
                         Some(value) => value,
                         None => self.stat(&rule.stat, buff.from.as_deref()?, at)? * rule.ratio,
                     },
                     (Some(rule), _) => {
-                        let amount = self.stat(&rule.stat, buff.from.as_deref()?, t)? * rule.ratio;
+                        let giver = buff.from.as_deref()?;
+                        let number = match &rule.number {
+                            Some(number) => self.number(giver, number)?,
+                            None => 0.0,
+                        };
+                        let amount = self.stat(&rule.stat, giver, t)? * (number + rule.ratio);
                         rule.most.map_or(amount, |most| amount.min(most))
                     }
                     (_, Some(rule)) => change.value.unwrap_or_else(|| {
@@ -423,12 +535,33 @@ impl<'a> Scene<'a> {
         Some(given)
     }
 
-    fn follows(&self, buff: &Buff) -> Option<&'static Follows> {
+    /// The last time that someone started their skill or burst.
+    pub fn pressed(&self, name: &str, wanted: &str, t: i64) -> Option<i64> {
+        let events = self.file.events.iter().rev();
+        let mut before = events.skip_while(|event| event.t > t);
+        before.find_map(|event| match &event.what {
+            What::Press { by, action, .. } if by == name && action == wanted => Some(event.t),
+            _ => None,
+        })
+    }
+
+    /// A number of a talent of someone.
+    fn number(&self, name: &str, number: &str) -> Option<f64> {
+        let member = self.file.team.iter().find(|member| member.name == name)?;
+        Member::new(self, self.tables, member)?.number(&Token::Name(number.to_owned()))
+    }
+
+    fn follows(&self, buff: &Buff, change: &Change) -> Option<&'static Follows> {
         let from = buff.from.as_deref().and_then(|from| self.sheet(from));
         let constellation = from.map_or(0, |sheet| sheet.character.constellation);
         let rules = RULES.follows.iter();
         rules
             .filter(|r| r.ability.is(&buff.ability) && r.constellation <= constellation)
+            .filter(|r| {
+                r.reaction
+                    .as_ref()
+                    .is_none_or(|r| change.reactions.contains(r))
+            })
             .max_by_key(|rule| rule.constellation)
     }
 
@@ -455,8 +588,10 @@ impl<'a> Scene<'a> {
             limits.iter().filter(same).any(allows)
         } else if limits.iter().any(|limit| part(&limit)) {
             limits.iter().filter(part).any(allows)
-        } else {
+        } else if told.is_empty() {
             limits.iter().any(allows)
+        } else {
+            return None;
         })
     }
 
@@ -506,12 +641,10 @@ fn actors(file: &File) -> Vec<(i64, &str)> {
 
 /// The effect whose amounts replace each other.
 fn step(buff: &Buff) -> Option<u64> {
-    let gives_atk = buff
-        .stats
-        .iter()
-        .any(|change| change.stat.starts_with("atk"));
-    let mut replaced = RULES.replaced.iter().filter(|_| gives_atk);
-    let known = replaced.any(|ability| ability.is(&buff.ability));
+    let known = RULES.replaced.iter().any(|rule| {
+        let mut stats = buff.stats.iter();
+        rule.ability.is(&buff.ability) && stats.any(|c| c.stat.starts_with(&rule.stat))
+    });
     buff.ability.hash().filter(|_| known)
 }
 

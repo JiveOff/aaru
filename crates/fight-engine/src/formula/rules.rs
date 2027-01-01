@@ -16,9 +16,10 @@ pub(super) static RULES: LazyLock<Rules> =
 pub(super) struct Rules {
     pub tried: Vec<String>,
     pub unread: Vec<String>,
-    pub replaced: Vec<Named>,
+    pub replaced: Vec<Replaced>,
     pub follows: Vec<Follows>,
     pub untold: Vec<Untold>,
+    pub grows: Vec<Grows>,
     pub resonance: Vec<Resonance>,
     pub given: Vec<Given>,
     pub near: Vec<Near>,
@@ -58,10 +59,23 @@ impl Named {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub(super) struct Replaced {
+    pub ability: Named,
+    /// The start of its name.
+    pub stat: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct Follows {
     pub ability: Named,
+    /// Only the amount for this reaction.
+    pub reaction: Option<String>,
     pub stat: String,
+    #[serde(default)]
     pub ratio: f64,
+    /// Added to `ratio`: a number of a talent of the giver, such as `burst%4`.
+    pub number: Option<String>,
     pub most: Option<f64>,
     /// The amount never changes, but the file may not have it: the stat is that of the start.
     #[serde(default)]
@@ -83,6 +97,40 @@ pub(super) struct Untold {
     pub off_field: Option<i64>,
 }
 
+/// An amount that grows with time, from an action of its giver.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Grows {
+    pub ability: Named,
+    pub press: String,
+    /// From the press to the first amount.
+    pub wait: i64,
+    pub every: i64,
+    pub first: f64,
+    pub step: f64,
+    pub most: f64,
+}
+
+impl Grows {
+    /// The amount this long after the press, and what the step before or after would change, near
+    /// it.
+    pub fn amount(&self, since: i64) -> (f64, Option<f64>) {
+        let at = |since: i64| {
+            let steps = (since - self.wait).max(0) / self.every;
+            (self.first + self.step * steps as f64).min(self.most)
+        };
+        let amount = at(since);
+        let around = [at(since - AROUND), at(since + AROUND)];
+        let other = around
+            .into_iter()
+            .find(|other| (other - amount).abs() > 1e-9);
+        (amount, other.map(|other| other - amount))
+    }
+}
+
+/// How far a step can be from its usual time.
+const AROUND: i64 = 90;
+
 /// What two characters of an element give a full team, used when the file does not have it.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -96,7 +144,10 @@ pub(super) struct Resonance {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Given {
+    #[serde(default)]
     pub of: String,
+    /// Instead of `of`: whoever holds it.
+    pub weapon: Option<String>,
     #[serde(default)]
     pub constellation: u32,
     #[serde(default)]
@@ -105,10 +156,18 @@ pub(super) struct Given {
     /// To everyone, or only to who gives it.
     #[serde(default)]
     pub team: bool,
+    /// To everyone but who gives it.
+    #[serde(default)]
+    pub others: bool,
+    /// Nothing tells if the hit has it, but it usually does.
+    #[serde(default)]
+    pub maybe: bool,
     pub stats: Vec<Change>,
     /// The amount with one element in the team, then with two...
     #[serde(default)]
     pub by_elements: Vec<f64>,
+    #[serde(default)]
+    pub by_refinement: Vec<f64>,
 }
 
 /// A weapon's damage bonus that lasts as long as an enemy is near, used when the file does not
@@ -241,6 +300,14 @@ pub(super) struct Bonus {
     #[serde(default)]
     pub constellation: u32,
     pub element: Option<String>,
+    /// Only these, if there are some.
+    #[serde(default)]
+    pub abilities: Vec<Named>,
+    /// How many of the team pick the value.
+    pub by_member: Option<ByMember>,
+    /// Nothing tells if the hit has it.
+    #[serde(default)]
+    pub maybe: bool,
     /// Numbers, or `talent%number`.
     #[serde(default)]
     pub values: Vec<Token>,
@@ -257,6 +324,15 @@ pub(super) struct Bonus {
     pub started: Option<Started>,
     /// How many of these hits picks the value.
     pub counted: Option<Counted>,
+}
+
+/// The first value is for one member of an element, and nothing without any.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ByMember {
+    pub element: String,
+    /// The constellation that counts one more.
+    pub more: u32,
 }
 
 /// CRIT DMG of one attack only, told by a parameter of its formula.

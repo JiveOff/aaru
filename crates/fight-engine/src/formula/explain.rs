@@ -25,6 +25,7 @@ pub(crate) fn explain(file: &File, tables: &Tables) -> Vec<Value> {
             Verdict::Unknown(reason) => ("not_checked", Some(reason)),
         };
         let mut hit = told(&scene, strike, tables);
+        hit["enemy"]["shift"] = json!(scene.shift(place));
         hit["character"] = json!(member.key);
         hit["verdict"] = json!(verdict);
         hit["reason"] = json!(reason);

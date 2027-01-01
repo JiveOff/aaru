@@ -1,10 +1,12 @@
 //! The damage of each hit, worked out again from the gear, the talents, the buffs and the
 //! enemy, with the game's own formulas.
 
+mod alone;
 mod explain;
 mod expression;
 mod given;
 mod member;
+mod phases;
 mod rules;
 mod scene;
 mod stats;
@@ -134,6 +136,8 @@ impl<'s, 'a> Tally<'s, 'a> {
 /// The amounts that were tried for a hit.
 #[derive(Default)]
 struct Tried {
+    /// The sure ones, then the guesses.
+    amounts: Vec<f64>,
     closest: Option<f64>,
     sure: usize,
     guessed: usize,
@@ -185,12 +189,29 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
             add(amounts, expected);
         }
     }
+    match scene.alone(member, place) {
+        Ok(amounts) if amounts.is_empty() => {}
+        Ok(amounts) => {
+            whole = false;
+            amounts
+                .into_iter()
+                .for_each(|amount| add(&mut known, amount));
+        }
+        Err(reason) => missing = missing.or(Some(reason)),
+    }
     let all = known.iter().chain(&guesses).chain(&others).copied();
     let tried = Tried {
+        amounts: all.clone().collect(),
         closest: all.min_by(|a, b| gap(*a).total_cmp(&gap(*b))),
         sure: known.len(),
         guessed: guesses.len() + others.len(),
     };
+    let from = strike.blow.from.as_deref();
+    let supposed = from.is_some_and(|from| scene.sheet(from).is_some_and(|sheet| sheet.supposed));
+    if supposed || scene.shift(place) != 0.0 {
+        guesses.append(&mut known);
+        whole = false;
+    }
     let fits = |amounts: &[f64], within| amounts.iter().any(|&amount| gap(amount) <= within);
     let close = if known.len() > MOST_HITS {
         GUESSED
@@ -250,7 +271,8 @@ fn expected(
     let resisted = resisted(
         scene
             .resistance(&blow.to, element, strike.t)
-            .ok_or(Reason::Enemy)?,
+            .ok_or(Reason::Enemy)?
+            + scene.shift(place),
     );
     if let Some(reaction) = direct {
         let mastery = scene.stat("@em", from, recipe.at);

@@ -17,8 +17,12 @@ unread = [
     "Xianyun",
 ]
 
-# The ATK they give changes by steps: a new amount comes while the one before still lasts.
-replaced = ["Weapon_Catalyst_Bludnye", "Avatar_Vodyanitsa_ElementalArt"]
+# What they give changes by steps: a new amount comes while the one before still lasts.
+replaced = [
+    { ability = "Weapon_Catalyst_Bludnye", stat = "atk" },
+    { ability = "Avatar_Vodyanitsa_ElementalArt", stat = "atk" },
+    { ability = "Avatar_Lauma_ElementalBurst", stat = "flat_damage" },
+]
 
 # The event has the amount of when it was given, but it follows a stat of who gave it.
 [[follows]]
@@ -36,6 +40,35 @@ ability = "Avatar_Alyosha_PermanentSkill_2"
 stat = "@recharge"
 ratio = 0.35
 most = 0.7
+
+# The files have it without what raises her Elemental Mastery in the fight.
+[[follows]]
+ability = "Avatar_Lauma_ElementalBurst"
+reaction = "lunar_bloom"
+stat = "@em"
+number = "burst%4"
+
+[[follows]]
+ability = "Avatar_Lauma_ElementalBurst"
+reaction = "lunar_bloom"
+stat = "@em"
+number = "burst%4"
+ratio = 4.0
+constellation = 2
+
+[[follows]]
+ability = "Avatar_Lauma_ElementalBurst"
+reaction = "bloom"
+stat = "@em"
+number = "burst%3"
+
+[[follows]]
+ability = "Avatar_Lauma_ElementalBurst"
+reaction = "bloom"
+stat = "@em"
+number = "burst%3"
+ratio = 5.0
+constellation = 2
 
 # Older files do not tell these amounts.
 [[follows]]
@@ -91,6 +124,16 @@ ability = "Relic_OffStageArtDamageUp"
 value = 0.25
 off_field = 2000
 
+# Grows from the start of her burst, not from when someone gets it. Seen in two recordings.
+[[grows]]
+ability = "Avatar_Yelan_ElementalBurst_Dice"
+press = "burst"
+wait = 1255
+every = 980
+first = 0.01
+step = 0.035
+most = 0.5
+
 # What older files leave out.
 [[resonance]]
 element = "pyro"
@@ -136,6 +179,23 @@ ascension = 1
 ability = "Avatar_Yelan_PermanentSkill_1"
 stats = [{ stat = "hp%" }]
 by_elements = [0.06, 0.12, 0.18, 0.3]
+
+# Against the enemies that she marked.
+[[given]]
+of = "Nahida"
+constellation = 2
+ability = "Avatar_Nahida_Constellation_2"
+team = true
+maybe = true
+stats = [{ stat = "crit_damage", value = 0.2, reactions = ["lunar_bloom"] }]
+
+# For the others. Some files only tell it for who came on the field first.
+[[given]]
+weapon = "AThousandFloatingDreams"
+ability = "Weapon_Catalyst_Ayus"
+others = true
+stats = [{ stat = "em" }]
+by_refinement = [40.0, 42.0, 44.0, 46.0, 48.0]
 
 [[near]]
 weapon = "AquaSimulacra"
@@ -294,6 +354,15 @@ of = "Clorinde"
 constellation = 4
 kind = "burst"
 values = [2.0]
+
+# While her burst lasts, by the Pyro members, with one more from her first constellation.
+[[bonus]]
+of = "Nahida"
+kind = "skill"
+abilities = ["Avatar_Nahida_ElementalArt"]
+by_member = { element = "pyro", more = 1 }
+values = ["burst%1", "burst%2"]
+maybe = true
 
 # The Veils of Falsehood that her burst takes.
 [[bonus]]

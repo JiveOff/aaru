@@ -489,16 +489,7 @@ impl<'a> Member<'a> {
 
     /// Its last skill and burst.
     fn pressed(&self, t: i64) -> Vec<i64> {
-        let last = |wanted: &str| {
-            let events = self.scene.file.events.iter().rev();
-            let mut before = events.skip_while(|event| event.t > t);
-            before.find_map(|event| match &event.what {
-                What::Press { by, action, .. } if by == self.name && action == wanted => {
-                    Some(event.t + 1)
-                }
-                _ => None,
-            })
-        };
+        let last = |wanted| Some(self.scene.pressed(self.name, wanted, t)? + 1);
         ["skill", "burst"].into_iter().filter_map(last).collect()
     }
 
@@ -534,6 +525,8 @@ impl<'a> Member<'a> {
         for rule in &self.bonuses {
             let element = rule.element.as_deref();
             if kind != Some(&rule.kind)
+                || !rule.abilities.is_empty()
+                    && !rule.abilities.iter().any(|a| a.is(&strike.blow.ability))
                 || element.is_some_and(|element| strike.blow.element.as_deref() != Some(element))
                 || rule.stopped_by.as_deref().is_some_and(|kind| {
                     self.since(place, strike.t - rule.stopped_for)
@@ -568,6 +561,18 @@ impl<'a> Member<'a> {
                     }
                 }
             }
+            if let Some(by) = &rule.by_member {
+                let team = self.scene.file.team.iter();
+                let same = team.filter(|m| element_of(m, self.tables) == Some(&by.element));
+                let count = same.count() + usize::from(self.constellation >= by.more);
+                let Some(value) = count.min(more.len()).checked_sub(1).map(|i| more[i]) else {
+                    continue;
+                };
+                more = vec![value];
+            }
+            if rule.maybe {
+                more.insert(0, 0.0);
+            }
             values.sure &= more.len() == 1;
             let sums = values
                 .all
@@ -589,7 +594,7 @@ impl<'a> Member<'a> {
         mine.filter_map(|rule| self.number(&rule.value)).sum()
     }
 
-    fn number(&self, token: &Token) -> Option<f64> {
+    pub fn number(&self, token: &Token) -> Option<f64> {
         match token {
             Token::Number(number) => Some(*number),
             Token::Name(name) => {

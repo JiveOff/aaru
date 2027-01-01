@@ -871,3 +871,47 @@ fn a_share_of_a_stat_leaves_out_what_another_share_gave() {
     let check = formula_with(&file, &tables);
     assert_eq!((check.confirmed, check.unchecked), (1, 0));
 }
+
+#[test]
+fn a_fight_can_raise_base_stats() {
+    // (150 x 1.4 + 50) / 2 x 0.9.
+    let hits = |damage: f64| (1..=3).map(move |n| normal(n * 100, "physical", 1, false, damage));
+    let check = formula(&fight(hits(117.0).collect()));
+    assert_eq!((check.confirmed, check.inferred), (0, 3));
+    let check = formula(&fight(hits(118.2).collect()));
+    assert_eq!((check.inferred, check.unchecked), (0, 3));
+}
+
+#[test]
+fn a_boss_can_change_its_resistances() {
+    let hits = |from: i64, times: f64| {
+        (0..10).map(move |n| normal(from + n * 100, "physical", 1, false, 103.5 * times))
+    };
+    // 110% of resistance instead of 10%: 1 / (1 + 4 x 1.1) instead of 0.9.
+    let phase = 1.0 / 5.4 / 0.9;
+    let check = formula(&fight(hits(0, 1.0).chain(hits(2000, phase)).collect()));
+    assert_eq!((check.confirmed, check.inferred), (10, 10));
+    // Resistances do not change by so little.
+    let check = formula(&fight(hits(0, 1.0).chain(hits(2000, 1.0 / 0.9)).collect()));
+    assert_eq!((check.confirmed, check.unchecked), (10, 10));
+}
+
+#[test]
+fn a_reaction_deals_damage_by_itself() {
+    let mut tables = tables();
+    tables["reaction_levels"] = json!([10.0]);
+    let hit = |damage: f64, crit: bool| {
+        let mut hit = normal(100, "pyro", 1, crit, damage);
+        for key in ["ability", "ability_hash", "action", "step"] {
+            hit.as_object_mut().expect("a hit").remove(key);
+        }
+        let mut file = fight(vec![hit]);
+        file["enemies"][0]["resistances"]["pyro"] = json!(0.1);
+        formula_with(&file, &tables)
+    };
+    // Overloaded without Elemental Mastery: 2.75 x 10 x 0.9.
+    assert_eq!(hit(24.75, false).unchecked, 0);
+    assert_eq!(hit(25.0, false).unchecked, 1);
+    // No CRIT Hit without Nahida.
+    assert_eq!(hit(24.75, true).unchecked, 1);
+}

@@ -214,6 +214,12 @@ class Formulas:
             ]
             for row in game.read(buffs.GADGET_IDS)
         }
+        # An object can deal damage without an ability for it.
+        for gadget in made.values():
+            named = gadget.get("abilities") or [] if isinstance(gadget, dict) else []
+            for name in (a["abilityName"] for a in named if a.get("abilityName") in self.abilities):
+                if own := [d for d in dicts(gadget) if d.get("$type") == "ConfigGadgetDamageByAttackValue"]:
+                    self.abilities[name] = self.abilities[name] | {"own": own}
         self.avatars = game.root / buffs.AVATARS
         self.read_setters()
         self.changes = {}
