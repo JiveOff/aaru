@@ -114,7 +114,8 @@ pub fn task(args: &[&str]) -> Option<Task> {
     if cfg!(feature = "driver") {
         return pretended(args);
     }
-    if !AVAILABLE || cfg!(debug_assertions) {
+    // Its copy would no longer be updated with the other programs.
+    if !AVAILABLE || cfg!(debug_assertions) || crate::packager::packager().is_some() {
         return None;
     }
     let program = restart::program().ok()?;

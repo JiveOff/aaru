@@ -315,6 +315,8 @@ Built, in `crates/aaru-core/src/online/updates.rs`, `Stats::look_for_updates` an
    version is used from the next launch.
 
 After any failure, a click opens the release in the browser instead.
+On Linux, an Aaru installed by a package manager or Flatpak stops at step 2: see
+[dev/linux.md](dev/linux.md).
 When the signature is missing or wrong, Aaru says so, and opens nothing.
 
 **The key is the maintainer's GPG key**, the one that signs the commits, kept on a YubiKey. It
