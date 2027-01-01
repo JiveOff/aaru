@@ -147,6 +147,12 @@ end = 26297
 command = 830
 open = 9
 
+# Received every second, in a batch or not: one `player` for each one in this world. It holds their
+# UID: never log it. Always seen with one, never in co-op.
+[pings]
+command = 9350
+player = 7
+
 # Hit data: { result = { … } }.
 [hit]
 result = 10

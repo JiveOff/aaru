@@ -29,6 +29,7 @@ fn is_wanted(command: Option<Command>) -> bool {
         command,
         Some(
             Command::Scene
+                | Command::Pings
                 | Command::Wonderland
                 | Command::Appear
                 | Command::Team
@@ -66,8 +67,15 @@ impl World {
             changed |= match (dir, command) {
                 (Direction::Received, Some(Command::Scene)) => {
                     self.enter(at, message.int(p.scene.id));
-                    let numbers = message.int(p.scene.player).zip(message.int(p.scene.host));
-                    self.guest = numbers.is_some_and(|(player, host)| player != host);
+                    self.join_world(message);
+                    false
+                }
+                (Direction::Received, Some(Command::Pings)) => {
+                    self.company = message.messages(p.pings.player).count() > 1;
+                    if self.company && !self.shared {
+                        self.shared = true;
+                        self.look_away();
+                    }
                     false
                 }
                 // No scene comes there.
@@ -111,11 +119,13 @@ impl World {
                     changes.count() > 0
                 }
                 (Direction::Received, Some(Command::ObjectState)) => self.change(at, message),
-                (Direction::Received, Some(Command::Challenge)) => {
+                (Direction::Received, Some(Command::Challenge)) if !self.shared => {
                     let group = message.int(p.challenge.group);
                     group.is_some_and(|group| self.earn(group))
                 }
-                (Direction::Received, Some(Command::ChestOpened)) => self.open(at, message),
+                (Direction::Received, Some(Command::ChestOpened)) if !self.shared => {
+                    self.open(at, message)
+                }
                 (Direction::Received, Some(Command::Disappear)) => self.take(at, message),
                 (Direction::Received, Some(Command::Props)) => {
                     self.beat(message);
@@ -178,12 +188,27 @@ impl World {
         self.player = None;
         self.floor = None;
         self.stop_watching(at);
+        self.avatars.clear();
+        self.look_away();
+    }
+
+    /// What is around is unknown from now on.
+    fn look_away(&mut self) {
         self.around.clear();
         self.monsters.clear();
         self.rocks.clear();
-        self.avatars.clear();
         self.gathers.clear();
         self.enemies.clear();
+    }
+
+    /// Whose world it is. Those with the player in the last one stay there when they go home.
+    fn join_world(&mut self, scene: Message) {
+        let p = &protocol::current().scene;
+        let numbers = scene.int(p.player).zip(scene.int(p.host));
+        let guest = numbers.is_none_or(|(player, host)| player != host);
+        let was_guest = std::mem::replace(&mut self.guest, guest);
+        self.company &= !was_guest || guest;
+        self.shared = guest || self.company;
     }
 
     fn grow(&mut self, id: u64, gadget: Message, place: [f32; 3]) {

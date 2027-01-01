@@ -412,6 +412,7 @@ impl Stats {
             .child(part(Scene::paint_route).opacity(self.map_view.moves.path()))
             .child(part(Scene::paint_player));
         let warning = match self.map_view.spots.get(&self.map_view.map.scene) {
+            _ if model.world.shared() => Some(text.co_op),
             _ if !self.settings.images => Some(text.no_images),
             Some(Spots::Failed) => Some(text.failed),
             _ => None,
