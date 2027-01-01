@@ -249,8 +249,9 @@ A tool that shows it says so.
 ## Checking a file
 
 [`crates/fight-engine`](../crates/fight-engine) checks that a file holds together: the HP an
-enemy lost against the hits, the energy, who was on the field, gear that can exist. It cannot tell that a fight
-took place: nothing in the game signs one.
+enemy lost against the hits, the energy, who was on the field, gear that can exist. With the
+game's data and a `build`, it also works out the damage of some characters' hits. It cannot
+tell that a fight took place: nothing in the game signs one.
 
 ## Privacy
 

@@ -91,7 +91,7 @@ impl<'s, 'a> Rules<'s, 'a> {
         let events = self.scene.file.events.iter();
         let casts = events.filter_map(|event| {
             let charged = match &event.what {
-                What::Move { by, action } if by == self.name && action == "charged" => true,
+                What::Move { by, action, .. } if by == self.name && action == "charged" => true,
                 What::Press { by, action, .. }
                     if by == self.name && (action == "skill" || action == "burst") =>
                 {
@@ -99,9 +99,7 @@ impl<'s, 'a> Rules<'s, 'a> {
                 }
                 _ => return None,
             };
-            let lands = |strike: &&Strike| {
-                strike.t >= event.t && strike.blow.action.as_deref() == Some("charged")
-            };
+            let lands = |strike: &&Strike| strike.t >= event.t && strike.action == Some("charged");
             let first = self.own().find(lands).filter(|_| charged);
             Some(Cast {
                 at: event.t,
@@ -131,7 +129,7 @@ impl<'s, 'a> Rules<'s, 'a> {
             return self.ruin(place, strike);
         }
         let flash = blow.element.as_deref() == Some("cryo");
-        match blow.action.as_deref()? {
+        match strike.action? {
             "normal" => self.normal(place, strike, flash),
             "charged" => Some(Recipe {
                 attack: Attack::Charged,
@@ -155,14 +153,14 @@ impl<'s, 'a> Rules<'s, 'a> {
     }
 
     fn normal(&self, place: usize, strike: &Strike, flash: bool) -> Option<Recipe> {
-        let step = strike.blow.step?.checked_sub(1)?;
+        let step = strike.step?.checked_sub(1)?;
         let (talent, params) = if flash {
             (self.skill, [0, 1, 2, 4, 6])
         } else {
             (self.auto, [0, 1, 2, 4, 5])
         };
         let mut multiplier = *talent.get(*params.get(step)?)?;
-        let mut bonus = self.finale(place, strike.t, is_burst);
+        let mut bonus = self.finale(place, strike.t, |s| is_burst(s.blow));
         if flash {
             multiplier *= CROSSING_NORMAL[self.crossing(place, strike.t)];
             bonus += self.extinction(place, strike.t)?;
@@ -202,9 +200,7 @@ impl<'s, 'a> Rules<'s, 'a> {
         Some(Recipe {
             attack: Attack::Burst,
             multiplier: multiplier * CROSSING_BURST[self.crossing(place, strike.t)],
-            bonus: self.finale(place, strike.t, |blow| {
-                blow.action.as_deref() == Some("normal")
-            }),
+            bonus: self.finale(place, strike.t, |s| s.action == Some("normal")),
             launched: strike.t,
         })
     }
@@ -224,10 +220,10 @@ impl<'s, 'a> Rules<'s, 'a> {
 
     /// Four pieces of Finale of the Deep Galleries: she never has Energy. Normal attacks and
     /// bursts each stop the bonus of the other.
-    fn finale(&self, place: usize, t: i64, stops: impl Fn(&Blow) -> bool) -> f64 {
+    fn finale(&self, place: usize, t: i64, stops: impl Fn(&Strike) -> bool) -> f64 {
         let stopped = self
             .since(place, t - FINALE_MS)
-            .any(|s| self.owns(s.blow) && stops(s.blow));
+            .any(|s| self.owns(s.blow) && stops(s));
         if self.sheet.wears(FINALE, 4) && !stopped {
             0.6
         } else {
@@ -279,7 +275,7 @@ impl<'s, 'a> Rules<'s, 'a> {
         };
         let raised = self.since(place, at).filter(|strike| {
             self.owns(strike.blow)
-                && strike.blow.action.as_deref() == Some("normal")
+                && strike.action == Some("normal")
                 && strike.blow.element.as_deref() == Some("cryo")
         });
         if raised.count() >= 10 {

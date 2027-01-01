@@ -66,6 +66,7 @@ pub(crate) enum What {
         by: String,
         #[serde(default)]
         action: String,
+        step: Option<usize>,
     },
     Swap {
         to: String,

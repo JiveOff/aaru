@@ -30,6 +30,9 @@ pub(super) struct Strike<'a> {
     pub t: i64,
     pub blow: &'a Blow,
     pub absorbed: bool,
+    /// `normal`, `charged` or `plunge`.
+    pub action: Option<&'a str>,
+    pub step: Option<usize>,
 }
 
 /// What buffs add to one hit.
@@ -56,20 +59,33 @@ impl<'a> Scene<'a> {
             });
             scene.sheets = sheets.collect();
         }
+        // Older files do not tell which attack a hit is from: it is the last one started.
+        let mut started: HashMap<&str, (&str, Option<usize>)> = HashMap::new();
         for (index, event) in file.events.iter().enumerate() {
             let t = event.t;
             match &event.what {
                 What::Hit(blow) | What::Absorbed(blow) if scene.is_ours(blow) => {
                     let absorbed = matches!(event.what, What::Absorbed(_));
+                    let told = blow.action.as_deref().map(|action| (action, blow.step));
+                    let last = blow.from.as_deref().and_then(|from| started.get(from));
+                    let last = last.filter(|_| blow.origin.as_deref() == Some("attack"));
+                    let (action, step) = told.or(last.copied()).unzip();
                     scene.strikes.push(Strike {
                         index,
                         t,
                         blow,
                         absorbed,
+                        action,
+                        step: step.flatten(),
                     });
                 }
                 What::Buff(buff) => scene.buffs.push((t, buff)),
                 What::Swap { to } => scene.swaps.push((t, to)),
+                What::Move { by, action, step }
+                    if matches!(action.as_str(), "normal" | "charged" | "plunge") =>
+                {
+                    started.insert(by, (action, *step));
+                }
                 _ => {}
             }
         }

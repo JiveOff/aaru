@@ -290,9 +290,10 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
 
 ## Checking a fight file
 
-`crates/fight-engine` reads a genshin-fight file, and nothing else: no packet, no table of
-the game. `cargo run -p fight-engine -- <file>...` prints what it finds, and the tests of
+`crates/fight-engine` reads a genshin-fight file: no packet, no network, and no game data of
+its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the tests of
 `crates/aaru-core/tests/combat.rs` pass every fight that they export through it.
+`--tables data/damage.json`, before the files, also works out the damage: see below.
 
 - It says "consistent" or "look closer", never that a fight is real or that someone
   cheated: a file made up with care is consistent too, and so is a packet read wrong
@@ -308,8 +309,7 @@ the game. `cargo run -p fight-engine -- <file>...` prints what it finds, and the
 - Buffs do not end before they start, and a constellation's needs that constellation in `build`.
 - `build`: levels, refinements and artifacts that can exist, down to the rolls of their
   substats at 4 and 5 stars.
-- Not done: the length of the buffs, and the damage of a hit from the stats, buffs and
-  resistances behind it. Both need the game's data.
+- Not done: the length of the buffs, and the damage of the characters without rules.
 - Tried on 159 saved fights (2027-01-01): 137 consistent. Left: energy added twice when its
   reason came 1 to 16 ms after the new value (7), characters whose coming was not recorded
   (10), and losses of HP without a hit (4), 14 of them by one boss, 29121101.
@@ -321,6 +321,33 @@ the game. `cargo run -p fight-engine -- <file>...` prints what it finds, and the
   first (`Combat::moved`): out of 1,953 movements, 5 came from someone else than the character
   on the field, within 0.5 s of a swap.
 - A saved fight keeps the amounts that Aaru read that day: a fix only shows on new ones.
+
+### Working out the damage
+
+`src/formula/` does it from `build`, the buffs and the enemy, with the tables of
+`tools/build_damage.py`. Only Skirk has rules (`skirk.rs`): a character needs a module there
+and a line in `TALENTS`.
+
+- (ATK x multiplier + flat damage) x (1 + damage bonuses) x (1 + CRIT DMG) x DEF x resistance.
+- A hit within 0.5% is confirmed. GOOD rounds the substats: 0.041% at most was seen, 0.3% is
+  the worst case, and the smallest buff forgotten while looking for the rules moved a hit by 1%.
+- The others are only findings if nine in ten of the character's hits are right. If not, a
+  buff is missing from the file, as in older fights, or the rules are wrong: they count as not
+  checked. So a file with every hit raised shows nothing confirmed, and no finding.
+- Skirk's blades and charged attacks keep the ATK and CRIT DMG of when they were launched;
+  damage bonuses, CRIT DMG for an element, flat damage and resistances are those of the impact.
+- In Seven-Phase Flash, her normal attacks use the levels of her skill, which gets one more in
+  a team of Hydro and Cryo only.
+- Escoffier's second constellation follows her ATK during its time, though the event tells the
+  amount of its start. Flat damage limited to some hits is shared by its holders, and who gives
+  it takes none of them.
+- Files from before hits told their attack: it is the last one started, by the `move` events.
+- Not worked out: reactions, less DEF on the enemy, buffs with `only`, and, without her second
+  constellation, the normal attacks after Havoc: Extinction.
+- Tried on the same 159 fights (2027-01-01): no finding, and the 382 hits of Skirk confirmed in
+  the 7 fights with all their buffs, against level 100 enemies. Changing one hit at a time by
+  1% was noticed 50 times out of 50. Changing more than one in ten silences this check, by the
+  rule above: only the enemy's HP tell then.
 
 ## Enemy resistances
 

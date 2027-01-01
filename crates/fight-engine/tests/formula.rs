@@ -183,3 +183,17 @@ fn leaves_out_what_it_cannot_work_out() {
     let check = formula(&file);
     assert_eq!((check.confirmed, check.unchecked), (0, 2));
 }
+
+#[test]
+fn goes_by_the_last_attack_when_the_hit_does_not_tell() {
+    let mut untold = normal(0, "physical", 1, true, 414.0);
+    let fields = untold.as_object_mut().unwrap();
+    fields.remove("action");
+    fields.remove("step");
+    let check = formula(&fight(vec![untold.clone()]));
+    assert_eq!((check.confirmed, check.unchecked), (0, 1));
+
+    let started = json!({ "t": 0, "type": "move", "by": "c1", "action": "normal", "step": 2 });
+    let check = formula(&fight(vec![started, untold]));
+    assert_eq!((check.confirmed, check.unchecked), (1, 0));
+}
