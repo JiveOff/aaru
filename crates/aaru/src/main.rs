@@ -14,6 +14,7 @@ mod assets;
 #[cfg(target_os = "linux")]
 mod desktop;
 mod engine;
+mod folders;
 mod glide;
 mod goals;
 mod home;
@@ -73,7 +74,7 @@ fn main() -> Result<()> {
     let asked_hidden = args.contains(&HIDDEN);
     args.retain(|arg| *arg != HIDDEN);
     restart::prepare();
-    settings::adopt_old_folder()?;
+    folders::adopt_old_folder()?;
     if let Some(task) = setup::task(&args).filter(|_| !asked_hidden) {
         view::setup::run(task, &Settings::load());
         return Ok(());

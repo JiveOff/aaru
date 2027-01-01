@@ -17,14 +17,14 @@ use anyhow::Result;
 use super::lock;
 use super::model::{Model, Status};
 use crate::settings::Settings;
-use crate::{accounts, ledger, settings, stages, teyvat, tools};
+use crate::{accounts, folders, ledger, stages, teyvat, tools};
 
 /// The game sends changes in bursts, and each save rewrites a whole file.
 #[cfg(any(windows, target_os = "linux"))]
 const SAVE_EVERY: Duration = Duration::from_secs(5);
 
 pub(super) fn load_protocol() -> Result<()> {
-    settings::file("protocol.toml").map_or(Ok(()), |path| protocol::load(&path))
+    folders::config("protocol.toml").map_or(Ok(()), |path| protocol::load(&path))
 }
 
 pub(super) fn serve(model: &Arc<Mutex<Model>>, stop: &Arc<AtomicBool>, settings: &Settings) {
@@ -83,7 +83,7 @@ pub(super) fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
                     model.touch();
                 }
                 for what in model.tracker.take_unknown() {
-                    if let Some(path) = settings::file("unknown.log") {
+                    if let Some(path) = folders::state("unknown.log") {
                         let _ = zones::log_unknown(&path, &what);
                     }
                 }
