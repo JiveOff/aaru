@@ -365,6 +365,12 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
 - A bonus that the file tells without its amount takes the `formula` of `always`, if it has one
   for the same ability (Furina's and Nahida's second passives).
 - Yelan's HP goes by the elements of the team (`by_elements`).
+- `crates/fight-engine/tests/cases/` has amounts read on the screen in the game and worked out by
+  hand, without the engine: each must be right, and refused once raised by 1%. Yae Miko's two
+  Stellar hits prove the passive that a quest gives and the base that Sandrone adds (her ATK is
+  assumed to reach the limit). Only amounts, gear and rules go there: no link, name or UID.
+- Not in the file: Arlecchino's Bond of Life (absorbed at the charged attack, then x 0.925 at each
+  normal attack), and the 20% of HP, ATK and DEF that the Stygian Onslaught gives to some.
 - A buff without its amount leaves its hits out, unless a `[[bonus]]` of `rules.toml` works it out
   (Skirk's Extinction).
 - Older files have no event for the Pyro, Hydro and Dendro resonances: `rules.toml` has their

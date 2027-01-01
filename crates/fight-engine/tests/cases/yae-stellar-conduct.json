@@ -1,0 +1,65 @@
+{
+ "game_version": "7.0",
+ "assumed": ["Sandrone has 2000 ATK or more (her stats are not shown); her gear and Qiqi's here are placeholders"],
+ "proves": {
+  "0": "Kagura's 3 stacks, a2 with 84 EM",
+  "1200": "80% of ATK added to the base; no C1 yet; field at 0 stacks",
+  "1800": "C1 +50% on normals too",
+  "5400": "field at 5 stacks: 33%",
+  "1400": "200% of ATK; Kagura's 36% counts for Stellar-Conduct; field x1 then x1.65",
+  "7300": "200% of ATK; Kagura's 36% counts for Stellar-Conduct; field x1 then x1.65"
+ },
+ "not_followed": [],
+ "fight": {
+  "format": "genshin-fight",
+  "version": 1,
+  "team": [{"ref": "c1", "key": "YaeMiko"}, {"ref": "c2", "key": "Qiqi"}, {"ref": "c3", "key": "Sandrone"}],
+  "enemies": [{"ref": "e1", "level": 103, "resistances": {"pyro": 0.25, "cryo": 0.25, "hydro": 0.25, "electro": 0.25, "anemo": 0.25, "geo": 0.25, "physical": 0.25, "dendro": 0.8}}],
+  "build": {
+   "characters": [
+    {"key": "YaeMiko", "level": 90, "constellation": 1, "ascension": 6, "talent": {"auto": 8, "skill": 10, "burst": 10}},
+    {"key": "Qiqi", "level": 70, "constellation": 0, "ascension": 5, "talent": {"auto": 1, "skill": 1, "burst": 1}},
+    {"key": "Sandrone", "level": 90, "constellation": 0, "ascension": 6, "talent": {"auto": 9, "skill": 9, "burst": 9}}
+   ],
+   "weapons": [
+    {"key": "StaffOfHoma", "level": 90, "ascension": 6, "refinement": 1, "location": "Sandrone"},
+    {"key": "FavoniusSword", "level": 90, "ascension": 6, "refinement": 5, "location": "Qiqi"},
+    {"key": "KagurasVerity", "level": 90, "ascension": 6, "refinement": 1, "location": "YaeMiko"}
+   ],
+   "artifacts": [
+    {"setKey": "X", "slotKey": "plume", "level": 20, "rarity": 5, "mainStatKey": "atk", "location": "Sandrone", "substats": [{"key": "atk", "value": 900}]},
+    {"setKey": "DisenchantmentInDeepShadow", "slotKey": "flower", "level": 20, "rarity": 5, "mainStatKey": "hp", "location": "YaeMiko", "substats": [{"key": "critDMG_", "value": 18.7}, {"key": "atk_", "value": 20.4}, {"key": "critRate_", "value": 2.7}, {"key": "def_", "value": 6.6}]},
+    {"setKey": "DisenchantmentInDeepShadow", "slotKey": "plume", "level": 20, "rarity": 5, "mainStatKey": "atk", "location": "YaeMiko", "substats": [{"key": "critDMG_", "value": 7.8}, {"key": "hp", "value": 239}, {"key": "critRate_", "value": 13.2}, {"key": "enerRech_", "value": 9.1}]},
+    {"setKey": "DisenchantmentInDeepShadow", "slotKey": "sands", "level": 20, "rarity": 5, "mainStatKey": "atk_", "location": "YaeMiko", "substats": [{"key": "critDMG_", "value": 31.1}, {"key": "enerRech_", "value": 4.5}, {"key": "eleMas", "value": 40}, {"key": "atk", "value": 19}]},
+    {"setKey": "GladiatorsFinale", "slotKey": "goblet", "level": 20, "rarity": 5, "mainStatKey": "atk_", "location": "YaeMiko", "substats": [{"key": "hp_", "value": 5.8}, {"key": "eleMas", "value": 44}, {"key": "critRate_", "value": 10.1}, {"key": "critDMG_", "value": 19.4}]},
+    {"setKey": "DisenchantmentInDeepShadow", "slotKey": "circlet", "level": 20, "rarity": 5, "mainStatKey": "critRate_", "location": "YaeMiko", "substats": [{"key": "atk", "value": 35}, {"key": "atk_", "value": 21.6}, {"key": "def", "value": 23}, {"key": "critDMG_", "value": 7.0}]}
+   ]
+  },
+  "events": [
+   {"t": -500, "type": "buff", "from": "c1", "to": "c1", "origin": "weapon", "ability": "Weapon_Catalyst_Narukami", "stats": [{"stat": "damage", "value": 0.36, "attacks": ["skill"]}, {"stat": "stellar_conduct_reaction", "value": 0.36}]},
+   {"t": -500, "type": "buff", "from": "c1", "to": "c1", "origin": "weapon", "ability": "Weapon_Catalyst_Narukami_2", "stats": [{"stat": "electro_damage", "value": 0.12}]},
+   {"t": -10, "type": "swap", "to": "c1"},
+   {"t": 0, "type": "hit", "from": "c1", "to": "e1", "damage": 2747, "crit": false, "element": "electro", "origin": "skill", "ability": "Avatar_Yae_FoxTower_ThunderFall_Level3"},
+   {"t": 600, "type": "hit", "from": "c1", "to": "e1", "damage": 8243, "crit": true, "element": "electro", "origin": "skill", "ability": "Avatar_Yae_FoxTower_ThunderFall_Level3"},
+   {"t": 900, "type": "buff", "from": "c1", "to": "c1", "origin": "set", "ability": "Relic_Tenacity", "stats": [{"stat": "atk%", "value": 0.2}]},
+   {"t": 900, "type": "buff", "from": "c1", "to": "c1", "origin": "reaction", "ability": "Field0", "stats": [{"stat": "electro_damage", "value": 0.2}, {"stat": "cryo_damage", "value": 0.2}, {"stat": "stellar_conduct_multiplier", "value": 1}], "until": 5200},
+   {"t": 900, "type": "buff", "from": "c1", "to": "c1", "origin": "passive", "ability": "Avatar_Qiqi_PermanentSkill_3", "stats": [{"stat": "stellar_conduct_reaction", "value": 0.5}]},
+   {"t": 1150, "type": "buff", "from": "c1", "to": "c1", "origin": "passive", "ability": "Edict", "stats": [{"stat": "flat_damage", "value": 2363.6, "attacks": ["skill"]}], "until": 1250},
+   {"t": 1200, "type": "hit", "from": "c1", "to": "e1", "damage": 14550, "crit": true, "element": "electro", "origin": "skill", "ability": "Avatar_Yae_FoxTower_ThunderFall_Level3"},
+   {"t": 1300, "type": "buff", "from": "c1", "to": "c1", "origin": "constellation", "ability": "Avatar_Yae_PermanentSkill_3_C1", "stats": [{"stat": "electro_damage", "value": 0.5}, {"stat": "stellar_conduct_reaction", "value": 0.5}]},
+   {"t": 1400, "type": "hit", "from": "c1", "to": "e1", "damage": 45505, "crit": true, "element": "electro", "origin": "passive", "ability": "Avatar_Yae_PermanentSkill_3"},
+   {"t": 1800, "type": "hit", "from": "c1", "to": "e1", "damage": 3712, "crit": true, "element": "electro", "origin": "attack", "ability": "Avatar_Yae_Attack01_Bullet_Material", "action": "normal", "step": 1},
+   {"t": 2800, "type": "hit", "from": "c1", "to": "e1", "damage": 12648, "crit": true, "element": "electro", "origin": "skill", "ability": "Avatar_Yae_FoxTower_ThunderFall_Level3"},
+   {"t": 3200, "type": "hit", "from": "c1", "to": "e1", "damage": 3605, "crit": true, "element": "electro", "origin": "attack", "ability": "Avatar_Yae_Attack02_Bullet_Material", "action": "normal", "step": 2},
+   {"t": 3900, "type": "hit", "from": "c1", "to": "e1", "damage": 5325, "crit": true, "element": "electro", "origin": "attack", "ability": "Avatar_Yae_Attack03_Bullet_Material", "action": "normal", "step": 3},
+   {"t": 4150, "type": "buff", "from": "c1", "to": "c1", "origin": "passive", "ability": "Edict2", "stats": [{"stat": "flat_damage", "value": 2363.6, "attacks": ["skill"]}], "until": 4250},
+   {"t": 4200, "type": "hit", "from": "c1", "to": "e1", "damage": 18578, "crit": true, "element": "electro", "origin": "skill", "ability": "Avatar_Yae_FoxTower_ThunderFall_Level3"},
+   {"t": 5200, "type": "buff", "from": "c1", "to": "c1", "origin": "reaction", "ability": "Field5", "stats": [{"stat": "electro_damage", "value": 0.33}, {"stat": "cryo_damage", "value": 0.33}, {"stat": "stellar_conduct_multiplier", "value": 1.65}]},
+   {"t": 5400, "type": "hit", "from": "c1", "to": "e1", "damage": 3977, "crit": true, "element": "electro", "origin": "attack", "ability": "Avatar_Yae_Attack01_Bullet_Material", "action": "normal", "step": 1},
+   {"t": 5700, "type": "hit", "from": "c1", "to": "e1", "damage": 3863, "crit": true, "element": "electro", "origin": "attack", "ability": "Avatar_Yae_Attack02_Bullet_Material", "action": "normal", "step": 2},
+   {"t": 6600, "type": "hit", "from": "c1", "to": "e1", "damage": 4452, "crit": false, "element": "electro", "origin": "skill", "ability": "Avatar_Yae_FoxTower_ThunderFall_Level3"},
+   {"t": 6700, "type": "hit", "from": "c1", "to": "e1", "damage": 13362, "crit": true, "element": "electro", "origin": "skill", "ability": "Avatar_Yae_FoxTower_ThunderFall_Level3"},
+   {"t": 7300, "type": "hit", "from": "c1", "to": "e1", "damage": 75083, "crit": true, "element": "electro", "origin": "passive", "ability": "Avatar_Yae_PermanentSkill_3"}
+  ]
+ }
+}
