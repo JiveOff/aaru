@@ -204,8 +204,11 @@ impl<'a> Member<'a> {
                         || attack.step == strike.step)
             })
         };
-        // A summon can attack with its owner, as another talent: Fischl's raven.
-        if blow.gadget.is_none() || found.iter().any(|(_, attack)| fits(attack)) {
+        // A summon can attack with its owner, as another talent: Fischl's raven. Nilou's normal
+        // attacks in her stance are her skill.
+        let stance = |attack: &Attack| matches!(attack.kind.as_deref(), Some("skill" | "burst"));
+        let other = blow.gadget.is_some() || found.iter().all(|(_, attack)| stance(attack));
+        if !other || found.iter().any(|(_, attack)| fits(attack)) {
             found.retain(|(_, attack)| fits(attack));
         }
         // The normal attacks that a skill changes.
@@ -292,6 +295,10 @@ impl<'a> Member<'a> {
                 let bonus = match attack.direct {
                     Some(_) => raised(attack, &known),
                     None => self.bonus(place, strike, kind),
+                };
+                let bonus = match attack.bonus.as_slice() {
+                    [] => bonus,
+                    _ => bonus.plus(&known(*ability, &attack.bonus)),
                 };
                 let sure = bases.sure && crit.sure && bonus.sure;
                 let own = self.own(attack, strike, &known);

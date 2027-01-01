@@ -193,8 +193,10 @@ def attacks(formulas, animated, own):
         for hit in hits:
             want_all(hit, name)
             want(name, hit.get("crit_damage", []))
+            want(name, hit.get("bonus", []))
     for hit in animated:
         want_all(hit, None)
+        want(names_by_hash[hit["ability"]], hit.get("bonus", []))
     for raised in own:
         name = names_by_hash[raised["ability"]]
         want(name, raised["formula"])

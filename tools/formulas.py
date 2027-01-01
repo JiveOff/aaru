@@ -876,7 +876,7 @@ class Formulas:
             hit["direct"] = REACTIONS.get(tag, tag)
         if crit := tokens(p.get("bonusCriticalHurt")):
             hit["crit_damage"] = crit
-        return hit
+        return hit | self.bonus(p)
 
     @staticmethod
     def kind(tag):
@@ -891,10 +891,15 @@ class Formulas:
         return hit
 
     @staticmethod
+    def bonus(p):
+        """What goes with the damage bonuses, in spite of its name: measured on Noelle's charged
+        attacks."""
+        ratio = p.get("damagePercentage") and tokens(p.get("damagePercentageRatio"))
+        return {"bonus": ratio} if ratio else {}
+
+    @staticmethod
     def damage(p, direct=None):
         share, extra = tokens(p.get("damagePercentage")), tokens(p.get("damageExtra"))
-        if share and (ratio := tokens(p.get("damagePercentageRatio"))):
-            share += [1, *ratio, "+", "*"]
         parts = [f for f in (direct, share and [*share, "@atk", "*"], extra) if f]
         if not parts:
             return None
@@ -922,7 +927,7 @@ class Formulas:
                 continue
             for event in mixin["animEventNames"]:
                 if direct or mixin.get("damagePercentage") or event not in whole:
-                    made.append((name, event, None, formula))
+                    made.append((name, event, None, formula, self.bonus(mixin)))
                     continue
                 ways = added.setdefault(event, {}).setdefault(name_hash(name), [])
                 if formula not in ways:
@@ -938,16 +943,18 @@ class Formulas:
                     if event not in whole and (own.get("attackInfo") or {}).get("attackTag") == tag
                 ]
                 if tagged or self.kind(tag).get("kind") in ("normal", "charged"):
-                    made += [(*set_by[0][:1], event, tag, set_by[0][1]) for event in tagged or [""]]
+                    made += [(*set_by[0][:1], event, tag, set_by[0][1], {}) for event in tagged or [""]]
         found = []
-        for name, event, tag, formula in made:
+        for name, event, tag, formula, bonus in made:
             attack = (events.get(event) or {}).get("attackInfo") or {}
             tag = tag or attack.get("attackTag")
             move = re.search(r"(?:^|_)(ATK(\d\d)|ExtraAttack)", event)
             # The arrows of bows are not among the events: ATK04_02 is the fourth attack.
             if not tag and re.match(r"(\w*Arrow_)?ATK\d\d", event):
                 tag = f"NormalAttack_{move[2]}"
-            hit = self.kind(tag or "") | {"ability": name_hash(name), "formula": formula}
+            elif not tag and event == "ExtraAttack":
+                tag = event
+            hit = self.kind(tag or "") | {"ability": name_hash(name), "formula": formula} | bonus
             if reaction := REACTIONS.get(tag):
                 hit["direct"] = reaction
             if move and hit.get("kind") not in ("normal", "charged"):

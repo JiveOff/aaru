@@ -71,6 +71,18 @@ impl Values {
         self
     }
 
+    /// Each of these with each of the others.
+    pub fn plus(&self, others: &Self) -> Self {
+        let none = (others.zero || others.all.is_empty()).then_some(0.0);
+        let others_all = others.all.iter().copied().chain(none);
+        let sums = others_all.flat_map(|other| self.all.iter().map(move |value| value + other));
+        Self {
+            all: sums.collect(),
+            sure: self.sure && others.sure && !(others.zero && !others.all.is_empty()),
+            zero: false,
+        }
+    }
+
     fn add(&mut self, value: f64) {
         let same = |known: &f64| (known / value - 1.0).abs() < 1e-9;
         if !self.all.iter().any(same) {
