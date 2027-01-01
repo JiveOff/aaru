@@ -576,6 +576,26 @@
           }
         }
       },
+      "OnTimer": {
+        "type": "object",
+        "required": [
+          "seconds",
+          "damage",
+          "dps"
+        ],
+        "properties": {
+          "seconds": {
+            "type": "number"
+          },
+          "damage": {
+            "type": "number"
+          },
+          "dps": {
+            "type": "number"
+          }
+        },
+        "description": "A DPS test of the Miliastra Wonderland, as the game counts it."
+      },
       "Fight": {
         "type": "object",
         "required": [
@@ -586,6 +606,7 @@
           "seconds",
           "damage",
           "dps",
+          "timer",
           "absorbed",
           "characters",
           "enemies"
@@ -621,6 +642,16 @@
           },
           "dps": {
             "type": "number"
+          },
+          "timer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OnTimer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "absorbed": {
             "type": "number",
@@ -744,6 +775,7 @@
           "seconds",
           "damage",
           "dps",
+          "timer",
           "characters",
           "enemies",
           "whole"
@@ -772,6 +804,16 @@
           },
           "dps": {
             "type": "number"
+          },
+          "timer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OnTimer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "characters": {
             "type": "array",
