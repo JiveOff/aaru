@@ -86,6 +86,7 @@ impl Stats {
                     Ok(()) => Installing::Done,
                     Err(e) => {
                         eprintln!("cannot update: {e:#}");
+                        report::note("Update failed", format!("{e:#}"));
                         if e.is::<updates::Refused>() {
                             Installing::Refused
                         } else {

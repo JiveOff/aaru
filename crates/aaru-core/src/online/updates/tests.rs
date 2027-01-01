@@ -53,6 +53,30 @@ fn only_an_archive_for_this_system_is_an_update() {
 }
 
 #[test]
+fn reads_the_version_in_the_address_of_its_page() {
+    let page = format!("{REPOSITORY}/releases/tag/v0.2.0");
+    assert_eq!(tag_of(&page), Some("v0.2.0"));
+    for other in [
+        ALL_PAGE,
+        "https://github.com/login",
+        "https://example.com/releases/tag/v0.2.0",
+    ] {
+        assert_eq!(tag_of(other), None, "{other}");
+    }
+}
+
+/// Asks GitHub for real.
+#[test]
+#[ignore]
+fn finds_the_latest_version_without_the_api() {
+    for system in [WINDOWS, LINUX] {
+        assert!(newer_on_page("0.1.0", &system).unwrap().is_some());
+        assert_eq!(newer_on_page("999.0.0", &system).unwrap(), None);
+    }
+    assert!(!super::install::has_signature(&WINDOWS, "999.0.0").unwrap());
+}
+
+#[test]
 fn an_unexpected_answer_is_no_update() {
     for other in [
         "",
@@ -295,5 +319,39 @@ fn replaces_the_program_and_leaves_nothing_else() {
     fs::remove_file(&program).unwrap();
     assert!(install(&program, b"4").is_err());
     assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+    fs::remove_dir_all(&folder).unwrap();
+}
+
+/// As an antivirus does with a program that was just written.
+#[cfg(windows)]
+#[test]
+fn waits_for_a_program_that_reads_the_new_one() {
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::thread;
+    use std::time::Duration;
+
+    const FILE_SHARE_READ: u32 = 1;
+
+    let folder = std::env::temp_dir().join(format!("aaru-held-{}", std::process::id()));
+    fs::create_dir_all(&folder).unwrap();
+    let program = folder.join("aaru.exe");
+    fs::write(&program, "1").unwrap();
+    let new = super::install::part(&program);
+    fs::write(&new, "2").unwrap();
+    let mut reading = fs::OpenOptions::new();
+    reading.read(true).share_mode(FILE_SHARE_READ);
+    let held = reading.open(&new).unwrap();
+    assert!(fs::rename(&new, folder.join("other.exe")).is_err());
+    let reader = thread::spawn(move || {
+        thread::sleep(Duration::from_secs(2));
+        drop(held);
+    });
+    super::install::replace(&program, &new).unwrap();
+    reader.join().unwrap();
+    assert_eq!(fs::read(&program).unwrap(), b"2");
+    // Left by an update that failed.
+    fs::write(&new, "3").unwrap();
+    clean(&program);
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
     fs::remove_dir_all(&folder).unwrap();
 }
