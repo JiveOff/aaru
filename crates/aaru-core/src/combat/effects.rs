@@ -72,6 +72,7 @@ impl Combat {
                 self.buff(at, target, entry, data);
                 self.effect_step(at, target, entry, data);
             } else if kind == Some(p.effect.timer) {
+                self.aura_told(at, target, entry, data);
                 self.timer(at, target, entry, data);
             } else if kind.is_some_and(|kind| {
                 let a = &p.ability;
@@ -99,6 +100,7 @@ impl Combat {
         if let Some(fight) = unfinished(&mut self.fights, self.end) {
             buffs::end(&mut fight.buffs, target, number, at);
         }
+        self.aura_ends(at, (target, number));
         if let Some(numbers) = self.cryo.get_mut(&target) {
             numbers.retain(|known| *known != number);
             if numbers.is_empty() {
@@ -132,6 +134,9 @@ impl Combat {
         });
         if effect.is_some_and(buffs::is_cryo) {
             self.cryo.entry(target).or_default().push(number);
+        }
+        if let Some(effect) = effect {
+            self.aura_starts(at, (target, number), effect, step);
         }
         let told = data.into_iter().flat_map(|d| d.messages(p.property));
         let mut told = told
@@ -303,6 +308,7 @@ impl Combat {
         self.ended.retain(|b| stays(b.target));
         self.givers.retain(|g| stays(g.target));
         self.cryo.retain(|target, _| stays(*target));
+        self.auras.retain(|(target, _), _| stays(*target));
         self.started.retain(|(caster, ..), _| stays(*caster));
     }
 

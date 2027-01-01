@@ -1,6 +1,7 @@
 //! Follows fights: who hits, who gets hit, how hard.
 
 mod active;
+mod auras;
 pub mod buffs;
 mod effects;
 pub mod endgame;
@@ -84,6 +85,7 @@ pub struct Combat {
     buffs: Vec<Buff>,
     /// Cryo and Frozen on enemies: the game's numbers for them.
     cryo: HashMap<EntityId, Vec<u64>>,
+    auras: auras::Auras,
     /// When each step of an effect was last put on someone, by caster and effect.
     started: HashMap<(EntityId, u64, u64), Started>,
     /// Since when a menu stops the game.

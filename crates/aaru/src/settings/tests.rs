@@ -5,6 +5,23 @@ use crate::listing::{Lengths, Place};
 use crate::overlay::nearby::Shape;
 use crate::presence::Piece;
 
+fn map_filters() -> MapFilters {
+    MapFilters {
+        opened: false,
+        likely_opened: false,
+        trail: false,
+        complete_routes: true,
+        puzzles_apart: [18].into(),
+        puzzles_aside: Some((true, [64].into())),
+        points: [141, 29].into(),
+        gates_off: [3].into(),
+        points_aside: [2].into(),
+        hidden: [Kind::Common, Kind::Oculus(107001)].into(),
+        mora: true,
+        ..MapFilters::default()
+    }
+}
+
 #[test]
 fn survives_a_round_trip() {
     let settings = Settings {
@@ -30,6 +47,7 @@ fn survives_a_round_trip() {
         compact_buffs: true,
         show_walks: true,
         show_energy: false,
+        show_auras: false,
         show_health: true,
         wonderland_timer: false,
         characters_by: Sort::Friendship,
@@ -78,20 +96,7 @@ fn survives_a_round_trip() {
             stage: true,
             ..Presence::default()
         },
-        map: MapFilters {
-            opened: false,
-            likely_opened: false,
-            trail: false,
-            complete_routes: true,
-            puzzles_apart: [18].into(),
-            puzzles_aside: Some((true, [64].into())),
-            points: [141, 29].into(),
-            gates_off: [3].into(),
-            points_aside: [2].into(),
-            hidden: [Kind::Common, Kind::Oculus(107001)].into(),
-            mora: true,
-            ..MapFilters::default()
-        },
+        map: map_filters(),
         tools: Tools {
             on: true,
             key: "abc".into(),
