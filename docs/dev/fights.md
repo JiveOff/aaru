@@ -111,6 +111,21 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   unless pinned. Nothing is erased: `history.jsonl` and their details stay.
 - An animal that appeared before Aaru started is unknown, so it counts.
 
+## Where everyone was
+
+- Asked by the maintainer on 2027-01-01, for the bonuses that depend on the distance (Aqua Simulacra)
+  and to make a shared fight harder to invent. In `Fight::positions` and `Hit::impact`.
+- Measured on 4,322 hits of seven recordings: none lacks its point of impact, nor a position of
+  the target and of the character played. At the hit, the last one told is 0.3 to 0.5 s old for the
+  character, 1 s at most, and 0.4 to 2.4 s for an enemy, at times over 5 s: it is only sent when it
+  moves.
+- Going in a straight line to the next one changes the place by 10 to 25 cm in most recordings, and by
+  0.6 to 3 m for one hit in ten, up to 17 m for an enemy that jumps. It changes the side of an 8 m limit
+  for 73 hits. So the file has what was told, with its time, and the reader works out the rest.
+- Characters off the field send nothing: their entity stays where it left.
+- A position told while the fight is thought to be over is lost, but the last one comes back with
+  the next hit.
+
 ## Past fights
 
 - `history.jsonl` has one line of totals per fight, never deleted: records and the

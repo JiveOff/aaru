@@ -17,7 +17,7 @@ use self::event::{Refs, Timed};
 use self::header::{about, enemies, team};
 use self::moments::{given_buffs, hits, moves, reactions};
 pub use self::states::change;
-use self::states::state_events;
+use self::states::{positions, state_events};
 use crate::account::gear;
 use crate::combat::endgame::Endgame;
 use crate::combat::{Element, Fight, Kind, Move, buffs};
@@ -43,6 +43,7 @@ pub fn export(fight: &Fight, names: &Names, with_build: bool) -> Result<Option<S
     reactions(fight, &mut refs, &mut add);
     state_events(fight, &mut refs, start, end, &mut add);
     given_buffs(fight, &mut refs, start, end, &mut add);
+    positions(fight, &mut refs, end, &mut add);
     events.sort_by_key(|e| e.t);
 
     let mut head = about(fight, start);

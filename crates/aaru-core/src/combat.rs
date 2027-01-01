@@ -107,13 +107,21 @@ pub struct Combat {
     pub fights: VecDeque<Fight>,
     early_casts: VecDeque<Cast>,
     early_motions: VecDeque<Motion>,
-    /// Last known position and state of each entity.
-    places: HashMap<EntityId, ([f32; 3], u64)>,
+    places: HashMap<EntityId, Place>,
     mover: Option<EntityId>,
     end: End,
     engaged: Engaged,
     seen: VecDeque<Seen>,
     locked: locked::Locked,
+}
+
+/// Where an entity was last told to be.
+#[derive(Clone, Copy, Debug)]
+struct Place {
+    at: i64,
+    here: [f32; 3],
+    /// Unknown when it has only appeared.
+    state: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug)]

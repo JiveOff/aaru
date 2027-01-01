@@ -1116,6 +1116,86 @@ fn follows_attacks_and_moves() {
     assert_eq!(states, [(-400, "run"), (1_000, "dash"), (3_500, "sprint")]);
 }
 
+/// Each hit says where it landed. The positions come beside it, when the game wants.
+#[test]
+fn keeps_where_everyone_was() {
+    let mut combat = combat();
+    let position = |x| group(p().motion.position, &[float(1, x), float(3, 1.0)]);
+    let motion = |entity, x| {
+        let info = group(p().motion.info, &[position(x), int(p().motion.state, 5)]);
+        let data = group(p().combat.data, &[int(p().motion.entity, entity), info]);
+        group(
+            p().combat.entry,
+            &[data, int(p().combat.kind, p().combat.motion)],
+        )
+    };
+    let blow = |target, stamp| {
+        let point = group(p().hit.point, &[float(1, 2.504), float(2, 1.5)]);
+        let extra = [group(p().hit.collision, &[point])];
+        hit(ODETTE, target, 100.0, stamp, &extra)
+    };
+    // This one never moves: it is only known from when it appeared.
+    let still = [
+        int(p().entity.id, OTHER),
+        group(p().entity.monster, &[int(p().entity.monster_id, 20011001)]),
+        group(p().entity.motion, &[position(7.0)]),
+    ];
+    let appear = group(p().appear.entity, &still);
+    combat.command(100, p().appear.command, &appear);
+    let all = [
+        (200, motion(SLIME, 1.0)),
+        (600, motion(ODETTE, 3.0)),
+        (1_000, blow(SLIME, 1)),
+        (1_100, blow(OTHER, 2)),
+        (1_500, motion(ODETTE, 4.0)),
+        (2_000, blow(SLIME, 3)),
+        (2_300, motion(ODETTE, 5.0)),
+        (2_800, motion(ODETTE, 6.0)),
+        // Neither in the team nor hit.
+        (2_900, motion(WORLD, 6.0)),
+    ];
+    for (at, message) in all {
+        combat.command(at, p().combat.command, &message);
+    }
+    let fight = &combat.fights[0];
+    assert_eq!(fight.hits[0].impact, Some([2.504, 1.5, 0.0]));
+    let positions: Vec<_> = fight
+        .positions
+        .iter()
+        .map(|p| (p.at, p.entity, p.here[0]))
+        .collect();
+    let expected = [
+        (600, ODETTE, 3.0),
+        (200, SLIME, 1.0),
+        (100, OTHER, 7.0),
+        (1_500, ODETTE, 4.0),
+        (2_300, ODETTE, 5.0),
+        (2_800, ODETTE, 6.0),
+    ];
+    assert_eq!(positions, expected);
+
+    let names = Names::load(Lang::English).unwrap();
+    let text = fight_file::export(fight, &names, false).unwrap().unwrap();
+    let file: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let events = file["events"].as_array().unwrap();
+    let told: Vec<_> = events
+        .iter()
+        .filter(|e| e["type"] == "position")
+        .map(|e| (e["t"].as_i64().unwrap(), e["of"].as_str().unwrap()))
+        .collect();
+    // Only the first one after the last hit.
+    let expected = [
+        (-900, "e2"),
+        (-800, "e1"),
+        (-400, "c2"),
+        (500, "c2"),
+        (1_300, "c2"),
+    ];
+    assert_eq!(told, expected);
+    let first = events.iter().find(|e| e["type"] == "hit").unwrap();
+    assert_eq!(first["impact"], serde_json::json!([2.5, 1.5, 0.0]));
+}
+
 /// After some skills, normal attacks come from an effect of the character.
 #[test]
 fn follows_the_attacks_of_a_stance() {

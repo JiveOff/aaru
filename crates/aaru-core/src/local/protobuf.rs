@@ -55,7 +55,8 @@ fn without_absent(json: &mut Json) {
             fields.retain(|name, value| match value {
                 Json::Object(map) => !map.is_empty(),
                 Json::Array(items) => {
-                    !items.is_empty() || !["stats", "attacks", "elements"].contains(&&**name)
+                    !items.is_empty()
+                        || !["stats", "attacks", "elements", "at", "impact"].contains(&&**name)
                 }
                 _ => true,
             });

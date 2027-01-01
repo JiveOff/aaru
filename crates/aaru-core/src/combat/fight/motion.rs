@@ -2,11 +2,21 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::EntityId;
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Distance {
     pub at: i64,
     pub avatar: u64,
     pub meters: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Position {
+    pub at: i64,
+    pub entity: EntityId,
+    /// In metres in the game's world. The second number is the height.
+    pub here: [f32; 3],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

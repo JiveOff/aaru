@@ -172,6 +172,9 @@ ability = 10
 ability_caster = 5
 ability_number = 9
 ability_place = 15
+# Where it landed: collision = { point }, with its direction beside. In both copies.
+collision = 4
+point = 7
 # The reaction that raised the damage, numbered as in `[reaction] id`: `amplified` for
 # Vaporize and Melt, `added` for Aggravate and Spread.
 amplified = 393

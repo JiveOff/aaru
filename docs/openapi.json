@@ -913,6 +913,7 @@
               "move",
               "swap",
               "distance",
+              "position",
               "motion"
             ],
             "description": "Which of the other fields are there: see fight-format.md."
@@ -1052,6 +1053,20 @@
           },
           "meters": {
             "type": "number"
+          },
+          "at": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "Where `of` was, in metres: the height is the second number."
+          },
+          "impact": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "Where a hit landed, as `at`."
           },
           "state": {
             "type": "string"
