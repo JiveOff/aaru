@@ -138,6 +138,12 @@ impl Stats {
     fn switch(&mut self, toggle: Toggle, cx: &mut Context<Self>) {
         let animated = self.animated();
         let view = &mut self.map_view;
+        if view.only.is_some()
+            && let Some(kinds) = view.kinds_of(toggle)
+        {
+            view.turn_more(toggle, &kinds, animated);
+            return cx.notify();
+        }
         if view.only.is_some() && view.is_on(toggle) && !view.is_shown(toggle) {
             // Not on the map: the player asks to see it, not to turn it off.
             view.only = None;
