@@ -396,7 +396,8 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
 - Some bosses change all their resistances during the fight (`phases.rs`): +200% then -50%, +120%
   then +70% then -40% were seen. No event tells it. The change is found from the hits of everyone
   on that boss, by steps of 10%, from -50% to +400%, never by less than 30%: a smaller one would
-  explain hits that somebody raised by 5%. What it explains is only `inferred`.
+  explain hits that somebody raised by 5%. What it explains is only `inferred`. A hit with too many
+  amounts to say anything still has the change of the others around it.
 - A reaction deals damage by itself (`alone.rs`): a share of `reaction_levels`, 16 x EM /
   (EM + 2000), the reaction bonuses and the resistance, without DEF. The hit keeps the ability of the
   attack that triggered it, and is known by its element or by the `reaction` event beside it.
@@ -414,7 +415,13 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
 - `at_once`: a few effects lower a resistance just before the hit that brings them, which has it too
   (Escoffier, Vodyanitsa, Lauma: seen in real fights). The others come after the hit.
 - A bonus can grow with time (`[[grows]]`, Yelan's burst): near a step, the other value is tried as
-  a guess.
+  a guess. The file does not tell Yelan's while she stays on the field after her burst.
+- The Lunar-Charged reaction itself (`thundercloud.rs`): each of those who brought Electro or Hydro
+  less than about 5 s ago has 1.8 x `reaction_levels` x (1 + 6 x EM / (EM + 2000) + bonuses), with a
+  CRIT of their own. The highest counts whole, the second for a half, the others for a twelfth.
+  The file tells that there is a CRIT, not whose: 41 hits of a recording gave all of this.
+- Nightsoul's Blessing is not in the file: what gear and talents only give then (`[[blessed]]`,
+  `[[brighter]]`) is tried with and without, for the characters of `nightsoul`.
 - DEF: what lowers the DEF of the enemy (`def%`, 90% at most) and what the attack ignores of it
   (`ignored_def`) multiply each other.
 - A buff without its amount leaves its hits out, unless a `[[bonus]]` of `rules.toml` works it out

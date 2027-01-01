@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::rules::{Given, Named, RULES, Shared, Unsaid};
+use super::rules::{Given, Grows, Named, RULES, Shared, Unsaid};
 use super::stats::Sheet;
 use crate::file::{Ability, Buff, Change, File, Member, What};
 use crate::tables::{Always, Formula, Tables, Token, Worn};
@@ -103,6 +103,7 @@ pub(super) fn buffs(
         }
     }
     all.extend(more.into_iter().map(|buff| (ALWAYS, buff)));
+    add_silent(&mut all, file, sheets);
     // One effect can come as several buffs: what one of them tells is not added to the others.
     let said: Vec<_> = RULES.unsaid.iter().map(|rule| said(&all, rule)).collect();
     for (_, buff) in &mut all {
@@ -111,11 +112,67 @@ pub(super) fn buffs(
             add_unsaid(buff, from, rule);
         }
     }
+    add_blessed(&mut all, file, sheets);
     for rule in &RULES.shared {
         share(&mut all, file, tables, sheets, rule);
     }
     all.sort_by_key(|(t, _)| *t);
     all
+}
+
+fn add_silent(all: &mut Vec<(i64, Buff)>, file: &File, sheets: &HashMap<&str, Sheet>) {
+    for rule in &RULES.grows {
+        let silent = silent(all, file, sheets, rule);
+        all.extend(silent);
+    }
+}
+
+/// The file does not tell this effect on its giver before they leave the field and come back.
+fn silent(
+    told: &[(i64, Buff)],
+    file: &File,
+    sheets: &HashMap<&str, Sheet>,
+    rule: &Grows,
+) -> Vec<(i64, Buff)> {
+    let of = |sheet: &Sheet| sheet.character.key == rule.of;
+    let mut team = file.team.iter().map(|member| member.name.as_str());
+    let giver = team.find(|name| {
+        let sheet = sheets.get(name);
+        sheet.is_some_and(|s| of(s) && s.character.ascension >= rule.ascension)
+    });
+    let Some(giver) = giver else {
+        return Vec::new();
+    };
+    let presses = file.events.iter().filter_map(|event| match &event.what {
+        What::Press { by, action, .. } if by == giver && *action == rule.press => Some(event.t),
+        _ => None,
+    });
+    presses
+        .map(|t| {
+            let after = file.events.iter().filter(|event| event.t > t);
+            let left = after.filter_map(|event| match &event.what {
+                What::Swap { to: who } | What::Press { by: who, .. } if who != giver => {
+                    Some(event.t)
+                }
+                _ => None,
+            });
+            let again = told
+                .iter()
+                .filter(|(at, buff)| *at > t && rule.ability.is(&buff.ability) && buff.to == giver)
+                .map(|(at, _)| *at);
+            let until = left.chain(again).chain([t + rule.wait + rule.lasts]).min();
+            let buff = Buff {
+                from: Some(giver.to_owned()),
+                to: giver.to_owned(),
+                ability: Ability::numbered(rule.ability.hash()),
+                until,
+                on_field: Some(true),
+                stats: rule.stats.clone(),
+                ..Buff::default()
+            };
+            (t, buff)
+        })
+        .collect()
 }
 
 /// One ability can give several effects.
@@ -255,6 +312,73 @@ fn near(sheet: &Sheet, member: &Member) -> Option<Buff> {
     })
 }
 
+/// What Nightsoul's Blessing changes.
+fn add_blessed(all: &mut Vec<(i64, Buff)>, file: &File, sheets: &HashMap<&str, Sheet>) {
+    let brighter = all.iter().filter_map(|(t, buff)| {
+        let rule = RULES
+            .brighter
+            .iter()
+            .find(|r| r.ability.is(&buff.ability))?;
+        is_blessed(&buff.to, sheets).then(|| (*t, brighter(buff, rule.more)))
+    });
+    let brighter: Vec<_> = brighter.collect();
+    all.extend(brighter);
+    for (_, buff) in all.iter_mut() {
+        let rules = RULES.blessed.iter().filter(|rule| {
+            let ability = rule.ability.as_ref();
+            ability.is_some_and(|ability| ability.is(&buff.ability))
+        });
+        let bases: Vec<_> = rules.flat_map(|rule| &rule.stats).collect();
+        for change in &mut buff.stats {
+            let is_base = |base: &&&Change| {
+                base.stat.strip_prefix("base_") == Some(&change.stat) && base.value == change.value
+            };
+            if let Some(base) = bases.iter().find(is_base) {
+                change.stat.clone_from(&base.stat);
+            }
+        }
+    }
+    for member in &file.team {
+        if is_blessed(&member.name, sheets) {
+            let sheet = sheets.get(member.name.as_str());
+            let found = sheet.into_iter().flat_map(|sheet| blessed(sheet, member));
+            all.extend(found.map(|buff| (ALWAYS, buff)));
+        }
+    }
+}
+
+fn is_blessed(name: &str, sheets: &HashMap<&str, Sheet>) -> bool {
+    let sheet = sheets.get(name);
+    sheet.is_some_and(|sheet| RULES.nightsoul.contains(&sheet.character.key))
+}
+
+fn blessed(sheet: &Sheet, member: &Member) -> Vec<Buff> {
+    let rules = RULES.blessed.iter().filter(|rule| {
+        let wears = rule.set.as_ref().is_some_and(|set| sheet.wears(set, 2));
+        let has = sheet.character.constellation >= rule.constellation;
+        wears || (rule.of == sheet.character.key && has)
+    });
+    let found = rules.map(|rule| Buff {
+        from: Some(member.name.clone()),
+        to: member.name.clone(),
+        on_field: rule.on_field.then_some(true),
+        blessed: true,
+        stats: rule.stats.clone(),
+        ..Buff::default()
+    });
+    found.collect()
+}
+
+fn brighter(buff: &Buff, more: f64) -> Buff {
+    let mut added = buff.clone();
+    added.ability = Ability::default();
+    added.blessed = true;
+    for change in &mut added.stats {
+        change.value = change.value.map(|value| value * more);
+    }
+    added
+}
+
 fn away(sheet: &Sheet, member: &Member, told: &[(i64, Buff)]) -> Vec<Buff> {
     let Some(rule) = RULES.away.iter().find(|rule| sheet.wears(&rule.set, 4)) else {
         return Vec::new();
@@ -271,6 +395,7 @@ fn away(sheet: &Sheet, member: &Member, told: &[(i64, Buff)]) -> Vec<Buff> {
         ability: Ability::numbered(rule.ability.hash()),
         until: first,
         on_field: Some(false),
+        kept: rule.kept,
         ..Buff::default()
     };
     let mut found: Vec<_> = later

@@ -10,6 +10,7 @@ mod phases;
 mod rules;
 mod scene;
 mod stats;
+mod thundercloud;
 
 use std::collections::HashMap;
 
@@ -149,7 +150,6 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
     };
     let damage = strike.blow.damage;
     let gap = |expected: f64| (damage / expected - 1.0).abs();
-    let (recipes, mut whole) = member.recipes(place);
     let mut missing = None;
     let told = strike.blow.reaction.as_deref();
     // Older files only tell that there was one.
@@ -163,32 +163,42 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
             amounts.push(new);
         }
     };
-    let ways = recipes.iter().flat_map(|recipe| {
-        let other = near.map(|reaction| (recipe, Some(reaction), false));
-        std::iter::once((recipe, told, recipe.sure && near.is_none())).chain(other)
-    });
-    for (recipe, reaction, sure) in ways {
-        let expected = match expected(scene, member, place, recipe, reaction) {
-            Ok(ways) => ways,
-            Err(reason) => {
-                missing = missing.or(Some(reason));
-                whole = false;
-                continue;
-            }
-        };
-        for (expected, usual) in expected {
-            let sure = sure && usual;
-            whole &= sure || !recipe.usual;
-            let amounts = if sure {
-                &mut known
-            } else if recipe.usual {
-                &mut guesses
-            } else {
-                &mut others
+    let from = strike.blow.from.as_deref();
+    let can_be_blessed = from.is_some_and(|from| scene.can_be_blessed(from));
+    let (mut whole, mut is_empty) = (!can_be_blessed, true);
+    for &blessed in &[false, true][..1 + usize::from(can_be_blessed)] {
+        scene.blessed.set(blessed);
+        let (recipes, all) = member.recipes(place);
+        whole &= all;
+        is_empty &= recipes.is_empty();
+        let ways = recipes.iter().flat_map(|recipe| {
+            let other = near.map(|reaction| (recipe, Some(reaction), false));
+            std::iter::once((recipe, told, recipe.sure && near.is_none())).chain(other)
+        });
+        for (recipe, reaction, sure) in ways {
+            let expected = match expected(scene, member, place, recipe, reaction) {
+                Ok(ways) => ways,
+                Err(reason) => {
+                    missing = missing.or(Some(reason));
+                    whole = false;
+                    continue;
+                }
             };
-            add(amounts, expected);
+            for (expected, usual) in expected {
+                let sure = sure && usual;
+                whole &= sure || !recipe.usual;
+                let amounts = if sure {
+                    &mut known
+                } else if recipe.usual {
+                    &mut guesses
+                } else {
+                    &mut others
+                };
+                add(amounts, expected);
+            }
         }
     }
+    scene.blessed.set(false);
     match scene.alone(member, place) {
         Ok(amounts) if amounts.is_empty() => {}
         Ok(amounts) => {
@@ -206,7 +216,6 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
         sure: known.len(),
         guessed: guesses.len() + others.len(),
     };
-    let from = strike.blow.from.as_deref();
     let supposed = from.is_some_and(|from| scene.sheet(from).is_some_and(|sheet| sheet.supposed));
     if supposed || scene.shift(place) != 0.0 {
         guesses.append(&mut known);
@@ -233,7 +242,7 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
         Some(expected) if whole && !fits(&guesses, TOLERANCE) => Verdict::Wrong(expected),
         _ if !member.knows(place) => Verdict::Unknown(missing.unwrap_or(Reason::Attack)),
         // None of its stats could be worked out.
-        _ if recipes.is_empty() => Verdict::Unknown(missing.unwrap_or(Reason::Amount)),
+        _ if is_empty => Verdict::Unknown(missing.unwrap_or(Reason::Amount)),
         _ => Verdict::Unknown(missing.unwrap_or(Reason::Guess)),
     };
     (verdict, tried)

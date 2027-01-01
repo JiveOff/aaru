@@ -34,7 +34,10 @@ pub(super) fn find(scene: &Scene, tables: &Tables) -> HashMap<usize, f64> {
         let element = strike.blow.element.as_deref();
         let usual = element.and_then(|e| scene.resistance(strike, e));
         let (_, tried) = verdict(scene, member, place);
+        let hits = by_enemy.entry(&strike.blow.to).or_default();
+        // The others say nothing, but have the change too.
         let Some(usual) = usual.filter(|_| tried.amounts.len() <= MOST_GUESSES) else {
+            hits.push((place, Vec::new()));
             continue;
         };
         let says = changes().map(|change| {
@@ -48,7 +51,6 @@ pub(super) fn find(scene: &Scene, tables: &Tables) -> HashMap<usize, f64> {
                 None => MISSES,
             }
         });
-        let hits = by_enemy.entry(&strike.blow.to).or_default();
         hits.push((place, says.collect()));
     }
     let all = by_enemy.into_values().flat_map(|hits| best(&hits));

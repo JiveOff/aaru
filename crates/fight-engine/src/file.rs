@@ -77,6 +77,12 @@ pub(crate) enum What {
         to: Option<String>,
         reaction: Option<String>,
     },
+    Application {
+        from: Option<String>,
+        to: String,
+        #[serde(default)]
+        element: String,
+    },
     #[serde(other)]
     Other,
 }
@@ -147,6 +153,12 @@ pub(crate) struct Buff {
     #[serde(flatten)]
     pub ability: Ability,
     pub on_field: Option<bool>,
+    /// Not in files: how long an effect for those off the field stays once they are on it.
+    #[serde(skip)]
+    pub kept: i64,
+    /// Nor this: only while in Nightsoul's Blessing.
+    #[serde(skip)]
+    pub blessed: bool,
     pub hits: Option<usize>,
     #[serde(default)]
     pub on_cryo: bool,

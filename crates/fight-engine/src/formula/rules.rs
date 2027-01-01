@@ -16,14 +16,19 @@ pub(super) static RULES: LazyLock<Rules> =
 pub(super) struct Rules {
     pub tried: Vec<String>,
     pub unread: Vec<String>,
+    /// Who can be in Nightsoul's Blessing.
+    pub nightsoul: Vec<String>,
     pub replaced: Vec<Replaced>,
     pub follows: Vec<Follows>,
+    pub narrow: Vec<Narrow>,
     pub untold: Vec<Untold>,
     pub grows: Vec<Grows>,
     pub resonance: Vec<Resonance>,
     pub given: Vec<Given>,
     pub near: Vec<Near>,
     pub away: Vec<Away>,
+    pub blessed: Vec<Blessed>,
+    pub brighter: Vec<Brighter>,
     pub unsaid: Vec<Unsaid>,
     pub shared: Vec<Shared>,
     pub raised: Vec<Raised>,
@@ -72,6 +77,8 @@ pub(super) struct Follows {
     pub ability: Named,
     /// Only the amount for this reaction.
     pub reaction: Option<String>,
+    /// Or for this kind of attack.
+    pub attack: Option<String>,
     pub stat: String,
     #[serde(default)]
     pub ratio: f64,
@@ -89,6 +96,15 @@ pub(super) struct Follows {
     pub maybe: bool,
 }
 
+/// What the file gives for any attack is only for one kind.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Narrow {
+    pub ability: Named,
+    pub stat: String,
+    pub attack: String,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Untold {
@@ -102,8 +118,12 @@ pub(super) struct Untold {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Grows {
+    pub of: String,
+    pub ascension: u32,
     pub ability: Named,
+    pub stats: Vec<Change>,
     pub press: String,
+    pub lasts: i64,
     /// From the press to the first amount.
     pub wait: i64,
     pub every: i64,
@@ -193,9 +213,36 @@ pub(super) struct Near {
 pub(super) struct Away {
     pub set: String,
     pub ability: Named,
+    /// How long it stays once they are on the field.
+    pub kept: i64,
     pub stats: Vec<Change>,
     /// As in `Given`.
     pub seen_with: Named,
+}
+
+/// What gear or a talent gives in Nightsoul's Blessing: no file tells it, nor who is in it.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Blessed {
+    #[serde(default)]
+    pub of: String,
+    #[serde(default)]
+    pub constellation: u32,
+    /// Two pieces.
+    pub set: Option<String>,
+    #[serde(default)]
+    pub on_field: bool,
+    /// Newer files tell it, a base stat as flat one.
+    pub ability: Option<Named>,
+    pub stats: Vec<Change>,
+}
+
+/// An effect that gives a share more in Nightsoul's Blessing.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Brighter {
+    pub ability: Named,
+    pub more: f64,
 }
 
 #[derive(Debug, Deserialize)]

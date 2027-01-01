@@ -17,6 +17,21 @@ unread = [
     "Xianyun",
 ]
 
+nightsoul = [
+    "Chasca",
+    "Citlali",
+    "Iansan",
+    "Ifa",
+    "Kachina",
+    "Kinich",
+    "Mavuika",
+    "Mualani",
+    "Ororon",
+    "Traveler",
+    "Varesa",
+    "Xilonen",
+]
+
 # What they give changes by steps: a new amount comes while the one before still lasts.
 replaced = [
     { ability = "Weapon_Catalyst_Bludnye", stat = "atk" },
@@ -114,6 +129,34 @@ ratio = 4.0
 most = 18000.0
 maybe = true
 
+[[follows]]
+ability = "Avatar_Mavuika_Constellation_2"
+attack = "normal"
+stat = "@atk"
+ratio = 0.6
+
+[[follows]]
+ability = "Avatar_Mavuika_Constellation_2"
+attack = "charged"
+stat = "@atk"
+ratio = 0.9
+
+[[follows]]
+ability = "Avatar_Mavuika_Constellation_2"
+attack = "burst"
+stat = "@atk"
+ratio = 1.2
+
+[[narrow]]
+ability = "Avatar_Mavuika_Constellation_2"
+stat = "flat_damage"
+attack = "normal"
+
+[[narrow]]
+ability = "Avatar_Mavuika_ElementalBurst"
+stat = "flat_damage"
+attack = "normal"
+
 [[untold]]
 ability = "Bullet_Vodyanitsa_ElementalArt"
 value = 0.5
@@ -125,9 +168,14 @@ value = 0.25
 off_field = 2000
 
 # Grows from the start of her burst, not from when someone gets it. Seen in two recordings.
+# While she stays on the field after her burst, the file does not tell that she has it.
 [[grows]]
+of = "Yelan"
+ascension = 4
 ability = "Avatar_Yelan_ElementalBurst_Dice"
+stats = [{ stat = "damage" }]
 press = "burst"
+lasts = 15000
 wait = 1255
 every = 980
 first = 0.01
@@ -256,12 +304,28 @@ values = [0.2, 0.25, 0.3, 0.35, 0.4]
 [[away]]
 set = "AubadeOfMorningstarAndMoon"
 ability = "Relic_6.3_Columbia"
+kept = 3000
 seen_with = "TeamAbility_MoonPhase"
 stats = [
     { stat = "lunar_charged_reaction", value = 0.6 },
     { stat = "lunar_bloom_reaction", value = 0.6 },
     { stat = "lunar_crystallize_reaction", value = 0.6 },
 ]
+
+[[blessed]]
+set = "ObsidianCodex"
+on_field = true
+stats = [{ stat = "damage", value = 0.15 }]
+
+[[blessed]]
+of = "Mavuika"
+constellation = 2
+ability = "Avatar_Mavuika_Constellation_2"
+stats = [{ stat = "base_atk", value = 200.0 }]
+
+[[brighter]]
+ability = "Weapon_Claymore_RadianceSword"
+more = 0.75
 
 [[unsaid]]
 ability = "Weapon_Bow_Ullr"

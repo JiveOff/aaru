@@ -1,5 +1,6 @@
 //! What surrounds a hit: who was on the field, the buffs, the hits before it.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 
 use super::expression::work_out;
@@ -34,6 +35,8 @@ pub(super) struct Scene<'a> {
     swaps: Vec<(i64, &'a str)>,
     /// Of the resistances, by hit.
     shifts: HashMap<usize, f64>,
+    /// Whether what Nightsoul's Blessing gives counts: both are tried.
+    pub blessed: Cell<bool>,
 }
 
 pub(super) struct Strike<'a> {
@@ -130,6 +133,7 @@ impl<'a> Scene<'a> {
             buffs: Vec::new(),
             swaps: Vec::new(),
             shifts: HashMap::new(),
+            blessed: Cell::new(false),
         };
         if let Some(build) = &file.build {
             let sheets = file.team.iter().filter_map(|member| {
@@ -281,6 +285,12 @@ impl<'a> Scene<'a> {
         last.is_some_and(|(_, on)| *on == name)
     }
 
+    /// Whether Nightsoul's Blessing would change something for them.
+    pub fn can_be_blessed(&self, name: &str) -> bool {
+        let mut buffs = self.buffs.iter();
+        buffs.any(|(_, buff)| buff.blessed && buff.to == name)
+    }
+
     /// How long someone has been on the field.
     fn time_on_field(&self, name: &str, t: i64) -> Option<i64> {
         let mut since = None;
@@ -294,11 +304,13 @@ impl<'a> Scene<'a> {
     pub fn on(&self, name: &str, t: i64) -> impl Iterator<Item = (i64, &Buff)> {
         let active = |(at, buff): &(i64, &Buff)| {
             buff.to == name
+                && (!buff.blessed || self.blessed.get())
                 && *at < t
                 && buff.until.is_none_or(|until| t <= until + late(buff))
-                && buff
-                    .on_field
-                    .is_none_or(|on| on == self.is_on_field(name, t))
+                && buff.on_field.is_none_or(|on| {
+                    let time = self.time_on_field(name, t);
+                    on == time.is_some() || !on && time.is_some_and(|time| time <= buff.kept)
+                })
         };
         let all = self.buffs.iter().map(|(at, buff)| (*at, buff));
         let active: Vec<_> = all.filter(active).collect();
@@ -311,6 +323,16 @@ impl<'a> Scene<'a> {
             ability.is_none() || latest(ability) == Some(*at)
         });
         kept.copied().collect::<Vec<_>>().into_iter()
+    }
+
+    /// The sum of a stat given for one reaction only.
+    pub fn for_reaction(&self, stat: &str, reaction: &str, name: &str, t: i64) -> Option<f64> {
+        let buffs = self.on(name, t);
+        let changes = buffs.flat_map(|(_, buff)| &buff.stats);
+        changes
+            .filter(|change| change.stat == stat && change.reactions.iter().any(|r| r == reaction))
+            .map(|change| change.value)
+            .sum()
     }
 
     /// The sum of a stat given for every attack.
@@ -365,7 +387,8 @@ impl<'a> Scene<'a> {
         let plain = |stat: &str| self.sum(stat, name, t, untold, own.is_some());
         let grown = |stat: &str| {
             let share = 1.0 + sheet.get(&format!("{stat}_")) + plain(&format!("{stat}%"))?;
-            Some(sheet.get(&format!("base_{stat}")) * share + sheet.get(stat) + plain(stat)?)
+            let base = sheet.get(&format!("base_{stat}")) + plain(&format!("base_{stat}"))?;
+            Some(base * share + sheet.get(stat) + plain(stat)?)
         };
         match own.or(stat.strip_prefix('@'))? {
             stat @ ("atk" | "hp" | "def") => grown(stat),
@@ -501,18 +524,15 @@ impl<'a> Scene<'a> {
                 |c: &Change| c.reach.is_none() || attack.reach.is_none() || c.reach == attack.reach;
             for change in buff.stats.iter().filter(|change| own_reach(change)) {
                 let limited = self.allows(buff, change, attack);
-                if !applies(change, kind, element, reaction, limited) {
+                if !applies(change, kind, element, reaction, limited)
+                    || is_narrowed(buff, change, kind)
+                {
                     continue;
                 }
                 let scoped = !change.attacks.is_empty()
                     || !change.elements.is_empty()
                     || !change.reactions.is_empty();
-                let near = at == ALWAYS
-                    && (RULES.near.iter().any(|r| r.ability.is(&buff.ability))
-                        || RULES
-                            .given
-                            .iter()
-                            .any(|r| r.maybe && r.ability.is(&buff.ability)));
+                let near = at == ALWAYS && is_maybe(buff);
                 let stat = match change.stat.as_str() {
                     "flat_damage" => Stat::Flat,
                     "crit_damage" if scoped && blow.crit == Some(true) => Stat::CritDamage,
@@ -615,6 +635,12 @@ impl<'a> Scene<'a> {
                     .as_ref()
                     .is_none_or(|r| change.reactions.contains(r))
             })
+            .filter(|r| {
+                r.attack.as_ref().is_none_or(|attack| {
+                    change.attacks.contains(attack)
+                        || change.attacks.is_empty() && attack == "normal"
+                })
+            })
             .max_by_key(|rule| rule.constellation)
     }
 
@@ -699,6 +725,20 @@ fn step(buff: &Buff) -> Option<u64> {
         rule.ability.is(&buff.ability) && stats.any(|c| c.stat.starts_with(&rule.stat))
     });
     buff.ability.hash().filter(|_| known)
+}
+
+fn is_maybe(buff: &Buff) -> bool {
+    let mut given = RULES.given.iter().filter(|rule| rule.maybe);
+    let mut near = RULES.near.iter();
+    near.any(|r| r.ability.is(&buff.ability)) || given.any(|r| r.ability.is(&buff.ability))
+}
+
+/// Whether what it gives is for another kind of attack.
+fn is_narrowed(buff: &Buff, change: &Change, kind: Option<&str>) -> bool {
+    let mut rules = RULES.narrow.iter().filter(|rule| {
+        rule.ability.is(&buff.ability) && rule.stat == change.stat && change.attacks.is_empty()
+    });
+    rules.any(|rule| Some(rule.attack.as_str()) != kind)
 }
 
 fn late(buff: &Buff) -> i64 {

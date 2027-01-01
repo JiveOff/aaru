@@ -1005,3 +1005,65 @@ fn a_weapon_can_turn_a_stat_into_atk() {
     // 230 + 100 x 0.52, by 0.45.
     assert_eq!(formula_with(&file, &tables).confirmed, 1);
 }
+
+#[test]
+fn a_thundercloud_shares_its_damage() {
+    let mut tables = tables();
+    tables["reaction_levels"] = json!([10.0]);
+    let brought = |t: i64, from: &str| {
+        json!({
+            "t": t, "type": "application", "from": from, "to": "e1", "element": "hydro",
+        })
+    };
+    let check = |events: Vec<Value>, damage: f64| {
+        let hit = json!({
+            "t": 6000, "type": "hit", "from": "c1", "to": "e1", "element": "electro",
+            "ability_hash": 19_702_187, "damage": damage, "crit": true,
+        });
+        let mut file = fight(events.into_iter().chain([hit]).collect());
+        file["enemies"][0]["resistances"]["electro"] = json!(0.1);
+        for (list, key) in [("characters", "key"), ("weapons", "location")] {
+            let mut other = file["build"][list][0].clone();
+            other[key] = json!("Furina");
+            let list = file["build"][list].as_array_mut().expect("a list");
+            list.push(other);
+        }
+        formula_with(&file, &tables).confirmed
+    };
+    // 18 each, and twice as much for the one with a CRIT: 36 + 18 / 2, by 0.9.
+    assert_eq!(
+        check(vec![brought(5000, "c1"), brought(5500, "c2")], 40.5),
+        1
+    );
+    // The other one came too long ago.
+    assert_eq!(check(vec![brought(0, "c2"), brought(5000, "c1")], 40.5), 0);
+    assert_eq!(check(vec![brought(0, "c2"), brought(5000, "c1")], 32.4), 1);
+}
+
+#[test]
+fn nightsoul_gives_base_atk() {
+    let mut tables = tables();
+    tables["characters"]["Mavuika"] = tables["characters"]["Skirk"].clone();
+    let params = tables["abilities"][hash(NORMAL)]["params"].as_object_mut();
+    for param in params.expect("parameters").values_mut() {
+        if let Some(of) = param.pointer_mut("/changes/0/0") {
+            *of = json!("Mavuika");
+        }
+    }
+    let check = |constellation: u32, damage: f64| {
+        let mut file = fight(vec![normal(100, "physical", 1, false, damage)]);
+        file["team"][0]["key"] = json!("Mavuika");
+        file["build"]["characters"][0]["key"] = json!("Mavuika");
+        file["build"]["characters"][0]["constellation"] = json!(constellation);
+        for list in ["weapons", "artifacts"] {
+            let list = file["build"][list].as_array_mut().expect("a list");
+            for item in list {
+                item["location"] = json!("Mavuika");
+            }
+        }
+        formula_with(&file, &tables).confirmed
+    };
+    // (150 + 200) x 1.2 + 50, by 0.45. The file does not tell when: both are right.
+    assert_eq!((check(2, 103.5), check(2, 211.5)), (1, 1));
+    assert_eq!(check(1, 211.5), 0);
+}
