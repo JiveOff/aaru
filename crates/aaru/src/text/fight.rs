@@ -1,6 +1,7 @@
 //! One fight.
 
-use aaru_core::combat::{Cause, Element, Special};
+use aaru_core::combat::reactions::Reaction;
+use aaru_core::combat::{Aura, Cause, Element, Special};
 use aaru_core::lang::Lang;
 
 use super::Text;
@@ -51,6 +52,7 @@ pub struct Fight {
     pub whole: &'static str,
     pub whole_short: &'static str,
     pub energy: &'static str,
+    pub auras: &'static str,
     pub health: &'static str,
     pub rotation: &'static str,
     pub walk_cancels: &'static str,
@@ -107,6 +109,7 @@ pub(super) static ENGLISH: Fight = Fight {
     whole: "Show the whole fight",
     whole_short: "Whole fight",
     energy: "Energy",
+    auras: "Elements on the enemy",
     health: "HP",
     rotation: "Rotation",
     walk_cancels: "Walk cancels",
@@ -163,6 +166,7 @@ pub(super) static FRENCH: Fight = Fight {
     whole: "Revoir tout le combat",
     whole_short: "Tout le combat",
     energy: "Énergie",
+    auras: "Éléments sur l'ennemi",
     health: "PV",
     rotation: "Rotation",
     walk_cancels: "Walk cancels",
@@ -195,6 +199,45 @@ impl Text {
             ("serpents_subtlety", Lang::English) => "Serpent's Subtlety",
             ("serpents_subtlety", Lang::French) => "Finesse serpentine",
             _ => self.fight.energy,
+        }
+    }
+
+    pub fn aura(&self, aura: Aura) -> String {
+        let element = match aura {
+            Aura::Pyro => Element::Pyro,
+            Aura::Hydro => Element::Hydro,
+            Aura::Cryo => Element::Cryo,
+            Aura::Electro => Element::Electro,
+            Aura::Dendro => Element::Dendro,
+            Aura::Quicken => return self.reaction(Reaction::Quicken),
+            Aura::Frozen => return self.reaction(Reaction::Frozen),
+            Aura::Burning => return self.reaction(Reaction::Burning),
+            Aura::BurningFuel => {
+                let name = match self.lang {
+                    Lang::English => "Burning Dendro",
+                    Lang::French => "Dendro en feu",
+                };
+                return name.into();
+            }
+        };
+        self.element(element).into()
+    }
+
+    /// What is left of an element, before then after: "0.80 → 0.40 U".
+    pub fn units(&self, left: &[f32]) -> String {
+        let left: Vec<String> = left.iter().map(|left| format!("{left:.2}")).collect();
+        let left = format!("{} U", left.join(" → "));
+        match self.lang {
+            Lang::English => left,
+            Lang::French => left.replace('.', ","),
+        }
+    }
+
+    pub fn still(&self, seconds: f32) -> String {
+        let seconds = self.one_decimal(seconds);
+        match self.lang {
+            Lang::English => format!("{seconds} s left"),
+            Lang::French => format!("encore {seconds} s"),
         }
     }
 
