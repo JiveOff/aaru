@@ -39,6 +39,15 @@ fn hit(at: i64, source: Source, target: u64) -> Hit {
     }
 }
 
+fn triggered(source: Source, reaction: Reaction) -> Triggered {
+    Triggered {
+        at: 1_003_000,
+        source,
+        target: 2,
+        reaction,
+    }
+}
+
 const RUN: Motion = Motion {
     at: 1_001_200,
     avatar: AVATAR,
@@ -75,12 +84,6 @@ pub fn a_fight() -> Fight {
         change: Some(1.5),
         cause: Some(Cause::Particle(Some(Element::Cryo))),
     };
-    let triggered = |reaction| Triggered {
-        at: 1_003_000,
-        source: own,
-        target: 2,
-        reaction,
-    };
     Fight {
         hits: vec![
             hit(1_000_000, own, 2),
@@ -102,8 +105,8 @@ pub fn a_fight() -> Fight {
         }],
         motions: vec![RUN],
         reactions: vec![
-            triggered(Reaction::StellarConduct),
-            triggered(Reaction::Unknown(90)),
+            triggered(own, Reaction::StellarConduct),
+            triggered(own, Reaction::Unknown(90)),
         ],
         applications: vec![Applied {
             at: 1_002_500,
