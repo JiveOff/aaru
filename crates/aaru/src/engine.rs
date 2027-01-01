@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::thread::JoinHandle;
 
+use aaru_core::account::rarities::HiddenRarities;
 use aaru_core::capture::decoder::Direction;
 use aaru_core::capture::replay;
 use aaru_core::capture::replay::Entry;
@@ -129,6 +130,10 @@ impl Engine {
 
     pub fn set_teyvat(&self, sending: &Sending) {
         teyvat::apply(&self.model, sending);
+    }
+
+    pub fn hide_rarities(&self, hidden: &HiddenRarities) {
+        teyvat::hide(&self.model, hidden);
     }
 
     pub fn set_teyvat_key(&self, key: Option<Key>) -> Result<()> {

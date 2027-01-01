@@ -33,6 +33,7 @@ fn survives_a_round_trip() {
         show_health: true,
         wonderland_timer: false,
         characters_by: Sort::Friendship,
+        hidden_rarities: HiddenRarities::none(),
         rotation: Some("abc".into()),
         animations: false,
         tray: true,

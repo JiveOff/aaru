@@ -349,7 +349,12 @@ impl Stats {
             Page::Artifacts => (
                 IconName::Gem,
                 text.menu.artifacts,
-                count(model.roster.artifact_count()),
+                count(
+                    model
+                        .roster
+                        .shown_artifacts(&self.settings.hidden_rarities)
+                        .count(),
+                ),
             ),
             Page::Inventory => (IconName::Backpack, text.menu.inventory, None),
             Page::Achievements => {

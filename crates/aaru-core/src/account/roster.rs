@@ -18,6 +18,7 @@ use self::items::Stack;
 pub use self::items::{Artifact, Item, Owned, Standing, Weapon};
 pub use self::packets::has_wallet;
 use crate::account::gear;
+use crate::account::rarities::HiddenRarities;
 use crate::combat::Element;
 use crate::protocol;
 use crate::protocol::tree::Message;
@@ -179,6 +180,10 @@ impl Roster {
                 }),
                 Item::Weapon(_) => None,
             })
+    }
+
+    pub fn shown_artifacts(&self, hidden: &HiddenRarities) -> impl Iterator<Item = Owned<'_>> {
+        self.all_artifacts().filter(|owned| !hidden.hides(owned))
     }
 
     pub fn weapon_guid(&self, character: &Character) -> Option<u64> {

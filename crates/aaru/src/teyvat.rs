@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
+use aaru_core::account::rarities::HiddenRarities;
 use aaru_core::export::leyline::{Part, Shared};
 use aaru_core::export::teyvat::{Answer, ChestLog, Destination, Key, Message, Refusal, Site, Sync};
 use aaru_core::map::teyvat_map::{Failure, Reader, Token};
@@ -86,6 +87,7 @@ pub enum State {
 #[derive(Default)]
 pub struct Sender {
     chosen: Sending,
+    hidden: HiddenRarities,
     key: Option<Key>,
     /// Changes with what is sent or where: the site then gets everything again.
     generation: u64,
@@ -147,6 +149,16 @@ pub fn apply(model: &Mutex<Model>, sending: &Sending) {
         sender.restart();
     }
     model.touch();
+}
+
+/// The rarities that the player hides do not go either. The live sync takes them away from the
+/// site, otherwise the next file does.
+pub fn hide(model: &Mutex<Model>, hidden: &HiddenRarities) {
+    let mut model = lock(model);
+    if model.teyvat.hidden != *hidden {
+        model.teyvat.hidden.clone_from(hidden);
+        model.account_version += 1;
+    }
 }
 
 /// Keeps the key, or forgets it, then asks the site whether it knows it.
@@ -305,9 +317,10 @@ impl Watch {
         };
         let (roster, account) = (model.roster.clone(), model.account.clone());
         let (parts, local) = (model.teyvat.chosen.parts.clone(), model.teyvat.local);
+        let hidden = model.teyvat.hidden.clone();
         drop(model);
 
-        let whole = Shared::new(uid, &roster, &account, &ENGLISH_NAMES, &parts);
+        let whole = Shared::new(uid, &roster, &account, &ENGLISH_NAMES, &parts, &hidden);
         self.changed = None;
         let Some(message) = sync.next(now, live, &whole) else {
             self.compared = Some(self.seen);

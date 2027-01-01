@@ -12,7 +12,9 @@
 - **Artifacts**: search them by set, slot, main stat or rarity, and sort them by crit value
   or by any stat. Substats that are not unlocked yet show too. Exported in the
   [GOOD](https://frzyc.github.io/genshin-optimizer/) format, for Genshin Optimizer and
-  similar tools.
+  similar tools. 1 to 3-star artifacts that nobody wears are hidden by default, on this page
+  and in every export (GOOD and Teyvat.me): "Rarity", at the top of the page, chooses which
+  ones show.
 - **Achievements**: what is left to do, what is almost done, and an export for StarDB
   or in the [UIAF](https://uigf.org/en/standards/uiaf.html) format.
 - **Inventory**: materials, weapons and currencies, with a search.
