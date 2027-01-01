@@ -105,6 +105,8 @@ pub struct Fight {
     pub field: Vec<(i64, EntityId)>,
     /// HP and energy: what they were at the first hit, then each change.
     pub vitals: Vec<Vital>,
+    /// Bond of Life, apart from `vitals`: an older Aaru can still open the fight.
+    pub bonds: Vec<Vital>,
     /// Empty for the fights saved before this was kept.
     pub heals: Vec<Heal>,
     pub own: BTreeMap<EntityId, u64>,
@@ -173,6 +175,7 @@ impl Fight {
             buffs: self.buffs.clone(),
             field: self.field.clone(),
             vitals: self.vitals.clone(),
+            bonds: self.bonds.clone(),
             heals: self.heals.clone(),
             own: self.own.clone(),
             gear: self.gear.clone(),
@@ -199,16 +202,20 @@ impl Fight {
             .collect();
         next.enemies.retain(|id, _| hit.contains(id));
         // The last amounts before still hold.
-        let known = next.vitals.partition_point(|v| v.at < at);
-        let after = next.vitals.split_off(known);
-        let mut before: BTreeMap<_, Vital> = BTreeMap::new();
-        for vital in next.vitals.drain(..) {
-            before.insert((vital.entity, vital.gauge), Vital { at, ..vital });
+        for vitals in [&mut next.vitals, &mut next.bonds] {
+            let known = vitals.partition_point(|v| v.at < at);
+            let after = vitals.split_off(known);
+            let mut before: BTreeMap<_, Vital> = BTreeMap::new();
+            for vital in vitals.drain(..) {
+                before.insert((vital.entity, vital.gauge), Vital { at, ..vital });
+            }
+            vitals.extend(before.into_values().chain(after));
         }
-        next.vitals.extend(before.into_values().chain(after));
         next.vitals
             .retain(|v| hit.contains(&v.entity) || next.own.contains_key(&v.entity));
+        next.bonds.retain(|v| next.own.contains_key(&v.entity));
         self.vitals.retain(|v| v.at < at);
+        self.bonds.retain(|v| v.at < at);
         next.heals.retain(|h| h.at >= at);
         self.heals.retain(|h| h.at < at);
         self.casts.retain(|c| c.at < at);

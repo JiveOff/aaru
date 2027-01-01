@@ -1,8 +1,9 @@
 # WebSocket for other tools
 
 Aaru can tell other programs on the same computer what happens in the game: an
-overlay in OBS, a web page, a script. Turn it on under Settings, Tools, then copy
-the address shown there. That page also shows the events going through, live, and an
+overlay in OBS, a web page, a script. It is on by default since 0.1.7, and only
+answers those who have a key: [ask the player for one](http.md#asking-for-access), or copy the
+address under Settings, Tools. That page turns it off, shows the events going through, live, and an
 example to copy in JavaScript or in Python.
 
 To ask for something once, such as a past fight, the same port also answers over HTTP: see
@@ -51,6 +52,8 @@ open it with `#` and the address at the end, and it shows the current DPS.
 - Only programs on this computer can connect. Any web page open in a browser may
   try to, which is why the key is required: without it, the answer is HTTP 401.
   Aaru never shows the key in its window, only copies it. One key opens everything.
+- A tool can also [ask for a key of its own](http.md#asking-for-access): the player accepts it
+  in Aaru, and can take it back without changing the others.
 - The user can do without the key, at the bottom of the same page. Programs then
   connect without it, and so do the pages of a local server (`http://localhost`).
   Other pages still need it, even one opened as a file: a browser does not tell it
@@ -63,15 +66,17 @@ open it with `#` and the address at the end, and it shows the current DPS.
 - On connecting, a tool gets `hello`, then the last `state`, `fight` and `fight_end`,
   in any order. After that, it gets a message when something changes, looked for about
   five times a second. The other events only tell what happens from then on.
-- The connection closes when Aaru does, when the key or a setting changes, or when a
+- The connection closes when Aaru does, when the key or a setting changes, when the player takes
+  the access back, or when a
   tool falls too far behind. Connect again after a second or two.
 
 Characters are `{ "id", "key", "name" }`: the game's ID, the name in the
 [GOOD](https://frzyc.github.io/genshin-optimizer/) format, which never changes, and
 the name in Aaru's language.
 
-Chrome asks the user's permission before a public website reaches a program on the
-computer (WebSockets included, planned from version 147).
+Chrome, Edge and Firefox ask the user's permission before a public website reaches a program on
+the computer. Connect after a click, and tell the user what the question is about. Safari does
+not let such a site connect at all.
 
 ## Protobuf
 
@@ -130,7 +135,8 @@ The current fight, or the last one. Sent again as it goes on.
 | `started` | First hit on an enemy, in Unix milliseconds. Identifies the fight |
 | `over` | Boolean. A fight can resume after it seemed over |
 | `mode` | As in `state`, when the fight started |
-| `seconds`, `damage`, `dps` | For everyone, unattributed damage included |
+| `seconds`, `damage`, `dps` | For everyone, unattributed damage included. `seconds` goes from the first to the last hit, without the pauses |
+| `timer` | In a DPS test of the Miliastra Wonderland, `seconds`, `damage` and `dps` on the game's own timer: what the game shows, and Aaru's window by default. `null` elsewhere |
 | `absorbed` | What the enemies' shields took, not in `damage` nor `dps`, whatever Aaru's own window shows |
 | `characters` | Highest damage first. Each has also `damage`, `dps`, `hits`, `crits`, `best`, `absorbed`, and `ally`: `true` for another player's character |
 | `enemies` | `number`, as in the events of the fight, `id`, `name`, `level`, `hp`, `max_hp` (the most it had while it was hit), and `resistances` as in [genshin-fight](fight-format.md) |

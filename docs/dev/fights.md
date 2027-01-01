@@ -274,6 +274,12 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
 - Mavuika and Skirk have a resource of their own (property 1007, maximum 77), the only
   two in the data of 7.3. Both read right in real fights: Mavuika on 2026-12-29 in two
   Stygians, 0 to 200, then 0 on her burst (268 of 268 changes add up, everyone at 0).
+- Bond of Life is property 2004, in HP, in `Fight.bonds`, exported as `bond`. 2005 is the
+  part just paid, back to 0 at once. Read on 2027-01-01 in two fights of one Arlecchino, 83
+  changes: `amount` is the exact difference. `[stats]` never has it. Not seen with Clorinde.
+  Her normal attacks take 7.5% of it: 70 of 73 losses come 0 to 63 ms after their hit, 3
+  come 15 or 16 ms before. The times are left as told.
+  Kept apart from `vitals` so that an older version still opens the fight.
 - On leaving a stage, the usual team is back before the fight is over: `Fight::fielded`
   keeps its HP, energy and swaps out.
 - Who heals is in `[heal]`, one of the combat actions, kept in `Fight::heals`: the character,

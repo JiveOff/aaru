@@ -3,12 +3,14 @@
 //! The packets name the effect, its caster and its target. When the two differ, they also
 //! give what it changes and by how much; otherwise, it is worked out from the game's data.
 
+mod figures;
 mod lines;
 mod stat;
 mod table;
 
 use serde::{Deserialize, Serialize};
 
+pub use self::figures::{Figure, Figures};
 pub use self::lines::{Line, sum};
 pub(crate) use self::stat::element_key;
 pub use self::stat::{Attack, Bonus, Scope, Stat};
@@ -218,6 +220,11 @@ impl Buff {
         let (effect, steps) = self.known()?.given(Only::Against)?.against.as_ref()?;
         let (_, step) = step(hash(effect), *steps.first()?)?;
         names(lang).get(&step.name?).map(String::as_str)
+    }
+
+    /// Its ATK goes to the base.
+    fn raises_base(&self) -> bool {
+        self.bonus.is_none() && self.known().is_some_and(Step::raises_base)
     }
 
     fn known(&self) -> Option<&'static Step> {

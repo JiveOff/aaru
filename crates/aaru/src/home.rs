@@ -11,7 +11,7 @@ use gpui_kit::*;
 use crate::accounts;
 use crate::alerts::{self, Alert};
 use crate::tray::{self, Asked};
-use crate::view::Stats;
+use crate::view::{Stats, access};
 use crate::{instance, overlay};
 
 const USUAL: Size<Pixels> = size(px(1440.), px(900.));
@@ -201,21 +201,38 @@ fn follow_alerts(told: &mut Option<Alert>, next: &mut Instant, cx: &mut AsyncApp
         let stats = cx.global::<Home>().stats.read(cx);
         (cx.active_window().is_some(), stats.waits_for_game())
     });
-    if alerts::showing() && (looking || !waiting) {
+    let request = cx.update(|cx| cx.global::<Home>().stats.read(cx).access_alert());
+    let asks = |alert: &Option<Alert>| alert.as_ref().is_some_and(|a| a.kind == access::ALERT);
+    // Answered, or expired.
+    let late = asks(told) && *told != request;
+    if alerts::showing() && (looking || !waiting || late) {
         alerts::hide();
     }
     let clicked = alerts::clicked();
+    let access_told = asks(told);
     if (alerts::seen() || clicked || looking)
+        && !access_told
         && let Some(alert) = told.take()
     {
         accounts::note_alert(&alert);
     }
-    if clicked {
+    // The window shows the request by itself.
+    if clicked && access_told {
+        cx.update(show);
+    } else if clicked {
         cx.update(|cx| {
             let stats = cx.global::<Home>().stats.clone();
             stats.update(cx, |stats, cx| stats.open_reminders(cx));
             show(cx);
         });
+    }
+    // `told` stays, for each request to be told once.
+    if request.is_some() && *told != request && waiting && !looking && !alerts::showing() {
+        if let Some(request) = &request {
+            alerts::show(request.clone());
+        }
+        *told = request;
+        return;
     }
     if looking || alerts::showing() || Instant::now() < *next {
         return;

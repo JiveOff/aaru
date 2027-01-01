@@ -89,7 +89,8 @@ impl Fight {
             .iter_mut()
             .for_each(|a| sooner(&mut a.at));
         fight.field.iter_mut().for_each(|(at, _)| sooner(at));
-        fight.vitals.iter_mut().for_each(|v| sooner(&mut v.at));
+        let vitals = fight.vitals.iter_mut().chain(&mut fight.bonds);
+        vitals.for_each(|v| sooner(&mut v.at));
         let told = fight.fps.iter_mut().chain(&mut fight.pings);
         told.for_each(|(at, _)| sooner(at));
         fight.heals.iter_mut().for_each(|h| sooner(&mut h.at));
