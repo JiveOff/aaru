@@ -57,6 +57,9 @@ pub struct Combat {
     pub entities: HashMap<EntityId, Entity>,
     pub team: Vec<EntityId>,
     pub on_field: Option<u64>,
+    /// Who appeared last without being in the team: another player's character, or one of
+    /// a new team that is not told yet.
+    stranger: Option<(i64, EntityId)>,
     /// Current game mode, to keep up to date from `Tracker`.
     pub endgame: Option<Endgame>,
     /// The Miliastra's stage where the player is. Also given by the tracker.
@@ -249,6 +252,7 @@ impl Combat {
                 // The next team comes at the end of the loading screen.
                 self.team.clear();
                 self.on_field = None;
+                self.stranger = None;
                 return true;
             }
             Command::Union

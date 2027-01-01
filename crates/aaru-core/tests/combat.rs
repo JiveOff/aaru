@@ -793,6 +793,20 @@ fn knows_who_is_on_the_field() {
     assert_eq!(combat.team_avatars(), [10000147, 10000150]);
 }
 
+/// Seen on entering a stage with another team.
+#[test]
+fn a_character_can_appear_before_its_team() {
+    let mut combat = combat();
+    enter_field(&mut combat, 0, ODETTE, 10000150);
+    enter_field(&mut combat, 1000, OTHER, 10000007);
+    assert_eq!(combat.on_field, Some(10000150));
+    let team = [group(p().team.entity, &avatar(OTHER, 10000007))];
+    combat.command(1010, p().team.command, &group(p().team.member, &team));
+    assert_eq!(combat.on_field, Some(10000007));
+    combat.command(2000, p().combat.command, &hit(OTHER, SLIME, 100.0, 1, &[]));
+    assert_eq!(combat.fights[0].field, [(0, ODETTE), (1000, OTHER)]);
+}
+
 #[test]
 fn the_wonderland_lobby_has_no_team() {
     let mut combat = combat();
@@ -1054,6 +1068,29 @@ fn keeps_what_was_cast_around_a_fight() {
     let expected = |at| (at, 10000150, Move::Skill);
     assert_eq!(casts, [expected(20_000), expected(22_000)]);
     assert_eq!(fight.team, [10000147, 10000150]);
+}
+
+#[test]
+fn exports_who_acts_after_the_last_hit() {
+    let mut combat = combat();
+    let depot = aaru_core::account::gear::depot(14701).unwrap();
+    let skill = int(p().cast.skill, u64::from(depot.skills[1]));
+    enter_field(&mut combat, 0, ODETTE, 10000150);
+    let strike = hit(ODETTE, SLIME, 100.0, 1, &[]);
+    combat.command(1000, p().combat.command, &strike);
+    enter_field(&mut combat, 2000, DANICA, 10000147);
+    combat.command(3000, p().cast.command, &skill);
+    enter_field(&mut combat, 4000, ODETTE, 10000150);
+
+    let names = Names::load(Lang::English).unwrap();
+    let text = fight_file::export(&combat.fights[0], &names, false);
+    let file: serde_json::Value = serde_json::from_str(&text.unwrap().unwrap()).unwrap();
+    let events = file["events"].as_array().unwrap().iter();
+    let swaps: Vec<_> = events
+        .filter(|e| e["type"] == "swap")
+        .map(|e| (e["t"].as_i64().unwrap(), e["to"].as_str().unwrap()))
+        .collect();
+    assert_eq!(swaps, [(-1000, "c2"), (1000, "c1")]);
 }
 
 #[test]
@@ -2767,7 +2804,7 @@ fn tells_where_energy_and_hp_come_from() {
     let healed = [int(c.hp_reason, c.healed)];
     combat.command(1400, reasons, &why(DANICA, PROP_HP, 90.0, &healed));
     // Off the field, by the account's own number for the character.
-    let stat = props(p().stats.entry, &[(1002, 1.5)]);
+    let stat = props(p().stats.entry, &[(1002, 59.5)]);
     let stat = [stat.concat(), int(p().stats.avatar_guid, GUID)].concat();
     combat.command(1450, p().stats.command, &stat);
     combat.command(1450, reasons, &why(DANICA, 1002, 1.5, &picked(2006)));
@@ -2778,6 +2815,11 @@ fn tells_where_energy_and_hp_come_from() {
         reasons,
         &why(DANICA, PROP_HP, -10.0, &[int(c.hp_reason, 77)]),
     );
+    // Told a little after the value: not to be added again.
+    combat.command(1510, values, &set(DANICA, 1002, 39.5));
+    combat.command(1513, reasons, &why(DANICA, 1002, -20.0, &[]));
+    combat.command(1520, values, &set(DANICA, 1002, 45.0));
+    combat.command(1536, reasons, &why(DANICA, 1002, 5.5, &picked(2006)));
     // Not of the team.
     let usual = [group(p().team.entity, &avatar(OTHER, 10000007))];
     let usual = group(p().team.member, &usual);
@@ -2804,9 +2846,12 @@ fn tells_where_energy_and_hp_come_from() {
           "change": -60.0, "cause": "burst" },
         { "t": 400, "type": "hp", "of": "c1", "value": 900.0,
           "change": 90.0, "cause": "healing" },
-        { "t": 450, "type": "energy", "of": "c1", "value": 1.5, "max": 60.0,
+        { "t": 450, "type": "energy", "of": "c1", "value": 59.5, "max": 60.0,
           "change": 1.5, "cause": "orb", "element": "cryo" },
         { "t": 500, "type": "hp", "of": "c1", "value": 890.0, "change": -10.0 },
+        { "t": 510, "type": "energy", "of": "c1", "value": 39.5, "max": 60.0, "change": -20.0 },
+        { "t": 520, "type": "energy", "of": "c1", "value": 45.0, "max": 60.0,
+          "change": 5.5, "cause": "orb", "element": "cryo" },
     ]);
     assert_eq!(serde_json::Value::from(told), expected);
 }
