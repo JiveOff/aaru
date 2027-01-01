@@ -95,7 +95,7 @@ impl ChestLog {
         since: i64,
         session: &str,
     ) -> Option<Value> {
-        if self.stopped || now < self.not_before {
+        if self.stopped || now < self.not_before || world.shared() {
             return None;
         }
         let (seen, opened) = shown(world, uid, since, now);

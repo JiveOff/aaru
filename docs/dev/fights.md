@@ -60,6 +60,12 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
 - The game sends the list of enemies fighting the player about every second
   (`[engaged]`), then once an empty list when the last one dies or gives up. The
   fight is over 5 s after that empty list, because it sometimes comes mid-fight.
+- A domain says itself that it is over (`[domain_end]`): the fight ends 1 s later, the time
+  for the last HP to come, and the last hits: two were seen 48 and 170 ms after it. Seen on
+  2027-01-01 once in each of six fights of a recording, 18 to 50 ms after the last hit, and on
+  2026-12-27 six times in another; artifact domains and the Stygian Onslaught are not told
+  apart there. Tried in game in domains. Never in the Miliastra Wonderland. Not known in the
+  Abyss. Its content describes the player: never log it.
 - While enemies are listed, up to 60 s without a hit stay in the same fight.
 - The list stops during a pause or a victory screen (command 830, field 9 = 1),
   and the empty one then comes about 10 s late: if every enemy hit is dead, the

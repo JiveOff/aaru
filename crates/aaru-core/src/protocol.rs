@@ -78,6 +78,7 @@ pub enum Command {
     Union,
     Combat,
     Engaged,
+    DomainEnd,
     Appear,
     ObjectState,
     Challenge,
@@ -136,6 +137,7 @@ pub struct Protocol {
     pub union: Union,
     pub combat: Combat,
     pub engaged: Engaged,
+    pub domain_end: DomainEnd,
     pub motion: Motion,
     pub talk: Talk,
     pub menu: Menu,
@@ -221,7 +223,7 @@ impl Protocol {
         items.filter(|(id, _)| *id != self.union.command).collect()
     }
 
-    fn commands(&self) -> [(u16, Command); 51] {
+    fn commands(&self) -> [(u16, Command); 52] {
         [
             (self.area.command, Command::Area),
             (self.scene.command, Command::Scene),
@@ -233,6 +235,7 @@ impl Protocol {
             (self.union.command, Command::Union),
             (self.combat.command, Command::Combat),
             (self.engaged.command, Command::Engaged),
+            (self.domain_end.command, Command::DomainEnd),
             (self.appear.command, Command::Appear),
             (self.object_state.command, Command::ObjectState),
             (self.challenge.command, Command::Challenge),
@@ -294,7 +297,8 @@ pub struct Area {
 pub struct Scene {
     pub command: u16,
     pub id: u32,
-    pub place: u32,
+    pub player: u32,
+    pub host: u32,
     pub world: Vec<u64>,
 }
 
@@ -380,6 +384,12 @@ pub struct Union {
 pub struct Engaged {
     pub command: u16,
     pub monster: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DomainEnd {
+    pub command: u16,
 }
 
 #[derive(Debug, Deserialize)]
