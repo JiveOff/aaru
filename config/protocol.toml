@@ -555,6 +555,9 @@ text = 11
 # `screen`: sent, empty, when the wish screen opens and each time another banner is chosen, so
 # the game never says which one is on display. Seen on 2026-12-27 and 2026-12-30.
 # `list`: its answer, the banners on offer. The history's key is in there: never write it down.
+# `radiance`: 1 for the whole result when Capturing Radiance plays. Seen on 2027-01-01 on a 5-star
+# won after three losses, absent from seven results without a 5-star. Left to see: a 5-star
+# without it.
 [wish]
 command = 24736
 screen = 27996
@@ -563,6 +566,7 @@ banner = 15
 entry = 13
 item = 15
 id = 1
+radiance = 400
 
 # What the game calls its web pages when it asks for the key of one. The answer is recognized by
 # its shape. The name of Feedback comes from other tools: not seen in a capture yet.
