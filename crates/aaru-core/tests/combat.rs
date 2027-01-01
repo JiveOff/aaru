@@ -15,6 +15,7 @@ use aaru_core::lang::Lang;
 use aaru_core::names::Names;
 use aaru_core::protocol::tree::Message;
 use aaru_core::protocol::{self, PROP_HP, PROP_MAX_HP, PROP_RESISTS, Protocol};
+use chrono::{Local, TimeZone};
 
 const ODETTE: u64 = 134226701;
 const DANICA: u64 = 134226699;
@@ -1442,6 +1443,18 @@ fn exports_a_fight_without_anything_personal() {
 
     let without = fight_file::export(fight, &names, false).unwrap().unwrap();
     assert!(!without.contains("build"));
+}
+
+#[test]
+fn names_the_file_of_a_fight_after_its_start() {
+    let (mut combat, _) = fight_with_a_friend();
+    let names = Names::load(Lang::English).unwrap();
+    let fight = &mut combat.fights[0];
+    let start = Local.with_ymd_and_hms(2026, 12, 31, 15, 56, 23).unwrap();
+    fight.hits[0].at = start.timestamp_millis();
+    let name = fight_file::file_name(fight, &names);
+    assert!(name.starts_with("2026-12-31_15-56-23-"), "{name}");
+    assert!(name.ends_with(".fight.json"), "{name}");
 }
 
 fn engaged(monsters: &[u64]) -> Vec<u8> {
