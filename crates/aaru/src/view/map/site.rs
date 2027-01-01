@@ -16,7 +16,7 @@ use state::Left;
 const ACROSS: usize = 3;
 /// Kinds of puzzles always in sight.
 const FIRST: usize = 5 * ACROSS;
-const TILE_WIDTH: f32 = 77.;
+const TILE_WIDTH: f32 = 74.;
 const TILE_HEIGHT: f32 = 68.;
 const GAP: f32 = 6.;
 const PICTURE: f32 = 26.;
@@ -304,7 +304,8 @@ impl MapView {
             let state = left.state(id);
             let wanted = match state {
                 Some(_) => filters.opened,
-                None => filters.unseen,
+                // Each kind has its own switch.
+                None => self.only.is_none(),
             };
             let wanted = wanted && filters.shows_puzzle(label);
             if !wanted || !(is_chosen(id) || self.floors.shows_point(id)) {
@@ -326,10 +327,7 @@ impl MapView {
         let marks = all
             .filter(|(at, ..)| seen(*at))
             .map(|(at, ids, label, found)| {
-                let layers = [
-                    Some(Layer::Puzzle(label)),
-                    Some(if found { Layer::Opened } else { Layer::Unseen }),
-                ];
+                let layers = [Some(Layer::Puzzle(label)), found.then_some(Layer::Opened)];
                 Mark {
                     at,
                     what: What::Puzzle(label, ids.len()),
@@ -775,7 +773,7 @@ impl Stats {
             }
             None => self.text().number(label.count as f64),
         };
-        let on = self.map_view.is_on(toggle);
+        let on = self.map_view.is_shown(toggle);
         let light = self.map_view.light(toggle);
         // It grows into place when it is turned on.
         let side = px((PICTURE * (0.72 + 0.28 * light.pop())).round());

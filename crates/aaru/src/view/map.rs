@@ -138,6 +138,11 @@ impl Stats {
     fn switch(&mut self, toggle: Toggle, cx: &mut Context<Self>) {
         let animated = self.animated();
         let view = &mut self.map_view;
+        if view.only.is_some() && view.is_on(toggle) && !view.is_shown(toggle) {
+            // Not on the map: the player asks to see it, not to turn it off.
+            view.only = None;
+            return cx.notify();
+        }
         view.moves.turn(toggle, !view.is_on(toggle), animated);
         let filters = &mut view.filters;
         match toggle {
@@ -344,6 +349,8 @@ impl Stats {
         self.map_view.routes.forget_failures();
         let names = &mut self.map_view.names;
         names.retain(|_, names| !matches!(names, names::Names::Failed));
+        let spots = &mut self.map_view.spots;
+        spots.retain(|_, spots| !matches!(spots, Spots::Failed));
         for picture in self.map_view.pictures.drain() {
             forget(picture.1, cx);
         }

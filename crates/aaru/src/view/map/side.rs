@@ -15,6 +15,7 @@ use crate::view::motion::slide;
 use crate::view::*;
 
 const LISTED: usize = 6;
+const SCROLLBAR: f32 = 14.;
 
 /// By the game itself, and left to take.
 enum Seen<'a> {
@@ -236,6 +237,8 @@ impl Stats {
                     v_flex()
                         .size_full()
                         .p(px(6.))
+                        // The bar is never over a yellow number.
+                        .pr(px(SCROLLBAR))
                         .children(rows)
                         .overflow_y_scrollbar(),
                 ),
@@ -660,7 +663,7 @@ pub(super) fn note_rows(some: bool) -> usize {
 mod tests {
     use aaru_core::map::MAPS;
 
-    use super::{ChestKind, MapFilters, MapView, Model, Settings, Sought, Task};
+    use super::{ChestKind, Layer, MapFilters, MapView, Model, Settings, Sought, Task, Toggle};
 
     #[test]
     fn the_other_worlds_count_the_same_thing_as_the_number_that_is_on() {
@@ -690,6 +693,18 @@ mod tests {
         assert_eq!(count(&view), [0, 1, 0]);
         view.only = Some((Sought::Puzzle(Task::Seelie.label()), 1));
         assert_eq!(count(&view), [0, 1, 0]);
+    }
+
+    #[test]
+    fn a_row_says_what_the_map_shows_while_a_number_is_on() {
+        let mut view = MapView::default();
+        let [common, exquisite] = [ChestKind::Common, ChestKind::Exquisite]
+            .map(|kind| Toggle::Layer(Layer::Chests(kind)));
+        assert!(view.is_shown(common) && view.is_shown(exquisite));
+        view.only = Some((Sought::Chests(ChestKind::Common), 1));
+        assert!(view.is_shown(common) && !view.is_shown(exquisite));
+        assert!(!view.is_shown(Toggle::Puzzles) && view.is_on(Toggle::Puzzles));
+        assert!(view.is_on(exquisite) && view.is_shown(Toggle::Names));
     }
 
     #[test]
