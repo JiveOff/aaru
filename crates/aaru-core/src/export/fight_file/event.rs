@@ -85,6 +85,28 @@ pub(super) enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         rate: Option<f64>,
     },
+    /// HP given, whether or not there was room for them.
+    Heal {
+        from: Option<String>,
+        to: String,
+        amount: f64,
+        gained: f64,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        food: bool,
+    },
+    Particle {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        until: Option<i64>,
+        from: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        element: Option<&'static str>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        orb: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ability: Option<&'static str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ability_hash: Option<u64>,
+    },
     /// Someone comes onto the field.
     Swap {
         to: String,
@@ -107,6 +129,9 @@ pub(super) struct Level {
     pub(super) change: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) cause: Option<&'static str>,
+    /// Who made what was picked up.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) from: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) element: Option<&'static str>,
 }

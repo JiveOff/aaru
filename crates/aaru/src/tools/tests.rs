@@ -3,8 +3,8 @@ use aaru_core::combat::endgame::{Endgame, Stygian};
 use aaru_core::combat::origins::Origin;
 use aaru_core::combat::reactions::Reaction;
 use aaru_core::combat::{
-    Applied, Cast, Cause, Distance, Element, Entity, Gait, Gauge, Hit, Motion, Move, Stop, Timer,
-    Triggered, Vital, origins,
+    Applied, Cast, Cause, Distance, Element, Entity, Gait, Gauge, Heal, Hit, Motion, Move,
+    Particle, Stop, Timer, Triggered, Vital, origins,
 };
 use aaru_core::lang::Lang;
 use aaru_core::local::protobuf;
@@ -45,12 +45,32 @@ const RUN: Motion = Motion {
     gait: Gait::Run,
 };
 
+const OWN: Source = Source::Avatar {
+    entity: 1,
+    avatar: AVATAR,
+    team: true,
+};
+
+const HEAL: Heal = Heal {
+    at: 1_001_000,
+    source: OWN,
+    food: true,
+    target: 1,
+    amount: 1500.5,
+    gained: 900.25,
+};
+
+const ORB: Particle = Particle {
+    at: 1_001_000,
+    what: Cause::Orb(Some(Element::Cryo)),
+    source: OWN,
+    maker: Some(1),
+    ability: Some(4_294_967_295),
+    taken: Some(1_002_000),
+};
+
 pub fn a_fight() -> Fight {
-    let own = Source::Avatar {
-        entity: 1,
-        avatar: AVATAR,
-        team: true,
-    };
+    let own = OWN;
     let enemy = Entity {
         kind: Kind::Monster(MONSTER),
         level: Some(100),
@@ -74,6 +94,7 @@ pub fn a_fight() -> Fight {
         max: Some(value),
         change: Some(1.5),
         cause: Some(Cause::Particle(Some(Element::Cryo))),
+        maker: Some(1),
     };
     let triggered = |reaction| Triggered {
         at: 1_003_000,
@@ -135,6 +156,8 @@ pub fn a_fight() -> Fight {
             vital(2, Gauge::Hp, 4_000_000.0),
         ],
         bonds: vec![vital(1, Gauge::Bond, 25_090.47)],
+        heals: vec![HEAL],
+        particles: vec![ORB],
         timer: Some(Timer {
             start: 999_000,
             stop: Some(Stop {

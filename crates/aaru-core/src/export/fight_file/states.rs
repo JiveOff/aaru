@@ -4,7 +4,9 @@ use serde_json::{Value, json};
 
 use super::element;
 use super::event::{Change, Event, Level, Refs};
-use crate::combat::{Cause, Element, Fight, Gait, Gauge, OPENING_MS, Timer, buffs};
+use crate::combat::{
+    Cause, Element, Fight, Gait, Gauge, OPENING_MS, Particle, Source, Timer, buffs, origins,
+};
 
 /// The server tells the HP left this soon after a hit.
 const LAST_HP_MS: i64 = 1_000;
@@ -57,6 +59,7 @@ pub(super) fn state_events(
             max: vital.max.map(round),
             change: vital.change.map(round),
             cause: cause.map(|(cause, _)| cause),
+            from: vital.maker.and_then(|maker| refs.target(maker)),
             element: cause.and_then(|(_, element)| element),
         };
         let event = match vital.gauge {
@@ -66,6 +69,35 @@ pub(super) fn state_events(
             Gauge::Bond => Event::Bond(level),
         };
         add(vital.at, event);
+    }
+    for heal in fight.heals.iter().filter(|h| h.at <= end + LAST_HP_MS) {
+        if let Some(to) = refs.target(heal.target) {
+            let event = Event::Heal {
+                from: refs.character(heal.source),
+                to,
+                amount: round(heal.amount),
+                gained: round(heal.gained),
+                food: heal.food,
+            };
+            add(heal.at, event);
+        }
+    }
+    let there = |p: &&Particle| p.at <= end + LAST_HP_MS;
+    for particle in fight.particles.iter().filter(there) {
+        let (cause, element) = cause_fields(particle.what);
+        let ability = particle.ability.and_then(origins::name);
+        let event = Event::Particle {
+            until: particle.taken.map(|at| at - start),
+            from: match particle.source {
+                Source::Monster(_) => particle.maker.and_then(|id| refs.target(id)),
+                source => refs.character(source),
+            },
+            element,
+            orb: cause == "orb",
+            ability,
+            ability_hash: particle.ability.filter(|_| ability.is_none()),
+        };
+        add(particle.at, event);
     }
     let round = |value: f32| (f64::from(value) * 1000.0).round() / 1000.0;
     for level in fight.auras.iter().filter(|a| a.at <= end) {

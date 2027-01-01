@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::EntityId;
-use super::hit::Element;
+use super::hit::{Element, Source};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Gauge {
@@ -51,6 +51,22 @@ pub struct Vital {
     pub change: Option<f32>,
     #[serde(default)]
     pub cause: Option<Cause>,
+    /// Whose particle it was, a character or an enemy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub maker: Option<EntityId>,
+}
+
+/// A particle or an orb, from the moment it is there to pick up.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Particle {
+    pub at: i64,
+    pub what: Cause,
+    /// Who made it, or the enemy that dropped it.
+    pub source: Source,
+    pub maker: Option<EntityId>,
+    /// Hash of the effect that made it.
+    pub ability: Option<u64>,
+    pub taken: Option<i64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

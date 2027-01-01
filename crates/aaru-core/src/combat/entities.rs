@@ -185,6 +185,7 @@ impl Combat {
             Kind::Monster(kind)
         } else {
             let gadget = message.message(p.entity.gadget)?;
+            self.energy_appears(at, id, message, gadget);
             Kind::Gadget {
                 owner: gadget.int(p.entity.gadget_owner),
             }

@@ -249,6 +249,17 @@ entities = 11
 reason = 5
 taken = 6
 
+# Energy to pick up. In the same reports as `[reaction]`, with this `kind`: the player's game
+# says that `target` makes some, by which of its effects (`head`, as in `[effect]`) and where:
+# data = { position }. The objects then appear there: gadget = { ball = { info = { item } } },
+# numbered as `items` in `[change]`. Those that an enemy drops name it as their owner instead.
+[particle]
+made = 57
+position = 6
+ball = 67
+info = 1
+item = 1
+
 # Something in the world changes: a chest whose guards are dead, or that is opened.
 [object_state]
 command = 20205

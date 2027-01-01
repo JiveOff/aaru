@@ -273,6 +273,7 @@ mod tests {
             max: Some(max),
             change: None,
             cause: None,
+            maker: None,
         }
     }
 

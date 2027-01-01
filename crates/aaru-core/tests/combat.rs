@@ -3131,6 +3131,132 @@ fn tells_who_heals() {
     assert_eq!(totals, expected);
     assert_eq!(healing[0].source, Source::Unattributed);
     assert_eq!(healing[2].source, odette());
+
+    let heals: Vec<_> = events(&combat, "heal").collect();
+    let expected = serde_json::json!([
+        { "t": 100, "type": "heal", "from": "c2", "to": "c1", "amount": 300.0, "gained": 200.0 },
+        { "t": 200, "type": "heal", "from": "c2", "to": "c2", "amount": 300.0, "gained": 0.0 },
+        { "t": 300, "type": "heal", "from": "c1", "to": "c1", "amount": 250.0, "gained": 250.0 },
+        { "t": 510, "type": "heal", "from": null, "to": "c1", "amount": 20.0, "gained": 20.0 },
+        { "t": 600, "type": "heal", "from": null, "to": "c1", "amount": 700.0, "gained": 600.0,
+          "food": true },
+    ]);
+    assert_eq!(serde_json::Value::from(heals), expected);
+}
+
+fn events(combat: &Combat, kind: &str) -> impl Iterator<Item = serde_json::Value> {
+    let names = Names::load(Lang::English).unwrap();
+    let text = fight_file::export(&combat.fights[0], &names, false);
+    let mut file: serde_json::Value = serde_json::from_str(&text.unwrap().unwrap()).unwrap();
+    let serde_json::Value::Array(events) = file["events"].take() else {
+        panic!("no events");
+    };
+    events.into_iter().filter(move |e| e["type"] == kind)
+}
+
+/// As seen on 7.3: the player's game says who makes energy and where, the objects appear
+/// there, then each one gives a message to each character before it goes away.
+#[test]
+fn tells_who_makes_particles() {
+    const SUMMON: u64 = 2687501584;
+    const HYDRO: u64 = 2018;
+    const CLEAR: u64 = 2024;
+    let c = &p().change;
+    let place = |field, x: f32| group(field, &[float(1, x), float(3, 14.0)]);
+    let mut combat = combat();
+    let added = [
+        int(p().abilities.entity, ODETTE),
+        group(
+            p().abilities.data,
+            &[group(
+                p().abilities.added,
+                &ability("Avatar_Odette_ElementalBurst", 264),
+            )],
+        ),
+    ];
+    let added = group(p().abilities.entry, &added);
+    combat.command(0, p().abilities.command, &added);
+    let bullet = [
+        int(p().local_gadget.owner, DANICA),
+        int(p().local_gadget.id, SUMMON),
+        int(p().local_gadget.kind, 42114003),
+    ];
+    combat.command(0, p().local_gadget.command, &bullet.concat());
+    let made = |by, x| {
+        let entry = [
+            int(p().reaction.target, by),
+            int(p().reaction.kind, p().particle.made),
+            group(p().effect.head, &[int(p().effect.number, 264)]),
+            group(p().reaction.data, &[place(p().particle.position, x)]),
+        ];
+        group(p().reaction.entry, &entry)
+    };
+    let there = |id, item, x, owner: &[u64]| {
+        let info = group(p().particle.info, &[int(p().particle.item, item)]);
+        let mut gadget = vec![group(p().particle.ball, &[info])];
+        gadget.extend(owner.iter().map(|o| int(p().entity.gadget_owner, *o)));
+        let entity = [
+            int(p().entity.id, id),
+            group(p().entity.motion, &[place(p().motion.position, x)]),
+            group(p().entity.gadget, &gadget),
+        ];
+        group(p().appear.entity, &entity)
+    };
+    let gone = |id, reason| {
+        let d = &p().disappear;
+        [int(d.entities, id), int(d.reason, reason)].concat()
+    };
+    let energy = |entity, item| {
+        let reason = [int(c.energy_reason, c.picked), int(c.items, item)].concat();
+        [int(c.prop, 1002), int(c.entity, entity), reason].concat()
+    };
+    for entity in [DANICA, ODETTE] {
+        let mut full = props(p().props.prop, &[(72, 60.0), (1002, 60.0)]);
+        full.push(int(p().props.entity, entity));
+        combat.command(0, p().props.command, &full.concat());
+    }
+    let (reports, appear) = (p().reaction.command, p().appear.command);
+    combat.command(1000, p().combat.command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
+    // Two makers at the same place, and a third one elsewhere at the same time.
+    let all = [made(ODETTE, 5.0), made(SUMMON, 5.0), made(DANICA, 9.0)];
+    combat.command(1100, reports, &all.concat());
+    let two = [there(501, HYDRO, 5.0, &[]), there(502, HYDRO, 5.0, &[])];
+    combat.command(1140, appear, &two.concat());
+    combat.command(1140, appear, &there(503, CLEAR, 5.0, &[]));
+    combat.command(1150, appear, &there(504, 2002, 7.0, &[SLIME]));
+    combat.command(1160, appear, &there(505, HYDRO, 8.0, &[]));
+    // Both particles at the same moment, then one that goes away by itself.
+    for (item, id) in [(HYDRO, 501), (CLEAR, 503)] {
+        for entity in [DANICA, ODETTE] {
+            combat.command(2000, c.command, &energy(entity, item));
+        }
+        let command = p().disappear.command;
+        combat.command(2016, command, &gone(id, p().disappear.taken));
+    }
+    combat.command(3000, p().disappear.command, &gone(502, 1));
+
+    let particles: Vec<_> = events(&combat, "particle").collect();
+    let burst = "Avatar_Odette_ElementalBurst";
+    let expected = serde_json::json!([
+        { "t": 140, "type": "particle", "until": 1016, "from": "c2", "element": "hydro",
+          "ability": burst },
+        { "t": 140, "type": "particle", "from": "c2", "element": "hydro", "ability": burst },
+        { "t": 140, "type": "particle", "until": 1016, "from": "c1", "element": "clear" },
+        { "t": 150, "type": "particle", "from": "e1", "element": "hydro", "orb": true },
+        { "t": 160, "type": "particle", "from": null, "element": "hydro" },
+    ]);
+    assert_eq!(serde_json::Value::from(particles), expected);
+    let given: Vec<_> = events(&combat, "energy")
+        .filter(|e| !e["cause"].is_null())
+        .map(|e| serde_json::json!([e["of"], e["element"], e["from"]]))
+        .collect();
+    let expected = serde_json::json!([
+        ["c1", "hydro", "c2"],
+        ["c2", "hydro", "c2"],
+        ["c1", "clear", "c1"],
+        ["c2", "clear", "c1"],
+    ]);
+    assert_eq!(serde_json::Value::from(given), expected);
 }
 
 #[test]

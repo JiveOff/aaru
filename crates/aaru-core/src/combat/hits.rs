@@ -289,6 +289,7 @@ impl Combat {
         fight.auras = auras;
         fight.field.extend(&self.played);
         fight.keep_opening_field(at);
+        fight.particles = self.energy.opening(at);
         for id in &self.team {
             fight.note(at, *id, &self.gauges);
         }

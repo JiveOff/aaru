@@ -15,6 +15,7 @@ mod locked;
 pub mod marks;
 mod moves;
 pub mod origins;
+mod particles;
 mod pauses;
 pub mod reactions;
 mod stage;
@@ -97,6 +98,7 @@ pub struct Combat {
     /// Latest stats of these characters, by the game's number. Only the HP follow the buffs.
     stats: HashMap<u64, HashMap<u64, f32>>,
     gauges: vitals::Gauges,
+    energy: particles::Energy,
     /// The entities played lately and since when: the last one still is.
     played: VecDeque<(i64, EntityId)>,
     /// For `analyze`, when set: effect, step, then what the packets say it changes and what
@@ -219,6 +221,7 @@ impl Combat {
                 self.played.drain(..self.played.len().saturating_sub(1));
                 self.early_motions.clear();
                 self.places.clear();
+                self.energy.clear();
                 // Enemies stay behind. The team's go when it is sent again.
                 self.forget_buffs(|_, kind| matches!(kind, Some(Kind::Monster(_))));
                 self.mover = None;
@@ -257,6 +260,7 @@ impl Combat {
             | Command::Combat
             | Command::Engaged
             | Command::Appear
+            | Command::Disappear
             | Command::LocalGadget
             | Command::FirstEffects
             | Command::Abilities
@@ -467,6 +471,7 @@ impl Combat {
             Command::Combat => self.actions(at, message),
             Command::Engaged => self.engaged(at, message),
             Command::Appear => self.appear(at, message),
+            Command::Disappear => self.picked_up(at, message),
             Command::LocalGadget => self.local_gadget(at, message),
             Command::FirstEffects => self.first_effects(at, message),
             Command::Abilities => self.added_abilities(at, message),
