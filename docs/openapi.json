@@ -953,6 +953,7 @@
               "absorbed",
               "reaction",
               "application",
+              "aura",
               "hp",
               "energy",
               "special_energy",
@@ -986,7 +987,29 @@
           },
           "of": {
             "type": "string",
-            "description": "`ref`, for `hp`, energy and `bond`."
+            "description": "`ref`, for `hp`, energy, `bond` and `aura`."
+          },
+          "aura": {
+            "type": "string",
+            "examples": [
+              "pyro",
+              "hydro",
+              "cryo",
+              "electro",
+              "dendro",
+              "quicken",
+              "frozen",
+              "burning",
+              "burning_fuel"
+            ]
+          },
+          "left": {
+            "type": "number",
+            "description": "What is left of the aura, in U."
+          },
+          "rate": {
+            "type": "number",
+            "description": "What goes away each second, in U."
           },
           "by": {
             "type": "string",

@@ -215,6 +215,13 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   `Special::needed` for Skirk (50 out of 100) and Mavuika (100 out of 200). Q marks what
   `Cause::Burst` took: Skirk's other burst is free, and takes nothing.
 - No gauge for the fights saved before `Fight::vitals`, and no empty section either.
+- "Elements on the enemy" (`auras.rs`) draws `Fight::auras`: one enemy at a time, at first the
+  one that took the most damage. Between two changes the line goes down at the rate told by the
+  game. It stops with the last thing known of the enemy, a hit or an element: a dead one is not
+  told. All the lines have the same scale, so their heights compare.
+- Under the mouse, "0.80 → 0.40 U" is just before, then after. With "Hits", that is what the hit
+  took: both have the same time in the recordings. No time left for Frozen, which thaws faster
+  and faster, nor while hits stop the element.
 - Energy lost to a gauge already full is given in particles, not in points: the game says
   nothing of what it was worth, nor of what a gauge nearly full could not take.
 - What the mouse points at is lit through the whole timeline, from its start to its end,

@@ -4,6 +4,7 @@ mod about;
 mod accounts;
 mod achievements;
 mod artifacts;
+mod auras;
 mod buffs;
 mod characters;
 mod credits;

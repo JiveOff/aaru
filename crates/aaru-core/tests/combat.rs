@@ -3641,3 +3641,70 @@ fn keeps_the_fps_and_the_ping() {
     let fight = combat.fights.back().unwrap();
     assert_eq!((fight.mean_fps(), fight.mean_ping()), (None, None));
 }
+
+#[test]
+fn follows_what_is_left_of_each_element() {
+    let mut combat = combat();
+    let reports = p().reaction.command;
+    let strike = |combat: &mut Combat, at, stamp| {
+        let body = hit(ODETTE, SLIME, 100.0, stamp, &[]);
+        combat.command(at, p().combat.command, &body);
+    };
+    let put = |combat: &mut Combat, at, instance, step, element, amount| {
+        if let Some((name, value)) = amount {
+            combat.command(at, reports, &shared_param(SLIME, name, value));
+        }
+        let start = buff(SLIME, instance, WORLD, 3, step, &changes(element, &[]));
+        combat.command(at, reports, &start);
+    };
+    // 1U of Hydro, 2 s before the fight.
+    let amount = Some(("Ability_StickWater_Durability", 20.0));
+    put(&mut combat, 1000, 4, 0, "ElementAbility_StickWater", amount);
+    strike(&mut combat, 3000, 1);
+    // What was expected, then hits that slow it down.
+    combat.command(4000, reports, &timer(SLIME, 4, 13.684, 2.1053));
+    combat.command(4000, reports, &timer(SLIME, 4, 13.684, 0.021));
+    combat.command(5000, reports, &buff_end(SLIME, 4));
+    let amount = Some(("Ability_Freeze_Durability", 36.23));
+    put(&mut combat, 5000, 4, 1, "ElementAbility_Freeze", amount);
+    combat.command(5100, reports, &buff_end(SLIME, 4));
+    // The amount is not told again when it is the same.
+    put(&mut combat, 6000, 9, 0, "ElementAbility_StickWater", None);
+    put(&mut combat, 6000, 10, 0, "ElementAbility_Burning", None);
+    // A shock is not an aura, nor is what the game tells of other effects.
+    put(&mut combat, 6000, 11, 2, "ElementAbility_Electric", None);
+    combat.command(6000, reports, &timer(SLIME, 11, 99.0, 20.0));
+    strike(&mut combat, 7000, 2);
+
+    let file = fight_file::export(
+        &combat.fights[0],
+        &Names::load(Lang::English).unwrap(),
+        false,
+    );
+    let file: serde_json::Value = serde_json::from_str(&file.unwrap().unwrap()).unwrap();
+    let events = file["events"].as_array().unwrap();
+    let auras = events.iter().filter(|e| e["type"] == "aura").map(|e| {
+        let number = |name: &str| e[name].as_f64();
+        let of = e["of"].as_str().unwrap();
+        assert_eq!(of, "e1");
+        let aura = e["aura"].as_str().unwrap();
+        (
+            e["t"].as_i64().unwrap(),
+            aura,
+            number("left"),
+            number("rate"),
+        )
+    });
+    assert_eq!(
+        auras.collect::<Vec<_>>(),
+        [
+            (0, "hydro", Some(0.632), Some(0.084)),
+            (1000, "hydro", Some(0.547), Some(0.001)),
+            (2000, "hydro", Some(0.0), None),
+            (2000, "frozen", Some(1.449), Some(0.4)),
+            (2100, "frozen", Some(0.0), None),
+            (3000, "hydro", Some(0.8), Some(0.084)),
+            (3000, "burning", Some(2.0), Some(0.0)),
+        ]
+    );
+}

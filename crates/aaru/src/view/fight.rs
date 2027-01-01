@@ -5,7 +5,7 @@ mod shares;
 
 use aaru_core::combat::endgame::Endgame;
 use aaru_core::combat::history::{Part, Summary};
-use aaru_core::combat::{Move, Tally, endgame, fight_store, history};
+use aaru_core::combat::{EntityId, Move, Tally, endgame, fight_store, history};
 use aaru_core::export::gcsim::Problem;
 use aaru_core::export::{fight_file, gcsim};
 
@@ -27,6 +27,8 @@ pub(super) struct FightView {
     pub(super) each_hit: bool,
     /// Whose buffs the fight page shows; otherwise whoever deals the most.
     pub(super) buffs_of: Option<buffs::Holder>,
+    /// The enemy whose elements show; otherwise the one that took the most damage.
+    pub(super) auras_of: Option<EntityId>,
     /// What the mouse points at on the timeline: a slice, or a group of hits.
     pub(super) under_mouse: Option<usize>,
     /// The mouse is on the chart itself, where a click opens a hit.
@@ -51,6 +53,7 @@ impl Default for FightView {
             team_curve_hidden: false,
             each_hit: false,
             buffs_of: None,
+            auras_of: None,
             under_mouse: None,
             on_chart: false,
             zoom: None,

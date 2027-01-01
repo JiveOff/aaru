@@ -1,5 +1,6 @@
 //! A fight as it is kept, and the figures drawn from it.
 
+mod aura;
 mod hit;
 mod motion;
 mod tally;
@@ -9,6 +10,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
+pub use self::aura::{Aura, AuraLevel};
 pub use self::hit::{Applied, Cast, Element, Hit, Move, Source, Triggered};
 pub use self::motion::{Count, Distance, Gait, Motion, Position, Stop, Timer};
 use self::tally::shares;
@@ -104,6 +106,9 @@ pub struct Fight {
     /// Reactions, as told by the player's client: without those of other players.
     pub reactions: Vec<Triggered>,
     pub applications: Vec<Applied>,
+    /// What is left of the elements on the enemies: what was there at the first hit, then each
+    /// change that time alone does not explain. Empty for the fights saved before this was kept.
+    pub auras: Vec<AuraLevel>,
     /// Effects that change the stats of the team and of the enemies, in order of start.
     pub buffs: Vec<Buff>,
     pub field: Vec<(i64, EntityId)>,
@@ -177,6 +182,7 @@ impl Fight {
             motions: self.motions.clone(),
             reactions: self.reactions.clone(),
             applications: self.applications.clone(),
+            auras: self.auras.clone(),
             buffs: self.buffs.clone(),
             field: self.field.clone(),
             vitals: self.vitals.clone(),
@@ -228,6 +234,17 @@ impl Fight {
         self.positions.retain(|p| p.at < at);
         self.vitals.retain(|v| v.at < at);
         self.bonds.retain(|v| v.at < at);
+        let after = next
+            .auras
+            .split_off(next.auras.partition_point(|a| a.at < at));
+        let mut before = BTreeMap::new();
+        for level in next.auras.drain(..) {
+            before.insert((level.target, level.aura), level.later(at));
+        }
+        let before = before.into_values().filter(|a| a.left > 0.0);
+        next.auras.extend(before.chain(after));
+        next.auras.retain(|a| hit.contains(&a.target));
+        self.auras.retain(|a| a.at < at);
         next.heals.retain(|h| h.at >= at);
         self.heals.retain(|h| h.at < at);
         self.casts.retain(|c| c.at < at);

@@ -400,6 +400,11 @@ message Event {
   optional double change = 29;
   optional string cause = 30;
 
+  // aura, with of
+  optional string aura = 37;
+  optional double left = 38;
+  optional double rate = 39;
+
   // press, move, distance and motion
   optional string by = 13;
 
