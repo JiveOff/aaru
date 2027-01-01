@@ -143,9 +143,9 @@ characters have instead: see `team`. Their burst needs less than the maximum and
 everything, so an `energy` event is never written for them.
 
 `bond` is the Bond of Life of a character, in HP points, not rounded and without `max`. An
-attack that takes a part of it is worked out from the amount before: the `bond` event comes
-after the `hit`, even with the same `t`. A file without any may come from a writer that does
-not record it.
+attack that takes a part of it is worked out from the amount before. Its `bond` event comes
+after the `hit`, also with the same `t`, but now and then up to 16 ms before it. A file
+without any may come from a writer that does not record it.
 
 | `cause` | Of | Meaning |
 |---|---|---|
