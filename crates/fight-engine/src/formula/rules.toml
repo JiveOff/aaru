@@ -481,7 +481,7 @@ stellar_swirl = "c1%6"
 [[slow]]
 of = "Fischl"
 press = "burst"
-within = 2500
+within = 2700
 
 # Half of it is for who is off the field: the file can have both for a while.
 [[highest]]

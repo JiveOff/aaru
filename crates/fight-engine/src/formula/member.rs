@@ -356,13 +356,14 @@ impl<'a> Member<'a> {
         let likely = moments.len();
         // What is launched can be so a while after the press.
         for press in self.pressed(t) {
-            // Each moment has the stats of just before its change: the end has those of the last.
             let slow = RULES.slow.iter().find(|rule| {
                 rule.of == self.key
                     && self.scene.pressed(self.name, &rule.press, t) == Some(press - 1)
             });
             let end = t.min(press + slow.map_or(KEPT, |rule| rule.within));
-            let late = changes(press, end).into_iter().chain([end]);
+            // Each moment has the stats of just before its change: the end has those of the last.
+            let last = slow.map(|_| end);
+            let late = changes(press, end).into_iter().chain(last);
             let late: Vec<_> = late.filter(|t| !moments.contains(t)).collect();
             moments.extend(late);
         }
