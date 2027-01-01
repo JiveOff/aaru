@@ -250,6 +250,9 @@ pub(super) struct Given {
     pub maybe: bool,
     /// Its amount is only known when the file has this effect, on anyone.
     pub seen_with: Option<Named>,
+    /// Its amount is only known in a fight against a single enemy.
+    #[serde(default)]
+    pub one_enemy: bool,
     pub stats: Vec<Worn>,
     /// The amount with one element in the team, then with two...
     #[serde(default)]
@@ -483,6 +486,10 @@ pub(super) struct Stacked {
     pub with: Vec<Named>,
     /// Between two that count.
     pub every: i64,
+    /// The first hit of the action, which does not count, nor what came before it.
+    pub after: Option<Named>,
+    /// No hit counts in that time before the end, and it is not sure in the second one.
+    pub lands: Option<[i64; 2]>,
     /// A number of a talent.
     pub most: String,
     /// By constellation: how many it starts with, and how many more each hit can give.

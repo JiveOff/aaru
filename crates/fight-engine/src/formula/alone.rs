@@ -21,9 +21,18 @@ const REACTIONS: [(&str, &str, f64); 9] = [
     ("anemo", "swirl", 0.6),
 ];
 const SWIRLED: [&str; 4] = ["pyro", "hydro", "electro", "cryo"];
-/// Her second constellation lets these land a CRIT Hit, always with the same CRIT DMG.
-const CRITICAL: (&str, u32, f64) = ("Nahida", 2, 1.0);
-const CRITICAL_FOR: [&str; 4] = ["burning", "bloom", "burgeon", "hyperbloom"];
+/// They let these land a CRIT Hit, from a constellation or an ascension. The CRIT DMG is fixed, and
+/// those of both do not add up.
+const CRITICAL: [(&str, u32, u32, &[&str]); 2] = [
+    (
+        "Nahida",
+        2,
+        0,
+        &["burning", "bloom", "burgeon", "hyperbloom"],
+    ),
+    ("Lauma", 0, 1, &["bloom", "burgeon", "hyperbloom"]),
+];
+const CRITICAL_DAMAGE: f64 = 1.0;
 
 /// Every amount that the hit can have, if a reaction dealt it. Nothing for an attack.
 pub(super) fn amounts(
@@ -57,28 +66,38 @@ pub(super) fn amounts(
     if reactions.is_empty() {
         return Ok(Vec::new());
     }
-    let (_, needed, crit_damage) = CRITICAL;
-    let critical = scene.file.team.iter().any(|member| {
-        let sheet = scene.sheet(&member.name).map(|sheet| sheet.character);
-        sheet.is_some_and(|c| c.key == CRITICAL.0 && c.constellation >= needed)
-    });
+    let critical = |reaction: &str| {
+        let sheets = scene.file.team.iter().filter_map(|m| scene.sheet(&m.name));
+        let mut team = sheets.map(|sheet| sheet.character);
+        team.any(|c| {
+            CRITICAL
+                .iter()
+                .any(|(key, constellation, ascension, reactions)| {
+                    c.key == *key
+                        && c.constellation >= *constellation
+                        && c.ascension >= *ascension
+                        && reactions.contains(&reaction)
+                })
+        })
+    };
     let level = member.reaction_level().ok_or(Reason::Reaction)?;
     let resistance = scene.resistance(strike, element);
     let left = resisted(resistance.ok_or(Reason::Enemy)? + scene.shift(place));
     let mut amounts = Vec::new();
     for &(_, reaction, share) in reactions {
         let crit = match blow.crit {
-            Some(true) if critical && CRITICAL_FOR.contains(&reaction) => 1.0 + crit_damage,
+            Some(true) if critical(reaction) => 1.0 + CRITICAL_DAMAGE,
             Some(true) => continue,
             _ => 1.0,
         };
+        let flat = scene.flat(reaction, from, strike.t).ok_or(Reason::Amount)?;
         // It can keep the Elemental Mastery of the hit that triggered it, before what that hit gives.
         let started = scene.triggered(from, reaction, strike.t);
         for at in [strike.t].into_iter().chain(started) {
             let mastery = scene.stat("@em", from, at).ok_or(Reason::Amount)?;
             let more = scene.plain(&format!("{reaction}_reaction"), from, at);
             let bonus = 1.0 + 16.0 * mastery / (mastery + 2000.0) + more.ok_or(Reason::Amount)?;
-            let amount = share * level * bonus * crit * left;
+            let amount = (share * level * bonus + flat) * crit * left;
             if !amounts.contains(&amount) {
                 amounts.push(amount);
             }

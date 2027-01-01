@@ -55,7 +55,8 @@ pub(super) fn buffs(
                 .filter(|to| rule.team || rule.others != (to.name == member.name));
             let mut stats: Vec<_> = rule.stats.iter().map(Worn::change).collect();
             let seen = |with: &Named| all.iter().any(|(_, buff)| with.is(&buff.ability));
-            if !rule.seen_with.as_ref().is_none_or(seen) {
+            let known = !rule.one_enemy || file.enemies.len() == 1;
+            if !known || !rule.seen_with.as_ref().is_none_or(seen) {
                 stats.iter_mut().for_each(|change| change.value = None);
             }
             if !rule.by_elements.is_empty() {
@@ -65,7 +66,7 @@ pub(super) fn buffs(
                     change.value = value.copied();
                 }
             }
-            if !rule.by_refinement.is_empty() {
+            if !rule.by_refinement.is_empty() && known {
                 by_refinement(&mut stats, rule, sheet);
             }
             more.extend(to.map(|to| Buff {

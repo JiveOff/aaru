@@ -534,7 +534,10 @@ impl<'a> Member<'a> {
         let event = attack.event.as_ref();
         let made = event.is_some_and(|event| raised.events.contains(event));
         let any = raised.tags.is_empty() && raised.events.is_empty();
+        let dealt = strike.blow.ability.hash();
+        let its_own = !raised.alone || dealt.is_none_or(|dealt| dealt == raised.ability);
         (any || named || made)
+            && its_own
             && (raised.reach.is_none() || raised.reach == attack.reach)
             && (raised.stat != "crit_damage" || strike.blow.crit == Some(true))
             && has(&raised.needs, |talent| self.talents.contains_key(talent))
@@ -838,7 +841,7 @@ impl<'a> Member<'a> {
         let stacked = RULES.stacked.iter().filter(|rule| rule.of == self.key);
         for rule in stacked.filter(|rule| self.constellation >= rule.constellation) {
             if let Some(counts) = self.stacked(rule, place, strike.t) {
-                pinned.insert(rule.param.as_str(), Pinned::Among(counts));
+                pinned.insert(rule.param.as_str(), Pinned::one_of(counts));
             }
         }
         for rule in &RULES.count {
@@ -910,22 +913,41 @@ impl<'a> Member<'a> {
         } else {
             (pressed, t)
         };
-        let (mut count, mut last) = (0, None);
-        let strikes = self.scene.strikes.iter().enumerate().take(place);
-        for (index, strike) in strikes.filter(|(_, s)| (from..=to).contains(&s.t)) {
+        let strikes = || {
+            let strikes = self.scene.strikes.iter().enumerate().take(place);
+            strikes.filter(move |(_, strike)| (from..=to).contains(&strike.t))
+        };
+        let is_first = |strike: &Strike| {
+            let after = rule.after.as_ref();
+            after.is_some_and(|after| after.is(&strike.blow.ability)) && self.owns(strike.blow)
+        };
+        let first = strikes().find(|(_, strike)| is_first(strike));
+        let (mut sure, mut count, mut last) = (0, 0, None);
+        for (index, strike) in strikes().filter(|(i, _)| first.is_none_or(|(first, _)| *i > first))
+        {
+            // What her skill left can land during another action.
+            let kinds = [strike.action, strike.blow.origin.as_deref()];
+            let mut kinds = kinds.into_iter().flatten();
             let own = self.owns(strike.blow)
-                && strike
-                    .kind()
-                    .is_some_and(|k| rule.kinds.iter().any(|known| k == known));
+                && kinds.any(|kind| rule.kinds.iter().any(|known| known == kind));
             let counts = own || rule.with.iter().any(|with| self.scene.raises(with, index));
-            if counts && last.is_none_or(|last| strike.t - last >= rule.every) {
+            let [never, maybe] = rule.lands.unwrap_or_default();
+            if counts
+                && t - strike.t >= never
+                && last.is_none_or(|last| strike.t - last >= rule.every)
+            {
                 (count, last) = (count + 1, Some(strike.t));
+                sure += usize::from(t - strike.t >= maybe);
             }
         }
         let by = |values| at_constellation(values, self.constellation).unwrap_or_default();
         let (first, more) = (by(&rule.first), by(&rule.more));
         let most = self.number(&Token::Name(rule.most.clone()))?;
-        let counts = first + count.max(1) - 1..=first + (count + 1) * (1 + more);
+        let counts = if rule.lands.is_some() {
+            first + sure..=first + count * (1 + more)
+        } else {
+            first + count.max(1) - 1..=first + (count + 1) * (1 + more)
+        };
         let mut counts: Vec<_> = counts.map(|count| (count as f64).min(most)).collect();
         counts.dedup();
         Some(counts)

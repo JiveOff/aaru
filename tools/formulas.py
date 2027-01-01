@@ -129,8 +129,9 @@ def work_out(formula, named):
 SAME = ("ByTargetGlobalValue", "ByTargetOverrideMapValue")
 
 
-def lasting(ability):
-    """What an ability gives its owner at once and for good, and to the holders of which weapons."""
+def lasting(ability, tested=("ByAvatarWeaponType",)):
+    """What an ability gives its owner at once and for good, and to the holders of which weapons.
+    `tested`: the conditions that it can have."""
     yield {"modifierMixins": ability.get("abilityMixins")}, None
     modifiers, seen = ability.get("modifiers") or {}, set()
     removed = {
@@ -145,7 +146,7 @@ def lasting(ability):
         holders = needed + [w for test in tests for w in test.get("weaponTypes") or []]
         if (
             action.get("$type") in ("AttachModifier", "ApplyModifier")
-            and all(test["$type"] == "ByAvatarWeaponType" for test in tests)
+            and all(test["$type"] in tested for test in tests)
             and action.get("target", "Self") in ("", "Self")
             and not modifier.get("duration")
             and name not in seen
@@ -803,16 +804,19 @@ class Formulas:
         found = []
         for name in (n for n, file in self.files.items() if file in files):
             ability = self.abilities[name]
-            lasts = {id(m) for modifier, _ in lasting(ability) for m in modifier.get("modifierMixins") or []}
+            # `needs` says which constellation.
+            always = lasting(ability, ("ByAvatarWeaponType", "ByUnlockTalentParam"))
+            lasts = {id(m) for modifier, _ in always for m in modifier.get("modifierMixins") or []}
             source = self.added_by.get(name, ())
             # Not the leftovers that nothing starts.
-            if not source and name not in self.started(config) and not self.hits(name)[0]:
+            of_object = not source and name not in self.started(config)
+            if of_object and not self.hits(name)[0]:
                 continue
             for mixins in (d.get("modifierMixins") or d.get("abilityMixins") or [] for d in dicts(ability)):
                 rows = []
                 for mixin in mixins:
                     needs = {*self.needed(name, mixin), *(source if len(source) == 1 else ())}
-                    raised = {"ability": name_hash(name), "needs": sorted(needs)}
+                    raised = {"ability": name_hash(name), "needs": sorted(needs), "alone": of_object}
                     rows += self.raises(raised, mixin, id(mixin) in lasts, known)
                 # Those of one effect come together.
                 merged = []

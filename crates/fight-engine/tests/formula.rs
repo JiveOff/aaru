@@ -1363,7 +1363,7 @@ fn hits_gather_stacks_for_a_later_one() {
     tables["abilities"]["2"]["params"][sword] = json!({ "values": [null] });
     tables["characters"]["Skirk"]["talents"]["burst"]["levels"][0][3] = json!(30.0);
     let stacks = |count: f64| 230.0 * count / 2.0 * 0.9;
-    for (count, inferred) in [(5.0, 1), (6.0, 1), (8.0, 0)] {
+    for (count, confirmed) in [(5.0, 1), (6.0, 0), (8.0, 0)] {
         let mut events = vec![press(0, "c1", "burst")];
         // The second one comes too soon after the first.
         let times = [100, 150, 300, 500, 700, 900];
@@ -1371,8 +1371,8 @@ fn hits_gather_stacks_for_a_later_one() {
         events.push(hit(2000, stacks(count)));
         let (file, tables) = played_by("Eula", &fight(events), &tables);
         let check = formula_with(&file, &tables);
-        let found = (check.inferred, check.unchecked);
-        assert_eq!(found, (inferred, 1 - inferred), "{count} stacks");
+        let found = (check.confirmed, check.unchecked);
+        assert_eq!(found, (6 + confirmed, 1 - confirmed), "{count} stacks");
     }
 }
 
@@ -1728,4 +1728,117 @@ fn nefers_two_hits_are_told_apart_by_her_shadows() {
         (1, 1, 1)
     );
     assert_eq!(confirmed(&[130]), 0);
+}
+
+/// The same with other characters.
+fn renamed(value: &Value, names: &[(&str, &str)]) -> Value {
+    let mut text = value.to_string();
+    for (from, to) in names {
+        text = text.replace(&format!("\"{from}\""), &format!("\"{to}\""));
+    }
+    serde_json::from_str(&text).expect("JSON")
+}
+
+#[test]
+fn flat_damage_raises_the_reactions_that_it_is_for() {
+    let (mut tables, _) = with_skill("cryo");
+    tables["reaction_levels"] = json!([100.0]);
+    tables["characters"]["Lauma"] = tables["characters"]["Furina"].clone();
+    tables["characters"]["Lauma"]["ascensions"] = json!([{}, {}]);
+    // (3 x 100 + 200) x 0.9, and her first passive lets it land a CRIT Hit.
+    let bloom = |crit: bool, damage: f64| {
+        json!({
+            "t": 100, "type": "hit", "from": "c1", "to": "e1", "damage": damage, "crit": crit,
+            "element": "dendro",
+        })
+    };
+    let hymn = |reactions: Value| {
+        let mut hymn = buff(0, "c1", "flat_damage", 200.0);
+        hymn["stats"][0]["reactions"] = reactions;
+        hymn
+    };
+    let check = |ascension: u32, buff: Value, hit: Value| {
+        let mut file = renamed(&fight(vec![buff, hit]), &[("Furina", "Lauma")]);
+        file["enemies"][0]["resistances"]["dendro"] = json!(0.1);
+        let mut giver = file["build"]["characters"][0].clone();
+        giver["key"] = json!("Lauma");
+        giver["ascension"] = json!(ascension);
+        let characters = file["build"]["characters"].as_array_mut();
+        characters.expect("characters").push(giver);
+        let mut sword = file["build"]["weapons"][0].clone();
+        sword["location"] = json!("Lauma");
+        let weapons = file["build"]["weapons"].as_array_mut();
+        weapons.expect("weapons").push(sword);
+        formula_with(&file, &tables).inferred
+    };
+    let blooms = json!(["bloom", "burgeon", "hyperbloom"]);
+    assert_eq!(check(0, hymn(blooms.clone()), bloom(false, 450.0)), 1);
+    assert_eq!(
+        check(0, hymn(json!(["lunar_bloom"])), bloom(false, 450.0)),
+        0
+    );
+    assert_eq!(check(1, hymn(blooms.clone()), bloom(true, 900.0)), 1);
+    assert_eq!(check(0, hymn(blooms), bloom(true, 900.0)), 0);
+}
+
+#[test]
+fn the_sword_of_eula_counts_her_hits() {
+    let (mut tables, hit) = with_skill("cryo");
+    let param = "Elemental_Burst_Judgment_Ratio";
+    tables["abilities"]["3"] = json!({
+        "attacks": [attack("burst", 0, "cryo", param)], "params": { param: { "values": [] } },
+    });
+    tables["characters"]["Skirk"]["talents"]["burst"]["levels"][0][3] = json!(30.0);
+    let press = json!({ "t": 0, "type": "press", "by": "c1", "action": "burst" });
+    let of = |t: i64, ability: Value, damage: f64| {
+        let mut hit = hit(t, damage);
+        (hit["ability_hash"], hit["origin"]) = (ability, json!("burst"));
+        hit
+    };
+    let first: u64 = hash("Avatar_Eula_ElementalBurst_Attack")
+        .parse()
+        .expect("a number");
+    // Not the burst's own hit, nor one that comes too soon after another, nor the last one.
+    let hits = [500, 1000, 1050, 2000, 4700].map(|t| hit(t, 207.0));
+    let confirmed = |count: f64| {
+        let mut events = vec![press.clone(), hits[0].clone(), of(800, json!(first), 1.0)];
+        events.extend(hits[1..].iter().cloned());
+        events.push(of(5000, json!(3), 103.5 * count));
+        let eula = [("Skirk", "Eula")];
+        let (file, tables) = (renamed(&fight(events), &eula), renamed(&tables, &eula));
+        formula_with(&file, &tables).confirmed - 5
+    };
+    assert_eq!([1.0, 2.0, 3.0].map(confirmed), [0, 1, 0]);
+}
+
+#[test]
+fn what_an_object_raises_is_only_its_own() {
+    let (mut tables, hit) = with_skill("cryo");
+    tables["abilities"]["2"]["attacks"][0]["tags"] = json!(["Star"]);
+    for (ability, damage) in [(2, 310.5), (9, 207.0)] {
+        tables["characters"]["Skirk"]["own"] = json!([{
+            "ability": ability, "stat": "damage", "formula": [0.5], "tags": ["Star"],
+            "certain": true, "alone": true,
+        }]);
+        assert_eq!(
+            formula_with(&fight(vec![hit(100, damage)]), &tables).confirmed,
+            1
+        );
+    }
+}
+
+#[test]
+fn deathmatch_is_known_against_one_enemy() {
+    let (tables, hit) = with_skill("cryo");
+    let names = [("Sword", "Deathmatch")];
+    // (230 + 150 x 0.24) x 2 / 2 x 0.9.
+    let mut file = renamed(&fight(vec![hit(100, 239.4)]), &names);
+    let tables = renamed(&tables, &names);
+    assert_eq!(formula_with(&file, &tables).confirmed, 1);
+    let second = json!({ "ref": "e2", "level": 1, "resistances": { "cryo": 0.1 } });
+    file["enemies"]
+        .as_array_mut()
+        .expect("enemies")
+        .push(second);
+    assert_eq!(formula_with(&file, &tables).unchecked, 1);
 }

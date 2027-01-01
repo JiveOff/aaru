@@ -93,6 +93,9 @@ pub(crate) struct Raised {
     /// Nothing else is asked for.
     #[serde(default)]
     pub certain: bool,
+    /// An object has it, for what it deals itself.
+    #[serde(default)]
+    pub alone: bool,
     /// A file has an event when its amount changes.
     #[serde(default)]
     pub told: bool,

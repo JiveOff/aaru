@@ -440,9 +440,16 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   each holder has their own, the giver too (Shenhe, Xilonen, Nicole...): `counted_alone`, read from
   the game's data. `[[spared]]` has the hits that take none, `[[counted_down]]` a count that the
   game tells after each hit (Song of Days Past), which files of 0.1.6 end one hit too soon.
-- Some counts can be found from the hits of the file (`[[stacked]]`): Eula's sword from her hits
-  since the burst, Shenhe's fourth constellation from the hits that her quills raised since her
-  last skill. One more or one less is tried too: a hit on two enemies may count once.
+- Some counts can be found from the hits of the file (`[[stacked]]`). Eula's sword counts exactly,
+  seen in four fights (12, 11, 5 and 7): her normal attacks, skill and burst, one per 0.1 s, but not
+  the first hit of the burst, nor those of the last 0.6 s, when the sword comes down. Shenhe's
+  fourth constellation goes by the hits that her quills raised since her last skill; one more or
+  one less is tried too: a hit on two enemies may count once.
+- Lauma's Pale Hymn and the CRIT Hits of her first passive also go to Bloom, Hyperbloom and Burgeon
+  (`alone.rs`), seen on Durin's.
+- What an object raises is only for its own attacks (`alone` in `own`): the water bubble of Nilou's
+  first constellation.
+- Deathmatch is never in a file: its amount is only known against a single enemy (`one_enemy`).
 - The Bond of Life (`[[bond]]`, files after 0.1.6): a hit counts with the amount before its own loss.
   Arlecchino's attacks are worked out from it, not from the amount that the file gives for her
   effect, and it tells whether she is in her Masque. Her ATK in it is the one of the last change of

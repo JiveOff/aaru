@@ -659,15 +659,7 @@ impl<'a> Scene<'a> {
                         Some(value) => value,
                         None => self.stat(&rule.stat, buff.from.as_deref()?, at)? * rule.ratio,
                     },
-                    (Some(rule), _) => {
-                        let giver = buff.from.as_deref()?;
-                        let number = match &rule.number {
-                            Some(number) => self.number(giver, number)?,
-                            None => 0.0,
-                        };
-                        let amount = self.stat(&rule.stat, giver, t)? * (number + rule.ratio);
-                        rule.most.map_or(amount, |most| amount.min(most))
-                    }
+                    (Some(rule), _) => self.followed(rule, buff, t)?,
                     (_, Some(rule)) => change.value.unwrap_or_else(|| {
                         let back = rule.off_field.zip(self.time_on_field(from, strike.t));
                         let gone = back.is_some_and(|(kept, time)| time > kept);
@@ -740,6 +732,32 @@ impl<'a> Scene<'a> {
                 })
             })
             .max_by_key(|rule| rule.constellation)
+    }
+
+    /// The flat damage that buffs give to what a reaction deals by itself.
+    pub fn flat(&self, reaction: &str, name: &str, t: i64) -> Option<f64> {
+        let buffs = self.on(name, t);
+        let changes = buffs.flat_map(|(_, buff)| buff.stats.iter().map(move |c| (buff, c)));
+        let given = changes.filter(|(_, change)| {
+            change.stat == "flat_damage" && change.reactions.iter().any(|r| r == reaction)
+        });
+        given
+            .map(|(buff, change)| match self.follows(buff, change) {
+                Some(rule) => self.followed(rule, buff, t),
+                None => change.value,
+            })
+            .sum()
+    }
+
+    /// An amount that follows a stat of who gave it.
+    fn followed(&self, rule: &Follows, buff: &Buff, t: i64) -> Option<f64> {
+        let giver = buff.from.as_deref()?;
+        let number = match &rule.number {
+            Some(number) => self.number(giver, number)?,
+            None => 0.0,
+        };
+        let amount = self.stat(&rule.stat, giver, t)? * (number + rule.ratio);
+        Some(rule.most.map_or(amount, |most| amount.min(most)))
     }
 
     /// Whether the game's own limits let an attack have a bonus. Nothing if they are not known.
