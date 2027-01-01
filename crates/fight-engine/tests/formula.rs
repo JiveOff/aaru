@@ -1067,3 +1067,58 @@ fn nightsoul_gives_base_atk() {
     assert_eq!((check(2, 103.5), check(2, 211.5)), (1, 1));
     assert_eq!(check(1, 211.5), 0);
 }
+
+#[test]
+fn a_bonus_of_an_attack_adds_to_the_others() {
+    let (mut tables, hit) = with_skill("cryo");
+    tables["abilities"]["2"]["attacks"][0]["bonus"] = json!([0.5]);
+    let mut told = buff(0, "c1", "damage", 0.5);
+    told["until"] = json!(5000);
+    // 230 x 2 / 2 x 0.9 x (1 + 0.5 + 0.5), not x 1.5 x 1.5.
+    let check = formula_with(
+        &fight(vec![told, hit(100, 414.0), hit(200, 465.75)]),
+        &tables,
+    );
+    assert_eq!((check.confirmed, check.unchecked), (1, 1));
+}
+
+#[test]
+fn raiden_gathers_the_energy_of_the_others() {
+    let (mut tables, hit) = with_skill("electro");
+    let mut raiden = tables["characters"]["Skirk"].clone();
+    raiden["element"] = json!("electro");
+    raiden["talents"]["burst"] = json!({ "levels": [[2.0, 0.1, 0.01, 0.2]] });
+    raiden["talents"]["a1"] = json!({ "levels": [[2.0]] });
+    tables["characters"]["RaidenShogun"] = raiden;
+    let skill = &mut tables["abilities"]["2"];
+    skill["attacks"][0]["formula"] = json!(["BurstDamageDelta", "@atk", "*"]);
+    skill["params"]["BurstDamageDelta"] = json!({ "start": 1.0 });
+    let energy = |t: i64, of: &str, change: f64, cause: &str| {
+        let (value, max) = (0.0, 80.0);
+        json!({
+            "t": t, "type": "energy", "of": of, "value": value, "max": max,
+            "change": change, "cause": cause,
+        })
+    };
+    let mut file = fight(vec![
+        energy(100, "c2", -80.0, "burst"),
+        energy(200, "c1", 3.0, "particle"),
+        // Too soon after it.
+        energy(300, "c1", 3.0, "particle"),
+        json!({ "t": 400, "type": "press", "by": "c1", "action": "burst" }),
+        // 80 x 0.2 + 2, each worth 0.1: 230 x 1.8 / 2 x 0.9.
+        hit(500, 186.3),
+        hit(600, 186.3 / 1.8 * 1.7),
+    ]);
+    file["team"][0]["key"] = json!("RaidenShogun");
+    file["enemies"][0]["resistances"]["electro"] = json!(0.1);
+    file["build"]["characters"][0]["key"] = json!("RaidenShogun");
+    for list in ["weapons", "artifacts"] {
+        let list = file["build"][list].as_array_mut().expect("a list");
+        for item in list {
+            item["location"] = json!("RaidenShogun");
+        }
+    }
+    let check = formula_with(&file, &tables);
+    assert_eq!((check.inferred, check.unchecked), (1, 1));
+}

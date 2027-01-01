@@ -353,12 +353,18 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   everyone: stats kept from the launch, allies counted, energy spent, bonuses of a set or after a
   press, effects that older files leave out. A new character normally needs nothing there.
 - An effect can set the damage of the attacks with a tag (`NormalAttack_01`): the number of the
-  attack itself is then a placeholder (`set_by_tag`).
+  attack itself is then a placeholder (`set_by_tag`), if nothing changes it.
+- `damagePercentageRatio` on an attack goes with the damage bonuses, in spite of its name (`bonus`
+  in the tables): measured on Noelle's charged attacks, and right for a hit of Mona's.
+- The normal attacks of Varka, Vesna and Mitya are in no file: `add_missing()` makes them from the
+  talent that sets their multipliers.
 - `limits` in the tables has the game's own limits of a bonus: tags, type of attack, heavy attacks,
   attacks that apply an element. They come before the file's `attacks` and `only`, which are wider.
   Without them, a bonus with `only` is tried with and without, and the hit can only be `inferred`.
 - The attacks of Raiden Shogun's and Razor's bursts have the action of a normal attack in the file,
-  and count as the burst (`move` in the tables). Resolve is tried at 0 and 60 only.
+  and count as the burst (`move` in the tables). Her Resolve goes by the
+  Energy that the others spent since her last burst (`[[gathered]]`), with up to 5 particles that
+  the file does not tell. Without a burst of theirs, it is tried at 0 and 60 only.
 - Navia's shots on one enemy are not counted: each amount is tried (`volley`).
 - `given.rs` completes the buffs of the file. What weapons and sets give for good (Golden Troupe,
   Disenchantment in Deep Shadow, The Catch) has no event in the file: `always` in

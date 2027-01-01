@@ -441,6 +441,11 @@ within = 20000
 param = "_ABILITY_Nefer_PermanentSkill_1_Buff_Count"
 most = { 0 = 3, 2 = 5 }
 
+# The beacons that Mitya's partner destroys.
+[[count]]
+param = "_ABILITY_Mitya_ShardCount_Destroy"
+most = { 0 = 4, 1 = 5 }
+
 # The special energy that the burst took, without the first 50 points.
 [[spent]]
 param = "SkirkNew_ElementalBurst_Num_Sum"
@@ -497,6 +502,13 @@ of = "Clorinde"
 constellation = 4
 kind = "burst"
 values = [2.0]
+
+# Her spark.
+[[bonus]]
+of = "Klee"
+kind = "charged"
+values = [0.5]
+maybe = true
 
 # While her burst lasts, by the Pyro members, with one more from her first constellation.
 [[bonus]]

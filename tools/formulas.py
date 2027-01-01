@@ -249,6 +249,10 @@ RAISES = {
 COMPARED = {"MoreThan": ">", "LessAndEqual": "<=", "LessThan": "<", "MoreThanAndEqual": ">="}
 
 
+# What his first passive makes of the attacks of his skill.
+VARKA_RAISE = "_ABILITY_Avatar_Varka_ArtDamageUp_GV"
+
+
 class Formulas:
     def __init__(self, game):
         root = game.root / buffs.ABILITIES
@@ -317,7 +321,8 @@ class Formulas:
             else:
                 continue
             mixin = {"$type": "ModifyDamageMixin", "animEventNames": [event]}
-            ability["abilityMixins"].append(mixin | {"damagePercentage": param})
+            share = [param, VARKA_RAISE, "MUL"] if param.endswith("_Art") else param
+            ability["abilityMixins"].append(mixin | {"damagePercentage": share})
 
     def read_modifiers(self):
         """The abilities that name each effect."""
