@@ -517,6 +517,14 @@ fn delete_stored(layouts: &[Folders], data: bool, program_folder: &Path) -> Resu
         }
         // Unless something else is there.
         let _ = fs::remove_dir(&folders.cache);
+        // On Windows, the one that holds them all.
+        if let Some(above) = folders
+            .cache
+            .parent()
+            .filter(|above| above.ends_with(FOLDER))
+        {
+            let _ = fs::remove_dir(above);
+        }
     }
     Ok(())
 }

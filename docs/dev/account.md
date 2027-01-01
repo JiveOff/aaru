@@ -4,7 +4,7 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
 
 ## Accounts
 
-- `%LOCALAPPDATA%\Aaru\accounts\<UID>\` (`~/.local/share/Aaru/accounts/<UID>/` on
+- `%LOCALAPPDATA%\Aaru\data\accounts\<UID>\` (`~/.local/share/Aaru/accounts/<UID>/` on
   Linux) holds one account's `characters.json`, `account.json`, `history.jsonl`, `marks.json`,
   `wishes.json` and the `fights` folder. Settings, `protocol.toml` and `tools.toml` are in
   `%APPDATA%\Aaru` (`~/.config/Aaru`) and are shared.

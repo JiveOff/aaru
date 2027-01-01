@@ -263,6 +263,32 @@ fn uninstalling_takes_the_data_only_when_asked() {
     }
 }
 
+/// The folder that holds the three others goes with the last of them.
+#[test]
+fn uninstalling_leaves_no_empty_folder_on_windows() {
+    let place = a_player("uninstall-windows");
+    let root = place.old().join("../..");
+    let new = Folders::split_windows(|name| {
+        ["APPDATA", "LOCALAPPDATA"]
+            .contains(&name)
+            .then(|| root.join(name).into())
+    })
+    .unwrap();
+    let local = root.join("LOCALAPPDATA");
+    for data in [false, true] {
+        write_in(&new.accounts.join("1/account.json"), "account");
+        write_in(&new.state.join("unknown.log"), "log");
+        write_in(&new.cache.join("images/a/icon.png"), "image");
+        delete_stored(std::slice::from_ref(&new), data, &root.join("program")).unwrap();
+        if data {
+            assert!(names(&local).is_empty());
+        } else {
+            assert_eq!(names(&local.join("Aaru")), ["data", "state"]);
+        }
+    }
+    assert!(local.exists());
+}
+
 /// The data is there on Linux, and the variables can put the state or the settings there too.
 #[test]
 fn deleting_the_data_spares_the_program() {
