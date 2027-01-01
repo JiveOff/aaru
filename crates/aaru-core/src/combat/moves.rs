@@ -25,16 +25,12 @@ impl Combat {
         if let Some(cast) = skill.and_then(gear::cast) {
             let team = self.team_avatars();
             if let Some(avatar) = cast.avatars.iter().find(|a| team.contains(a)) {
-                let kind = match cast.kind {
-                    Origin::Skill => Move::Skill,
-                    Origin::Burst => Move::Burst,
-                    _ => Move::Press,
-                };
+                let (kind, paid) = button(cast.kind, skill);
                 self.cast(Cast {
                     at,
                     avatar: *avatar,
                     kind,
-                    paid: kind == Move::Burst && skill.is_some_and(gear::is_main_burst),
+                    paid,
                     skill,
                     held: false,
                 });
@@ -172,7 +168,24 @@ fn gait(state: u64) -> Gait {
     }
 }
 
+/// What a button does, and whether it costs energy.
+fn button(origin: Origin, skill: Option<u64>) -> (Move, bool) {
+    match origin {
+        Origin::Skill => (Move::Skill, false),
+        Origin::Burst => (Move::Burst, skill.is_some_and(gear::is_main_burst)),
+        _ => (Move::Press, false),
+    }
+}
+
 impl Cast {
+    /// Reads the button again from its number: fights saved up to 0.1.6 have the skill and
+    /// the burst of the Cryo and Dendro Travelers swapped.
+    pub(super) fn reread(&mut self) {
+        if let Some(cast) = self.skill.and_then(gear::cast) {
+            (self.kind, self.paid) = button(cast.kind, self.skill);
+        }
+    }
+
     /// Numbers a shot that looks like the others of its string, after `before`.
     fn count<'a>(&mut self, before: impl DoubleEndedIterator<Item = &'a Self>) {
         if self.kind != Move::Normal(steps::NEXT) {
