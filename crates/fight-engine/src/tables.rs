@@ -21,6 +21,9 @@ pub struct Tables {
     pub(crate) abilities: HashMap<u64, Effect>,
     /// What projectiles and summons do, by their number.
     pub(crate) gadgets: HashMap<u64, Vec<u64>>,
+    /// The stats that effects give as a share of another: some formulas leave them out.
+    #[serde(default)]
+    pub(crate) extra: HashMap<u64, Vec<String>>,
     pub(crate) weapons: HashMap<String, Weapon>,
     /// What two pieces give.
     pub(crate) sets: HashMap<String, Stats>,

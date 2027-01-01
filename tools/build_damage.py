@@ -309,6 +309,7 @@ def build(commit, t, text, formulas):
         "characters": characters,
         "abilities": abilities,
         "gadgets": gadgets,
+        "extra": formulas.extra(),
         "weapons": weapons,
         "sets": sets,
         "set_effects": effects,

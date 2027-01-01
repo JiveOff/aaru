@@ -17,6 +17,7 @@ const LATE: i64 = 60;
 
 pub(super) struct Scene<'a> {
     pub file: &'a File,
+    tables: &'a Tables,
     sheets: HashMap<&'a str, Sheet<'a>>,
     /// The hits of the team.
     pub strikes: Vec<Strike<'a>>,
@@ -56,9 +57,10 @@ pub(super) struct Given {
 }
 
 impl<'a> Scene<'a> {
-    pub fn new(file: &'a File, tables: &Tables) -> Self {
+    pub fn new(file: &'a File, tables: &'a Tables) -> Self {
         let mut scene = Self {
             file,
+            tables,
             sheets: HashMap::new(),
             strikes: Vec::new(),
             buffs: Vec::new(),
@@ -178,11 +180,17 @@ impl<'a> Scene<'a> {
 
     /// The sum of a stat given for every attack.
     pub fn plain(&self, stat: &str, name: &str, t: i64) -> Option<f64> {
-        self.sum(stat, name, t, None)
+        self.sum(stat, name, t, None, false)
     }
 
-    /// With `untold` instead of an amount that the file does not have.
-    fn sum(&self, stat: &str, name: &str, t: i64, untold: Option<f64>) -> Option<f64> {
+    /// With `untold` instead of an amount that the file does not have. `own`: without what
+    /// effects give as a share of another stat.
+    fn sum(&self, stat: &str, name: &str, t: i64, untold: Option<f64>, own: bool) -> Option<f64> {
+        let shares = |buff: &Buff| {
+            let ability = buff.ability.hash().filter(|_| own);
+            let extra = ability.and_then(|ability| self.tables.extra.get(&ability));
+            extra.is_some_and(|stats| stats.iter().any(|extra| extra == stat))
+        };
         let plain = |change: &&Change| {
             change.stat == stat
                 && change.attacks.is_empty()
@@ -190,7 +198,7 @@ impl<'a> Scene<'a> {
                 && change.reactions.is_empty()
         };
         let mut sum = 0.0;
-        for (_, buff) in self.on(name, t) {
+        for (_, buff) in self.on(name, t).filter(|(_, buff)| !shares(buff)) {
             for change in buff.stats.iter().filter(plain) {
                 let value = change.value.filter(|_| buff.only.is_none());
                 sum += value.or(untold)?;
@@ -211,19 +219,18 @@ impl<'a> Scene<'a> {
 
     fn stat_with(&self, stat: &str, name: &str, t: i64, untold: Option<f64>) -> Option<f64> {
         let sheet = self.sheet(name)?;
-        let plain = |stat: &str| self.sum(stat, name, t, untold);
+        let own = stat.strip_prefix("@own_");
+        let plain = |stat: &str| self.sum(stat, name, t, untold, own.is_some());
         let grown = |stat: &str| {
             let share = 1.0 + sheet.get(&format!("{stat}_")) + plain(&format!("{stat}%"))?;
             Some(sheet.get(&format!("base_{stat}")) * share + sheet.get(stat) + plain(stat)?)
         };
-        match stat {
-            "@atk" => grown("atk"),
-            "@hp" => grown("hp"),
-            "@def" => grown("def"),
-            "@base_atk" => Some(sheet.get("base_atk")),
-            "@em" => Some(sheet.get("eleMas") + plain("em")?),
-            "@recharge" => Some(sheet.get("enerRech_") + plain("recharge")?),
-            "@heal" => Some(sheet.get("heal_") + plain("healing")?),
+        match own.or(stat.strip_prefix('@'))? {
+            stat @ ("atk" | "hp" | "def") => grown(stat),
+            "base_atk" => Some(sheet.get("base_atk")),
+            "em" => Some(sheet.get("eleMas") + plain("em")?),
+            "recharge" => Some(sheet.get("enerRech_") + plain("recharge")?),
+            "heal" => Some(sheet.get("heal_") + plain("healing")?),
             _ => None,
         }
     }

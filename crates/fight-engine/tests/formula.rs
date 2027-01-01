@@ -847,3 +847,23 @@ fn a_weapon_can_raise_damage_near_an_enemy() {
     let check = formula_with(&file, &tables);
     assert_eq!((check.confirmed, check.unchecked), (1, 0));
 }
+
+#[test]
+fn a_share_of_a_stat_leaves_out_what_another_share_gave() {
+    let mut tables = tables();
+    tables["extra"] = json!({ "9": ["em"] });
+    let mut shared = buff(0, "c1", "em", 1000.0);
+    shared["ability_hash"] = json!(9);
+    let mut told = buff(50, "c1", "physical_damage", 0.0);
+    told["from"] = json!("c1");
+    let ability = hash("Avatar_Kazuha_PermanentSkill_2")
+        .parse::<u64>()
+        .unwrap();
+    told["ability_hash"] = json!(ability);
+    told["stats"] = json!([{ "stat": "physical_damage" }]);
+    // 0.04% of 100 EM: 230 x 1.04 / 2 x 0.9.
+    let hit = normal(100, "physical", 1, false, 107.64);
+    let file = fight(vec![shared, buff(0, "c1", "em", 100.0), told, hit]);
+    let check = formula_with(&file, &tables);
+    assert_eq!((check.confirmed, check.unchecked), (1, 0));
+}

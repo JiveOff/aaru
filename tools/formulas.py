@@ -21,8 +21,17 @@ STATS = {
     "ELEMENT_MASTERY": "@em",
     "CHARGE_EFFICIENCY": "@recharge",
     "HEAL_ADD": "@heal",
-    # Without what other stats give to it: nothing does so far, for the characters who use it.
-    "NONEXTRA_CHARGE_EFFICIENCY": "@recharge",
+}
+# Without what other stats gave to it (`extra()`): no loop between two effects.
+STATS |= {
+    f"NONEXTRA_{name}": STATS[known].replace("@", "@own_")
+    for name, known in {
+        "ATTACK": "CUR_ATTACK",
+        "MAX_HP": "MAX_HP",
+        "DEFENSE": "CUR_DEFENSE",
+        "ELEMENT_MASTERY": "ELEMENT_MASTERY",
+        "CHARGE_EFFICIENCY": "CHARGE_EFFICIENCY",
+    }.items()
 }
 OPERATIONS = {"ADD": "+", "SUB": "-", "MUL": "*", "DIV": "/", "MAX": "max", "MIN": "min"}
 DO = {
@@ -453,6 +462,21 @@ class Formulas:
             if any(levels):
                 return {"ability": name_hash(name), "levels": levels}
         return None
+
+    def extra(self):
+        """The stats that each effect gives apart from the usual ones, as a share of a stat."""
+        found = {}
+        for name, ability in (self.worn | self.abilities).items():
+            properties = [d["properties"] for d in dicts(ability) if d.get("properties")]
+            given = {
+                buffs.stat(prop)
+                for changed in properties
+                for prop in changed
+                if prop.endswith("ExtraDelta") and "Hurt" not in prop and "React" not in prop
+            }
+            if given := sorted(given & {"atk", "hp", "def", "em", "recharge"}):
+                found[name_hash(name)] = given
+        return found
 
     def base(self, config, numbers):
         """What a passive talent adds to the base of the team's Lunar and Stellar damage."""

@@ -40,7 +40,7 @@ most = 0.7
 # Older files do not tell these amounts.
 [[follows]]
 ability = "Avatar_Kazuha_PermanentSkill_2"
-stat = "@em"
+stat = "@own_em"
 ratio = 0.0004
 untold = true
 
