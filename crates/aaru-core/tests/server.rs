@@ -223,7 +223,14 @@ fn ask(server: &Server, request: &str, headers: &str) -> (u16, String, String) {
     } else {
         format!("Host: 127.0.0.1:{port}\r\n")
     };
-    write!(stream, "{request} HTTP/1.1\r\n{host}{headers}\r\n").unwrap();
+    // Anything after the body, still unread when the server closes, would cut its answer short.
+    let end = if headers.contains("\r\n\r\n") {
+        ""
+    } else {
+        "\r\n"
+    };
+    let request = format!("{request} HTTP/1.1\r\n{host}{headers}{end}");
+    stream.write_all(request.as_bytes()).unwrap();
     let mut answer = String::new();
     stream.read_to_string(&mut answer).unwrap();
     let (head, body) = answer.split_once("\r\n\r\n").unwrap();
@@ -448,7 +455,6 @@ fn ask_access(server: &Server, headers: &str, body: &str) -> (u16, Value) {
     let request = format!(
         "Content-Type: application/json\r\nContent-Length: {length}\r\n{headers}\r\n{body}"
     );
-    // `ask` ends the headers itself: what follows the body is ignored.
     let (status, _, answer) = ask(server, "POST /access", &request);
     (status, serde_json::from_str(&answer).unwrap())
 }
